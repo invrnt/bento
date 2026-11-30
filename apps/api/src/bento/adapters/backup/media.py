@@ -27,36 +27,30 @@ class LocalMediaStaging:
     def __init__(self, staging_dir: Path | str) -> None:
         self._staging_dir = Path(staging_dir)
 
-    def sha256(self, stream: BinaryIO) -> str:
-        digest = hashlib.sha256()
-        while chunk := stream.read(CHUNK):
-            digest.update(chunk)
-        return digest.hexdigest()
-
     def stage(self, stream: BinaryIO, filename: str) -> Path:
+        return self.stage_hashing(stream, filename)[0]
+
+    def stage_hashing(self, stream: BinaryIO, filename: str) -> tuple[Path, str]:
+        """Copy the stream into a staging file while hashing it: one read of the source."""
         self._staging_dir.mkdir(parents=True, exist_ok=True)
         suffix = Path(sanitize_filename(filename) or "media").suffix[:16]
         descriptor, raw = tempfile.mkstemp(prefix="phone-", suffix=suffix, dir=self._staging_dir)
         path = Path(raw)
+        digest = hashlib.sha256()
         try:
             with open(descriptor, "wb") as target:
                 while chunk := stream.read(CHUNK):
+                    digest.update(chunk)
                     target.write(chunk)
         except BaseException:
             path.unlink(missing_ok=True)
             raise
-        return path
+        return path, digest.hexdigest()
 
 
 class SQLiteMediaBackupCatalog:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
-
-    async def asset_for_sha256(self, sha256: str) -> str | None:
-        with session_scope(self._session_factory) as session:
-            return session.scalar(
-                select(AssetModel.id).where(AssetModel.sha256 == sha256, AssetModel.deleted_at.is_(None)).limit(1)
-            )
 
     async def done_media_files(self, source_ids: tuple[str, ...]) -> tuple[BackupFile, ...]:
         if not source_ids:

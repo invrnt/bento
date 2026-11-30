@@ -40,7 +40,8 @@ export type ProcessingStateBadgeProps = {
 };
 
 export function ProcessingStateBadge({ className, state }: ProcessingStateBadgeProps) {
-  if (!state) {
+  const label = state ? stateLabels[state] : undefined;
+  if (!state || !label) {
     return null;
   }
 
@@ -48,7 +49,7 @@ export function ProcessingStateBadge({ className, state }: ProcessingStateBadgeP
 
   return (
     <Badge className={className} dot pulse={tone === "warning"} tone={tone}>
-      {t(stateLabels[state])}
+      {t(label)}
     </Badge>
   );
 }

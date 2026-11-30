@@ -61,6 +61,9 @@ object AssetPaths {
 
     fun download(assetId: String) = "/api/assets/${segment(assetId)}/download"
 
+    /** Motion Photo's embedded MP4 (`video/mp4`, Range supported; 404 when the asset is not a Motion Photo). */
+    fun motionUrl(assetId: String) = "/api/assets/${segment(assetId)}/motion"
+
     private fun segment(value: String): String {
         require(value.isNotEmpty() && value.none { it == '/' || it == '?' || it == '#' || it.isWhitespace() }) { "bad asset id" }
         return value

@@ -82,6 +82,9 @@ object ViewerTestTags {
     const val Availability = "viewer:availability"
     const val VideoControls = "viewer:video-controls"
     const val Scrubber = "viewer:scrubber"
+    const val Motion = "viewer:motion"
+    const val MotionToggle = "viewer:motion-toggle"
+    const val EstimatedDate = "viewer:estimated-date"
     fun page(id: String) = "viewer:page:$id"
 }
 

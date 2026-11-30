@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Colecciones (feature/collections, agent 39): albums, favorites, videos, documents, phone, Telegram, trash. -->
+<!-- Colecciones (feature/collections, agent 39): albums, favorites, videos, screenshots, documents, Telegram, trash. -->
 <resources>
     <string name="collections_albums">Albums</string>
     <string name="collections_new_album">New album</string>
     <string name="collections_favorites">Favorites</string>
     <string name="collections_videos">Videos</string>
+    <string name="collections_screenshots">Screenshots</string>
     <string name="collections_documents">Documents</string>
-    <string name="collections_phone">From this phone</string>
     <string name="collections_telegram">Imported from Telegram</string>
     <string name="collections_trash">Trash</string>
     <string name="collections_library">Library</string>
     <string name="collections_favorites_summary">Photos you mark with the heart</string>
     <string name="collections_videos_summary">All your videos</string>
+    <string name="collections_screenshots_summary">Screenshots from your devices</string>
     <string name="collections_documents_summary">PDFs, documents and spreadsheets</string>
-    <string name="collections_phone_summary">Backed-up folders on this phone</string>
     <string name="collections_telegram_summary">Photos and files imported from your chats</string>
     <string name="collections_trash_summary">Emptied automatically after 30 days</string>
     <string name="collections_albums_empty_title">No albums yet</string>
@@ -42,19 +42,12 @@
     <string name="collections_favorites_empty_body">Tap the heart on a photo to keep it handy here.</string>
     <string name="collections_videos_empty_title">No videos yet</string>
     <string name="collections_videos_empty_body">Videos you back up or upload show up here.</string>
+    <string name="collections_screenshots_empty_title">No screenshots yet</string>
+    <string name="collections_screenshots_empty_body">Screenshots you back up show up here.</string>
     <string name="collections_documents_empty_title">No documents yet</string>
     <string name="collections_documents_empty_body">PDFs, documents and spreadsheets you keep in Files show up here.</string>
     <string name="collections_documents_truncated">Showing the most recent documents. Search by name to find the rest.</string>
     <string name="collections_documents_error">We couldn’t load your documents.</string>
-    <string name="collections_phone_empty_title">This phone isn’t backed up yet</string>
-    <string name="collections_phone_empty_body">Choose which phone folders are encrypted and kept in your cloud.</string>
-    <string name="collections_phone_action">Back up photos</string>
-    <string name="collections_phone_state_done">Up to date</string>
-    <string name="collections_phone_state_scanning">Checking…</string>
-    <string name="collections_phone_state_paused">Paused</string>
-    <string name="collections_phone_state_error">Needs attention</string>
-    <string name="collections_phone_state_off">Off</string>
-    <string name="collections_phone_error">We couldn’t read this phone’s folders.</string>
     <string name="collections_telegram_import">Import from Telegram</string>
     <string name="collections_telegram_empty_title">Bring photos and files from your chats</string>
     <string name="collections_telegram_empty_body">Pick a chat, mark what you want and it imports in the background. Imported items also appear in Photos and Files.</string>
@@ -95,13 +88,5 @@
     <plurals name="collections_telegram_import_count">
         <item quantity="one">Import %1$s</item>
         <item quantity="other">Import %1$s</item>
-    </plurals>
-    <plurals name="collections_phone_pending">
-        <item quantity="one">%1$s left</item>
-        <item quantity="other">%1$s left</item>
-    </plurals>
-    <plurals name="collections_count_items">
-        <item quantity="one">%1$s item</item>
-        <item quantity="other">%1$s items</item>
     </plurals>
 </resources>

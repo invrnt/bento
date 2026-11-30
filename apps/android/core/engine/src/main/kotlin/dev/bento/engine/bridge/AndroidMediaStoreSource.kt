@@ -27,7 +27,8 @@ data class MediaBucket(
     val name: String,
     @SerialName("relative_path") val relativePath: String?,
     val count: Int,
-    @SerialName("video_count") val videoCount: Int
+    @SerialName("video_count") val videoCount: Int,
+    @SerialName("size_bytes") val sizeBytes: Long
 )
 
 @Serializable
@@ -52,6 +53,14 @@ data class MediaScanPage(val items: List<MediaItem>, @SerialName("next_after") v
 
 @Serializable
 data class MediaChangesPage(val items: List<MediaItem>, @SerialName("max_generation") val maxGeneration: Long)
+
+@Serializable
+data class MediaChanges(
+    val generation: Long,
+    @SerialName("volume_version") val volumeVersion: String,
+    val items: List<MediaItem>,
+    @SerialName("deleted_ids") val deletedIds: List<String>
+)
 
 @Serializable
 data class ChangedBuckets(@SerialName("bucket_ids") val bucketIds: List<String>)
@@ -100,18 +109,38 @@ object MediaStoreMapping {
         relativePath = row.relativePath
     )
 
-    /** Groups rows into buckets (sorted by name, then id) with total and video counts. */
+    /** Groups rows into buckets (sorted by name, then id) with total and video counts and summed sizes. */
     fun buckets(rows: Sequence<MediaRow>): List<MediaBucket> {
-        data class Acc(val name: String, val path: String?, var count: Int = 0, var videos: Int = 0)
+        data class Acc(val name: String, val path: String?, var count: Int = 0, var videos: Int = 0, var bytes: Long = 0)
         val byId = LinkedHashMap<String, Acc>()
         for (row in rows) {
             val id = row.bucketId ?: continue
             val acc = byId.getOrPut(id) { Acc(row.bucketName.orEmpty(), row.relativePath) }
             acc.count += 1
             if (row.mediaType == MEDIA_TYPE_VIDEO) acc.videos += 1
+            acc.bytes += row.size?.takeIf { it > 0 } ?: 0
         }
-        return byId.map { (id, acc) -> MediaBucket(id, acc.name, acc.path, acc.count, acc.videos) }
+        return byId.map { (id, acc) -> MediaBucket(id, acc.name, acc.path, acc.count, acc.videos, acc.bytes) }
             .sortedWith(compareBy({ it.name.lowercase() }, { it.bucketId }))
+    }
+
+    /**
+     * One `media_changes` page from rows sorted by generation then id, fetched with `limit + 1`. A full page is cut
+     * before its last generation so the `>` cursor never skips rows sharing it; a page holding a single generation
+     * is returned whole (the query widens for it, see [AndroidMediaStoreSource.media_changes]).
+     */
+    fun changesPage(rows: List<MediaRow>, sinceGeneration: Long, limit: Int, volumeVersion: String): MediaChanges {
+        var page = rows
+        if (rows.size > limit) {
+            page = rows.take(limit)
+            val boundary = rows[limit].generation
+            if (boundary != null && page.last().generation == boundary) {
+                val cut = page.dropLastWhile { it.generation == boundary }
+                if (cut.isNotEmpty()) page = cut
+            }
+        }
+        val max = page.maxOfOrNull { it.generation ?: 0L } ?: sinceGeneration
+        return MediaChanges(maxOf(max, sinceGeneration), volumeVersion, page.map(::item), emptyList())
     }
 
     /** `on_event("media_changed")` payload: `{"bucket_ids": [id]}`, or `{}` (every source) when unknown. */
@@ -167,18 +196,27 @@ class AndroidMediaStoreSource(private val context: Context) : MediaStoreSource {
     }
 
     override fun changes(sinceGeneration: Long, limit: Int): String = bridgeCall {
-        val column = generationColumn()
-        val rows = query(
-            selection = "$BASE_SELECTION AND $column > ?",
-            args = arrayOf(sinceGeneration.toString()),
-            sort = "$column ASC, ${MediaStore.MediaColumns._ID} ASC",
-            limit = limit.coerceIn(1, MAX_PAGE)
-        )
+        val rows = changedRows(sinceGeneration, limit.coerceIn(1, MAX_PAGE))
         val max = rows.maxOfOrNull { it.generation ?: 0L } ?: sinceGeneration
         BridgeJson.encodeToString(
             MediaChangesPage.serializer(),
             MediaChangesPage(rows.map(MediaStoreMapping::item), maxOf(max, sinceGeneration))
         )
+    }
+
+    @Suppress("FunctionName", "ktlint:standard:function-naming")
+    override fun media_changes(sinceGeneration: Long): String = bridgeCall {
+        val volumeVersion = MediaStore.getVersion(context)
+        val rows = changedRows(sinceGeneration, MAX_PAGE + 1)
+        val single = rows.firstOrNull()?.generation?.takeIf { rows.size > MAX_PAGE && it == rows[MAX_PAGE].generation }
+        // One generation larger than a page (bulk edit, or DATE_MODIFIED seconds on Android 10): return all of it.
+        val page = if (single != null) {
+            val whole = changedRows(sinceGeneration, null, upTo = single)
+            MediaStoreMapping.changesPage(whole, sinceGeneration, whole.size, volumeVersion)
+        } else {
+            MediaStoreMapping.changesPage(rows, sinceGeneration, MAX_PAGE, volumeVersion)
+        }
+        BridgeJson.encodeToString(MediaChanges.serializer(), page)
     }
 
     override fun exists(mediaIds: String): String = bridgeCall {
@@ -236,6 +274,18 @@ class AndroidMediaStoreSource(private val context: Context) : MediaStoreSource {
         observer = null
         observerThread?.quitSafely()
         observerThread = null
+    }
+
+    /** Rows with generation in (`since`, `upTo`], by generation then id. */
+    private fun changedRows(since: Long, limit: Int?, upTo: Long? = null): List<MediaRow> {
+        val column = generationColumn()
+        val bounded = if (upTo != null) " AND $column <= ?" else ""
+        return query(
+            selection = "$BASE_SELECTION AND $column > ?$bounded",
+            args = listOfNotNull(since.toString(), upTo?.toString()).toTypedArray(),
+            sort = "$column ASC, ${MediaStore.MediaColumns._ID} ASC",
+            limit = limit
+        )
     }
 
     private fun granted(permission: String): Boolean =

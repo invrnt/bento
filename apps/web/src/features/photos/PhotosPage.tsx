@@ -1,92 +1,111 @@
-import { useEffect, useMemo, useState } from "react";
-import { Eye, Heart, Images, Import, Search, Send, Sparkles, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import { Eye, Heart, Images, Import, Search, Send, Sparkles, SquareLibrary, SquareMinus, Trash2, X } from "lucide-react";
 
+import { albumsApi as defaultAlbumsApi } from "../../api/albums";
+import type { Album, AlbumsApi } from "../../api/albums";
+import { photosApi } from "../../api/photos";
+import type { PhotoAsset, PhotosApi, SearchPhotoResult, TimelineFilter } from "../../api/photos";
+import { restoreTrash } from "../../api/trash";
 import { Button } from "../../components/Button";
-import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { IconButton } from "../../components/IconButton";
 import { Input } from "../../components/Input";
 import type { MenuItem } from "../../components/Menu";
 import { PageHeader } from "../../components/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { Thumbnail } from "../../components/Thumbnail";
-import { driveApi } from "../../api/drive";
-import { photosApi } from "../../api/photos";
-import type { PhotoAsset, PhotoTimelineGroup, PhotosApi, SearchPhotoResult } from "../../api/photos";
-import { restoreTrash } from "../../api/trash";
+import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
+import { formatMessage, formatNumber, formatPlural } from "../../lib/format";
 import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
 import type { ImportApi } from "../import/ImportFromTelegramDialog";
 import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
-import { deleteWithUndo, settleDeletes } from "../trash/undoableDelete";
+import { deleteWithUndo } from "../trash/undoableDelete";
+import { assetLocalDate, localDateString, monthOf } from "./dateGrouping";
 import { PhotoLightbox } from "./PhotoLightbox";
 import { PhotoTimeline } from "./PhotoTimeline";
 import { PhotoUploadButton } from "./PhotoUploadButton";
+import { BulkBar } from "./timeline/BulkBar";
+import { FilterChips } from "./timeline/FilterChips";
+import { MemoriesCard, memoriesEnabled } from "./timeline/MemoriesCard";
+import type { MemoryItem } from "./timeline/types";
+import { UploadDropZone } from "./timeline/UploadDropZone";
+import { UploadTray } from "./timeline/UploadTray";
+import { useSelection } from "./timeline/useSelection";
+import { useMemories, useTimeline, useTimelineIndex } from "./timeline/useTimeline";
+import { useUploadQueue } from "./timeline/useUploadQueue";
 
 export type PhotosPageProps = {
+  albumsApi?: AlbumsApi;
   api?: PhotosApi;
-  /** Moves an asset to trash (`DELETE /assets/{id}`). */
-  deleteAsset?: (assetId: string) => Promise<unknown>;
-  favoritesOnly?: boolean;
+  /** Replaces the page header's context line (an album shows its item count). */
+  description?: ReactNode;
+  /** Shown above the title (an album shows the way back to Álbumes). */
+  eyebrow?: ReactNode;
+  /** A fixed server-side view (Favoritos, an album…); hides the filter chips, uploads and Recuerdos. */
+  fixedFilter?: TimelineFilter;
   importApi?: ImportApi;
   initialQuery?: string;
+  /** Called after assets are taken out of the album shown by an `album:<id>` filter. */
+  onRemovedFromAlbum?: (assetIds: string[]) => void;
   restoreFromTrash?: (ids: string[]) => Promise<unknown>;
   shareApi?: ShareApi;
+  /** Replaces the page title (an album shows its name). */
+  title?: ReactNode;
 };
 
-type LoadState = "idle" | "loading" | "ready" | "error";
+type SearchState = "idle" | "loading" | "ready" | "error";
 
 export function PhotosPage({
+  albumsApi = defaultAlbumsApi,
   api = photosApi,
-  deleteAsset = (assetId) => driveApi.deleteAsset(assetId),
-  favoritesOnly = false,
+  description,
+  eyebrow,
+  fixedFilter,
   importApi,
   initialQuery = "",
+  onRemovedFromAlbum,
   restoreFromTrash = restoreTrash,
   shareApi,
+  title,
 }: PhotosPageProps) {
-  const [groups, setGroups] = useState<PhotoTimelineGroup[]>([]);
-  const [loadState, setLoadState] = useState<LoadState>("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [chosenFilter, setChosenFilter] = useState<TimelineFilter>("all");
+  const filter = fixedFilter ?? chosenFilter;
+  const isFavorites = fixedFilter === "favorites";
+  const main = fixedFilter === undefined;
+  const albumId = filter.startsWith("album:") ? filter.slice("album:".length) : null;
+  const today = localDateString();
+
+  const timeline = useTimeline(api, filter);
+  const index = useTimelineIndex(api, filter);
+  const memories = useMemories(api, today, main && filter === "all" && memoriesEnabled());
+  const assets = useMemo(() => timeline.days.flatMap((day) => day.assets), [timeline.days]);
+  const orderedIds = useMemo(() => assets.map((asset) => asset.id), [assets]);
+  const selection = useSelection(api, filter, orderedIds);
+
   const [selectedAsset, setSelectedAsset] = useState<PhotoAsset | null>(null);
+  const [scrollToDate, setScrollToDate] = useState<string | null>(null);
+  const [pendingDay, setPendingDay] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [query, setQuery] = useState(initialQuery);
   const [searchResults, setSearchResults] = useState<SearchPhotoResult[]>([]);
-  const [searchState, setSearchState] = useState<LoadState>("idle");
+  const [searchState, setSearchState] = useState<SearchState>("idle");
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
-  useEffect(() => {
-    let active = true;
+  const { refresh: refreshTimeline } = timeline;
+  const { reload: reloadIndex } = index;
+  const refreshAll = useCallback(async () => {
+    reloadIndex();
+    await refreshTimeline();
+  }, [refreshTimeline, reloadIndex]);
 
-    async function loadTimeline() {
-      // Refreshes after a delete or undo keep the timeline on screen instead of flashing a loader.
-      setLoadState((current) => (current === "ready" ? "ready" : "loading"));
-      setError(null);
-      try {
-        const response = await api.getTimeline();
-        if (active) {
-          setGroups(response.groups);
-          setLoadState("ready");
-        }
-      } catch (caught) {
-        if (active) {
-          setError(caught instanceof Error ? caught.message : t("photos.loadError"));
-          setLoadState("error");
-        }
-      }
-    }
-
-    void loadTimeline();
-
-    return () => {
-      active = false;
-    };
-  }, [api, refreshKey]);
+  const uploads = useUploadQueue(api, () => void refreshAll());
 
   useEffect(() => {
     let active = true;
     const trimmed = query.trim();
-
     if (!trimmed) {
       setSearchResults([]);
       setSearchState("idle");
@@ -94,109 +113,272 @@ export function PhotosPage({
         active = false;
       };
     }
-
-    async function loadSearch() {
-      setSearchState("loading");
-      try {
-        const response = await api.searchPhotos(trimmed);
-        if (active) {
-          setSearchResults(response.items);
-          setSearchState("ready");
-        }
-      } catch {
-        if (active) {
-          setSearchResults([]);
-          setSearchState("error");
-        }
-      }
-    }
-
-    void loadSearch();
-
+    setSearchState("loading");
+    api
+      .searchPhotos(trimmed)
+      .then((response) => {
+        if (!active) return;
+        setSearchResults(response.items);
+        setSearchState("ready");
+      })
+      .catch(() => {
+        if (!active) return;
+        setSearchResults([]);
+        setSearchState("error");
+      });
     return () => {
       active = false;
     };
   }, [api, query]);
 
-  const visibleGroups = useMemo(() => {
-    if (!favoritesOnly) {
-      return groups;
+  // Selecting a day that continues on the next page loads the rest of the day first.
+  const { days, fetchNext, fetchingNext, hasMore } = timeline;
+  const { setDay } = selection;
+  useEffect(() => {
+    if (!pendingDay) return;
+    const last = days[days.length - 1];
+    if (last?.date === pendingDay && hasMore) {
+      if (!fetchingNext) fetchNext();
+      return;
     }
+    const day = days.find((group) => group.date === pendingDay);
+    if (day) setDay(day.assets.map((asset) => asset.id), true);
+    setPendingDay(null);
+  }, [days, fetchNext, fetchingNext, hasMore, pendingDay, setDay]);
 
-    return groups
-      .map((group) => ({ ...group, assets: group.assets.filter((asset) => asset.favorite) }))
-      .filter((group) => group.assets.length > 0);
-  }, [favoritesOnly, groups]);
+  function onSelectDay(date: string, checked: boolean) {
+    const day = days.find((group) => group.date === date);
+    if (!day) return;
+    if (checked && days[days.length - 1]?.date === date && hasMore) {
+      setPendingDay(date);
+      return;
+    }
+    setDay(day.assets.map((asset) => asset.id), checked);
+  }
 
-  const visibleAssets = useMemo(() => visibleGroups.flatMap((group) => group.assets), [visibleGroups]);
-  const selectedIndex = selectedAsset ? visibleAssets.findIndex((asset) => asset.id === selectedAsset.id) : -1;
-  const nextAsset = selectedIndex >= 0 && selectedIndex < visibleAssets.length - 1 ? visibleAssets[selectedIndex + 1] : null;
-  const previousAsset = selectedIndex > 0 ? visibleAssets[selectedIndex - 1] : null;
+  const selectedIndex = selectedAsset ? orderedIds.indexOf(selectedAsset.id) : -1;
+  const nextAsset = selectedIndex >= 0 && selectedIndex < assets.length - 1 ? assets[selectedIndex + 1] : null;
+  const previousAsset = selectedIndex > 0 ? assets[selectedIndex - 1] : null;
 
-  async function toggleFavorite(asset: PhotoAsset) {
-    const updated = await api.toggleFavorite(asset.id, !asset.favorite);
-    setGroups((current) => updateAssetInGroups(current, updated));
+  useEffect(() => {
+    if (selectedIndex >= 0 && selectedIndex >= assets.length - 3 && hasMore) fetchNext();
+  }, [assets.length, fetchNext, hasMore, selectedIndex]);
+
+  function replaceAsset(updated: PhotoAsset) {
+    timeline.patchAsset(updated);
     setSelectedAsset((current) => (current?.id === updated.id ? updated : current));
   }
 
-  async function openSearchResult(result: SearchPhotoResult) {
-    if (!result.asset_id) {
-      return;
+  async function toggleFavorite(asset: PhotoAsset) {
+    const updated = await api.toggleFavorite(asset.id, !asset.favorite);
+    replaceAsset(updated);
+    if (isFavorites && !updated.favorite) {
+      timeline.removeAssets([updated.id]);
+      reloadIndex();
     }
-
-    const asset = await api.getPhoto(result.asset_id);
-    setSelectedAsset(asset);
   }
 
-  function share(asset: PhotoAsset) {
-    setShareTarget({ id: asset.id, name: asset.filename });
-  }
-
-  async function remove(asset: PhotoAsset) {
-    if (selectedAsset?.id === asset.id) {
+  async function trashIds(ids: string[]) {
+    if (ids.length === 0) return;
+    if (selectedAsset && ids.includes(selectedAsset.id)) {
       setSelectedAsset(nextAsset ?? previousAsset ?? null);
     }
-
     await deleteWithUndo({
-      onChange: refresh,
-      perform: () => settleDeletes([asset.id], deleteAsset),
+      onChange: refreshAll,
+      perform: async () => {
+        await api.bulkAction({ action: "trash", asset_ids: ids });
+        timeline.removeAssets(ids);
+        selection.prune(ids);
+        return { failed: 0, trashedIds: ids };
+      },
       restore: restoreFromTrash,
     });
+  }
+
+  async function trashSelection() {
+    const target = selection.target();
+    if (!target.selection_id) {
+      await trashIds(target.asset_ids);
+      selection.clear();
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      const { count } = await api.bulkAction({ action: "trash", selection_id: target.selection_id });
+      selection.clear();
+      showToast({
+        icon: <Trash2 />,
+        message: formatPlural(count, { one: "trash.toast.moved.one", other: "trash.toast.moved.other" }),
+      });
+      await refreshAll();
+    } catch {
+      showToast({ message: t("trash.toast.moveFailed"), tone: "danger" });
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function bulkFavorite(favorite: boolean) {
+    setBulkBusy(true);
+    try {
+      const { count } = await api.bulkAction({ action: favorite ? "favorite" : "unfavorite", ...selection.target() });
+      selection.clear();
+      showToast({
+        icon: <Heart />,
+        message: formatPlural(count, favorite
+          ? { one: "photos.bulk.favorited.one", other: "photos.bulk.favorited.other" }
+          : { one: "photos.bulk.unfavorited.one", other: "photos.bulk.unfavorited.other" }),
+        tone: "success",
+      });
+      await refreshAll();
+    } catch {
+      showToast({ message: t("photos.bulk.failed"), tone: "danger" });
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function bulkAddToAlbum(album: Album) {
+    setBulkBusy(true);
+    try {
+      const { count } = await api.bulkAction({ action: "add_to_album", album_id: album.id, ...selection.target() });
+      selection.clear();
+      showToast({
+        icon: <SquareLibrary />,
+        message: formatMessage("photos.bulk.addedToAlbum", { album: album.title, count: formatNumber(count) }),
+        tone: "success",
+      });
+    } catch {
+      showToast({ message: t("photos.bulk.failed"), tone: "danger" });
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function removeFromAlbum(asset: PhotoAsset) {
+    if (!albumId) return;
+    try {
+      await albumsApi.removeAlbumItem(albumId, asset.id);
+      if (selectedAsset?.id === asset.id) setSelectedAsset(null);
+      timeline.removeAssets([asset.id]);
+      selection.prune([asset.id]);
+      reloadIndex();
+      onRemovedFromAlbum?.([asset.id]);
+      showToast({ icon: <SquareMinus />, message: t("albums.removed"), tone: "success" });
+    } catch {
+      showToast({ message: t("photos.bulk.failed"), tone: "danger" });
+    }
+  }
+
+  function onGridTrash(focused: PhotoAsset) {
+    if (selection.state.all || selection.state.ids.size > 0) void trashSelection();
+    else void trashIds([focused.id]);
+  }
+
+  async function openSearchResult(result: SearchPhotoResult) {
+    if (!result.asset_id) return;
+    setSelectedAsset(await api.getPhoto(result.asset_id));
+  }
+
+  function openMemory(item: MemoryItem) {
+    timeline.jumpTo(item.cursor);
+    setScrollToDate(item.day);
+  }
+
+  function showUploaded(asset: PhotoAsset) {
+    const day = assetLocalDate(asset);
+    if (filter !== "all") {
+      setChosenFilter("all");
+      setScrollToDate(day);
+      return;
+    }
+    const month = index.months.find((entry) => entry.month === monthOf(day));
+    timeline.jumpTo(month && index.months[0]?.month !== month.month ? month.first_cursor : null);
+    setScrollToDate(day);
   }
 
   function menuFor(asset: PhotoAsset): MenuItem[] {
     return [
       { icon: <Eye />, id: "quicklook", label: t("quicklook.action"), onSelect: () => setSelectedAsset(asset) },
-      { icon: <Send />, id: "share", label: t("share.action"), onSelect: () => share(asset) },
+      { icon: <Send />, id: "share", label: t("share.action"), onSelect: () => setShareTarget({ id: asset.id, name: asset.filename }) },
       {
         icon: <Heart />,
         id: "favorite",
         label: asset.favorite ? t("photos.unfavorite") : t("photos.favorite"),
         onSelect: () => void toggleFavorite(asset),
       },
-      { icon: <Trash2 />, id: "delete", label: t("photos.delete"), onSelect: () => void remove(asset), separatorBefore: true, tone: "danger" },
+      ...(albumId
+        ? [{ icon: <SquareMinus />, id: "remove-from-album", label: t("albums.removeFromAlbum"), onSelect: () => void removeFromAlbum(asset) }]
+        : []),
+      { icon: <Trash2 />, id: "delete", label: t("photos.delete"), onSelect: () => void trashIds([asset.id]), separatorBefore: true, tone: "danger" },
     ];
   }
 
-  const emptyTitle = favoritesOnly ? t("favorites.emptyTitle") : t("photos.emptyTitle");
-  const emptyBody = favoritesOnly ? t("favorites.emptyBody") : t("photos.emptyBody");
-  const refresh = () => setRefreshKey((value) => value + 1);
+  const selectionCount = selection.state.all ? selection.state.all.count : selection.state.ids.size;
+  const ready = timeline.status === "ready";
+  const empty = ready && timeline.days.length === 0 && timeline.startCursor === null;
+  const emptyTitle = isFavorites
+    ? t("favorites.emptyTitle")
+    : albumId
+      ? t("albums.timelineEmptyTitle")
+      : filter === "all"
+        ? t("photos.emptyTitle")
+        : t("photos.filter.emptyTitle");
+  const emptyBody = isFavorites
+    ? t("favorites.emptyBody")
+    : albumId
+      ? t("albums.timelineEmptyBody")
+      : filter === "all"
+        ? t("photos.emptyBody")
+        : t("photos.filter.emptyBody");
+
+  const content = (
+    <>
+      {timeline.status === "loading" ? <LoadingState label={t("photos.loading")} /> : null}
+      {timeline.status === "error" ? <ErrorState body={timeline.error ?? t("photos.loadError")} onRetry={() => timeline.jumpTo(timeline.startCursor)} /> : null}
+      {empty ? (
+        <EmptyState
+          action={main && filter === "all" ? <PhotoUploadButton label={t("photos.uploadFirst")} onFiles={uploads.add} variant="secondary" /> : null}
+          body={emptyBody}
+          icon={isFavorites || filter === "favorites" ? <Heart /> : albumId ? <SquareLibrary /> : <Images />}
+          title={emptyTitle}
+        />
+      ) : null}
+      {ready && !empty ? (
+        <PhotoTimeline
+          header={main ? <MemoriesCard items={memories} onOpen={openMemory} today={today} /> : null}
+          menuFor={menuFor}
+          months={index.months}
+          onOpen={setSelectedAsset}
+          onScrollTargetDone={() => setScrollToDate(null)}
+          onSelectDay={onSelectDay}
+          onTrash={onGridTrash}
+          resetKey={filter}
+          scrollToDate={timeline.reloading ? null : scrollToDate}
+          selection={selection}
+          showFavoriteMarkers={!isFavorites && filter !== "favorites"}
+          timeline={timeline}
+        />
+      ) : null}
+    </>
+  );
 
   return (
-    <div className="grid w-full content-start gap-8">
+    <div className="relative flex w-full flex-1 flex-col gap-5">
       <PageHeader
         actions={
-          !favoritesOnly ? (
+          main ? (
             <>
               <Button leadingIcon={<Import />} onClick={() => setImportOpen(true)}>
                 {t("import.action")}
               </Button>
-              <PhotoUploadButton api={api} onUploaded={refresh} />
+              <PhotoUploadButton onFiles={uploads.add} />
             </>
           ) : null
         }
-        description={favoritesOnly ? t("favorites.subtitle") : t("photos.subtitle")}
-        title={favoritesOnly ? t("favorites.title") : t("photos.title")}
+        description={description ?? (isFavorites ? t("favorites.subtitle") : t("photos.subtitle"))}
+        eyebrow={eyebrow}
+        title={title ?? (isFavorites ? t("favorites.title") : t("photos.title"))}
       >
         <Input
           hideLabel
@@ -204,9 +386,7 @@ export function PhotosPage({
           leadingIcon={<Search />}
           onChange={(event) => setQuery(event.currentTarget.value)}
           placeholder={t("photos.searchPlaceholder")}
-          trailing={
-            query ? <IconButton icon={<X />} label={t("photos.searchClear")} onClick={() => setQuery("")} size="sm" /> : null
-          }
+          trailing={query ? <IconButton icon={<X />} label={t("photos.searchClear")} onClick={() => setQuery("")} size="sm" /> : null}
           type="search"
           value={query}
           wrapperClassName="max-w-md"
@@ -215,33 +395,41 @@ export function PhotosPage({
 
       {query.trim() ? <SearchResults items={searchResults} onOpen={openSearchResult} state={searchState} /> : null}
 
-      {loadState === "loading" ? <LoadingState label={t("photos.loading")} /> : null}
-      {loadState === "error" ? <ErrorState body={error ?? t("photos.loadError")} onRetry={refresh} /> : null}
-      {loadState === "ready" && visibleGroups.length === 0 ? (
-        <EmptyState
-          action={
-            !favoritesOnly ? (
-              <PhotoUploadButton api={api} label={t("photos.uploadFirst")} onUploaded={refresh} variant="secondary" />
-            ) : null
-          }
-          body={emptyBody}
-          icon={favoritesOnly ? <Heart /> : <Images />}
-          title={emptyTitle}
-        />
-      ) : null}
-      {loadState === "ready" && visibleGroups.length > 0 ? (
-        <PhotoTimeline groups={visibleGroups} menuFor={menuFor} onOpen={setSelectedAsset} showFavoriteMarkers={!favoritesOnly} />
-      ) : null}
+      <div className="flex min-h-12 items-center">
+        {selectionCount > 0 ? (
+          <div className="w-full">
+            <BulkBar
+              albumsApi={albumsApi}
+              busy={bulkBusy}
+              count={selectionCount}
+              onAddToAlbum={(album) => void bulkAddToAlbum(album)}
+              onClear={selection.clear}
+              onFavorite={(favorite) => void bulkFavorite(favorite)}
+              onTrash={() => void trashSelection()}
+            />
+          </div>
+        ) : main ? (
+          <FilterChips onChange={setChosenFilter} value={chosenFilter} />
+        ) : null}
+      </div>
 
+      {main ? <UploadDropZone onFiles={uploads.add}>{content}</UploadDropZone> : <div className="relative flex min-h-0 flex-1 flex-col">{content}</div>}
+
+      <UploadTray items={uploads.items} onClose={uploads.clear} onRetry={uploads.retryFailed} onShow={showUploaded} />
       <PhotoLightbox
+        api={api}
         asset={selectedAsset}
+        onAssetChange={(updated) => {
+          replaceAsset(updated);
+          void refreshAll();
+        }}
         onClose={() => setSelectedAsset(null)}
-        onDelete={(asset) => void remove(asset)}
+        onDelete={(asset) => void trashIds([asset.id])}
         onNext={nextAsset ? () => setSelectedAsset(nextAsset) : undefined}
         onPrevious={previousAsset ? () => setSelectedAsset(previousAsset) : undefined}
-        onShare={share}
-        onToggleFavorite={toggleFavorite}
-        position={selectedIndex >= 0 ? { index: selectedIndex, total: visibleAssets.length } : undefined}
+        onShare={(asset) => setShareTarget({ id: asset.id, name: asset.filename })}
+        onToggleFavorite={(asset) => void toggleFavorite(asset)}
+        position={selectedIndex >= 0 ? { index: selectedIndex, total: assets.length } : undefined}
       />
       <ShareToTelegramDialog api={shareApi} onClose={() => setShareTarget(null)} target={shareTarget} />
       <ImportFromTelegramDialog api={importApi} onClose={() => setImportOpen(false)} open={importOpen} />
@@ -256,22 +444,17 @@ function SearchResults({
 }: {
   items: SearchPhotoResult[];
   onOpen: (result: SearchPhotoResult) => void;
-  state: LoadState;
+  state: SearchState;
 }) {
   if (state === "loading") {
     return <LoadingState className="min-h-24" label={t("photos.searching")} />;
   }
-
   if (state === "error") {
     return <ErrorState body={t("photos.searchError")} />;
   }
-
   if (state === "ready" && items.length === 0) {
-    return (
-      <EmptyState body={t("photos.searchEmptyBody")} icon={<Search />} size="sm" title={t("photos.searchEmptyTitle")} />
-    );
+    return <EmptyState body={t("photos.searchEmptyBody")} icon={<Search />} size="sm" title={t("photos.searchEmptyTitle")} />;
   }
-
   if (items.length === 0) {
     return null;
   }
@@ -305,11 +488,4 @@ function SearchResults({
       </div>
     </section>
   );
-}
-
-function updateAssetInGroups(groups: PhotoTimelineGroup[], updated: PhotoAsset): PhotoTimelineGroup[] {
-  return groups.map((group) => ({
-    ...group,
-    assets: group.assets.map((asset) => (asset.id === updated.id ? updated : asset)),
-  }));
 }

@@ -92,6 +92,9 @@ class AndroidDeviceConditions(private val context: Context) : DeviceConditions {
 
     override fun snapshot(): String = BridgeJson.encodeToString(DeviceConditionsSnapshot.serializer(), current())
 
+    @Suppress("FunctionName", "ktlint:standard:function-naming")
+    override fun time_zone_id(): String = java.util.TimeZone.getDefault().id
+
     fun current(): DeviceConditionsSnapshot = ConditionsMapping.map(read())
 
     private fun read(): RawConditions {

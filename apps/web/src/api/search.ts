@@ -31,7 +31,11 @@ export type SearchFacet = {
   type: SearchResultType;
 };
 
+export type SearchDeviceFacet = { id: string; name: string };
+
 export type SearchResponse = {
+  /** Devices assets were added from (filter with `SearchRequest.deviceId`), when the backend reports them. */
+  devices?: SearchDeviceFacet[];
   facets: SearchFacet[];
   items: SearchHit[];
   next_cursor: string | null;
@@ -41,6 +45,8 @@ export type SearchRequest = {
   cursor?: string;
   dateFrom?: string;
   dateTo?: string;
+  /** Only assets added from this device (`asset_sources`). */
+  deviceId?: string;
   folderId?: string;
   limit?: number;
   q?: string;
@@ -71,6 +77,7 @@ function toQueryString(request: SearchRequest): string {
   appendIfPresent(params, "folder_id", request.folderId);
   appendIfPresent(params, "date_from", request.dateFrom);
   appendIfPresent(params, "date_to", request.dateTo);
+  appendIfPresent(params, "device_id", request.deviceId);
   appendIfPresent(params, "cursor", request.cursor);
 
   if (request.limit !== undefined) {

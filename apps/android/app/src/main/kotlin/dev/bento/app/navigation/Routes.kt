@@ -43,8 +43,8 @@ sealed interface Route : NavKey {
 
     @Serializable data object Documents : Route
 
-    /** Del teléfono: backed-up phone folders. */
-    @Serializable data object PhoneFolders : Route
+    /** Capturas: screenshots (`filter=screenshots`). */
+    @Serializable data object Screenshots : Route
 
     /** Importado de Telegram, then its chat picker and one chat's media. */
     @Serializable data object TelegramImports : Route

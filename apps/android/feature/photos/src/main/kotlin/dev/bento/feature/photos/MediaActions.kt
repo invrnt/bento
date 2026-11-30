@@ -8,12 +8,15 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.bento.api.ApiException
 import dev.bento.api.generated.AssetResponse
+import dev.bento.api.generated.PhotoBulkRequest
 import dev.bento.api.generated.TelegramChatResponse
 import dev.bento.data.AlbumsRepository
 import dev.bento.data.DriveRepository
+import dev.bento.data.PhotoBulkActions
 import dev.bento.data.TelegramMediaRepository
 import dev.bento.data.TimelineRepository
 import dev.bento.data.Undoable
+import dev.bento.feature.photos.date.EditDateResult
 import dev.bento.strings.R as StringsR
 import java.io.IOException
 import javax.inject.Inject
@@ -131,6 +134,92 @@ class MediaActions @Inject constructor(
         val undos = assets.map { drive.move(it.id, folderId, it.folderId) }
         val combined = undos.singleOrNull() ?: dev.bento.data.optimistic({}, {}, {}, { undos.forEach { it.undo() } })
         send(MediaEvent.Undo(UiText(StringsR.string.photos_moved_to_folder, listOf(folderName)), combined))
+    }
+
+    // --- Selections that include unloaded photos (server tokens, `POST /photos/bulk`) --------------------------------
+
+    /** Favorite / unfavorite a selection; explicit-only selections stay on the per-photo optimistic path. */
+    fun favorite(selection: SelectionSnapshot, favorite: Boolean) {
+        if (!selection.hasUnloaded) return favorite(selection.explicit, favorite)
+        run {
+            val undo = bulk(selection, PhotoBulkRequest(action = if (favorite) PhotoBulkActions.FAVORITE else PhotoBulkActions.UNFAVORITE))
+            sendUndo(UiText(if (favorite) StringsR.string.photos_favorites_added else StringsR.string.photos_favorites_removed), undo)
+        }
+    }
+
+    fun trash(selection: SelectionSnapshot) {
+        if (!selection.hasUnloaded) return trash(selection.explicitIds)
+        run {
+            val undo = bulk(selection, PhotoBulkRequest(action = PhotoBulkActions.TRASH))
+            send(MediaEvent.Trashed(selection.explicitIds))
+            sendUndo(UiText(StringsR.plurals.photos_trashed_many, listOf(selection.count), plural = true, quantity = selection.count), undo)
+        }
+    }
+
+    fun addToAlbum(albumId: String, title: String, selection: SelectionSnapshot) {
+        if (!selection.hasUnloaded) return addToAlbum(albumId, title, selection.explicitIds)
+        run {
+            val undo = bulk(selection, PhotoBulkRequest(action = PhotoBulkActions.ADD_TO_ALBUM, albumId = albumId))
+            sendUndo(UiText(StringsR.string.photos_added_to_album, listOf(title)), undo)
+        }
+    }
+
+    fun createAlbum(title: String, selection: SelectionSnapshot) {
+        if (!selection.hasUnloaded) return createAlbum(title, selection.explicitIds)
+        run {
+            val album = albums.createWith(title, emptyList())
+            bulk(selection, PhotoBulkRequest(action = PhotoBulkActions.ADD_TO_ALBUM, albumId = album.id))
+            send(MediaEvent.Message(UiText(StringsR.string.photos_added_to_album, listOf(album.title))))
+        }
+    }
+
+    fun move(selection: SelectionSnapshot, folderId: String?, folderName: String) {
+        if (!selection.hasUnloaded) return move(selection.explicit, folderId, folderName)
+        run {
+            val undo = bulk(selection, PhotoBulkRequest(action = PhotoBulkActions.MOVE, folderId = folderId))
+            sendUndo(UiText(StringsR.string.photos_moved_to_folder, listOf(folderName)), undo)
+        }
+    }
+
+    /** `Editar fecha y hora` for a selection: shift every capture time, or set them all to one moment. */
+    fun editDates(selection: SelectionSnapshot, result: EditDateResult) = run {
+        val request = when (result) {
+            is EditDateResult.Shift -> PhotoBulkRequest(action = PhotoBulkActions.SHIFT_DATE, deltaMinutes = result.deltaMinutes.toLong())
+
+            is EditDateResult.Set -> PhotoBulkRequest(
+                action = PhotoBulkActions.SET_DATE,
+                takenLocal = result.takenLocal,
+                offsetMin = result.offsetMin?.toLong()
+            )
+        }
+        val undo = bulk(selection, request)
+        sendUndo(UiText(StringsR.plurals.photos_edit_date_done, listOf(selection.count), plural = true, quantity = selection.count), undo)
+    }
+
+    /**
+     * One bulk call per server token (a token covers one span; the server unions a token with explicit ids), the
+     * explicit ids riding on the first; a single undo reverts them all.
+     */
+    private suspend fun bulk(selection: SelectionSnapshot, base: PhotoBulkRequest): Undoable {
+        val requests = if (selection.ranges.isEmpty()) {
+            listOf(base.copy(assetIds = selection.explicitIds))
+        } else {
+            selection.ranges.mapIndexed { i, range ->
+                base.copy(selectionId = range.selectionId, assetIds = if (i == 0) selection.explicitIds else emptyList())
+            }
+        }
+        val undos = requests.map { timeline.bulk(it) }
+        return undos.singleOrNull() ?: dev.bento.data.optimistic(
+            applyLocal = {},
+            rollbackLocal = {},
+            remote = {},
+            inverse = if (undos.all { it.canUndo }) ({ undos.asReversed().forEach { it.undo() } }) else null
+        )
+    }
+
+    /** `Deshacer` only when the server can revert it (set_date, move and token adds cannot). */
+    private fun sendUndo(message: UiText, undo: Undoable) {
+        send(if (undo.canUndo) MediaEvent.Undo(message, undo) else MediaEvent.Message(message))
     }
 
     fun rename(asset: AssetResponse, name: String) = run {

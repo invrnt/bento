@@ -32,16 +32,19 @@ object TransferState {
         internal set
 }
 
-/** The transfer itself: hold `transfer` and drain in 5-minute slices while work remains. */
-internal suspend fun runTransfer(engine: BentoEngine, slices: Int = MAX_SLICES) {
+/** The transfer itself: hold `transfer` and drain in 5-minute slices while work remains; true when drained. */
+internal suspend fun runTransfer(engine: BentoEngine, slices: Int = MAX_SLICES): Boolean {
     TransferState.active = true
     try {
+        var remaining = -1
         engine.withHolder(EngineHolder.Transfer) {
             repeat(slices) {
                 val result = engine.runWorkerUntil(System.currentTimeMillis() + SLICE_MS)
+                remaining = result.remaining
                 if (!RunPlanner.continueTransfer(result)) return@withHolder
             }
         }
+        return remaining == 0
     } finally {
         TransferState.active = false
     }
@@ -59,9 +62,11 @@ object TransferScheduler {
     const val JOB_ID = 7001
 
     fun start(context: Context, estimatedBytes: Long = JobInfo.NETWORK_BYTES_UNKNOWN.toLong()) {
+        BackupPrefsMirror.setTransferPending(context, true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val job = JobInfo.Builder(JOB_ID, ComponentName(context, TransferJobService::class.java))
                 .setUserInitiated(true)
+                .setPersisted(true) // survives reboots (RECEIVE_BOOT_COMPLETED)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setEstimatedNetworkBytes(estimatedBytes, JobInfo.NETWORK_BYTES_UNKNOWN.toLong())
                 .build()
@@ -73,6 +78,7 @@ object TransferScheduler {
 
     /** `Pausar`: stop the running transfer (the backlog stays queued for the next run). */
     fun stop(context: Context) {
+        BackupPrefsMirror.setTransferPending(context, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             context.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
         } else {
@@ -105,8 +111,9 @@ class TransferJobService : JobService() {
             )
         }
         running = scope.launch {
-            val ok = runCatching { runTransfer(engine) }.isSuccess
-            jobFinished(params, !ok)
+            val outcome = runCatching { runTransfer(engine) }
+            if (outcome.getOrNull() == true) BackupPrefsMirror.setTransferPending(this@TransferJobService, false)
+            jobFinished(params, outcome.isFailure)
         }
         return true
     }
@@ -145,7 +152,9 @@ class TransferForegroundService : Service() {
         )
         if (running?.isActive != true) {
             running = scope.launch {
-                runCatching { runTransfer(engine) }
+                if (runCatching { runTransfer(engine) }.getOrNull() == true) {
+                    BackupPrefsMirror.setTransferPending(this@TransferForegroundService, false)
+                }
                 ServiceCompat.stopForeground(this@TransferForegroundService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }

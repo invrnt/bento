@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -88,7 +89,10 @@ def test_backup_scans_incrementally_and_files_photos_and_drive_folders(tmp_path:
         assets = _assets(components)
         assert [asset.filename for asset in assets] == ["itinerario.pdf", "notas.txt", "playa.jpg"]
         by_name = {asset.filename: asset for asset in assets}
-        assert by_name["playa.jpg"].mode == AssetMode.PHOTOS.value and by_name["playa.jpg"].folder_id is None
+        photo = by_name["playa.jpg"]
+        assert photo.mode == AssetMode.PHOTOS.value and photo.placement == "auto" and photo.taken_local
+        year, month = photo.taken_local[:4], photo.taken_local[:7]
+        assert re.fullmatch(rf"Fotos/{year}/{month} \w+", _folder_path(components, photo.folder_id))  # D1 date layout
         assert _folder_path(components, by_name["notas.txt"].folder_id) == "Respaldo/Fotos de Ana"
         assert _folder_path(components, by_name["itinerario.pdf"].folder_id) == "Respaldo/Fotos de Ana/viajes/2024"
         with session_scope(components.session_factory) as session:
@@ -116,7 +120,8 @@ def test_backup_scans_incrementally_and_files_photos_and_drive_folders(tmp_path:
         assert (summary.queued, summary.removed) == (1, 1)
         await JobRunner(components).run_all()
         names = [asset.filename for asset in _assets(components)]
-        assert names.count("notas.txt") == 2 and "playa.jpg" in names
+        # The edited copy is a new asset in the same folder, renamed by `unique_filename`.
+        assert {"notas.txt", "notas (2).txt", "playa.jpg"} <= set(names)
 
     run(scenario())
 

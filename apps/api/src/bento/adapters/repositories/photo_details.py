@@ -5,20 +5,23 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from bento.adapters.repositories.mappers import blob_ref_from_model
+from bento.adapters.repositories.mappers import aware, blob_ref_from_model
 from bento.domain.backup import BackupFileState
 from bento.domain.jobs import JobStatus, JobType
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import (
     AssetModel,
+    AssetSourceModel,
     BackupFileModel,
     BlobRefModel,
     CacheEntryModel,
+    DeviceModel,
     JobModel,
     ThumbnailModel,
 )
@@ -41,6 +44,23 @@ class LocalOriginalState:
     locally_available: bool
     """The original can be opened without the network: never uploaded, cached, or still in its backup source
     (read from the catalog; the backup file is not stat'ed, so a moved source file still counts)."""
+
+
+@dataclass(frozen=True, slots=True)
+class SourceDetail:
+    """One `asset_sources` row with the device's current name (None when the device is unknown here)."""
+
+    device_id: str
+    device_name: str | None
+    kind: str
+    label: str | None
+    added_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SourceDevice:
+    id: str
+    name: str | None
 
 
 class SQLitePhotoDetails:
@@ -181,3 +201,53 @@ class SQLitePhotoDetails:
         if fitting:
             return fitting[0][1]
         return max(current, key=lambda item: item[0])[1]
+
+    def sources(self, asset_id: str) -> list[SourceDetail]:
+        """Where the asset came from, oldest first, with device names in the same query."""
+        with session_scope(self._session_factory) as session:
+            rows = session.execute(
+                select(AssetSourceModel, DeviceModel.name)
+                .outerjoin(DeviceModel, DeviceModel.id == AssetSourceModel.device_id)
+                .where(AssetSourceModel.asset_id == asset_id)
+                .order_by(AssetSourceModel.added_at, AssetSourceModel.device_id, AssetSourceModel.kind, AssetSourceModel.label)
+            ).all()
+        return [
+            SourceDetail(
+                device_id=model.device_id,
+                device_name=name,
+                kind=model.kind,
+                label=model.label or None,
+                added_at=aware(model.added_at) or model.added_at,
+            )
+            for model, name in rows
+        ]
+
+    def previous_version_id(self, asset_id: str) -> str | None:
+        """D4: the trashed asset this one replaced (`replaced_by`), while it is still in the trash."""
+        with session_scope(self._session_factory) as session:
+            return session.scalar(
+                select(AssetModel.id)
+                .where(AssetModel.replaced_by == asset_id, AssetModel.deleted_at.is_not(None))
+                .order_by(AssetModel.deleted_at.desc(), AssetModel.id.desc())
+                .limit(1)
+            )
+
+    def current_device_id(self) -> str | None:
+        """This device's id once a vault exists (`devices.is_current`), else None."""
+        with session_scope(self._session_factory) as session:
+            return session.scalar(
+                select(DeviceModel.id).where(DeviceModel.is_current.is_(True), DeviceModel.removed_at.is_(None)).limit(1)
+            )
+
+    def source_devices(self) -> list[SourceDevice]:
+        """Devices that added at least one live asset (the search "Dispositivo" filter), by name."""
+        with session_scope(self._session_factory) as session:
+            rows = session.execute(
+                select(AssetSourceModel.device_id, DeviceModel.name)
+                .join(AssetModel, AssetModel.id == AssetSourceModel.asset_id)
+                .outerjoin(DeviceModel, DeviceModel.id == AssetSourceModel.device_id)
+                .where(AssetModel.deleted_at.is_(None))
+                .group_by(AssetSourceModel.device_id, DeviceModel.name)
+            ).all()
+        devices = [SourceDevice(id=device_id, name=name) for device_id, name in rows]
+        return sorted(devices, key=lambda device: ((device.name or "").casefold(), device.id))

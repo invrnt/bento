@@ -1,10 +1,12 @@
 package dev.bento.feature.viewer
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -21,6 +23,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -48,12 +51,15 @@ class InfoCallbacks(
     val onRename: () -> Unit,
     val onOpenFolder: (String) -> Unit,
     val onOpenMaps: (Double, Double) -> Unit,
-    val onOpenActivity: () -> Unit
+    val onOpenActivity: () -> Unit,
+    val onEditDate: () -> Unit = {}
 )
 
 /**
- * Info (product/android.md §4.4): date and time, filename (editable), size and dimensions, camera/lens/exposure from
- * EXIF, location with `Abrir en Mapas`, folder path (tap navigates), albums, and the storage line.
+ * Info (product/android.md §4.4): date and time with its zone (and "Fecha estimada … · Editar" when estimated),
+ * filename (editable), size and dimensions, camera/lens/exposure from EXIF, location with `Abrir en Mapas` (no place
+ * names, D5), folder path (tap navigates), albums, the device that added it, the edited-version line (D4), and the
+ * storage line.
  */
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -72,11 +78,18 @@ fun ViewerInfoContent(asset: AssetResponse, info: ViewerInfo?, callbacks: InfoCa
             )
             BentoIconButton(BentoIcons.PencilLine, stringResource(StringsR.string.viewer_info_edit_name), callbacks.onRename)
         }
+        // The detail is fetched when the sheet opens; it wins when newer (a date edit made from this sheet).
+        val detail = info?.detail?.takeIf { it.id == asset.id }
+        val dated = detail?.takeIf { it.updatedAt > asset.updatedAt } ?: asset
         ListRow(
-            headline = MediaFormat.dateTime(asset.takenAt ?: asset.createdAt, locale),
+            headline = captureLine(dated, locale),
             supporting = stringResource(StringsR.string.viewer_info_taken),
-            leading = { BentoIcon(BentoIcons.Info, null, tint = c.inkMuted) }
+            leading = { BentoIcon(BentoIcons.Calendar, null, tint = c.inkMuted) },
+            trailing = {
+                BentoIconButton(BentoIcons.PencilLine, stringResource(StringsR.string.viewer_action_edit_date), callbacks.onEditDate)
+            }
         )
+        if (dated.dateEstimated) EstimatedDateLine(dated.takenSource, callbacks.onEditDate)
         ListRow(
             headline = sizeLine(asset, context, locale),
             supporting = stringResource(StringsR.string.viewer_info_size),
@@ -135,6 +148,19 @@ fun ViewerInfoContent(asset: AssetResponse, info: ViewerInfo?, callbacks: InfoCa
                 info.albums.forEach { album -> BentoChip(album.title, onClick = {}, leadingIcon = BentoIcons.SquareLibrary) }
             }
         }
+        addedFrom(detail?.sources)?.let { devices ->
+            ListRow(
+                headline = stringResource(StringsR.string.viewer_info_added_from, devices),
+                supporting = stringResource(StringsR.string.viewer_info_device),
+                leading = { BentoIcon(BentoIcons.MonitorSmartphone, null, tint = c.inkMuted) }
+            )
+        }
+        if (detail?.previousVersionId != null) {
+            ListRow(
+                headline = stringResource(StringsR.string.viewer_info_edited_version),
+                leading = { BentoIcon(BentoIcons.History, null, tint = c.inkMuted) }
+            )
+        }
         val storage = storageLine(asset.remoteState)
         ListRow(
             headline = stringResource(
@@ -185,6 +211,42 @@ fun ViewerInfoContent(asset: AssetResponse, info: ViewerInfo?, callbacks: InfoCa
             modifier = Modifier.testTag(ViewerTestTags.Availability)
         )
     }
+}
+
+/** "12 mar. 2024, 21:30 · GMT-5" from `taken_local` + `taken_offset_min`; the instant in the phone's zone otherwise. */
+@Composable
+private fun captureLine(asset: AssetResponse, locale: Locale): String {
+    val pattern = remember(locale) { android.text.format.DateFormat.getBestDateTimePattern(locale, "yMMMdjm") }
+    return asset.takenLocal?.let { CaptureLine.format(it, asset.takenOffsetMin?.toInt(), pattern, locale) }
+        ?: MediaFormat.dateTime(asset.takenAt ?: asset.createdAt, locale)
+}
+
+/** Muted "Fecha estimada por el nombre del archivo · Editar"; the whole line opens `Editar fecha y hora`. */
+@Composable
+private fun EstimatedDateLine(takenSource: String?, onEdit: () -> Unit) {
+    val c = BentoTheme.colors
+    val source = when (estimatedSource(takenSource)) {
+        EstimatedSource.Filename -> StringsR.string.viewer_estimated_source_filename
+        EstimatedSource.FileMtime -> StringsR.string.viewer_estimated_source_file_mtime
+        EstimatedSource.Upload -> StringsR.string.viewer_estimated_source_upload
+        EstimatedSource.Unknown -> null
+    }
+    val text = if (source != null) {
+        stringResource(StringsR.string.viewer_info_estimated_date, stringResource(source))
+    } else {
+        stringResource(StringsR.string.viewer_info_estimated_generic)
+    }
+    Text(
+        text,
+        color = c.inkMuted,
+        style = BentoTheme.typography.metadata,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClickLabel = stringResource(StringsR.string.viewer_action_edit_date), role = Role.Button, onClick = onEdit)
+            .padding(start = 56.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
+            .testTag(ViewerTestTags.EstimatedDate)
+    )
 }
 
 private fun sizeLine(asset: AssetResponse, context: android.content.Context, locale: Locale): String {

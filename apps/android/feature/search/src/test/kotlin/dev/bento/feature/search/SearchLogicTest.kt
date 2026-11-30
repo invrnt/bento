@@ -37,6 +37,17 @@ class SearchLogicTest {
     }
 
     @Test
+    fun devicesMergeFacetFirstWithoutDuplicatesAndKeepKnownNames() {
+        val facet = listOf(SearchDevice("d2", null), SearchDevice("d1", "Pixel de Ana"))
+        val known = listOf(SearchDevice("d1", "Viejo nombre"), SearchDevice("d2", "Portátil"), SearchDevice("d3", "Tablet"))
+        assertEquals(
+            listOf(SearchDevice("d2", "Portátil"), SearchDevice("d1", "Pixel de Ana"), SearchDevice("d3", "Tablet")),
+            mergeDevices(facet, known)
+        )
+        assertTrue(SearchFilters(device = SearchDevice("d1", null)).active)
+    }
+
+    @Test
     fun snippetsKeepServerRangesClampedAndSkipTheFileName() {
         val item = d(hit("x", "document", "a.pdf", "x", snippet = SearchFixtures.snippet("Total a pagar", 0 to 5, 6 to 99, 4 to 4)))
         val snippet = snippetOf(item)!!

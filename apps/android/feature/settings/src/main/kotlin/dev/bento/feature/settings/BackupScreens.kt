@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -14,20 +15,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -45,7 +40,6 @@ import dev.bento.designsystem.component.BentoButtonSize
 import dev.bento.designsystem.component.BentoButtonVariant
 import dev.bento.designsystem.component.BentoIcon
 import dev.bento.designsystem.component.BentoSheet
-import dev.bento.designsystem.component.BentoSwitch
 import dev.bento.designsystem.component.BrandMark
 import dev.bento.designsystem.component.Callout
 import dev.bento.designsystem.component.CalloutTone
@@ -54,9 +48,7 @@ import dev.bento.designsystem.component.ListRow
 import dev.bento.designsystem.component.LoadingState
 import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.component.SwitchRow
-import dev.bento.designsystem.component.Thumbnail
 import dev.bento.designsystem.generated.BentoIcons
-import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.feature.recovery.findActivity
 import dev.bento.strings.R as StringsR
@@ -67,8 +59,19 @@ data class BackupActions(
     val onTurnOff: () -> Unit = {},
     val onRationaleAccept: () -> Unit = {},
     val onRationaleDismiss: () -> Unit = {},
-    val onBucket: (BucketRow, Boolean) -> Unit = { _, _ -> },
     val onWifiOnly: (Boolean) -> Unit = {},
+    val onIncludeVideos: (Boolean) -> Unit = {},
+    val onOpenChooser: () -> Unit = {},
+    val onReviewNewFolders: () -> Unit = {},
+    val onChooserClose: () -> Unit = {},
+    val onChooserToggle: (BucketRow, Boolean) -> Unit = { _, _ -> },
+    val onChooserSince: (BucketRow, BackupSince) -> Unit = { _, _ -> },
+    val onChooserExpand: () -> Unit = {},
+    val onChooserApply: () -> Unit = {},
+    val onConfirmFolderOff: () -> Unit = {},
+    val onCancelFolderOff: () -> Unit = {},
+    val onAnswerSince: (BackupSince) -> Unit = {},
+    val onDismissSince: () -> Unit = {},
     val onVideosWifiOnly: (Boolean) -> Unit = {},
     val onOnlyCharging: (Boolean) -> Unit = {},
     val onPause: (Boolean) -> Unit = {},
@@ -125,8 +128,19 @@ internal fun rememberBackupActions(viewModel: BackupViewModel, onFinished: () ->
         onTurnOff = viewModel::turnOff,
         onRationaleAccept = viewModel::rationaleAccepted,
         onRationaleDismiss = viewModel::rationaleDismissed,
-        onBucket = viewModel::setBucket,
         onWifiOnly = viewModel::setWifiOnly,
+        onIncludeVideos = viewModel::setIncludeVideos,
+        onOpenChooser = viewModel::openFolders,
+        onReviewNewFolders = viewModel::reviewNewFolders,
+        onChooserClose = viewModel::closeChooser,
+        onChooserToggle = viewModel::chooserToggle,
+        onChooserSince = viewModel::chooserSince,
+        onChooserExpand = viewModel::expandChooser,
+        onChooserApply = viewModel::applyChooser,
+        onConfirmFolderOff = viewModel::confirmFolderOff,
+        onCancelFolderOff = viewModel::cancelFolderOff,
+        onAnswerSince = viewModel::answerSince,
+        onDismissSince = viewModel::dismissSince,
         onVideosWifiOnly = viewModel::setVideosWifiOnly,
         onOnlyCharging = viewModel::setOnlyCharging,
         onPause = viewModel::setPaused,
@@ -154,20 +168,33 @@ internal fun rememberBackupActions(viewModel: BackupViewModel, onFinished: () ->
     )
 }
 
-/** Onboarding step 4 "Respalda este teléfono" (product/android.md §4.1), also reached from Fotos' backup card. */
+/**
+ * Onboarding step 4 "Respalda este teléfono" (product/android.md §4.1), also reached from Fotos' backup card: the
+ * intro, then (once photos can be read) "Elige qué respaldar"; `Respaldar N elementos` finishes the step.
+ */
 @Composable
 fun BackupSetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, viewModel: BackupViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = rememberBackupActions(viewModel, onFinished = onDone)
-    BackupSetupContent(state, actions, modifier)
+    if (state.chooser != null) {
+        BackHandler(onBack = actions.onChooserClose)
+        BackupChooserContent(state, actions, onBack = actions.onChooserClose, modifier = modifier)
+    } else {
+        BackupSetupContent(state, actions, modifier)
+    }
 }
 
-/** Ajustes › Respaldo del teléfono (product/android.md §5, §9). */
+/** Ajustes › Respaldo del teléfono (product/android.md §5, §9); `Carpetas` opens "Elige qué respaldar" in place. */
 @Composable
 fun BackupSettingsScreen(onBack: (() -> Unit)?, modifier: Modifier = Modifier, viewModel: BackupViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = rememberBackupActions(viewModel)
-    BackupSettingsContent(state, actions, System.currentTimeMillis(), onBack, modifier)
+    if (state.chooser != null) {
+        BackHandler(onBack = actions.onChooserClose)
+        BackupChooserContent(state, actions, onBack = actions.onChooserClose, modifier = modifier)
+    } else {
+        BackupSettingsContent(state, actions, System.currentTimeMillis(), onBack, modifier)
+    }
 }
 
 @Composable
@@ -186,6 +213,12 @@ fun BackupSetupContent(state: BackupUiState, actions: BackupActions, modifier: M
                 checked = settings?.wifiOnly ?: true,
                 onCheckedChange = actions.onWifiOnly,
                 icon = BentoIcons.Wifi
+            )
+            SwitchRow(
+                stringResource(StringsR.string.backup_choose_include_videos),
+                checked = state.policy?.includeVideos ?: true,
+                onCheckedChange = actions.onIncludeVideos,
+                icon = BentoIcons.Film
             )
             SwitchRow(
                 stringResource(StringsR.string.backup_policy_charging),
@@ -261,6 +294,7 @@ private fun BackupSettingsBody(state: BackupUiState, actions: BackupActions, now
     val settings = state.settings
     BackupHeaderCard(state.header, now)
     BackupCards(state, actions)
+    if (state.newFolders.isNotEmpty()) NewFoldersRow(state.newFolders, actions)
     SettingsGroup {
         SwitchRow(
             stringResource(StringsR.string.backup_switch),
@@ -288,11 +322,8 @@ private fun BackupSettingsBody(state: BackupUiState, actions: BackupActions, now
             )
         }
     }
-    if (state.buckets.isNotEmpty()) {
-        SettingsGroup(title = stringResource(StringsR.string.backup_folders)) {
-            state.buckets.forEach { row -> BucketRowView(row, actions, enabled = !state.saving) }
-        }
-    }
+    FolderStatusGroup(state, actions)
+    val includeVideos = state.policy?.includeVideos ?: true
     SettingsGroup(title = stringResource(StringsR.string.backup_policy_title)) {
         SwitchRow(
             stringResource(StringsR.string.backup_policy_wifi),
@@ -302,11 +333,17 @@ private fun BackupSettingsBody(state: BackupUiState, actions: BackupActions, now
             icon = BentoIcons.Wifi
         )
         SwitchRow(
+            stringResource(StringsR.string.backup_choose_include_videos),
+            checked = includeVideos,
+            onCheckedChange = actions.onIncludeVideos,
+            icon = BentoIcons.Video
+        )
+        SwitchRow(
             stringResource(StringsR.string.backup_policy_videos_wifi),
             checked = !(settings?.videosOnMetered ?: false),
             onCheckedChange = actions.onVideosWifiOnly,
             icon = BentoIcons.Film,
-            enabled = settings?.wifiOnly != true
+            enabled = settings?.wifiOnly != true && includeVideos
         )
         SwitchRow(
             stringResource(StringsR.string.backup_policy_charging),
@@ -505,35 +542,58 @@ private fun RationaleSheet(actions: BackupActions) {
     }
 }
 
+/** "Hay 1 carpeta nueva: Snapseed · Revisar": calm, never a notification; `Revisar` opens the chooser and acknowledges. */
 @Composable
-private fun BucketRowView(row: BucketRow, actions: BackupActions, enabled: Boolean) {
-    val countLabel = pluralStringResource(StringsR.plurals.backup_bucket_count, row.count, row.count)
-    val supporting = if (row.enabled && row.pending > 0) {
-        pluralStringResource(StringsR.plurals.backup_bucket_pending, row.pending, countLabel, row.pending)
-    } else {
-        countLabel
+private fun NewFoldersRow(folders: List<BucketRow>, actions: BackupActions) {
+    SettingsGroup {
+        SettingsRow(
+            pluralStringResource(StringsR.plurals.backup_new_folders, folders.size, folders.size, folders.joinToString(", ") { it.name }),
+            onClick = actions.onReviewNewFolders,
+            icon = BentoIcons.FolderPlus
+        )
+    }
+}
+
+/**
+ * Carpetas del teléfono: `Elige qué respaldar` plus the status of every folder backed up (count, pending, problems);
+ * replaces Colecciones › Del teléfono (D1).
+ */
+@Composable
+private fun FolderStatusGroup(state: BackupUiState, actions: BackupActions) {
+    val active = state.buckets.filter { it.active || (it.placeholder && state.configuredOn && state.policy?.cameraAuto == true) }
+    SettingsGroup(title = stringResource(StringsR.string.backup_folders)) {
+        SettingsRow(
+            stringResource(StringsR.string.backup_folders_choose),
+            onClick = actions.onOpenChooser,
+            summary = if (active.isEmpty()) {
+                stringResource(StringsR.string.backup_folders_choose_none)
+            } else {
+                pluralStringResource(StringsR.plurals.backup_folders_choose_summary, active.size, active.size)
+            },
+            icon = BentoIcons.Images,
+            enabled = !state.saving
+        )
+        active.forEach { row -> FolderStatusRow(row, actions) }
+    }
+}
+
+@Composable
+private fun FolderStatusRow(row: BucketRow, actions: BackupActions) {
+    val countLabel = pluralStringResource(StringsR.plurals.backup_choose_row_count, row.count, formatCount(row.count))
+    val stats = stringResource(StringsR.string.backup_choose_row_stats, countLabel, formatSize(row.sizeBytes))
+    val supporting = when {
+        row.placeholder -> stringResource(StringsR.string.backup_choose_camera_empty)
+        row.error != null -> stringResource(StringsR.string.backup_folder_status_error, stats)
+        row.pending > 0 -> pluralStringResource(StringsR.plurals.backup_bucket_pending, row.pending, stats, row.pending)
+        row.since == BackupSince.NewFromToday -> stringResource(StringsR.string.backup_folder_status_since, stats)
+        else -> stringResource(StringsR.string.backup_folder_status_done, stats)
     }
     ListRow(
         headline = row.name,
         supporting = supporting,
-        leading = { BucketThumbnail(row.thumbnail) },
-        trailing = { BentoSwitch(checked = row.enabled, onCheckedChange = null, enabled = enabled) },
-        onClick = { actions.onBucket(row, !row.enabled) },
-        enabled = enabled
+        leading = { ThumbnailStrip(row.thumbnails) },
+        onClick = actions.onOpenChooser
     )
-}
-
-/** The bucket's newest item via `ContentResolver.loadThumbnail` (system-sized, never the original). */
-@Composable
-private fun BucketThumbnail(uri: Uri?) {
-    val context = LocalContext.current
-    val px = with(LocalDensity.current) { 48.dp.roundToPx() }
-    val bitmap by produceState<android.graphics.Bitmap?>(null, uri) {
-        value = uri?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CameraRoll.thumbnail(context, it, px) } }
-    }
-    Box(Modifier.size(48.dp).clip(BentoShapes.md)) {
-        Thumbnail(painter = bitmap?.let { BitmapPainter(it.asImageBitmap()) }, contentDescription = null)
-    }
 }
 
 // Liberar espacio ------------------------------------------------------------------------------------------------
@@ -552,7 +612,7 @@ fun FreeUpSheetBody(state: FreeUpState, actions: BackupActions) {
         when (state) {
             FreeUpState.Loading, FreeUpState.Deleting -> LoadingState()
 
-            is FreeUpState.Preview -> if (state.preview.count == 0) {
+            is FreeUpState.Preview -> if (state.preview.count == 0L) {
                 Text(
                     stringResource(StringsR.string.backup_free_up_nothing),
                     color = BentoTheme.colors.inkMuted,
@@ -561,8 +621,9 @@ fun FreeUpSheetBody(state: FreeUpState, actions: BackupActions) {
                 BentoButton(stringResource(StringsR.string.common_action_close), actions.onFreeUpClose, Modifier.fillMaxWidth())
             } else {
                 val size = Formatter.formatShortFileSize(context, state.preview.totalBytes)
+                val count = state.preview.count.toInt()
                 Text(
-                    pluralStringResource(StringsR.plurals.backup_free_up_preview, state.preview.count, state.preview.count, size),
+                    pluralStringResource(StringsR.plurals.backup_free_up_preview, count, count, size),
                     color = BentoTheme.colors.ink,
                     style = BentoTheme.typography.bodyStrong
                 )

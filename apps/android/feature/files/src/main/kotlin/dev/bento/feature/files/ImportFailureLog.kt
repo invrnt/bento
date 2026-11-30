@@ -1,5 +1,6 @@
 package dev.bento.feature.files
 
+import dev.bento.data.upload.UploadFailures
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +20,7 @@ data class ImportFailure(val name: String, val reason: String, val atMs: Long)
  * its items are reported here as [REASON_INTERRUPTED] (the share grant died with the process; sharing again works).
  * Read by Cuenta y actividad (agent 41) through [entries]; never holds content, only sanitized names.
  */
-class ImportFailureLog(private val directory: File, private val clock: () -> Long = System::currentTimeMillis) {
+class ImportFailureLog(private val directory: File, private val clock: () -> Long = System::currentTimeMillis) : UploadFailures {
     @Serializable
     private data class JournalEntry(val id: String, val names: List<String>)
 
@@ -30,7 +31,7 @@ class ImportFailureLog(private val directory: File, private val clock: () -> Lon
     val entries: StateFlow<List<ImportFailure>> = _entries.asStateFlow()
 
     @Synchronized
-    fun record(name: String, reason: String) {
+    override fun record(name: String, reason: String) {
         val next = (_entries.value + ImportFailure(DisplayNames.file(name), reason, clock())).takeLast(MAX_ENTRIES)
         _entries.value = next
         write(failuresFile, ListSerializer(ImportFailure.serializer()), next)
@@ -49,7 +50,7 @@ class ImportFailureLog(private val directory: File, private val clock: () -> Lon
     }
 
     @Synchronized
-    fun journalStart(names: List<String>): String {
+    override fun journalStart(names: List<String>): String {
         val id = UUID.randomUUID().toString()
         val journal = readJournal() + JournalEntry(id, names)
         write(journalFile, ListSerializer(JournalEntry.serializer()), journal)
@@ -57,13 +58,13 @@ class ImportFailureLog(private val directory: File, private val clock: () -> Lon
     }
 
     @Synchronized
-    fun journalFinish(id: String) {
+    override fun journalFinish(id: String) {
         write(journalFile, ListSerializer(JournalEntry.serializer()), readJournal().filterNot { it.id == id })
     }
 
     /** At start: batches left in the journal were cut by a process death. */
     @Synchronized
-    fun recoverInterrupted() {
+    override fun recoverInterrupted() {
         val pending = readJournal()
         if (pending.isEmpty()) return
         journalFile.delete()
@@ -83,9 +84,9 @@ class ImportFailureLog(private val directory: File, private val clock: () -> Lon
     }
 
     companion object {
-        const val REASON_UNREADABLE = "content_unreadable"
-        const val REASON_INTERRUPTED = "interrupted"
-        const val REASON_FAILED = "import_failed"
+        const val REASON_UNREADABLE = UploadFailures.REASON_UNREADABLE
+        const val REASON_INTERRUPTED = UploadFailures.REASON_INTERRUPTED
+        const val REASON_FAILED = UploadFailures.REASON_FAILED
         private const val MAX_ENTRIES = 200
     }
 }

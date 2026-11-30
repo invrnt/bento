@@ -24,6 +24,7 @@ class SyncEntity(StrEnum):
     THUMBNAIL = "thumbnail"
     ASSET_INDEX = "asset_index"
     DEVICE = "device"
+    ASSET_SOURCE = "asset_source"
 
 
 SYNCED_FIELDS: Mapping[SyncEntity, frozenset[str]] = {
@@ -43,6 +44,22 @@ SYNCED_FIELDS: Mapping[SyncEntity, frozenset[str]] = {
             "favorite",
             "created_at",
             "deleted_at",
+            "taken_offset_min",
+            "taken_local",
+            "taken_source",
+            "width",
+            "height",
+            "duration_ms",
+            "gps_lat",
+            "gps_lon",
+            "camera_make",
+            "camera_model",
+            "media_subtype",
+            "motion_video_bytes",
+            "thumbhash",
+            "placement",
+            "rotation",
+            "replaced_by",
         }
     ),
     SyncEntity.ALBUM: frozenset({"title", "created_at", "deleted_at"}),
@@ -63,6 +80,7 @@ SYNCED_FIELDS: Mapping[SyncEntity, frozenset[str]] = {
     SyncEntity.THUMBNAIL: frozenset({"asset_id", "blob_id", "width", "height"}),
     SyncEntity.ASSET_INDEX: frozenset({"ocr_text", "pdf_pages", "language", "embedding"}),
     SyncEntity.DEVICE: frozenset({"name", "platform", "public_key", "telegram_auth_hash", "added_at", "removed_at"}),
+    SyncEntity.ASSET_SOURCE: frozenset({"asset_id", "device_id", "kind", "label", "bucket_kind", "added_at"}),
 }
 
 

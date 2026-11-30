@@ -92,10 +92,11 @@ class TimelineRepositoryTest {
     @Test
     fun `trash hides the item immediately and undo restores it`() = runTest {
         transport.on("GET /api/photos/timeline") { timelinePage(listOf("2024-03-02" to listOf("a", "b")), null) }
-        transport.on("DELETE /api/assets/a") { asset("a") }
+        transport.on("POST /api/photos/bulk") { """{"count":1}""" }
         transport.on("POST /api/trash/restore") { "{}" }
         val repo = repository(backgroundScope)
         val undo = repo.trash("a")
+        assertEquals("""{"action":"trash","asset_ids":["a"]}""", transport.calls.last { it.path == "/api/photos/bulk" }.body)
         assertEquals(listOf("day:2024-03-02", "asset:b"), repo.timeline().asSnapshot().map { it.key })
         undo.undo()
         undo.undo()
@@ -106,7 +107,7 @@ class TimelineRepositoryTest {
     @Test
     fun `favorite failure rolls back and rethrows`() = runTest {
         transport.on("GET /api/photos/timeline") { timelinePage(listOf("2024-03-02" to listOf("a")), null) }
-        transport.fail("POST /api/photos/a/favorite", 503, "storage_unavailable")
+        transport.fail("POST /api/photos/bulk", 503, "storage_unavailable")
         val repo = repository(backgroundScope)
         val original = repo.timeline().asSnapshot().filterIsInstance<TimelineEntry.Photo>().single().asset
         try {

@@ -44,8 +44,19 @@ private val sampleInfo = ViewerInfo(
         latitude = 6.24420,
         longitude = -75.58120
     ),
-    folderPath = "/Del teléfono/Pixel de Ana/Cámara",
-    albums = MediaSamples.albums.take(2)
+    folderPath = "/Fotos/2024/2024-03 marzo",
+    albums = MediaSamples.albums.take(2),
+    detail = MediaSamples.library[3].copy(
+        sources = listOf(
+            dev.bento.api.generated.AssetSourceResponse(
+                addedAt = "2024-03-14T10:00:00Z",
+                deviceId = "d1",
+                deviceName = "Pixel de Ana",
+                kind = "phone_folder",
+                label = "Cámara"
+            )
+        )
+    )
 )
 
 @Composable

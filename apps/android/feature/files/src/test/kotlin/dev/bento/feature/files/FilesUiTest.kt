@@ -24,6 +24,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
 import dev.bento.api.generated.DriveBreadcrumbResponse
+import dev.bento.data.upload.UploadRow
+import dev.bento.data.upload.UploadStatus
+import dev.bento.data.upload.UploadsState
 import dev.bento.designsystem.theme.BentoTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

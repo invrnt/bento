@@ -4,8 +4,9 @@ import logging
 import tempfile
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request, Response
@@ -24,21 +25,29 @@ from bento.application.drive import (
 )
 from bento.application.ingestion import AssetFileQueryService, AssetIngestionService, UploadedAssetFile
 from bento.application.jobs import JobsUseCases, ListJobsQuery
+from bento.application.photo_placement import PhotoPlacementService
+from bento.application.photo_selection import PhotoSelectionStore
 from bento.application.photos import (
     AddAlbumAssetCommand,
+    BulkAction,
     CreateAlbumCommand,
+    EditPhotoDateCommand,
+    PhotoBulkCommand,
     PhotosUseCases,
+    SelectPhotosCommand,
     TimelineQuery,
     UpdateAlbumCommand,
 )
 from bento.application.settings import resolve_model_path
 from bento.application.storage_maintenance import StorageMaintenanceService
-from bento.domain.assets import Asset, AssetKind, AssetMode
+from bento.domain.asset_sources import AssetSource, AssetSourceKind
+from bento.domain.assets import Asset, AssetKind, AssetMode, MediaSubtype
 from bento.domain.drive import DriveItem, DriveSort, Folder, SortOrder
 from bento.domain.exif import summarize_exif
 from bento.domain.errors import AssetNotFoundError, DomainError, UnsupportedMediaTypeError, ValidationFailedError
 from bento.domain.jobs import Job, JobType
-from bento.domain.photos import Album, TimelineGroup
+from bento.domain.photo_layout import Placement
+from bento.domain.photos import Album, MemoryDay, TimelineFilterSpec, TimelineGroup
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.routes_account import router as account_router
@@ -142,6 +151,14 @@ class ExifSummaryResponse(BaseModel):
     longitude: float | None = None
 
 
+class AssetSourceResponse(BaseModel):
+    device_id: str
+    device_name: str | None = None
+    kind: str
+    label: str | None = None
+    added_at: str
+
+
 class AssetResponse(BaseModel):
     id: str
     kind: str
@@ -159,8 +176,7 @@ class AssetResponse(BaseModel):
     preview_url: str | None = None
     taken_at: str | None = None
     thumbnail_url: str | None = None
-    # Timeline items only (`api/android-endpoints.md` §5): grid overlays without extra calls. `width`/`height`
-    # are those of the largest stored thumbnail (the aspect ratio the grid needs).
+    # `width`/`height` of the original (orientation applied), else of the largest stored thumbnail.
     width: int | None = None
     height: int | None = None
     duration_ms: int | None = None
@@ -171,6 +187,23 @@ class AssetResponse(BaseModel):
     locally_available: bool = False
     exif: ExifSummaryResponse | None = None
     """Parsed camera summary; absent when the file carries no usable EXIF."""
+    taken_offset_min: int | None = None
+    taken_local: str | None = None
+    """Local wall time of the capture (`YYYY-MM-DDTHH:MM:SS.ffffff`): the timeline sort and grouping key."""
+    taken_source: str | None = None
+    date_estimated: bool = False
+    """The capture time comes from the file name, the file date or the upload time."""
+    media_subtype: str | None = None
+    thumbhash: str | None = None
+    rotation: int = 0
+    placement: str = "auto"
+    replaced_by: str | None = None
+    motion: bool = False
+    """A Motion Photo: `GET /assets/{id}/motion` streams its video."""
+    sources: list[AssetSourceResponse] = Field(default_factory=list)
+    """Detail only (`GET /photos/{id}`)."""
+    previous_version_id: str | None = None
+    """Detail only: the trashed asset this edited version replaced."""
 
 
 class FolderResponse(BaseModel):
@@ -240,6 +273,56 @@ class PhotoTimelineMonthResponse(BaseModel):
 
 class PhotoTimelineIndexResponse(BaseModel):
     months: list[PhotoTimelineMonthResponse]
+
+
+class PhotoSelectionRequest(BaseModel):
+    filter: str = "all"
+    from_local: str | None = Field(default=None, max_length=26)
+    """Newest bound, inclusive: a `taken_local` value or a `YYYY-MM`/`YYYY-MM-DD` prefix (the whole prefix)."""
+    to_local: str | None = Field(default=None, max_length=26)
+    """Oldest bound, exclusive: a `taken_local` value or a prefix (the whole prefix and everything older)."""
+    asset_ids: list[str] = Field(default_factory=list, max_length=100_000)
+
+
+class PhotoSelectionResponse(BaseModel):
+    selection_id: str
+    count: int
+
+
+class PhotoBulkRequest(BaseModel):
+    selection_id: str | None = None
+    asset_ids: list[str] = Field(default_factory=list, max_length=100_000)
+    action: Literal["favorite", "unfavorite", "trash", "add_to_album", "move", "shift_date", "set_date"]
+    album_id: str | None = None
+    folder_id: str | None = None
+    delta_minutes: int | None = None
+    taken_local: str | None = Field(default=None, max_length=26)
+    offset_min: int | None = None
+
+
+class PhotoBulkResponse(BaseModel):
+    count: int
+
+
+class PhotoDateRequest(BaseModel):
+    taken_local: str = Field(max_length=26)
+    offset_min: int | None = None
+
+
+class PhotoRotateRequest(BaseModel):
+    degrees: Literal[90, -90, 180]
+
+
+class PhotoMemoryResponse(BaseModel):
+    years_ago: int
+    day: str
+    count: int
+    cover_asset_id: str
+    cursor: str
+
+
+class PhotoMemoriesResponse(BaseModel):
+    items: list[PhotoMemoryResponse]
 
 
 class OfflinePinResponse(BaseModel):
@@ -500,33 +583,86 @@ async def photos_timeline(
     request: Request,
     cursor: str | None = None,
     limit: int = 50,
+    filter: str | None = None,
 ) -> PhotoTimelineResponse | JSONResponse:
+    """Newest first by local capture time, grouped by local day. `filter`: `all` (default), `favorites`, `videos`,
+    `screenshots`, `motion`, `album:<id>`, `device:<id>`. Keep the same `filter` across a cursor's pages; adjacent
+    groups of consecutive pages may share a day."""
     try:
         dependencies = _product_dependencies(request)
-        result = await dependencies.photos.timeline(TimelineQuery(cursor=cursor, limit=_safe_limit(limit)))
-        groups = [await _timeline_group_response(dependencies.assets, group) for group in result.groups]
-        details = _photo_details(request).details([asset.id for group in groups for asset in group.assets])
-        for group in groups:
-            for asset in group.assets:
-                item = details.get(asset.id)
-                if item is not None:
-                    asset.width, asset.height = item.width, item.height
-                    asset.remote_state, asset.thumbnail_etag = item.remote_state, item.thumbnail_etag
-        _apply_local_states(request, [asset for group in groups for asset in group.assets])
+        result = await dependencies.photos.timeline(
+            TimelineQuery(cursor=cursor, limit=_safe_limit(limit), filter=TimelineFilterSpec.parse(filter))
+        )
+        found = await dependencies.assets.get_many([asset_id for group in result.groups for asset_id in group.asset_ids])
+        groups = [_timeline_group_response(found, group) for group in result.groups]
+        _apply_grid_details(request, [asset for group in groups for asset in group.assets])
         return PhotoTimelineResponse(groups=groups, next_cursor=result.next_cursor)
     except DomainError as exc:
         return _domain_error_response(request, exc)
 
 
 @router.get("/photos/timeline/index", response_model=PhotoTimelineIndexResponse)
-async def photos_timeline_index(request: Request) -> PhotoTimelineIndexResponse | JSONResponse:
-    """Months with photo counts and a cursor to jump to each (fast scroller): one grouped query."""
+async def photos_timeline_index(request: Request, filter: str | None = None) -> PhotoTimelineIndexResponse | JSONResponse:
+    """Local months with counts and a cursor to jump to each (fast scroller), for the same `filter` values as the
+    timeline: one grouped query."""
     try:
-        assets = storage_pipeline(request).assets
-        months = await assets.photos_month_index()
+        months = await _product_dependencies(request).photos.month_index(TimelineFilterSpec.parse(filter))
         return PhotoTimelineIndexResponse(
-            months=[PhotoTimelineMonthResponse(month=month, count=count, first_cursor=cursor) for month, count, cursor in months]
+            months=[
+                PhotoTimelineMonthResponse(month=month.month, count=month.count, first_cursor=month.first_cursor)
+                for month in months
+            ]
         )
+    except DomainError as exc:
+        return _domain_error_response(request, exc)
+
+
+@router.post("/photos/selection", response_model=PhotoSelectionResponse)
+async def create_photo_selection(request: Request, body: PhotoSelectionRequest) -> PhotoSelectionResponse | JSONResponse:
+    """A server-side selection over items the client never loaded (select a day, a month, everything), usable by
+    `POST /photos/bulk` for 10 minutes. Without bounds and `asset_ids` it selects the whole `filter`."""
+    try:
+        selection = await _product_dependencies(request).photos.create_selection(
+            SelectPhotosCommand(
+                filter=TimelineFilterSpec.parse(body.filter),
+                from_local=body.from_local,
+                to_local=body.to_local,
+                asset_ids=tuple(body.asset_ids),
+            )
+        )
+        return PhotoSelectionResponse(selection_id=selection.id, count=selection.count)
+    except DomainError as exc:
+        return _domain_error_response(request, exc)
+
+
+@router.post("/photos/bulk", response_model=PhotoBulkResponse)
+async def bulk_photo_action(request: Request, body: PhotoBulkRequest) -> PhotoBulkResponse | JSONResponse:
+    """Applies `action` to the selection and/or `asset_ids`; `count` is how many assets it changed."""
+    try:
+        count = await _product_dependencies(request).photos.bulk(
+            PhotoBulkCommand(
+                action=BulkAction(body.action),
+                selection_id=body.selection_id,
+                asset_ids=tuple(body.asset_ids),
+                album_id=body.album_id,
+                folder_id=body.folder_id,
+                delta_minutes=body.delta_minutes,
+                taken_local=body.taken_local,
+                offset_min=body.offset_min,
+            )
+        )
+        return PhotoBulkResponse(count=count)
+    except DomainError as exc:
+        return _domain_error_response(request, exc)
+
+
+@router.get("/photos/memories", response_model=PhotoMemoriesResponse)
+async def photo_memories(request: Request, today: date) -> PhotoMemoriesResponse | JSONResponse:
+    """"Hace N años": days of earlier years with the same local day as `today` (the viewer's date), one per year,
+    at least 3 items, newest year first, at most 10."""
+    try:
+        days = await _product_dependencies(request).photos.memories(today)
+        return PhotoMemoriesResponse(items=[_memory_response(day) for day in days])
     except DomainError as exc:
         return _domain_error_response(request, exc)
 
@@ -614,8 +750,45 @@ async def add_album_item(album_id: str, request: Request, body: AlbumItemRequest
 
 @router.get("/photos/{asset_id}", response_model=AssetResponse)
 async def photo_detail(asset_id: str, request: Request) -> AssetResponse | JSONResponse:
+    """The asset with its `sources` ("Añadido desde") and `previous_version_id` (D4)."""
     try:
         asset = await _asset_dependencies(request).files.get_asset(asset_id)
+        response = _apply_grid_details(request, [_asset_response(asset)])[0]
+        details = _photo_details(request)
+        response.sources = [
+            AssetSourceResponse(
+                device_id=source.device_id,
+                device_name=source.device_name,
+                kind=source.kind,
+                label=source.label,
+                added_at=source.added_at.isoformat(),
+            )
+            for source in details.sources(asset_id)
+        ]
+        response.previous_version_id = details.previous_version_id(asset_id)
+        return response
+    except DomainError as exc:
+        return _domain_error_response(request, exc)
+
+
+@router.patch("/photos/{asset_id}/date", response_model=AssetResponse)
+async def edit_photo_date(asset_id: str, request: Request, body: PhotoDateRequest) -> AssetResponse | JSONResponse:
+    """"Editar fecha y hora": sets the capture time (`taken_local` wall time + `offset_min`); the original file is
+    never rewritten. An automatically placed photo moves to its new month folder."""
+    try:
+        asset = await _product_dependencies(request).photos.edit_date(
+            EditPhotoDateCommand(asset_id=asset_id, taken_local=body.taken_local, offset_min=body.offset_min)
+        )
+        return _apply_local_states(request, [_asset_response(asset)])[0]
+    except DomainError as exc:
+        return _domain_error_response(request, exc)
+
+
+@router.post("/photos/{asset_id}/rotate", response_model=AssetResponse)
+async def rotate_photo(asset_id: str, request: Request, body: PhotoRotateRequest) -> AssetResponse | JSONResponse:
+    """Display-only rotation override (synced, no re-encode); accumulates modulo 360."""
+    try:
+        asset = await _product_dependencies(request).photos.rotate(asset_id, body.degrees)
         return _apply_local_states(request, [_asset_response(asset)])[0]
     except DomainError as exc:
         return _domain_error_response(request, exc)
@@ -627,8 +800,6 @@ async def set_photo_favorite(asset_id: str, request: Request, body: FavoriteRequ
         dependencies = _product_dependencies(request)
         asset = await dependencies.assets.get(asset_id)
         if asset is None:
-            from bento.domain.errors import AssetNotFoundError
-
             raise AssetNotFoundError(asset_id)
         if asset.favorite != body.favorite:
             asset = await dependencies.photos.toggle_favorite(asset_id)
@@ -679,6 +850,8 @@ async def enqueue_reindex(request: Request) -> ReindexResponse | JSONResponse:
 
 @router.post("/assets/upload", response_model=AssetResponse)
 async def upload_asset(request: Request, response: Response) -> AssetResponse | JSONResponse:
+    """Multipart `file`, optional `folder_id`, `mode`, `file_mtime_ms` (epoch ms of the picked file) and
+    `source_kind` (`upload` | `share`). A live duplicate is returned as is (`X-Bento-Duplicate: true`)."""
     try:
         form = await request.form()
         upload = form.get("file")
@@ -686,6 +859,8 @@ async def upload_asset(request: Request, response: Response) -> AssetResponse | 
             raise ValidationFailedError("Multipart field 'file' is required")
         folder_id = _optional_form_value(form.get("folder_id"))
         mode = _optional_asset_mode(form.get("mode"))
+        file_mtime = _optional_epoch_ms(form.get("file_mtime_ms"))
+        source = _upload_source(request, form.get("source_kind"))
         temp_path = await _save_upload_file(upload, _data_dir(_settings(request)) / "cache" / "uploads")
         try:
             result = await _asset_dependencies(request).ingestion.upload_file(
@@ -695,6 +870,10 @@ async def upload_asset(request: Request, response: Response) -> AssetResponse | 
                     declared_mime_type=upload.content_type,
                     folder_id=folder_id,
                     mode=mode,
+                    file_mtime=file_mtime,
+                    source=source,
+                    # A folder chosen by the person is MANUAL; without one the layout rule decides (photo mode: AUTO).
+                    placement=Placement.MANUAL if folder_id is not None else None,
                 )
             )
         finally:
@@ -907,11 +1086,20 @@ def _product_dependencies(request: Request) -> ProductRouteDependencies:
     albums = SQLiteAlbumRepository(session_factory)
     manifest = SQLiteManifestJournal(session_factory, clock, data_dir / "journal")
     jobs_queue = SQLiteJobQueue(session_factory, clock)
+    drive = DriveUseCases(assets=assets, folders=folders, manifest=manifest, clock=clock)
     dependencies = ProductRouteDependencies(
         assets=assets,
         folders=folders,
-        drive=DriveUseCases(assets=assets, folders=folders, manifest=manifest, clock=clock),
-        photos=PhotosUseCases(assets=assets, albums=albums, clock=clock),
+        drive=drive,
+        photos=PhotosUseCases(
+            assets=assets,
+            albums=albums,
+            clock=clock,
+            manifest=manifest,
+            drive=drive,
+            placement=PhotoPlacementService(folders=folders, assets=assets, manifest=manifest, clock=clock),
+            selections=PhotoSelectionStore(clock=clock),
+        ),
         jobs=JobsUseCases(jobs=jobs_queue, clock=clock),
         jobs_queue=jobs_queue,
     )
@@ -1002,6 +1190,38 @@ def _optional_form_value(value: object) -> str | None:
     return text or None
 
 
+def _optional_epoch_ms(value: object) -> datetime | None:
+    text = _optional_form_value(value)
+    if text is None:
+        return None
+    try:
+        milliseconds = int(text)
+        moment = datetime.fromtimestamp(milliseconds / 1000, tz=UTC)
+    except (ValueError, OverflowError, OSError) as exc:
+        raise ValidationFailedError("Invalid file_mtime_ms", {"file_mtime_ms": text}) from exc
+    if milliseconds <= 0:
+        raise ValidationFailedError("Invalid file_mtime_ms", {"file_mtime_ms": text})
+    return moment
+
+
+_UPLOAD_SOURCE_KINDS = {AssetSourceKind.UPLOAD.value: AssetSourceKind.UPLOAD, AssetSourceKind.SHARE.value: AssetSourceKind.SHARE}
+
+
+def _upload_source(request: Request, value: object) -> AssetSource | None:
+    """"Añadido desde <este dispositivo>" for a manual upload or share; None before a vault exists (no device id).
+    `asset_id` is filled by the ingestion service once the asset exists."""
+    text = _optional_form_value(value) or AssetSourceKind.UPLOAD.value
+    kind = _UPLOAD_SOURCE_KINDS.get(text)
+    if kind is None:
+        raise ValidationFailedError("Invalid source_kind", {"source_kind": text, "allowed": sorted(_UPLOAD_SOURCE_KINDS)})
+    device_id = _photo_details(request).current_device_id()
+    if device_id is None:
+        return None
+    return AssetSource(
+        asset_id="", device_id=device_id, kind=kind, label=None, bucket_kind=None, added_at=datetime.now(UTC)
+    )
+
+
 def _optional_asset_mode(value: object) -> AssetMode | None:
     text = _optional_form_value(value)
     if text is None:
@@ -1015,24 +1235,38 @@ def _optional_asset_mode(value: object) -> AssetMode | None:
 def _asset_response(asset: Asset, *, duplicate: bool = False) -> AssetResponse:
     media_version = quote(asset.updated_at.isoformat(), safe="")
     has_media = asset.kind in {AssetKind.IMAGE, AssetKind.PDF, AssetKind.VIDEO}
+    metadata = asset.metadata
     return AssetResponse(
         id=asset.id,
         kind=asset.kind.value,
         mode=asset.mode.value,
         folder_id=asset.folder_id,
         filename=asset.filename,
-        mime_type=asset.metadata.mime_type,
-        size_bytes=asset.metadata.size_bytes,
-        sha256=asset.metadata.sha256,
+        mime_type=metadata.mime_type,
+        size_bytes=metadata.size_bytes,
+        sha256=metadata.sha256,
         favorite=asset.favorite,
         processing_state=asset.processing_state.value,
         created_at=asset.created_at.isoformat(),
         updated_at=asset.updated_at.isoformat(),
         duplicate=duplicate,
         preview_url=f"/api/assets/{asset.id}/preview?v={media_version}" if has_media else None,
-        taken_at=asset.metadata.taken_at.isoformat() if asset.metadata.taken_at else None,
+        taken_at=metadata.taken_at.isoformat() if metadata.taken_at else None,
         thumbnail_url=f"/api/assets/{asset.id}/thumbnail?v={media_version}" if has_media else None,
+        width=metadata.width,
+        height=metadata.height,
+        duration_ms=metadata.duration_ms,
         exif=_exif_response(asset),
+        taken_offset_min=metadata.taken_offset_min,
+        taken_local=metadata.taken_local,
+        taken_source=metadata.taken_source.value if metadata.taken_source is not None else None,
+        date_estimated=metadata.taken_source.estimated if metadata.taken_source is not None else False,
+        media_subtype=metadata.media_subtype.value if metadata.media_subtype is not None else None,
+        thumbhash=metadata.thumbhash,
+        rotation=asset.rotation,
+        placement=asset.placement.value,
+        replaced_by=asset.replaced_by,
+        motion=metadata.media_subtype == MediaSubtype.MOTION_PHOTO and bool(metadata.motion_video_bytes),
     )
 
 
@@ -1041,6 +1275,20 @@ def _exif_response(asset: Asset) -> ExifSummaryResponse | None:
     if summary is None:
         return None
     return ExifSummaryResponse(**{name: getattr(summary, name) for name in ExifSummaryResponse.model_fields})
+
+
+def _apply_grid_details(request: Request, responses: list[AssetResponse]) -> list[AssetResponse]:
+    """Grid overlays for a page (`api/android-endpoints.md` §5): remote state, thumbnail etag, and the thumbnail's
+    dimensions when the asset has none of its own; then the local states. Batched queries only."""
+    details = _photo_details(request).details([response.id for response in responses])
+    for response in responses:
+        item = details.get(response.id)
+        if item is None:
+            continue
+        if response.width is None or response.height is None:
+            response.width, response.height = item.width, item.height
+        response.remote_state, response.thumbnail_etag = item.remote_state, item.thumbnail_etag
+    return _apply_local_states(request, responses)
 
 
 def _apply_local_states(request: Request, responses: list[AssetResponse]) -> list[AssetResponse]:
@@ -1091,13 +1339,17 @@ async def _drive_breadcrumbs(folders: Any, folder_id: str | None) -> list[DriveB
     return breadcrumbs
 
 
-async def _timeline_group_response(assets: Any, group: TimelineGroup) -> PhotoTimelineGroupResponse:
-    group_assets: list[AssetResponse] = []
-    for asset_id in group.asset_ids:
-        asset = await assets.get(asset_id)
-        if asset is not None:
-            group_assets.append(_asset_response(asset))
-    return PhotoTimelineGroupResponse(date=group.day.isoformat(), assets=group_assets)
+def _timeline_group_response(found: dict[str, Asset], group: TimelineGroup) -> PhotoTimelineGroupResponse:
+    return PhotoTimelineGroupResponse(
+        date=group.day.isoformat(),
+        assets=[_asset_response(found[asset_id]) for asset_id in group.asset_ids if asset_id in found],
+    )
+
+
+def _memory_response(day: MemoryDay) -> PhotoMemoryResponse:
+    return PhotoMemoryResponse(
+        years_ago=day.years_ago, day=day.day, count=day.count, cover_asset_id=day.cover_asset_id, cursor=day.cursor
+    )
 
 
 def _album_response(album: Album) -> AlbumResponse:
@@ -1153,7 +1405,14 @@ def _domain_error_response(request: Request, error: DomainError) -> JSONResponse
 
 
 def _status_code(error: DomainError) -> int:
-    if error.code in {"asset_not_found", "folder_not_found", "album_not_found", "job_not_found", "path_not_found"}:
+    if error.code in {
+        "asset_not_found",
+        "folder_not_found",
+        "album_not_found",
+        "job_not_found",
+        "path_not_found",
+        "selection_not_found",
+    }:
         return 404
     if error.code in {"duplicate_asset", "invalid_folder_move", "job_not_retryable", "path_ambiguous"}:
         return 409

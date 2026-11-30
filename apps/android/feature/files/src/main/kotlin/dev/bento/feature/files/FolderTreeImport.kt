@@ -3,6 +3,9 @@ package dev.bento.feature.files
 import android.content.ContentResolver
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
+import dev.bento.data.upload.PickedContent
+import dev.bento.data.upload.UploadCoordinator
+import dev.bento.data.upload.UploadTarget
 
 /** One entry of a SAF document tree. */
 data class TreeNode(val uri: String, val name: String, val mimeType: String?, val sizeBytes: Long?, val directory: Boolean)

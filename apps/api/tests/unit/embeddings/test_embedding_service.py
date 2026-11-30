@@ -185,9 +185,25 @@ class FakeAssets:
         self.by_id[asset.id] = asset
         self.saved.append(asset)
 
-    async def list_photos_timeline(self, *, cursor: str | None = None, limit: int = 50) -> tuple[tuple[Any, ...], None]:
-        del cursor, limit
+    async def get_by_sha256_any(self, sha256: str) -> Asset | None:
+        return None
+
+    async def list_photos_timeline(self, *, filter: Any, cursor: str | None, limit: int) -> tuple[tuple[Any, ...], None]:
         return (), None
+
+    async def names_in_folder(self, folder_id: str | None) -> frozenset[str]:
+        return frozenset(a.filename for a in self.by_id.values() if a.folder_id == folder_id and not a.is_deleted)
+
+    async def photos_month_index(self, *, filter: Any) -> tuple[Any, ...]:
+        return ()
+
+    async def photo_ids_in_range(
+        self, *, filter: Any, local_from: str | None, local_to: str | None, limit: int
+    ) -> tuple[str, ...]:
+        return ()
+
+    async def on_this_day(self, *, month_day: str, before_year: int, limit_years: int = 10) -> tuple[Any, ...]:
+        return ()
 
 
 @dataclass

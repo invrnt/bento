@@ -81,6 +81,15 @@ class SearchScreenshotTest {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { SheetFrame { OriginSheetBody(OriginFilter.Telegram) {} } }
     }
 
+    @Test fun deviceSheet() = shot("sheet-device") {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            SheetFrame {
+                val pixel = SearchDevice("d1", "Pixel de Ana")
+                DeviceSheetBody(listOf(pixel, SearchDevice("d2", "MacBook")), pixel) {}
+            }
+        }
+    }
+
     @Test fun originFiltered() = shot("results-origin") {
         Search(
             SearchState(

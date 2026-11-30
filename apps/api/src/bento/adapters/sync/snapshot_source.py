@@ -12,6 +12,7 @@ from bento.adapters.sync.index_data import AssetIndexData
 from bento.adapters.sync.mapping import (
     ALBUM_ITEM,
     ASSET,
+    ASSET_SOURCE,
     BLOB,
     FOLDER,
     REMOVED_FIELD,
@@ -172,7 +173,7 @@ def _remote_assets(session: Session) -> set[str]:
 def _publishable(tracked: TrackedModel, row: Any, remote: set[str]) -> bool:
     if tracked is ASSET:
         return bool(row.id in remote)
-    if tracked in (THUMBNAIL, ALBUM_ITEM):
+    if tracked in (THUMBNAIL, ALBUM_ITEM, ASSET_SOURCE):
         return bool(row.asset_id in remote)
     if tracked is BLOB:
         return bool(row.backend == TELEGRAM_BACKEND)
@@ -185,13 +186,14 @@ def _row_chunks(session_factory: sessionmaker[Session], tracked: TrackedModel) -
         yield from _folder_chunks(session_factory)
         return
     model = tracked.model
+    key_columns = tuple(getattr(model, tracked.columns[name]) for name in tracked.key_fields)
     last: tuple[Any, ...] | None = None
     while True:
         with session_scope(session_factory) as session:
-            if tracked is ALBUM_ITEM:
-                statement = select(model).order_by(model.album_id, model.asset_id)
+            if key_columns:
+                statement = select(model).order_by(*key_columns)
                 if last is not None:
-                    statement = statement.where(tuple_(model.album_id, model.asset_id) > tuple_(*last))
+                    statement = statement.where(tuple_(*key_columns) > tuple_(*last))
             else:
                 statement = select(model).order_by(model.id)
                 if last is not None:
@@ -204,7 +206,7 @@ def _row_chunks(session_factory: sessionmaker[Session], tracked: TrackedModel) -
             return
         yield rows
         tail = rows[-1]
-        last = (tail.album_id, tail.asset_id) if tracked is ALBUM_ITEM else (tail.id,)
+        last = tuple(getattr(tail, column.key) for column in key_columns) if key_columns else (tail.id,)
 
 
 def _folder_chunks(session_factory: sessionmaker[Session]) -> Iterator[list[Any]]:

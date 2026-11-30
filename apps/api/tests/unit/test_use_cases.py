@@ -224,7 +224,13 @@ class FakeAssets:
         return self.by_id.get(asset_id)
 
     async def get_by_sha256(self, sha256: str) -> Asset | None:
-        return next((asset for asset in self.by_id.values() if asset.metadata.sha256 == sha256), None)
+        return next(
+            (asset for asset in self.by_id.values() if asset.metadata.sha256 == sha256 and not asset.is_deleted), None
+        )
+
+    async def get_by_sha256_any(self, sha256: str) -> Asset | None:
+        matches = [asset for asset in self.by_id.values() if asset.metadata.sha256 == sha256]
+        return next((asset for asset in matches if not asset.is_deleted), matches[0] if matches else None)
 
     async def add(self, asset: Asset) -> None:
         self.by_id[asset.id] = asset
@@ -233,12 +239,23 @@ class FakeAssets:
         self.by_id[asset.id] = asset
 
     async def list_photos_timeline(
-        self,
-        *,
-        cursor: str | None = None,
-        limit: int = 50,
+        self, *, filter: Any, cursor: str | None, limit: int
     ) -> tuple[tuple[TimelineGroup, ...], str | None]:
         return (), None
+
+    async def names_in_folder(self, folder_id: str | None) -> frozenset[str]:
+        return frozenset(a.filename for a in self.by_id.values() if a.folder_id == folder_id and not a.is_deleted)
+
+    async def photos_month_index(self, *, filter: Any) -> tuple[Any, ...]:
+        return ()
+
+    async def photo_ids_in_range(
+        self, *, filter: Any, local_from: str | None, local_to: str | None, limit: int
+    ) -> tuple[str, ...]:
+        return ()
+
+    async def on_this_day(self, *, month_day: str, before_year: int, limit_years: int = 10) -> tuple[Any, ...]:
+        return ()
 
 
 @dataclass

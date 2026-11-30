@@ -6,9 +6,9 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import dev.bento.data.upload.UploadCoordinator
 import dev.bento.feature.files.ContentFiles
 import dev.bento.feature.files.FilesPreferences
-import dev.bento.feature.files.UploadCoordinator
 
 /** Singletons composables reach without a ViewModel (image loader, share sheet, search, Activity). */
 @EntryPoint

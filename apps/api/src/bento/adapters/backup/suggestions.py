@@ -9,7 +9,15 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+from bento.adapters.backup.scanner import is_ignored_name
 from bento.domain.backup import BackupSuggestion, BackupSuggestionKind
+from bento.domain.media_buckets import classify_folder_sample
+
+SAMPLE_MAX_FILES = 200
+SAMPLE_MAX_ENTRIES = 5_000
+SAMPLE_EXTENSIONS = frozenset({".jpg", ".jpeg", ".heic", ".heif", ".tif", ".tiff", ".dng", ".png", ".webp", ".avif"})
+_EXIF_MAKE = 0x010F
+_EXIF_MODEL = 0x0110
 
 _DEFAULT_NAMES = {
     BackupSuggestionKind.PICTURES: "Pictures",
@@ -50,7 +58,15 @@ class OsBackupSuggestions:
                 if not resolved.is_dir() or resolved == self._home.resolve() or resolved in seen:
                     continue
                 seen.add(resolved)
-                items.append(BackupSuggestion(path=str(resolved), label=resolved.name, kind=kind))
+                camera, sampled = sample_camera_files(resolved)
+                items.append(
+                    BackupSuggestion(
+                        path=str(resolved),
+                        label=resolved.name,
+                        kind=kind,
+                        recommended=classify_folder_sample(camera, sampled),
+                    )
+                )
                 break
         return tuple(items)
 
@@ -93,3 +109,49 @@ class OsBackupSuggestions:
             if path.is_absolute():
                 result[match.group(1)] = path
         return result
+
+
+def sample_camera_files(root: Path, *, max_files: int = SAMPLE_MAX_FILES, max_entries: int = SAMPLE_MAX_ENTRIES) -> tuple[int, int]:
+    """(images with camera EXIF `Make`/`Model`, images sampled): a bounded breadth-first walk over at most
+    `max_files` images and `max_entries` directory entries; symlinks and hidden/temp names are skipped."""
+    camera = sampled = visited = 0
+    queue = [root]
+    while queue and sampled < max_files and visited < max_entries:
+        directory = queue.pop(0)
+        try:
+            with os.scandir(directory) as entries:
+                children = sorted(entries, key=lambda entry: entry.name)
+        except OSError:
+            continue
+        for entry in children:
+            visited += 1
+            if visited > max_entries or sampled >= max_files:
+                break
+            if is_ignored_name(entry.name):
+                continue
+            try:
+                if entry.is_symlink():
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    queue.append(Path(entry.path))
+                    continue
+                if not entry.is_file(follow_symlinks=False):
+                    continue
+            except OSError:
+                continue
+            if Path(entry.name).suffix.lower() not in SAMPLE_EXTENSIONS:
+                continue
+            sampled += 1
+            camera += int(_has_camera_exif(Path(entry.path)))
+    return camera, sampled
+
+
+def _has_camera_exif(path: Path) -> bool:
+    try:
+        from PIL import Image
+
+        with Image.open(path) as image:
+            exif = image.getexif()
+            return bool(str(exif.get(_EXIF_MAKE) or "").strip() or str(exif.get(_EXIF_MODEL) or "").strip())
+    except Exception:  # noqa: BLE001 - unreadable/unsupported images count as non-camera
+        return False

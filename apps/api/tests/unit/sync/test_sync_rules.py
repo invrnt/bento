@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from bento.application.sync.batching import plan_flush, split_batches
+from bento.application.sync.batching import held_asset_id, plan_flush, split_batches
 from bento.application.sync.codec import b64url_decode, b64url_encode, decode_vector, encode_vector
 from bento.application.sync.envelope import envelope_epoch
 from bento.adapters.security import VaultCrypto
@@ -67,6 +67,19 @@ def test_hold_rule_withholds_asset_scoped_ops_until_the_remote_original_and_orde
     assert seqs(plan.batches) == [[1, 7, 2, 3, 4, 5, 9, 10]]
     assert plan.held == (6,)
     assert plan.dropped == (8,)
+
+
+def test_asset_sources_are_held_for_their_asset() -> None:
+    source = entry(1, SyncEntity.ASSET_SOURCE, "asset_1:dev_a:upload:", {"asset_id": "asset_1"}).operation
+    keyed = entry(2, SyncEntity.ASSET_SOURCE, "asset_2:dev_a:phone_folder:a:b").operation
+    purge = entry(3, SyncEntity.ASSET_SOURCE, "asset_1:dev_a:upload:", purge=True).operation
+    assert (held_asset_id(source), held_asset_id(keyed), held_asset_id(purge)) == ("asset_1", "asset_2", None)
+
+    plan = plan_flush(
+        [entry(4, SyncEntity.ASSET_SOURCE, "asset_1:dev_a:upload:", {"asset_id": "asset_1"}), entry(5, SyncEntity.ASSET, "asset_1")],
+        {"asset_1": AssetHoldState.LOCAL},
+    )
+    assert plan.held == (4, 5) and plan.batches == ()
 
 
 def test_assets_already_released_publish_in_place() -> None:

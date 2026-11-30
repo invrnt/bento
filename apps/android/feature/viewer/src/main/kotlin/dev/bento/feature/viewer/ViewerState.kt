@@ -167,3 +167,65 @@ fun storageLine(remoteState: String?): StorageLine = when (remoteState) {
     "failed" -> StorageLine.Failed
     else -> StorageLine.Remote
 }
+
+/** The capture moment as the info sheet shows it: "12 mar. 2024, 21:30 · GMT-5" (pure; JVM tested). */
+object CaptureLine {
+    /** "GMT-5", "GMT+5:30", "GMT" for UTC; null when the zone is unknown. */
+    fun zone(offsetMin: Int?): String? {
+        if (offsetMin == null) return null
+        if (offsetMin == 0) return "GMT"
+        val sign = if (offsetMin < 0) "-" else "+"
+        val abs = kotlin.math.abs(offsetMin)
+        val minutes = abs % 60
+        return "GMT$sign${abs / 60}" + if (minutes != 0) ":" + minutes.toString().padStart(2, '0') else ""
+    }
+
+    /** [takenLocal] is the naive wall time the person lived; [pattern] is the locale's best "yMMMdjm" pattern. */
+    fun format(takenLocal: String, offsetMin: Int?, pattern: String, locale: java.util.Locale): String? {
+        val local = parseLocal(takenLocal) ?: return null
+        val text = java.time.format.DateTimeFormatter.ofPattern(pattern, locale).format(local)
+        return zone(offsetMin)?.let { "$text · $it" } ?: text
+    }
+
+    fun parseLocal(takenLocal: String): java.time.LocalDateTime? = runCatching { java.time.LocalDateTime.parse(takenLocal) }.getOrNull()
+
+    /** Fixed-width wire form of a local wall time ("YYYY-MM-DDTHH:MM:SS.ffffff"). */
+    fun wire(local: java.time.LocalDateTime): String = WIRE.format(local)
+
+    /** A relative edit ("3 h antes") applied to one photo's wall time. */
+    fun shift(takenLocal: String, deltaMinutes: Int): String? = parseLocal(takenLocal)?.plusMinutes(deltaMinutes.toLong())?.let(::wire)
+
+    private val WIRE = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSS")
+}
+
+/** Why a date is only an estimate (`taken_source` of an estimated date). */
+enum class EstimatedSource { Filename, FileMtime, Upload, Unknown }
+
+fun estimatedSource(takenSource: String?): EstimatedSource = when (takenSource) {
+    "filename" -> EstimatedSource.Filename
+    "file_mtime" -> EstimatedSource.FileMtime
+    "upload" -> EstimatedSource.Upload
+    else -> EstimatedSource.Unknown
+}
+
+/** The person's orientation override (metadata only), in 90° steps. */
+object Rotation {
+    const val STEP = 90
+
+    fun normalize(degrees: Long): Int = (((degrees % 360) + 360) % 360).toInt() / STEP * STEP
+
+    fun next(current: Int): Int = normalize(current.toLong() + STEP)
+
+    fun swapsAxes(degrees: Int): Boolean = normalize(degrees.toLong()) % 180 != 0
+}
+
+/** Aspect ratio as displayed, after the rotation override. */
+fun displayAspect(asset: AssetResponse, rotation: Int): Float = aspectOf(asset).let { if (Rotation.swapsAxes(rotation)) 1f / it else it }
+
+/** "Pixel de Ana" / "Pixel de Ana, Portátil": the devices that added the asset, first one first (info sheet only). */
+fun addedFrom(sources: List<dev.bento.api.generated.AssetSourceResponse>?): String? = sources.orEmpty()
+    .sortedBy { it.addedAt }
+    .mapNotNull { it.deviceName?.trim()?.ifEmpty { null } }
+    .distinct()
+    .takeIf { it.isNotEmpty() }
+    ?.joinToString(", ")

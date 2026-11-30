@@ -1,12 +1,13 @@
 import { useState } from "react";
-import type { FormEvent } from "react";
-import { BatteryLow, FolderPlus, Gauge, HardDriveUpload, Pause, RefreshCw, Trash2 } from "lucide-react";
+import type { FormEvent, ReactNode } from "react";
+import { BatteryLow, FolderInput, FolderPlus, Gauge, HardDriveUpload, Pause, RefreshCw, Star, Trash2 } from "lucide-react";
 
 import { apiClient } from "../../api/client";
 import type { ApiClient } from "../../api/client";
 import {
   addBackupSource,
   getBackupPolicy,
+  importOnce,
   listBackupSources,
   listBackupSuggestions,
   removeBackupSource,
@@ -66,6 +67,7 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
   const [policyFailed, setPolicyFailed] = useState(false);
   const [removing, setRemoving] = useState<BackupSource | null>(null);
   const [sourceError, setSourceError] = useState<MessageKey | null>(null);
+  const [importedName, setImportedName] = useState<string | null>(null);
   const currentPolicy = policyOverride ?? policy.data;
   const localOnly = !(vault?.state === "ready" || vault?.state === "bootstrapping");
 
@@ -90,6 +92,18 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
     }
   }
 
+  async function importFolderOnce(path: string) {
+    setSourceError(null);
+    setImportedName(null);
+    try {
+      await importOnce(path, client);
+      setImportedName(folderLabel(path));
+      await sources.refresh();
+    } catch (caught) {
+      setSourceError(backupErrorKey(caught));
+    }
+  }
+
   async function runSourceAction(action: () => Promise<unknown>) {
     setSourceError(null);
     try {
@@ -102,7 +116,10 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
 
   const items = sources.data?.items ?? [];
   const known = new Set(items.map((item) => item.path));
-  const quickAdds = (suggestions.data?.items ?? []).filter((item) => !known.has(item.path));
+  // Recommended folders first; nothing is added until the person chooses it.
+  const quickAdds = (suggestions.data?.items ?? [])
+    .filter((item) => !known.has(item.path))
+    .sort((a, b) => Number(Boolean(b.recommended)) - Number(Boolean(a.recommended)));
   const limit = currentPolicy?.bandwidth_limit_kbps ?? 0;
   const speedOptions = speedPresets.map((preset) => ({ label: t(preset.label), value: String(preset.kbps) }));
   if (currentPolicy && !speedPresets.some((preset) => preset.kbps === limit)) {
@@ -114,7 +131,18 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
       {localOnly ? <Callout tone="info">{t("backup.localNote")}</Callout> : null}
 
       <SettingsCard
-        action={<AddFolderButton onAdd={(path) => void addFolder(path)} />}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <FolderPickerButton
+              icon={<FolderInput />}
+              label={t("backup.importOnce")}
+              onPick={(path) => void importFolderOnce(path)}
+              pickTitle={t("backup.importOnce.pickTitle")}
+              variant="ghost"
+            />
+            <FolderPickerButton icon={<FolderPlus />} label={t("backup.addFolder")} onPick={(path) => void addFolder(path)} pickTitle={t("backup.pickTitle")} />
+          </div>
+        }
         description={t("backup.folders.body")}
         icon={<HardDriveUpload />}
         title={t("backup.folders.title")}
@@ -141,11 +169,28 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
             {quickAdds.map((suggestion) => {
               const Icon = backupKindIcon(suggestion.kind);
               return (
-                <Button key={suggestion.path} leadingIcon={<Icon />} onClick={() => void addFolder(suggestion.path)} size="sm" variant="secondary">
+                <Button
+                  aria-label={suggestion.recommended ? `${backupSuggestionLabel(suggestion)}, ${t("backup.recommended")}` : backupSuggestionLabel(suggestion)}
+                  key={suggestion.path}
+                  leadingIcon={<Icon />}
+                  onClick={() => void addFolder(suggestion.path)}
+                  size="sm"
+                  variant="secondary"
+                >
                   {backupSuggestionLabel(suggestion)}
+                  {suggestion.recommended ? (
+                    <Badge icon={<Star />} tone="accent">
+                      {t("backup.recommended")}
+                    </Badge>
+                  ) : null}
                 </Button>
               );
             })}
+          </div>
+        ) : null}
+        {importedName ? (
+          <div className="px-5 py-3" role="status">
+            <p className="text-sm text-ink-muted">{tf("backup.importOnce.started", { name: importedName })}</p>
           </div>
         ) : null}
         {sourceError ? (
@@ -153,6 +198,7 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
             <p className="text-sm font-medium text-danger-ink">{t(sourceError)}</p>
           </div>
         ) : null}
+        <p className="border-t border-line px-5 py-3 text-sm text-ink-muted">{t("backup.oneWayDesktop")}</p>
       </SettingsCard>
 
       <SettingsCard description={t("backup.policy.body")} icon={<Gauge />} title={t("backup.policy.title")}>
@@ -241,14 +287,26 @@ function formatSpeed(kbps: number): string {
   return kbps >= 1000 ? `${formatCount(Math.round(kbps / 100) / 10)} Mbit/s` : `${formatCount(kbps)} kbit/s`;
 }
 
-function AddFolderButton({ onAdd }: { onAdd: (path: string) => void }) {
+function FolderPickerButton({
+  icon,
+  label,
+  onPick,
+  pickTitle,
+  variant,
+}: {
+  icon: ReactNode;
+  label: string;
+  onPick: (path: string) => void;
+  pickTitle: string;
+  variant?: "ghost";
+}) {
   const [typing, setTyping] = useState(false);
   const [path, setPath] = useState("");
 
   async function start() {
     if (canPickDirectory()) {
-      const picked = await pickDirectory(t("backup.pickTitle"));
-      if (picked) onAdd(picked);
+      const picked = await pickDirectory(pickTitle);
+      if (picked) onPick(picked);
       return;
     }
     setTyping(true);
@@ -257,7 +315,7 @@ function AddFolderButton({ onAdd }: { onAdd: (path: string) => void }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!path.trim()) return;
-    onAdd(path.trim());
+    onPick(path.trim());
     setPath("");
     setTyping(false);
   }
@@ -284,8 +342,8 @@ function AddFolderButton({ onAdd }: { onAdd: (path: string) => void }) {
   }
 
   return (
-    <Button leadingIcon={<FolderPlus />} onClick={() => void start()}>
-      {t("backup.addFolder")}
+    <Button leadingIcon={icon} onClick={() => void start()} variant={variant}>
+      {label}
     </Button>
   );
 }
@@ -323,6 +381,7 @@ function SourceRow({
             <Badge dot pulse={active} tone={source.enabled ? stateTones[source.state] : "neutral"}>
               {source.enabled ? sourceStateLabel(source) : t("backup.source.disabled")}
             </Badge>
+            {source.one_shot ? <Badge tone="neutral">{t("backup.source.oneShot")}</Badge> : null}
           </div>
           <span className="truncate font-mono text-xs text-ink-muted">{source.path}</span>
           {active && source.files_total > 0 ? (

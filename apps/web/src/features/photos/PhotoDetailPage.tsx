@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { ErrorState, LoadingState } from "../../components/States";
 import { photosApi } from "../../api/photos";
-import type { PhotoAsset, PhotosApi } from "../../api/photos";
+import type { Asset, PhotosApi } from "../../api/photos";
 import { t } from "../../i18n/dictionary";
 import { PhotoLightbox } from "./PhotoLightbox";
 
@@ -14,7 +14,7 @@ export type PhotoDetailPageProps = {
 };
 
 export function PhotoDetailPage({ api = photosApi, assetId }: PhotoDetailPageProps) {
-  const [asset, setAsset] = useState<PhotoAsset | null>(null);
+  const [asset, setAsset] = useState<Asset | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("loading");
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export function PhotoDetailPage({ api = photosApi, assetId }: PhotoDetailPagePro
     };
   }, [api, assetId]);
 
-  async function toggleFavorite(current: PhotoAsset) {
+  async function toggleFavorite(current: Asset) {
     const updated = await api.toggleFavorite(current.id, !current.favorite);
     setAsset(updated);
   }
@@ -57,7 +57,9 @@ export function PhotoDetailPage({ api = photosApi, assetId }: PhotoDetailPagePro
 
   return (
     <PhotoLightbox
+      api={api}
       asset={asset}
+      onAssetChange={setAsset}
       onClose={() => window.history.back()}
       onToggleFavorite={(current) => {
         void toggleFavorite(current);

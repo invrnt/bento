@@ -16,12 +16,17 @@ class OverlayStore<V> {
         data class Replace<V>(val value: V) : Change<V>
 
         data object Hide : Change<Nothing>
+
+        /** A change known only by id (bulk favorite, rotate): applied to whatever server value is loaded. */
+        class Patch<V>(val patch: (V) -> V) : Change<V>
     }
 
     private val _changes = MutableStateFlow<Map<String, Change<V>>>(emptyMap())
     val changes: StateFlow<Map<String, Change<V>>> = _changes.asStateFlow()
 
     fun replace(id: String, value: V) = _changes.update { it + (id to Change.Replace(value)) }
+
+    fun patch(id: String, patch: (V) -> V) = _changes.update { it + (id to Change.Patch(patch)) }
 
     fun hide(id: String) = _changes.update { it + (id to Change.Hide) }
 
@@ -31,17 +36,23 @@ class OverlayStore<V> {
 
     fun isHidden(id: String, snapshot: Map<String, Change<V>> = changes.value): Boolean = snapshot[id] is Change.Hide
 
-    @Suppress("UNCHECKED_CAST")
-    fun apply(id: String, original: V, snapshot: Map<String, Change<V>> = changes.value): V =
-        (snapshot[id] as? Change.Replace<V>)?.value ?: original
+    fun apply(id: String, original: V, snapshot: Map<String, Change<V>> = changes.value): V = when (val change = snapshot[id]) {
+        is Change.Replace -> change.value
+        is Change.Patch -> change.patch(original)
+        Change.Hide, null -> original
+    }
 }
 
-/** Result of an optimistic mutation; [undo] reverts it (the `Deshacer` snackbar action). */
-class Undoable internal constructor(private val revert: suspend () -> Unit) {
+/**
+ * Result of a mutation; [undo] reverts it (the `Deshacer` snackbar action). [canUndo] is false when the change has no
+ * exact inverse (e.g. moving or trashing a server-side selection whose ids the phone never saw): the UI shows no
+ * `Deshacer` and [undo] does nothing.
+ */
+class Undoable internal constructor(val canUndo: Boolean = true, private val revert: suspend () -> Unit) {
     private var undone = false
 
     suspend fun undo() {
-        if (undone) return
+        if (undone || !canUndo) return
         undone = true
         revert()
     }
@@ -49,13 +60,14 @@ class Undoable internal constructor(private val revert: suspend () -> Unit) {
 
 /**
  * Runs an optimistic mutation: [applyLocal] immediately, [remote] on the API, rollback on failure (the
- * error is rethrown for the UI), and returns an [Undoable] that runs [inverse] and restores the view.
+ * error is rethrown for the UI), and returns an [Undoable] that runs [inverse] and restores the view (a null [inverse]:
+ * not undoable).
  */
 suspend fun optimistic(
     applyLocal: () -> Unit,
     rollbackLocal: () -> Unit,
     remote: suspend () -> Unit,
-    inverse: suspend () -> Unit,
+    inverse: (suspend () -> Unit)?,
     onSettled: () -> Unit = {}
 ): Undoable {
     applyLocal()
@@ -67,10 +79,10 @@ suspend fun optimistic(
     } finally {
         onSettled()
     }
-    return Undoable {
+    return Undoable(canUndo = inverse != null) {
         rollbackLocal()
         try {
-            inverse()
+            inverse?.invoke()
         } finally {
             onSettled()
         }

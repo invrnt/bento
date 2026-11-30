@@ -120,42 +120,15 @@ class TimelinePositionalSourceTest {
     }
 }
 
-class FilteredTimelineSourceTest {
-    @Test
-    fun `sparse filters keep scanning until enough matches`() = runTest {
-        val backend = FakeTimeline(1_000)
-        val source = FilteredTimelineSource(backend::page, { it.asset.favorite }, minMatches = 30, maxScan = 2_000)
-        val page = source.load(PagingSource.LoadParams.Refresh(null, 60, false)) as PagingSource.LoadResult.Page
-        assertTrue(page.data.size >= 30)
-        assertTrue(page.data.all { it.asset.favorite })
-        assertEquals("c400", page.nextKey)
-    }
-}
-
 class CollectionsParsingTest {
     @Test
     fun `phone folders come from backup sources`() {
-        val json = buildJsonObject {
-            put(
-                "items",
-                buildJsonArray {
-                    add(
-                        buildJsonObject {
-                            put("id", "s1")
-                            put("kind", "media_store")
-                            put("label", "Cámara")
-                            put("enabled", true)
-                            put("state", "idle")
-                            put("files_total", 120)
-                            put("files_done", 100)
-                            put("files_pending", 20)
-                            put("last_scan_at", JsonPrimitive(null as String?))
-                        }
-                    )
-                }
-            )
-        }
-        val folder = parsePhoneFolders(json).single()
+        val folder = dev.bento.api.generated.BackupSourceResponse(
+            bucketId = "b1", bucketKind = "camera", bytesPending = 0, enabled = true, error = null,
+            filesDone = 100, filesPending = 20, filesTotal = 120, id = "s1", kind = "media_store",
+            label = "Cámara", lastScanAt = null, oneShot = false, path = "media_store:b1", sinceMs = null,
+            state = "idle"
+        ).toPhoneFolder()
         assertEquals("Cámara", folder.label)
         assertEquals(20, folder.filesPending)
         assertNull(folder.lastScanAt)

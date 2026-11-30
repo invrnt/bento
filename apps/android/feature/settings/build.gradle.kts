@@ -30,6 +30,7 @@ dependencies {
     // Outcome/attempt and findActivity (agent 38); offline pins of Archivos (agent 40).
     implementation(project(":feature:recovery"))
     implementation(project(":feature:files"))
+    implementation(project(":feature:photos"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

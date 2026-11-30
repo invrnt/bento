@@ -5,22 +5,25 @@ import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { Select } from "../../components/Select";
 import { t } from "../../i18n/dictionary";
-import type { SearchResultType } from "../../api/search";
+import type { SearchDeviceFacet, SearchResultType } from "../../api/search";
 import type { SearchFilters, SearchScope } from "./searchFilters";
 import { documentTypeOptions, searchTypeOptions } from "./searchFilters";
 
 export type SearchFiltersBarProps = {
+  /** Devices from the search response facet; the "Dispositivo" filter shows only when there are any. */
+  devices?: SearchDeviceFacet[];
   filters: SearchFilters;
   onChange: (filters: SearchFilters) => void;
   scope: SearchScope;
 };
 
-export function SearchFiltersBar({ filters, onChange, scope }: SearchFiltersBarProps) {
+export function SearchFiltersBar({ devices = [], filters, onChange, scope }: SearchFiltersBarProps) {
   const typeOptions =
     scope === "documents"
       ? documentTypeOptions.map((option) => ({ label: t(option.labelKey), value: option.value }))
       : searchTypeOptions.map((option) => ({ label: t(option.labelKey), value: option.value }));
   const activeCount = countActiveFilters(filters, scope);
+  const deviceOptions = deviceSelectOptions(devices, filters.deviceId);
 
   function updateFilter(key: keyof SearchFilters, value: string): void {
     onChange({
@@ -30,7 +33,7 @@ export function SearchFiltersBar({ filters, onChange, scope }: SearchFiltersBarP
   }
 
   function clearFilters(): void {
-    onChange({ ...filters, dateFrom: "", dateTo: "", folderId: "", type: scope === "documents" ? "document" : "" });
+    onChange({ ...filters, dateFrom: "", dateTo: "", deviceId: "", folderId: "", type: scope === "documents" ? "document" : "" });
   }
 
   return (
@@ -65,6 +68,15 @@ export function SearchFiltersBar({ filters, onChange, scope }: SearchFiltersBarP
           value={filters.folderId}
           wrapperClassName="w-full sm:w-48"
         />
+        {deviceOptions.length > 1 ? (
+          <Select
+            label={t("search.filter.device")}
+            onChange={(event) => updateFilter("deviceId", event.currentTarget.value)}
+            options={deviceOptions}
+            value={filters.deviceId}
+            wrapperClassName="w-full sm:w-44"
+          />
+        ) : null}
         <Input
           label={t("search.filter.dateFrom")}
           max={filters.dateTo || undefined}
@@ -100,9 +112,19 @@ export function countActiveFilters(filters: SearchFilters, scope: SearchScope): 
   return [
     scope === "global" ? filters.type : "",
     filters.folderId.trim(),
+    filters.deviceId,
     filters.dateFrom,
     filters.dateTo,
   ].filter(Boolean).length;
+}
+
+function deviceSelectOptions(devices: SearchDeviceFacet[], selectedId: string): Array<{ label: string; value: string }> {
+  const options = devices.map((device) => ({ label: device.name, value: device.id }));
+  // Keep a selection from the URL visible even before the facet reports that device.
+  if (selectedId && !devices.some((device) => device.id === selectedId)) {
+    options.push({ label: t("viewer.info.unknownDevice"), value: selectedId });
+  }
+  return options.length > 0 ? [{ label: t("search.filter.device.all"), value: "" }, ...options] : [];
 }
 
 function normalizeType(value: string, scope: SearchScope): SearchResultType | "" {

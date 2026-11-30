@@ -21,7 +21,8 @@ from typing import BinaryIO, Protocol
 
 from bento.application.ingestion.assets import UploadedAssetFile
 from bento.application.ingestion.metadata import sanitize_filename
-from bento.application.upload import UploadAssetResult
+from bento.application.upload import UploadAssetResult, source_hint
+from bento.domain.asset_sources import AssetSourceKind
 from bento.domain.errors import DomainError, ValidationFailedError
 from bento.domain.imports import (
     ALBUM_UNAVAILABLE,
@@ -215,6 +216,7 @@ class ContentImportService:
                     declared_mime_type=mime,
                     folder_id=folder_id,
                     allow_duplicate=True,
+                    source=source_hint(AssetSourceKind.SHARE),
                 )
             )
         finally:

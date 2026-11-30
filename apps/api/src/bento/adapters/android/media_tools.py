@@ -1,6 +1,7 @@
 """Thumbnails, previews, PDF pages, and metadata through the `MediaTools` bridge (ImageDecoder,
 MediaMetadataRetriever, PdfRenderer, ExifInterface). Pillow (`LocalMediaGenerator`) is the fallback for images
-the system cannot decode; there is no ffmpeg or pypdfium2 on Android."""
+the system cannot decode; there is no ffmpeg or pypdfium2 on Android, so `BridgeMediaMetadataReader` is the
+`VideoTagReaderPort` of the upload metadata extractor there."""
 
 from __future__ import annotations
 
@@ -11,8 +12,9 @@ from pathlib import Path
 from typing import Any
 
 from bento.adapters.android.bridge import BridgeUnsupportedError, call_json
-from bento.adapters.media.generator import LocalMediaGenerator
+from bento.adapters.media.generator import LocalMediaGenerator, thumbhash_of_file
 from bento.adapters.media.generator import _generated_file as generated_file
+from bento.adapters.media.video_tags import VideoTags, parse_tag_datetime
 from bento.adapters.ocr.pdf import PDFPageRender
 from bento.application.media.service import GeneratedMediaFile
 from bento.domain.assets import Asset, AssetKind
@@ -64,7 +66,7 @@ class BridgeMediaGenerator:
         for label, max_side, kind in IMAGE_OUTPUTS:
             output = target / f"{label}.jpg"
             size = call_json(self._bridge, "thumbnail", str(source_path), str(output), max_side, JPEG_QUALITY, "jpeg")
-            generated.append(_file(output, kind, f"{asset.id}-{label}.jpg", size))
+            generated.append(_file(output, kind, f"{asset.id}-{label}.jpg", size, thumbhash=max_side == 256))
         return tuple(generated)
 
     def _video(self, asset: Asset, source_path: Path) -> tuple[GeneratedMediaFile, ...]:
@@ -73,7 +75,7 @@ class BridgeMediaGenerator:
         for label, max_side, kind in VIDEO_OUTPUTS:
             output = target / f"{label}.jpg"
             size = call_json(self._bridge, "videoFrame", str(source_path), str(output), max_side, JPEG_QUALITY, VIDEO_FRAME_AT_MS)
-            generated.append(_file(output, kind, f"{asset.id}-{label}.jpg", size))
+            generated.append(_file(output, kind, f"{asset.id}-{label}.jpg", size, thumbhash=max_side == 256))
         return tuple(generated)
 
     def _pdf(self, asset: Asset, source_path: Path) -> tuple[GeneratedMediaFile, ...]:
@@ -130,7 +132,7 @@ class MediaMetadata:
 
 
 class BridgeMediaMetadataReader:
-    """`metadata(source, mime)`: dimensions, duration, capture time, and EXIF summary of one file."""
+    """`metadata(source, mime)`: dimensions (orientation applied), duration, capture time, and EXIF summary."""
 
     def __init__(self, bridge: Any) -> None:
         self._bridge = bridge
@@ -150,8 +152,25 @@ class BridgeMediaMetadataReader:
             exif={key: value for key, value in exif.items() if value is not None} if isinstance(exif, dict) else None,
         )
 
+    async def read_video_tags(self, path: Path) -> VideoTags | None:
+        """`VideoTagReaderPort`: MediaMetadataRetriever's size (rotation applied), duration, and UTC date."""
+        try:
+            metadata = await self.read(str(path), "video/mp4")
+        except Exception:  # noqa: BLE001 - unreadable video: capture time falls back to other evidence
+            return None
+        creation_utc = None
+        if metadata.taken_at is not None:
+            creation_utc, _ = parse_tag_datetime(metadata.taken_at)
+        duration = metadata.duration_ms if metadata.duration_ms is not None and metadata.duration_ms > 0 else None
+        return VideoTags(
+            creation_utc=creation_utc,
+            duration_ms=duration,
+            width=metadata.width if metadata.width and metadata.width > 0 else None,
+            height=metadata.height if metadata.height and metadata.height > 0 else None,
+        )
 
-def _file(path: Path, kind: BlobKind, filename: str, size: object) -> GeneratedMediaFile:
+
+def _file(path: Path, kind: BlobKind, filename: str, size: object, *, thumbhash: bool = False) -> GeneratedMediaFile:
     dimensions = size if isinstance(size, dict) else {}
     if not path.is_file():
         raise BridgeUnsupportedError("bridge produced no output")
@@ -162,6 +181,7 @@ def _file(path: Path, kind: BlobKind, filename: str, size: object) -> GeneratedM
         mime_type="image/jpeg",
         width=_int(dimensions.get("width")),
         height=_int(dimensions.get("height")),
+        thumbhash=thumbhash_of_file(path) if thumbhash else None,
     )
 
 

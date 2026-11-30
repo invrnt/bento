@@ -12,7 +12,7 @@ class EventTopicsTest {
     @Test
     fun streamTopicsInvalidateOnlyWhatTheyFeed() {
         assertEquals(
-            setOf(Topic.TIMELINE, Topic.DRIVE, Topic.SEARCH, Topic.ALBUMS, Topic.TRASH),
+            setOf(Topic.TIMELINE, Topic.TIMELINE_CONTENT, Topic.DRIVE, Topic.SEARCH, Topic.ALBUMS, Topic.TRASH),
             topicsOf(change("""{"topics":["library"]}"""))
         )
         assertEquals(setOf(Topic.ACTIVITY, Topic.DEVICES, Topic.ACCOUNT), topicsOf(change("""{"topics":["sync"]}""")))

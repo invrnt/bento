@@ -36,9 +36,11 @@ from bento.adapters.sync.mapping import (
     REMOTE_OBJECT_KEY_PREFIX,
     REMOVED_FIELD,
     TELEGRAM_BACKEND,
+    TrackedModel,
     from_wire,
     parts_from_wire,
     split_album_item_key,
+    split_composite_key,
 )
 from bento.adapters.sync.records import (
     HlcCursor,
@@ -62,6 +64,7 @@ from bento.infrastructure.db.models import (
     AssetEmbeddingChunkModel,
     AssetEmbeddingModel,
     AssetModel,
+    AssetSourceModel,
     AssetTextModel,
     BlobPartModel,
     BlobRefModel,
@@ -84,7 +87,7 @@ UNNAMED = "Sin nombre"
 UNKNOWN_SOURCE = "sync"
 """`introduced_by` of device rows created from data whose sending device is unknown."""
 _SNAPSHOT_CHUNK = 500
-_ASSET_SCOPED = frozenset({SyncEntity.ASSET_INDEX, SyncEntity.THUMBNAIL, SyncEntity.ALBUM_ITEM})
+_ASSET_SCOPED = frozenset({SyncEntity.ASSET_INDEX, SyncEntity.THUMBNAIL, SyncEntity.ALBUM_ITEM, SyncEntity.ASSET_SOURCE})
 
 
 class SQLiteSyncApplier:
@@ -349,6 +352,7 @@ class _ApplyContext:
         for model in (
             ThumbnailModel,
             AlbumAssetModel,
+            AssetSourceModel,
             AssetTextModel,
             OCRBlockModel,
             PDFPageModel,
@@ -375,6 +379,20 @@ class _ApplyContext:
             delete(AlbumAssetModel).where(AlbumAssetModel.album_id == album_id, AlbumAssetModel.asset_id == asset_id)
         )
 
+    def _purge_asset_source(self, key: str) -> None:
+        try:
+            asset_id, device_id, kind, label = split_composite_key(BY_ENTITY[SyncEntity.ASSET_SOURCE], key)
+        except ValueError:
+            return
+        self.session.execute(
+            delete(AssetSourceModel).where(
+                AssetSourceModel.asset_id == asset_id,
+                AssetSourceModel.device_id == device_id,
+                AssetSourceModel.kind == kind,
+                AssetSourceModel.label == label,
+            )
+        )
+
     def _purge_blob(self, blob_id: str) -> None:
         self.session.execute(delete(BlobPartModel).where(BlobPartModel.blob_ref_id == blob_id))
         self.session.execute(update(ThumbnailModel).where(ThumbnailModel.blob_ref_id == blob_id).values(blob_ref_id=None))
@@ -399,6 +417,13 @@ class _ApplyContext:
         if entity == SyncEntity.ALBUM_ITEM:
             return self._write_album_item(entity_id, fields)
         tracked = BY_ENTITY[entity]
+        key_values: dict[str, str] = {}
+        if tracked.key_fields:
+            try:
+                key_values = dict(zip(tracked.key_fields, split_composite_key(tracked, entity_id), strict=True))
+            except ValueError:
+                LOGGER.warning("Skipped a %s op with a malformed key", entity.value)
+                return set()
         values: dict[str, Any] = {}
         for name, value in fields.items():
             if name == PARTS_FIELD:
@@ -409,6 +434,9 @@ class _ApplyContext:
                 LOGGER.warning("Skipped a malformed %s.%s value", entity.value, name)
                 continue
             if converted is None and name in _REQUIRED.get(entity, ()):
+                continue
+            if name in key_values and converted != key_values[name]:
+                LOGGER.warning("Skipped a %s.%s value that disagrees with its key", entity.value, name)
                 continue
             values[name] = converted
         parts = None
@@ -421,9 +449,10 @@ class _ApplyContext:
             values = self._device_values(entity_id, values)
         if not values and parts is None:
             return set()
-        if entity in _ASSET_SCOPED and self.is_purged(SyncEntity.ASSET, str(values.get("asset_id") or "")):
+        scoped_asset = key_values.get("asset_id") or values.get("asset_id")
+        if entity in _ASSET_SCOPED and self.is_purged(SyncEntity.ASSET, str(scoped_asset or "")):
             return set(values)
-        row = self.session.get(tracked.model, entity_id)
+        row = self.session.get(tracked.model, _primary_key(tracked, entity_id, key_values))
         created = row is None
         if row is None:
             row = _CREATORS[entity](entity_id, self.now)
@@ -433,7 +462,8 @@ class _ApplyContext:
                 row.reviewed_at = self.now if self._reviewed else None
             self.session.add(row)
         for name, value in values.items():
-            setattr(row, tracked.columns[name], value)
+            if name not in key_values:
+                setattr(row, tracked.columns[name], value)
         if hasattr(row, "updated_at"):
             row.updated_at = self.now
         if parts is not None:
@@ -513,7 +543,13 @@ class _ApplyContext:
                 return self.session.get(AlbumAssetModel, split_album_item_key(entity_id)) is not None
             except ValueError:
                 return False
-        return self.session.get(BY_ENTITY[entity].model, entity_id) is not None
+        tracked = BY_ENTITY[entity]
+        if tracked.key_fields:
+            try:
+                return self.session.get(tracked.model, split_composite_key(tracked, entity_id)) is not None
+            except ValueError:
+                return False
+        return self.session.get(tracked.model, entity_id) is not None
 
     # Clocks and HLC
 
@@ -599,14 +635,33 @@ _NO_CLOCK = _NoClock()
 _REQUIRED: Mapping[SyncEntity, frozenset[str]] = {
     SyncEntity.FOLDER: frozenset({"name", "created_at"}),
     SyncEntity.ASSET: frozenset(
-        {"kind", "mode", "filename", "original_filename", "mime_type", "size_bytes", "sha256", "favorite", "created_at"}
+        {
+            "kind",
+            "mode",
+            "filename",
+            "original_filename",
+            "mime_type",
+            "size_bytes",
+            "sha256",
+            "favorite",
+            "created_at",
+            "placement",
+            "rotation",
+        }
     ),
     SyncEntity.ALBUM: frozenset({"title", "created_at"}),
     SyncEntity.BLOB: frozenset({"kind", "size_bytes", "encryption_mode", "format_version"}),
     SyncEntity.THUMBNAIL: frozenset({"asset_id"}),
     SyncEntity.DEVICE: frozenset({"name", "platform", "public_key", "added_at"}),
+    SyncEntity.ASSET_SOURCE: frozenset({"asset_id", "device_id", "kind", "label", "added_at"}),
 }
 """Non-nullable columns: a null wire value is ignored instead of breaking the transaction."""
+
+
+def _primary_key(tracked: TrackedModel, entity_id: str, key_values: Mapping[str, str]) -> Any:
+    if tracked.key_fields:
+        return tuple(key_values[name] for name in tracked.key_fields)
+    return entity_id
 
 
 def _replace_parts(row: BlobRefModel, parts: list[BlobPartModel]) -> None:
@@ -669,6 +724,11 @@ def _new_thumbnail(entity_id: str, now: datetime) -> ThumbnailModel:
     return ThumbnailModel(id=entity_id, asset_id="", blob_ref_id=None, created_at=now)
 
 
+def _new_asset_source(entity_id: str, now: datetime) -> AssetSourceModel:
+    asset_id, device_id, kind, label = split_composite_key(BY_ENTITY[SyncEntity.ASSET_SOURCE], entity_id)
+    return AssetSourceModel(asset_id=asset_id, device_id=device_id, kind=kind, label=label, bucket_kind=None, added_at=now)
+
+
 def _new_device(entity_id: str, now: datetime) -> DeviceModel:
     return DeviceModel(
         id=entity_id, name=UNNAMED, platform=DevicePlatform.OTHER.value, public_key="", added_at=now, is_current=False
@@ -682,6 +742,7 @@ _CREATORS = {
     SyncEntity.BLOB: _new_blob,
     SyncEntity.THUMBNAIL: _new_thumbnail,
     SyncEntity.DEVICE: _new_device,
+    SyncEntity.ASSET_SOURCE: _new_asset_source,
 }
 
 _CASCADES = {
@@ -693,4 +754,5 @@ _CASCADES = {
     SyncEntity.THUMBNAIL: _ApplyContext._purge_thumbnail,
     SyncEntity.ASSET_INDEX: _ApplyContext._purge_asset_index,
     SyncEntity.DEVICE: _ApplyContext._purge_device,
+    SyncEntity.ASSET_SOURCE: _ApplyContext._purge_asset_source,
 }

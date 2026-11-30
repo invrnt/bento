@@ -32,11 +32,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,6 +60,8 @@ import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.designsystem.theme.bentoShadow
 import dev.bento.strings.R as StringsR
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Test tags exposed for feature tests. */
 public object BentoTestTags {
@@ -74,6 +78,8 @@ public object BentoTestTags {
  * arrives it fades in (180 ms; 120 ms with reduced motion). An image already present on first composition (cache)
  * appears without a fade. [selected] insets the image 8 dp with a 12 dp radius: it settles into its compartment,
  * drawn with a transform so the grid item never changes size. Interaction and TalkBack actions belong to the grid.
+ * [thumbhash] (base64 ThumbHash) replaces the flat `sunken` placeholder with its blurred preview stretched to the
+ * tile, so the image fades in from the blur instead of from grey; it is decoded off the main thread and cached.
  */
 @Composable
 public fun Thumbnail(
@@ -83,10 +89,12 @@ public fun Thumbnail(
     selected: Boolean = false,
     selectionMode: Boolean = false,
     aspectRatio: Float = 1f,
+    thumbhash: String? = null,
     placeholder: @Composable BoxScope.() -> Unit = {},
     overlays: @Composable BoxScope.() -> Unit = {}
 ) {
     val c = BentoTheme.colors
+    val hashBitmap = rememberThumbHash(thumbhash)
     val motion = BentoTheme.motion
     val alpha = remember { Animatable(if (painter != null) 1f else 0f) }
     val hasImage = painter != null
@@ -123,13 +131,7 @@ public fun Thumbnail(
                 }
                 .background(c.sunken)
         ) {
-            if (painter == null || alpha.value < 1f) {
-                Box(
-                    Modifier.fillMaxSize().testTag(BentoTestTags.ThumbnailPlaceholder),
-                    contentAlignment = Alignment.Center,
-                    content = placeholder
-                )
-            }
+            if (painter == null || alpha.value < 1f) ThumbnailPlaceholder(hashBitmap, placeholder)
             if (painter != null) {
                 Image(
                     painter = painter,
@@ -145,6 +147,39 @@ public fun Thumbnail(
         overlays()
         if (selectionMode) SelectionCheck(selected, Modifier.align(Alignment.TopStart).padding(8.dp))
     }
+}
+
+/** The blurred ThumbHash preview when decoded, otherwise the caller's [placeholder] on `sunken`. */
+@Composable
+private fun ThumbnailPlaceholder(hashBitmap: ImageBitmap?, placeholder: @Composable BoxScope.() -> Unit) {
+    if (hashBitmap != null) {
+        Image(
+            bitmap = hashBitmap,
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier.fillMaxSize().testTag(BentoTestTags.ThumbnailPlaceholder)
+        )
+    } else {
+        Box(
+            Modifier.fillMaxSize().testTag(BentoTestTags.ThumbnailPlaceholder),
+            contentAlignment = Alignment.Center,
+            content = placeholder
+        )
+    }
+}
+
+/** The decoded [thumbhash] placeholder: immediate on a cache hit, otherwise decoded on `Dispatchers.Default`. */
+@Composable
+private fun rememberThumbHash(thumbhash: String?): ImageBitmap? {
+    val state = produceState(thumbhash?.let(ThumbHashCache::peek), thumbhash) {
+        value = if (thumbhash == null) {
+            null
+        } else {
+            ThumbHashCache.peek(thumbhash)
+                ?: withContext(Dispatchers.Default) { ThumbHashCache.decode(thumbhash) }
+        }
+    }
+    return state.value
 }
 
 /**

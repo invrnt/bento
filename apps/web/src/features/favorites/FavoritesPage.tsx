@@ -1,6 +1,7 @@
 import { PhotosPage } from "../photos/PhotosPage";
 import type { PhotosPageProps } from "../photos/PhotosPage";
 
-export function FavoritesPage(props: Omit<PhotosPageProps, "favoritesOnly">) {
-  return <PhotosPage {...props} favoritesOnly />;
+/** Favoritos is the server-side `favorites` view of the same timeline grid. */
+export function FavoritesPage(props: Omit<PhotosPageProps, "fixedFilter">) {
+  return <PhotosPage {...props} fixedFilter="favorites" />;
 }

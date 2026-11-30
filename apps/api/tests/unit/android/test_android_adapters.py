@@ -21,13 +21,14 @@ from bento.adapters.android.bridge import (
 from bento.adapters.android.conditions import BridgeDeviceConditions
 from bento.adapters.android.content_imports import BridgeContentImports
 from bento.adapters.android.host import AndroidHost
-from bento.adapters.android.media_store import BridgeMediaLibrary, MediaStoreSuggestions, MediaStoreWatcher, is_default_bucket
+from bento.adapters.android.media_store import BridgeMediaLibrary, MediaStoreSuggestions, MediaStoreWatcher
 from bento.adapters.android.media_tools import BridgeMediaGenerator, BridgeMediaMetadataReader, BridgePDFPageRenderer
 from bento.adapters.android.notifier import BridgeNotifier
 from bento.adapters.android.ocr_mlkit import MLKitOCRAdapter
 from bento.adapters.device import NullNotifier, PermissiveDeviceConditions, RateLimitedNotifier, UnavailableContentImports
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, ProcessingState
 from bento.domain.device import PERMISSIVE_CONDITIONS, Thermal
+from bento.domain.media_buckets import BucketKind
 from bento.domain.storage import BlobKind
 from bento.ports.device import ContentHandleError, transfer_finished, transfer_progress
 from tests.unit.android.bridge_fakes import (
@@ -207,8 +208,10 @@ def test_media_library_pages_scans_checks_existence_and_opens_descriptors(tmp_pa
     assert library.access().location is True
     buckets = library.buckets()
     assert [(bucket.name, bucket.count) for bucket in buckets] == [("Camera", 6), ("Download", 0)]
-    assert is_default_bucket(buckets[0]) and not is_default_bucket(buckets[1])
-    assert [suggestion.path for suggestion in MediaStoreSuggestions(library).suggestions()] == ["media_store:cam"]
+    assert buckets[0].size_bytes == sum(len(f"photo {index}".encode()) for index in range(1, 7)) and buckets[1].size_bytes == 0
+    suggestions = MediaStoreSuggestions(library).suggestions()
+    assert [(s.path, s.bucket_kind, s.recommended) for s in suggestions] == [("media_store:cam", BucketKind.CAMERA, True)]
+    assert suggestions[0].size_bytes == buckets[0].size_bytes
 
 
 def test_media_store_watcher_routes_changes_by_bucket() -> None:

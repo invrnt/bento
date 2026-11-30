@@ -76,6 +76,9 @@ class GridModelTest {
         assertEquals(MediaSamples.library.size, cells.count { it is GridCell.Media })
         val month = cellsOf(MediaSamples.library, dayHeaders = false)
         assertTrue("the month view has no day headers", month.none { it is GridCell.Day })
+        val year = cellsOf(MediaSamples.library, level = HeaderLevel.Year)
+        assertEquals("one year header, no month or day headers", listOf(GridCell.Year("2024")), year.filter { it !is GridCell.Media })
+        assertEquals(MediaSamples.library.size + 1, year.size)
     }
 
     @Test
@@ -106,13 +109,15 @@ class GridModelTest {
     }
 
     @Test
-    fun `densities give 2-3-5-8 columns on a phone and more on wide windows`() {
-        assertEquals(listOf(2, 3, 5, 8), GridDensity.entries.map { it.columns(411f) })
+    fun `densities give 2-3-5-8-12 columns on a phone and more on wide windows`() {
+        assertEquals(listOf(2, 3, 5, 8, 12), GridDensity.entries.map { it.columns(411f) })
         assertEquals(7, GridDensity.Comfortable.columns(840f))
         assertEquals(GridDensity.Large, GridDensity.Comfortable.larger())
         assertEquals(GridDensity.Large, GridDensity.Large.larger())
-        assertEquals(GridDensity.Month, GridDensity.Month.smaller())
+        assertEquals("the year view is the densest level", GridDensity.Year, GridDensity.Month.smaller())
+        assertEquals(GridDensity.Year, GridDensity.Year.smaller())
         assertFalse(GridDensity.Month.dayHeaders)
+        assertEquals(HeaderLevel.Year, GridDensity.Year.headers)
     }
 
     @Test
@@ -190,10 +195,28 @@ class MediaFormatTest {
     }
 
     @Test
-    fun `timeline day comes from taken_at, else created_at`() {
-        val asset = MediaSamples.asset("a", "2024-03-12")
+    fun `timeline day is the local day of taken_local, never the UTC day`() {
+        // 23:30 in Bogotá is already the next day in UTC: the day lived wins.
+        val asset = MediaSamples.asset("a", "2024-03-12").copy(takenAt = "2024-03-13T04:30:00Z", takenLocal = "2024-03-12T23:30:00.000000")
         assertEquals("2024-03-12", MediaFormat.dayOf(asset))
-        assertEquals("2024-01-02", MediaFormat.dayOf(asset.copy(takenAt = null, createdAt = "2024-01-02T03:00:00Z")))
+        val zone = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Bogota"))
+            val legacy = asset.copy(takenLocal = null, takenAt = null, createdAt = "2024-01-02T03:00:00Z")
+            assertEquals("without taken_local the instant is read in the phone's zone", "2024-01-01", MediaFormat.dayOf(legacy))
+        } finally {
+            java.util.TimeZone.setDefault(zone)
+        }
         assertTrue(MediaFormat.isVideo(MediaSamples.asset("v", "2024-03-12", kind = "video")))
+    }
+
+    @Test
+    fun `wall times and offsets render as lived`() {
+        assertEquals("18:04", MediaFormat.localTime("2024-03-12T18:04:00.000000", es))
+        assertTrue(MediaFormat.localDateTime("2024-03-12T18:04:00", es).contains("12 de marzo de 2024"))
+        assertEquals("UTC\u221205:00", MediaFormat.offset(-300))
+        assertEquals("UTC+05:30", MediaFormat.offset(330))
+        assertEquals("UTC", MediaFormat.offset(0))
+        assertEquals("", MediaFormat.offset(null))
     }
 }

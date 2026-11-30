@@ -43,21 +43,21 @@ enum class AttentionTopic(val target: OpenTarget) {
 
 /** Notification copy per Notifier event (strings in core/strings `strings_activity.xml`); no user strings cross the bridge. */
 object NotificationContent {
-    fun transfer(context: Context, progress: EngineEvent.TransferProgress?): NotificationText {
+    /** [etaSeconds] (from [EtaEstimator]) turns a running backup's text into "Respaldando 1.240 de 18.000 · faltan unos 3 min". */
+    fun transfer(context: Context, progress: EngineEvent.TransferProgress?, etaSeconds: Long? = null): NotificationText {
         val kind = progress?.kind ?: EngineEvent.TransferKind.UNKNOWN
-        val title = context.getString(
-            when (kind) {
-                EngineEvent.TransferKind.BACKUP -> StringsR.string.bento_transfer_title_backup
-                EngineEvent.TransferKind.UPLOAD -> StringsR.string.bento_transfer_title_upload
-                EngineEvent.TransferKind.DOWNLOAD -> StringsR.string.bento_transfer_title_download
-                EngineEvent.TransferKind.IMPORT -> StringsR.string.bento_transfer_title_import
-                EngineEvent.TransferKind.UNKNOWN -> StringsR.string.bento_transfer_title_generic
-            }
-        )
+        val title = context.getString(transferTitleRes(kind))
         val text = when {
             progress == null || progress.total <= 0 -> context.getString(StringsR.string.bento_transfer_preparing)
 
             progress.paused -> context.getString(StringsR.string.bento_transfer_paused)
+
+            kind == EngineEvent.TransferKind.BACKUP && etaSeconds != null -> context.getString(
+                StringsR.string.backup_eta,
+                BentoFormat.count(context.resources, progress.done),
+                BentoFormat.count(context.resources, progress.total),
+                EtaEstimator.format(etaSeconds)
+            )
 
             else -> context.resources.getQuantityString(
                 StringsR.plurals.activity_notif_progress,
@@ -74,6 +74,14 @@ object NotificationContent {
             )
         }
         return NotificationText(title, text, target = OpenTarget.Activity, subText = bytes)
+    }
+
+    private fun transferTitleRes(kind: EngineEvent.TransferKind): Int = when (kind) {
+        EngineEvent.TransferKind.BACKUP -> StringsR.string.bento_transfer_title_backup
+        EngineEvent.TransferKind.UPLOAD -> StringsR.string.bento_transfer_title_upload
+        EngineEvent.TransferKind.DOWNLOAD -> StringsR.string.bento_transfer_title_download
+        EngineEvent.TransferKind.IMPORT -> StringsR.string.bento_transfer_title_import
+        EngineEvent.TransferKind.UNKNOWN -> StringsR.string.bento_transfer_title_generic
     }
 
     fun attention(context: Context, code: String, count: Int): NotificationText {

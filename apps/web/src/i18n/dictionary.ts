@@ -1,8 +1,10 @@
 import { enBase } from "./en/base";
 import { enEveryday } from "./en/everyday";
 import { enOnboarding } from "./en/onboarding";
+import { enPhotos } from "./en/photos";
 import { esEveryday } from "./es/everyday";
 import { esOnboarding } from "./es/onboarding";
+import { esPhotos } from "./es/photos";
 import { detectLocale } from "./locale";
 
 const esBase = {
@@ -623,12 +625,12 @@ const esBase = {
   "onboarding.finish": "Terminar configuración",
 } as const;
 
-export const es = { ...esBase, ...esOnboarding, ...esEveryday } as const;
+export const es = { ...esBase, ...esOnboarding, ...esEveryday, ...esPhotos } as const;
 
 export type MessageKey = keyof typeof es;
 export type Locale = "es" | "en";
 
-export const en: Partial<Record<MessageKey, string>> = { ...enBase, ...enOnboarding, ...enEveryday };
+export const en: Partial<Record<MessageKey, string>> = { ...enBase, ...enOnboarding, ...enEveryday, ...enPhotos };
 
 export const dictionaries: Record<Locale, Partial<Record<MessageKey, string>>> = {
   en,

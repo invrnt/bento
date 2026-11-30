@@ -30,11 +30,12 @@ from bento.adapters.sync.mapping import (
     TELEGRAM_BACKEND,
     TRACKED_MODELS,
     TrackedModel,
-    album_item_key,
+    composite_key,
     entity_key,
     model_fields,
     parts_to_wire,
     same_value,
+    split_composite_key,
     to_wire,
 )
 from bento.adapters.sync.records import (
@@ -48,7 +49,7 @@ from bento.adapters.sync.records import (
 )
 from bento.domain.sync import SyncOpKind
 from bento.infrastructure.db.engine import add_session_factory_hook, remove_session_factory_hook
-from bento.infrastructure.db.models import AlbumAssetModel, BlobPartModel, BlobRefModel
+from bento.infrastructure.db.models import BlobPartModel, BlobRefModel
 
 LOGGER = logging.getLogger("bento.sync.capture")
 
@@ -229,7 +230,6 @@ def _is_tracked(obj: object) -> bool:
 
 def _orm_changes(session: Session, pending: _Pending) -> list[_Planned]:
     planned: list[_Planned] = []
-    bulk_deleted_items = pending.deleted.get(ALBUM_ITEM.table, {})
     parts_parents: set[str] = set()
     handled_blobs: set[str] = set()
 
@@ -242,8 +242,9 @@ def _orm_changes(session: Session, pending: _Pending) -> list[_Planned]:
         if tracked is None:
             continue
         key = entity_key(tracked, obj)
-        if tracked is ALBUM_ITEM and bulk_deleted_items.pop(key, _UNSET) is not _UNSET:
-            continue  # deleted and re-added in one transaction: unchanged
+        if tracked.key_fields and pending.deleted.get(tracked.table, {}).pop(key, _UNSET) is not _UNSET:
+            if tracked is ALBUM_ITEM:
+                continue  # deleted and re-added in one transaction: unchanged
         if tracked is BLOB:
             handled_blobs.add(key)
             if obj.backend != TELEGRAM_BACKEND:
@@ -390,14 +391,14 @@ def _committed(obj: Any, attribute: str) -> Any:
 
 
 def _key_columns(tracked: TrackedModel) -> tuple[Any, ...]:
-    if tracked is ALBUM_ITEM:
-        return (AlbumAssetModel.album_id, AlbumAssetModel.asset_id)
+    if tracked.key_fields:
+        return tuple(getattr(tracked.model, tracked.columns[name]) for name in tracked.key_fields)
     return (tracked.model.id,)
 
 
 def _row_key(tracked: TrackedModel, row: Any) -> str:
-    if tracked is ALBUM_ITEM:
-        return album_item_key(row[0], row[1])
+    if tracked.key_fields:
+        return composite_key(*(str(row[index]) for index in range(len(tracked.key_fields))))
     return str(row[0])
 
 
@@ -446,8 +447,8 @@ def _rows_by_key(session: Session, tracked: TrackedModel, keys: Iterable[str]) -
     found: dict[str, dict[str, Any]] = {}
     for start in range(0, len(wanted), 500):
         chunk = wanted[start : start + 500]
-        if tracked is ALBUM_ITEM:
-            condition = tuple_(*key_columns).in_([tuple(key.split(":", 1)) for key in chunk])
+        if tracked.key_fields:
+            condition = tuple_(*key_columns).in_([split_composite_key(tracked, key) for key in chunk])
         else:
             condition = key_columns[0].in_(chunk)
         statement = select(*key_columns, *_synced_columns(tracked)).where(condition)

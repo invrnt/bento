@@ -60,13 +60,12 @@ class CollectionsNavigation(
     val addToAlbum: (String) -> Unit,
     val openFavorites: () -> Unit,
     val openVideos: () -> Unit,
+    val openScreenshots: () -> Unit,
     val openDocuments: () -> Unit,
-    val openPhone: () -> Unit,
     val openTelegram: () -> Unit,
     val openTelegramChats: () -> Unit,
     val openTelegramChat: (Long, String) -> Unit,
     val openTrash: () -> Unit,
-    val openBackupSettings: () -> Unit,
     /** Opens the viewer on a registered session (token) at [position]. */
     val openViewer: (assetId: String, position: Int, session: String?) -> Unit
 )
@@ -96,8 +95,9 @@ fun CollectionsRoute(navigation: CollectionsNavigation) {
 }
 
 /**
- * Colecciones (product/android.md §4.8): the library rows (Favoritos, Videos, Documentos, Del teléfono,
- * Importado de Telegram, Papelera), then Álbumes as a 2-column grid of 4:3 covers with title and count.
+ * Colecciones (product/android.md §4.8): the library rows (Favoritos, Videos, Capturas, Documentos, Importado de
+ * Telegram, Papelera), then Álbumes as a 2-column grid of 4:3 covers with title and count. The source device is not a
+ * collection (photo-backup contract D1): it shows in the viewer's info sheet and as the Dispositivo filter of Buscar.
  */
 @Suppress("LongMethod")
 @Composable
@@ -146,20 +146,20 @@ fun CollectionsContent(
                     navigation.openVideos
                 )
             }
+            fullLine("screenshots") {
+                HubRow(
+                    BentoIcons.Smartphone,
+                    StringsR.string.collections_screenshots,
+                    StringsR.string.collections_screenshots_summary,
+                    navigation.openScreenshots
+                )
+            }
             fullLine("documents") {
                 HubRow(
                     BentoIcons.FileText,
                     StringsR.string.collections_documents,
                     StringsR.string.collections_documents_summary,
                     navigation.openDocuments
-                )
-            }
-            fullLine("phone") {
-                HubRow(
-                    BentoIcons.Smartphone,
-                    StringsR.string.collections_phone,
-                    StringsR.string.collections_phone_summary,
-                    navigation.openPhone
                 )
             }
             fullLine("telegram") {

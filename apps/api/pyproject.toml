@@ -52,11 +52,13 @@ android = [
   "websockets==16.0",
 ]
 dev = [
+  "pillow-heif>=1,<2",
   "pillow>=13,<14",
   "pre-commit>=4,<5",
   "pytest>=8.3,<9",
 ]
 desktop = [
+  "pillow-heif>=1,<2",
   "onnxruntime==1.23.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "onnxruntime>=1.18,<2; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   "pillow>=13,<14",
@@ -67,6 +69,7 @@ desktop = [
   "sqlite-vec==0.1.6",
 ]
 media = [
+  "pillow-heif>=1,<2",
   "pillow>=13,<14",
   "pypdfium2>=4.30,<5",
 ]

@@ -114,6 +114,18 @@ describe("General", () => {
     expect(screen.getByText(/están disponibles en Bento Desktop/)).toBeInTheDocument();
   });
 
+  it("turns Recuerdos off for this device", () => {
+    window.localStorage.removeItem("bento.photos.memories.enabled");
+    renderSettings("general");
+    const toggle = screen.getByRole("checkbox", { name: "Mostrar recuerdos" });
+    expect(toggle).toBeChecked();
+    expect(screen.getByText("Una tarjeta discreta con fotos de este día en años anteriores.")).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(window.localStorage.getItem("bento.photos.memories.enabled")).toBe("false");
+    window.localStorage.removeItem("bento.photos.memories.enabled");
+  });
+
   it("saves desktop preferences immediately and explains a refused login item", async () => {
     const bridge = installBridge();
     renderSettings("general");
@@ -285,6 +297,40 @@ describe("Respaldo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Añadir" }));
     expect(await screen.findByText("No se puede respaldar la raíz del disco. Elige una carpeta concreta.")).toBeInTheDocument();
     expect(api.callsTo("POST /backup/sources")[0].body).toEqual({ label: "/", path: "/" });
+  });
+
+  it("marks only recommended suggestions and adds nothing until chosen", async () => {
+    const { api } = renderSettings("backup", {
+      "GET /backup/policy": policy,
+      "GET /backup/sources": { items: [] },
+      "GET /backup/suggestions": {
+        items: [
+          { bucket_kind: "other", is_new: false, kind: "downloads", label: "Descargas", path: "/home/ana/Descargas", recommended: false, size_bytes: 10 },
+          { bucket_kind: "camera", is_new: false, kind: "pictures", label: "Imágenes", path: "/home/ana/Imágenes", recommended: true, size_bytes: 10 },
+        ],
+      },
+    });
+    expect(await screen.findByRole("button", { name: "Imágenes, Recomendada" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Descargas" })).toBeInTheDocument();
+    expect(screen.getAllByText("Recomendada")).toHaveLength(1);
+    expect(screen.getByText("Si borras algo del equipo, tu copia sigue en Bento.")).toBeInTheDocument();
+    expect(api.callsTo("POST /backup/sources")).toHaveLength(0);
+  });
+
+  it("imports a folder once with the desktop picker", async () => {
+    const bridge = installBridge();
+    bridge.pickDirectory.mockResolvedValue({ canceled: false, path: "/media/usb/Viaje" } as never);
+    const { api } = renderSettings("backup", {
+      "GET /backup/policy": policy,
+      "GET /backup/sources": { items: [] },
+      "GET /backup/suggestions": { items: [] },
+      "POST /backup/import-once": { ...source, id: "src_9", label: "Viaje", one_shot: true, path: "/media/usb/Viaje", since_ms: null },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Importar una carpeta una vez" }));
+    await waitFor(() => expect(api.callsTo("POST /backup/import-once")[0]?.body).toEqual({ path: "/media/usb/Viaje" }));
+    expect(bridge.pickDirectory).toHaveBeenCalledWith({ title: "Elige una carpeta para importar una vez" });
+    expect(await screen.findByText("Importando «Viaje». Bento no seguirá vigilando esta carpeta.")).toBeInTheDocument();
+    expect(api.callsTo("POST /backup/sources")).toHaveLength(0);
   });
 
   it("says when backup is paused by the battery", async () => {

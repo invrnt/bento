@@ -95,6 +95,7 @@ class FakeMediaStoreSource:
         self.opened: list[int] = []
         self.calls: list[str] = []
         self._next_id = 1000
+        self.volume_version = "v1"
 
     def add_bucket(self, bucket_id: str, name: str, relative_path: str) -> None:
         self.buckets_meta[bucket_id] = {"name": name, "relative_path": relative_path}
@@ -151,6 +152,7 @@ class FakeMediaStoreSource:
                     "relative_path": meta["relative_path"],
                     "count": len(items),
                     "video_count": sum(1 for item in items if item["mime_type"].startswith("video/")),
+                    "size_bytes": sum(item["size_bytes"] for item in items),
                 }
             )
         return json.dumps(result)
@@ -166,6 +168,18 @@ class FakeMediaStoreSource:
         changed = [item for item in self.items.values() if item["generation"] > sinceGeneration][:limit]
         return json.dumps(
             {"items": [self._public(item) for item in changed], "max_generation": max((i["generation"] for i in changed), default=sinceGeneration)}
+        )
+
+    def media_changes(self, sinceGeneration: int) -> str:  # noqa: N803
+        self.calls.append(f"media_changes:{sinceGeneration}")
+        changed = sorted((item for item in self.items.values() if item["generation"] > sinceGeneration), key=lambda i: i["generation"])
+        return json.dumps(
+            {
+                "generation": max((item["generation"] for item in changed), default=sinceGeneration),
+                "volume_version": self.volume_version,
+                "items": [self._public(item) for item in changed],
+                "deleted_ids": [],
+            }
         )
 
     def exists(self, mediaIds: str) -> str:  # noqa: N803

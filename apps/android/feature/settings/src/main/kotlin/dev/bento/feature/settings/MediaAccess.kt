@@ -59,8 +59,8 @@ object CameraRoll {
         "(${MediaStore.Files.FileColumns.MEDIA_TYPE}=${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE} OR " +
             "${MediaStore.Files.FileColumns.MEDIA_TYPE}=${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
 
-    /** The newest visible item of [bucketId] (the bucket row's thumbnail), or null. */
-    fun newestIn(context: Context, bucketId: String): Uri? {
+    /** The newest visible items of [bucketId] (the folder row's thumbnail strip), newest first; empty when unreadable. */
+    fun newestIn(context: Context, bucketId: String, limit: Int = STRIP): List<Uri> {
         val args = Bundle().apply {
             putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "$MEDIA_TYPES AND ${MediaStore.MediaColumns.BUCKET_ID}=?")
             putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(bucketId))
@@ -69,20 +69,22 @@ object CameraRoll {
                 android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION,
                 android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
             )
-            putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, 1)
+            putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, limit)
         }
         return runCatching {
             context.contentResolver.query(files, arrayOf(MediaStore.MediaColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE), args, null)
                 ?.use { cursor ->
-                    if (!cursor.moveToFirst()) return@use null
-                    val id = cursor.getLong(0)
-                    val video = cursor.getInt(1) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
-                    ContentUris.withAppendedId(
-                        if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                        id
-                    )
+                    buildList {
+                        while (cursor.moveToNext() && size < limit) {
+                            val id = cursor.getLong(0)
+                            val video = cursor.getInt(1) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                            val base =
+                                if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                            add(ContentUris.withAppendedId(base, id))
+                        }
+                    }
                 }
-        }.getOrNull()
+        }.getOrNull().orEmpty()
     }
 
     /** How many items the app can see (partial access: "Bento solo ve 12 fotos"). */
@@ -128,4 +130,7 @@ object CameraRoll {
     }
 
     private const val BATCH = 400
+
+    /** Thumbnails per folder row on "Elige qué respaldar". */
+    const val STRIP = 4
 }

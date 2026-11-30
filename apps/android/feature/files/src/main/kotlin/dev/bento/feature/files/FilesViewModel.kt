@@ -11,6 +11,9 @@ import dev.bento.api.generated.TelegramChatResponse
 import dev.bento.data.Invalidations
 import dev.bento.data.Topic
 import dev.bento.data.Undoable
+import dev.bento.data.upload.PickedContent
+import dev.bento.data.upload.UploadCoordinator
+import dev.bento.data.upload.UploadTarget
 import dev.bento.designsystem.trace.InteractionTrace
 import dev.bento.strings.R as StringsR
 import java.io.File

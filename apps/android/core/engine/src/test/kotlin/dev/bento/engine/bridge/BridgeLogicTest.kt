@@ -141,6 +141,40 @@ class MediaStoreMappingTest {
         assertEquals(listOf("Alpha", "Camera"), buckets.map { it.name })
         assertEquals(2, buckets[1].count)
         assertEquals(1, buckets[1].videoCount)
+        assertEquals(20L, buckets[1].sizeBytes)
+        val keys = Json.parseToJsonElement(BridgeJson.encodeToString(MediaBucket.serializer(), buckets[0])).jsonObject.keys
+        assertEquals(setOf("bucket_id", "name", "relative_path", "count", "video_count", "size_bytes"), keys)
+    }
+
+    private fun gen(id: Long, generation: Long) = row(id).copy(generation = generation)
+
+    @Test
+    fun `media_changes page uses the contract keys and never deletes`() {
+        val page = MediaStoreMapping.changesPage(listOf(gen(1, 5), gen(2, 9)), sinceGeneration = 3, limit = 10, volumeVersion = "v1")
+        assertEquals(9L, page.generation)
+        assertEquals(listOf(1L, 2L), page.items.map { it.mediaId })
+        assertTrue(page.deletedIds.isEmpty())
+        val keys = Json.parseToJsonElement(BridgeJson.encodeToString(MediaChanges.serializer(), page)).jsonObject.keys
+        assertEquals(setOf("generation", "volume_version", "items", "deleted_ids"), keys)
+    }
+
+    @Test
+    fun `media_changes keeps the cursor when nothing changed`() {
+        val page = MediaStoreMapping.changesPage(emptyList(), sinceGeneration = 42, limit = 10, volumeVersion = "v1")
+        assertEquals(42L, page.generation)
+        assertTrue(page.items.isEmpty())
+    }
+
+    @Test
+    fun `a full page is never cut inside one generation`() {
+        // limit 3, fetched 4: rows 3 and 4 share generation 7, so the page stops after generation 6.
+        val page = MediaStoreMapping.changesPage(listOf(gen(1, 5), gen(2, 6), gen(3, 7), gen(4, 7)), 0, limit = 3, volumeVersion = "v")
+        assertEquals(listOf(1L, 2L), page.items.map { it.mediaId })
+        assertEquals(6L, page.generation)
+        // The boundary generation differs from the last kept row: the whole page is kept.
+        val clean = MediaStoreMapping.changesPage(listOf(gen(1, 5), gen(2, 6), gen(3, 7), gen(4, 8)), 0, limit = 3, volumeVersion = "v")
+        assertEquals(listOf(1L, 2L, 3L), clean.items.map { it.mediaId })
+        assertEquals(7L, clean.generation)
     }
 
     @Test

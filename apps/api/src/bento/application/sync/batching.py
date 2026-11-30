@@ -1,8 +1,8 @@
 """Outbox flush planning: the hold rule and batch size limits.
 
-Hold rule (architecture § Sync capture details): `asset`, `thumbnail`, `album_item`, and `asset_index` upserts
-wait in the outbox until their asset has a remote original, and are released right after that asset's `blob`
-op, so peers never see assets they cannot download. Purges are never held.
+Hold rule (architecture § Sync capture details): `asset`, `thumbnail`, `album_item`, `asset_source`, and
+`asset_index` upserts wait in the outbox until their asset has a remote original, and are released right after
+that asset's `blob` op, so peers never see assets they cannot download. Purges are never held.
 
 Size rule (architecture § Batches): a batch holds at most `MAX_BATCH_BYTES` of op JSON, or one larger op. An
 `asset_index` op over `MAX_INDEX_OP_BYTES` is cut down first; any op still over `MAX_OP_BYTES` could never be
@@ -45,6 +45,12 @@ def held_asset_id(op: SyncOperation) -> str | None:
         if isinstance(value, str) and value:
             return value
         _, _, asset_id = op.entity_id.partition(":")
+        return asset_id or None
+    if op.entity == SyncEntity.ASSET_SOURCE:
+        value = op.fields.get("asset_id")
+        if isinstance(value, str) and value:
+            return value
+        asset_id, _, _ = op.entity_id.partition(":")
         return asset_id or None
     return None
 

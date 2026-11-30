@@ -8,7 +8,7 @@ missing implementation or a not-ready vault as "local only".
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,17 +23,24 @@ from bento.adapters.backup.repositories import (
     SQLiteBackupFileRepository,
     SQLiteBackupJobs,
     SQLiteBackupPolicyRepository,
+    SQLiteBackupSeenBuckets,
     SQLiteBackupSourceLocator,
     SQLiteBackupSourceRepository,
     SQLiteFolderLookup,
+    SQLiteMediaStoreCursor,
 )
 from bento.adapters.backup.scanner import LocalFolderScanner
 from bento.adapters.backup.media import LocalMediaStaging, SQLiteMediaBackupCatalog
 from bento.adapters.backup.trash import SQLiteTrashRepository
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.manifest import SQLiteManifestJournal
-from bento.adapters.media import LocalBlobPathResolver, LocalUploadMetadataExtractor, SQLiteBlobRefCatalog
-from bento.adapters.repositories import SQLiteAssetRepository, SQLiteFolderRepository
+from bento.adapters.media import LocalBlobPathResolver, SQLiteBlobRefCatalog
+from bento.adapters.repositories import (
+    SQLiteAlbumRepository,
+    SQLiteAssetRepository,
+    SQLiteFolderRepository,
+    SqlAssetSourceRepository,
+)
 from bento.adapters.repositories.ids import new_id
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
 from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
@@ -46,6 +53,8 @@ from bento.application.backup import BackupService
 from bento.application.content import FULL_FETCH_THRESHOLD_BYTES, AssetContentService
 from bento.application.drive import DriveUseCases
 from bento.application.ingestion import AssetFileQueryService, AssetIngestionService, LiveIndexingPolicy
+from bento.application.photo_placement import PhotoPlacementService
+from bento.application.photo_versions import PhotoVersionService
 from bento.application.storage_maintenance import StorageMaintenanceService
 from bento.application.storage_pipeline import RemoteStoreProvider, StoragePipelineService
 from bento.application.trash import TrashService
@@ -191,6 +200,8 @@ def build_storage_pipeline(
         full_fetch_threshold=full_fetch_threshold,
     )
     resolver = CachedBlobPathResolver(local=local_resolver, cache=cache, sources=sources)
+    asset_sources = SqlAssetSourceRepository(factory)
+    device_id = _device_id_resolver(settings)
     ingestion = AssetIngestionService(
         upload=UploadAssetUseCase(
             assets=assets,
@@ -199,11 +210,16 @@ def build_storage_pipeline(
             jobs=jobs,
             manifest=manifest,
             clock=clock,
+            placement=PhotoPlacementService(folders=folders, assets=assets, manifest=manifest, clock=clock),
+            sources=asset_sources,
+            device_id=device_id,
         ),
         blob_refs=blob_refs,
-        metadata_extractor=LocalUploadMetadataExtractor(),
+        metadata_extractor=services.get_upload_metadata_extractor(settings),
+        clock=clock,
         remote_uploads=pipeline,
         indexing=_indexing_policy(settings),
+        time_zone=services.get_time_zone(settings),
     )
     drive = DriveUseCases(assets=assets, folders=folders, manifest=manifest, clock=clock)
     policy = SQLiteBackupPolicyRepository(factory, clock, locked=_locked_backup_settings(settings))
@@ -224,7 +240,19 @@ def build_storage_pipeline(
         media=services.get_media_library(settings),
         media_staging=LocalMediaStaging(data_dir / "uploads" / "phone"),
         media_catalog=SQLiteMediaBackupCatalog(factory),
-        device_name=_device_name(settings),
+        media_cursor=SQLiteMediaStoreCursor(factory),
+        seen_buckets=SQLiteBackupSeenBuckets(factory),
+        assets=assets,
+        asset_sources=asset_sources,
+        versions=PhotoVersionService(
+            assets=assets,
+            albums=SQLiteAlbumRepository(factory),
+            sources=asset_sources,
+            manifest=manifest,
+            clock=clock,
+        ),
+        # TODO(application owner): BackupService takes a static id; the vault device id is only known async.
+        device_id=device_id,
         notifier=services.get_notifier(settings),
     )
     trash = TrashService(
@@ -288,10 +316,14 @@ def build_storage_pipeline(
     return components
 
 
-def _device_name(settings: Settings) -> str:
-    from bento.infrastructure.mtproto.wiring import device_description
+def _device_id_resolver(settings: Settings) -> Callable[[], Awaitable[str | None]]:
+    """This device's vault id (`dev_…`) for asset provenance; None while local-only, signed out, or locked."""
 
-    return device_description(settings).name
+    async def resolve() -> str | None:
+        context = await services.get_vault_session(settings).current()
+        return context.device.device_id if context is not None else None
+
+    return resolve
 
 
 def _locked_backup_settings(settings: Settings) -> dict[str, object]:

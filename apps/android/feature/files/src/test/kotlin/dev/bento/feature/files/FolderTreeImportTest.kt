@@ -6,6 +6,9 @@ import dev.bento.api.generated.EnsureFolderRequest
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
 import dev.bento.data.UiCache
+import dev.bento.data.upload.ContentHandles
+import dev.bento.data.upload.TransferControl
+import dev.bento.data.upload.UploadCoordinator
 import dev.bento.testing.FakeApiTransport
 import java.nio.file.Files
 import kotlinx.coroutines.test.runTest

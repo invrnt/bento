@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import date, datetime
+from enum import StrEnum
 
 from bento.domain.errors import ValidationFailedError
 
@@ -50,3 +51,66 @@ class Album:
 class TimelineGroup:
     day: date
     asset_ids: tuple[str, ...]
+
+
+class TimelineFilter(StrEnum):
+    ALL = "all"
+    FAVORITES = "favorites"
+    VIDEOS = "videos"
+    SCREENSHOTS = "screenshots"
+    MOTION = "motion"
+    ALBUM = "album"
+    DEVICE = "device"
+
+
+_VALUED_FILTERS = frozenset({TimelineFilter.ALBUM, TimelineFilter.DEVICE})
+
+
+@dataclass(frozen=True, slots=True)
+class TimelineFilterSpec:
+    kind: TimelineFilter = TimelineFilter.ALL
+    value: str | None = None
+    """Album id (`album`) or device id (`device`); None for the other kinds."""
+
+    def __post_init__(self) -> None:
+        if self.kind in _VALUED_FILTERS:
+            if not self.value or not self.value.strip():
+                raise ValidationFailedError("Timeline filter needs an id", {"filter": self.kind.value})
+        elif self.value is not None:
+            raise ValidationFailedError("Timeline filter takes no id", {"filter": self.kind.value})
+
+    @staticmethod
+    def parse(raw: str | None) -> TimelineFilterSpec:
+        """`all` | `favorites` | `videos` | `screenshots` | `motion` | `album:<id>` | `device:<id>`; empty = all."""
+        if raw is None or not raw.strip():
+            return TimelineFilterSpec()
+        name, separator, value = raw.strip().partition(":")
+        try:
+            kind = TimelineFilter(name)
+        except ValueError as exc:
+            raise ValidationFailedError("Unknown timeline filter", {"filter": raw}) from exc
+        if (kind in _VALUED_FILTERS) != bool(separator):
+            raise ValidationFailedError("Invalid timeline filter", {"filter": raw})
+        return TimelineFilterSpec(kind, value if separator else None)
+
+    @property
+    def wire(self) -> str:
+        return f"{self.kind.value}:{self.value}" if self.value is not None else self.kind.value
+
+
+@dataclass(frozen=True, slots=True)
+class TimelineMonth:
+    month: str
+    """Local month `YYYY-MM`."""
+    count: int
+    first_cursor: str
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryDay:
+    years_ago: int
+    day: str
+    """Local day `YYYY-MM-DD`."""
+    count: int
+    cover_asset_id: str
+    cursor: str

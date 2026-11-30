@@ -59,7 +59,7 @@
     <string name="photos_telegram_search">Buscar chats</string>
     <string name="photos_telegram_empty">No encontramos chats con ese nombre.</string>
     <string name="photos_disclosure_title">Antes de continuar</string>
-    <string name="photos_upload_started">Subiendo tus fotos. Aparecerán aquí enseguida.</string>
+    <string name="photos_upload_started">Subiendo tus fotos. Aparecerán en la fecha en que las tomaste.</string>
     <string name="photos_header_today">Hoy</string>
     <string name="photos_header_yesterday">Ayer</string>
     <plurals name="photos_trashed_many">
@@ -76,5 +76,71 @@
         <item quantity="one">%1$s elemento</item>
         <item quantity="many">%1$s de elementos</item>
         <item quantity="other">%1$s elementos</item>
+    </plurals>
+    <string name="photos_tile_date_estimated">fecha estimada</string>
+    <string name="photos_action_select_month">Seleccionar mes</string>
+    <string name="photos_action_unselect_month">Quitar mes</string>
+    <string name="photos_action_select_month_named">Seleccionar las fotos de %1$s</string>
+    <string name="photos_action_unselect_month_named">Quitar la selección de %1$s</string>
+    <string name="photos_year_header_plain">Año %1$s</string>
+    <string name="photos_action_edit_date">Editar fecha y hora</string>
+    <string name="photos_edit_date_title">Editar fecha y hora</string>
+    <string name="photos_edit_date_mode_shift">Mover</string>
+    <string name="photos_edit_date_mode_set">Poner el mismo día</string>
+    <string name="photos_edit_date_days">Días</string>
+    <string name="photos_edit_date_hours">Horas</string>
+    <string name="photos_edit_date_days_less">Un día antes</string>
+    <string name="photos_edit_date_days_more">Un día después</string>
+    <string name="photos_edit_date_hours_less">Una hora antes</string>
+    <string name="photos_edit_date_hours_more">Una hora después</string>
+    <string name="photos_edit_date_shift_none">Elige cuánto mover las fotos</string>
+    <string name="photos_edit_date_hours_amount">%1$d h</string>
+    <string name="photos_edit_date_and">%1$s y %2$s</string>
+    <string name="photos_edit_date_earlier">%1$s antes</string>
+    <string name="photos_edit_date_later">%1$s después</string>
+    <string name="photos_edit_date_date">Fecha</string>
+    <string name="photos_edit_date_time">Hora</string>
+    <string name="photos_edit_date_zone">Zona horaria</string>
+    <string name="photos_edit_date_zone_less">Restar 15 minutos a la zona horaria</string>
+    <string name="photos_edit_date_zone_more">Sumar 15 minutos a la zona horaria</string>
+    <string name="photos_edit_date_change">Cambiar</string>
+    <string name="photos_edit_date_pick">Elegir</string>
+    <string name="memories_card">%1$s · %2$s</string>
+    <string name="memories_open">Ver ese día</string>
+    <string name="memories_dismiss">Ocultar este recuerdo</string>
+    <plurals name="photos_year_header">
+        <item quantity="one">Año %2$s, %1$s foto</item>
+        <item quantity="many">Año %2$s, %1$s de fotos</item>
+        <item quantity="other">Año %2$s, %1$s fotos</item>
+    </plurals>
+    <plurals name="photos_edit_date_done">
+        <item quantity="one">Se cambió la fecha de %1$s foto</item>
+        <item quantity="many">Se cambió la fecha de %1$s de fotos</item>
+        <item quantity="other">Se cambió la fecha de %1$s fotos</item>
+    </plurals>
+    <plurals name="photos_edit_date_shift">
+        <item quantity="one">Mover %1$s foto %2$s</item>
+        <item quantity="many">Mover %1$s de fotos %2$s</item>
+        <item quantity="other">Mover %1$s fotos %2$s</item>
+    </plurals>
+    <plurals name="photos_edit_date_days_amount">
+        <item quantity="one">%1$d día</item>
+        <item quantity="many">%1$d de días</item>
+        <item quantity="other">%1$d días</item>
+    </plurals>
+    <plurals name="photos_upload_duplicates">
+        <item quantity="one">%1$s ya estaba en Bento</item>
+        <item quantity="many">%1$s de elementos ya estaban en Bento</item>
+        <item quantity="other">%1$s ya estaban en Bento</item>
+    </plurals>
+    <plurals name="memories_card_years">
+        <item quantity="one">Hace %1$d año</item>
+        <item quantity="many">Hace %1$d de años</item>
+        <item quantity="other">Hace %1$d años</item>
+    </plurals>
+    <plurals name="memories_card_count">
+        <item quantity="one">%1$s foto</item>
+        <item quantity="many">%1$s de fotos</item>
+        <item quantity="other">%1$s fotos</item>
     </plurals>
 </resources>

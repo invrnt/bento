@@ -6,14 +6,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.ApiException
 import dev.bento.api.generated.AlbumResponse
 import dev.bento.api.generated.BentoEndpoints
+import dev.bento.data.upload.PickedContent
+import dev.bento.data.upload.UploadCoordinator
+import dev.bento.data.upload.UploadTarget
 import dev.bento.feature.files.Destination
 import dev.bento.feature.files.DisplayNames
 import dev.bento.feature.files.FilesPreferences
 import dev.bento.feature.files.FilesRepository
 import dev.bento.feature.files.FolderBrowser
-import dev.bento.feature.files.PickedContent
-import dev.bento.feature.files.UploadCoordinator
-import dev.bento.feature.files.UploadTarget
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

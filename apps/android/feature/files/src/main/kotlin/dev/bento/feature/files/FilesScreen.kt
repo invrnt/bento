@@ -79,6 +79,8 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import dev.bento.api.generated.DriveItemResponse
+import dev.bento.data.upload.PickedContent
+import dev.bento.data.upload.UploadsState
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonVariant
 import dev.bento.designsystem.component.BentoChip

@@ -72,6 +72,8 @@ class SearchQuery:
     limit: int = 50
     cursor: str | None = None
     origin: SearchOrigin | None = None
+    device_id: str | None = None
+    """Assets added from that device (`asset_sources`); folders and albums are left out while it is set."""
 
 
 @dataclass(frozen=True, slots=True)

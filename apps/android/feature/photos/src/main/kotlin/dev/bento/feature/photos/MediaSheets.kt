@@ -224,7 +224,7 @@ fun AlbumCover(album: AlbumResponse, modifier: Modifier = Modifier, aspectRatio:
 }
 
 @Composable
-private fun rememberCoverPainter(assetId: String, sizePx: Int): androidx.compose.ui.graphics.painter.Painter? {
+internal fun rememberCoverPainter(assetId: String, sizePx: Int): androidx.compose.ui.graphics.painter.Painter? {
     val loader = LocalBentoImageLoader.current ?: return null
     val context = androidx.compose.ui.platform.LocalContext.current
     val request = remember(assetId, sizePx) {

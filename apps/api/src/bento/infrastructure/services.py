@@ -17,7 +17,8 @@ if TYPE_CHECKING:
     from bento.application.media.service import MediaGeneratorPort
     from bento.domain.device import DeviceConditions, JobDeferral
     from bento.ports.backup import BackupSuggestionsPort, FolderWatcherPort, MediaLibraryPort
-    from bento.ports.device import ContentImportsPort, DeviceConditionsPort, NotifierPort
+    from bento.application.ingestion.assets import UploadMetadataExtractorPort
+    from bento.ports.device import ContentImportsPort, DeviceConditionsPort, NotifierPort, TimeZonePort
     from bento.ports.providers import OCRProviderPort, TextExtractorPort
     from bento.infrastructure.settings import Settings
     from bento.ports.blob_store import RemoteBlobStorePort
@@ -174,6 +175,30 @@ def get_media_library(settings: Settings) -> MediaLibraryPort | None:
     """The phone's MediaStore (Android only); None elsewhere, where backup sources are folders."""
     host = android_host(settings)
     return host.media_library if host is not None else None
+
+
+def get_time_zone(settings: Settings) -> TimeZonePort:
+    """The device's IANA zone for capture-time resolution: the conditions bridge on Android, the OS elsewhere."""
+    host = android_host(settings)
+    if host is not None and host.bridge("conditions") is not None:
+        from bento.adapters.android.time_zone import BridgeTimeZone
+
+        return BridgeTimeZone(host.bridge("conditions"))
+    from bento.adapters.device_zone import SystemTimeZone
+
+    return SystemTimeZone()
+
+
+def get_upload_metadata_extractor(settings: Settings) -> UploadMetadataExtractorPort:
+    """Pillow/EXIF everywhere; video tags from ffprobe, or from the media_tools bridge on Android (no ffmpeg)."""
+    from bento.adapters.media import LocalUploadMetadataExtractor
+
+    host = android_host(settings)
+    if host is not None and host.bridge("media_tools") is not None:
+        from bento.adapters.android.media_tools import BridgeMediaMetadataReader
+
+        return LocalUploadMetadataExtractor(video_tags=BridgeMediaMetadataReader(host.bridge("media_tools")))
+    return LocalUploadMetadataExtractor()
 
 
 def get_backup_suggestions(settings: Settings) -> BackupSuggestionsPort:

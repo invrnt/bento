@@ -32,12 +32,14 @@ Policy (application layer, `application/storage_pipeline.py` + job scheduler):
 
 ## 3. Media sources (camera roll)
 
+Photo backup changes (classification, `recommended`, `since_ms`, camera auto, incremental scan, trash-aware dedupe, edited photos, response models) are specified in `api/photo-backup-contract.md` §3.3 and supersede this section where they differ.
+
 Backup sources gain `kind: "folder" | "media_store"` (migration adds `backup_sources.kind`, default `folder`, and `backup_files.source_key` for MediaStore ids). `media_store` sources store `{bucket_id, bucket_name, relative_path}`; files are keyed by `(source_id, media_id)` with `generation`/`size`/`date_modified` as the change token.
 
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
 | GET | `/backup/suggestions` | (existing) | On Android lists MediaStore buckets: `{id, kind: "media_store", name, count, sample_asset_hint, suggested: bool}` |
-| POST | `/backup/sources` | (existing) `{kind: "media_store", bucket_id}` | Source; target Drive folder `Del teléfono/<device name>/<bucket name>` is ensured (reusing `ensure` semantics) |
+| POST | `/backup/sources` | (existing) `{kind: "media_store", bucket_id}` | Source; backed-up media is placed in `Fotos/<año>/<mes>` by `PhotoPlacementService` |
 | GET | `/backup/status` | — | adds `{pending, waiting: {wifi, charging, battery}, uploaded_today, last_backup_at, partial_access: bool, location_access: bool}` |
 | POST | `/backup/run-now` | — | `202 {accepted, pending}` |
 | GET | `/backup/free-up-space/preview` | `?source_id=` optional | `{items: [{asset_id, media_id, size_bytes}], total_bytes, count}` — only phone originals whose remote blob is confirmed and whose sha256 matches the local hash |
@@ -50,6 +52,8 @@ Ingestion of a MediaStore item: hash while streaming from the fd → `assets/loo
 `POST /api/android/imports` `{items: [{fd_handle, display_name, mime_type, size_bytes?}], folder_id?, album_id?}` → `202 {import_id, items: [{client_index, asset_id?, status}]}`. `fd_handle` is an integer registered by Kotlin through the `ContentImports` bridge (Kotlin opens the URI, detaches the fd, registers it with a one-time handle; Python adopts and closes it). Used for share-to-Bento and SAF uploads above 50 MB so bytes are not copied through HTTP. Small items may use the existing multipart upload. `GET /api/android/imports/{id}` reports progress; events are published on the jobs stream. Display names are sanitized with the existing upload rules (path traversal, control chars, length).
 
 ## 5. Thumbnails and previews
+
+Timeline filters, local-time keyset cursor, selection tokens, date edit, rotate, memories and Motion Photo routes: `api/photo-backup-contract.md` §3.4 (supersedes the timeline lines below where they differ).
 
 - `GET /assets/{id}/thumbnail?size=256|512|1024` (new optional `size`, default current behavior): returns the nearest stored size not smaller than requested (or the largest), with `ETag` and `Cache-Control: private, max-age=31536000, immutable` keyed by thumbnail id. Thumbnail generation produces 256 and 1024 (512 derived on demand and cached locally only).
 - `GET /photos/timeline` adds `?cursor&limit` keyset paging (if not already), plus per-item `{width, height, duration_ms?, favorite, remote_state: "local_only|uploading|remote|failed", thumbnail_etag}` so the grid can render overlays without extra calls.

@@ -17,10 +17,14 @@ Photos provides a Google Photos-like local experience for image and basic video 
 - Upload photos.
 - Show indexing state.
 - Search within photos.
+- Filters: Favoritos, Videos, Capturas, Movimiento, album, device (server-side, same grid).
+- Recuerdos: one compact "Hace N años" card, dismissible, with an off switch.
+- Edit date and time (single or selection), rotate (metadata-only).
 
 ## Domain Rules
 
-- Photo timeline uses `taken_at` when available, otherwise created/imported time.
+- Photo timeline is ordered and grouped by local capture time (`taken_local`, the day the person lived), resolved by `resolve_capture_time`; see `execution/photo-backup-program.md` §4 and `api/photo-backup-contract.md`.
+- Date edits and rotation never touch the original file; they sync as asset fields.
 - Albums are metadata collections; assets can belong to multiple albums.
 - Favorites are stored on assets.
 - Videos are supported at basic preview/playback level; no deep video indexing in MVP.

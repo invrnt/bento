@@ -15,6 +15,7 @@ from sqlalchemy import update
 
 from bento.adapters.android.host import AndroidHost
 from bento.domain.storage import StorageBackend
+from bento.domain.photo_time import format_taken_local
 from bento.infrastructure import services
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import AssetModel, BlobRefModel, CacheEntryModel, JobModel
@@ -145,18 +146,23 @@ def test_thumbnail_sizes_etag_timeline_paging_index_and_item_fields(android) -> 
         base = datetime(2024, 3, 20, 12, tzinfo=UTC)
         for offset, asset_id in enumerate(ids):
             moment = base - timedelta(days=offset * 6)  # Mar 20, 14, 8, 2, Feb 25
-            session.execute(update(AssetModel).where(AssetModel.id == asset_id).values(taken_at=moment))
+            session.execute(
+                update(AssetModel)
+                .where(AssetModel.id == asset_id)
+                .values(taken_at=moment, taken_offset_min=0, taken_local=format_taken_local(moment.replace(tzinfo=None)))
+            )
 
     page = client.get("/api/photos/timeline", params={"limit": 2}).json()
     seen = [asset["id"] for group in page["groups"] for asset in group["assets"]]
     assert seen == ids[:2] and page["next_cursor"].startswith("k.")
+    second_page_cursor = page["next_cursor"]
     item = page["groups"][0]["assets"][0]
-    assert item["width"] == 1024 and item["remote_state"] == "local_only" and item["thumbnail_etag"]
+    assert item["width"] == 80 and item["remote_state"] == "local_only" and item["thumbnail_etag"]
     while page["next_cursor"]:
         page = client.get("/api/photos/timeline", params={"limit": 2, "cursor": page["next_cursor"]}).json()
         seen += [asset["id"] for group in page["groups"] for asset in group["assets"]]
     assert seen == ids  # keyset paging: no duplicates or gaps
-    assert [a["id"] for g in client.get("/api/photos/timeline", params={"cursor": "2"}).json()["groups"] for a in g["assets"]] == ids[2:]
+    assert [a["id"] for g in client.get("/api/photos/timeline", params={"cursor": second_page_cursor}).json()["groups"] for a in g["assets"]] == ids[2:]
 
     index = client.get("/api/photos/timeline/index").json()["months"]
     assert [(month["month"], month["count"]) for month in index] == [("2024-03", 4), ("2024-02", 1)]

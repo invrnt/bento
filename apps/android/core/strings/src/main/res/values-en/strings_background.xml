@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Background transfers (core/background): ongoing backup notification with ETA (photo-backup-contract §4.2). -->
+<resources>
+    <string name="backup_eta">Backing up %1$s of %2$s · about %3$s left</string>
+</resources>

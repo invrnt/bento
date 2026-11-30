@@ -52,7 +52,7 @@ def test_sec02_psd_is_never_parsed_by_metadata_or_thumbnails(tmp_path: Path) -> 
 
     from bento.adapters.media.generator import LocalMediaGenerator
     from bento.adapters.media.image_formats import IMAGE_FORMATS, open_formats
-    from bento.adapters.media.metadata import _extract_image_exif
+    from bento.adapters.media.metadata import ImageFacts, read_image_facts
 
     psd = _psd(tmp_path / "shared.png")  # the share sheet chooses the name and MIME type
     with Image.open(psd) as image:
@@ -60,7 +60,7 @@ def test_sec02_psd_is_never_parsed_by_metadata_or_thumbnails(tmp_path: Path) -> 
     assert "PSD" not in IMAGE_FORMATS
     with pytest.raises(UnidentifiedImageError):
         Image.open(psd, formats=open_formats())
-    assert _extract_image_exif(psd) == (None, None)
+    assert read_image_facts(psd) == ImageFacts()
 
     class _Asset:
         id = "a1"

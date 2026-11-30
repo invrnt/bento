@@ -91,3 +91,15 @@ def _attribute(exc: BaseException, name: str, getter: str) -> object:
 
 def _is_java_string(value: object) -> bool:
     return type(value).__name__ == "String" and not isinstance(value, str)
+
+
+def time_zone_id(bridge: Any) -> str | None:
+    """`DeviceConditions.time_zone_id()` (conditions bridge): the device's IANA zone, or None when unusable."""
+    try:
+        raw = call(bridge, "time_zone_id")
+    except BridgeError:
+        return None
+    value = str(raw).strip() if raw is not None else ""
+    if not value or len(value) > 64 or any(char.isspace() for char in value):
+        return None
+    return value

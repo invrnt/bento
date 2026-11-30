@@ -56,14 +56,31 @@ enum class OriginFilter(val wire: SearchOrigin) {
     Telegram(SearchOrigin.TELEGRAM)
 }
 
+/**
+ * Dispositivo filter (photo-backup contract D1, §3.4): the device that added the item (`device_id`, joined on its
+ * sources). [name] is null when the device has none; the UI shows a neutral label.
+ */
+data class SearchDevice(val id: String, val name: String?)
+
+/** Devices offered by the Dispositivo sheet: [facet] (the search response) first, then [known]; one row per id. */
+fun mergeDevices(facet: List<SearchDevice>, known: List<SearchDevice>): List<SearchDevice> {
+    val byId = LinkedHashMap<String, SearchDevice>()
+    (facet + known).forEach { device ->
+        val previous = byId[device.id]
+        if (previous == null || previous.name == null) byId[device.id] = device.copy(name = device.name ?: previous?.name)
+    }
+    return byId.values.toList()
+}
+
 data class SearchFilters(
     val kind: SearchKind? = null,
     val date: DateFilter? = null,
     /** Carpeta filter or the scope the search was opened from (`Buscar en esta carpeta`). */
     val folder: Destination? = null,
-    val origin: OriginFilter? = null
+    val origin: OriginFilter? = null,
+    val device: SearchDevice? = null
 ) {
-    val active: Boolean get() = kind != null || date != null || folder != null || origin != null
+    val active: Boolean get() = kind != null || date != null || folder != null || origin != null || device != null
 }
 
 /** Result groups in display order: Fotos as a strip, then rows. */

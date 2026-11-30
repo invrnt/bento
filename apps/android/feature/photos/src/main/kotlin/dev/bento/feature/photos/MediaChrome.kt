@@ -38,6 +38,8 @@ import dev.bento.designsystem.component.FloatingAction
 import dev.bento.designsystem.format.pluralCountResource
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
+import dev.bento.feature.photos.date.EditDateMode
+import dev.bento.feature.photos.date.EditDateSheet
 import dev.bento.strings.R as StringsR
 import kotlinx.coroutines.launch
 
@@ -83,14 +85,24 @@ class SelectionHandlers(
     val sendTelegram: () -> Unit,
     val removeFromAlbum: (() -> Unit)? = null,
     /** Album detail with exactly one photo selected: make it the album's cover (on this phone only). */
-    val setCover: (() -> Unit)? = null
+    val setCover: (() -> Unit)? = null,
+    /** Fotos: `Editar fecha y hora` for the selection (overflow). */
+    val editDate: (() -> Unit)? = null
 )
 
+/**
+ * The floating bar's actions. With [hasUnloaded] (a server token covers photos that are not loaded) the actions that
+ * need every file's bytes on the phone (share, save, Telegram) are left out; the rest go through `POST /photos/bulk`.
+ */
 @Composable
-fun selectionActions(selected: Collection<AssetResponse>, handlers: SelectionHandlers): Pair<List<FloatingAction>, List<FloatingAction>> {
-    val allFavorite = selected.isNotEmpty() && selected.all { it.favorite }
-    val primary = listOf(
-        FloatingAction(BentoIcons.Share2, stringResource(StringsR.string.common_action_share), handlers.share),
+fun selectionActions(
+    selected: Collection<AssetResponse>,
+    handlers: SelectionHandlers,
+    hasUnloaded: Boolean = false
+): Pair<List<FloatingAction>, List<FloatingAction>> {
+    val allFavorite = !hasUnloaded && selected.isNotEmpty() && selected.all { it.favorite }
+    val primary = listOfNotNull(
+        FloatingAction(BentoIcons.Share2, stringResource(StringsR.string.common_action_share), handlers.share).takeIf { !hasUnloaded },
         FloatingAction(BentoIcons.SquareLibrary, stringResource(StringsR.string.common_action_add_to_album), handlers.addToAlbum),
         FloatingAction(
             if (allFavorite) BentoIcons.HeartFilled else BentoIcons.Heart,
@@ -104,9 +116,12 @@ fun selectionActions(selected: Collection<AssetResponse>, handlers: SelectionHan
         handlers.setCover?.takeIf { selected.size == 1 }?.let {
             add(FloatingAction(BentoIcons.ImageUp, stringResource(StringsR.string.collections_album_set_cover), it))
         }
+        handlers.editDate?.let { add(FloatingAction(BentoIcons.Calendar, stringResource(StringsR.string.photos_action_edit_date), it)) }
         add(FloatingAction(BentoIcons.FolderInput, stringResource(StringsR.string.photos_action_move_to_folder), handlers.move))
-        add(FloatingAction(BentoIcons.Download, stringResource(StringsR.string.common_action_save_to_phone), handlers.saveToPhone))
-        add(FloatingAction(BentoIcons.Send, stringResource(StringsR.string.common_action_send_telegram), handlers.sendTelegram))
+        if (!hasUnloaded) {
+            add(FloatingAction(BentoIcons.Download, stringResource(StringsR.string.common_action_save_to_phone), handlers.saveToPhone))
+            add(FloatingAction(BentoIcons.Send, stringResource(StringsR.string.common_action_send_telegram), handlers.sendTelegram))
+        }
     }
     return primary to overflow
 }
@@ -120,6 +135,14 @@ sealed interface MediaSheet {
     data class Telegram(val assets: List<AssetResponse>) : MediaSheet
 
     data class Disclose(val kind: Disclosure) : MediaSheet
+
+    /** Fotos selection (may include unloaded photos): add to album through the bulk endpoint. */
+    data class AddSelectionToAlbum(val selection: SelectionSnapshot) : MediaSheet
+
+    data class MoveSelection(val selection: SelectionSnapshot) : MediaSheet
+
+    /** `Editar fecha y hora` for a selection (shift or set). */
+    data class EditDates(val selection: SelectionSnapshot) : MediaSheet
 }
 
 /** Collects [MediaActions] events: undo snackbars, messages, choosers, disclosures. */
@@ -180,6 +203,39 @@ fun MediaSheetHost(sheet: MediaSheet?, actions: MediaActions, onClose: () -> Uni
         is MediaSheet.Telegram -> TelegramChatSheet(
             onPick = { chat ->
                 actions.sendTelegram(sheet.assets, chat)
+                onClose()
+                onDone()
+            },
+            onDismiss = onClose
+        )
+
+        is MediaSheet.AddSelectionToAlbum -> AddToAlbumSheet(
+            onPick = { album ->
+                actions.addToAlbum(album.id, album.title, sheet.selection)
+                onClose()
+                onDone()
+            },
+            onCreate = { title ->
+                actions.createAlbum(title, sheet.selection)
+                onClose()
+                onDone()
+            },
+            onDismiss = onClose
+        )
+
+        is MediaSheet.MoveSelection -> MoveToFolderSheet(
+            onMove = { folderId, name ->
+                actions.move(sheet.selection, folderId, name)
+                onClose()
+                onDone()
+            },
+            onDismiss = onClose
+        )
+
+        is MediaSheet.EditDates -> EditDateSheet(
+            mode = EditDateMode.Bulk(sheet.selection.count),
+            onConfirm = { result ->
+                actions.editDates(sheet.selection, result)
                 onClose()
                 onDone()
             },

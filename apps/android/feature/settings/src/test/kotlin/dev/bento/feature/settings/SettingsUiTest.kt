@@ -31,8 +31,9 @@ class SettingsUiTest {
     val compose = createComposeRule()
 
     private val buckets = listOf(
-        BucketRow("b_cam", "Cámara", 120, suggested = true, sourceId = "s1", enabled = true, pending = 3),
-        BucketRow("b_wa", "WhatsApp Images", 300, suggested = false)
+        BucketRow("b_cam", "b_cam", "Cámara", BucketKind.Camera, 120, 240_000_000, recommended = true)
+            .copy(sourceId = "s1", enabled = true, pending = 3),
+        BucketRow("b_wa", "b_wa", "WhatsApp Images", BucketKind.Messaging, 300, 600_000_000)
     )
     private val settings = PhoneSettings(revision = 1)
 
@@ -56,16 +57,19 @@ class SettingsUiTest {
             BackupActions(
                 onWifiOnly = { taps += "wifi:$it" },
                 onOnlyCharging = { taps += "charging:$it" },
-                onBucket = { row, on -> taps += "${row.bucketId}:$on" },
+                onOpenChooser = { taps += "chooser" },
                 onRunNow = { taps += "now" }
             )
         )
         compose.onNodeWithText("Quedan 340 · esperando Wi-Fi").assertExists()
         compose.onNodeWithText("Respaldar ahora").performScrollTo().performClick()
-        compose.onNodeWithText("WhatsApp Images").performScrollTo().performClick()
+        // Per-folder status: only folders backed up are listed; WhatsApp stays in the chooser.
+        compose.onNodeWithText("Cámara").assertExists()
+        compose.onNodeWithText("WhatsApp Images").assertDoesNotExist()
+        compose.onNodeWithText("Elige qué respaldar").performScrollTo().performClick()
         compose.onNodeWithText("Solo con Wi-Fi").performScrollTo().assertIsOn().performClick()
         compose.onNodeWithText("Solo mientras carga").performScrollTo().assertIsOff().performClick()
-        assertEquals(listOf("now", "b_wa:true", "wifi:false", "charging:true"), taps)
+        assertEquals(listOf("now", "chooser", "wifi:false", "charging:true"), taps)
     }
 
     @Test
@@ -118,7 +122,13 @@ class SettingsUiTest {
     fun freeUpPreviewConfirmAndDone() {
         var confirmed = 0
         var state by mutableStateOf<FreeUpState>(
-            FreeUpState.Preview(FreeUpPreview(listOf(FreeUpItem("a1", "101", 3_200_000_000)), 3_200_000_000, 1))
+            FreeUpState.Preview(
+                dev.bento.api.generated.FreeUpSpacePreviewResponse(
+                    count = 1,
+                    items = listOf(dev.bento.api.generated.FreeUpSpaceItemResponse("a1", "101", 3_200_000_000)),
+                    totalBytes = 3_200_000_000
+                )
+            )
         )
         compose.setContent { BentoTheme { FreeUpSheetBody(state, BackupActions(onFreeUpConfirm = { confirmed++ })) } }
         compose.onNodeWithText("1 foto ya está en tu nube · 3,2 GB").assertExists()
@@ -151,6 +161,61 @@ class SettingsUiTest {
         compose.onNodeWithText("Respaldar fotos").performClick()
         compose.onNodeWithText("Ahora no").performClick()
         assertEquals(listOf("on", "later"), taps)
+    }
+
+    @Test
+    fun chooserShowsSectionsSummaryAndSendsChoices() {
+        val taps = mutableListOf<String>()
+        val rows = buckets.map { it.copy(sourceId = null, enabled = false) }
+        compose.setContent {
+            BentoTheme {
+                BackupChooserContent(
+                    BackupUiState(
+                        loading = false,
+                        access = MediaAccess.Full,
+                        buckets = rows,
+                        settings = settings,
+                        policy = BackupPolicy(),
+                        unmetered = false,
+                        chooser = BackupChooser.initial(rows, BackupPolicy())
+                    ),
+                    BackupActions(
+                        onChooserToggle = { row, on -> taps += "${row.key}:$on" },
+                        onChooserSince = { row, since -> taps += "${row.key}:$since" },
+                        onChooserApply = { taps += "apply" }
+                    ),
+                    onBack = {}
+                )
+            }
+        }
+        compose.onNodeWithText("Recomendado").assertExists()
+        compose.onNodeWithText("Otras carpetas").assertExists()
+        compose.onNodeWithText("Suele tener memes y fotos reenviadas").assertExists()
+        compose.onNodeWithText("Se respaldarán 120 elementos · 240 MB").assertExists()
+        compose.onNodeWithText("Empezará cuando haya Wi-Fi").assertExists()
+        // TalkBack: name, count and size, then the hint; the switch state comes from the row.
+        compose.onNode(hasContentDescription("WhatsApp Images, 300 elementos, 600 MB", substring = true)).assertIsOff().performClick()
+        compose.onNode(hasContentDescription("Más opciones de WhatsApp Images")).performClick()
+        compose.onNodeWithText("Solo lo nuevo desde hoy").performClick()
+        compose.onNodeWithText("Respaldar 120 elementos").performClick()
+        assertEquals(listOf("b_wa:true", "b_wa:NewFromToday", "apply"), taps)
+    }
+
+    @Test
+    fun newFolderRowOpensTheReview() {
+        var reviewed = 0
+        backup(
+            BackupUiState(
+                loading = false,
+                access = MediaAccess.Full,
+                buckets = buckets + BucketRow("b_snap", "b_snap", "Snapseed", BucketKind.Apps, 12, isNew = true),
+                settings = settings,
+                policy = BackupPolicy()
+            ),
+            BackupActions(onReviewNewFolders = { reviewed++ })
+        )
+        compose.onNodeWithText("Hay 1 carpeta nueva: Snapseed · Revisar").performClick()
+        assertEquals(1, reviewed)
     }
 
     @Test

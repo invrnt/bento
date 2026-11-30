@@ -80,5 +80,11 @@ class ContentImportsPort(Protocol):
         ...
 
 
+class TimeZonePort(Protocol):
+    def current_zone(self) -> str | None:
+        """The host's IANA zone id (`America/Bogota`), or None when it cannot be known."""
+        ...
+
+
 class ContentHandleError(LookupError):
     """The handle is unknown, already adopted, or the host could not open its content."""

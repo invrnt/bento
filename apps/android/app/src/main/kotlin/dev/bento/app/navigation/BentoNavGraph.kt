@@ -26,7 +26,6 @@ import dev.bento.feature.collections.DocumentsRoute
 import dev.bento.feature.collections.FilteredRoute
 import dev.bento.feature.collections.LibraryPickerRoute
 import dev.bento.feature.collections.MediaFilter
-import dev.bento.feature.collections.PhoneFoldersRoute
 import dev.bento.feature.collections.TelegramChatsRoute
 import dev.bento.feature.collections.TelegramImportsContent
 import dev.bento.feature.collections.TelegramMediaRoute
@@ -84,7 +83,7 @@ fun EntryProviderScope<Route>.bentoEntries(navigator: Navigator) {
     entry<Route.Favorites> { FilteredRoute(MediaFilter.Favorites, collectionsNavigation(navigator)) }
     entry<Route.Videos> { FilteredRoute(MediaFilter.Videos, collectionsNavigation(navigator)) }
     entry<Route.Documents> { DocumentsRoute(collectionsNavigation(navigator)) }
-    entry<Route.PhoneFolders> { PhoneFoldersRoute(collectionsNavigation(navigator)) }
+    entry<Route.Screenshots> { FilteredRoute(MediaFilter.Screenshots, collectionsNavigation(navigator)) }
     entry<Route.TelegramImports> {
         TelegramImportsContent(onBack = { navigator.back() }, onImport = { navigator.navigate(Route.TelegramChats) })
     }
@@ -139,12 +138,11 @@ private fun collectionsNavigation(navigator: Navigator) = CollectionsNavigation(
     openFavorites = { navigator.navigate(Route.Favorites) },
     openVideos = { navigator.navigate(Route.Videos) },
     openDocuments = { navigator.navigate(Route.Documents) },
-    openPhone = { navigator.navigate(Route.PhoneFolders) },
+    openScreenshots = { navigator.navigate(Route.Screenshots) },
     openTelegram = { navigator.navigate(Route.TelegramImports) },
     openTelegramChats = { navigator.navigate(Route.TelegramChats) },
     openTelegramChat = { id, title -> navigator.navigate(Route.TelegramChat(id, title)) },
     openTrash = { navigator.navigate(Route.Trash) },
-    openBackupSettings = { navigator.navigate(Route.Settings(SettingsSection.Backup.name)) },
     openViewer = { id, position, session -> navigator.navigate(Route.Viewer(id, position, session)) }
 )
 

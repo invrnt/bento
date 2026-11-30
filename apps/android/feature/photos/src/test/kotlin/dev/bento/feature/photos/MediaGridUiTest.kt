@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -41,6 +42,11 @@ private fun customAction(label: String) = SemanticsMatcher("has custom action $l
 private fun androidx.compose.ui.test.SemanticsNodeInteraction.runCustomAction(label: String) {
     val action = fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == label }
     action.action()
+}
+
+/** [cells] reported with placeholders after them: a paged grid that has not loaded everything. */
+class PartialMediaCells(private val inner: ListMediaCells) : MediaCells by inner {
+    override fun positions(): PositionMap = PositionMap(0, inner.loaded(), 460)
 }
 
 /** Waits for [condition] while driving the Compose clock and the Robolectric main looper (coroutines on Main). */
@@ -160,6 +166,81 @@ class MediaGridUiTest {
         assertEquals(GridDensity.Large, state.density)
     }
 
+    @Test
+    fun `in selection mode the month header selects the whole month`() {
+        val selection = SelectionState()
+        grid(selection)
+        compose.runOnIdle { selection.toggle(MediaSamples.library.first()) }
+        compose.onNodeWithContentDescription("Seleccionar las fotos de Marzo de 2024").performClick()
+        compose.waitForIdle()
+        val march = MediaSamples.library.filter { MediaFormat.dayOf(it).startsWith("2024-03") }
+        assertEquals(march.map { it.id }.toSet(), selection.selected.keys)
+        compose.onNodeWithContentDescription("Quitar la selección de Marzo de 2024").performClick()
+        compose.waitForIdle()
+        assertTrue(selection.selected.isEmpty())
+    }
+
+    @Test
+    fun `the year view shows year headers with 12 micro tiles per row`() {
+        val state = MediaGridState(GridDensity.Year)
+        val years = ListMediaCells(cellsOf(MediaSamples.library, level = HeaderLevel.Year))
+        compose.setContent {
+            BentoTheme(reducedMotion = true) {
+                MediaGrid(
+                    cellsFor = { if (it.headers == HeaderLevel.Year) years else cells },
+                    state = state,
+                    selection = SelectionState(),
+                    layout = MediaSamples.layout,
+                    callbacks = MediaGridCallbacks(onOpen = { cell, position -> opened += cell.asset.id to position })
+                )
+            }
+        }
+        compose.onNodeWithTag(MediaTestTags.header("year:2024")).assert(descriptionContains("Año 2024, 40 fotos"))
+        compose.onAllNodesWithText("Marzo de 2024").assertCountEquals(0)
+        val first = compose.onNodeWithTag(MediaTestTags.tile("p1")).fetchSemanticsNode().boundsInRoot
+        val twelfth = compose.onNodeWithTag(MediaTestTags.tile("p12")).fetchSemanticsNode().boundsInRoot
+        val thirteenth = compose.onNodeWithTag(MediaTestTags.tile("p13")).fetchSemanticsNode().boundsInRoot
+        assertEquals("12 tiles share the first row", first.top, twelfth.top)
+        assertTrue(thirteenth.top > first.top)
+    }
+
+    @Test
+    fun `an estimated date is read after the date`() {
+        val assets = listOf(MediaSamples.asset("e1", "2024-03-14", dateEstimated = true))
+        val estimated = ListMediaCells(cellsOf(assets))
+        compose.setContent {
+            BentoTheme(reducedMotion = true) {
+                MediaGrid(
+                    cellsFor = { estimated },
+                    state = MediaGridState(),
+                    selection = SelectionState(),
+                    callbacks = MediaGridCallbacks(onOpen = { _, _ -> })
+                )
+            }
+        }
+        compose.onNodeWithTag(MediaTestTags.tile("e1")).assert(descriptionContains("14 de marzo de 2024, fecha estimada"))
+    }
+
+    @Test
+    fun `a rotated photo keeps its square tile, overlays and check`() {
+        val assets = listOf(MediaSamples.asset("r1", "2024-03-14", rotation = 90, favorite = true))
+        val rotated = ListMediaCells(cellsOf(assets))
+        val selection = SelectionState().apply { toggle(assets.single()) }
+        compose.setContent {
+            BentoTheme(reducedMotion = true) {
+                MediaGrid(
+                    cellsFor = { rotated },
+                    state = MediaGridState(),
+                    selection = selection,
+                    callbacks = MediaGridCallbacks(onOpen = { _, _ -> })
+                )
+            }
+        }
+        val bounds = compose.onNodeWithTag(MediaTestTags.tile("r1")).fetchSemanticsNode().boundsInRoot
+        assertEquals(bounds.width, bounds.height, 1f)
+        compose.onNodeWithTag(MediaTestTags.tile("r1")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+    }
+
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertDoesNotExistCompat() = assertDoesNotExist()
 }
 
@@ -207,7 +288,9 @@ class PhotosContentTest {
         compose.setContent { BentoTheme(reducedMotion = true) { Screen(harness, selection = remember { SelectionState() }) } }
         val tile = compose.onNodeWithTag(MediaTestTags.tile("p4"))
         compose.runOnIdle { tile.runCustomAction("Eliminar") }
-        compose.awaitCondition { harness.transport.count("DELETE /api/assets/p4") == 1 }
+        compose.awaitCondition {
+            harness.transport.calls.any { it.path == "/api/photos/bulk" && it.body.orEmpty().let { b -> "\"trash\"" in b && "p4" in b } }
+        }
         compose.awaitCondition { compose.onAllNodesWithText("Se movió a la papelera").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Deshacer").performClick()
         compose.awaitCondition { harness.transport.count("POST /api/trash/restore") == 1 }
@@ -223,6 +306,105 @@ class PhotosContentTest {
         compose.onNodeWithText("3 seleccionados", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(dev.bento.designsystem.component.BentoTestTags.FloatingActionBar).assertIsDisplayed()
         compose.onNodeWithContentDescription("Seleccionar todo").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the Recuerdos card is one compact row that opens the day and can be hidden`() {
+        val opened = mutableListOf<String>()
+        var dismissed = 0
+        compose.setContent {
+            BentoTheme(reducedMotion = true) {
+                val cells = remember { ListMediaCells(cellsOf(MediaSamples.library)) }
+                CompositionLocalProvider(LocalBentoImageLoader provides fakeImageLoader(LocalContext.current)) {
+                    PhotosContent(
+                        load = PhotosLoad.Live,
+                        cellsFor = { cells },
+                        layout = MediaSamples.layout,
+                        gridState = remember { MediaGridState() },
+                        card = null,
+                        account = AccountSummary("Ana", AvatarStatus.Idle),
+                        actions = null,
+                        snackbar = remember { BentoSnackbarHostState() },
+                        busy = false,
+                        navigation = navigation,
+                        onJump = {},
+                        onRetry = {},
+                        onUpload = {},
+                        onDismissBackupCard = {},
+                        memory = MediaSamples.memory,
+                        onOpenMemory = { opened += it.day },
+                        onDismissMemory = { dismissed++ }
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag(MemoryTestTags.Card).assertIsDisplayed()
+        compose.onNodeWithText("Hace 2 años · 9 fotos", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Hace 2 años · 9 fotos").performClick()
+        assertEquals(listOf("2024-03-14"), opened)
+        compose.onNodeWithContentDescription("Ocultar este recuerdo").performClick()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun `select all over unloaded photos uses a server token and the bulk endpoint`() {
+        val harness = harness()
+        val selection = SelectionState()
+        compose.setContent {
+            BentoTheme(reducedMotion = true) {
+                val cells = remember { ListMediaCells(cellsOf(MediaSamples.library)) }
+                val partial = remember { PartialMediaCells(cells) }
+                CompositionLocalProvider(LocalBentoImageLoader provides fakeImageLoader(LocalContext.current)) {
+                    PhotosContent(
+                        load = PhotosLoad.Live,
+                        cellsFor = { partial },
+                        layout = MediaSamples.layout,
+                        gridState = remember { MediaGridState() },
+                        card = null,
+                        account = AccountSummary("Ana", AvatarStatus.Idle),
+                        actions = harness.actions,
+                        snackbar = remember { BentoSnackbarHostState() },
+                        busy = false,
+                        navigation = navigation,
+                        onJump = {},
+                        onRetry = {},
+                        onUpload = {},
+                        onDismissBackupCard = {},
+                        selection = selection,
+                        resolver = SelectionResolver { span ->
+                            harness.timeline.select(dev.bento.data.TimelineFilter.All, span.fromLocal, span.toLocal)
+                        }
+                    )
+                }
+            }
+        }
+        compose.runOnIdle { selection.toggle(MediaSamples.library.first()) }
+        compose.onNodeWithContentDescription("Seleccionar todo").performClick()
+        compose.awaitCondition { harness.transport.count("POST /api/photos/selection") == 1 && selection.hasUnloaded }
+        compose.onNodeWithText("500 seleccionados", useUnmergedTree = true).assertExists()
+        compose.onNodeWithContentDescription("Eliminar").performClick()
+        compose.awaitCondition { harness.transport.count("POST /api/photos/bulk") == 1 }
+        val body = harness.transport.calls.last { it.path == "/api/photos/bulk" }.body!!
+        assertTrue(body.contains("\"selection_id\":\"sel-1\"") && body.contains("\"trash\""))
+    }
+
+    @Test
+    fun `the bulk date sheet shifts by hours`() {
+        val results = mutableListOf<dev.bento.feature.photos.date.EditDateResult>()
+        compose.setContent {
+            BentoTheme(reducedMotion = true) {
+                dev.bento.feature.photos.date.EditDateSheet(
+                    mode = dev.bento.feature.photos.date.EditDateMode.Bulk(12),
+                    onConfirm = { results += it },
+                    onDismiss = {}
+                )
+            }
+        }
+        compose.onNodeWithText("Elige cuánto mover las fotos").assertExists()
+        repeat(3) { compose.onNodeWithContentDescription("Una hora antes").performClick() }
+        compose.onNodeWithText("Mover 12 fotos 3 h antes").assertExists()
+        compose.onNodeWithTag(dev.bento.feature.photos.date.EditDateTestTags.Confirm).performClick()
+        assertEquals(listOf(dev.bento.feature.photos.date.EditDateResult.Shift(-180)), results)
     }
 
     @Test

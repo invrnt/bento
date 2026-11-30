@@ -44,7 +44,8 @@ class AssetModel(Base):
         Index("ix_assets_folder_id", "folder_id"),
         Index("ix_assets_sha256", "sha256"),
         Index("ix_assets_mode_deleted", "mode", "deleted_at"),
-        Index("ix_assets_taken_at", "taken_at"),
+        Index("ix_assets_timeline", "mode", "deleted_at", "taken_local", "id"),
+        Index("ix_assets_subtype", "media_subtype"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -65,6 +66,36 @@ class AssetModel(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     origin: Mapped[str | None] = mapped_column(String(32))
     """Device-local provenance (`AssetOrigin`), not synced; NULL for assets that arrived from another device."""
+    taken_offset_min: Mapped[int | None] = mapped_column(Integer)
+    taken_local: Mapped[str | None] = mapped_column(String(26))
+    taken_source: Mapped[str | None] = mapped_column(String(24))
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    gps_lat: Mapped[float | None] = mapped_column(Float)
+    gps_lon: Mapped[float | None] = mapped_column(Float)
+    camera_make: Mapped[str | None] = mapped_column(String(128))
+    camera_model: Mapped[str | None] = mapped_column(String(128))
+    media_subtype: Mapped[str | None] = mapped_column(String(24))
+    motion_video_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    thumbhash: Mapped[str | None] = mapped_column(String(64))
+    placement: Mapped[str] = mapped_column(String(8), nullable=False, default="auto", server_default="auto")
+    rotation: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    replaced_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class AssetSourceModel(Base):
+    """Where an asset came from, per device (synced). `label` is '' when there is none (key column)."""
+
+    __tablename__ = "asset_sources"
+    __table_args__ = (Index("ix_asset_sources_device_id", "device_id"),)
+
+    asset_id: Mapped[str] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(24), primary_key=True)
+    label: Mapped[str] = mapped_column(String(255), primary_key=True, default="", server_default="")
+    bucket_kind: Mapped[str | None] = mapped_column(String(24))
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class AlbumModel(Base):
@@ -422,6 +453,29 @@ class BackupSourceModel(Base):
     error_code: Mapped[str | None] = mapped_column(String(64))
     kind: Mapped[str] = mapped_column(String(16), nullable=False, default="folder", server_default="folder")
     bucket_id: Mapped[str | None] = mapped_column(String(64))
+    since_ms: Mapped[int | None] = mapped_column(BigInteger)
+    bucket_kind: Mapped[str | None] = mapped_column(String(24))
+    one_shot: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("0"))
+
+
+class BackupSeenBucketModel(Base):
+    """MediaStore buckets already shown to the person (drives `BackupSuggestion.is_new`). Device-local."""
+
+    __tablename__ = "backup_seen_buckets"
+
+    bucket_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    first_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acknowledged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("0"))
+
+
+class MediaStoreCursorModel(Base):
+    """Last MediaStore generation scanned per volume (incremental backup diff). Device-local."""
+
+    __tablename__ = "media_store_cursor"
+
+    volume: Mapped[str] = mapped_column(String(64), primary_key=True)
+    generation: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class BackupFileModel(Base):

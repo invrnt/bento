@@ -68,8 +68,8 @@ object BentoNotifications {
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
     /** Ongoing progress notification; [progress] null shows "Preparando…" (indeterminate). */
-    fun transfer(context: Context, progress: EngineEvent.TransferProgress?): Notification {
-        val content = NotificationContent.transfer(context, progress)
+    fun transfer(context: Context, progress: EngineEvent.TransferProgress?, etaSeconds: Long? = null): Notification {
+        val content = NotificationContent.transfer(context, progress, etaSeconds)
         val paused = progress?.paused == true
         val builder = NotificationCompat.Builder(context, CHANNEL_TRANSFERS)
             .setSmallIcon(DesignR.drawable.ic_stat_bento)
@@ -167,24 +167,40 @@ object BentoNotifications {
 }
 
 /** Renders [NotificationDecision]s; collects the engine's Notifier events for the app's lifetime. */
-class NotificationDriver(private val context: Context, private val policy: NotificationPolicy = NotificationPolicy()) {
+class NotificationDriver(
+    private val context: Context,
+    private val policy: NotificationPolicy = NotificationPolicy(),
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val eta: EtaEstimator = EtaEstimator()
+) {
     @Volatile
     var lastProgress: EngineEvent.TransferProgress? = null
         private set
 
     @android.annotation.SuppressLint("MissingPermission")
     fun handle(event: EngineEvent) {
+        feedEta(event)
         val decision = policy.decide(event)
         if (decision is NotificationDecision.Progress) lastProgress = decision.event
         if (decision is NotificationDecision.Finished) lastProgress = null
         if (!BentoNotifications.canPost(context)) return
-        val manager = NotificationManagerCompat.from(context)
+        post(NotificationManagerCompat.from(context), decision)
+    }
+
+    /** Every progress sample feeds the ETA window, including the ones the policy coalesces away. */
+    private fun feedEta(event: EngineEvent) {
+        if (event is EngineEvent.TransferProgress && !event.paused && event.bytesTotal > 0) eta.record(clock(), event.bytesDone)
+        if (event is EngineEvent.TransferFinished) eta.reset()
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun post(manager: NotificationManagerCompat, decision: NotificationDecision) {
         when (decision) {
             NotificationDecision.Ignore -> Unit
 
             // The ongoing notification belongs to the running transfer (UIDT / FGS); never one per file.
             is NotificationDecision.Progress -> if (TransferState.active) {
-                manager.notify(BentoNotifications.ID_TRANSFER, BentoNotifications.transfer(context, decision.event))
+                manager.notify(BentoNotifications.ID_TRANSFER, BentoNotifications.transfer(context, decision.event, etaFor(decision.event)))
             }
 
             // A completion summary only after an initial backup, i.e. one run as a user-initiated transfer.
@@ -209,4 +225,7 @@ class NotificationDriver(private val context: Context, private val policy: Notif
             )
         }
     }
+
+    private fun etaFor(event: EngineEvent.TransferProgress): Long? =
+        if (event.paused || event.bytesTotal <= 0) null else eta.etaSeconds(event.bytesTotal - event.bytesDone, clock())
 }

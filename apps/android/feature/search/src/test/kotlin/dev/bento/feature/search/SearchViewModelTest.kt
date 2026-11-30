@@ -174,6 +174,48 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun deviceFilterUsesTheFacetAndIsSentAsDeviceId() = runTest(main.dispatcher) {
+        api.on("GET /api/search") {
+            SearchFixtures.page(
+                SearchFixtures.hit("p1", "photo", "IMG_1.jpg", "Coincidio por fecha"),
+                devices = listOf("dev_pixel" to "Pixel de Ana", "dev_mac" to null)
+            )
+        }
+        val vm = vm()
+        vm.start("playa", null)
+        settle()
+        assertEquals(listOf(SearchDevice("dev_pixel", "Pixel de Ana"), SearchDevice("dev_mac", null)), vm.state.value.devices)
+        vm.showSheet(FilterSheet.Device)
+        settle()
+        assertEquals(0, api.count("GET /api/devices"))
+        vm.setDevice(vm.state.value.devices.first())
+        settle()
+        assertEquals("dev_pixel", api.calls.last { it.path == "/api/search" }.query["device_id"])
+        assertEquals(null, vm.state.value.sheet)
+        vm.setDevice(null)
+        settle()
+        assertEquals(null, api.calls.last { it.path == "/api/search" }.query["device_id"])
+    }
+
+    @Test
+    fun deviceSheetFallsBackToTheDeviceListWithoutAFacet() = runTest(main.dispatcher) {
+        api.on("GET /api/devices") {
+            """{"items":[""" +
+                """{"id":"dev_a","name":"Pixel","platform":"android","current":true,"added_at":"2026-01-01T00:00:00Z",""" +
+                """"last_seen_at":null,"removed_at":null},""" +
+                """{"id":"dev_b","name":"Viejo","platform":"desktop","current":false,"added_at":"2026-01-01T00:00:00Z",""" +
+                """"last_seen_at":null,"removed_at":"2026-02-01T00:00:00Z"}]}"""
+        }
+        val vm = vm()
+        vm.start("", null)
+        settle()
+        vm.showSheet(FilterSheet.Device)
+        settle()
+        assertEquals(1, api.count("GET /api/devices"))
+        assertEquals(listOf(SearchDevice("dev_a", "Pixel")), vm.state.value.devices)
+    }
+
+    @Test
     fun failureShowsRetry() = runTest(main.dispatcher) {
         api.fail("GET /api/search", 503, "unavailable")
         val vm = vm()

@@ -1,10 +1,11 @@
 import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
-import { ArrowLeft, CircleCheck, FolderPlus } from "lucide-react";
+import { ArrowLeft, CircleCheck, FolderPlus, Star } from "lucide-react";
 
 import type { ApiClient } from "../../api/client";
 import { addBackupSource, listBackupSources, listBackupSuggestions } from "../../api/backup";
 import type { BackupSuggestion } from "../../api/backup";
+import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { CheckboxBox } from "../../components/Checkbox";
 import { Input } from "../../components/Input";
@@ -22,6 +23,7 @@ type Choice = {
   kind: BackupSuggestion["kind"] | null;
   label: string;
   path: string;
+  recommended: boolean;
   selected: boolean;
 };
 
@@ -32,7 +34,7 @@ export type BackupStepProps = {
   steps: { current: number; total: number };
 };
 
-/** "Elige qué respaldar": suggested folders preselected, plus "Añadir carpeta…". */
+/** "Elige qué respaldar": only recommended folders preselected, plus "Añadir carpeta…". */
 export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
   const [choices, setChoices] = useState<Choice[] | null>(null);
   const [typing, setTyping] = useState(false);
@@ -49,10 +51,18 @@ export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
       if (cancelled) return;
       const existing = new Set((sources.items ?? []).map((source) => source.path));
       setChoices([
-        ...(sources.items ?? []).map((source) => ({ added: true, error: null, kind: null, label: source.label, path: source.path, selected: true })),
+        ...(sources.items ?? []).map((source) => ({
+          added: true, error: null, kind: null, label: source.label, path: source.path, recommended: false, selected: true,
+        })),
         ...(suggestions.items ?? [])
           .filter((suggestion) => !existing.has(suggestion.path))
-          .map((suggestion) => ({ added: false, error: null, kind: suggestion.kind, label: backupSuggestionLabel(suggestion), path: suggestion.path, selected: true })),
+          .sort((a, b) => Number(Boolean(b.recommended)) - Number(Boolean(a.recommended)))
+          .map((suggestion) => {
+            const recommended = Boolean(suggestion.recommended);
+            return {
+              added: false, error: null, kind: suggestion.kind, label: backupSuggestionLabel(suggestion), path: suggestion.path, recommended, selected: recommended,
+            };
+          }),
       ]);
     });
     return () => {
@@ -68,7 +78,7 @@ export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
       if (list.some((choice) => choice.path === trimmed)) {
         return list.map((choice) => (choice.path === trimmed ? { ...choice, selected: true } : choice));
       }
-      return [...list, { added: false, error: null, kind: null, label: folderLabel(trimmed), path: trimmed, selected: true }];
+      return [...list, { added: false, error: null, kind: null, label: folderLabel(trimmed), path: trimmed, recommended: false, selected: true }];
     });
   }
 
@@ -178,6 +188,8 @@ export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
             </Button>
           )}
 
+          <p className="text-sm text-ink-muted">{t("backup.oneWayDesktop")}</p>
+
           {hasErrors ? (
             <p className="text-sm text-ink-muted" role="status">
               {t("firstRun.backup.someFailed")}
@@ -212,7 +224,14 @@ function FolderChoice({ choice, onToggle }: { choice: Choice; onToggle: (selecte
         <Icon className="size-[1.125rem]" strokeWidth={1.75} />
       </span>
       <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="truncate text-base font-medium text-ink">{choice.label}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-base font-medium text-ink">{choice.label}</span>
+          {choice.recommended ? (
+            <Badge icon={<Star />} tone="accent">
+              {t("backup.recommended")}
+            </Badge>
+          ) : null}
+        </span>
         <span className="truncate font-mono text-xs text-ink-muted">{choice.path}</span>
         {choice.error ? (
           <span className="text-xs font-medium text-danger-ink" id={errorId}>

@@ -20,8 +20,9 @@ from pathlib import Path
 from typing import Protocol
 
 from bento.application.ingestion import UploadedAssetFile
-from bento.application.upload import UploadAssetResult
+from bento.application.upload import UploadAssetResult, source_hint
 from bento.application.vault import VaultStatePort
+from bento.domain.asset_sources import AssetSourceKind
 from bento.domain.assets import AssetOrigin
 from bento.domain.errors import (
     DomainError,
@@ -160,6 +161,7 @@ class InboxService:
                     original_filename=str(job.payload.get("filename") or f"telegram-{message_id}"),
                     declared_mime_type=_optional_str(job.payload.get("mime_type")),
                     origin=AssetOrigin.TELEGRAM_INBOX,
+                    source=source_hint(AssetSourceKind.TELEGRAM, device_id=context.device.device_id),
                 )
             )
         except Exception as exc:

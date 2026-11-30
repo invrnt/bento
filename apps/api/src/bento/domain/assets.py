@@ -7,6 +7,8 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 from bento.domain.errors import ValidationFailedError
+from bento.domain.photo_layout import Placement
+from bento.domain.photo_time import CaptureSource, CaptureTime
 
 
 class AssetKind(StrEnum):
@@ -16,6 +18,22 @@ class AssetKind(StrEnum):
     PDF = "pdf"
     AUDIO = "audio"
     OTHER = "other"
+
+
+class MediaSubtype(StrEnum):
+    """Refines `AssetKind` for photo-mode media."""
+
+    PHOTO = "photo"
+    VIDEO = "video"
+    MOTION_PHOTO = "motion_photo"
+    SCREENSHOT = "screenshot"
+    SCREEN_RECORDING = "screen_recording"
+    PANORAMA = "panorama"
+    BURST = "burst"
+
+
+ROTATIONS: frozenset[int] = frozenset({0, 90, 180, 270})
+ROTATE_STEPS: frozenset[int] = frozenset({90, -90, 180})
 
 
 class AssetMode(StrEnum):
@@ -128,6 +146,23 @@ class AssetMetadata:
     sha256: str
     taken_at: datetime | None = None
     exif: Mapping[str, Any] | None = None
+    taken_offset_min: int | None = None
+    taken_local: str | None = None
+    """`CaptureTime.taken_local`: naive local wall time, fixed width; the timeline sort key."""
+    taken_source: CaptureSource | None = None
+    width: int | None = None
+    """Original dimensions, orientation applied."""
+    height: int | None = None
+    duration_ms: int | None = None
+    gps_lat: float | None = None
+    gps_lon: float | None = None
+    camera_make: str | None = None
+    camera_model: str | None = None
+    media_subtype: MediaSubtype | None = None
+    motion_video_bytes: int | None = None
+    """Motion Photo: length of the trailing MP4 inside the original."""
+    thumbhash: str | None = None
+    """Base64 ThumbHash of the 256 px thumbnail."""
 
     def __post_init__(self) -> None:
         if not self.original_filename.strip():
@@ -142,6 +177,19 @@ class AssetMetadata:
             int(self.sha256, 16)
         except ValueError as exc:
             raise ValidationFailedError("Asset sha256 must be hexadecimal", {"sha256": self.sha256}) from exc
+        for name in ("width", "height", "duration_ms", "motion_video_bytes"):
+            value = getattr(self, name)
+            if value is not None and value < 0:
+                raise ValidationFailedError(f"Asset {name} cannot be negative", {name: value})
+
+    def with_capture(self, capture: CaptureTime) -> AssetMetadata:
+        return replace(
+            self,
+            taken_at=capture.taken_at,
+            taken_offset_min=capture.offset_min,
+            taken_local=capture.taken_local,
+            taken_source=capture.source,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,12 +207,19 @@ class Asset:
     deleted_at: datetime | None = None
     origin: AssetOrigin | None = AssetOrigin.DEVICE
     """Device-local provenance; None when the asset arrived from another device (unknown here)."""
+    placement: Placement = Placement.AUTO
+    rotation: int = 0
+    """User rotation override in degrees (display only, the original is never re-encoded)."""
+    replaced_by: str | None = None
+    """Set on an old asset (in trash) replaced by its edited version (D4): id of the new asset."""
 
     def __post_init__(self) -> None:
         if not self.id.strip():
             raise ValidationFailedError("Asset id is required")
         if not self.filename.strip():
             raise ValidationFailedError("Asset filename is required")
+        if self.rotation not in ROTATIONS:
+            raise ValidationFailedError("Asset rotation must be 0, 90, 180 or 270", {"rotation": self.rotation})
 
     @property
     def is_deleted(self) -> bool:
@@ -205,8 +260,16 @@ class Asset:
             raise ValidationFailedError("Asset filename is required")
         return replace(self, filename=filename, updated_at=at)
 
-    def move_to(self, folder_id: str | None, at: datetime) -> Asset:
-        return replace(self, folder_id=folder_id, updated_at=at)
+    def move_to(self, folder_id: str | None, at: datetime, *, placement: Placement = Placement.MANUAL) -> Asset:
+        return replace(self, folder_id=folder_id, placement=placement, updated_at=at)
+
+    def edit_capture(self, capture: CaptureTime, at: datetime) -> Asset:
+        return replace(self, metadata=self.metadata.with_capture(capture), updated_at=at)
+
+    def rotate(self, degrees: int, at: datetime) -> Asset:
+        if degrees not in ROTATE_STEPS:
+            raise ValidationFailedError("Rotation must be 90, -90 or 180 degrees", {"degrees": degrees})
+        return replace(self, rotation=(self.rotation + degrees) % 360, updated_at=at)
 
     def toggle_favorite(self, at: datetime) -> Asset:
         return replace(self, favorite=not self.favorite, updated_at=at)

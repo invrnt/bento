@@ -29,8 +29,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Filter sheets of Buscar (Tipo, Fecha, Carpeta, Origen). */
-enum class FilterSheet { Kind, Date, Folder, Origin }
+/** Filter sheets of Buscar (Tipo, Fecha, Carpeta, Origen, Dispositivo). */
+enum class FilterSheet { Kind, Date, Folder, Origin, Device }
 
 data class SearchSuggestions(
     val years: List<Int> = emptyList(),
@@ -51,6 +51,8 @@ data class SearchState(
     val recents: List<String> = emptyList(),
     val suggestions: SearchSuggestions = SearchSuggestions(),
     val sheet: FilterSheet? = null,
+    /** Devices for the Dispositivo filter: the search response facet, or the device list when no facet came back. */
+    val devices: List<SearchDevice> = emptyList(),
     /** Indexing still running for some hits (OCR pending): told once, calmly. */
     val indexing: Boolean = false
 ) {
@@ -71,7 +73,7 @@ sealed interface SearchEffect {
 }
 
 /**
- * Buscar (product/android.md §4.7): 150 ms debounce, `GET /api/search` with type/date/folder filters, grouped results
+ * Buscar (product/android.md §4.7): 150 ms debounce, `GET /api/search` with type/date/folder/origin/device filters, grouped results
  * with match reasons, local recents and suggestion chips. Search by meaning is never offered on Android.
  */
 @HiltViewModel
@@ -157,6 +159,8 @@ class SearchViewModel @Inject constructor(
 
     fun setOrigin(origin: OriginFilter?) = updateFilters { it.copy(origin = origin) }
 
+    fun setDevice(device: SearchDevice?) = updateFilters { it.copy(device = device) }
+
     fun thisMonth() = setDate(DateFilter.ThisMonth(today()))
 
     fun lastYear() = setDate(DateFilter.LastYear(today()))
@@ -175,6 +179,19 @@ class SearchViewModel @Inject constructor(
     fun showSheet(sheet: FilterSheet?) {
         _state.update { it.copy(sheet = sheet) }
         if (sheet == FilterSheet.Folder) folderBrowser.open(_state.value.filters.folder?.id)
+        if (sheet == FilterSheet.Device && _state.value.devices.isEmpty()) loadDevices()
+    }
+
+    /** Fallback for the Dispositivo sheet when no search returned the `devices` facet yet: the vault's devices. */
+    private fun loadDevices() {
+        viewModelScope.launch {
+            val known = try {
+                api.listDevices().items.filter { it.removedAt == null }.map { SearchDevice(it.id, it.name.ifBlank { null }) }
+            } catch (error: ApiException) {
+                emptyList()
+            }
+            _state.update { it.copy(devices = mergeDevices(it.devices, known)) }
+        }
     }
 
     private fun updateFilters(change: (SearchFilters) -> SearchFilters) {
@@ -237,8 +254,13 @@ class SearchViewModel @Inject constructor(
             dateTo = filters.date?.to?.toString(),
             limit = PAGE,
             cursor = cursor,
-            origin = filters.origin?.wire
+            origin = filters.origin?.wire,
+            deviceId = filters.device?.id
         )
+        if (page.devices.isNotEmpty()) {
+            val facet = page.devices.map { SearchDevice(it.id, it.name?.ifBlank { null }) }
+            _state.update { it.copy(devices = mergeDevices(facet, it.devices)) }
+        }
         val items = page.items.filter { item -> filters.kind?.accepts(item) ?: true }
         return items to page.nextCursor
     }

@@ -34,6 +34,10 @@
     <string name="search_origin_this_phone">This phone</string>
     <string name="search_origin_other_devices">Other devices</string>
     <string name="search_origin_telegram">Telegram</string>
+    <string name="search_filter_device">Device</string>
+    <string name="search_filter_device_title">Which device added it</string>
+    <string name="search_device_unnamed">Unnamed device</string>
+    <string name="search_device_none">No devices have added photos yet.</string>
     <string name="search_filters_title">Filters</string>
     <string name="search_folder_pick">Search here</string>
     <string name="search_filter_kind_title">File type</string>

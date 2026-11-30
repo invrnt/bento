@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import stat as stat_module
 import sys
@@ -35,6 +36,7 @@ IGNORED_PATTERNS = (
     "*~",
     ".~lock.*#",
 )
+HASH_CHUNK = 1024 * 1024
 _WINDOWS_SKIP_ATTRIBUTES = 0x2 | 0x4  # FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
 
 
@@ -129,6 +131,17 @@ class LocalFolderScanner:
             return stat_module.S_ISDIR(path.lstat().st_mode)
         except OSError:
             return False
+
+    def sha256(self, root: Path, relative_path: str) -> str:
+        """Content hash of an eligible regular file; raises `OSError` when it is missing or not eligible."""
+        path = _join(root, relative_path)
+        if path is None or _has_symlink_component(root, path):
+            raise FileNotFoundError(relative_path)
+        digest = hashlib.sha256()
+        with open(path, "rb") as stream:
+            while chunk := stream.read(HASH_CHUNK):
+                digest.update(chunk)
+        return digest.hexdigest()
 
     def relative(self, root: Path, absolute_path: str) -> str | None:
         path = Path(os.path.abspath(absolute_path))

@@ -59,7 +59,7 @@
     <string name="photos_telegram_search">Search chats</string>
     <string name="photos_telegram_empty">No chats match that name.</string>
     <string name="photos_disclosure_title">Before you continue</string>
-    <string name="photos_upload_started">Uploading your photos. They’ll appear here in a moment.</string>
+    <string name="photos_upload_started">Uploading your photos. They’ll appear at their date.</string>
     <string name="photos_header_today">Today</string>
     <string name="photos_header_yesterday">Yesterday</string>
     <plurals name="photos_trashed_many">
@@ -73,5 +73,64 @@
     <plurals name="photos_album_count">
         <item quantity="one">%1$s item</item>
         <item quantity="other">%1$s items</item>
+    </plurals>
+    <string name="photos_tile_date_estimated">estimated date</string>
+    <string name="photos_action_select_month">Select month</string>
+    <string name="photos_action_unselect_month">Clear month</string>
+    <string name="photos_action_select_month_named">Select the photos of %1$s</string>
+    <string name="photos_action_unselect_month_named">Clear the selection of %1$s</string>
+    <string name="photos_year_header_plain">Year %1$s</string>
+    <string name="photos_action_edit_date">Edit date and time</string>
+    <string name="photos_edit_date_title">Edit date and time</string>
+    <string name="photos_edit_date_mode_shift">Shift</string>
+    <string name="photos_edit_date_mode_set">Set the same day</string>
+    <string name="photos_edit_date_days">Days</string>
+    <string name="photos_edit_date_hours">Hours</string>
+    <string name="photos_edit_date_days_less">One day earlier</string>
+    <string name="photos_edit_date_days_more">One day later</string>
+    <string name="photos_edit_date_hours_less">One hour earlier</string>
+    <string name="photos_edit_date_hours_more">One hour later</string>
+    <string name="photos_edit_date_shift_none">Choose how much to shift the photos</string>
+    <string name="photos_edit_date_hours_amount">%1$d h</string>
+    <string name="photos_edit_date_and">%1$s and %2$s</string>
+    <string name="photos_edit_date_earlier">%1$s earlier</string>
+    <string name="photos_edit_date_later">%1$s later</string>
+    <string name="photos_edit_date_date">Date</string>
+    <string name="photos_edit_date_time">Time</string>
+    <string name="photos_edit_date_zone">Time zone</string>
+    <string name="photos_edit_date_zone_less">Subtract 15 minutes from the time zone</string>
+    <string name="photos_edit_date_zone_more">Add 15 minutes to the time zone</string>
+    <string name="photos_edit_date_change">Change</string>
+    <string name="photos_edit_date_pick">Choose</string>
+    <string name="memories_card">%1$s · %2$s</string>
+    <string name="memories_open">See that day</string>
+    <string name="memories_dismiss">Hide this memory</string>
+    <plurals name="photos_year_header">
+        <item quantity="one">Year %2$s, %1$s photo</item>
+        <item quantity="other">Year %2$s, %1$s photos</item>
+    </plurals>
+    <plurals name="photos_edit_date_done">
+        <item quantity="one">Changed the date of %1$s photo</item>
+        <item quantity="other">Changed the date of %1$s photos</item>
+    </plurals>
+    <plurals name="photos_edit_date_shift">
+        <item quantity="one">Shift %1$s photo %2$s</item>
+        <item quantity="other">Shift %1$s photos %2$s</item>
+    </plurals>
+    <plurals name="photos_edit_date_days_amount">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="photos_upload_duplicates">
+        <item quantity="one">%1$s was already in Bento</item>
+        <item quantity="other">%1$s were already in Bento</item>
+    </plurals>
+    <plurals name="memories_card_years">
+        <item quantity="one">%1$d year ago</item>
+        <item quantity="other">%1$d years ago</item>
+    </plurals>
+    <plurals name="memories_card_count">
+        <item quantity="one">%1$s photo</item>
+        <item quantity="other">%1$s photos</item>
     </plurals>
 </resources>

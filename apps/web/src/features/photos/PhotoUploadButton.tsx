@@ -1,37 +1,27 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import type { ChangeEvent } from "react";
 import { Upload } from "lucide-react";
 
 import { Button } from "../../components/Button";
 import type { ButtonVariant } from "../../components/Button";
-import type { PhotosApi } from "../../api/photos";
 import { t } from "../../i18n/dictionary";
 
 export type PhotoUploadButtonProps = {
-  api: PhotosApi;
   label?: string;
-  onUploaded: () => void;
+  /** Receives every chosen file; the upload queue does the transfer and progress. */
+  onFiles: (files: File[]) => void;
   variant?: ButtonVariant;
 };
 
-export function PhotoUploadButton({ api, label = t("photos.upload"), onUploaded, variant = "primary" }: PhotoUploadButtonProps) {
+export function PhotoUploadButton({ label = t("photos.upload"), onFiles, variant = "primary" }: PhotoUploadButtonProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [uploading, setUploading] = useState(false);
 
-  async function onChange(event: ChangeEvent<HTMLInputElement>) {
+  function onChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
-    const file = input.files?.[0];
-    if (!file) {
-      return;
-    }
-
-    setUploading(true);
-    try {
-      await api.uploadPhoto(file);
-      onUploaded();
-    } finally {
-      setUploading(false);
-      input.value = "";
+    const files = Array.from(input.files ?? []);
+    input.value = "";
+    if (files.length > 0) {
+      onFiles(files);
     }
   }
 
@@ -41,18 +31,14 @@ export function PhotoUploadButton({ api, label = t("photos.upload"), onUploaded,
         accept="image/*,video/*"
         aria-label={t("photos.upload")}
         className="sr-only"
+        multiple
         onChange={onChange}
         ref={inputRef}
         tabIndex={-1}
         type="file"
       />
-      <Button
-        leadingIcon={<Upload />}
-        loading={uploading}
-        onClick={() => inputRef.current?.click()}
-        variant={variant}
-      >
-        {uploading ? t("photos.uploading") : label}
+      <Button leadingIcon={<Upload />} onClick={() => inputRef.current?.click()} variant={variant}>
+        {label}
       </Button>
     </>
   );

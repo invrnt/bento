@@ -33,13 +33,15 @@ import dev.bento.strings.R as StringsR
 
 /**
  * A settings page: back button + title (a heading), then a scrolling column of sections. [onBack] null hides the back
- * button (the detail pane of the list-detail layout). Content stays readable on wide windows (max 720 dp).
+ * button (the detail pane of the list-detail layout). Content stays readable on wide windows (max 720 dp). [bottomBar]
+ * stays pinned under the scrolling content (the chooser's summary and primary button).
  */
 @Composable
 fun SettingsPage(
     title: String,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    bottomBar: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(modifier.fillMaxSize().background(BentoTheme.colors.tray)) {
@@ -56,7 +58,7 @@ fun SettingsPage(
             )
         }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
@@ -65,7 +67,20 @@ fun SettingsPage(
             ) {
                 content()
             }
-            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+            if (bottomBar == null) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+        }
+        if (bottomBar != null) {
+            Column(
+                Modifier.fillMaxWidth().background(BentoTheme.colors.raised),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Column(
+                    Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = bottomBar
+                )
+                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+            }
         }
     }
 }

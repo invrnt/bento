@@ -59,16 +59,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.bento.api.generated.AssetResponse
 import dev.bento.data.TimelineLayout
+import dev.bento.designsystem.component.BentoTextAction
 import dev.bento.designsystem.component.SelectionCheck
 import dev.bento.designsystem.component.bentoMediaKey
 import dev.bento.designsystem.component.bentoSharedMedia
+import dev.bento.designsystem.format.formatCount
+import dev.bento.designsystem.format.pluralCountResource
 import dev.bento.designsystem.theme.BentoHaptic
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.designsystem.theme.bentoHaptics
 import dev.bento.strings.R as StringsR
-import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /** Density, one scroll state per density (crossfaded, never resized), and the pinch focal anchor. */
 @Stable
@@ -128,6 +131,8 @@ fun MediaGrid(
     animatedScope: AnimatedVisibilityScope? = null,
     /** Library picker: taps always toggle selection (no viewer). */
     pickMode: Boolean = false,
+    /** Fotos: selecting a day, a month or everything that is not all loaded asks the server for a token. */
+    resolver: SelectionResolver? = null,
     top: (@Composable () -> Unit)? = null
 ) {
     val haptics = bentoHaptics()
@@ -163,6 +168,7 @@ fun MediaGrid(
                 animatedScope = animatedScope,
                 top = top,
                 pickMode = pickMode,
+                resolver = resolver,
                 onPinchStep = { direction, centroid ->
                     val target = if (direction > 0) density.larger() else density.smaller()
                     if (target != density) {
@@ -207,11 +213,13 @@ private fun DensityGrid(
     animatedScope: AnimatedVisibilityScope?,
     top: (@Composable () -> Unit)?,
     pickMode: Boolean,
+    resolver: SelectionResolver?,
     onPinchStep: (Int, Offset) -> Unit,
     pinchEnabled: Boolean
 ) {
     val topOffset = if (top != null) 1 else 0
     val haptics = bentoHaptics()
+    val scope = rememberCoroutineScope()
     val labels = TileLabels.current()
     val map = cells.positions()
 
@@ -298,7 +306,7 @@ private fun DensityGrid(
                         }
 
                         event.isCtrlPressed && event.key == Key.A -> {
-                            selection.set((0 until cells.count).mapNotNull { (cells.peek(it) as? GridCell.Media)?.asset }, true)
+                            scope.launch { selection.selectAll(cells, resolver) }
                             true
                         }
 
@@ -343,12 +351,13 @@ private fun DensityGrid(
                 count = cells.count,
                 key = { index -> cells.peek(index)?.key ?: "placeholder:$index" },
                 span = { index ->
-                    if (cells.peek(index).let { it is GridCell.Month || it is GridCell.Day }) GridItemSpan(maxLineSpan) else GridItemSpan(1)
+                    if (cells.peek(index).let { it != null && it !is GridCell.Media }) GridItemSpan(maxLineSpan) else GridItemSpan(1)
                 },
                 contentType = { index ->
                     when (cells.peek(index)) {
                         is GridCell.Month -> 1
                         is GridCell.Day -> 2
+                        is GridCell.Year -> 3
                         else -> 0
                     }
                 }
@@ -356,19 +365,53 @@ private fun DensityGrid(
                 when (val cell = cells[index]) {
                     null -> PlaceholderTile()
 
-                    is GridCell.Month -> MonthHeader(cell.month, Modifier.testTag(MediaTestTags.header(cell.key)))
+                    is GridCell.Year -> YearHeader(cell.year, layout, Modifier.testTag(MediaTestTags.header(cell.key)))
 
-                    is GridCell.Day -> DayHeader(
-                        date = cell.date,
-                        selectionMode = selection.active || pickMode,
-                        dayAssets = { dayAssets(cells, index) },
-                        selection = selection,
-                        modifier = Modifier.testTag(MediaTestTags.header(cell.key))
-                    )
+                    is GridCell.Month -> {
+                        val selectionMode = selection.active || pickMode
+                        MonthHeader(
+                            month = cell.month,
+                            modifier = Modifier.testTag(MediaTestTags.header(cell.key)),
+                            select = if (selectionMode) {
+                                val span = DateSpan.month(cell.month)
+                                val loaded = SelectionState.loadedIn(span, cells)
+                                val all = selection.spanSelected(span, loaded)
+                                MonthSelect(all) {
+                                    if (all) {
+                                        selection.unselectSpan(span, cells)
+                                    } else {
+                                        val expected = layout?.months?.firstOrNull { it.month == cell.month }?.count
+                                        val complete = expected?.let { it <= loaded.size } ?: map.allLoaded
+                                        scope.launch { selection.selectSpan(span, loaded, complete, resolver) }
+                                    }
+                                }
+                            } else {
+                                null
+                            }
+                        )
+                    }
+
+                    is GridCell.Day -> {
+                        val span = DateSpan.day(cell.date)
+                        DayHeader(
+                            date = cell.date,
+                            selectionMode = selection.active || pickMode,
+                            allSelected = { selection.spanSelected(span, dayAssets(cells, index).first) },
+                            onToggle = { all ->
+                                if (all) {
+                                    selection.unselectSpan(span, cells)
+                                } else {
+                                    val (assets, complete) = dayAssets(cells, index)
+                                    scope.launch { selection.selectSpan(span, assets, complete, resolver) }
+                                }
+                            },
+                            modifier = Modifier.testTag(MediaTestTags.header(cell.key))
+                        )
+                    }
 
                     is GridCell.Media -> {
                         val asset = cell.asset
-                        val selected = asset.id in selection
+                        val selected = selection.isSelected(asset, cell.date)
                         MediaTile(
                             asset = asset,
                             date = cell.date,
@@ -378,7 +421,7 @@ private fun DensityGrid(
                             labels = labels,
                             actions = TileActions(
                                 onOpen = { callbacks.onOpen(cell, cells.positions().photoAt(index)) },
-                                onToggleSelect = { selection.toggle(asset) },
+                                onToggleSelect = { selection.toggle(asset, cell.date, cells) },
                                 onFavorite = callbacks.onFavorite?.let { { it(asset) } },
                                 onShare = callbacks.onShare?.let { { it(asset) } },
                                 onDelete = callbacks.onDelete?.let { { it(asset) } }
@@ -390,7 +433,7 @@ private fun DensityGrid(
             }
         }
 
-        StickyMonthHeader(gridState, cells, layout, topOffset)
+        StickyHeader(gridState, cells, layout, topOffset, density.headers)
 
         if (layout != null && map.totalPhotos > FAST_SCROLLER_MIN) {
             FastScroller(
@@ -407,17 +450,31 @@ private fun DensityGrid(
 
 private const val FAST_SCROLLER_MIN = 60
 
-/** Loaded media of the day whose header is at [headerIndex]. */
-private fun dayAssets(cells: MediaCells, headerIndex: Int): List<AssetResponse> = buildList {
+/**
+ * Loaded media of the day whose header is at [headerIndex], and whether that is the whole day (the scan reached the
+ * next header or the end without crossing a placeholder).
+ */
+private fun dayAssets(cells: MediaCells, headerIndex: Int): Pair<List<AssetResponse>, Boolean> {
+    val assets = ArrayList<AssetResponse>()
     var i = headerIndex + 1
     while (i < cells.count) {
         when (val cell = cells.peek(i)) {
-            is GridCell.Media -> add(cell.asset)
-            null -> Unit
-            else -> return@buildList
+            is GridCell.Media -> assets += cell.asset
+            null -> return assets to false
+            else -> return assets to true
         }
         i++
     }
+    return assets to true
+}
+
+/**
+ * Select all (top bar, Ctrl+A): the loaded photos when nothing is a placeholder, otherwise one server token for the
+ * whole filtered timeline.
+ */
+suspend fun SelectionState.selectAll(cells: MediaCells, resolver: SelectionResolver?) {
+    val loaded = cells.loaded().mapNotNull { (it as? GridCell.Media)?.asset }
+    selectSpan(DateSpan.All, loaded, complete = cells.positions().allLoaded, resolver = resolver)
 }
 
 @Composable
@@ -425,42 +482,95 @@ private fun PlaceholderTile() {
     Box(Modifier.aspectRatio(1f).background(BentoTheme.colors.sunken).clearAndSetSemantics {})
 }
 
+/** The month header's selection action in selection mode: "Seleccionar mes" / "Quitar mes". */
+class MonthSelect(val allSelected: Boolean, val onToggle: () -> Unit)
+
 @Composable
-internal fun MonthHeader(month: String, modifier: Modifier = Modifier) {
+internal fun MonthHeader(month: String, modifier: Modifier = Modifier, select: MonthSelect? = null) {
     val locale = LocalConfiguration.current.locales[0]
-    Text(
-        MediaFormat.monthTitle(month, locale),
-        color = BentoTheme.colors.ink,
-        style = BentoTheme.typography.monthHeader,
-        modifier = modifier
+    val title = MediaFormat.monthTitle(month, locale)
+    Row(
+        modifier
             .fillMaxWidth()
             .background(BentoTheme.colors.surface)
+            .padding(start = 16.dp, end = if (select != null) 4.dp else 16.dp, top = 20.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            color = BentoTheme.colors.ink,
+            style = BentoTheme.typography.monthHeader,
+            modifier = Modifier.weight(1f).semantics { heading() }
+        )
+        if (select != null) {
+            val label = stringResource(
+                if (select.allSelected) StringsR.string.photos_action_unselect_month else StringsR.string.photos_action_select_month
+            )
+            val description = if (select.allSelected) {
+                stringResource(StringsR.string.photos_action_unselect_month_named, title)
+            } else {
+                stringResource(StringsR.string.photos_action_select_month_named, title)
+            }
+            BentoTextAction(label, select.onToggle, Modifier.semantics { contentDescription = description })
+        }
+    }
+}
+
+/** Year view header: "2019" with its photo count ("Año 2019, 2.311 fotos" for TalkBack). */
+@Composable
+internal fun YearHeader(year: String, layout: TimelineLayout?, modifier: Modifier = Modifier) {
+    val c = BentoTheme.colors
+    val count = layout?.months?.filter { it.month.startsWith(year) }?.sumOf { it.count }
+    val description = if (count != null) {
+        pluralCountResource(StringsR.plurals.photos_year_header, count, year)
+    } else {
+        stringResource(StringsR.string.photos_year_header_plain, year)
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(c.surface)
             .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)
-            .semantics { heading() }
-    )
+            .clearAndSetSemantics {
+                contentDescription = description
+                heading()
+            },
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(year, color = c.ink, style = BentoTheme.typography.monthHeader.copy(fontFeatureSettings = "tnum"))
+        if (count != null) {
+            Text(
+                formatCount(count),
+                color = c.inkMuted,
+                style = BentoTheme.typography.metadata.copy(fontFeatureSettings = "tnum"),
+                modifier = Modifier.padding(bottom = 3.dp)
+            )
+        }
+    }
 }
 
 @Composable
 private fun DayHeader(
     date: String,
     selectionMode: Boolean,
-    dayAssets: () -> List<AssetResponse>,
-    selection: SelectionState,
+    allSelected: () -> Boolean,
+    onToggle: (allSelected: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val title = dayLabel(date, locale)
     val c = BentoTheme.colors
-    val allSelected = selectionMode && dayAssets().let { list -> list.isNotEmpty() && list.all { it.id in selection } }
+    val all = selectionMode && allSelected()
     val toggleLabel =
-        stringResource(if (allSelected) StringsR.string.photos_action_unselect_day else StringsR.string.photos_action_select_day, title)
+        stringResource(if (all) StringsR.string.photos_action_unselect_day else StringsR.string.photos_action_select_day, title)
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 40.dp)
             .then(
                 if (selectionMode) {
-                    Modifier.toggleable(allSelected, role = Role.Checkbox) { selection.set(dayAssets(), !allSelected) }
+                    Modifier.toggleable(all, role = Role.Checkbox) { onToggle(all) }
                         .semantics { contentDescription = toggleLabel }
                 } else {
                     Modifier
@@ -470,14 +580,15 @@ private fun DayHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (selectionMode) SelectionCheck(allSelected)
+        if (selectionMode) SelectionCheck(all)
         Text(title, color = c.inkMuted, style = BentoTheme.typography.label, modifier = Modifier.semantics { heading() })
     }
 }
 
+/** "Hoy" / "Ayer" against the phone's current local date, else "Mar, 12 de mar". */
 @Composable
-private fun dayLabel(date: String, locale: java.util.Locale): String {
-    val today = LocalDate.now(java.time.ZoneOffset.UTC)
+internal fun dayLabel(date: String, locale: java.util.Locale): String {
+    val today = MediaFormat.today()
     return when (date.take(10)) {
         today.toString() -> stringResource(StringsR.string.photos_header_today)
         today.minusDays(1).toString() -> stringResource(StringsR.string.photos_header_yesterday)
@@ -486,11 +597,11 @@ private fun dayLabel(date: String, locale: java.util.Locale): String {
 }
 
 /**
- * The current month pinned at the top while scrolling; the next month header pushes it up. Decorative for TalkBack
- * (the real headers in the grid are the headings).
+ * The current month (year in the year view) pinned at the top while scrolling; the next header pushes it up.
+ * Decorative for TalkBack (the real headers in the grid are the headings).
  */
 @Composable
-private fun StickyMonthHeader(gridState: LazyGridState, cells: MediaCells, layout: TimelineLayout?, topOffset: Int) {
+private fun StickyHeader(gridState: LazyGridState, cells: MediaCells, layout: TimelineLayout?, topOffset: Int, level: HeaderLevel) {
     val month by remember(cells, layout) {
         derivedStateOf {
             val first = gridState.firstVisibleItemIndex - topOffset
@@ -502,6 +613,9 @@ private fun StickyMonthHeader(gridState: LazyGridState, cells: MediaCells, layou
         }
     }
     val current = month ?: return
+    val years = level == HeaderLevel.Year
+    val prefix = if (years) "year:" else "month:"
+    val currentKey = if (years) "year:${current.take(4)}" else "month:$current"
     var height by remember { mutableFloatStateOf(0f) }
     Box(
         Modifier
@@ -510,13 +624,13 @@ private fun StickyMonthHeader(gridState: LazyGridState, cells: MediaCells, layou
             .onSizeChanged { height = it.height.toFloat() }
             .graphicsLayer {
                 val next = gridState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
-                    (item.key as? String)?.startsWith("month:") == true && item.key != "month:$current" && item.offset.y > 0
+                    (item.key as? String)?.startsWith(prefix) == true && item.key != currentKey && item.offset.y > 0
                 }
                 translationY = if (next != null && next.offset.y < height) (next.offset.y - height) else 0f
             }
             .semantics { hideFromAccessibility() }
     ) {
-        MonthHeader(current)
+        if (years) YearHeader(current.take(4), layout) else MonthHeader(current)
     }
 }
 

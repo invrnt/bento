@@ -79,6 +79,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import dev.bento.api.generated.AssetResponse
 import dev.bento.designsystem.component.BentoFavoriteButton
+import dev.bento.designsystem.component.BentoFilterChip
 import dev.bento.designsystem.component.BentoIcon
 import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.component.BentoIconButtonVariant
@@ -99,6 +100,9 @@ import dev.bento.feature.photos.MediaFormat
 import dev.bento.feature.photos.MediaSheet
 import dev.bento.feature.photos.MediaSheetHost
 import dev.bento.feature.photos.TrackJank
+import dev.bento.feature.photos.date.EditDateMode
+import dev.bento.feature.photos.date.EditDateResult
+import dev.bento.feature.photos.date.EditDateSheet
 import dev.bento.feature.photos.tileDescription
 import dev.bento.strings.R as StringsR
 import kotlinx.coroutines.launch
@@ -112,6 +116,8 @@ fun ViewerRoute(args: ViewerArgs, navigation: ViewerNavigation, animatedScope: A
     val info by vm.info.collectAsStateWithLifecycle()
     val busy by vm.actions.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val undo by vm.undo.collectAsStateWithLifecycle()
+    val rotations by vm.rotations.collectAsStateWithLifecycle()
     val locale = LocalConfiguration.current.locales[0]
     val snackbar = remember { BentoSnackbarHostState() }
     val context = LocalContext.current
@@ -119,6 +125,15 @@ fun ViewerRoute(args: ViewerArgs, navigation: ViewerNavigation, animatedScope: A
         message?.let {
             vm.messageShown()
             snackbar.show(it.resolve(context))
+        }
+    }
+    val undoLabel = stringResource(StringsR.string.common_action_undo)
+    val undoScope = rememberCoroutineScope()
+    LaunchedEffect(undo) {
+        undo?.let { pending ->
+            vm.undoShown()
+            // Its own scope: a newer snackbar must not cancel this one's undo.
+            undoScope.launch { if (snackbar.showUndo(pending.message.resolve(context), undoLabel)) pending.undo.undo() }
         }
     }
     BentoMediaTheme {
@@ -141,7 +156,13 @@ fun ViewerRoute(args: ViewerArgs, navigation: ViewerNavigation, animatedScope: A
                 ),
                 onCurrent = vm::onCurrent,
                 onLoadInfo = { vm.loadInfo(it, locale) },
-                onOffline = vm::setOffline
+                onOffline = vm::setOffline,
+                edits = ViewerEdits(
+                    rotations = rotations,
+                    onEditDate = { asset, result -> vm.editDate(asset, result, locale) },
+                    onRotate = vm::rotate
+                ),
+                motion = MotionHooks(player = { vm.motionPlayer }, play = vm::playMotion, stop = vm::stopMotion)
             )
         }
     }
@@ -168,6 +189,23 @@ sealed interface ViewerItems {
 
 class VideoHooks(val prepare: (AssetResponse) -> Unit, val stop: () -> Unit)
 
+/** Motion Photo playback: one silent looped player for the current page's clip. */
+class MotionHooks(val player: () -> Player?, val play: (AssetResponse) -> Unit, val stop: () -> Unit)
+
+/** Viewer-only edits: `Editar fecha y hora` and `Girar` (overrides shown at once, by asset id). */
+class ViewerEdits(
+    val rotations: Map<String, Int> = emptyMap(),
+    val onEditDate: (AssetResponse, EditDateResult) -> Unit = { _, _ -> },
+    val onRotate: (AssetResponse) -> Unit = {}
+) {
+    fun rotationOf(asset: AssetResponse): Int = if (MediaFormat.isVideo(asset)) {
+        0
+    } else {
+        rotations[asset.id]
+            ?: Rotation.normalize(asset.rotation)
+    }
+}
+
 /** Which viewer-only sheet is open. */
 private sealed interface ViewerSheet {
     data object Info : ViewerSheet
@@ -175,6 +213,8 @@ private sealed interface ViewerSheet {
     data object Rename : ViewerSheet
 
     data object Speed : ViewerSheet
+
+    data object EditDate : ViewerSheet
 }
 
 @Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
@@ -196,7 +236,9 @@ fun ViewerContent(
     onLoadInfo: (AssetResponse) -> Unit,
     onOffline: (AssetResponse, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    initialChrome: ViewerChrome = ViewerChrome()
+    initialChrome: ViewerChrome = ViewerChrome(),
+    edits: ViewerEdits = ViewerEdits(),
+    motion: MotionHooks? = null
 ) {
     val c = BentoTheme.colors
     var chrome by remember { mutableStateOf(initialChrome) }
@@ -212,6 +254,16 @@ fun ViewerContent(
     val pager = rememberPagerState(initialPage = initialPage.coerceAtLeast(0)) { count }
     fun assetAt(page: Int): AssetResponse? = items.get(page) ?: opening?.takeIf { page == initialPage }
     val current = assetAt(pager.currentPage)
+    // Motion Photo: the `Movimiento` toggle plays the clip looped; a long-press plays it while held.
+    var motionOn by remember { mutableStateOf(false) }
+    var motionHeld by remember { mutableStateOf(false) }
+    val transitioning = animatedScope?.transition?.let { it.isRunning || it.currentState != it.targetState } ?: false
+    val motionAsset = current?.takeIf { it.motion && motion != null && !MediaFormat.isVideo(it) }
+    val motionPlaying = motionAsset != null && (motionOn || motionHeld) && !chrome.zoomed && !transitioning &&
+        chrome.dismissProgress == 0f
+    LaunchedEffect(motionAsset?.id, motionPlaying) {
+        if (motionPlaying && motionAsset != null) motion?.play(motionAsset) else motion?.stop()
+    }
 
     if (actions != null) {
         MediaEventsEffect(actions, snackbar, onSheet = { mediaSheet = it }, onTrashed = { if (items.count <= 1) navigation.back() })
@@ -220,6 +272,8 @@ fun ViewerContent(
         snapshotFlow { pager.settledPage }.collect { page ->
             dispatch(ViewerIntent.PageChanged)
             offlineNotice = false
+            motionOn = false
+            motionHeld = false
             assetAt(page)?.let { asset ->
                 onCurrent(asset, page)
                 if (MediaFormat.isVideo(asset)) video.prepare(asset) else video.stop()
@@ -332,6 +386,16 @@ fun ViewerContent(
 
                         else -> PhotoPage(
                             asset = asset,
+                            rotation = edits.rotationOf(asset),
+                            motion = if (asset.motion && motion != null) {
+                                PhotoMotion(
+                                    player = if (motionPlaying && asset.id == motionAsset?.id) motion.player() else null,
+                                    playing = motionPlaying && asset.id == motionAsset?.id,
+                                    onHold = { held -> if (page == pager.currentPage) motionHeld = held }
+                                )
+                            } else {
+                                null
+                            },
                             animatedScope = animatedScope,
                             sharedActive = page == pager.currentPage,
                             contentDescription = tileDescription(asset, MediaFormat.dayOf(asset), selected = false),
@@ -362,7 +426,11 @@ fun ViewerContent(
                         )
                         BentoIconButton(BentoIcons.X, stringResource(StringsR.string.common_action_close), { viewerSheet = null })
                     }
-                    ViewerInfoContent(current, info, infoCallbacks(navigation, { viewerSheet = ViewerSheet.Rename }))
+                    ViewerInfoContent(
+                        current,
+                        info,
+                        infoCallbacks(navigation, { viewerSheet = ViewerSheet.Rename }, { viewerSheet = ViewerSheet.EditDate })
+                    )
                 }
             }
         }
@@ -376,7 +444,12 @@ fun ViewerContent(
             exit = BentoTheme.motion.fadeOut,
             modifier = Modifier.align(Alignment.TopStart).padding(end = paneWidth)
         ) {
-            TopChrome(current, onBack = navigation.back)
+            TopChrome(
+                current,
+                onBack = navigation.back,
+                motion = if (motionAsset != null) motionOn else null,
+                onMotion = { motionOn = it }
+            )
         }
         Column(Modifier.align(Alignment.BottomStart).padding(end = paneWidth).fillMaxWidth()) {
             if (offlineNotice && current != null) {
@@ -413,7 +486,9 @@ fun ViewerContent(
                             viewerSheet = ViewerSheet.Info
                         },
                         onSpeed = { viewerSheet = ViewerSheet.Speed },
-                        onOffline = onOffline
+                        onOffline = onOffline,
+                        onEditDate = { viewerSheet = ViewerSheet.EditDate },
+                        onRotate = edits.onRotate
                     )
                 }
             }
@@ -424,7 +499,11 @@ fun ViewerContent(
     val sheetAsset = current
     when (viewerSheet) {
         ViewerSheet.Info -> if (!isWide() && sheetAsset != null) {
-            ViewerInfoSheet(sheetAsset, info, infoCallbacks(navigation, { viewerSheet = ViewerSheet.Rename })) {
+            ViewerInfoSheet(
+                sheetAsset,
+                info,
+                infoCallbacks(navigation, { viewerSheet = ViewerSheet.Rename }, { viewerSheet = ViewerSheet.EditDate })
+            ) {
                 viewerSheet = null
                 dispatch(ViewerIntent.CloseInfo)
             }
@@ -443,6 +522,21 @@ fun ViewerContent(
             viewerSheet = null
         }, onDismiss = { viewerSheet = null })
 
+        ViewerSheet.EditDate -> if (sheetAsset != null) {
+            val dated = info?.detail?.takeIf { it.id == sheetAsset.id && it.updatedAt > sheetAsset.updatedAt } ?: sheetAsset
+            EditDateSheet(
+                mode = EditDateMode.Single(
+                    dated.takenLocal ?: (dated.takenAt ?: dated.createdAt).take(19),
+                    dated.takenOffsetMin?.toInt()
+                ),
+                onConfirm = { result ->
+                    viewerSheet = null
+                    edits.onEditDate(dated, result)
+                },
+                onDismiss = { viewerSheet = null }
+            )
+        }
+
         null -> Unit
     }
     if (actions != null) MediaSheetHost(mediaSheet, actions, onClose = { mediaSheet = null })
@@ -452,7 +546,7 @@ fun ViewerContent(
 private fun isWide(): Boolean = LocalConfiguration.current.screenWidthDp >= 600
 
 @Composable
-private fun infoCallbacks(navigation: ViewerNavigation, onRename: () -> Unit): InfoCallbacks {
+private fun infoCallbacks(navigation: ViewerNavigation, onRename: () -> Unit, onEditDate: () -> Unit): InfoCallbacks {
     val context = LocalContext.current
     return InfoCallbacks(
         onRename = onRename,
@@ -461,12 +555,13 @@ private fun infoCallbacks(navigation: ViewerNavigation, onRename: () -> Unit): I
             val uri = Uri.parse("geo:$lat,$lng?q=$lat,$lng")
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         },
-        onOpenActivity = navigation.openActivity
+        onOpenActivity = navigation.openActivity,
+        onEditDate = onEditDate
     )
 }
 
 @Composable
-private fun TopChrome(asset: AssetResponse?, onBack: () -> Unit) {
+private fun TopChrome(asset: AssetResponse?, onBack: () -> Unit, motion: Boolean?, onMotion: (Boolean) -> Unit) {
     val c = BentoTheme.colors
     val locale = LocalConfiguration.current.locales[0]
     Row(
@@ -481,10 +576,20 @@ private fun TopChrome(asset: AssetResponse?, onBack: () -> Unit) {
     ) {
         BentoIconButton(BentoIcons.ArrowLeft, stringResource(StringsR.string.viewer_close), onBack, tint = c.white)
         if (asset != null) {
-            Column(Modifier.padding(start = 4.dp)) {
+            Column(Modifier.padding(start = 4.dp).weight(1f)) {
                 Text(MediaFormat.longDate(MediaFormat.dayOf(asset), locale), color = c.white, style = BentoTheme.typography.labelStrong)
                 Text(asset.filename, color = c.white.copy(alpha = 0.8f), style = BentoTheme.typography.metadata, maxLines = 1)
             }
+        }
+        if (motion != null) {
+            // A checkbox-role toggle: TalkBack reads "Movimiento, casilla, marcada/no marcada".
+            BentoFilterChip(
+                stringResource(StringsR.string.viewer_motion),
+                selected = motion,
+                onSelectedChange = onMotion,
+                leadingIcon = BentoIcons.Film,
+                modifier = Modifier.padding(end = 8.dp).testTag(ViewerTestTags.MotionToggle)
+            )
         }
     }
 }
@@ -500,7 +605,9 @@ private fun BottomActions(
     onRename: () -> Unit,
     onDetails: () -> Unit,
     onSpeed: () -> Unit,
-    onOffline: (AssetResponse, Boolean) -> Unit
+    onOffline: (AssetResponse, Boolean) -> Unit,
+    onEditDate: () -> Unit,
+    onRotate: (AssetResponse) -> Unit
 ) {
     val c = BentoTheme.colors
     var menu by remember { mutableStateOf(false) }
@@ -549,6 +656,8 @@ private fun BottomActions(
                     onSheet(MediaSheet.Move(listOf(asset)))
                 }
                 item(BentoIcons.PencilLine, stringResource(StringsR.string.common_action_rename), onRename)
+                item(BentoIcons.Calendar, stringResource(StringsR.string.viewer_action_edit_date), onEditDate)
+                if (!isVideo) item(BentoIcons.RotateCw, stringResource(StringsR.string.viewer_action_rotate)) { onRotate(asset) }
                 item(BentoIcons.ExternalLink, stringResource(StringsR.string.common_action_open_with)) {
                     actions.export(Disclosure.OpenWith) { actions.openWith(asset) }
                 }

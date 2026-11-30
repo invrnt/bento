@@ -131,9 +131,10 @@ The Sync channel's pinned message is a JSON text message (≤ 4096 chars):
 | Entity | Key | Synced fields |
 |---|---|---|
 | `folder` | folder id | `name`, `parent_id`, `created_at`, `deleted_at` |
-| `asset` | asset id | `kind`, `mode`, `folder_id`, `filename`, `original_filename`, `mime_type`, `size_bytes`, `sha256`, `taken_at`, `exif`, `favorite`, `created_at`, `deleted_at` |
+| `asset` | asset id | `kind`, `mode`, `folder_id`, `filename`, `original_filename`, `mime_type`, `size_bytes`, `sha256`, `taken_at`, `exif`, `favorite`, `created_at`, `deleted_at`, `taken_local`, `taken_offset_min`, `taken_source`, `width`, `height`, `duration_ms`, `gps_lat`, `gps_lon`, `camera_make`, `camera_model`, `media_subtype`, `motion_video_bytes`, `thumbhash`, `placement`, `rotation`, `replaced_by` |
 | `album` | album id | `title`, `created_at`, `deleted_at` |
 | `album_item` | `<album_id>:<asset_id>` | `album_id`, `asset_id`, `created_at`, `removed` |
+| `asset_source` | `<asset_id>:<device_id>:<kind>:<label>` | `asset_id`, `device_id`, `kind`, `label`, `bucket_kind`, `added_at` (add-only; held like `album_item`; purged with its asset; a purged key cannot be re-added) |
 | `blob` | blob id | `asset_id`, `kind`, `size_bytes`, `sha256`, `encryption_mode`, `key_epoch`, `format_version`, `cipher_header_sha256`, `parts` (list of `{index, channel_id, message_id, size_bytes}`) |
 | `thumbnail` | thumbnail id | `asset_id`, `blob_id`, `width`, `height` |
 | `asset_index` | asset id | `ocr_text`, `pdf_pages` (list), `language`, `embedding` (`{provider, dimensions, vector_b64_f32}` or null) |
@@ -285,9 +286,10 @@ These rules bind the parallel Stage 15 agents. Shared seams are `ports/vault.py`
 
 ### Sync capture details
 
-- Tracked models: `FolderModel`, `AssetModel`, `AlbumModel`, `AlbumAssetModel`, `BlobRefModel` (only rows with `backend == "telegram"`), `BlobPartModel` (folded into the parent `blob` op's `parts` field), `ThumbnailModel`, `DeviceModel` (synced columns only; `is_current` and `last_seen_at` stay local).
-- Hold rule: the flush withholds `asset`, `thumbnail`, `album_item`, and `asset_index` ops whose asset has no remote original yet, and releases them right after that asset's `blob` op, so peers never see assets they cannot download.
+- Tracked models: `FolderModel`, `AssetModel`, `AlbumModel`, `AlbumAssetModel`, `AssetSourceModel`, `BlobRefModel` (only rows with `backend == "telegram"`), `BlobPartModel` (folded into the parent `blob` op's `parts` field), `ThumbnailModel`, `DeviceModel` (synced columns only; `is_current` and `last_seen_at` stay local).
+- Hold rule: the flush withholds `asset`, `thumbnail`, `album_item`, `asset_source`, and `asset_index` ops whose asset has no remote original yet, and releases them right after that asset's `blob` op, so peers never see assets they cannot download.
 - Deleting an `AssetModel`/`FolderModel` row (trash purge) produces a `purge` op.
+- `asset_source` rows are add-only: a local delete is a `purge` of the source key, an asset purge removes its sources on every device, and a purged key cannot be re-added.
 - Applying `asset_index` updates `asset_text`/FTS and the vector index through the existing search adapters. Receiving devices never run OCR/embeddings for remote assets.
 
 ### Keys messages

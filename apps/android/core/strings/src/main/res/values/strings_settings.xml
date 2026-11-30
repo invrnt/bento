@@ -7,7 +7,7 @@
     <string name="settings_account_usage">%1$s en tu nube · %2$s</string>
     <!-- Sections -->
     <string name="settings_section_general">General</string>
-    <string name="settings_section_general_summary">Tema, idioma y bloqueo de la app</string>
+    <string name="settings_section_general_summary">Tema, idioma, fotos y bloqueo de la app</string>
     <string name="settings_section_backup">Respaldo del teléfono</string>
     <string name="settings_section_backup_summary">Carpetas, Wi-Fi y liberar espacio</string>
     <string name="settings_section_storage">Espacio en este teléfono</string>
@@ -42,6 +42,9 @@
     <string name="settings_lock_15min">15 min</string>
     <string name="settings_hide_recents">Ocultar contenido en apps recientes</string>
     <string name="settings_hide_recents_summary">Funciona con el bloqueo de la app.</string>
+    <string name="settings_photos">Fotos</string>
+    <string name="settings_memories">Mostrar recuerdos</string>
+    <string name="settings_memories_summary">Una tarjeta discreta con fotos de este día en años anteriores.</string>
     <string name="settings_lock_background_note">Con la app bloqueada, el respaldo y la sincronización siguen funcionando.</string>
     <string name="settings_lock_prompt_title">Bento</string>
     <string name="settings_lock_prompt_subtitle">Confirma que eres tú para activar el bloqueo.</string>
@@ -122,4 +125,56 @@
     <string name="storage_offline_title">Disponibles sin conexión</string>
     <string name="storage_offline_empty">Marca archivos como «Disponible sin conexión» en Archivos para verlos sin internet.</string>
     <string name="storage_offline_remove">Quitar «%1$s» sin conexión</string>
+    <!-- Elige qué respaldar (photo-backup-program §1): setup and Ajustes › Respaldo › Carpetas -->
+    <string name="backup_choose_title">Elige qué respaldar</string>
+    <string name="backup_choose_recommended">Recomendado</string>
+    <string name="backup_choose_others">Otras carpetas</string>
+    <string name="backup_choose_camera_body">Fotos y videos que haces con el teléfono</string>
+    <string name="backup_choose_camera_empty">Aún no hay fotos · se respaldarán cuando hagas la primera</string>
+    <string name="backup_choose_messaging_hint">Suele tener memes y fotos reenviadas</string>
+    <string name="backup_choose_since_all">Todo lo que hay</string>
+    <string name="backup_choose_since_new">Solo lo nuevo desde hoy</string>
+    <string name="backup_choose_since_title">Qué respaldar de %1$s</string>
+    <string name="backup_choose_since_body">Tiene %1$s elementos. Puedes empezar solo con lo nuevo.</string>
+    <plurals name="backup_choose_summary">
+        <item quantity="one">Se respaldará %1$s elemento · %2$s</item>
+        <item quantity="many">Se respaldarán %1$s de elementos · %2$s</item>
+        <item quantity="other">Se respaldarán %1$s elementos · %2$s</item>
+    </plurals>
+    <string name="backup_choose_summary_wifi">Empezará cuando haya Wi-Fi</string>
+    <string name="backup_choose_include_videos">Incluir videos</string>
+    <plurals name="backup_choose_primary">
+        <item quantity="one">Respaldar %1$s elemento</item>
+        <item quantity="many">Respaldar %1$s de elementos</item>
+        <item quantity="other">Respaldar %1$s elementos</item>
+    </plurals>
+    <string name="backup_choose_one_way">Si borras algo del teléfono, tu copia sigue en Bento.</string>
+    <string name="backup_choose_see_all">Ver todas (%1$d)</string>
+    <string name="backup_choose_row_stats">%1$s · %2$s</string>
+    <plurals name="backup_choose_row_count">
+        <item quantity="one">%1$s elemento</item>
+        <item quantity="many">%1$s de elementos</item>
+        <item quantity="other">%1$s elementos</item>
+    </plurals>
+    <string name="backup_choose_row_a11y">%1$s, %2$s, %3$s</string>
+    <string name="backup_choose_more">Más opciones de %1$s</string>
+    <string name="backup_choose_new_badge">Nueva</string>
+    <string name="backup_folder_off_title">Dejar de respaldar %1$s</string>
+    <string name="backup_folder_off_confirm">Lo que ya está en tu nube se queda. Bento dejará de respaldar esta carpeta.</string>
+    <string name="backup_folder_off_action">Dejar de respaldar</string>
+    <plurals name="backup_new_folders">
+        <item quantity="one">Hay %1$d carpeta nueva: %2$s · Revisar</item>
+        <item quantity="many">Hay %1$d de carpetas nuevas: %2$s · Revisar</item>
+        <item quantity="other">Hay %1$d carpetas nuevas: %2$s · Revisar</item>
+    </plurals>
+    <string name="backup_folders_choose">Elige qué respaldar</string>
+    <plurals name="backup_folders_choose_summary">
+        <item quantity="one">%d carpeta se respalda</item>
+        <item quantity="many">%d de carpetas se respaldan</item>
+        <item quantity="other">%d carpetas se respaldan</item>
+    </plurals>
+    <string name="backup_folders_choose_none">Ninguna carpeta se respalda</string>
+    <string name="backup_folder_status_done">%1$s · todo respaldado</string>
+    <string name="backup_folder_status_error">%1$s · hubo un problema, se reintentará</string>
+    <string name="backup_folder_status_since">%1$s · solo lo nuevo</string>
 </resources>

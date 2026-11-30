@@ -14,6 +14,8 @@ from pathlib import Path
 
 from bento.application.inbox import IngestionPort
 from bento.application.ingestion import UploadedAssetFile
+from bento.application.upload import source_hint
+from bento.domain.asset_sources import AssetSourceKind
 from bento.domain.assets import AssetOrigin
 from bento.domain.errors import DomainError, StorageUnavailableError, TelegramFloodWaitError, ValidationFailedError
 from bento.domain.jobs import Job, JobPriority, JobType
@@ -123,6 +125,7 @@ class TelegramImportService:
                         original_filename=str(item.get("filename") or f"telegram-{message_id}"),
                         declared_mime_type=item.get("mime_type") or None,
                         origin=AssetOrigin.TELEGRAM_IMPORT,
+                        source=source_hint(AssetSourceKind.TELEGRAM),
                     )
                 )
             except TelegramFloodWaitError:

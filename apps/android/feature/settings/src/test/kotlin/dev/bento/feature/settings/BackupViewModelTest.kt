@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,15 +44,13 @@ class BackupViewModelTest {
     private fun noSources() = api.on("GET /api/backup/sources") { """{"items":[]}""" }
 
     @Test
-    fun grantedTurnsOnTheSuggestedFoldersAndStartsTheTransfer() = runTest(main.dispatcher) {
+    fun grantedOpensTheChooserWithOnlyTheCameraAndBacksItUp() = runTest(main.dispatcher) {
         noSources()
         media.access = MediaAccess.Full
         api.on("POST /api/backup/sources") { call ->
-            val bucket = if ("b_cam" in call.body!!) "b_cam" else "b_shots"
-            api.on("GET /api/backup/sources") {
-                """{"items":[${SettingsFixtures.source("s_cam", "b_cam", pending = 3)},${SettingsFixtures.source("s_shots", bucket)}]}"""
-            }
-            SettingsFixtures.source("s_$bucket", bucket)
+            api.on("GET /api/backup/sources") { """{"items":[${SettingsFixtures.source("s_cam", "b_cam", pending = 3)}]}""" }
+            assertTrue("b_cam" in call.body!!)
+            SettingsFixtures.source("s_cam", "b_cam")
         }
         val vm = vm()
         val effects = effects(vm)
@@ -59,13 +58,112 @@ class BackupViewModelTest {
         assertFalse(vm.state.value.configuredOn)
         vm.turnOn()
         advanceUntilIdle()
+        val draft = vm.state.value.chooser!!
+        val rows = vm.state.value.buckets
+        // D3: only the camera is preselected; Capturas de pantalla and WhatsApp are listed but off.
+        assertEquals(listOf("b_cam"), rows.filter { draft.on(it) }.map { it.key })
+        assertEquals(ChooserSummary(120, 240_000_000, 1), BackupChooser.summary(rows, draft))
+        vm.applyChooser()
+        advanceUntilIdle()
         val bodies = api.calls.filter { it.method == "POST" && it.path == "/api/backup/sources" }.map { it.body!! }
-        assertEquals(2, bodies.size)
-        assertTrue(bodies.all { "\"kind\":\"media_store\"" in it })
-        assertTrue(bodies.none { "b_wa" in it }) // only the suggested Cámara and Capturas de pantalla
+        assertEquals(1, bodies.size)
+        assertTrue("\"kind\":\"media_store\"" in bodies.single())
+        assertEquals(0, api.count("PATCH /api/backup/policy")) // camera_auto already on
         assertEquals(1, media.transfers)
         assertTrue(BackupEffect.Finished in effects)
+        assertNull(vm.state.value.chooser)
         assertTrue(vm.state.value.configuredOn)
+        assertEquals(true to 1, media.mirrors.last())
+    }
+
+    @Test
+    fun emptyCameraRollStoresTheCameraIntent() = runTest(main.dispatcher) {
+        noSources()
+        media.access = MediaAccess.Full
+        api.on("GET /api/backup/suggestions") {
+            """{"items":[${SettingsFixtures.suggestion(null, "Cámara", "camera", 0)},
+            ${SettingsFixtures.suggestion("b_wa", "WhatsApp Images", "messaging", 300)}]}"""
+        }
+        api.on("GET /api/backup/policy") { SettingsFixtures.policy(cameraAuto = false) }
+        api.on("PATCH /api/backup/policy") { SettingsFixtures.policy(cameraAuto = true) }
+        api.on("GET /api/backup/status") { SettingsFixtures.status() }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.turnOn()
+        advanceUntilIdle()
+        val placeholder = vm.state.value.buckets.single { it.placeholder }
+        assertTrue(vm.state.value.chooser!!.on(placeholder))
+        api.on("GET /api/backup/policy") { SettingsFixtures.policy(cameraAuto = true) }
+        vm.applyChooser()
+        advanceUntilIdle()
+        assertEquals(0, api.count("POST /api/backup/sources"))
+        assertTrue(api.calls.single { it.method == "PATCH" && it.path == "/api/backup/policy" }.body!!.contains("\"camera_auto\":true"))
+        assertEquals(0, media.transfers) // nothing to upload yet: the first photo starts it
+        assertTrue(vm.state.value.configuredOn)
+        assertEquals(true to 1, media.mirrors.last()) // the worker keeps watching for the first camera folder
+    }
+
+    @Test
+    fun largeFolderAsksWhereToStartAndTurningOffConfirms() = runTest(main.dispatcher) {
+        media.access = MediaAccess.Full
+        api.on("GET /api/backup/suggestions") {
+            """{"items":[${SettingsFixtures.suggestion("b_cam", "Cámara", "camera", 120)},
+            ${SettingsFixtures.suggestion("b_wa", "WhatsApp Images", "messaging", 6104)}]}"""
+        }
+        api.on("POST /api/backup/sources") { SettingsFixtures.source("s_wa", "b_wa", kind = "messaging") }
+        api.on("PATCH /api/backup/sources/s_cam") { SettingsFixtures.source("s_cam", "b_cam", enabled = false) }
+        api.on("PATCH /api/backup/policy") { SettingsFixtures.policy(cameraAuto = false) }
+        val vm = vm()
+        advanceUntilIdle()
+        vm.openChooser()
+        advanceUntilIdle()
+        val wa = vm.state.value.row("b_wa")!!
+        val cam = vm.state.value.row("b_cam")!!
+        vm.chooserToggle(wa, true)
+        assertEquals("b_wa", vm.state.value.askSince)
+        assertFalse(vm.state.value.chooser!!.on(wa))
+        vm.answerSince(BackupSince.NewFromToday)
+        assertTrue(vm.state.value.chooser!!.on(wa))
+        // "Solo lo nuevo desde hoy" adds nothing to the summary yet.
+        assertEquals(120, BackupChooser.summary(vm.state.value.buckets, vm.state.value.chooser!!).count)
+        vm.chooserToggle(cam, false)
+        assertEquals("b_cam", vm.state.value.confirmOff)
+        assertTrue(vm.state.value.chooser!!.on(cam))
+        vm.confirmFolderOff()
+        assertFalse(vm.state.value.chooser!!.on(cam))
+        vm.applyChooser()
+        advanceUntilIdle()
+        val add = api.calls.single { it.method == "POST" && it.path == "/api/backup/sources" }.body!!
+        assertTrue(add.contains("\"since_ms\":${BackupChooser.todayStart(SettingsFixtures.NOW)}"))
+        assertTrue(api.calls.single { it.path == "/api/backup/sources/s_cam" }.body!!.contains("\"enabled\":false"))
+        assertTrue(api.calls.single { it.method == "PATCH" && it.path == "/api/backup/policy" }.body!!.contains("\"camera_auto\":false"))
+    }
+
+    @Test
+    fun reviewingNewFoldersOpensTheChooserAndAcknowledges() = runTest(main.dispatcher) {
+        media.access = MediaAccess.Full
+        api.on("GET /api/backup/suggestions") {
+            """{"items":[${SettingsFixtures.suggestion("b_cam", "Cámara", "camera", 120)},
+            ${SettingsFixtures.suggestion("b_snap", "Snapseed", "apps", 12, isNew = true)}]}"""
+        }
+        api.on("POST /api/backup/suggestions/ack") { """{"acknowledged":2}""" }
+        val vm = vm()
+        advanceUntilIdle()
+        assertEquals(listOf("Snapseed"), vm.state.value.newFolders.map { it.name })
+        vm.reviewNewFolders()
+        advanceUntilIdle()
+        assertEquals(1, api.count("POST /api/backup/suggestions/ack"))
+        val draft = vm.state.value.chooser!!
+        assertEquals(setOf("b_snap"), draft.highlight)
+        assertFalse(draft.on(vm.state.value.row("b_snap")!!)) // never auto-enabled
+    }
+
+    @Test
+    fun everyLoadWritesTheWorkerMirror() = runTest(main.dispatcher) {
+        media.access = MediaAccess.Full
+        vm()
+        advanceUntilIdle()
+        assertEquals(true to 1, media.mirrors.last())
     }
 
     @Test
@@ -195,7 +293,7 @@ class BackupViewModelTest {
         advanceUntilIdle()
         vm.openFreeUp()
         advanceUntilIdle()
-        assertEquals(3, (vm.state.value.freeUp as FreeUpState.Preview).preview.count)
+        assertEquals(3L, (vm.state.value.freeUp as FreeUpState.Preview).preview.count)
         vm.confirmFreeUp()
         advanceUntilIdle()
         val request = effects.filterIsInstance<BackupEffect.DeleteRequest>().single()
@@ -228,6 +326,7 @@ class BackupViewModelTest {
     @Test
     fun notNowKeepsBackupOffAndRemembersTheCard() = runTest(main.dispatcher) {
         noSources()
+        api.on("PATCH /api/backup/policy") { SettingsFixtures.policy(cameraAuto = false) }
         val vm = vm()
         val effects = effects(vm)
         advanceUntilIdle()
@@ -235,6 +334,8 @@ class BackupViewModelTest {
         advanceUntilIdle()
         assertEquals(SettingsFixtures.NOW, local.prefs.first().backupPromptDismissedAt)
         assertEquals(BackupEffect.Finished, effects.single())
+        // Without a choice the default camera intent is dropped: nothing starts backing up by itself.
+        assertTrue(api.calls.single { it.method == "PATCH" && it.path == "/api/backup/policy" }.body!!.contains("\"camera_auto\":false"))
         assertTrue(LocalSettings.backupPromptVisible(local.prefs.first(), backupOn = false, now = SettingsFixtures.NOW + 6 * 86_400_000L))
         assertFalse(LocalSettings.backupPromptVisible(local.prefs.first(), backupOn = false, now = SettingsFixtures.NOW + 8 * 86_400_000L))
     }

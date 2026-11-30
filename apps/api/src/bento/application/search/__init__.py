@@ -20,6 +20,7 @@ class SearchAssetsQuery:
     limit: int = 50
     cursor: str | None = None
     origin: SearchOrigin | None = None
+    device_id: str | None = None
 
 
 class SearchUseCase:
@@ -37,6 +38,7 @@ class SearchUseCase:
                 limit=max(min(query.limit, 100), 1),
                 cursor=query.cursor,
                 origin=query.origin,
+                device_id=query.device_id,
             )
         )
 

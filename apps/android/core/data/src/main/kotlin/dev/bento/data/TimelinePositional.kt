@@ -7,7 +7,7 @@ import java.util.TreeMap
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Photo positions of the whole library from the month index (`GET /photos/timeline/index`): month `i` covers
+ * Photo positions of one timeline view (a [TimelineFilter]) from its month index (`GET /photos/timeline/index?filter=`): month `i` covers
  * `[starts[i], starts[i] + months[i].count)`. Newest month first, like the timeline. Pure (JVM tested).
  */
 class TimelineLayout(val months: List<MonthIndexEntry>) {
@@ -38,19 +38,54 @@ class TimelineLayout(val months: List<MonthIndexEntry>) {
     }
 }
 
+/** Exact positions of local days in a [TimelineLayout] (Recuerdos tap). Pure (JVM tested). */
+object TimelineJumps {
+    /** Page size of the day walk (the backend's `limit` clamp). */
+    const val WALK_LIMIT = 200
+
+    /**
+     * Position of the first (newest) photo of local [day] (`YYYY-MM-DD`): its month's start plus the photos of that
+     * month newer than [day], counted by walking the month from its first cursor (at most `count / 200` requests).
+     * A day without photos lands on the next older photo of its month. Null when [day]'s month is not in [layout].
+     */
+    suspend fun dayPosition(
+        layout: TimelineLayout,
+        day: String,
+        fetchPage: suspend (cursor: String?, limit: Int) -> CursorPage<TimelineEntry.Photo>
+    ): Int? {
+        val month = layout.months.indexOfFirst { it.month == day.take(7) }
+        if (month < 0) return null
+        val entry = layout.months[month]
+        val start = layout.starts[month]
+        var cursor: String? = entry.firstCursor ?: return start
+        val last = (entry.count - 1).coerceAtLeast(0)
+        var newer = 0
+        while (cursor != null && newer < entry.count) {
+            val page = fetchPage(cursor, (entry.count - newer).coerceAtMost(WALK_LIMIT))
+            val firstOlder = page.items.indexOfFirst { it.date.take(10) <= day }
+            if (firstOlder >= 0) return start + (newer + firstOlder).coerceAtMost(last)
+            newer += page.items.size
+            cursor = if (page.items.isEmpty()) null else page.nextCursor
+        }
+        return start + newer.coerceAtMost(last)
+    }
+}
+
 /**
  * Timeline [PagingSource] keyed by photo position, with placeholders for the whole library so the grid and the fast
  * scroller know the full height up front. Any position loads without walking the pages before it: the nearest known
  * cursor (month starts from the index, page ends seen so far) is followed forward at most `offset / 200` requests.
  *
  * [jumps] lets the UI request an exact refresh position (fast-scroller release, fling landing in placeholders): the
- * refresh page then starts exactly at that photo, so nothing above the viewport shifts when it arrives.
+ * refresh page then starts exactly at that photo, so nothing above the viewport shifts when it arrives. [seeds] adds known
+ * position → cursor pairs for the built layout (day starts found by [TimelineJumps.dayPosition]) to the month starts.
  */
 class TimelinePositionalSource(
     private val fetchPage: suspend (cursor: String?, limit: Int) -> CursorPage<TimelineEntry.Photo>,
     private val fetchIndex: suspend () -> List<MonthIndexEntry>,
     private val onLayout: (TimelineLayout) -> Unit,
-    private val jumps: AtomicReference<Int?>
+    private val jumps: AtomicReference<Int?>,
+    private val seeds: (TimelineLayout) -> Map<Int, String> = { emptyMap() }
 ) : PagingSource<Int, TimelineEntry.Photo>() {
     override val jumpingSupported: Boolean = true
 
@@ -71,6 +106,8 @@ class TimelinePositionalSource(
                         cursors[built.starts[i]] = month.firstCursor
                     }
                 }
+                // Exact cursors learned outside the source (a Recuerdos day start): a jump there is one request.
+                seeds(built).forEach { (position, cursor) -> if (position in 1 until built.total) cursors.putIfAbsent(position, cursor) }
             }
             onLayout(built)
         }
@@ -124,35 +161,4 @@ class TimelinePositionalSource(
         /** The backend clamps `limit` to 200 (`routes._safe_limit`). */
         const val MAX_REQUEST = 200
     }
-}
-
-/**
- * A filtered collection over the timeline (Favoritos, Videos) until the backend can filter: each load scans forward
- * until it has [minMatches] items or has read [maxScan] photos, so sparse filters never stall the pager.
- */
-class FilteredTimelineSource(
-    private val fetchPage: suspend (cursor: String?, limit: Int) -> CursorPage<TimelineEntry.Photo>,
-    private val predicate: (TimelineEntry.Photo) -> Boolean,
-    private val minMatches: Int = 60,
-    private val maxScan: Int = 2_000
-) : PagingSource<String, TimelineEntry.Photo>() {
-    override suspend fun load(params: LoadParams<String>): LoadResult<String, TimelineEntry.Photo> = try {
-        var cursor = params.key
-        var scanned = 0
-        val out = ArrayList<TimelineEntry.Photo>()
-        var next: String? = cursor
-        while (out.size < minMatches && scanned < maxScan) {
-            val page = fetchPage(cursor, 200)
-            out += page.items.filter(predicate)
-            scanned += page.items.size
-            next = page.nextCursor
-            if (next == null || page.items.isEmpty()) break
-            cursor = next
-        }
-        LoadResult.Page(out, prevKey = null, nextKey = next?.takeIf { it != params.key })
-    } catch (error: ApiException) {
-        LoadResult.Error(error)
-    }
-
-    override fun getRefreshKey(state: PagingState<String, TimelineEntry.Photo>): String? = null
 }

@@ -1,8 +1,11 @@
 package dev.bento.feature.viewer
 
+import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,13 +20,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import androidx.media3.ui.compose.state.rememberPresentationState
+import coil3.ImageLoader
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import coil3.network.HttpException
@@ -62,27 +76,65 @@ fun rememberPosterPainter(asset: AssetResponse): androidx.compose.ui.graphics.pa
 }
 
 /**
- * The shared element: a box with the photo's aspect ratio, cropped like the tile, so the transform from the square
- * tile "uncrops" into the full photo (and back on dismiss).
+ * Draws the content turned by [degrees] (90° steps): for a quarter turn it is measured with the axes swapped and then
+ * rotated about its centre, so it exactly fills the incoming bounds. A draw transform: no pixels are re-encoded.
+ */
+fun Modifier.rotated(degrees: Int): Modifier {
+    val turn = Rotation.normalize(degrees.toLong())
+    if (turn == 0) return this
+    val swap = Rotation.swapsAxes(turn)
+    return layout { measurable, constraints ->
+        val inner = if (swap && constraints.hasBoundedWidth && constraints.hasBoundedHeight) {
+            Constraints(constraints.minHeight, constraints.maxHeight, constraints.minWidth, constraints.maxWidth)
+        } else {
+            constraints
+        }
+        val placeable = measurable.measure(inner)
+        val w = if (swap) placeable.height else placeable.width
+        val h = if (swap) placeable.width else placeable.height
+        val width = w.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = h.coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) { placeable.place((width - placeable.width) / 2, (height - placeable.height) / 2) }
+    }.graphicsLayer { rotationZ = turn.toFloat() }
+}
+
+/**
+ * The shared element: a box with the photo's displayed aspect ratio (after [rotation]), cropped like the tile, so the
+ * transform from the square tile "uncrops" into the full photo and shrinks back into the same tile on dismiss.
  */
 @Composable
-fun SharedPoster(asset: AssetResponse, animatedScope: AnimatedVisibilityScope?, shared: Boolean, modifier: Modifier = Modifier) {
+fun SharedPoster(
+    asset: AssetResponse,
+    animatedScope: AnimatedVisibilityScope?,
+    shared: Boolean,
+    modifier: Modifier = Modifier,
+    rotation: Int = 0
+) {
     val poster = rememberPosterPainter(asset)
     if (poster != null && shared) androidx.compose.runtime.SideEffect { dev.bento.feature.photos.ViewerOpenTrace.end() }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Box(
             Modifier
-                .aspectRatio(aspectOf(asset))
+                .aspectRatio(displayAspect(asset, rotation))
                 .bentoSharedMedia(bentoMediaKey(asset.id), animatedScope, visible = shared)
         ) {
-            if (poster !=
-                null
-            ) {
-                Image(poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (poster != null) {
+                Image(
+                    poster,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.rotated(rotation).fillMaxSize()
+                )
             }
         }
     }
 }
+
+/**
+ * Motion Photo state of a page: [player] streams the embedded MP4 (muted, looped) while [playing]; [onHold] reports a
+ * long-press (true) and the finger lifting (false).
+ */
+class PhotoMotion(val player: Player?, val playing: Boolean, val onHold: (Boolean) -> Unit)
 
 /** Per-page load signals for [ProgressiveQuality] and the offline notice. */
 class PhotoLoadSignals(val stage: ImageStage, val offline: Boolean)
@@ -104,7 +156,9 @@ fun PhotoPage(
     onTap: () -> Unit,
     onZoomChanged: (Boolean) -> Unit,
     onSignals: (PhotoLoadSignals) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    rotation: Int = 0,
+    motion: PhotoMotion? = null
 ) {
     val loader = LocalBentoImageLoader.current
     val context = LocalContext.current
@@ -117,27 +171,25 @@ fun PhotoPage(
     val signals by rememberUpdatedState(onSignals)
     val tap by rememberUpdatedState(onTap)
     val toggleLabel = controlsToggleLabel(controlsVisible)
+    val hold by rememberUpdatedState(motion?.onHold)
 
-    Box(modifier.fillMaxSize().testTag(ViewerTestTags.page(asset.id))) {
-        SharedPoster(asset, animatedScope, sharedActive)
+    Box(
+        modifier
+            .fillMaxSize()
+            .testTag(ViewerTestTags.page(asset.id))
+            .then(if (motion == null) Modifier else Modifier.onHoldReleased(asset.id) { hold?.invoke(false) })
+    ) {
+        SharedPoster(asset, animatedScope, sharedActive, rotation = rotation)
 
         if (loader != null) {
-            // Preview layer (the step between the thumbnail and the original).
-            val previewRequest = remember(asset.id) { ImageRequest.Builder(context).data(BentoImage.preview(asset.id)).build() }
-            val preview = rememberAsyncImagePainter(previewRequest, loader)
-            val previewState by preview.state.collectAsState()
-            LaunchedEffect(previewState) { if (previewState is AsyncImagePainter.State.Success) previewLoaded = true }
-            val previewAlpha by animateFloatAsState(if (previewLoaded && !originalLoaded) 1f else 0f, label = "preview")
-            if (!transitioning && previewLoaded && !originalLoaded) {
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = previewAlpha }, contentAlignment = Alignment.Center) {
-                    Image(
-                        preview,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.aspectRatio(aspectOf(asset))
-                    )
-                }
-            }
+            PreviewLayer(
+                asset,
+                loader,
+                shown = previewLoaded && !originalLoaded,
+                transitioning = transitioning,
+                rotation = rotation,
+                onLoaded = { previewLoaded = true }
+            )
 
             // Zoomable top layer: the original (or the preview for > 40 MP / formats the decoder cannot tile).
             val zoomable = rememberZoomableImageState(rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 8f)))
@@ -165,9 +217,11 @@ fun PhotoPage(
                 state = zoomable,
                 contentScale = ContentScale.Fit,
                 onClick = { tap() },
+                onLongClick = if (motion != null) { _: Offset -> motion.onHold(true) } else null,
                 modifier = Modifier
-                    .fillMaxSize()
                     .graphicsLayer { alpha = if (transitioning) 0f else 1f }
+                    .rotated(rotation)
+                    .fillMaxSize()
                     .semantics {
                         customActions = listOf(
                             CustomAccessibilityAction(toggleLabel) {
@@ -178,9 +232,73 @@ fun PhotoPage(
                     }
             )
         }
+
+        val motionPlayer = motion?.player?.takeIf { motion.playing }
+        if (motionPlayer != null && !transitioning) MotionLayer(motionPlayer, aspectOf(asset), rotation)
     }
     val stage = ProgressiveQuality.stage(previewLoaded, originalLoaded)
     LaunchedEffect(stage, originalFailed, networkError) {
         signals(PhotoLoadSignals(stage, ProgressiveQuality.offline(originalFailed, networkError, stage)))
+    }
+}
+
+/** Observes (never consumes) the finger lifting after a long-press: the motion plays only while held. */
+private fun Modifier.onHoldReleased(key: Any, onRelease: () -> Unit): Modifier = pointerInput(key) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+        } while (event.changes.any { it.pressed })
+        onRelease()
+    }
+}
+
+/** Preview layer (the step between the thumbnail and the original), faded while [shown]. */
+@Composable
+private fun PreviewLayer(
+    asset: AssetResponse,
+    loader: ImageLoader,
+    shown: Boolean,
+    transitioning: Boolean,
+    rotation: Int,
+    onLoaded: () -> Unit
+) {
+    val context = LocalContext.current
+    val loaded by rememberUpdatedState(onLoaded)
+    val previewRequest = remember(asset.id) { ImageRequest.Builder(context).data(BentoImage.preview(asset.id)).build() }
+    val preview = rememberAsyncImagePainter(previewRequest, loader)
+    val previewState by preview.state.collectAsState()
+    LaunchedEffect(previewState) { if (previewState is AsyncImagePainter.State.Success) loaded() }
+    val previewAlpha by animateFloatAsState(if (shown) 1f else 0f, label = "preview")
+    if (!transitioning && shown) {
+        Box(
+            Modifier.graphicsLayer { alpha = previewAlpha }.rotated(rotation).fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                preview,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.aspectRatio(aspectOf(asset))
+            )
+        }
+    }
+}
+
+/**
+ * The Motion Photo's clip over the still, at the still's fitted bounds. A TextureView so the rotation override applies
+ * (a SurfaceView ignores draw transforms); invisible until the first frame so the still never flashes black.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun MotionLayer(player: Player, aspect: Float, rotation: Int) {
+    val presentation = rememberPresentationState(player)
+    Box(
+        Modifier.rotated(rotation).fillMaxSize().testTag(ViewerTestTags.Motion),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.aspectRatio(aspect.coerceAtLeast(0.1f)).graphicsLayer { alpha = if (presentation.coverSurface) 0f else 1f }) {
+            PlayerSurface(player, Modifier.fillMaxSize(), SURFACE_TYPE_TEXTURE_VIEW)
+        }
     }
 }

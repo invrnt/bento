@@ -2,6 +2,7 @@ package dev.bento.feature.photos
 
 import dev.bento.api.generated.AlbumResponse
 import dev.bento.api.generated.AssetResponse
+import dev.bento.api.generated.PhotoMemoryResponse
 import dev.bento.data.MonthIndexEntry
 import dev.bento.data.TimelineLayout
 
@@ -17,7 +18,10 @@ object MediaSamples {
         width: Long = 4032,
         height: Long = 3024,
         filename: String = "IMG_$id.jpg",
-        folderId: String? = "f-camara"
+        folderId: String? = "f-camara",
+        rotation: Long = 0,
+        dateEstimated: Boolean = false,
+        thumbhash: String? = null
     ) = AssetResponse(
         createdAt = "${date}T10:00:00Z",
         favorite = favorite,
@@ -32,6 +36,11 @@ object MediaSamples {
         sizeBytes = if (kind == "video") 48_000_000 else 3_400_000,
         updatedAt = "${date}T10:00:00Z",
         takenAt = "${date}T10:00:00Z",
+        takenLocal = "${date}T05:00:00.000000",
+        takenOffsetMin = -300,
+        rotation = rotation,
+        dateEstimated = dateEstimated,
+        thumbhash = thumbhash,
         durationMs = durationMs,
         width = width,
         height = height,
@@ -71,6 +80,10 @@ object MediaSamples {
             }
         }
     }
+
+    /** "Hace 2 años · 9 fotos" (the first day of [library]). */
+    val memory: PhotoMemoryResponse =
+        PhotoMemoryResponse(count = 9, coverAssetId = "p1", cursor = "k.memory", day = "2024-03-14", yearsAgo = 2)
 
     val layout: TimelineLayout = TimelineLayout(listOf(MonthIndexEntry("2024-03", 22, "c0"), MonthIndexEntry("2024-02", 18, "c22")))
 

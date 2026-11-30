@@ -80,11 +80,16 @@ class FakeMediaStoreSource(
 
     override fun exists(mediaIds: String): String = mediaIds
 
+    override fun media_changes(sinceGeneration: Long): String =
+        """{"generation":$sinceGeneration,"volume_version":"fake","items":[],"deleted_ids":[]}"""
+
     override fun openFd(uri: String, requireOriginal: Boolean): Int = throw BridgeException(BridgeException.UNSUPPORTED, "fake")
 }
 
 class FakeDeviceConditions(var json: String = PERMISSIVE) : DeviceConditions {
     override fun snapshot(): String = json
+
+    override fun time_zone_id(): String = "UTC"
 
     companion object {
         const val PERMISSIVE = """{"online":true,"metered":false,"unmetered":true,"charging":true,"battery_pct":100,""" +

@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Persisted transfer job and the boot receiver that resumes an unfinished initial backup. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application>
         <!-- User-initiated data transfer jobs (Android 14+). -->
@@ -24,6 +26,14 @@
         <receiver
             android:name="dev.bento.background.TransferActionReceiver"
             android:exported="false" />
+        <!-- BOOT_COMPLETED is a protected broadcast; onReceive also checks the action. -->
+        <receiver
+            android:name="dev.bento.background.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <!-- Quick Settings tile "Respaldo de Bento" (agent 41): tap pauses/resumes, long-press opens Ajustes › Respaldo. -->
         <service
             android:name="dev.bento.background.BackupTileService"

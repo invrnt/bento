@@ -72,6 +72,7 @@ data class SettingsActions(
     val onLock: (Boolean) -> Unit = {},
     val onLockTimeout: (LockTimeout) -> Unit = {},
     val onHideRecents: (Boolean) -> Unit = {},
+    val onMemories: (Boolean) -> Unit = {},
     val onLanguage: (String) -> Unit = {},
     val onSystemLanguage: () -> Unit = {},
     val onOcr: (Boolean) -> Unit = {},
@@ -119,6 +120,7 @@ fun SettingsScreen(
         },
         onLockTimeout = viewModel::setLockTimeout,
         onHideRecents = viewModel::setHideInRecents,
+        onMemories = viewModel::setMemoriesEnabled,
         onLanguage = { tag ->
             viewModel.setLanguage(tag)
             activity?.recreate()
@@ -407,47 +409,62 @@ fun GeneralPage(state: SettingsUiState, actions: SettingsActions, onBack: (() ->
                 )
             }
         }
-        SettingsGroup(title = stringResource(StringsR.string.settings_lock)) {
+        SettingsGroup(title = stringResource(StringsR.string.settings_photos)) {
             SwitchRow(
-                stringResource(StringsR.string.settings_lock),
-                checked = prefs.lockEnabled,
-                onCheckedChange = actions.onLock,
-                summary = stringResource(
-                    if (state.lockAvailable) StringsR.string.settings_lock_summary else StringsR.string.settings_lock_unavailable
-                ),
-                icon = BentoIcons.Fingerprint,
-                enabled = state.lockAvailable || prefs.lockEnabled
-            )
-            if (prefs.lockEnabled) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(StringsR.string.settings_lock_after),
-                        color = BentoTheme.colors.inkMuted,
-                        style = BentoTheme.typography.label
-                    )
-                    SegmentedButtons(
-                        options = listOf(
-                            SegmentOption(LockTimeout.Immediately, stringResource(StringsR.string.settings_lock_immediately)),
-                            SegmentOption(LockTimeout.OneMinute, stringResource(StringsR.string.settings_lock_1min)),
-                            SegmentOption(LockTimeout.FiveMinutes, stringResource(StringsR.string.settings_lock_5min)),
-                            SegmentOption(LockTimeout.FifteenMinutes, stringResource(StringsR.string.settings_lock_15min))
-                        ),
-                        selected = prefs.lockTimeout,
-                        onSelect = actions.onLockTimeout,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-            SwitchRow(
-                stringResource(StringsR.string.settings_hide_recents),
-                checked = prefs.lockEnabled && prefs.hideInRecents,
-                onCheckedChange = actions.onHideRecents,
-                summary = stringResource(StringsR.string.settings_hide_recents_summary),
-                icon = BentoIcons.EyeOff,
-                enabled = prefs.lockEnabled
+                stringResource(StringsR.string.settings_memories),
+                checked = state.memoriesEnabled,
+                onCheckedChange = actions.onMemories,
+                summary = stringResource(StringsR.string.settings_memories_summary),
+                icon = BentoIcons.History
             )
         }
+        LockGroup(state, actions)
         SettingsNote(stringResource(StringsR.string.settings_lock_background_note))
+    }
+}
+
+@Composable
+private fun LockGroup(state: SettingsUiState, actions: SettingsActions) {
+    val prefs = state.prefs
+    SettingsGroup(title = stringResource(StringsR.string.settings_lock)) {
+        SwitchRow(
+            stringResource(StringsR.string.settings_lock),
+            checked = prefs.lockEnabled,
+            onCheckedChange = actions.onLock,
+            summary = stringResource(
+                if (state.lockAvailable) StringsR.string.settings_lock_summary else StringsR.string.settings_lock_unavailable
+            ),
+            icon = BentoIcons.Fingerprint,
+            enabled = state.lockAvailable || prefs.lockEnabled
+        )
+        if (prefs.lockEnabled) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(StringsR.string.settings_lock_after),
+                    color = BentoTheme.colors.inkMuted,
+                    style = BentoTheme.typography.label
+                )
+                SegmentedButtons(
+                    options = listOf(
+                        SegmentOption(LockTimeout.Immediately, stringResource(StringsR.string.settings_lock_immediately)),
+                        SegmentOption(LockTimeout.OneMinute, stringResource(StringsR.string.settings_lock_1min)),
+                        SegmentOption(LockTimeout.FiveMinutes, stringResource(StringsR.string.settings_lock_5min)),
+                        SegmentOption(LockTimeout.FifteenMinutes, stringResource(StringsR.string.settings_lock_15min))
+                    ),
+                    selected = prefs.lockTimeout,
+                    onSelect = actions.onLockTimeout,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        SwitchRow(
+            stringResource(StringsR.string.settings_hide_recents),
+            checked = prefs.lockEnabled && prefs.hideInRecents,
+            onCheckedChange = actions.onHideRecents,
+            summary = stringResource(StringsR.string.settings_hide_recents_summary),
+            icon = BentoIcons.EyeOff,
+            enabled = prefs.lockEnabled
+        )
     }
 }
 

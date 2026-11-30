@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import androidx.paging.filter
 import androidx.paging.map
 import coil3.ImageLoader
 import dagger.assisted.Assisted
@@ -12,16 +13,14 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.ApiException
 import dev.bento.api.generated.AlbumResponse
-import dev.bento.api.generated.AssetResponse
 import dev.bento.api.generated.TelegramMediaResponse
 import dev.bento.data.AlbumsRepository
 import dev.bento.data.DocumentsRepository
 import dev.bento.data.Invalidations
-import dev.bento.data.OverlayStore
-import dev.bento.data.PhoneFolder
-import dev.bento.data.PhoneFoldersRepository
 import dev.bento.data.SessionRepository
 import dev.bento.data.TelegramMediaRepository
+import dev.bento.data.TimelineEntry
+import dev.bento.data.TimelineFilter
 import dev.bento.data.TimelineRepository
 import dev.bento.data.Topic
 import dev.bento.data.TrashRepository
@@ -29,19 +28,13 @@ import dev.bento.designsystem.component.AvatarStatus
 import dev.bento.feature.photos.AccountSummary
 import dev.bento.feature.photos.GridCell
 import dev.bento.feature.photos.MediaActions
-import dev.bento.feature.photos.MediaFormat
 import dev.bento.feature.photos.UiText
 import dev.bento.feature.photos.ViewerSessions
-import dev.bento.feature.photos.cellsOf
 import dev.bento.feature.photos.toGridCells
 import dev.bento.strings.R as StringsR
 import javax.inject.Inject
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -49,10 +42,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -87,12 +77,15 @@ class CollectionsViewModel @Inject constructor(
     }
 }
 
-/** Album detail: its photos (newest first, with month/day headers), add/remove with undo. */
+/**
+ * Album detail (product/android.md §4.8): the album's photos as a positional grid (`filter=album:<id>`, newest first,
+ * with day headers) plus its metadata; add/remove with undo, rename, cover, delete.
+ */
 @HiltViewModel(assistedFactory = AlbumViewModel.Factory::class)
 class AlbumViewModel @AssistedInject constructor(
     @Assisted val albumId: String,
     private val albums: AlbumsRepository,
-    private val timeline: TimelineRepository,
+    timeline: TimelineRepository,
     invalidations: Invalidations,
     val actions: MediaActions,
     val imageLoader: ImageLoader,
@@ -103,10 +96,20 @@ class AlbumViewModel @AssistedInject constructor(
         fun create(albumId: String): AlbumViewModel
     }
 
-    data class AlbumUi(val album: AlbumResponse, val assets: List<AssetResponse>)
+    private val _state = MutableStateFlow<Loadable<AlbumResponse>>(Loadable.Loading)
 
-    private val _state = MutableStateFlow<Loadable<AlbumUi>>(Loadable.Loading)
+    /** The album's metadata (title, cover, ids); the photos come from [cells]. */
+    val state: StateFlow<Loadable<AlbumResponse>> = _state.asStateFlow()
+
+    /** Photos removed from the album here, hidden until the album pager reloads. */
     private val removed = MutableStateFlow<Set<String>>(emptySet())
+
+    private val pages: Flow<PagingData<TimelineEntry>> =
+        combine(timeline.positionalTimeline(TimelineFilter.Album(albumId)).cachedIn(viewModelScope), removed) { data, gone ->
+            if (gone.isEmpty()) data else data.filter { it !is TimelineEntry.Photo || it.asset.id !in gone }
+        }
+    val cells: Flow<PagingData<GridCell>> = pages.map { it.toGridCells(dayHeaders = true) }.cachedIn(viewModelScope)
+    val monthCells: Flow<PagingData<GridCell>> = pages.map { it.toGridCells(dayHeaders = false) }.cachedIn(viewModelScope)
 
     /** Which album sheet or dialog is open (rename, delete confirmation). */
     private val _dialog = MutableStateFlow<AlbumDialog?>(null)
@@ -122,33 +125,20 @@ class AlbumViewModel @AssistedInject constructor(
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
-    /** The album with optimistic edits (favorite, trash, removal) applied. */
-    val state: StateFlow<Loadable<AlbumUi>> = combine(_state, timeline.overlayChanges, removed) { s, changes, gone ->
-        if (s !is Loadable.Ready) return@combine s
-        Loadable.Ready(
-            s.value.copy(
-                assets = s.value.assets.filter { it.id !in gone && changes[it.id] !is OverlayStore.Change.Hide }.map(timeline::current)
-            )
-        )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, Loadable.Loading)
-
     init {
         actions.bind(viewModelScope)
         load()
         invalidations.topics.filter { Topic.ALBUMS in it }.onEach { load() }.launchIn(viewModelScope)
     }
 
+    /** One metadata call (title, cover); the photos page in through the album filter (no per-photo fetch). */
     fun load() {
         if (_deleted.value) return
         viewModelScope.launch {
             _state.value = try {
                 val album = albums.album(albumId)
-                val gate = Semaphore(8)
-                val assets = coroutineScope {
-                    album.assetIds.map { id -> async { gate.withPermit { runCatching { timeline.asset(id) }.getOrNull() } } }.awaitAll()
-                }.filterNotNull().sortedByDescending { it.takenAt ?: it.createdAt }
-                removed.value = emptySet()
-                Loadable.Ready(AlbumUi(album, assets))
+                removed.value = removed.value.filterTo(HashSet()) { it in album.assetIds }
+                Loadable.Ready(album)
             } catch (error: ApiException) {
                 if (_state.value is Loadable.Ready) _state.value else Loadable.Failed
             }
@@ -168,8 +158,6 @@ class AlbumViewModel @AssistedInject constructor(
         }
     }
 
-    fun cells(assets: List<AssetResponse>): List<GridCell> = cellsOf(assets)
-
     fun showDialog(dialog: AlbumDialog?) {
         _dialog.value = dialog
     }
@@ -183,15 +171,14 @@ class AlbumViewModel @AssistedInject constructor(
         val name = title.trim()
         if (name.isEmpty() || _busy.value) return
         val current = (_state.value as? Loadable.Ready)?.value ?: return
-        if (name == current.album.title) {
+        if (name == current.title) {
             _dialog.value = null
             return
         }
         _busy.value = true
         viewModelScope.launch {
             try {
-                val updated = albums.rename(albumId, name)
-                _state.value = Loadable.Ready(current.copy(album = updated))
+                _state.value = Loadable.Ready(albums.rename(albumId, name))
                 _dialog.value = null
                 _message.value = UiText(StringsR.string.collections_album_renamed)
             } catch (error: ApiException) {
@@ -204,11 +191,10 @@ class AlbumViewModel @AssistedInject constructor(
 
     /** The cover is kept on this phone only (the album syncs, its cover does not). */
     fun setCover(assetId: String) {
-        val current = (_state.value as? Loadable.Ready)?.value ?: return
+        if (_state.value !is Loadable.Ready) return
         viewModelScope.launch {
             try {
-                val updated = albums.setCover(albumId, assetId)
-                _state.value = Loadable.Ready(current.copy(album = updated))
+                _state.value = Loadable.Ready(albums.setCover(albumId, assetId))
                 _message.value = UiText(StringsR.string.collections_album_cover_set)
             } catch (error: ApiException) {
                 _message.value = UiText(StringsR.string.common_error_generic)
@@ -250,7 +236,7 @@ class LibraryPickerViewModel @Inject constructor(
     val monthCells: Flow<PagingData<GridCell>> = timeline.sharedPositional.map {
         it.toGridCells(dayHeaders = false)
     }.cachedIn(viewModelScope)
-    private val jump = timeline::jumpTo
+    private val jump: (Int) -> Unit = { position -> timeline.jumpTo(position) }
 
     init {
         actions.bind(viewModelScope)
@@ -259,9 +245,14 @@ class LibraryPickerViewModel @Inject constructor(
     fun jumpTo(position: Int) = jump(position)
 }
 
-enum class MediaFilter { Favorites, Videos }
+/** Library rows of Colecciones backed by a timeline filter. */
+enum class MediaFilter(val timeline: TimelineFilter) {
+    Favorites(TimelineFilter.Favorites),
+    Videos(TimelineFilter.Videos),
+    Screenshots(TimelineFilter.Screenshots)
+}
 
-/** Favoritos / Videos: the timeline filtered on the phone. */
+/** Favoritos / Videos / Capturas: the positional timeline filtered on the backend (`filter=favorites|videos|screenshots`). */
 @HiltViewModel(assistedFactory = FilteredViewModel.Factory::class)
 class FilteredViewModel @AssistedInject constructor(
     @Assisted val filter: MediaFilter,
@@ -275,13 +266,7 @@ class FilteredViewModel @AssistedInject constructor(
         fun create(filter: MediaFilter): FilteredViewModel
     }
 
-    private val pages = timeline.filteredTimeline(
-        when (filter) {
-            MediaFilter.Favorites -> { asset: AssetResponse -> asset.favorite }
-            MediaFilter.Videos -> MediaFormat::isVideo
-        },
-        viewModelScope
-    ).cachedIn(viewModelScope)
+    private val pages = timeline.positionalTimeline(filter.timeline).cachedIn(viewModelScope)
     val cells: Flow<PagingData<GridCell>> = pages.map { it.toGridCells(dayHeaders = true) }.cachedIn(viewModelScope)
     val monthCells: Flow<PagingData<GridCell>> = pages.map { it.toGridCells(dayHeaders = false) }.cachedIn(viewModelScope)
 
@@ -320,26 +305,6 @@ class DocumentsViewModel @Inject constructor(
         viewModelScope.launch {
             val asset = runCatching { timeline.asset(id) }.getOrNull() ?: return@launch
             actions.export(dev.bento.feature.photos.Disclosure.OpenWith) { actions.openWith(asset) }
-        }
-    }
-}
-
-@HiltViewModel
-class PhoneFoldersViewModel @Inject constructor(private val repository: PhoneFoldersRepository) : ViewModel() {
-    private val _state = MutableStateFlow<Loadable<List<PhoneFolder>>>(Loadable.Loading)
-    val state: StateFlow<Loadable<List<PhoneFolder>>> = _state.asStateFlow()
-
-    init {
-        load()
-    }
-
-    fun load() {
-        viewModelScope.launch {
-            _state.value = try {
-                Loadable.Ready(repository.folders().filter { it.kind == "media_store" || it.kind == "folder" })
-            } catch (error: ApiException) {
-                Loadable.Failed
-            }
         }
     }
 }

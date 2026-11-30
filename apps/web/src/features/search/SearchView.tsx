@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { SearchX } from "lucide-react";
 
 import { PageHeader } from "../../components/PageHeader";
 import { ErrorState, EmptyState, LoadingState } from "../../components/States";
-import type { SearchApi, SearchHit } from "../../api/search";
+import type { SearchApi, SearchDeviceFacet, SearchHit } from "../../api/search";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { SearchFiltersBar } from "./SearchFiltersBar";
@@ -28,6 +28,7 @@ export function SearchView({ client, renderResults, scope = "global" }: SearchVi
   const body = scope === "documents" ? t("documents.subtitle") : t("search.subtitle");
   const items = results.data?.items ?? [];
   const refreshing = results.isLoading && results.data !== null;
+  const devices = useKnownDevices(results.data?.devices);
 
   function updateFilters(nextFilters: SearchFilters): void {
     setFilters(nextFilters);
@@ -39,7 +40,7 @@ export function SearchView({ client, renderResults, scope = "global" }: SearchVi
   return (
     <div className="grid w-full gap-8">
       <PageHeader description={body} title={title}>
-        <SearchFiltersBar filters={filters} onChange={updateFilters} scope={scope} />
+        <SearchFiltersBar devices={devices} filters={filters} onChange={updateFilters} scope={scope} />
       </PageHeader>
 
       {results.isLoading && results.data === null ? <LoadingState label={t("search.loading")} /> : null}
@@ -54,4 +55,25 @@ export function SearchView({ client, renderResults, scope = "global" }: SearchVi
       ) : null}
     </div>
   );
+}
+
+/** Devices seen in any response so far: narrowing to one device must not hide the others from the filter. */
+function useKnownDevices(latest: SearchDeviceFacet[] | undefined): SearchDeviceFacet[] {
+  const [known, setKnown] = useState<SearchDeviceFacet[]>([]);
+  useEffect(() => {
+    if (!latest || latest.length === 0) return;
+    setKnown((current) => {
+      const byId = new Map(current.map((device) => [device.id, device]));
+      let changed = false;
+      for (const device of latest) {
+        const previous = byId.get(device.id);
+        if (!previous || previous.name !== device.name) {
+          byId.set(device.id, device);
+          changed = true;
+        }
+      }
+      return changed ? [...byId.values()].sort((left, right) => left.name.localeCompare(right.name)) : current;
+    });
+  }, [latest]);
+  return known;
 }

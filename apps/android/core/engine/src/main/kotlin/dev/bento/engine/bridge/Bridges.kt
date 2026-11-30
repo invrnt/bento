@@ -64,7 +64,7 @@ interface MediaStoreSource {
     /** → `{full, partial, location}`. */
     fun access(): String
 
-    /** → `[{bucket_id, name, relative_path, count, video_count}]`. */
+    /** → `[{bucket_id, name, relative_path, count, video_count, size_bytes}]` (MediaStore cannot list empty buckets). */
     fun buckets(): String
 
     /** → `{items:[MediaItem], next_after: Long?}`. */
@@ -72,6 +72,15 @@ interface MediaStoreSource {
 
     /** → `{items:[MediaItem], max_generation}`. */
     fun changes(sinceGeneration: Long, limit: Int): String
+
+    /**
+     * → `{generation, volume_version, items:[MediaItem], deleted_ids:[String]}`: one page of rows changed after
+     * [sinceGeneration] (never split inside one generation), `generation` = the cursor for the next call.
+     * Hard deletes leave no MediaStore row, so `deleted_ids` is always empty: deletions are found by the full
+     * reconcile (`exists`). A changed `volume_version` invalidates every stored generation (full rescan).
+     */
+    @Suppress("FunctionName", "ktlint:standard:function-naming")
+    fun media_changes(sinceGeneration: Long): String
 
     /** [mediaIds] is a JSON list; → JSON list of the ids still present. */
     fun exists(mediaIds: String): String
@@ -84,6 +93,10 @@ interface MediaStoreSource {
 interface DeviceConditions {
     /** → `DeviceConditions` JSON (api/android-endpoints.md §2). */
     fun snapshot(): String
+
+    /** → the device's IANA zone id (`java.util.TimeZone.getDefault().id`), e.g. `America/Bogota`. */
+    @Suppress("FunctionName", "ktlint:standard:function-naming")
+    fun time_zone_id(): String
 }
 
 /** Bridge key `notifier`. */

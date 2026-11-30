@@ -9,10 +9,14 @@ from typing import Any, BinaryIO
 
 from bento.adapters.android.bridge import BridgeIOError, call, call_json
 from bento.domain.backup import BackupSuggestion, BackupSuggestionKind, MediaAccess, MediaBucket, MediaItem
+from bento.domain.media_buckets import RECOMMENDED_BUCKET_KINDS, BucketKind, classify_bucket
+from bento.ports.backup import MediaChanges
 
 SCAN_PAGE = 500
-# Buckets enabled by default on Android (`product/android.md` §5).
-DEFAULT_BUCKET_NAMES = frozenset({"camera", "cámara", "screenshots", "capturas de pantalla"})
+CAMERA_PLACEHOLDER_PATH = "media_store:camera"
+"""Suggestion shown when the phone has no camera bucket yet (empty camera roll): enabling it means
+`policy.camera_auto`; the first camera bucket that appears is then backed up automatically."""
+CAMERA_PLACEHOLDER_LABEL = "Cámara"
 
 
 class BridgeMediaLibrary:
@@ -38,6 +42,7 @@ class BridgeMediaLibrary:
                     relative_path=str(raw.get("relative_path") or ""),
                     count=_int(raw.get("count")) or 0,
                     video_count=_int(raw.get("video_count")) or 0,
+                    size_bytes=_int(raw.get("size_bytes")) or 0,
                 )
             )
         return tuple(buckets)
@@ -57,6 +62,19 @@ class BridgeMediaLibrary:
                 return
             after = next_after
 
+    def changes(self, since_generation: int) -> MediaChanges:
+        page = call_json(self._bridge, "media_changes", int(since_generation))
+        if not isinstance(page, dict):
+            raise BridgeIOError("media_changes returned malformed JSON")
+        items = tuple(item for item in (media_item(raw) for raw in page.get("items") or ()) if item is not None)
+        generation = _int(page.get("generation"))
+        return MediaChanges(
+            generation=max(generation if generation is not None else since_generation, since_generation),
+            volume_version=str(page.get("volume_version") or ""),
+            items=items,
+            deleted_ids=tuple(str(value) for value in page.get("deleted_ids") or () if value is not None),
+        )
+
     def existing(self, media_ids: tuple[str, ...]) -> frozenset[str]:
         if not media_ids:
             return frozenset()
@@ -75,28 +93,55 @@ class BridgeMediaLibrary:
 
 
 class MediaStoreSuggestions:
-    """`BackupSuggestionsPort` on Android: buckets with items, `path` = `media_store:<bucket_id>`."""
+    """`BackupSuggestionsPort` on Android: one row per bucket, `path` = `media_store:<bucket_id>`.
+
+    Buckets are classified by path; only camera buckets are recommended. Empty buckets are dropped except
+    camera ones, and with no camera bucket at all a placeholder Cámara row (no `bucket_id`) is listed.
+    Order: recommended, then screenshots, then the rest by count (largest first). `is_new` is filled by the
+    application layer."""
 
     def __init__(self, library: BridgeMediaLibrary) -> None:
         self._library = library
 
     def suggestions(self) -> tuple[BackupSuggestion, ...]:
-        return tuple(
-            BackupSuggestion(
-                path=f"{MEDIA_STORE_PREFIX}{bucket.bucket_id}",
-                label=bucket.name,
-                kind=BackupSuggestionKind.MEDIA_STORE,
-                bucket_id=bucket.bucket_id,
-                count=bucket.count,
-                suggested=is_default_bucket(bucket),
+        items: list[BackupSuggestion] = []
+        for bucket in self._library.buckets():
+            kind = classify_bucket(bucket.relative_path, bucket.name)
+            if bucket.count <= 0 and kind != BucketKind.CAMERA:
+                continue
+            items.append(
+                BackupSuggestion(
+                    path=f"{MEDIA_STORE_PREFIX}{bucket.bucket_id}",
+                    label=bucket.name,
+                    kind=BackupSuggestionKind.MEDIA_STORE,
+                    bucket_id=bucket.bucket_id,
+                    count=bucket.count,
+                    bucket_kind=kind,
+                    recommended=kind in RECOMMENDED_BUCKET_KINDS,
+                    size_bytes=bucket.size_bytes,
+                    is_new=False,
+                )
             )
-            for bucket in self._library.buckets()
-            if bucket.count > 0
-        )
+        if not any(item.bucket_kind == BucketKind.CAMERA for item in items):
+            items.append(
+                BackupSuggestion(
+                    path=CAMERA_PLACEHOLDER_PATH,
+                    label=CAMERA_PLACEHOLDER_LABEL,
+                    kind=BackupSuggestionKind.MEDIA_STORE,
+                    bucket_id=None,
+                    count=0,
+                    bucket_kind=BucketKind.CAMERA,
+                    recommended=True,
+                    size_bytes=0,
+                    is_new=False,
+                )
+            )
+        return tuple(sorted(items, key=_suggestion_order))
 
 
-def is_default_bucket(bucket: MediaBucket) -> bool:
-    return bucket.name.strip().lower() in DEFAULT_BUCKET_NAMES
+def _suggestion_order(item: BackupSuggestion) -> tuple[int, int, str]:
+    rank = 0 if item.recommended else 1 if item.bucket_kind == BucketKind.SCREENSHOTS else 2
+    return rank, -(item.count or 0), item.label.lower()
 
 
 def media_item(raw: object) -> MediaItem | None:

@@ -14,6 +14,12 @@ the grid knows its full height and the fast scroller jumps by index; each month'
 loadable in at most `offset / 200` requests. `PositionMap` maps grid indices ↔ photo positions exactly, and the grid
 keeps the top photo in place when a jump replaces the loaded block.
 
+Days are the local day of `taken_local` and "Hoy"/"Ayer" use the phone's zone. Densities go Large → Comfortable →
+Dense → Month → Year (year headers, 12 micro tiles). Selecting a day, a month or everything that is not all loaded
+asks for a server token (`SelectionResolver` → `TimelineRepository.select`); `SelectionState` then holds explicit ids
+plus tokens, and the bulk bar goes through `POST /photos/bulk`. `date.EditDateSheet` (single/bulk, shift/set) is shared
+with the viewer. Recuerdos: one compact `MemoryCard`; `MemoriesPreferences` holds the off switch and the per-day dismiss.
+
 ## Commands
 
 ```sh

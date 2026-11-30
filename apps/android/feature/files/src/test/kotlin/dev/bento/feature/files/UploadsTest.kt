@@ -3,6 +3,12 @@ package dev.bento.feature.files
 import dev.bento.api.BentoJson
 import dev.bento.api.generated.BentoInterfacesHttpRoutesAndroidImportRequest
 import dev.bento.data.Invalidations
+import dev.bento.data.upload.ContentHandles
+import dev.bento.data.upload.PickedContent
+import dev.bento.data.upload.TransferControl
+import dev.bento.data.upload.UploadCoordinator
+import dev.bento.data.upload.UploadStatus
+import dev.bento.data.upload.UploadTarget
 import dev.bento.testing.FakeApiTransport
 import java.nio.file.Files
 import kotlinx.coroutines.test.TestScope

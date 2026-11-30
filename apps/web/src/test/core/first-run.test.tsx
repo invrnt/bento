@@ -26,8 +26,8 @@ function setup(routes: Record<string, unknown> = {}, reconnect?: "session_closed
     "GET /backup/sources": { items: [] },
     "GET /backup/suggestions": {
       items: [
-        { kind: "pictures", label: "Imágenes", path: "/home/ana/Imágenes" },
-        { kind: "documents", label: "Documentos", path: "/home/ana/Documentos" },
+        { bucket_kind: "camera", is_new: false, kind: "pictures", label: "Imágenes", path: "/home/ana/Imágenes", recommended: true, size_bytes: 0 },
+        { bucket_kind: "other", is_new: false, kind: "documents", label: "Documentos", path: "/home/ana/Documentos", recommended: false, size_bytes: 0 },
       ],
     },
     "GET /vault": vault({ state: "no_vault" }),
@@ -75,8 +75,8 @@ describe("first run", () => {
     const pictures = await screen.findByRole("checkbox", { name: "Imágenes" });
     const documents = screen.getByRole("checkbox", { name: "Documentos" });
     expect(pictures).toBeChecked();
-    expect(documents).toBeChecked();
-    fireEvent.click(documents);
+    expect(documents).not.toBeChecked();
+    expect(screen.getAllByText("Recomendada")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     expect(await screen.findByRole("heading", { name: "Guarda tu kit de recuperación" })).toBeInTheDocument();

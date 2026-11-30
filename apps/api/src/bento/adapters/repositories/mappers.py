@@ -1,19 +1,25 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any
 
-from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin, ProcessingState
+from bento.domain.asset_sources import AssetSource, AssetSourceKind
+from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin, MediaSubtype, ProcessingState
 from bento.domain.devices import Device, DevicePlatform
 from bento.domain.drive import Folder
 from bento.domain.jobs import Job, JobStatus, JobType
 from bento.domain.manifest import ManifestEntityType, ManifestEvent, ManifestEventType
+from bento.domain.media_buckets import BucketKind
+from bento.domain.photo_layout import Placement
+from bento.domain.photo_time import CaptureSource
 from bento.domain.photos import Album
 from bento.domain.security import EncryptionMetadata, EncryptionMode
 from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
 from bento.infrastructure.db.models import (
     AlbumModel,
     AssetModel,
+    AssetSourceModel,
     BlobPartModel,
     BlobRefModel,
     DeviceModel,
@@ -51,6 +57,19 @@ def asset_from_model(model: AssetModel) -> Asset:
             sha256=model.sha256,
             taken_at=aware(model.taken_at),
             exif=exif,
+            taken_offset_min=model.taken_offset_min,
+            taken_local=model.taken_local,
+            taken_source=_enum_or_none(CaptureSource, model.taken_source),
+            width=model.width,
+            height=model.height,
+            duration_ms=model.duration_ms,
+            gps_lat=model.gps_lat,
+            gps_lon=model.gps_lon,
+            camera_make=model.camera_make,
+            camera_model=model.camera_model,
+            media_subtype=_enum_or_none(MediaSubtype, model.media_subtype),
+            motion_video_bytes=model.motion_video_bytes,
+            thumbhash=model.thumbhash,
         ),
         processing_state=ProcessingState(model.processing_state),
         favorite=model.favorite,
@@ -58,7 +77,20 @@ def asset_from_model(model: AssetModel) -> Asset:
         updated_at=require_aware(model.updated_at),
         deleted_at=aware(model.deleted_at),
         origin=_asset_origin(model.origin),
+        placement=_enum_or_none(Placement, model.placement) or Placement.AUTO,
+        rotation=model.rotation if model.rotation in {0, 90, 180, 270} else 0,
+        replaced_by=model.replaced_by,
     )
+
+
+def _enum_or_none[E: StrEnum](enum: type[E], value: str | None) -> E | None:
+    """Synced values from a newer peer may be unknown here: they read as absent."""
+    if value is None:
+        return None
+    try:
+        return enum(value)
+    except ValueError:
+        return None
 
 
 def _asset_origin(value: str | None) -> AssetOrigin | None:
@@ -88,6 +120,52 @@ def asset_to_model(asset: Asset) -> AssetModel:
         updated_at=asset.updated_at,
         deleted_at=asset.deleted_at,
         origin=asset.origin.value if asset.origin is not None else None,
+        taken_offset_min=asset.metadata.taken_offset_min,
+        taken_local=asset.metadata.taken_local,
+        taken_source=_value(asset.metadata.taken_source),
+        width=asset.metadata.width,
+        height=asset.metadata.height,
+        duration_ms=asset.metadata.duration_ms,
+        gps_lat=asset.metadata.gps_lat,
+        gps_lon=asset.metadata.gps_lon,
+        camera_make=asset.metadata.camera_make,
+        camera_model=asset.metadata.camera_model,
+        media_subtype=_value(asset.metadata.media_subtype),
+        motion_video_bytes=asset.metadata.motion_video_bytes,
+        thumbhash=asset.metadata.thumbhash,
+        placement=asset.placement.value,
+        rotation=asset.rotation,
+        replaced_by=asset.replaced_by,
+    )
+
+
+def _value(member: StrEnum | None) -> str | None:
+    return member.value if member is not None else None
+
+
+def asset_source_from_model(model: AssetSourceModel) -> AssetSource | None:
+    """None for a row whose `kind` this version does not know (synced from a newer peer)."""
+    kind = _enum_or_none(AssetSourceKind, model.kind)
+    if kind is None:
+        return None
+    return AssetSource(
+        asset_id=model.asset_id,
+        device_id=model.device_id,
+        kind=kind,
+        label=model.label or None,
+        bucket_kind=_enum_or_none(BucketKind, model.bucket_kind),
+        added_at=require_aware(model.added_at),
+    )
+
+
+def asset_source_to_model(source: AssetSource) -> AssetSourceModel:
+    return AssetSourceModel(
+        asset_id=source.asset_id,
+        device_id=source.device_id,
+        kind=source.kind.value,
+        label=source.label or "",
+        bucket_kind=_value(source.bucket_kind),
+        added_at=source.added_at,
     )
 
 

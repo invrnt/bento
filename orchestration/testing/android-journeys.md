@@ -34,6 +34,24 @@
 17. TalkBack: complete journeys 1, 2, 7, 8 using TalkBack only; Switch Access for 7.
 18. 200 % font and landscape on journeys 1, 7, 8; tablet/foldable list-detail in Archivos and Ajustes.
 
+## Photo backup journeys (`execution/photo-backup-program.md`)
+
+| # | Journey | Asserts |
+|---|---|---|
+| P1 | Fresh setup on a phone with Camera, Screenshots, WhatsApp Images | Only Cámara preselected; summary count/size correct; WhatsApp shows the hint; nothing outside Cámara uploads. |
+| P2 | Empty camera roll, backup on, take the first photo | Cámara auto-enabled; photo in timeline < 2 s with pending glyph; uploaded on Wi-Fi. |
+| P3 | Enable WhatsApp with "Solo lo nuevo" | Existing items skipped; a new received image backs up. |
+| P4 | Evening photo at 21:30 in Bogotá (UTC-5) | Grouped under its local day on phone, web and a second device; folder `Fotos/<año>/<mes>` of the local day. |
+| P5 | HEIC from iPhone via folder backup on desktop | Kind photo, EXIF read, correct date, thumbnail, viewer. |
+| P6 | WhatsApp JPEG without EXIF | Date from filename, info sheet says "Fecha estimada", Editar fecha moves it in the timeline without moving a manually filed copy. |
+| P7 | Same photo from two phones | One asset, two sources; the info sheet lists both devices; Search "Dispositivo" finds it for either. |
+| P8 | Trash a photo, phone backup sees it again | Not duplicated; stays in trash unless the person restores. |
+| P9 | Pick 40 photos in Fotos and leave the app | Upload completes in background with progress; process death resumes. |
+| P10 | 18k initial backup, reboot mid-way | Resumes as a transfer with notification and ETA. |
+| P11 | Select a whole month (unloaded) → add to album | Count matches server; album timeline pages. |
+| P12 | Edited photo on phone becomes one item; previous in Papelera | Same favourite/albums/date; info sheet says "Versión editada". |
+| P13 | Web: 30k library | Scroll to 2018 via scrubber, Shift-select range, drag-and-drop 20 files. |
+
 ## Device matrix (release)
 
 Pixel 8 or newer (latest Android), Pixel 7a (reference), Samsung Galaxy A35 (One UI, reference), Xiaomi/Redmi mid-range (HyperOS, background restrictions), a 4 GB RAM Android 10 device (floor), a tablet or foldable, a Chromebook (optional, keyboard/mouse).

@@ -1,0 +1,59 @@
+package dev.bento.data.upload.di
+
+import android.content.Context
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import dev.bento.api.generated.BentoEndpoints
+import dev.bento.background.TransferScheduler
+import dev.bento.data.Invalidations
+import dev.bento.data.upload.ContentHandles
+import dev.bento.data.upload.TransferControl
+import dev.bento.data.upload.UploadCoordinator
+import dev.bento.data.upload.UploadFailures
+import dev.bento.engine.bridge.ContentDescription
+import dev.bento.engine.bridge.ContentImportRegistry
+import dev.bento.engine.di.ApplicationScope
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.json.Json
+
+/** The shared upload pipeline (Fotos, Archivos, share sheet). [UploadFailures] is bound by Archivos (`ImportFailureLog`). */
+@Module
+@InstallIn(SingletonComponent::class)
+object UploadModule {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @Provides
+    @Singleton
+    fun handles(registry: ContentImportRegistry): ContentHandles = object : ContentHandles {
+        override fun register(uri: String): ContentHandles.Registered {
+            val handle = registry.register(uri)
+            val description = json.decodeFromString(ContentDescription.serializer(), registry.describe(handle))
+            return ContentHandles.Registered(handle, description.displayName, description.mimeType, description.sizeBytes)
+        }
+    }
+
+    @Provides
+    @Singleton
+    fun transfers(@ApplicationContext context: Context): TransferControl = object : TransferControl {
+        override fun start(estimatedBytes: Long) {
+            runCatching { TransferScheduler.start(context, estimatedBytes.coerceAtLeast(0)) }
+        }
+
+        override fun stop() = TransferScheduler.stop(context)
+    }
+
+    @Provides
+    @Singleton
+    fun uploads(
+        api: BentoEndpoints,
+        handles: ContentHandles,
+        transfers: TransferControl,
+        failures: UploadFailures,
+        invalidations: Invalidations,
+        @ApplicationScope scope: CoroutineScope
+    ): UploadCoordinator = UploadCoordinator(api, handles, transfers, failures, invalidations, scope)
+}

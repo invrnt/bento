@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from datetime import datetime
 from typing import BinaryIO, Protocol
 
 from bento.domain.backup import (
@@ -42,6 +44,39 @@ class BackupPolicyRepositoryPort(Protocol):
     async def save(self, policy: BackupPolicy) -> None: ...
 
 
+class BackupSeenBucketsPort(Protocol):
+    """`backup_seen_buckets`: which MediaStore buckets the person has already been shown (`is_new`)."""
+
+    async def observe(self, bucket_ids: tuple[str, ...], at: datetime) -> frozenset[str]:
+        """Record first sightings; returns the ids first seen after the last acknowledgement (never before any)."""
+        ...
+
+    async def acknowledge_all(self) -> int: ...
+
+
+@dataclass(frozen=True, slots=True)
+class MediaReconcileState:
+    last_full_at: datetime | None
+    access: str | None  # fingerprint of the media permissions seen at the last full reconcile
+
+
+class MediaStoreCursorPort(Protocol):
+    """`media_store_cursor`: the last processed MediaStore generation. One row; `volume` is the bridge's
+    `volume_version`, so a version change reads as a missing cursor."""
+
+    async def get(self) -> tuple[str, int] | None: ...
+
+    async def save(self, volume: str, generation: int, at: datetime) -> None:
+        """Replaces any other row."""
+        ...
+
+    async def clear(self) -> None: ...
+
+    async def reconcile_state(self) -> MediaReconcileState: ...
+
+    async def mark_reconciled(self, at: datetime, access: str) -> None: ...
+
+
 class FolderWatcherPort(Protocol):
     def watch(self, source_id: str, path: str, on_change: Callable[[str, str], None]) -> None:
         """Calls `on_change(source_id, absolute_path)` from a background thread; debounced by the caller."""
@@ -56,6 +91,16 @@ class BackupSuggestionsPort(Protocol):
     def suggestions(self) -> tuple[BackupSuggestion, ...]: ...
 
 
+@dataclass(frozen=True, slots=True)
+class MediaChanges:
+    """One page of `media_changes(since_generation)`: items whose generation is above the cursor."""
+
+    generation: int
+    volume_version: str
+    items: tuple[MediaItem, ...]
+    deleted_ids: tuple[str, ...] = ()
+
+
 class MediaLibraryPort(Protocol):
     """The phone's media library (Android MediaStore) as a backup source (`api/android-endpoints.md` §3)."""
 
@@ -65,6 +110,10 @@ class MediaLibraryPort(Protocol):
 
     def scan(self, bucket_id: str) -> Iterator[MediaItem]:
         """Every visible item of the bucket (pending and trashed items excluded), paged by the adapter."""
+        ...
+
+    def changes(self, since_generation: int) -> MediaChanges:
+        """One page (≤ 500 items, never split mid-generation) of items changed after `since_generation`."""
         ...
 
     def existing(self, media_ids: tuple[str, ...]) -> frozenset[str]:

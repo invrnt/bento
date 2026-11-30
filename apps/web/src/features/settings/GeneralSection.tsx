@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppWindow, Languages, Palette } from "lucide-react";
+import { AppWindow, History, Languages, Palette } from "lucide-react";
 
 import type { DesktopPlatform } from "../../api/settingsDesktop";
 import { Callout } from "../../components/Callout";
@@ -8,6 +8,7 @@ import { ThemeSwitcher } from "../../components/ThemeSwitcher";
 import { defaultLocale, t } from "../../i18n/dictionary";
 import type { Locale } from "../../i18n/dictionary";
 import { setLocale, supportedLocales } from "../../i18n/locale";
+import { memoriesEnabled, setMemoriesEnabled } from "../photos/timeline/MemoriesCard";
 import { getDesktopPreferences, hasDesktopPreferences, isLaunchAtLoginError, setDesktopPreferences } from "../onboarding/desktopHost";
 import type { DesktopPreferences } from "../onboarding/desktopHost";
 import { SettingsCard, ToggleRow } from "./SettingsCard";
@@ -45,6 +46,8 @@ export function GeneralSection({ desktop, onLocaleChange = (locale) => setLocale
         </div>
       </SettingsCard>
 
+      <MemoriesPreferenceCard />
+
       <DesktopPreferencesCard desktop={desktop} />
 
       {desktop ? (
@@ -53,6 +56,25 @@ export function GeneralSection({ desktop, onLocaleChange = (locale) => setLocale
         </section>
       ) : null}
     </div>
+  );
+}
+
+/** Recuerdos is a per-device preference (localStorage), read by Fotos on its next render. */
+function MemoriesPreferenceCard() {
+  const [enabled, setEnabled] = useState(memoriesEnabled);
+
+  return (
+    <SettingsCard icon={<History />} title={t("prefs.memories.title")}>
+      <ToggleRow
+        checked={enabled}
+        description={t("prefs.memories.body")}
+        label={t("prefs.memories.label")}
+        onChange={(value) => {
+          setMemoriesEnabled(value);
+          setEnabled(value);
+        }}
+      />
+    </SettingsCard>
   );
 }
 

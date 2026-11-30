@@ -40,7 +40,7 @@ Every screen, state, and string is reviewed against these. A feature that breaks
 
 - **Fotos** — the photo and video timeline of the whole library.
 - **Archivos** — Drive: folders and files, with `+ Nuevo`.
-- **Colecciones** — Álbumes, Favoritos, Documentos, Videos, Del teléfono (this phone's backup folders), Importado de Telegram, Papelera.
+- **Colecciones** — Álbumes, Favoritos, Documentos, Videos, Importado de Telegram, Papelera.
 - **Buscar** — the search pill on every destination opens the full-screen search (shared-axis transition); it is not a tab.
 - **Avatar** (top right) — opens the **Cuenta y actividad** sheet (§7). Its ring is the global status indicator.
 - **Ajustes** — from the sheet, never a tab.
@@ -80,12 +80,13 @@ The best path is three taps and zero typing.
 
 ### 4.3 Fotos
 
-- **Grid:** uniform square tiles, 3 columns on compact width (4-7 on wider windows), 2 dp gutters. Pinch to change density (2 ↔ 3 ↔ 5 columns ↔ month view with 8-column micro tiles), anchored on the pinch focal item, with a haptic tick per step.
-- **Headers:** sticky month header (`Marzo de 2024`, `text-xl` equivalent) and day sub-headers (`Mar, 12 de mar.` in `ink-muted`); day headers carry a select-all circle in selection mode.
+- **Grid:** uniform square tiles, 3 columns on compact width (4-7 on wider windows), 2 dp gutters. Pinch to change density (2 ↔ 3 ↔ 5 columns ↔ month view with 8-column micro tiles ↔ year view with 12-column micro tiles), anchored on the pinch focal item, with a haptic tick per step.
+- **Headers:** sticky month header (`Marzo de 2024`, `text-xl` equivalent) and day sub-headers (`Mar, 12 de mar.` in `ink-muted`), grouped by the local day the photo was taken (`taken_local`); day headers carry a select-all circle in selection mode.
 - **Fast scroller:** appears on scroll, a thumb on the right edge with a date bubble ("mar. 2024") and year ticks; dragging is O(1) (jump by index, never by layout), with haptic ticks at year boundaries.
-- **Tiles:** thumbnail sized to the cell (`size` hint, §api), `sunken` placeholder and 120 ms fade-in. Overlays (bottom-left, small, with shadow for legibility): video duration `0:42`; favorite heart (shu, brand rule as on web); `CloudUpload` glyph for items on this phone that are not uploaded yet; `CloudOff` for items whose upload failed for good (tap opens Activity). No glyph means "safe in your cloud".
+- **Tiles:** thumbnail sized to the cell (`size` hint, §api) over its thumbhash placeholder (colour, never a grey square), 120 ms fade-in. Overlays (bottom-left, small, with shadow for legibility): video duration `0:42`; favorite heart (shu, brand rule as on web); `CloudUpload` glyph for items on this phone that are not uploaded yet; `CloudOff` for items whose upload failed for good (tap opens Activity). No glyph means "safe in your cloud".
 - **Selection:** long-press selects and enters selection mode; dragging after the long-press range-selects across rows with auto-scroll near edges (the core Google-Photos-class gesture, must be flawless at 120 Hz). The top bar becomes the selection bar ("12 seleccionados", close, select all); a floating action bar slides up: `Compartir`, `Añadir a álbum`, `Favorito`, `Eliminar`, overflow (`Mover a carpeta`, `Guardar en el teléfono`, `Enviar por Telegram…`).
 - **Cards (top of grid, max one at a time):** backup off (§4.1 step 4), partial media access, kit pending, phone storage low, sign-in needed. Each has one action and a dismiss.
+- **Recuerdos:** one compact card "Hace 3 años · 12 fotos" on days with photos from the same date in earlier years; dismissible, off switch in Ajustes.
 - **Empty:** new vault with backup off → illustration + `Respaldar fotos del teléfono` + `Subir fotos` (photo picker).
 
 ### 4.4 Visor (photo/video viewer)
@@ -93,9 +94,10 @@ The best path is three taps and zero typing.
 - Always the dark `media` scheme, edge-to-edge, system bars hidden on tap.
 - Opens with a shared-element transform from the tile (the tile's thumbnail is the first frame, so the open is instant even for remote originals). Progressive quality: tile thumbnail → large preview → original (for images ≤ 40 MP), crossfaded without flicker.
 - Gestures: horizontal paging across the current collection; pinch and double-tap zoom with subsampled tiles for large images; one-finger zoom (double-tap-hold-drag); swipe down (or predictive back) shrinks the photo back into its tile; swipe up opens the info sheet.
-- **Info sheet:** date and time, filename (editable), size and dimensions, camera/lens/exposure from EXIF, location as place text or coordinates with `Abrir en Mapas` (system intent, no embedded map service), folder path (tap navigates), albums, and the storage line: "En tu nube · cifrado", "En este teléfono · se subirá con Wi-Fi", or "Subiendo… 64 %". Device that added it ("Añadido desde Portátil de Ana").
-- **Bottom actions:** `Compartir` (system share of a decrypted temporary copy; the first time a sheet explains "Se compartirá una copia sin cifrar"), `Favorito`, `Añadir a álbum`, `Eliminar` (to trash with undo). Overflow: `Enviar por Telegram…`, `Guardar en el teléfono` (MediaStore `Pictures/Bento`), `Mover a carpeta`, `Renombrar`, `Abrir con…`, `Usar como…` (wallpaper/contact via system intent), `Detalles`.
-- **Video:** Media3 ExoPlayer streaming through Range requests (remote encrypted parts decrypted by range), scrubbing thumbnails when available, play/pause on tap, mute toggle, picture-in-picture when leaving the app during playback, playback speed in overflow. Starts within 1 s on Wi-Fi for cached or remote video.
+- **Info sheet:** date and time with its zone ("Fecha estimada · Editar" when estimated), filename (editable), size and dimensions, camera/lens/exposure from EXIF, location as place text or coordinates with `Abrir en Mapas` (system intent, no embedded map service), folder path (tap navigates), albums, and the storage line: "En tu nube · cifrado", "En este teléfono · se subirá con Wi-Fi", or "Subiendo… 64 %". Device that added it ("Añadido desde Portátil de Ana"; shown only here). "Versión editada · la anterior está en la Papelera" for a photo edited on the phone.
+- **Bottom actions:** `Compartir` (system share of a decrypted temporary copy; the first time a sheet explains "Se compartirá una copia sin cifrar"), `Favorito`, `Añadir a álbum`, `Eliminar` (to trash with undo). Overflow: `Enviar por Telegram…`, `Guardar en el teléfono` (MediaStore `Pictures/Bento`), `Mover a carpeta`, `Renombrar`, `Editar fecha y hora` (also for a selection), `Girar` (metadata-only, synced), `Abrir con…`, `Usar como…` (wallpaper/contact via system intent), `Detalles`.
+- **Motion Photo:** long-press plays the embedded video; a `Movimiento` toggle.
+- **Video:** Media3 ExoPlayer streaming through Range requests (remote encrypted parts decrypted by range), play/pause on tap, mute toggle, picture-in-picture when leaving the app during playback, playback speed in overflow. Starts within 1 s on Wi-Fi for cached or remote video.
 - **Offline, not cached:** the preview shows with "Necesitas conexión para ver el original" and `Disponible sin conexión` as a hint for next time.
 
 ### 4.5 Archivos
@@ -120,7 +122,7 @@ The best path is three taps and zero typing.
 
 - Full screen, field focused, keyboard open. Before typing: recent searches (local only, swipe to remove, `Borrar historial`), and suggestion chips — types (Fotos, Videos, PDF, Documentos, Hojas de cálculo), time ("Este mes", "El año pasado", detected years), recent folders, albums.
 - As you type: results update with 150 ms debounce, grouped (Fotos as a horizontal strip, Archivos and Documentos as rows). Each row shows the match reason with `Sparkles` ("Texto en la imagen: «factura de luz»", "Nombre", "Carpeta Trabajo") and highlights the matched fragment.
-- Filters row (chips with sheets): Tipo, Fecha (range picker), Carpeta, Origen (Este teléfono, Otros dispositivos, Telegram).
+- Filters row (chips with sheets): Tipo, Fecha (range picker), Carpeta, Dispositivo (which device added it).
 - Search by meaning is shown only when the phone has the capability (v1: not on Android, `architecture/android-runtime.md` §7); the empty-result state never mentions it.
 - No results: "No encontramos «factura»" + suggestion to remove filters + `Buscar en todas las carpetas` when scoped.
 
@@ -128,7 +130,6 @@ The best path is three taps and zero typing.
 
 - **Álbumes:** 2-column grid of 4:3 covers with title and count; `Nuevo álbum` opens the photo picker over the library (multi-select grid of Bento photos) then a title field. Album detail = photo grid + `Añadir fotos`, `Renombrar`, `Cambiar portada`, `Eliminar álbum` (photos stay).
 - **Favoritos, Videos, Documentos:** filtered grids/lists with the same behaviors as Fotos/Archivos.
-- **Del teléfono:** one row per backed-up phone folder (Cámara, Capturas, WhatsApp Images…) with count and status.
 - **Importado de Telegram:** imported items; `Importar de Telegram` opens the chat picker (Mensajes guardados first, then recent chats with avatars) → media grid with select all → import in background.
 - **Papelera:** items with "Se eliminará en 12 días", `Restaurar`, `Eliminar para siempre`, `Vaciar papelera` (confirmation with count and size).
 
@@ -145,14 +146,11 @@ Unchanged protocol. The phone imports Inbox items while it is the active device 
 
 ## 5. Phone backup (camera roll)
 
-- **Sources:** MediaStore buckets with counts and thumbnails, `Cámara` and `Capturas de pantalla` on by default, others suggested (WhatsApp Images, Telegram, Descargas). Each enabled bucket maps to Drive folder `Del teléfono/<device name>/<bucket name>` and to the Fotos timeline.
-- **Detection:** content-URI triggers for new media plus a periodic reconcile (12 h) and on app open. New photos appear in Fotos within 2 s when the app is open (local-first ingestion) and upload by policy.
-- **Dedup:** a photo already in the vault (same sha256, from any device) is linked, not uploaded twice. Edited photos (new generation) upload as a new version only if the bytes changed.
-- **Policy:** `Solo con Wi-Fi` (default on; unmetered networks), `Videos solo con Wi-Fi` (always on unless explicitly enabled), `Solo mientras carga` (default off), `Pausar con batería baja` (always, by the system and by Bento below 15 %), `Ahorro de datos` respected. Users can `Respaldar ahora` to lift the Wi-Fi rule once.
-- **Initial backup** of an existing roll (e.g. 18,000 items) runs as a user-initiated data transfer with a persistent progress notification ("Respaldando 1.240 de 18.000 · Pausar"), resumes after reboots, and estimates time once it has 2 min of throughput.
-- **Location:** with `ACCESS_MEDIA_LOCATION` granted, original EXIF GPS is preserved; if denied, the person is told once: "Tus fotos se guardarán sin ubicación." (Android redacts it otherwise.)
-- **Liberar espacio:** Ajustes › Respaldo › `Liberar 3,2 GB en este teléfono` lists phone originals that are fully uploaded and verified (blob confirmed, sha256 matched), shows a summary, and deletes them through the system delete request (the system shows its own confirmation; items go to the system trash where available). Never automatic. Bento keeps thumbnails so the timeline is unchanged.
-- **Status:** Ajustes › Respaldo header: "Todo respaldado ✓ · hace 3 min" / "Quedan 340 · esperando Wi-Fi" / "Pausado · batería baja".
+Specified in `execution/photo-backup-program.md` §1 (screen **Elige qué respaldar**, detection, policy, ETA) and `api/photo-backup-contract.md`. In short:
+
+- Only camera folders are recommended and on by default; screenshots and every other folder (WhatsApp, Telegram, Descargas…) are listed but off.
+- Everything backed up lands in `Fotos/<año>/<mes>` by local capture date; the source device is metadata only.
+- Backup is one-way: deleting on the phone never deletes the copy. Duplicates are linked, never uploaded twice; `Liberar espacio` and the status header in Ajustes › Respaldo stay as before.
 
 ## 6. Permissions
 

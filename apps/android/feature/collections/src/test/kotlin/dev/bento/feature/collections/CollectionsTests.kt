@@ -26,7 +26,7 @@ import androidx.compose.ui.test.performTextInput
 import dev.bento.api.generated.TelegramMediaResponse
 import dev.bento.data.DocumentEntry
 import dev.bento.data.DocumentsRepository
-import dev.bento.data.PhoneFolder
+import dev.bento.data.TimelineFilter
 import dev.bento.designsystem.component.AvatarStatus
 import dev.bento.designsystem.component.BentoSnackbarHostState
 import dev.bento.designsystem.component.FileKind
@@ -103,12 +103,6 @@ private val sampleDocs = DocumentsRepository.Result(
     truncated = false
 )
 
-private val sampleFolders = listOf(
-    PhoneFolder("s1", "Cámara", "media_store", true, "idle", 1_240, 1_240, 0, "2024-03-20T10:00:00Z", null),
-    PhoneFolder("s2", "Capturas de pantalla", "media_store", true, "idle", 312, 300, 12, null, null),
-    PhoneFolder("s3", "WhatsApp Images", "media_store", false, "idle", 0, 0, 0, null, null)
-)
-
 private val sampleTelegram = TelegramMediaViewModel.MediaUi(
     listOf(
         TelegramMediaResponse("2024-03-14T10:00:00Z", "photo_2024-03-14.jpg", "photo", 11, 2_100_000),
@@ -127,13 +121,12 @@ private fun navigation(log: MutableList<String> = mutableListOf()) = Collections
     addToAlbum = { log += "add:$it" },
     openFavorites = { log += "favorites" },
     openVideos = { log += "videos" },
+    openScreenshots = { log += "screenshots" },
     openDocuments = { log += "documents" },
-    openPhone = { log += "phone" },
     openTelegram = { log += "telegram" },
     openTelegramChats = { log += "telegram-chats" },
     openTelegramChat = { id, _ -> log += "chat:$id" },
     openTrash = { log += "trash" },
-    openBackupSettings = { log += "backup" },
     openViewer = { id, _, _ -> log += "viewer:$id" }
 )
 
@@ -156,6 +149,17 @@ class CollectionsModelTest {
         assertEquals(0, TrashItem.daysLeft("2024-03-19T00:00:00Z", NOW))
         assertNull(TrashItem.daysLeft(null, NOW))
         assertNull(TrashItem.from(buildJsonObject { put("name", JsonPrimitive("sin id")) }))
+    }
+
+    @Test
+    fun `library rows map to backend timeline filters`() {
+        assertEquals(TimelineFilter.Favorites, MediaFilter.Favorites.timeline)
+        assertEquals(TimelineFilter.Videos, MediaFilter.Videos.timeline)
+        assertEquals(TimelineFilter.Screenshots, MediaFilter.Screenshots.timeline)
+        assertEquals(
+            MediaFilter.entries.size,
+            MediaFilter.entries.map { copyOf(it).title }.distinct().size
+        )
     }
 
     @Test
@@ -186,13 +190,25 @@ class CollectionsUiTest {
             }
         }
         compose.onNodeWithText("Favoritos").performClick()
+        compose.onNodeWithText("Capturas").performClick()
         compose.onNodeWithText("Papelera").performClick()
         compose.onNodeWithText("Importado de Telegram").performClick()
         compose.onNodeWithTag(CollectionsTestTags.Hub).performScrollToNode(hasText("Viaje a Cartagena"))
         compose.onNodeWithText("12 elementos", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Viaje a Cartagena").performClick()
         compose.onNodeWithText("Nuevo álbum").performClick()
-        assertEquals(listOf("favorites", "trash", "telegram", "album:a1", "new-album"), log)
+        assertEquals(listOf("favorites", "screenshots", "trash", "telegram", "album:a1", "new-album"), log)
+    }
+
+    @Test
+    fun `del telefono is not a collection`() {
+        compose.setContent {
+            BentoTheme(reducedMotion = true) {
+                CollectionsContent(MediaSamples.albums, false, AccountSummary("Ana", AvatarStatus.Idle), navigation())
+            }
+        }
+        compose.onAllNodesWithText("Del teléfono").assertCountEquals(0)
+        compose.onNodeWithText("Videos").assertIsDisplayed()
     }
 
     @Test
@@ -369,8 +385,6 @@ class CollectionsScreenshotTest(private val state: ScreenState) {
                 DocumentsContent(Loadable.Ready(DocumentsRepository.Result(emptyList(), false)), {}, {}, {})
             },
             ScreenState("collections-documents-error") { DocumentsContent(Loadable.Failed, {}, {}, {}) },
-            ScreenState("collections-phone") { PhoneFoldersContent(Loadable.Ready(sampleFolders), {}, {}, {}) },
-            ScreenState("collections-phone-empty") { PhoneFoldersContent(Loadable.Ready(emptyList()), {}, {}, {}) },
             ScreenState("collections-telegram") { TelegramImportsContent({}, {}) },
             ScreenState("collections-telegram-media") {
                 TelegramMediaContent("Mensajes guardados", Loadable.Ready(sampleTelegram), "all", setOf(11L), {}, {}, {}, {}, {}, {})

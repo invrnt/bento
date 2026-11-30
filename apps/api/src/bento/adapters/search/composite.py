@@ -48,6 +48,7 @@ from bento.infrastructure.db.models import (
     AlbumAssetModel,
     AlbumModel,
     AssetModel,
+    AssetSourceModel,
     AssetTextModel,
     FolderModel,
     OCRBlockModel,
@@ -158,7 +159,7 @@ class CompositeSearchIndex(SearchIndexPort):
             self._add_metadata_hits(candidates, effective, parsed, lexical, candidate_limit)
             self._add_recent_asset_hits(candidates, effective, parsed, candidate_limit)
         self._add_ocr_block_hits(candidates, effective, lexical, candidate_limit)
-        if effective.origin is None:  # folders and albums have no origin
+        if effective.origin is None and effective.device_id is None:  # folders and albums have neither
             self._add_collection_hits(candidates, effective, lexical, candidate_limit)
         self._add_container_hits(candidates, effective, lexical, candidate_limit)
 
@@ -266,6 +267,8 @@ class CompositeSearchIndex(SearchIndexPort):
                     continue
                 model = session.get(AssetModel, hit.asset_id)
                 if model is None or model.deleted_at is not None or not _origin_matches(model.origin, query.origin):
+                    continue
+                if query.device_id is not None and not _from_device(session, model.id, query.device_id):
                     continue
                 candidate = _asset_candidate(session, model, _asset_result_type(model, query.result_type))
                 candidate.text_score = max(candidate.text_score, hit.score)
@@ -569,6 +572,7 @@ def _effective_query(query: SearchQuery, parsed: ParsedSearchQuery) -> SearchQue
         limit=query.limit,
         cursor=query.cursor,
         origin=query.origin,
+        device_id=query.device_id,
     )
 
 
@@ -597,7 +601,24 @@ def _asset_conditions(query: SearchQuery) -> list[object]:
         conditions.append(asset_date <= query.date_to)
     if query.origin is not None:
         conditions.append(_origin_condition(query.origin))
+    if query.device_id is not None:
+        conditions.append(AssetModel.id.in_(_device_asset_ids(query.device_id)))
     return conditions
+
+
+def _device_asset_ids(device_id: str) -> Select[tuple[str]]:
+    return select(AssetSourceModel.asset_id).where(AssetSourceModel.device_id == device_id)
+
+
+def _from_device(session: Session, asset_id: str, device_id: str) -> bool:
+    return (
+        session.scalar(
+            select(AssetSourceModel.asset_id)
+            .where(AssetSourceModel.asset_id == asset_id, AssetSourceModel.device_id == device_id)
+            .limit(1)
+        )
+        is not None
+    )
 
 
 _TELEGRAM_ORIGINS = ("telegram_inbox", "telegram_import")

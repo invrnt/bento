@@ -1,4 +1,5 @@
-"""`GET /assets/{id}/content`: decrypted, range-capable streaming of an asset's original."""
+"""`GET /assets/{id}/content`: decrypted, range-capable streaming of an asset's original; `GET /assets/{id}/motion`:
+the same for the video trailing a Motion Photo."""
 
 from __future__ import annotations
 
@@ -10,7 +11,8 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from bento.application.content import AssetContentService, ContentSource
-from bento.domain.errors import DomainError
+from bento.domain.assets import MediaSubtype
+from bento.domain.errors import AssetNotFoundError, DomainError
 from bento.infrastructure.storage_pipeline import StoragePipelineComponents, get_storage_pipeline
 
 router = APIRouter()
@@ -96,11 +98,57 @@ async def asset_content(asset_id: str, request: Request) -> Response:
         source = await content.open_original(asset_id)
     except DomainError as exc:
         return error_response(request, exc)
-    size = source.size_bytes
+    return await _range_response(
+        request,
+        content,
+        source,
+        base=0,
+        size=source.size_bytes,
+        media_type=source.asset.metadata.mime_type,
+        filename=source.asset.filename,
+    )
+
+
+@router.head("/assets/{asset_id}/motion", response_model=None, include_in_schema=False)
+@router.get("/assets/{asset_id}/motion", response_model=None)
+async def asset_motion_video(asset_id: str, request: Request) -> Response:
+    """The MP4 trailing a Motion Photo's original (its last `motion_video_bytes`), range-capable; 404 otherwise."""
+    try:
+        content = pipeline(request).content
+        source = await content.open_original(asset_id)
+        metadata = source.asset.metadata
+        length = metadata.motion_video_bytes or 0
+        if metadata.media_subtype != MediaSubtype.MOTION_PHOTO or length <= 0 or length > source.size_bytes:
+            raise AssetNotFoundError(asset_id)
+    except DomainError as exc:
+        return error_response(request, exc)
+    stem = source.asset.filename.rsplit(".", 1)[0] or "motion"
+    return await _range_response(
+        request,
+        content,
+        source,
+        base=source.size_bytes - length,
+        size=length,
+        media_type="video/mp4",
+        filename=f"{stem}.mp4",
+    )
+
+
+async def _range_response(
+    request: Request,
+    content: AssetContentService,
+    source: ContentSource,
+    *,
+    base: int,
+    size: int,
+    media_type: str,
+    filename: str,
+) -> Response:
+    """Serves `size` bytes of `source` starting at `base`, honouring a single `Range` relative to that window."""
     headers = {
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, no-store",
-        "Content-Disposition": inline_disposition(source.asset.filename),
+        "Content-Disposition": inline_disposition(filename),
         "Content-Security-Policy": CONTENT_SECURITY_POLICY,
         "X-Content-Type-Options": "nosniff",
     }
@@ -116,15 +164,14 @@ async def asset_content(asset_id: str, request: Request) -> Response:
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
     length = max(0, end - start + 1)
     headers["Content-Length"] = str(length)
-    media_type = source.asset.metadata.mime_type
     if request.method == "HEAD" or length == 0:
         return Response(status_code=status, headers=headers, media_type=media_type)
     try:
-        first = await content.read_source_range(source, start, min(STREAM_CHUNK_BYTES, length))
+        first = await content.read_source_range(source, base + start, min(STREAM_CHUNK_BYTES, length))
     except DomainError as exc:
         return error_response(request, exc)
     return StreamingResponse(
-        _stream(content, source, first, start, length),
+        _stream(content, source, first, base + start, length),
         status_code=status,
         headers=headers,
         media_type=media_type,

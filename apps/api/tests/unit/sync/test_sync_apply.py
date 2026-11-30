@@ -18,6 +18,7 @@ from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import (
     AlbumAssetModel,
     AssetModel,
+    AssetSourceModel,
     BlobRefModel,
     FolderModel,
     SyncOutboxModel,
@@ -252,3 +253,36 @@ def test_assets_from_peers_have_unknown_provenance_and_are_never_indexed_here(fa
     assert row is not None and row.origin is None
     remote = asset_from_model(row)
     assert remote.origin is None and not remote.ai_indexing_allowed
+
+
+def test_asset_sources_apply_by_composite_key_and_go_with_their_asset(factory: sessionmaker[Session]) -> None:
+    key = "asset_1:dev_phone:phone_folder:WhatsApp: Images"
+    fields = {"asset_id": "asset_1", "device_id": "dev_phone", "kind": "phone_folder", "label": "WhatsApp: Images",
+              "bucket_kind": None, "added_at": ISO}
+    apply(
+        factory,
+        op(SyncEntity.ASSET, "asset_1", hlc(10), {**ASSET_FIELDS, "placement": None, "rotation": 90}),
+        op(SyncEntity.ASSET_SOURCE, key, hlc(11), fields),
+        op(SyncEntity.ASSET_SOURCE, "asset_1:dev_phone:upload:", hlc(12), {**fields, "kind": "upload", "label": ""}),
+        op(SyncEntity.ASSET_SOURCE, "asset_1:dev_x:upload:", hlc(13), {**fields, "device_id": "dev_other"}),
+    )
+    apply(factory, op(SyncEntity.ASSET_SOURCE, key, hlc(14), {"bucket_kind": "camera"}))
+    with session_scope(factory) as session:
+        row = session.get(AssetModel, "asset_1")
+        assert row is not None and (row.placement, row.rotation) == ("auto", 90)
+        rows = sorted((r.device_id, r.kind, r.label, r.bucket_kind) for r in session.scalars(select(AssetSourceModel)))
+        assert rows == [
+            ("dev_phone", "phone_folder", "WhatsApp: Images", "camera"),
+            ("dev_phone", "upload", "", None),
+            ("dev_x", "upload", "", None),  # the key wins over a disagreeing field
+        ]
+        assert list(session.scalars(select(SyncOutboxModel))) == []
+
+    apply(factory, op(SyncEntity.ASSET_SOURCE, "asset_1:dev_x:upload:", hlc(20), purge=True))
+    with session_scope(factory) as session:
+        assert len(list(session.scalars(select(AssetSourceModel)))) == 2
+    apply(factory, op(SyncEntity.ASSET, "asset_1", hlc(30), purge=True))
+    assert apply(factory, op(SyncEntity.ASSET_SOURCE, "asset_1:dev_y:share:", hlc(40), {**fields, "device_id": "dev_y",
+                                                                                        "kind": "share", "label": ""})) > 0
+    with session_scope(factory) as session:
+        assert list(session.scalars(select(AssetSourceModel))) == []

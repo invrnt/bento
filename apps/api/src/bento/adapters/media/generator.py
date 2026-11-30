@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json
 import subprocess
 from pathlib import Path
+from typing import Any
 
 from bento.adapters.media.image_formats import open_formats
+from bento.adapters.media.thumbhash import MAX_SIDE as THUMBHASH_MAX_SIDE
+from bento.adapters.media.thumbhash import rgba_to_thumbhash
 from bento.application.media.service import GeneratedMediaFile
 from bento.domain.assets import Asset, AssetKind
 from bento.domain.errors import UnsupportedMediaTypeError
@@ -69,6 +73,7 @@ class LocalMediaGenerator:
                         mime_type="image/jpeg",
                         width=width,
                         height=height,
+                        thumbhash=thumbhash_of_image(copy) if max_side == 256 else None,
                     )
                 )
         return tuple(generated)
@@ -152,6 +157,7 @@ class LocalMediaGenerator:
                 mime_type="image/jpeg",
                 width=None,
                 height=None,
+                thumbhash=thumbhash_of_file(output),
             ),
         )
 
@@ -203,6 +209,7 @@ def _generated_file(
     mime_type: str,
     width: int | None,
     height: int | None,
+    thumbhash: str | None = None,
 ) -> GeneratedMediaFile:
     return GeneratedMediaFile(
         path=path,
@@ -213,7 +220,32 @@ def _generated_file(
         sha256=_sha256(path),
         width=width,
         height=height,
+        thumbhash=thumbhash,
     )
+
+
+def thumbhash_of_image(image: Any) -> str | None:
+    """Base64 ThumbHash of a Pillow image, computed on its ≤ 100 px downscale; None when it cannot be encoded."""
+    try:
+        small = image.copy()
+        small.thumbnail((THUMBHASH_MAX_SIDE, THUMBHASH_MAX_SIDE))
+        rgba = small.convert("RGBA")
+        width, height = rgba.size
+        return base64.b64encode(rgba_to_thumbhash(width, height, rgba.tobytes())).decode("ascii")
+    except Exception:  # noqa: BLE001 - a placeholder is optional, never fail the thumbnail for it
+        return None
+
+
+def thumbhash_of_file(path: Path) -> str | None:
+    """`thumbhash_of_image` of a generated JPEG thumbnail (Pillow required)."""
+    try:
+        from PIL import Image
+
+        with Image.open(path, formats=("JPEG", "PNG", "WEBP")) as image:
+            image.load()
+            return thumbhash_of_image(image)
+    except Exception:  # noqa: BLE001 - Pillow missing or unreadable output
+        return None
 
 
 def _sha256(path: Path) -> str:

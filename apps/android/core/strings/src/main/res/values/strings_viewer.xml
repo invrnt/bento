@@ -51,4 +51,17 @@
     <string name="viewer_close">Cerrar el visor</string>
     <string name="viewer_open_activity">Ver actividad</string>
     <string name="viewer_loading_original">Cargando el original…</string>
+    <string name="viewer_info_device">Dispositivo</string>
+    <string name="viewer_info_added_from">Añadido desde %1$s</string>
+    <string name="viewer_info_edited_version">Versión editada · la anterior está en la Papelera</string>
+    <string name="viewer_info_estimated_date">Fecha estimada por %1$s · Editar</string>
+    <string name="viewer_info_estimated_generic">Fecha estimada · Editar</string>
+    <string name="viewer_estimated_source_filename">el nombre del archivo</string>
+    <string name="viewer_estimated_source_file_mtime">la fecha del archivo</string>
+    <string name="viewer_estimated_source_upload">la fecha de subida</string>
+    <string name="viewer_action_edit_date">Editar fecha y hora</string>
+    <string name="viewer_action_rotate">Girar</string>
+    <string name="viewer_date_changed">Se cambió la fecha</string>
+    <string name="viewer_rotated">Se giró la foto</string>
+    <string name="viewer_motion">Movimiento</string>
 </resources>

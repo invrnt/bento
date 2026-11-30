@@ -1,19 +1,26 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
-from bento.application.ingestion.metadata import ExtractedUploadMetadata
+from bento.application.ingestion.metadata import ExtractedUploadMetadata, MediaFacts
 from bento.application.upload import UploadAssetCommand, UploadAssetResult, UploadAssetUseCase
-from bento.domain.assets import Asset, AssetMode, AssetOrigin
+from bento.domain.asset_sources import AssetSource
+from bento.domain.assets import Asset, AssetMode, AssetOrigin, MediaSubtype
 from bento.domain.errors import AssetNotFoundError, UnsupportedMediaTypeError
 from bento.domain.manifest import ManifestEntityType, ManifestEventType
+from bento.domain.media_buckets import BucketKind
+from bento.domain.photo_layout import Placement
+from bento.domain.photo_time import CaptureTime, resolve_capture_time
 from bento.domain.storage import BlobKind, BlobRef
 from bento.ports.manifest import ManifestJournalPort
 from bento.ports.repositories import AssetRepositoryPort, ClockPort
+
+if TYPE_CHECKING:
+    from bento.ports.device import TimeZonePort
 
 
 class BlobRefCatalogPort(Protocol):
@@ -83,8 +90,17 @@ class UploadedAssetFile:
     allow_duplicate: bool = True
     folder_resolver: Callable[[AssetMode], Awaitable[str | None]] | None = None
     origin: AssetOrigin = AssetOrigin.DEVICE
-    # Capture time known to the source (MediaStore `DATE_TAKEN`) when the file itself carries none.
-    taken_at: datetime | None = None
+    # Evidence known to the source, not the file: MediaStore `DATE_TAKEN` (epoch ms) and the file's mtime.
+    mediastore_taken_ms: int | None = None
+    file_mtime: datetime | None = None
+    # MediaStore/bridge facts; used only when the file itself has none.
+    width: int | None = None
+    height: int | None = None
+    duration_ms: int | None = None
+    source: AssetSource | None = None
+    """Where the file came from; written after ingest with the resulting asset id."""
+    placement: Placement | None = None
+    """None: decided by rule (folder given -> MANUAL, photo mode without folder -> AUTO layout)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,10 +116,14 @@ class AssetIngestionService:
         upload: UploadAssetUseCase,
         blob_refs: BlobRefCatalogPort,
         metadata_extractor: UploadMetadataExtractorPort,
+        clock: ClockPort,
         remote_uploads: RemoteUploadSchedulerPort | None = None,
         indexing: IndexingPolicy | IndexingPolicySourcePort | None = None,
+        time_zone: TimeZonePort | None = None,
     ) -> None:
         self._upload = upload
+        self._clock = clock
+        self._time_zone = time_zone
         self._indexing: IndexingPolicy | IndexingPolicySourcePort = indexing or IndexingPolicy()
         self._blob_refs = blob_refs
         self._metadata_extractor = metadata_extractor
@@ -125,8 +145,11 @@ class AssetIngestionService:
                 sha256=metadata.sha256,
                 folder_id=file.folder_id,
                 mode=file.mode,
-                taken_at=metadata.taken_at or file.taken_at,
                 exif=metadata.exif,
+                capture=self._capture(metadata, file),
+                facts=_facts(metadata, file),
+                source=file.source,
+                placement=file.placement,
                 allow_duplicate=file.allow_duplicate,
                 ocr_enabled=indexing.ocr,
                 embeddings_enabled=indexing.embeddings,
@@ -139,6 +162,38 @@ class AssetIngestionService:
             if self._remote_uploads is not None:
                 await self._remote_uploads.schedule(result.blob_ref)
         return result
+
+    def _capture(self, metadata: ExtractedUploadMetadata, file: UploadedAssetFile) -> CaptureTime | None:
+        if not metadata.mime_type.startswith(_MEDIA_PREFIXES):
+            return None
+        evidence = replace(
+            metadata.evidence,
+            uploaded_at=self._clock.now(),
+            zone=self._time_zone.current_zone() if self._time_zone is not None else None,
+            mediastore_taken_ms=file.mediastore_taken_ms,
+            file_mtime=file.file_mtime,
+        )
+        return resolve_capture_time(evidence)
+
+
+_MEDIA_PREFIXES = ("image/", "video/")
+
+
+def _facts(metadata: ExtractedUploadMetadata, file: UploadedAssetFile) -> MediaFacts | None:
+    if not metadata.mime_type.startswith(_MEDIA_PREFIXES):
+        return None
+    facts = metadata.facts()
+    if facts.width is None or facts.height is None:
+        if file.width and file.height and file.width > 0 and file.height > 0:
+            facts = replace(facts, width=file.width, height=file.height)
+    if facts.duration_ms is None and file.duration_ms is not None and file.duration_ms > 0:
+        facts = replace(facts, duration_ms=file.duration_ms)
+    bucket_kind = file.source.bucket_kind if file.source is not None else None
+    if bucket_kind == BucketKind.SCREENSHOTS and facts.media_subtype in {MediaSubtype.PHOTO, MediaSubtype.BURST}:
+        facts = replace(facts, media_subtype=MediaSubtype.SCREENSHOT)
+    elif bucket_kind == BucketKind.SCREEN_RECORDINGS and facts.media_subtype == MediaSubtype.VIDEO:
+        facts = replace(facts, media_subtype=MediaSubtype.SCREEN_RECORDING)
+    return facts
 
 
 class AssetFileQueryService:

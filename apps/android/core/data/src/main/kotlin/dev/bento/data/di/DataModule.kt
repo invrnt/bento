@@ -31,12 +31,12 @@ import kotlinx.coroutines.CoroutineScope
 @InstallIn(SingletonComponent::class)
 object DataModule {
     /** Bumped whenever cached DTO shapes change incompatibly (the drift check regenerates DTOs). */
-    private const val UI_CACHE_SCHEMA = "1"
+    private const val UI_CACHE_SCHEMA = "2"
 
     @Provides
     @Singleton
     fun invalidations(events: EventsClient, @ApplicationScope scope: CoroutineScope): Invalidations =
-        Invalidations().also { it.follow(events, scope) }
+        Invalidations(scope).also { it.follow(events, scope) }
 
     @Provides
     @Singleton

@@ -120,20 +120,33 @@ def local_ingestion(device: VaultDevice) -> Any:
     from bento.adapters.jobs import SQLiteJobQueue
     from bento.adapters.manifest import SQLiteManifestJournal
     from bento.adapters.media import LocalUploadMetadataExtractor
-    from bento.adapters.repositories import SQLiteAssetRepository, SQLiteFolderRepository
+    from bento.adapters.repositories import SQLiteAssetRepository, SQLiteFolderRepository, SqlAssetSourceRepository
     from bento.adapters.storage.local_blob_store import LocalBlobStoreAdapter
     from bento.application.ingestion import AssetIngestionService
+    from bento.application.photo_placement import PhotoPlacementService
     from bento.application.upload import UploadAssetUseCase
+
+    assets = SQLiteAssetRepository(device.sessions)
+    folders = SQLiteFolderRepository(device.sessions)
+    manifest = SQLiteManifestJournal(device.sessions, device.clock, device.data_dir / "journal")
+
+    async def device_id() -> str | None:
+        context = await device.vault.current()
+        return context.device.device_id if context is not None else None
 
     return AssetIngestionService(
         upload=UploadAssetUseCase(
-            assets=SQLiteAssetRepository(device.sessions),
-            folders=SQLiteFolderRepository(device.sessions),
+            assets=assets,
+            folders=folders,
             blob_store=LocalBlobStoreAdapter(device.data_dir / "uploads"),
             jobs=SQLiteJobQueue(device.sessions, device.clock),
-            manifest=SQLiteManifestJournal(device.sessions, device.clock, device.data_dir / "journal"),
+            manifest=manifest,
             clock=device.clock,
+            placement=PhotoPlacementService(folders=folders, assets=assets, manifest=manifest, clock=device.clock),
+            sources=SqlAssetSourceRepository(device.sessions),
+            device_id=device_id,
         ),
         blob_refs=SQLiteBlobRefCatalog(device.sessions, device.clock),
         metadata_extractor=LocalUploadMetadataExtractor(),
+        clock=device.clock,
     )

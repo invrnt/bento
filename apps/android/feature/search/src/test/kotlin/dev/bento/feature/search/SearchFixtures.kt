@@ -25,7 +25,9 @@ object SearchFixtures {
     fun snippet(text: String, vararg highlights: Pair<Int, Int>, source: String = "ocr_text") =
         """{"text":"$text","highlights":[${highlights.joinToString(",") { "[${it.first},${it.second}]" }}],"source":"$source"}"""
 
-    fun page(vararg hits: String, next: String? = null) = """{"items":[${hits.joinToString(",")}],"facets":[],"next_cursor":${str(next)}}"""
+    fun page(vararg hits: String, next: String? = null, devices: List<Pair<String, String?>> = emptyList()) =
+        """{"items":[${hits.joinToString(",")}],"facets":[],"next_cursor":${str(next)},""" +
+            """"devices":[${devices.joinToString(",") { """{"id":"${it.first}","name":${str(it.second)}}""" }}]}"""
 
     fun d(json: String): SearchItemResponse = BentoJson.decodeFromString(SearchItemResponse.serializer(), json)
 

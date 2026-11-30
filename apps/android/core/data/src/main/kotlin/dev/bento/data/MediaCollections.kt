@@ -1,5 +1,6 @@
 package dev.bento.data
 
+import dev.bento.api.generated.BackupSourceResponse
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.generated.BentoInterfacesHttpRoutesTelegramImportRequest
 import dev.bento.api.generated.ImportResponse
@@ -50,35 +51,27 @@ data class PhoneFolder(
 )
 
 class PhoneFoldersRepository(private val api: BentoEndpoints) {
-    suspend fun folders(): List<PhoneFolder> = parsePhoneFolders(api.listBackupSources())
+    suspend fun folders(): List<PhoneFolder> = api.listBackupSources().items.map { it.toPhoneFolder() }
 
     /** With partial media access (Android 14 "Seleccionar fotos"), how many photos Bento can see; null otherwise. */
     suspend fun partialAccessVisible(): Int? {
-        val status = api.backupStatus() as? JsonObject ?: return null
-        val partial = (status["partial_access"] as? JsonPrimitive)?.booleanOrNull ?: false
-        if (!partial) return null
+        if (!api.backupStatus().partialAccess) return null
         return folders().filter { it.kind == "media_store" }.sumOf { it.filesTotal }
     }
 }
 
-internal fun parsePhoneFolders(element: JsonElement): List<PhoneFolder> {
-    val items = ((element as? JsonObject)?.get("items") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-    return items.mapNotNull { item ->
-        val id = item.string("id") ?: return@mapNotNull null
-        PhoneFolder(
-            id = id,
-            label = item.string("label") ?: item.string("path").orEmpty().substringAfterLast('/'),
-            kind = item.string("kind") ?: "folder",
-            enabled = (item["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
-            state = item.string("state") ?: "idle",
-            filesTotal = item.int("files_total"),
-            filesDone = item.int("files_done"),
-            filesPending = item.int("files_pending"),
-            lastScanAt = item.string("last_scan_at"),
-            error = item.string("error")
-        )
-    }
-}
+internal fun BackupSourceResponse.toPhoneFolder(): PhoneFolder = PhoneFolder(
+    id = id,
+    label = label.ifBlank { path.substringAfterLast('/') },
+    kind = kind,
+    enabled = enabled,
+    state = state,
+    filesTotal = filesTotal.toInt(),
+    filesDone = filesDone.toInt(),
+    filesPending = filesPending.toInt(),
+    lastScanAt = lastScanAt,
+    error = error
+)
 
 /** A document (not a photo or video) anywhere in Drive, for Colecciones › Documentos. */
 data class DocumentEntry(

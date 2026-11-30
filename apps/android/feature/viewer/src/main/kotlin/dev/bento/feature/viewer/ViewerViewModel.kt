@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -25,6 +27,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.bento.api.ApiException
+import dev.bento.api.AssetPaths
 import dev.bento.api.BentoMediaUris
 import dev.bento.api.bentoDataSourceFactory
 import dev.bento.api.di.LoopbackClient
@@ -35,12 +38,14 @@ import dev.bento.data.DriveRepository
 import dev.bento.data.OverlayStore
 import dev.bento.data.TimelineEntry
 import dev.bento.data.TimelineRepository
+import dev.bento.data.Undoable
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.EngineState
 import dev.bento.feature.photos.MediaActions
 import dev.bento.feature.photos.UiText
 import dev.bento.feature.photos.ViewerSessions
 import dev.bento.feature.photos.ViewerSource
+import dev.bento.feature.photos.date.EditDateResult
 import dev.bento.strings.R as StringsR
 import java.util.Locale
 import kotlinx.coroutines.async
@@ -67,8 +72,13 @@ data class ViewerInfo(
     val folderPath: String? = null,
     val albums: List<AlbumResponse> = emptyList(),
     val pinned: Boolean? = null,
-    val loaded: Boolean = false
+    val loaded: Boolean = false,
+    /** `GET /photos/{id}`: the only response with `sources` and `previous_version_id`. */
+    val detail: AssetResponse? = null
 )
+
+/** A reversible viewer edit (date, rotation): the snackbar offers `Deshacer` for 6 s. */
+class ViewerUndo(val message: UiText, val undo: Undoable)
 
 @OptIn(UnstableApi::class)
 @HiltViewModel(assistedFactory = ViewerViewModel.Factory::class)
@@ -164,9 +174,10 @@ class ViewerViewModel @AssistedInject constructor(
         if (_info.value?.assetId != asset.id) _info.value = null
     }
 
-    fun loadInfo(asset: AssetResponse, locale: Locale) {
-        if (_info.value?.assetId == asset.id && _info.value?.loaded == true) return
-        _info.value = ViewerInfo(asset.id)
+    fun loadInfo(asset: AssetResponse, locale: Locale, force: Boolean = false) {
+        if (!force && _info.value?.assetId == asset.id && _info.value?.loaded == true) return
+        val keep = _info.value?.takeIf { it.assetId == asset.id }
+        _info.value = keep ?: ViewerInfo(asset.id)
         viewModelScope.launch {
             coroutineScope {
                 // The backend's summary first; the original's header is read here only when it is already on the phone.
@@ -175,7 +186,8 @@ class ViewerViewModel @AssistedInject constructor(
                 }
                 val pathJob = async { runCatching { drive.pathOf(asset.id) }.getOrNull() }
                 val albumsJob = async { runCatching { albums.albumsContaining(asset.id) }.getOrDefault(emptyList()) }
-                val (exifValue, path, inAlbums) = awaitAll(exifJob, pathJob, albumsJob)
+                val detailJob = async { runCatching { timeline.asset(asset.id) }.getOrNull() }
+                val (exifValue, path, inAlbums, detail) = awaitAll(exifJob, pathJob, albumsJob, detailJob)
                 @Suppress("UNCHECKED_CAST")
                 if (_info.value?.assetId == asset.id) {
                     _info.value =
@@ -185,7 +197,8 @@ class ViewerViewModel @AssistedInject constructor(
                             path as String?,
                             inAlbums as List<AlbumResponse>,
                             _info.value?.pinned,
-                            loaded = true
+                            loaded = true,
+                            detail = detail as AssetResponse?
                         )
                 }
             }
@@ -202,6 +215,111 @@ class ViewerViewModel @AssistedInject constructor(
                 _message.value = UiText(StringsR.string.common_error_generic)
             }
         }
+    }
+
+    // --- Edits (date, rotation) ----------------------------------------------------------------------------------
+
+    private val _undo = MutableStateFlow<ViewerUndo?>(null)
+    val undo: StateFlow<ViewerUndo?> = _undo.asStateFlow()
+
+    fun undoShown() {
+        _undo.value = null
+    }
+
+    private val _rotations = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    /** Rotation overrides applied on screen right away (the page and the shared-element thumbnail), by asset id. */
+    val rotations: StateFlow<Map<String, Int>> = _rotations.asStateFlow()
+
+    private fun rotationOf(asset: AssetResponse): Int = _rotations.value[asset.id] ?: Rotation.normalize(asset.rotation)
+
+    private fun setRotation(id: String, degrees: Int?) {
+        _rotations.value = if (degrees == null) _rotations.value - id else _rotations.value + (id to degrees)
+    }
+
+    /** `Editar fecha y hora` on one photo; a relative shift is applied to its own wall time. */
+    fun editDate(asset: AssetResponse, result: EditDateResult, locale: Locale) {
+        val (takenLocal, offset) = when (result) {
+            is EditDateResult.Set -> result.takenLocal to result.offsetMin
+
+            is EditDateResult.Shift -> (asset.takenLocal?.let { CaptureLine.shift(it, result.deltaMinutes) } ?: return) to
+                asset.takenOffsetMin?.toInt()
+        }
+        viewModelScope.launch {
+            try {
+                val undoable = timeline.editDate(asset.id, takenLocal, offset)
+                loadInfo(asset, locale, force = true)
+                _undo.value = ViewerUndo(
+                    UiText(StringsR.string.viewer_date_changed),
+                    dev.bento.data.optimistic({}, {}, {}, {
+                        undoable.undo()
+                        loadInfo(asset, locale, force = true)
+                    })
+                )
+            } catch (error: ApiException) {
+                _message.value = UiText(StringsR.string.common_error_generic)
+            }
+        }
+    }
+
+    /** `Girar`: a quarter turn clockwise, metadata only (synced, no re-encode). */
+    fun rotate(asset: AssetResponse) {
+        val before = rotationOf(asset)
+        setRotation(asset.id, Rotation.next(before))
+        viewModelScope.launch {
+            try {
+                val undoable = timeline.rotate(asset.id, Rotation.STEP)
+                _undo.value = ViewerUndo(
+                    UiText(StringsR.string.viewer_rotated),
+                    dev.bento.data.optimistic({}, {}, {}, {
+                        setRotation(asset.id, before)
+                        undoable.undo()
+                    })
+                )
+            } catch (error: ApiException) {
+                setRotation(asset.id, before)
+                _message.value = UiText(StringsR.string.common_error_generic)
+            }
+        }
+    }
+
+    // --- Motion Photo --------------------------------------------------------------------------------------------
+
+    private var motionExo: ExoPlayer? = null
+    private var motionId: String? = null
+
+    /** A second, silent player for Motion Photo clips (looped; never takes audio focus). */
+    val motionPlayer: ExoPlayer
+        get() = motionExo ?: ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(bentoDataSourceFactory(client) { engine.state.value as? EngineState.Ready }))
+            .build()
+            .apply {
+                volume = 0f
+                repeatMode = Player.REPEAT_MODE_ALL
+                trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+            }
+            .also { motionExo = it }
+
+    /** Streams `/assets/{id}/motion` (Range) through the loopback client, which signs only the engine's origin. */
+    fun playMotion(asset: AssetResponse) {
+        val ready = engine.state.value as? EngineState.Ready ?: return
+        if (motionId != asset.id) {
+            motionId = asset.id
+            motionPlayer.setMediaItem(
+                MediaItem.Builder()
+                    .setUri(ready.baseUrl + AssetPaths.motionUrl(asset.id))
+                    .setMimeType(MimeTypes.VIDEO_MP4)
+                    .setMediaId("motion:${asset.id}")
+                    .build()
+            )
+            motionPlayer.prepare()
+        }
+        motionPlayer.seekTo(0)
+        motionPlayer.playWhenReady = true
+    }
+
+    fun stopMotion() {
+        motionExo?.pause()
     }
 
     // --- Video ---------------------------------------------------------------------------------------------------
@@ -238,6 +356,8 @@ class ViewerViewModel @AssistedInject constructor(
     override fun onCleared() {
         exo?.release()
         exo = null
+        motionExo?.release()
+        motionExo = null
     }
 }
 

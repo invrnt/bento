@@ -271,10 +271,15 @@ class ViewerContentTest {
         val harness = harness()
         compose.setContent { Viewer(harness) }
         compose.onNodeWithContentDescription("Añadir a favoritos").performClick()
-        await { harness.transport.count("POST /api/photos/p1/favorite") == 1 }
+        await {
+            harness.transport.calls.any { it.path == "/api/photos/bulk" && it.body.orEmpty().let { b -> "\"favorite\"" in b && "p1" in b } }
+        }
         compose.onNodeWithContentDescription("Eliminar").performClick()
         await { compose.onAllNodesWithText("Deshacer").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Se movió a la papelera").assertExists()
+        await {
+            harness.transport.calls.any { it.path == "/api/photos/bulk" && it.body.orEmpty().let { b -> "\"trash\"" in b && "p1" in b } }
+        }
         compose.onNodeWithText("Deshacer").performClick()
         await { harness.transport.count("POST /api/trash/restore") == 1 }
     }

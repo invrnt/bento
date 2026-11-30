@@ -127,6 +127,39 @@ class SearchUiTest {
     }
 
     @Test
+    fun deviceChipOpensItsSheetAndCanBeRemoved() {
+        val devices = mutableListOf<SearchDevice?>()
+        val sheets = mutableListOf<FilterSheet?>()
+        content(
+            SearchState(
+                query = "x",
+                filters = SearchFilters(device = SearchDevice("d1", "Pixel de Ana")),
+                results = SearchFixtures.results
+            ),
+            SearchActions(onDevice = { devices += it }, onSheet = { sheets += it })
+        )
+        val chip = compose.onNodeWithContentDescription("Dispositivo: Pixel de Ana")
+        chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
+        chip.performScrollTo().performClick()
+        assertEquals(listOf<FilterSheet?>(FilterSheet.Device), sheets)
+        val remove =
+            chip.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Quitar el filtro «Dispositivo»" }
+        compose.runOnIdle { remove.action() }
+        assertEquals(listOf<SearchDevice?>(null), devices)
+    }
+
+    @Test
+    fun deviceSheetListsDevicesAndPicks() {
+        val picked = mutableListOf<SearchDevice?>()
+        val pixel = SearchDevice("d1", "Pixel de Ana")
+        compose.setContent { BentoTheme { DeviceSheetBody(listOf(pixel, SearchDevice("d2", null)), null) { picked += it } } }
+        compose.onNodeWithText("Dispositivo sin nombre").assertExists()
+        compose.onNodeWithText("Pixel de Ana").performClick()
+        compose.onNodeWithText("Cualquiera").performClick()
+        assertEquals(listOf(pixel, null), picked)
+    }
+
+    @Test
     fun originSheetPicks() {
         val picked = mutableListOf<OriginFilter?>()
         compose.setContent { BentoTheme { OriginSheetBody(null) { picked += it } } }

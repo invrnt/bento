@@ -41,7 +41,6 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import dev.bento.api.BentoImage
 import dev.bento.api.generated.TelegramMediaResponse
 import dev.bento.data.DocumentEntry
-import dev.bento.data.PhoneFolder
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonVariant
 import dev.bento.designsystem.component.BentoDialog
@@ -164,96 +163,6 @@ private fun DocumentRow(doc: DocumentEntry, context: android.content.Context, lo
         onClick = onClick,
         onClickLabel = stringResource(StringsR.string.common_action_open_with)
     )
-}
-
-// --- Del teléfono ------------------------------------------------------------------------------------------------------
-
-@Composable
-fun PhoneFoldersRoute(navigation: CollectionsNavigation) {
-    val vm: PhoneFoldersViewModel = hiltViewModel()
-    val state by vm.state.collectAsStateWithLifecycle()
-    PhoneFoldersContent(state, navigation.back, navigation.openBackupSettings, vm::load)
-}
-
-@Composable
-fun PhoneFoldersContent(state: Loadable<List<PhoneFolder>>, onBack: () -> Unit, onBackup: () -> Unit, onRetry: () -> Unit) {
-    val locale = LocalConfiguration.current.locales[0]
-    SubPage(stringResource(StringsR.string.collections_phone), onBack) {
-        when (state) {
-            Loadable.Loading -> LoadingState(Modifier.fillMaxSize())
-
-            Loadable.Failed -> ErrorState(
-                stringResource(StringsR.string.collections_phone_error),
-                Modifier.fillMaxSize().padding(24.dp),
-                onRetry = onRetry
-            )
-
-            is Loadable.Ready -> if (state.value.isEmpty()) {
-                EmptyState(
-                    title = stringResource(StringsR.string.collections_phone_empty_title),
-                    body = stringResource(StringsR.string.collections_phone_empty_body),
-                    icon = BentoIcons.Smartphone,
-                    modifier = Modifier.fillMaxSize().padding(24.dp)
-                ) {
-                    BentoButton(
-                        stringResource(StringsR.string.collections_phone_action),
-                        onBackup,
-                        variant = BentoButtonVariant.Primary,
-                        leadingIcon = BentoIcons.CloudUpload
-                    )
-                }
-            } else {
-                LazyColumn(Modifier.fillMaxSize()) {
-                    items(state.value, key = { it.id }) { folder ->
-                        val status = when {
-                            !folder.enabled -> stringResource(StringsR.string.collections_phone_state_off)
-
-                            folder.error != null -> stringResource(StringsR.string.collections_phone_state_error)
-
-                            folder.state == "scanning" -> stringResource(StringsR.string.collections_phone_state_scanning)
-
-                            folder.state == "paused" -> stringResource(StringsR.string.collections_phone_state_paused)
-
-                            folder.filesPending > 0 -> pluralStringResource(
-                                StringsR.plurals.collections_phone_pending,
-                                folder.filesPending,
-                                BentoFormat.count(folder.filesPending, locale)
-                            )
-
-                            else -> stringResource(StringsR.string.collections_phone_state_done)
-                        }
-                        ListRow(
-                            headline = folder.label,
-                            supporting = stringResource(
-                                StringsR.string.common_metadata_pair,
-                                pluralStringResource(
-                                    StringsR.plurals.collections_count_items,
-                                    folder.filesTotal,
-                                    BentoFormat.count(folder.filesTotal, locale)
-                                ),
-                                status
-                            ),
-                            leading = {
-                                BentoIcon(
-                                    if (folder.kind ==
-                                        "media_store"
-                                    ) {
-                                        BentoIcons.Camera
-                                    } else {
-                                        BentoIcons.FolderClosed
-                                    },
-                                    null,
-                                    tint = BentoTheme.colors.inkMuted
-                                )
-                            },
-                            trailing = { BentoIcon(BentoIcons.ChevronRight, null, tint = BentoTheme.colors.inkSubtle) },
-                            onClick = onBackup
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 // --- Importado de Telegram ---------------------------------------------------------------------------------------------

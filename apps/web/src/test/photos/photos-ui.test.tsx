@@ -9,8 +9,11 @@ import { AlbumsPage } from "../../features/albums/AlbumsPage";
 import { PhotoLightbox } from "../../features/photos/PhotoLightbox";
 import { PhotoTimeline } from "../../features/photos/PhotoTimeline";
 import { PhotosPage } from "../../features/photos/PhotosPage";
+import { emptySelection } from "../../features/photos/timeline/selection";
+import type { TimelineQuery } from "../../features/photos/timeline/useTimeline";
 import type { AlbumsApi, Album } from "../../api/albums";
-import type { PhotoAsset, PhotosApi } from "../../api/photos";
+import type { PhotoTimelineGroup } from "../../api/photos";
+import { makePhotoAsset as asset, makePhotosApi as photosApiMock } from "./fixtures";
 
 describe("Photos UI", () => {
   afterEach(() => act(() => clearToasts()));
@@ -18,19 +21,27 @@ describe("Photos UI", () => {
   it("renders timeline groups by month and day", () => {
     render(
       <PhotoTimeline
-        groups={[
-          { assets: [asset({ id: "asset_1", filename: "playa.jpg" })], date: "2026-06-20" },
-          { assets: [asset({ id: "asset_2", filename: "cena.jpg" })], date: "2026-05-01" },
+        months={[
+          { count: 1, first_cursor: "cursor_june", month: "2026-06" },
+          { count: 1, first_cursor: "cursor_may", month: "2026-05" },
         ]}
         onOpen={vi.fn()}
+        onSelectDay={vi.fn()}
+        onTrash={vi.fn()}
+        resetKey="all"
+        selection={gridSelection()}
+        timeline={timelineQuery([
+          { assets: [asset({ id: "asset_1", filename: "playa.jpg" })], date: "2026-06-20" },
+          { assets: [asset({ id: "asset_2", filename: "cena.jpg", taken_local: "2026-05-01T09:00:00.000000" })], date: "2026-05-01" },
+        ])}
       />,
     );
 
     expect(screen.getByRole("heading", { level: 2, name: "junio de 2026" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /20 de junio de 2026/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "mayo de 2026" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "playa.jpg" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "cena.jpg" })).toBeInTheDocument();
+    expect(screen.getByRole("gridcell", { name: "playa.jpg" })).toBeInTheDocument();
+    expect(screen.getByRole("gridcell", { name: "cena.jpg" })).toBeInTheDocument();
     expect(screen.queryByText("Miniatura lista")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Marcar favorito" })).not.toBeInTheDocument();
   });
@@ -61,19 +72,19 @@ describe("Photos UI", () => {
 
     render(<PhotosPage api={api} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "playa.jpg" }));
+    fireEvent.click(await screen.findByRole("gridcell", { name: "playa.jpg" }));
     fireEvent.click(await screen.findByRole("button", { name: "Marcar favorito" }));
 
     await waitFor(() => expect(api.toggleFavorite).toHaveBeenCalledWith("asset_1", true));
   });
 
-  it("creates an album and adds an item with mocked APIs", async () => {
-    const createdAlbum = album({ asset_ids: [] });
+  it("creates an album and shows it through the timeline, with removal from the album", async () => {
+    const createdAlbum = album();
     const api = albumsApiMock({
-      addAlbumItem: vi.fn().mockResolvedValue(album({ asset_ids: ["asset_1"] })),
       createAlbum: vi.fn().mockResolvedValue(createdAlbum),
       getAlbum: vi.fn().mockResolvedValue(createdAlbum),
       listAlbums: vi.fn().mockResolvedValue({ albums: [], next_cursor: null }),
+      removeAlbumItem: vi.fn().mockResolvedValue(album({ asset_ids: [] })),
     });
 
     const { unmount } = render(<AlbumsPage api={api} />);
@@ -85,14 +96,20 @@ describe("Photos UI", () => {
     await waitFor(() => expect(api.createAlbum).toHaveBeenCalledWith("Viaje"));
     unmount();
 
-    render(<AlbumDetailPage albumId="album_1" api={api} />);
+    const photos = photosApiMock({
+      getTimeline: vi.fn().mockResolvedValue({ groups: [{ assets: [asset()], date: "2026-06-20" }], next_cursor: null }),
+    });
+    render(<AlbumDetailPage albumId="album_1" api={api} photosApi={photos} />);
 
-    await screen.findByRole("heading", { name: "Viaje" });
-    fireEvent.change(screen.getByLabelText("Agregar foto o video por ID"), { target: { value: "asset_1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
+    const header = (await screen.findByRole("heading", { name: "Viaje" })).closest("header") as HTMLElement;
+    expect(within(header).getByText("1 elemento")).toBeInTheDocument();
+    fireEvent.contextMenu(await screen.findByRole("gridcell", { name: "playa.jpg" }));
+    expect(photos.getTimeline).toHaveBeenCalledWith(expect.objectContaining({ filter: "album:album_1" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Quitar del álbum" }));
 
-    await waitFor(() => expect(api.addAlbumItem).toHaveBeenCalledWith("album_1", "asset_1"));
-    expect(await screen.findByText("asset_1")).toBeInTheDocument();
+    await waitFor(() => expect(api.removeAlbumItem).toHaveBeenCalledWith("album_1", "asset_1"));
+    await waitFor(() => expect(screen.queryByRole("gridcell", { name: "playa.jpg" })).not.toBeInTheDocument());
+    expect(await within(header).findByText("0 elementos")).toBeInTheDocument();
   });
 
   it("renders a basic video viewer in the lightbox", () => {
@@ -117,7 +134,7 @@ describe("Photos UI", () => {
     });
     render(<PhotosPage api={api} shareApi={{ listChats }} />);
 
-    fireEvent.contextMenu(await screen.findByRole("button", { name: "playa.jpg" }));
+    fireEvent.contextMenu(await screen.findByRole("gridcell", { name: "playa.jpg" }));
     expect(await screen.findByRole("menuitem", { name: "Vista rápida" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Eliminar" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "Enviar por Telegram…" }));
@@ -132,25 +149,50 @@ describe("Photos UI", () => {
       .mockResolvedValueOnce({ groups: [{ assets: [asset(), asset({ filename: "cena.jpg", id: "asset_2" })], date: "2026-06-20" }], next_cursor: null })
       .mockResolvedValueOnce({ groups: [{ assets: [asset({ filename: "cena.jpg", id: "asset_2" })], date: "2026-06-20" }], next_cursor: null })
       .mockResolvedValue({ groups: [{ assets: [asset(), asset({ filename: "cena.jpg", id: "asset_2" })], date: "2026-06-20" }], next_cursor: null });
-    const deleteAsset = vi.fn(async () => ({}));
+    const bulkAction = vi.fn(async () => ({ count: 1 }));
     const restoreFromTrash = vi.fn(async () => ({ restored: 1 }));
     render(
       <>
-        <PhotosPage api={photosApiMock({ getTimeline })} deleteAsset={deleteAsset} restoreFromTrash={restoreFromTrash} />
+        <PhotosPage api={photosApiMock({ bulkAction, getTimeline })} restoreFromTrash={restoreFromTrash} />
         <ToastViewport />
       </>,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "playa.jpg" }));
+    fireEvent.click(await screen.findByRole("gridcell", { name: "playa.jpg" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "playa.jpg" })).getByRole("button", { name: "Eliminar" }));
 
-    await waitFor(() => expect(deleteAsset).toHaveBeenCalledWith("asset_1"));
+    await waitFor(() => expect(bulkAction).toHaveBeenCalledWith({ action: "trash", asset_ids: ["asset_1"] }));
     expect(await screen.findByRole("dialog", { name: "cena.jpg" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("button", { name: "playa.jpg" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("gridcell", { name: "playa.jpg" })).not.toBeInTheDocument());
 
     fireEvent.click(await screen.findByRole("button", { name: "Deshacer" }));
     await waitFor(() => expect(restoreFromTrash).toHaveBeenCalledWith(["asset_1"]));
-    expect(await screen.findByRole("button", { name: "playa.jpg" })).toBeInTheDocument();
+    expect(await screen.findByRole("gridcell", { name: "playa.jpg" })).toBeInTheDocument();
+  });
+
+  it("asks the server for favorites instead of filtering loaded items", async () => {
+    const getTimeline = vi.fn().mockResolvedValue({
+      groups: [{ assets: [asset({ favorite: true })], date: "2026-06-20" }],
+      next_cursor: null,
+    });
+    const getTimelineIndex = vi.fn().mockResolvedValue({ months: [] });
+    render(<PhotosPage api={photosApiMock({ getTimeline, getTimelineIndex })} />);
+
+    await screen.findByRole("gridcell", { name: "playa.jpg" });
+    expect(getTimeline).toHaveBeenLastCalledWith(expect.objectContaining({ filter: "all" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Favoritos" }));
+
+    await waitFor(() => expect(getTimeline).toHaveBeenLastCalledWith(expect.objectContaining({ filter: "favorites" })));
+    expect(getTimelineIndex).toHaveBeenLastCalledWith("favorites");
+  });
+
+  it("loads a fixed favorites view straight from the server filter", async () => {
+    const getTimeline = vi.fn().mockResolvedValue({ groups: [], next_cursor: null });
+    render(<PhotosPage api={photosApiMock({ getTimeline })} fixedFilter="favorites" />);
+
+    await waitFor(() => expect(getTimeline).toHaveBeenCalledWith(expect.objectContaining({ filter: "favorites" })));
+    expect(screen.queryByRole("button", { name: "Favoritos" })).not.toBeInTheDocument();
   });
 
   it("opens the Telegram import from the Photos header", async () => {
@@ -196,14 +238,24 @@ function LightboxHarness() {
   );
 }
 
-function photosApiMock(overrides: Partial<PhotosApi>): PhotosApi {
+function gridSelection() {
+  return { clear: vi.fn(), click: vi.fn(() => false), range: vi.fn(), selectAll: vi.fn(), state: emptySelection, toggle: vi.fn() };
+}
+
+function timelineQuery(days: PhotoTimelineGroup[]): TimelineQuery {
   return {
-    getPhoto: vi.fn().mockResolvedValue(asset()),
-    getTimeline: vi.fn().mockResolvedValue({ groups: [], next_cursor: null }),
-    searchPhotos: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
-    toggleFavorite: vi.fn().mockResolvedValue(asset()),
-    uploadPhoto: vi.fn().mockResolvedValue(asset()),
-    ...overrides,
+    days,
+    error: null,
+    fetchNext: vi.fn(),
+    fetchingNext: false,
+    hasMore: false,
+    jumpTo: vi.fn(),
+    patchAsset: vi.fn(),
+    refresh: vi.fn(async () => undefined),
+    reloading: false,
+    removeAssets: vi.fn(),
+    startCursor: null,
+    status: "ready",
   };
 }
 
@@ -214,24 +266,6 @@ function albumsApiMock(overrides: Partial<AlbumsApi>): AlbumsApi {
     getAlbum: vi.fn().mockResolvedValue(album()),
     listAlbums: vi.fn().mockResolvedValue({ albums: [], next_cursor: null }),
     removeAlbumItem: vi.fn().mockResolvedValue(album()),
-    ...overrides,
-  };
-}
-
-function asset(overrides: Partial<PhotoAsset> = {}): PhotoAsset {
-  return {
-    created_at: "2026-06-20T10:00:00.000Z",
-    favorite: false,
-    filename: "playa.jpg",
-    id: "asset_1",
-    kind: "image",
-    mime_type: "image/jpeg",
-    processing_state: "indexed",
-    preview_url: "/preview.jpg",
-    size_bytes: 120,
-    taken_at: "2026-06-20T10:00:00.000Z",
-    thumbnail_url: "/thumb.jpg",
-    updated_at: "2026-06-20T10:00:00.000Z",
     ...overrides,
   };
 }

@@ -9,13 +9,13 @@ import dev.bento.api.generated.BentoInterfacesHttpRoutesAndroidImportRequest
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
 import dev.bento.data.UiCache
-import dev.bento.feature.files.ContentHandles
+import dev.bento.data.upload.ContentHandles
+import dev.bento.data.upload.TransferControl
+import dev.bento.data.upload.UploadCoordinator
 import dev.bento.feature.files.Destination
 import dev.bento.feature.files.FilesRepository
 import dev.bento.feature.files.ImportFailureLog
 import dev.bento.feature.files.InMemoryFilesPreferences
-import dev.bento.feature.files.TransferControl
-import dev.bento.feature.files.UploadCoordinator
 import dev.bento.testing.FakeApiTransport
 import dev.bento.testing.MainDispatcherRule
 import java.nio.file.Files

@@ -78,6 +78,31 @@ describe("SearchView", () => {
     expect(window.location.search).toContain("date_from=2026-02-01");
   });
 
+  it("filters by device from the response's devices facet", async () => {
+    window.history.pushState({}, "", "/search?q=playa");
+    const calls: SearchRequest[] = [];
+    const client = makeClient(
+      { devices: [{ id: "dev-phone", name: "Pixel de Ana" }], facets: [], items: [], next_cursor: null },
+      calls,
+    );
+
+    render(<SearchView client={client} />);
+
+    const device = await screen.findByRole("combobox", { name: "Dispositivo" });
+    fireEvent.change(device, { target: { value: "dev-phone" } });
+
+    await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ deviceId: "dev-phone", q: "playa" })));
+    expect(window.location.search).toContain("device_id=dev-phone");
+    expect(screen.getByText("1 filtro activo")).toBeInTheDocument();
+  });
+
+  it("hides the device filter when the backend reports no devices", async () => {
+    window.history.pushState({}, "", "/search?q=playa");
+    render(<SearchView client={makeClient({ facets: [], items: [], next_cursor: null })} />);
+    await screen.findByRole("combobox", { name: "Tipo" });
+    expect(screen.queryByRole("combobox", { name: "Dispositivo" })).not.toBeInTheDocument();
+  });
+
   it("counts active filters and clears them while keeping the query", async () => {
     window.history.pushState({}, "", "/search?q=factura&folder_id=folder-7&date_from=2026-02-01");
 

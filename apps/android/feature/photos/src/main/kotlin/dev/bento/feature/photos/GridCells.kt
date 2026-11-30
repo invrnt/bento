@@ -10,11 +10,20 @@ import androidx.paging.map
 import dev.bento.api.generated.AssetResponse
 import dev.bento.data.TimelineEntry
 
-/** One row item of a media grid: month header, day sub-header, or a photo/video tile. Keys are stable across pages. */
+/**
+ * One row item of a media grid: year header (year view), month header, day sub-header, or a photo/video tile. Keys
+ * are stable across pages and densities. [month] is `YYYY-MM` (a year header reports its newest month).
+ */
 @Immutable
 sealed interface GridCell {
     val key: String
     val month: String
+    val year: String get() = month.take(4)
+
+    data class Year(override val year: String) : GridCell {
+        override val key: String get() = "year:$year"
+        override val month: String get() = "$year-12"
+    }
 
     data class Month(override val month: String) : GridCell {
         override val key: String get() = "month:$month"
@@ -31,32 +40,47 @@ sealed interface GridCell {
     }
 }
 
-/** Timeline entries → grid cells with month headers (and day sub-headers unless the month view hides them). */
-fun PagingData<TimelineEntry>.toGridCells(dayHeaders: Boolean): PagingData<GridCell> = filter { dayHeaders || it !is TimelineEntry.Day }
+/**
+ * Timeline entries → grid cells with the headers of [level]: month headers with day sub-headers, months only, or
+ * years only (year view).
+ */
+fun PagingData<TimelineEntry>.toGridCells(
+    dayHeaders: Boolean = true,
+    level: HeaderLevel = if (dayHeaders) HeaderLevel.Day else HeaderLevel.Month
+): PagingData<GridCell> = filter { level == HeaderLevel.Day || it !is TimelineEntry.Day }
     .map { entry ->
         when (entry) {
             is TimelineEntry.Day -> GridCell.Day(entry.date)
             is TimelineEntry.Photo -> GridCell.Media(entry.asset, entry.date)
         }
     }
-    .insertSeparators { before, after ->
-        if (after == null || after is GridCell.Month) return@insertSeparators null
+    .insertSeparators { before, after -> header(level, before, after) }
+
+private fun header(level: HeaderLevel, before: GridCell?, after: GridCell?): GridCell? {
+    if (after == null || after is GridCell.Month || after is GridCell.Year) return null
+    return if (level == HeaderLevel.Year) {
+        if (before == null || before.year != after.year) GridCell.Year(after.year) else null
+    } else {
         if (before == null || before.month != after.month) GridCell.Month(after.month) else null
     }
+}
 
 /** Static cells (cached first screen, previews, tests): the same headers as the live grid. */
-fun cellsOf(assets: List<AssetResponse>, dayHeaders: Boolean = true): List<GridCell> = buildList {
-    var month: String? = null
+fun cellsOf(
+    assets: List<AssetResponse>,
+    dayHeaders: Boolean = true,
+    level: HeaderLevel = if (dayHeaders) HeaderLevel.Day else HeaderLevel.Month
+): List<GridCell> = buildList {
+    var previous: GridCell? = null
     var day: String? = null
     assets.forEach { asset ->
         val date = MediaFormat.dayOf(asset)
-        if (date.take(7) != month) {
-            month = date.take(7)
-            add(GridCell.Month(date.take(7)))
-        }
-        if (dayHeaders && date != day) add(GridCell.Day(date))
+        val media = GridCell.Media(asset, date)
+        header(level, previous, media)?.let(::add)
+        if (level == HeaderLevel.Day && date != day) add(GridCell.Day(date))
         day = date
-        add(GridCell.Media(asset, date))
+        add(media)
+        previous = media
     }
 }
 
@@ -75,9 +99,12 @@ interface MediaCells {
     /** Photo positions ↔ grid indices for the current snapshot (fast scroller, sticky header). */
     fun positions(): PositionMap
 
+    /** The loaded cells of the current snapshot, in order (placeholders skipped). */
+    fun loaded(): List<GridCell> = (0 until count).mapNotNull(::peek)
+
     /** A loaded asset by id (O(loaded)); used once per viewer open. */
-    fun peekAsset(id: String): dev.bento.api.generated.AssetResponse? =
-        (0 until count).firstNotNullOfOrNull { (peek(it) as? GridCell.Media)?.asset?.takeIf { asset -> asset.id == id } }
+    fun peekAsset(id: String): AssetResponse? =
+        loaded().firstNotNullOfOrNull { (it as? GridCell.Media)?.asset?.takeIf { asset -> asset.id == id } }
 }
 
 class ListMediaCells(private val cells: List<GridCell>) : MediaCells {
@@ -89,6 +116,8 @@ class ListMediaCells(private val cells: List<GridCell>) : MediaCells {
     override fun get(index: Int): GridCell? = cells.getOrNull(index)
 
     override fun positions(): PositionMap = map
+
+    override fun loaded(): List<GridCell> = cells
 }
 
 class PagingMediaCells(private val items: LazyPagingItems<GridCell>) : MediaCells {
@@ -102,6 +131,8 @@ class PagingMediaCells(private val items: LazyPagingItems<GridCell>) : MediaCell
         val snapshot = items.itemSnapshotList
         return PositionMap(snapshot.placeholdersBefore, snapshot.items, snapshot.placeholdersAfter)
     }
+
+    override fun loaded(): List<GridCell> = items.itemSnapshotList.items
 }
 
 /**
@@ -114,6 +145,9 @@ class PositionMap(private val placeholdersBefore: Int, private val loaded: List<
 
     val totalPhotos: Int get() = placeholdersBefore + photoIndices.size + placeholdersAfter
     val gridCount: Int get() = placeholdersBefore + loaded.size + placeholdersAfter
+
+    /** True when no photo of the collection is a placeholder (selections need no server token). */
+    val allLoaded: Boolean get() = placeholdersBefore == 0 && placeholdersAfter == 0
 
     /** Photo position at grid [index] (a header maps to the photo right after it). */
     fun photoAt(index: Int): Int {

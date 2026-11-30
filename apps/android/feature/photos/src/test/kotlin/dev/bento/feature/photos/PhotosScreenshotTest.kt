@@ -48,19 +48,27 @@ private fun Photos(
     card: PhotosCard? = null,
     density: GridDensity = GridDensity.Comfortable,
     selected: Int = 0,
-    scrolledTo: Int = 0
+    scrolledTo: Int = 0,
+    memory: dev.bento.api.generated.PhotoMemoryResponse? = null
 ) {
     val context = LocalContext.current
     val harness = remember { MediaTestHarness(context, CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
     val cells = remember { ListMediaCells(cellsOf(MediaSamples.library)) }
     val month = remember { ListMediaCells(cellsOf(MediaSamples.library, dayHeaders = false)) }
+    val year = remember { ListMediaCells(cellsOf(MediaSamples.library, level = HeaderLevel.Year)) }
     val selection = remember { SelectionState().apply { if (selected > 0) set(MediaSamples.library.take(selected), true) } }
     val grid = remember {
         MediaGridState(density).also { if (scrolledTo > 0) it.gridState().requestScrollToItem(scrolledTo, 0) }
     }
     PhotosContent(
         load = load,
-        cellsFor = { if (it.dayHeaders) cells else month },
+        cellsFor = {
+            when (it.headers) {
+                HeaderLevel.Day -> cells
+                HeaderLevel.Month -> month
+                HeaderLevel.Year -> year
+            }
+        },
         layout = MediaSamples.layout,
         gridState = grid,
         card = card,
@@ -73,7 +81,8 @@ private fun Photos(
         onRetry = {},
         onUpload = {},
         onDismissBackupCard = {},
-        selection = selection
+        selection = selection,
+        memory = memory
     )
 }
 
@@ -96,6 +105,9 @@ class PhotosScreenshotTest(private val state: ScreenState) {
             ScreenState("photos-grid-large") { Photos(density = GridDensity.Large) },
             ScreenState("photos-grid-dense") { Photos(density = GridDensity.Dense) },
             ScreenState("photos-grid-month") { Photos(density = GridDensity.Month) },
+            ScreenState("photos-grid-year") { Photos(density = GridDensity.Year) },
+            ScreenState("photos-memory") { Photos(memory = MediaSamples.memory) },
+            ScreenState("photos-card-and-memory") { Photos(card = PhotosCard.KitPending, memory = MediaSamples.memory) },
             ScreenState("photos-card-backup") { Photos(card = PhotosCard.BackupOff) },
             ScreenState("photos-card-partial") { Photos(card = PhotosCard.PartialAccess(12)) },
             ScreenState("photos-selection") { Photos(selected = 4) },
@@ -181,6 +193,27 @@ class PhotosSheetsScreenshotTest {
             TelegramChatResponse(3, "group", "Familia Restrepo")
         )
         TelegramChatSheetContent(SheetData.Ready(chats), rememberTextFieldState(), {}, {})
+    }
+
+    @Test
+    fun editDateBulk() = sheet("sheet-edit-date") {
+        val state = dev.bento.feature.photos.date.rememberEditDateState(dev.bento.feature.photos.date.EditDateMode.Bulk(12))
+        androidx.compose.runtime.LaunchedEffect(Unit) { state.stepHours(-3) }
+        dev.bento.feature.photos.date.EditDateSheet(dev.bento.feature.photos.date.EditDateMode.Bulk(12), {}, {}, state)
+    }
+
+    @Test
+    fun editDateBulkDark() = sheet("sheet-edit-date", dark = true) {
+        dev.bento.feature.photos.date.EditDateSheet(dev.bento.feature.photos.date.EditDateMode.Bulk(12), {}, {})
+    }
+
+    @Test
+    fun editDateSingle() = sheet("sheet-edit-date-single") {
+        dev.bento.feature.photos.date.EditDateSheet(
+            dev.bento.feature.photos.date.EditDateMode.Single("2019-07-04T09:30:00.000000", -300),
+            {},
+            {}
+        )
     }
 
     @Test

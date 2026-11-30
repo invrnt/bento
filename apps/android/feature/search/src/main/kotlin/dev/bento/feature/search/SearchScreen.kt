@@ -108,6 +108,7 @@ data class SearchActions(
     val onDate: (DateFilter?) -> Unit = {},
     val onFolder: (Destination?) -> Unit = {},
     val onOrigin: (OriginFilter?) -> Unit = {},
+    val onDevice: (SearchDevice?) -> Unit = {},
     val onSheet: (FilterSheet?) -> Unit = {},
     val onOpen: (SearchItemResponse) -> Unit = {},
     val onOpenAlbum: (String) -> Unit = {},
@@ -168,6 +169,7 @@ fun SearchScreen(
         onDate = viewModel::setDate,
         onFolder = viewModel::setFolder,
         onOrigin = viewModel::setOrigin,
+        onDevice = viewModel::setDevice,
         onSheet = viewModel::showSheet,
         onOpen = viewModel::open,
         onOpenAlbum = onOpenAlbum,
@@ -186,6 +188,8 @@ fun SearchScreen(
                     FilterSheet.Date -> DateSheetBody(state, actions)
 
                     FilterSheet.Origin -> OriginSheetBody(state.filters.origin, viewModel::setOrigin)
+
+                    FilterSheet.Device -> DeviceSheetBody(state.devices, state.filters.device, viewModel::setDevice)
 
                     FilterSheet.Folder -> {
                         val browser by viewModel.folderBrowser.state.collectAsStateWithLifecycle()
@@ -300,7 +304,7 @@ private fun dateLabel(date: DateFilter): String = when (date) {
 }
 
 /**
- * Filter chips (Tipo, Fecha, Carpeta, Origen), each opening its sheet (a dropdown for TalkBack); active ones show their value
+ * Filter chips (Tipo, Fecha, Carpeta, Origen, Dispositivo), each opening its sheet (a dropdown for TalkBack); active ones show their value
  * and read "Tipo: Fotos", with a custom action to remove just that filter.
  */
 @Composable
@@ -337,6 +341,13 @@ private fun FilterRow(state: SearchState, actions: SearchActions) {
             icon = BentoIcons.MonitorSmartphone,
             onOpen = { actions.onSheet(FilterSheet.Origin) },
             onRemove = { actions.onOrigin(null) }
+        )
+        SearchFilterChip(
+            name = stringResource(StringsR.string.search_filter_device),
+            value = filters.device?.let { deviceLabel(it) },
+            icon = BentoIcons.Smartphone,
+            onOpen = { actions.onSheet(FilterSheet.Device) },
+            onRemove = { actions.onDevice(null) }
         )
         if (filters.active) {
             BentoChip(stringResource(StringsR.string.search_empty_remove_filters), actions.onClearFilters, trailingIcon = BentoIcons.X)
@@ -399,6 +410,15 @@ private fun FilterPane(state: SearchState, actions: SearchActions, modifier: Mod
                     })
                 }
             }
+        }
+        item { SectionHeader(stringResource(StringsR.string.search_filter_device)) }
+        item {
+            BentoFilterChip(
+                filters.device?.let { deviceLabel(it) } ?: stringResource(StringsR.string.search_filter_any),
+                selected = filters.device != null,
+                onSelectedChange = { actions.onSheet(FilterSheet.Device) },
+                leadingIcon = BentoIcons.Smartphone
+            )
         }
         if (filters.active) {
             item {
@@ -790,6 +810,41 @@ fun OriginSheetBody(selected: OriginFilter?, onPick: (OriginFilter?) -> Unit) {
                 leading = { BentoIcon(if (selected == origin) BentoIcons.Check else originIcon(origin), null) },
                 onClick = { onPick(origin) },
                 selected = selected == origin
+            )
+        }
+    }
+}
+
+@Composable
+internal fun deviceLabel(device: SearchDevice): String = device.name ?: stringResource(StringsR.string.search_device_unnamed)
+
+/** Dispositivo: which device added it (`device_id`); the list comes from the search facet or the vault's devices. */
+@Composable
+fun DeviceSheetBody(devices: List<SearchDevice>, selected: SearchDevice?, onPick: (SearchDevice?) -> Unit) {
+    dev.bento.feature.files.SheetBody(stringResource(StringsR.string.search_filter_device_title)) {
+        ListRow(
+            headline = stringResource(StringsR.string.search_filter_any),
+            leading = { BentoIcon(if (selected == null) BentoIcons.Check else BentoIcons.MonitorSmartphone, null) },
+            onClick = { onPick(null) },
+            selected = selected == null
+        )
+        // The active filter stays pickable even when the latest facet no longer lists it.
+        val rows = if (selected != null && devices.none { it.id == selected.id }) listOf(selected) + devices else devices
+        rows.forEach { device ->
+            val chosen = selected?.id == device.id
+            ListRow(
+                headline = deviceLabel(device),
+                leading = { BentoIcon(if (chosen) BentoIcons.Check else BentoIcons.Smartphone, null) },
+                onClick = { onPick(device) },
+                selected = chosen
+            )
+        }
+        if (rows.isEmpty()) {
+            Text(
+                stringResource(StringsR.string.search_device_none),
+                color = BentoTheme.colors.inkMuted,
+                style = BentoTheme.typography.metadata,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
             )
         }
     }

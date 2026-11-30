@@ -24,6 +24,8 @@ class FakePhoneMedia(var access: MediaAccess = MediaAccess.Denied, var location:
     val present = mutableSetOf("101", "102", "103")
     var transfers = 0
     var accessEvents = 0
+    var unmetered = true
+    val mirrors = mutableListOf<Pair<Boolean, Int>>()
 
     override fun access() = access
 
@@ -31,7 +33,7 @@ class FakePhoneMedia(var access: MediaAccess = MediaAccess.Denied, var location:
 
     override fun visibleCount() = visible
 
-    override fun newestIn(bucketId: String): Uri? = null
+    override fun newestIn(bucketId: String): List<Uri> = emptyList()
 
     override fun urisFor(mediaIds: List<String>): Map<String, Uri> =
         mediaIds.filter { it in present }.associateWith { Uri.parse("content://media/external/images/media/$it") }
@@ -45,26 +47,47 @@ class FakePhoneMedia(var access: MediaAccess = MediaAccess.Denied, var location:
     override fun accessChanged() {
         accessEvents++
     }
+
+    override fun unmetered() = unmetered
+
+    override suspend fun mirror(enabled: Boolean, sourceCount: Int) {
+        mirrors += enabled to sourceCount
+    }
 }
 
 object SettingsFixtures {
     const val NOW = 1_795_000_000_000L
 
-    const val BUCKETS = """{"items":[
-        {"id":"b_cam","kind":"media_store","name":"Cámara","label":"Cámara","count":120,"suggested":true},
-        {"id":"b_shots","kind":"media_store","name":"Capturas de pantalla","label":"Capturas de pantalla","count":40,"suggested":true},
-        {"id":"b_wa","kind":"media_store","name":"WhatsApp Images","label":"WhatsApp Images","count":300,"suggested":false},
+    fun suggestion(
+        bucket: String?,
+        label: String,
+        kind: String,
+        count: Int,
+        size: Long = count * 2_000_000L,
+        recommended: Boolean = kind == "camera",
+        isNew: Boolean = false
+    ) = """{"kind":"media_store","path":"media_store:${bucket ?: "camera"}","label":"$label",""" +
+        """"bucket_id":${bucket?.let { "\"$it\"" } ?: "null"},"bucket_kind":"$kind","count":$count,"size_bytes":$size,""" +
+        """"recommended":$recommended,"is_new":$isNew}"""
+
+    val BUCKETS = """{"items":[
+        ${suggestion("b_cam", "Cámara", "camera", 120)},
+        ${suggestion("b_shots", "Capturas de pantalla", "screenshots", 40)},
+        ${suggestion("b_wa", "WhatsApp Images", "messaging", 300)},
         {"path":"/home/x","label":"Desktop","kind":"folder"}]}"""
 
-    fun source(id: String, bucket: String, enabled: Boolean = true, pending: Int = 0) =
-        """{"id":"$id","kind":"media_store","bucket_id":"$bucket","label":"$bucket","enabled":$enabled,"files_pending":$pending}"""
+    fun source(id: String, bucket: String, enabled: Boolean = true, pending: Int = 0, sinceMs: Long? = null, kind: String = "camera") =
+        """{"id":"$id","kind":"media_store","bucket_id":"$bucket","bucket_kind":"$kind","label":"$bucket","path":"media_store:$bucket",""" +
+            """"enabled":$enabled,"state":"idle","files_total":0,"files_done":0,"files_pending":$pending,"bytes_pending":0,""" +
+            """"one_shot":false,"since_ms":${sinceMs ?: "null"},"error":null,"last_scan_at":null}"""
 
     fun status(pending: Int = 0, waiting: String = "{}", last: String? = "2026-11-24T09:57:00+00:00") =
         """{"pending":$pending,"waiting":$waiting,"uploaded_today":0,"last_backup_at":${last?.let { "\"$it\"" } ?: "null"},
         "partial_access":false,"location_access":true}"""
 
-    fun policy(paused: Boolean = false, effective: Boolean = paused) =
-        """{"paused":$paused,"pause_on_battery":true,"on_battery":false,"effective_paused":$effective}"""
+    fun policy(paused: Boolean = false, effective: Boolean = paused, cameraAuto: Boolean = true, includeVideos: Boolean = true) =
+        """{"paused":$paused,"pause_on_battery":true,"on_battery":false,"effective_paused":$effective,"bandwidth_limit_kbps":0,""" +
+            """"camera_auto":$cameraAuto,"include_videos":$includeVideos}"""
 
     fun values(revision: Int = 3, wifiOnly: Boolean = true, videosOnMetered: Boolean = false, charging: Boolean = false) = """{"revision":$revision,
         "values":{"backup_wifi_only":{"value":$wifiOnly,"source":"default","locked":false,"apply_mode":"live"},

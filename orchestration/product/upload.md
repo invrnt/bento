@@ -20,6 +20,13 @@ Upload accepts files from the web UI and Telegram bot/webhook, deduplicates by s
 - Enqueue thumbnails, OCR when applicable, embeddings when applicable.
 - Respond quickly to UI before OCR/embedding completion.
 
+## Photo Rules
+
+- Capture time: `resolve_capture_time` (EXIF with offset, MediaStore, GPS, video tags, filename, mtime, upload), order in `execution/photo-backup-program.md` §4.
+- Placement: photo-mode upload without a folder is `auto` and lands in `Fotos/<año>/<mes>`; an upload into a chosen folder is `manual` and is never moved by Bento.
+- Trashed duplicate: an explicit upload restores it; backup links to it and leaves it in the Papelera. Live duplicates are returned as is.
+- Contract: `api/photo-backup-contract.md` §3.
+
 ## Pipeline
 
 1. Receive file.

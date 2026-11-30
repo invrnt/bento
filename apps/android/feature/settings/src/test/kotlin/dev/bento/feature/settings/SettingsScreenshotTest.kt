@@ -5,6 +5,8 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import dev.bento.api.BentoJson
+import dev.bento.api.generated.FreeUpSpaceItemResponse
+import dev.bento.api.generated.FreeUpSpacePreviewResponse
 import dev.bento.api.generated.LocalStorageResponse
 import dev.bento.api.generated.TelegramAccountResponse
 import dev.bento.api.generated.VaultStatusResponse
@@ -27,10 +29,37 @@ class SettingsScreenshotTest {
     private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(compose, "screenshots", name, content)
 
     private val now = java.time.Instant.parse("2026-11-24T10:00:00Z").toEpochMilli()
+    private fun folder(id: String, name: String, kind: BucketKind, count: Int, bytes: Long) =
+        BucketRow(id, id, name, kind, count, sizeBytes = bytes, recommended = kind == BucketKind.Camera)
+
     private val buckets = listOf(
-        BucketRow("b_cam", "Cámara", 1240, suggested = true, sourceId = "s1", enabled = true, pending = 340),
-        BucketRow("b_shots", "Capturas de pantalla", 96, suggested = true, sourceId = "s2", enabled = true),
-        BucketRow("b_wa", "WhatsApp Images", 3012, suggested = false)
+        folder("b_cam", "Cámara", BucketKind.Camera, 1240, 6_400_000_000).copy(sourceId = "s1", enabled = true, pending = 340),
+        folder("b_shots", "Capturas de pantalla", BucketKind.Screenshots, 96, 120_000_000).copy(sourceId = "s2", enabled = true),
+        folder("b_wa", "WhatsApp Images", BucketKind.Messaging, 3012, 2_400_000_000)
+    )
+
+    /** The mockup of execution/photo-backup-program.md §1. */
+    private val chooserFolders = listOf(
+        folder("b_cam", "Cámara", BucketKind.Camera, 3412, 18_200_000_000),
+        folder("b_shots", "Capturas de pantalla", BucketKind.Screenshots, 880, 1_100_000_000),
+        folder("b_wa", "WhatsApp Images", BucketKind.Messaging, 6104, 4_900_000_000),
+        folder("b_tg", "Telegram", BucketKind.Messaging, 410, 600_000_000),
+        folder("b_dl", "Descargas", BucketKind.Downloads, 95, 200_000_000),
+        folder("b_ig", "Instagram", BucketKind.Apps, 61, 100_000_000).copy(isNew = true),
+        folder("b_snap", "Snapseed", BucketKind.Apps, 40, 90_000_000),
+        folder("b_pin", "Pinterest", BucketKind.Apps, 22, 30_000_000),
+        folder("b_cap", "CapCut", BucketKind.Apps, 9, 400_000_000),
+        folder("b_doc", "Documentos", BucketKind.Other, 4, 2_000_000)
+    )
+    private val chooserState = BackupUiState(
+        loading = false,
+        access = MediaAccess.Full,
+        location = true,
+        buckets = chooserFolders,
+        settings = PhoneSettings(revision = 1),
+        policy = BackupPolicy(),
+        unmetered = false,
+        chooser = BackupChooser.initial(chooserFolders, BackupPolicy())
     )
     private val base = BackupUiState(
         loading = false,
@@ -113,15 +142,36 @@ class SettingsScreenshotTest {
         )
     }
 
+    @Test fun chooser() = shot("chooser") { BackupChooserContent(chooserState, BackupActions(), onBack = {}) }
+
+    @Test fun chooserEmptyCamera() = shot("chooser-empty-camera") {
+        val rows = listOf(
+            BucketRow(BucketRow.CAMERA_KEY, null, "Cámara", BucketKind.Camera, 0, recommended = true),
+            folder("b_wa", "WhatsApp Images", BucketKind.Messaging, 6104, 4_900_000_000)
+        )
+        BackupChooserContent(
+            chooserState.copy(buckets = rows, unmetered = true, chooser = BackupChooser.initial(rows, BackupPolicy())),
+            BackupActions(),
+            onBack = {}
+        )
+    }
+
+    @Test fun chooserSincePrompt() = shot("chooser-since") {
+        Column { SinceSheetBody(chooserFolders[2], BackupActions()) }
+    }
+
+    @Test fun backupNewFolder() = shot("backup-new-folder") {
+        val snapseed = folder("b_snap", "Snapseed", BucketKind.Apps, 40, 90_000_000).copy(isNew = true)
+        BackupSettingsContent(base.copy(buckets = buckets + snapseed), BackupActions(), now, onBack = {})
+    }
+
     @Test fun freeUpPreview() = shot("free-up-preview") {
         FreeUpSheetBody(
             FreeUpState.Preview(
-                FreeUpPreview(
-                    List(860) {
-                        FreeUpItem("a$it", "$it", 3_720_930)
-                    },
-                    3_200_000_000,
-                    860
+                FreeUpSpacePreviewResponse(
+                    count = 860,
+                    items = List(860) { FreeUpSpaceItemResponse("a$it", "$it", 3_720_930) },
+                    totalBytes = 3_200_000_000
                 )
             ),
             BackupActions()

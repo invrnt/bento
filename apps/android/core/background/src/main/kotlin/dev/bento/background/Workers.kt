@@ -47,6 +47,12 @@ class BackupWorker @AssistedInject constructor(
     private val scheduler: BackgroundScheduler
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        val snapshot = BackupPrefsMirror.read(applicationContext)
+        if (!BackupGate.shouldRun(snapshot)) {
+            // Backup off or without sources: never start the engine for it.
+            if (BackupGate.shouldRearm(snapshot)) scheduler.armBackupTrigger()
+            return Result.success()
+        }
         val next = engine.heldRun("backup", BUDGET_MS, kinds = null)
         scheduler.armBackupTrigger()
         return scheduler.apply(next, BackgroundScheduler.BACKUP_RUN) { delay -> scheduler.enqueueBackupRun(delay) }
@@ -103,6 +109,13 @@ class BackgroundScheduler(private val workManager: () -> WorkManager) {
     fun ensureScheduled() {
         ensurePeriodicSync()
         armBackupTrigger()
+        enqueueOcr(0)
+    }
+
+    /** After a reboot: like [ensureScheduled], the media trigger only while the backup is enabled. */
+    fun ensureScheduled(snapshot: BackupPrefsMirror.Snapshot) {
+        ensurePeriodicSync()
+        if (BackupGate.shouldRearm(snapshot)) armBackupTrigger()
         enqueueOcr(0)
     }
 

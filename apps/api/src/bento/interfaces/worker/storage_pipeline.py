@@ -39,6 +39,7 @@ class StoragePipelineJobHandler:
                 str(payload.get("source_id") or ""),
                 paths=tuple(str(path) for path in paths) if isinstance(paths, list) else None,
                 retry_failed=bool(payload.get("retry_failed")),
+                full=bool(payload.get("full")),
             )
         elif job.type == JobType.BACKUP_UPLOAD:
             await self.components.backup.upload_pending()
@@ -122,7 +123,9 @@ class StoragePipelineLoop:
     tick_seconds: float = 0.5
     sources_interval: float = 2.0
     backfill_interval: float = 120.0
-    full_scan_interval: float = 6 * 3600.0
+    # Folder sources rescan in full; phone sources decide themselves (generation diff, full reconcile at
+    # most every 12 h, after a permission change or a MediaStore volume change).
+    full_scan_interval: float = 12 * 3600.0
     retention_interval: float = 3600.0
     cache_interval: float = 600.0
     ready_interval: float = 5.0
@@ -188,7 +191,12 @@ class StoragePipelineLoop:
     async def _sync_watches(self) -> None:
         if self.watcher is None:
             return
-        sources = {source.id: source for source in await self.components.backup.list_sources() if source.enabled}
+        # One-shot imports are scanned once and never watched.
+        sources = {
+            source.id: source
+            for source in await self.components.backup.list_sources()
+            if source.enabled and not source.one_shot
+        }
         for source_id in set(self._watched) - set(sources):
             await asyncio.to_thread(self.watcher.unwatch, source_id)
             self._watched.pop(source_id, None)

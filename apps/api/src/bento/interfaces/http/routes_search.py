@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from pathlib import Path
@@ -52,15 +53,23 @@ class SearchFacetResponse(BaseModel):
     count: int
 
 
+class SearchDeviceFacetResponse(BaseModel):
+    id: str
+    name: str | None = None
+
+
 class SearchResponse(BaseModel):
     items: list[SearchItemResponse]
     facets: list[SearchFacetResponse]
     next_cursor: str | None
+    devices: list[SearchDeviceFacetResponse] = []
+    """Devices that added assets (the "Dispositivo" filter, `device_id`)."""
 
 
 @dataclass(frozen=True, slots=True)
 class SearchRouteDependencies:
     search: SearchUseCase
+    source_devices: Callable[[], list[SearchDeviceFacetResponse]] | None = None
 
 
 @router.get("/search", response_model=SearchResponse)
@@ -74,13 +83,16 @@ async def search(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     cursor: Annotated[str | None, Query()] = None,
     origin: Annotated[SearchOrigin | None, Query()] = None,
+    device_id: Annotated[str | None, Query(max_length=64)] = None,
 ) -> SearchResponse:
     """`origin` keeps assets this device got a given way (`device`, `peer`, `telegram`, `telegram_inbox`,
-    `telegram_import`); folders and albums are left out while it is set."""
+    `telegram_import`); `device_id` keeps assets added from that device (`devices` lists the choices). Folders and
+    albums are left out while either is set."""
     dependencies = await _search_dependencies(request)
     results = await dependencies.search.execute(
         SearchAssetsQuery(
             origin=origin,
+            device_id=device_id,
             text=q,
             result_type=type_,
             folder_id=folder_id,
@@ -94,6 +106,7 @@ async def search(
         items=[_item_response(item) for item in results.items],
         facets=[_facet_response(facet) for facet in results.facets],
         next_cursor=results.next_cursor,
+        devices=dependencies.source_devices() if dependencies.source_devices is not None else [],
     )
 
 
@@ -132,7 +145,13 @@ def _build_search_dependencies(request: Request, *, provider: str) -> SearchRout
         clock,
         dimensions=settings.embedding_dimensions,
     )
+    from bento.adapters.repositories.photo_details import SQLitePhotoDetails
+
+    details = SQLitePhotoDetails(session_factory)
     dependencies = SearchRouteDependencies(
+        source_devices=lambda: [
+            SearchDeviceFacetResponse(id=device.id, name=device.name) for device in details.source_devices()
+        ],
         search=SearchUseCase(
             index=CompositeSearchIndex(
                 session_factory,

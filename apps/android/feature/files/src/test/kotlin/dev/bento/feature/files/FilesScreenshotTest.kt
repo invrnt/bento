@@ -9,6 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import dev.bento.api.generated.DriveBreadcrumbResponse
 import dev.bento.api.generated.TelegramChatResponse
+import dev.bento.data.upload.UploadRow
+import dev.bento.data.upload.UploadStatus
+import dev.bento.data.upload.UploadsState
 import dev.bento.testing.BentoScreenshots
 import org.junit.Rule
 import org.junit.Test

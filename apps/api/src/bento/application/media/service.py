@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
 
@@ -52,6 +52,8 @@ class GeneratedMediaFile:
     sha256: str
     width: int | None = None
     height: int | None = None
+    thumbhash: str | None = None
+    """Base64 ThumbHash, set on the 256 px thumbnail only (`adapters/media/thumbhash.py`)."""
 
 
 class MediaProcessingService:
@@ -125,6 +127,8 @@ class MediaProcessingService:
                         asset = asset.transition_to(ProcessingState.THUMBNAIL_READY, self._clock.now())
                         await self._assets.save(asset)
                         thumbnail_ready = True
+                    if generated.thumbhash and generated.thumbhash != asset.metadata.thumbhash:
+                        asset = await self._save_thumbhash(asset, generated.thumbhash)
                 elif generated.kind == BlobKind.PREVIEW:
                     await self._blob_refs.add(blob_ref)
                     await self._manifest.append(
@@ -140,3 +144,14 @@ class MediaProcessingService:
         if self._remote_uploads is not None and stored_refs:
             await self._remote_uploads.schedule_many(tuple(stored_refs))
         return tuple(stored_refs)
+
+    async def _save_thumbhash(self, asset: Asset, thumbhash: str) -> Asset:
+        updated = replace(asset, metadata=replace(asset.metadata, thumbhash=thumbhash), updated_at=self._clock.now())
+        await self._assets.save(updated)
+        await self._manifest.append(
+            type=ManifestEventType.ASSET_UPDATED,
+            entity_type=ManifestEntityType.ASSET,
+            entity_id=updated.id,
+            payload={"thumbhash": thumbhash},
+        )
+        return updated

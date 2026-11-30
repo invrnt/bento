@@ -31,6 +31,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
+import dev.bento.api.generated.PhotoMemoryResponse
 import dev.bento.data.TimelineLayout
 import dev.bento.designsystem.component.AttentionCard
 import dev.bento.designsystem.component.BentoButton
@@ -71,6 +72,7 @@ fun PhotosRoute(navigation: PhotosNavigation, animatedScope: AnimatedVisibilityS
     val vm: PhotosViewModel = hiltViewModel()
     val items = vm.cells.collectAsLazyPagingItems()
     val monthItems = vm.monthCells.collectAsLazyPagingItems()
+    val yearItems = vm.yearCells.collectAsLazyPagingItems()
     val cached by vm.cached.collectAsStateWithLifecycle()
     val layout by vm.layout.collectAsStateWithLifecycle()
     val density by vm.density.collectAsStateWithLifecycle()
@@ -78,11 +80,15 @@ fun PhotosRoute(navigation: PhotosNavigation, animatedScope: AnimatedVisibilityS
     val account by vm.account.collectAsStateWithLifecycle()
     val busy by vm.actions.busy.collectAsStateWithLifecycle()
     val message by vm.messages.collectAsStateWithLifecycle()
+    val memory by vm.memory.collectAsStateWithLifecycle()
+    val pendingPosition by vm.pendingPosition.collectAsStateWithLifecycle()
 
     val live = remember(items) { PagingMediaCells(items) }
     val liveMonth = remember(monthItems) { PagingMediaCells(monthItems) }
-    val cachedCells = remember(cached) { cached?.let { ListMediaCells(cellsOf(it)) } }
-    val cachedMonth = remember(cached) { cached?.let { ListMediaCells(cellsOf(it, dayHeaders = false)) } }
+    val liveYear = remember(yearItems) { PagingMediaCells(yearItems) }
+    val cachedCells = remember(cached) {
+        cached?.let { assets -> HeaderLevel.entries.associateWith { ListMediaCells(cellsOf(assets, level = it)) } }
+    }
     val refresh = items.loadState.refresh
     val load = when {
         items.itemCount > 0 -> PhotosLoad.Live
@@ -93,6 +99,18 @@ fun PhotosRoute(navigation: PhotosNavigation, animatedScope: AnimatedVisibilityS
         else -> PhotosLoad.FirstRun
     }
     val gridState = remember { MediaGridState(density) }
+    val hasTop = card != null || memory != null
+    val cellsFor: (GridDensity) -> MediaCells = { d ->
+        if (load == PhotosLoad.Live) {
+            when (d.headers) {
+                HeaderLevel.Day -> live
+                HeaderLevel.Month -> liveMonth
+                HeaderLevel.Year -> liveYear
+            }
+        } else {
+            cachedCells?.get(d.headers) ?: ListMediaCells(emptyList())
+        }
+    }
     // Back from the viewer: make sure the tile of the last viewed photo is on screen before the shared element lands.
     val returned = remember { arrayOf(vm.sessions.consumeReturn()) }
     androidx.compose.runtime.SideEffect {
@@ -102,7 +120,22 @@ fun PhotosRoute(navigation: PhotosNavigation, animatedScope: AnimatedVisibilityS
         val grid = gridState.current
         val index = live.positions().indexOf(back.position)
         val visible = grid.layoutInfo.visibleItemsInfo.any { (it.key as? String) == "asset:${back.assetId}" }
-        if (!visible && index >= 0) grid.requestScrollToItem(index + (if (card != null) 1 else 0))
+        if (!visible && index >= 0) grid.requestScrollToItem(index + (if (hasTop) 1 else 0))
+    }
+    // Recuerdos tap: the timeline reloads exactly at the day's first photo; scroll there (and to its day header) once in.
+    LaunchedEffect(pendingPosition, load == PhotosLoad.Live) {
+        val position = pendingPosition ?: return@LaunchedEffect
+        if (load != PhotosLoad.Live) return@LaunchedEffect
+        repeat(DAY_SEARCH_TRIES) {
+            val cells = cellsFor(gridState.density)
+            if (cells.positions().isLoaded(position)) {
+                gridState.current.scrollToItem(dayStartIndex(cells, position) + if (hasTop) 1 else 0)
+                vm.positionShown()
+                return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(DAY_SEARCH_STEP_MS)
+        }
+        vm.positionShown()
     }
     LaunchedEffect(density) { if (gridState.density != density) gridState.changeDensity(density, null) }
     LaunchedEffect(gridState.density) { vm.setDensity(gridState.density) }
@@ -124,12 +157,7 @@ fun PhotosRoute(navigation: PhotosNavigation, animatedScope: AnimatedVisibilityS
     CompositionLocalProvider(LocalBentoImageLoader provides vm.imageLoader) {
         PhotosContent(
             load = load,
-            cellsFor = { d ->
-                when {
-                    load == PhotosLoad.Live -> if (d.dayHeaders) live else liveMonth
-                    else -> (if (d.dayHeaders) cachedCells else cachedMonth) ?: ListMediaCells(emptyList())
-                }
-            },
+            cellsFor = cellsFor,
             layout = layout.takeIf { load == PhotosLoad.Live && it.total > 0 },
             gridState = gridState,
             card = card,
@@ -152,6 +180,10 @@ fun PhotosRoute(navigation: PhotosNavigation, animatedScope: AnimatedVisibilityS
             onRetry = { items.retry() },
             onUpload = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             onDismissBackupCard = vm::dismissBackupCard,
+            memory = memory,
+            onOpenMemory = vm::openMemory,
+            onDismissMemory = vm::dismissMemory,
+            resolver = vm.resolver.takeIf { load == PhotosLoad.Live },
             animatedScope = animatedScope
         )
     }
@@ -176,6 +208,11 @@ fun PhotosContent(
     onDismissBackupCard: () -> Unit,
     modifier: Modifier = Modifier,
     selection: SelectionState = remember { SelectionState() },
+    memory: PhotoMemoryResponse? = null,
+    onOpenMemory: (PhotoMemoryResponse) -> Unit = {},
+    onDismissMemory: () -> Unit = {},
+    /** Live Fotos: day / month / all selections over unloaded photos become server tokens. */
+    resolver: SelectionResolver? = null,
     animatedScope: AnimatedVisibilityScope? = null
 ) {
     val c = BentoTheme.colors
@@ -197,9 +234,20 @@ fun PhotosContent(
     ReportDrawnWhen { load == PhotosLoad.Empty || load == PhotosLoad.Error || FirstThumbnail.shown.value }
     // A card that arrives while the grid sits at the top is inserted above the first visible item (lazy lists keep
     // the visible item in place), so it would never be seen: reveal it.
-    LaunchedEffect(card != null) {
+    val hasTop = card != null || memory != null
+    LaunchedEffect(hasTop) {
         val grid = gridState.current
-        if (card != null && grid.firstVisibleItemIndex == 1 && grid.firstVisibleItemScrollOffset == 0) grid.scrollToItem(0)
+        if (hasTop && grid.firstVisibleItemIndex == 1 && grid.firstVisibleItemScrollOffset == 0) grid.scrollToItem(0)
+    }
+    val top: (@Composable () -> Unit)? = if (hasTop) {
+        {
+            Column(Modifier.fillMaxWidth()) {
+                card?.let { PhotosCardView(it, navigation, onDismissBackupCard) }
+                memory?.let { m -> MemoryCard(m, onOpen = { onOpenMemory(m) }, onDismiss = onDismissMemory) }
+            }
+        }
+    } else {
+        null
     }
 
     Box(modifier.fillMaxSize().background(c.surface).semantics { testTagsAsResourceId = true }) {
@@ -208,10 +256,7 @@ fun PhotosContent(
                 SelectionTopBar(
                     count = selection.count,
                     onClose = selection::clear,
-                    onSelectAll = {
-                        val cells = cellsFor(gridState.density)
-                        selection.set((0 until cells.count).mapNotNull { (cells.peek(it) as? GridCell.Media)?.asset }, true)
-                    }
+                    onSelectAll = { scope.launch { selection.selectAll(cellsFor(gridState.density), resolver) } }
                 )
             } else {
                 BentoTopBar(
@@ -270,7 +315,8 @@ fun PhotosContent(
                         layout = layout,
                         animatedScope = animatedScope,
                         contentPadding = PaddingValues(bottom = if (selection.active) 96.dp else 16.dp),
-                        top = card?.let { { PhotosCardView(it, navigation, onDismissBackupCard) } },
+                        resolver = resolver,
+                        top = top,
                         callbacks = MediaGridCallbacks(
                             onOpen = { cell, position ->
                                 ViewerOpenTrace.begin()
@@ -280,7 +326,12 @@ fun PhotosContent(
                             onShare = actions?.let { a -> { asset -> a.export(Disclosure.Share) { a.share(listOf(asset)) } } },
                             onDelete = actions?.let { a -> { asset -> a.trash(listOf(asset.id)) } },
                             onJump = onJump.takeIf { load == PhotosLoad.Live },
-                            onDeleteSelection = actions?.let { a -> { a.trash(selection.selected.keys.toList()) } }
+                            onDeleteSelection = actions?.let { a ->
+                                {
+                                    a.trash(selection.snapshot())
+                                    selection.clear()
+                                }
+                            }
                         )
                     )
                 }
@@ -297,25 +348,38 @@ fun PhotosContent(
                 )
             }
             if (actions != null) {
-                val selected = selection.selected.values.toList()
+                val snapshot = selection.snapshot()
+                val selected = snapshot.explicit
                 val (primary, overflow) = selectionActions(
                     selected,
                     SelectionHandlers(
                         share = { actions.export(Disclosure.Share) { actions.share(selected) } },
-                        addToAlbum = { sheet = MediaSheet.AddToAlbum(selected.map { it.id }) },
+                        addToAlbum = {
+                            sheet = if (snapshot.hasUnloaded) {
+                                MediaSheet.AddSelectionToAlbum(snapshot)
+                            } else {
+                                MediaSheet.AddToAlbum(snapshot.explicitIds)
+                            }
+                        },
                         favorite = {
-                            val all = selected.all { it.favorite }
-                            actions.favorite(selected, !all)
-                            selection.set(selected.map { it.copy(favorite = !all) }, true)
+                            if (snapshot.hasUnloaded) {
+                                actions.favorite(snapshot, true)
+                            } else {
+                                val all = selected.all { it.favorite }
+                                actions.favorite(selected, !all)
+                                selection.set(selected.map { it.copy(favorite = !all) }, true)
+                            }
                         },
                         delete = {
-                            actions.trash(selected.map { it.id })
+                            actions.trash(snapshot)
                             selection.clear()
                         },
-                        move = { sheet = MediaSheet.Move(selected) },
+                        move = { sheet = if (snapshot.hasUnloaded) MediaSheet.MoveSelection(snapshot) else MediaSheet.Move(selected) },
                         saveToPhone = { actions.export(Disclosure.SaveToPhone) { actions.saveToPhone(selected) } },
-                        sendTelegram = { sheet = MediaSheet.Telegram(selected) }
-                    )
+                        sendTelegram = { sheet = MediaSheet.Telegram(selected) },
+                        editDate = { sheet = MediaSheet.EditDates(snapshot) }
+                    ),
+                    hasUnloaded = snapshot.hasUnloaded
                 )
                 FloatingActionBar(
                     visible = selection.active,
@@ -329,6 +393,48 @@ fun PhotosContent(
     if (actions != null) {
         MediaSheetHost(sheet, actions, onClose = { sheet = null }, onDone = { scope.launch { selection.clear() } })
     }
+}
+
+private const val DAY_SEARCH_STEP_MS = 150L
+private const val DAY_SEARCH_TRIES = 40
+
+/** Grid index of photo [position], backed up over the header cells right above it (its day / month header). */
+internal fun dayStartIndex(cells: MediaCells, position: Int): Int {
+    var index = cells.positions().indexOf(position)
+    while (index > 0 && cells.peek(index - 1).let { it != null && it !is GridCell.Media }) index--
+    return index
+}
+
+/** Where a local day is in the loaded cells: found, still ahead of the loaded block, or nothing loaded yet. */
+internal sealed interface DaySearch {
+    data class Found(val index: Int) : DaySearch
+
+    data class Further(val lastLoaded: Int) : DaySearch
+
+    data object NotLoaded : DaySearch
+}
+
+/**
+ * The first loaded cell of [day] or older (the timeline is newest first), backed up to the headers right above it;
+ * [DaySearch.Further] when every loaded cell is newer (scrolling to the last one makes Paging load the next page).
+ */
+internal fun findDay(cells: MediaCells, day: String): DaySearch {
+    var lastLoaded = -1
+    for (i in 0 until cells.count) {
+        val cell = cells.peek(i) ?: continue
+        val date = when (cell) {
+            is GridCell.Day -> cell.date
+            is GridCell.Media -> cell.date
+            else -> null
+        }
+        if (date != null && date.take(10) <= day) {
+            var index = i
+            while (index > 0 && cells.peek(index - 1).let { it != null && it !is GridCell.Media }) index--
+            return DaySearch.Found(index)
+        }
+        lastLoaded = i
+    }
+    return if (lastLoaded >= 0) DaySearch.Further(lastLoaded) else DaySearch.NotLoaded
 }
 
 /** The one card at the top of the grid (product/android.md §4.3): one action and a dismiss where it can wait. */

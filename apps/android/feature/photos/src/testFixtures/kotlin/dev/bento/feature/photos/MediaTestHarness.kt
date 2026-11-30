@@ -37,6 +37,8 @@ class MediaTestHarness(context: Context, scope: CoroutineScope) {
 
     init {
         transport.on("POST /api/trash/restore") { """{"restored":1}""" }
+        transport.on("POST /api/photos/selection") { """{"selection_id":"sel-1","count":500}""" }
+        transport.on("POST /api/photos/bulk") { """{"count":1}""" }
         MediaSamples.library.forEach { asset ->
             transport.on("DELETE /api/assets/${asset.id}") { json(asset) }
             transport.on("POST /api/photos/${asset.id}/favorite") { call ->

@@ -9,8 +9,23 @@ import pytest
 
 from bento.adapters.backup.scanner import LocalFolderScanner, is_ignored_name
 from bento.adapters.backup.suggestions import OsBackupSuggestions
-from bento.application.backup import ScanDebouncer, ScannedFile, needs_upload, validate_source_path
-from bento.domain.backup import BackupFile, BackupFileState, BackupSource, BackupSuggestionKind
+from datetime import timedelta
+
+from bento.adapters.backup.suggestions import sample_camera_files
+from bento.application.backup import (
+    SKIP_BEFORE_SINCE,
+    SKIP_VIDEOS,
+    ScanDebouncer,
+    ScannedFile,
+    decide_file,
+    folder_skip_reason,
+    media_skip_reason,
+    needs_full_reconcile,
+    needs_upload,
+    validate_source_path,
+)
+from bento.domain.backup import BackupFile, BackupFileState, BackupPolicy, BackupSource, BackupSuggestionKind, MediaItem
+from bento.ports.backup import MediaReconcileState
 from bento.domain.errors import BackupSourceInvalidError
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -202,3 +217,100 @@ def test_suggestions_use_existing_xdg_folders_and_skip_missing(tmp_path: Path) -
         (BackupSuggestionKind.DESKTOP, str((profile / "Desktop").resolve())),
         (BackupSuggestionKind.DOCUMENTS, str((onedrive / "Documents").resolve())),
     }
+
+
+def _item(**overrides: object) -> MediaItem:
+    values: dict[str, object] = {
+        "media_id": "1",
+        "uri": "content://media/external/images/media/1",
+        "bucket_id": "cam",
+        "display_name": "IMG_1.jpg",
+        "mime_type": "image/jpeg",
+        "size_bytes": 10,
+        "generation": 5,
+        "date_taken_ms": 2_000,
+        "date_modified_s": 1,
+    }
+    values.update(overrides)
+    return MediaItem(**values)  # type: ignore[arg-type]
+
+
+def test_media_skip_reasons_follow_since_and_videos() -> None:
+    source = _source(Path("/x"))
+    assert media_skip_reason(source, _item(), BackupPolicy()) is None
+    assert media_skip_reason(source, _item(mime_type="video/mp4"), BackupPolicy(include_videos=False)) == SKIP_VIDEOS
+    since = BackupSource(id="s", path="media_store:cam", label="C", enabled=True, created_at=NOW, updated_at=NOW, since_ms=3_000)
+    assert media_skip_reason(since, _item(), BackupPolicy()) == SKIP_BEFORE_SINCE
+    assert media_skip_reason(since, _item(date_taken_ms=4_000), BackupPolicy()) is None
+    # No taken date: the modification time decides.
+    assert media_skip_reason(since, _item(date_taken_ms=None, date_modified_s=5), BackupPolicy()) is None
+    assert folder_skip_reason(since, ScannedFile("a.jpg", 1, 2_000 * 1_000_000)) == SKIP_BEFORE_SINCE
+    assert folder_skip_reason(since, ScannedFile("a.jpg", 1, 4_000 * 1_000_000)) is None
+
+
+def test_decide_file_skips_revives_and_keeps_previous_asset_for_edits() -> None:
+    source = _source(Path("/x"))
+    scanned = ScannedFile("a.jpg", 10, 100)
+    skipped = decide_file(source, None, scanned, skip_reason=SKIP_VIDEOS, retry_failed=False, now=NOW, source_key="1")
+    assert skipped is not None and skipped.state == BackupFileState.SKIPPED and skipped.error_code == SKIP_VIDEOS
+    assert decide_file(source, skipped, scanned, skip_reason=SKIP_VIDEOS, retry_failed=False, now=NOW) is None
+    revived = decide_file(source, skipped, scanned, skip_reason=None, retry_failed=False, now=NOW, source_key="1")
+    assert revived is not None and revived.state == BackupFileState.PENDING
+
+    done = BackupFile("s", "a.jpg", 10, 100, BackupFileState.DONE, NOW, sha256="a" * 64, asset_id="asset_1", source_key="1")
+    assert decide_file(source, done, scanned, skip_reason=SKIP_BEFORE_SINCE, retry_failed=False, now=NOW) is None
+    assert decide_file(source, done, scanned, skip_reason=None, retry_failed=False, now=NOW) is None
+    edited = decide_file(source, done, ScannedFile("a.jpg", 12, 101), skip_reason=None, retry_failed=False, now=NOW, source_key="1")
+    assert edited is not None and edited.state == BackupFileState.PENDING
+    assert (edited.asset_id, edited.sha256) == ("asset_1", "a" * 64)
+    freed = replace_state(done, BackupFileState.FREED)
+    assert decide_file(source, freed, ScannedFile("a.jpg", 12, 101), skip_reason=None, retry_failed=False, now=NOW) is None
+
+
+def replace_state(file: BackupFile, state: BackupFileState) -> BackupFile:
+    from dataclasses import replace
+
+    return replace(file, state=state)
+
+
+def test_full_reconcile_rules() -> None:
+    fresh = MediaReconcileState(last_full_at=NOW, access="101")
+    common = {"volume_version": "v1", "access": "101", "now": NOW + timedelta(hours=1)}
+    assert not needs_full_reconcile(requested=False, cursor=("v1", 10), state=fresh, **common)  # type: ignore[arg-type]
+    assert needs_full_reconcile(requested=True, cursor=("v1", 10), state=fresh, **common)  # type: ignore[arg-type]
+    assert needs_full_reconcile(requested=False, cursor=None, state=fresh, **common)  # type: ignore[arg-type]
+    assert needs_full_reconcile(requested=False, cursor=("v0", 10), state=fresh, **common)  # type: ignore[arg-type]
+    changed_access = MediaReconcileState(last_full_at=NOW, access="100")
+    assert needs_full_reconcile(requested=False, cursor=("v1", 10), state=changed_access, **common)  # type: ignore[arg-type]
+    never = MediaReconcileState(last_full_at=None, access="101")
+    assert needs_full_reconcile(requested=False, cursor=("v1", 10), state=never, **common)  # type: ignore[arg-type]
+    old = {**common, "now": NOW + timedelta(hours=12)}
+    assert needs_full_reconcile(requested=False, cursor=("v1", 10), state=fresh, **old)  # type: ignore[arg-type]
+
+
+def _jpeg(path: Path, *, make: str | None) -> None:
+    from PIL import Image
+
+    image = Image.new("RGB", (4, 4))
+    exif = Image.Exif()
+    if make:
+        exif[0x010F] = make
+    image.save(path, format="JPEG", exif=exif.tobytes())
+
+
+def test_folder_sample_counts_camera_exif(tmp_path: Path) -> None:
+    camera = tmp_path / "camara"
+    (camera / "2024").mkdir(parents=True)
+    for index in range(9):
+        _jpeg(camera / "2024" / f"IMG_{index}.jpg", make="Google")
+    _jpeg(camera / "meme.jpg", make=None)
+    (camera / "notes.txt").write_text("x")
+    assert sample_camera_files(camera) == (9, 10)
+    assert sample_camera_files(camera, max_files=3)[1] == 3
+
+    suggestions = OsBackupSuggestions(home=tmp_path, platform="darwin", environ={})
+    (tmp_path / "Pictures").mkdir()
+    for index in range(10):
+        _jpeg(tmp_path / "Pictures" / f"IMG_{index}.jpg", make="Pixel")
+    pictures = next(item for item in suggestions.suggestions() if item.kind == BackupSuggestionKind.PICTURES)
+    assert pictures.recommended is True

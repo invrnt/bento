@@ -4,6 +4,8 @@ import type { MessageKey } from "../../i18n/dictionary";
 export type SearchFilters = {
   dateFrom: string;
   dateTo: string;
+  /** Only assets added from this device ("" = any). */
+  deviceId: string;
   folderId: string;
   q: string;
   type: SearchResultType | "";
@@ -35,6 +37,7 @@ export function parseSearchFilters(search: string, scope: SearchScope): SearchFi
   return {
     dateFrom: params.get("date_from") ?? "",
     dateTo: params.get("date_to") ?? "",
+    deviceId: params.get("device_id") ?? "",
     folderId: params.get("folder_id") ?? "",
     q: params.get("q") ?? "",
     type: scope === "documents" ? parsedType || "document" : parsedType,
@@ -45,6 +48,7 @@ export function toSearchRequest(filters: SearchFilters, limit = 50): SearchReque
   return {
     dateFrom: filters.dateFrom,
     dateTo: filters.dateTo,
+    deviceId: filters.deviceId || undefined,
     folderId: filters.folderId,
     limit,
     q: filters.q,
@@ -58,6 +62,7 @@ export function toUrlSearch(filters: SearchFilters): string {
   setIfPresent(params, "q", filters.q);
   setIfPresent(params, "type", filters.type);
   setIfPresent(params, "folder_id", filters.folderId);
+  setIfPresent(params, "device_id", filters.deviceId);
   setIfPresent(params, "date_from", filters.dateFrom);
   setIfPresent(params, "date_to", filters.dateTo);
 

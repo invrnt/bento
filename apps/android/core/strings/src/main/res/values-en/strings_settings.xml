@@ -7,7 +7,7 @@
     <string name="settings_account_usage">%1$s in your cloud · %2$s</string>
     <!-- Sections -->
     <string name="settings_section_general">General</string>
-    <string name="settings_section_general_summary">Theme, language and app lock</string>
+    <string name="settings_section_general_summary">Theme, language, photos and app lock</string>
     <string name="settings_section_backup">Phone backup</string>
     <string name="settings_section_backup_summary">Folders, Wi-Fi and freeing up space</string>
     <string name="settings_section_storage">Storage on this phone</string>
@@ -42,6 +42,9 @@
     <string name="settings_lock_15min">15 min</string>
     <string name="settings_hide_recents">Hide content in recent apps</string>
     <string name="settings_hide_recents_summary">Works with the app lock.</string>
+    <string name="settings_photos">Photos</string>
+    <string name="settings_memories">Show memories</string>
+    <string name="settings_memories_summary">A discreet card with photos from this day in past years.</string>
     <string name="settings_lock_background_note">While the app is locked, backup and sync keep working.</string>
     <string name="settings_lock_prompt_title">Bento</string>
     <string name="settings_lock_prompt_subtitle">Confirm it’s you to turn on the lock.</string>
@@ -121,4 +124,51 @@
     <string name="storage_offline_title">Available offline</string>
     <string name="storage_offline_empty">Mark files as “Available offline” in Files to see them without internet.</string>
     <string name="storage_offline_remove">Remove “%1$s” from offline</string>
+    <!-- Choose what to back up (photo-backup-program §1): setup and Settings › Backup › Folders -->
+    <string name="backup_choose_title">Choose what to back up</string>
+    <string name="backup_choose_recommended">Recommended</string>
+    <string name="backup_choose_others">Other folders</string>
+    <string name="backup_choose_camera_body">Photos and videos you take with this phone</string>
+    <string name="backup_choose_camera_empty">No photos yet · they’ll be backed up when you take the first one</string>
+    <string name="backup_choose_messaging_hint">Often has memes and forwarded photos</string>
+    <string name="backup_choose_since_all">Everything in it</string>
+    <string name="backup_choose_since_new">Only new from today</string>
+    <string name="backup_choose_since_title">What to back up from %1$s</string>
+    <string name="backup_choose_since_body">It has %1$s items. You can start with only the new ones.</string>
+    <plurals name="backup_choose_summary">
+        <item quantity="one">%1$s item will be backed up · %2$s</item>
+        <item quantity="other">%1$s items will be backed up · %2$s</item>
+    </plurals>
+    <string name="backup_choose_summary_wifi">It will start when there’s Wi-Fi</string>
+    <string name="backup_choose_include_videos">Include videos</string>
+    <plurals name="backup_choose_primary">
+        <item quantity="one">Back up %1$s item</item>
+        <item quantity="other">Back up %1$s items</item>
+    </plurals>
+    <string name="backup_choose_one_way">If you delete something from your phone, your copy stays in Bento.</string>
+    <string name="backup_choose_see_all">See all (%1$d)</string>
+    <string name="backup_choose_row_stats">%1$s · %2$s</string>
+    <plurals name="backup_choose_row_count">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
+    <string name="backup_choose_row_a11y">%1$s, %2$s, %3$s</string>
+    <string name="backup_choose_more">More options for %1$s</string>
+    <string name="backup_choose_new_badge">New</string>
+    <string name="backup_folder_off_title">Stop backing up %1$s</string>
+    <string name="backup_folder_off_confirm">What’s already in your cloud stays. Bento will stop backing up this folder.</string>
+    <string name="backup_folder_off_action">Stop backing up</string>
+    <plurals name="backup_new_folders">
+        <item quantity="one">There’s %1$d new folder: %2$s · Review</item>
+        <item quantity="other">There are %1$d new folders: %2$s · Review</item>
+    </plurals>
+    <string name="backup_folders_choose">Choose what to back up</string>
+    <plurals name="backup_folders_choose_summary">
+        <item quantity="one">%d folder is backed up</item>
+        <item quantity="other">%d folders are backed up</item>
+    </plurals>
+    <string name="backup_folders_choose_none">No folder is backed up</string>
+    <string name="backup_folder_status_done">%1$s · all backed up</string>
+    <string name="backup_folder_status_error">%1$s · there was a problem, it will retry</string>
+    <string name="backup_folder_status_since">%1$s · only new ones</string>
 </resources>

@@ -13,6 +13,7 @@ import dev.bento.data.SessionRepository
 import dev.bento.data.SettingsRepository
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.EngineBuildInfo
+import dev.bento.feature.photos.MemoriesPreferences
 import dev.bento.feature.recovery.Outcome
 import dev.bento.feature.recovery.attempt
 import javax.inject.Inject
@@ -48,7 +49,9 @@ data class SettingsUiState(
     val confirmReset: Boolean = false,
     val editingRelay: Boolean = false,
     val diagnostic: DiagnosticResult? = null,
-    val failed: Boolean = false
+    val failed: Boolean = false,
+    /** General › Fotos › Mostrar recuerdos (D6), local to this phone. */
+    val memoriesEnabled: Boolean = true
 )
 
 /** Ajustes home and the small sections (General, Cuenta y nube, Búsqueda, Telegram, Avanzado, Acerca de). */
@@ -63,6 +66,7 @@ class SettingsViewModel @Inject constructor(
     private val local: LocalSettings,
     private val lock: AppLockState,
     private val engine: BentoEngine,
+    private val memories: MemoriesPreferences,
     buildInfo: EngineBuildInfo
 ) : ViewModel() {
     private val _state =
@@ -71,6 +75,7 @@ class SettingsViewModel @Inject constructor(
 
     init {
         local.prefs.onEach { prefs -> _state.update { it.copy(prefs = prefs) } }.launchIn(viewModelScope)
+        memories.enabled.onEach { on -> _state.update { it.copy(memoriesEnabled = on) } }.launchIn(viewModelScope)
         // Every time the engine (re)starts: a load made while it was starting may have come back empty.
         engine.state.filterIsInstance<dev.bento.engine.EngineState.Ready>().onEach { refresh() }.launchIn(viewModelScope)
         refresh()
@@ -112,6 +117,12 @@ class SettingsViewModel @Inject constructor(
 
     /** Android 12 and older only (13+ opens the system per-app language screen); empty = follow the system. */
     fun setLanguage(tag: String) = updatePrefs { it.copy(language = tag) }
+
+    /** General › Fotos: the Recuerdos card on top of Fotos (D6). */
+    fun setMemoriesEnabled(enabled: Boolean) {
+        _state.update { it.copy(memoriesEnabled = enabled) }
+        viewModelScope.launch { memories.setEnabled(enabled) }
+    }
 
     private fun updatePrefs(transform: (LocalPrefs) -> LocalPrefs) {
         _state.update { it.copy(prefs = transform(it.prefs)) }

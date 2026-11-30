@@ -139,8 +139,13 @@ def test_purging_keeps_local_files_shared_with_another_asset(tmp_path: Path) -> 
         components = pipeline_for(migrated_data_dir(tmp_path), RemoteSwitch(None), storage_backend="local")
         first, first_ref = await _uploaded(components, tmp_path, "a.txt", b"same bytes")
         await components.files.delete_asset(first.id)
-        second, second_ref = await _uploaded(components, tmp_path, "b.txt", b"same bytes")
-        assert second.id != first.id and second_ref.object_key == first_ref.object_key
+        # Re-uploading trashed bytes restores the trashed asset (contract §3.4), so the second live asset
+        # sharing the local blob arrives like a peer-synced copy: its own row and blob ref, same object key.
+        second = replace(first, id=await components.assets.next_id(), filename="b.txt", deleted_at=None)
+        await components.assets.add(second)
+        second_ref = replace(first_ref, id=f"{first_ref.id}-copy", asset_id=second.id)
+        await components.blob_refs.add(second_ref)
+        assert second_ref.object_key == first_ref.object_key
 
         await components.trash.purge((first.id,))
 

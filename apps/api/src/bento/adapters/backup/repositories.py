@@ -5,32 +5,43 @@ from __future__ import annotations
 import json
 import stat as stat_module
 from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from bento.adapters.backup.pipeline import ACTIVE_JOB_STATUSES, job_payload_value
 from bento.adapters.repositories.mappers import aware, require_aware
 from bento.adapters.settings import SQLiteSettingsRepository
 from bento.domain.backup import BackupFile, BackupFileState, BackupPolicy, BackupSource, BackupSourceKind
+from bento.domain.media_buckets import BucketKind
 from bento.domain.errors import SettingsRevisionConflictError, SettingsSourceLockedError
 from bento.domain.jobs import JobStatus, JobType
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import (
     BackupFileModel,
+    BackupSeenBucketModel,
     BackupSourceModel,
     FolderModel,
     JobModel,
+    MediaStoreCursorModel,
     SyncStateModel,
 )
+from bento.ports.backup import MediaReconcileState
 from bento.ports.repositories import ClockPort
 
 POLICY_PAUSED_KEY = "backup.paused"
 POLICY_ON_BATTERY_KEY = "backup.on_battery"
+POLICY_CAMERA_AUTO_KEY = "backup.camera_auto"
+POLICY_INCLUDE_VIDEOS_KEY = "backup.include_videos"
+MEDIA_RECONCILED_AT_KEY = "backup.media.reconciled_at"
+MEDIA_ACCESS_KEY = "backup.media.access"
+_DEVICE_POLICY_KEYS = (POLICY_PAUSED_KEY, POLICY_ON_BATTERY_KEY, POLICY_CAMERA_AUTO_KEY, POLICY_INCLUDE_VIDEOS_KEY)
 PAUSE_ON_BATTERY_SETTING = "backup_pause_on_battery"
 BANDWIDTH_SETTING = "backup_bandwidth_limit_kbps"
 _PENDING_STATES = (BackupFileState.PENDING.value, BackupFileState.UPLOADING.value)
+_IN_CHUNK = 500
 
 
 class SQLiteBackupSourceRepository:
@@ -61,6 +72,9 @@ class SQLiteBackupSourceRepository:
                     error_code=source.error_code,
                     kind=source.kind.value,
                     bucket_id=source.bucket_id,
+                    since_ms=source.since_ms,
+                    bucket_kind=source.bucket_kind.value if source.bucket_kind is not None else None,
+                    one_shot=source.one_shot,
                 )
             )
 
@@ -119,6 +133,48 @@ class SQLiteBackupFileRepository:
             models = session.scalars(select(BackupFileModel).where(BackupFileModel.source_id == source_id))
             return {model.relative_path: _file_from_model(model) for model in models}
 
+    async def by_source_keys(self, source_ids: tuple[str, ...], keys: tuple[str, ...]) -> tuple[BackupFile, ...]:
+        if not source_ids or not keys:
+            return ()
+        result: list[BackupFile] = []
+        with session_scope(self._session_factory) as session:
+            for start in range(0, len(keys), _IN_CHUNK):
+                chunk = keys[start : start + _IN_CHUNK]
+                models = session.scalars(
+                    select(BackupFileModel).where(
+                        BackupFileModel.source_id.in_(source_ids), BackupFileModel.source_key.in_(chunk)
+                    )
+                )
+                result.extend(_file_from_model(model) for model in models)
+        return tuple(result)
+
+    async def delete_source_keys(self, source_ids: tuple[str, ...], keys: tuple[str, ...]) -> int:
+        """Drop rows of removed phone items; `freed` rows stay (their original was deleted on purpose)."""
+        if not source_ids or not keys:
+            return 0
+        removed = 0
+        with session_scope(self._session_factory) as session:
+            for start in range(0, len(keys), _IN_CHUNK):
+                chunk = keys[start : start + _IN_CHUNK]
+                result = session.execute(
+                    delete(BackupFileModel).where(
+                        BackupFileModel.source_id.in_(source_ids),
+                        BackupFileModel.source_key.in_(chunk),
+                        BackupFileModel.state != BackupFileState.FREED.value,
+                    )
+                )
+                removed += int(result.rowcount or 0)
+        return removed
+
+    async def requeue_failed(self, source_id: str, at: datetime) -> int:
+        with session_scope(self._session_factory) as session:
+            result = session.execute(
+                update(BackupFileModel)
+                .where(BackupFileModel.source_id == source_id, BackupFileModel.state == BackupFileState.FAILED.value)
+                .values(state=BackupFileState.PENDING.value, error_code=None, updated_at=at)
+            )
+            return int(result.rowcount or 0)
+
     async def delete_paths(self, source_id: str, relative_paths: tuple[str, ...], *, prefixes: tuple[str, ...] = ()) -> int:
         if not relative_paths and not prefixes:
             return 0
@@ -158,7 +214,7 @@ class SQLiteBackupPolicyRepository:
             state = {
                 row.key: row.value
                 for row in session.scalars(
-                    select(SyncStateModel).where(SyncStateModel.key.in_((POLICY_PAUSED_KEY, POLICY_ON_BATTERY_KEY)))
+                    select(SyncStateModel).where(SyncStateModel.key.in_(_DEVICE_POLICY_KEYS))
                 )
             }
         return BackupPolicy(
@@ -166,6 +222,8 @@ class SQLiteBackupPolicyRepository:
             pause_on_battery=_as_bool(self._setting(persisted.values, PAUSE_ON_BATTERY_SETTING), default=True),
             bandwidth_limit_kbps=_as_int(self._setting(persisted.values, BANDWIDTH_SETTING), default=0),
             on_battery=state.get(POLICY_ON_BATTERY_KEY) == "1",
+            camera_auto=state.get(POLICY_CAMERA_AUTO_KEY, "1") == "1",
+            include_videos=state.get(POLICY_INCLUDE_VIDEOS_KEY, "1") == "1",
         )
 
     async def save(self, policy: BackupPolicy) -> None:
@@ -186,7 +244,12 @@ class SQLiteBackupPolicyRepository:
             await self._write_settings(changed)
         now = self._clock.now()
         with session_scope(self._session_factory) as session:
-            for key, value in ((POLICY_PAUSED_KEY, policy.paused), (POLICY_ON_BATTERY_KEY, policy.on_battery)):
+            for key, value in (
+                (POLICY_PAUSED_KEY, policy.paused),
+                (POLICY_ON_BATTERY_KEY, policy.on_battery),
+                (POLICY_CAMERA_AUTO_KEY, policy.camera_auto),
+                (POLICY_INCLUDE_VIDEOS_KEY, policy.include_videos),
+            ):
                 session.merge(SyncStateModel(key=key, value="1" if value else "0", updated_at=now))
 
     def _setting(self, saved: Mapping[str, str], key: str) -> object:
@@ -210,6 +273,88 @@ class SQLiteBackupPolicyRepository:
             except SettingsRevisionConflictError:
                 continue
         raise SettingsRevisionConflictError(expected_revision=revision, current_revision=revision + 1)
+
+
+class SQLiteBackupSeenBuckets:
+    """`backup_seen_buckets`. A bucket is new when first seen after an acknowledgement; before the first
+    acknowledgement (setup) nothing is new."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    async def observe(self, bucket_ids: tuple[str, ...], at: datetime) -> frozenset[str]:
+        ids = tuple(dict.fromkeys(bucket_id for bucket_id in bucket_ids if bucket_id))
+        with session_scope(self._session_factory) as session:
+            ever_acknowledged = bool(
+                session.scalar(
+                    select(func.count()).select_from(BackupSeenBucketModel).where(BackupSeenBucketModel.acknowledged.is_(True))
+                )
+            )
+            known: dict[str, bool] = {}
+            for start in range(0, len(ids), _IN_CHUNK):
+                chunk = ids[start : start + _IN_CHUNK]
+                for model in session.scalars(select(BackupSeenBucketModel).where(BackupSeenBucketModel.bucket_id.in_(chunk))):
+                    known[model.bucket_id] = bool(model.acknowledged)
+            for bucket_id in ids:
+                if bucket_id not in known:
+                    session.add(BackupSeenBucketModel(bucket_id=bucket_id, first_seen_at=at, acknowledged=False))
+                    known[bucket_id] = False
+        if not ever_acknowledged:
+            return frozenset()
+        return frozenset(bucket_id for bucket_id in ids if not known[bucket_id])
+
+    async def acknowledge_all(self) -> int:
+        with session_scope(self._session_factory) as session:
+            result = session.execute(
+                update(BackupSeenBucketModel).where(BackupSeenBucketModel.acknowledged.is_(False)).values(acknowledged=True)
+            )
+            return int(result.rowcount or 0)
+
+
+class SQLiteMediaStoreCursor:
+    """`media_store_cursor` (one row keyed by the bridge's volume version) plus the last full reconcile
+    (time and media-permission fingerprint) in `sync_state`."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    async def get(self) -> tuple[str, int] | None:
+        with session_scope(self._session_factory) as session:
+            model = session.scalars(
+                select(MediaStoreCursorModel).order_by(MediaStoreCursorModel.updated_at.desc()).limit(1)
+            ).first()
+            return (model.volume, int(model.generation)) if model is not None else None
+
+    async def save(self, volume: str, generation: int, at: datetime) -> None:
+        with session_scope(self._session_factory) as session:
+            session.execute(delete(MediaStoreCursorModel).where(MediaStoreCursorModel.volume != volume))
+            session.merge(MediaStoreCursorModel(volume=volume, generation=int(generation), updated_at=at))
+
+    async def clear(self) -> None:
+        with session_scope(self._session_factory) as session:
+            session.execute(delete(MediaStoreCursorModel))
+
+    async def reconcile_state(self) -> MediaReconcileState:
+        with session_scope(self._session_factory) as session:
+            state = {
+                row.key: row.value
+                for row in session.scalars(
+                    select(SyncStateModel).where(SyncStateModel.key.in_((MEDIA_RECONCILED_AT_KEY, MEDIA_ACCESS_KEY)))
+                )
+            }
+        raw_at = state.get(MEDIA_RECONCILED_AT_KEY)
+        last: datetime | None = None
+        if raw_at:
+            try:
+                last = aware(datetime.fromisoformat(raw_at))
+            except ValueError:
+                last = None
+        return MediaReconcileState(last_full_at=last, access=state.get(MEDIA_ACCESS_KEY))
+
+    async def mark_reconciled(self, at: datetime, access: str) -> None:
+        with session_scope(self._session_factory) as session:
+            session.merge(SyncStateModel(key=MEDIA_RECONCILED_AT_KEY, value=at.isoformat(), updated_at=at))
+            session.merge(SyncStateModel(key=MEDIA_ACCESS_KEY, value=access, updated_at=at))
 
 
 class SQLiteBackupJobs:
@@ -323,6 +468,9 @@ def _source_from_model(model: BackupSourceModel) -> BackupSource:
         error_code=model.error_code,
         kind=BackupSourceKind(model.kind or BackupSourceKind.FOLDER.value),
         bucket_id=model.bucket_id,
+        since_ms=model.since_ms,
+        bucket_kind=BucketKind(model.bucket_kind) if model.bucket_kind else None,
+        one_shot=bool(model.one_shot),
     )
 
 

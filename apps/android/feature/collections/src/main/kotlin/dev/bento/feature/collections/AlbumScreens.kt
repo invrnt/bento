@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -42,7 +43,6 @@ import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.feature.photos.Disclosure
 import dev.bento.feature.photos.GridDensity
-import dev.bento.feature.photos.ListMediaCells
 import dev.bento.feature.photos.LocalBentoImageLoader
 import dev.bento.feature.photos.MediaActions
 import dev.bento.feature.photos.MediaCells
@@ -58,7 +58,6 @@ import dev.bento.feature.photos.SelectionState
 import dev.bento.feature.photos.SelectionTopBar
 import dev.bento.feature.photos.ViewerSessions
 import dev.bento.feature.photos.ViewerSource
-import dev.bento.feature.photos.cellsOf
 import dev.bento.feature.photos.selectionActions
 import dev.bento.strings.R as StringsR
 import kotlinx.coroutines.launch
@@ -204,32 +203,34 @@ private fun AlbumEffects(vm: AlbumViewModel, snackbar: BentoSnackbarHostState, n
 fun AlbumRoute(albumId: String, navigation: CollectionsNavigation) {
     val vm = hiltViewModel<AlbumViewModel, AlbumViewModel.Factory>(key = "album:$albumId") { it.create(albumId) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val items = vm.cells.collectAsLazyPagingItems()
+    val monthItems = vm.monthCells.collectAsLazyPagingItems()
+    val live = remember(items) { PagingMediaCells(items) }
+    val liveMonth = remember(monthItems) { PagingMediaCells(monthItems) }
+    val refresh = items.loadState.refresh
     val snackbar = remember { BentoSnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val undoLabel = stringResource(StringsR.string.common_action_undo)
-    val ready = (state as? Loadable.Ready)?.value
+    val album = (state as? Loadable.Ready)?.value
     val dialog by vm.dialog.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     AlbumEffects(vm, snackbar, navigation)
-    val cells = remember(ready) { ListMediaCells(cellsOf(ready?.assets.orEmpty())) }
-    val monthCells = remember(ready) { ListMediaCells(cellsOf(ready?.assets.orEmpty(), dayHeaders = false)) }
     CompositionLocalProvider(LocalBentoImageLoader provides vm.imageLoader) {
         CollectionGridScreen(
-            title = ready?.album?.title.orEmpty(),
-            cellsFor = { if (it.dayHeaders) cells else monthCells },
-            isEmpty = ready?.assets?.isEmpty() == true,
-            loading = state is Loadable.Loading,
-            failed = state is Loadable.Failed,
+            title = album?.title.orEmpty(),
+            cellsFor = { if (it.dayHeaders) live else liveMonth },
+            isEmpty = items.itemCount == 0 && refresh is LoadState.NotLoading,
+            loading = state is Loadable.Loading || (items.itemCount == 0 && refresh is LoadState.Loading),
+            failed = state is Loadable.Failed || (items.itemCount == 0 && refresh is LoadState.Error),
             actions = vm.actions,
             snackbar = snackbar,
             onBack = navigation.back,
-            onOpen = { id, position ->
-                val assets = ready?.assets.orEmpty()
-                assets.firstOrNull { it.id == id }?.let(vm.sessions::open)
-                navigation.openViewer(id, position, vm.sessions.register(ViewerSource.Snapshot(assets)))
+            onOpen = { id, position -> openFromSnapshot(vm.sessions, live, id, position, navigation) },
+            onRetry = {
+                vm.load()
+                items.retry()
             },
-            onRetry = vm::load,
             onRemoveFromAlbum = { ids ->
                 vm.remove(ids) { message, undo ->
                     scope.launch { if (snackbar.showUndo(message.resolve(context), undoLabel)) undo.undo() }
@@ -237,7 +238,7 @@ fun AlbumRoute(albumId: String, navigation: CollectionsNavigation) {
             },
             onSetCover = vm::setCover,
             topActions = {
-                if (ready != null) {
+                if (album != null) {
                     AlbumMenu(onRename = { vm.showDialog(AlbumDialog.Rename) }, onDelete = { vm.showDialog(AlbumDialog.Delete) })
                 }
             },
@@ -265,10 +266,10 @@ fun AlbumRoute(albumId: String, navigation: CollectionsNavigation) {
             }
         )
     }
-    if (ready != null) {
+    if (album != null) {
         when (dialog) {
-            AlbumDialog.Rename -> AlbumRenameSheet(ready.album.title, busy, onSave = vm::rename, onDismiss = { vm.showDialog(null) })
-            AlbumDialog.Delete -> AlbumDeleteDialog(ready.album.title, onConfirm = vm::delete, onDismiss = { vm.showDialog(null) })
+            AlbumDialog.Rename -> AlbumRenameSheet(album.title, busy, onSave = vm::rename, onDismiss = { vm.showDialog(null) })
+            AlbumDialog.Delete -> AlbumDeleteDialog(album.title, onConfirm = vm::delete, onDismiss = { vm.showDialog(null) })
             null -> Unit
         }
     }
@@ -373,7 +374,33 @@ fun LibraryPickerRoute(albumId: String?, albumTitle: String?, navigation: Collec
     }
 }
 
-/** Favoritos / Videos. */
+/** Copy and icon of a filtered collection. */
+internal data class FilterCopy(val title: Int, val emptyTitle: Int, val emptyBody: Int, val icon: ImageVector)
+
+internal fun copyOf(filter: MediaFilter): FilterCopy = when (filter) {
+    MediaFilter.Favorites -> FilterCopy(
+        StringsR.string.collections_favorites,
+        StringsR.string.collections_favorites_empty_title,
+        StringsR.string.collections_favorites_empty_body,
+        BentoIcons.Heart
+    )
+
+    MediaFilter.Videos -> FilterCopy(
+        StringsR.string.collections_videos,
+        StringsR.string.collections_videos_empty_title,
+        StringsR.string.collections_videos_empty_body,
+        BentoIcons.Video
+    )
+
+    MediaFilter.Screenshots -> FilterCopy(
+        StringsR.string.collections_screenshots,
+        StringsR.string.collections_screenshots_empty_title,
+        StringsR.string.collections_screenshots_empty_body,
+        BentoIcons.Smartphone
+    )
+}
+
+/** Favoritos / Videos / Capturas. */
 @Composable
 fun FilteredRoute(filter: MediaFilter, navigation: CollectionsNavigation) {
     val vm = hiltViewModel<FilteredViewModel, FilteredViewModel.Factory>(key = "filtered:$filter") { it.create(filter) }
@@ -382,10 +409,10 @@ fun FilteredRoute(filter: MediaFilter, navigation: CollectionsNavigation) {
     val live = remember(items) { PagingMediaCells(items) }
     val liveMonth = remember(monthItems) { PagingMediaCells(monthItems) }
     val refresh = items.loadState.refresh
-    val favorites = filter == MediaFilter.Favorites
+    val copy = copyOf(filter)
     CompositionLocalProvider(LocalBentoImageLoader provides vm.imageLoader) {
         CollectionGridScreen(
-            title = stringResource(if (favorites) StringsR.string.collections_favorites else StringsR.string.collections_videos),
+            title = stringResource(copy.title),
             cellsFor = { if (it.dayHeaders) live else liveMonth },
             isEmpty = items.itemCount == 0 && refresh is LoadState.NotLoading,
             loading = items.itemCount == 0 && refresh is LoadState.Loading,
@@ -396,13 +423,9 @@ fun FilteredRoute(filter: MediaFilter, navigation: CollectionsNavigation) {
             onRetry = { items.retry() },
             empty = {
                 EmptyState(
-                    title = stringResource(
-                        if (favorites) StringsR.string.collections_favorites_empty_title else StringsR.string.collections_videos_empty_title
-                    ),
-                    body = stringResource(
-                        if (favorites) StringsR.string.collections_favorites_empty_body else StringsR.string.collections_videos_empty_body
-                    ),
-                    icon = if (favorites) BentoIcons.Heart else BentoIcons.Video,
+                    title = stringResource(copy.emptyTitle),
+                    body = stringResource(copy.emptyBody),
+                    icon = copy.icon,
                     modifier = Modifier.fillMaxSize().padding(24.dp)
                 )
             }

@@ -36,9 +36,12 @@ def test_extract_upload_metadata_sniffs_pdf_and_computes_sha(tmp_path) -> None:
 
 
 def test_extract_upload_metadata_reads_camera_date_from_exif_sub_ifd(tmp_path) -> None:
+    from dataclasses import replace
     from datetime import UTC, datetime
 
     from PIL import ExifTags, Image
+
+    from bento.domain.photo_time import resolve_capture_time
 
     async def scenario() -> None:
         exif = Image.Exif()
@@ -52,7 +55,11 @@ def test_extract_upload_metadata_reads_camera_date_from_exif_sub_ifd(tmp_path) -
             source, original_filename="photo.jpg", declared_mime_type="image/jpeg"
         )
 
-        assert metadata.taken_at == datetime(2019, 3, 14, 15, 9, 26, tzinfo=UTC)
+        assert metadata.evidence.exif_datetime_original == "2019:03:14 15:09:26"
+        uploaded = replace(metadata.evidence, uploaded_at=datetime(2026, 1, 1, tzinfo=UTC), zone="UTC")
+        capture = resolve_capture_time(uploaded)
+        assert capture.taken_local.startswith("2019-03-14T15:09:26")
+        assert capture.taken_at == datetime(2019, 3, 14, 15, 9, 26, tzinfo=UTC)
         assert metadata.exif is not None
         assert metadata.exif["DateTimeOriginal"] == "2019:03:14 15:09:26"
         assert "ExposureTime" in metadata.exif

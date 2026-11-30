@@ -6,6 +6,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.bento.api.generated.FreeUpSpaceItemResponse
+import dev.bento.api.generated.FreeUpSpacePreviewResponse
+import dev.bento.background.BackupPrefsMirror
 import dev.bento.background.TransferScheduler
 import dev.bento.data.Invalidations
 import dev.bento.engine.BentoEngine
@@ -34,7 +37,8 @@ interface PhoneMedia {
 
     fun visibleCount(): Int
 
-    fun newestIn(bucketId: String): Uri?
+    /** The newest items of a folder for its thumbnail strip (at most [CameraRoll.STRIP]). */
+    fun newestIn(bucketId: String): List<Uri>
 
     fun urisFor(mediaIds: List<String>): Map<String, Uri>
 
@@ -45,6 +49,12 @@ interface PhoneMedia {
 
     /** Tells the engine the media access changed (it rescans or stops reading). */
     fun accessChanged()
+
+    /** On Wi-Fi or another unmetered network ("Empezará cuando haya Wi-Fi" only shows without one). */
+    fun unmetered(): Boolean
+
+    /** The worker's policy mirror (`BackupPrefsMirror`), written on every load and after every change. */
+    suspend fun mirror(enabled: Boolean, sourceCount: Int)
 }
 
 class AndroidPhoneMedia @Inject constructor(
@@ -66,25 +76,20 @@ class AndroidPhoneMedia @Inject constructor(
     override fun startTransfer() = TransferScheduler.start(context)
 
     override fun accessChanged() = engine.onEvent("access_changed", "{}")
-}
 
-/** One camera-roll folder: the backend's bucket, its source (when added) and the newest item as thumbnail. */
-data class BucketRow(
-    val bucketId: String,
-    val name: String,
-    val count: Int,
-    val suggested: Boolean,
-    val sourceId: String? = null,
-    val enabled: Boolean = false,
-    val pending: Int = 0,
-    val thumbnail: Uri? = null
-)
+    override fun unmetered(): Boolean = runCatching {
+        val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return@runCatching true
+        connectivity.activeNetwork != null && !connectivity.isActiveNetworkMetered
+    }.getOrDefault(true)
+
+    override suspend fun mirror(enabled: Boolean, sourceCount: Int) = BackupPrefsMirror.write(context, enabled, sourceCount)
+}
 
 /** Free-up-space flow: preview → system delete request → confirmation reported to the backend. */
 sealed interface FreeUpState {
     data object Loading : FreeUpState
 
-    data class Preview(val preview: FreeUpPreview) : FreeUpState
+    data class Preview(val preview: FreeUpSpacePreviewResponse) : FreeUpState
 
     data object Deleting : FreeUpState
 
@@ -116,10 +121,25 @@ data class BackupUiState(
     val runningNow: Boolean = false,
     val saving: Boolean = false,
     val freeUp: FreeUpState? = null,
-    val failed: Boolean = false
+    val failed: Boolean = false,
+    val unmetered: Boolean = true,
+    /** "Elige qué respaldar" is open with this pending choice (setup and Ajustes › Respaldo › Carpetas). */
+    val chooser: ChooserDraft? = null,
+    /** Row key whose switch-off waits for the "Lo que ya está en tu nube se queda" confirmation. */
+    val confirmOff: String? = null,
+    /** Row key of a large folder being turned on: "Todo lo que hay / Solo lo nuevo desde hoy" first. */
+    val askSince: String? = null,
+    val todayStartMs: Long = 0
 ) {
-    /** Backup is on when a camera-roll folder is enabled. */
-    val configuredOn: Boolean get() = buckets.any { it.enabled }
+    /** Backup is on with an enabled phone folder, or with the camera intent waiting for the first photo. */
+    val configuredOn: Boolean get() = BackupChooser.mirror(buckets, policy, access).first
+
+    /** Folders that appeared since the last "Revisar" (never enabled on their own). */
+    val newFolders: List<BucketRow> get() = buckets.filter { it.isNew }
+
+    val chooserChanged: Boolean get() = chooser?.let { BackupChooser.changed(buckets, it, policy, todayStartMs) } ?: false
+
+    fun row(key: String?): BucketRow? = key?.let { k -> buckets.firstOrNull { it.key == k } }
 
     /** Enabled folders that can no longer be read (permission revoked later). */
     val revoked: Boolean get() = configuredOn && access == MediaAccess.Denied
@@ -173,7 +193,7 @@ class BackupViewModel internal constructor(
     val effects: Flow<BackupEffect> = _effects.receiveAsFlow()
 
     /** Pending free-up ids for the request in flight. */
-    private var deleting: List<FreeUpItem> = emptyList()
+    private var deleting: List<FreeUpSpaceItemResponse> = emptyList()
 
     init {
         refresh()
@@ -206,7 +226,8 @@ class BackupViewModel internal constructor(
             val access = withContext(io) { media.access() }
             val location = withContext(io) { media.location() }
             val visible = if (access == MediaAccess.Partial) withContext(io) { media.visibleCount() } else 0
-            _state.update { it.copy(access = access, location = location, visibleCount = visible) }
+            val unmetered = withContext(io) { media.unmetered() }
+            _state.update { it.copy(access = access, location = location, visibleCount = visible, unmetered = unmetered) }
             if (!_state.value.loading && previous != access) media.accessChanged()
             load()
         }
@@ -222,40 +243,26 @@ class BackupViewModel internal constructor(
             _state.update { it.copy(loading = false, loadFailed = it.buckets.isEmpty()) }
             return
         }
-        val rows = withContext(io) { merge(buckets.value, sources.value) }
+        val rows = withContext(io) { BackupChooser.rows(buckets.value, sources.value, media::newestIn) }
         val stored = local.prefs.first()
         val prefs = StallDetector.track(stored, status?.pending ?: 0, clock.now())
         if (prefs != stored) local.update { prefs }
-        val on = rows.any { it.enabled }
+        val effectivePolicy = policy ?: _state.value.policy
+        val (on, watched) = BackupChooser.mirror(rows, effectivePolicy, _state.value.access)
+        media.mirror(on, watched)
         _state.update {
             it.copy(
                 loading = false,
                 loadFailed = false,
                 buckets = rows,
                 status = status,
-                policy = policy,
+                policy = effectivePolicy,
                 settings = settings ?: it.settings,
+                todayStartMs = BackupChooser.todayStart(clock.now()),
                 stalled = StallDetector.stalled(status, policy, on, prefs, clock.now()),
                 showLocationNotice = on && !it.location && it.access != MediaAccess.Denied && !prefs.locationNoticeShown
             )
         }
-    }
-
-    private fun merge(buckets: List<BucketSuggestion>, sources: List<BackupSourceDto>): List<BucketRow> {
-        val bySource = sources.filter { it.kind == BackupRepository.MEDIA_STORE && it.bucketId != null }.associateBy { it.bucketId }
-        return buckets.map { bucket ->
-            val source = bySource[bucket.id]
-            BucketRow(
-                bucketId = bucket.id!!,
-                name = bucket.title,
-                count = bucket.count,
-                suggested = bucket.suggested,
-                sourceId = source?.id,
-                enabled = source?.enabled == true,
-                pending = source?.filesPending ?: 0,
-                thumbnail = media.newestIn(bucket.id)
-            )
-        }.sortedWith(compareByDescending<BucketRow> { it.suggested }.thenByDescending { it.enabled }.thenByDescending { it.count })
     }
 
     // Turning backup on -----------------------------------------------------------------------------------------
@@ -264,7 +271,7 @@ class BackupViewModel internal constructor(
     fun turnOn() {
         val s = _state.value
         when {
-            s.access != MediaAccess.Denied -> enableDefaults()
+            s.access != MediaAccess.Denied -> openChooser()
             s.permanentlyDenied -> _effects.trySend(BackupEffect.OpenAppSettings)
             else -> _state.update { it.copy(showRationale = true) }
         }
@@ -290,12 +297,12 @@ class BackupViewModel internal constructor(
         }
         media.accessChanged()
         if (access == MediaAccess.Denied) return
-        if (!media.location()) _effects.trySend(BackupEffect.RequestLocation) else enableDefaults()
+        if (!media.location()) _effects.trySend(BackupEffect.RequestLocation) else openChooser()
     }
 
     fun onLocationResult() {
         _state.update { it.copy(location = media.location()) }
-        enableDefaults()
+        openChooser()
     }
 
     fun dismissLocationNotice() {
@@ -303,39 +310,110 @@ class BackupViewModel internal constructor(
         viewModelScope.launch { local.update { it.copy(locationNoticeShown = true) } }
     }
 
-    /** `Cámara` and `Capturas de pantalla` (the backend's suggested buckets) on by default. */
-    private fun enableDefaults() {
+    /** The off switch: every phone folder off and no camera intent (nothing already backed up is touched). */
+    fun turnOff() = mutate {
+        _state.value.buckets.filter { it.active }.forEach { backup.setEnabled(it.sourceId!!, false) }
+        if (_state.value.policy?.cameraAuto != false) backup.setCameraAuto(false)
+    }
+
+    // Elige qué respaldar ---------------------------------------------------------------------------------------
+
+    /** Opens the chooser on fresh folders (setup: after the permission; Ajustes: `Carpetas`, `Revisar`). */
+    fun openChooser(highlight: Set<String> = emptySet()) {
         viewModelScope.launch {
-            _state.update { it.copy(saving = true, failed = false) }
             // The first load may have run before the engine answered (onboarding opens this right after sign-in).
             load()
-            val rows = _state.value.buckets
-            val targets = rows.filter { it.suggested }.ifEmpty { rows.take(1) }
-            val ok = targets.filterNot { it.enabled }.all { row -> attempt { enableBucket(row) } is Outcome.Ok }
-            _state.update { it.copy(saving = false, failed = !ok) }
-            load()
-            if (ok) {
-                // The initial backup runs as a user-initiated transfer; right after enabling, the backlog may not be
-                // counted yet (the scan is queued), so the folders' own counts decide.
-                if (targets.sumOf { it.count } > 0 || (_state.value.status?.pending ?: 0) > 0) media.startTransfer()
-                _effects.trySend(BackupEffect.Finished)
+            val s = _state.value
+            _state.update {
+                it.copy(chooser = BackupChooser.initial(s.buckets, s.policy, highlight), confirmOff = null, askSince = null, failed = false)
             }
         }
     }
 
-    private suspend fun enableBucket(row: BucketRow) {
-        if (row.sourceId != null) backup.setEnabled(row.sourceId, true) else backup.addBucket(row.bucketId, row.name)
+    /** Ajustes › Carpetas: the chooser, or first the permission when photos cannot be read. */
+    fun openFolders() = if (_state.value.access == MediaAccess.Denied) turnOn() else openChooser()
+
+    /** "Hay 1 carpeta nueva: Snapseed · Revisar": opens the chooser with the new folders in view, then acknowledges. */
+    fun reviewNewFolders() {
+        val keys = _state.value.newFolders.map { it.key }.toSet()
+        viewModelScope.launch {
+            val s = _state.value
+            _state.update { it.copy(chooser = BackupChooser.initial(s.buckets, s.policy, keys)) }
+            attempt { backup.acknowledgeNewFolders() }
+            load()
+        }
     }
 
-    /** The off switch: every camera-roll folder off (nothing already backed up is touched). */
-    fun turnOff() = mutate {
-        _state.value.buckets.filter { it.enabled && it.sourceId != null }.forEach { backup.setEnabled(it.sourceId!!, false) }
+    fun closeChooser() = _state.update { it.copy(chooser = null, confirmOff = null, askSince = null) }
+
+    fun chooserToggle(row: BucketRow, on: Boolean) {
+        val draft = _state.value.chooser ?: return
+        when {
+            !on && BackupChooser.confirmsOff(row) -> _state.update { it.copy(confirmOff = row.key) }
+            on && BackupChooser.asksSince(row) -> _state.update { it.copy(askSince = row.key) }
+            else -> _state.update { it.copy(chooser = BackupChooser.toggle(draft, row, on)) }
+        }
     }
 
-    fun setBucket(row: BucketRow, enabled: Boolean) {
-        if (enabled && _state.value.access == MediaAccess.Denied) return turnOn()
-        _state.update { s -> s.copy(buckets = s.buckets.map { if (it.bucketId == row.bucketId) it.copy(enabled = enabled) else it }) }
-        mutate { if (enabled) enableBucket(row) else row.sourceId?.let { backup.setEnabled(it, false) } }
+    fun confirmFolderOff() = _state.update { s ->
+        val row = s.row(s.confirmOff)
+        val draft = s.chooser
+        if (row == null || draft == null) {
+            s.copy(confirmOff = null)
+        } else {
+            s.copy(chooser = BackupChooser.toggle(draft, row, false), confirmOff = null)
+        }
+    }
+
+    fun cancelFolderOff() = _state.update { it.copy(confirmOff = null) }
+
+    /** The answer to the large-folder prompt: on, from [since]. */
+    fun answerSince(since: BackupSince) = _state.update { s ->
+        val row = s.row(s.askSince)
+        val draft = s.chooser
+        if (row == null || draft == null) {
+            s.copy(askSince = null)
+        } else {
+            s.copy(chooser = BackupChooser.toggle(draft, row, true, since), askSince = null)
+        }
+    }
+
+    fun dismissSince() = _state.update { it.copy(askSince = null) }
+
+    /** Row overflow: `Todo lo que hay` / `Solo lo nuevo desde hoy`. */
+    fun chooserSince(row: BucketRow, since: BackupSince) = _state.update { s ->
+        s.chooser?.let { s.copy(chooser = BackupChooser.setSince(it, row, since)) } ?: s
+    }
+
+    fun expandChooser() = _state.update { s -> s.chooser?.let { s.copy(chooser = it.copy(expanded = true)) } ?: s }
+
+    /** `Respaldar N elementos`: saves the choice, starts the initial backup as a user-initiated transfer. */
+    fun applyChooser() {
+        val s = _state.value
+        val draft = s.chooser ?: return
+        val ops = BackupChooser.plan(s.buckets, draft, s.policy, BackupChooser.todayStart(clock.now()))
+        val summary = BackupChooser.summary(s.buckets, draft)
+        viewModelScope.launch {
+            _state.update { it.copy(saving = true, failed = false) }
+            val result = attempt { ops.forEach { execute(it) } }
+            load()
+            if (result is Outcome.Err) {
+                _state.update { it.copy(saving = false, failed = true) }
+                return@launch
+            }
+            _state.update { it.copy(saving = false, chooser = null) }
+            // Right after enabling, the backlog may not be counted yet (the scan is queued): the folders' counts decide.
+            if (summary.count > 0 || (_state.value.status?.pending ?: 0) > 0) media.startTransfer()
+            _effects.trySend(BackupEffect.Finished)
+        }
+    }
+
+    private suspend fun execute(op: ChooserOp) {
+        when (op) {
+            is ChooserOp.Add -> backup.addBucket(op.bucketId, op.label, op.sinceMs)
+            is ChooserOp.Update -> backup.updateSource(op.sourceId, op.enabled, op.sinceMs)
+            is ChooserOp.CameraAuto -> backup.setCameraAuto(op.on)
+        }
     }
 
     // Policy ----------------------------------------------------------------------------------------------------
@@ -346,6 +424,18 @@ class BackupViewModel internal constructor(
     fun setVideosWifiOnly(value: Boolean) = setting(PhoneSettings.VIDEOS_ON_METERED, !value) { it.copy(videosOnMetered = !value) }
 
     fun setOnlyCharging(value: Boolean) = setting(PhoneSettings.ONLY_CHARGING, value) { it.copy(onlyCharging = value) }
+
+    /** `Incluir videos` (backup policy): off records phone videos as skipped; turning it on picks them up again. */
+    fun setIncludeVideos(value: Boolean) {
+        val before = _state.value.policy
+        _state.update { s -> s.copy(policy = (s.policy ?: BackupPolicy()).copy(includeVideos = value)) }
+        viewModelScope.launch {
+            when (val result = attempt { backup.setIncludeVideos(value) }) {
+                is Outcome.Ok -> _state.update { it.copy(policy = result.value) }
+                is Outcome.Err -> _state.update { it.copy(policy = before, failed = true) }
+            }
+        }
+    }
 
     private fun setting(key: String, value: Boolean, optimistic: (PhoneSettings) -> PhoneSettings) {
         val before = _state.value.settings
@@ -469,6 +559,8 @@ class BackupViewModel internal constructor(
     fun notNow() {
         viewModelScope.launch {
             local.update { it.copy(backupPromptDismissedAt = clock.now()) }
+            // `camera_auto` defaults on: without a choice no camera folder may start backing up by itself.
+            if (_state.value.buckets.none { it.sourceId != null }) attempt { backup.setCameraAuto(false) }
             _effects.trySend(BackupEffect.Finished)
         }
     }

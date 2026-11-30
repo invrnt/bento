@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from bento.domain.media_buckets import BucketKind
+
 
 class BackupSourceState(StrEnum):
     IDLE = "idle"
@@ -53,6 +55,11 @@ class BackupSource:
     error_code: str | None = None
     kind: BackupSourceKind = BackupSourceKind.FOLDER
     bucket_id: str | None = None
+    since_ms: int | None = None
+    """Items whose capture (or added) time is older than this epoch-ms bound are skipped."""
+    bucket_kind: BucketKind | None = None
+    one_shot: bool = False
+    """Desktop "Importar una carpeta una vez": scanned once, then the source is removed (files kept)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,10 +82,15 @@ class BackupSuggestion:
     path: str
     label: str
     kind: BackupSuggestionKind
-    # MediaStore buckets (Android): bucket id, item count, and whether it is on by default (Camera, Screenshots).
+    # MediaStore buckets (Android): bucket id and item count.
     bucket_id: str | None = None
     count: int | None = None
-    suggested: bool = False
+    bucket_kind: BucketKind | None = None
+    recommended: bool = False
+    """Preselected: camera buckets (`RECOMMENDED_BUCKET_KINDS`) or desktop folders that look like camera rolls."""
+    size_bytes: int | None = None
+    is_new: bool = False
+    """The bucket was first seen after the person's last acknowledgement of the suggestions."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +107,7 @@ class MediaBucket:
     relative_path: str
     count: int
     video_count: int = 0
+    size_bytes: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +140,9 @@ class BackupPolicy:
     pause_on_battery: bool = True
     bandwidth_limit_kbps: int = 0
     on_battery: bool = False
+    camera_auto: bool = True
+    """Auto-enable camera buckets that appear later."""
+    include_videos: bool = True
 
     @property
     def effective_paused(self) -> bool:
