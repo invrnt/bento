@@ -13,8 +13,7 @@
           "name": "embeddinggemma-2-Q8_0.gguf",
           "role": "weights",
           "urls": [
-            "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf",
-            "https://github.com/invrnt/bento/releases/download/models-embeddinggemma-2-6ea3e3a3/embeddinggemma-2-Q8_0.gguf"
+            "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf"
           ],
           "size_bytes": 309855456,
           "sha256": "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135"

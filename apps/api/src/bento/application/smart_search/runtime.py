@@ -69,11 +69,14 @@ class RuntimeTargetSourcePort(Protocol):
 
 class RuntimeStatusSinkPort(Protocol):
     """Feeds `runtime_ready` / `fail(runtime)` into the smart search state machine
-    (`SmartSearchActivationService.runtime_ready` / `runtime_failed`; results are ignored)."""
+    (`SmartSearchActivationService.runtime_ready` / `runtime_failed`; results are ignored), and says when the
+    server stopped because nothing should be served (off, removed, downloading again)."""
 
     async def runtime_ready(self, space_id: str) -> object: ...
 
     async def runtime_failed(self, space_id: str) -> object: ...
+
+    async def runtime_stopped(self, space_id: str) -> object: ...
 
 
 SERVING_STATES = frozenset({SmartSearchState.STARTING, SmartSearchState.INDEXING, SmartSearchState.READY})
@@ -394,9 +397,12 @@ class SmartSearchRuntimeService:
         async with self._guard():
             self._clean_stale_once()
             if target is None:
-                if self._serving is not None:
+                stopped_space = self._serving.space_id if self._serving is not None else None
+                if stopped_space is not None:
                     LOGGER.info("Smart search is off or its model was removed; stopping the embedding server")
                 await self._stop()
+                if stopped_space is not None:
+                    await self._notify_stopped(stopped_space)
                 self._failed_space = None
                 return
             if self._failed_space == target.space.id:
@@ -490,6 +496,14 @@ class SmartSearchRuntimeService:
                 await self._status.runtime_ready(space_id)
         except Exception as exc:  # noqa: BLE001 - status bookkeeping never breaks the runtime
             LOGGER.warning("Could not record the smart search runtime state: %s", exc.__class__.__name__)
+
+    async def _notify_stopped(self, space_id: str) -> None:
+        if self._status is None:
+            return
+        try:
+            await self._status.runtime_stopped(space_id)
+        except Exception as exc:  # noqa: BLE001 - status bookkeeping never breaks the runtime
+            LOGGER.warning("Could not record the smart search runtime stop: %s", exc.__class__.__name__)
 
 
 class SmartSearchRuntimeHooks:

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -20,22 +19,19 @@ from tests.unit.models.model_fakes import canonical_manifest
 PACKAGED = Path(__file__).parents[3] / "src" / "bento" / "infrastructure" / "models" / "manifest.json"
 
 
-def test_packaged_manifest_matches_the_canonical_fixture_except_the_mirror_url() -> None:
+def test_packaged_manifest_matches_the_canonical_fixture() -> None:
     packaged = packaged_manifest_data()
     canonical = canonical_manifest()
 
-    def without_mirrors(data: dict) -> dict:
-        copy = json.loads(json.dumps(data))
-        for model in copy["models"]:
-            for file in model["files"]:
-                file["urls"] = [url for url in file["urls"] if "huggingface.co" in url]
-        return copy
-
-    assert without_mirrors(packaged) == without_mirrors(canonical)
+    assert packaged == canonical
     weights = packaged["models"][0]["files"][0]
-    assert weights["urls"][0].startswith("https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/")
-    assert weights["urls"][1].startswith("https://github.com/")
-    assert weights["urls"][1].endswith("/embeddinggemma-2-Q8_0.gguf")
+    # D3 (2026-11-27): Hugging Face only until a mirror is actually published; a dead fallback costs time.
+    assert weights["urls"] == [
+        (
+            "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/"
+            "6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf"
+        )
+    ]
 
 
 def test_packaged_catalog_default_is_embeddinggemma_2_at_768_dims_with_qwen3_fallback() -> None:
