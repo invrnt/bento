@@ -84,12 +84,16 @@ class FakeTargets:
 @dataclass
 class FakeStatus:
     events: list[tuple[str, str]] = field(default_factory=list)
+    stopped: list[str] = field(default_factory=list)
 
     async def runtime_ready(self, space_id: str) -> None:
         self.events.append(("ready", space_id))
 
     async def runtime_failed(self, space_id: str) -> None:
         self.events.append(("failed", space_id))
+
+    async def runtime_stopped(self, space_id: str) -> None:
+        self.stopped.append(space_id)
 
 
 def target_for(tmp_path: Path, spec: ModelSpec = EG2) -> RuntimeTarget:
@@ -515,5 +519,22 @@ def test_starting_hook_clears_a_previous_give_up(tmp_path: Path) -> None:
         await SmartSearchRuntimeHooks(service).starting(target.spec, target.space, target.weights)
 
         assert service.failed_space is None and service.current_endpoint() is not None
+
+    asyncio.run(scenario())
+
+
+def test_stopping_because_nothing_should_be_served_tells_the_status_sink(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        runtime, status = FakeRuntime(), FakeStatus()
+        targets = FakeTargets(target_for(tmp_path))
+        service = service_for(tmp_path, runtime, targets, status)
+
+        await service.tick()
+        targets.current = None  # removed, turned off, or downloading again
+        await service.tick()
+        await service.tick()  # already stopped: no second notice
+
+        assert status.stopped == [EG2.space().id]
+        assert status.events == [("ready", EG2.space().id)]
 
     asyncio.run(scenario())

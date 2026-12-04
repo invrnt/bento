@@ -301,3 +301,32 @@ def test_janitor_loop_survives_errors_and_stops() -> None:
         await asyncio.wait_for(task, timeout=1.0)
 
     asyncio.run(scenario())
+
+
+def test_removing_and_activating_again_before_the_janitor_sweeps_queues_reembed_again() -> None:
+    async def scenario() -> None:
+        activation, spaces, reembed = FakeActivation(), FakeSpaces(), FakeReembed()
+        sink = relay(activation, spaces, reembed, status(SmartSearchState.INDEXING), FakeJobs())
+
+        await sink.runtime_ready(MANAGED.id)
+        spaces.states[MANAGED.id] = EmbeddingSpaceState.ACTIVE  # built, and not retired yet
+        await sink.runtime_stopped(MANAGED.id)  # removed: the runtime stopped the server
+        await sink.runtime_ready(MANAGED.id)  # activated again in the same worker process
+
+        assert reembed.started == [MANAGED.id, MANAGED.id]
+
+    asyncio.run(scenario())
+
+
+def test_a_server_restart_without_a_stop_still_queues_nothing_more() -> None:
+    async def scenario() -> None:
+        reembed, spaces = FakeReembed(), FakeSpaces()
+        sink = relay(FakeActivation(), spaces, reembed, status(SmartSearchState.INDEXING), FakeJobs())
+
+        await sink.runtime_ready(MANAGED.id)
+        spaces.states[MANAGED.id] = EmbeddingSpaceState.ACTIVE
+        await sink.runtime_ready(MANAGED.id)  # crash and restart while indexing
+
+        assert reembed.started == [MANAGED.id]
+
+    asyncio.run(scenario())

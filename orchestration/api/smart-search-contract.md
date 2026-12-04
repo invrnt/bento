@@ -93,7 +93,7 @@ Per-asset embedding failures are not smart search errors. They keep the existing
 
 ## Model manifest (`infrastructure/models/manifest.json`, schema 1)
 
-`parse_manifest()` validates the file. Stage 24 ships it with exactly these two entries; the canonical copy is `apps/api/tests/unit/smart_search/manifest_v1.json`, except for the mirror URL, which `bento-release` fills in. Rules:
+`parse_manifest()` validates the file. Stage 24 ships it with exactly these two entries; the canonical copy is `apps/api/tests/unit/smart_search/manifest_v1.json`. A file may list more than one URL (tried in order, same hash), but today both models list only the pinned Hugging Face URL (D3). Rules:
 
 - `revision` is a hex commit id. Every URL is `https`, and Hugging Face URLs use `/resolve/<revision>/`.
 - `sha256` is 64 lowercase hex characters (the HF LFS object id at pin time).
@@ -114,7 +114,7 @@ Per-asset embedding failures are not smart search errors. They keep the existing
 | query | `task: search result \| query: {q}` | `Instruct: Given a search query, retrieve relevant files\nQuery:{q}` |
 | document | `title: {title} \| text: {text}` | `{text}` |
 | `min_similarity` / `similarity_margin` | `{"768": 0.6, "512": 0.61, "256": 0.61, "128": 0.7}` / `0.15` (2026-11-27) | not calibrated (fallback 0.30, no margin) |
-| URLs | HF pinned, then the Bento GitHub Releases mirror (D3) | HF pinned |
+| URLs | HF pinned (no mirror yet, D3) | HF pinned |
 
 Both SHA-256 values were re-checked against downloaded files on 2026-11-26.
 

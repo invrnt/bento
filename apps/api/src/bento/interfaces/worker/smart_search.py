@@ -163,6 +163,11 @@ class RuntimeStatusRelay:
     async def runtime_failed(self, space_id: str) -> SmartSearchStatus | None:
         return await self._activation.runtime_failed(space_id)
 
+    async def runtime_stopped(self, space_id: str) -> None:
+        # Off or removed: activating the same space again in this process must fill it again, even when the
+        # janitor has not retired it yet (it sweeps every 30 s).
+        self._started.discard(space_id)
+
     async def _prepare_space(self, space_id: str) -> None:
         state = await self._spaces.space_state(space_id)
         fresh = state is None or state is EmbeddingSpaceState.RETIRED
