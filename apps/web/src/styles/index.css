@@ -25,6 +25,22 @@
   }
 }
 
+/* Setup screens (first run, join) grow on big desktop windows: everything, QR included, reads and scans
+   from further away. Height guards keep the card inside the window. */
+@utility setup-scale {
+  @media (min-width: 1024px) and (min-height: 760px) {
+    zoom: 1.2;
+  }
+
+  @media (min-width: 1440px) and (min-height: 900px) {
+    zoom: 1.35;
+  }
+
+  @media (min-width: 1800px) and (min-height: 1000px) {
+    zoom: 1.5;
+  }
+}
+
 /* Shared field chrome for inputs, selects and textareas. */
 @utility field {
   width: 100%;

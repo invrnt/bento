@@ -51,37 +51,39 @@ export function SetupFrame({
   return (
     <div className="min-h-dvh overflow-y-auto bg-tray text-ink">
       <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
-        <main
-          aria-labelledby={titleId}
-          className={cx(
-            "w-full animate-pop-in rounded-2xl border border-line bg-raised shadow-xl",
-            width === "md" ? "max-w-lg" : "max-w-2xl",
-          )}
-          key={stepKey}
-          ref={mainRef}
-        >
-          {showLogo || steps ? (
-            <div className="flex items-center justify-between gap-3 px-6 pt-6 sm:px-8 sm:pt-7">
-              {showLogo ? <BrandLogo label={t("app.brand")} /> : <span />}
-              {steps ? <StepProgress current={steps.current} total={steps.total} /> : null}
+        <div className="setup-scale flex w-full flex-col items-center">
+          <main
+            aria-labelledby={titleId}
+            className={cx(
+              "w-full animate-pop-in rounded-2xl border border-line bg-raised shadow-xl",
+              width === "md" ? "max-w-lg" : "max-w-2xl",
+            )}
+            key={stepKey}
+            ref={mainRef}
+          >
+            {showLogo || steps ? (
+              <div className="flex items-center justify-between gap-3 px-6 pt-6 sm:px-8 sm:pt-7">
+                {showLogo ? <BrandLogo label={t("app.brand")} /> : <span />}
+                {steps ? <StepProgress current={steps.current} total={steps.total} /> : null}
+              </div>
+            ) : null}
+            <div className={cx("px-6 pb-6 sm:px-8 sm:pb-8", showLogo || steps ? "pt-7" : "pt-8 sm:pt-10")}>
+              {hero ? <div className="mb-5">{hero}</div> : null}
+              {eyebrow ? <p className="mb-1.5 text-sm font-medium text-ink-muted">{eyebrow}</p> : null}
+              <h1 className="text-2xl font-semibold tracking-tighter text-ink outline-none" id={titleId} ref={titleRef} tabIndex={-1}>
+                {title}
+              </h1>
+              {description ? <div className="mt-2 max-w-xl text-base text-ink-muted">{description}</div> : null}
+              {children ? <div className="mt-6">{children}</div> : null}
             </div>
-          ) : null}
-          <div className={cx("px-6 pb-6 sm:px-8 sm:pb-8", showLogo || steps ? "pt-7" : "pt-8 sm:pt-10")}>
-            {hero ? <div className="mb-5">{hero}</div> : null}
-            {eyebrow ? <p className="mb-1.5 text-sm font-medium text-ink-muted">{eyebrow}</p> : null}
-            <h1 className="text-2xl font-semibold tracking-tighter text-ink outline-none" id={titleId} ref={titleRef} tabIndex={-1}>
-              {title}
-            </h1>
-            {description ? <div className="mt-2 max-w-xl text-base text-ink-muted">{description}</div> : null}
-            {children ? <div className="mt-6">{children}</div> : null}
-          </div>
-          {footer ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-line bg-subtle px-6 py-4 sm:px-8">
-              {footer}
-            </div>
-          ) : null}
-        </main>
-        {aside ? <div className="mt-5 max-w-lg text-center text-xs text-ink-subtle">{aside}</div> : null}
+            {footer ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-line bg-subtle px-6 py-4 sm:px-8">
+                {footer}
+              </div>
+            ) : null}
+          </main>
+          {aside ? <div className="mt-5 max-w-lg text-center text-xs text-ink-subtle">{aside}</div> : null}
+        </div>
       </div>
     </div>
   );

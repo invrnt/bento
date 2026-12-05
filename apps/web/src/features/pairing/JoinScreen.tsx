@@ -559,8 +559,8 @@ function PairingStep({
           stepKey="pairing-telegram"
           title={t("join.pairing.telegramTitle")}
         >
-          <div className="grid gap-6 sm:grid-cols-[12.5rem_minmax(0,1fr)] sm:items-center">
-            <div className="mx-auto w-full max-w-[12.5rem] rounded-xl border border-line bg-white p-1.5 shadow-xs">
+          <div className="grid gap-6 sm:grid-cols-[16rem_minmax(0,1fr)] sm:items-center">
+            <div className="mx-auto w-full max-w-[16rem] rounded-xl border border-line bg-white p-2 shadow-xs">
               {pairing.telegram_qr ? (
                 <QrCode label={t("signIn.qr.label")} matrix={pairing.telegram_qr} />
               ) : (

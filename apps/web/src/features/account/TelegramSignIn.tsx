@@ -94,9 +94,9 @@ function QrView({ login }: { login: ReturnType<typeof useTelegramLogin> }) {
   const steps = [t("signIn.qr.step1"), t("signIn.qr.step2"), t("signIn.qr.step3")];
 
   return (
-    <div className="grid gap-6 sm:grid-cols-[12.5rem_minmax(0,1fr)] sm:items-center">
-      <div className="mx-auto w-full max-w-[12.5rem]">
-        <div className="rounded-xl border border-line bg-white p-1.5 shadow-xs">
+    <div className="grid gap-6 sm:grid-cols-[16rem_minmax(0,1fr)] sm:items-center">
+      <div className="mx-auto w-full max-w-[16rem]">
+        <div className="rounded-xl border border-line bg-white p-2 shadow-xs">
           {qr ? (
             <QrCode label={t("signIn.qr.label")} matrix={qr} />
           ) : (
