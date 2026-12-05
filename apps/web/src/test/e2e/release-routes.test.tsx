@@ -1,9 +1,16 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../../app/App";
+import { installMemoryStorage } from "../core/testkit";
 
 describe("release route smoke", () => {
+  beforeEach(() => {
+    installMemoryStorage();
+    // A device that already reached the library: the routes render without waiting on the vault gate.
+    window.localStorage.setItem("bento:gate", "app");
+  });
+
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
