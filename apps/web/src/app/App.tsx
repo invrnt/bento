@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AppShell } from "../components/AppShell";
-import { LoadingState } from "../components/States";
+import { ErrorState, LoadingState } from "../components/States";
 import { BootstrapBanner } from "../features/onboarding/BootstrapProgress";
 import { onDeepLink } from "../features/onboarding/desktopHost";
 import { FirstRun } from "../features/onboarding/FirstRun";
@@ -64,6 +64,11 @@ export function App() {
 
   const showingFirstRun = gate.kind === "first-run" && !onJoinRoute;
 
+  // What the window decided to show; the packaged desktop smoke reads it to prove a new profile reaches setup.
+  useEffect(() => {
+    document.documentElement.dataset.gate = onJoinRoute ? "join" : gate.kind;
+  }, [gate.kind, onJoinRoute]);
+
   useEffect(() => {
     document.title = `${showingFirstRun ? t("firstRun.documentTitle") : t(route.titleKey)} · ${t("app.brand")}`;
   }, [route.titleKey, showingFirstRun]);
@@ -98,6 +103,22 @@ export function App() {
     return (
       <div className="grid min-h-dvh place-items-center bg-tray">
         <LoadingState label={t("setup.loading")} />
+      </div>
+    );
+  }
+
+  if (gate.kind === "unavailable") {
+    return (
+      <div className="grid min-h-dvh place-items-center bg-tray p-6">
+        <ErrorState
+          body={t("setup.unavailable.body")}
+          className="max-w-lg"
+          onRetry={() => {
+            setGate({ kind: "loading" });
+            void refresh();
+          }}
+          title={t("setup.unavailable.title")}
+        />
       </div>
     );
   }

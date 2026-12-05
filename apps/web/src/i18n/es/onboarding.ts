@@ -12,6 +12,8 @@ export const esOnboarding = {
   "setup.cancel": "Cancelar",
   "setup.continue": "Continuar",
   "setup.loading": "Abriendo Bento…",
+  "setup.unavailable.title": "Bento no pudo arrancar",
+  "setup.unavailable.body": "El servicio local de Bento no respondió. Tus archivos siguen a salvo; vuelve a intentarlo en un momento.",
   "setup.stepOf": "Paso {current} de {total}",
 
   "firstRun.documentTitle": "Bienvenida",

@@ -259,3 +259,21 @@ def test_mtproto_runtime_needs_credentials_and_connects_lazily(tmp_path: Path) -
     assert isinstance(runtime.parts, MtprotoRemotePartStore)
     assert isinstance(runtime.chats, MtprotoTelegramChats)
     assert run(store.get("device.identity")) is None  # nothing happens before the first call
+
+
+def test_account_without_a_stored_session_never_touches_the_network() -> None:
+    # A first launch asks for the vault status before anyone signed in: it must not wait on Telegram's DCs.
+    client = FakeTelethonClient()
+    session, _store = make_session(client)
+
+    assert run(session.account()) is None
+    assert session.built == [] and not client.connected  # type: ignore[attr-defined]
+
+
+def test_account_with_a_stored_session_still_connects() -> None:
+    client = FakeTelethonClient()
+    session, store = make_session(client)
+    run(store.put(TELEGRAM_SESSION, b"1stored-session"))
+
+    assert run(session.account()) is not None
+    assert client.connected

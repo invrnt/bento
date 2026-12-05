@@ -68,7 +68,7 @@ describe("native packaging scaffold", () => {
     const smoke = await readFile(path.join(desktopRoot, "scripts", "smoke-packaged.mjs"), "utf8");
     expect(smoke).toContain("BENTO_DESKTOP_SMOKE");
     expect(smoke).toContain("XDG_CONFIG_HOME");
-    expect(smoke).toContain("45_000");
+    expect(smoke).toContain("75_000");
     expect(smoke).toContain('child.kill("SIGKILL")');
     expect(smoke).toMatch(/electron\\\/default_app\|localhost:5173\|ERR_FILE_NOT_FOUND/u);
     expect(smoke).toContain("await rm(profile, { recursive: true, force: true })");

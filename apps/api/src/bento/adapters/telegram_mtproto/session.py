@@ -103,6 +103,10 @@ class MtprotoSession:
             await self._guard(client.connect)
         return client
 
+    async def has_stored_session(self) -> bool:
+        raw = await self._key_store.get(TELEGRAM_SESSION)
+        return bool(raw and raw.strip())
+
     async def authorized_client(self) -> Any:
         client = await self.client()
         if self._authorized is None:
@@ -118,6 +122,9 @@ class MtprotoSession:
 
     async def account(self) -> TelegramAccount | None:
         """The signed-in account (cached until the session changes), or `None`."""
+        if not await self.has_stored_session():
+            # Never signed in here: answer without the network (a first launch must not wait on Telegram's DCs).
+            return None
         client = await self.client()
         if self._authorized is False:
             return None

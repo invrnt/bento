@@ -14,6 +14,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "setup.cancel": "Cancel",
   "setup.continue": "Continue",
   "setup.loading": "Opening Bento…",
+  "setup.unavailable.title": "Bento couldn't start",
+  "setup.unavailable.body": "Bento's local service didn't respond. Your files are safe; try again in a moment.",
   "setup.stepOf": "Step {current} of {total}",
 
   "firstRun.documentTitle": "Welcome",

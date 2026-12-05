@@ -30,6 +30,7 @@ afterEach(() => {
 
 describe("App", () => {
   it("redirects the root route to photos and renders the shell", async () => {
+    window.localStorage.setItem("bento:gate", "app");
     window.history.pushState({}, "", "/");
 
     render(<App />);
@@ -41,6 +42,7 @@ describe("App", () => {
   });
 
   it("navigates between placeholder routes without a full reload", async () => {
+    window.localStorage.setItem("bento:gate", "app");
     window.history.pushState({}, "", "/photos");
 
     render(<App />);
@@ -51,6 +53,7 @@ describe("App", () => {
   });
 
   it("focuses global search with the keyboard shortcut", async () => {
+    window.localStorage.setItem("bento:gate", "app");
     window.history.pushState({}, "", "/photos");
 
     render(<App />);
@@ -61,6 +64,7 @@ describe("App", () => {
   });
 
   it("submits global search to the search route", async () => {
+    window.localStorage.setItem("bento:gate", "app");
     window.history.pushState({}, "", "/photos");
 
     render(<App />);

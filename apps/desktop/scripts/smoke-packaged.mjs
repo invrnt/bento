@@ -47,7 +47,7 @@ async function runPackaged() {
     const timeout = setTimeout(() => {
       child.kill("SIGKILL");
       reject(new Error(`Packaged smoke timed out: ${output.slice(-4000)}`));
-    }, 45_000);
+    }, 75_000);
     child.once("error", (error) => { clearTimeout(timeout); reject(error); });
     child.once("exit", (code) => { clearTimeout(timeout); resolveExit(code ?? 1); });
   });

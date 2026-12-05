@@ -101,3 +101,97 @@ Append-only log written by `scripts/local-ci.sh --record orchestration/execution
 |---|---|---|---|---|
 | release | unittest | PASS | 3s | Ran 58 tests in 1.912s |
 | release | version-check | PASS | 0s |  |
+
+### Local CI FAIL — `824f29c50d` (824f29c5)
+
+- Commit `824f29c50d6a687cf0b447b99b7d8d7cc7d98a4b` · tree `cd7e56b8d3c25cf6c1b2901cb5c2cea28a031ce4` · First launch: never wait on Telegram without a session; the gate retries, times out and explains instead of hanging or skipping setup
+- Ran 2026-12-05T16:34:41-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 37s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/824f29c50d-20261205-163403`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend-smoke | uv-sync | PASS | 1s |  |
+| backend-smoke | pytest | PASS | 9s | 9 passed, 1 warning in 7.41s |
+| web | npm-ci | PASS | 3s |  |
+| web | vitest | FAIL | 16s | exit 1; Tests 10 failed / 386 passed (396) |
+| web | build | SKIP | 0s | earlier step failed |
+| desktop | npm-ci | PASS | 5s |  |
+| desktop | vitest | FAIL | 3s | exit 1; Tests 1 failed / 345 passed (346) |
+| desktop | tsc-main | SKIP | 0s | earlier step failed |
+
+<details><summary>Failure tails</summary>
+
+`web--vitest.log`
+```
+        >
+          Abriendo Bento…
+        </span>
+      </div>
+    </div>
+  </div>
+</body>
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/test/e2e/release-routes.test.tsx:33:25
+     31|     const { rerender } = render(<App />);
+     32| 
+     33|     expect(await screen.findByRole("button", { name: "Subir archivos" …
+       |                         ^
+     34| 
+     35|     window.history.pushState({}, "", "/photos");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  2 failed | 49 passed (51)
+      Tests  10 failed | 386 passed (396)
+   Start at  16:34:18
+   Duration  15.42s (transform 8.34s, setup 6.19s, collect 30.79s, tests 57.92s, environment 37.07s, prepare 7.19s)
+
+```
+`desktop--vitest.log`
+```
++     }, 15_000);
++     child.once("error", (error) => { clearTimeout(timeout); reject(error); });
++     child.once("exit", (code) => { clearTimeout(timeout); resolveExit(code ?? 1); });
++   });
++   if (exitCode !== 0) throw new Error(`llama-server --version exited with ${exitCode}: ${output.slice(-2000)}`);
++   if (!output.includes(pin.buildNumber)) throw new Error(`llama-server does not report build ${pin.buildNumber}: ${output.slice(-2000)}`);
++ }
++
+
+ ❯ tests/packaging.test.ts:71:19
+     69|     expect(smoke).toContain("BENTO_DESKTOP_SMOKE");
+     70|     expect(smoke).toContain("XDG_CONFIG_HOME");
+     71|     expect(smoke).toContain("45_000");
+       |                   ^
+     72|     expect(smoke).toContain('child.kill("SIGKILL")');
+     73|     expect(smoke).toMatch(/electron\\\/default_app\|localhost:5173\|ER…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 27 passed (28)
+      Tests  1 failed | 345 passed (346)
+   Start at  16:34:39
+   Duration  2.50s (transform 2.50s, setup 0ms, collect 5.92s, tests 4.56s, environment 8ms, prepare 3.16s)
+
+```
+</details>
+
+### Local CI PASS — `11cb9cd884` (11cb9cd8)
+
+- Commit `11cb9cd88482a68ed1f05498fcbe227e484fc576` · tree `9d90434ef4c5a048cd1d60ec98fdc93cf1526557` · Tests: route smokes start from a profile that already reached the library; packaged smoke timeout 75 s
+- Ran 2026-12-05T16:36:09-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 35s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/11cb9cd884-20261205-163533`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| web | npm-ci | PASS | 2s |  |
+| web | vitest | PASS | 12s | Tests 396 passed (396) |
+| web | build | PASS | 10s |  |
+| desktop | npm-ci | PASS | 6s |  |
+| desktop | vitest | PASS | 3s | Tests 346 passed (346) |
+| desktop | tsc-main | PASS | 2s |  |

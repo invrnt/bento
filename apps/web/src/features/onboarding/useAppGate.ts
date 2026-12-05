@@ -12,9 +12,15 @@ export type Gate =
   | { kind: "first-run"; reconnect?: ReconnectReason }
   /** `removed`: another device removed this one; it can join again with a new identity. */
   | { kind: "locked"; removed?: true }
-  | { kind: "app"; vault: VaultStatus | null };
+  | { kind: "app"; vault: VaultStatus | null }
+  /** First launch and the local API never answered: say so and offer a retry instead of guessing. */
+  | { kind: "unavailable" };
 
 const cacheKey = "bento:gate";
+/** One vault read may not hang the window: the API can be busy right after launch. */
+export const VAULT_TIMEOUT_MS = 8_000;
+/** Pauses between attempts before the gate gives up (about half a minute in total with the timeouts). */
+export const VAULT_RETRY_DELAYS_MS: readonly number[] = [500, 1_000, 2_000, 4_000];
 
 /** Decides what the window shows from the vault state and the local-mode choice. */
 export function decideGate(vault: VaultStatus | null, localChosen: boolean): Gate {
@@ -46,7 +52,28 @@ export type AppGate = {
   setGate: (gate: Gate) => void;
 };
 
-export function useAppGate(client: ApiClient = apiClient): AppGate {
+type GateOptions = {
+  timeoutMs?: number;
+  retryDelaysMs?: readonly number[];
+  sleep?: (ms: number) => Promise<void>;
+};
+
+/** Reads the vault, retrying transient failures and timeouts; `null` when every attempt failed. */
+export async function readVaultWithRetry(client: ApiClient, options: GateOptions = {}): Promise<VaultStatus | null> {
+  const timeoutMs = options.timeoutMs ?? VAULT_TIMEOUT_MS;
+  const delays = options.retryDelaysMs ?? VAULT_RETRY_DELAYS_MS;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await getVault(client, AbortSignal.timeout(timeoutMs));
+    } catch {
+      if (attempt >= delays.length) return null;
+      await sleep(delays[attempt]);
+    }
+  }
+}
+
+export function useAppGate(client: ApiClient = apiClient, options: GateOptions = {}): AppGate {
   const [gate, setGateState] = useState<Gate>(() => (readCachedApp() ? { kind: "app", vault: null } : { kind: "loading" }));
 
   const setGate = useCallback((next: Gate) => {
@@ -54,17 +81,15 @@ export function useAppGate(client: ApiClient = apiClient): AppGate {
     setGateState(next);
   }, []);
 
+  const { timeoutMs, retryDelaysMs, sleep } = options;
   const refresh = useCallback(async () => {
-    let vault: VaultStatus | null = null;
-    try {
-      vault = await getVault(client);
-    } catch {
-      vault = null;
-    }
-    const next = decideGate(vault, hasChosenLocalMode());
+    const vault = await readVaultWithRetry(client, { timeoutMs, retryDelaysMs, sleep });
+    // A launch that already reached the library keeps it when the API is unreachable (never block it);
+    // a first launch must not guess "app" and skip setup, so it explains and offers a retry.
+    const next = vault === null && !readCachedApp() ? { kind: "unavailable" as const } : decideGate(vault, hasChosenLocalMode());
     setGate(next);
     return next;
-  }, [client, setGate]);
+  }, [client, setGate, timeoutMs, retryDelaysMs, sleep]);
 
   useEffect(() => {
     void refresh();
