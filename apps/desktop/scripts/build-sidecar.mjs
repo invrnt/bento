@@ -22,9 +22,9 @@ await run("uv", [
 ]);
 await rm(resolve(output, ".pyinstaller-work"), { recursive: true, force: true });
 
-// llama-server ships next to bento-sidecar (forge extraResource); Bento never downloads executables.
+// llama-server is downloaded on demand when the user enables smart search; set BENTO_BUNDLE_LLAMA_SERVER=1 to bundle it.
 if (skipLlamaServer()) {
-  console.warn(`${SKIP_LLAMA_SERVER_ENV}=1: packaging without llama-server (smart search will report a runtime error)`);
+  console.log("Slim desktop sidecar: llama-server omitted (downloaded on demand when smart search is activated)");
 } else {
   const source = llamaBuildOutput();
   if (!process.env[LLAMA_SERVER_DIR_ENV]) {

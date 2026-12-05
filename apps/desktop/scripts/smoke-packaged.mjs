@@ -58,7 +58,7 @@ async function runPackaged() {
 /** The bundled llama-server must start on this machine and report the pinned build (no model, no network). */
 async function smokeLlamaServer() {
   if (skipLlamaServer()) {
-    console.warn("BENTO_SKIP_LLAMA_SERVER=1: llama-server smoke skipped (development package)");
+    console.log("Slim desktop package: llama-server smoke skipped (installed on demand)");
     return;
   }
   const resources = process.platform === "darwin" ? resolve(dirname(executable), "..", "Resources") : join(dirname(executable), "resources");

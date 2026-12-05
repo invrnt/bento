@@ -266,7 +266,7 @@ def get_ocr_provider(settings: Settings) -> OCRProviderPort:
     if settings.ocr_provider == "rapidocr":
         from bento.adapters.ocr import RapidOCRAdapter
 
-        return RapidOCRAdapter()
+        return RapidOCRAdapter(data_dir=Path(str(settings.data_dir)))
     if settings.ocr_provider == "mock":
         return MockOCRAdapter()
     if settings.ocr_provider == "mlkit":

@@ -64,14 +64,15 @@ function setup() {
 }
 
 describe("authenticated sidecar lifecycle", () => {
-  it("starts migrate, then authenticated API readiness, then worker", async () => {
+  it("starts api with --migrate, waits for authenticated API readiness, then starts worker", async () => {
     const { fetch, launches, supervisor } = setup();
     await supervisor.start();
 
-    expect(launches.map((launch) => launch.command)).toEqual(["migrate", "api", "worker"]);
+    expect(launches.map((launch) => launch.command)).toEqual(["api", "worker"]);
+    expect(launches[0]?.args).toEqual(["--migrate"]);
     // Neither the port nor the token is ever on a command line.
     for (const launch of launches) expect(launch.args.join(" ")).not.toMatch(/--port|unguessable/u);
-    expect(launches[1]?.env).toMatchObject({
+    expect(launches[0]?.env).toMatchObject({
       BENTO_RUNTIME_MODE: "desktop",
       HOST: "127.0.0.1",
       DATA_DIR: "/tmp/bento-test-data",
@@ -79,11 +80,11 @@ describe("authenticated sidecar lifecycle", () => {
     });
     // Every sidecar learns the host PID so it can stop itself if the host dies.
     for (const launch of launches) expect(launch.env.BENTO_PARENT_PID).toBe(String(process.pid));
-    expect(launches[1]?.env).not.toHaveProperty("API_PORT");
-    expect(Object.values(launches[1]!.env)).not.toContain("legacy-secret");
-    expect(launches[1]?.env.BENTO_DESKTOP_API_TOKEN).toBe("unguessable-per-launch-token-1234567890");
+    expect(launches[0]?.env).not.toHaveProperty("API_PORT");
+    expect(Object.values(launches[0]!.env)).not.toContain("legacy-secret");
+    expect(launches[0]?.env.BENTO_DESKTOP_API_TOKEN).toBe("unguessable-per-launch-token-1234567890");
     // Only the API needs the token.
-    for (const launch of [launches[0]!, launches[2]!]) expect(launch.env).not.toHaveProperty("BENTO_DESKTOP_API_TOKEN");
+    expect(launches[1]!.env).not.toHaveProperty("BENTO_DESKTOP_API_TOKEN");
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:43127/api/desktop/readiness");
     const headers = new Headers(init.headers);
@@ -155,7 +156,7 @@ describe("authenticated sidecar lifecycle", () => {
       });
       await supervisor.start();
       await supervisor.runProbe({ kind: "ffmpeg" });
-      for (const command of ["migrate", "api", "worker", "probe"]) {
+      for (const command of ["api", "worker", "probe"]) {
         const environment = launches.find((launch) => launch.command === command)!.env;
         expect(environment.BENTO_DEVICE_WRAPPING_KEY).toBe(key);
         expect(environment.BENTO_TELEGRAM_API_ID).toBe("12345");
@@ -248,13 +249,13 @@ describe("authenticated sidecar lifecycle", () => {
   it("restarts only the requested process group", async () => {
     const { launches, supervisor } = setup();
     await supervisor.start();
-    const originalApi = launches[1]!.child;
-    const originalWorker = launches[2]!.child;
+    const originalApi = launches[0]!.child;
+    const originalWorker = launches[1]!.child;
 
     await supervisor.restart(["worker"]);
     expect(originalWorker.signals).toEqual(["SIGTERM"]);
     expect(originalApi.signals).toEqual([]);
-    expect(launches.map((launch) => launch.command)).toEqual(["migrate", "api", "worker", "worker"]);
+    expect(launches.map((launch) => launch.command)).toEqual(["api", "worker", "worker"]);
 
     await supervisor.restart(["api"]);
     expect(originalApi.signals).toEqual(["SIGTERM"]);
@@ -267,7 +268,7 @@ describe("authenticated sidecar lifecycle", () => {
     supervisor.on("status", (status) => statuses.push(status));
     await supervisor.start();
 
-    launches[2]!.child.exit(1);
+    launches[1]!.child.exit(1);
     await vi.waitFor(() => expect(launches.filter((item) => item.command === "worker")).toHaveLength(2));
     launches.at(-1)!.child.exit(1);
     await vi.waitFor(() => expect(launches.filter((item) => item.command === "worker")).toHaveLength(3));
@@ -282,10 +283,10 @@ describe("authenticated sidecar lifecycle", () => {
     const { launches, supervisor } = setup();
     await supervisor.start();
     await supervisor.stop();
+    expect(launches[0]?.child.signals).toEqual(["SIGTERM"]);
     expect(launches[1]?.child.signals).toEqual(["SIGTERM"]);
-    expect(launches[2]?.child.signals).toEqual(["SIGTERM"]);
     await Promise.resolve();
-    expect(launches).toHaveLength(3);
+    expect(launches).toHaveLength(2);
     expect(supervisor.status.state).toBe("stopping");
   });
 
@@ -550,7 +551,7 @@ describe("authenticated sidecar lifecycle", () => {
     const endpoints: unknown[] = [];
     supervisor.on("api-endpoint", (endpoint) => endpoints.push(endpoint));
     await supervisor.start();
-    launches[1]!.child.exit(1);
+    launches[0]!.child.exit(1);
     expect(endpoints).toHaveLength(2);
     expect(endpoints[1]).toBeNull();
     expect(supervisor.apiEndpoint).toBeNull();

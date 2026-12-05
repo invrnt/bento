@@ -106,13 +106,10 @@ android = [
     { name = "websockets" },
 ]
 desktop = [
-    { name = "onnxruntime", version = "1.23.2", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
-    { name = "onnxruntime", version = "1.29.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
     { name = "pillow" },
     { name = "pillow-heif" },
     { name = "pyinstaller" },
     { name = "pypdfium2" },
-    { name = "rapidocr" },
     { name = "sqlite-vec" },
 ]
 dev = [
@@ -142,9 +139,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.165,<0.166" },
     { name = "fastapi", marker = "extra == 'android'", specifier = "==0.165.0" },
     { name = "httpx", marker = "sys_platform != 'android'", specifier = ">=0.28,<0.29" },
-    { name = "onnxruntime", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin' and extra == 'desktop'", specifier = "==1.23.2" },
     { name = "onnxruntime", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin' and extra == 'ocr'", specifier = "==1.23.2" },
-    { name = "onnxruntime", marker = "(platform_machine != 'x86_64' and extra == 'desktop') or (sys_platform != 'darwin' and extra == 'desktop')", specifier = ">=1.18,<2" },
     { name = "onnxruntime", marker = "(platform_machine != 'x86_64' and extra == 'ocr') or (sys_platform != 'darwin' and extra == 'ocr')", specifier = ">=1.18,<2" },
     { name = "pillow", marker = "sys_platform == 'android' and extra == 'android'", specifier = "==13.0.0" },
     { name = "pillow", marker = "extra == 'desktop'", specifier = ">=13,<14" },
@@ -163,7 +158,6 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3,<9" },
     { name = "python-multipart", specifier = ">=0.0.20,<0.1" },
     { name = "python-multipart", marker = "extra == 'android'", specifier = "==0.0.32" },
-    { name = "rapidocr", marker = "extra == 'desktop'", specifier = ">=3,<4" },
     { name = "rapidocr", marker = "extra == 'ocr'", specifier = ">=3,<4" },
     { name = "segno", specifier = ">=1.6,<2" },
     { name = "segno", marker = "extra == 'android'", specifier = "==1.6.6" },

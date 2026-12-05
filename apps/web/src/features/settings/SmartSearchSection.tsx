@@ -1,13 +1,18 @@
-import { ScanText, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { RotateCcw, ScanText, Sparkles } from "lucide-react";
 
+import { installAddon, listAddons } from "../../api/addons";
+import type { AddonStatus } from "../../api/addons";
 import { apiClient } from "../../api/client";
 import type { ApiClient } from "../../api/client";
 import { Badge } from "../../components/Badge";
 import type { BadgeTone } from "../../components/Badge";
+import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { formatBytes, formatMessage } from "../../lib/format";
 import { SettingsCard, ToggleRow } from "./SettingsCard";
 import { SemanticSearchPanel } from "./smart-search/SemanticSearchPanel";
 import type { SettingsController } from "./useSettingsController";
@@ -43,7 +48,7 @@ export function SmartSearchSection({ client = apiClient, controller, idlePollInt
   return (
     <div className="grid gap-4">
       <SettingsCard description={t("smartSearch.body")} icon={<Sparkles />} title={t("smartSearch.title")}>
-        {ocrField ? <OcrRow controller={controller} locked={ocrField.locked || !ocrField.editable} /> : null}
+        {ocrField ? <OcrRow client={client} controller={controller} locked={ocrField.locked || !ocrField.editable} /> : null}
         <SemanticSearchPanel client={client} idlePollIntervalMs={idlePollIntervalMs} pollIntervalMs={pollIntervalMs} />
       </SettingsCard>
       <Callout icon={<ScanText />} tone="neutral">
@@ -53,7 +58,7 @@ export function SmartSearchSection({ client = apiClient, controller, idlePollInt
   );
 }
 
-function OcrRow({ controller, locked }: { controller: SettingsController; locked: boolean }) {
+function OcrRow({ client, controller, locked }: { client: ApiClient; controller: SettingsController; locked: boolean }) {
   const saved = controller.values?.values.ocr_provider?.value;
   const draft = controller.draft.ocr_provider;
   const enabled = typeof draft === "string" ? draft !== "disabled" : false;
@@ -61,19 +66,129 @@ function OcrRow({ controller, locked }: { controller: SettingsController; locked
   const onValue = typeof saved === "string" && saved !== "disabled" ? saved : "rapidocr";
   const state = controller.publicSettings?.ocr_state;
   const badge = state ? ocrBadges[state] : undefined;
+  const [addon, setAddon] = useState<AddonStatus | null>(null);
+  const [installing, setInstalling] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void listAddons(client)
+      .then((res) => {
+        if (!active) return;
+        const found = res.items.find((item) => item.id === "ocr") ?? null;
+        setAddon(found);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [client]);
+
+  useEffect(() => {
+    if (!addon || (addon.state !== "downloading" && addon.state !== "verifying")) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      void listAddons(client)
+        .then((res) => {
+          if (!active) return;
+          const found = res.items.find((item) => item.id === "ocr") ?? null;
+          setAddon(found);
+          if (found?.installed) {
+            setInstalling(false);
+            controller.setValue("ocr_provider", onValue);
+          } else if (found?.state === "error") {
+            setInstalling(false);
+          }
+        })
+        .catch(() => undefined);
+    }, 800);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [addon?.state, client, controller, onValue]);
+
+  async function startOcrInstall() {
+    setInstalling(true);
+    try {
+      const next = await installAddon("ocr", client);
+      setAddon(next);
+      if (next.installed) {
+        setInstalling(false);
+        controller.setValue("ocr_provider", onValue);
+      } else if (next.state === "error") {
+        setInstalling(false);
+      }
+    } catch {
+      setInstalling(false);
+      setAddon((prev) => ({
+        id: "ocr",
+        installed: false,
+        state: "error",
+        source: "none",
+        bytes_done: prev?.bytes_done ?? 0,
+        bytes_total: prev?.bytes_total ?? 0,
+        error: "download_failed",
+      }));
+    }
+  }
+
+  function onToggle(checked: boolean) {
+    if (checked && addon && !addon.installed) {
+      void startOcrInstall();
+      return;
+    }
+    controller.setValue("ocr_provider", checked ? onValue : "disabled");
+  }
+
+  const addonBusy = installing || addon?.state === "downloading" || addon?.state === "verifying";
+  const addonStatusText =
+    addon?.state === "downloading"
+      ? addon.bytes_total > 0
+        ? formatMessage("smartSearch.ocr.downloading", { done: formatBytes(addon.bytes_done), total: formatBytes(addon.bytes_total) })
+        : t("smartSearch.ocr.downloadingStart")
+      : addon?.state === "verifying"
+        ? t("smartSearch.ocr.verifying")
+        : addon?.state === "error"
+          ? t("smartSearch.ocr.installError")
+          : addon && !addon.installed
+            ? t("smartSearch.ocr.addonHint")
+            : null;
+
+  const trailingBadge = addonBusy ? (
+    <Badge dot pulse tone="warning">
+      {t("smartSearch.badge.working")}
+    </Badge>
+  ) : addon?.state === "error" ? (
+    <Badge dot tone="danger">
+      {t("smartSearch.badge.error")}
+    </Badge>
+  ) : badge && enabled === (saved !== "disabled") ? (
+    <Badge dot tone={badge.tone}>
+      {t(badge.label)}
+    </Badge>
+  ) : null;
+
   return (
     <ToggleRow
-      checked={enabled}
+      checked={enabled || addonBusy}
       description={
         <>
           {t("smartSearch.ocr.body")}
+          {addonStatusText ? <span className="mt-1 block text-xs text-ink-muted">{addonStatusText}</span> : null}
+          {addon?.state === "error" ? (
+            <span className="mt-2 block">
+              <Button leadingIcon={<RotateCcw />} onClick={() => void startOcrInstall()} size="sm" variant="secondary">
+                {t("smartSearch.ocr.retry")}
+              </Button>
+            </span>
+          ) : null}
           {locked ? <span className="mt-1 block text-xs">{t("smartSearch.locked")}</span> : null}
         </>
       }
-      disabled={locked}
+      disabled={locked || addonBusy}
       label={t("smartSearch.ocr.label")}
-      onChange={(checked) => controller.setValue("ocr_provider", checked ? onValue : "disabled")}
-      trailing={badge && enabled === (saved !== "disabled") ? <Badge dot tone={badge.tone}>{t(badge.label)}</Badge> : null}
+      onChange={onToggle}
+      trailing={trailingBadge}
     />
   );
 }

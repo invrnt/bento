@@ -297,11 +297,12 @@ describe("llama-server bundle verification", () => {
 });
 
 describe("desktop packaging includes llama-server", () => {
-  it("ships llama-server as an extra resource next to bento-sidecar", async () => {
+  it("ships llama-server as an optional extra resource next to bento-sidecar when requested", async () => {
     const forgeSource = await readFile(path.join(desktopRoot, "forge.config.cjs"), "utf8");
     expect(forgeSource).toContain('path.join(sidecarBundle, "llama-server")');
     expect(forgeSource).toMatch(/trayIcons\]\.concat\(llamaServer\)/u);
-    expect(forgeSource).toContain('process.env.BENTO_SKIP_LLAMA_SERVER === "1"');
+    expect(forgeSource).toContain('process.env.BENTO_BUNDLE_LLAMA_SERVER === "1"');
+    expect(forgeSource).toContain("keptElectronLocales");
     const buildSidecar = await readFile(path.join(desktopRoot, "scripts", "build-sidecar.mjs"), "utf8");
     expect(buildSidecar).toContain("build-llama-server.sh");
     expect(buildSidecar).toContain("build-llama-server.ps1");

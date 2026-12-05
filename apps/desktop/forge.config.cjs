@@ -1,3 +1,4 @@
+const fs = require("node:fs/promises");
 const path = require("node:path");
 const { FusesPlugin } = require("@electron-forge/plugin-fuses");
 const { FuseV1Options, FuseVersion } = require("@electron/fuses");
@@ -7,9 +8,12 @@ const iconRoot = path.join(__dirname, "resources", "icons", "bento");
 // Written by scripts/write-build-config.mjs (npm run build:config) before packaging.
 const buildConfig = path.join(__dirname, "resources", "build-config.json");
 const trayIcons = path.join(__dirname, "resources", "tray");
-// llama-server (smart search, D4) next to bento-sidecar: scripts/build-sidecar.mjs copies the output of
-// scripts/build-llama-server.{sh,ps1} there. BENTO_SKIP_LLAMA_SERVER=1 is for development packages only.
-const llamaServer = process.env.BENTO_SKIP_LLAMA_SERVER === "1" ? [] : [path.join(sidecarBundle, "llama-server")];
+// llama-server (smart search) is downloaded on demand by default to keep the base installer slim;
+// set BENTO_BUNDLE_LLAMA_SERVER=1 to bundle it offline next to bento-sidecar.
+const bundleLlamaServer = process.env.BENTO_BUNDLE_LLAMA_SERVER === "1" && process.env.BENTO_SKIP_LLAMA_SERVER !== "1";
+const llamaServer = bundleLlamaServer ? [path.join(sidecarBundle, "llama-server")] : [];
+// Bento ships Spanish and English only; drop Electron's other 50+ Chromium locale .pak files (~44 MB).
+const keptElectronLocales = new Set(["en-US.pak", "en-GB.pak", "es.pak", "es-419.pak"]);
 
 // Linux registers only the bento:// scheme. Declaring image/document MIME types could make Bento the
 // default opener on some desktops; files still reach Bento via "Open with" (`%U`) and drag and drop.
@@ -97,6 +101,25 @@ module.exports = {
       },
     },
   ],
+  hooks: {
+    postPackage: async (_forgeConfig, options) => {
+      if (options.platform === "darwin") return;
+      for (const outputPath of options.outputPaths ?? []) {
+        const localesDir = path.join(outputPath, "locales");
+        let entries;
+        try {
+          entries = await fs.readdir(localesDir);
+        } catch {
+          continue;
+        }
+        await Promise.all(
+          entries
+            .filter((name) => name.endsWith(".pak") && !keptElectronLocales.has(name))
+            .map((name) => fs.rm(path.join(localesDir, name), { force: true })),
+        );
+      }
+    },
+  },
   plugins: [
     new FusesPlugin({
       version: FuseVersion.V1,

@@ -1,4 +1,5 @@
 import importlib.util
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
@@ -12,8 +13,6 @@ datas = [
 ]
 binaries = []
 hiddenimports = [
-    "rapidocr.inference_engine.onnxruntime.main",
-    "rapidocr.inference_engine.onnxruntime.provider_config",
     "sqlalchemy.dialects.sqlite.pysqlite",
     "uvicorn.lifespan.off",
     "uvicorn.lifespan.on",
@@ -34,11 +33,6 @@ for distribution in ("alembic", "bento-api", "fastapi", "pydantic", "sqlalchemy"
     except Exception:
         pass
 
-try:
-    datas += collect_data_files("rapidocr")
-except Exception:
-    pass
-
 # Smart search model manifest and license notices, read through importlib.resources. Not guarded: a
 # bundle without them could neither list nor legally download the embedding models.
 datas += collect_data_files("bento.infrastructure.models")
@@ -54,6 +48,31 @@ try:
 except Exception:
     pass
 
+# OCR (RapidOCR/OpenCV/onnxruntime/numpy) is an optional on-demand runtime addon, never bundled in the slim base.
+_excludes = [
+    "cv2",
+    "doctest",
+    "IPython",
+    "lib2to3",
+    "matplotlib",
+    "numpy",
+    "onnxruntime",
+    "pip",
+    "pyclipper",
+    "pydoc",
+    "pytest",
+    "rapidocr",
+    "scipy",
+    "setuptools",
+    "shapely",
+    "tkinter",
+    "_tkinter",
+    "unittest",
+    "watchfiles",
+    "wheel",
+]
+_strip = sys.platform != "win32"
+
 analysis = Analysis(
     [str(source_root / "bento" / "interfaces" / "desktop" / "__main__.py")],
     pathex=[str(source_root)],
@@ -62,7 +81,7 @@ analysis = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["pytest"],
+    excludes=_excludes,
     noarchive=False,
 )
 pyz = PYZ(analysis.pure)
@@ -74,7 +93,7 @@ executable = EXE(
     name="bento-sidecar",
     debug=False,
     bootloader_ignore_signals=False,
-    strip=False,
+    strip=_strip,
     upx=False,
     console=True,
 )
@@ -82,7 +101,7 @@ bundle = COLLECT(
     executable,
     analysis.binaries,
     analysis.datas,
-    strip=False,
+    strip=_strip,
     upx=False,
     name="bento-sidecar",
 )

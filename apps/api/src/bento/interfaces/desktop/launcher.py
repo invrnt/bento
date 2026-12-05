@@ -67,6 +67,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="headless only: bind an OS-assigned loopback port and print BENTO_API_READY {\"port\":N}",
     )
+    api.add_argument(
+        "--migrate",
+        action="store_true",
+        help="run schema migrations in-process before starting the API (avoids a separate cold start)",
+    )
     subparsers.add_parser("worker", help="run the Bento background worker")
     subparsers.add_parser("migrate", help="upgrade the local database schema")
 
@@ -98,6 +103,8 @@ def _run_api(arguments: argparse.Namespace) -> int:
             raise SystemExit("desktop API must bind to an explicit loopback address")
         if arguments.port is not None:
             raise SystemExit("desktop API binds an ephemeral port chosen by the operating system")
+        if getattr(arguments, "migrate", False):
+            run_migrations(settings, migrations_dir=_bundle_root() / "migrations")
         _serve_desktop_api(create_app(settings), host)
         return 0
     if arguments.ephemeral:
@@ -105,11 +112,15 @@ def _run_api(arguments: argparse.Namespace) -> int:
             raise SystemExit("--ephemeral binds a port chosen by the operating system; do not pass --port")
         if host not in _LOOPBACK_HOSTS:
             raise SystemExit("--ephemeral API must bind to an explicit loopback address")
+        if getattr(arguments, "migrate", False):
+            run_migrations(settings, migrations_dir=_bundle_root() / "migrations")
         _serve_desktop_api(create_app(settings), host)
         return 0
     port = arguments.port if arguments.port is not None else settings.api_port
     if not 1 <= port <= 65535:
         raise SystemExit("API port must be between 1 and 65535")
+    if getattr(arguments, "migrate", False):
+        run_migrations(settings, migrations_dir=_bundle_root() / "migrations")
     uvicorn.run(create_app(settings), host=host, port=port, reload=False, access_log=False)
     return 0
 
@@ -236,9 +247,15 @@ def _probe_ocr() -> dict[str, str]:
             from rapidocr import RapidOCR
 
             RapidOCR()
+        return {"probe": "ocr", "status": "ok"}
     except Exception:
-        return _failed("ocr", "not_available")
-    return {"probe": "ocr", "status": "ok"}
+        pass
+    from bento.adapters.runtime.addon_manager import resolve_ocr_binary
+
+    helper = resolve_ocr_binary(Path(str(get_settings().data_dir)))
+    if helper is not None:
+        return {"probe": "ocr", "status": "ok"}
+    return _failed("ocr", "not_available")
 
 
 async def _probe_telegram(settings: Settings) -> dict[str, str]:

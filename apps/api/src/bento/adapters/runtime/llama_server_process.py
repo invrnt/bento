@@ -61,20 +61,23 @@ def resolve_llama_server_binary(
     environ: Mapping[str, str] | None = None,
     windows: bool | None = None,
     frozen_root: str | Path | None = None,
+    data_dir: str | Path | None = None,
 ) -> Path | None:
     """Where `llama-server` is, first match wins:
 
     1. the `llama_server_path` setting (Advanced: an explicit override by the person);
     2. `BENTO_LLAMA_SERVER_PATH` (set by the desktop host for its bundled binary);
     3. the frozen sidecar's own copy, `sys._MEIPASS/llama-server/llama-server[.exe]`;
-    4. `PATH`.
+    4. the on-demand downloaded runtime addon, `<data_dir>/runtimes/llama-server/llama-server[.exe]`;
+    5. `PATH`.
 
     `frozen_root` defaults to `sys._MEIPASS` (absent outside a PyInstaller bundle)."""
     source = os.environ if environ is None else environ
     is_windows = sys.platform == "win32" if windows is None else windows
     root = getattr(sys, "_MEIPASS", None) if frozen_root is None else frozen_root
     bundled = _bundled_binary(root, windows=is_windows)
-    for candidate in (setting_path, source.get(PACKAGED_BINARY_ENV), bundled):
+    downloaded = _downloaded_binary(data_dir, windows=is_windows)
+    for candidate in (setting_path, source.get(PACKAGED_BINARY_ENV), bundled, downloaded):
         resolved = _executable(candidate)
         if resolved is not None:
             return resolved
@@ -87,6 +90,13 @@ def _bundled_binary(root: str | Path | None, *, windows: bool) -> str | None:
         return None
     name = f"{BINARY_NAME}.exe" if windows else BINARY_NAME
     return str(Path(root) / BINARY_NAME / name)
+
+
+def _downloaded_binary(data_dir: str | Path | None, *, windows: bool) -> str | None:
+    if not data_dir:
+        return None
+    name = f"{BINARY_NAME}.exe" if windows else BINARY_NAME
+    return str(Path(data_dir).expanduser().resolve() / "runtimes" / BINARY_NAME / name)
 
 
 def _executable(value: str | None) -> Path | None:
@@ -170,11 +180,13 @@ class LlamaServerProcess:
         stable_seconds: float = STABLE_SECONDS,
         monotonic: Callable[[], float] = time.monotonic,
         environ: Mapping[str, str] | None = None,
+        ensure_binary: Callable[[], Awaitable[Path | None]] | None = None,
     ) -> None:
         if threads < 1:
             raise ValueError("threads must be positive")
         self._run_dir = run_dir.expanduser().resolve()
         self._binary = binary
+        self._ensure_binary = ensure_binary
         self._threads = threads
         self._unix = (sys.platform != "win32") if use_unix_socket is None else use_unix_socket
         self._prefix = tuple(command_prefix)
@@ -275,6 +287,10 @@ class LlamaServerProcess:
         return self._proc is not None and self._proc.poll() is None
 
     async def _start_with_backoff(self, spec: ModelSpec, space: EmbeddingSpace, weights: Path) -> EndpointInfo:
+        if (self._binary is None or not self._binary.is_file()) and self._ensure_binary is not None:
+            resolved = await self._ensure_binary()
+            if resolved is not None:
+                self._binary = resolved
         if self._binary is None:
             raise LlamaServerUnavailableError("llama-server was not found")
         if not weights.is_file():

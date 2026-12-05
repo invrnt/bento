@@ -182,7 +182,8 @@ async function startDesktop(): Promise<void> {
   lockDownSession();
   // Development keeps Electron's default menu (reload, developer tools).
   if (app.isPackaged) Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenuTemplate(process.platform, strings.appMenu)));
-  await sidecars.start();
+  // Start the Python sidecar in parallel with window creation so Chromium loads the UI while Python boots.
+  const sidecarsReady = sidecars.start();
   const transaction = new SettingsTransaction(sidecars, secretStore, bootstrapStore, bootstrap);
   const updates = new UpdateController({
     currentVersion: app.getVersion(),
@@ -340,6 +341,8 @@ async function startDesktop(): Promise<void> {
   attachMainWindow(mainWindow);
   if (startHidden && process.platform === "darwin") app.dock?.hide();
 
+  await sidecarsReady;
+
   const uploader = new SendToUploader({
     client: sidecars,
     waitUntilReady: () => sidecars.waitUntilReady(),
@@ -368,7 +371,11 @@ async function startDesktop(): Promise<void> {
   }
   if (smoke) {
     const window = mainWindow;
-    window.webContents.once("did-finish-load", () => { void smokeAwaitFirstRun(window); });
+    if (window.webContents.isLoading()) {
+      window.webContents.once("did-finish-load", () => { void smokeAwaitFirstRun(window); });
+    } else {
+      void smokeAwaitFirstRun(window);
+    }
   }
 }
 
@@ -445,6 +452,10 @@ async function showRecovery(error: unknown): Promise<void> {
     return;
   }
   try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.destroy();
+      mainWindow = null;
+    }
     if (protocol.isProtocolHandled("bento")) protocol.unhandle("bento");
     protocol.handle("bento", () => new Response(recoveryHtml(safeDiagnostic(message)), {
       headers: {

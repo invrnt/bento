@@ -185,8 +185,8 @@ export class SidecarSupervisor extends EventEmitter {
     const token = this.issueToken();
     if (this.onBattery !== null) await this.writePowerState();
     this.scheduleBatteryPoll();
-    await this.runToCompletion("migrate", []);
-    await this.startApiAndWait(token);
+    // Run migrations in-process inside the API startup (`--migrate`) to skip a separate Python cold start.
+    await this.startApiAndWait(token, ["--migrate"]);
     this.worker = this.launch("worker", []);
     this.monitor("worker", this.worker);
     this.restartAttempt = 0;
@@ -330,7 +330,7 @@ export class SidecarSupervisor extends EventEmitter {
     return token;
   }
 
-  private async startApiAndWait(token: string): Promise<void> {
+  private async startApiAndWait(token: string, apiArgs: string[] = []): Promise<void> {
     this.apiGone();
     this.token = token;
     const cliToken = this.issueToken();
@@ -338,7 +338,7 @@ export class SidecarSupervisor extends EventEmitter {
     let announce: (port: number) => void = () => undefined;
     const announced = new Promise<number>((resolve) => { announce = resolve; });
     // The API receives its token only through its environment and binds its own loopback port.
-    const api = this.launch("api", [], { [DESKTOP_API_TOKEN_ENV]: token, [DESKTOP_CLI_TOKEN_ENV]: cliToken }, (line) => {
+    const api = this.launch("api", apiArgs, { [DESKTOP_API_TOKEN_ENV]: token, [DESKTOP_CLI_TOKEN_ENV]: cliToken }, (line) => {
       const port = parseApiReadyLine(line);
       if (port !== null) announce(port);
     });

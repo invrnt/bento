@@ -108,6 +108,27 @@ describe("bento protocol", () => {
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
   });
 
+  it("waits for sidecars that are still starting before failing early API requests", async () => {
+    let handler: ((request: Request) => Promise<Response>) | undefined;
+    const protocol = { handle: vi.fn((_scheme: string, value: typeof handler) => { handler = value; }) };
+    let ready = false;
+    const api = {
+      status: { state: "starting" },
+      waitUntilReady: vi.fn(async () => {
+        ready = true;
+        api.status.state = "ready";
+      }),
+      apiFetch: vi.fn(async () => {
+        if (!ready) throw new Error("Desktop API is not available");
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }),
+    };
+    registerBentoProtocol(protocol as never, "/opt/bento/renderer", api);
+    const response = await handler!(new Request("bento://app/api/vault"));
+    expect(api.waitUntilReady).toHaveBeenCalledOnce();
+    expect(response.status).toBe(200);
+  });
+
   it("uses index.html for client routes and does not resolve traversal outside renderer root", async () => {
     const { handler } = setup();
     electron.netFetch.mockResolvedValue(new Response("index", { status: 200 }));

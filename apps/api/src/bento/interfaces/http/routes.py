@@ -52,6 +52,7 @@ from bento.domain.storage import BlobKind, BlobRef, StorageBackend
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.routes_account import router as account_router
 from bento.interfaces.http.routes_activity import router as activity_router
+from bento.interfaces.http.routes_addons import router as addons_router
 from bento.interfaces.http.routes_android import router as android_router
 from bento.interfaces.http.routes_backup import router as backup_router
 from bento.interfaces.http.routes_content import pipeline as storage_pipeline
@@ -91,6 +92,7 @@ router.include_router(drive_paths_router)
 router.include_router(android_router)
 router.include_router(events_router)
 router.include_router(smart_search_router)
+router.include_router(addons_router)
 
 
 class HealthResponse(BaseModel):

@@ -2,27 +2,47 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
+import subprocess
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
+from bento.adapters.runtime.addon_manager import resolve_ocr_binary
 from bento.domain.indexing import OCRBlock
+from bento.infrastructure.child_processes import child_environment
 
 
 class RapidOCRAdapter:
-    def __init__(self, *, params: dict[str, object] | None = None, config_path: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        params: dict[str, object] | None = None,
+        config_path: str | None = None,
+        data_dir: Path | None = None,
+        binary: Path | None = None,
+    ) -> None:
         self._params = params
         self._config_path = config_path
+        self._data_dir = data_dir
+        self._binary = binary
         self._engine: Any | None = None
 
     async def is_enabled(self) -> bool:
         try:
             self._load_engine()
+            return True
         except ModuleNotFoundError:
-            return False
-        return True
+            return self._resolve_helper() is not None
 
     async def extract_text(self, asset_id: str, source_ref: str) -> tuple[OCRBlock, ...]:
-        engine = self._load_engine()
+        try:
+            engine = self._load_engine()
+        except ModuleNotFoundError:
+            helper = self._resolve_helper()
+            if helper is None:
+                raise
+            return await asyncio.to_thread(self._extract_via_helper, helper, asset_id, source_ref)
         result = await asyncio.to_thread(engine, source_ref)
         return tuple(
             OCRBlock(
@@ -34,6 +54,47 @@ class RapidOCRAdapter:
             for index, (text, confidence) in enumerate(_result_lines(result))
             if text.strip()
         )
+
+    def _resolve_helper(self) -> Path | None:
+        if self._binary is not None and self._binary.is_file():
+            return self._binary
+        return resolve_ocr_binary(self._data_dir)
+
+    def _extract_via_helper(self, helper: Path, asset_id: str, source_ref: str) -> tuple[OCRBlock, ...]:
+        completed = subprocess.run(
+            [str(helper), str(source_ref)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            env=child_environment(),
+            timeout=120,
+            check=False,
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(f"bento-ocr exited with code {completed.returncode}")
+        payload = json.loads(completed.stdout or "{}")
+        raw_lines = payload.get("lines") if isinstance(payload, dict) else []
+        blocks: list[OCRBlock] = []
+        if isinstance(raw_lines, list):
+            for index, item in enumerate(raw_lines):
+                if not isinstance(item, dict):
+                    continue
+                text = str(item.get("text") or "")
+                if not text.strip():
+                    continue
+                conf = item.get("confidence")
+                confidence = float(conf) if isinstance(conf, (int, float)) else None
+                blocks.append(
+                    OCRBlock(
+                        id=_block_id(asset_id, source_ref, index),
+                        asset_id=asset_id,
+                        text=text,
+                        confidence=confidence,
+                    )
+                )
+        return tuple(blocks)
 
     def _load_engine(self) -> Any:
         if self._engine is None:

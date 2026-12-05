@@ -12,8 +12,10 @@ export const buildScript = path.join(repositoryRoot, "scripts", "build-llama-ser
 /** Folder name inside the sidecar bundle and inside the packaged app's resources. */
 export const LLAMA_RESOURCE_DIR = "llama-server";
 export const LLAMA_BUILD_INFO = "bento-llama-server.json";
-/** Development packaging without llama-server (never for releases; bento-release refuses it). */
+/** Development packaging without llama-server (default slim builds already omit it). */
 export const SKIP_LLAMA_SERVER_ENV = "BENTO_SKIP_LLAMA_SERVER";
+/** Opt in to bundling llama-server inside the base desktop/CLI package (default: downloaded on demand). */
+export const BUNDLE_LLAMA_SERVER_ENV = "BENTO_BUNDLE_LLAMA_SERVER";
 /** A prebuilt llama-server folder (same layout as the build script output) instead of building one. */
 export const LLAMA_SERVER_DIR_ENV = "BENTO_LLAMA_SERVER_DIR";
 
@@ -22,7 +24,8 @@ export function llamaServerExecutable(platform = process.platform) {
 }
 
 export function skipLlamaServer(environment = process.env) {
-  return environment[SKIP_LLAMA_SERVER_ENV] === "1";
+  if (environment[SKIP_LLAMA_SERVER_ENV] === "1") return true;
+  return environment[BUNDLE_LLAMA_SERVER_ENV] !== "1";
 }
 
 /** dist/llama-server/<platform>-<arch>, the build scripts' predictable output folder. */

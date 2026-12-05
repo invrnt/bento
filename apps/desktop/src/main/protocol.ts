@@ -23,6 +23,8 @@ const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 
 interface ApiProxy {
   apiFetch(pathname: string, init?: RequestInit): Promise<Response>;
+  readonly status?: { state: string };
+  waitUntilReady?(timeoutMs?: number): Promise<void>;
 }
 
 export function registerBentoProtocol(protocol: Protocol, rendererRoot: string, api: ApiProxy): void {
@@ -36,6 +38,9 @@ export function registerBentoProtocol(protocol: Protocol, rendererRoot: string, 
       headers.delete("origin");
       let response: Response;
       try {
+        if (api.status?.state === "starting" && api.waitUntilReady) {
+          await api.waitUntilReady(15_000);
+        }
         response = await api.apiFetch(`${url.pathname}${url.search}`, {
           method: request.method,
           headers,

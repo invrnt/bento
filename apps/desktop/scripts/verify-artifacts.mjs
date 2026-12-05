@@ -56,7 +56,7 @@ await access(path.join(desktopRoot, "resources", "icons", process.platform === "
  */
 async function verifyLlamaServer() {
   if (skipLlamaServer()) {
-    console.warn("BENTO_SKIP_LLAMA_SERVER=1: llama-server is not verified (development package)");
+    console.log("Slim desktop package: llama-server is not bundled (installed on demand by smart search)");
     return;
   }
   const executableName = llamaServerExecutable();

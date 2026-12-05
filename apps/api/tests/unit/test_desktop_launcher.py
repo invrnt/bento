@@ -58,6 +58,20 @@ def test_migrate_command_upgrades_the_configured_database(monkeypatch, tmp_path)
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() is not None
 
 
+def test_api_migrate_flag_upgrades_the_database_in_process_before_serving(monkeypatch, tmp_path, _clean_holder) -> None:
+    data_dir = tmp_path / "data"
+    served: list[str] = []
+    monkeypatch.setenv("BENTO_DESKTOP_API_TOKEN", "t" * 40)
+    monkeypatch.setenv("BENTO_DESKTOP_ORIGIN", "bento://app")
+    monkeypatch.setattr(launcher, "get_settings", lambda: Settings(runtime_mode="desktop", host="127.0.0.1", data_dir=str(data_dir)))
+    monkeypatch.setattr(launcher, "_serve_desktop_api", lambda app, host: served.append(host))
+
+    assert launcher.main(("api", "--migrate")) == 0
+    assert served == ["127.0.0.1"]
+    with sqlite3.connect(data_dir / "db" / "bento.sqlite3") as connection:
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() is not None
+
+
 def test_desktop_api_command_rejects_non_loopback_bind(monkeypatch) -> None:
     monkeypatch.setattr(
         launcher,

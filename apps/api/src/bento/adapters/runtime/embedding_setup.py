@@ -209,12 +209,26 @@ def build_runtime(
     url = configured_server_url(settings)
     if url:
         return ExternalEmbeddingServer(url)
+    data_dir = data_dir_of(settings)
     setting_path = str(getattr(settings, "llama_server_path", "") or "").strip() or None
+    binary = resolve_llama_server_binary(setting_path, environ=environ, data_dir=data_dir)
+    app_version = str(getattr(settings, "app_version", "0.1.0"))
+
+    async def ensure_binary() -> Path | None:
+        found = resolve_llama_server_binary(setting_path, environ=environ, data_dir=data_dir)
+        if found is not None:
+            return found
+        from bento.adapters.runtime.addon_manager import RuntimeAddonManager
+
+        status = await RuntimeAddonManager(data_dir, app_version=app_version).install("llama-server")
+        return Path(status.executable) if status.installed and status.executable else None
+
     return LlamaServerProcess(
-        run_dir=run_dir_path(data_dir_of(settings)),
-        binary=resolve_llama_server_binary(setting_path, environ=environ),
+        run_dir=run_dir_path(data_dir),
+        binary=binary,
         threads=embedding_threads(settings),
         environ=environ,
+        ensure_binary=ensure_binary,
     )
 
 

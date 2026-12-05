@@ -38,8 +38,6 @@ datas = [
 ]
 binaries = []
 hiddenimports = [
-    "rapidocr.inference_engine.onnxruntime.main",
-    "rapidocr.inference_engine.onnxruntime.provider_config",
     "sqlalchemy.dialects.sqlite.pysqlite",
     "uvicorn.lifespan.off",
     "uvicorn.lifespan.on",
@@ -61,11 +59,6 @@ for distribution in ("alembic", "bento-api", "fastapi", "httpx", "pydantic", "se
     except Exception:
         pass
 
-try:
-    datas += collect_data_files("rapidocr")
-except Exception:
-    pass
-
 # Smart search model manifest and license notices, read through importlib.resources. Not guarded: a
 # bundle without them could neither list nor legally download the embedding models.
 datas += collect_data_files("bento.infrastructure.models")
@@ -81,14 +74,14 @@ try:
 except Exception:
     pass
 
-# llama-server for smart search in `bento daemon` (D4): the output of scripts/build-llama-server.{sh,ps1}
-# for this machine, bundled as `llama-server/` (the backend resolves `sys._MEIPASS/llama-server/`). Release
-# builds set BENTO_REQUIRE_LLAMA_SERVER=1; otherwise a missing build only disables smart search.
+# llama-server for smart search in `bento daemon` is an optional on-demand addon by default; opt in to
+# bundling it offline with BENTO_BUNDLE_LLAMA_SERVER=1 or BENTO_REQUIRE_LLAMA_SERVER=1.
 _system = {"win32": "win32", "darwin": "darwin"}.get(sys.platform, "linux")
 _machine = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine().lower(), platform.machine().lower())
+_bundle_llama = os.environ.get("BENTO_BUNDLE_LLAMA_SERVER") == "1" or os.environ.get("BENTO_REQUIRE_LLAMA_SERVER") == "1"
 llama_dir = Path(os.environ.get("BENTO_LLAMA_SERVER_DIR") or api_root.parent.parent / "dist" / "llama-server" / f"{_system}-{_machine}")
 llama_executable = llama_dir / ("llama-server.exe" if sys.platform == "win32" else "llama-server")
-if llama_executable.is_file():
+if _bundle_llama and llama_executable.is_file():
     for item in sorted(llama_dir.rglob("*")):
         if not item.is_file():
             continue
@@ -99,8 +92,30 @@ if llama_executable.is_file():
             datas.append((str(item), destination))
 elif os.environ.get("BENTO_REQUIRE_LLAMA_SERVER") == "1":
     raise SystemExit(f"bento-cli.spec: llama-server not found at {llama_dir}; run scripts/build-llama-server.sh first")
-else:
-    print(f"bento-cli.spec: warning: no llama-server at {llama_dir}; the bundle will not offer smart search")
+
+_excludes = [
+    "cv2",
+    "doctest",
+    "IPython",
+    "lib2to3",
+    "matplotlib",
+    "numpy",
+    "onnxruntime",
+    "pip",
+    "pyclipper",
+    "pydoc",
+    "pytest",
+    "rapidocr",
+    "scipy",
+    "setuptools",
+    "shapely",
+    "tkinter",
+    "_tkinter",
+    "unittest",
+    "watchfiles",
+    "wheel",
+]
+_strip = sys.platform != "win32"
 
 analysis = Analysis(
     [str(entry)],
@@ -110,7 +125,7 @@ analysis = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["pytest"],
+    excludes=_excludes,
     noarchive=False,
 )
 pyz = PYZ(analysis.pure)
@@ -122,7 +137,7 @@ executable = EXE(
     name="bento",
     debug=False,
     bootloader_ignore_signals=False,
-    strip=False,
+    strip=_strip,
     upx=False,
     console=True,
 )
@@ -130,7 +145,7 @@ bundle = COLLECT(
     executable,
     analysis.binaries,
     analysis.datas,
-    strip=False,
+    strip=_strip,
     upx=False,
     name="bento",
 )
