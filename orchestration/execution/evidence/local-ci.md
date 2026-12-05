@@ -89,3 +89,15 @@ Append-only log written by `scripts/local-ci.sh --record orchestration/execution
 |---|---|---|---|---|
 | android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
 | android-fast | gradle | PASS | 2m58s | BUILD SUCCESSFUL in 2m 58s |
+
+### Local CI PASS — `4f41a670f7` (4f41a670f7e54d1ef7403332daac1448f0b7db54)
+
+- Commit `4f41a670f7e54d1ef7403332daac1448f0b7db54` · tree `5a4e239aff79b4b7487db1c98519d7f1610e3f04` · bento-release: recreate logs/ when a stale build was discarded after the runner started
+- Ran 2026-12-05T15:58:06-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 3s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/4f41a670f7-20261205-155803`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| release | unittest | PASS | 3s | Ran 58 tests in 1.912s |
+| release | version-check | PASS | 0s |  |

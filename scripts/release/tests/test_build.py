@@ -156,6 +156,16 @@ class RunnerTest(TempDirTest):
         with self.assertRaises(StepError):
             runner.run("fail", [sys.executable, "-c", "raise SystemExit(3)"])
 
+    def test_recreates_a_log_dir_discarded_after_init(self) -> None:
+        import shutil
+        import sys
+
+        from bento_release.runner import Runner
+
+        runner = Runner(self.tmp, self.tmp / "logs", {})
+        shutil.rmtree(self.tmp / "logs")  # Build.run discards logs/ of a stale build after creating the Runner
+        self.assertTrue(runner.run("ok", [sys.executable, "-c", "pass"]).is_file())
+
 
 class CliTest(unittest.TestCase):
     def test_components_and_aliases(self) -> None:

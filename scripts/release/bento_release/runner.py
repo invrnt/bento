@@ -56,6 +56,7 @@ class Runner:
         executable = shutil.which(command[0], path=merged.get("PATH")) or command[0]
         say(f"{step}: {' '.join(Path(command[0]).name if i == 0 else part for i, part in enumerate(command))}")
         started = time.monotonic()
+        self.log_dir.mkdir(parents=True, exist_ok=True)  # a rebuild may have discarded logs/ after __init__
         with log.open("w", encoding="utf-8") as handle:
             handle.write(f"# {step}\n# cwd: {cwd or self.root}\n# cmd: {' '.join(command)}\n\n")
             handle.flush()
