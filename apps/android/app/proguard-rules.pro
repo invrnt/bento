@@ -33,7 +33,10 @@
 -keep class * extends androidx.work.ListenableWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
 
 # --- CameraX / ML Kit ----------------------------------------------------------------------------------------------
-# Covered by their consumer rules (bundled barcode/text models load through registered components).
+# Dynamic Play Services ML Kit discovers registrars reflectively via MlKitInitProvider (ComponentDiscovery);
+# R8 full mode strips their no-arg constructors unless kept explicitly.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
+-keep class com.google.mlkit.**.*Registrar { <init>(); }
 
 # --- BouncyCastle (core/update Ed25519 only) -------------------------------------------------------------------------
 # Only org.bouncycastle.math.ec.rfc8032 is reached; the rest of bcprov references JDK-only APIs.

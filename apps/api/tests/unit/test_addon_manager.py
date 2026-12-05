@@ -144,3 +144,15 @@ def test_addons_http_routes_list_and_reject_unknown(tmp_path: Path) -> None:
 
     missing = client.post("/api/addons/unknown/install")
     assert missing.status_code == 404
+
+
+def test_addon_manager_imports_without_httpx() -> None:
+    """Android APKs do not bundle httpx; importing the HTTP/addon modules must not require it."""
+    import subprocess
+
+    script = (
+        "import sys; sys.modules['httpx'] = None; "
+        "import bento.adapters.runtime.addon_manager, bento.interfaces.http.routes_addons"
+    )
+    proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr

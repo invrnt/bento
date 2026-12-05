@@ -26,8 +26,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-import httpx
-
 LOGGER = logging.getLogger("bento.runtime.addons")
 
 AddonId = Literal["ocr", "llama-server"]
@@ -247,6 +245,8 @@ class RuntimeAddonManager:
             archive_path = tmp_root / archive_name
             digest_expected = expected_sha256.lower() if expected_sha256 else None
             headers = {"User-Agent": f"bento/{self._app_version}"}
+            import httpx
+
             async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(30.0, read=120.0)) as client:
                 if digest_expected is None:
                     try:
