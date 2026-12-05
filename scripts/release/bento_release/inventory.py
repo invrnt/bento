@@ -21,16 +21,26 @@ class Target:
     channel: str  # "product" or "android"
     built_on: str  # where it can be built
     patterns: tuple[str, ...]  # one file must match each pattern ({v} = version, escaped)
+    optional_patterns: tuple[str, ...] = ()  # recognized as belonging to this target when present
 
     def regexes(self, version: str) -> list[re.Pattern[str]]:
         return [re.compile("^" + pattern.replace("{v}", re.escape(version)) + "$") for pattern in self.patterns]
+
+    def all_regexes(self, version: str) -> list[re.Pattern[str]]:
+        return [re.compile("^" + pattern.replace("{v}", re.escape(version)) + "$") for pattern in (*self.patterns, *self.optional_patterns)]
 
 
 PRODUCT = "product"
 ANDROID = "android"
 
 TARGETS: tuple[Target, ...] = (
-    Target("desktop-linux-x64", PRODUCT, "Linux x64", (r"bento(?:-desktop)?_{v}_amd64\.deb", r"Bento-linux-x64-{v}\.zip", r"bento-update-linux-x64\.json", r"SHA256SUMS-linux-x64")),
+    Target(
+        "desktop-linux-x64",
+        PRODUCT,
+        "Linux x64",
+        (r"bento(?:-desktop)?_{v}_amd64\.deb", r"Bento-linux-x64-{v}\.zip", r"Bento-linux-x64-{v}\.tar\.xz", r"install-desktop\.sh", r"bento-update-linux-x64\.json", r"SHA256SUMS-linux-x64"),
+        optional_patterns=(r"bento-desktop-{v}-\d+-x86_64\.pkg\.tar\.zst", r"Bento-{v}-x86_64\.AppImage"),
+    ),
     Target(
         "desktop-windows-x64",
         PRODUCT,
@@ -96,7 +106,7 @@ def classify(name: str, version: str) -> Target | None:
     """The target a file name belongs to (update-manifest signatures belong to their manifest's target)."""
     base = name.removesuffix(".sig") if UPDATE_MANIFEST.match(name.removesuffix(".sig")) else name
     for candidate in TARGETS:
-        if any(regex.match(base) for regex in candidate.regexes(version)):
+        if any(regex.match(base) for regex in candidate.all_regexes(version)):
             return candidate
     return None
 

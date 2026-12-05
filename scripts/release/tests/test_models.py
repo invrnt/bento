@@ -253,16 +253,11 @@ class LlamaServerBuildTest(unittest.TestCase):
 
 
 class LlamaServerPreflightTest(TempDirTest):
-    def test_a_release_refuses_to_skip_llama_server(self) -> None:
+    def test_slim_release_does_not_require_bundled_llama_server(self) -> None:
         root = self.git_fixture()
-        os.environ[build.SKIP_LLAMA_SERVER_ENV] = "1"
-        try:
-            options = build.Options(root=root, version="0.1.0", out=self.tmp / "out", release=True, components=("cli",))
-            with self.assertRaises(build.ReleaseError) as raised:
-                build.Build(options).preflight()
-            self.assertIn("must bundle llama-server", str(raised.exception))
-        finally:
-            os.environ.pop(build.SKIP_LLAMA_SERVER_ENV, None)
+        os.environ.pop(build.BUNDLE_LLAMA_SERVER_ENV, None)
+        options = build.Options(root=root, version="0.1.0", out=self.tmp / "out", release=False, components=("cli",))
+        build.Build(options).preflight()
 
 
 if __name__ == "__main__":

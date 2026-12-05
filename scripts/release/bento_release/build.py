@@ -35,10 +35,11 @@ CYCLONEDX_NPM = "@cyclonedx/cyclonedx-npm@6.0.1"
 CYCLONEDX_GRADLE_INIT = "scripts/release/sbom/cyclonedx.init.gradle.kts"
 MIN_FREE_GB = {"desktop": 6, "android": 6, "android-sbom": 1, "cli": 2, "backend": 1, "sbom": 1}
 EVIDENCE = "orchestration/execution/evidence/local-ci.md"
-# Smart search runtime (D4): built from the pinned llama.cpp source and bundled by the desktop and CLI builds.
+# Smart search runtime: downloaded on demand by default; set BENTO_BUNDLE_LLAMA_SERVER=1 to bundle it offline.
 LLAMA_BUILD_SH = "scripts/build-llama-server.sh"
 LLAMA_BUILD_PS1 = "scripts/build-llama-server.ps1"
 SKIP_LLAMA_SERVER_ENV = "BENTO_SKIP_LLAMA_SERVER"
+BUNDLE_LLAMA_SERVER_ENV = "BENTO_BUNDLE_LLAMA_SERVER"
 ALLOWED_SIGNERS = "scripts/release/allowed_signers"
 
 
@@ -237,13 +238,9 @@ class Build:
         if unsupported:
             problems.append(f"{', '.join(unsupported)} can only be built on Linux")
         if {"desktop", "cli"} & set(o.components):
-            if os.environ.get(SKIP_LLAMA_SERVER_ENV) == "1":
-                if o.release:
-                    problems.append(f"{SKIP_LLAMA_SERVER_ENV}=1: a release must bundle llama-server (smart search)")
-                else:
-                    self.report.notes.append(f"{SKIP_LLAMA_SERVER_ENV}=1: desktop/CLI built without llama-server")
-            elif not shutil.which("cmake"):
-                problems.append("cmake not found: the desktop and CLI builds compile llama-server (scripts/build-llama-server.sh)")
+            bundle_llama = os.environ.get(BUNDLE_LLAMA_SERVER_ENV) == "1" and os.environ.get(SKIP_LLAMA_SERVER_ENV) != "1"
+            if bundle_llama and not shutil.which("cmake"):
+                problems.append("cmake not found: BENTO_BUNDLE_LLAMA_SERVER=1 compiles llama-server (scripts/build-llama-server.sh)")
         needs_node = {"sbom", "cli", "desktop", "android"} & set(o.components)
         if needs_node and not self.node_dir:
             problems.append("Node.js 22-25 not found (desktop refuses 26): install node@24 with mise or set BENTO_RELEASE_NODE_DIR")
@@ -327,7 +324,7 @@ class Build:
         bundle, archives = self.work / "cli", self.work / "cli-release"
         shutil.rmtree(bundle, ignore_errors=True)
         shutil.rmtree(archives, ignore_errors=True)
-        with_llama = os.environ.get(SKIP_LLAMA_SERVER_ENV) != "1"
+        with_llama = os.environ.get(BUNDLE_LLAMA_SERVER_ENV) == "1" and os.environ.get(SKIP_LLAMA_SERVER_ENV) != "1"
         if with_llama:
             # A no-op when dist/llama-server/<target> already matches the pin; bento-cli.spec bundles it.
             self.runner.run("llama-server-build", llama_build_command(self.root), timeout=10800)
@@ -392,6 +389,26 @@ class Build:
         site_id = {"linux": "linux", "darwin": "macos", "win32": "windows"}[platform_name] + f"-{arch}"
         stage = self.work / f"desktop-{site_id}"
         self.runner.run("desktop-stage", ["node", "apps/desktop/scripts/stage-artifacts.mjs", "dist/desktop", str(stage)])
+        if platform_name == "linux":
+            unpacked = self.root / "dist/desktop" / f"Bento-{platform_name}-{arch}"
+            if unpacked.is_dir():
+                tarball = stage / f"Bento-{platform_name}-{arch}-{self.version}.tar.xz"
+                self.runner.run(
+                    "desktop-tar-xz",
+                    ["tar", "-c", "-I", "xz -T0 -6", "-f", str(tarball), "-C", str(unpacked.parent), unpacked.name],
+                )
+                if shutil.which("makepkg"):
+                    self.runner.run(
+                        "desktop-arch-pkg",
+                        ["bash", "scripts/install/build_arch_pkg.sh", str(unpacked), self.version, str(stage)],
+                    )
+                if shutil.which("appimagetool"):
+                    self.runner.run(
+                        "desktop-appimage",
+                        ["bash", "scripts/install/build_appimage.sh", str(unpacked), self.version, str(stage)],
+                    )
+            shutil.copy2(self.root / "scripts/install/install-desktop.sh", stage / "install-desktop.sh")
+            (stage / "install-desktop.sh").chmod(0o755)
         # GitHub turns spaces in asset names into dots, which would break the update manifest URL and the
         # SHA256SUMS entry of Squirrel's "Bento-X.Y.Z Setup.exe"; the manifest is written after this rename.
         for path in stage.iterdir():
