@@ -44,7 +44,7 @@ object OcrMapping {
     }
 }
 
-/** ML Kit Text Recognition v2, bundled Latin model: on-device, no network, no Play services dependency. */
+/** ML Kit Text Recognition v2 (Play Services dynamic Latin model): on-device, compact APK. */
 class MlKitOcr : Ocr {
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 

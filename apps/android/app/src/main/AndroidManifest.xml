@@ -145,5 +145,10 @@
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>
+
+        <!-- Dynamic ML Kit models via Play Services: keeps the sideloaded APK compact (~17 MB saved). -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr,barcode" />
     </application>
 </manifest>

@@ -75,7 +75,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 typealias CameraSlot = @Composable BoxScope.(onDecoded: (String) -> Unit) -> Unit
 
-/** Real camera: CameraX preview + ML Kit barcode scanning (bundled model, on-device, QR only). */
+/** Real camera: CameraX preview + ML Kit barcode scanning (Play Services dynamic model, on-device, QR only). */
 val CameraXSlot: CameraSlot = { onDecoded -> CameraPreview(onDecoded, Modifier.fillMaxSize()) }
 
 /**

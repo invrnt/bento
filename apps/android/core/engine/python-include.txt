@@ -4,5 +4,6 @@
 # and they import their heavy dependencies lazily; agent 35's platform wiring can make them excludable.
 bento/**/*.py
 !**/__pycache__/**
-# Agent-first CLI (desktop shells only; nothing else imports it).
+# Agent-first CLI and desktop OCR helper (desktop only; nothing in Android imports them).
 !bento/interfaces/cli/**
+!bento/interfaces/ocr_helper/**

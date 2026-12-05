@@ -89,7 +89,15 @@ android {
         includeInBundle = true
     }
 
+    androidResources {
+        // Bento ships Spanish and English only; drop third-party translations from resources.arsc.
+        localeFilters += listOf("es", "en")
+    }
+
     packaging {
+        // Direct APK distribution (not Play AAB): compress native libs and dex inside the APK (~40-50% smaller download).
+        jniLibs.useLegacyPackaging = true
+        dex.useLegacyPackaging = true
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/LICENSE*", "/META-INF/*.kotlin_module")
     }
 
