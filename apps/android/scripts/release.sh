@@ -45,7 +45,10 @@ done
 case "$ABI" in all) LABELS=(arm64 universal) ;; arm64|universal) LABELS=("$ABI") ;; *) die "--abi must be all, arm64 or universal" ;; esac
 
 # --- Toolchain -------------------------------------------------------------------------------------------------------
-export JAVA_HOME="${JAVA_HOME:-$HOME/.local/share/mise/installs/java/temurin-17}"
+if ! grep -q 'version "17' <<<"$("${JAVA_HOME:-}/bin/java" -version 2>&1 || true)"; then
+  JAVA_HOME="$HOME/.local/share/mise/installs/java/temurin-17"
+fi
+export JAVA_HOME
 grep -q 'version "17' <<<"$("$JAVA_HOME/bin/java" -version 2>&1)" || die "JAVA_HOME must point to JDK 17 (got $JAVA_HOME)"
 export PATH="$JAVA_HOME/bin:$PATH"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -143,7 +146,7 @@ build() {
     "-PbentoBuildPython=$BUILD_PYTHON" "-PbentoUpdatePublicKey=$BENTO_UPDATE_PUBLIC_KEY"
     "-PbentoSiteHost=$BENTO_SITE_HOST" "-PbentoSiteUrl=$BENTO_SITE_URL")
   [ -n "$FEED_URL" ] && args+=("-PbentoUpdateFeedUrl=$FEED_URL")
-  (cd "$ANDROID_DIR" && ./gradlew -Dorg.gradle.jvmargs=-Xmx2g --max-workers=2 --quiet "${args[@]}")
+  (cd "$ANDROID_DIR" && ./gradlew --quiet "${args[@]}")
   cp "$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk" "$OUT/$name"
   chmod 644 "$OUT/$name"
   cp "$ANDROID_DIR/app/build/outputs/mapping/release/mapping.txt" "$OUT/mapping/${name%.apk}-mapping.txt"
@@ -162,9 +165,9 @@ verify() {
   # minSdk 29: apksigner reports the v3 block (v2 is still present for older verifiers); JAR signing must be off.
   grep -Eq "Verified using v(2|3) scheme \(APK Signature Scheme v(2|3)\): true" "$OUT/verify/${name%.apk}-apksigner.txt" || die "$name is not v2/v3-signed"
   grep -q "Verified using v1 scheme (JAR signing): false" "$OUT/verify/${name%.apk}-apksigner.txt" || die "$name is JAR-signed"
-  signers="$(grep -c '^Signer #[0-9]* certificate DN' "$OUT/verify/${name%.apk}-apksigner.txt")"
+  signers="$(grep -Ec '^(Signer #[0-9]+|V[0-9.]+ Signer:) certificate DN:' "$OUT/verify/${name%.apk}-apksigner.txt" || true)"
   [ "$signers" = 1 ] || die "$name has $signers signers (expected 1)"
-  cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$OUT/verify/${name%.apk}-apksigner.txt" | tr 'A-F' 'a-f')"
+  cert="$(sed -nE 's/^(Signer #1|V[0-9.]+ Signer:) certificate SHA-256 digest: //p' "$OUT/verify/${name%.apk}-apksigner.txt" | head -1 | tr 'A-F' 'a-f')"
   [ -n "${BENTO_ANDROID_CERT_SHA256:-}" ] && [ "$cert" != "$(echo "$BENTO_ANDROID_CERT_SHA256" | tr 'A-F:' 'a-f\0' | tr -d '\0')" ] &&
     die "$name is signed by $cert, not the pinned BENTO_ANDROID_CERT_SHA256"
   [ -z "$CERT" ] || [ "$CERT" = "$cert" ] || die "APKs are signed by different certificates"
