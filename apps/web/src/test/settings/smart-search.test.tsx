@@ -86,7 +86,8 @@ function smartSearchServer(initial: SmartSearchStatus, routes: Record<string, Ro
     "POST /smart-search/retry": () => {
       const step = current.failed_step ?? "downloading";
       const download = current.error_code === "checksum" ? { ...current.download, bytes_done: 0 } : current.download;
-      return set({ ...current, download, error_code: null, failed_step: null, state: step });
+      // While waiting for the network, retry runs the waiting download now; the worker clears the flag.
+      return set({ ...current, download, error_code: null, failed_step: null, state: step, waiting_network: false });
     },
     "POST /smart-search/update": () =>
       set({ ...current, update: { progress: { bytes_done: 0, bytes_total: current.update_available?.size_bytes ?? 0, state: "downloading" } } }),
@@ -202,7 +203,7 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
   });
 
   it.each<[string, SmartSearchStatus, string, string[]]>([
-    ["waiting for the network", downloading(52_000_000, { waiting_network: true }), "Esperando conexión · se reanudará sola", ["Pausar", "Cancelar"]],
+    ["waiting for the network", downloading(52_000_000, { waiting_network: true }), "Esperando conexión · se reanudará sola", ["Pausar", "Reintentar ahora", "Cancelar"]],
     ["paused", downloading(52_000_000, { state: "paused" }), "En pausa · 49,6 MB de 296 MB", ["Reanudar", "Cancelar"]],
     ["verifying", downloading(model.size_bytes, { state: "verifying" }), "Comprobando el archivo…", ["Cancelar"]],
     ["starting", downloading(model.size_bytes, { state: "starting" }), "Preparando…", ["Cancelar"]],
@@ -213,6 +214,17 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     expect(await semanticSwitch()).toBeChecked();
     for (const name of buttons) expect(screen.getByRole("button", { name })).toBeInTheDocument();
     expect(screen.getAllByRole("button").filter((button) => !button.closest("[role=dialog]"))).toHaveLength(buttons.length);
+  });
+
+  it("tries a download that waits for the network again at once, keeping its progress", async () => {
+    const { api } = renderSection(downloading(52_000_000, { waiting_network: true }));
+    expect(await screen.findByText("Esperando conexión · se reanudará sola")).toBeInTheDocument();
+
+    pressWithKeyboard(screen.getByRole("button", { name: "Reintentar ahora" }));
+    expect(await screen.findByText("Descargando… 49,6 MB de 296 MB")).toBeInTheDocument();
+    expect(api.callsTo("POST /smart-search/retry")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Reintentar ahora" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pausar" })).toHaveFocus();
   });
 
   it("shows the ready state with the installed model and an update when one exists", async () => {
