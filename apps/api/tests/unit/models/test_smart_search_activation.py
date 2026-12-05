@@ -289,6 +289,38 @@ def test_an_outage_with_no_progress_still_ends_the_in_job_waits(tmp_path: Path, 
     run(scenario())
 
 
+def test_retry_while_waiting_for_the_network_wakes_the_waiting_job_without_a_transition(
+    tmp_path: Path, host: FakeModelHost
+) -> None:
+    kit = make_kit(tmp_path, host, retry_delays=(0.0,))
+    host.fail_primary()
+    host.behavior.drop_at = 512 * 1024
+    host.behavior.drop_once = False
+    woken: list[JobType] = []
+
+    class Wake:
+        async def wake(self, *, type: JobType) -> int:  # noqa: A002 - port signature
+            woken.append(type)
+            return 1
+
+    kit.service.wake = Wake()
+
+    async def scenario() -> None:
+        await kit.service.activate()
+        with pytest.raises(ModelDownloadRetryLater):
+            await kit.run_last_job()
+
+        view = await kit.service.retry()
+
+        assert woken == [JobType.MODEL_DOWNLOAD]
+        assert view.status.state is SmartSearchState.DOWNLOADING
+        assert view.status.waiting_network is True  # the woken job clears it once bytes flow
+        assert view.status.bytes_done == 512 * 1024
+        assert len(kit.jobs.jobs) == 1  # no second download job
+
+    run(scenario())
+
+
 def test_the_last_attempt_without_network_is_error_download(tmp_path: Path, host: FakeModelHost) -> None:
     kit = make_kit(tmp_path, host, retry_delays=(), rewrite_url=lambda url: "http://127.0.0.1:9/unreachable")
 

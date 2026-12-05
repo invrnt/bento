@@ -247,6 +247,7 @@ def activation_service(request: Request) -> SmartSearchActivationService:
         reembed=reembed,
         platform=str(getattr(settings, "platform", "auto")),
         host_resources=_host_resources(host_resources),
+        wake=jobs,
     )
     request.app.state.smart_search_activation = service
     return service

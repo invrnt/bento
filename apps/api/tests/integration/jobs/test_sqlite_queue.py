@@ -93,3 +93,29 @@ def test_job_queue_retry_backoff_and_max_attempts(tmp_path: Path) -> None:
             await queue.retry(final_failure.id)
 
     asyncio.run(scenario())
+
+
+def test_model_download_retries_wait_at_most_two_minutes_and_can_be_woken(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        clock = MutableClock()
+        queue = _queue(tmp_path, clock)
+        download = await queue.enqueue(type=JobType.MODEL_DOWNLOAD, priority=4, payload={}, max_attempts=25)
+        other = await queue.enqueue(type=JobType.OCR, priority=3, payload={"asset_id": "asset_1"}, max_attempts=10)
+
+        waits: dict[str, list[timedelta]] = {download.id: [], other.id: []}
+        for _ in range(5):
+            for job_id in (download.id, other.id):
+                failed = await queue.fail(job_id, "offline")
+                assert failed is not None and failed.run_after is not None
+                waits[job_id].append(failed.run_after - clock.now())
+        assert waits[download.id] == [timedelta(seconds=s) for s in (30, 60, 120, 120, 120)]
+        assert waits[other.id] == [timedelta(seconds=s) for s in (30, 60, 120, 240, 480)]  # other types unchanged
+
+        assert await queue.claim_next("worker_a") is None  # both are waiting for their retry time
+        assert await queue.wake(type=JobType.MODEL_DOWNLOAD) == 1
+        woken = await queue.claim_next("worker_a")
+        assert woken is not None and woken.id == download.id
+        assert woken.attempts == 5  # waking spends no attempt
+        assert await queue.wake(type=JobType.MODEL_DOWNLOAD) == 0  # running jobs are left alone
+
+    asyncio.run(scenario())

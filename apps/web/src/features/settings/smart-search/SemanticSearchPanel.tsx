@@ -177,6 +177,11 @@ export function SemanticSearchPanel({ client = apiClient, idlePollIntervalMs, po
               {primary.label}
             </Button>
           ) : null}
+          {state === "downloading" && status?.waiting_network ? (
+            <Button aria-busy={actions.pending === "retry" || undefined} leadingIcon={<RotateCcw />} onClick={() => run(actions.retry, primaryRef)} size="sm" variant="ghost">
+              {t("smartSearch.action.retryNow")}
+            </Button>
+          ) : null}
           {cancellableStates.has(state) ? (
             <Button aria-busy={actions.pending === "cancel" || undefined} leadingIcon={<X />} onClick={() => run(actions.cancel, cancelRef)} ref={cancelRef} size="sm" variant="ghost">
               {t("smartSearch.action.cancel")}

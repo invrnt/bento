@@ -476,6 +476,7 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "smartSearch.action.pause": "Pause",
   "smartSearch.action.resume": "Resume",
   "smartSearch.action.retry": "Try again",
+  "smartSearch.action.retryNow": "Try now",
   "smartSearch.action.cancel": "Cancel",
   "smartSearch.action.remove": "Remove the model and free {size}",
   "smartSearch.action.update": "Update",

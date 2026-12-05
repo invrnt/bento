@@ -46,7 +46,7 @@ from bento.domain.smart_search import (
     suggest_in_onboarding,
     transition,
 )
-from bento.ports.jobs import JobQueuePort
+from bento.ports.jobs import JobQueuePort, JobWakePort
 from bento.ports.models import (
     DownloadOutcome,
     DownloadResult,
@@ -60,7 +60,9 @@ LOGGER = logging.getLogger("bento.smart_search.activation")
 PROVIDER_SETTING = "embeddings_provider"
 SPACE_HEADROOM = 0.10
 """The free-space precheck needs the file size plus 10 %."""
-MODEL_DOWNLOAD_MAX_ATTEMPTS = 8
+MODEL_DOWNLOAD_MAX_ATTEMPTS = 25
+"""About 72 min of continuous outage, as before the 2 min queue cap (`RETRY_DELAY_CAPS`): each attempt spends
+about 63 s in `NETWORK_RETRY_DELAYS`, and the queue waits 30 s, 60 s, then 2 min between attempts."""
 NETWORK_RETRY_DELAYS: tuple[float, ...] = (1.0, 2.0, 4.0, 8.0, 16.0, 32.0)
 """In-job waits while the network is down; after them the job is retried later by the queue's backoff. The
 waits start over whenever an attempt received bytes, so only an outage with no progress uses them up."""
@@ -358,6 +360,8 @@ class SmartSearchActivationService:
     platform: str = "auto"
     host_resources: Callable[[], tuple[int, int]] | None = None
     """`(cpu_cores, ram_bytes)` of this machine, for the onboarding suggestion (D8). None never suggests."""
+    wake: JobWakePort | None = None
+    """Lets `retry` run a download that is waiting for the network now ("Reintentar ahora")."""
 
     # -- read ------------------------------------------------------------------------------
 
@@ -416,6 +420,12 @@ class SmartSearchActivationService:
         return await self.status()
 
     async def retry(self) -> SmartSearchStatusView:
+        """After an error: go back to the failed step. While a download waits for the network: try now."""
+        current = await self.repository.load()
+        if current.state is SmartSearchState.DOWNLOADING and current.waiting_network and self.wake is not None:
+            # No transition: the waiting job runs at once and spends no attempt; the status updates from it.
+            await self.wake.wake(type=JobType.MODEL_DOWNLOAD)
+            return await self.status()
         new = await self._apply(SmartSearchEvent(SmartSearchEventKind.RETRY))
         spec, space = self._spec_and_space(new)
         if spec is not None and space is not None:

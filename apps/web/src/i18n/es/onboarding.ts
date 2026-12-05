@@ -474,6 +474,7 @@ export const esOnboarding = {
   "smartSearch.action.pause": "Pausar",
   "smartSearch.action.resume": "Reanudar",
   "smartSearch.action.retry": "Reintentar",
+  "smartSearch.action.retryNow": "Reintentar ahora",
   "smartSearch.action.cancel": "Cancelar",
   "smartSearch.action.remove": "Quitar el modelo y liberar {size}",
   "smartSearch.action.update": "Actualizar",

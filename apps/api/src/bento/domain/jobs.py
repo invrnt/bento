@@ -51,6 +51,17 @@ TEXT_EXTRACT_PRIORITY = int(JobPriority.METADATA)
 """`text_extract` runs after thumbnails and before OCR and embeddings, which read the text it stores (the queue
 claims by priority first). Not a `JobPriority` member: an equal value would make it an alias of `METADATA`."""
 
+RETRY_DELAY_CAPS: dict[JobType, timedelta] = {JobType.MODEL_DOWNLOAD: timedelta(minutes=2)}
+"""Longest queue wait between attempts, per job type. A model download waiting for the network must resume soon
+after the network returns: uncapped doubling left it up to 32 min late near the end of its budget."""
+
+
+def retry_delay(job_type: JobType, attempts: int, base_delay: timedelta = timedelta(seconds=30)) -> timedelta:
+    """Queue wait before attempt `attempts + 1`: doubling from `base_delay`, capped per type."""
+    delay = base_delay * (2 ** max(attempts - 1, 0))
+    cap = RETRY_DELAY_CAPS.get(job_type)
+    return min(delay, cap) if cap is not None else delay
+
 
 @dataclass(frozen=True, slots=True)
 class Job:
@@ -98,7 +109,7 @@ class Job:
     def fail(self, error: str, at: datetime, base_delay: timedelta = timedelta(seconds=30)) -> Job:
         attempts = self.attempts + 1
         if attempts < self.max_attempts:
-            delay = base_delay * (2 ** max(attempts - 1, 0))
+            delay = retry_delay(self.type, attempts, base_delay)
             return replace(
                 self,
                 status=JobStatus.RETRYING,
@@ -123,3 +134,9 @@ class Job:
         if not self.can_retry:
             raise JobNotRetryableError(self.id, self.status.value)
         return replace(self, status=JobStatus.QUEUED, run_after=None, error=None, updated_at=at)
+
+    def wake(self, at: datetime) -> Job:
+        """Run a job waiting for its retry time now ("Reintentar ahora"). Spends no attempt."""
+        if self.status is not JobStatus.RETRYING or self.locked_by is not None:
+            raise ValidationFailedError("Only retrying jobs that are not running can be woken")
+        return replace(self, run_after=at, updated_at=at)

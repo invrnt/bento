@@ -183,6 +183,19 @@ class SQLiteJobQueue:
         await self.save(retried)
         return retried
 
+    async def wake(self, *, type: JobType) -> int:
+        now = self._clock.now()
+        with session_scope(self._session_factory) as session:
+            statement = select(JobModel).where(
+                JobModel.type == type.value,
+                JobModel.status == JobStatus.RETRYING.value,
+                JobModel.locked_by.is_(None),
+            )
+            woken = [job_from_model(model).wake(now) for model in session.scalars(statement)]
+            for job in woken:
+                session.merge(job_to_model(job))
+        return len(woken)
+
 
 def _decode_cursor(cursor: str | None) -> int:
     if cursor is None:

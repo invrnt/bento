@@ -68,3 +68,10 @@ class ActiveJobsPort(Protocol):
     ) -> bool:
         """Whether the asset has queued, running, or retrying jobs of these types (other than `exclude_job_id`)."""
         ...
+
+
+class JobWakePort(Protocol):
+    async def wake(self, *, type: JobType) -> int:
+        """Make every retrying job of this type that is not running due now, without spending an attempt.
+        Returns how many jobs were woken."""
+        ...
