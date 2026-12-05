@@ -33,8 +33,8 @@ export function reconnectReason(vault: Pick<VaultStatus, "reason" | "state"> | n
 
 export type CreatedVault = { recovery_code: string; recovery_qr?: QrMatrix; vault: VaultStatus };
 
-export function getVault(client: ApiClient = apiClient): Promise<VaultStatus> {
-  return client.request<VaultStatus>("/vault");
+export function getVault(client: ApiClient = apiClient, signal?: AbortSignal): Promise<VaultStatus> {
+  return client.request<VaultStatus>("/vault", signal ? { signal } : {});
 }
 
 export function createVault(client: ApiClient = apiClient): Promise<CreatedVault> {

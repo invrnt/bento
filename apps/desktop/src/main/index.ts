@@ -367,8 +367,25 @@ async function startDesktop(): Promise<void> {
     }
   }
   if (smoke) {
-    mainWindow.webContents.once("did-finish-load", () => setTimeout(() => app.quit(), 250));
+    const window = mainWindow;
+    window.webContents.once("did-finish-load", () => { void smokeAwaitFirstRun(window); });
   }
+}
+
+/** Smoke profiles are new: the window must reach setup (`data-gate="first-run"`), not hang or skip it. */
+async function smokeAwaitFirstRun(window: BrowserWindow): Promise<void> {
+  const deadline = Date.now() + 40_000;
+  let gate = "";
+  while (Date.now() < deadline && !window.isDestroyed()) {
+    gate = String(await window.webContents.executeJavaScript("document.documentElement.dataset.gate ?? ''").catch(() => ""));
+    if (gate === "first-run") {
+      app.quit();
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  console.error(`Bento packaged smoke: a new profile did not reach setup (gate: ${gate || "none"})`);
+  app.exit(1);
 }
 
 function attachMainWindow(window: BrowserWindow): void {
