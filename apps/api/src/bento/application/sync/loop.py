@@ -43,6 +43,11 @@ class SyncLoopPolicy:
     backoff_max_seconds: float = 120.0
     flood_wait_jitter_seconds: float = 1.0
     heartbeat_seconds: float = 60.0
+    flush_budget_seconds: float = 20.0
+    """Publishing stops after this long per cycle so the pull that follows runs (remaining ops publish next cycle)."""
+    cycle_timeout_seconds: float = 900.0
+    """Watchdog for one cycle (vault check + flush + pull + snapshot). A Telegram answer that never arrives must not
+    freeze sync for good: the cycle is cancelled, reported as offline and retried with backoff."""
 
 
 class SyncLoop:
@@ -74,12 +79,13 @@ class SyncLoop:
         backoff = self._policy.backoff_initial_seconds
         while not stop.is_set():
             try:
-                context = await self._vault.current()
+                timeout = self._policy.cycle_timeout_seconds
+                context = await asyncio.wait_for(self._vault.current(), timeout=timeout)
                 if context is None:
                     await self._report(await self._not_ready_state())
                     await self._idle(stop, self._policy.not_ready_poll_seconds)
                     continue
-                await self.run_cycle(context)
+                await asyncio.wait_for(self.run_cycle(context), timeout=timeout)
                 backoff = self._policy.backoff_initial_seconds
                 await self._wait_for_work(stop, context)
             except asyncio.CancelledError:
@@ -93,6 +99,8 @@ class SyncLoop:
                     stop, seconds + self._jitter() * self._policy.flood_wait_jitter_seconds, wake_on_request=False
                 )
             except Exception as exc:  # noqa: BLE001 - the loop must survive any failure and report it
+                if isinstance(exc, TimeoutError):
+                    LOGGER.warning("Sync cycle timed out; retrying")
                 state = classify_failure(exc)
                 if state == SyncState.ERROR:
                     LOGGER.warning("Sync cycle failed: %s", _safe(exc))
@@ -104,7 +112,7 @@ class SyncLoop:
         await self._report(SyncState.SYNCING)
         requested = await self._take_request()
         context = await self._engine.prepare(context)
-        await self._engine.flush(context, force=requested)
+        await self._engine.flush(context, force=requested, budget_seconds=self._policy.flush_budget_seconds)
         context, _ = await self._engine.pull(context)
         await self._engine.maybe_snapshot(context)
         await self._report(SyncState.IDLE)

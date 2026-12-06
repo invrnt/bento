@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from telethon import errors
-from tests.unit.telegram_mtproto.fake_telethon import FakeTelethonClient, make_session
+from tests.unit.telegram_mtproto.fake_telethon import ME, FakeTelethonClient, make_session
 
 from bento.adapters.security import InMemoryKeyStore
 from bento.domain.errors import (
@@ -285,3 +285,28 @@ def test_account_with_a_stored_session_still_connects() -> None:
 
     assert run(session.account()) is not None
     assert client.connected
+
+
+def test_a_lost_get_me_answer_times_out_as_a_network_error_and_the_next_call_works() -> None:
+    client = FakeTelethonClient("stored")
+    hang = True
+
+    async def get_me() -> Any:
+        if hang:
+            await asyncio.Event().wait()
+        return ME
+
+    client.get_me = get_me  # type: ignore[method-assign]
+
+    async def scenario() -> None:
+        nonlocal hang
+        session, store = make_session(client)
+        await store.put(TELEGRAM_SESSION, b"stored")
+        session.short_request_timeout_seconds = 0.05
+        with pytest.raises(TelegramAccountError) as caught:
+            await session.account()
+        assert caught.value.code == "telegram_network"
+        hang = False
+        assert await session.account() is not None
+
+    run(scenario())

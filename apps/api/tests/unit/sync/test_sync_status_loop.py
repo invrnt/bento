@@ -130,7 +130,7 @@ class FakeEngine:
             raise self.failures.pop(0)
         return context
 
-    async def flush(self, context: Any, *, force: bool = False) -> int:
+    async def flush(self, context: Any, *, force: bool = False, budget_seconds: float | None = None) -> int:
         self.forced.append(force)
         return 0
 
@@ -166,7 +166,13 @@ class FakeTransport:
 
 
 def run_loop(
-    engine: FakeEngine, vault: FakeVault, state: MemoryState, *, until: Any, seconds: float = 3.0
+    engine: FakeEngine,
+    vault: FakeVault,
+    state: MemoryState,
+    *,
+    until: Any,
+    seconds: float = 3.0,
+    cycle_timeout_seconds: float = 900.0,
 ) -> list[str]:
     async def scenario() -> None:
         stop = asyncio.Event()
@@ -183,6 +189,7 @@ def run_loop(
                 backoff_initial_seconds=0.01,
                 backoff_max_seconds=0.02,
                 flood_wait_jitter_seconds=0,
+                cycle_timeout_seconds=cycle_timeout_seconds,
             ),
         )
         task = asyncio.create_task(loop.run(stop))
@@ -203,6 +210,30 @@ def test_loop_reports_offline_then_recovers_and_honours_flood_waits() -> None:
     assert engine.cycles >= 2
     assert seen[:4] == ["syncing", "offline", "syncing", "waiting"]
     assert seen[-1] == "idle" and "error" not in seen
+
+
+class HangingOnceVault(FakeVault):
+    """The first `current()` never answers (a Telegram reply that got lost)."""
+
+    def __init__(self, context: Any) -> None:
+        super().__init__(context)
+        self.calls = 0
+
+    async def current(self) -> Any:
+        self.calls += 1
+        if self.calls == 1:
+            await asyncio.Event().wait()
+        return self.context
+
+
+def test_a_cycle_that_never_returns_is_cancelled_and_retried() -> None:
+    engine = FakeEngine()
+    state = MemoryState()
+    vault = HangingOnceVault(CONTEXT)
+    seen = run_loop(engine, vault, state, until=lambda: engine.cycles >= 1, cycle_timeout_seconds=0.05)
+    assert engine.cycles >= 1 and vault.calls >= 2
+    assert seen[:2] == ["offline", "syncing"]
+    assert seen[-1] == "idle"
 
 
 def test_loop_reports_disabled_without_a_vault_and_wakes_on_sync_now() -> None:
