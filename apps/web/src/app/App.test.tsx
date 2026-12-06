@@ -124,11 +124,29 @@ describe("first-run gate", () => {
     expect(screen.queryByRole("navigation", { name: "Navegación principal" })).not.toBeInTheDocument();
   });
 
-  it("goes from the welcome to the join screen", async () => {
-    routeApi({ "GET /vault": vault("no_vault") });
+  it("goes from the welcome to the join screen, which opens on the QR for the phone", async () => {
+    const shown = {
+      code: "K7Q2-MXR9-T4WA",
+      error: null,
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+      id: "pair_1",
+      link: "bento://add?v=1&c=K7Q2-MXR9-T4WA",
+      peer: null,
+      qr: null,
+      role: "guest",
+      sas: null,
+      state: "waiting",
+      telegram_qr: null,
+      transport: "relay",
+      vault: null,
+      web_link: null,
+    };
+    routeApi({ "GET /pairing/pair_1": shown, "GET /vault": vault("no_vault"), "POST /pairing/show-code": shown });
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Ya uso Bento en otro dispositivo" }));
     expect(window.location.pathname).toBe("/join");
+    expect(await screen.findByRole("heading", { name: "Escanea este código con tu móvil" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Escribir un código" }));
     expect(await screen.findByRole("heading", { name: "Conecta este equipo a tu nube" })).toBeInTheDocument();
   });
 

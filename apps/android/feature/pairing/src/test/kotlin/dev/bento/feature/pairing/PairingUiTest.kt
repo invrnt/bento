@@ -163,7 +163,7 @@ class PairingUiTest {
         compose.onNodeWithText("Escanea solo un código que esté en tu propio equipo.").assertExists()
         compose.onNodeWithText("Añadir equipo").performClick()
         compose.onNodeWithText("Escanear el código QR").performClick()
-        compose.onNodeWithText("Volver a mostrar mi código").performClick()
+        compose.onNodeWithText("Mostrar mi código").performClick()
         assertEquals(listOf("add:K7Q2MXR9T4WB", "mode:Scan", "show"), taps)
     }
 

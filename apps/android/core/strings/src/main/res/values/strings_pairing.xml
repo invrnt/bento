@@ -137,7 +137,8 @@
     <string name="pairing_add_scan_join_code">Ese código es para unirse desde un equipo nuevo. Escanea el que muestra el equipo que quieres añadir.</string>
     <string name="pairing_add_code_hint">12 caracteres. También puedes pegar el enlace que muestra el equipo nuevo.</string>
     <string name="pairing_add_submit">Añadir equipo</string>
-    <string name="pairing_add_show_my_code">Volver a mostrar mi código</string>
+    <string name="pairing_add_show_my_code">Mostrar mi código</string>
+    <string name="pairing_add_scan_again">Escanear otra vez</string>
     <string name="pairing_add_connecting">Conectando con el equipo nuevo…</string>
     <string name="pairing_add_problem_not_found">Ningún equipo muestra ese código. Revisa que siga abierto en la otra pantalla.</string>
 

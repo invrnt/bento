@@ -72,7 +72,8 @@ export type JoinScreenProps = {
   client?: ApiClient;
   initialCode?: string;
   /** `removed`: another device removed this one; explain it calmly before joining again. */
-  initialStep?: Extract<JoinStep, "code" | "choose" | "removed">;
+  /** `show` (desktop default): show a code for the phone to scan; a prefilled `initialCode` opens `code` instead. */
+  initialStep?: Extract<JoinStep, "show" | "code" | "choose" | "removed">;
   loginPollIntervalMs?: number;
   onBack?: () => void;
   onCreateVault?: () => void;
@@ -96,7 +97,8 @@ export function JoinScreen({
   pollIntervalMs = 1000,
   qrRefreshMs,
 }: JoinScreenProps) {
-  const [step, setStep] = useState<JoinStep>(alreadyMember ? "already" : initialStep);
+  const firstStep: JoinStep = initialStep === "show" && initialCode ? "code" : initialStep;
+  const [step, setStep] = useState<JoinStep>(alreadyMember ? "already" : firstStep);
   const [code, setCode] = useState(() => formatPairingInput(initialCode));
   const [joining, setJoining] = useState(false);
   const [joinProblem, setJoinProblem] = useState<PairingProblem | null>(null);
@@ -171,6 +173,15 @@ export function JoinScreen({
       if (request === showRequest.current) setShowing(false);
     }
   }
+
+  // Opening straight on "show" creates the code right away (once per mount).
+  const autoShown = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the first "show" of this mount starts by itself
+  useEffect(() => {
+    if (step !== "show" || autoShown.current || started || showing) return;
+    autoShown.current = true;
+    void showCode();
+  }, [step]);
 
   async function requestAccess() {
     setRequesting(true);

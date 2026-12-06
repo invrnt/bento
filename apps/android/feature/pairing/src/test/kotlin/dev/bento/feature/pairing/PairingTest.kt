@@ -270,6 +270,10 @@ class PairingTest {
         api.on("POST /api/pairing/pair_1/approve") { TrustFixtures.pairing("approving", role = "host", sas = TrustFixtures.SAS) }
         val vm = HostPairingViewModel(repo, backgroundScope)
         runCurrent()
+        assertEquals("scanning is the default", HostPhase.Scan, vm.state.value.phase)
+        assertEquals(0, api.count("POST /api/pairing/host"))
+        vm.showMyCode()
+        runCurrent()
         assertEquals(HostPhase.Code, vm.state.value.phase)
         advanceTimeBy(1_100)
         assertEquals(HostPhase.Approve, vm.state.value.phase)
@@ -298,8 +302,11 @@ class PairingTest {
         }
         val vm = HostPairingViewModel(repo, backgroundScope)
         runCurrent()
+        assertEquals(HostPhase.Scan, vm.state.value.phase)
+        // From the classic code back to the scanner: the shown code ends as soon as the scanner opens.
+        vm.showMyCode()
+        runCurrent()
         assertEquals(HostPhase.Code, vm.state.value.phase)
-
         vm.openScan()
         runCurrent()
         assertEquals(HostPhase.Scan, vm.state.value.phase)
@@ -332,8 +339,7 @@ class PairingTest {
         api.fail("POST /api/pairing/add-device", 404, "pairing_room_not_found")
         val vm = HostPairingViewModel(repo, backgroundScope)
         runCurrent()
-        vm.openScan()
-        runCurrent()
+        assertEquals(HostPhase.Scan, vm.state.value.phase)
 
         // Another device's host code is never sent.
         vm.addDevice("bento://join?v=1&c=K7Q2-MXR9-T4WB")
@@ -357,7 +363,7 @@ class PairingTest {
         runCurrent()
         assertNull(vm.state.value.scan)
         assertEquals(HostPhase.Code, vm.state.value.phase)
-        assertEquals(2, api.count("POST /api/pairing/host"))
+        assertEquals(1, api.count("POST /api/pairing/host"))
         stop(vm)
     }
 
@@ -365,7 +371,25 @@ class PairingTest {
     fun hostRelayUnavailableExplainsTheFallback() = runTest(main.dispatcher) {
         api.fail("POST /api/pairing/host", 503, "relay_unavailable")
         val vm = HostPairingViewModel(repo, backgroundScope)
+        vm.showMyCode()
         advanceUntilIdle()
         assertEquals(HostPhase.RelayUnavailable, vm.state.value.phase)
+    }
+
+    @Test
+    fun retryAfterAScannedCodeFailsScansAgain() = runTest(main.dispatcher) {
+        api.on("POST /api/pairing/add-device") { TrustFixtures.pairing("connected", role = "host", peer = null, id = "pair_2") }
+        api.on("GET /api/pairing/pair_2") { TrustFixtures.pairing("rejected", role = "host", peer = null, id = "pair_2") }
+        val vm = HostPairingViewModel(repo, backgroundScope)
+        runCurrent()
+        vm.addDevice("K7Q2MXR9T4WB")
+        runCurrent()
+        advanceTimeBy(1_100)
+        assertEquals(HostPhase.Rejected, vm.state.value.phase)
+        vm.retry()
+        runCurrent()
+        assertEquals(HostPhase.Scan, vm.state.value.phase)
+        assertEquals(0, api.count("POST /api/pairing/host"))
+        stop(vm)
     }
 }

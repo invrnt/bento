@@ -80,14 +80,12 @@ fun HostPairingScreen(
         onClose()
     }
     BackHandler(onBack = close)
-    // Registered later, so it wins while the scan mode is open: back returns to this phone's code.
-    BackHandler(enabled = state.phase == HostPhase.Scan, onBack = viewModel::showMyCode)
     LaunchedEffect(state.phase) { if (state.phase == HostPhase.Completed) haptics.perform(BentoHaptic.Confirm) }
     val shareTitle = stringResource(StringsR.string.pairing_host_share_title)
     HostPairingContent(
         state = state,
         onClose = close,
-        onRetry = viewModel::start,
+        onRetry = viewModel::retry,
         onApprove = { viewModel.decide(true) },
         onReject = { viewModel.decide(false) },
         onCopyCode = { code -> SensitiveClipboard.copy(context, code) },
@@ -99,6 +97,7 @@ fun HostPairingScreen(
         scanActions = HostScanActions(
             onScan = viewModel::openScan,
             onShowMyCode = viewModel::showMyCode,
+            onClose = close,
             onMode = viewModel::setScanMode,
             onAdd = viewModel::addDevice,
             onEdited = viewModel::clearScanProblem
@@ -137,6 +136,7 @@ private fun HostScanner(camera: CameraSlot, onScanned: (String) -> Unit) {
 data class HostScanActions(
     val onScan: () -> Unit = {},
     val onShowMyCode: () -> Unit = {},
+    val onClose: () -> Unit = {},
     val onMode: (EntryMode) -> Unit = {},
     val onAdd: (String) -> Unit = {},
     val onEdited: () -> Unit = {}
@@ -169,7 +169,9 @@ fun HostPairingContent(
     }
     val retry: @Composable ColumnScope.() -> Unit = {
         BentoButton(
-            stringResource(StringsR.string.pairing_host_new_code),
+            stringResource(
+                if (state.reverse) StringsR.string.pairing_add_scan_again else StringsR.string.pairing_host_new_code
+            ),
             onRetry,
             Modifier.fillMaxWidth(),
             variant = BentoButtonVariant.Primary,
@@ -457,7 +459,7 @@ private fun ScanView(
     SetupScaffold(
         title = stringResource(StringsR.string.pairing_add_scan_title),
         body = stringResource(if (scanning) StringsR.string.pairing_add_scan_body else StringsR.string.pairing_add_code_body),
-        onBack = actions.onShowMyCode,
+        onBack = actions.onClose,
         modifier = modifier,
         actions = {
             if (!scanning) {

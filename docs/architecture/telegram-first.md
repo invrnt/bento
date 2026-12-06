@@ -221,7 +221,7 @@ The Sync channel's pinned message is a JSON text message (≤ 4096 chars):
 
 ### Reverse relay flow (the new device shows the code)
 
-Same frames, SPAKE2 roles, SAS, and messages as the relay flow; only who creates the code and opens the room changes. It exists so a laptop can show a QR that the phone scans (nothing typed).
+Same frames, SPAKE2 roles, SAS, and messages as the relay flow; only who creates the code and opens the room changes. It exists so a laptop can show a QR that the phone scans (nothing typed). It is the default entry on both sides: the desktop join screen opens on its QR (a join link that prefills a code opens the code field instead), and Android's Añadir dispositivo opens on the scanner, with «Mostrar mi código» for the original flow.
 
 1. **Guest** (new device, "Mostrar un código para escanear") creates the nameplate and secret and connects `role=guest&mode=open`; on `nameplate_taken` it regenerates (same budget as the host). It shows a QR of `bento://add?v=1&c=<code>` plus the code as text, and waits up to the room TTL. `bento://add` is deliberately not a join link and has no web form: a paired phone's system camera must not open it, and no deep link may start the host side.
 2. **Host** (existing device, Ajustes › Dispositivos › Añadir › "Escanear código del otro equipo", or typing it) connects `role=host&mode=join`. A host joining a host-opened room, or a guest joining a guest-opened room, gets `room_not_found`.
