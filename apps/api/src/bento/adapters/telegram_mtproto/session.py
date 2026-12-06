@@ -42,6 +42,8 @@ class TransferLimiter(Protocol):
 
     def download_slot(self) -> Any: ...
 
+    def thumbnail_slot(self) -> Any: ...
+
     async def consume_upload(self, size_bytes: int) -> None: ...
 
 
@@ -65,6 +67,10 @@ class UnlimitedTransfers:
 
     @asynccontextmanager
     async def download_slot(self) -> AsyncIterator[None]:
+        yield
+
+    @asynccontextmanager
+    async def thumbnail_slot(self) -> AsyncIterator[None]:
         yield
 
     async def consume_upload(self, size_bytes: int) -> None:

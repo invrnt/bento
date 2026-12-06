@@ -37,8 +37,10 @@ from bento.ports.repositories import ClockPort
 
 LOGGER = logging.getLogger("bento.storage_pipeline")
 
+REMOTE_UPLOAD_PRIORITY_THUMBNAIL = 1
 REMOTE_UPLOAD_PRIORITY_ORIGINAL = 2
-REMOTE_UPLOAD_PRIORITY_DERIVED = 3
+REMOTE_UPLOAD_PRIORITY_PREVIEW = 3
+REMOTE_UPLOAD_PRIORITY_DERIVED = REMOTE_UPLOAD_PRIORITY_PREVIEW
 REMOTE_UPLOAD_MAX_ATTEMPTS = 8
 # Offline uploads wait for the network without consuming attempts; short so they resume promptly.
 OFFLINE_RETRY_SECONDS = 15
@@ -162,7 +164,7 @@ class StoragePipelineService:
 
     async def schedule_many(self, blob_refs: tuple[BlobRef, ...]) -> int:
         scheduled = 0
-        for blob_ref in sorted(blob_refs, key=lambda ref: ref.kind != BlobKind.ORIGINAL):
+        for blob_ref in sorted(blob_refs, key=lambda ref: _upload_priority(ref.kind)):
             scheduled += int(await self.schedule(blob_ref))
         return scheduled
 
@@ -199,15 +201,14 @@ class StoragePipelineService:
         return await self._finish(prepared, remote_ref)
 
     async def claim_batch_companions(self, job: Job, *, worker_id: str) -> tuple[Job, ...]:
-        """Other due thumbnail/preview uploads to send in the same album as `job` (claimed for this worker)."""
-        if job.type != JobType.REMOTE_UPLOAD or job.payload.get("kind") not in {
-            kind.value for kind in SMALL_BLOB_KINDS
-        }:
+        """Other due uploads of the same small blob kind to send in the same album as `job` (claimed for this worker)."""
+        raw_kind = job.payload.get("kind")
+        if job.type != JobType.REMOTE_UPLOAD or raw_kind not in {kind.value for kind in SMALL_BLOB_KINDS}:
             return ()
         if self._remote() is None:
             return ()
         return await self._catalog.claim_pending_uploads(
-            kinds=SMALL_BLOB_KINDS,
+            kinds=frozenset({BlobKind(str(raw_kind))}),
             worker_id=worker_id,
             exclude_job_id=job.id,
             limit=ALBUM_MAX_DOCUMENTS - 1,
@@ -364,9 +365,7 @@ class StoragePipelineService:
             run_after = self._clock.now() + timedelta(seconds=delay_seconds)
         job = await self._jobs.enqueue(
             type=JobType.REMOTE_UPLOAD,
-            priority=REMOTE_UPLOAD_PRIORITY_ORIGINAL
-            if blob_ref.kind == BlobKind.ORIGINAL
-            else REMOTE_UPLOAD_PRIORITY_DERIVED,
+            priority=_upload_priority(blob_ref.kind),
             payload=payload,
             asset_id=blob_ref.asset_id,
             max_attempts=REMOTE_UPLOAD_MAX_ATTEMPTS,
@@ -375,6 +374,14 @@ class StoragePipelineService:
             job = replace(job, run_after=run_after)
             await self._jobs.save(job)
         return job
+
+
+def _upload_priority(kind: BlobKind) -> int:
+    if kind == BlobKind.THUMBNAIL:
+        return REMOTE_UPLOAD_PRIORITY_THUMBNAIL
+    if kind == BlobKind.ORIGINAL:
+        return REMOTE_UPLOAD_PRIORITY_ORIGINAL
+    return REMOTE_UPLOAD_PRIORITY_PREVIEW
 
 
 def _uploadable(blob_ref: BlobRef) -> bool:
@@ -387,9 +394,12 @@ async def _upload_metadata(blob_ref: BlobRef, asset: AssetMetadata, path: Path) 
     sha256 = blob_ref.sha256 or await asyncio.to_thread(_sha256_file, path)
     if blob_ref.kind == BlobKind.ORIGINAL:
         return replace(asset, size_bytes=blob_ref.size_bytes, sha256=sha256)
+    is_webp = blob_ref.object_key.lower().endswith(".webp") or path.suffix.lower() == ".webp"
+    ext = "webp" if is_webp else "jpg"
+    mime = "image/webp" if is_webp else "image/jpeg"
     return AssetMetadata(
-        original_filename=f"{blob_ref.kind.value}.jpg",
-        mime_type="image/jpeg",
+        original_filename=f"{blob_ref.kind.value}.{ext}",
+        mime_type=mime,
         size_bytes=blob_ref.size_bytes,
         sha256=sha256,
     )

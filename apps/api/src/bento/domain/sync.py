@@ -22,6 +22,7 @@ class SyncEntity(StrEnum):
     ALBUM_ITEM = "album_item"
     BLOB = "blob"
     THUMBNAIL = "thumbnail"
+    THUMBNAIL_PACK = "thumbnail_pack"
     ASSET_INDEX = "asset_index"
     DEVICE = "device"
     ASSET_SOURCE = "asset_source"
@@ -78,6 +79,9 @@ SYNCED_FIELDS: Mapping[SyncEntity, frozenset[str]] = {
         }
     ),
     SyncEntity.THUMBNAIL: frozenset({"asset_id", "blob_id", "width", "height"}),
+    SyncEntity.THUMBNAIL_PACK: frozenset(
+        {"blob_id", "asset_ids", "min_taken_local", "max_taken_local", "entry_count", "created_at", "deleted_at"}
+    ),
     SyncEntity.ASSET_INDEX: frozenset({"ocr_text", "pdf_pages", "language", "embedding"}),
     SyncEntity.DEVICE: frozenset({"name", "platform", "public_key", "telegram_auth_hash", "added_at", "removed_at"}),
     SyncEntity.ASSET_SOURCE: frozenset({"asset_id", "device_id", "kind", "label", "bucket_kind", "added_at"}),

@@ -233,6 +233,44 @@ describe("Photos UI", () => {
 
     await waitFor(() => expect(api.searchPhotos).toHaveBeenCalledWith("playa"));
   });
+
+  it("requests 256px thumbnails with etag and skips img when thumbnail_etag is null", () => {
+    const { container } = render(
+      <PhotoTimeline
+        months={[{ count: 2, first_cursor: "cursor_june", month: "2026-06" }]}
+        onOpen={vi.fn()}
+        onSelectDay={vi.fn()}
+        onTrash={vi.fn()}
+        resetKey="all"
+        selection={gridSelection()}
+        timeline={timelineQuery([
+          {
+            assets: [
+              asset({
+                id: "asset_ready",
+                filename: "ready.jpg",
+                thumbnail_etag: "abc123",
+                thumbnail_url: "/api/assets/asset_ready/thumbnail",
+              }),
+              asset({
+                id: "asset_pending",
+                filename: "pending.jpg",
+                thumbnail_etag: null,
+                thumbnail_url: "/api/assets/asset_pending/thumbnail",
+              }),
+            ],
+            date: "2026-06-20",
+          },
+        ])}
+      />,
+    );
+
+    const imgs = container.querySelectorAll("img");
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0].getAttribute("src")).toContain("size=256");
+    expect(imgs[0].getAttribute("src")).toContain("etag=abc123");
+    expect(screen.getByRole("gridcell", { name: "pending.jpg" })).toBeInTheDocument();
+  });
 });
 
 function LightboxHarness() {

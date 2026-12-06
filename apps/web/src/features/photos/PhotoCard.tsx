@@ -53,12 +53,16 @@ export const PhotoCard = memo(function PhotoCard({
   showFavoriteMarker = true,
   size,
 }: PhotoCardProps) {
-  const [loaded, setLoaded] = useState(false);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const isVideo = asset.kind === "video";
   const placeholder = placeholderFor(asset.thumbhash);
   const rotation = asset.rotation % 360;
   const transform = rotation ? `rotate(${rotation}deg)` : undefined;
   const label = isVideo ? formatMessage("photos.grid.videoLabel", { name: asset.filename }) : asset.filename;
+  // When the API explicitly reports `thumbnail_etag: null`, no resolvable thumbnail exists yet
+  // (e.g. a peer has not uploaded it); keep the ThumbHash blur without firing doomed 404 requests.
+  const thumbnailSrc = asset.thumbnail_etag === null ? null : assetThumbnailUrl(asset, 256);
+  const loaded = Boolean(thumbnailSrc) && loadedSrc === thumbnailSrc;
 
   const tile = (
     // biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only helper (backdrop/propagation guard)
@@ -77,21 +81,23 @@ export const PhotoCard = memo(function PhotoCard({
       style={{ backgroundImage: placeholder ? `url("${placeholder}")` : undefined, height: size, width: size }}
       tabIndex={focused ? 0 : -1}
     >
-      <img
-        alt=""
-        className={cx(
-          "block size-full select-none object-cover transition-[opacity,transform] duration-200 ease-out",
-          loaded ? "opacity-100" : "opacity-0",
-          selected && "scale-[0.9] rounded-xs",
-        )}
-        decoding="async"
-        draggable={false}
-        loading="lazy"
-        onError={() => setLoaded(false)}
-        onLoad={() => setLoaded(true)}
-        src={assetThumbnailUrl(asset)}
-        style={transform ? { transform: selected ? `${transform} scale(0.9)` : transform } : undefined}
-      />
+      {thumbnailSrc ? (
+        <img
+          alt=""
+          className={cx(
+            "block size-full select-none object-cover transition-[opacity,transform] duration-200 ease-out",
+            loaded ? "opacity-100" : "opacity-0",
+            selected && "scale-[0.9] rounded-xs",
+          )}
+          decoding="async"
+          draggable={false}
+          loading="eager"
+          onError={() => setLoadedSrc(null)}
+          onLoad={() => setLoadedSrc(thumbnailSrc)}
+          src={thumbnailSrc}
+          style={transform ? { transform: selected ? `${transform} scale(0.9)` : transform } : undefined}
+        />
+      ) : null}
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-linear-to-b from-black/30 via-black/0 to-black/0 opacity-0 transition-opacity duration-150 group-hover/photo:opacity-100 group-focus-visible/photo:opacity-100"

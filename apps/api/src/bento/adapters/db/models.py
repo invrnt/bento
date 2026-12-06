@@ -175,6 +175,39 @@ class ThumbnailModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class ThumbnailPackModel(Base):
+    __tablename__ = "thumbnail_packs"
+    __table_args__ = (Index("ix_thumbnail_packs_max_taken_local", "max_taken_local"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    blob_ref_id: Mapped[str | None] = mapped_column(ForeignKey("blob_refs.id", ondelete="SET NULL"))
+    min_taken_local: Mapped[str | None] = mapped_column(String(32))
+    max_taken_local: Mapped[str | None] = mapped_column(String(32))
+    entry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    entries: Mapped[list[ThumbnailPackEntryModel]] = relationship(
+        order_by="ThumbnailPackEntryModel.asset_id",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="selectin",
+    )
+
+
+class ThumbnailPackEntryModel(Base):
+    __tablename__ = "thumbnail_pack_entries"
+    __table_args__ = (Index("ix_thumbnail_pack_entries_asset_id", "asset_id"),)
+
+    pack_id: Mapped[str] = mapped_column(ForeignKey("thumbnail_packs.id", ondelete="CASCADE"), primary_key=True)
+    asset_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    format: Mapped[str | None] = mapped_column(String(16))
+    payload_offset: Mapped[int | None] = mapped_column(Integer)
+    byte_offset: Mapped[int | None] = mapped_column(Integer)
+    byte_length: Mapped[int | None] = mapped_column(Integer)
+
+
 class AssetTextModel(Base):
     __tablename__ = "asset_text"
     __table_args__ = (

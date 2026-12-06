@@ -18,6 +18,7 @@ class StorageBackend(StrEnum):
 class BlobKind(StrEnum):
     ORIGINAL = "original"
     THUMBNAIL = "thumbnail"
+    THUMBNAIL_PACK = "thumbnail_pack"
     PREVIEW = "preview"
     JOURNAL = "journal"
 
@@ -72,4 +73,4 @@ class BlobRef:
             raise ValidationFailedError("Blob parts must be contiguous and ordered")
 
 
-UPLOADABLE_KINDS = frozenset({BlobKind.ORIGINAL, BlobKind.THUMBNAIL, BlobKind.PREVIEW})
+UPLOADABLE_KINDS = frozenset({BlobKind.ORIGINAL, BlobKind.THUMBNAIL, BlobKind.THUMBNAIL_PACK, BlobKind.PREVIEW})

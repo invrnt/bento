@@ -23,6 +23,8 @@ from bento.ports.blob_store import RemoteBlobStorePort
 
 FULL_FETCH_THRESHOLD_BYTES = 32 * 1024 * 1024
 """Remote originals up to this size are downloaded whole on first open; larger ones stream by range."""
+_BACKGROUND_DOWNLOAD_KINDS = frozenset({BlobKind.THUMBNAIL, BlobKind.THUMBNAIL_PACK})
+"""Background grid fetches that must not inflate the user-visible 'Downloading N files' counter."""
 
 
 class ContentAssetsPort(Protocol):
@@ -187,19 +189,22 @@ class AssetContentService:
         destination = self._cache.path_for(blob_ref.id)
         destination.parent.mkdir(parents=True, exist_ok=True)
         partial = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.partial")
-        token = self._tracker.start(blob_ref.size_bytes)
+        track = blob_ref.kind not in _BACKGROUND_DOWNLOAD_KINDS
+        token = self._tracker.start(blob_ref.size_bytes) if track else None
         try:
             downloaded = Path(await store.download(blob_ref, partial))
             size, sha256 = await asyncio.to_thread(_size_and_sha256, downloaded)
             if size != blob_ref.size_bytes or (blob_ref.sha256 is not None and sha256 != blob_ref.sha256):
                 raise IntegrityError("blob")
-            self._tracker.advance(token, size)
+            if token is not None:
+                self._tracker.advance(token, size)
             await asyncio.to_thread(os.replace, downloaded, destination)
         except BaseException:
             partial.unlink(missing_ok=True)
             raise
         finally:
-            self._tracker.finish(token)
+            if token is not None:
+                self._tracker.finish(token)
         await self._cache.register(blob_ref.id, destination, blob_ref.size_bytes)
         return destination
 

@@ -137,6 +137,7 @@ The Sync channel's pinned message is a JSON text message (≤ 4096 chars):
 | `asset_source` | `<asset_id>:<device_id>:<kind>:<label>` | `asset_id`, `device_id`, `kind`, `label`, `bucket_kind`, `added_at` (add-only; held like `album_item`; purged with its asset; a purged key cannot be re-added) |
 | `blob` | blob id | `asset_id`, `kind`, `size_bytes`, `sha256`, `encryption_mode`, `key_epoch`, `format_version`, `cipher_header_sha256`, `parts` (list of `{index, channel_id, message_id, size_bytes}`) |
 | `thumbnail` | thumbnail id | `asset_id`, `blob_id`, `width`, `height` |
+| `thumbnail_pack` | pack id | `blob_id`, `asset_ids`, `min_taken_local`, `max_taken_local`, `entry_count`, `created_at`, `deleted_at` (see [`thumbnails.md`](thumbnails.md)) |
 | `asset_index` | asset id | `ocr_text`, `pdf_pages` (list), `language`, `embedding` (`{provider, dimensions, vector_b64_f32}` or null) |
 | `device` | device id | `name`, `platform`, `public_key`, `telegram_auth_hash`, `added_at`, `removed_at` |
 
@@ -195,7 +196,7 @@ The Sync channel's pinned message is a JSON text message (≤ 4096 chars):
 
 ### Rate and size policy
 
-- One upload stream and one download stream per device by default (`telegram_parallel_transfers`, max 4). Batches and headers share a 1 message / 2 s budget per channel.
+- One upload stream and one heavy download stream per device by default (`telegram_parallel_transfers`, max 4), plus a dedicated fast thumbnail lane (default 3, max 4; see [`thumbnails.md`](thumbnails.md)). Batches and headers share a 1 message / 2 s budget per channel.
 - The v2 ciphertext stream is split into parts of `telegram_part_size_mb` (default 512 MiB, max 1,950 MiB; 3,900 MiB allowed when `premium`). Each part is one document named `<random>.bpart`. Parts are byte slices of one continuous ciphertext stream, so a range read maps a ciphertext offset to `(part, offset_in_part)`.
 - Uploads are resumable at part granularity: an `upload_sessions` row persists `file_salt`, `nonce_prefix`, epoch, and completed part message ids, so a restarted upload re-encrypts deterministically and skips completed parts.
 - `FLOOD_WAIT_X` sleeps exactly `X` seconds plus jitter and surfaces "Telegram pidió esperar N min" in status when `X > 60`.
@@ -293,7 +294,7 @@ These rules bind contributors working on the vault, sync, pairing and backup cod
 
 ### Storage pipeline (local-first)
 
-- Ingestion (web upload, Send-to, inbox, import, folder backup) always writes the plaintext original to the local blob store first and responds immediately. When the vault is ready, the backup pipeline enqueues `remote_upload` for the original and later for thumbnails/previews.
+- Ingestion (web upload, Send-to, inbox, import, folder backup) always writes the plaintext original to the local blob store first and responds immediately. When the vault is ready, the backup pipeline enqueues `remote_upload` with priority `thumbnail / thumbnail_pack (1) > original (2) > preview (3)` and newest-first (`taken_local DESC`) ordering (see [`thumbnails.md`](thumbnails.md)).
 - `remote_upload` uses `RemoteBlobStorePort.store` (MTProto adapter): v2-encrypt with the current epoch, split into parts, upload, persist `upload_sessions` progress for resume, then update the blob ref to `backend=telegram` with `parts`, `key_epoch`, `format_version=2`. The local plaintext file becomes a cache entry (`cache_entries`) eligible for LRU eviction.
 - Small blobs (thumbnails/previews) are uploaded in albums of up to 10 documents per request (`RemotePartStorePort` batch helper) to reduce message count.
 - Downloads (`/download`, `/content`, thumbnails on other devices, sharing) go through `AssetContentPort`, which serves the local cache or fetches from Telegram (full or by range) and records cache access.
@@ -302,8 +303,8 @@ These rules bind contributors working on the vault, sync, pairing and backup cod
 
 ### Sync capture details
 
-- Tracked models: `FolderModel`, `AssetModel`, `AlbumModel`, `AlbumAssetModel`, `AssetSourceModel`, `BlobRefModel` (only rows with `backend == "telegram"`), `BlobPartModel` (folded into the parent `blob` op's `parts` field), `ThumbnailModel`, `DeviceModel` (synced columns only; `is_current` and `last_seen_at` stay local).
-- Hold rule: the flush withholds `asset`, `thumbnail`, `album_item`, `asset_source`, and `asset_index` ops whose asset has no remote original yet, and releases them right after that asset's `blob` op, so peers never see assets they cannot download.
+- Tracked models: `FolderModel`, `AssetModel`, `AlbumModel`, `AlbumAssetModel`, `AssetSourceModel`, `BlobRefModel` (only rows with `backend == "telegram"`), `BlobPartModel` (folded into the parent `blob` op's `parts` field), `ThumbnailModel`, `ThumbnailPackModel`, `DeviceModel` (synced columns only; `is_current` and `last_seen_at` stay local).
+- Hold rule: the flush withholds `asset`, `thumbnail`, `album_item`, `asset_source`, and `asset_index` ops whose asset has no remote original yet, and releases them right after that asset's `blob` op, so peers never see assets they cannot download. `thumbnail` ops are additionally held until their own `blob_id` is remote (`backend == "telegram"`, never `local_*`), and `thumbnail_pack` ops are held until their pack `blob_id` is remote.
 - Deleting an `AssetModel`/`FolderModel` row (trash purge) produces a `purge` op.
 - `asset_source` rows are add-only: a local delete is a `purge` of the source key, an asset purge removes its sources on every device, and a purged key cannot be re-added.
 - Applying `asset_index` updates `asset_text`/FTS and the vector index through the existing search adapters. Receiving desktops with `index_peer_assets` enabled may trigger preview-only OCR (for peer images without completed OCR) and embeddings (for eligible peer assets missing vectors or receiving updated OCR text), then publish the resulting `asset_index` back to peers; Android and devices with `index_peer_assets=false` never index remote assets.

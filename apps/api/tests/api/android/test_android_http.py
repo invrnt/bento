@@ -187,14 +187,16 @@ def test_thumbnail_sizes_etag_timeline_paging_index_and_item_fields(android) -> 
     assert small.status_code == 200 and small.headers["cache-control"] == "private, max-age=31536000, immutable"
     medium = client.get(f"/api/assets/{ids[0]}/thumbnail", params={"size": 512})
     large = client.get(f"/api/assets/{ids[0]}/thumbnail", params={"size": 1024})
-    assert medium.headers["etag"] == large.headers["etag"] != small.headers["etag"]  # nearest not smaller: 1024
+    assert medium.headers["etag"] == large.headers["etag"] == small.headers["etag"]  # only 256 micro-thumb stored
     cached = client.get(
         f"/api/assets/{ids[0]}/thumbnail", params={"size": 256}, headers={"If-None-Match": small.headers["etag"]}
     )
     assert cached.status_code == 304
     assert client.get(f"/api/assets/{ids[0]}/thumbnail", params={"size": 300}).status_code == 400
     default = client.get(f"/api/assets/{ids[0]}/thumbnail")
-    assert default.status_code == 200, default.text  # default behavior unchanged
+    assert default.status_code == 200, default.text
+    assert default.headers["etag"] == small.headers["etag"]
+    assert default.headers["cache-control"] == "private, max-age=31536000, immutable"
 
     with session_scope(components.session_factory) as session:
         session.execute(update(JobModel).where(JobModel.asset_id == ids[1]).values(status="failed"))

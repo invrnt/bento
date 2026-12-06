@@ -25,7 +25,7 @@ The contracts in [`architecture/`](architecture/) and [`api/`](api/) are authori
 
 ## Design and architecture
 
-- [`architecture/`](architecture/): system overview, repo structure, boundaries and layers, Telegram-first vault and sync, API integration, routing, state, styling, i18n and accessibility, performance and security, and the desktop, Android and CLI runtimes.
+- [`architecture/`](architecture/): system overview, repo structure, boundaries and layers, Telegram-first vault and sync, thumbnails and encrypted thumbnail packs ([`thumbnails.md`](architecture/thumbnails.md)), API integration, routing, state, styling, i18n and accessibility, performance and security, and the desktop, Android and CLI runtimes.
 - [`api/`](api/): HTTP and wire contracts: endpoint map, error model, jobs and events, uploads, search and smart search, pairing relay, photo backup, peer indexing, and the Android, CLI and Telegram-first endpoints.
 - [`product/`](product/): behavior specs for each product area: drive, photos, upload, search, indexing and media, jobs, storage and Telegram, settings, recovery and security, Android and CLI.
 - [`design-system/`](design-system/): the brand book, tokens, primitives, motion and interaction rules, and the Android design system.

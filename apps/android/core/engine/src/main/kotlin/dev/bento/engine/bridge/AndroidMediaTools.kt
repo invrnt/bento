@@ -15,13 +15,23 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class ImageSize(val width: Int, val height: Int)
+data class ImageSize(val width: Int, val height: Int, val thumbhash: String? = null)
 
 @Serializable
-data class VideoFrameResult(val width: Int, val height: Int, @SerialName("duration_ms") val durationMs: Long?)
+data class VideoFrameResult(
+    val width: Int,
+    val height: Int,
+    @SerialName("duration_ms") val durationMs: Long?,
+    val thumbhash: String? = null
+)
 
 @Serializable
-data class PdfPageResult(val width: Int, val height: Int, @SerialName("page_count") val pageCount: Int)
+data class PdfPageResult(
+    val width: Int,
+    val height: Int,
+    @SerialName("page_count") val pageCount: Int,
+    val thumbhash: String? = null
+)
 
 @Serializable
 data class GpsPoint(val lat: Double, val lon: Double)
@@ -91,19 +101,12 @@ class AndroidMediaTools : MediaTools {
 
     override fun thumbnail(source: String, output: String, maxSide: Int, quality: Int, format: String): String = bridgeCall {
         calls.incrementAndGet()
-        val compress = when {
-            MediaMath.outputFormat(format) != "webp" -> Bitmap.CompressFormat.JPEG
-
-            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R -> Bitmap.CompressFormat.WEBP_LOSSY
-
-            else ->
-                @Suppress("DEPRECATION")
-                Bitmap.CompressFormat.WEBP
-        }
+        val compress = compressFormat(MediaMath.outputFormat(format))
         val bitmap = decodeImage(BridgeSource.parse(source), maxSide)
         try {
+            val hash = if (maxSide <= MICRO_THUMB_MAX_SIDE) ThumbHashEncoder.encodeBitmap(bitmap) else null
             writeBitmap(bitmap, compress, quality, File(output))
-            BridgeJson.encodeToString(ImageSize.serializer(), ImageSize(bitmap.width, bitmap.height))
+            BridgeJson.encodeToString(ImageSize.serializer(), ImageSize(bitmap.width, bitmap.height, hash))
         } finally {
             bitmap.recycle()
         }
@@ -111,6 +114,7 @@ class AndroidMediaTools : MediaTools {
 
     override fun videoFrame(source: String, output: String, maxSide: Int, quality: Int, atMs: Long): String = bridgeCall {
         calls.incrementAndGet()
+        val compress = compressFormat(formatForOutput(output))
         BridgeSource.parse(source).openPfd().use { pfd ->
             val retriever = MediaMetadataRetriever()
             try {
@@ -126,8 +130,12 @@ class AndroidMediaTools : MediaTools {
                     target.height
                 ) ?: throw BridgeException(BridgeException.UNSUPPORTED, "no decodable video frame")
                 try {
-                    writeBitmap(frame, Bitmap.CompressFormat.JPEG, quality, File(output))
-                    BridgeJson.encodeToString(VideoFrameResult.serializer(), VideoFrameResult(frame.width, frame.height, duration))
+                    val hash = if (maxSide <= MICRO_THUMB_MAX_SIDE) ThumbHashEncoder.encodeBitmap(frame) else null
+                    writeBitmap(frame, compress, quality, File(output))
+                    BridgeJson.encodeToString(
+                        VideoFrameResult.serializer(),
+                        VideoFrameResult(frame.width, frame.height, duration, hash)
+                    )
                 } finally {
                     frame.recycle()
                 }
@@ -139,6 +147,13 @@ class AndroidMediaTools : MediaTools {
 
     override fun pdfPage(source: String, output: String, page: Int, maxSide: Int): String = bridgeCall {
         calls.incrementAndGet()
+        val fmt = formatForOutput(output)
+        val compress = compressFormat(fmt)
+        val quality = when {
+            fmt != "webp" -> PDF_QUALITY
+            maxSide <= MICRO_THUMB_MAX_SIDE -> MICRO_WEBP_QUALITY
+            else -> PREVIEW_WEBP_QUALITY
+        }
         BridgeSource.parse(source).openPfd().use { pfd ->
             PdfRenderer(pfd).use { renderer ->
                 if (page !in 0 until renderer.pageCount) throw BridgeException(BridgeException.NOT_FOUND, "page out of range")
@@ -148,10 +163,11 @@ class AndroidMediaTools : MediaTools {
                     try {
                         bitmap.eraseColor(android.graphics.Color.WHITE)
                         pdfPage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        writeBitmap(bitmap, Bitmap.CompressFormat.JPEG, PDF_QUALITY, File(output))
+                        val hash = if (maxSide <= MICRO_THUMB_MAX_SIDE) ThumbHashEncoder.encodeBitmap(bitmap) else null
+                        writeBitmap(bitmap, compress, quality, File(output))
                         BridgeJson.encodeToString(
                             PdfPageResult.serializer(),
-                            PdfPageResult(bitmap.width, bitmap.height, renderer.pageCount)
+                            PdfPageResult(bitmap.width, bitmap.height, renderer.pageCount, hash)
                         )
                     } finally {
                         bitmap.recycle()
@@ -280,7 +296,23 @@ class AndroidMediaTools : MediaTools {
         return "$y-$mo-${d}T$h:$mi:${s}Z"
     }
 
+    private fun formatForOutput(output: String): String =
+        if (output.endsWith(".webp", ignoreCase = true)) "webp" else "jpeg"
+
+    private fun compressFormat(format: String): Bitmap.CompressFormat = when {
+        format != "webp" -> Bitmap.CompressFormat.JPEG
+
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R -> Bitmap.CompressFormat.WEBP_LOSSY
+
+        else ->
+            @Suppress("DEPRECATION")
+            Bitmap.CompressFormat.WEBP
+    }
+
     private companion object {
+        const val MICRO_THUMB_MAX_SIDE = 256
+        const val MICRO_WEBP_QUALITY = 65
+        const val PREVIEW_WEBP_QUALITY = 78
         const val PDF_QUALITY = 85
     }
 }

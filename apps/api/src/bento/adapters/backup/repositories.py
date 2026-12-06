@@ -109,7 +109,12 @@ class SQLiteBackupFileRepository:
                 select(BackupFileModel)
                 .join(BackupSourceModel, BackupSourceModel.id == BackupFileModel.source_id)
                 .where(BackupFileModel.state.in_(_PENDING_STATES), BackupSourceModel.enabled.is_(True))
-                .order_by(BackupFileModel.updated_at, BackupFileModel.source_id, BackupFileModel.relative_path)
+                .order_by(
+                    BackupFileModel.mtime_ns.desc(),
+                    BackupFileModel.updated_at.asc(),
+                    BackupFileModel.source_id,
+                    BackupFileModel.relative_path,
+                )
                 .limit(max(limit, 1))
             )
             return tuple(_file_from_model(model) for model in models)

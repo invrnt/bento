@@ -21,15 +21,22 @@ from bento.domain.errors import UnsupportedMediaTypeError
 from bento.domain.storage import BlobKind
 from bento.ports.media import GeneratedMediaFile
 
-JPEG_QUALITY = 85
-# (label, max side, kind). Grids ask for 256 and 1024 (`?size=`); 512 is derived on demand by the API.
+MICRO_QUALITY = 65
+PREVIEW_QUALITY = 78
+VIDEO_PREVIEW_QUALITY = 75
+# (label, max side, kind, quality, format). Grids use 256 WebP micro-thumbnails; viewers use 1600/1024 WebP previews.
 IMAGE_OUTPUTS = (
-    ("thumb-sm", 256, BlobKind.THUMBNAIL),
-    ("thumb-lg", 1024, BlobKind.THUMBNAIL),
-    ("preview", 1600, BlobKind.PREVIEW),
+    ("thumb-sm", 256, BlobKind.THUMBNAIL, MICRO_QUALITY, "webp"),
+    ("preview", 1600, BlobKind.PREVIEW, PREVIEW_QUALITY, "webp"),
 )
-VIDEO_OUTPUTS = (("video-thumb-sm", 256, BlobKind.THUMBNAIL), ("video-thumb-lg", 1024, BlobKind.THUMBNAIL))
-PDF_OUTPUTS = (("pdf-thumb", 512, BlobKind.THUMBNAIL), ("pdf-preview", 1600, BlobKind.PREVIEW))
+VIDEO_OUTPUTS = (
+    ("video-thumb-sm", 256, BlobKind.THUMBNAIL, MICRO_QUALITY, "webp"),
+    ("video-preview", 1024, BlobKind.PREVIEW, VIDEO_PREVIEW_QUALITY, "webp"),
+)
+PDF_OUTPUTS = (
+    ("pdf-thumb", 256, BlobKind.THUMBNAIL, "webp"),
+    ("pdf-preview", 1600, BlobKind.PREVIEW, "webp"),
+)
 VIDEO_FRAME_AT_MS = 1000
 OCR_PAGE_MAX_SIDE = 2000
 OCR_MAX_PAGES = 50
@@ -67,30 +74,33 @@ class BridgeMediaGenerator:
     def _images(self, asset: Asset, source_path: Path) -> tuple[GeneratedMediaFile, ...]:
         target = self._target_dir(asset.id)
         generated = []
-        for label, max_side, kind in IMAGE_OUTPUTS:
-            output = target / f"{label}.jpg"
-            size = call_json(self._bridge, "thumbnail", str(source_path), str(output), max_side, JPEG_QUALITY, "jpeg")
-            generated.append(_file(output, kind, f"{asset.id}-{label}.jpg", size, thumbhash=max_side == 256))
+        for label, max_side, kind, quality, fmt in IMAGE_OUTPUTS:
+            ext = "webp" if fmt == "webp" else "jpg"
+            output = target / f"{label}.{ext}"
+            size = call_json(self._bridge, "thumbnail", str(source_path), str(output), max_side, quality, fmt)
+            generated.append(_file(output, kind, f"{asset.id}-{label}.{ext}", size, thumbhash=max_side == 256))
         return tuple(generated)
 
     def _video(self, asset: Asset, source_path: Path) -> tuple[GeneratedMediaFile, ...]:
         target = self._target_dir(asset.id)
         generated = []
-        for label, max_side, kind in VIDEO_OUTPUTS:
-            output = target / f"{label}.jpg"
+        for label, max_side, kind, quality, fmt in VIDEO_OUTPUTS:
+            ext = "webp" if fmt == "webp" else "jpg"
+            output = target / f"{label}.{ext}"
             size = call_json(
-                self._bridge, "videoFrame", str(source_path), str(output), max_side, JPEG_QUALITY, VIDEO_FRAME_AT_MS
+                self._bridge, "videoFrame", str(source_path), str(output), max_side, quality, VIDEO_FRAME_AT_MS
             )
-            generated.append(_file(output, kind, f"{asset.id}-{label}.jpg", size, thumbhash=max_side == 256))
+            generated.append(_file(output, kind, f"{asset.id}-{label}.{ext}", size, thumbhash=max_side == 256))
         return tuple(generated)
 
     def _pdf(self, asset: Asset, source_path: Path) -> tuple[GeneratedMediaFile, ...]:
         target = self._target_dir(asset.id)
         generated = []
-        for label, max_side, kind in PDF_OUTPUTS:
-            output = target / f"{label}.jpg"
+        for label, max_side, kind, fmt in PDF_OUTPUTS:
+            ext = "webp" if fmt == "webp" else "jpg"
+            output = target / f"{label}.{ext}"
             size = call_json(self._bridge, "pdfPage", str(source_path), str(output), 0, max_side)
-            generated.append(_file(output, kind, f"{asset.id}-{label}.jpg", size))
+            generated.append(_file(output, kind, f"{asset.id}-{label}.{ext}", size, thumbhash=max_side == 256))
         return tuple(generated)
 
     def _target_dir(self, asset_id: str) -> Path:
@@ -180,14 +190,19 @@ def _file(path: Path, kind: BlobKind, filename: str, size: object, *, thumbhash:
     dimensions = size if isinstance(size, dict) else {}
     if not path.is_file():
         raise BridgeUnsupportedError("bridge produced no output")
+    inline_hash = dimensions.get("thumbhash")
+    resolved_hash: str | None = None
+    if thumbhash:
+        resolved_hash = inline_hash if isinstance(inline_hash, str) and inline_hash else thumbhash_of_file(path)
+    mime_type = "image/webp" if path.suffix.lower() == ".webp" else "image/jpeg"
     return generated_file(
         path=path,
         kind=kind,
         filename=filename,
-        mime_type="image/jpeg",
+        mime_type=mime_type,
         width=_int(dimensions.get("width")),
         height=_int(dimensions.get("height")),
-        thumbhash=thumbhash_of_file(path) if thumbhash else None,
+        thumbhash=resolved_hash,
     )
 
 

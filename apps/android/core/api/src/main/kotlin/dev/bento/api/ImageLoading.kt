@@ -14,7 +14,6 @@ import coil3.memory.MemoryCache
 import coil3.network.NetworkFetcher
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.Options
-import coil3.size.pxOrElse
 import coil3.toUri
 
 /**
@@ -35,13 +34,8 @@ data class BentoImage(val assetId: String, val kind: Kind, val etag: String? = n
     }
 }
 
-/** Requested pixel size → `?size=` hint (thumbnails only). */
-internal fun sizeHint(options: Options): ThumbnailSize {
-    val width = options.size.width.pxOrElse { 0 }
-    val height = options.size.height.pxOrElse { 0 }
-    val longest = maxOf(width, height).takeIf { it > 0 } ?: ThumbnailSize.SMALL.px
-    return ThumbnailSize.atLeast(longest)
-}
+/** Requested pixel size → `?size=` hint (thumbnails always use the 256 px micro-thumbnail; viewers load `/preview`). */
+internal fun sizeHint(@Suppress("UNUSED_PARAMETER") options: Options): ThumbnailSize = ThumbnailSize.SMALL
 
 internal fun cacheKey(image: BentoImage, size: ThumbnailSize?): String =
     listOfNotNull("bento", image.kind.name.lowercase(), image.assetId, size?.px?.toString(), image.etag).joinToString(":")

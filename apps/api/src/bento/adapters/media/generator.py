@@ -18,6 +18,37 @@ from bento.domain.errors import UnsupportedMediaTypeError
 from bento.domain.storage import BlobKind
 from bento.ports.media import GeneratedMediaFile
 
+MICRO_THUMB_MAX_SIDE = 256
+PREVIEW_IMAGE_MAX_SIDE = 1600
+PREVIEW_VIDEO_MAX_SIDE = 1024
+WEBP_MICRO_QUALITY = 65
+WEBP_PREVIEW_QUALITY = 78
+WEBP_VIDEO_PREVIEW_QUALITY = 75
+JPEG_MICRO_QUALITY = 72
+JPEG_PREVIEW_QUALITY = 80
+
+
+def _webp_supported() -> bool:
+    try:
+        from PIL import features
+
+        return bool(features.check("webp"))
+    except ImportError:
+        return False
+
+
+def _save_image(
+    image: Any, target_dir: Path, label: str, *, webp: bool, webp_quality: int, jpeg_quality: int
+) -> tuple[Path, str, str]:
+    rgb = image.convert("RGB")
+    if webp:
+        output = target_dir / f"{label}.webp"
+        rgb.save(output, format="WEBP", quality=webp_quality, method=4)
+        return output, "image/webp", "webp"
+    output = target_dir / f"{label}.jpg"
+    rgb.save(output, format="JPEG", quality=jpeg_quality, optimize=True)
+    return output, "image/jpeg", "jpg"
+
 
 class LocalMediaGenerator:
     def __init__(self, cache_dir: Path | str) -> None:
@@ -54,25 +85,31 @@ class LocalMediaGenerator:
             raise RuntimeError("Pillow is required for image thumbnails") from exc
 
         target_dir = self._asset_cache_dir(asset.id)
+        webp = _webp_supported()
         generated: list[GeneratedMediaFile] = []
         with Image.open(source_path, formats=open_formats()) as opened:
             image = ImageOps.exif_transpose(opened)
-            for label, max_side in (("thumb-sm", 256), ("thumb-md", 512), ("preview", 1600)):
+            specs = (
+                ("thumb-sm", MICRO_THUMB_MAX_SIDE, BlobKind.THUMBNAIL, WEBP_MICRO_QUALITY, JPEG_MICRO_QUALITY),
+                ("preview", PREVIEW_IMAGE_MAX_SIDE, BlobKind.PREVIEW, WEBP_PREVIEW_QUALITY, JPEG_PREVIEW_QUALITY),
+            )
+            for label, max_side, kind, webp_q, jpeg_q in specs:
                 copy = image.copy()
                 copy.thumbnail((max_side, max_side))
-                output = target_dir / f"{label}.jpg"
-                rgb = copy.convert("RGB")
-                rgb.save(output, format="JPEG", quality=85, optimize=True)
-                width, height = rgb.size
+                thumbhash = thumbhash_of_image(copy) if kind == BlobKind.THUMBNAIL else None
+                output, mime_type, ext = _save_image(
+                    copy, target_dir, label, webp=webp, webp_quality=webp_q, jpeg_quality=jpeg_q
+                )
+                width, height = copy.size
                 generated.append(
                     _generated_file(
                         path=output,
-                        kind=BlobKind.PREVIEW if label == "preview" else BlobKind.THUMBNAIL,
-                        filename=f"{asset.id}-{label}.jpg",
-                        mime_type="image/jpeg",
+                        kind=kind,
+                        filename=f"{asset.id}-{label}.{ext}",
+                        mime_type=mime_type,
                         width=width,
                         height=height,
-                        thumbhash=thumbhash_of_image(copy) if max_side == 256 else None,
+                        thumbhash=thumbhash,
                     )
                 )
         return tuple(generated)
@@ -85,6 +122,7 @@ class LocalMediaGenerator:
             raise RuntimeError("pypdfium2 and Pillow are required for PDF thumbnails") from exc
 
         target_dir = self._asset_cache_dir(asset.id)
+        webp = _webp_supported()
         document = pdfium.PdfDocument(str(source_path))
         try:
             if len(document) < 1:
@@ -92,30 +130,48 @@ class LocalMediaGenerator:
             page = document[0]
             bitmap = page.render(scale=2)
             pil_image: Image.Image = bitmap.to_pil()
-            pil_image.thumbnail((512, 512))
-            thumb = target_dir / "pdf-thumb.jpg"
-            pil_image.convert("RGB").save(thumb, format="JPEG", quality=85, optimize=True)
-            preview = target_dir / "pdf-preview.jpg"
-            pil_image.thumbnail((1600, 1600))
-            pil_image.convert("RGB").save(preview, format="JPEG", quality=85, optimize=True)
+            preview_img = pil_image.copy()
+            preview_img.thumbnail((PREVIEW_IMAGE_MAX_SIDE, PREVIEW_IMAGE_MAX_SIDE))
+            preview, preview_mime, preview_ext = _save_image(
+                preview_img,
+                target_dir,
+                "pdf-preview",
+                webp=webp,
+                webp_quality=WEBP_PREVIEW_QUALITY,
+                jpeg_quality=JPEG_PREVIEW_QUALITY,
+            )
+            thumb_img = preview_img.copy()
+            thumb_img.thumbnail((MICRO_THUMB_MAX_SIDE, MICRO_THUMB_MAX_SIDE))
+            thumbhash = thumbhash_of_image(thumb_img)
+            thumb, thumb_mime, thumb_ext = _save_image(
+                thumb_img,
+                target_dir,
+                "pdf-thumb",
+                webp=webp,
+                webp_quality=WEBP_MICRO_QUALITY,
+                jpeg_quality=JPEG_MICRO_QUALITY,
+            )
+            thumb_size = thumb_img.size
+            preview_size = preview_img.size
         finally:
             document.close()
         return (
             _generated_file(
                 path=thumb,
                 kind=BlobKind.THUMBNAIL,
-                filename=f"{asset.id}-pdf-thumb.jpg",
-                mime_type="image/jpeg",
-                width=None,
-                height=None,
+                filename=f"{asset.id}-pdf-thumb.{thumb_ext}",
+                mime_type=thumb_mime,
+                width=thumb_size[0],
+                height=thumb_size[1],
+                thumbhash=thumbhash,
             ),
             _generated_file(
                 path=preview,
                 kind=BlobKind.PREVIEW,
-                filename=f"{asset.id}-pdf-preview.jpg",
-                mime_type="image/jpeg",
-                width=None,
-                height=None,
+                filename=f"{asset.id}-pdf-preview.{preview_ext}",
+                mime_type=preview_mime,
+                width=preview_size[0],
+                height=preview_size[1],
             ),
         )
 
@@ -126,7 +182,7 @@ class LocalMediaGenerator:
             raise RuntimeError("ffmpeg and ffprobe are required for video thumbnails")
 
         target_dir = self._asset_cache_dir(asset.id)
-        output = target_dir / "video-thumb.jpg"
+        frame_path = target_dir / "video-frame.jpg"
         duration = _video_duration_seconds(ffprobe, source_path, target_dir)
         timestamp = min(1.0, duration * 0.1) if duration and duration > 0 else 0.0
         command = [
@@ -141,22 +197,71 @@ class LocalMediaGenerator:
             "-frames:v",
             "1",
             "-vf",
-            "scale='min(512,iw)':-2",
+            f"scale='min({PREVIEW_VIDEO_MAX_SIDE},iw)':-2",
             "-y",
-            str(output),
+            str(frame_path),
         ]
         completed = _run_tool(command, target_dir)
         if completed.returncode != 0:
             raise RuntimeError(_safe_process_error("ffmpeg", completed.stderr))
+        try:
+            from PIL import Image
+        except ImportError:
+            return (
+                _generated_file(
+                    path=frame_path,
+                    kind=BlobKind.THUMBNAIL,
+                    filename=f"{asset.id}-video-thumb.jpg",
+                    mime_type="image/jpeg",
+                    width=None,
+                    height=None,
+                    thumbhash=thumbhash_of_file(frame_path),
+                ),
+            )
+        webp = _webp_supported()
+        with Image.open(frame_path, formats=("JPEG", "PNG", "WEBP")) as opened:
+            opened.load()
+            preview_img = opened.copy()
+            preview_img.thumbnail((PREVIEW_VIDEO_MAX_SIDE, PREVIEW_VIDEO_MAX_SIDE))
+            preview, preview_mime, preview_ext = _save_image(
+                preview_img,
+                target_dir,
+                "video-preview",
+                webp=webp,
+                webp_quality=WEBP_VIDEO_PREVIEW_QUALITY,
+                jpeg_quality=JPEG_PREVIEW_QUALITY,
+            )
+            thumb_img = preview_img.copy()
+            thumb_img.thumbnail((MICRO_THUMB_MAX_SIDE, MICRO_THUMB_MAX_SIDE))
+            thumbhash = thumbhash_of_image(thumb_img)
+            thumb, thumb_mime, thumb_ext = _save_image(
+                thumb_img,
+                target_dir,
+                "video-thumb-sm",
+                webp=webp,
+                webp_quality=WEBP_MICRO_QUALITY,
+                jpeg_quality=JPEG_MICRO_QUALITY,
+            )
+            thumb_size = thumb_img.size
+            preview_size = preview_img.size
+        frame_path.unlink(missing_ok=True)
         return (
             _generated_file(
-                path=output,
+                path=thumb,
                 kind=BlobKind.THUMBNAIL,
-                filename=f"{asset.id}-video-thumb.jpg",
-                mime_type="image/jpeg",
-                width=None,
-                height=None,
-                thumbhash=thumbhash_of_file(output),
+                filename=f"{asset.id}-video-thumb-sm.{thumb_ext}",
+                mime_type=thumb_mime,
+                width=thumb_size[0],
+                height=thumb_size[1],
+                thumbhash=thumbhash,
+            ),
+            _generated_file(
+                path=preview,
+                kind=BlobKind.PREVIEW,
+                filename=f"{asset.id}-video-preview.{preview_ext}",
+                mime_type=preview_mime,
+                width=preview_size[0],
+                height=preview_size[1],
             ),
         )
 
@@ -244,6 +349,29 @@ def thumbhash_of_file(path: Path) -> str | None:
             image.load()
             return thumbhash_of_image(image)
     except Exception:  # noqa: BLE001 - Pillow missing or unreadable output
+        return None
+
+
+def transcode_micro_webp(path: Path) -> tuple[bytes, int, int, Any] | None:
+    """Re-encode an existing thumbnail file to a compact 256 px WebP Q=65 payload for `.tpack` packing."""
+    if not _webp_supported():
+        return None
+    try:
+        import io
+
+        from PIL import Image, ImageOps
+
+        from bento.domain.thumbnail_pack import PackFormat
+
+        with Image.open(path, formats=("JPEG", "PNG", "WEBP")) as opened:
+            image = ImageOps.exif_transpose(opened)
+            image.thumbnail((MICRO_THUMB_MAX_SIDE, MICRO_THUMB_MAX_SIDE))
+            rgb = image.convert("RGB")
+            buf = io.BytesIO()
+            rgb.save(buf, format="WEBP", quality=WEBP_MICRO_QUALITY, method=4)
+            width, height = rgb.size
+            return buf.getvalue(), width, height, PackFormat.WEBP
+    except Exception:  # noqa: BLE001 - transcoding is an optimization; fall back to original bytes
         return None
 
 

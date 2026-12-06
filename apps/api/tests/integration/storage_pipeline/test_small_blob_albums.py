@@ -69,17 +69,18 @@ def _derived(jobs: list[JobModel]) -> list[JobModel]:
     return [job for job in jobs if job.payload_json["kind"] != "original"]
 
 
-def test_pending_thumbnails_and_previews_share_albums_of_ten(tmp_path: Path) -> None:
+def test_pending_thumbnails_and_previews_batch_into_same_kind_albums(tmp_path: Path) -> None:
     async def scenario() -> None:
         store, components, assets = await _library(tmp_path, 6)
         assert len(_derived(_upload_jobs(components))) == 12
 
         processed = await JobRunner(components).run_all()
 
-        # 6 originals one by one, then the 12 derived blobs in two album requests (10 + 2).
-        assert processed == 6 + 2
-        assert [len(album) for album in store.albums] == [10, 2]
-        assert all(kind in {BlobKind.THUMBNAIL, BlobKind.PREVIEW} for album in store.albums for kind in album)
+        # 1 album of 6 thumbnails first, then 6 originals one by one, then 1 album of 6 previews.
+        assert processed == 1 + 6 + 1
+        assert [len(album) for album in store.albums] == [6, 6]
+        assert set(store.albums[0]) == {BlobKind.THUMBNAIL}
+        assert set(store.albums[1]) == {BlobKind.PREVIEW}
         assert {job.status for job in _upload_jobs(components)} == {JobStatus.SUCCEEDED.value}
         with session_scope(components.session_factory) as session:
             assert session.scalars(select(BlobRefModel).where(BlobRefModel.backend == "local")).all() == []
@@ -100,7 +101,7 @@ def test_a_single_pending_small_blob_uses_store(tmp_path: Path) -> None:
         await JobRunner(components).run_all()
 
         assert store.albums == []
-        assert [ref.kind for ref in store.stored] == [BlobKind.ORIGINAL, BlobKind.THUMBNAIL]
+        assert [ref.kind for ref in store.stored] == [BlobKind.THUMBNAIL, BlobKind.ORIGINAL]
         thumbnail = await components.blob_refs.latest_for_asset(asset.id, BlobKind.THUMBNAIL)
         assert thumbnail is not None and thumbnail.backend == StorageBackend.TELEGRAM
 
@@ -110,17 +111,16 @@ def test_a_single_pending_small_blob_uses_store(tmp_path: Path) -> None:
 def test_a_failed_album_falls_back_to_one_upload_per_blob(tmp_path: Path) -> None:
     async def scenario() -> None:
         store, components, _ = await _library(tmp_path, 2)
-        await JobRunner(components).run_all(types={"remote_upload"}, max_jobs=2)  # the originals
         store.album_failures.append(RuntimeError("album rejected"))
         store.failures.extend([None, ConnectionError("network vanished")])  # the first companion fails on its own
 
         assert await JobRunner(components).run_all(max_jobs=1) == 1
 
         assert store.albums == []
-        derived = _derived(_upload_jobs(components))
-        statuses = sorted(job.status for job in derived)
-        assert statuses == [JobStatus.RETRYING.value] + [JobStatus.SUCCEEDED.value] * 3
-        [retrying] = [job for job in derived if job.status == JobStatus.RETRYING.value]
+        thumbs = [job for job in _upload_jobs(components) if job.payload_json["kind"] == "thumbnail"]
+        statuses = sorted(job.status for job in thumbs)
+        assert statuses == [JobStatus.RETRYING.value, JobStatus.SUCCEEDED.value]
+        [retrying] = [job for job in thumbs if job.status == JobStatus.RETRYING.value]
         assert retrying.attempts == 1 and retrying.locked_by is None and "network vanished" in (retrying.error or "")
         assert retrying.run_after is not None
 
@@ -130,15 +130,14 @@ def test_a_failed_album_falls_back_to_one_upload_per_blob(tmp_path: Path) -> Non
 def test_a_flood_wait_reschedules_the_whole_album(tmp_path: Path) -> None:
     async def scenario() -> None:
         store, components, _ = await _library(tmp_path, 2)
-        await JobRunner(components).run_all(types={"remote_upload"}, max_jobs=2)
         store.album_failures.append(TelegramFloodWaitError(600))
 
-        await JobRunner(components).run_all()
+        await JobRunner(components).run_all(max_jobs=1)
 
-        derived = _derived(_upload_jobs(components))
-        done = [job for job in derived if job.status == JobStatus.SUCCEEDED.value]
-        waiting = [job for job in derived if job.status == JobStatus.QUEUED.value]
-        assert len(done) == 4 and len(waiting) == 4
+        thumbs = [job for job in _upload_jobs(components) if job.payload_json["kind"] == "thumbnail"]
+        done = [job for job in thumbs if job.status == JobStatus.SUCCEEDED.value]
+        waiting = [job for job in thumbs if job.status == JobStatus.QUEUED.value]
+        assert len(done) == 2 and len(waiting) == 2
         assert {job.payload_json["blob_id"] for job in done} == {job.payload_json["blob_id"] for job in waiting}
         assert all(job.run_after is not None and job.attempts == 0 for job in waiting)
         [item] = (await components.activity.current()).attention

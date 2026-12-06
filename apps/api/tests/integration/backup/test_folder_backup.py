@@ -51,6 +51,7 @@ def _tree(root: Path) -> Path:
     for path in root.rglob("*"):
         if path.is_file() and not path.is_symlink():
             age(path)
+    age(root / "viajes" / "2024" / "copia.jpg", 7200)
     return root
 
 

@@ -37,6 +37,7 @@ from bento.adapters.db.clock import SystemClock
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.manifest import SQLiteManifestJournal
 from bento.adapters.media import LocalBlobPathResolver, SQLiteBlobRefCatalog
+from bento.adapters.media.generator import transcode_micro_webp
 from bento.adapters.repositories import (
     SqlAssetSourceRepository,
     SQLiteAlbumRepository,
@@ -44,6 +45,7 @@ from bento.adapters.repositories import (
     SQLiteFolderRepository,
 )
 from bento.adapters.repositories.ids import new_id
+from bento.adapters.repositories.thumbnail_packs import SQLiteThumbnailPackCatalog
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
 from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
 from bento.adapters.storage.cache import CachedBlobPathResolver, CachedBlobSourceMaterializer, SQLiteBlobCache
@@ -59,6 +61,7 @@ from bento.application.photo_placement import PhotoPlacementService
 from bento.application.photo_versions import PhotoVersionService
 from bento.application.storage_maintenance import StorageMaintenanceService
 from bento.application.storage_pipeline import RemoteStoreProvider, StoragePipelineService
+from bento.application.thumbnail_packs import ThumbnailPackBuilder, ThumbnailPackReader
 from bento.application.trash import TrashService
 from bento.application.upload import UploadAssetUseCase
 from bento.domain.errors import DomainError
@@ -102,6 +105,9 @@ class StoragePipelineComponents:
     trash: TrashService
     activity: ActivityService
     maintenance: StorageMaintenanceService
+    thumbnail_packs: SQLiteThumbnailPackCatalog
+    pack_reader: ThumbnailPackReader
+    pack_builder: ThumbnailPackBuilder
 
     async def request_cache_eviction(self) -> bool:
         """Enqueue `cache_evict` when cached originals exceed `cache_max_gb`, or when the device reports less than
@@ -292,6 +298,16 @@ def build_storage_pipeline(
         cache=LocalEphemeralCache(data_dir),
         blob_cache=cache,
     )
+    thumbnail_packs = SQLiteThumbnailPackCatalog(factory)
+    pack_reader = ThumbnailPackReader(catalog=thumbnail_packs, content=content, cache=cache)
+    pack_builder = ThumbnailPackBuilder(
+        catalog=thumbnail_packs,
+        content=content,
+        cache=cache,
+        remote=remote,
+        clock=clock,
+        transcoder=transcode_micro_webp,
+    )
     components = StoragePipelineComponents(
         settings=settings,
         data_dir=data_dir,
@@ -318,6 +334,9 @@ def build_storage_pipeline(
         trash=trash,
         activity=activity,
         maintenance=maintenance,
+        thumbnail_packs=thumbnail_packs,
+        pack_reader=pack_reader,
+        pack_builder=pack_builder,
     )
     holder["components"] = components
     return components

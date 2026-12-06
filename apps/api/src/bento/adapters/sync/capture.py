@@ -19,9 +19,10 @@ from sqlalchemy import event, inspect, select, tuple_
 from sqlalchemy.orm import ORMExecuteState, Session, sessionmaker
 
 from bento.adapters.db.engine import add_session_factory_hook, remove_session_factory_hook
-from bento.adapters.db.models import BlobPartModel, BlobRefModel
+from bento.adapters.db.models import BlobPartModel, BlobRefModel, ThumbnailPackEntryModel
 from bento.adapters.sync.mapping import (
     ALBUM_ITEM,
+    ASSET_IDS_FIELD,
     BLOB,
     BLOB_PARTS_TABLE,
     BY_MODEL,
@@ -30,8 +31,11 @@ from bento.adapters.sync.mapping import (
     PARTS_FIELD,
     REMOVED_FIELD,
     TELEGRAM_BACKEND,
+    THUMBNAIL,
+    THUMBNAIL_PACK,
     TRACKED_MODELS,
     TrackedModel,
+    asset_ids_to_wire,
     composite_key,
     entity_key,
     model_fields,
@@ -254,6 +258,8 @@ def _orm_changes(session: Session, pending: _Pending) -> list[_Planned]:
             handled_blobs.add(key)
             if obj.backend != TELEGRAM_BACKEND:
                 continue
+        if tracked in (THUMBNAIL, THUMBNAIL_PACK) and not _is_remote_thumbnail_blob(session, obj.blob_ref_id):
+            continue
         planned.append(_Planned(tracked, key, SyncOpKind.UPSERT, _full_fields(session, tracked, obj)))
 
     for obj in list(session.dirty):
@@ -285,6 +291,10 @@ def _orm_changes(session: Session, pending: _Pending) -> list[_Planned]:
             handled_blobs.add(key)
             if _committed(obj, "backend") != TELEGRAM_BACKEND:
                 continue
+        if tracked in (THUMBNAIL, THUMBNAIL_PACK) and not _is_remote_thumbnail_blob(
+            session, _committed(obj, "blob_ref_id")
+        ):
+            continue
         planned.append(_deletion(tracked, key))
 
     pending.parts_touched.update(parts_parents - handled_blobs)
@@ -297,7 +307,23 @@ def _full_fields(session: Session, tracked: TrackedModel, obj: Any, *, parts_fro
         fields[REMOVED_FIELD] = False
     if tracked is BLOB:
         fields[PARTS_FIELD] = parts_to_wire(_current_parts(session, obj, from_db=parts_from_db))
+    if tracked is THUMBNAIL_PACK:
+        pending_entries = [
+            item for item in session.new if isinstance(item, ThumbnailPackEntryModel) and item.pack_id == obj.id
+        ]
+        entries = list(obj.entries) + pending_entries
+        fields[ASSET_IDS_FIELD] = asset_ids_to_wire(entries)
     return fields
+
+
+def _is_remote_thumbnail_blob(session: Session, blob_ref_id: str | None) -> bool:
+    if not blob_ref_id or str(blob_ref_id).startswith("local_"):
+        return False
+    for pending in (*session.new, *session.dirty):
+        if isinstance(pending, BlobRefModel) and pending.id == blob_ref_id:
+            return pending.backend == TELEGRAM_BACKEND
+    row = session.get(BlobRefModel, blob_ref_id)
+    return row is not None and row.backend == TELEGRAM_BACKEND
 
 
 def _update_fields(session: Session, tracked: TrackedModel, obj: Any) -> dict[str, Any] | None:
@@ -307,6 +333,11 @@ def _update_fields(session: Session, tracked: TrackedModel, obj: Any) -> dict[st
             return None
         if _committed(obj, "backend") != TELEGRAM_BACKEND:
             return _full_fields(session, tracked, obj)  # became remote: peers have never seen it
+    if tracked in (THUMBNAIL, THUMBNAIL_PACK):
+        if not _is_remote_thumbnail_blob(session, obj.blob_ref_id):
+            return None
+        if not _is_remote_thumbnail_blob(session, _committed(obj, "blob_ref_id")):
+            return _full_fields(session, tracked, obj)  # swapped from local_* to remote blob: peers never saw it
     changed: dict[str, Any] = {}
     for name, attribute in tracked.columns.items():
         history = state.attrs[attribute].history
