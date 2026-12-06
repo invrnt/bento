@@ -27,20 +27,32 @@ test: backend-test frontend-test desktop-test
 
 tooling-install:
 	npm install --no-audit --no-fund
+	@touch node_modules/.bento-tooling-stamp
 
-lint: backend-install tooling-install
-	uv run --project apps/api ruff check .
-	uv run --project apps/api ruff format --check .
-	cd apps/api && uv run lint-imports
-	npx biome ci .
+apps/api/.venv/.bento-dev-stamp: apps/api/uv.lock apps/api/pyproject.toml
+	uv sync --project apps/api --extra dev --inexact
+	@touch $@
 
-format: backend-install tooling-install
+node_modules/.bento-tooling-stamp: package-lock.json package.json
+	npm install --no-audit --no-fund
+	@touch $@
+
+lint: apps/api/.venv/.bento-dev-stamp node_modules/.bento-tooling-stamp
+	@set -e; \
+	uv run --project apps/api ruff check . & p1=$$!; \
+	uv run --project apps/api ruff format --check . & p2=$$!; \
+	(cd apps/api && uv run lint-imports) & p3=$$!; \
+	npx --no-install biome ci . & p4=$$!; \
+	rc=0; for p in $$p1 $$p2 $$p3 $$p4; do wait $$p || rc=1; done; exit $$rc
+
+format: apps/api/.venv/.bento-dev-stamp node_modules/.bento-tooling-stamp
 	uv run --project apps/api ruff check --fix .
 	uv run --project apps/api ruff format .
-	npx biome check --write .
+	npx --no-install biome check --write .
 
 backend-install:
 	uv sync --project apps/api --extra dev
+	@touch apps/api/.venv/.bento-dev-stamp
 
 frontend-install:
 	npm --prefix apps/web install
@@ -48,8 +60,10 @@ frontend-install:
 desktop-install:
 	npm --prefix apps/desktop ci
 
-backend-test: backend-install
-	cd apps/api && uv run pytest
+backend-test: apps/api/.venv/.bento-dev-stamp
+	@N=$${BENTO_PYTEST_WORKERS:-$$(( $$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4) / 2 ))}; \
+	[ "$$N" -gt 8 ] && N=8; [ "$$N" -lt 2 ] && N=2; \
+	cd apps/api && uv run pytest -n "$$N" --dist worksteal
 
 frontend-test: frontend-install
 	npm --prefix apps/web test

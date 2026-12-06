@@ -91,7 +91,11 @@ class OpenApiConventionPlugin : Plugin<Project> {
             group = "bento"
             description = "Exports the backend schema (bento.interfaces.http.export_openapi) with uv."
             val output = exported.get().asFile
-            inputs.dir(extension.backendProject.dir("src"))
+            inputs.files(
+                fileTree(extension.backendProject.dir("src")) {
+                    exclude("**/__pycache__/**")
+                }
+            ).withPathSensitivity(PathSensitivity.RELATIVE)
             inputs.property("module", extension.exportModule)
             outputs.file(output)
             doFirst {
@@ -105,11 +109,15 @@ class OpenApiConventionPlugin : Plugin<Project> {
             )
             workingDir(extension.backendProject)
         }
+        val driftMarker = layout.buildDirectory.file("openapi/drift-checked.ok")
         val drift = tasks.register("checkOpenApiDrift") {
             group = "verification"
             description = "Fails when core/api/openapi.json is stale versus the backend."
             dependsOn(export)
             val snapshotFile = extension.snapshot
+            inputs.file(exported).withPathSensitivity(PathSensitivity.NONE)
+            inputs.file(snapshotFile).withPathSensitivity(PathSensitivity.NONE)
+            outputs.file(driftMarker)
             doLast {
                 val current = exported.get().asFile.readText()
                 val checkedIn = snapshotFile.get().asFile.readText()
@@ -118,6 +126,10 @@ class OpenApiConventionPlugin : Plugin<Project> {
                         "core/api/openapi.json is stale versus apps/api. Run ./gradlew :core:api:updateOpenApiSnapshot " +
                             "and commit the result.",
                     )
+                }
+                driftMarker.get().asFile.apply {
+                    parentFile.mkdirs()
+                    writeText("ok\n")
                 }
             }
         }
