@@ -88,6 +88,8 @@
     <string name="activity_attention_new_device_body">If you don’t recognize it, remove it from your cloud.</string>
     <string name="activity_attention_inbox_failed">Something from the Inbox couldn’t be imported</string>
     <string name="activity_attention_inbox_failed_body">It’s still in Telegram; you can forward it again.</string>
+    <string name="activity_attention_worker_failed">Bento stopped backing up and syncing</string>
+    <string name="activity_attention_worker_failed_body">Its background engine keeps stopping. Your photos are safe on this phone. Update Bento; if it keeps happening, send a diagnostic from Settings › Advanced.</string>
     <plurals name="activity_attention_clock_ahead">
         <item quantity="one">The phone’s clock is %d min ahead</item>
         <item quantity="other">The phone’s clock is %d min ahead</item>

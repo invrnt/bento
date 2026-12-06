@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.bento.background.TransferScheduler
+import dev.bento.background.TransferState
 import dev.bento.data.ActivityRepository
 import dev.bento.data.Invalidations
 import dev.bento.data.SessionRepository
@@ -53,8 +54,11 @@ class ActivityStore @Inject constructor(
     private val failures: ImportFailureLog,
     private val local: LocalSettings,
     private val clock: Clock,
+    @ApplicationContext private val context: Context,
     @ApplicationScope scope: CoroutineScope
 ) {
+    private var lastAutoStartAt = 0L
+
     private val snapshot = MutableStateFlow(ActivityOverview())
     private val refreshRequests = MutableStateFlow(0)
 
@@ -106,7 +110,22 @@ class ActivityStore @Inject constructor(
         if (prefs != stored) local.update { prefs }
         val result = next.copy(stalled = StallDetector.stalled(next.backup, next.policy, next.backupOn, prefs, clock.now()))
         snapshot.value = result
+        keepTransferGoing(result)
         return result
+    }
+
+    /**
+     * WorkManager runs stop as soon as the screen goes off (Doze), so while the app is on screen and a backlog has
+     * nothing holding it back, make sure the user-initiated transfer (which keeps running in Doze) is up. Starting it
+     * needs the app visible: this store only polls while someone looks, and a refused start is simply skipped.
+     */
+    private fun keepTransferGoing(overview: ActivityOverview) {
+        if (!StallDetector.unexplainedBacklog(overview.backup, overview.policy, overview.backupOn)) return
+        if (TransferState.active || TransferScheduler.isScheduled(context)) return
+        val now = clock.now()
+        if (now - lastAutoStartAt < AUTO_START_COOLDOWN_MS) return
+        lastAutoStartAt = now
+        runCatching { TransferScheduler.start(context) }
     }
 
     /** Pausing stops the running transfer too; resuming continues in the background (or now, while visible). */
@@ -133,6 +152,7 @@ class ActivityStore @Inject constructor(
         const val TICK_MS = 15_000L
         const val DEBOUNCE_MS = 300L
         const val STOP_MS = 5_000L
+        const val AUTO_START_COOLDOWN_MS = 2 * 60_000L
     }
 }
 

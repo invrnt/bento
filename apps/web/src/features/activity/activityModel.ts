@@ -192,6 +192,7 @@ const attentionKinds: readonly AttentionKind[] = [
   "new_device",
   "device_removed",
   "clock_skew",
+  "worker_failed",
 ];
 
 /** A kit saved before the cloud's keys changed (`params.reason = "stale"`) no longer opens it. */

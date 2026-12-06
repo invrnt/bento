@@ -124,7 +124,7 @@ Bridge rules: calls are coarse (one call per file, never per byte); bridges neve
 | New media in enabled buckets | WorkManager `OneTimeWorkRequest` with content-URI triggers (re-armed after each run), expedited when quota allows | ~10 min per run | scan → ingest (local-first) → upload by policy |
 | Periodic | WorkManager periodic 1 h (flex 15 min), constraints: network connected, battery not low | ~10 min | sync pull/flush, inbox import, small uploads, reconcile (every 12 h) |
 | Initial backup, share-to-Bento copies, user-started downloads/uploads > 50 MB, "Respaldar ahora" | **User-initiated data transfer job** (`JobInfo.Builder.setUserInitiated`, Android 14+) with its required notification; `dataSync` foreground service on Android ≤ 13 | system-managed, survives app close | bulk transfer |
-| OCR backlog | WorkManager with `requiresCharging` + `requiresDeviceIdle` (default), batch of 20 | ~10 min | `ocr_index` jobs |
+| OCR backlog | WorkManager with `requiresCharging` + `requiresDeviceIdle` (default), batch of 20 | ~10 min | `ocr` jobs |
 | Network regained | WorkManager network constraint on the periodic and pending work | — | resume |
 
 - A run = acquire `work:<name>` holder → `engine.run_worker_until(deadline, kinds)` (§api) → release. The worker drains eligible jobs, stops at the deadline at a safe step boundary (uploads resume at part granularity via `upload_sessions`), and returns `{remaining, next_eligible_at}`; Kotlin re-enqueues accordingly.

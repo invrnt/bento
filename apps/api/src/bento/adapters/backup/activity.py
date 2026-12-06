@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -11,6 +13,7 @@ from bento.adapters.backup.pipeline import job_payload_value
 from bento.adapters.repositories.mappers import aware, require_aware
 from bento.application.account import FLOOD_WAIT_UNTIL_KEY
 from bento.application.activity import (
+    WORKER_FAILURE_KEY,
     MAX_ATTENTION_PER_KIND,
     THROUGHPUT_WINDOW_SECONDS,
     ActivitySnapshot,
@@ -39,6 +42,7 @@ from bento.infrastructure.db.models import (
     UploadSessionModel,
 )
 
+MAX_BATCH_WIDENING_STEPS = 50
 _WAITING = (JobStatus.QUEUED.value, JobStatus.RETRYING.value)
 _FINISHED_SESSION_STATES = frozenset({"completed", "complete", "done", "failed", "discarded", "abandoned"})
 _FAILED_INBOX_STATES = ("failed", "error")
@@ -63,6 +67,7 @@ class SQLiteActivitySource:
             original = BlobKind.ORIGINAL.value
             bytes_total = sum(_size(job) for job in uploads)
             bytes_done = sum(self._progress(session, job) for job in running)
+            completed_bytes = self._batch_completed_bytes(session, uploads)
             flood_until = max(
                 (until for until in (_flood_until(job) for job in waiting) if until is not None and until > now),
                 default=None,
@@ -95,6 +100,7 @@ class SQLiteActivitySource:
                 derived_pending=sum(1 for job in uploads if _kind(job) != original),
                 upload_bytes_total=bytes_total,
                 upload_bytes_done=bytes_done,
+                upload_bytes_completed=completed_bytes,
                 backup_pending_files=int(backup_row[0]),
                 backup_pending_bytes=int(backup_row[1]),
                 recent_uploaded_bytes=recent_bytes,
@@ -106,7 +112,41 @@ class SQLiteActivitySource:
                 failed_inbox=self._failed_inbox(session),
                 new_devices=self._new_devices(session),
                 failed_imports=self._failed_imports(session),
+                **_worker_failure(session),
             )
+
+    def _batch_completed_bytes(self, session: Session, uploads: list[JobModel]) -> int:
+        """Bytes uploaded in the current batch: the uninterrupted stretch of upload work that the waiting and
+        running uploads (and the phone/folder files not uploaded yet) belong to.
+
+        It starts at the oldest pending work and reaches back through every finished upload that overlapped it, so
+        `done / total` grows from 0 to 100 % over the batch instead of only counting the file in flight."""
+        anchors = [require_aware(job.created_at) for job in uploads]
+        backup_oldest = session.scalar(
+            select(func.min(BackupFileModel.updated_at))
+            .join(BackupSourceModel, BackupSourceModel.id == BackupFileModel.source_id)
+            .where(
+                BackupFileModel.state.in_((BackupFileState.PENDING.value, BackupFileState.UPLOADING.value)),
+                BackupSourceModel.enabled.is_(True),
+            )
+        )
+        if backup_oldest is not None:
+            anchors.append(require_aware(backup_oldest))
+        if not anchors:
+            return 0
+        succeeded = and_(JobModel.type == JobType.REMOTE_UPLOAD.value, JobModel.status == JobStatus.SUCCEEDED.value)
+        start = min(anchors)
+        for _ in range(MAX_BATCH_WIDENING_STEPS):
+            earlier = session.scalar(select(func.min(JobModel.created_at)).where(succeeded, JobModel.updated_at >= start))
+            if earlier is None or require_aware(earlier) >= start:
+                break
+            start = require_aware(earlier)
+        total = session.scalar(
+            select(func.coalesce(func.sum(func.json_extract(JobModel.payload_json, "$.size_bytes")), 0)).where(
+                succeeded, JobModel.updated_at >= start
+            )
+        )
+        return int(total or 0)
 
     def _progress(self, session: Session, job: JobModel) -> int:
         blob_id = (job.payload_json or {}).get("blob_id")
@@ -263,6 +303,21 @@ def _kind(job: JobModel) -> str:
 
 def _flood_until(job: JobModel) -> datetime | None:
     return _parse_until((job.payload_json or {}).get("flood_wait_until"))
+
+
+def _worker_failure(session: Session) -> dict[str, Any]:
+    row = session.get(SyncStateModel, WORKER_FAILURE_KEY)
+    if row is None or not row.value:
+        return {}
+    try:
+        data = json.loads(str(row.value))
+    except ValueError:
+        return {}
+    at = _parse_until(data.get("at")) if isinstance(data, dict) else None
+    if at is None:
+        return {}
+    error = data.get("error")
+    return {"worker_failed_at": at, "worker_error": str(error)[:80] if error else None}
 
 
 def _telegram_flood_until(session: Session, now: datetime) -> datetime | None:

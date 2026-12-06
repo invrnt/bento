@@ -13,6 +13,7 @@ from telethon import functions, types
 
 from bento.adapters.telegram_mtproto.media import message_media
 from bento.adapters.telegram_mtproto.session import MtprotoSession
+from bento.adapters.telegram_mtproto.upload import upload_input_file
 from bento.adapters.telegram_mtproto.transport import download_message
 from bento.domain.errors import ValidationFailedError
 from bento.domain.telegram import TelegramChat, TelegramChatKind, TelegramMediaItem, TelegramMediaKind
@@ -64,9 +65,10 @@ class MtprotoTelegramChats:
         async def send(client: Any) -> None:
             peer = await self._session.input_peer(client, chat_id)
             async with self._session.transfers.upload_slot():
+                handle = await upload_input_file(client, source, name=filename)
                 await client.send_file(
                     peer,
-                    str(source),
+                    handle,
                     caption=caption or "",
                     parse_mode=None,
                     force_document=True,

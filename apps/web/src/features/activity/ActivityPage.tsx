@@ -315,6 +315,7 @@ const attentionIcons: Record<string, ReactNode> = {
   recovery_kit: <KeyRound />,
   sync_error: <RefreshCw />,
   upload_failed: <CloudUpload />,
+  worker_failed: <TriangleAlert />,
 };
 
 const actionContent: Record<Exclude<AttentionItem["action"], "none">, { icon: ReactNode; key: MessageKey }> = {

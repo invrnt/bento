@@ -50,8 +50,8 @@ object StallDetector {
         return now - maxOf(since, last ?: Long.MIN_VALUE) >= STALL_MS && (dismissed == null || dismissed < since)
     }
 
-    /** Pending work with nothing holding it back (no wait reason, not paused). */
-    private fun unexplainedBacklog(status: BackupStatus?, policy: BackupPolicy?, backupOn: Boolean): Boolean {
+    /** Pending work with nothing holding it back (no wait reason, not paused): a transfer should be running. */
+    fun unexplainedBacklog(status: BackupStatus?, policy: BackupPolicy?, backupOn: Boolean): Boolean {
         val waiting = status == null || status.pending <= 0 || status.waitReason != null
         val paused = policy?.paused == true || policy?.effectivePaused == true
         return backupOn && !waiting && !paused

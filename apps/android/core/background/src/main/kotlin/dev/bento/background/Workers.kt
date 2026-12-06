@@ -86,7 +86,7 @@ class OcrWorker @AssistedInject constructor(
     private val scheduler: BackgroundScheduler
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val next = engine.heldRun("ocr", BUDGET_MS, kinds = listOf("ocr_index"))
+        val next = engine.heldRun("ocr", BUDGET_MS, kinds = listOf("ocr"))
         return scheduler.apply(next, BackgroundScheduler.OCR) { delay -> scheduler.enqueueOcr(delay) }
     }
 }

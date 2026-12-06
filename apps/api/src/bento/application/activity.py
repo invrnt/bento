@@ -7,7 +7,7 @@ import logging
 import math
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol
 
 from bento.domain.activity import (
@@ -27,6 +27,9 @@ from bento.ports.repositories import ClockPort
 
 LOGGER = logging.getLogger("bento.activity")
 FLOOD_WAIT_ATTENTION_SECONDS = 60
+WORKER_FAILURE_KEY = "worker.failure"
+"""`sync_state` key: JSON `{"at": iso, "error": exception class}` of the last worker crash; removed once it runs."""
+WORKER_FAILURE_ATTENTION = timedelta(minutes=15)
 MAX_ATTENTION_PER_KIND = 20
 THROUGHPUT_WINDOW_SECONDS = 600
 MIN_THROUGHPUT_WINDOW_SECONDS = 30
@@ -82,6 +85,9 @@ class ActivitySnapshot:
     derived_pending: int = 0
     upload_bytes_total: int = 0
     upload_bytes_done: int = 0
+    """Bytes of the uploads in flight (their confirmed parts)."""
+    upload_bytes_completed: int = 0
+    """Bytes of the uploads that finished in the current batch (`total` and `done` both include them)."""
     backup_pending_files: int = 0
     backup_pending_bytes: int = 0
     recent_uploaded_bytes: int = 0
@@ -95,6 +101,9 @@ class ActivitySnapshot:
     failed_inbox: tuple[FailedInboxItem, ...] = ()
     new_devices: tuple[NewDevice, ...] = ()
     failed_imports: tuple[FailedImport, ...] = ()
+    worker_failed_at: datetime | None = None
+    """The background worker crashed then and has not run cleanly since (`WORKER_FAILURE_KEY`)."""
+    worker_error: str | None = None
 
 
 class AnnouncedStorePort(Protocol):
@@ -194,14 +203,15 @@ def build_activity(inputs: ActivityInputs) -> Activity:
     paused = inputs.policy.effective_paused
     uploads = _upload_stats(snapshot)
     attention = _attention(inputs)
-    flood_wait = any(item.kind == AttentionKind.FLOOD_WAIT for item in attention)
+    # Work that cannot move right now: say so instead of "uploading" (a stopped worker uploads nothing).
+    stalled = any(item.kind in (AttentionKind.FLOOD_WAIT, AttentionKind.WORKER_FAILED) for item in attention)
     sync_state = inputs.sync.state if inputs.sync is not None else SyncState.DISABLED
     remote_work = snapshot.uploads_running + snapshot.uploads_queued + snapshot.derived_pending
     backup_work = 0 if paused else snapshot.backup_pending_files
 
     if sync_state == SyncState.OFFLINE:
         summary = ActivitySummary.OFFLINE
-    elif flood_wait:
+    elif stalled:
         summary = ActivitySummary.ATTENTION
     elif remote_work or backup_work:
         summary = ActivitySummary.UPLOADING
@@ -219,8 +229,10 @@ def build_activity(inputs: ActivityInputs) -> Activity:
 
 
 def _upload_stats(snapshot: ActivitySnapshot) -> TransferStats:
-    bytes_total = snapshot.upload_bytes_total + snapshot.backup_pending_bytes
-    bytes_done = min(snapshot.upload_bytes_done, bytes_total)
+    completed = max(0, snapshot.upload_bytes_completed)
+    pending_total = snapshot.upload_bytes_total + snapshot.backup_pending_bytes
+    bytes_total = pending_total + completed
+    bytes_done = completed + min(snapshot.upload_bytes_done, pending_total)
     remaining = bytes_total - bytes_done
     eta = None
     if remaining > 0 and snapshot.recent_uploaded_bytes > 0:
@@ -239,6 +251,10 @@ def _upload_stats(snapshot: ActivitySnapshot) -> TransferStats:
 def _attention(inputs: ActivityInputs) -> list[AttentionItem]:
     snapshot = inputs.snapshot
     items: list[AttentionItem] = []
+    failed_at = snapshot.worker_failed_at
+    if failed_at is not None and inputs.now - failed_at <= WORKER_FAILURE_ATTENTION:
+        # Uploads, backup and sync all stop with the worker; without this item the UI only says "preparing".
+        items.append(_item("worker_failed", AttentionKind.WORKER_FAILED, AttentionAction.NONE, error=snapshot.worker_error))
     wait_seconds = _flood_wait_seconds(inputs)
     if wait_seconds is not None and wait_seconds > FLOOD_WAIT_ATTENTION_SECONDS:
         items.append(

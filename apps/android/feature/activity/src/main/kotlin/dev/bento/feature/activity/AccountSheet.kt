@@ -382,6 +382,9 @@ internal fun attentionText(entry: AttentionEntry): Pair<String, String?> = when 
             "inbox_failed" -> stringResource(StringsR.string.activity_attention_inbox_failed) to
                 stringResource(StringsR.string.activity_attention_inbox_failed_body)
 
+            "worker_failed" -> stringResource(StringsR.string.activity_attention_worker_failed) to
+                stringResource(StringsR.string.activity_attention_worker_failed_body)
+
             "clock_skew" -> {
                 val minutes = item.int("skew_minutes") ?: 1
                 pluralStringResource(

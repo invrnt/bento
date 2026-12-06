@@ -25,6 +25,7 @@ class AttentionKind(StrEnum):
     DEVICE_REMOVED = "device_removed"
     CLOCK_SKEW = "clock_skew"
     IMPORT_FAILED = "import_failed"
+    WORKER_FAILED = "worker_failed"
 
 
 class AttentionAction(StrEnum):

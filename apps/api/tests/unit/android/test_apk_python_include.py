@@ -62,3 +62,13 @@ def test_the_model_manifest_and_modules_ship_but_desktop_only_code_does_not() ->
     assert _shipped("bento/interfaces/worker/main.py", patterns)
     assert not _shipped("bento/interfaces/cli/main.py", patterns)
     assert not _shipped("bento/interfaces/worker/__pycache__/main.cpython-313.pyc", patterns)
+
+
+def test_android_background_workers_ask_for_job_kinds_that_exist() -> None:
+    """`run_worker_until(kinds=…)` rejects unknown kinds; a typo there made every OCR run fail and retry forever."""
+    from bento.domain.jobs import JobType
+
+    workers = (ROOT / "apps/android/core/background/src/main/kotlin/dev/bento/background/Workers.kt").read_text(encoding="utf-8")
+    kinds = [kind for group in re.findall(r"kinds = listOf\(([^)]*)\)", workers) for kind in re.findall(r'"([^"]+)"', group)]
+    assert kinds, "no worker kinds found"
+    assert [kind for kind in kinds if kind not in {job.value for job in JobType}] == []

@@ -81,6 +81,11 @@ describe("describeActivity", () => {
     expect(normalizeActivity(activity({ attention: [skew], summary: "attention" })).attention[0]?.kind).toBe("clock_skew");
     expect(attentionTitle(skew)).toBe("La fecha y hora de este equipo no son correctas");
     expect(attentionHref(skew)).toBeNull();
+
+    const stopped = attention({ action: "none", id: "worker_failed", kind: "worker_failed", params: { error: "FileNotFoundError" }, title_key: "activity.attention.worker_failed" });
+    expect(normalizeActivity(activity({ attention: [stopped], summary: "attention" })).attention[0]?.kind).toBe("worker_failed");
+    expect(attentionTitle(stopped)).toBe("Bento dejó de subir y sincronizar");
+    expect(attentionHref(stopped)).toBeNull();
   });
 
   it("keeps the new actions and maps each one to a route", () => {

@@ -97,6 +97,8 @@
     <string name="activity_attention_new_device_body">Si no lo reconoces, quítalo de tu nube.</string>
     <string name="activity_attention_inbox_failed">Algo de la Bandeja no se pudo importar</string>
     <string name="activity_attention_inbox_failed_body">Sigue en Telegram; puedes reenviarlo otra vez.</string>
+    <string name="activity_attention_worker_failed">Bento dejó de respaldar y sincronizar</string>
+    <string name="activity_attention_worker_failed_body">Su motor en segundo plano se detiene una y otra vez. Tus fotos siguen a salvo en este teléfono. Actualiza Bento; si sigue pasando, envía un diagnóstico desde Ajustes › Avanzado.</string>
     <plurals name="activity_attention_clock_ahead">
         <item quantity="one">La hora del teléfono va %d min adelantada</item>
         <item quantity="many">La hora del teléfono va %d min adelantada</item>

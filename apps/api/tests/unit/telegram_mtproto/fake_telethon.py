@@ -140,6 +140,7 @@ class FakeTelethonClient:
     def __init__(self, session_string: str = "") -> None:
         self.session = FakeSession(self, session_string)
         self.requests: list[Any] = []
+        self.uploaded_parts: dict[int, dict[int, bytes]] = {}
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.channels: dict[int, FakeChannel] = {}
         self.dialogs: list[FakeDialog] = [FakeDialog(ME.id, ME, utils.get_input_peer(ME), "Ana Demo")]
@@ -254,7 +255,16 @@ class FakeTelethonClient:
             return types.account.Authorizations(authorization_ttl_days=180, authorizations=[self.accept_result, current])
         if isinstance(request, functions.account.GetPasswordRequest):
             return _Password(hint="perro")
+        if isinstance(request, (functions.upload.SaveFilePartRequest, functions.upload.SaveBigFilePartRequest)):
+            self.uploaded_parts.setdefault(request.file_id, {})[request.file_part] = bytes(request.bytes)
+            return True
         return True
+
+    def _uploaded(self, handle: Any) -> tuple[bytes, str]:
+        """The bytes of an `InputFile`/`InputFileBig` from its saved parts (all present, in order)."""
+        parts = self.uploaded_parts.pop(handle.id)
+        assert sorted(parts) == list(range(handle.parts)), "missing file parts"
+        return b"".join(parts[index] for index in range(handle.parts)), handle.name
 
     # Messages
 
@@ -271,12 +281,17 @@ class FakeTelethonClient:
         if isinstance(file, list):
             sent = []
             for path in file:
-                data = Path(path).read_bytes()
-                sent.append(self.post(peer_id, data=data, filename=Path(path).name))
+                if isinstance(path, (types.InputFile, types.InputFileBig)):
+                    data, name = self._uploaded(path)
+                else:
+                    data, name = Path(path).read_bytes(), Path(path).name
+                sent.append(self.post(peer_id, data=data, filename=name))
                 if callback is not None:
                     await callback(len(sent), len(file))
             return sent
-        if isinstance(file, io.BytesIO):
+        if isinstance(file, (types.InputFile, types.InputFileBig)):
+            data, name = self._uploaded(file)
+        elif isinstance(file, io.BytesIO):
             data, name = file.getvalue(), getattr(file, "name", None)
         else:
             data, name = Path(file).read_bytes(), Path(file).name
