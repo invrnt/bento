@@ -442,31 +442,3 @@ BUILD FAILED in 3m 12s
 | backend | pytest | PASS | 4m01s | 2325 passed, 3 skipped, 13 deselected, 5 warnings in 237.12s (0:03:57) |
 | android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
 | android-fast | gradle | PASS | 4m26s | BUILD SUCCESSFUL in 4m 25s |
-
-### Local CI PASS — `26c492531b` (ci/faster-local-ci)
-
-- Commit `26c492531b5bdf2a19ba2f92d96772ec5a3b1de0` · tree `d9044e64caf788d96d3e1cbc0965b17607701899` · Docs: local CI parallel default, xdist, Android slot
-- Ran 2026-12-05T22:19:31-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 2m02s · parallel lanes · pytest -n 4
-- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
-- Logs: `/home/jc/.cache/bento-local-ci/runs/26c492531b-20261205-221729`
-
-| Component | Step | Result | Time | Detail |
-|---|---|---|---|---|
-| backend | uv-sync | PASS | 1s |  |
-| backend | pytest | PASS | 1m31s | 2324 passed, 3 skipped, 13 warnings in 88.66s (0:01:28) |
-| release | unittest | PASS | 2s | Ran 58 tests in 1.711s |
-| release | version-check | PASS | 0s |  |
-| web | npm-ci | PASS | 3s |  |
-| web | vitest | PASS | 14s | Tests 396 passed (396) |
-| web | build | PASS | 12s |  |
-| desktop | npm-ci | PASS | 6s |  |
-| desktop | vitest | PASS | 4s | Tests 347 passed (347) |
-| desktop | tsc-main | PASS | 2s |  |
-| site | test | PASS | 0s | node --test: 97 pass, 0 fail |
-| relay | npm-ci | PASS | 3s |  |
-| relay | typecheck | PASS | 6s |  |
-| relay | vitest | PASS | 5s | Tests 74 passed (74) |
-| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
-| android-fast | gradle | PASS | 25s | BUILD SUCCESSFUL in 24s |
-
-> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
