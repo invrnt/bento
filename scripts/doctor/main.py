@@ -44,6 +44,7 @@ def main() -> None:
         _check_db_migrated(data_dir),
         _check_docker_compose(root, settings),
         _check_ffmpeg(),
+        _check_git_lfs(root),
         _check_model(root, data_dir, settings),
         _check_storage_mode(settings),
         _check_telegram(settings),
@@ -172,6 +173,16 @@ def _check_ffmpeg() -> Check:
     return Check(name="ffmpeg", status="pass", detail="ffmpeg is available")
 
 
+def _check_git_lfs(root: Path) -> Check:
+    """Android screenshot goldens live in Git LFS; without it they are pointer files and Roborazzi fails."""
+    if shutil.which("git-lfs") is None:
+        return Check(name="git-lfs", status="warn", detail="git-lfs not found; Android screenshot tests need it")
+    sample = next((root / "apps" / "android").glob("**/screenshots/**/*.png"), None)
+    if sample is not None and sample.read_bytes()[:40].startswith(b"version https://git-lfs"):
+        return Check(name="git-lfs", status="warn", detail="screenshot goldens are LFS pointers; run `git lfs pull`")
+    return Check(name="git-lfs", status="pass", detail="git-lfs is available")
+
+
 def _check_model(root: Path, data_dir: Path, settings: Settings) -> Check:
     """Smart search (`embeddings_provider`: `disabled | managed | custom | mock`)."""
     provider = settings.embeddings_provider
@@ -207,7 +218,7 @@ def _managed_model_installed(data_dir: Path, settings: Settings) -> bool | None:
 
         catalog = packaged_model_catalog()
         store = model_store(data_dir)
-    except Exception:  # noqa: BLE001 - reported as a warning
+    except Exception:
         return None
     chosen = settings.smart_search_model.strip()
     spec = (catalog.get(chosen) if chosen else None) or catalog.default()
