@@ -19,6 +19,12 @@ export type VirtualGridProps<T> = {
   rowHeight: number;
 };
 
+/** Column count and width for a grid of `width` px; shared with hit-testing (e.g. marquee selection). */
+export function gridMetrics(width: number, gap: number, minColumnWidth: number) {
+  const columns = Math.max(1, Math.floor((width + gap) / (minColumnWidth + gap)));
+  return { columnWidth: (width - gap * (columns - 1)) / columns, columns };
+}
+
 export function VirtualGrid<T>({
   ariaLabel,
   className,
@@ -37,7 +43,7 @@ export function VirtualGrid<T>({
   const size = useElementSize(containerRef, { height, width: minColumnWidth * 2 + gap });
   const viewportHeight = fill ? size.height || height : height;
   const width = size.width;
-  const columns = Math.max(1, Math.floor((width + gap) / (minColumnWidth + gap)));
+  const { columns, columnWidth } = gridMetrics(width, gap, minColumnWidth);
   const rowCount = Math.ceil(items.length / columns);
   const rowStride = rowHeight + gap;
   const totalSize = Math.max(0, rowCount * rowStride - gap);
@@ -53,8 +59,6 @@ export function VirtualGrid<T>({
   function onScroll(event: UIEvent<HTMLDivElement>) {
     setScrollTop(event.currentTarget.scrollTop);
   }
-
-  const columnWidth = (width - gap * (columns - 1)) / columns;
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization

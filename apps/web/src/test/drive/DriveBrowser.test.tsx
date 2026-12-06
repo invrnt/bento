@@ -87,6 +87,20 @@ function createApi(overrides: Partial<DriveApi> = {}): DriveApi {
   };
 }
 
+/** jsdom lacks PointerEvent; marquee selection reads `pointerId`, `pointerType` and the mouse coordinates. */
+function stubPointerEvent() {
+  class TestPointerEvent extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? "mouse";
+    }
+  }
+  vi.stubGlobal("PointerEvent", TestPointerEvent);
+}
+
 function renderDrive(props: DriveBrowserProps) {
   return render(
     <>
@@ -432,6 +446,51 @@ describe("DriveBrowser", () => {
     fireEvent.keyDown(document.body, { ctrlKey: true, key: "z" });
 
     await waitFor(() => expect(restoreFromTrash).toHaveBeenCalledWith(["asset_invoice"]));
+  });
+
+  it("selects entries by dragging a rectangle over empty space and clears on a plain click", async () => {
+    stubPointerEvent();
+    render(<DriveBrowser api={createApi()} />);
+    await screen.findByText("factura.pdf");
+    fireEvent.click(screen.getByRole("radio", { name: "Lista" }));
+
+    const scroller = screen.getByTestId("drive-entries").firstElementChild as HTMLElement;
+    Object.defineProperty(scroller, "clientWidth", { configurable: true, value: 600 });
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 400 });
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 400 });
+
+    fireEvent.pointerDown(scroller, { button: 0, clientX: 300, clientY: 300, pointerType: "mouse" });
+    fireEvent.pointerMove(window, { clientX: 10, clientY: 90 });
+    expect(screen.getByTestId("drive-marquee")).toBeInTheDocument();
+    expect(screen.getByText("1 seleccionado")).toBeInTheDocument();
+    fireEvent.pointerMove(window, { clientX: 10, clientY: 10 });
+    expect(screen.getByText("2 seleccionados")).toBeInTheDocument();
+    fireEvent.pointerUp(window, { clientX: 10, clientY: 10 });
+    expect(screen.queryByTestId("drive-marquee")).not.toBeInTheDocument();
+    expect(screen.getByText("2 seleccionados")).toBeInTheDocument();
+
+    fireEvent.pointerDown(scroller, { button: 0, clientX: 300, clientY: 300, pointerType: "mouse" });
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 300 });
+    expect(screen.queryByText("2 seleccionados")).not.toBeInTheDocument();
+  });
+
+  it("cancels a rectangle selection with Escape", async () => {
+    stubPointerEvent();
+    render(<DriveBrowser api={createApi()} />);
+    await screen.findByText("factura.pdf");
+    fireEvent.click(screen.getByRole("radio", { name: "Lista" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar factura.pdf" }));
+
+    const scroller = screen.getByTestId("drive-entries").firstElementChild as HTMLElement;
+    Object.defineProperty(scroller, "clientWidth", { configurable: true, value: 600 });
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 400 });
+
+    fireEvent.pointerDown(scroller, { button: 0, clientX: 300, clientY: 300, pointerType: "mouse" });
+    fireEvent.pointerMove(window, { clientX: 10, clientY: 10 });
+    expect(screen.getByText("2 seleccionados")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("drive-marquee")).not.toBeInTheDocument();
+    expect(screen.getByText("1 seleccionado")).toBeInTheDocument();
   });
 
   it("selects files and folders together and moves them in bulk", async () => {
