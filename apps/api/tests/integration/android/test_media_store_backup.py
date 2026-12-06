@@ -84,9 +84,8 @@ def test_media_store_buckets_back_up_with_dedupe_edits_removals_and_free_up_spac
         assert await backup.upload_pending() == 3
 
     asyncio.run(run())
-    events = store.notifier.events  # type: ignore[attr-defined]
-    assert events[0] == ("transfer_progress", {"kind": "backup", "done": 1, "total": 3, "bytes_done": 0, "bytes_total": 0, "paused": False})
-    assert events[-1] == ("transfer_finished", {"kind": "backup", "count": 3, "failed": 0})
+    # Preparing files reports nothing by itself: the worker reports real upload progress (ActivityService).
+    assert not [e for e in store.notifier.events if e[0].startswith("transfer_")]  # type: ignore[attr-defined]
     files = _files(components)
     assert {key: model.state for key, model in files.items()} == {str(i): "done" for i in (first, second, already)}
     assert files[str(already)].asset_id == existing["id"]

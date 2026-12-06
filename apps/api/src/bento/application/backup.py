@@ -43,7 +43,7 @@ from bento.ports.backup import (
     MediaReconcileState,
     MediaStoreCursorPort,
 )
-from bento.ports.device import NotifierPort, transfer_finished, transfer_progress
+from bento.ports.device import NotifierPort
 from bento.ports.jobs import JobQueuePort
 from bento.ports.repositories import ClockPort
 
@@ -851,7 +851,6 @@ class BackupService:
         failed = 0
         failed_sources: set[str] = set()
         touched: set[str] = set()
-        progress = await self._progress_baseline() if self._notifier is not None and batch else None
         for file in batch:
             source = sources.get(file.source_id)
             if source is None or not source.enabled:
@@ -866,11 +865,6 @@ class BackupService:
             if outcome == BackupFileState.FAILED:
                 failed += 1
                 failed_sources.add(source.id)
-            if progress is not None and self._notifier is not None:
-                done, total = progress
-                self._notifier.emit(transfer_progress("backup", done=min(done + processed, total), total=total))
-        if progress is not None and self._notifier is not None and processed and not await self._files.pending(limit=1):
-            self._notifier.emit(transfer_finished("backup", count=processed - failed, failed=failed))
         for source_id in sorted(failed_sources):
             await self.park_failed_files(source_id)
         for source_id in sorted(touched):
@@ -1341,12 +1335,6 @@ class BackupService:
             "partial_access": bool(access and access.partial and not access.full),
             "location_access": True if self._media is None else bool(access and access.location),
         }
-
-    async def _progress_baseline(self) -> tuple[int, int]:
-        """(files done so far, files still pending at the start of this batch) for `transfer_progress`.
-
-        Progress counts within the current backlog: done starts at 0 and total is what is pending now."""
-        return 0, await self.pending_files()
 
     async def pending_files(self) -> int:
         total = 0

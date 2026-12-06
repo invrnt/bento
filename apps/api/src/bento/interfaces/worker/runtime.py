@@ -41,6 +41,7 @@ UPLOAD_LANE_TYPES = frozenset({JobType.REMOTE_UPLOAD})
 HEALTHY_RUN_SECONDS = 60.0
 """Clean running after which a recorded crash no longer shows in Activity."""
 ANNOUNCE_INTERVAL_SECONDS = 30.0
+PROGRESS_INTERVAL_SECONDS = 2.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +153,7 @@ class WorkerRuntime:
         main_types, lane_types = _split_lanes(None)
         if self.mode == "full":
             tasks.append(asyncio.create_task(self._upload_lane(lane_types, stop_event), name="bento-upload-lane"))
+        tasks.append(asyncio.create_task(self._progress_loop(stop_event), name="bento-transfer-progress"))
         healthy_after = self._clock() + HEALTHY_RUN_SECONDS
         try:
             while not stop_event.is_set():
@@ -189,6 +191,24 @@ class WorkerRuntime:
         except Exception as exc:  # noqa: BLE001 - notifications are best effort
             LOGGER.debug("Attention announcement skipped: %s", exc.__class__.__name__)
 
+    async def _progress_loop(self, stop_event: asyncio.Event) -> None:
+        """Keeps the host's transfer notification on the real backup progress while the worker runs."""
+        while not stop_event.is_set():
+            await self._report_progress()
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=PROGRESS_INTERVAL_SECONDS)
+            except TimeoutError:
+                pass
+        await self._report_progress()
+
+    async def _report_progress(self) -> None:
+        from bento.infrastructure.storage_pipeline import get_storage_pipeline
+
+        try:
+            await get_storage_pipeline(self.settings).activity.report_progress()
+        except Exception as exc:  # noqa: BLE001 - notifications are best effort
+            LOGGER.debug("Transfer progress skipped: %s", exc.__class__.__name__)
+
     def _flush_notifications(self) -> None:
         """Deliver progress the 1 Hz limiter is still holding once its window has closed."""
         flush = getattr(services.get_notifier(self.settings), "flush", None)
@@ -218,7 +238,13 @@ class WorkerRuntime:
             # Idle uploads wait while the main lane may still create some (backup ingestion queues one per file).
             return await self._drain(lane_types, deadline, main_done.is_set, lock=asyncio.Lock(), idle=queued)
 
-        (main_ran, main_reason), (lane_ran, lane_reason) = await asyncio.gather(main(), lane())
+        progress_stop = asyncio.Event()
+        progress = asyncio.create_task(self._progress_loop(progress_stop), name="bento-transfer-progress")
+        try:
+            (main_ran, main_reason), (lane_ran, lane_reason) = await asyncio.gather(main(), lane())
+        finally:
+            progress_stop.set()
+            await progress
         reasons = {main_reason, lane_reason}
         reason: StoppedReason = "error" if "error" in reasons else "deadline" if "deadline" in reasons else "idle"
         await self._announce_attention(force=True)
