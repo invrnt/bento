@@ -418,7 +418,8 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
       }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("El estado cambió mientras tanto. Ya ves el actual.");
-    expect(await screen.findByText("Lista")).toBeInTheDocument();
+    // The status and its polite announcement can both read «Lista».
+    expect(await screen.findAllByText("Lista")).not.toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Usar ya" })).not.toBeInTheDocument();
     expect(api.callsTo("POST /smart-search/use-now")).toHaveLength(1);
   });
