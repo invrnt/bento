@@ -45,11 +45,11 @@
     <string name="pairing_mismatch_title">No se añadió este teléfono</string>
     <string name="pairing_mismatch_body">Como los emojis no coincidían, este teléfono no aceptó ningún acceso. Vuelve a pedirlo o usa tu código de recuperación.</string>
     <string name="pairing_telegram_title">Inicia sesión en Telegram</string>
-    <string name="pairing_telegram_body">Tu otro dispositivo no pudo iniciar sesión por ti. Confírmalo en la app de Telegram de este teléfono o escanea el código con Telegram en otro teléfono.</string>
+    <string name="pairing_telegram_body">Tu otro dispositivo no pudo iniciar sesión por ti. Inicia sesión con tu número o escanea este código con Telegram en otro teléfono.</string>
     <string name="pairing_telegram_password_body">Tu cuenta tiene verificación en dos pasos. Escribe la contraseña que creaste en Telegram para terminar.</string>
     <string name="pairing_telegram_qr_hint">Telegram › Ajustes › Dispositivos › Vincular dispositivo</string>
     <string name="pairing_telegram_waiting">Esperando a Telegram…</string>
-    <string name="pairing_telegram_use_phone">Cancelar y usar mi número</string>
+    <string name="pairing_telegram_use_phone">Usar mi número de teléfono</string>
     <string name="pairing_rejected_title">La solicitud fue rechazada</string>
     <string name="pairing_rejected_body">Tu otro dispositivo eligió «No soy yo». Si fuiste tú, genera un código nuevo e inténtalo otra vez.</string>
     <string name="pairing_expired_title">El código caducó</string>

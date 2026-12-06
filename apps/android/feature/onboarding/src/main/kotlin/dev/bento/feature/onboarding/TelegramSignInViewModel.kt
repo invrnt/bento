@@ -37,7 +37,7 @@ enum class SignInProblem {
 }
 
 data class SignInState(
-    val view: SignInView = SignInView.Options,
+    val view: SignInView = SignInView.Phone,
     val loading: Boolean = true,
     val busy: Boolean = false,
     /** True after `Continuar con Telegram` handed the login link to the Telegram app. */
@@ -175,17 +175,15 @@ class TelegramSignInViewModel @Inject constructor(private val login: LoginReposi
     fun back(): Boolean {
         val view = _state.value.view
         stopPolling()
+        val leaving = view == SignInView.Phone || view == SignInView.Options
         _state.update {
             it.copy(
-                view = when (view) {
-                    SignInView.Code -> SignInView.Phone
-                    else -> SignInView.Options
-                },
+                view = if (leaving) view else SignInView.Phone,
                 awaitingTelegramApp = false,
                 problem = null
             )
         }
-        return view != SignInView.Options
+        return !leaving
     }
 
     /** Coming back to Bento from Telegram: check right away instead of waiting for the next poll. */
@@ -221,7 +219,7 @@ class TelegramSignInViewModel @Inject constructor(private val login: LoginReposi
                 view = when (status.step) {
                     STEP_CODE -> SignInView.Code
                     STEP_PASSWORD -> SignInView.Password
-                    else -> if (initial) SignInView.Options else current.view
+                    else -> if (initial) SignInView.Phone else current.view
                 }
             )
         }

@@ -233,19 +233,13 @@ private fun NeedsTelegramLogin(state: JoinState, pairing: PairingResponse, actio
                     loading = login.busy
                 )
             } else {
-                BentoButton(
-                    stringResource(StringsR.string.common_telegram_continue),
-                    actions.onContinueWithTelegram,
-                    Modifier.fillMaxWidth(),
-                    variant = BentoButtonVariant.Primary,
-                    size = BentoButtonSize.Large,
-                    enabled = login.loginUrl != null
-                )
+                // Official Telegram for Android refuses same-device `tg://login` deep links; phone login is primary.
                 BentoButton(
                     stringResource(StringsR.string.pairing_telegram_use_phone),
                     actions.onUsePhoneInstead,
                     Modifier.fillMaxWidth(),
-                    variant = BentoButtonVariant.Ghost
+                    variant = BentoButtonVariant.Primary,
+                    size = BentoButtonSize.Large
                 )
             }
             BentoButton(

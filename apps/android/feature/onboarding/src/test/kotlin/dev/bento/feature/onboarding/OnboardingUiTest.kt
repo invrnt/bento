@@ -48,8 +48,30 @@ class OnboardingUiTest {
     }
 
     @Test
+    fun defaultSignInStartsOnPhoneAndOffersQrForAnotherDevice() {
+        var qrTapped = false
+        set {
+            TelegramSignInContent(
+                SignInState(loading = false),
+                telegramAppInstalled = true,
+                actions = SignInActions(onShowQr = { qrTapped = true })
+            )
+        }
+        compose.onNodeWithText("Continuar con Telegram").assertDoesNotExist()
+        compose.onNodeWithText("Tu número de Telegram").assertExists()
+        compose.onNodeWithText("Usar código QR en otro dispositivo").performClick()
+        assertTrue(qrTapped)
+    }
+
+    @Test
     fun withoutTheTelegramAppThePhoneIsThePrimaryPath() {
-        set { TelegramSignInContent(SignInState(loading = false), telegramAppInstalled = false, actions = SignInActions()) }
+        set {
+            TelegramSignInContent(
+                SignInState(view = SignInView.Options, loading = false),
+                telegramAppInstalled = false,
+                actions = SignInActions()
+            )
+        }
         compose.onNodeWithText("Continuar con Telegram").assertDoesNotExist()
         compose.onNodeWithText("Usar mi número de teléfono").assertExists()
         compose.onNodeWithText("No encontramos la app de Telegram", substring = true).assertExists()
@@ -60,7 +82,7 @@ class OnboardingUiTest {
         var continued = false
         set {
             TelegramSignInContent(
-                SignInState(loading = false),
+                SignInState(view = SignInView.Options, loading = false),
                 telegramAppInstalled = true,
                 actions = SignInActions(onContinueWithTelegram = {
                     continued =

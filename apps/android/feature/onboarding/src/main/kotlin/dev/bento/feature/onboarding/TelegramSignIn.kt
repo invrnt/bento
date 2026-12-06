@@ -36,10 +36,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -259,6 +263,12 @@ private fun PhoneStep(state: SignInState, actions: SignInActions, modifier: Modi
                 enabled = state.national.length >= PHONE_MIN && state.floodWaitSeconds == null,
                 loading = state.busy
             )
+            BentoButton(
+                stringResource(StringsR.string.onboarding_signin_show_qr),
+                actions.onShowQr,
+                Modifier.fillMaxWidth(),
+                variant = BentoButtonVariant.Ghost
+            )
         }
     ) {
         ListRow(
@@ -279,6 +289,7 @@ private fun PhoneStep(state: SignInState, actions: SignInActions, modifier: Modi
         BentoTextField(
             state = number,
             label = stringResource(StringsR.string.onboarding_phone_label),
+            modifier = Modifier.semantics { contentType = ContentType.PhoneNumber },
             hint = stringResource(StringsR.string.onboarding_phone_hint, "+${state.country.dialCode}"),
             error = if (state.problem ==
                 SignInProblem.PhoneInvalid
@@ -294,6 +305,12 @@ private fun PhoneStep(state: SignInState, actions: SignInActions, modifier: Modi
             inputTransformation = InputTransformation.maxLength(PHONE_FIELD_MAX)
         )
         ProblemCallout(state, except = setOf(SignInProblem.PhoneInvalid))
+        Spacer(Modifier.height(20.dp))
+        Text(
+            stringResource(StringsR.string.common_telegram_api_notice),
+            color = BentoTheme.colors.inkMuted,
+            style = BentoTheme.typography.metadata
+        )
     }
     if (picking) {
         CountrySheet(
@@ -342,6 +359,8 @@ private fun CodeStep(
     code: TextFieldState = rememberTextFieldState()
 ) {
     SecureWindow() // the Telegram login code (SEC-08)
+    val codeFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { codeFocus.requestFocus() } }
     LaunchedEffect(code) {
         snapshotFlow { code.text.toString() }.collect {
             actions.onEdited()
@@ -388,10 +407,13 @@ private fun CodeStep(
         BentoTextField(
             state = code,
             label = stringResource(StringsR.string.onboarding_code_label),
+            modifier = Modifier
+                .focusRequester(codeFocus)
+                .semantics { contentType = ContentType.SmsOtpCode },
             hint = stringResource(StringsR.string.onboarding_code_hint),
             error = if (state.problem == SignInProblem.CodeInvalid) stringResource(StringsR.string.onboarding_error_code_invalid) else null,
             enabled = !state.busy,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             onKeyboardAction = { actions.onSubmitCode(code.text.toString()) },
             inputTransformation = DigitsOnly.then(InputTransformation.maxLength(state.codeLength ?: CODE_FIELD_MAX))
         )
@@ -623,8 +645,12 @@ object TelegramApp {
         false
     }
 
-    /** Opens the Telegram app (where the login code arrives); false when none is installed. */
+    /** Opens Telegram directly on its official service-code chat (uid 777000), falling back to the app home. */
     fun open(context: Context): Boolean {
+        for (uri in listOf("tg://openmessage?user_id=777000", "tg://user?id=777000")) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) return true
+        }
         val pm = context.packageManager
         val target = runCatching { pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse(PROBE)), 0) }.getOrNull()
             ?.firstOrNull()?.activityInfo?.packageName ?: return false

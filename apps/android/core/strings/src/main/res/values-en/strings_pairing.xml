@@ -43,11 +43,11 @@
     <string name="pairing_mismatch_title">This phone wasn’t added</string>
     <string name="pairing_mismatch_body">Since the emojis didn’t match, this phone accepted no access. Ask again or use your recovery code.</string>
     <string name="pairing_telegram_title">Sign in to Telegram</string>
-    <string name="pairing_telegram_body">Your other device couldn’t sign in for you. Confirm it in the Telegram app on this phone, or scan the code with Telegram on another phone.</string>
+    <string name="pairing_telegram_body">Your other device couldn’t sign in for you. Sign in with your phone number, or scan this code with Telegram on another phone.</string>
     <string name="pairing_telegram_password_body">Your account has two-step verification. Enter the password you created in Telegram to finish.</string>
     <string name="pairing_telegram_qr_hint">Telegram › Settings › Devices › Link Desktop Device</string>
     <string name="pairing_telegram_waiting">Waiting for Telegram…</string>
-    <string name="pairing_telegram_use_phone">Cancel and use my number</string>
+    <string name="pairing_telegram_use_phone">Use my phone number</string>
     <string name="pairing_rejected_title">The request was declined</string>
     <string name="pairing_rejected_body">Your other device chose “Not me”. If it was you, create a new code and try again.</string>
     <string name="pairing_expired_title">The code expired</string>

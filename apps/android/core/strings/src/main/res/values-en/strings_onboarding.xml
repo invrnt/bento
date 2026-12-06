@@ -22,7 +22,7 @@
     <string name="onboarding_signin_waiting_telegram">Waiting for confirmation in Telegram…</string>
     <string name="onboarding_signin_reopen_telegram">Open Telegram again</string>
     <string name="onboarding_signin_use_phone">Use my phone number</string>
-    <string name="onboarding_signin_show_qr">Show QR code</string>
+    <string name="onboarding_signin_show_qr">Use QR code on another device</string>
     <string name="onboarding_phone_title">Your Telegram number</string>
     <string name="onboarding_phone_body">Use the number you sign in to Telegram with. We’ll send a code to your Telegram app.</string>
     <string name="onboarding_phone_country_code">Code %1$s</string>
