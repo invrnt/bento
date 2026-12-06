@@ -133,6 +133,14 @@ def plan_flush(
     dropped: list[int] = []
     held: list[int] = []
     for entry in entries:
+        if (
+            entry.operation.entity == SyncEntity.THUMBNAIL
+            and entry.operation.kind == SyncOpKind.UPSERT
+            and isinstance(entry.operation.fields.get("blob_id"), str)
+            and entry.operation.fields["blob_id"].startswith("local_")
+        ):
+            dropped.append(entry.seq)
+            continue
         asset_id = held_asset_id(entry.operation)
         if asset_id is not None:
             state = asset_states.get(asset_id, AssetHoldState.MISSING)

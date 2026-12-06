@@ -923,17 +923,17 @@ async def download_asset(asset_id: str, request: Request) -> FileResponse | JSON
 async def asset_thumbnail(asset_id: str, request: Request, size: int | None = None) -> Response | JSONResponse:
     """Also serves thumbnails of trashed assets (the trash lists them).
 
-    `size` (256, 512, 1024): the nearest stored thumbnail not smaller than requested (else the largest), with an
-    `ETag` keyed by the thumbnail id and an immutable cache lifetime."""
+    `size` (256, 512, 1024; defaults to 256): the nearest resolvable thumbnail not smaller than requested (else the
+    largest), with an `ETag` keyed by the thumbnail blob id and an immutable cache lifetime."""
     try:
-        if size is None:
+        effective_size = DEFAULT_THUMBNAIL_SIZE if size is None else size
+        if effective_size not in THUMBNAIL_SIZES:
+            raise ValidationFailedError(
+                "Unsupported thumbnail size", {"size": effective_size, "allowed": list(THUMBNAIL_SIZES)}
+            )
+        blob_ref = _photo_details(request).thumbnail_for_size(asset_id, effective_size)
+        if blob_ref is None:
             blob_ref = await storage_pipeline(request).blob_refs.latest_for_asset(asset_id, BlobKind.THUMBNAIL)
-            if blob_ref is None:
-                raise AssetNotFoundError(asset_id)
-            return await _file_response(request, blob_ref, media_type=_blob_media_type(blob_ref))
-        if size not in THUMBNAIL_SIZES:
-            raise ValidationFailedError("Unsupported thumbnail size", {"size": size, "allowed": list(THUMBNAIL_SIZES)})
-        blob_ref = _photo_details(request).thumbnail_for_size(asset_id, size)
         if blob_ref is None:
             raise AssetNotFoundError(asset_id)
         etag = f'"{blob_ref.id}"'
@@ -1013,6 +1013,7 @@ async def delete_asset(asset_id: str, request: Request) -> AssetResponse | JSONR
 
 
 THUMBNAIL_SIZES = (256, 512, 1024)
+DEFAULT_THUMBNAIL_SIZE = 256
 
 
 def _wait_reasons(request: Request, jobs: tuple[Job, ...]) -> dict[str, str]:
@@ -1188,7 +1189,12 @@ async def _file_response(
 ) -> FileResponse:
     """Serve a blob from a local copy; remote-only blobs are downloaded into the cache first."""
     path = await storage_pipeline(request).content.blob_path(blob_ref)
-    response = FileResponse(path, media_type=media_type, filename=filename)
+    resolved_media_type = (
+        _sniff_image_media_type(path, fallback=media_type)
+        if blob_ref.kind in {BlobKind.THUMBNAIL, BlobKind.PREVIEW}
+        else media_type
+    )
+    response = FileResponse(path, media_type=resolved_media_type, filename=filename)
     response.headers["Cache-Control"] = (
         "private, max-age=3600" if blob_ref.kind in {BlobKind.THUMBNAIL, BlobKind.PREVIEW} else "no-store"
     )
@@ -1269,7 +1275,7 @@ def _asset_response(asset: Asset, *, duplicate: bool = False) -> AssetResponse:
         duplicate=duplicate,
         preview_url=f"/api/assets/{asset.id}/preview?v={media_version}" if has_media else None,
         taken_at=metadata.taken_at.isoformat() if metadata.taken_at else None,
-        thumbnail_url=f"/api/assets/{asset.id}/thumbnail?v={media_version}" if has_media else None,
+        thumbnail_url=f"/api/assets/{asset.id}/thumbnail?size=256&v={media_version}" if has_media else None,
         width=metadata.width,
         height=metadata.height,
         duration_ms=metadata.duration_ms,
@@ -1305,6 +1311,8 @@ def _apply_grid_details(request: Request, responses: list[AssetResponse]) -> lis
         if response.width is None or response.height is None:
             response.width, response.height = item.width, item.height
         response.remote_state, response.thumbnail_etag = item.remote_state, item.thumbnail_etag
+        if response.thumbnail_url is not None and item.thumbnail_etag:
+            response.thumbnail_url = f"/api/assets/{response.id}/thumbnail?size=256&etag={item.thumbnail_etag}"
     return _apply_local_states(request, responses)
 
 
@@ -1396,7 +1404,24 @@ def _job_response(job: Job) -> JobResponse:
     )
 
 
+def _sniff_image_media_type(path: Path, *, fallback: str = "image/jpeg") -> str:
+    try:
+        with path.open("rb") as handle:
+            head = handle.read(12)
+    except OSError:
+        return fallback
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    return fallback
+
+
 def _blob_media_type(blob_ref: BlobRef) -> str:
+    if blob_ref.object_key.lower().endswith(".webp"):
+        return "image/webp"
     if blob_ref.kind.value in {"thumbnail", "preview"}:
         return "image/jpeg"
     if blob_ref.object_key.lower().endswith((".jpg", ".jpeg")):

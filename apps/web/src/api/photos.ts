@@ -97,6 +97,8 @@ export type PhotoAsset = {
   taken_source: PhotoCaptureSource | null;
   /** Base64 ThumbHash of the thumbnail (decode with `lib/thumbhash`). */
   thumbhash: string | null;
+  /** Non-null once a resolvable thumbnail (local, remote, or packed) exists. */
+  thumbnail_etag?: string | null;
   thumbnail_url?: string | null;
   updated_at: string;
   width: number | null;
@@ -323,10 +325,23 @@ export function createPhotosApi(request: ApiRequest = apiClient.request): Photos
 
 export const photosApi = createPhotosApi();
 
-export function assetThumbnailUrl(asset: Pick<PhotoAsset, "id" | "thumbnail_url">): string {
-  return asset.thumbnail_url
+export function assetThumbnailUrl(
+  asset: Pick<PhotoAsset, "id" | "thumbnail_etag" | "thumbnail_url">,
+  size: 256 | 512 | 1024 = 256,
+): string {
+  const base = asset.thumbnail_url
     ? absoluteApiPath(asset.thumbnail_url)
     : `${apiClient.baseUrl}/assets/${encodeURIComponent(asset.id)}/thumbnail`;
+  const [path, rawQuery = ""] = base.split("?", 2);
+  const params = new URLSearchParams(rawQuery);
+  if (!params.has("size")) {
+    params.set("size", String(size));
+  }
+  if (asset.thumbnail_etag && !params.has("etag")) {
+    params.set("etag", asset.thumbnail_etag);
+  }
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
 }
 
 export function assetPreviewUrl(asset: Pick<PhotoAsset, "id" | "preview_url">): string {
@@ -457,6 +472,7 @@ export function normalizePhotoAsset(raw: unknown): PhotoAsset {
     taken_offset_min: optionalNumber(raw.taken_offset_min),
     taken_source: optionalString(raw.taken_source) as PhotoCaptureSource | null,
     thumbhash: optionalString(raw.thumbhash),
+    thumbnail_etag: "thumbnail_etag" in raw ? optionalString(raw.thumbnail_etag) : undefined,
     thumbnail_url: optionalString(raw.thumbnail_url),
     updated_at: stringValue(raw.updated_at, stringValue(raw.created_at, new Date(0).toISOString())),
     width: optionalNumber(raw.width),

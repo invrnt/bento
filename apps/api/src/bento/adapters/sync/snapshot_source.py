@@ -51,10 +51,15 @@ class SQLiteSnapshotSource:
     async def iter_states(self) -> AsyncIterator[EntityState]:
         with session_scope(self._session_factory) as session:
             remote = _remote_assets(session)
+            remote_blobs = _remote_blobs(session)
         for tracked in TRACKED_MODELS:
             for rows in _row_chunks(self._session_factory, tracked):
                 with session_scope(self._session_factory) as session:
-                    keyed = [(entity_key(tracked, row), row) for row in rows if _publishable(tracked, row, remote)]
+                    keyed = [
+                        (entity_key(tracked, row), row)
+                        for row in rows
+                        if _publishable(tracked, row, remote, remote_blobs)
+                    ]
                     clocks = _clocks(session, tracked.entity, [key for key, _ in keyed])
                     states = [
                         EntityState(tracked.entity, key, row_fields(tracked, row), clocks.get(key, {}))
@@ -134,6 +139,7 @@ class SQLiteFullStatePublisher:
     async def publish_full_state(self) -> int:
         with session_scope(self._session_factory) as session:
             config = load_capture_config(session)
+            remote_blobs = _remote_blobs(session)
         if config is None:
             return 0
         count = 0
@@ -143,6 +149,8 @@ class SQLiteFullStatePublisher:
                     writer = OpWriter(session, config, now_ms=self._now_ms, now=self._now)
                     for row in rows:
                         if tracked is BLOB and row.backend != TELEGRAM_BACKEND:
+                            continue
+                        if tracked is THUMBNAIL and row.blob_ref_id not in remote_blobs:
                             continue
                         writer.emit(
                             tracked.entity, entity_key(tracked, row), SyncOpKind.UPSERT, row_fields(tracked, row)
@@ -174,10 +182,16 @@ def _remote_assets(session: Session) -> set[str]:
     }
 
 
-def _publishable(tracked: TrackedModel, row: Any, remote: set[str]) -> bool:
+def _remote_blobs(session: Session) -> set[str]:
+    return set(session.scalars(select(BlobRefModel.id).where(BlobRefModel.backend == TELEGRAM_BACKEND)))
+
+
+def _publishable(tracked: TrackedModel, row: Any, remote: set[str], remote_blobs: set[str]) -> bool:
     if tracked is ASSET:
         return bool(row.id in remote)
-    if tracked in (THUMBNAIL, ALBUM_ITEM, ASSET_SOURCE):
+    if tracked is THUMBNAIL:
+        return bool(row.asset_id in remote and row.blob_ref_id in remote_blobs)
+    if tracked in (ALBUM_ITEM, ASSET_SOURCE):
         return bool(row.asset_id in remote)
     if tracked is BLOB:
         return bool(row.backend == TELEGRAM_BACKEND)

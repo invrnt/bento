@@ -237,13 +237,13 @@ def test_album_saves_net_bulk_replaced_items_into_adds_and_removals(factory: ses
     ]
 
 
-def test_thumbnails_carry_their_asset_and_blob_ids(factory: sessionmaker[Session]) -> None:
+def test_thumbnails_capture_only_once_backed_by_a_remote_blob(factory: sessionmaker[Session]) -> None:
     async def scenario() -> None:
         await SQLiteAssetRepository(factory).add(make_asset("asset_1"))
         clear(factory)
         catalog = SQLiteBlobRefCatalog(factory, FixedClock())
-        thumb = BlobRef(
-            id="blob_t",
+        local_thumb = BlobRef(
+            id="local_thumbnail_t",
             asset_id="asset_1",
             backend=StorageBackend.LOCAL,
             kind=BlobKind.THUMBNAIL,
@@ -251,13 +251,29 @@ def test_thumbnails_carry_their_asset_and_blob_ids(factory: sessionmaker[Session
             size_bytes=9,
         )
         await SQLiteThumbnailCatalog(factory, FixedClock(), catalog).add(
-            asset_id="asset_1", blob_ref=thumb, width=64, height=48
+            asset_id="asset_1", blob_ref=local_thumb, width=64, height=48
         )
+        assert ops(factory) == []
+
+        remote_thumb = BlobRef(
+            id="blob_t_remote",
+            asset_id="asset_1",
+            backend=StorageBackend.TELEGRAM,
+            kind=BlobKind.THUMBNAIL,
+            object_key="vault/t/1",
+            size_bytes=9,
+            parts=(BlobPart(index=0, channel_id="-100", message_id="77", size_bytes=9),),
+        )
+        from bento.adapters.backup.pipeline import SQLitePipelineCatalog
+
+        assert await SQLitePipelineCatalog(factory).replace_with_remote(local_thumb.id, remote_thumb)
 
     asyncio.run(scenario())
-    [(entity, _, kind, fields)] = ops(factory)
-    assert (entity, kind) == ("thumbnail", "upsert")
-    assert fields == {"asset_id": "asset_1", "blob_id": "blob_t", "width": 64, "height": 48}
+    emitted = ops(factory)
+    thumb_ops = [(entity, kind, fields) for entity, _, kind, fields in emitted if entity == "thumbnail"]
+    assert thumb_ops == [
+        ("thumbnail", "upsert", {"asset_id": "asset_1", "blob_id": "blob_t_remote", "width": 64, "height": 48})
+    ]
 
 
 def test_bulk_orm_updates_of_synced_columns_are_captured(factory: sessionmaker[Session]) -> None:

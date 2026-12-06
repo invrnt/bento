@@ -82,17 +82,26 @@ class SQLiteJobQueue:
         """The next due job by priority; `types` limits the job types, `deferral` skips deferred job classes."""
         now = self._clock.now()
         with session_scope(self._session_factory) as session:
-            statement = select(JobModel).where(
-                JobModel.status.in_(_WAITING),
-                JobModel.locked_by.is_(None),
-                or_(JobModel.run_after.is_(None), JobModel.run_after <= now),
+            statement = (
+                select(JobModel)
+                .outerjoin(AssetModel, AssetModel.id == JobModel.asset_id)
+                .where(
+                    JobModel.status.in_(_WAITING),
+                    JobModel.locked_by.is_(None),
+                    or_(JobModel.run_after.is_(None), JobModel.run_after <= now),
+                )
             )
             if types is not None:
                 statement = statement.where(JobModel.type.in_(sorted(job_type.value for job_type in types)))
             if deferral is not None and not deferral.empty:
                 statement = statement.where(not_(_deferred_condition(deferral)))
             model = session.scalar(
-                statement.order_by(JobModel.priority.asc(), JobModel.created_at.asc(), JobModel.id.asc()).limit(1)
+                statement.order_by(
+                    JobModel.priority.asc(),
+                    AssetModel.taken_local.desc().nullslast(),
+                    JobModel.created_at.asc(),
+                    JobModel.id.asc(),
+                ).limit(1)
             )
             if model is None:
                 return None

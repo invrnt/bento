@@ -92,6 +92,18 @@ def test_asset_sources_are_held_for_their_asset() -> None:
     assert plan.held == (4, 5) and plan.batches == ()
 
 
+def test_local_thumbnail_ops_are_dropped_before_publish() -> None:
+    plan = plan_flush(
+        [
+            entry(1, SyncEntity.THUMBNAIL, "thumb_local", {"asset_id": "asset_1", "blob_id": "local_thumbnail_abc"}),
+            entry(2, SyncEntity.THUMBNAIL, "thumb_remote", {"asset_id": "asset_1", "blob_id": "blob_remote_abc"}),
+        ],
+        {"asset_1": AssetHoldState.REMOTE},
+    )
+    assert seqs(plan.batches) == [[2]]
+    assert plan.dropped == (1,)
+
+
 def test_assets_already_released_publish_in_place() -> None:
     plan = plan_flush([entry(1, SyncEntity.ASSET, "asset_1", {"favorite": True})], {"asset_1": AssetHoldState.REMOTE})
     assert seqs(plan.batches) == [[1]] and plan.held == () and plan.dropped == ()

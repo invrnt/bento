@@ -124,7 +124,7 @@ def test_vault_not_ready_at_run_time_skips_and_backfill_retries(tmp_path: Path) 
     run(scenario())
 
 
-def test_originals_upload_before_thumbnails_and_thumbnail_rows_follow_the_remote_ref(tmp_path: Path) -> None:
+def test_thumbnails_upload_before_originals_and_previews_and_rows_follow_remote_ref(tmp_path: Path) -> None:
     async def scenario() -> None:
         store = await vault_remote_store(tmp_path)
         components = pipeline_for(migrated_data_dir(tmp_path), RemoteSwitch(store))
@@ -146,8 +146,7 @@ def test_originals_upload_before_thumbnails_and_thumbnail_rows_follow_the_remote
         assert sorted(kinds) == ["original", "preview", "thumbnail"]
         await JobRunner(components).run_all()
 
-        assert store.stored[0].kind == BlobKind.ORIGINAL
-        assert {ref.kind for ref in store.stored} == {BlobKind.ORIGINAL, BlobKind.THUMBNAIL, BlobKind.PREVIEW}
+        assert [ref.kind for ref in store.stored] == [BlobKind.THUMBNAIL, BlobKind.ORIGINAL, BlobKind.PREVIEW]
         with session_scope(components.session_factory) as session:
             assert session.scalars(select(BlobRefModel).where(BlobRefModel.backend == "local")).all() == []
             thumbnail = session.scalar(select(ThumbnailModel).where(ThumbnailModel.asset_id == result.asset.id))

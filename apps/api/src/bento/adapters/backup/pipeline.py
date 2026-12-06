@@ -88,7 +88,12 @@ class SQLitePipelineCatalog:
                 BlobRefModel.id.not_in(scheduled),
             )
             .order_by(
-                case((BlobRefModel.kind == BlobKind.ORIGINAL.value, 0), else_=1),
+                case(
+                    (BlobRefModel.kind == BlobKind.THUMBNAIL.value, 0),
+                    (BlobRefModel.kind == BlobKind.ORIGINAL.value, 1),
+                    else_=2,
+                ),
+                AssetModel.taken_local.desc().nullslast(),
                 BlobRefModel.created_at.asc(),
                 BlobRefModel.id.asc(),
             )
@@ -104,6 +109,7 @@ class SQLitePipelineCatalog:
             return ()
         statement = (
             select(JobModel)
+            .outerjoin(AssetModel, AssetModel.id == JobModel.asset_id)
             .where(
                 JobModel.type == JobType.REMOTE_UPLOAD.value,
                 JobModel.status.in_((JobStatus.QUEUED.value, JobStatus.RETRYING.value)),
@@ -112,7 +118,12 @@ class SQLitePipelineCatalog:
                 JobModel.id != exclude_job_id,
                 job_payload_value("kind").in_([kind.value for kind in kinds]),
             )
-            .order_by(JobModel.priority.asc(), JobModel.created_at.asc(), JobModel.id.asc())
+            .order_by(
+                JobModel.priority.asc(),
+                AssetModel.taken_local.desc().nullslast(),
+                JobModel.created_at.asc(),
+                JobModel.id.asc(),
+            )
             .limit(limit)
         )
         with session_scope(self._session_factory) as session:

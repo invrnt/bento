@@ -796,7 +796,11 @@ class BackupService:
                 changed.append(row)
 
         if paths is None:
-            scanned = await asyncio.to_thread(lambda: list(self._scanner.scan(root, exclude=exclude)))
+            scanned = sorted(
+                await asyncio.to_thread(lambda: list(self._scanner.scan(root, exclude=exclude))),
+                key=lambda item: (item.mtime_ns, item.relative_path),
+                reverse=True,
+            )
             for item in scanned:
                 consider(item)
             seen = {item.relative_path for item in scanned}
@@ -1128,7 +1132,11 @@ class BackupService:
         """Full listing of one bucket: (queued, removed, highest generation seen)."""
         assert self._media is not None and source.bucket_id is not None
         bucket_id = source.bucket_id
-        items = await asyncio.to_thread(lambda: list(self._media.scan(bucket_id)))  # type: ignore[union-attr]
+        items = sorted(
+            await asyncio.to_thread(lambda: list(self._media.scan(bucket_id))),  # type: ignore[union-attr]
+            key=lambda item: (item.date_taken_ms or (item.date_modified_s or 0) * 1000, item.media_id),
+            reverse=True,
+        )
         for item in items:
             self._media_items[item.media_id] = item
         known = await self._files.snapshot(source.id)

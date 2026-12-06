@@ -30,6 +30,7 @@ from bento.adapters.sync.mapping import (
     PARTS_FIELD,
     REMOVED_FIELD,
     TELEGRAM_BACKEND,
+    THUMBNAIL,
     TRACKED_MODELS,
     TrackedModel,
     composite_key,
@@ -254,6 +255,8 @@ def _orm_changes(session: Session, pending: _Pending) -> list[_Planned]:
             handled_blobs.add(key)
             if obj.backend != TELEGRAM_BACKEND:
                 continue
+        if tracked is THUMBNAIL and not _is_remote_thumbnail_blob(session, obj.blob_ref_id):
+            continue
         planned.append(_Planned(tracked, key, SyncOpKind.UPSERT, _full_fields(session, tracked, obj)))
 
     for obj in list(session.dirty):
@@ -285,6 +288,8 @@ def _orm_changes(session: Session, pending: _Pending) -> list[_Planned]:
             handled_blobs.add(key)
             if _committed(obj, "backend") != TELEGRAM_BACKEND:
                 continue
+        if tracked is THUMBNAIL and not _is_remote_thumbnail_blob(session, _committed(obj, "blob_ref_id")):
+            continue
         planned.append(_deletion(tracked, key))
 
     pending.parts_touched.update(parts_parents - handled_blobs)
@@ -300,6 +305,16 @@ def _full_fields(session: Session, tracked: TrackedModel, obj: Any, *, parts_fro
     return fields
 
 
+def _is_remote_thumbnail_blob(session: Session, blob_ref_id: str | None) -> bool:
+    if not blob_ref_id or str(blob_ref_id).startswith("local_"):
+        return False
+    for pending in (*session.new, *session.dirty):
+        if isinstance(pending, BlobRefModel) and pending.id == blob_ref_id:
+            return pending.backend == TELEGRAM_BACKEND
+    row = session.get(BlobRefModel, blob_ref_id)
+    return row is not None and row.backend == TELEGRAM_BACKEND
+
+
 def _update_fields(session: Session, tracked: TrackedModel, obj: Any) -> dict[str, Any] | None:
     state = inspect(obj)
     if tracked is BLOB:
@@ -307,6 +322,11 @@ def _update_fields(session: Session, tracked: TrackedModel, obj: Any) -> dict[st
             return None
         if _committed(obj, "backend") != TELEGRAM_BACKEND:
             return _full_fields(session, tracked, obj)  # became remote: peers have never seen it
+    if tracked is THUMBNAIL:
+        if not _is_remote_thumbnail_blob(session, obj.blob_ref_id):
+            return None
+        if not _is_remote_thumbnail_blob(session, _committed(obj, "blob_ref_id")):
+            return _full_fields(session, tracked, obj)  # swapped from local_* to remote blob: peers never saw it
     changed: dict[str, Any] = {}
     for name, attribute in tracked.columns.items():
         history = state.attrs[attribute].history
