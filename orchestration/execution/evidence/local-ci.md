@@ -784,3 +784,50 @@ BUILD FAILED in 22s
 183 actionable tasks: 8 executed, 175 up-to-date
 ```
 </details>
+
+### Local CI FAIL — `b8e93f2824` (feat/peer-indexing-and-backup-ui)
+
+- Commit `b8e93f2824c004e1e1c967b8c57620c91c5528dc` · tree `34fe7276eb5a37147db89ba9efe07a29fedf060a` · Android: split avatar status (detekt complexity)
+- Ran 2026-12-05T23:50:49-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 2m25s · parallel lanes
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/b8e93f2824-20261205-234824`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 2m19s | exit 1; BUILD FAILED in 2m 18s; 22 tests completed, 2 failed |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+> WARN android: started with only 4238 MB MemAvailable (other lanes done)
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+> Task :feature:activity:finalizeTestRoborazziDebug
+> Task :app:testDebugUnitTest
+> Task :app:finalizeTestRoborazziDebug
+> Task :feature:devices:testDebugUnitTest
+> Task :feature:devices:finalizeTestRoborazziDebug
+
+[Incubating] Problems report is available at: file:///home/jc/.cache/bento-local-ci/android-slot/apps/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':feature:activity:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/jc/.cache/bento-local-ci/android-slot/apps/android/feature/activity/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 2m 18s
+843 actionable tasks: 195 executed, 5 from cache, 643 up-to-date
+```
+</details>
