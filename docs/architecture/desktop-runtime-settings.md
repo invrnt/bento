@@ -47,7 +47,7 @@ API, worker, doctor, `.env.example`, desktop forms, and documentation must consu
 
 Desktop mode:
 
-1. security/packaging policy and bootstrap arguments;
+1. security/packaging policy and bootstrap arguments, including the non-secret build configuration that desktop main forwards from `resources/build-config.json` (`BENTO_RELAY_URL` → `relay_url`, `BENTO_PUBLIC_SITE_URL` → `public_site_url`; read-only, `bento.infrastructure.settings.desktop_build_policy`);
 2. persisted user setting or secure-secret reference;
 3. one-time imported legacy `.env` value;
 4. safe default.

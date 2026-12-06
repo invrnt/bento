@@ -347,6 +347,23 @@ def live_index_peer_assets(settings: Settings) -> Callable[[], bool]:
     return read
 
 
+DESKTOP_BUILD_SETTINGS = {"relay_url": "BENTO_RELAY_URL", "public_site_url": "BENTO_PUBLIC_SITE_URL"}
+"""Non-secret build configuration that desktop main forwards from `resources/build-config.json`."""
+
+
+def desktop_build_policy(environ: Mapping[str, str]) -> dict[str, str]:
+    """Desktop reads no other environment, so these become policy (locked) when the build provides them.
+
+    Without this a packaged desktop app ran with the relay disabled and without the public join site.
+    """
+    values: dict[str, str] = {}
+    for key, alias in DESKTOP_BUILD_SETTINGS.items():
+        value = environ.get(alias, "").strip()
+        if value:
+            values[key] = value
+    return values
+
+
 def load_effective_settings(
     base: Settings | None = None,
     *,
@@ -363,6 +380,7 @@ def load_effective_settings(
             values={**saved.values, "data_dir": serialize_setting_value("data_dir", initial.data_dir)},
             secret_references=saved.secret_references,
         )
+    environment = environ if environ is not None else os.environ
     policy_values: dict[str, Any] = {"runtime_mode": initial.runtime_mode}
     if initial.runtime_mode == "desktop":
         policy_values.update(
@@ -372,9 +390,10 @@ def load_effective_settings(
                 "web_port": initial.web_port,
             }
         )
+        policy_values.update(desktop_build_policy(environment))
     snapshot = resolve_effective_settings(
         persisted=saved,
-        environ=environ if environ is not None else os.environ,
+        environ=environment,
         runtime_mode=initial.runtime_mode,
         policy_values=policy_values,
     )
@@ -384,7 +403,7 @@ def load_effective_settings(
         if not definition.secret:
             continue
         for alias in definition.env_aliases:
-            raw = (environ if environ is not None else os.environ).get(alias)
+            raw = environment.get(alias)
             if raw:
                 values[definition.key] = raw
                 break
