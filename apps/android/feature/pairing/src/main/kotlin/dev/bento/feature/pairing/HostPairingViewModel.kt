@@ -112,7 +112,17 @@ class HostPairingViewModel @Inject constructor(
     private var closed = false
 
     init {
-        start()
+        // Default: scan the code the new device shows (reverse flow). "Mostrar mi código" opens the classic flow.
+        _state.value = HostState(starting = false, scan = HostScan())
+    }
+
+    /** Retry after a failure: scan again after a scanned code, else a fresh code of this phone. */
+    fun retry() = if (_state.value.reverse) scanAgain() else start()
+
+    private fun scanAgain() {
+        stop()
+        closed = false
+        _state.value = HostState(starting = false, scan = HostScan())
     }
 
     fun start() {

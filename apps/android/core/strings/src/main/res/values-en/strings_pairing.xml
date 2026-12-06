@@ -132,7 +132,8 @@
     <string name="pairing_add_scan_join_code">That code is for joining from a new device. Scan the one shown by the device you want to add.</string>
     <string name="pairing_add_code_hint">12 characters. You can also paste the link the new device shows.</string>
     <string name="pairing_add_submit">Add device</string>
-    <string name="pairing_add_show_my_code">Show my code again</string>
+    <string name="pairing_add_show_my_code">Show my code</string>
+    <string name="pairing_add_scan_again">Scan again</string>
     <string name="pairing_add_connecting">Connecting to the new device…</string>
     <string name="pairing_add_problem_not_found">No device is showing that code. Check that it’s still open on the other screen.</string>
 

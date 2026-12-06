@@ -130,7 +130,7 @@ export function App() {
       <JoinRoute
         alreadyMember={member}
         hash={location.hash}
-        initialStep={gate.kind === "locked" ? "choose" : "code"}
+        initialStep={gate.kind === "locked" ? "choose" : "show"}
         onBack={() => navigate(defaultRoute)}
         onCreateVault={() => {
           setFirstRunStart("creating");

@@ -412,6 +412,21 @@ describe("showing a code for the phone to scan", () => {
     expect(api.callsTo("POST /pairing/show-code")).toHaveLength(1);
   });
 
+  it("opens on the QR by default on desktop (initialStep show)", async () => {
+    const { api } = renderJoin(
+      { "GET /pairing/pair_1": shown(), "POST /pairing/show-code": shown() },
+      { initialStep: "show" },
+    );
+    expect(await screen.findByTestId("show-code")).toHaveTextContent("K7Q2-MXR9-T4WA");
+    expect(api.callsTo("POST /pairing/show-code")).toHaveLength(1);
+  });
+
+  it("a prefilled code opens the code field instead of the QR", async () => {
+    const { api } = renderJoin({}, { initialCode: "K7Q2-MXR9-T4WA", initialStep: "show" });
+    expect(await screen.findByLabelText("Código de emparejamiento")).toHaveValue("K7Q2-MXR9-T4WA");
+    expect(api.callsTo("POST /pairing/show-code")).toHaveLength(0);
+  });
+
   it("cancels the shown code and goes back to typing one", async () => {
     const { api } = renderJoin({
       "DELETE /pairing/pair_1": pairing({ state: "cancelled" }),
