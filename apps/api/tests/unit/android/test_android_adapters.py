@@ -158,16 +158,22 @@ def test_media_tools_generator_images_videos_pdfs_and_pillow_fallback(tmp_path: 
         source.write_bytes(b"x")
 
         images = await generator.generate(_asset(AssetKind.IMAGE, "image/heic"), source)
-        assert [(f.kind, f.width) for f in images] == [
-            (BlobKind.THUMBNAIL, 256),
-            (BlobKind.THUMBNAIL, 1024),
-            (BlobKind.PREVIEW, 1600),
+        assert [(f.kind, f.width, f.mime_type) for f in images] == [
+            (BlobKind.THUMBNAIL, 256, "image/webp"),
+            (BlobKind.PREVIEW, 1600, "image/webp"),
         ]
         assert all(f.path.is_file() and len(f.sha256) == 64 for f in images)
         video = await generator.generate(_asset(AssetKind.VIDEO, "video/mp4"), source)
-        assert [call[0] for call in bridge.calls[-2:]] == ["videoFrame", "videoFrame"] and len(video) == 2
+        assert [call[0] for call in bridge.calls[-2:]] == ["videoFrame", "videoFrame"]
+        assert [(f.kind, f.width, f.mime_type) for f in video] == [
+            (BlobKind.THUMBNAIL, 256, "image/webp"),
+            (BlobKind.PREVIEW, 1024, "image/webp"),
+        ]
         pdf = await generator.generate(_asset(AssetKind.PDF, "application/pdf"), source)
-        assert [f.kind for f in pdf] == [BlobKind.THUMBNAIL, BlobKind.PREVIEW]
+        assert [(f.kind, f.mime_type) for f in pdf] == [
+            (BlobKind.THUMBNAIL, "image/webp"),
+            (BlobKind.PREVIEW, "image/webp"),
+        ]
         await generator.cleanup(images + video + pdf)
         assert not any(f.path.exists() for f in images + video + pdf)
 
@@ -176,7 +182,7 @@ def test_media_tools_generator_images_videos_pdfs_and_pillow_fallback(tmp_path: 
         Image.new("RGB", (40, 30)).save(tmp_path / "real.jpg")
         fallback = BridgeMediaGenerator(FakeMediaTools(unsupported=True), tmp_path / "cache2")
         produced = await fallback.generate(_asset(AssetKind.IMAGE, "image/jpeg"), tmp_path / "real.jpg")
-        assert produced and produced[0].mime_type == "image/jpeg"  # Pillow took over
+        assert produced and produced[0].mime_type in {"image/webp", "image/jpeg"}  # Pillow took over
 
         pages = await BridgePDFPageRenderer(FakeMediaTools(page_count=3), tmp_path / "pages").render_pages(
             asset_id="asset_pdf", source_path=source

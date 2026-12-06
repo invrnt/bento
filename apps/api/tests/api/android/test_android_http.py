@@ -187,7 +187,7 @@ def test_thumbnail_sizes_etag_timeline_paging_index_and_item_fields(android) -> 
     assert small.status_code == 200 and small.headers["cache-control"] == "private, max-age=31536000, immutable"
     medium = client.get(f"/api/assets/{ids[0]}/thumbnail", params={"size": 512})
     large = client.get(f"/api/assets/{ids[0]}/thumbnail", params={"size": 1024})
-    assert medium.headers["etag"] == large.headers["etag"] != small.headers["etag"]  # nearest not smaller: 1024
+    assert medium.headers["etag"] == large.headers["etag"] == small.headers["etag"]  # only 256 micro-thumb stored
     cached = client.get(
         f"/api/assets/{ids[0]}/thumbnail", params={"size": 256}, headers={"If-None-Match": small.headers["etag"]}
     )
