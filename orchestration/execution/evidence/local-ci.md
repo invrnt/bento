@@ -494,3 +494,23 @@ BUILD FAILED in 3m 12s
 | android-fast | gradle | PASS | 3m12s | BUILD SUCCESSFUL in 3m 11s |
 
 > android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+
+### Local CI PASS — `d0802ce0af` (HEAD)
+
+- Commit `d0802ce0af939471ebf3f45904832c5910debc79` · tree `36f2fd292d58bdb01525506060871b44275271ad` · Part lookup reads recent history once (no messages.search); record which request a long flood wait came from
+- Ran 2026-12-05T23:21:58-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 4m12s · parallel lanes · pytest -n 4
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/d0802ce0af-20261205-231746`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 1s |  |
+| backend | pytest | PASS | 1m22s | 2335 passed, 3 skipped, 11 warnings in 81.10s (0:01:21) |
+| release | unittest | PASS | 2s | Ran 58 tests in 1.742s |
+| release | version-check | PASS | 0s |  |
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | PASS | 2m40s | BUILD SUCCESSFUL in 2m 39s |
+
+> WARN python: started with only 2918 MB MemAvailable (other lanes done)
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+> WARN android: started with only 3530 MB MemAvailable (other lanes done)
