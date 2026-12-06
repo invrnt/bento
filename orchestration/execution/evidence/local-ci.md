@@ -831,3 +831,17 @@ BUILD FAILED in 2m 18s
 843 actionable tasks: 195 executed, 5 from cache, 643 up-to-date
 ```
 </details>
+
+### Local CI PASS — `1a4cd2b63d` (feat/peer-indexing-and-backup-ui)
+
+- Commit `1a4cd2b63d15bbac9021a0806511223ce3214919` · tree `2f7e3ebb06777f751803099740a69a918fdbf9b8` · Re-record activity sheet goldens for the accent backup row
+- Ran 2026-12-05T23:54:17-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 2m47s · parallel lanes
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/1a4cd2b63d-20261205-235129`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | PASS | 2m41s | BUILD SUCCESSFUL in 2m 40s |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
