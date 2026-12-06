@@ -315,17 +315,22 @@ class SyncEngine:
             )
         return bool(self._held) and self._monotonic() - self._last_full_check >= self._policy.held_recheck_seconds
 
-    async def flush(self, context: VaultContext, *, force: bool = False) -> int:
-        """Publish due outbox ops in sealed batches; returns the number of ops published."""
+    async def flush(self, context: VaultContext, *, force: bool = False, budget_seconds: float | None = None) -> int:
+        """Publish due outbox ops in sealed batches; returns the number of ops published.
+
+        With `budget_seconds`, stop after the round that crosses it even if ops remain (they stay due): a device
+        that keeps producing ops (a photo backup) must not hold off pulling other devices' changes indefinitely.
+        """
         async with self._lock:
             if await self.device_removed() or (not force and not await self.flush_due()):
                 return 0
             published = 0
+            deadline = None if budget_seconds is None else self._monotonic() + budget_seconds
             try:
                 while True:
-                    count, more = await self._flush_round(context)
+                    count, more = await self._flush_round(context, deadline)
                     published += count
-                    if not more:
+                    if not more or (deadline is not None and self._monotonic() >= deadline):
                         return published
             except BaseException:
                 # Unposted entries must be planned again: rescan the whole outbox next time.
@@ -333,7 +338,7 @@ class SyncEngine:
                 self._held.clear()
                 raise
 
-    async def _flush_round(self, context: VaultContext) -> tuple[int, bool]:
+    async def _flush_round(self, context: VaultContext, deadline: float | None = None) -> tuple[int, bool]:
         fresh = await self._outbox.page(after_seq=self._scanned_through, limit=self._policy.outbox_page_size)
         held_assets = set(self._held.values())
         full_check = self._monotonic() - self._last_full_check >= self._policy.held_recheck_seconds
@@ -373,7 +378,12 @@ class SyncEngine:
             self._scanned_through = max(self._scanned_through, fresh[-1].seq)
 
         published = 0
-        for batch in plan.batches:
+        for index, batch in enumerate(plan.batches):
+            if index and deadline is not None and self._monotonic() >= deadline:
+                # Out of time with batches left: rescan from the start next time (like after a failure).
+                self._scanned_through = 0
+                self._held.clear()
+                return published, True
             published += await self._post_batch(context, batch)
             for entry in batch:
                 self._held.pop(entry.seq, None)

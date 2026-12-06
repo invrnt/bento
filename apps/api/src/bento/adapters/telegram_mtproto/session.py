@@ -22,6 +22,12 @@ from bento.ports.key_store import TELEGRAM_SESSION, KeyStorePort
 
 T = TypeVar("T")
 
+SHORT_REQUEST_TIMEOUT_SECONDS = 30.0
+"""Bound for small account requests (connect, auth check, `get_me`). Telethon waits for an answer forever, and an
+answer can be lost (e.g. right after "Server resent the older message"); a timeout surfaces as `telegram_network`,
+so callers retry instead of hanging (a lost `get_me` once froze a worker's sync loop for good).
+"""
+
 
 class CallPolicy(Protocol):
     """Retries/flood-wait handling around one Telegram request (see `infrastructure/mtproto/flood.py`)."""
@@ -85,6 +91,7 @@ class MtprotoSession:
         self._me: TelegramAccount | None = None
         self._peers: dict[int, Any] = {}
         self._dialogs_lock = asyncio.Lock()
+        self.short_request_timeout_seconds = SHORT_REQUEST_TIMEOUT_SECONDS
 
     async def client(self) -> Any:
         """The connected client for the currently stored session (signed in or not)."""
@@ -101,7 +108,7 @@ class MtprotoSession:
                 self._peers.clear()
             client = self._client
         if not client.is_connected():
-            await self._guard(client.connect)
+            await self._guard(self._bounded(client.connect))
         return client
 
     async def has_stored_session(self) -> bool:
@@ -111,7 +118,7 @@ class MtprotoSession:
     async def authorized_client(self) -> Any:
         client = await self.client()
         if self._authorized is None:
-            self._authorized = bool(await self._guard(client.is_user_authorized))
+            self._authorized = bool(await self._guard(self._bounded(client.is_user_authorized)))
         if not self._authorized:
             raise not_authorized()
         return client
@@ -131,7 +138,7 @@ class MtprotoSession:
             return None
         if self._me is not None:
             return self._me
-        user = await self._guard(client.get_me)
+        user = await self._guard(self._bounded(client.get_me))
         if user is None:
             self._authorized = False
             return None
@@ -187,6 +194,10 @@ class MtprotoSession:
 
     def remember_peer(self, peer_id: int, peer: Any) -> None:
         self._peers[peer_id] = peer
+
+    def _bounded(self, operation: Callable[[], Awaitable[T]]) -> Callable[[], Awaitable[T]]:
+        timeout = self.short_request_timeout_seconds
+        return lambda: asyncio.wait_for(operation(), timeout=timeout)
 
     async def _guard(self, operation: Callable[[], Awaitable[T]]) -> T:
         try:
