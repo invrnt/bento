@@ -8,7 +8,7 @@
 #   scripts/local-ci.sh [--ref <sha|branch>] [components...] [options]
 #
 # Components (mirror .github/workflows/*.yml and the pre-push hooks):
-#   --backend         uv sync --frozen --extra dev --extra desktop; pytest (whole suite)
+#   --backend         uv sync --frozen --extra dev --extra desktop; pytest (whole suite, pytest-xdist workers)
 #   --backend-smoke   pytest tests/smoke + tests/api/android (minutes, not the whole suite)
 #   --web             npm ci; vitest; tsc -b && vite build
 #   --desktop         npm ci (web + desktop); vitest; tsc main process
@@ -26,19 +26,29 @@
 #   --merge           light + android-fast
 #   --full            light + android-full + journeys
 #   --auto <base>     pick components from the paths changed in <base>...<ref>
+#   (none given)      same as --auto origin/main
 # Options:
 #   --dry-run         print the plan and commands; create nothing, run nothing
-#   --parallel        run the backend lane, the TS lane and the Android lane concurrently (RAM-gated)
+#   --parallel        (default) run the backend, TS and Android lanes concurrently; each lane starts only when
+#                     MemAvailable covers it, otherwise it waits for the running lanes (never forced into low RAM)
+#   --serial          run the lanes one after another
+#   --fresh-android   build Android in the throwaway worktree instead of the reusable slot (cold Gradle)
 #   --record <file>   append the summary to <file> (e.g. orchestration/execution/evidence/local-ci.md)
 #   --log-dir <dir>   default: ~/.cache/bento-local-ci/runs/<short-sha>-<timestamp>
 #   --keep            keep the temporary worktree (default: removed at exit)
-#   --min-free-mb <n> wait for this much MemAvailable before each heavy lane (default 1500)
-#   --mem-wait <s>    how long to wait for memory before proceeding with a warning (default 600)
+#   --min-free-mb <n> MemAvailable each lane needs before it starts (default: python 3000, ts 1500, android 4500)
+#   --mem-wait <s>    serial mode: how long to wait for memory before proceeding with a warning (default 600)
+#   --pytest-workers <n> pytest-xdist workers (default: min(4, CPUs/2); 0 = no xdist)
 #   --step-timeout <s> kill a step after this long (default 2700; Android/emulator/desktop-native 7200)
 #
 # Environment overrides: BENTO_JAVA17, BENTO_BUILD_PYTHON, BENTO_ANDROID_WHEELS, BENTO_CI_NODE_DIR,
 # ANDROID_HOME, ANDROID_AVD_HOME, BENTO_AVD, BENTO_EMULATOR_LOCK, BENTO_EMULATOR_LOCK_WAIT, BENTO_CI_ROOT,
-# BENTO_CI_MEM_{BACKEND,TS,GRADLE,EMULATOR,DESKTOP_NATIVE} (systemd MemoryMax values, e.g. 3G).
+# BENTO_CI_MEM_{BACKEND,TS,GRADLE,EMULATOR,DESKTOP_NATIVE} (systemd MemoryMax values, e.g. 3G),
+# BENTO_CI_PYTEST_WORKERS.
+#
+# Android slot: the Android lane runs in one reusable worktree ($BENTO_CI_ROOT/android-slot, held under a flock so
+# two runs never share it). Its Gradle outputs survive between runs, so unchanged modules stay UP-TO-DATE instead of
+# being rebuilt or unpacked from the build cache under a new path.
 set -uo pipefail
 
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -60,7 +70,7 @@ GRADLE_FLAGS=(--no-daemon --console=plain --max-workers=3 "-Dorg.gradle.jvmargs=
   -Pkotlin.compiler.execution.strategy=in-process)
 
 # Memory ceilings per step (systemd user scope). Gradle: 2 GB heap + Kotlin in-process + workers + lint.
-MEM_BACKEND="${BENTO_CI_MEM_BACKEND:-3G}" MEM_TS="${BENTO_CI_MEM_TS:-2G}" MEM_GRADLE="${BENTO_CI_MEM_GRADLE:-5G}"
+MEM_BACKEND="${BENTO_CI_MEM_BACKEND:-4G}" MEM_TS="${BENTO_CI_MEM_TS:-2G}" MEM_GRADLE="${BENTO_CI_MEM_GRADLE:-5G}"
 MEM_EMULATOR="${BENTO_CI_MEM_EMULATOR:-7G}" MEM_DESKTOP_NATIVE="${BENTO_CI_MEM_DESKTOP_NATIVE:-4G}"
 
 node_dir() {
@@ -108,7 +118,10 @@ if [[ "${1:-}" == "__emulator-run" ]]; then shift; emulator_run "$@"; exit $?; f
 
 # ---------------------------------------------------------------- arguments
 STEP_TIMEOUT="${BENTO_CI_STEP_TIMEOUT:-2700}" STEP_TIMEOUT_LONG="${BENTO_CI_STEP_TIMEOUT_LONG:-7200}"
-REF=HEAD DRY_RUN=0 PARALLEL=0 KEEP=0 RECORD="" LOG_DIR="" AUTO_BASE="" MIN_FREE_MB=1500 MEM_WAIT=600
+REF=HEAD DRY_RUN=0 PARALLEL=1 KEEP=0 RECORD="" LOG_DIR="" AUTO_BASE="" MIN_FREE_MB="" MEM_WAIT=600 FRESH_ANDROID=0
+CPUS="$(nproc)"
+PYTEST_WORKERS="${BENTO_CI_PYTEST_WORKERS:-$(( CPUS / 2 < 4 ? CPUS / 2 : 4 ))}"
+SLOT="${BENTO_CI_ROOT:-$HOME/.cache/bento-local-ci}/android-slot"
 declare -A WANT=()
 want() { local c; for c in "$@"; do WANT[$c]=1; done; }
 while (( $# )); do
@@ -122,6 +135,9 @@ while (( $# )); do
     --auto) AUTO_BASE="${2:?}"; shift ;;
     --dry-run) DRY_RUN=1 ;;
     --parallel) PARALLEL=1 ;;
+    --serial) PARALLEL=0 ;;
+    --fresh-android) FRESH_ANDROID=1 ;;
+    --pytest-workers) PYTEST_WORKERS="${2:?}"; shift ;;
     --keep) KEEP=1 ;;
     --record) RECORD="$(readlink -m "${2:?}")"; shift ;;
     --log-dir) LOG_DIR="$(readlink -m "${2:?}")"; shift ;;
@@ -140,6 +156,10 @@ SHORT="${SHA:0:10}"
 TREE="$(git -C "$REPO" rev-parse "$SHA^{tree}")"
 SUBJECT="$(git -C "$REPO" log -1 --format=%s "$SHA")"
 
+if (( ! ${#WANT[@]} )) && [[ -z "$AUTO_BASE" ]]; then
+  AUTO_BASE=origin/main
+  log "no component given: --auto $AUTO_BASE"
+fi
 if [[ -n "$AUTO_BASE" ]]; then
   BASE_SHA="$(git -C "$REPO" merge-base "$AUTO_BASE" "$SHA")" || die "cannot resolve --auto base '$AUTO_BASE'"
   while IFS= read -r p; do
@@ -162,7 +182,7 @@ if [[ -n "$AUTO_BASE" ]]; then
     esac
   done < <(git -C "$REPO" diff --name-only "$BASE_SHA" "$SHA")
 fi
-(( ${#WANT[@]} )) || die "no component selected (try --light, --merge or --auto <base>)"
+(( ${#WANT[@]} )) || die "no component selected: nothing under the auto rules changed (pass components, e.g. --light or --merge)"
 
 SELECTED=()
 for c in "${COMPONENT_ORDER[@]}"; do [[ -n "${WANT[$c]:-}" ]] && SELECTED+=("$c"); done
@@ -187,17 +207,31 @@ record() { printf '%s\t%s\t%s\t%s\t%s\n' "$@" >>"$RESULTS"; }   # component step
 note() { printf '%s\n' "$*" >>"$NOTES"; log "$*"; }
 
 mem_available_mb() { awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo; }
-wait_for_memory() {   # wait_for_memory <lane>
+lane_need_mb() {   # MemAvailable a lane needs before it starts
+  [[ -n "$MIN_FREE_MB" ]] && { echo "$MIN_FREE_MB"; return; }
+  case "$1" in python) echo 3000 ;; ts) echo 1500 ;; *) echo 4500 ;; esac
+}
+any_alive() { local p; for p in "$@"; do kill -0 "$p" 2>/dev/null && return 0; done; return 1; }
+wait_for_memory() {   # wait_for_memory <lane> [pids of lanes already running]
   (( DRY_RUN )) && return 0
-  local need=$MIN_FREE_MB t=0
+  local lane=$1 need t=0; shift
+  need="$(lane_need_mb "$lane")"
   while (( $(mem_available_mb) < need )); do
-    (( t == 0 )) && log "$1: waiting for ${need} MB MemAvailable (now $(mem_available_mb) MB)"
-    if (( t >= MEM_WAIT )); then
-      note "WARN $1: started with only $(mem_available_mb) MB MemAvailable after waiting ${MEM_WAIT}s"
+    (( t == 0 )) && log "$lane: waiting for ${need} MB MemAvailable (now $(mem_available_mb) MB)"
+    if (( $# )); then
+      # Parallel: wait for the running lanes to free memory; once they are done, start regardless.
+      if ! any_alive "$@"; then
+        (( $(mem_available_mb) < need )) && note "WARN $lane: started with only $(mem_available_mb) MB MemAvailable (other lanes done)"
+        return 0
+      fi
+    elif (( t >= MEM_WAIT )); then
+      note "WARN $lane: started with only $(mem_available_mb) MB MemAvailable after waiting ${MEM_WAIT}s"
       return 0
     fi
-    sleep 10; t=$((t + 10))
+    sleep 5; t=$((t + 5))
   done
+  (( t > 0 )) && log "$lane: starting after ${t}s waiting for memory"
+  return 0
 }
 
 HAVE_SCOPE=0
@@ -228,7 +262,7 @@ detail_from_log() {
 # step <component> <name> <mem> <cwd-relative-to-worktree> <shell command>
 step() {
   local comp=$1 name=$2 mem=$3 rel=$4 cmd=$5
-  local cwd="$WT/$rel" logf="$LOG_DIR/$comp--$name.log"
+  local cwd="${STEP_ROOT:-$WT}/$rel" logf="$LOG_DIR/$comp--$name.log"
   if [[ -e "$LOG_DIR/.failed-$comp" ]]; then record "$comp" "$name" SKIP 0 "earlier step failed"; return 1; fi
   if (( DRY_RUN )); then
     printf '  %-15s %-20s mem<=%-4s cwd=%s\n      %s\n' "$comp" "$name" "$mem" "${rel:-.}" "$cmd"
@@ -261,7 +295,9 @@ GRADLEW="./gradlew ${GRADLE_FLAGS[*]@Q} -PbentoBuildPython=\"\$BENTO_BUILD_PYTHO
 # ---------------------------------------------------------------- components
 c_backend() {
   step backend uv-sync "$MEM_BACKEND" "" 'uv sync --project apps/api --frozen --extra dev --extra desktop'
-  step backend pytest "$MEM_BACKEND" apps/api 'uv run --frozen pytest -p no:cacheprovider'
+  local xdist=""
+  (( PYTEST_WORKERS > 0 )) && xdist=" -n $PYTEST_WORKERS --dist worksteal"
+  step backend pytest "$MEM_BACKEND" apps/api "uv run --frozen pytest -p no:cacheprovider$xdist"
 }
 c_backend-smoke() {
   step backend-smoke uv-sync "$MEM_BACKEND" "" 'uv sync --project apps/api --frozen --extra dev'
@@ -304,8 +340,9 @@ c_relay() {
 android_prepare() {
   (( DRY_RUN )) && { printf '  %-15s %-20s link python-wheels/dist -> %s; write local.properties\n' android prepare "$WHEELS"; return 0; }
   [[ -d "$WHEELS" ]] || { record "$1" prepare FAIL 0 "no wheels at $WHEELS (python-wheels/build_all.sh)"; : >"$LOG_DIR/.failed-$1"; return 1; }
-  ln -sfn "$WHEELS" "$WT/apps/android/python-wheels/dist"
-  printf 'sdk.dir=%s\n' "$SDK" >"$WT/apps/android/local.properties"
+  local root="${STEP_ROOT:-$WT}"
+  ln -sfn "$WHEELS" "$root/apps/android/python-wheels/dist"
+  printf 'sdk.dir=%s\n' "$SDK" >"$root/apps/android/local.properties"
 }
 c_android-fast() {
   android_prepare android-fast || return 1
@@ -330,10 +367,39 @@ c_benchmarks() {
   step benchmarks photos "$MEM_EMULATOR" apps/android "\"$SELF\" __emulator-run $GRADLEW :feature:photos-benchmark:connectedCheck"
 }
 
-run_lane() {   # run_lane <name> <components...>
+# The reusable Android worktree: take its lock (another run may hold it), then check out $SHA keeping build outputs.
+android_slot() {
+  (( FRESH_ANDROID || DRY_RUN )) && return 1
+  mkdir -p "$(dirname "$SLOT")"
+  exec 8>"$SLOT.lock"
+  if ! flock -n 8; then
+    log "android: waiting for the Android slot (another local-ci run holds $SLOT.lock)"
+    flock 8
+  fi
+  if ! git -C "$SLOT" rev-parse --git-dir >/dev/null 2>&1; then
+    rm -rf "$SLOT"; git -C "$REPO" worktree prune
+    git -C "$REPO" worktree add --detach --quiet "$SLOT" "$SHA" || return 1
+  else
+    git -C "$SLOT" checkout --detach --quiet --force "$SHA" || return 1
+  fi
+  # Tracked files now match $SHA; drop untracked leftovers but keep Gradle/Kotlin outputs and caches.
+  git -C "$SLOT" clean -ffdxq -e build/ -e .gradle/ -e .kotlin/ -e node_modules/ -e local.properties -e python-wheels/dist
+  return 0
+}
+
+run_lane() {   # run_lane <name> [--after <pids...> --] <components...>
   local lane=$1 c; shift
+  local others=()
+  if [[ "${1:-}" == --after ]]; then
+    shift; while [[ "${1:-}" != -- ]]; do others+=("$1"); shift; done; shift
+  fi
   (( $# )) || return 0
-  wait_for_memory "$lane"
+  local STEP_ROOT=""
+  if [[ "$lane" == android ]] && android_slot; then
+    STEP_ROOT="$SLOT"
+    note "android: reusable slot $SLOT (incremental Gradle; --fresh-android for a cold build)"
+  fi
+  wait_for_memory "$lane" "${others[@]}"
   for c in "$@"; do "c_$c" || true; done
 }
 
@@ -385,9 +451,10 @@ for c in "${SELECTED[@]}"; do
   esac
 done
 if (( PARALLEL && ! DRY_RUN )); then
-  run_lane python "${LANE_PY[@]}" & p1=$!
-  sleep 2; run_lane ts "${LANE_TS[@]}" & p2=$!
-  sleep 2; run_lane android "${LANE_ANDROID[@]}" & p3=$!
+  # Lightest lanes first; each later lane waits for memory while the earlier ones run.
+  run_lane ts "${LANE_TS[@]}" & p1=$!
+  sleep 2; run_lane python --after "$p1" -- "${LANE_PY[@]}" & p2=$!
+  sleep 2; run_lane android --after "$p1" "$p2" -- "${LANE_ANDROID[@]}" & p3=$!
   wait $p1 $p2 $p3
 else
   run_lane python "${LANE_PY[@]}"
@@ -405,8 +472,9 @@ SUMMARY="$LOG_DIR/summary.md"
 {
   printf '### Local CI %s — `%s` (%s)\n\n' "$OVERALL" "$SHORT" "$REF"
   printf -- '- Commit `%s` · tree `%s` · %s\n' "$SHA" "$TREE" "$SUBJECT"
-  printf -- '- Ran %s on %s (%s CPU, %s GB RAM) · total %s%s\n' "$(date -Iseconds)" "$(uname -sr)" "$(nproc)" \
-    "$(awk '/MemTotal/ {printf "%.0f", $2/1048576}' /proc/meminfo)" "$(fmt_dur "$T_TOTAL")" "$( (( PARALLEL )) && echo ' · parallel lanes')"
+  printf -- '- Ran %s on %s (%s CPU, %s GB RAM) · total %s%s%s\n' "$(date -Iseconds)" "$(uname -sr)" "$(nproc)" \
+    "$(awk '/MemTotal/ {printf "%.0f", $2/1048576}' /proc/meminfo)" "$(fmt_dur "$T_TOTAL")" "$( (( PARALLEL )) && echo ' · parallel lanes')" \
+    "$( [[ -n "${WANT[backend]:-}" ]] && (( PYTEST_WORKERS > 0 )) && echo " · pytest -n $PYTEST_WORKERS")"
   printf -- '- Toolchain: uv %s · node %s · java %s · script `%s`\n' \
     "$(uv --version 2>/dev/null | awk '{print $2}')" "$(node -v 2>/dev/null)" \
     "$("$JAVA17/bin/java" -version 2>&1 | awk -F'"' '/version/ {print $2; exit}')" \
