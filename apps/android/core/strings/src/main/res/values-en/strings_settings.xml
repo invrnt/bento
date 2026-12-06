@@ -169,6 +169,7 @@
     </plurals>
     <string name="backup_folders_choose_none">No folder is backed up</string>
     <string name="backup_folder_status_done">%1$s · all backed up</string>
+    <string name="backup_folder_status_scanning">%1$s · preparing backup…</string>
     <string name="backup_folder_status_error">%1$s · there was a problem, it will retry</string>
     <string name="backup_folder_status_since">%1$s · only new ones</string>
 </resources>

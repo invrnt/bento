@@ -450,6 +450,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "smartSearch.ocr.retry": "Retry install",
   "smartSearch.semantic.label": "Search by meaning",
   "smartSearch.semantic.body": "Find things even when you don't remember the exact words, like \"birthday at the beach\". It works on this computer, without the internet.",
+  "smartSearch.peerIndexing.label": "Index files from other devices",
+  "smartSearch.peerIndexing.body": "Uses previews stored in your vault (never downloads original files). Files imported from Telegram are never indexed.",
   "smartSearch.locked": "This option is controlled by this computer's configuration.",
   "smartSearch.badge.working": "In progress",
   "smartSearch.badge.paused": "Paused",

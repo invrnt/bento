@@ -548,6 +548,8 @@ export const enBase: Partial<Record<MessageKey, string>> = {
   "settings.dataMigration.required": "Choose what to do with the current data to continue.",
   "settings.ocr_provider.label": "Text recognition",
   "settings.ocr_provider.help": "Extracts text from images on this computer so you can search it.",
+  "settings.index_peer_assets.label": "Index files from other devices",
+  "settings.index_peer_assets.help": "Allows this computer to run OCR and search by meaning on backups from other devices using previews only.",
   "settings.embeddings_provider.label": "Semantic search",
   "settings.embeddings_provider.help": "Builds local representations to find content by meaning.",
   "settings.jina_model_path.label": "Jina model file",

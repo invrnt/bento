@@ -514,3 +514,334 @@ BUILD FAILED in 3m 12s
 > WARN python: started with only 2918 MB MemAvailable (other lanes done)
 > android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
 > WARN android: started with only 3530 MB MemAvailable (other lanes done)
+
+### Local CI FAIL — `c6fad13b01` (feat/peer-indexing-and-backup-ui)
+
+- Commit `c6fad13b014a9c54d2972428a20fb91c5c6bf96b` · tree `a85cc31105bd32664e3f18d87ac26cf96dd53b89` · Peer indexing: OCR/embeddings follow photos synced from other devices without re-downloading checked ones (migration 0012)
+- Ran 2026-12-05T23:41:57-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 1m46s · parallel lanes · pytest -n 4
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/c6fad13b01-20261205-234010`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 1s |  |
+| backend | pytest | FAIL | 1m41s | exit 1; 1 failed, 2427 passed, 3 skipped, 13 warnings in 98.52s (0:01:38) |
+| release | unittest | PASS | 2s | Ran 58 tests in 1.677s |
+| release | version-check | PASS | 0s |  |
+| web | npm-ci | PASS | 3s |  |
+| web | vitest | PASS | 15s | Tests 400 passed (400) |
+| web | build | PASS | 16s |  |
+| desktop | npm-ci | PASS | 6s |  |
+| desktop | vitest | PASS | 5s | Tests 347 passed (347) |
+| desktop | tsc-main | PASS | 3s |  |
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 36s | exit 1; BUILD FAILED in 36s |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+
+[Incubating] Problems report is available at: file:///home/jc/.cache/bento-local-ci/android-slot/apps/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':core:data:ktlintMainSourceSetCheck' (registered by plugin 'org.jlleitschuh.gradle.ktlint').
+> A failure occurred while executing org.jlleitschuh.gradle.ktlint.worker.ConsoleReportWorkAction
+   > KtLint found code style violations. Please see the following reports:
+     - /home/jc/.cache/bento-local-ci/android-slot/apps/android/core/data/build/reports/ktlint/ktlintMainSourceSetCheck/ktlintMainSourceSetCheck.txt
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 36s
+41 actionable tasks: 8 executed, 33 up-to-date
+```
+`backend--pytest.log`
+```
+tests/conftest.py:14
+  /home/jc/.cache/bento-local-ci/wt/c6fad13b01-20261205-234010/apps/api/tests/conftest.py:14: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient
+
+tests/unit/test_desktop_launcher.py::test_desktop_api_startup_failure_announces_nothing_and_fails_the_process
+tests/cli/test_cli_drive_integration.py::test_mkdir_p_is_idempotent_and_reuses_folders
+tests/cli/test_cli_drive_integration.py::test_ambiguous_names_need_ids
+  /home/jc/.cache/bento-local-ci/wt/c6fad13b01-20261205-234010/apps/api/.venv/lib/python3.13/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+tests/unit/test_desktop_launcher.py::test_desktop_api_startup_failure_announces_nothing_and_fails_the_process
+tests/cli/test_cli_drive_integration.py::test_mkdir_p_is_idempotent_and_reuses_folders
+tests/cli/test_cli_drive_integration.py::test_ambiguous_names_need_ids
+  /home/jc/.cache/bento-local-ci/wt/c6fad13b01-20261205-234010/apps/api/.venv/lib/python3.13/site-packages/uvicorn/protocols/websockets/websockets_impl.py:17: DeprecationWarning: websockets.server.WebSocketServerProtocol is deprecated
+    from websockets.server import WebSocketServerProtocol
+
+tests/integration/search/test_composite_search.py::test_date_type_folder_filters_and_facets
+tests/integration/search/test_composite_search.py::test_date_type_folder_filters_and_facets
+  /home/jc/.cache/bento-local-ci/wt/c6fad13b01-20261205-234010/apps/api/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py:952: DeprecationWarning: The default datetime adapter is deprecated as of Python 3.12; see the sqlite3 documentation for suggested replacement recipes
+    cursor.execute(statement, parameters)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/unit/android/test_engine_logging.py::test_install_routes_logging_and_stdout_to_a_redacted_file - AssertionError: assert 'token is <redacted>' in '2026-12-05 23:41:11,072 INFO stdout printed <redacted>\n'
+1 failed, 2427 passed, 3 skipped, 13 warnings in 98.52s (0:01:38)
+```
+</details>
+
+### Local CI FAIL — `d2b867919d` (feat/peer-indexing-and-backup-ui)
+
+- Commit `d2b867919d46166a4b9edc27a2f326439d4820f6` · tree `a2aacdac9e926b9c36fa88d51085636d96bd4d8e` · Android: ktlint line length in backup progress
+- Ran 2026-12-05T23:44:19-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 1m50s · parallel lanes · pytest -n 4
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/d2b867919d-20261205-234228`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 0s |  |
+| backend | pytest | FAIL | 1m45s | exit 1; 1 failed, 2427 passed, 3 skipped, 13 warnings in 103.35s (0:01:43) |
+| release | unittest | PASS | 2s | Ran 58 tests in 1.675s |
+| release | version-check | PASS | 1s |  |
+| web | npm-ci | PASS | 3s |  |
+| web | vitest | PASS | 15s | Tests 400 passed (400) |
+| web | build | PASS | 12s |  |
+| desktop | npm-ci | PASS | 5s |  |
+| desktop | vitest | PASS | 4s | Tests 347 passed (347) |
+| desktop | tsc-main | PASS | 2s |  |
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 36s | exit 1; BUILD FAILED in 35s |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':core:data:detekt'.
+> Analysis failed with 1 issues.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 35s
+171 actionable tasks: 14 executed, 157 up-to-date
+```
+`backend--pytest.log`
+```
+tests/conftest.py:14
+  /home/jc/.cache/bento-local-ci/wt/d2b867919d-20261205-234228/apps/api/tests/conftest.py:14: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient
+
+tests/unit/test_desktop_launcher.py::test_desktop_api_startup_failure_announces_nothing_and_fails_the_process
+tests/cli/test_cli_drive_integration.py::test_mkdir_p_is_idempotent_and_reuses_folders
+tests/cli/test_cli_drive_integration.py::test_status_and_human_ls_in_spanish
+  /home/jc/.cache/bento-local-ci/wt/d2b867919d-20261205-234228/apps/api/.venv/lib/python3.13/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+tests/unit/test_desktop_launcher.py::test_desktop_api_startup_failure_announces_nothing_and_fails_the_process
+tests/cli/test_cli_drive_integration.py::test_mkdir_p_is_idempotent_and_reuses_folders
+tests/cli/test_cli_drive_integration.py::test_status_and_human_ls_in_spanish
+  /home/jc/.cache/bento-local-ci/wt/d2b867919d-20261205-234228/apps/api/.venv/lib/python3.13/site-packages/uvicorn/protocols/websockets/websockets_impl.py:17: DeprecationWarning: websockets.server.WebSocketServerProtocol is deprecated
+    from websockets.server import WebSocketServerProtocol
+
+tests/integration/search/test_composite_search.py::test_date_type_folder_filters_and_facets
+tests/integration/search/test_composite_search.py::test_date_type_folder_filters_and_facets
+  /home/jc/.cache/bento-local-ci/wt/d2b867919d-20261205-234228/apps/api/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py:952: DeprecationWarning: The default datetime adapter is deprecated as of Python 3.12; see the sqlite3 documentation for suggested replacement recipes
+    cursor.execute(statement, parameters)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/unit/android/test_engine_logging.py::test_install_routes_logging_and_stdout_to_a_redacted_file - AssertionError: assert 'token is <redacted>' in '2026-12-05 23:43:21,566 INFO stdout printed <redacted>\n'
+1 failed, 2427 passed, 3 skipped, 13 warnings in 103.35s (0:01:43)
+```
+</details>
+
+### Local CI FAIL — `928e9b5d7d` (feat/peer-indexing-and-backup-ui)
+
+- Commit `928e9b5d7d8e3daf3294294e73406540154c8a31` · tree `6d24c8331b45acc75e9306f4f3db99f1240a6295` · Fix ktlint in Photos progress; keep the redaction test independent of Alembic's logger config
+- Ran 2026-12-05T23:46:48-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 1m53s · parallel lanes · pytest -n 4
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/928e9b5d7d-20261205-234455`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 1s |  |
+| backend | pytest | PASS | 1m48s | 2428 passed, 3 skipped, 11 warnings in 106.47s (0:01:46) |
+| release | unittest | PASS | 2s | Ran 58 tests in 1.653s |
+| release | version-check | PASS | 0s |  |
+| web | npm-ci | PASS | 3s |  |
+| web | vitest | PASS | 19s | Tests 400 passed (400) |
+| web | build | PASS | 19s |  |
+| desktop | npm-ci | PASS | 8s |  |
+| desktop | vitest | PASS | 9s | Tests 347 passed (347) |
+| desktop | tsc-main | PASS | 3s |  |
+| android-fast | generators | PASS | 4s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 51s | exit 1; BUILD FAILED in 49s |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+> Task :core:designsystem:detekt
+> Task :feature:photos:runKtlintCheckOverMainSourceSet
+
+[Incubating] Problems report is available at: file:///home/jc/.cache/bento-local-ci/android-slot/apps/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':core:data:detekt'.
+> Analysis failed with 1 issues.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 49s
+171 actionable tasks: 6 executed, 165 up-to-date
+```
+</details>
+
+### Local CI FAIL — `ae57a5b6b5` (feat/peer-indexing-and-backup-ui)
+
+- Commit `ae57a5b6b5fd146ccf89b814936211c7ae5238f4` · tree `f79f56e7701adb00a64483aaf56caedc8db41b63` · Android: split backupLiveProgress (detekt complexity)
+- Ran 2026-12-05T23:47:37-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 28s · parallel lanes
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/ae57a5b6b5-20261205-234708`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| android-fast | generators | PASS | 1s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 22s | exit 1; BUILD FAILED in 22s |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+> Task :core:data:ktlintMainSourceSetCheck UP-TO-DATE
+> Task :feature:photos:detekt
+
+[Incubating] Problems report is available at: file:///home/jc/.cache/bento-local-ci/android-slot/apps/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':feature:activity:detekt'.
+> Analysis failed with 1 issues.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 22s
+183 actionable tasks: 8 executed, 175 up-to-date
+```
+</details>
+
+### Local CI FAIL — `b8e93f2824` (feat/peer-indexing-and-backup-ui)
+
+- Commit `b8e93f2824c004e1e1c967b8c57620c91c5528dc` · tree `34fe7276eb5a37147db89ba9efe07a29fedf060a` · Android: split avatar status (detekt complexity)
+- Ran 2026-12-05T23:50:49-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 2m25s · parallel lanes
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/b8e93f2824-20261205-234824`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 2m19s | exit 1; BUILD FAILED in 2m 18s; 22 tests completed, 2 failed |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+> WARN android: started with only 4238 MB MemAvailable (other lanes done)
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+> Task :feature:activity:finalizeTestRoborazziDebug
+> Task :app:testDebugUnitTest
+> Task :app:finalizeTestRoborazziDebug
+> Task :feature:devices:testDebugUnitTest
+> Task :feature:devices:finalizeTestRoborazziDebug
+
+[Incubating] Problems report is available at: file:///home/jc/.cache/bento-local-ci/android-slot/apps/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':feature:activity:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/jc/.cache/bento-local-ci/android-slot/apps/android/feature/activity/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 2m 18s
+843 actionable tasks: 195 executed, 5 from cache, 643 up-to-date
+```
+</details>
+
+### Local CI PASS — `1a4cd2b63d` (feat/peer-indexing-and-backup-ui)
+
+- Commit `1a4cd2b63d15bbac9021a0806511223ce3214919` · tree `2f7e3ebb06777f751803099740a69a918fdbf9b8` · Re-record activity sheet goldens for the accent backup row
+- Ran 2026-12-05T23:54:17-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 2m47s · parallel lanes
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/1a4cd2b63d-20261205-235129`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | PASS | 2m41s | BUILD SUCCESSFUL in 2m 40s |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)

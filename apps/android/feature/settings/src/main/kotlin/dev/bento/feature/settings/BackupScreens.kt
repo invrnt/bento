@@ -585,6 +585,7 @@ private fun FolderStatusRow(row: BucketRow, actions: BackupActions) {
         row.placeholder -> stringResource(StringsR.string.backup_choose_camera_empty)
         row.error != null -> stringResource(StringsR.string.backup_folder_status_error, stats)
         row.pending > 0 -> pluralStringResource(StringsR.plurals.backup_bucket_pending, row.pending, stats, row.pending)
+        row.active && !row.scanned -> stringResource(StringsR.string.backup_folder_status_scanning, stats)
         row.since == BackupSince.NewFromToday -> stringResource(StringsR.string.backup_folder_status_since, stats)
         else -> stringResource(StringsR.string.backup_folder_status_done, stats)
     }

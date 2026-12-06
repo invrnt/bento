@@ -6,7 +6,10 @@ from bento.adapters.embeddings.llama_cpp import (
     LlamaCppEmbeddingProvider,
 )
 from bento.adapters.embeddings.mock import MockEmbeddingProvider
-from bento.adapters.embeddings.sqlite_text import SQLiteEmbeddingTextCatalog
+from bento.adapters.embeddings.sqlite_text import (
+    SQLiteEmbeddingMetadataContext,
+    SQLiteEmbeddingTextCatalog,
+)
 
 __all__ = [
     "DisabledEmbeddingProvider",
@@ -15,5 +18,6 @@ __all__ = [
     "EmbeddingServerError",
     "LlamaCppEmbeddingProvider",
     "MockEmbeddingProvider",
+    "SQLiteEmbeddingMetadataContext",
     "SQLiteEmbeddingTextCatalog",
 ]

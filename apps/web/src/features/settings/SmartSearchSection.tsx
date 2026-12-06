@@ -5,6 +5,7 @@ import { installAddon, listAddons } from "../../api/addons";
 import type { AddonStatus } from "../../api/addons";
 import { apiClient } from "../../api/client";
 import type { ApiClient } from "../../api/client";
+import type { SettingDefinition } from "../../api/settings";
 import { Badge } from "../../components/Badge";
 import type { BadgeTone } from "../../components/Badge";
 import { Button } from "../../components/Button";
@@ -34,22 +35,30 @@ export type SmartSearchSectionProps = {
   pollIntervalMs?: number;
 };
 
+type SchemaField = SettingDefinition & { hidden?: boolean };
+
 /**
- * Ajustes › Búsqueda inteligente. OCR stays a plain switch saved with the settings bar
- * (`ocr_provider`); search by meaning is managed by `/api/smart-search` and never writes
- * `embeddings_provider` from here.
+ * Ajustes › Búsqueda inteligente. OCR (`ocr_provider`) and peer device indexing
+ * (`index_peer_assets`) stay plain switches saved with the settings bar; search by meaning is
+ * managed by `/api/smart-search` and never writes `embeddings_provider` from here.
  */
 export function SmartSearchSection({ client = apiClient, controller, idlePollIntervalMs, pollIntervalMs }: SmartSearchSectionProps) {
   if (controller.isLoading && !controller.schema) return <LoadingState />;
   if (controller.error && !controller.schema) return <ErrorState body={t("settings.settingsError.body")} onRetry={() => void controller.refresh()} />;
 
   const ocrField = controller.schema?.fields.find((field) => field.key === "ocr_provider");
+  const peerField: SchemaField | undefined = controller.schema?.fields.find((field) => field.key === "index_peer_assets");
+  const storageBackend = controller.values?.values.storage_backend?.value ?? controller.publicSettings?.storage_backend;
+  const isLocalOnly = storageBackend === "local";
 
   return (
     <div className="grid gap-4">
       <SettingsCard description={t("smartSearch.body")} icon={<Sparkles />} title={t("smartSearch.title")}>
         {ocrField ? <OcrRow client={client} controller={controller} locked={ocrField.locked || !ocrField.editable} /> : null}
         <SemanticSearchPanel client={client} idlePollIntervalMs={idlePollIntervalMs} pollIntervalMs={pollIntervalMs} />
+        {peerField && !peerField.hidden && !isLocalOnly ? (
+          <PeerIndexingRow controller={controller} locked={peerField.locked || !peerField.editable} />
+        ) : null}
       </SettingsCard>
       <Callout icon={<ScanText />} tone="neutral">
         {t("smartSearch.footnote")}
@@ -189,6 +198,26 @@ function OcrRow({ client, controller, locked }: { client: ApiClient; controller:
       label={t("smartSearch.ocr.label")}
       onChange={onToggle}
       trailing={trailingBadge}
+    />
+  );
+}
+
+function PeerIndexingRow({ controller, locked }: { controller: SettingsController; locked: boolean }) {
+  return (
+    <ToggleRow
+      checked={Boolean(controller.draft.index_peer_assets)}
+      description={
+        <>
+          {t("smartSearch.peerIndexing.body")}
+          {locked ? <span className="mt-1 block text-xs">{t("smartSearch.locked")}</span> : null}
+        </>
+      }
+      disabled={locked}
+      label={t("smartSearch.peerIndexing.label")}
+      onChange={(checked) => {
+        if (locked) return;
+        controller.setValue("index_peer_assets", checked);
+      }}
     />
   );
 }

@@ -1,5 +1,6 @@
 package dev.bento.feature.photos
 
+import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -7,12 +8,19 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -22,20 +30,26 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import dev.bento.api.generated.PhotoMemoryResponse
+import dev.bento.data.BackupLiveProgress
 import dev.bento.data.TimelineLayout
 import dev.bento.designsystem.component.AttentionCard
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonVariant
+import dev.bento.designsystem.component.BentoIcon
 import dev.bento.designsystem.component.BentoSnackbarHost
 import dev.bento.designsystem.component.BentoSnackbarHostState
 import dev.bento.designsystem.component.BentoTopBar
@@ -44,9 +58,12 @@ import dev.bento.designsystem.component.EmptyState
 import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.FloatingActionBar
 import dev.bento.designsystem.component.LoadingState
+import dev.bento.designsystem.component.ProgressBar
 import dev.bento.designsystem.component.StatusAvatar
+import dev.bento.designsystem.format.formatCount
 import dev.bento.designsystem.format.pluralCountResource
 import dev.bento.designsystem.generated.BentoIcons
+import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
 import kotlinx.coroutines.launch
@@ -68,7 +85,11 @@ enum class PhotosLoad { Live, Cached, FirstRun, Empty, Error }
 // State wiring for the screen (cached vs live vs empty); the decisions are in PhotosContent and PhotosCards.
 @Suppress("CyclomaticComplexMethod", "LongMethod")
 @Composable
-fun PhotosRoute(navigation: PhotosNavigation, animatedScope: AnimatedVisibilityScope? = null) {
+fun PhotosRoute(
+    navigation: PhotosNavigation,
+    animatedScope: AnimatedVisibilityScope? = null,
+    avatar: (@Composable () -> Unit)? = null
+) {
     val vm: PhotosViewModel = hiltViewModel()
     val items = vm.cells.collectAsLazyPagingItems()
     val monthItems = vm.monthCells.collectAsLazyPagingItems()
@@ -78,6 +99,7 @@ fun PhotosRoute(navigation: PhotosNavigation, animatedScope: AnimatedVisibilityS
     val density by vm.density.collectAsStateWithLifecycle()
     val card by vm.card.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
+    val backupProgress by vm.backupProgress.collectAsStateWithLifecycle()
     val busy by vm.actions.busy.collectAsStateWithLifecycle()
     val message by vm.messages.collectAsStateWithLifecycle()
     val memory by vm.memory.collectAsStateWithLifecycle()
@@ -99,7 +121,7 @@ fun PhotosRoute(navigation: PhotosNavigation, animatedScope: AnimatedVisibilityS
         else -> PhotosLoad.FirstRun
     }
     val gridState = remember { MediaGridState(density) }
-    val hasTop = card != null || memory != null
+    val hasTop = card != null || memory != null || backupProgress != null
     val cellsFor: (GridDensity) -> MediaCells = { d ->
         if (load == PhotosLoad.Live) {
             when (d.headers) {
@@ -184,7 +206,9 @@ fun PhotosRoute(navigation: PhotosNavigation, animatedScope: AnimatedVisibilityS
             onOpenMemory = vm::openMemory,
             onDismissMemory = vm::dismissMemory,
             resolver = vm.resolver.takeIf { load == PhotosLoad.Live },
-            animatedScope = animatedScope
+            animatedScope = animatedScope,
+            avatar = avatar,
+            backupProgress = backupProgress
         )
     }
 }
@@ -213,7 +237,9 @@ fun PhotosContent(
     onDismissMemory: () -> Unit = {},
     /** Live Fotos: day / month / all selections over unloaded photos become server tokens. */
     resolver: SelectionResolver? = null,
-    animatedScope: AnimatedVisibilityScope? = null
+    animatedScope: AnimatedVisibilityScope? = null,
+    avatar: (@Composable () -> Unit)? = null,
+    backupProgress: BackupLiveProgress? = null
 ) {
     val c = BentoTheme.colors
     var sheet by rememberSheetState()
@@ -234,7 +260,7 @@ fun PhotosContent(
     ReportDrawnWhen { load == PhotosLoad.Empty || load == PhotosLoad.Error || FirstThumbnail.shown.value }
     // A card that arrives while the grid sits at the top is inserted above the first visible item (lazy lists keep
     // the visible item in place), so it would never be seen: reveal it.
-    val hasTop = card != null || memory != null
+    val hasTop = card != null || memory != null || backupProgress != null
     LaunchedEffect(hasTop) {
         val grid = gridState.current
         if (hasTop && grid.firstVisibleItemIndex == 1 && grid.firstVisibleItemScrollOffset == 0) grid.scrollToItem(0)
@@ -242,6 +268,9 @@ fun PhotosContent(
     val top: (@Composable () -> Unit)? = if (hasTop) {
         {
             Column(Modifier.fillMaxWidth()) {
+                backupProgress?.let {
+                    PhotosBackupBanner(it, onClick = if (it.isWaiting) navigation.openBackupSettings else navigation.openAccount)
+                }
                 card?.let { PhotosCardView(it, navigation, onDismissBackupCard) }
                 memory?.let { m -> MemoryCard(m, onOpen = { onOpenMemory(m) }, onDismiss = onDismissMemory) }
             }
@@ -262,7 +291,7 @@ fun PhotosContent(
                 BentoTopBar(
                     searchLabel = stringResource(StringsR.string.common_action_search_bento),
                     onSearchClick = navigation.openSearch,
-                    avatar = {
+                    avatar = avatar ?: {
                         StatusAvatar(
                             name = account.name ?: stringResource(StringsR.string.photos_avatar_fallback),
                             status = account.status,
@@ -283,27 +312,35 @@ fun PhotosContent(
 
                     PhotosLoad.Empty -> Column(Modifier.fillMaxSize()) {
                         card?.let { PhotosCardView(it, navigation, onDismissBackupCard) }
-                        EmptyState(
-                            title = stringResource(StringsR.string.photos_empty_title),
-                            body = stringResource(StringsR.string.photos_empty_body),
-                            icon = BentoIcons.Images,
-                            modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp)
-                        ) {
-                            Column {
-                                BentoButton(
-                                    stringResource(StringsR.string.photos_empty_backup),
-                                    navigation.openBackupSettings,
-                                    variant = BentoButtonVariant.Primary,
-                                    leadingIcon = BentoIcons.Smartphone,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                BentoButton(
-                                    stringResource(StringsR.string.photos_empty_upload),
-                                    onUpload,
-                                    variant = BentoButtonVariant.Secondary,
-                                    leadingIcon = BentoIcons.Upload,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                                )
+                        if (backupProgress != null) {
+                            FirstBackupEmptyState(
+                                progress = backupProgress,
+                                navigation = navigation,
+                                modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp)
+                            )
+                        } else {
+                            EmptyState(
+                                title = stringResource(StringsR.string.photos_empty_title),
+                                body = stringResource(StringsR.string.photos_empty_body),
+                                icon = BentoIcons.Images,
+                                modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp)
+                            ) {
+                                Column {
+                                    BentoButton(
+                                        stringResource(StringsR.string.photos_empty_backup),
+                                        navigation.openBackupSettings,
+                                        variant = BentoButtonVariant.Primary,
+                                        leadingIcon = BentoIcons.Smartphone,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    BentoButton(
+                                        stringResource(StringsR.string.photos_empty_upload),
+                                        onUpload,
+                                        variant = BentoButtonVariant.Secondary,
+                                        leadingIcon = BentoIcons.Upload,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -480,5 +517,171 @@ fun PhotosCardView(card: PhotosCard, navigation: PhotosNavigation, onDismissBack
             onDismiss = onDismissBackup,
             modifier = modifier
         )
+    }
+}
+
+@Composable
+private fun backupTitle(progress: BackupLiveProgress): String = when {
+    progress.paused -> stringResource(StringsR.string.photos_backup_paused_title)
+    progress.effectivePaused || progress.waitReason == "battery" -> stringResource(StringsR.string.photos_backup_waiting_battery_title)
+    progress.waitReason == "wifi" -> stringResource(StringsR.string.photos_backup_waiting_wifi_title)
+    progress.waitReason == "charging" -> stringResource(StringsR.string.photos_backup_waiting_charging_title)
+    progress.waitReason == "offline" -> stringResource(StringsR.string.photos_backup_waiting_offline_title)
+    progress.waitReason == "thermal" -> stringResource(StringsR.string.photos_backup_waiting_thermal_title)
+    progress.scanning -> stringResource(StringsR.string.photos_backup_preparing_title)
+    else -> stringResource(StringsR.string.photos_backup_uploading_title)
+}
+
+@Composable
+private fun backupDetail(progress: BackupLiveProgress): String {
+    val context = LocalContext.current
+    val countPart = when {
+        progress.scanning && progress.filesTotal == 0 -> stringResource(StringsR.string.photos_backup_scanning_detail)
+
+        progress.filesTotal > 0 -> stringResource(
+            StringsR.string.photos_backup_count_of,
+            formatCount(progress.filesDone),
+            formatCount(progress.filesTotal)
+        )
+
+        progress.totalPending > 0 -> pluralCountResource(StringsR.plurals.photos_backup_remaining, progress.totalPending)
+
+        else -> stringResource(StringsR.string.photos_backup_scanning_detail)
+    }
+    val bytesPart = if (progress.bytesTotal > 0L) {
+        stringResource(
+            StringsR.string.common_unit_progress_of,
+            Formatter.formatShortFileSize(context, progress.bytesDone),
+            Formatter.formatShortFileSize(context, progress.bytesTotal)
+        )
+    } else {
+        null
+    }
+    return listOfNotNull(countPart, bytesPart).joinToString(" · ")
+}
+
+@Composable
+private fun FirstBackupEmptyState(
+    progress: BackupLiveProgress,
+    navigation: PhotosNavigation,
+    modifier: Modifier = Modifier
+) {
+    val c = BentoTheme.colors
+    val title = backupTitle(progress)
+    val detail = backupDetail(progress)
+    val icon = when {
+        progress.paused || progress.effectivePaused || progress.waitReason == "battery" -> BentoIcons.Pause
+        progress.waitReason == "offline" -> BentoIcons.CloudOff
+        else -> BentoIcons.CloudUpload
+    }
+    val tint = if (progress.isWaiting) c.warning else c.accent
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(BentoShapes.lg)
+                .background(c.raised)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clip(BentoShapes.lg)
+                    .background(if (progress.isWaiting) c.warningSoft else c.accentSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                BentoIcon(icon, contentDescription = null, tint = tint)
+            }
+            Text(
+                text = title,
+                color = c.ink,
+                style = BentoTheme.typography.sectionTitle,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+            Text(
+                text = detail,
+                color = c.ink,
+                style = BentoTheme.typography.labelStrong,
+                textAlign = TextAlign.Center
+            )
+            if (!progress.isWaiting) {
+                ProgressBar(
+                    progress = progress.fraction,
+                    label = "$title. $detail",
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                )
+            }
+            Text(
+                text = stringResource(StringsR.string.photos_backup_first_body),
+                color = c.inkMuted,
+                style = BentoTheme.typography.body,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(4.dp))
+            BentoButton(
+                text = stringResource(
+                    if (progress.isWaiting) StringsR.string.photos_backup_action_settings else StringsR.string.photos_backup_action_activity
+                ),
+                onClick = if (progress.isWaiting) navigation.openBackupSettings else navigation.openAccount,
+                variant = BentoButtonVariant.Primary,
+                modifier = Modifier.fillMaxWidth()
+            )
+            BentoButton(
+                text = stringResource(
+                    if (progress.isWaiting) StringsR.string.photos_backup_action_activity else StringsR.string.photos_backup_action_settings
+                ),
+                onClick = if (progress.isWaiting) navigation.openAccount else navigation.openBackupSettings,
+                variant = BentoButtonVariant.Secondary,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun PhotosBackupBanner(progress: BackupLiveProgress, onClick: () -> Unit) {
+    val c = BentoTheme.colors
+    val title = backupTitle(progress)
+    val detail = backupDetail(progress)
+    val icon = when {
+        progress.paused || progress.effectivePaused || progress.waitReason == "battery" -> BentoIcons.Pause
+        progress.waitReason == "offline" -> BentoIcons.CloudOff
+        else -> BentoIcons.CloudUpload
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(BentoShapes.lg)
+            .background(c.raised)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            BentoIcon(
+                icon,
+                contentDescription = null,
+                tint = if (progress.isWaiting) c.warning else c.accent
+            )
+            Column(Modifier.weight(1f)) {
+                Text(title, color = c.ink, style = BentoTheme.typography.bodyStrong)
+                Text(detail, color = c.inkMuted, style = BentoTheme.typography.metadata)
+            }
+            BentoIcon(BentoIcons.ChevronRight, contentDescription = null, tint = c.inkMuted)
+        }
+        if (!progress.isWaiting) {
+            ProgressBar(
+                progress = progress.fraction,
+                label = "$title. $detail",
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }

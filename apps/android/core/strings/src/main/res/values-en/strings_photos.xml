@@ -26,6 +26,23 @@
     <string name="photos_empty_body">Back up this phone’s photos or upload a few to get started.</string>
     <string name="photos_empty_backup">Back up phone photos</string>
     <string name="photos_empty_upload">Upload photos</string>
+    <string name="photos_backup_preparing_title">Preparing your photos and videos…</string>
+    <string name="photos_backup_uploading_title">Backing up your photos and videos</string>
+    <string name="photos_backup_waiting_wifi_title">Waiting for Wi-Fi to back up</string>
+    <string name="photos_backup_waiting_battery_title">Backup paused for battery</string>
+    <string name="photos_backup_waiting_charging_title">Waiting for a charger to back up</string>
+    <string name="photos_backup_waiting_offline_title">Offline — waiting to back up</string>
+    <string name="photos_backup_waiting_thermal_title">Backup paused while phone cools</string>
+    <string name="photos_backup_paused_title">Backup paused</string>
+    <string name="photos_backup_first_body">Your photos and videos are encrypted on this phone and will appear here as they upload.</string>
+    <string name="photos_backup_scanning_detail">Scanning your library to start uploading…</string>
+    <string name="photos_backup_count_of">%1$s of %2$s items</string>
+    <string name="photos_backup_action_activity">View activity</string>
+    <string name="photos_backup_action_settings">Backup settings</string>
+    <plurals name="photos_backup_remaining">
+        <item quantity="one">%1$s item left to upload</item>
+        <item quantity="other">%1$s items left to upload</item>
+    </plurals>
     <string name="photos_error_load">We couldn’t load your photos. Your library is safe.</string>
     <string name="photos_card_backup_title">Back up this phone’s photos</string>
     <string name="photos_card_backup_body">They’re encrypted before leaving and kept in your cloud.</string>

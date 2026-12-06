@@ -267,11 +267,19 @@ private fun Transfers(overview: ActivityOverview) {
         }
         if (backup != null) {
             val header = BackupHeader.of(true, MediaAccess.Full, backup, overview.policy)
+            val summary = BackupCopy.header(context, header, System.currentTimeMillis())
             ListRow(
                 headline = stringResource(StringsR.string.activity_backup_row),
-                supporting = BackupCopy.header(context, header, System.currentTimeMillis()),
-                leading = { BentoIcon(BentoIcons.CloudUpload, contentDescription = null, tint = BentoTheme.colors.inkMuted) }
+                supporting = summary,
+                leading = { BentoIcon(BentoIcons.CloudUpload, contentDescription = null, tint = BentoTheme.colors.accent) }
             )
+            if (rows.isEmpty() && header is BackupHeader.Running) {
+                ProgressBar(
+                    progress = null,
+                    modifier = Modifier.padding(start = 66.dp, end = 16.dp, bottom = 8.dp),
+                    label = summary
+                )
+            }
         }
     }
 }

@@ -42,6 +42,7 @@ data class BucketRow(
     val enabled: Boolean = false,
     val sinceMs: Long? = null,
     val pending: Int = 0,
+    val scanned: Boolean = true,
     val error: String? = null,
     val thumbnails: List<Uri> = emptyList()
 ) {
@@ -114,6 +115,7 @@ object BackupChooser {
                 enabled = source?.enabled == true,
                 sinceMs = source?.sinceMs,
                 pending = (source?.filesPending ?: 0L).toInt(),
+                scanned = source == null || source.lastScanAt != null,
                 error = source?.error,
                 thumbnails = s.bucketId?.let(thumbnails).orEmpty()
             )
