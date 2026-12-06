@@ -3,19 +3,28 @@ import type { MouseEvent } from "react";
 import { memo, useState } from "react";
 import type { PhotoAsset } from "../../api/photos";
 import { assetThumbnailUrl } from "../../api/photos";
+import { ActionContextMenu } from "../../components/ActionContextMenu";
 import type { MenuItem } from "../../components/Menu";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatMessage } from "../../lib/format";
 import { safeThumbHashToDataURL } from "../../lib/thumbhash";
-import { ActionContextMenu } from "../drive/ActionContextMenu";
+
+/** A tile's right-click menu: the photo's own actions, or the selection's when the tile is part of it. */
+export type PhotoContextMenu = {
+  /** Shown above the entries (the selection count). */
+  heading?: string;
+  /** Evaluated only while the menu is open. */
+  items: () => MenuItem[];
+  onOpenChange?: (open: boolean) => void;
+};
 
 export type PhotoCardProps = {
   asset: PhotoAsset;
   focused: boolean;
   index: number;
-  /** Right-click actions (Vista rápida, Enviar por Telegram…, Eliminar). */
-  menuItems?: MenuItem[];
+  /** Right-click menu (Abrir, Enviar por Telegram…, Eliminar…). */
+  menu?: PhotoContextMenu;
   onActivate: (asset: PhotoAsset, index: number, event: MouseEvent<HTMLElement>) => void;
   onFocusIndex: (index: number) => void;
   onToggleSelect: (asset: PhotoAsset, index: number, event: MouseEvent<HTMLElement>) => void;
@@ -44,7 +53,7 @@ export const PhotoCard = memo(function PhotoCard({
   asset,
   focused,
   index,
-  menuItems,
+  menu,
   onActivate,
   onFocusIndex,
   onToggleSelect,
@@ -138,8 +147,13 @@ export const PhotoCard = memo(function PhotoCard({
     </div>
   );
 
-  return menuItems?.length ? (
-    <ActionContextMenu items={menuItems} label={formatMessage("photos.actions", { name: asset.filename })}>
+  return menu ? (
+    <ActionContextMenu
+      heading={menu.heading}
+      items={menu.items}
+      label={formatMessage("photos.actions", { name: asset.filename })}
+      onOpenChange={menu.onOpenChange}
+    >
       {tile}
     </ActionContextMenu>
   ) : (

@@ -5,13 +5,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { PhotoAsset } from "../../api/photos";
 import { Button } from "../../components/Button";
 import { CheckboxBox } from "../../components/Checkbox";
-import type { MenuItem } from "../../components/Menu";
 import { Spinner } from "../../components/Spinner";
 import { useElementSize } from "../../components/useElementSize";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatMessage, formatPlural } from "../../lib/format";
 import { formatDayLabel, formatDayLong, formatMonthLabel, localDateString } from "./dateGrouping";
+import type { PhotoContextMenu } from "./PhotoCard";
 import { PhotoCard } from "./PhotoCard";
 import type { TimelineLayout, TimelineRow } from "./timeline/rows";
 import {
@@ -45,7 +45,7 @@ export type PhotoGridProps = {
   /** Content above the first month (e.g. the Recuerdos card); scrolls with the grid. */
   header?: ReactNode;
   loadingMore?: boolean;
-  menuFor?: (asset: PhotoAsset) => MenuItem[];
+  menuFor?: (asset: PhotoAsset) => PhotoContextMenu;
   onLoadMore: () => void;
   onOpen: (asset: PhotoAsset) => void;
   onScrollTargetDone?: () => void;
@@ -391,7 +391,7 @@ export function PhotoGrid({
                   focused={index === tabIndexTarget}
                   index={index}
                   key={asset.id}
-                  menuItems={menuFor?.(asset)}
+                  menu={menuFor?.(asset)}
                   onActivate={activate}
                   onFocusIndex={setFocusIndex}
                   onToggleSelect={toggleFromCheck}

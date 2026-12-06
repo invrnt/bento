@@ -3,10 +3,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { absoluteApiPath } from "../../api/client";
 import type { TrashItem } from "../../api/trash";
+import { ActionContextMenu } from "../../components/ActionContextMenu";
 import { Button } from "../../components/Button";
 import { CheckboxBox } from "../../components/Checkbox";
 import { Dialog } from "../../components/Dialog";
 import { IconButton } from "../../components/IconButton";
+import type { MenuItem } from "../../components/Menu";
 import { Menu } from "../../components/Menu";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
@@ -16,6 +18,7 @@ import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatDay, formatMessage, formatPlural } from "../../lib/format";
 import { FileTypeIcon } from "../drive/FileTypeIcon";
+import { trashItemActions, trashListActions } from "./trashActions";
 import type { TrashApi } from "./useTrash";
 import { defaultTrashApi, useTrash } from "./useTrash";
 
@@ -24,6 +27,8 @@ export type TrashPageProps = {
   /** Clock used for "se borrará pronto" emphasis; injectable for tests. */
   now?: Date;
 };
+
+type RowContextMenu = { heading?: string; items: MenuItem[]; onOpenChange: (open: boolean) => void };
 
 type Confirmation = { ids: string[]; type: "purge" } | { type: "empty" };
 
@@ -109,6 +114,36 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
     }
   }
 
+  /**
+   * Right-click menu of one row: the whole selection when the row is part of a multi-selection, otherwise that item.
+   * Right-clicking a row outside the selection replaces the selection with it (see docs/design/context-menus.md).
+   */
+  function rowContextMenu(item: TrashItem): RowContextMenu {
+    const onOpenChange = (open: boolean) => {
+      if (open && selectedIds.length > 0 && !selected.has(item.id)) {
+        setSelected(new Set([item.id]));
+      }
+    };
+    if (selected.has(item.id) && selectedIds.length > 1) {
+      const ids = selectedIds;
+      return {
+        heading: formatPlural(ids.length, { one: "trash.selection.one", other: "trash.selection.other" }),
+        items: trashItemActions({
+          onPurge: () => setConfirmation({ ids, type: "purge" }),
+          onRestore: () => void restore(ids),
+        }),
+        onOpenChange,
+      };
+    }
+    return {
+      items: trashItemActions({
+        onPurge: () => setConfirmation({ ids: [item.id], type: "purge" }),
+        onRestore: () => void restore([item.id]),
+      }),
+      onOpenChange,
+    };
+  }
+
   async function loadMore() {
     if (!(await trash.loadMore())) {
       showToast({ message: t("trash.toast.failed"), tone: "danger" });
@@ -151,25 +186,31 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
             someSelected={someSelected}
             totalBytes={totalBytes}
           />
-          <div className="relative min-h-[24rem] flex-1 overflow-hidden rounded-lg border border-line bg-raised shadow-xs">
-            <VirtualList
-              ariaLabel={t("trash.listLabel")}
-              estimateSize={64}
-              fill
-              getKey={(item) => item.id}
-              items={items}
-              renderItem={(item) => (
-                <TrashRow
-                  item={item}
-                  now={now}
-                  onPurge={() => setConfirmation({ ids: [item.id], type: "purge" })}
-                  onRestore={() => void restore([item.id])}
-                  onToggle={() => toggle(item.id)}
-                  selected={selected.has(item.id)}
-                />
-              )}
-            />
-          </div>
+          <ActionContextMenu
+            items={trashListActions({ onEmpty: () => setConfirmation({ type: "empty" }) })}
+            label={t("trash.listLabel")}
+          >
+            <div className="relative min-h-[24rem] flex-1 overflow-hidden rounded-lg border border-line bg-raised shadow-xs">
+              <VirtualList
+                ariaLabel={t("trash.listLabel")}
+                estimateSize={64}
+                fill
+                getKey={(item) => item.id}
+                items={items}
+                renderItem={(item) => (
+                  <TrashRow
+                    contextMenu={rowContextMenu(item)}
+                    item={item}
+                    now={now}
+                    onPurge={() => setConfirmation({ ids: [item.id], type: "purge" })}
+                    onRestore={() => void restore([item.id])}
+                    onToggle={() => toggle(item.id)}
+                    selected={selected.has(item.id)}
+                  />
+                )}
+              />
+            </div>
+          </ActionContextMenu>
           {trash.nextCursor ? (
             <div className="flex justify-center">
               <Button loading={trash.loadingMore} onClick={() => void loadMore()} variant="ghost">
@@ -282,6 +323,7 @@ function SelectAll({
 }
 
 function TrashRow({
+  contextMenu,
   item,
   now,
   onPurge,
@@ -289,6 +331,7 @@ function TrashRow({
   onToggle,
   selected,
 }: {
+  contextMenu: RowContextMenu;
   item: TrashItem;
   now?: Date;
   onPurge: () => void;
@@ -307,67 +350,64 @@ function TrashRow({
     .join(" · ");
 
   return (
-    <article
-      className={cx(
-        "grid h-full grid-cols-[1rem_2.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-line px-3 transition-colors duration-150 sm:grid-cols-[1rem_2.25rem_minmax(0,1fr)_12rem_auto]",
-        selected ? "bg-accent-soft" : "hover:bg-hover",
-      )}
+    <ActionContextMenu
+      heading={contextMenu.heading}
+      items={contextMenu.items}
+      label={contextMenu.heading ?? formatMessage("trash.actions", { name: item.name })}
+      onOpenChange={contextMenu.onOpenChange}
     >
-      <CheckboxBox
-        aria-label={formatMessage(selected ? "trash.unselect" : "trash.select", { name: item.name })}
-        checked={selected}
-        onChange={onToggle}
-      />
-      <FileTypeIcon
-        name={item.name}
-        previewSrc={item.thumbnail_url ? absoluteApiPath(item.thumbnail_url) : null}
-        size="list"
-        type={item.type === "folder" ? "folder" : "asset"}
-      />
-      <div className="grid min-w-0 gap-0.5">
-        <span className="truncate text-base font-medium text-ink">{item.name}</span>
-        <span className="truncate text-xs tabular-nums text-ink-subtle">
-          {meta}
-          <span className="sm:hidden"> · {purgeText}</span>
-        </span>
-      </div>
-      <span
+      <article
         className={cx(
-          "hidden truncate text-sm sm:block",
-          purgeSoon ? "font-medium text-warning-ink" : "text-ink-muted",
+          "grid h-full grid-cols-[1rem_2.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-line px-3 transition-colors duration-150 sm:grid-cols-[1rem_2.25rem_minmax(0,1fr)_12rem_auto]",
+          selected ? "bg-accent-soft" : "hover:bg-hover",
         )}
       >
-        {purgeText}
-      </span>
-      <div className="flex items-center gap-1">
-        <Button
-          aria-label={formatMessage("trash.restoreItem", { name: item.name })}
-          className="max-sm:px-2"
-          leadingIcon={<ArchiveRestore />}
-          onClick={onRestore}
-          size="sm"
-          variant="ghost"
-        >
-          <span className="hidden sm:inline">{t("trash.restore")}</span>
-        </Button>
-        <Menu
-          items={[
-            { icon: <ArchiveRestore />, id: "restore", label: t("trash.restore"), onSelect: onRestore },
-            {
-              icon: <Trash2 />,
-              id: "purge",
-              label: t("trash.purge"),
-              onSelect: onPurge,
-              separatorBefore: true,
-              tone: "danger",
-            },
-          ]}
-          label={formatMessage("trash.actions", { name: item.name })}
-          trigger={<MoreHorizontal aria-hidden="true" />}
-          triggerVariant="ghost"
+        <CheckboxBox
+          aria-label={formatMessage(selected ? "trash.unselect" : "trash.select", { name: item.name })}
+          checked={selected}
+          onChange={onToggle}
         />
-      </div>
-    </article>
+        <FileTypeIcon
+          name={item.name}
+          previewSrc={item.thumbnail_url ? absoluteApiPath(item.thumbnail_url) : null}
+          size="list"
+          type={item.type === "folder" ? "folder" : "asset"}
+        />
+        <div className="grid min-w-0 gap-0.5">
+          <span className="truncate text-base font-medium text-ink">{item.name}</span>
+          <span className="truncate text-xs tabular-nums text-ink-subtle">
+            {meta}
+            <span className="sm:hidden"> · {purgeText}</span>
+          </span>
+        </div>
+        <span
+          className={cx(
+            "hidden truncate text-sm sm:block",
+            purgeSoon ? "font-medium text-warning-ink" : "text-ink-muted",
+          )}
+        >
+          {purgeText}
+        </span>
+        <div className="flex items-center gap-1">
+          <Button
+            aria-label={formatMessage("trash.restoreItem", { name: item.name })}
+            className="max-sm:px-2"
+            leadingIcon={<ArchiveRestore />}
+            onClick={onRestore}
+            size="sm"
+            variant="ghost"
+          >
+            <span className="hidden sm:inline">{t("trash.restore")}</span>
+          </Button>
+          <Menu
+            items={trashItemActions({ onPurge, onRestore })}
+            label={formatMessage("trash.actions", { name: item.name })}
+            trigger={<MoreHorizontal aria-hidden="true" />}
+            triggerVariant="ghost"
+          />
+        </div>
+      </article>
+    </ActionContextMenu>
   );
 }
 

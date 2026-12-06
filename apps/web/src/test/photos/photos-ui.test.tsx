@@ -130,7 +130,7 @@ describe("Photos UI", () => {
     expect(dialog.querySelector("video")).toHaveAttribute("src", "/api/assets/asset_1/content");
   });
 
-  it("offers Quick Look, sharing and delete from a photo's context menu", async () => {
+  it("offers Open, sharing and delete from a photo's context menu", async () => {
     const listChats = vi.fn(async () => ({ items: [{ id: 1, kind: "saved" as const, title: "Saved Messages" }] }));
     const api = photosApiMock({
       getTimeline: vi
@@ -140,12 +140,110 @@ describe("Photos UI", () => {
     render(<PhotosPage api={api} shareApi={{ listChats }} />);
 
     fireEvent.contextMenu(await screen.findByRole("gridcell", { name: "playa.jpg" }));
-    expect(await screen.findByRole("menuitem", { name: "Vista rápida" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "Abrir" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Eliminar" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "Enviar por Telegram…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Enviar por Telegram" });
     expect(within(dialog).getByText("playa.jpg")).toBeInTheDocument();
+  });
+
+  it("acts on the whole selection when right-clicking a selected photo", async () => {
+    const bulkAction = vi.fn(async () => ({ count: 2 }));
+    render(
+      <>
+        <PhotosPage api={photosApiMock({ bulkAction, getTimeline: twoPhotoTimeline() })} />
+        <ToastViewport />
+      </>,
+    );
+
+    await selectWithCtrl("playa.jpg", "cena.jpg");
+    fireEvent.contextMenu(screen.getByRole("gridcell", { name: "playa.jpg" }));
+
+    const menu = await screen.findByRole("menu", { name: "Acciones para playa.jpg" });
+    expect(within(menu).getByText("2 seleccionados")).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: "Abrir" })).not.toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Añadir a favoritos" }));
+
+    await waitFor(() =>
+      expect(bulkAction).toHaveBeenCalledWith({
+        action: "favorite",
+        asset_ids: ["asset_1", "asset_2"],
+        selection_id: null,
+      }),
+    );
+    expect(await screen.findByText("2 fotos marcadas como favoritas")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Acciones para la selección" })).toBeNull());
+
+    await selectWithCtrl("playa.jpg", "cena.jpg");
+    fireEvent.contextMenu(screen.getByRole("gridcell", { name: "cena.jpg" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Eliminar" }));
+
+    await waitFor(() =>
+      expect(bulkAction).toHaveBeenCalledWith({ action: "trash", asset_ids: ["asset_1", "asset_2"] }),
+    );
+  });
+
+  it("adds the selection to an album from the context submenu", async () => {
+    const bulkAction = vi.fn(async () => ({ count: 2 }));
+    const albums = albumsApiMock({
+      listAlbums: vi.fn().mockResolvedValue({ albums: [album()], next_cursor: null }),
+    });
+    render(
+      <>
+        <PhotosPage albumsApi={albums} api={photosApiMock({ bulkAction, getTimeline: twoPhotoTimeline() })} />
+        <ToastViewport />
+      </>,
+    );
+
+    await selectWithCtrl("playa.jpg", "cena.jpg");
+    fireEvent.contextMenu(screen.getByRole("gridcell", { name: "cena.jpg" }));
+    const submenu = await screen.findByRole("menuitem", { name: "Añadir a álbum" });
+    await waitFor(() => expect(albums.listAlbums).toHaveBeenCalled());
+    fireEvent.keyDown(submenu, { key: "ArrowRight" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Viaje" }));
+
+    await waitFor(() =>
+      expect(bulkAction).toHaveBeenCalledWith({
+        action: "add_to_album",
+        album_id: "album_1",
+        asset_ids: ["asset_1", "asset_2"],
+        selection_id: null,
+      }),
+    );
+    expect(await screen.findByText("2 añadidos a «Viaje»")).toBeInTheDocument();
+  });
+
+  it("drops the selection when right-clicking a photo outside it", async () => {
+    render(<PhotosPage api={photosApiMock({ getTimeline: twoPhotoTimeline() })} />);
+
+    await selectWithCtrl("cena.jpg");
+    expect(screen.getByRole("toolbar", { name: "Acciones para la selección" })).toBeInTheDocument();
+    fireEvent.contextMenu(screen.getByRole("gridcell", { name: "playa.jpg" }));
+
+    expect(await screen.findByRole("menuitem", { name: "Abrir" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Acciones para la selección" })).toBeNull());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Seleccionar" }));
+    expect(await screen.findByRole("toolbar", { name: "Acciones para la selección" })).toBeInTheDocument();
+    expect(screen.getByText("1 seleccionado")).toBeInTheDocument();
+  });
+
+  it("downloads and opens a photo from its context menu", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    render(<PhotosPage api={photosApiMock({ getTimeline: twoPhotoTimeline() })} />);
+
+    fireEvent.contextMenu(await screen.findByRole("gridcell", { name: "playa.jpg" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Descargar" }));
+    expect(open).toHaveBeenCalledWith(
+      expect.stringContaining("/assets/asset_1/download"),
+      "_blank",
+      "noopener,noreferrer",
+    );
+    open.mockRestore();
+
+    fireEvent.contextMenu(screen.getByRole("gridcell", { name: "playa.jpg" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Abrir" }));
+    expect(await screen.findByRole("dialog", { name: "playa.jpg" })).toBeInTheDocument();
   });
 
   it("moves a photo to trash from the viewer and undoes it", async () => {
@@ -286,6 +384,19 @@ function LightboxHarness() {
   );
 }
 
+function twoPhotoTimeline() {
+  return vi.fn().mockResolvedValue({
+    groups: [{ assets: [asset(), asset({ filename: "cena.jpg", id: "asset_2" })], date: "2026-06-20" }],
+    next_cursor: null,
+  });
+}
+
+async function selectWithCtrl(...names: string[]) {
+  for (const name of names) {
+    fireEvent.click(await screen.findByRole("gridcell", { name }), { ctrlKey: true });
+  }
+}
+
 function gridSelection() {
   return {
     clear: vi.fn(),
@@ -318,9 +429,11 @@ function albumsApiMock(overrides: Partial<AlbumsApi>): AlbumsApi {
   return {
     addAlbumItem: vi.fn().mockResolvedValue(album()),
     createAlbum: vi.fn().mockResolvedValue(album()),
+    deleteAlbum: vi.fn().mockResolvedValue(undefined),
     getAlbum: vi.fn().mockResolvedValue(album()),
     listAlbums: vi.fn().mockResolvedValue({ albums: [], next_cursor: null }),
     removeAlbumItem: vi.fn().mockResolvedValue(album()),
+    renameAlbum: vi.fn().mockResolvedValue(album()),
     ...overrides,
   };
 }

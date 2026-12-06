@@ -128,6 +128,73 @@ describe("TrashPage", () => {
     expect(await screen.findByText("Se borró «factura.pdf» para siempre")).toBeInTheDocument();
   });
 
+  it("restores one item from its right-click menu", async () => {
+    const api = createApi([item(), item({ id: "asset_2", name: "playa.jpg" })]);
+    renderTrash(api);
+
+    fireEvent.contextMenu(await screen.findByText("factura.pdf"));
+
+    const menu = await screen.findByRole("menu", { name: "Acciones para factura.pdf" });
+    expect(within(menu).getByRole("menuitem", { name: "Borrar para siempre" })).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Restaurar" }));
+
+    await waitFor(() => expect(api.restore).toHaveBeenCalledWith(["asset_1"]));
+    expect(await screen.findByText("Se restauró «factura.pdf»")).toBeInTheDocument();
+  });
+
+  it("acts on the whole selection when right-clicking a selected item", async () => {
+    const api = createApi([
+      item(),
+      item({ id: "asset_2", name: "playa.jpg" }),
+      item({ id: "asset_3", name: "nota.txt" }),
+    ]);
+    renderTrash(api);
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Seleccionar factura.pdf" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar playa.jpg" }));
+    fireEvent.contextMenu(screen.getByText("playa.jpg"));
+
+    const menu = await screen.findByRole("menu", { name: "2 seleccionados" });
+    expect(menu).toHaveTextContent("2 seleccionados");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Borrar para siempre" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Borrar para siempre" });
+    expect(dialog).toHaveTextContent("2 elementos");
+    expect(api.purge).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Borrar para siempre" }));
+
+    await waitFor(() => expect(api.purge).toHaveBeenCalledWith(["asset_1", "asset_2"]));
+  });
+
+  it("replaces the selection when right-clicking an item outside it", async () => {
+    const api = createApi([item(), item({ id: "asset_2", name: "playa.jpg" })]);
+    renderTrash(api);
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Seleccionar factura.pdf" }));
+    fireEvent.contextMenu(screen.getByText("playa.jpg"));
+
+    const menu = await screen.findByRole("menu", { name: "Acciones para playa.jpg" });
+    expect(screen.getByRole("checkbox", { hidden: true, name: "Seleccionar factura.pdf" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { hidden: true, name: "Deseleccionar playa.jpg" })).toBeChecked();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Restaurar" }));
+
+    await waitFor(() => expect(api.restore).toHaveBeenCalledWith(["asset_2"]));
+  });
+
+  it("empties the trash from the list's right-click menu after confirmation", async () => {
+    const api = createApi([item()]);
+    renderTrash(api);
+
+    fireEvent.contextMenu(await screen.findByRole("list", { name: "Elementos en la papelera" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Vaciar papelera" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Vaciar la papelera" });
+    expect(api.empty).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Vaciar papelera" }));
+
+    await waitFor(() => expect(api.empty).toHaveBeenCalled());
+  });
+
   it("empties the trash after confirmation", async () => {
     const api = createApi([item(), item({ id: "asset_2", name: "playa.jpg" })]);
     renderTrash(api);

@@ -1,8 +1,16 @@
 import { enBase } from "./en/base";
 import { enEveryday } from "./en/everyday";
+import { enMenusAlbums } from "./en/menusAlbums";
+import { enMenusDrive } from "./en/menusDrive";
+import { enMenusLists } from "./en/menusLists";
+import { enMenusPhotos } from "./en/menusPhotos";
 import { enOnboarding } from "./en/onboarding";
 import { enPhotos } from "./en/photos";
 import { esEveryday } from "./es/everyday";
+import { esMenusAlbums } from "./es/menusAlbums";
+import { esMenusDrive } from "./es/menusDrive";
+import { esMenusLists } from "./es/menusLists";
+import { esMenusPhotos } from "./es/menusPhotos";
 import { esOnboarding } from "./es/onboarding";
 import { esPhotos } from "./es/photos";
 import { detectLocale } from "./locale";
@@ -660,12 +668,30 @@ const esBase = {
   "onboarding.finish": "Terminar configuración",
 } as const;
 
-export const es = { ...esBase, ...esOnboarding, ...esEveryday, ...esPhotos } as const;
+export const es = {
+  ...esBase,
+  ...esOnboarding,
+  ...esEveryday,
+  ...esPhotos,
+  ...esMenusDrive,
+  ...esMenusPhotos,
+  ...esMenusAlbums,
+  ...esMenusLists,
+} as const;
 
 export type MessageKey = keyof typeof es;
 export type Locale = "es" | "en";
 
-export const en: Partial<Record<MessageKey, string>> = { ...enBase, ...enOnboarding, ...enEveryday, ...enPhotos };
+export const en: Partial<Record<MessageKey, string>> = {
+  ...enBase,
+  ...enOnboarding,
+  ...enEveryday,
+  ...enPhotos,
+  ...enMenusDrive,
+  ...enMenusPhotos,
+  ...enMenusAlbums,
+  ...enMenusLists,
+};
 
 export const dictionaries: Record<Locale, Partial<Record<MessageKey, string>>> = {
   en,

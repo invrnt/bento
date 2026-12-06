@@ -1,41 +1,43 @@
 import { Heart, HeartOff, SquareLibrary, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
-import type { Album, AlbumsApi } from "../../../api/albums";
+import type { Album } from "../../../api/albums";
 import { Button } from "../../../components/Button";
 import { IconButton } from "../../../components/IconButton";
 import { Menu } from "../../../components/Menu";
 import { t } from "../../../i18n/dictionary";
 import { formatPlural } from "../../../lib/format";
+import { albumChoiceItems } from "../photoMenus";
 
 export type BulkBarProps = {
-  albumsApi: AlbumsApi;
+  /** `null` while loading (see `useAlbumList`). */
+  albums: Album[] | null;
   busy: boolean;
   count: number;
+  /** The album being shown, left out of "Añadir a álbum". */
+  currentAlbumId?: string | null;
   onAddToAlbum: (album: Album) => void;
   onClear: () => void;
   onFavorite: (favorite: boolean) => void;
+  onLoadAlbums: () => void;
   onTrash: () => void;
 };
 
 /** Floating action bar for a multi-selection (favourite, add to album, trash). */
-export function BulkBar({ albumsApi, busy, count, onAddToAlbum, onClear, onFavorite, onTrash }: BulkBarProps) {
-  const [albums, setAlbums] = useState<Album[]>([]);
-
+export function BulkBar({
+  albums,
+  busy,
+  count,
+  currentAlbumId,
+  onAddToAlbum,
+  onClear,
+  onFavorite,
+  onLoadAlbums,
+  onTrash,
+}: BulkBarProps) {
   useEffect(() => {
-    let active = true;
-    albumsApi
-      .listAlbums({ limit: 100 })
-      .then((response) => {
-        if (active) setAlbums(response.albums);
-      })
-      .catch(() => {
-        if (active) setAlbums([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [albumsApi]);
+    onLoadAlbums();
+  }, [onLoadAlbums]);
 
   return (
     <div
@@ -62,16 +64,7 @@ export function BulkBar({ albumsApi, busy, count, onAddToAlbum, onClear, onFavor
         size="sm"
       />
       <Menu
-        items={
-          albums.length > 0
-            ? albums.map((album) => ({
-                icon: <SquareLibrary />,
-                id: album.id,
-                label: album.title,
-                onSelect: () => onAddToAlbum(album),
-              }))
-            : [{ disabled: true, id: "none", label: t("photos.bulk.noAlbums"), onSelect: () => undefined }]
-        }
+        items={albumChoiceItems(albums, onAddToAlbum, currentAlbumId)}
         label={t("photos.bulk.addToAlbum")}
         trigger={
           <>

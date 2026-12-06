@@ -2,12 +2,12 @@ import {
   ChevronDown,
   CornerDownLeft,
   Download,
-  Eye,
   FolderInput,
   FolderOpen,
   FolderPlus,
   FolderUp,
   HardDrive,
+  Images,
   Import,
   LayoutGrid,
   List,
@@ -23,9 +23,14 @@ import {
 import type { DragEvent, FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import type { Album, AlbumsApi } from "../../api/albums";
+import { albumsApi as defaultAlbumsApi } from "../../api/albums";
 import type { DriveApi, DriveBreadcrumb } from "../../api/drive";
 import { driveApi } from "../../api/drive";
+import type { PhotosApi } from "../../api/photos";
+import { photosApi as defaultPhotosApi } from "../../api/photos";
 import { restoreTrash } from "../../api/trash";
+import { ActionContextMenu } from "../../components/ActionContextMenu";
 import { Badge } from "../../components/Badge";
 import { Breadcrumb } from "../../components/Breadcrumb";
 import { Button } from "../../components/Button";
@@ -45,8 +50,9 @@ import { VirtualGrid } from "../../components/VirtualGrid";
 import { VirtualList } from "../../components/VirtualList";
 import type { MessageKey } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
+import { copyText } from "../../lib/clipboard";
 import { cx } from "../../lib/cx";
-import { formatMessage, formatPlural } from "../../lib/format";
+import { formatMessage, formatNumber, formatPlural } from "../../lib/format";
 import type { ImportApi } from "../import/ImportFromTelegramDialog";
 import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
 import { errorCode } from "../onboarding/apiErrors";
@@ -56,7 +62,6 @@ import { quickLookKeyHandlers, quickLookKind, useQuickLook } from "../quicklook/
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
 import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
 import { deleteWithUndo } from "../trash/undoableDelete";
-import { ActionContextMenu } from "./ActionContextMenu";
 import { downloadableDriveEntries, downloadDriveEntries, settleMoves, trashDriveEntries } from "./bulkOperations";
 import type { DriveDragItem } from "./dragMove";
 import {
@@ -67,6 +72,17 @@ import {
   startDriveDrag,
   useFolderDropTarget,
 } from "./dragMove";
+import type { AlbumsMenuState, DriveMenuActions, DriveSelectionActions, FolderRef } from "./driveMenus";
+import {
+  driveBackgroundMenu,
+  driveEntryMenu,
+  driveFolderMenu,
+  driveSelectionMenu,
+  folderHref,
+  isMediaEntry,
+  renameShortcut,
+  supportsBrowserTabs,
+} from "./driveMenus";
 import type { DriveEntry } from "./driveModel";
 import { entryFromItem, entryFromSearchItem, formatBytes, isIndexingState, isPartialFailureState } from "./driveModel";
 import { FileTypeIcon } from "./FileTypeIcon";
@@ -92,24 +108,30 @@ const gridMarqueeLayout = {
 const listMarqueeLayout = { kind: "list", rowHeight: 56 } as const satisfies MarqueeLayout;
 
 type PendingAction =
-  | { type: "create-folder" }
+  /** `parentId` (with its name for the dialog) creates inside another folder than the open one. */
+  | { parentId?: string | null; parentName?: string; type: "create-folder" }
+  | { entry: DriveEntry; type: "create-album" }
   | { entries: DriveEntry[]; type: "bulk-move" }
   | { entry: DriveEntry; type: "move" }
   | { entry: DriveEntry; type: "rename" };
 
 /** Everything an item card can do; built once per render by `DriveBrowser`. */
-type EntryHandlers = {
-  delete: (entry: DriveEntry) => void;
-  download: (entry: DriveEntry) => void;
+type EntryHandlers = DriveMenuActions & {
+  /** Right-click title: the selection count when `entry` is part of a multi-selection. */
+  contextHeading: (entry: DriveEntry) => string | undefined;
+  /** Right-click entries: the whole selection when `entry` is part of a multi-selection. */
+  contextItems: (entry: DriveEntry) => MenuItem[];
   /** What dragging `entry` carries: the whole selection when it is selected. */
   dragItems: (entry: DriveEntry) => DriveDragItem[];
   /** Ancestors of the listed folders, for refusing a drop of a folder into its own subtree. */
   folderPath: readonly string[];
+  /** Fetches the albums once, for the "Añadir a álbum" submenu. */
+  loadAlbums: () => void;
   moveInto: (items: DriveDragItem[], target: { id: string | null; name: string }) => void;
-  navigate: (folderId: string | null) => void;
-  openAction: (action: PendingAction) => void;
-  quickLook: (entry: DriveEntry) => void;
-  share: (entry: DriveEntry) => void;
+  /** Right-click outside the selection drops the selection; media entries also fetch the albums. */
+  onContextOpen: (entry: DriveEntry) => void;
+  /** Delete key: the whole selection when `entry` is part of a multi-selection. */
+  removeFromKeyboard: (entry: DriveEntry) => void;
 };
 
 const kindLabels: Record<FileTypeKind, MessageKey> = {
@@ -130,20 +152,30 @@ const listColumns =
   "grid-cols-[1rem_minmax(0,1fr)_2rem] sm:grid-cols-[1rem_minmax(0,1fr)_8.5rem_5.5rem_2rem] lg:grid-cols-[1rem_minmax(0,1fr)_8.5rem_5.5rem_8rem_2rem]";
 
 export type DriveBrowserProps = {
+  /** "Añadir a álbum" on photos and videos (Drive and Photos share asset ids). */
+  albumsApi?: Pick<AlbumsApi, "addAlbumItem" | "createAlbum" | "listAlbums">;
   api?: DriveApi;
+  /** Whether "open in a new tab" and "copy link" apply; the desktop host refuses new windows. */
+  browserTabs?: boolean;
+  copyToClipboard?: (text: string) => Promise<boolean>;
   importApi?: ImportApi;
   initialFolderId?: string | null;
   onNavigate?: (folderId: string | null) => void;
+  photosApi?: Pick<PhotosApi, "toggleFavorite">;
   /** Undo for deletes (`POST /trash/restore`). */
   restoreFromTrash?: (ids: string[]) => Promise<unknown>;
   shareApi?: ShareApi;
 };
 
 export function DriveBrowser({
+  albumsApi = defaultAlbumsApi,
   api = driveApi,
+  browserTabs = supportsBrowserTabs(),
+  copyToClipboard = copyText,
   importApi,
   initialFolderId = null,
   onNavigate,
+  photosApi = defaultPhotosApi,
   restoreFromTrash = restoreTrash,
   shareApi,
 }: DriveBrowserProps) {
@@ -163,6 +195,8 @@ export function DriveBrowser({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [albums, setAlbums] = useState<AlbumsMenuState>({ status: "idle" });
+  const albumsRequestedRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepthRef = useRef(0);
@@ -349,7 +383,24 @@ export function DriveBrowser({
           setActionError(t("drive.validation.nameRequired"));
           return;
         }
-        await api.createFolder({ name: value, parentId: folderId });
+        await api.createFolder({
+          name: value,
+          parentId: pendingAction.parentId === undefined ? folderId : pendingAction.parentId,
+        });
+      }
+
+      if (pendingAction.type === "create-album") {
+        if (!value) {
+          setActionError(t("drive.validation.nameRequired"));
+          return;
+        }
+        const album = await albumsApi.createAlbum(value);
+        setPendingAction(null);
+        setAlbums((current) =>
+          current.status === "ready" ? { albums: [album, ...current.albums], status: "ready" } : current,
+        );
+        await addToAlbum(pendingAction.entry, album);
+        return;
       }
 
       const moving = movingEntries(pendingAction);
@@ -439,20 +490,149 @@ export function DriveBrowser({
     }
   }
 
-  const handlers: EntryHandlers = {
-    delete: (entry) => void removeEntries([entry]),
+  /** Deleting a folder on the open path (tree or breadcrumb) first steps up to its parent. */
+  async function removeEntry(entry: DriveEntry) {
+    const pathIndex = entry.kind === "folder" ? breadcrumbs.findIndex((item) => item.folder_id === entry.id) : -1;
+    if (pathIndex <= 0) {
+      await removeEntries([entry]);
+      return;
+    }
+    navigate(breadcrumbs[pathIndex - 1].folder_id);
+    await deleteWithUndo({
+      // The listing re-fetches the new folder through the reload key (a refetch here would read the old one).
+      onChange: () => setReloadKey((current) => current + 1),
+      perform: () => trashDriveEntries(api, [entry]),
+      restore: restoreFromTrash,
+    });
+  }
+
+  function loadAlbums() {
+    if (albumsRequestedRef.current) {
+      return;
+    }
+    albumsRequestedRef.current = true;
+    setAlbums({ status: "loading" });
+    albumsApi.listAlbums({ limit: 100 }).then(
+      (response) => setAlbums({ albums: response.albums, status: "ready" }),
+      () => {
+        albumsRequestedRef.current = false;
+        setAlbums({ status: "error" });
+      },
+    );
+  }
+
+  async function addToAlbum(entry: DriveEntry, album: Album) {
+    try {
+      const updated = await albumsApi.addAlbumItem(album.id, entry.id);
+      setAlbums((current) =>
+        current.status === "ready"
+          ? { albums: current.albums.map((item) => (item.id === updated.id ? updated : item)), status: "ready" }
+          : current,
+      );
+      showToast({
+        message: formatMessage("drive.menu.addedToAlbum", { album: album.title, name: entry.name }),
+        tone: "success",
+      });
+    } catch {
+      showToast({ message: t("drive.menu.albumFailed"), tone: "danger" });
+    }
+  }
+
+  async function toggleFavorite(entry: DriveEntry) {
+    const favorite = entry.asset?.favorite !== true;
+    try {
+      await photosApi.toggleFavorite(entry.id, favorite);
+      showToast({ message: t(favorite ? "drive.menu.favorited" : "drive.menu.unfavorited"), tone: "success" });
+      await reload();
+    } catch {
+      showToast({ message: t("drive.error.action"), tone: "danger" });
+    }
+  }
+
+  async function copyWithToast(text: string, successKey: MessageKey) {
+    const copied = await copyToClipboard(text);
+    showToast(
+      copied ? { message: t(successKey), tone: "success" } : { message: t("drive.menu.copyFailed"), tone: "danger" },
+    );
+  }
+
+  const menuActions: DriveMenuActions = {
+    addToAlbum: (entry, album) => void addToAlbum(entry, album),
+    albums,
+    browserTabs,
+    copyLink: (id) => void copyWithToast(`${window.location.origin}${folderHref(id)}`, "drive.menu.linkCopied"),
+    copyName: (entry) => void copyWithToast(entry.name, "drive.menu.nameCopied"),
+    createAlbum: (entry) => openAction({ entry, type: "create-album" }),
+    createFolder: (parent: FolderRef) =>
+      openAction({ parentId: parent.id, parentName: parent.name, type: "create-folder" }),
+    delete: (entry) => void removeEntry(entry),
     download: (entry) => openInNewTab(api.downloadUrl(entry.id)),
+    isSelected: (entry) => selectedKeys.has(entryKey(entry)),
+    move: (entry) => openAction({ entry, type: "move" }),
+    navigate,
+    openInNewTab: (id) => openInNewTab(folderHref(id)),
+    quickLook: (entry) => quickLook.open(entry.id),
+    rename: (entry) => openAction({ entry, type: "rename" }),
+    share: (entry) => setShareTarget({ id: entry.id, name: entry.name }),
+    toggleFavorite: (entry) => void toggleFavorite(entry),
+    toggleSelection,
+  };
+
+  const selectionActions: DriveSelectionActions = {
+    clear: clearSelection,
+    delete: () => {
+      clearSelection();
+      void removeEntries(selectedEntries);
+    },
+    download: () => downloadDriveEntries(api, selectedEntries, openInNewTab),
+    move: () => openAction({ entries: selectedEntries, type: "bulk-move" }),
+  };
+
+  const inMultiSelection = (entry: DriveEntry) => selectedEntries.length > 1 && selectedKeys.has(entryKey(entry));
+
+  const handlers: EntryHandlers = {
+    ...menuActions,
+    contextHeading: (entry) =>
+      inMultiSelection(entry)
+        ? formatMessage("drive.menu.selectionHeading", { count: formatNumber(selectedEntries.length) })
+        : undefined,
+    contextItems: (entry) =>
+      inMultiSelection(entry)
+        ? driveSelectionMenu(selectedEntries, selectionActions)
+        : driveEntryMenu(entry, menuActions),
     dragItems: (entry) => (selectedKeys.has(entryKey(entry)) ? selectedEntries : [entry]).map(dragItemFromEntry),
     folderPath: showingSearch ? [] : breadcrumbs.flatMap((item) => (item.folder_id ? [item.folder_id] : [])),
+    loadAlbums,
     moveInto: (items, target) => void moveItems(items, target),
-    navigate,
-    openAction,
-    quickLook: (entry) => quickLook.open(entry.id),
-    share: (entry) => setShareTarget({ id: entry.id, name: entry.name }),
+    onContextOpen: (entry) => {
+      if (selectedKeys.size > 0 && !selectedKeys.has(entryKey(entry))) {
+        clearSelection();
+      }
+      if (isMediaEntry(entry)) {
+        loadAlbums();
+      }
+    },
+    removeFromKeyboard: (entry) => (inMultiSelection(entry) ? selectionActions.delete() : void removeEntries([entry])),
   };
+
+  const folderMenu = (folder: FolderRef) => driveFolderMenu(folder, menuActions);
 
   const pickFiles = () => fileInputRef.current?.click();
   const pickFolder = () => folderInputRef.current?.click();
+
+  const backgroundMenu = () =>
+    driveBackgroundMenu({
+      allSelected: allVisibleSelected,
+      createFolder: () => openAction({ type: "create-folder" }),
+      hasEntries: visibleEntries.length > 0,
+      layout,
+      pickFiles,
+      pickFolder,
+      refresh: () => void reload(),
+      selectAll: () => setSelectedKeys(new Set(visibleEntries.map(entryKey))),
+      setLayout,
+      uploading,
+    });
 
   const headerActions = (
     <div className="flex items-center gap-1">
@@ -549,6 +729,8 @@ export function DriveBrowser({
               const target = breadcrumbs[index];
               return target ? (
                 <BreadcrumbDropZone
+                  menu={() => folderMenu({ id: target.folder_id, name: target.name })}
+                  menuLabel={`${t("drive.action.menu")} ${target.name}`}
                   onDrop={(items) => void moveItems(items, { id: target.folder_id, name: target.name })}
                   targetId={target.folder_id}
                   targetPath={breadcrumbs
@@ -669,6 +851,7 @@ export function DriveBrowser({
           api={api}
           breadcrumbs={breadcrumbs}
           currentFolderId={folderId}
+          folderMenu={folderMenu}
           onMoveItems={(items, target) => void moveItems(items, target)}
           onNavigate={navigate}
           reloadKey={reloadKey}
@@ -693,21 +876,25 @@ export function DriveBrowser({
           ) : null}
 
           {!itemsState.loading && !itemsState.error && visibleEntries.length === 0 ? (
-            <EmptyState
-              action={
-                showingSearch ? (
-                  <Button leadingIcon={<X />} onClick={clearSearch}>
-                    {t("drive.search.clear")}
-                  </Button>
-                ) : (
-                  emptyActions
-                )
-              }
-              body={showingSearch ? t("drive.empty.searchBody") : t("drive.empty.body")}
-              className="flex-1"
-              icon={showingSearch ? <SearchX /> : <FolderOpen />}
-              title={showingSearch ? t("drive.empty.searchTitle") : t("drive.empty.title")}
-            />
+            <ActionContextMenu disabled={showingSearch} items={backgroundMenu} label={t("drive.menu.background")}>
+              <div className="flex flex-1 flex-col" data-testid="drive-empty">
+                <EmptyState
+                  action={
+                    showingSearch ? (
+                      <Button leadingIcon={<X />} onClick={clearSearch}>
+                        {t("drive.search.clear")}
+                      </Button>
+                    ) : (
+                      emptyActions
+                    )
+                  }
+                  body={showingSearch ? t("drive.empty.searchBody") : t("drive.empty.body")}
+                  className="flex-1"
+                  icon={showingSearch ? <SearchX /> : <FolderOpen />}
+                  title={showingSearch ? t("drive.empty.searchTitle") : t("drive.empty.title")}
+                />
+              </div>
+            </ActionContextMenu>
           ) : null}
 
           {visibleEntries.length > 0 ? (
@@ -719,58 +906,60 @@ export function DriveBrowser({
                 someVisibleSelected={someVisibleSelected}
               />
               {layout === "list" ? <ListHeader /> : null}
-              <div
-                className={cx("relative min-h-[26rem] flex-1", marquee.box && "select-none")}
-                data-testid="drive-entries"
-                onPointerDown={marquee.onPointerDown}
-                ref={entriesAreaRef}
-              >
-                {layout === "grid" ? (
-                  <VirtualGrid
-                    fill
-                    gap={gridMarqueeLayout.gap}
-                    getKey={(entry) => `${entry.kind}-${entry.id}`}
-                    items={visibleEntries}
-                    minColumnWidth={gridMarqueeLayout.minColumnWidth}
-                    renderItem={(entry) => (
-                      <DriveGridCard
-                        entry={entry}
-                        handlers={handlers}
-                        onToggleSelection={toggleSelection}
-                        searchMode={showingSearch}
-                        selected={selectedKeys.has(entryKey(entry))}
-                        selectionMode={selectionMode}
-                      />
-                    )}
-                    rowHeight={gridMarqueeLayout.rowHeight}
-                  />
-                ) : (
-                  <VirtualList
-                    estimateSize={listMarqueeLayout.rowHeight}
-                    fill
-                    getKey={(entry) => `${entry.kind}-${entry.id}`}
-                    items={visibleEntries}
-                    renderItem={(entry) => (
-                      <DriveListRow
-                        entry={entry}
-                        handlers={handlers}
-                        onToggleSelection={toggleSelection}
-                        searchMode={showingSearch}
-                        selected={selectedKeys.has(entryKey(entry))}
-                        selectionMode={selectionMode}
-                      />
-                    )}
-                  />
-                )}
-                {marquee.box ? (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute z-20 rounded-sm border border-accent bg-accent/15"
-                    data-testid="drive-marquee"
-                    style={marquee.box}
-                  />
-                ) : null}
-              </div>
+              <ActionContextMenu disabled={showingSearch} items={backgroundMenu} label={t("drive.menu.background")}>
+                <div
+                  className={cx("relative min-h-[26rem] flex-1", marquee.box && "select-none")}
+                  data-testid="drive-entries"
+                  onPointerDown={marquee.onPointerDown}
+                  ref={entriesAreaRef}
+                >
+                  {layout === "grid" ? (
+                    <VirtualGrid
+                      fill
+                      gap={gridMarqueeLayout.gap}
+                      getKey={(entry) => `${entry.kind}-${entry.id}`}
+                      items={visibleEntries}
+                      minColumnWidth={gridMarqueeLayout.minColumnWidth}
+                      renderItem={(entry) => (
+                        <DriveGridCard
+                          entry={entry}
+                          handlers={handlers}
+                          onToggleSelection={toggleSelection}
+                          searchMode={showingSearch}
+                          selected={selectedKeys.has(entryKey(entry))}
+                          selectionMode={selectionMode}
+                        />
+                      )}
+                      rowHeight={gridMarqueeLayout.rowHeight}
+                    />
+                  ) : (
+                    <VirtualList
+                      estimateSize={listMarqueeLayout.rowHeight}
+                      fill
+                      getKey={(entry) => `${entry.kind}-${entry.id}`}
+                      items={visibleEntries}
+                      renderItem={(entry) => (
+                        <DriveListRow
+                          entry={entry}
+                          handlers={handlers}
+                          onToggleSelection={toggleSelection}
+                          searchMode={showingSearch}
+                          selected={selectedKeys.has(entryKey(entry))}
+                          selectionMode={selectionMode}
+                        />
+                      )}
+                    />
+                  )}
+                  {marquee.box ? (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute z-20 rounded-sm border border-accent bg-accent/15"
+                      data-testid="drive-marquee"
+                      style={marquee.box}
+                    />
+                  ) : null}
+                </div>
+              </ActionContextMenu>
             </>
           ) : null}
         </div>
@@ -779,12 +968,9 @@ export function DriveBrowser({
       {selectionMode ? (
         <SelectionBar
           downloadableCount={downloadableEntries.length}
-          onBulkDelete={() => {
-            clearSelection();
-            void removeEntries(selectedEntries);
-          }}
-          onBulkDownload={() => downloadDriveEntries(api, selectedEntries, openInNewTab)}
-          onBulkMove={() => openAction({ entries: selectedEntries, type: "bulk-move" })}
+          onBulkDelete={selectionActions.delete}
+          onBulkDownload={selectionActions.download}
+          onBulkMove={selectionActions.move}
           onClear={clearSelection}
           selectedCount={selectedEntries.length}
         />
@@ -842,14 +1028,18 @@ export function DriveBrowser({
   );
 }
 
-/** A breadcrumb that takes drops: moving up the path works even where the folder tree is hidden. */
+/** A breadcrumb that takes drops (moving up the path works even where the folder tree is hidden) and has a menu. */
 function BreadcrumbDropZone({
   children,
+  menu,
+  menuLabel,
   onDrop,
   targetId,
   targetPath,
 }: {
   children: ReactNode;
+  menu: () => MenuItem[];
+  menuLabel: string;
   onDrop: (items: DriveDragItem[]) => void;
   targetId: string | null;
   targetPath: readonly string[];
@@ -857,16 +1047,18 @@ function BreadcrumbDropZone({
   const drop = useFolderDropTarget({ onDrop, targetId, targetPath });
 
   return (
-    <span
-      {...drop.props}
-      className={cx(
-        "inline-flex min-w-0 rounded-xs transition-[background-color,box-shadow] duration-150",
-        drop.over ? "bg-accent-soft text-ink ring-2 ring-inset ring-accent" : undefined,
-      )}
-      data-drop-target={drop.over ? "" : undefined}
-    >
-      {children}
-    </span>
+    <ActionContextMenu items={menu} label={menuLabel}>
+      <span
+        {...drop.props}
+        className={cx(
+          "inline-flex min-w-0 rounded-xs transition-[background-color,box-shadow] duration-150",
+          drop.over ? "bg-accent-soft text-ink ring-2 ring-inset ring-accent" : undefined,
+        )}
+        data-drop-target={drop.over ? "" : undefined}
+      >
+        {children}
+      </span>
+    </ActionContextMenu>
   );
 }
 
@@ -1128,7 +1320,16 @@ function DriveGridCard({ entry, handlers, onToggleSelection, searchMode, selecte
   const dnd = useEntryDragAndDrop(entry, handlers);
 
   return (
-    <ActionContextMenu items={getDriveEntryActions(entry, handlers)} label={`${t("drive.action.menu")} ${entry.name}`}>
+    <ActionContextMenu
+      heading={handlers.contextHeading(entry)}
+      items={() => handlers.contextItems(entry)}
+      label={`${t("drive.action.menu")} ${entry.name}`}
+      onOpenChange={(open) => {
+        if (open) {
+          handlers.onContextOpen(entry);
+        }
+      }}
+    >
       <article
         {...dnd.props}
         className={cx(
@@ -1183,7 +1384,16 @@ function DriveListRow({ entry, handlers, onToggleSelection, searchMode, selected
   const dnd = useEntryDragAndDrop(entry, handlers);
 
   return (
-    <ActionContextMenu items={getDriveEntryActions(entry, handlers)} label={`${t("drive.action.menu")} ${entry.name}`}>
+    <ActionContextMenu
+      heading={handlers.contextHeading(entry)}
+      items={() => handlers.contextItems(entry)}
+      label={`${t("drive.action.menu")} ${entry.name}`}
+      onOpenChange={(open) => {
+        if (open) {
+          handlers.onContextOpen(entry);
+        }
+      }}
+    >
       <article
         {...dnd.props}
         className={cx(
@@ -1307,13 +1517,29 @@ function openEntry(entry: DriveEntry, handlers: EntryHandlers) {
   }
 }
 
-/** Space is Quick Look for files and does nothing for folders (Enter opens them). */
+/** Space is Quick Look for files and does nothing for folders (Enter opens them); F2 renames, Delete trashes. */
 function entryKeyHandlers(entry: DriveEntry, handlers: EntryHandlers) {
-  return quickLookKeyHandlers(() => {
+  const quickLookKeys = quickLookKeyHandlers(() => {
     if (entry.kind === "asset") {
       handlers.quickLook(entry);
     }
   });
+
+  return {
+    ...quickLookKeys,
+    onKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
+      const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+      if (plain && event.key === renameShortcut) {
+        event.preventDefault();
+        handlers.rename(entry);
+      } else if (plain && event.key === "Delete") {
+        event.preventDefault();
+        handlers.removeFromKeyboard(entry);
+      } else {
+        quickLookKeys.onKeyDown(event);
+      }
+    },
+  };
 }
 
 function driveQuickLookItem(api: DriveApi, entry: DriveEntry): QuickLookItem {
@@ -1332,55 +1558,19 @@ function openInNewTab(url: string) {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
-function getDriveEntryActions(entry: DriveEntry, handlers: EntryHandlers): MenuItem[] {
-  const fileActions: MenuItem[] =
-    entry.kind === "asset"
-      ? [
-          { icon: <Eye />, id: "quicklook", label: t("quicklook.action"), onSelect: () => handlers.quickLook(entry) },
-          { icon: <Send />, id: "share", label: t("share.action"), onSelect: () => handlers.share(entry) },
-          {
-            icon: <Download />,
-            id: "download",
-            label: t("drive.action.download"),
-            onSelect: () => handlers.download(entry),
-          },
-        ]
-      : [];
-
-  return [
-    ...fileActions,
-    {
-      icon: <PencilLine />,
-      id: "rename",
-      label: t("drive.action.rename"),
-      onSelect: () => handlers.openAction({ entry, type: "rename" }),
-      separatorBefore: fileActions.length > 0,
-    },
-    {
-      icon: <FolderInput />,
-      id: "move",
-      label: t("drive.action.move"),
-      onSelect: () => handlers.openAction({ entry, type: "move" }),
-    },
-    {
-      icon: <Trash2 />,
-      id: "delete",
-      label: t("drive.action.delete"),
-      onSelect: () => handlers.delete(entry),
-      separatorBefore: true,
-      tone: "danger",
-    },
-  ];
-}
-
+/** The `…` button: always the single-entry menu. Hovering or focusing it fetches the albums for media entries. */
 function DriveEntryMenu({ entry, handlers }: { entry: DriveEntry; handlers: EntryHandlers }) {
+  const prefetch = isMediaEntry(entry) ? handlers.loadAlbums : undefined;
   return (
-    <Menu
-      items={getDriveEntryActions(entry, handlers)}
-      label={`${t("drive.action.menu")} ${entry.name}`}
-      trigger={<MoreHorizontal aria-hidden="true" />}
-      triggerVariant="ghost"
-    />
+    // biome-ignore lint/a11y/noStaticElementInteractions: prefetch only; the button inside is the control
+    <span className="inline-flex" onFocus={prefetch} onPointerEnter={prefetch}>
+      <Menu
+        items={driveEntryMenu(entry, handlers)}
+        label={`${t("drive.action.menu")} ${entry.name}`}
+        trigger={<MoreHorizontal aria-hidden="true" />}
+        triggerVariant="ghost"
+      />
+    </span>
   );
 }
 
@@ -1421,19 +1611,32 @@ function ActionDialog({
   const titleKey: MessageKey =
     action.type === "create-folder"
       ? "drive.dialog.createFolderTitle"
-      : action.type === "rename"
-        ? "drive.dialog.renameTitle"
-        : isBulkMove
-          ? "drive.dialog.bulkMoveTitle"
-          : "drive.dialog.moveTitle";
+      : action.type === "create-album"
+        ? "albums.createLabel"
+        : action.type === "rename"
+          ? "drive.dialog.renameTitle"
+          : isBulkMove
+            ? "drive.dialog.bulkMoveTitle"
+            : "drive.dialog.moveTitle";
   const icon =
-    action.type === "create-folder" ? <FolderPlus /> : action.type === "rename" ? <PencilLine /> : <FolderInput />;
+    action.type === "create-folder" ? (
+      <FolderPlus />
+    ) : action.type === "create-album" ? (
+      <Images />
+    ) : action.type === "rename" ? (
+      <PencilLine />
+    ) : (
+      <FolderInput />
+    );
   const description =
     action.type === "bulk-move"
       ? `${action.entries.length} ${t(action.entries.length === 1 ? "drive.count.one" : "drive.count.many")}`
-      : action.type === "move"
+      : action.type === "move" || action.type === "create-album"
         ? action.entry.name
-        : undefined;
+        : action.type === "create-folder"
+          ? action.parentName
+          : undefined;
+  const namesItem = action.type === "rename" || action.type === "create-folder" || action.type === "create-album";
 
   return (
     <Dialog
@@ -1454,7 +1657,7 @@ function ActionDialog({
       title={t(titleKey)}
     >
       <form className="grid gap-3" id="drive-action-form" onSubmit={onSubmit}>
-        {action.type === "rename" || action.type === "create-folder" ? (
+        {namesItem ? (
           <Input
             data-autofocus
             label={t("drive.dialog.nameLabel")}

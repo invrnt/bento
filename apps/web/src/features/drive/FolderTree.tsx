@@ -2,6 +2,8 @@ import { ChevronRight, Folder, FolderOpen, HardDrive, RotateCw, Upload } from "l
 import { useEffect, useRef, useState } from "react";
 
 import type { DriveApi, DriveBreadcrumb, DriveFolder } from "../../api/drive";
+import { ActionContextMenu } from "../../components/ActionContextMenu";
+import type { MenuItem } from "../../components/Menu";
 import { Spinner } from "../../components/Spinner";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
@@ -13,13 +15,23 @@ type FolderTreeProps = {
   api: DriveApi;
   breadcrumbs: DriveBreadcrumb[];
   currentFolderId: string | null;
+  /** Right-click menu entries for a tree row; `id` null is Root. Without it the rows have no context menu. */
+  folderMenu?: (folder: { id: string | null; name: string }) => MenuItem[];
   /** Drag and drop: moves the dragged entries into `target`. */
   onMoveItems: (items: DriveDragItem[], target: { id: string | null; name: string }) => void;
   onNavigate: (folderId: string | null) => void;
   reloadKey: number;
 };
 
-export function FolderTree({ api, breadcrumbs, currentFolderId, onMoveItems, onNavigate, reloadKey }: FolderTreeProps) {
+export function FolderTree({
+  api,
+  breadcrumbs,
+  currentFolderId,
+  folderMenu,
+  onMoveItems,
+  onNavigate,
+  reloadKey,
+}: FolderTreeProps) {
   const { children, failed, load: loadChildren, loading, resetFailed } = useFolderChildren(api);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set([rootKey]));
   const expandedRef = useRef(expanded);
@@ -76,6 +88,7 @@ export function FolderTree({ api, breadcrumbs, currentFolderId, onMoveItems, onN
             expanded={expanded}
             failed={failed}
             folder={null}
+            folderMenu={folderMenu}
             label={t("drive.root")}
             loading={loading}
             onLoad={loadChildren}
@@ -101,6 +114,7 @@ type FolderNodeProps = {
   expanded: Set<string>;
   failed: Set<string>;
   folder: DriveFolder | null;
+  folderMenu: FolderTreeProps["folderMenu"];
   label: string;
   loading: Set<string>;
   onLoad: (folderId: string | null) => Promise<void>;
@@ -118,6 +132,7 @@ function FolderNode(props: FolderNodeProps) {
     expanded,
     failed,
     folder,
+    folderMenu,
     label,
     loading,
     onLoad,
@@ -140,56 +155,67 @@ function FolderNode(props: FolderNodeProps) {
     targetPath: folderId ? [...ancestorIds, folderId] : [],
   });
 
+  const row = (
+    // biome-ignore lint/a11y/noStaticElementInteractions: pointer drag and drop; the item menu's "Mover" is the keyboard path
+    <div
+      {...drop.props}
+      className={cx(
+        "flex h-8 min-w-0 items-center gap-0.5 rounded-sm pr-1 transition-[background-color,color,box-shadow] duration-150",
+        drop.over
+          ? "bg-accent-soft text-ink ring-2 ring-inset ring-accent"
+          : isCurrent
+            ? "bg-raised text-ink shadow-xs ring-1 ring-line"
+            : "text-ink-muted hover:bg-hover hover:text-ink data-[state=open]:bg-hover data-[state=open]:text-ink",
+      )}
+      data-drop-target={drop.over ? "" : undefined}
+      draggable={folder !== null}
+      onDragEnd={endDriveDrag}
+      onDragStart={
+        folder
+          ? (event) => {
+              event.stopPropagation();
+              startDriveDrag(event, [{ id: folder.id, kind: "folder", name: folder.name, parentId: folder.parent_id }]);
+            }
+          : undefined
+      }
+      style={{ paddingLeft: `${indent + 2}px` }}
+    >
+      <button
+        aria-label={`${isExpanded ? t("drive.tree.collapse") : t("drive.tree.expand")} ${label}`}
+        className="focus-ring grid size-6 shrink-0 place-items-center rounded-xs text-ink-subtle hover:bg-hover hover:text-ink"
+        onClick={() => onToggle(folderId)}
+        type="button"
+      >
+        <ChevronRight
+          aria-hidden="true"
+          className={cx("size-3.5 transition-transform duration-150", isExpanded ? "rotate-90" : undefined)}
+        />
+      </button>
+      <button
+        className="focus-ring flex h-7 min-w-0 flex-1 items-center gap-2 rounded-xs px-1 text-left text-base font-medium"
+        onClick={() => onNavigate(folderId)}
+        type="button"
+      >
+        <FolderGlyph open={isExpanded} root={folderId === null} />
+        <span className="truncate">{label}</span>
+        {isLoading ? <Spinner className="ml-auto size-3 border-[1.5px] text-ink-subtle" /> : null}
+      </button>
+    </div>
+  );
+
   return (
     // biome-ignore lint/a11y/useFocusableInteractive: focus is managed by the grid/tree roving tabindex on a descendant or the container
     <div aria-expanded={isExpanded} aria-selected={isCurrent} role="treeitem">
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer drag and drop; the item menu's "Mover" is the keyboard path */}
-      <div
-        {...drop.props}
-        className={cx(
-          "flex h-8 min-w-0 items-center gap-0.5 rounded-sm pr-1 transition-[background-color,color,box-shadow] duration-150",
-          drop.over
-            ? "bg-accent-soft text-ink ring-2 ring-inset ring-accent"
-            : isCurrent
-              ? "bg-raised text-ink shadow-xs ring-1 ring-line"
-              : "text-ink-muted hover:bg-hover hover:text-ink",
-        )}
-        data-drop-target={drop.over ? "" : undefined}
-        draggable={folder !== null}
-        onDragEnd={endDriveDrag}
-        onDragStart={
-          folder
-            ? (event) => {
-                event.stopPropagation();
-                startDriveDrag(event, [
-                  { id: folder.id, kind: "folder", name: folder.name, parentId: folder.parent_id },
-                ]);
-              }
-            : undefined
-        }
-        style={{ paddingLeft: `${indent + 2}px` }}
-      >
-        <button
-          aria-label={`${isExpanded ? t("drive.tree.collapse") : t("drive.tree.expand")} ${label}`}
-          className="focus-ring grid size-6 shrink-0 place-items-center rounded-xs text-ink-subtle hover:bg-hover hover:text-ink"
-          onClick={() => onToggle(folderId)}
-          type="button"
+      {folderMenu ? (
+        <ActionContextMenu
+          items={() => folderMenu({ id: folderId, name: label })}
+          label={`${t("drive.action.menu")} ${label}`}
         >
-          <ChevronRight
-            aria-hidden="true"
-            className={cx("size-3.5 transition-transform duration-150", isExpanded ? "rotate-90" : undefined)}
-          />
-        </button>
-        <button
-          className="focus-ring flex h-7 min-w-0 flex-1 items-center gap-2 rounded-xs px-1 text-left text-base font-medium"
-          onClick={() => onNavigate(folderId)}
-          type="button"
-        >
-          <FolderGlyph open={isExpanded} root={folderId === null} />
-          <span className="truncate">{label}</span>
-          {isLoading ? <Spinner className="ml-auto size-3 border-[1.5px] text-ink-subtle" /> : null}
-        </button>
-      </div>
+          {row}
+        </ActionContextMenu>
+      ) : (
+        row
+      )}
       {isExpanded ? (
         // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
         <div role="group">

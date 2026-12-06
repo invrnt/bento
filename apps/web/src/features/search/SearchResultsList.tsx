@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { File, FileStack, FileText, Film, Folder, Image, ScanText, Sparkles, SquareLibrary } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { SearchHit, SearchProcessingState, SearchResultType } from "../../api/search";
 import type { BadgeTone } from "../../components/Badge";
 import { Badge } from "../../components/Badge";
@@ -20,6 +20,8 @@ export type SearchResultsListProps = {
   onOpenItem?: (item: SearchHit) => void;
   /** Controls at the end of each row, such as an actions menu. */
   renderItemActions?: (item: SearchHit) => ReactNode;
+  /** Wraps each row's `<article>`, e.g. in a right-click menu (the article is a plain DOM element, fit for `asChild`). */
+  wrapItem?: (item: SearchHit, row: ReactElement) => ReactNode;
 };
 
 const rowHeight = 128;
@@ -65,7 +67,13 @@ const stateTones: Record<SearchProcessingState, { pulse: boolean; tone: BadgeTon
   pending: { pulse: true, tone: "warning" },
 };
 
-export function SearchResultsList({ className, items, onOpenItem, renderItemActions }: SearchResultsListProps) {
+export function SearchResultsList({
+  className,
+  items,
+  onOpenItem,
+  renderItemActions,
+  wrapItem,
+}: SearchResultsListProps) {
   const groups = groupSearchHits(items);
 
   return (
@@ -92,6 +100,7 @@ export function SearchResultsList({ className, items, onOpenItem, renderItemActi
                   first={index === 0}
                   item={item}
                   onOpen={onOpenItem}
+                  wrap={wrapItem}
                 />
               )}
             />
@@ -107,18 +116,20 @@ function SearchResultItem({
   first,
   item,
   onOpen,
+  wrap,
 }: {
   actions?: ReactNode;
   first: boolean;
   item: SearchHit;
   onOpen?: (item: SearchHit) => void;
+  wrap?: (item: SearchHit, row: ReactElement) => ReactNode;
 }) {
   const state = stateTones[item.processing_state] ?? stateTones.partial;
   const stateKey = stateLabels[item.processing_state] ?? "search.state.partial";
   const TypeIcon = typeIcons[item.type] ?? File;
   const percent = scorePercent(item.score);
 
-  return (
+  const row = (
     <article
       aria-label={`${item.title}. ${t(typeLabels[item.type])}. ${item.reason}`}
       className={cx(
@@ -171,6 +182,7 @@ function SearchResultItem({
       </div>
     </article>
   );
+  return wrap ? wrap(item, row) : row;
 }
 
 function scorePercent(score: number | null | undefined): number | null {
