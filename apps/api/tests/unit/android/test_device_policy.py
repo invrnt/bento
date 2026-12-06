@@ -60,7 +60,9 @@ def _expected(job_class: JobClass, c: DeviceConditions, p: DevicePolicy) -> Wait
         return WaitReason.OFFLINE
     if job_class in bulk and c.thermal == Thermal.MODERATE:
         return WaitReason.THERMAL
-    if job_class in bulk and ((not c.charging and c.battery_pct < 15) or c.power_save):
+    if job_class in bulk and not c.charging and c.battery_pct < 15:
+        return WaitReason.BATTERY
+    if job_class == JobClass.INDEXING and c.power_save and not c.charging:
         return WaitReason.BATTERY
     if job_class == JobClass.INDEXING and p.ocr_requires_charging and not c.charging:
         return WaitReason.CHARGING

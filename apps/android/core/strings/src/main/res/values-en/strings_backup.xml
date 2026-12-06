@@ -48,7 +48,7 @@
     <string name="backup_policy_wifi_summary">Doesn’t use your mobile data.</string>
     <string name="backup_policy_videos_wifi">Videos on Wi-Fi only</string>
     <string name="backup_policy_charging">Only while charging</string>
-    <string name="backup_policy_battery_note">Backup pauses by itself on low battery, battery saver or data saver.</string>
+    <string name="backup_policy_battery_note">Backup pauses by itself on low battery, when the phone is hot, or with data saver on.</string>
     <!-- Permissions: denied, partial, revoked, location -->
     <string name="backup_denied_title">Backup stays off</string>
     <string name="backup_denied_body">Without access to your photos nothing is backed up. You can still upload photos from Files with the photo picker.</string>

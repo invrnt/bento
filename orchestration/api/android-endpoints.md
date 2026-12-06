@@ -25,7 +25,7 @@ Policy (application layer, `application/storage_pipeline.py` + job scheduler):
 
 - `remote_upload`/`backup_upload` of originals: require `unmetered` when `backup_wifi_only` (new setting, default `true` on Android, `false` elsewhere); videos require `unmetered` unless `backup_videos_on_metered`. Thumbnails/previews and sync batches may use metered networks.
 - `backup_only_charging` (default `false`): backup uploads wait for `charging`.
-- Always defer bulk uploads and OCR when `battery_pct < 15` and not charging, when `power_save`, or `thermal >= moderate`.
+- Always defer bulk uploads and OCR when `battery_pct < 15` and not charging, or `thermal >= moderate`. Battery saver (`power_save`) defers only OCR/embeddings while not charging; backups keep going (measured ~0.5-1 % battery per GB).
 - `ocr_requires_charging` (default `true` on Android): OCR jobs wait for `charging`.
 - A one-shot override `POST /api/backup/run-now` lifts the Wi-Fi rule for the current backlog (not the battery/thermal rules).
 - Deferred jobs carry `wait_reason` (`wifi|charging|battery|thermal|offline`) exposed in Activity and `/sync/status` summaries so the UI can say "esperando Wi-Fi".

@@ -52,7 +52,7 @@
     <string name="backup_policy_wifi_summary">No usa tus datos móviles.</string>
     <string name="backup_policy_videos_wifi">Videos solo con Wi-Fi</string>
     <string name="backup_policy_charging">Solo mientras carga</string>
-    <string name="backup_policy_battery_note">El respaldo se pausa solo con batería baja o con el ahorro de batería o de datos.</string>
+    <string name="backup_policy_battery_note">El respaldo se pausa solo con batería baja, si el teléfono está caliente o con el ahorro de datos.</string>
     <!-- Permissions: denied, partial, revoked, location -->
     <string name="backup_denied_title">El respaldo sigue apagado</string>
     <string name="backup_denied_body">Sin acceso a tus fotos no se respalda nada. Puedes subir fotos desde Archivos con el selector de fotos.</string>
