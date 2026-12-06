@@ -209,3 +209,52 @@ Append-only log written by `scripts/local-ci.sh --record orchestration/execution
 | backend | pytest | PASS | 4m04s | 2312 passed, 3 skipped, 13 deselected, 5 warnings in 239.90s (0:03:59) |
 | release | unittest | PASS | 2s | Ran 58 tests in 1.745s |
 | release | version-check | PASS | 0s |  |
+
+### Local CI FAIL — `a703b9358f` (fix/backup-progress)
+
+- Commit `a703b9358fee275d9395534d720e4f11e328a99f` · tree `d8abfcd5b56a59143d5a7c2393f04d91455e516c` · Backup: real byte progress, faster uploads, and say when the engine keeps stopping
+- Ran 2026-12-05T20:55:17-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 4m53s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/a703b9358f-20261205-205023`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 1s |  |
+| backend | pytest | PASS | 4m03s | 2322 passed, 3 skipped, 13 deselected, 5 warnings in 239.07s (0:03:59) |
+| web | npm-ci | PASS | 3s |  |
+| web | vitest | PASS | 12s | Tests 396 passed (396) |
+| web | build | PASS | 11s |  |
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 21s | exit 1; BUILD FAILED in 20s |
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+> Task :core:background:ktlintTestSourceSetCheck FROM-CACHE
+> Task :core:background:runKtlintCheckOverMainSourceSet
+
+[Incubating] Problems report is available at: file:///home/jc/.cache/bento-local-ci/wt/a703b9358f-20261205-205023/apps/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':core:api:checkOpenApiDrift' (registered by plugin 'bento.openapi').
+> core/api/openapi.json is stale versus apps/api. Run ./gradlew :core:api:updateOpenApiSnapshot and commit the result.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 20s
+28 actionable tasks: 10 executed, 18 from cache
+```
+</details>
