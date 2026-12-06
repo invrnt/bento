@@ -1,57 +1,45 @@
 import { ChevronRight, Folder, FolderOpen, HardDrive, RotateCw, Upload } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { DriveApi, DriveBreadcrumb, DriveFolder } from "../../api/drive";
 import { Spinner } from "../../components/Spinner";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
+import type { DriveDragItem } from "./dragMove";
+import { endDriveDrag, startDriveDrag, useFolderDropTarget } from "./dragMove";
+import { folderIdFromKey, folderKey, rootKey, useFolderChildren } from "./useFolderChildren";
 
 type FolderTreeProps = {
   api: DriveApi;
   breadcrumbs: DriveBreadcrumb[];
   currentFolderId: string | null;
+  /** Drag and drop: moves the dragged entries into `target`. */
+  onMoveItems: (items: DriveDragItem[], target: { id: string | null; name: string }) => void;
   onNavigate: (folderId: string | null) => void;
   reloadKey: number;
 };
 
-export function FolderTree({ api, breadcrumbs, currentFolderId, onNavigate, reloadKey }: FolderTreeProps) {
-  const [children, setChildren] = useState<Record<string, DriveFolder[]>>({});
+export function FolderTree({ api, breadcrumbs, currentFolderId, onMoveItems, onNavigate, reloadKey }: FolderTreeProps) {
+  const { children, failed, load: loadChildren, loading, resetFailed } = useFolderChildren(api);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set([rootKey]));
-  const [loading, setLoading] = useState<Set<string>>(() => new Set());
-  const [failed, setFailed] = useState<Set<string>>(() => new Set());
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
 
-  async function loadChildren(folderId: string | null) {
-    const key = folderKey(folderId);
-    setLoading((current) => new Set(current).add(key));
-    setFailed((current) => without(current, key));
-    try {
-      const folders: DriveFolder[] = [];
-      let cursor: string | null = null;
-      do {
-        const page = await api.listItems({ cursor, folderId, limit: 100 });
-        folders.push(...page.items.filter((item) => item.type === "folder").map((item) => item.folder));
-        cursor = page.next_cursor;
-      } while (cursor);
-      folders.sort((left, right) => left.name.localeCompare(right.name, "es", { sensitivity: "base" }));
-      setChildren((current) => ({ ...current, [key]: folders }));
-    } catch {
-      setFailed((current) => new Set(current).add(key));
-    } finally {
-      setLoading((current) => without(current, key));
-    }
-  }
+  // The listing re-fetches while files process; only a different path should refresh the tree.
+  const ancestorPath = breadcrumbs
+    .map((item) => item.folder_id)
+    .filter((id): id is string => id !== null)
+    .join("/");
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: api, breadcrumbs and reloadKey trigger the refresh; loadChildren is recreated each render and must read the current api
+  // biome-ignore lint/correctness/useExhaustiveDependencies: api, ancestorPath and reloadKey trigger the refresh; loadChildren is recreated each render and must read the current api
   useEffect(() => {
-    const ancestorIds = breadcrumbs.map((item) => item.folder_id).filter((id): id is string => id !== null);
-    const openKeys = new Set([rootKey, ...ancestorIds.map(folderKey)]);
+    const ancestorIds = ancestorPath ? ancestorPath.split("/") : [];
+    // Keep what the person opened (a drop or a navigation must not collapse the tree) and refresh all of it.
+    const openKeys = new Set([...expandedRef.current, rootKey, ...ancestorIds]);
     setExpanded(openKeys);
-    setChildren({});
-    setFailed(new Set());
-    void Promise.all([loadChildren(null), ...ancestorIds.map((id) => loadChildren(id))]);
-    // loadChildren intentionally reads the current API implementation for this refresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, breadcrumbs, reloadKey]);
+    resetFailed();
+    void Promise.all(Array.from(openKeys, (key) => loadChildren(folderIdFromKey(key))));
+  }, [api, ancestorPath, reloadKey]);
 
   function toggle(folderId: string | null) {
     const key = folderKey(folderId);
@@ -91,6 +79,7 @@ export function FolderTree({ api, breadcrumbs, currentFolderId, onNavigate, relo
             label={t("drive.root")}
             loading={loading}
             onLoad={loadChildren}
+            onMoveItems={onMoveItems}
             onNavigate={onNavigate}
             onToggle={toggle}
           />
@@ -115,6 +104,7 @@ type FolderNodeProps = {
   label: string;
   loading: Set<string>;
   onLoad: (folderId: string | null) => Promise<void>;
+  onMoveItems: FolderTreeProps["onMoveItems"];
   onNavigate: (folderId: string | null) => void;
   onToggle: (folderId: string | null) => void;
 };
@@ -131,6 +121,7 @@ function FolderNode(props: FolderNodeProps) {
     label,
     loading,
     onLoad,
+    onMoveItems,
     onNavigate,
     onToggle,
   } = props;
@@ -142,15 +133,40 @@ function FolderNode(props: FolderNodeProps) {
   const isLoading = loading.has(key);
   const hasKnownChildren = Boolean(childFolders?.length);
   const indent = Math.min(depth, 8) * 14;
+  const drop = useFolderDropTarget({
+    onDrop: (items) => onMoveItems(items, { id: folderId, name: label }),
+    onSpringOpen: isExpanded ? undefined : () => onToggle(folderId),
+    targetId: folderId,
+    targetPath: folderId ? [...ancestorIds, folderId] : [],
+  });
 
   return (
     // biome-ignore lint/a11y/useFocusableInteractive: focus is managed by the grid/tree roving tabindex on a descendant or the container
     <div aria-expanded={isExpanded} aria-selected={isCurrent} role="treeitem">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer drag and drop; the item menu's "Mover" is the keyboard path */}
       <div
+        {...drop.props}
         className={cx(
           "flex h-8 min-w-0 items-center gap-0.5 rounded-sm pr-1 transition-[background-color,color,box-shadow] duration-150",
-          isCurrent ? "bg-raised text-ink shadow-xs ring-1 ring-line" : "text-ink-muted hover:bg-hover hover:text-ink",
+          drop.over
+            ? "bg-accent-soft text-ink ring-2 ring-inset ring-accent"
+            : isCurrent
+              ? "bg-raised text-ink shadow-xs ring-1 ring-line"
+              : "text-ink-muted hover:bg-hover hover:text-ink",
         )}
+        data-drop-target={drop.over ? "" : undefined}
+        draggable={folder !== null}
+        onDragEnd={endDriveDrag}
+        onDragStart={
+          folder
+            ? (event) => {
+                event.stopPropagation();
+                startDriveDrag(event, [
+                  { id: folder.id, kind: "folder", name: folder.name, parentId: folder.parent_id },
+                ]);
+              }
+            : undefined
+        }
         style={{ paddingLeft: `${indent + 2}px` }}
       >
         <button
@@ -211,7 +227,7 @@ function FolderNode(props: FolderNodeProps) {
   );
 }
 
-function FolderGlyph({ open, root }: { open: boolean; root: boolean }) {
+export function FolderGlyph({ open, root }: { open: boolean; root: boolean }) {
   if (root) {
     return <HardDrive aria-hidden="true" className="size-4 shrink-0 text-ink-muted" strokeWidth={1.75} />;
   }
@@ -227,16 +243,4 @@ function FolderGlyph({ open, root }: { open: boolean; root: boolean }) {
       strokeWidth={1.75}
     />
   );
-}
-
-const rootKey = "__root__";
-
-function folderKey(folderId: string | null): string {
-  return folderId ?? rootKey;
-}
-
-function without(values: Set<string>, value: string): Set<string> {
-  const next = new Set(values);
-  next.delete(value);
-  return next;
 }

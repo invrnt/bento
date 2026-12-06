@@ -40,13 +40,16 @@ import { PageHeader } from "../../components/PageHeader";
 import { ProgressBar } from "../../components/ProgressBar";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
+import { showToast } from "../../components/Toast";
 import { VirtualGrid } from "../../components/VirtualGrid";
 import { VirtualList } from "../../components/VirtualList";
 import type { MessageKey } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
+import { formatMessage, formatPlural } from "../../lib/format";
 import type { ImportApi } from "../import/ImportFromTelegramDialog";
 import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
+import { errorCode } from "../onboarding/apiErrors";
 import { QuickLook } from "../quicklook/QuickLook";
 import type { QuickLookItem } from "../quicklook/quickLookModel";
 import { quickLookKeyHandlers, quickLookKind, useQuickLook } from "../quicklook/quickLookModel";
@@ -54,10 +57,21 @@ import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
 import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
 import { deleteWithUndo } from "../trash/undoableDelete";
 import { ActionContextMenu } from "./ActionContextMenu";
-import { downloadableDriveEntries, downloadDriveEntries, moveDriveEntries, trashDriveEntries } from "./bulkOperations";
+import { downloadableDriveEntries, downloadDriveEntries, settleMoves, trashDriveEntries } from "./bulkOperations";
+import type { DriveDragItem } from "./dragMove";
+import {
+  dragItemFromEntry,
+  endDriveDrag,
+  isDriveDragActive,
+  movableItems,
+  startDriveDrag,
+  useFolderDropTarget,
+} from "./dragMove";
 import type { DriveEntry } from "./driveModel";
 import { entryFromItem, entryFromSearchItem, formatBytes, isIndexingState, isPartialFailureState } from "./driveModel";
 import { FileTypeIcon } from "./FileTypeIcon";
+import type { FolderPickerTarget } from "./FolderPicker";
+import { FolderPicker } from "./FolderPicker";
 import { FolderTree } from "./FolderTree";
 import type { FileTypeKind } from "./fileType";
 import { getFileTypeKind } from "./fileType";
@@ -77,6 +91,11 @@ type PendingAction =
 type EntryHandlers = {
   delete: (entry: DriveEntry) => void;
   download: (entry: DriveEntry) => void;
+  /** What dragging `entry` carries: the whole selection when it is selected. */
+  dragItems: (entry: DriveEntry) => DriveDragItem[];
+  /** Ancestors of the listed folders, for refusing a drop of a folder into its own subtree. */
+  folderPath: readonly string[];
+  moveInto: (items: DriveDragItem[], target: { id: string | null; name: string }) => void;
   navigate: (folderId: string | null) => void;
   openAction: (action: PendingAction) => void;
   quickLook: (entry: DriveEntry) => void;
@@ -129,6 +148,7 @@ export function DriveBrowser({
   const [dragActive, setDragActive] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [dialogValue, setDialogValue] = useState("");
+  const [moveTarget, setMoveTarget] = useState<FolderPickerTarget | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
@@ -264,6 +284,7 @@ export function DriveBrowser({
   function openAction(action: PendingAction) {
     setPendingAction(action);
     setActionError(null);
+    setMoveTarget(null);
     if (action.type === "rename") {
       setDialogValue(action.entry.name);
     } else {
@@ -302,18 +323,15 @@ export function DriveBrowser({
         await api.createFolder({ name: value, parentId: folderId });
       }
 
-      if (pendingAction.type === "move") {
-        const targetId = value || null;
-        if (pendingAction.entry.kind === "folder") {
-          await api.moveFolder({ folderId: pendingAction.entry.id, parentId: targetId });
-        } else {
-          await api.moveAsset({ assetId: pendingAction.entry.id, folderId: targetId });
+      const moving = movingEntries(pendingAction);
+      if (moving) {
+        if (!moveTarget) {
+          return;
         }
-      }
-
-      if (pendingAction.type === "bulk-move") {
-        await moveDriveEntries(api, pendingAction.entries, value || null);
-        clearSelection();
+        // Same path as drag and drop: the result (and "Deshacer") arrives as a toast.
+        setPendingAction(null);
+        await moveItems(moving.map(dragItemFromEntry), moveTarget);
+        return;
       }
 
       setPendingAction(null);
@@ -321,6 +339,52 @@ export function DriveBrowser({
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("drive.error.action"));
     }
+  }
+
+  /** Drag and drop or the Move dialog: runs at once and offers "Deshacer", which puts every item back. */
+  async function moveItems(items: DriveDragItem[], target: { id: string | null; name: string }) {
+    clearSelection();
+    const { errors, moved } = await settleMoves(api, items, target.id);
+
+    if (moved.length > 0) {
+      await reload();
+      const canUndo = moved.every((item) => item.parentId !== undefined);
+      showToast({
+        action: canUndo ? { label: t("drive.move.undo"), onAction: () => undoMove(moved), undo: true } : undefined,
+        icon: <FolderInput />,
+        message: formatPlural(
+          moved.length,
+          { one: "drive.move.done.one", other: "drive.move.done.other" },
+          { folder: target.name, name: moved[0].name },
+        ),
+      });
+    }
+
+    if (errors.length > 0) {
+      showToast({
+        message: errors.some((error) => errorCode(error) === "invalid_folder_move")
+          ? t("drive.move.invalid")
+          : moved.length === 0
+            ? t("drive.move.failed")
+            : formatPlural(errors.length, { one: "drive.move.failedSome.one", other: "drive.move.failedSome.other" }),
+        tone: "danger",
+      });
+    }
+  }
+
+  async function undoMove(moved: DriveDragItem[]) {
+    const byParent = new Map<string | null, DriveDragItem[]>();
+    for (const item of moved) {
+      const parentId = item.parentId ?? null;
+      byParent.set(parentId, [...(byParent.get(parentId) ?? []), item]);
+    }
+    const results = await Promise.all(Array.from(byParent, ([parentId, group]) => settleMoves(api, group, parentId)));
+    await reload();
+    showToast(
+      results.some((result) => result.errors.length > 0)
+        ? { message: t("drive.move.undoFailed"), tone: "danger" }
+        : { message: t("drive.move.undone"), tone: "success" },
+    );
   }
 
   /** Reversible: moves to trash at once and offers "Deshacer" instead of asking first. */
@@ -349,6 +413,9 @@ export function DriveBrowser({
   const handlers: EntryHandlers = {
     delete: (entry) => void removeEntries([entry]),
     download: (entry) => openInNewTab(api.downloadUrl(entry.id)),
+    dragItems: (entry) => (selectedKeys.has(entryKey(entry)) ? selectedEntries : [entry]).map(dragItemFromEntry),
+    folderPath: showingSearch ? [] : breadcrumbs.flatMap((item) => (item.folder_id ? [item.folder_id] : [])),
+    moveInto: (items, target) => void moveItems(items, target),
     navigate,
     openAction,
     quickLook: (entry) => quickLook.open(entry.id),
@@ -400,6 +467,9 @@ export function DriveBrowser({
       aria-labelledby="drive-title"
       className="relative flex flex-1 flex-col gap-5"
       onDragLeave={(event) => {
+        if (isDriveDragActive()) {
+          return;
+        }
         event.preventDefault();
         dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
         if (dragDepthRef.current === 0) {
@@ -407,15 +477,29 @@ export function DriveBrowser({
         }
       }}
       onDragEnter={(event) => {
+        if (isDriveDragActive()) {
+          return;
+        }
         event.preventDefault();
         dragDepthRef.current += 1;
         setDragActive(true);
       }}
       onDragOver={(event) => {
+        if (isDriveDragActive()) {
+          // Moving inside Drive: only folders accept the drop.
+          event.dataTransfer.dropEffect = "none";
+          return;
+        }
         event.preventDefault();
         event.dataTransfer.dropEffect = "copy";
       }}
-      onDrop={(event) => void onDrop(event)}
+      onDrop={(event) => {
+        if (isDriveDragActive()) {
+          endDriveDrag();
+          return;
+        }
+        void onDrop(event);
+      }}
     >
       {dragActive ? <DropOverlay /> : null}
 
@@ -540,6 +624,7 @@ export function DriveBrowser({
           api={api}
           breadcrumbs={breadcrumbs}
           currentFolderId={folderId}
+          onMoveItems={(items, target) => void moveItems(items, target)}
           onNavigate={navigate}
           reloadKey={reloadKey}
         />
@@ -685,7 +770,11 @@ export function DriveBrowser({
 
       <ActionDialog
         action={pendingAction}
+        api={api}
+        currentPath={breadcrumbs.flatMap((item) => (item.folder_id ? [item.folder_id] : []))}
         error={actionError}
+        moveTarget={moveTarget}
+        onMoveTargetChange={setMoveTarget}
         onOpenChange={closeAction}
         onSubmit={submitAction}
         setValue={setDialogValue}
@@ -924,13 +1013,41 @@ type EntryCardProps = {
   selectionMode: boolean;
 };
 
+/** Every entry can be dragged; folders also take drops. */
+function useEntryDragAndDrop(entry: DriveEntry, handlers: EntryHandlers) {
+  const isFolder = entry.kind === "folder";
+  const drop = useFolderDropTarget({
+    disabled: !isFolder,
+    onDrop: (items) => handlers.moveInto(items, { id: entry.id, name: entry.name }),
+    targetId: entry.id,
+    targetPath: [...handlers.folderPath, entry.id],
+  });
+
+  return {
+    over: drop.over,
+    props: {
+      ...(isFolder ? drop.props : {}),
+      "data-drop-target": drop.over ? "" : undefined,
+      draggable: true,
+      onDragEnd: endDriveDrag,
+      onDragStart: (event: DragEvent<HTMLElement>) => {
+        const items = handlers.dragItems(entry);
+        startDriveDrag(event, items, formatMessage("drive.move.dragCount", { count: items.length }));
+      },
+    },
+  };
+}
+
 function DriveGridCard({ entry, handlers, onToggleSelection, searchMode, selected, selectionMode }: EntryCardProps) {
+  const dnd = useEntryDragAndDrop(entry, handlers);
+
   return (
     <ActionContextMenu items={getDriveEntryActions(entry, handlers)} label={`${t("drive.action.menu")} ${entry.name}`}>
       <article
+        {...dnd.props}
         className={cx(
           "group/card relative flex h-full min-h-0 flex-col rounded-lg p-1.5 transition-colors duration-150",
-          selected ? "bg-accent-soft ring-2 ring-inset ring-accent" : "hover:bg-hover",
+          selected || dnd.over ? "bg-accent-soft ring-2 ring-inset ring-accent" : "hover:bg-hover",
         )}
       >
         <button
@@ -977,14 +1094,16 @@ function DriveGridCard({ entry, handlers, onToggleSelection, searchMode, selecte
 
 function DriveListRow({ entry, handlers, onToggleSelection, searchMode, selected }: EntryCardProps) {
   const meta = [entryKindLabel(entry), formatBytes(entry.sizeBytes)].filter(Boolean).join(" · ");
+  const dnd = useEntryDragAndDrop(entry, handlers);
 
   return (
     <ActionContextMenu items={getDriveEntryActions(entry, handlers)} label={`${t("drive.action.menu")} ${entry.name}`}>
       <article
+        {...dnd.props}
         className={cx(
           "grid h-full items-center gap-3 border-b border-line px-3 transition-colors duration-150",
           listColumns,
-          selected ? "bg-accent-soft" : "hover:bg-hover",
+          dnd.over ? "bg-accent-soft ring-2 ring-inset ring-accent" : selected ? "bg-accent-soft" : "hover:bg-hover",
         )}
       >
         <EntrySelectionCheckbox entry={entry} onToggle={onToggleSelection} selected={selected} />
@@ -1181,20 +1300,38 @@ function DriveEntryMenu({ entry, handlers }: { entry: DriveEntry; handlers: Entr
 
 type ActionDialogProps = {
   action: PendingAction | null;
+  api: DriveApi;
+  /** Ancestors of the open folder, opened in the folder picker. */
+  currentPath: string[];
   error: string | null;
+  moveTarget: FolderPickerTarget | null;
+  onMoveTargetChange: (target: FolderPickerTarget) => void;
   onOpenChange: (open: boolean) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   setValue: (value: string) => void;
   value: string;
 };
 
-function ActionDialog({ action, error, onOpenChange, onSubmit, setValue, value }: ActionDialogProps) {
+function ActionDialog({
+  action,
+  api,
+  currentPath,
+  error,
+  moveTarget,
+  onMoveTargetChange,
+  onOpenChange,
+  onSubmit,
+  setValue,
+  value,
+}: ActionDialogProps) {
   if (!action) {
     return null;
   }
 
   const isBulkMove = action.type === "bulk-move";
-  const isMove = isBulkMove || action.type === "move";
+  const moving = movingEntries(action);
+  const movingItems = moving?.map(dragItemFromEntry) ?? [];
+  const canMove = moveTarget !== null && movableItems(movingItems, moveTarget.id, moveTarget.path).length > 0;
   const titleKey: MessageKey =
     action.type === "create-folder"
       ? "drive.dialog.createFolderTitle"
@@ -1219,8 +1356,8 @@ function ActionDialog({ action, error, onOpenChange, onSubmit, setValue, value }
           <Button onClick={() => onOpenChange(false)} variant="ghost">
             {t("drive.dialog.cancel")}
           </Button>
-          <Button form="drive-action-form" type="submit" variant="primary">
-            {t("drive.dialog.save")}
+          <Button disabled={moving ? !canMove : false} form="drive-action-form" type="submit" variant="primary">
+            {moving ? t("drive.dialog.moveHere") : t("drive.dialog.save")}
           </Button>
         </>
       }
@@ -1244,14 +1381,15 @@ function ActionDialog({ action, error, onOpenChange, onSubmit, setValue, value }
             value={value}
           />
         ) : null}
-        {isMove ? (
-          <Input
-            data-autofocus
-            hint={t("drive.dialog.moveHint")}
-            label={t("drive.dialog.folderIdLabel")}
-            onChange={(event) => setValue(event.currentTarget.value)}
-            placeholder={t("drive.dialog.folderIdPlaceholder")}
-            value={value}
+        {moving ? (
+          <FolderPicker
+            api={api}
+            disabledIds={new Set(movingItems.filter((item) => item.kind === "folder").map((item) => item.id))}
+            initialOpenIds={currentPath}
+            label={t("drive.dialog.moveDestination")}
+            onChange={onMoveTargetChange}
+            onConfirm={() => (document.getElementById("drive-action-form") as HTMLFormElement | null)?.requestSubmit()}
+            selectedId={moveTarget?.id}
           />
         ) : null}
         {error ? (
@@ -1262,6 +1400,13 @@ function ActionDialog({ action, error, onOpenChange, onSubmit, setValue, value }
       </form>
     </Dialog>
   );
+}
+
+function movingEntries(action: PendingAction): DriveEntry[] | null {
+  if (action.type === "move") {
+    return [action.entry];
+  }
+  return action.type === "bulk-move" ? action.entries : null;
 }
 
 function normalizeBreadcrumbs(items: DriveBreadcrumb[] | undefined, folderId: string | null): DriveBreadcrumb[] {

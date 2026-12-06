@@ -48,6 +48,12 @@ Al cerrar la ventana, Bento sigue respaldando y sincronizando en segundo plano; 
 - Desde el móvil: reenvíalos a la [Bandeja de Telegram](bandeja-de-telegram.md).
 - O deja que el [respaldo automático](respaldo-automatico.md) suba tus carpetas.
 
+## Organizar archivos
+
+- Arrastra archivos o carpetas sobre otra carpeta, en la lista o en el árbol de carpetas de la izquierda, para moverlos. Si arrastras un elemento seleccionado, se mueve toda la selección. Mantén el puntero sobre una carpeta cerrada del árbol para abrirla.
+- O usa **Mover** en el menú del elemento y elige la carpeta de destino.
+- Justo después de mover, **Deshacer** en el aviso (o <kbd>Ctrl</kbd> + <kbd>Z</kbd>) lo devuelve todo a su sitio.
+
 ## Buscar y ver
 
 - <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>⌘</kbd> + <kbd>K</kbd> en macOS) abre la búsqueda: por nombre y, si está activado, por el texto que aparece en tus imágenes y PDF.

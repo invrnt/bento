@@ -48,6 +48,12 @@ When you close the window, Bento keeps backing up and syncing in the background;
 - From your phone: forward them to the [Telegram inbox](telegram-inbox.md).
 - Or let [automatic backup](automatic-backup.md) upload your folders.
 
+## Organizing files
+
+- Drag files or folders onto another folder, in the list or in the folder tree on the left, to move them. If you drag a selected item, the whole selection moves. Hold the pointer over a closed folder in the tree to open it.
+- Or use **Move** in the item’s menu and choose the destination folder.
+- Right after moving, **Undo** in the notice (or <kbd>Ctrl</kbd> + <kbd>Z</kbd>) puts everything back.
+
 ## Search and preview
 
 - <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>⌘</kbd> + <kbd>K</kbd> on macOS) opens search: by name and, when it is on, by the text inside your images and PDFs.
