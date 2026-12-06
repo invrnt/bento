@@ -113,6 +113,13 @@ class PartLocator(Protocol):
     async def find_part(self, layout: VaultLayout, filename: str, size_bytes: int) -> RemotePart | None: ...
 
 
+@runtime_checkable
+class FastLanePartDownloader(Protocol):
+    """Optional capability of a part store: route thumbnail downloads through a dedicated fast lane."""
+
+    async def download_part(self, part: RemotePart, destination: Path, *, fast_lane: bool = False) -> Path: ...
+
+
 async def upload_part_batch(
     parts: RemotePartStorePort, layout: VaultLayout, items: Sequence[tuple[Path, str]]
 ) -> tuple[RemotePart, ...]:
@@ -266,13 +273,14 @@ class TelegramVaultBlobStore:
         context = await self._vault.require()
         destination = Path(destination_path)
         destination.parent.mkdir(parents=True, exist_ok=True)
+        fast_lane = blob_ref.kind == BlobKind.THUMBNAIL
         with self._temp_file(".bcipher") as ciphertext:
             if len(blob_ref.parts) == 1:
-                await self._parts.download_part(blob_ref.parts[0].remote(), ciphertext)
+                await self._download_part(blob_ref.parts[0].remote(), ciphertext, fast_lane=fast_lane)
             else:
                 for part in blob_ref.parts:
                     with self._temp_file(PART_SUFFIX) as part_file:
-                        await self._parts.download_part(part.remote(), part_file)
+                        await self._download_part(part.remote(), part_file, fast_lane=fast_lane)
                         await asyncio.to_thread(_append, part_file, ciphertext)
             expected = sum(part.size_bytes for part in blob_ref.parts)
             if await asyncio.to_thread(lambda: ciphertext.stat().st_size) != expected:
@@ -327,6 +335,11 @@ class TelegramVaultBlobStore:
         await self._sessions.delete_for_blob(blob_ref.id)
 
     # Internals
+
+    async def _download_part(self, part: RemotePart, destination: Path, *, fast_lane: bool) -> Path:
+        if fast_lane and isinstance(self._parts, FastLanePartDownloader):
+            return await self._parts.download_part(part, destination, fast_lane=True)
+        return await self._parts.download_part(part, destination)
 
     async def _store_session(
         self, context: VaultContext, session: UploadSession, source: Path, metadata: AssetMetadata

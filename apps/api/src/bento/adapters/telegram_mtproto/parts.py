@@ -11,7 +11,7 @@ import os
 import shutil
 import tempfile
 import time
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -33,14 +33,29 @@ FIND_RECENT_LIMIT = 100
 """Most recent channel messages read when looking for a part sent before a crash (it is necessarily recent)."""
 FIND_CACHE_SECONDS = 60.0
 """One history read serves every lookup of a resumed batch (an album asks once per item)."""
+DOC_CACHE_TTL_SECONDS = 1800.0
+"""Cached Telegram `document` (with file_reference) avoids repeating `get_messages` on range reads or retries."""
+DOC_CACHE_MAX_ENTRIES = 2000
+FETCH_BATCH_LIMIT = 100
+FETCH_COALESCE_SECONDS = 0.025
 
 
 class MtprotoRemotePartStore:
-    def __init__(self, session: MtprotoSession, *, clock: Any = time.monotonic) -> None:
+    def __init__(
+        self,
+        session: MtprotoSession,
+        *,
+        clock: Any = time.monotonic,
+        coalesce_seconds: float = FETCH_COALESCE_SECONDS,
+    ) -> None:
         self._session = session
         self._clock = clock
+        self._coalesce_seconds = coalesce_seconds
         self._recent: dict[int, tuple[float, list[Any]]] = {}
         self._recent_lock = asyncio.Lock()
+        self._doc_cache: OrderedDict[tuple[int, int], tuple[float, Any]] = OrderedDict()
+        self._pending_fetches: dict[int, dict[int, list[asyncio.Future[Any]]]] = defaultdict(dict)
+        self._flush_tasks: dict[int, asyncio.Task[None]] = {}
 
     async def upload_part(self, layout: VaultLayout, source: Path, *, filename: str) -> RemotePart:
         async with self._session.transfers.upload_slot():
@@ -136,17 +151,27 @@ class MtprotoRemotePartStore:
             self._recent[channel_id] = (self._clock(), messages)
             return messages
 
-    async def download_part(self, part: RemotePart, destination: Path) -> Path:
+    async def download_part(self, part: RemotePart, destination: Path, *, fast_lane: bool = False) -> Path:
         destination = Path(destination)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        async with self._session.transfers.download_slot():
+        # Resolve documents before acquiring a transfer slot so a burst of grid thumbnails coalesces into one
+        # `get_messages(ids=[...])` RPC instead of being throttled to the 3-slot stream concurrency.
+        prefetched = (
+            await self._resolve_document(part.channel_id, part.message_id, force_refresh=False, coalesce=True)
+            if fast_lane
+            else None
+        )
+        slot = self._session.transfers.thumbnail_slot() if fast_lane else self._session.transfers.download_slot()
+        async with slot:
             with destination.open("wb") as handle:  # noqa: ASYNC230  streamed chunk writes
 
                 async def write(chunk: bytes) -> bool:
                     handle.write(chunk)
                     return True
 
-                written = await self._stream(part, 0, write)
+                written = await self._stream(
+                    part, 0, write, coalesce=fast_lane, initial_document=prefetched
+                )
         if written != part.size_bytes:
             destination.unlink(missing_ok=True)
             raise IntegrityError("blob_part")
@@ -166,13 +191,14 @@ class MtprotoRemotePartStore:
             return len(buffer) < needed
 
         async with self._session.transfers.download_slot():
-            await self._stream(part, aligned, collect)
+            await self._stream(part, aligned, collect, coalesce=False)
         return bytes(buffer[offset - aligned : offset - aligned + length])
 
     async def delete_parts(self, parts: tuple[RemotePart, ...]) -> None:
         by_channel: dict[int, list[int]] = defaultdict(list)
         for part in parts:
             by_channel[part.channel_id].append(part.message_id)
+            self._doc_cache.pop((part.channel_id, part.message_id), None)
         for channel_id, message_ids in by_channel.items():
 
             async def delete(client: Any, channel_id: int = channel_id, ids: list[int] = message_ids) -> None:
@@ -181,20 +207,30 @@ class MtprotoRemotePartStore:
 
             await self._session.call(delete)
 
-    async def _stream(self, part: RemotePart, offset: int, sink: Any) -> int:
+    async def _stream(
+        self,
+        part: RemotePart,
+        offset: int,
+        sink: Any,
+        *,
+        coalesce: bool = False,
+        initial_document: Any = None,
+    ) -> int:
         """Feed chunks from `offset` to `sink` until it returns False; returns the bytes delivered.
 
         The position survives retries (flood waits) and file reference refreshes, so no byte is delivered twice.
         """
         position = offset
+        force_refresh = False
+        document = initial_document
         for _ in range(FILE_REFERENCE_RETRIES + 1):
-
-            async def fetch(client: Any) -> Any:
-                channel = await self._session.input_peer(client, part.channel_id)
-                return await client.get_messages(channel, ids=part.message_id)
-
-            message = await self._session.call(fetch)
-            document = getattr(message, "document", None) if message is not None else None
+            if document is None or force_refresh:
+                document = await self._resolve_document(
+                    part.channel_id,
+                    part.message_id,
+                    force_refresh=force_refresh,
+                    coalesce=coalesce and not force_refresh,
+                )
             if document is None:
                 raise StorageUnavailableError(StorageBackend.TELEGRAM.value)
 
@@ -218,7 +254,101 @@ class MtprotoRemotePartStore:
 
             if await self._session.call(pump):
                 return position - offset
+            self._doc_cache.pop((part.channel_id, part.message_id), None)
+            force_refresh = True
         raise StorageUnavailableError(StorageBackend.TELEGRAM.value)
+
+    async def _resolve_document(
+        self, channel_id: int, message_id: int, *, force_refresh: bool, coalesce: bool
+    ) -> Any:
+        key = (channel_id, message_id)
+        if not force_refresh:
+            cached = self._doc_cache.get(key)
+            if cached is not None and self._clock() - cached[0] < DOC_CACHE_TTL_SECONDS:
+                self._doc_cache.move_to_end(key)
+                return cached[1]
+            self._doc_cache.pop(key, None)
+        if not coalesce or self._coalesce_seconds <= 0:
+            message = await self._fetch_single_message(channel_id, message_id)
+            document = getattr(message, "document", None) if message is not None else None
+            if document is not None:
+                self._cache_document(channel_id, message_id, document)
+            return document
+        loop = asyncio.get_running_loop()
+        future: asyncio.Future[Any] = loop.create_future()
+        pending = self._pending_fetches[channel_id]
+        pending.setdefault(message_id, []).append(future)
+        if len(pending) >= FETCH_BATCH_LIMIT:
+            task = self._flush_tasks.pop(channel_id, None)
+            if task is not None:
+                task.cancel()
+            asyncio.create_task(self._flush_channel_fetches(channel_id))
+        elif channel_id not in self._flush_tasks:
+            self._flush_tasks[channel_id] = asyncio.create_task(self._delayed_flush(channel_id))
+        return await future
+
+    async def _delayed_flush(self, channel_id: int) -> None:
+        try:
+            await asyncio.sleep(self._coalesce_seconds)
+        except asyncio.CancelledError:
+            return
+        self._flush_tasks.pop(channel_id, None)
+        await self._flush_channel_fetches(channel_id)
+
+    async def _flush_channel_fetches(self, channel_id: int) -> None:
+        pending = self._pending_fetches.pop(channel_id, None)
+        if not pending:
+            return
+        message_ids = list(pending.keys())
+        try:
+            if len(message_ids) == 1:
+                message = await self._fetch_single_message(channel_id, message_ids[0])
+                resolved: dict[int, Any] = {message_ids[0]: message}
+            else:
+                resolved = await self._fetch_many_messages(channel_id, message_ids)
+        except BaseException as exc:
+            for futures in pending.values():
+                for fut in futures:
+                    if not fut.done():
+                        fut.set_exception(exc)
+            return
+        for msg_id, futures in pending.items():
+            message = resolved.get(msg_id)
+            document = getattr(message, "document", None) if message is not None else None
+            if document is not None:
+                self._cache_document(channel_id, msg_id, document)
+            for fut in futures:
+                if not fut.done():
+                    fut.set_result(document)
+
+    async def _fetch_single_message(self, channel_id: int, message_id: int) -> Any:
+        async def fetch(client: Any) -> Any:
+            channel = await self._session.input_peer(client, channel_id)
+            return await client.get_messages(channel, ids=message_id)
+
+        return await self._session.call(fetch)
+
+    async def _fetch_many_messages(self, channel_id: int, message_ids: list[int]) -> dict[int, Any]:
+        async def fetch(client: Any) -> Any:
+            channel = await self._session.input_peer(client, channel_id)
+            return await client.get_messages(channel, ids=message_ids)
+
+        raw = await self._session.call(fetch)
+        items = raw if isinstance(raw, list) else [raw]
+        resolved: dict[int, Any] = {}
+        for index, message in enumerate(items):
+            if message is None:
+                continue
+            msg_id = int(getattr(message, "id", message_ids[index] if index < len(message_ids) else -1))
+            resolved[msg_id] = message
+        return resolved
+
+    def _cache_document(self, channel_id: int, message_id: int, document: Any) -> None:
+        key = (channel_id, message_id)
+        self._doc_cache[key] = (self._clock(), document)
+        self._doc_cache.move_to_end(key)
+        while len(self._doc_cache) > DOC_CACHE_MAX_ENTRIES:
+            self._doc_cache.popitem(last=False)
 
     def _progress(self, token: int | None = None) -> Any:
         sent = 0

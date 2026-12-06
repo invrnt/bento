@@ -50,12 +50,14 @@ class TokenBucket:
 
 
 class TransferLimits:
-    """One semaphore per direction plus the upload bucket (`TransferLimiter` for the MTProto adapters)."""
+    """Separate upload, heavy download, and fast thumbnail semaphores plus the upload bucket."""
 
     def __init__(self, *, parallel_transfers: int, upload_bucket: TokenBucket | None = None) -> None:
         slots = max(1, min(int(parallel_transfers), 4))
+        thumb_slots = min(max(slots, 3), 4)
         self._uploads = asyncio.Semaphore(slots)
         self._downloads = asyncio.Semaphore(slots)
+        self._thumbnails = asyncio.Semaphore(thumb_slots)
         self._bucket = upload_bucket
 
     @asynccontextmanager
@@ -66,6 +68,11 @@ class TransferLimits:
     @asynccontextmanager
     async def download_slot(self) -> AsyncIterator[None]:
         async with self._downloads:
+            yield
+
+    @asynccontextmanager
+    async def thumbnail_slot(self) -> AsyncIterator[None]:
+        async with self._thumbnails:
             yield
 
     async def consume_upload(self, size_bytes: int) -> None:

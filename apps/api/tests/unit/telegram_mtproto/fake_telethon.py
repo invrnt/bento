@@ -367,9 +367,17 @@ class FakeTelethonClient:
     async def unpin_message(self, entity: Any, message: int) -> None:
         self.calls.append(("unpin_message", {"id": message}))
 
-    async def get_messages(self, entity: Any, ids: int) -> FakeMessage | None:
+    async def get_messages(self, entity: Any, ids: int | list[int]) -> FakeMessage | list[FakeMessage | None] | None:
         self._fail("get_messages")
-        self.calls.append(("get_messages", {"ids": ids}))
+        self.calls.append(("get_messages", {"ids": list(ids) if isinstance(ids, list) else ids}))
+        if isinstance(ids, list):
+            results: list[FakeMessage | None] = []
+            for msg_id in ids:
+                try:
+                    results.append(self.message(_peer_id(entity), msg_id))
+                except KeyError:
+                    results.append(None)
+            return results
         try:
             return self.message(_peer_id(entity), ids)
         except KeyError:
