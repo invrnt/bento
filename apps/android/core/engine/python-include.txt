@@ -3,6 +3,9 @@
 # Desktop-only providers (RapidOCR, llama.cpp, pypdfium2) stay: their packages import them at module level
 # and they import their heavy dependencies lazily; agent 35's platform wiring can make them excludable.
 bento/**/*.py
+# Package data read with importlib.resources (the smart-search model catalog, read when the worker starts).
+bento/infrastructure/models/manifest.json
+bento/infrastructure/models/licenses/**
 !**/__pycache__/**
 # Agent-first CLI and desktop OCR helper (desktop only; nothing in Android imports them).
 !bento/interfaces/cli/**

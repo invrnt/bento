@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import os
 import threading
+import weakref
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,15 +39,30 @@ class TelegramRuntime:
 
 _lock = threading.Lock()
 _cached: tuple[tuple[str, ...], TelegramRuntime] | None = None
+# MTProto runtimes per event loop: a Telethon client (and the transfer semaphores) belongs to the loop it first
+# ran on. Android runs the API and the worker as two loops in one process, and the worker gets a new loop after
+# each restart; sharing one client made every upload fail with "The asyncio event loop must not change".
+_per_loop: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, tuple[tuple[str, ...], TelegramRuntime]] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 def get_telegram_runtime(settings: Settings, key_store: KeyStorePort) -> TelegramRuntime | None:
-    """`None` for local storage. Cached per process: the first key store wins until `reset_telegram_runtime()`."""
+    """`None` for local storage. Cached per process (per event loop for MTProto): the first key store wins until
+    `reset_telegram_runtime()`."""
     global _cached
     if settings.storage_backend == "local":
         return None
     key = _cache_key(settings)
+    loop = _running_loop() if settings.storage_backend != "fake" else None
     with _lock:
+        if loop is not None:
+            entry = _per_loop.get(loop)
+            if entry is not None and entry[0] == key:
+                return entry[1]
+            runtime = _create_runtime(settings, key_store)
+            _per_loop[loop] = (key, runtime)
+            return runtime
         if _cached is not None and _cached[0] == key:
             return _cached[1]
         runtime = _create_runtime(settings, key_store)
@@ -54,10 +71,18 @@ def get_telegram_runtime(settings: Settings, key_store: KeyStorePort) -> Telegra
 
 
 def reset_telegram_runtime() -> None:
-    """Forget the cached runtime (tests, account reloads, settings changes)."""
+    """Forget the cached runtimes (tests, account reloads, settings changes)."""
     global _cached
     with _lock:
         _cached = None
+        _per_loop.clear()
+
+
+def _running_loop() -> asyncio.AbstractEventLoop | None:
+    try:
+        return asyncio.get_running_loop()
+    except RuntimeError:
+        return None
 
 
 def create_fake_telegram_runtime(
