@@ -5,32 +5,23 @@ import org.junit.Test
 
 class ThumbHashEncoderTest {
     @Test
-    fun `matches Python reference encoder on opaque gradient`() {
-        val rgba = ByteArray(4 * 3 * 4)
-        var i = 0
-        for (y in 0 until 3) {
-            for (x in 0 until 4) {
-                rgba[i++] = (x * 80).toByte()
-                rgba[i++] = (y * 100).toByte()
-                rgba[i++] = 180.toByte()
-                rgba[i++] = 255.toByte()
-            }
-        }
-        assertEquals("4SUORaBwd3hxh3iHeIiHh4BxCOeH", ThumbHashEncoder.encodeRgbaBase64(4, 3, rgba))
+    fun `matches Python reference encoder on opaque image`() {
+        val rgba = intArrayOf(
+            240, 30, 15, 255, 200, 90, 40, 255, 110, 140, 80, 255, 20, 60, 190, 255,
+            180, 70, 50, 255, 150, 180, 90, 255, 60, 200, 140, 255, 30, 120, 230, 255,
+            90, 40, 110, 255, 70, 110, 170, 255, 45, 160, 210, 255, 15, 85, 245, 255
+        ).map(Int::toByte).toByteArray()
+        assertEquals("HPcFdZoDd/ileYiCl4h3fU+d9sup", ThumbHashEncoder.encodeRgbaBase64(4, 3, rgba))
     }
 
     @Test
     fun `matches Python reference encoder on transparent image`() {
-        val rgba = ByteArray(3 * 4 * 4)
-        var i = 0
-        for (y in 0 until 4) {
-            for (x in 0 until 3) {
-                rgba[i++] = 220.toByte()
-                rgba[i++] = (x * 90).toByte()
-                rgba[i++] = (y * 70).toByte()
-                rgba[i++] = (if ((x + y) % 2 == 0) 128 else 255).toByte()
-            }
-        }
-        assertEquals("YgmLVBQbkAiIh5iXR/Z4f3iHh0cXd3hwBw==", ThumbHashEncoder.encodeRgbaBase64(3, 4, rgba))
+        val rgba = intArrayOf(
+            250, 40, 20, 255, 210, 100, 60, 200, 90, 170, 110, 140,
+            190, 80, 45, 180, 120, 210, 130, 255, 50, 150, 220, 160,
+            100, 60, 150, 120, 65, 130, 195, 220, 30, 95, 240, 255,
+            40, 30, 80, 90, 85, 115, 160, 175, 15, 215, 185, 240
+        ).map(Int::toByte).toByteArray()
+        assertEquals("XueFTBgbIIhpR5aU5/bJj51KhKt/Z6loBw==", ThumbHashEncoder.encodeRgbaBase64(3, 4, rgba))
     }
 }
