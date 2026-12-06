@@ -105,11 +105,13 @@ class PhoneFoldersRepository(private val api: BentoEndpoints) {
         // older engines without them fall back to the folders' prepared counts.
         val uploadedFiles = (uploads?.get("files_done") as? JsonPrimitive)?.intOrNull
         val batchFiles = (uploads?.get("files_total") as? JsonPrimitive)?.intOrNull
-        val filesDone = if (batchFiles != null && batchFiles > 0) uploadedFiles ?: 0 else sources.sumOf { it.filesDone.toInt() }
-        val filesTotal = if (batchFiles != null && batchFiles > 0) batchFiles else sources.sumOf { it.filesTotal.toInt() }
+        val counted = batchFiles != null && batchFiles > 0
+        val filesDone = if (counted) uploadedFiles ?: 0 else sources.sumOf { it.filesDone.toInt() }
+        val filesTotal = if (counted) batchFiles ?: 0 else sources.sumOf { it.filesTotal.toInt() }
         val sourcePending = sources.sumOf { it.filesPending.toInt() }
         val statusPending = status?.pending?.toInt() ?: 0
-        val scanning = sources.any { it.lastScanAt == null } || (sources.isNotEmpty() && statusPending > 0 && sourcePending == 0 && uploadsActive + uploadsQueued == 0)
+        val idleQueues = sourcePending == 0 && uploadsActive + uploadsQueued == 0
+        val scanning = sources.any { it.lastScanAt == null } || (sources.isNotEmpty() && statusPending > 0 && idleQueues)
         val waitReason = status?.waiting?.entries?.firstOrNull { it.value > 0L }?.key
         val effectiveBytesTotal = if (bytesTotal > 0L) bytesTotal else sources.sumOf { it.bytesPending }
 
