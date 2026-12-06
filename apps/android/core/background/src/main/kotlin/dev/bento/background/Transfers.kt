@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Whether a user-initiated transfer is running (the ongoing notification exists only then). */
@@ -32,26 +33,55 @@ object TransferState {
         internal set
 }
 
-/** The transfer itself: hold `transfer` and drain in 5-minute slices while work remains; true when drained. */
-internal suspend fun runTransfer(engine: BentoEngine, slices: Int = MAX_SLICES): Boolean {
+/** How a transfer run ended. */
+internal enum class TransferOutcome {
+    /** Nothing left to transfer. */
+    DRAINED,
+
+    /** Work remains (stalled, or the run's time cap): the transfer must come back later. */
+    MORE
+}
+
+/**
+ * The transfer itself: hold `transfer` and drain in 5-minute slices until the backlog is empty. Idle gaps and
+ * conditions (Wi-Fi, charging, heat) are waited out inside the job instead of ending it ([RunPlanner.transferStep]).
+ */
+internal suspend fun runTransfer(
+    engine: BentoEngine,
+    maxRunMs: Long = MAX_RUN_MS,
+    now: () -> Long = System::currentTimeMillis,
+    sleep: suspend (Long) -> Unit = { delay(it) }
+): TransferOutcome {
     TransferState.active = true
     try {
-        var remaining = -1
-        engine.withHolder(EngineHolder.Transfer) {
-            repeat(slices) {
-                val result = engine.runWorkerUntil(System.currentTimeMillis() + SLICE_MS)
-                remaining = result.remaining
-                if (!RunPlanner.continueTransfer(result)) return@withHolder
+        val endAt = now() + maxRunMs
+        var stalledMs = 0L
+        return engine.withHolder(EngineHolder.Transfer) {
+            while (now() < endAt) {
+                val result = engine.runWorkerUntil(minOf(now() + SLICE_MS, endAt))
+                if (result.ran > 0) stalledMs = 0
+                when (val step = RunPlanner.transferStep(result, now(), stalledMs)) {
+                    TransferStep.Drained -> return@withHolder TransferOutcome.DRAINED
+
+                    TransferStep.Reschedule -> return@withHolder TransferOutcome.MORE
+
+                    TransferStep.Continue -> Unit
+
+                    is TransferStep.Wait -> {
+                        sleep(step.delayMs)
+                        stalledMs += step.delayMs
+                    }
+                }
             }
+            TransferOutcome.MORE
         }
-        return remaining == 0
     } finally {
         TransferState.active = false
     }
 }
 
 private const val SLICE_MS = 5 * 60_000L
-private const val MAX_SLICES = 72 // 6 h (Android 15 dataSync limit on the ≤ 13 path is never reached there)
+private const val MAX_RUN_MS = 6 * 60 * 60_000L // then the job is rescheduled (Android 15 dataSync limit on ≤ 13)
 
 /**
  * Starts user-initiated transfers (initial backup, share-to-Bento copies, transfers > 50 MB, "Respaldar ahora").
@@ -60,6 +90,7 @@ private const val MAX_SLICES = 72 // 6 h (Android 15 dataSync limit on the ≤ 1
  */
 object TransferScheduler {
     const val JOB_ID = 7001
+    private const val TRANSFER_BACKOFF_MS = 60_000L
 
     fun start(context: Context, estimatedBytes: Long = JobInfo.NETWORK_BYTES_UNKNOWN.toLong()) {
         BackupPrefsMirror.setTransferPending(context, true)
@@ -69,6 +100,8 @@ object TransferScheduler {
                 .setPersisted(true) // survives reboots (RECEIVE_BOOT_COMPLETED)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setEstimatedNetworkBytes(estimatedBytes, JobInfo.NETWORK_BYTES_UNKNOWN.toLong())
+                // An unfinished transfer reschedules itself (jobFinished(…, true)); keep the gaps short and steady.
+                .setBackoffCriteria(TRANSFER_BACKOFF_MS, JobInfo.BACKOFF_POLICY_LINEAR)
                 .build()
             context.getSystemService(JobScheduler::class.java).schedule(job)
         } else {
@@ -84,6 +117,17 @@ object TransferScheduler {
         } else {
             context.stopService(Intent(context, TransferForegroundService::class.java))
         }
+    }
+
+    /**
+     * App back on screen: restart an unfinished transfer that is neither running nor scheduled (it ended on an
+     * older build, or the system dropped it). `Pausar` clears the pending flag, so a paused backup stays paused.
+     */
+    fun resumeIfPending(context: Context) {
+        if (!BackupPrefsMirror.isTransferPending(context) || TransferState.active || isScheduled(context)) return
+        val snapshot = BackupPrefsMirror.read(context)
+        if (!snapshot.known || !BackupGate.shouldRun(snapshot)) return
+        start(context)
     }
 
     fun isScheduled(context: Context): Boolean =
@@ -112,8 +156,13 @@ class TransferJobService : JobService() {
         }
         running = scope.launch {
             val outcome = runCatching { runTransfer(engine) }
-            if (outcome.getOrNull() == true) BackupPrefsMirror.setTransferPending(this@TransferJobService, false)
-            jobFinished(params, outcome.isFailure)
+            if (outcome.exceptionOrNull() is kotlinx.coroutines.CancellationException) return@launch
+            val drained = outcome.getOrNull() == TransferOutcome.DRAINED
+            if (drained) BackupPrefsMirror.setTransferPending(this@TransferJobService, false)
+            // Not drained (stalled, time cap, failure): JobScheduler runs the same user-initiated job again,
+            // screen off included. Finishing without a reschedule left the rest to WorkManager, which Doze and
+            // Battery Saver hold back for hours.
+            jobFinished(params, !drained)
         }
         return true
     }
@@ -152,8 +201,12 @@ class TransferForegroundService : Service() {
         )
         if (running?.isActive != true) {
             running = scope.launch {
-                if (runCatching { runTransfer(engine) }.getOrNull() == true) {
+                val outcome = runCatching { runTransfer(engine) }
+                if (outcome.getOrNull() == TransferOutcome.DRAINED) {
                     BackupPrefsMirror.setTransferPending(this@TransferForegroundService, false)
+                } else if (outcome.exceptionOrNull() !is kotlinx.coroutines.CancellationException) {
+                    // A foreground service cannot restart itself from the background: continue as WorkManager runs.
+                    runCatching { BackgroundEntryPoint.get(this@TransferForegroundService).scheduler().enqueueBackupRun(0) }
                 }
                 ServiceCompat.stopForeground(this@TransferForegroundService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()

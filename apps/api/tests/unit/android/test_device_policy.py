@@ -39,7 +39,7 @@ def test_permissive_conditions_never_defer_anything_under_any_policy() -> None:
             (True, False),
             (80, 10),
             (False, True),
-            (Thermal.NONE, Thermal.MODERATE),
+            (Thermal.NONE, Thermal.MODERATE, Thermal.SEVERE),
             (False, True),
         )
     ),
@@ -68,7 +68,9 @@ def _expected(job_class: JobClass, c: DeviceConditions, p: DevicePolicy) -> Wait
     bulk = originals | {JobClass.INDEXING, JobClass.BULK_LOCAL}
     if job_class in uploads and not c.online:
         return WaitReason.OFFLINE
-    if job_class in bulk and c.thermal == Thermal.MODERATE:
+    if job_class in bulk and c.thermal == Thermal.SEVERE:
+        return WaitReason.THERMAL
+    if job_class == JobClass.INDEXING and c.thermal == Thermal.MODERATE:
         return WaitReason.THERMAL
     if job_class in bulk and not c.charging and c.battery_pct < 15:
         return WaitReason.BATTERY
