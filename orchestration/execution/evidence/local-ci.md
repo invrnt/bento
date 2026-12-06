@@ -442,3 +442,31 @@ BUILD FAILED in 3m 12s
 | backend | pytest | PASS | 4m01s | 2325 passed, 3 skipped, 13 deselected, 5 warnings in 237.12s (0:03:57) |
 | android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
 | android-fast | gradle | PASS | 4m26s | BUILD SUCCESSFUL in 4m 25s |
+
+### Local CI PASS — `5b9a903575` (ci/faster-local-ci)
+
+- Commit `5b9a90357591e323e3367cf8fea1462e1416c3ce` · tree `275716453d2f70147353fa5fe4b38e2e5d8da04f` · Web: wait for the onAdded effect in the host pairing test (flaky under load)
+- Ran 2026-12-05T22:26:45-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 1m55s · parallel lanes · pytest -n 4
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/5b9a903575-20261205-222450`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 2s |  |
+| backend | pytest | PASS | 1m49s | 2325 passed, 3 skipped, 13 warnings in 106.96s (0:01:46) |
+| release | unittest | PASS | 2s | Ran 58 tests in 1.702s |
+| release | version-check | PASS | 0s |  |
+| web | npm-ci | PASS | 3s |  |
+| web | vitest | PASS | 17s | Tests 396 passed (396) |
+| web | build | PASS | 16s |  |
+| desktop | npm-ci | PASS | 9s |  |
+| desktop | vitest | PASS | 9s | Tests 347 passed (347) |
+| desktop | tsc-main | PASS | 4s |  |
+| site | test | PASS | 1s | node --test: 97 pass, 0 fail |
+| relay | npm-ci | PASS | 4s |  |
+| relay | typecheck | PASS | 3s |  |
+| relay | vitest | PASS | 4s | Tests 74 passed (74) |
+| android-fast | generators | PASS | 5s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | PASS | 48s | BUILD SUCCESSFUL in 47s |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
