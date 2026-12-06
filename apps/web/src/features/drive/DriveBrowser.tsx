@@ -20,7 +20,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import type { DragEvent, FormEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { DragEvent, FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { DriveApi, DriveBreadcrumb } from "../../api/drive";
@@ -516,6 +516,22 @@ export function DriveBrowser({
               onNavigate: () => navigate(item.folder_id),
             }))}
             label={t("drive.breadcrumb.label")}
+            wrapItem={(crumb, _item, index) => {
+              const target = breadcrumbs[index];
+              return target ? (
+                <BreadcrumbDropZone
+                  onDrop={(items) => void moveItems(items, { id: target.folder_id, name: target.name })}
+                  targetId={target.folder_id}
+                  targetPath={breadcrumbs
+                    .slice(0, index + 1)
+                    .flatMap((item) => (item.folder_id ? [item.folder_id] : []))}
+                >
+                  {crumb}
+                </BreadcrumbDropZone>
+              ) : (
+                crumb
+              );
+            }}
           />
         }
         title={t("drive.title")}
@@ -781,6 +797,34 @@ export function DriveBrowser({
         value={dialogValue}
       />
     </section>
+  );
+}
+
+/** A breadcrumb that takes drops: moving up the path works even where the folder tree is hidden. */
+function BreadcrumbDropZone({
+  children,
+  onDrop,
+  targetId,
+  targetPath,
+}: {
+  children: ReactNode;
+  onDrop: (items: DriveDragItem[]) => void;
+  targetId: string | null;
+  targetPath: readonly string[];
+}) {
+  const drop = useFolderDropTarget({ onDrop, targetId, targetPath });
+
+  return (
+    <span
+      {...drop.props}
+      className={cx(
+        "inline-flex min-w-0 rounded-xs transition-[background-color,box-shadow] duration-150",
+        drop.over ? "bg-accent-soft text-ink ring-2 ring-inset ring-accent" : undefined,
+      )}
+      data-drop-target={drop.over ? "" : undefined}
+    >
+      {children}
+    </span>
   );
 }
 

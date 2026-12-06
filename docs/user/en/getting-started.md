@@ -50,7 +50,7 @@ When you close the window, Bento keeps backing up and syncing in the background;
 
 ## Organizing files
 
-- Drag files or folders onto another folder, in the list or in the folder tree on the left, to move them. If you drag a selected item, the whole selection moves. Hold the pointer over a closed folder in the tree to open it.
+- Drag files or folders onto another folder, in the list, in the folder tree on the left or in the path at the top (to move them up), to move them. If you drag a selected item, the whole selection moves. Hold the pointer over a closed folder in the tree to open it.
 - Or use **Move** in the item’s menu and choose the destination folder.
 - Right after moving, **Undo** in the notice (or <kbd>Ctrl</kbd> + <kbd>Z</kbd>) puts everything back.
 

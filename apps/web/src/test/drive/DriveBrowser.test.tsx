@@ -294,6 +294,35 @@ describe("DriveBrowser", () => {
     expect(await screen.findByText("«factura.pdf» se movió a Documentos")).toBeInTheDocument();
   });
 
+  it("moves a dragged file up the path by dropping it on a breadcrumb", async () => {
+    const nested: DriveAsset = { ...asset, folder_id: "folder_docs" };
+    const api = createApi({
+      listItems: vi.fn(async ({ folderId }) => ({
+        breadcrumbs: folderId ? [{ folder_id: "folder_docs", name: "Documentos" }] : [],
+        items: folderId ? [{ asset: nested, type: "asset" as const }] : [{ folder, type: "folder" as const }],
+        next_cursor: null,
+      })),
+    });
+    renderDrive({ api, initialFolderId: "folder_docs" });
+    await screen.findByText("factura.pdf");
+
+    const path = screen.getByRole("navigation", { name: "Ruta de Drive" });
+    const current = within(path).getByText("Documentos", { selector: "span" }).closest("[aria-current]")
+      ?.parentElement as HTMLElement;
+    const root = within(path).getByRole("link", { name: "Raíz" }).parentElement as HTMLElement;
+    const dataTransfer = fakeDataTransfer();
+    fireEvent.dragStart(cardFor("factura.pdf"), { dataTransfer });
+    // Already there.
+    fireEvent.dragOver(current, { dataTransfer });
+    expect(current).not.toHaveAttribute("data-drop-target");
+    fireEvent.dragOver(root, { dataTransfer });
+    expect(root).toHaveAttribute("data-drop-target");
+    fireEvent.drop(root, { dataTransfer });
+
+    await waitFor(() => expect(api.moveAsset).toHaveBeenCalledWith({ assetId: "asset_invoice", folderId: null }));
+    expect(await screen.findByText("«factura.pdf» se movió a Raíz")).toBeInTheDocument();
+  });
+
   it("refuses to drop a folder onto itself or where it already is", async () => {
     const api = createApi();
     renderDrive({ api });
