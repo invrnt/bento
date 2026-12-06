@@ -87,9 +87,9 @@ def _service(request: Request) -> ContentImportService:
     if cached is not None:
         return cached
     from bento.adapters.backup.media import LocalMediaStaging
+    from bento.adapters.db.clock import SystemClock
     from bento.adapters.repositories.content_imports import SQLiteContentImportStore
     from bento.infrastructure import services
-    from bento.infrastructure.db.clock import SystemClock
 
     settings = request.app.state.settings
     components = pipeline(request)

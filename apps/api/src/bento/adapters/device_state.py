@@ -11,11 +11,11 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import SettingModel, SyncStateModel
 from bento.adapters.repositories.mappers import aware
 from bento.domain.device import DevicePolicy
 from bento.domain.settings_registry import platform_default
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import SettingModel, SyncStateModel
 from bento.ports.repositories import ClockPort
 
 RUN_NOW_KEY = "backup.run_now_at"

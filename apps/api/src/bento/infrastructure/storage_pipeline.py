@@ -33,6 +33,7 @@ from bento.adapters.backup.repositories import (
 from bento.adapters.backup.scanner import LocalFolderScanner
 from bento.adapters.backup.staging import SQLiteStagedUploads
 from bento.adapters.backup.trash import SQLiteTrashRepository
+from bento.adapters.db.clock import SystemClock
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.manifest import SQLiteManifestJournal
 from bento.adapters.media import LocalBlobPathResolver, SQLiteBlobRefCatalog
@@ -67,7 +68,6 @@ from bento.domain.storage import StorageBackend
 from bento.domain.sync import SyncStatus
 from bento.domain.vault import VaultStatus
 from bento.infrastructure import services
-from bento.infrastructure.db.clock import SystemClock
 from bento.infrastructure.db.engine import create_app_session_factory
 from bento.infrastructure.settings import Settings, live_embeddings_provider
 from bento.ports.blob_store import RemoteBlobStorePort

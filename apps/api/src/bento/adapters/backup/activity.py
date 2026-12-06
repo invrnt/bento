@@ -11,26 +11,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from bento.adapters import upload_meter
 from bento.adapters.backup.pipeline import job_payload_value
-from bento.adapters.repositories.mappers import aware, require_aware
-from bento.application.account import FLOOD_WAIT_UNTIL_KEY
-from bento.application.activity import (
-    MAX_ATTENTION_PER_KIND,
-    THROUGHPUT_WINDOW_SECONDS,
-    WORKER_FAILURE_KEY,
-    ActivitySnapshot,
-    FailedBackupSource,
-    FailedImport,
-    FailedInboxItem,
-    FailedUpload,
-    NewDevice,
-)
-from bento.application.content_imports import PROCESS_OWNER
-from bento.domain.backup import BackupFileState
-from bento.domain.imports import IMPORT_INTERRUPTED, UNFINISHED_ITEM_STATUSES, ImportItemStatus
-from bento.domain.jobs import JobStatus, JobType
-from bento.domain.storage import BlobKind, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
     BackupFileModel,
     BackupSourceModel,
     BlobRefModel,
@@ -41,6 +23,21 @@ from bento.infrastructure.db.models import (
     JobModel,
     SyncStateModel,
     UploadSessionModel,
+)
+from bento.adapters.repositories.mappers import aware, require_aware
+from bento.domain.account import FLOOD_WAIT_UNTIL_KEY
+from bento.domain.activity import MAX_ATTENTION_PER_KIND, THROUGHPUT_WINDOW_SECONDS, WORKER_FAILURE_KEY
+from bento.domain.backup import BackupFileState
+from bento.domain.imports import IMPORT_INTERRUPTED, PROCESS_OWNER, UNFINISHED_ITEM_STATUSES, ImportItemStatus
+from bento.domain.jobs import JobStatus, JobType
+from bento.domain.storage import BlobKind, StorageBackend
+from bento.ports.activity import (
+    ActivitySnapshot,
+    FailedBackupSource,
+    FailedImport,
+    FailedInboxItem,
+    FailedUpload,
+    NewDevice,
 )
 
 MAX_BATCH_WIDENING_STEPS = 50

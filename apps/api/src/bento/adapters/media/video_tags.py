@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from bento.infrastructure.child_processes import child_environment, resolve_executable
+from bento.adapters.child_processes import child_environment, resolve_executable
 
 FFPROBE_TIMEOUT_S = 15.0
 _OFFSET = re.compile(r"([+-])(\d{2}):?(\d{2})$")

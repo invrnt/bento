@@ -7,9 +7,9 @@ from datetime import datetime
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import ContentImportItemModel, ContentImportModel
 from bento.domain.imports import ContentImport, ImportItemState
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import ContentImportItemModel, ContentImportModel
 
 
 class SQLiteContentImportStore:

@@ -11,7 +11,7 @@ from starlette.routing import WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 from tests.integration.db.support import migrated_session_factory
 
-from bento.infrastructure import process_secrets
+from bento.adapters import process_secrets
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 from bento.interfaces.http.request_guard import LOOPBACK_HOSTS, LocalRequestGuard, allowed_hosts_from_environ, host_name

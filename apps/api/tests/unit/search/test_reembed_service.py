@@ -8,16 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from bento.application.smart_search.reembed import (
-    PHASE_QUEUE,
-    PHASE_WAIT,
-    REEMBED_PRIORITY,
-    EmbeddingSpaceState,
-    ReembedService,
-)
+from bento.application.smart_search.reembed import PHASE_QUEUE, PHASE_WAIT, REEMBED_PRIORITY, ReembedService
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin, ProcessingState
 from bento.domain.jobs import Job, JobStatus, JobType
 from bento.domain.smart_search import (
+    EmbeddingSpaceState,
     InvalidEmbeddingSpaceError,
     ModelFile,
     ModelFileRole,

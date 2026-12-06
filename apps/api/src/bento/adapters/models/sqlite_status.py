@@ -24,9 +24,9 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session, sessionmaker
 
-from bento.application.smart_search.activation import InstallState, ModelInstallRecord
+from bento.adapters.db.engine import session_scope
 from bento.domain.smart_search import SmartSearchErrorCode, SmartSearchState, SmartSearchStatus
-from bento.infrastructure.db.engine import session_scope
+from bento.ports.models import InstallState, ModelInstallRecord
 from bento.ports.repositories import ClockPort
 
 STATUS_ROW_ID = 1

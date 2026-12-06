@@ -819,3 +819,11 @@ def suggest_in_onboarding(cpu_cores: int, ram_bytes: int) -> bool:
 
 def default_embedding_threads(cpu_cores: int) -> int:
     return min(4, max(1, cpu_cores // 2))
+
+
+class EmbeddingSpaceState(StrEnum):
+    """`embedding_spaces.state`; at most one space is active."""
+
+    BUILDING = "building"
+    ACTIVE = "active"
+    RETIRED = "retired"

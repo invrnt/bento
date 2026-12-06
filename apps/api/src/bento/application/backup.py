@@ -42,6 +42,8 @@ from bento.ports.backup import (
     MediaLibraryPort,
     MediaReconcileState,
     MediaStoreCursorPort,
+    PathInfo,
+    ScannedFile,
     StagedUploadsPort,
 )
 from bento.ports.device import NotifierPort
@@ -79,22 +81,6 @@ SKIP_REASONS = frozenset({SKIP_BEFORE_SINCE, SKIP_VIDEOS})
 class BackupSourceNotFoundError(DomainError):
     def __init__(self, source_id: str) -> None:
         super().__init__("backup_source_not_found", "Backup folder not found", {"source_id": source_id})
-
-
-@dataclass(frozen=True, slots=True)
-class ScannedFile:
-    relative_path: str
-    size_bytes: int
-    mtime_ns: int
-
-
-@dataclass(frozen=True, slots=True)
-class PathInfo:
-    path: Path
-    exists: bool
-    is_dir: bool
-    readable: bool
-    is_root: bool
 
 
 class FolderScannerPort(Protocol):

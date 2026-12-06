@@ -22,6 +22,8 @@ from fastapi.testclient import TestClient
 from tests.fakes.pdf_documents import pdf_with_pages
 from tests.integration.db.support import migrated_session_factory
 
+from bento.adapters.db.clock import SystemClock
+from bento.adapters.db.engine import create_session_factory, sqlite_url
 from bento.adapters.embeddings import SQLiteEmbeddingTextCatalog
 from bento.adapters.search.composite import CompositeSearchIndex
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
@@ -29,8 +31,6 @@ from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
 from bento.application.indexing.embedding import EmbeddingIndexingService
 from bento.application.search import SearchUseCase
 from bento.domain.smart_search import EmbeddingSpace, space_id_for
-from bento.infrastructure.db.clock import SystemClock
-from bento.infrastructure.db.engine import create_session_factory, sqlite_url
 from bento.infrastructure.settings import Settings
 from bento.infrastructure.storage_pipeline import reset_storage_pipeline
 from bento.interfaces.http.main import create_app

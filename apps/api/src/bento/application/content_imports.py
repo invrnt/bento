@@ -20,13 +20,14 @@ from pathlib import Path
 from typing import BinaryIO, Protocol
 
 from bento.application.ingestion.assets import UploadedAssetFile
-from bento.application.ingestion.metadata import sanitize_filename
 from bento.application.upload import UploadAssetResult, source_hint
 from bento.domain.asset_sources import AssetSourceKind
 from bento.domain.errors import DomainError, ValidationFailedError
+from bento.domain.filenames import sanitize_filename
 from bento.domain.imports import (
     ALBUM_UNAVAILABLE,
     CONTENT_UNREADABLE,
+    PROCESS_OWNER,
     ContentImport,
     ImportItemState,
     ImportItemStatus,
@@ -43,7 +44,6 @@ from bento.ports.repositories import ClockPort
 
 __all__ = [
     "IMPORT_FAILED_ATTENTION",
-    "PROCESS_OWNER",
     "ContentImport",
     "ContentImportItem",
     "ContentImportService",
@@ -54,8 +54,6 @@ MAX_IMPORT_ITEMS = 500
 KEEP_FINISHED_IMPORTS = 50
 IMPORT_FAILED_ATTENTION = "import_failed"
 """Activity item code of imports with failed items (the Activity announcer notifies `attention` for it)."""
-PROCESS_OWNER = uuid.uuid4().hex
-"""This process: imports owned by another one lost their fds."""
 
 
 class ImportIngestionPort(Protocol):

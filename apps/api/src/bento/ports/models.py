@@ -106,3 +106,26 @@ class EmbeddingRuntimePort(Protocol):
     def endpoint(self) -> EndpointInfo | None:
         """Read side for the API process: `None` means vector search is unavailable."""
         ...
+
+
+class InstallState(StrEnum):
+    DOWNLOADING = "downloading"
+    PAUSED = "paused"
+    VERIFYING = "verifying"
+    INSTALLED = "installed"
+    ERROR = "error"
+    UPDATE_DOWNLOADING = "update_downloading"
+
+
+@dataclass(frozen=True, slots=True)
+class ModelInstallRecord:
+    """One `model_installs` row. Never carries paths or URLs."""
+
+    model_id: str
+    revision: str
+    file: str
+    bytes_total: int
+    bytes_done: int
+    sha256: str
+    state: InstallState
+    error_code: str | None = None

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -59,3 +60,7 @@ class ContentImport:
                 interrupted += 1
         self.done = True
         return interrupted
+
+
+PROCESS_OWNER = uuid.uuid4().hex
+"""This process: imports owned by another one lost their fds."""

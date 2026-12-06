@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from tests.integration.db.support import migrated_session_factory
 
-from bento.infrastructure import process_secrets
+from bento.adapters import process_secrets
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 

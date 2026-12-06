@@ -8,9 +8,9 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from bento.adapters.child_processes import child_environment
 from bento.adapters.runtime.addon_manager import resolve_ocr_binary
 from bento.domain.indexing import OCRBlock
-from bento.infrastructure.child_processes import child_environment
 
 
 class RapidOCRAdapter:

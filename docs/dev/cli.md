@@ -5,7 +5,7 @@
 ## Architecture
 
 - `bento.interfaces.cli` is an **interface** like `interfaces/http`: argument parsing (stdlib `argparse`), rendering, an `httpx` client, local file walking/hashing and daemon supervision. It never imports `application/`, `adapters/` or repositories; every rule is reached over the local HTTP API, so the CLI behaves the same against the desktop app and against its own daemon, and a second process never opens the SQLite database or the Telegram session.
-- The only backend imports it may use: `bento.interfaces.desktop.launcher` (the hidden `_sidecar` subcommand runs api/worker/migrations inside the frozen binary), `bento.infrastructure.process_secrets` and IO-free `bento.domain` helpers (`domain/drive_paths.py`).
+- The only backend imports it may use: `bento.interfaces.desktop.launcher` (the hidden `_sidecar` subcommand runs api/worker/migrations inside the frozen binary), `bento.adapters.process_secrets` and IO-free `bento.domain` helpers (`domain/drive_paths.py`).
 - Output contract: `--json` (or `BENTO_JSON=1`) prints exactly one JSON document on stdout; errors are one JSON document on stderr with a stable `error.code` and the exit codes listed in the product doc. `bento commands --json` prints the command catalog; `bento guide` prints the packaged guide for automation (`interfaces/cli/guide.md`).
 
 ## Target resolution

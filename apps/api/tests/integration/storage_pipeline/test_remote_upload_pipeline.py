@@ -15,6 +15,8 @@ from tests.integration.storage_pipeline.support import (
     vault_remote_store,
 )
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import BlobRefModel, CacheEntryModel, JobModel, ThumbnailModel
 from bento.adapters.media import SQLiteThumbnailCatalog
 from bento.application.ingestion import UploadedAssetFile
 from bento.application.jobs import JobsUseCases
@@ -23,8 +25,6 @@ from bento.application.storage_pipeline import UploadOutcome
 from bento.domain.errors import StorageUnavailableError, TelegramFloodWaitError, VaultLockedError
 from bento.domain.jobs import JobStatus, JobType
 from bento.domain.storage import BlobKind, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import BlobRefModel, CacheEntryModel, JobModel, ThumbnailModel
 
 
 def _jobs(components, job_type: JobType = JobType.REMOTE_UPLOAD) -> list[JobModel]:
@@ -247,7 +247,7 @@ def test_flood_wait_reschedules_without_consuming_an_attempt(tmp_path: Path) -> 
 
 def test_long_waits_reported_by_the_telegram_client_reach_activity(tmp_path: Path) -> None:
     from bento.adapters.sync.store import SQLiteSyncStateStore
-    from bento.application.account import FLOOD_WAIT_UNTIL_KEY
+    from bento.domain.account import FLOOD_WAIT_UNTIL_KEY
 
     async def scenario() -> None:
         components = pipeline_for(migrated_data_dir(tmp_path), RemoteSwitch(None))

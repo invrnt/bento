@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from bento.infrastructure import process_secrets
+from bento.adapters import process_secrets
 from bento.interfaces.http.request_guard import MIN_TOKEN_LENGTH, bearer_credential
 
 TOKEN_ENV = "BENTO_DESKTOP_API_TOKEN"

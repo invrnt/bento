@@ -27,6 +27,29 @@ from typing import Any
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
+    AlbumAssetModel,
+    AlbumModel,
+    AssetEmbeddingChunkModel,
+    AssetEmbeddingModel,
+    AssetModel,
+    AssetOCRCheckModel,
+    AssetSourceModel,
+    AssetTextModel,
+    BlobPartModel,
+    BlobRefModel,
+    DeviceModel,
+    FolderModel,
+    JobModel,
+    OCRBlockModel,
+    PDFPageModel,
+    SyncAppliedBatchModel,
+    SyncFieldClockModel,
+    SyncPurgedModel,
+    SyncStateModel,
+    ThumbnailModel,
+)
 from bento.adapters.sync.capture import SYNC_APPLY
 from bento.adapters.sync.index_data import AssetIndexData
 from bento.adapters.sync.mapping import (
@@ -52,35 +75,12 @@ from bento.adapters.sync.records import (
     system_now_ms,
     trusted_clock,
 )
-from bento.application.sync.merge import cycle_breaker, find_folder_cycle
-from bento.application.sync.state import BOOTSTRAP, LAST_NOTICE, PENDING_INDEX_PREFIX, REMOVED_DEVICES
 from bento.domain.assets import AssetKind, AssetMode, ProcessingState
 from bento.domain.devices import DevicePlatform
 from bento.domain.storage import BlobKind
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
-    AlbumAssetModel,
-    AlbumModel,
-    AssetEmbeddingChunkModel,
-    AssetEmbeddingModel,
-    AssetModel,
-    AssetOCRCheckModel,
-    AssetSourceModel,
-    AssetTextModel,
-    BlobPartModel,
-    BlobRefModel,
-    DeviceModel,
-    FolderModel,
-    JobModel,
-    OCRBlockModel,
-    PDFPageModel,
-    SyncAppliedBatchModel,
-    SyncFieldClockModel,
-    SyncPurgedModel,
-    SyncStateModel,
-    ThumbnailModel,
-)
+from bento.domain.sync_merge import cycle_breaker, find_folder_cycle
+from bento.domain.sync_state import BOOTSTRAP, LAST_NOTICE, PENDING_INDEX_PREFIX, REMOVED_DEVICES
 from bento.ports.indexing import SyncIndexTriggerPort
 from bento.ports.sync import EntityState
 

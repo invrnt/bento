@@ -9,9 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 from tests.integration.storage_pipeline.support import migrated_data_dir
 
+from bento.adapters.db.engine import create_session_factory, session_scope, sqlite_url
+from bento.adapters.db.models import FolderModel
 from bento.adapters.sync import SQLiteSyncStateStore, configure_change_capture
-from bento.infrastructure.db.engine import create_session_factory, session_scope, sqlite_url
-from bento.infrastructure.db.models import FolderModel
 from bento.infrastructure.services import reset_services
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app

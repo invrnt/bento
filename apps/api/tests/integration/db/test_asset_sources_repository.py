@@ -7,6 +7,7 @@ from pathlib import Path
 
 from tests.integration.db.support import NOW, make_asset, migrated_session_factory
 
+from bento.adapters.db.models import AssetSourceModel
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.adapters.repositories.asset_sources import SqlAssetSourceRepository
 from bento.adapters.repositories.mappers import asset_from_model, asset_to_model
@@ -16,7 +17,6 @@ from bento.domain.assets import AssetKind, AssetMode, MediaSubtype
 from bento.domain.media_buckets import BucketKind
 from bento.domain.photo_layout import Placement
 from bento.domain.photo_time import CaptureSource, CaptureTime
-from bento.infrastructure.db.models import AssetSourceModel
 
 
 def _source(asset_id: str = "asset_1", **changes: object) -> AssetSource:

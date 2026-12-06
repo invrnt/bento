@@ -209,14 +209,14 @@ def activation_service(request: Request) -> SmartSearchActivationService:
     if cached is not None:
         return cached
 
+    from bento.adapters.db.clock import SystemClock
+    from bento.adapters.db.engine import create_session_factory, sqlite_url
     from bento.adapters.jobs.sqlite_queue import SQLiteJobQueue
     from bento.adapters.models.sqlite_status import SQLiteSmartSearchStatusRepository
     from bento.adapters.repositories import SQLiteAssetRepository
     from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
     from bento.application.smart_search.activation import NoopSmartSearchHooks
     from bento.application.smart_search.reembed import ReembedService
-    from bento.infrastructure.db.clock import SystemClock
-    from bento.infrastructure.db.engine import create_session_factory, sqlite_url
     from bento.infrastructure.models import model_store, packaged_model_catalog
     from bento.interfaces.http.host_resources import host_resources
     from bento.interfaces.http.routes_settings import _service as settings_service

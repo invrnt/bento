@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
+from bento.adapters import process_secrets
 from bento.adapters.security import InMemoryKeyStore, WrappedFileKeyStore, load_wrapping_key
 from bento.adapters.security import key_store as key_store_module
 from bento.adapters.security.primitives import b64url_encode
 from bento.domain.errors import IntegrityError, ValidationFailedError
-from bento.infrastructure import process_secrets
 from bento.ports.key_store import DEVICE_IDENTITY, TELEGRAM_SESSION, VAULT_KEYRING
 
 POSIX = os.name == "posix"

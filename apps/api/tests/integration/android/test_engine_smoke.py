@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from tests.unit.android.bridge_fakes import all_bridges
 
-from bento.infrastructure import process_secrets
+from bento.adapters import process_secrets
 from bento.infrastructure.settings import get_settings
 from bento.interfaces.android import engine
 

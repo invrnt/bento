@@ -9,7 +9,6 @@ from pathlib import Path
 from tests.integration.db.support import FixedClock, migrated_session_factory
 
 from bento.adapters.models.sqlite_status import SQLiteSmartSearchStatusRepository
-from bento.application.smart_search.activation import InstallState, ModelInstallRecord
 from bento.domain.smart_search import (
     SmartSearchErrorCode,
     SmartSearchEvent,
@@ -18,6 +17,7 @@ from bento.domain.smart_search import (
     SmartSearchStatus,
     transition,
 )
+from bento.ports.models import InstallState, ModelInstallRecord
 
 SPACE = "embeddinggemma-2-q8_0@6ea3e3a309d12a4779cfda98b8c19800d2d5da71/512"
 

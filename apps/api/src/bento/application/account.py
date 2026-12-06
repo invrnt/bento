@@ -82,9 +82,3 @@ class AccountService:
             )
         if self._on_change is not None:
             await self._on_change()
-
-
-FLOOD_WAIT_UNTIL_KEY = "telegram.flood_wait_until"
-"""`sync_state` key: ISO time until which Telegram asked this device to wait (written for waits over a minute)."""
-FLOOD_WAIT_REQUEST_KEY = "telegram.flood_wait_request"
-"""`sync_state` key: `<TL request type> <seconds>s <when>` of the last long wait (diagnostics)."""

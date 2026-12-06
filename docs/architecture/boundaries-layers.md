@@ -14,16 +14,15 @@ Allowed imports:
 - `domain`: standard library only.
 - `ports`: standard library, typing, domain types.
 - `application`: domain and ports.
-- `adapters`: domain, ports, infrastructure helpers when needed.
+- `adapters`: domain and ports.
 - `infrastructure`: adapters, config, DB engine/session, logging.
 - `interfaces`: application services, DTO mappers, dependency wiring.
 
 Enforced by import-linter (`apps/api/pyproject.toml`, run by `make lint`): `domain` imports nothing else from
-`bento`; `ports` import only `domain`; `application` imports only `domain` and `ports`; `adapters` never import
-`interfaces`.
-
-Known debt, not yet enforced: some adapters import application services (18 modules) and infrastructure
-settings (43 modules). New code must not add to it; moving these dependencies behind ports is welcome work.
+`bento`; `ports` import only `domain`; `application` imports only `domain` and `ports`; `adapters` depend only
+on `domain` and `ports` (never `application`, `infrastructure` or `interfaces`). Contracts shared by a use case and
+an adapter (records, enums, sync state keys, pure helpers) live in `ports` or `domain`; wiring that builds use
+cases from settings and adapters lives in `infrastructure`.
 
 Forbidden imports:
 

@@ -18,6 +18,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 from tests.integration.db.support import NOW, migrated_session_factory
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
+    DeviceModel,
+    FolderModel,
+    SyncFieldClockModel,
+    SyncOutboxModel,
+    SyncStateModel,
+)
 from bento.adapters.repositories import SQLiteFolderRepository
 from bento.adapters.repositories.devices import SQLiteDeviceRepository
 from bento.adapters.sync import SQLiteHlcSource, SQLiteSyncApplier, install_change_capture
@@ -36,14 +44,6 @@ from bento.domain.sync import (
     hlc_receive,
     hlc_tick,
     hlc_within,
-)
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
-    DeviceModel,
-    FolderModel,
-    SyncFieldClockModel,
-    SyncOutboxModel,
-    SyncStateModel,
 )
 from bento.ports.sync import EntityState
 

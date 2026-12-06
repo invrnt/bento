@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from bento.infrastructure import process_secrets
+from bento.adapters import process_secrets
 from bento.infrastructure.settings import Settings
 from bento.interfaces.desktop import launcher
 

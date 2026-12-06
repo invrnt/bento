@@ -10,9 +10,9 @@ import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 
+from bento.adapters import process_secrets
 from bento.domain.devices import DevicePlatform
 from bento.domain.settings_registry import PLATFORM_DEFAULTS, platform_default
-from bento.infrastructure import process_secrets
 from bento.infrastructure.db.migrate import (
     MigrationLayoutError,
     current_revision,

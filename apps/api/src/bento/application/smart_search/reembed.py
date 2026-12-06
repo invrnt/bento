@@ -21,7 +21,6 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from enum import StrEnum
 from typing import Protocol
 
 from bento.application.indexing.reindex import (
@@ -32,7 +31,7 @@ from bento.application.indexing.reindex import (
     indexable_asset_pages,
 )
 from bento.domain.jobs import Job, JobPriority, JobStatus, JobType
-from bento.domain.smart_search import InvalidEmbeddingSpaceError, parse_space_id
+from bento.domain.smart_search import EmbeddingSpaceState, InvalidEmbeddingSpaceError, parse_space_id
 from bento.ports.indexing import AssetSourceKindsPort
 from bento.ports.jobs import ActiveJobsPort, JobQueuePort
 from bento.ports.models import ModelCatalogPort, ModelStorePort
@@ -46,14 +45,6 @@ REEMBED_POLL_SECONDS = 60
 PHASE_QUEUE = "queue"
 PHASE_WAIT = "wait"
 _EMBEDDING_TYPES = frozenset({JobType.EMBEDDING})
-
-
-class EmbeddingSpaceState(StrEnum):
-    """`embedding_spaces.state`; at most one space is active."""
-
-    BUILDING = "building"
-    ACTIVE = "active"
-    RETIRED = "retired"
 
 
 class EmbeddingSpacesPort(Protocol):

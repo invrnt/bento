@@ -7,9 +7,9 @@ from pathlib import Path
 from alembic import command
 from tests.integration.db.test_migration_0004 import _columns, _config
 
+from bento.adapters.db.engine import create_session_factory, sqlite_url
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.domain.assets import AssetOrigin
-from bento.infrastructure.db.engine import create_session_factory, sqlite_url
 
 _ASSET = (
     "INSERT INTO assets (id, kind, mode, filename, original_filename, mime_type, size_bytes, sha256, processing_state,"

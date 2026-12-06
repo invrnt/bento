@@ -5,7 +5,7 @@ How the `bento` CLI finds or starts a Bento instance, authenticates, and is pack
 ## Layers
 
 - `bento.interfaces.cli` is an **interface** like `interfaces/http`: argument parsing, output rendering, HTTP client, local file walking/hashing, daemon supervision. It must not import `application/`, `adapters/`, or repositories; it talks to the API over HTTP only (so it works the same against the desktop app and the daemon, and a second process never opens the SQLite DB or the Telegram session).
-- Allowed imports from the backend package: `bento.interfaces.desktop.launcher` (to run sidecars inside the frozen binary), `bento.infrastructure.process_secrets`, and pure `bento.domain` helpers that have no IO (e.g. `domain/drive_paths.py` for client-side validation). Nothing else.
+- Allowed imports from the backend package: `bento.interfaces.desktop.launcher` (to run sidecars inside the frozen binary), `bento.adapters.process_secrets`, and pure `bento.domain` helpers that have no IO (e.g. `domain/drive_paths.py` for client-side validation). Nothing else.
 - Dependencies: stdlib `argparse` for parsing (no new CLI framework), `httpx` (promoted from dev to runtime dependency) for HTTP with streaming uploads/downloads, `segno` (already a dependency) for the terminal QR. No other new dependency.
 
 ## Modules (`apps/api/src/bento/interfaces/cli/`)

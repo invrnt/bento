@@ -27,7 +27,6 @@ from datetime import datetime
 from typing import Protocol
 
 from bento.application.pairing import b64url_encode
-from bento.application.sync.state import DEVICE_REMOVED, REMOVED_DEVICES
 from bento.domain.account import AccountStatus, TelegramAccount
 from bento.domain.devices import Device, DevicePlatform
 from bento.domain.errors import (
@@ -44,6 +43,7 @@ from bento.domain.errors import (
 )
 from bento.domain.security import DeviceIdentity, RecoveryWrap, VaultKeyring
 from bento.domain.sync import SyncMessageKind, SyncState, SyncStatus
+from bento.domain.sync_state import DEVICE_REMOVED, REMOVED_DEVICES
 from bento.domain.vault import (
     DEVICE_REMOVED_REASON,
     SESSION_CLOSED_REASON,

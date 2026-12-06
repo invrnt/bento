@@ -22,7 +22,7 @@ from collections.abc import Iterable, Mapping
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from bento.infrastructure import process_secrets
+from bento.adapters import process_secrets
 
 ALLOWED_HOSTS_ENV = "BENTO_ALLOWED_HOSTS"
 API_TOKEN_ENV = "BENTO_API_TOKEN"

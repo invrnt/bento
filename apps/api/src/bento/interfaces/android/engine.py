@@ -27,7 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from bento.infrastructure import process_secrets, services
+from bento.adapters import process_secrets
+from bento.infrastructure import services
 from bento.infrastructure.settings import Settings, install_settings, load_effective_settings
 
 if TYPE_CHECKING:

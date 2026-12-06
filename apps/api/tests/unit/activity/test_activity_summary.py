@@ -2,19 +2,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from bento.application.activity import (
-    ActivityInputs,
-    ActivitySnapshot,
-    FailedBackupSource,
-    FailedInboxItem,
-    FailedUpload,
-    NewDevice,
-    build_activity,
-)
+from bento.application.activity import ActivityInputs, build_activity
 from bento.domain.activity import TransferStats
 from bento.domain.backup import BackupPolicy
 from bento.domain.sync import SyncState, SyncStatus
 from bento.domain.vault import DEVICE_REMOVED_REASON, VaultState, VaultStatus
+from bento.ports.activity import ActivitySnapshot, FailedBackupSource, FailedInboxItem, FailedUpload, NewDevice
 
 NOW = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 

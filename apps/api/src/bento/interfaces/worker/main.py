@@ -6,13 +6,13 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from bento.adapters.db.clock import SystemClock
 from bento.adapters.embeddings import SQLiteEmbeddingMetadataContext, SQLiteEmbeddingTextCatalog
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.manifest import SQLiteManifestJournal
 from bento.adapters.media import SQLiteBlobRefCatalog, SQLiteThumbnailCatalog
 from bento.adapters.ocr import SQLiteOCRCompletionStore, SQLitePDFPageTextCatalog
 from bento.adapters.repositories import SqlAssetSourceRepository, SQLiteAssetRepository
-from bento.adapters.runtime.embedding_setup import WorkerEmbedding, build_worker_embedding, default_model_ports
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
 from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
 from bento.application.indexing import OCRIndexingService
@@ -24,8 +24,8 @@ from bento.application.smart_search.reembed import ReembedService
 from bento.domain.settings_registry import embeddings_provider_choices
 from bento.domain.smart_search import SmartSearchStatus, follows_smart_search_status, legacy_space_id
 from bento.infrastructure import services
-from bento.infrastructure.db.clock import SystemClock
 from bento.infrastructure.db.engine import create_app_session_factory
+from bento.infrastructure.embedding_setup import WorkerEmbedding, build_worker_embedding, default_model_ports
 from bento.infrastructure.settings import (
     Settings,
     get_settings,

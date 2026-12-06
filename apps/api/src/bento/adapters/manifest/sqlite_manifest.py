@@ -8,11 +8,11 @@ from typing import Any
 from sqlalchemy import literal_column, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import ManifestEventModel
 from bento.adapters.repositories.ids import new_id
 from bento.adapters.repositories.mappers import manifest_event_from_model
 from bento.domain.manifest import ManifestEntityType, ManifestEvent, ManifestEventType
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import ManifestEventModel
 from bento.ports.repositories import ClockPort
 
 JOURNAL_FILENAME = "manifest-events.jsonl"

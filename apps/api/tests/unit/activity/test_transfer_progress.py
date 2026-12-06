@@ -6,7 +6,8 @@ import asyncio
 
 from tests.unit.activity.test_attention_announcer import Clock, Notifier, Policy, Source
 
-from bento.application.activity import ActivityService, ActivitySnapshot
+from bento.application.activity import ActivityService
+from bento.ports.activity import ActivitySnapshot
 
 
 def _service(source: Source, notifier: Notifier) -> ActivityService:

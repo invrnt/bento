@@ -8,9 +8,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from bento.application.events import ChangeTopic
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
     AlbumAssetModel,
     AlbumModel,
     AssetModel,
@@ -22,6 +21,7 @@ from bento.infrastructure.db.models import (
     SyncStateModel,
     ThumbnailModel,
 )
+from bento.domain.events import ChangeTopic
 
 
 class SQLiteChangeSignatures:

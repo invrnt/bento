@@ -20,7 +20,6 @@ from tests.unit.models.model_fakes import (
 from bento.application.smart_search.activation import (
     MODEL_DOWNLOAD_MAX_ATTEMPTS,
     DownloadJobResult,
-    InstallState,
     ModelDownloadRetryLater,
     SmartSearchNoSpaceError,
     SmartSearchStateConflictError,
@@ -34,6 +33,7 @@ from bento.domain.smart_search import (
     SmartSearchStatus,
     space_id_for,
 )
+from bento.ports.models import InstallState
 
 
 @pytest.fixture

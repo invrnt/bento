@@ -14,6 +14,9 @@ from pathlib import Path
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.clock import SystemClock
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import SyncStateModel
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog
 from bento.adapters.repositories.devices import SQLiteDeviceRepository
@@ -32,9 +35,7 @@ from bento.application.account import AccountService
 from bento.application.vault import LAYOUT_KEY, DeviceDescription, TelegramPorts, VaultService
 from bento.domain.devices import DevicePlatform
 from bento.domain.errors import TelegramNotAvailableError
-from bento.infrastructure.db.clock import SystemClock
-from bento.infrastructure.db.engine import create_app_session_factory, session_scope
-from bento.infrastructure.db.models import SyncStateModel
+from bento.infrastructure.db.engine import create_app_session_factory
 from bento.infrastructure.runtime import TelegramRuntime, get_telegram_runtime
 from bento.infrastructure.settings import Settings, settings_database_path
 from bento.ports.key_store import TELEGRAM_SESSION, VAULT_KEYRING, KeyStorePort

@@ -309,8 +309,8 @@ def test_ciphertext_ranges_map_to_part_offsets() -> None:
 def _session_rows(device: VaultDevice) -> list[str]:
     from sqlalchemy import select
 
-    from bento.infrastructure.db.engine import session_scope
-    from bento.infrastructure.db.models import UploadSessionModel
+    from bento.adapters.db.engine import session_scope
+    from bento.adapters.db.models import UploadSessionModel
 
     with session_scope(device.sessions) as session:
         return list(session.scalars(select(UploadSessionModel.id)))

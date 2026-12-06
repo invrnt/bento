@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from bento.application.sync import SyncLoop, SyncLoopPolicy, SyncStatusService, classify_failure
-from bento.application.sync.ports import OutboxBacklog
 from bento.domain.errors import (
     StorageUnavailableError,
     TelegramAccountError,
@@ -19,6 +18,7 @@ from bento.domain.errors import (
 )
 from bento.domain.sync import SyncState
 from bento.domain.vault import VaultLayout, VaultState, VaultStatus
+from bento.ports.sync import OutboxBacklog
 
 NOW = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
 LAYOUT = VaultLayout(vault_id="vlt_1", files_channel_id=1, sync_channel_id=2, inbox_channel_id=3)

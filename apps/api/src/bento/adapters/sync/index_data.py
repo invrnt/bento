@@ -11,6 +11,8 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetTextModel, OCRBlockModel, PDFPageModel
 from bento.adapters.ocr.sqlite_pages import SQLitePDFPageTextCatalog
 from bento.adapters.search.sqlite_fts import DOCUMENT_TEXT_SOURCE, SQLiteFTSSearchIndex
 from bento.adapters.search.sqlite_vec import (
@@ -22,8 +24,6 @@ from bento.adapters.search.sqlite_vec import (
     stored_embeddings,
     unknown_peer_space_id,
 )
-from bento.application.sync.asset_index import ocr_fields
-from bento.application.sync.codec import b64url_encode, decode_vector
 from bento.domain.errors import ValidationFailedError
 from bento.domain.indexing import EmbeddingRecord, OCRBlock
 from bento.domain.smart_search import (
@@ -33,8 +33,8 @@ from bento.domain.smart_search import (
     parse_space_id,
     peer_vector_decision,
 )
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetTextModel, OCRBlockModel, PDFPageModel
+from bento.domain.sync_codec import b64url_encode, decode_vector
+from bento.domain.sync_index import ocr_fields
 from bento.ports.repositories import ClockPort
 
 ActiveSpaceResolver = Callable[[], Awaitable[str | None]]

@@ -11,11 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 from tests.integration.sync.support import SyncClock, SyncDevice, create_vault, join_vault, make_cloud_device
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetModel, AssetSourceModel, SyncPurgedModel
 from bento.adapters.repositories.asset_sources import SqlAssetSourceRepository
 from bento.domain.asset_sources import AssetSource, AssetSourceKind
 from bento.domain.media_buckets import BucketKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetModel, AssetSourceModel, SyncPurgedModel
 
 
 @pytest.fixture

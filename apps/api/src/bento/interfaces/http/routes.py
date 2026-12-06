@@ -1083,10 +1083,10 @@ def _product_dependencies(request: Request) -> ProductRouteDependencies:
     if cached is not None:
         return cached
 
+    from bento.adapters.db.clock import SystemClock
     from bento.adapters.jobs import SQLiteJobQueue
     from bento.adapters.manifest import SQLiteManifestJournal
     from bento.adapters.repositories import SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository
-    from bento.infrastructure.db.clock import SystemClock
     from bento.infrastructure.db.engine import create_app_session_factory
 
     settings = _settings(request)

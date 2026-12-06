@@ -18,6 +18,8 @@ from tests.integration.storage_pipeline.support import (
 
 from bento.adapters.backup.repositories import SQLiteBackupPolicyRepository
 from bento.adapters.backup.watcher import WatchdogFolderWatcher
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetModel, BackupFileModel, FolderModel, JobModel, SettingModel
 from bento.application.backup import ScanDebouncer
 from bento.application.jobs import JobsUseCases
 from bento.domain.assets import AssetMode
@@ -25,8 +27,6 @@ from bento.domain.backup import BackupFileState, BackupSourceState
 from bento.domain.errors import SettingsSourceLockedError
 from bento.domain.jobs import JobType
 from bento.domain.storage import BlobKind, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetModel, BackupFileModel, FolderModel, JobModel, SettingModel
 from bento.interfaces.worker.storage_pipeline import StoragePipelineLoop
 
 JPEG = b"\xff\xd8\xff\xe0" + b"photo" * 50

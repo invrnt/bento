@@ -3,10 +3,10 @@ from __future__ import annotations
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import DeviceModel
 from bento.adapters.repositories.mappers import device_from_model, device_to_model
 from bento.domain.devices import Device
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import DeviceModel
 
 
 class SQLiteDeviceRepository:

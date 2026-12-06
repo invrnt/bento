@@ -228,8 +228,8 @@ def _managed_model_installed(data_dir: Path, settings: Settings) -> bool | None:
 
 
 def _check_llama_server(settings: Settings, present: str) -> Check:
-    from bento.adapters.runtime.embedding_setup import configured_server_url
     from bento.adapters.runtime.llama_server_process import resolve_llama_server_binary
+    from bento.infrastructure.embedding_setup import configured_server_url
 
     if configured_server_url(settings):
         return Check(name="embedding model", status="pass", detail=f"{present}; using embedding_server_url")

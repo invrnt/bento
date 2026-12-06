@@ -9,10 +9,11 @@ from pathlib import Path
 from PIL import Image
 
 from bento.adapters.media.generator import LocalMediaGenerator, thumbhash_of_file
-from bento.application.media.service import GeneratedMediaFile, MediaProcessingService
+from bento.application.media.service import MediaProcessingService
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, ProcessingState
 from bento.domain.manifest import ManifestEventType
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
+from bento.ports.media import GeneratedMediaFile
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 

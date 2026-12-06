@@ -9,14 +9,14 @@ from datetime import date
 from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AlbumAssetModel, AssetModel, AssetSourceModel
 from bento.adapters.repositories.batching import chunks, parent_conditions
 from bento.adapters.repositories.ids import new_id
 from bento.adapters.repositories.mappers import asset_from_model, asset_to_model
 from bento.domain.assets import Asset, AssetKind, AssetMode, MediaSubtype
 from bento.domain.errors import ValidationFailedError
 from bento.domain.photos import MemoryDay, TimelineFilter, TimelineFilterSpec, TimelineGroup, TimelineMonth
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AlbumAssetModel, AssetModel, AssetSourceModel
 
 
 class SQLiteAssetRepository:

@@ -70,3 +70,6 @@ class BlobRef:
             raise ValidationFailedError("Blob size cannot be negative", {"size_bytes": self.size_bytes})
         if [part.index for part in self.parts] != list(range(len(self.parts))):
             raise ValidationFailedError("Blob parts must be contiguous and ordered")
+
+
+UPLOADABLE_KINDS = frozenset({BlobKind.ORIGINAL, BlobKind.THUMBNAIL, BlobKind.PREVIEW})

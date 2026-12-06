@@ -26,6 +26,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from bento.adapters import process_secrets
 from bento.adapters.security.primitives import (
     KEY_BYTES,
     NONCE_BYTES,
@@ -35,7 +36,6 @@ from bento.adapters.security.primitives import (
     b64url_encode,
 )
 from bento.domain.errors import IntegrityError, ValidationFailedError
-from bento.infrastructure import process_secrets
 
 KEY_NAME_PATTERN = re.compile(r"[a-z0-9._-]{1,64}")
 WRAPPING_KEY_ENV = "BENTO_DEVICE_WRAPPING_KEY"

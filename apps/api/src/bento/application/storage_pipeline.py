@@ -29,7 +29,7 @@ from bento.domain.errors import (
     VaultNotFoundError,
 )
 from bento.domain.jobs import Job, JobStatus, JobType
-from bento.domain.storage import BlobKind, BlobRef, StorageBackend
+from bento.domain.storage import UPLOADABLE_KINDS, BlobKind, BlobRef, StorageBackend
 from bento.domain.telegram import ALBUM_MAX_DOCUMENTS
 from bento.ports.blob_store import RemoteBlobStorePort, RemoteBlobUpload
 from bento.ports.jobs import JobQueuePort
@@ -42,7 +42,6 @@ REMOTE_UPLOAD_PRIORITY_DERIVED = 3
 REMOTE_UPLOAD_MAX_ATTEMPTS = 8
 # Offline uploads wait for the network without consuming attempts; short so they resume promptly.
 OFFLINE_RETRY_SECONDS = 15
-UPLOADABLE_KINDS = frozenset({BlobKind.ORIGINAL, BlobKind.THUMBNAIL, BlobKind.PREVIEW})
 SMALL_BLOB_KINDS = frozenset({BlobKind.THUMBNAIL, BlobKind.PREVIEW})
 """Derived blobs: small, so several pending ones share one album request."""
 

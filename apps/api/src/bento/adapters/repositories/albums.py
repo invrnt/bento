@@ -3,11 +3,11 @@ from __future__ import annotations
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AlbumAssetModel, AlbumModel
 from bento.adapters.repositories.ids import new_id
 from bento.adapters.repositories.mappers import album_from_model, album_to_model
 from bento.domain.photos import Album
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AlbumAssetModel, AlbumModel
 
 
 class SQLiteAlbumRepository:

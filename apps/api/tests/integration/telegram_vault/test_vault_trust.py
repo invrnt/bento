@@ -15,10 +15,10 @@ from tests.integration.telegram_vault.support import VaultDevice, make_vault_dev
 
 from bento.adapters.fake_telegram import FakeTelegramCloud
 from bento.application.devices import DeviceService
-from bento.application.sync.state import DEVICE_REMOVED
 from bento.application.vault import LAYOUT_KEY
 from bento.domain.errors import IntegrityError, RecoveryCodeInvalidError, VaultLockedError
 from bento.domain.security import VaultKeyring
+from bento.domain.sync_state import DEVICE_REMOVED
 from bento.domain.vault import DEVICE_REMOVED_REASON, SnapshotPointer, VaultHeader, VaultLayout, VaultState
 from bento.ports.key_store import VAULT_KEYRING
 

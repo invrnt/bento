@@ -3,21 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
 from typing import Protocol
 
 from bento.domain.sync import SyncOperation
-from bento.ports.sync import OutboxEntry, SyncApplyPort, SyncOutboxPort, SyncStateRepositoryPort
-
-
-@dataclass(frozen=True, slots=True)
-class OutboxBacklog:
-    count: int
-    oldest_age_ms: int
-    total_bytes: int
-    max_seq: int
+from bento.ports.sync import (
+    AssetHoldState,
+    OutboxBacklog,
+    OutboxEntry,
+    SyncApplyPort,
+    SyncOutboxPort,
+    SyncStateRepositoryPort,
+)
 
 
 class SyncOutboxStorePort(SyncOutboxPort, Protocol):
@@ -48,15 +45,6 @@ class SyncApplierPort(SyncApplyPort, Protocol):
     ) -> int:
         """Also records `sent_at` as the sending device's `last_seen_at` (local-only column)."""
         ...
-
-
-class AssetHoldState(StrEnum):
-    REMOTE = "remote"
-    """The asset exists and has an original stored in Telegram."""
-    LOCAL = "local"
-    """The asset exists but its original is still local-only."""
-    MISSING = "missing"
-    """No such asset row (purged locally)."""
 
 
 class HoldStatePort(Protocol):

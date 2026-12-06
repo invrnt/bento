@@ -51,7 +51,7 @@ Rules:
 - If query describes a scene, boost vector score.
 - If query contains date/month/year, apply temporal filter or boost.
 - If embeddings are disabled/unavailable, vector score is omitted.
-- With smart search the weights are `HYBRID_WEIGHTS_BY_INTENT` (general: text 0.35, vector 0.45, metadata 0.10, recency 0.10). Without it, text-only search uses `WEIGHTS_BY_INTENT` without `vector`, renormalised, as before. Both are in `application/search/scoring.py`.
+- With smart search the weights are `HYBRID_WEIGHTS_BY_INTENT` (general: text 0.35, vector 0.45, metadata 0.10, recency 0.10). Without it, text-only search uses `WEIGHTS_BY_INTENT` without `vector`, renormalised, as before. Both are in `domain/search_scoring.py`.
 - With smart search, text found only in a file, folder or album name counts `NAME_ONLY_TEXT_WEIGHT` (0.5) of text found in the file's content.
 
 ### Lexical matching (`domain/search_terms.py`)

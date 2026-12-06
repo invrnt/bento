@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from bento.adapters.search.sqlite_vec import is_unknown_peer_space, unknown_peer_space_id, vec_table_name
 from bento.adapters.sync.index_data import _parse_embedding, _valid_space
-from bento.application.sync.asset_index import embedding_fields, fit_index_fields
-from bento.application.sync.codec import decode_vector
 from bento.domain.smart_search import PeerVectorDecision, parse_space_id, peer_vector_decision, space_id_for
+from bento.domain.sync_codec import decode_vector
+from bento.domain.sync_index import embedding_fields, fit_index_fields
 
 SPACE = space_id_for("embeddinggemma-2-q8_0", "6ea3e3a309d12a4779cfda98b8c19800d2d5da71", 4)
 

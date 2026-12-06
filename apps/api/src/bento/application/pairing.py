@@ -1649,7 +1649,7 @@ class PairingService:
         """Ids listed as removed by accepted keys messages (`sync_state`), even without a registry row."""
         if self._sync_state is None:
             return frozenset()
-        from bento.application.sync.state import REMOVED_DEVICES  # the sync package imports this module
+        from bento.domain.sync_state import REMOVED_DEVICES  # the sync package imports this module
 
         raw = await self._sync_state.get_value(REMOVED_DEVICES)
         try:

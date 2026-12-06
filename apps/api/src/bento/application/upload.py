@@ -38,7 +38,7 @@ from bento.ports.repositories import (
 
 if TYPE_CHECKING:
     # Runtime import would cycle: `application.ingestion` imports this module.
-    from bento.application.ingestion.metadata import MediaFacts
+    from bento.ports.ingestion import MediaFacts
 
 
 @dataclass(frozen=True, slots=True)

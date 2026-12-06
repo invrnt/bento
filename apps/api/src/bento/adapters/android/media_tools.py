@@ -16,10 +16,10 @@ from bento.adapters.media.generator import LocalMediaGenerator, thumbhash_of_fil
 from bento.adapters.media.generator import _generated_file as generated_file
 from bento.adapters.media.video_tags import VideoTags, parse_tag_datetime
 from bento.adapters.ocr.pdf import PDFPageRender
-from bento.application.media.service import GeneratedMediaFile
 from bento.domain.assets import Asset, AssetKind
 from bento.domain.errors import UnsupportedMediaTypeError
 from bento.domain.storage import BlobKind
+from bento.ports.media import GeneratedMediaFile
 
 JPEG_QUALITY = 85
 # (label, max side, kind). Grids ask for 256 and 1024 (`?size=`); 512 is derived on demand by the API.

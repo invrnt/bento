@@ -20,11 +20,12 @@ from bento.application.sync.keys import (
     grant_auth_payload,
     parse_keys_message,
 )
-from bento.application.sync.state import REMOVED_DEVICES, SyncStateValues
+from bento.application.sync.state import SyncStateValues
 from bento.domain.account import TelegramAccount
 from bento.domain.devices import Device, DevicePlatform
 from bento.domain.errors import IntegrityError
 from bento.domain.security import DeviceIdentity, VaultKeyring
+from bento.domain.sync_state import REMOVED_DEVICES
 from bento.domain.vault import VaultLayout
 from bento.ports.vault import VaultContext
 

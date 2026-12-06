@@ -88,9 +88,9 @@ _sync_status_providers: dict[tuple[str, str], SyncStatusProviderPort] = {}
 def get_sync_status_provider(settings: Settings) -> SyncStatusProviderPort:
     """Owner: sync agent. Reads only the local sync state the worker loop persists (no Telegram calls);
     reports `disabled` for local storage. `request_sync()` writes the cross-process "sync now" marker."""
+    from bento.adapters.db.clock import SystemClock
     from bento.adapters.sync import SQLiteSyncOutbox, SQLiteSyncStateStore
     from bento.application.sync import SyncStatusService
-    from bento.infrastructure.db.clock import SystemClock
     from bento.infrastructure.db.engine import create_app_session_factory
     from bento.infrastructure.settings import settings_database_path
 
@@ -285,9 +285,9 @@ def get_job_eligibility(settings: Settings) -> JobEligibilitySource:
         from bento.application.jobs import AlwaysEligible
 
         return AlwaysEligible()
+    from bento.adapters.db.clock import SystemClock
     from bento.adapters.device_state import SQLiteDevicePolicySource, SQLiteRunNowState
     from bento.application.jobs import JobEligibility
-    from bento.infrastructure.db.clock import SystemClock
     from bento.infrastructure.db.engine import create_app_session_factory
     from bento.infrastructure.settings import settings_database_path
 

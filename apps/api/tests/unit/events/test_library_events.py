@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import asyncio
 
-from bento.application.events import ChangeEvent, ChangeTopic, LibraryEventsService
+from bento.application.events import ChangeEvent, LibraryEventsService
+from bento.domain.events import ChangeTopic
 
 
 class Signatures:

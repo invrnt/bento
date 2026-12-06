@@ -11,19 +11,9 @@ import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import Protocol
 
-
-class ChangeTopic(StrEnum):
-    LIBRARY = "library"
-    """Assets, folders, albums, album items, thumbnails: refetch Drive, Photos, albums, search."""
-    JOBS = "jobs"
-    """Background jobs (uploads, OCR, thumbnails): refetch `/jobs`, `/activity`, `/backup/status`."""
-    IMPORTS = "imports"
-    """Android content imports: refetch `/android/imports/{id}`, `/activity`."""
-    SYNC = "sync"
-    """Sync, vault and device registry state: refetch `/sync/status`, `/vault`, `/devices`, `/activity`."""
+from bento.domain.events import ChangeTopic
 
 
 class ChangeSignaturesPort(Protocol):

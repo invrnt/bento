@@ -27,6 +27,15 @@ from tests.integration.db.support import migrated_session_factory
 from tests.integration.search.vector_support import seeded_unit, space
 from tests.integration.sync.support import SyncClock
 
+from bento.adapters.db.clock import SystemClock
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
+    AssetModel,
+    AssetOCRCheckModel,
+    JobModel,
+    SyncFieldClockModel,
+    SyncStateModel,
+)
 from bento.adapters.embeddings import SQLiteEmbeddingMetadataContext, SQLiteEmbeddingTextCatalog
 from bento.adapters.jobs.sqlite_queue import SQLiteJobQueue
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog
@@ -42,7 +51,7 @@ from bento.application.indexing.ocr import OCRIndexingService
 from bento.application.indexing.peer_sync import SyncPeerIndexingTrigger
 from bento.application.indexing.reindex import ReindexService
 from bento.application.settings import EditableSettingsService
-from bento.application.sync.asset_index import AssetIndexRecorder, embedding_fields, ocr_fields
+from bento.application.sync.asset_index import AssetIndexRecorder
 from bento.domain.asset_sources import AssetSourceKind
 from bento.domain.assets import AssetKind, AssetMode
 from bento.domain.indexing import OCRBlock
@@ -52,15 +61,7 @@ from bento.domain.security import EncryptionMode
 from bento.domain.smart_search import EmbeddingSpace, Vector
 from bento.domain.storage import BlobKind, BlobRef
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
-from bento.infrastructure.db.clock import SystemClock
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
-    AssetModel,
-    AssetOCRCheckModel,
-    JobModel,
-    SyncFieldClockModel,
-    SyncStateModel,
-)
+from bento.domain.sync_index import embedding_fields, ocr_fields
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 

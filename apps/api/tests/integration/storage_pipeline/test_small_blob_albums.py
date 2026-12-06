@@ -15,14 +15,14 @@ from tests.integration.storage_pipeline.support import (
     vault_remote_store,
 )
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import BlobRefModel, JobModel, ThumbnailModel
 from bento.adapters.media import SQLiteThumbnailCatalog
 from bento.application.ingestion import UploadedAssetFile
 from bento.application.media import MediaProcessingService
 from bento.domain.errors import TelegramFloodWaitError
 from bento.domain.jobs import JobStatus, JobType
 from bento.domain.storage import BlobKind, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import BlobRefModel, JobModel, ThumbnailModel
 
 
 class ThumbnailOnlyGenerator(FakeMediaGenerator):

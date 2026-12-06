@@ -8,11 +8,11 @@ from sqlalchemy import text
 from tests.integration.db.support import FixedClock, migrated_session_factory
 from tests.integration.search.vector_support import MODES, add_assets, space, unit, vector_index
 
+from bento.adapters.db.engine import session_scope
 from bento.adapters.search.sqlite_vec import CHUNKS_TABLE, unknown_peer_space_id, vec_table_name
 from bento.adapters.sync.index_data import AssetIndexData
-from bento.application.sync.asset_index import embedding_fields
-from bento.application.sync.codec import encode_vector
-from bento.infrastructure.db.engine import session_scope
+from bento.domain.sync_codec import encode_vector
+from bento.domain.sync_index import embedding_fields
 
 ACTIVE = space("model-a", 3)
 FOREIGN = space("model-b", 3)

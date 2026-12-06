@@ -9,10 +9,10 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from bento.adapters.db.engine import create_session_factory, sqlite_url
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.domain.errors import JobNotRetryableError
 from bento.domain.jobs import JobStatus, JobType
-from bento.infrastructure.db.engine import create_session_factory, sqlite_url
 
 
 @dataclass

@@ -3,10 +3,10 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 
+from bento.adapters.db.base import Base
+from bento.adapters.db.engine import create_session_factory, sqlite_url
 from bento.adapters.jobs.sqlite_queue import SQLiteJobQueue
 from bento.domain.jobs import JobStatus, JobType
-from bento.infrastructure.db.base import Base
-from bento.infrastructure.db.engine import create_session_factory, sqlite_url
 
 
 class _Clock:

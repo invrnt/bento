@@ -119,7 +119,7 @@ source_modules = ["bento.application"]
 forbidden_modules = ["bento.adapters", "bento.infrastructure", "bento.interfaces"]
 
 [[tool.importlinter.contracts]]
-name = "adapters never import interfaces"
+name = "adapters depend only on domain and ports"
 type = "forbidden"
 source_modules = ["bento.adapters"]
-forbidden_modules = ["bento.interfaces"]
+forbidden_modules = ["bento.application", "bento.infrastructure", "bento.interfaces"]

@@ -11,16 +11,16 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from tests.integration.db.test_migration_0004 import _columns, _config
 
-from bento.domain.smart_search import legacy_space_id
-from bento.infrastructure.db.engine import create_session_factory, session_scope, sqlite_url
-from bento.infrastructure.db.migrate import current_revision, default_migrations_dir, head_revision, run_migrations
-from bento.infrastructure.db.models import (
+from bento.adapters.db.engine import create_session_factory, session_scope, sqlite_url
+from bento.adapters.db.models import (
     AssetEmbeddingChunkModel,
     AssetEmbeddingModel,
     EmbeddingSpaceModel,
     ModelInstallModel,
     SmartSearchStatusModel,
 )
+from bento.domain.smart_search import legacy_space_id
+from bento.infrastructure.db.migrate import current_revision, default_migrations_dir, head_revision, run_migrations
 from bento.infrastructure.settings import Settings
 
 BEFORE = "0008_android_gaps"

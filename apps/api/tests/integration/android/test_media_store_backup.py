@@ -15,11 +15,11 @@ from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_da
 from tests.unit.android.bridge_fakes import FakeDeviceConditions, FakeMediaStoreSource, FakeNotifier
 
 from bento.adapters.android.host import AndroidHost
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetModel, AssetSourceModel, BackupFileModel, BlobRefModel, FolderModel
 from bento.domain.backup import BackupFileState
 from bento.domain.storage import StorageBackend
 from bento.infrastructure import services
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetModel, AssetSourceModel, BackupFileModel, BlobRefModel, FolderModel
 from bento.interfaces.http.main import create_app
 
 

@@ -8,6 +8,14 @@ from datetime import UTC
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
+    AssetModel,
+    BlobRefModel,
+    SyncAppliedBatchModel,
+    SyncOutboxModel,
+    SyncStateModel,
+)
 from bento.adapters.sync.mapping import TELEGRAM_BACKEND
 from bento.adapters.sync.records import (
     HlcCursor,
@@ -19,19 +27,10 @@ from bento.adapters.sync.records import (
     system_now,
     system_now_ms,
 )
-from bento.application.sync.ports import AssetHoldState, OutboxBacklog
 from bento.domain.errors import ValidationFailedError
 from bento.domain.storage import BlobKind
 from bento.domain.sync import Hlc, SyncEntity, SyncOperation, SyncOpKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
-    AssetModel,
-    BlobRefModel,
-    SyncAppliedBatchModel,
-    SyncOutboxModel,
-    SyncStateModel,
-)
-from bento.ports.sync import OutboxEntry
+from bento.ports.sync import AssetHoldState, OutboxBacklog, OutboxEntry
 
 _CHUNK = 500
 

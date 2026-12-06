@@ -7,14 +7,8 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, func, literal, select, union_all, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from bento.adapters.repositories.mappers import blob_ref_from_model, require_aware
-from bento.application.trash import PurgeBlob, PurgeScope
-from bento.domain.backup import BackupFileState
-from bento.domain.jobs import JobStatus
-from bento.domain.storage import BlobKind
-from bento.domain.trash import DEFAULT_TRASH_RETENTION_DAYS, TrashItem, TrashItemType, purge_at
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
     AlbumAssetModel,
     AssetModel,
     BackupFileModel,
@@ -23,7 +17,13 @@ from bento.infrastructure.db.models import (
     JobModel,
     ThumbnailModel,
 )
+from bento.adapters.repositories.mappers import blob_ref_from_model, require_aware
+from bento.domain.backup import BackupFileState
+from bento.domain.jobs import JobStatus
+from bento.domain.storage import BlobKind
+from bento.domain.trash import DEFAULT_TRASH_RETENTION_DAYS, TrashItem, TrashItemType, purge_at
 from bento.ports.repositories import ClockPort
+from bento.ports.trash import PurgeBlob, PurgeScope
 
 
 class SQLiteTrashRepository:

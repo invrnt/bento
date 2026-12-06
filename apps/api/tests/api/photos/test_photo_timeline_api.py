@@ -13,12 +13,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import update
 from tests.api.assets.test_assets_api import _migrated_data_dir
 
+from bento.adapters.db.engine import create_session_factory, session_scope, sqlite_url
+from bento.adapters.db.models import AlbumAssetModel, AlbumModel, AssetModel, AssetSourceModel, DeviceModel
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, MediaSubtype, ProcessingState
 from bento.domain.photo_layout import photo_folder_ids
 from bento.domain.photo_time import CaptureSource
-from bento.infrastructure.db.engine import create_session_factory, session_scope, sqlite_url
-from bento.infrastructure.db.models import AlbumAssetModel, AlbumModel, AssetModel, AssetSourceModel, DeviceModel
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 

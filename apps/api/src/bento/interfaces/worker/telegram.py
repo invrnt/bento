@@ -105,11 +105,11 @@ async def run_inbox_loop(settings: Settings, stop_event: asyncio.Event, *, servi
 
 
 def create_inbox_service(settings: Settings) -> InboxService:
+    from bento.adapters.db.clock import SystemClock
     from bento.adapters.jobs import SQLiteJobQueue
     from bento.adapters.repositories.devices import SQLiteDeviceRepository
     from bento.adapters.sync.store import SQLiteSyncStateStore
     from bento.adapters.telegram_mtproto.vault_state import SQLiteInboxItems
-    from bento.infrastructure.db.clock import SystemClock
     from bento.infrastructure.mtproto import wiring
 
     sessions = wiring.session_factory(settings)
@@ -134,8 +134,8 @@ def create_inbox_service(settings: Settings) -> InboxService:
 
 
 def create_import_service(settings: Settings) -> TelegramImportService:
+    from bento.adapters.db.clock import SystemClock
     from bento.adapters.jobs import SQLiteJobQueue
-    from bento.infrastructure.db.clock import SystemClock
     from bento.infrastructure.mtproto import wiring
 
     def chats() -> TelegramChatsPort | None:

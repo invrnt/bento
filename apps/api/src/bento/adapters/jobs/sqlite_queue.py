@@ -3,12 +3,12 @@ from __future__ import annotations
 from sqlalchemy import ColumnElement, and_, false, func, not_, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetModel, JobModel
 from bento.adapters.repositories.ids import new_id
 from bento.adapters.repositories.mappers import aware, job_from_model, job_to_model
 from bento.domain.device import JobClass, JobDeferral, WaitReason
 from bento.domain.jobs import Job, JobStatus, JobType
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetModel, JobModel
 from bento.ports.jobs import JobBacklog
 from bento.ports.repositories import ClockPort
 

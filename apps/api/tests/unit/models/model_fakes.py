@@ -15,7 +15,7 @@ from tests.fakes.model_host import MIRROR_URL, PRIMARY_URL, FakeModelHost, sha25
 from bento.adapters.models.filesystem_store import FilesystemModelStore
 from bento.adapters.models.http_downloader import HttpModelDownloader
 from bento.adapters.models.manifest_catalog import ManifestModelCatalog
-from bento.application.smart_search.activation import ModelInstallRecord, SmartSearchActivationService
+from bento.application.smart_search.activation import SmartSearchActivationService
 from bento.domain.jobs import Job, JobStatus, JobType
 from bento.domain.smart_search import (
     EmbeddingSpace,
@@ -26,6 +26,7 @@ from bento.domain.smart_search import (
     SmartSearchStatus,
     parse_manifest,
 )
+from bento.ports.models import ModelInstallRecord
 
 CANONICAL_MANIFEST = Path(__file__).parents[1] / "smart_search" / "manifest_v1.json"
 DEFAULT_MODEL_ID = "embeddinggemma-2-q8_0"

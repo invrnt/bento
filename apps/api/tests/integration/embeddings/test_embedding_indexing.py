@@ -7,6 +7,8 @@ from pathlib import Path
 from sqlalchemy import func, select
 from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetEmbeddingModel, ManifestEventModel
 from bento.adapters.embeddings import MockEmbeddingProvider
 from bento.adapters.manifest import SQLiteManifestJournal
 from bento.adapters.media import LocalBlobPathResolver, SQLiteBlobRefCatalog
@@ -17,8 +19,6 @@ from bento.application.indexing.embedding import EmbeddingIndexingService
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, ProcessingState
 from bento.domain.manifest import ManifestEventType
 from bento.domain.storage import BlobKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetEmbeddingModel, ManifestEventModel
 
 
 def test_embedding_job_persists_vector_metadata_manifest_and_state(tmp_path: Path) -> None:

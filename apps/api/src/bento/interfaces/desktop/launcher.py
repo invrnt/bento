@@ -14,9 +14,10 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
+from bento.adapters import process_secrets
+from bento.adapters.child_processes import resolve_executable
 from bento.adapters.security.key_store import WRAPPING_KEY_ENV
-from bento.infrastructure import parent_watch, process_secrets
-from bento.infrastructure.child_processes import resolve_executable
+from bento.infrastructure import parent_watch
 from bento.infrastructure.db.migrate import DATA_DIR_LAYOUT, bundle_root, run_migrations
 from bento.infrastructure.loopback import LOOPBACK_HOSTS as _LOOPBACK_HOSTS
 from bento.infrastructure.loopback import bind_loopback_listener

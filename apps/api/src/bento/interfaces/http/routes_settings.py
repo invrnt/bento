@@ -8,6 +8,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from bento.adapters.db.clock import SystemClock
+from bento.adapters.db.engine import create_session_factory, sqlite_url
 from bento.adapters.settings import SQLiteSettingsRepository
 from bento.application.settings import EditableSettingsService
 from bento.domain.errors import DomainError
@@ -15,8 +17,6 @@ from bento.domain.jobs import JobPriority, JobType
 from bento.domain.settings import EffectiveSettingsSnapshot, SecretReferenceMutation, SettingSource
 from bento.domain.settings_registry import SETTINGS_BY_KEY, SETTINGS_REGISTRY, choices_for, is_advanced, is_hidden
 from bento.domain.smart_search import LEGACY_SPACE_PREFIX
-from bento.infrastructure.db.clock import SystemClock
-from bento.infrastructure.db.engine import create_session_factory, sqlite_url
 from bento.ports.models import ModelCatalogPort
 
 LOGGER = logging.getLogger("bento.http.settings")

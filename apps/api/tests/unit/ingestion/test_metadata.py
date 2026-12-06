@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 
 from bento.adapters.media.metadata import LocalUploadMetadataExtractor
-from bento.application.ingestion.metadata import sanitize_filename
+from bento.domain.filenames import sanitize_filename
 
 
 def test_sanitize_filename_removes_paths_controls_and_reserved_names() -> None:
