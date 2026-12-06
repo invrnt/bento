@@ -47,10 +47,28 @@ class RunPlannerTest {
     }
 
     @Test
-    fun `transfers continue only while sliced by the deadline`() {
-        assertTrue(RunPlanner.continueTransfer(result(StopReason.DEADLINE, 3)))
-        assertTrue(!RunPlanner.continueTransfer(result(StopReason.CONDITIONS, 3)))
-        assertTrue(!RunPlanner.continueTransfer(result(StopReason.DEADLINE, 0)))
+    fun `transfers wait out idle gaps and conditions instead of ending`() {
+        assertEquals(TransferStep.Continue, RunPlanner.transferStep(result(StopReason.DEADLINE, 3), 0, 0))
+        assertEquals(TransferStep.Drained, RunPlanner.transferStep(result(StopReason.DEADLINE, 0), 0, 0))
+        assertEquals(TransferStep.Drained, RunPlanner.transferStep(result(StopReason.IDLE, 0), 0, 0))
+        assertEquals(TransferStep.Wait(60_000), RunPlanner.transferStep(result(StopReason.IDLE, 3, next = 160_000), 100_000, 0))
+        assertEquals(
+            TransferStep.Wait(RunPlanner.TRANSFER_MAX_WAIT_MS),
+            RunPlanner.transferStep(result(StopReason.IDLE, 3, next = Long.MAX_VALUE), 0, 0)
+        )
+        assertEquals(TransferStep.Wait(RunPlanner.TRANSFER_RETRY_MS), RunPlanner.transferStep(result(StopReason.IDLE, 3), 0, 0))
+        assertEquals(
+            TransferStep.Wait(RunPlanner.TRANSFER_CONDITIONS_MS),
+            RunPlanner.transferStep(result(StopReason.CONDITIONS, 3), 0, 0)
+        )
+        assertEquals(TransferStep.Wait(RunPlanner.TRANSFER_RETRY_MS), RunPlanner.transferStep(result(StopReason.ERROR, 0), 0, 0))
+    }
+
+    @Test
+    fun `a transfer stalled for too long is handed back to JobScheduler`() {
+        val stalled = RunPlanner.TRANSFER_MAX_STALL_MS
+        assertEquals(TransferStep.Reschedule, RunPlanner.transferStep(result(StopReason.CONDITIONS, 3), 0, stalled))
+        assertEquals(TransferStep.Continue, RunPlanner.transferStep(result(StopReason.DEADLINE, 3), 0, stalled))
     }
 }
 
@@ -116,6 +134,34 @@ class HeldRunTest {
         assertEquals(1, h.runtime.count("runWorkerUntil"))
         assertTrue(h.runtime.calls.contains("startWorker:drain"))
         assertTrue(h.engine.activeHolders().isEmpty())
+    }
+
+    @Test
+    fun `a transfer keeps going across an idle gap until the backlog drains`() = runTest {
+        val h = TestEngineHarness(this)
+        var clock = 0L
+        val sleeps = mutableListOf<Long>()
+        h.runtime.runResult = WorkerRunResult(0, 3, null, StopReason.IDLE)
+        val outcome = runTransfer(h.engine, now = { clock }) { ms ->
+            sleeps += ms
+            clock += ms
+            h.runtime.runResult = WorkerRunResult(3, 0, null, StopReason.IDLE)
+        }
+        assertEquals(TransferOutcome.DRAINED, outcome)
+        assertEquals(listOf(RunPlanner.TRANSFER_RETRY_MS), sleeps)
+        assertEquals(2, h.runtime.count("runWorkerUntil"))
+        assertTrue(h.engine.activeHolders().isEmpty())
+    }
+
+    @Test
+    fun `a transfer that cannot progress ends as MORE after the stall limit`() = runTest {
+        val h = TestEngineHarness(this)
+        var clock = 0L
+        h.runtime.runResult = WorkerRunResult(0, 5, null, StopReason.CONDITIONS)
+        val outcome = runTransfer(h.engine, now = { clock }) { ms -> clock += ms }
+        assertEquals(TransferOutcome.MORE, outcome)
+        val waits = (RunPlanner.TRANSFER_MAX_STALL_MS / RunPlanner.TRANSFER_CONDITIONS_MS).toInt()
+        assertEquals(waits + 1, h.runtime.count("runWorkerUntil"))
     }
 
     @Test
