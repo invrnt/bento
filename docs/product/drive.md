@@ -21,7 +21,7 @@ Drive is a logical file manager over local metadata and blobs.
 - Grid/list toggle.
 - Folder and file cards.
 - Drag-and-drop upload.
-- Drag-and-drop move: drag files, folders or the selection onto a folder in the list or the folder tree; undoable from the toast.
+- Drag-and-drop move: drag files, folders or the selection onto a folder in the list, the folder tree or the breadcrumb path; undoable from the toast.
 - Move dialog with a folder picker (keyboard navigable; the moved folders and their subfolders are not selectable).
 - Context menu actions.
 
