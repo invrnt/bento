@@ -28,7 +28,9 @@ def test_export_is_deterministic_and_covers_the_android_contract() -> None:
         "/api/photos/albums/{album_id}",
     ):
         assert path in paths, path
-    assert any(parameter["name"] == "size" for parameter in paths["/api/assets/{asset_id}/thumbnail"]["get"]["parameters"])
+    assert any(
+        parameter["name"] == "size" for parameter in paths["/api/assets/{asset_id}/thumbnail"]["get"]["parameters"]
+    )
     assert {"patch", "delete", "get"} <= set(paths["/api/photos/albums/{album_id}"])
     drive = {parameter["name"] for parameter in paths["/api/drive/items"]["get"]["parameters"]}
     assert {"sort", "order"} <= drive

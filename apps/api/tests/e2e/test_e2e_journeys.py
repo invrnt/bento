@@ -14,16 +14,13 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-
-from bento.adapters.fake_telegram.cloud import DocumentUpload
-from bento.domain.vault import VaultChannelRole
 from tests.e2e.harness import Device, World, sigterm_as_interrupt, wait_until
 from tests.e2e.journey_support import (
     DOCUMENT_BYTES,
     PHOTO_BYTES,
-    asset_jobs,
     assert_absent_for,
     assert_ranged_content,
+    asset_jobs,
     channel_id,
     cloud,
     files_channel_parts,
@@ -32,14 +29,17 @@ from tests.e2e.journey_support import (
     named_asset,
     pair_over_relay,
     unique_bytes,
-    wait_for_convergence,
-    wait_for_remote_upload,
     vault_channels,
     vault_header,
+    wait_for_convergence,
     wait_for_named_asset,
+    wait_for_remote_upload,
     wait_for_vault_ready,
     write_settled,
 )
+
+from bento.adapters.fake_telegram.cloud import DocumentUpload
+from bento.domain.vault import VaultChannelRole
 
 pytestmark = pytest.mark.e2e
 
@@ -222,9 +222,7 @@ class TestTelegramFirstJourneys:
         a, b = world.devices["a"], world.devices["b"]
         inbox = channel_id(world, VaultChannelRole.INBOX)
         content = unique_bytes("recibo-bandeja")
-        message = cloud(world).post_message(
-            inbox, document=DocumentUpload(content, "recibo-bandeja.txt", "text/plain")
-        )
+        message = cloud(world).post_message(inbox, document=DocumentUpload(content, "recibo-bandeja.txt", "text/plain"))
 
         imported = wait_for_named_asset(a, "recibo-bandeja.txt", timeout=40)
         wait_until(
@@ -256,9 +254,7 @@ class TestTelegramFirstJourneys:
             assert queued["job_id"]
             wait_until(lambda: names <= set(library_names(a)), timeout=30, message="Saved Messages media on A")
         wait_until(
-            lambda: all(
-                job["status"] == "succeeded" for job in a.jobs(limit=100) if job["type"] == "telegram_import"
-            ),
+            lambda: all(job["status"] == "succeeded" for job in a.jobs(limit=100) if job["type"] == "telegram_import"),
             timeout=30,
             message="imports finished",
         )
@@ -291,8 +287,10 @@ class TestTelegramFirstJourneys:
         # it out locks it (keys dropped, local library kept) until it joins again under a new identity.
         b.sign_in_with_qr()
         wait_until(
-            lambda: (status := b.get("/sync/status"))["state"] == "paused"
-            and (status["error"] or {}).get("code") == "device_removed",
+            lambda: (
+                (status := b.get("/sync/status"))["state"] == "paused"
+                and (status["error"] or {}).get("code") == "device_removed"
+            ),
             timeout=30,
             message="B learns it was removed",
         )

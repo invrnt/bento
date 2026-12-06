@@ -37,7 +37,14 @@ def transfer_progress(
 ) -> NotifierEvent:
     return NotifierEvent(
         "transfer_progress",
-        {"kind": kind, "done": done, "total": total, "bytes_done": bytes_done, "bytes_total": bytes_total, "paused": paused},
+        {
+            "kind": kind,
+            "done": done,
+            "total": total,
+            "bytes_done": bytes_done,
+            "bytes_total": bytes_total,
+            "paused": paused,
+        },
     )
 
 
@@ -50,7 +57,9 @@ def attention(code: str, *, count: int) -> NotifierEvent:
 
 
 def pairing_request(request_id: str, *, device_name: str, platform: str) -> NotifierEvent:
-    return NotifierEvent("pairing_request", {"request_id": request_id, "device_name": device_name, "platform": platform})
+    return NotifierEvent(
+        "pairing_request", {"request_id": request_id, "device_name": device_name, "platform": platform}
+    )
 
 
 def new_device(device_id: str, *, name: str) -> NotifierEvent:

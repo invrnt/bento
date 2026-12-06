@@ -56,7 +56,9 @@ def manifest(*, mirror: str | None = None, sha256: str | None = None, size: int 
                     {
                         "name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
                         "role": "weights",
-                        "urls": ["https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf"],
+                        "urls": [
+                            "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf"
+                        ],
                         "size_bytes": 639150592,
                         "sha256": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
                     }
@@ -90,14 +92,24 @@ class PlanTest(MirrorTestCase):
         self.assertEqual(list(grouped), [TAG])
         self.assertEqual([item.name for item in grouped[TAG]], ["embeddinggemma-2-Q8_0.gguf"])
         self.assertEqual(models.mirror_tag("EmbeddingGemma 2", REVISION), TAG)
-        self.assertEqual(models.mirror_url(TAG, "x.gguf"), f"https://github.com/invrnt/bento/releases/download/{TAG}/x.gguf")
+        self.assertEqual(
+            models.mirror_url(TAG, "x.gguf"), f"https://github.com/invrnt/bento/releases/download/{TAG}/x.gguf"
+        )
 
     def test_placeholder_repositories_and_wrong_tags_are_refused(self) -> None:
         # The canonical test manifest uses the bento-example placeholder; a release must point at the real repo.
-        self.write_manifest(manifest(mirror=f"https://github.com/bento-example/bento/releases/download/{TAG}/embeddinggemma-2-Q8_0.gguf"))
+        self.write_manifest(
+            manifest(
+                mirror=f"https://github.com/bento-example/bento/releases/download/{TAG}/embeddinggemma-2-Q8_0.gguf"
+            )
+        )
         _, problems = models.plan(self.tmp, self.manifest_path)
         self.assertTrue(any("bento-example/bento" in problem for problem in problems))
-        self.write_manifest(manifest(mirror="https://github.com/invrnt/bento/releases/download/models-embeddinggemma-2-deadbeef/embeddinggemma-2-Q8_0.gguf"))
+        self.write_manifest(
+            manifest(
+                mirror="https://github.com/invrnt/bento/releases/download/models-embeddinggemma-2-deadbeef/embeddinggemma-2-Q8_0.gguf"
+            )
+        )
         _, problems = models.plan(self.tmp, self.manifest_path)
         self.assertTrue(any("6ea3e3a3" in problem for problem in problems))
         self.write_manifest(manifest(mirror=f"https://github.com/invrnt/bento/releases/download/{TAG}/renamed.gguf"))
@@ -150,7 +162,11 @@ class StageTest(MirrorTestCase):
         self.assertFalse((self.out / TAG).exists())
 
     def test_an_unpublishable_manifest_stages_nothing(self) -> None:
-        self.write_manifest(manifest(mirror=f"https://github.com/bento-example/bento/releases/download/{TAG}/embeddinggemma-2-Q8_0.gguf"))
+        self.write_manifest(
+            manifest(
+                mirror=f"https://github.com/bento-example/bento/releases/download/{TAG}/embeddinggemma-2-Q8_0.gguf"
+            )
+        )
         with self.assertRaises(build.ReleaseError):
             models.stage(self.tmp, self.source, self.out, manifest_path=self.manifest_path, licenses=self.licenses)
         self.assertFalse(self.out.exists())
@@ -184,31 +200,52 @@ class MirrorPublishTest(MirrorTestCase):
         return json.loads(self.state.read_text())["calls"] if self.state.exists() else []
 
     def stage(self) -> None:
-        models.stage(self.root, self.source, self.out, manifest_path=self.manifest_path, licenses=self.licenses, key=self.key)
+        models.stage(
+            self.root, self.source, self.out, manifest_path=self.manifest_path, licenses=self.licenses, key=self.key
+        )
 
     def publish(self) -> list[str]:
-        return models.publish(self.root, self.out, manifest_path=self.manifest_path, assume_yes=True, allowed_signers=self.allowed)
+        return models.publish(
+            self.root, self.out, manifest_path=self.manifest_path, assume_yes=True, allowed_signers=self.allowed
+        )
 
     def test_publishes_a_draft_then_a_non_latest_release(self) -> None:
         self.stage()
         self.assertEqual(self.publish(), [TAG])
         verbs = [call[:3] for call in self.calls()]
-        self.assertEqual(verbs, [["release", "view", TAG], ["release", "create", TAG], ["release", "view", TAG], ["release", "edit", TAG]])
+        self.assertEqual(
+            verbs,
+            [["release", "view", TAG], ["release", "create", TAG], ["release", "view", TAG], ["release", "edit", TAG]],
+        )
         create = self.calls()[1]
         for flag in ("--draft", "--latest=false", "--target", "--notes-file"):
             self.assertIn(flag, create)
         self.assertEqual(create[create.index("--target") + 1], self.git(self.root, "rev-parse", "HEAD"))
         uploaded = {Path(arg).name for arg in create if os.path.isfile(arg) and not arg.endswith(".md")}
-        self.assertEqual(uploaded, {"embeddinggemma-2-Q8_0.gguf", "LICENSE-Apache-2.0.txt", "SHA256SUMS", "SHA256SUMS.sig"})
+        self.assertEqual(
+            uploaded, {"embeddinggemma-2-Q8_0.gguf", "LICENSE-Apache-2.0.txt", "SHA256SUMS", "SHA256SUMS.sig"}
+        )
         self.assertEqual(self.calls()[3][-2:], ["--draft=false", "--latest=false"])
 
     def test_refuses_unsigned_tampered_or_unknown_mirrors(self) -> None:
         models.stage(self.root, self.source, self.out, manifest_path=self.manifest_path, licenses=self.licenses)
-        problems = "\n".join(models.publish_problems(self.root, self.out, [TAG], manifest_path=self.manifest_path, allowed_signers=self.allowed))
+        problems = "\n".join(
+            models.publish_problems(
+                self.root, self.out, [TAG], manifest_path=self.manifest_path, allowed_signers=self.allowed
+            )
+        )
         self.assertIn("SHA256SUMS.sig is missing", problems)
         self.stage()
         (self.out / TAG / "embeddinggemma-2-Q8_0.gguf").write_bytes(b"tampered")
-        problems = "\n".join(models.publish_problems(self.root, self.out, [TAG, "models-other-00000000"], manifest_path=self.manifest_path, allowed_signers=self.allowed))
+        problems = "\n".join(
+            models.publish_problems(
+                self.root,
+                self.out,
+                [TAG, "models-other-00000000"],
+                manifest_path=self.manifest_path,
+                allowed_signers=self.allowed,
+            )
+        )
         self.assertIn("does not match", problems)
         self.assertIn("models-other-00000000 is not a mirror tag", problems)
         with self.assertRaises(build.ReleaseError):
@@ -232,7 +269,11 @@ class ModelsCliTest(MirrorTestCase):
         args = cli.parser().parse_args(["models", "plan", "--manifest", str(self.manifest_path)])
         self.assertEqual(args.func, cli.cmd_models)
         self.assertEqual(cli.main(["models", "plan", "--manifest", str(self.manifest_path)]), 0)
-        self.write_manifest(manifest(mirror=f"https://github.com/bento-example/bento/releases/download/{TAG}/embeddinggemma-2-Q8_0.gguf"))
+        self.write_manifest(
+            manifest(
+                mirror=f"https://github.com/bento-example/bento/releases/download/{TAG}/embeddinggemma-2-Q8_0.gguf"
+            )
+        )
         self.assertEqual(cli.main(["models", "plan", "--manifest", str(self.manifest_path)]), 1)
         self.assertEqual(cli.main(["models", "stage", "--manifest", str(self.manifest_path)]), 2)
 

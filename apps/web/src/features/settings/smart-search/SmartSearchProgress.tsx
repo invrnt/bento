@@ -15,7 +15,12 @@ export function SmartSearchProgress({ status }: { status: SmartSearchStatus }) {
 
   return (
     <div className="grid gap-2" data-testid="smart-search-progress">
-      <p className={cx("flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm", danger ? "font-medium text-danger-ink" : "text-ink-muted")}>
+      <p
+        className={cx(
+          "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm",
+          danger ? "font-medium text-danger-ink" : "text-ink-muted",
+        )}
+      >
         <span className="flex items-center gap-2">
           {view.indeterminate ? <Spinner className="text-accent-ink" /> : null}
           <span>{view.text}</span>
@@ -24,7 +29,9 @@ export function SmartSearchProgress({ status }: { status: SmartSearchStatus }) {
       </p>
       {view.progress ? (
         <ProgressBar
-          label={t(view.progress.kind === "download" ? "smartSearch.progress.download" : "smartSearch.progress.indexing")}
+          label={t(
+            view.progress.kind === "download" ? "smartSearch.progress.download" : "smartSearch.progress.indexing",
+          )}
           value={Math.floor(view.progress.percent)}
         />
       ) : null}
@@ -49,7 +56,9 @@ export function SmartSearchUpdateProgress({ status }: { status: SmartSearchStatu
         </span>
         {view.indeterminate ? null : <span className="tabular-nums">{formatPercent(view.percent)}</span>}
       </p>
-      {view.indeterminate ? null : <ProgressBar label={t("smartSearch.progress.update")} value={Math.floor(view.percent)} />}
+      {view.indeterminate ? null : (
+        <ProgressBar label={t("smartSearch.progress.update")} value={Math.floor(view.percent)} />
+      )}
     </div>
   );
 }

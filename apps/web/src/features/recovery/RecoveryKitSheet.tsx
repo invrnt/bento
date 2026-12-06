@@ -58,11 +58,16 @@ export function RecoveryKitSheet({ accountName, code, createdAt, qr = null }: Re
           <dd className="font-medium">{formatLongDate(new Date().toISOString())}</dd>
         </dl>
         <section className="mt-8">
-          <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-ink-muted">{t("recovery.code.label")}</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-ink-muted">
+            {t("recovery.code.label")}
+          </h2>
           <div className="mt-3 flex items-center gap-6 rounded-xl border-2 border-ink p-5">
             <div className="grid flex-1 grid-cols-3 gap-3">
               {recoveryGroups(code).map((group, index) => (
-                <span className="text-center font-mono text-2xl font-semibold tracking-[0.16em]" key={`${group}-${index}`}>
+                <span
+                  className="text-center font-mono text-2xl font-semibold tracking-[0.16em]"
+                  key={`${group}-${index}`}
+                >
                   {group}
                 </span>
               ))}

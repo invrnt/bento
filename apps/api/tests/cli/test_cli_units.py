@@ -16,7 +16,14 @@ from bento.interfaces.cli.i18n import EN, ERRORS, ES, Translator, detect_lang
 from bento.interfaces.cli.local_files import WalkOptions, collect, safe_local_name, sha256_file
 from bento.interfaces.cli.output import Output, display_width, human_size
 from bento.interfaces.cli.paths import escape_name, join_path, join_segments, parse_ref
-from bento.interfaces.cli.profiles import Endpoint, Profile, is_loopback_url, pid_alive, read_endpoint, write_private_json
+from bento.interfaces.cli.profiles import (
+    Endpoint,
+    Profile,
+    is_loopback_url,
+    pid_alive,
+    read_endpoint,
+    write_private_json,
+)
 from bento.interfaces.cli.qr import render_qr
 from bento.interfaces.cli.target import TargetOptions, resolve_target
 
@@ -49,7 +56,16 @@ def test_parse_id_refs() -> None:
     assert ref.item_id == "folder_abc" and ref.text == "id:folder_abc" and not ref.is_root
 
 
-@pytest.mark.parametrize(("text", "reason"), [("/a//b", "empty_segment"), ("/a/../b", "dot_segment"), ("./x", "dot_segment"), ("id:", "invalid_id"), ("/" + "a/" * 70, "too_long")])
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("/a//b", "empty_segment"),
+        ("/a/../b", "dot_segment"),
+        ("./x", "dot_segment"),
+        ("id:", "invalid_id"),
+        ("/" + "a/" * 70, "too_long"),
+    ],
+)
 def test_invalid_paths_are_usage_errors(text: str, reason: str) -> None:
     with pytest.raises(CliError) as caught:
         parse_ref(text)
@@ -106,9 +122,15 @@ def _response(status: int, body: object, headers: dict[str, str] | None = None) 
 
 
 def test_api_error_shapes() -> None:
-    domain = api_error(_response(409, {"error": {"code": "path_ambiguous", "message": "m", "details": {"candidates": []}, "request_id": "r"}}))
+    domain = api_error(
+        _response(
+            409, {"error": {"code": "path_ambiguous", "message": "m", "details": {"candidates": []}, "request_id": "r"}}
+        )
+    )
     assert (domain.code, domain.exit_code, domain.details) == ("path_ambiguous", 4, {"candidates": []})
-    flood = api_error(_response(429, {"error": {"code": "telegram_flood_wait", "message": "m", "details": {}}}, {"Retry-After": "17"}))
+    flood = api_error(
+        _response(429, {"error": {"code": "telegram_flood_wait", "message": "m", "details": {}}}, {"Retry-After": "17"})
+    )
     assert flood.exit_code == 8 and flood.details["retry_after_seconds"] == 17
     missing_route = api_error(_response(404, {"detail": "Not Found"}))
     assert missing_route.code == "endpoint_not_available" and missing_route.exit_code == 1
@@ -122,7 +144,9 @@ def test_api_error_shapes() -> None:
 
 def test_error_json_document() -> None:
     error = CliError("path_not_found", "Path not found", {"path": "/x"})
-    assert error.to_json() == {"error": {"code": "path_not_found", "message": "Path not found", "details": {"path": "/x"}, "exit_code": 3}}
+    assert error.to_json() == {
+        "error": {"code": "path_not_found", "message": "Path not found", "details": {"path": "/x"}, "exit_code": 3}
+    }
 
 
 # Output --------------------------------------------------------------------------------------
@@ -130,7 +154,18 @@ def test_error_json_document() -> None:
 
 def _output(json_mode: bool = False, lang: str = "es") -> tuple[Output, io.StringIO, io.StringIO]:
     stdout, stderr = io.StringIO(), io.StringIO()
-    return Output(json_mode=json_mode, quiet=False, translator=Translator(lang), stdout=stdout, stderr=stderr, stdin=io.StringIO()), stdout, stderr
+    return (
+        Output(
+            json_mode=json_mode,
+            quiet=False,
+            translator=Translator(lang),
+            stdout=stdout,
+            stderr=stderr,
+            stdin=io.StringIO(),
+        ),
+        stdout,
+        stderr,
+    )
 
 
 def test_sizes_follow_the_language() -> None:
@@ -146,7 +181,10 @@ def test_table_alignment_counts_wide_characters() -> None:
     lines = stdout.getvalue().splitlines()
     assert display_width("🐙x") == 3
     # The second column starts at the same display column on every row.
-    assert [display_width(line[: line.index(cell)]) for line, cell in zip(lines[1:], ["1", "22"], strict=True)] == [5, 5]
+    assert [display_width(line[: line.index(cell)]) for line, cell in zip(lines[1:], ["1", "22"], strict=True)] == [
+        5,
+        5,
+    ]
 
 
 def test_json_errors_go_to_stderr_and_human_errors_are_localized() -> None:
@@ -157,7 +195,14 @@ def test_json_errors_go_to_stderr_and_human_errors_are_localized() -> None:
 
     human, _, stderr = _output(lang="es")
     human.error(
-        CliError("path_ambiguous", "m", {"path": "/Fotos", "candidates": [{"id": "folder_1", "kind": "folder", "path": "/Fotos", "created_at": None}]})
+        CliError(
+            "path_ambiguous",
+            "m",
+            {
+                "path": "/Fotos",
+                "candidates": [{"id": "folder_1", "kind": "folder", "path": "/Fotos", "created_at": None}],
+            },
+        )
     )
     text = stderr.getvalue()
     assert "Hay varios elementos" in text and "id:folder_1" in text
@@ -315,7 +360,9 @@ def test_pid_alive() -> None:
 
 
 def _write_endpoint(path: Path, port: int, pid: int, kind: str) -> None:
-    write_private_json(path, {"version": 1, "kind": kind, "url": f"http://127.0.0.1:{port}", "token": f"tok-{kind}", "pid": pid})
+    write_private_json(
+        path, {"version": 1, "kind": kind, "url": f"http://127.0.0.1:{port}", "token": f"tok-{kind}", "pid": pid}
+    )
 
 
 def test_target_resolution_order(tmp_path: Path) -> None:
@@ -331,7 +378,9 @@ def test_target_resolution_order(tmp_path: Path) -> None:
 
     options = TargetOptions(profile=profile)
     # 1. --api-url / BENTO_API_URL wins.
-    explicit = resolve_target(options, environ={**env, "BENTO_API_URL": "http://127.0.0.1:1", "BENTO_API_TOKEN": "x"}, check=healthy)
+    explicit = resolve_target(
+        options, environ={**env, "BENTO_API_URL": "http://127.0.0.1:1", "BENTO_API_TOKEN": "x"}, check=healthy
+    )
     assert (explicit.kind, explicit.token) == ("url", "x")
     # 2. A live desktop app.
     _write_endpoint(desktop_file, 5001, os.getpid(), "desktop")
@@ -339,7 +388,10 @@ def test_target_resolution_order(tmp_path: Path) -> None:
     assert (desktop.kind, desktop.url, desktop.token) == ("desktop", "http://127.0.0.1:5001", "tok-desktop")
     # --profile skips the desktop; --target daemon too.
     _write_endpoint(profile.endpoint_file, 5002, os.getpid(), "daemon")
-    assert resolve_target(TargetOptions(profile=profile, profile_explicit=True), environ=env, check=healthy).kind == "daemon"
+    assert (
+        resolve_target(TargetOptions(profile=profile, profile_explicit=True), environ=env, check=healthy).kind
+        == "daemon"
+    )
     assert resolve_target(TargetOptions(profile=profile, target="daemon"), environ=env, check=healthy).kind == "daemon"
     # 3. A dead desktop PID falls back to the profile daemon.
     _write_endpoint(desktop_file, 5001, 2**22 + 12345, "desktop")

@@ -6,12 +6,12 @@ import asyncio
 from collections.abc import Awaitable, Callable
 
 import pytest
+from tests.integration.pairing.relay_double import RelayDouble
 
 from bento.adapters.pairing import WebSocketPairingRelay
 from bento.adapters.pairing.frames import MAX_FRAME_BYTES, MAX_FRAMES_PER_SIDE
 from bento.domain.errors import ValidationFailedError
 from bento.domain.pairing import PairingError, PairingRole, RoomMode
-from tests.integration.pairing.relay_double import RelayDouble
 
 Scenario = Callable[[RelayDouble, WebSocketPairingRelay], Awaitable[None]]
 

@@ -19,12 +19,19 @@ export function pairingProblem(code: string | null | undefined): PairingProblem 
   if (value === "pairing_request_taken") return "requestTaken";
   if (value === "pairing_vault_ambiguous") return "vaultAmbiguous";
   if (value === "pairing_device_removed") return "deviceRemoved";
-  if (value.includes("relay") || value === "pairing_unavailable" || value === "storage_unavailable") return "relayUnavailable";
+  if (value.includes("relay") || value === "pairing_unavailable" || value === "storage_unavailable")
+    return "relayUnavailable";
   if (value.includes("rate_limit") || value.includes("flood")) return "rateLimited";
   if (value.includes("room_not_found") || value.includes("not_found") || value.includes("expired")) return "notFound";
   if (value.includes("telegram_login") || value.includes("login_failed")) return "telegramLogin";
   if (value.includes("network") || value.includes("timeout") || value.includes("offline")) return "network";
-  if (value.includes("code") || value.includes("mismatch") || value.includes("confirm") || value.includes("spake") || value.includes("protocol")) {
+  if (
+    value.includes("code") ||
+    value.includes("mismatch") ||
+    value.includes("confirm") ||
+    value.includes("spake") ||
+    value.includes("protocol")
+  ) {
     return "wrongCode";
   }
   return "generic";

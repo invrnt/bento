@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import { Menu as MenuIcon, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { t } from "../i18n/dictionary";
 import { cx } from "../lib/cx";
 import { BrandMark } from "./BrandMark";
 import { IconButton } from "./IconButton";
-import { Sidebar } from "./Sidebar";
 import type { SidebarItem } from "./Sidebar";
+import { Sidebar } from "./Sidebar";
 import { StatusIndicator } from "./StatusIndicator";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { ToastViewport } from "./Toast";
@@ -29,7 +29,15 @@ export type AppShellProps = {
  * The tray (app background) holds two compartments: the sidebar and the raised
  * main panel. On small screens the sidebar becomes a drawer.
  */
-export function AppShell({ activePath, children, navItems, onNavigate, onSearch, sidebarStatus, status }: AppShellProps) {
+export function AppShell({
+  activePath,
+  children,
+  navItems,
+  onNavigate,
+  onSearch,
+  sidebarStatus,
+  status,
+}: AppShellProps) {
   const [navOpen, setNavOpen] = useState(false);
   const mainRef = useRef<HTMLElement | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -68,7 +76,11 @@ export function AppShell({ activePath, children, navItems, onNavigate, onSearch,
         {t("shell.skipToContent")}
       </a>
       {navOpen ? (
-        <div aria-hidden="true" className="fixed inset-0 z-40 animate-fade-in bg-scrim md:hidden" onClick={() => setNavOpen(false)} />
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-40 animate-fade-in bg-scrim md:hidden"
+          onClick={() => setNavOpen(false)}
+        />
       ) : null}
       <Sidebar
         activePath={activePath}

@@ -15,9 +15,9 @@ from bento.adapters.backup.pipeline import ACTIVE_JOB_STATUSES, job_payload_valu
 from bento.adapters.repositories.mappers import aware, require_aware
 from bento.adapters.settings import SQLiteSettingsRepository
 from bento.domain.backup import BackupFile, BackupFileState, BackupPolicy, BackupSource, BackupSourceKind
-from bento.domain.media_buckets import BucketKind
 from bento.domain.errors import SettingsRevisionConflictError, SettingsSourceLockedError
 from bento.domain.jobs import JobStatus, JobType
+from bento.domain.media_buckets import BucketKind
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import (
     BackupFileModel,
@@ -50,7 +50,9 @@ class SQLiteBackupSourceRepository:
 
     async def list(self) -> tuple[BackupSource, ...]:
         with session_scope(self._session_factory) as session:
-            models = session.scalars(select(BackupSourceModel).order_by(BackupSourceModel.created_at, BackupSourceModel.id))
+            models = session.scalars(
+                select(BackupSourceModel).order_by(BackupSourceModel.created_at, BackupSourceModel.id)
+            )
             return tuple(_source_from_model(model) for model in models)
 
     async def get(self, source_id: str) -> BackupSource | None:
@@ -175,7 +177,9 @@ class SQLiteBackupFileRepository:
             )
             return int(result.rowcount or 0)
 
-    async def delete_paths(self, source_id: str, relative_paths: tuple[str, ...], *, prefixes: tuple[str, ...] = ()) -> int:
+    async def delete_paths(
+        self, source_id: str, relative_paths: tuple[str, ...], *, prefixes: tuple[str, ...] = ()
+    ) -> int:
         if not relative_paths and not prefixes:
             return 0
         conditions = [BackupFileModel.relative_path.in_(relative_paths)] if relative_paths else []
@@ -213,9 +217,7 @@ class SQLiteBackupPolicyRepository:
         with session_scope(self._session_factory) as session:
             state = {
                 row.key: row.value
-                for row in session.scalars(
-                    select(SyncStateModel).where(SyncStateModel.key.in_(_DEVICE_POLICY_KEYS))
-                )
+                for row in session.scalars(select(SyncStateModel).where(SyncStateModel.key.in_(_DEVICE_POLICY_KEYS)))
             }
         return BackupPolicy(
             paused=state.get(POLICY_PAUSED_KEY) == "1",
@@ -268,7 +270,9 @@ class SQLiteBackupPolicyRepository:
         for _ in range(3):
             revision = (await self._settings.load()).revision
             try:
-                await self._settings.compare_and_set(expected_revision=revision, values=serialized, secret_references={})
+                await self._settings.compare_and_set(
+                    expected_revision=revision, values=serialized, secret_references={}
+                )
                 return
             except SettingsRevisionConflictError:
                 continue
@@ -287,13 +291,17 @@ class SQLiteBackupSeenBuckets:
         with session_scope(self._session_factory) as session:
             ever_acknowledged = bool(
                 session.scalar(
-                    select(func.count()).select_from(BackupSeenBucketModel).where(BackupSeenBucketModel.acknowledged.is_(True))
+                    select(func.count())
+                    .select_from(BackupSeenBucketModel)
+                    .where(BackupSeenBucketModel.acknowledged.is_(True))
                 )
             )
             known: dict[str, bool] = {}
             for start in range(0, len(ids), _IN_CHUNK):
                 chunk = ids[start : start + _IN_CHUNK]
-                for model in session.scalars(select(BackupSeenBucketModel).where(BackupSeenBucketModel.bucket_id.in_(chunk))):
+                for model in session.scalars(
+                    select(BackupSeenBucketModel).where(BackupSeenBucketModel.bucket_id.in_(chunk))
+                ):
                     known[model.bucket_id] = bool(model.acknowledged)
             for bucket_id in ids:
                 if bucket_id not in known:
@@ -306,7 +314,9 @@ class SQLiteBackupSeenBuckets:
     async def acknowledge_all(self) -> int:
         with session_scope(self._session_factory) as session:
             result = session.execute(
-                update(BackupSeenBucketModel).where(BackupSeenBucketModel.acknowledged.is_(False)).values(acknowledged=True)
+                update(BackupSeenBucketModel)
+                .where(BackupSeenBucketModel.acknowledged.is_(False))
+                .values(acknowledged=True)
             )
             return int(result.rowcount or 0)
 
@@ -430,7 +440,12 @@ class SQLiteBackupSourceLocator:
     def find_sync(self, asset_id: str, size_bytes: int) -> Path | None:
         with session_scope(self._session_factory) as session:
             rows = session.execute(
-                select(BackupSourceModel.path, BackupFileModel.relative_path, BackupFileModel.size_bytes, BackupFileModel.mtime_ns)
+                select(
+                    BackupSourceModel.path,
+                    BackupFileModel.relative_path,
+                    BackupFileModel.size_bytes,
+                    BackupFileModel.mtime_ns,
+                )
                 .join(BackupSourceModel, BackupSourceModel.id == BackupFileModel.source_id)
                 .where(BackupFileModel.asset_id == asset_id, BackupFileModel.state == BackupFileState.DONE.value)
             ).all()
@@ -444,7 +459,11 @@ class SQLiteBackupSourceLocator:
                 info = candidate.lstat()
             except OSError:
                 continue
-            if stat_module.S_ISREG(info.st_mode) and info.st_size == recorded_size and info.st_mtime_ns == recorded_mtime:
+            if (
+                stat_module.S_ISREG(info.st_mode)
+                and info.st_size == recorded_size
+                and info.st_mtime_ns == recorded_mtime
+            ):
                 return candidate
         return None
 

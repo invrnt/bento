@@ -1,5 +1,5 @@
-import { apiClient } from "./client";
 import type { ApiClient } from "./client";
+import { apiClient } from "./client";
 import type { ApiErrorBody } from "./qr";
 
 export type SyncState = "disabled" | "idle" | "syncing" | "bootstrapping" | "offline" | "paused" | "waiting" | "error";

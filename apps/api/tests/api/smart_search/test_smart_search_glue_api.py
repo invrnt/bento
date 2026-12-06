@@ -12,6 +12,9 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.fakes.model_host import BLOB_SIZE, FakeModelHost, running_model_host
+from tests.integration.db.support import migrated_session_factory
+from tests.unit.models.model_fakes import DEFAULT_MODEL_ID, ServiceKit, files_under, make_kit, tiny_catalog, tiny_spec
 
 from bento.adapters.settings import SQLiteSettingsRepository
 from bento.application.settings import EditableSettingsService
@@ -28,9 +31,6 @@ from bento.interfaces.http import host_resources as host_resources_module
 from bento.interfaces.http.host_resources import HostResources, physical_ram_bytes
 from bento.interfaces.http.main import create_app
 from bento.interfaces.http.routes import StorageMaintenanceDependencies
-from tests.fakes.model_host import BLOB_SIZE, FakeModelHost, running_model_host
-from tests.integration.db.support import migrated_session_factory
-from tests.unit.models.model_fakes import DEFAULT_MODEL_ID, ServiceKit, files_under, make_kit, tiny_catalog, tiny_spec
 
 GIB = 1024**3
 OLD_REVISION = "aaaaaaa1"
@@ -86,9 +86,7 @@ class NoVectors:
 
 
 class NoActiveJobs:
-    async def has_active(
-        self, asset_id: str, *, types: frozenset[JobType], exclude_job_id: str | None = None
-    ) -> bool:
+    async def has_active(self, asset_id: str, *, types: frozenset[JobType], exclude_job_id: str | None = None) -> bool:
         return False
 
 
@@ -189,7 +187,13 @@ def test_schema_flags_advanced_fields_and_offers_every_provider_on_desktop(tmp_p
 
     assert body["platform"] == "auto"
     assert all(isinstance(item["advanced"], bool) and isinstance(item["hidden"], bool) for item in body["fields"])
-    for key in ("custom_model_path", "custom_pooling", "embedding_dimensions", "llama_server_path", "embedding_server_url"):
+    for key in (
+        "custom_model_path",
+        "custom_pooling",
+        "embedding_dimensions",
+        "llama_server_path",
+        "embedding_server_url",
+    ):
         assert fields[key]["advanced"] is True, key
         assert fields[key]["group"] == "ai"
     for key in ("embeddings_provider", "smart_search_model", "ocr_provider", "worker_concurrency"):
@@ -228,7 +232,9 @@ def test_default_settings_service_validates_against_the_packaged_manifest(tmp_pa
     assert {"key": "embedding_dimensions", "code": "invalid_model_spec"} in [
         {"key": issue["key"], "code": issue["code"]} for issue in result["errors"]
     ]
-    ok = client.post("/api/settings/validate", json={"values": {"embeddings_provider": "managed", "embedding_dimensions": 256}})
+    ok = client.post(
+        "/api/settings/validate", json={"values": {"embeddings_provider": "managed", "embedding_dimensions": 256}}
+    )
     assert ok.json()["valid"] is True
 
 
@@ -306,7 +312,11 @@ def test_update_progress_then_use_now_switches_search_to_the_new_space(tmp_path:
 
     started = client.post("/api/smart-search/update").json()
     assert started["state"] == "ready"
-    assert started["update_available"]["progress"] == {"bytes_done": 0, "bytes_total": BLOB_SIZE, "state": "downloading"}
+    assert started["update_available"]["progress"] == {
+        "bytes_done": 0,
+        "bytes_total": BLOB_SIZE,
+        "state": "downloading",
+    }
 
     assert asyncio.run(kit.run_last_job()) is DownloadJobResult.UPDATE_READY
     ready = client.get("/api/smart-search").json()
@@ -422,9 +432,7 @@ def test_onboarding_suggestion_only_while_off_unlocked_and_not_android(tmp_path:
     assert activated["suggest_in_onboarding"] is False
 
 
-def test_default_wiring_reads_this_machine_and_the_platform(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_default_wiring_reads_this_machine_and_the_platform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(host_resources_module, "host_resources", lambda: HostResources(cpu_cores=8, ram_bytes=16 * GIB))
     data_dir = tmp_path / "data"
     (data_dir / "db").mkdir(parents=True)

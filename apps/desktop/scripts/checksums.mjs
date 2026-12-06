@@ -40,10 +40,15 @@ export function parseChecksums(text) {
 export async function checkChecksums(root, sumsName = "SHA256SUMS") {
   const entries = parseChecksums(await readFile(path.join(root, sumsName), "utf8"));
   const problems = [];
-  const present = new Set((await walk(root)).map((filename) => relativeName(root, filename)).filter((name) => !path.basename(name).startsWith("SHA256SUMS")));
+  const present = new Set(
+    (await walk(root))
+      .map((filename) => relativeName(root, filename))
+      .filter((name) => !path.basename(name).startsWith("SHA256SUMS")),
+  );
   for (const [name, digest] of entries) {
     if (!present.has(name)) problems.push(`${name} is listed but missing`);
-    else if (await sha256(path.join(root, ...name.split("/"))) !== digest) problems.push(`${name} does not match its SHA-256`);
+    else if ((await sha256(path.join(root, ...name.split("/")))) !== digest)
+      problems.push(`${name} does not match its SHA-256`);
   }
   for (const name of [...present].sort()) if (!entries.has(name)) problems.push(`${name} is not listed in ${sumsName}`);
   return problems;
@@ -53,7 +58,7 @@ export async function walk(directory) {
   const result = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const target = path.join(directory, entry.name);
-    if (entry.isDirectory()) result.push(...await walk(target));
+    if (entry.isDirectory()) result.push(...(await walk(target)));
     else if (entry.isFile()) result.push(target);
   }
   return result;

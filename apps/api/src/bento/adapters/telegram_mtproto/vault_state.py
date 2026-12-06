@@ -90,7 +90,9 @@ class SQLiteInboxItems:
                 )
             )
 
-    async def in_state(self, state: InboxState, *, updated_before: datetime | None = None, limit: int = 100) -> tuple[InboxRecord, ...]:
+    async def in_state(
+        self, state: InboxState, *, updated_before: datetime | None = None, limit: int = 100
+    ) -> tuple[InboxRecord, ...]:
         statement = select(InboxItemModel).where(InboxItemModel.state == state.value)
         if updated_before is not None:
             statement = statement.where(InboxItemModel.updated_at <= updated_before)

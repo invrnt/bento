@@ -122,7 +122,10 @@ def main() -> int:
         processes.append(run(["bento-sidecar", "api", "--port", str(desktop_port)], env, root / "desktop.log", pgids))
         processes.append(run(["python", "-c", WORKER], env, root / "desktop.log", pgids))
         wait_for(f"http://127.0.0.1:{desktop_port}/api/health")
-        print("FILES_HOST_READY " + json.dumps({"fake": fake_port, "desktop": desktop_port, "ocr_text": OCR_TEXT}), flush=True)
+        print(
+            "FILES_HOST_READY " + json.dumps({"fake": fake_port, "desktop": desktop_port, "ocr_text": OCR_TEXT}),
+            flush=True,
+        )
         while all(process.poll() is None for process in processes):
             time.sleep(1)
         raise SystemExit("a sidecar exited; see the host logs")

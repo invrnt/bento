@@ -27,19 +27,32 @@ function setup() {
   const dependencies = {
     ipcMain: ipcMain as never,
     window: () => window as never,
-    platform: vi.fn(async () => ({ desktop: true as const } as never)),
+    platform: vi.fn(async () => ({ desktop: true as const }) as never),
     lifecycleStatus: vi.fn(() => ({ state: "ready" as const, recoveryMode: false })),
     applySettings: vi.fn(async () => ({ ok: true, revision: 2 })),
     runProbe: vi.fn(async () => ({ status: "ok" as const })),
     updates: {
       state: { status: "idle" as const, installMode: "manual" as const, currentVersion: "0.1.0" },
-      check: vi.fn(async () => ({ status: "not-available" as const, installMode: "manual" as const, currentVersion: "0.1.0" })),
-      download: vi.fn(async () => ({ status: "downloaded" as const, installMode: "manual" as const, currentVersion: "0.1.0" })),
+      check: vi.fn(async () => ({
+        status: "not-available" as const,
+        installMode: "manual" as const,
+        currentVersion: "0.1.0",
+      })),
+      download: vi.fn(async () => ({
+        status: "downloaded" as const,
+        installMode: "manual" as const,
+        currentVersion: "0.1.0",
+      })),
       install: vi.fn(async () => ({ action: "manual" as const })),
     },
     preferences: {
       get: vi.fn(() => ({ keepRunningInBackground: true, launchAtLogin: false, autoDownloadUpdates: true })),
-      set: vi.fn(async (patch: Record<string, boolean>) => ({ keepRunningInBackground: true, launchAtLogin: false, autoDownloadUpdates: true, ...patch })),
+      set: vi.fn(async (patch: Record<string, boolean>) => ({
+        keepRunningInBackground: true,
+        launchAtLogin: false,
+        autoDownloadUpdates: true,
+        ...patch,
+      })),
     },
     deepLinks: { subscribe: vi.fn(), unsubscribe: vi.fn() },
     navigation: { subscribe: vi.fn(), unsubscribe: vi.fn() },
@@ -136,7 +149,9 @@ describe("main IPC handlers", () => {
     const handler = handlers.get(IPC_CHANNELS.settingsProbe)!;
     await expect(handler(trustedEvent, { kind: "ffmpeg" })).resolves.toEqual({ status: "ok" });
     await expect(handler(trustedEvent, { kind: "shell", command: "whoami" })).rejects.toThrow(TypeError);
-    await expect(handler(trustedEvent, { kind: "telegram", secrets: { token: "new-secret" } })).rejects.toThrow(TypeError);
+    await expect(handler(trustedEvent, { kind: "telegram", secrets: { token: "new-secret" } })).rejects.toThrow(
+      TypeError,
+    );
     expect(dependencies.runProbe).toHaveBeenCalledTimes(1);
   });
 
@@ -144,17 +159,29 @@ describe("main IPC handlers", () => {
     const { dependencies, handlers, trustedEvent } = setup();
     const check = handlers.get(IPC_CHANNELS.updatesCheck)!;
     await expect(check(trustedEvent)).resolves.toMatchObject({ status: "not-available" });
-    await expect(check(trustedEvent, { url: "https://attacker.example", command: "download" })).rejects.toThrow(TypeError);
-    await expect(check({ senderFrame: { url: "https://attacker.example" }, sender: { getURL: () => "https://attacker.example" } })).rejects.toThrow(/Untrusted/u);
+    await expect(check(trustedEvent, { url: "https://attacker.example", command: "download" })).rejects.toThrow(
+      TypeError,
+    );
+    await expect(
+      check({ senderFrame: { url: "https://attacker.example" }, sender: { getURL: () => "https://attacker.example" } }),
+    ).rejects.toThrow(/Untrusted/u);
     expect(dependencies.updates.check).toHaveBeenCalledTimes(1);
   });
 
   it("validates preference patches before applying them", async () => {
     const { dependencies, handlers, trustedEvent } = setup();
-    await expect(handlers.get(IPC_CHANNELS.preferencesGet)!(trustedEvent)).resolves.toMatchObject({ launchAtLogin: false });
-    await expect(handlers.get(IPC_CHANNELS.preferencesGet)!(trustedEvent, { launchAtLogin: true })).rejects.toThrow(TypeError);
-    await expect(handlers.get(IPC_CHANNELS.preferencesSet)!(trustedEvent, { launchAtLogin: true })).resolves.toMatchObject({ launchAtLogin: true });
-    await expect(handlers.get(IPC_CHANNELS.preferencesSet)!(trustedEvent, { launchAtLogin: "true" })).rejects.toThrow(TypeError);
+    await expect(handlers.get(IPC_CHANNELS.preferencesGet)!(trustedEvent)).resolves.toMatchObject({
+      launchAtLogin: false,
+    });
+    await expect(handlers.get(IPC_CHANNELS.preferencesGet)!(trustedEvent, { launchAtLogin: true })).rejects.toThrow(
+      TypeError,
+    );
+    await expect(
+      handlers.get(IPC_CHANNELS.preferencesSet)!(trustedEvent, { launchAtLogin: true }),
+    ).resolves.toMatchObject({ launchAtLogin: true });
+    await expect(handlers.get(IPC_CHANNELS.preferencesSet)!(trustedEvent, { launchAtLogin: "true" })).rejects.toThrow(
+      TypeError,
+    );
     await expect(handlers.get(IPC_CHANNELS.preferencesSet)!(trustedEvent, { dataDir: "/" })).rejects.toThrow(TypeError);
     expect(dependencies.preferences.set).toHaveBeenCalledTimes(1);
     expect(dependencies.preferences.set).toHaveBeenCalledWith({ launchAtLogin: true });
@@ -172,8 +199,12 @@ describe("main IPC handlers", () => {
     const subframe = { ...trustedEvent, senderFrame: { ...trustedEvent.senderFrame, routingId: 9, parent: {} } };
     await expect(handlers.get(IPC_CHANNELS.deepLinkSubscribe)!(subframe)).rejects.toThrow(/main window/u);
     const otherContents = { ...webContents };
-    await expect(handlers.get(IPC_CHANNELS.navigateSubscribe)!({ ...trustedEvent, sender: otherContents })).rejects.toThrow(/main window/u);
-    await expect(handlers.get(IPC_CHANNELS.deepLinkSubscribe)!(trustedEvent, { replay: true })).rejects.toThrow(TypeError);
+    await expect(
+      handlers.get(IPC_CHANNELS.navigateSubscribe)!({ ...trustedEvent, sender: otherContents }),
+    ).rejects.toThrow(/main window/u);
+    await expect(handlers.get(IPC_CHANNELS.deepLinkSubscribe)!(trustedEvent, { replay: true })).rejects.toThrow(
+      TypeError,
+    );
     expect(dependencies.deepLinks.subscribe).toHaveBeenCalledTimes(1);
     expect(dependencies.navigation.subscribe).toHaveBeenCalledTimes(1);
   });
@@ -181,10 +212,18 @@ describe("main IPC handlers", () => {
   it("validates PDF requests and never forwards HTML or paths", async () => {
     const { dependencies, handlers, trustedEvent } = setup();
     const save = handlers.get(IPC_CHANNELS.savePageAsPdf)!;
-    await expect(save(trustedEvent, { suggestedName: "Kit.pdf" })).resolves.toEqual({ saved: true, fileName: "kit.pdf" });
+    await expect(save(trustedEvent, { suggestedName: "Kit.pdf" })).resolves.toEqual({
+      saved: true,
+      fileName: "kit.pdf",
+    });
     await expect(save(trustedEvent, { html: "<p>x</p>" })).rejects.toThrow(TypeError);
     await expect(save(trustedEvent, { suggestedName: "../../x.pdf" })).rejects.toThrow(TypeError);
-    await expect(save({ senderFrame: { url: "https://attacker.example" }, sender: { getURL: () => "https://attacker.example" } }, {})).rejects.toThrow(/Untrusted/u);
+    await expect(
+      save(
+        { senderFrame: { url: "https://attacker.example" }, sender: { getURL: () => "https://attacker.example" } },
+        {},
+      ),
+    ).rejects.toThrow(/Untrusted/u);
     expect(dependencies.savePageAsPdf).toHaveBeenCalledTimes(1);
     expect(dependencies.savePageAsPdf.mock.calls[0]?.[1]).toEqual({ suggestedName: "Kit.pdf" });
   });

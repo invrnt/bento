@@ -21,14 +21,14 @@ import os
 import socketserver
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
-def fake_vector(text: str, dims: int) -> List[float]:
-    values: List[float] = []
+def fake_vector(text: str, dims: int) -> list[float]:
+    values: list[float] = []
     counter = 0
     while len(values) < dims:
-        block = hashlib.sha256("{}:{}".format(text, counter).encode("utf-8")).digest()
+        block = hashlib.sha256(f"{text}:{counter}".encode()).digest()
         for index in range(0, len(block), 4):
             raw = int.from_bytes(block[index : index + 4], "big", signed=False)
             values.append((raw / 0xFFFFFFFF) * 2.0 - 1.0)
@@ -47,7 +47,7 @@ class FakeLlamaState:
     def __init__(
         self,
         *,
-        api_key: Optional[str] = None,
+        api_key: str | None = None,
         dims: int = 8,
         n_ubatch: int = 2048,
         loading_health_responses: int = 0,
@@ -59,13 +59,13 @@ class FakeLlamaState:
         self.loading_health_responses = loading_health_responses
         self.embedding_status = embedding_status
         self.lock = threading.Lock()
-        self.requests: List[Dict[str, Any]] = []
+        self.requests: list[dict[str, Any]] = []
 
-    def embedding_requests(self) -> List[Dict[str, Any]]:
+    def embedding_requests(self) -> list[dict[str, Any]]:
         with self.lock:
             return [request for request in self.requests if request["path"] == "/v1/embeddings"]
 
-    def embedding_inputs(self) -> List[List[Any]]:
+    def embedding_inputs(self) -> list[list[Any]]:
         """The `input` list of every embeddings request, in order."""
         out = []
         for request in self.embedding_requests():
@@ -74,7 +74,7 @@ class FakeLlamaState:
         return out
 
 
-def _input_text(item: Any) -> Optional[str]:
+def _input_text(item: Any) -> str | None:
     if isinstance(item, str):
         return item
     if isinstance(item, dict) and isinstance(item.get("content"), list):
@@ -85,7 +85,9 @@ def _input_text(item: Any) -> Optional[str]:
             if part.get("type") == "text" and isinstance(part.get("text"), str):
                 pieces.append(part["text"])
             elif part.get("type") == "image_url" and isinstance(part.get("image_url"), dict):
-                pieces.append("<image:{}>".format(hashlib.sha256(str(part["image_url"].get("url")).encode()).hexdigest()))
+                pieces.append(
+                    "<image:{}>".format(hashlib.sha256(str(part["image_url"].get("url")).encode()).hexdigest())
+                )
             else:
                 return None
         return "".join(pieces)
@@ -100,13 +102,13 @@ class _Handler(BaseHTTPRequestHandler):
     def state(self) -> FakeLlamaState:
         return self.server.fake_state  # type: ignore[attr-defined]
 
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - stdlib signature
+    def log_message(self, format: str, *args: Any) -> None:
         return None
 
     def address_string(self) -> str:
         return "local"
 
-    def do_GET(self) -> None:  # noqa: N802 - stdlib naming
+    def do_GET(self) -> None:
         self._record({})
         if self.path == "/health":
             with self.state.lock:
@@ -120,7 +122,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._send(404, {"error": {"code": 404, "message": "File Not Found", "type": "not_found_error"}})
 
-    def do_POST(self) -> None:  # noqa: N802 - stdlib naming
+    def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
         try:
@@ -141,10 +143,12 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, {"error": {"code": 404, "message": "File Not Found", "type": "not_found_error"}})
 
-    def _embeddings(self, body: Dict[str, Any]) -> None:
+    def _embeddings(self, body: dict[str, Any]) -> None:
         state = self.state
         if state.embedding_status != 200:
-            self._send(state.embedding_status, {"error": {"code": state.embedding_status, "message": "Injected failure"}})
+            self._send(
+                state.embedding_status, {"error": {"code": state.embedding_status, "message": "Injected failure"}}
+            )
             return
         raw = body.get("input")
         items = raw if isinstance(raw, list) else [raw]
@@ -157,11 +161,18 @@ class _Handler(BaseHTTPRequestHandler):
             if fake_token_count(text) > state.n_ubatch:
                 self._send(
                     500,
-                    {"error": {"code": 500, "message": "input is too large to process. increase the physical batch size"}},
+                    {
+                        "error": {
+                            "code": 500,
+                            "message": "input is too large to process. increase the physical batch size",
+                        }
+                    },
                 )
                 return
             texts.append(text)
-        data = [{"object": "embedding", "index": i, "embedding": fake_vector(t, state.dims)} for i, t in enumerate(texts)]
+        data = [
+            {"object": "embedding", "index": i, "embedding": fake_vector(t, state.dims)} for i, t in enumerate(texts)
+        ]
         tokens = sum(fake_token_count(t) for t in texts)
         self._send(
             200,
@@ -175,15 +186,20 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         key = self.state.api_key
-        return not key or self.headers.get("Authorization") == "Bearer {}".format(key)
+        return not key or self.headers.get("Authorization") == f"Bearer {key}"
 
-    def _record(self, body: Dict[str, Any]) -> None:
+    def _record(self, body: dict[str, Any]) -> None:
         with self.state.lock:
             self.state.requests.append(
-                {"method": self.command, "path": self.path, "body": body, "authorization": self.headers.get("Authorization")}
+                {
+                    "method": self.command,
+                    "path": self.path,
+                    "body": body,
+                    "authorization": self.headers.get("Authorization"),
+                }
             )
 
-    def _send(self, status: int, payload: Dict[str, Any]) -> None:
+    def _send(self, status: int, payload: dict[str, Any]) -> None:
         data = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -215,20 +231,20 @@ def make_server(state: FakeLlamaState, *, host: str = "127.0.0.1", port: int = 0
 class FakeLlamaServer:
     """In-process fake for unit tests: `with FakeLlamaServer(api_key="k") as fake: fake.base_url`."""
 
-    def __init__(self, *, socket_path: Optional[str] = None, **state: Any) -> None:
+    def __init__(self, *, socket_path: str | None = None, **state: Any) -> None:
         self.state = FakeLlamaState(**state)
         self._socket_path = socket_path
         self._server: Any = None
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
 
     @property
     def base_url(self) -> str:
         if self._socket_path:
-            return "http+unix://{}".format(self._socket_path)
+            return f"http+unix://{self._socket_path}"
         host, port = self._server.server_address[:2]
-        return "http://{}:{}".format(host, port)
+        return f"http://{host}:{port}"
 
-    def __enter__(self) -> "FakeLlamaServer":
+    def __enter__(self) -> FakeLlamaServer:
         self._server = make_server(self.state, host=self._socket_path or "127.0.0.1")
         self._thread = threading.Thread(target=self._server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         self._thread.start()

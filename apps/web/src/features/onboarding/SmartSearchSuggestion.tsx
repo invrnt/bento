@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react";
 import { CircleCheck, Sparkles } from "lucide-react";
-
-import { apiClient } from "../../api/client";
+import { useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../../api/client";
+import { apiClient } from "../../api/client";
 import { Button } from "../../components/Button";
 import { t } from "../../i18n/dictionary";
 import { ActivationSheet } from "../settings/smart-search/ActivationSheet";
@@ -35,14 +34,20 @@ export function SmartSearchSuggestion({ client = apiClient }: SmartSearchSuggest
 
   if (started) {
     return (
-      <p className="mt-4 flex items-start gap-2.5 rounded-lg border border-line bg-subtle p-3.5 text-sm text-ink-muted outline-none" ref={startedRef} role="status" tabIndex={-1}>
+      <p
+        className="mt-4 flex items-start gap-2.5 rounded-lg border border-line bg-subtle p-3.5 text-sm text-ink-muted outline-none"
+        ref={startedRef}
+        role="status"
+        tabIndex={-1}
+      >
         <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success-ink" />
         {t("smartSearch.suggest.started")}
       </p>
     );
   }
 
-  if (dismissed || !status?.suggest_in_onboarding || status.state !== "off" || status.locked || !status.model) return null;
+  if (dismissed || !status?.suggest_in_onboarding || status.state !== "off" || status.locked || !status.model)
+    return null;
 
   async function confirm() {
     const next = await actions.activate();
@@ -52,12 +57,20 @@ export function SmartSearchSuggestion({ client = apiClient }: SmartSearchSuggest
   }
 
   return (
-    <section aria-labelledby="smart-search-suggestion" className="mt-4 flex flex-col gap-3 rounded-lg border border-accent/20 bg-accent-soft p-3.5 sm:flex-row sm:items-start">
-      <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-raised text-accent-ink shadow-xs ring-1 ring-line">
+    <section
+      aria-labelledby="smart-search-suggestion"
+      className="mt-4 flex flex-col gap-3 rounded-lg border border-accent/20 bg-accent-soft p-3.5 sm:flex-row sm:items-start"
+    >
+      <span
+        aria-hidden="true"
+        className="grid size-9 shrink-0 place-items-center rounded-md bg-raised text-accent-ink shadow-xs ring-1 ring-line"
+      >
         <Sparkles className="size-[1.125rem]" strokeWidth={1.75} />
       </span>
       <div className="grid min-w-0 flex-1 gap-0.5">
-        <h2 className="text-base font-medium text-ink" id="smart-search-suggestion">{t("smartSearch.suggest.title")}</h2>
+        <h2 className="text-base font-medium text-ink" id="smart-search-suggestion">
+          {t("smartSearch.suggest.title")}
+        </h2>
         <p className="text-sm text-ink-muted">{t("smartSearch.suggest.body")}</p>
         <div className="mt-2.5 flex flex-wrap gap-2">
           <Button

@@ -21,12 +21,15 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "firstRun.documentTitle": "Welcome",
   "firstRun.welcome.eyebrow": "Welcome to Bento",
   "firstRun.reconnect.closed.title": "Your Telegram session ended on this computer",
-  "firstRun.reconnect.closed.body": "Your local library is still here. Connect your Telegram again to keep syncing with your other devices.",
+  "firstRun.reconnect.closed.body":
+    "Your local library is still here. Connect your Telegram again to keep syncing with your other devices.",
   "firstRun.reconnect.removed.title": "This computer was removed from your cloud",
-  "firstRun.reconnect.removed.body": "One of your other devices removed it. Your local library is still here. To sync again, connect your Telegram and join this computer again.",
+  "firstRun.reconnect.removed.body":
+    "One of your other devices removed it. Your local library is still here. To sync again, connect your Telegram and join this computer again.",
   "firstRun.reconnect.connect": "Connect Telegram",
   "firstRun.welcome.title": "Your private cloud, with no storage limit, kept in your Telegram.",
-  "firstRun.welcome.body": "Your photos and files are encrypted on this computer before they leave. Only you can open them.",
+  "firstRun.welcome.body":
+    "Your photos and files are encrypted on this computer before they leave. Only you can open them.",
   "firstRun.welcome.point1.title": "End-to-end encrypted",
   "firstRun.welcome.point1.body": "Telegram only stores encrypted data it cannot read.",
   "firstRun.welcome.point2.title": "Your Telegram space",
@@ -36,7 +39,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "firstRun.welcome.start": "Get started",
   "firstRun.welcome.join": "I already use Bento on another device",
   "firstRun.welcome.localOnly": "Use only on this computer",
-  "firstRun.welcome.legal": "Bento uses the Telegram API and is not affiliated with Telegram. Telegram does not contractually guarantee unlimited storage.",
+  "firstRun.welcome.legal":
+    "Bento uses the Telegram API and is not affiliated with Telegram. Telegram does not contractually guarantee unlimited storage.",
 
   "firstRun.telegram.title": "Connect your Telegram",
   "firstRun.telegram.body": "Bento will keep your encrypted cloud in your own account. Your chats are not touched.",
@@ -45,12 +49,14 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "firstRun.creating.body": "This takes a few seconds. You can leave this window open.",
   "firstRun.creating.connectedAs": "Connected as {name}",
   "firstRun.creating.working": "Setting up your cloud…",
-  "firstRun.creating.detail": "We create three private channels in your Telegram and generate your keys on this computer.",
+  "firstRun.creating.detail":
+    "We create three private channels in your Telegram and generate your keys on this computer.",
   "firstRun.creating.failed": "Your cloud could not be created. Your account is untouched.",
   "firstRun.creating.failedHint": "Check your internet connection and try again.",
 
   "firstRun.backup.title": "Choose what to back up",
-  "firstRun.backup.body": "Bento will keep these folders in your cloud and keep adding what's new. It never deletes anything from your computer.",
+  "firstRun.backup.body":
+    "Bento will keep these folders in your cloud and keep adding what's new. It never deletes anything from your computer.",
   "firstRun.backup.listLabel": "Folders to back up",
   "firstRun.backup.empty": "We didn't find the usual folders. Add the ones you want to back up.",
   "firstRun.backup.added": "Backing up",
@@ -58,12 +64,13 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "firstRun.backup.someFailed": "Some folders could not be added. Unselect them or pick others to continue.",
 
   "firstRun.kit.title": "Save your recovery kit",
-  "firstRun.kit.body": "If you lose all your devices, your Telegram and this code are the only way to recover your cloud.",
+  "firstRun.kit.body":
+    "If you lose all your devices, your Telegram and this code are the only way to recover your cloud.",
 
   "firstRun.done.title": "All set",
   "firstRun.done.body": "Everything you keep here will also be in your Telegram, encrypted.",
   "firstRun.done.tip.inbox.title": "Telegram inbox",
-  "firstRun.done.tip.inbox.body": "Forward any file to \"Bento · Bandeja\" from Telegram and it will show up here.",
+  "firstRun.done.tip.inbox.body": 'Forward any file to "Bento · Bandeja" from Telegram and it will show up here.',
   "firstRun.done.tip.drop.title": "Drag and drop",
   "firstRun.done.tip.drop.body": "Drop files anywhere in the window to keep them.",
   "firstRun.done.tip.search.title": "Find anything",
@@ -96,7 +103,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "signIn.flood.title": "Telegram asked to wait",
   "signIn.flood.body": "There were too many attempts. Telegram asked to wait {time}; you can try again in {clock}.",
   "signIn.flood.ready": "You can try again now.",
-  "signIn.error.notAvailable": "This version of Bento can't connect to Telegram. You can use Bento on this computer only.",
+  "signIn.error.notAvailable":
+    "This version of Bento can't connect to Telegram. You can use Bento on this computer only.",
   "signIn.error.expired": "The sign-in expired. Start again.",
   "signIn.error.codeInvalid": "That code isn't right. Check it and try again.",
   "signIn.error.passwordInvalid": "That password isn't right. Try again.",
@@ -105,7 +113,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "signIn.error.generic": "Couldn't sign in to Telegram. Try again.",
 
   "join.code.title": "Connect this computer to your cloud",
-  "join.code.body": "On your other device, open Bento › Settings › Devices › Add device and type the code it shows here.",
+  "join.code.body":
+    "On your other device, open Bento › Settings › Devices › Add device and type the code it shows here.",
   "join.code.label": "Pairing code",
   "join.code.placeholder": "K7Q2-MXR9-T4WA",
   "join.code.hint": "You can also paste the link your other device shows.",
@@ -131,11 +140,12 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "join.pairing.requestTitle": "Waiting for your other devices",
   "join.pairing.requestBody": "Open Bento on another computer: you'll see a notice to review this request.",
   "join.pairing.confirmTitle": "Confirm on your other device",
-  "join.pairing.confirmBody": "Check that your other device shows these same emojis and press \"Add\" there.",
+  "join.pairing.confirmBody": 'Check that your other device shows these same emojis and press "Add" there.',
   "join.pairing.waitingApproval": "Waiting for confirmation…",
   "join.pairing.receiving": "Receiving access to your cloud…",
   "join.pairing.matchTitle": "Do you see the same emojis on your other device?",
-  "join.pairing.matchBody": "Compare them with the ones your other device shows after pressing \"Review\". If any is different, someone else answered this request.",
+  "join.pairing.matchBody":
+    'Compare them with the ones your other device shows after pressing "Review". If any is different, someone else answered this request.',
   "join.pairing.match": "They match",
   "join.pairing.noMatch": "They don't match",
   "join.pairing.vaultLabel": "Cloud this computer will join",
@@ -143,16 +153,20 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "join.pairing.vaultDevices.one": "{count} device",
   "join.pairing.vaultDevices.other": "{count} devices",
   "join.pairing.confirmFailed": "Couldn't confirm. Try again.",
-  "join.pairing.confirmedBody": "Press \"Add\" on your other device if you haven't yet. This computer only accepts access from that device.",
+  "join.pairing.confirmedBody":
+    'Press "Add" on your other device if you haven\'t yet. This computer only accepts access from that device.',
   "join.pairing.waitingAccess": "Waiting for access…",
   "join.pairing.mismatchTitle": "This computer wasn't added",
-  "join.pairing.mismatchBody": "Because the emojis didn't match, this computer accepted no access. Ask again or use your recovery code.",
+  "join.pairing.mismatchBody":
+    "Because the emojis didn't match, this computer accepted no access. Ask again or use your recovery code.",
   "join.pairing.telegramTitle": "Sign in to Telegram",
-  "join.pairing.telegramBody": "Your other device couldn't sign in for you. Scan this code with Telegram on your phone to continue.",
+  "join.pairing.telegramBody":
+    "Your other device couldn't sign in for you. Scan this code with Telegram on your phone to continue.",
   "join.pairing.rejectedTitle": "The request was declined",
-  "join.pairing.rejectedBody": "Your other device chose \"Not me\". If it was you, create a new code and try again.",
+  "join.pairing.rejectedBody": 'Your other device chose "Not me". If it was you, create a new code and try again.',
   "join.pairing.expiredTitle": "The code expired",
-  "join.pairing.expiredBody": "Codes last a few minutes. Create a new one on your other device (Settings › Devices › Add device).",
+  "join.pairing.expiredBody":
+    "Codes last a few minutes. Create a new one on your other device (Settings › Devices › Add device).",
   "join.pairing.cancelledTitle": "Pairing was cancelled",
   "join.pairing.cancelledBody": "The other device closed the pairing window. You can start again whenever you like.",
   "join.pairing.failedTitle": "Couldn't connect",
@@ -176,7 +190,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "join.noVault.body": "This Telegram account doesn't have a cloud yet. You can create it now.",
   "join.noVault.create": "Create my cloud",
   "join.bootstrap.title": "Downloading your library…",
-  "join.bootstrap.body": "Your photos and files will appear little by little. You can start using Bento in the meantime.",
+  "join.bootstrap.body":
+    "Your photos and files will appear little by little. You can start using Bento in the meantime.",
   "join.bootstrap.doneTitle": "Your library is ready",
   "join.bootstrap.doneBody": "This computer is now part of your cloud.",
   "join.bootstrap.continue": "Continue while it downloads",
@@ -185,8 +200,10 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "join.already.body": "Bento is already connected here. To add another computer, open Settings › Devices on this one.",
   "join.already.back": "Back to Bento",
   "join.removed.title": "This computer was removed from your cloud",
-  "join.removed.body": "Another of your devices removed it, so it stopped syncing. Your local library is still on this computer: nothing was deleted.",
-  "join.removed.next": "To sync again, join it from another device or with your recovery kit. Bento will add it as a new device.",
+  "join.removed.body":
+    "Another of your devices removed it, so it stopped syncing. Your local library is still on this computer: nothing was deleted.",
+  "join.removed.next":
+    "To sync again, join it from another device or with your recovery kit. Bento will add it as a new device.",
   "join.removed.rejoin": "Join this computer again",
 
   "bootstrap.title": "Downloading your library…",
@@ -196,17 +213,21 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "bootstrap.finished": "Download complete",
 
   "pairing.sas.label": "Verification emojis: {emojis}",
-  "pairing.sas.hint": "If they don't match, choose \"Not me\".",
-  "pairing.problem.wrongCode": "The code doesn't match. Check you typed it correctly or create a new one on your other device.",
+  "pairing.sas.hint": 'If they don\'t match, choose "Not me".',
+  "pairing.problem.wrongCode":
+    "The code doesn't match. Check you typed it correctly or create a new one on your other device.",
   "pairing.problem.notFound": "This code is no longer valid. Create a new one on your other device.",
-  "pairing.problem.relayUnavailable": "We couldn't use the pairing service. Sign in to Telegram on this computer and ask your other devices for access.",
+  "pairing.problem.relayUnavailable":
+    "We couldn't use the pairing service. Sign in to Telegram on this computer and ask your other devices for access.",
   "pairing.problem.rateLimited": "There were too many attempts. Wait a moment and try again.",
   "pairing.problem.telegramLogin": "The other device couldn't sign in to Telegram for you. Try again.",
   "pairing.problem.network": "No connection. Check the internet on both computers and try again.",
   "pairing.problem.generic": "Something went wrong while pairing. Try again.",
   "pairing.problem.requestTaken": "Another device answered this request. If it wasn't you, cancel on the new computer.",
-  "pairing.problem.vaultAmbiguous": "Your Telegram account has several Bento clouds and we can't tell which one to join. Use a pairing code or your recovery code.",
-  "pairing.problem.deviceRemoved": "That computer was removed from your cloud, so it can't come back with the same identity. Try again from the new computer so it joins as a new device.",
+  "pairing.problem.vaultAmbiguous":
+    "Your Telegram account has several Bento clouds and we can't tell which one to join. Use a pairing code or your recovery code.",
+  "pairing.problem.deviceRemoved":
+    "That computer was removed from your cloud, so it can't come back with the same identity. Try again from the new computer so it joins as a new device.",
 
   "hostPair.title": "Add device",
   "hostPair.loading": "Preparing a code…",
@@ -217,17 +238,17 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "hostPair.link.copy": "Copy link",
   "hostPair.copied": "Copied",
   "hostPair.expiresIn": "Expires in {time}",
-  "hostPair.instructions": "On the other computer, open Bento and choose \"I already use Bento on another device\".",
+  "hostPair.instructions": 'On the other computer, open Bento and choose "I already use Bento on another device".',
   "hostPair.waiting": "Waiting for the other device…",
   "hostPair.connecting": "Connecting…",
-  "hostPair.approve.title": "Add \"{name}\"?",
+  "hostPair.approve.title": 'Add "{name}"?',
   "hostPair.approve.body": "Check that the other device shows these same emojis.",
   "hostPair.approve.accept": "Add",
   "hostPair.approve.reject": "Not me",
-  "hostPair.approving": "Adding \"{name}\"…",
-  "hostPair.guestLogin": "Waiting for \"{name}\" to sign in to Telegram…",
+  "hostPair.approving": 'Adding "{name}"…',
+  "hostPair.guestLogin": 'Waiting for "{name}" to sign in to Telegram…',
   "hostPair.completed.title": "Device added",
-  "hostPair.completed.body": "\"{name}\" is now part of your cloud and is downloading your library.",
+  "hostPair.completed.body": '"{name}" is now part of your cloud and is downloading your library.',
   "hostPair.rejected.title": "The device wasn't added",
   "hostPair.rejected.body": "You declined the request. The other computer has no access to your cloud.",
   "hostPair.expired.title": "The code expired",
@@ -235,7 +256,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "hostPair.failed.title": "The device couldn't be added",
   "hostPair.relay.title": "Quick pairing isn't available",
   "hostPair.relay.body": "We couldn't reach the service that connects your devices.",
-  "hostPair.relay.fallback": "On the other computer, sign in to Telegram and choose \"Ask my other devices for access\". The request will appear here for you to approve.",
+  "hostPair.relay.fallback":
+    'On the other computer, sign in to Telegram and choose "Ask my other devices for access". The request will appear here for you to approve.',
   "hostPair.startFailed": "A code couldn't be prepared. Try again.",
   "hostPair.actionFailed": "That couldn't be completed. Try again.",
   "hostPair.newCode": "Create a new code",
@@ -249,11 +271,12 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "hostPair.enter.back": "Show my code",
   "hostPair.enter.connecting": "Connecting to the other device…",
   "hostPair.enter.wrongCode": "Check the code: it doesn't match the other device's.",
-  "hostPair.enter.notFound": "No device is showing that code. Check you typed it right or generate a new one on the other device.",
+  "hostPair.enter.notFound":
+    "No device is showing that code. Check you typed it right or generate a new one on the other device.",
   "hostPair.enter.expiredBody": "Generate a new code on the other device and type it again.",
 
   "pairReq.title": "A new device wants to join",
-  "pairReq.body": "\"{name}\" asked for access to your cloud.",
+  "pairReq.body": '"{name}" asked for access to your cloud.',
   "pairReq.review": "Review",
   "pairReq.later": "Not now",
   "pairReq.loading": "Preparing verification…",
@@ -275,19 +298,22 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "devices.platform.macos": "macOS",
   "devices.platform.windows": "Windows",
   "devices.platform.other": "Other computer",
-  "devices.rename.action": "Rename \"{name}\"",
+  "devices.rename.action": 'Rename "{name}"',
   "devices.rename.label": "Device name",
   "devices.rename.save": "Save",
   "devices.rename.failed": "The name couldn't be changed. Try again.",
-  "devices.remove.action": "Remove \"{name}\"",
-  "devices.remove.title": "Remove \"{name}\"?",
+  "devices.remove.action": 'Remove "{name}"',
+  "devices.remove.title": 'Remove "{name}"?',
   "devices.remove.consequence.sync": "It will stop syncing and its Telegram session will be closed.",
-  "devices.remove.consequence.local": "Whatever it already downloaded stays on that computer: it can't be erased remotely.",
-  "devices.remove.consequence.kit": "Bento will change your cloud's keys and give you a new recovery kit. The current one will stop working.",
+  "devices.remove.consequence.local":
+    "Whatever it already downloaded stays on that computer: it can't be erased remotely.",
+  "devices.remove.consequence.kit":
+    "Bento will change your cloud's keys and give you a new recovery kit. The current one will stop working.",
   "devices.remove.confirm": "Remove device",
   "devices.remove.failed": "The device couldn't be removed. Try again.",
-  "devices.removed": "You removed \"{name}\" from your cloud.",
-  "devices.sessionOpen": "Telegram doesn't allow closing the session of \"{name}\" yet. Close it from Telegram › Settings › Devices.",
+  "devices.removed": 'You removed "{name}" from your cloud.',
+  "devices.sessionOpen":
+    'Telegram doesn\'t allow closing the session of "{name}" yet. Close it from Telegram › Settings › Devices.',
   "devices.newKit.title": "Save your new recovery kit",
   "devices.newKit.body": "Your previous code no longer works. Save this one so you can recover your cloud.",
   "devices.new": "New",
@@ -302,12 +328,15 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "devices.remove.thisDeviceKeeps": "This device: always keeps access",
   "devices.remove.excluded.one": "1 more device will be removed too",
   "devices.remove.excluded.other": "{count} more devices will be removed too",
-  "devices.remove.excluded.body": "They won't receive the new keys, so they can't open anything you upload from now on. Whatever they already downloaded stays on those computers: it can't be erased remotely. Their Telegram session stays open until you close it from Telegram.",
+  "devices.remove.excluded.body":
+    "They won't receive the new keys, so they can't open anything you upload from now on. Whatever they already downloaded stays on those computers: it can't be erased remotely. Their Telegram session stays open until you close it from Telegram.",
   "devices.remove.confirmMany": "Remove {count} devices",
-  "devices.remove.exclusionInvalid": "The list of devices changed while you were reviewing it. Check it again and retry.",
-  "devices.removedMore.one": "You removed \"{name}\" and 1 more device from your cloud.",
-  "devices.removedMore.other": "You removed \"{name}\" and {count} more devices from your cloud.",
-  "devices.excludedSessionsOpen": "The other devices you removed keep their Telegram session. Close it from Telegram › Settings › Devices.",
+  "devices.remove.exclusionInvalid":
+    "The list of devices changed while you were reviewing it. Check it again and retry.",
+  "devices.removedMore.one": 'You removed "{name}" and 1 more device from your cloud.',
+  "devices.removedMore.other": 'You removed "{name}" and {count} more devices from your cloud.',
+  "devices.excludedSessionsOpen":
+    "The other devices you removed keep their Telegram session. Close it from Telegram › Settings › Devices.",
 
   "recovery.code.label": "Recovery code",
   "recovery.copy": "Copy",
@@ -332,18 +361,23 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "recovery.sheet.account": "Telegram account",
   "recovery.sheet.created": "Cloud created on",
   "recovery.sheet.printed": "Kit generated on",
-  "recovery.sheet.keep": "Keep it away from this computer. With your Telegram and this code you can recover everything.",
-  "recovery.sheet.howTo": "To use it: open Bento on a new computer, choose \"I already use Bento on another device\" › \"I don't have the other device\", sign in to Telegram and type this code.",
+  "recovery.sheet.keep":
+    "Keep it away from this computer. With your Telegram and this code you can recover everything.",
+  "recovery.sheet.howTo":
+    'To use it: open Bento on a new computer, choose "I already use Bento on another device" › "I don\'t have the other device", sign in to Telegram and type this code.',
   "recovery.sheet.warningTitle": "Important:",
-  "recovery.sheet.warning": "anyone with access to your Telegram and this code can open your cloud. Don't share it or keep it next to your phone.",
+  "recovery.sheet.warning":
+    "anyone with access to your Telegram and this code can open your cloud. Don't share it or keep it next to your phone.",
   "recovery.sheet.footer": "{brand} keeps no copy of this code. If you create a new one, this one stops working.",
   "recovery.section.title": "Recovery kit",
-  "recovery.section.body": "With your Telegram and this code you can recover your cloud on a new computer. Bento doesn't keep the code: you only see it when it's generated.",
+  "recovery.section.body":
+    "With your Telegram and this code you can recover your cloud on a new computer. Bento doesn't keep the code: you only see it when it's generated.",
   "recovery.status.saved": "Saved",
   "recovery.status.notSaved": "Not saved",
   "recovery.status.stale": "No longer works",
   "recovery.stale.title": "Your recovery kit no longer works. Generate a new one.",
-  "recovery.stale.body": "Your cloud's keys changed (for example, when a device was removed) and the code you saved no longer opens it.",
+  "recovery.stale.body":
+    "Your cloud's keys changed (for example, when a device was removed) and the code you saved no longer opens it.",
   "recovery.section.rotate": "Generate new code",
   "recovery.section.verify": "Verify code",
   "recovery.rotate.title": "Generate a new code?",
@@ -353,7 +387,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "recovery.rotate.confirm": "Create code",
   "recovery.rotate.failed": "A new code couldn't be created. Try again.",
   "recovery.kit.title": "Save your recovery kit",
-  "recovery.kit.why": "If you lose all your devices, your Telegram and this code are the only way to recover your cloud.",
+  "recovery.kit.why":
+    "If you lose all your devices, your Telegram and this code are the only way to recover your cloud.",
   "recovery.verify.title": "Verify code",
   "recovery.verify.body": "Make sure the code you saved still works. Nothing is changed.",
   "recovery.verify.submit": "Verify",
@@ -365,7 +400,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "account.premium": "Premium",
   "account.signOut": "Sign out",
   "account.signOut.title": "Sign out of Telegram?",
-  "account.signOut.body": "Your library stays on this computer, but Bento will stop backing up and syncing with your other devices until you sign in again.",
+  "account.signOut.body":
+    "Your library stays on this computer, but Bento will stop backing up and syncing with your other devices until you sign in again.",
   "account.signOut.confirm": "Sign out",
   "account.signOut.failed": "Couldn't sign out. Try again.",
   "account.usage.space": "In your cloud",
@@ -381,7 +417,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "account.privacy.title": "What Telegram sees",
   "account.privacy.encrypted": "Names, folders, photos and text are encrypted on your computers before they leave.",
   "account.privacy.telegramSees": "Telegram only sees encrypted files, their sizes and when they're uploaded.",
-  "account.privacy.noServers": "Bento has no servers storing your files. When you add a device, only encrypted messages pass through for a few minutes.",
+  "account.privacy.noServers":
+    "Bento has no servers storing your files. When you add a device, only encrypted messages pass through for a few minutes.",
 
   "settingsNav.description": "Your account, your devices and how Bento works on this computer.",
   "settingsNav.general": "General",
@@ -400,7 +437,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "prefs.theme.body": "Automatic follows your computer's light or dark mode.",
   "prefs.desktop.title": "Startup and closing",
   "prefs.desktop.body": "How Bento behaves on this computer.",
-  "prefs.desktop.browserOnly": "Opening at sign-in, staying in the background and downloading updates automatically are available in Bento Desktop.",
+  "prefs.desktop.browserOnly":
+    "Opening at sign-in, staying in the background and downloading updates automatically are available in Bento Desktop.",
   "prefs.launchAtLogin.label": "Open Bento when you sign in",
   "prefs.launchAtLogin.body": "So your folders are backed up without you having to remember.",
   "prefs.background.label": "Keep running in the background when the window closes",
@@ -411,9 +449,11 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "prefs.failed": "The change couldn't be saved. Try again.",
 
   "backup.folders.title": "Folders",
-  "backup.folders.body": "Bento keeps what's new in these folders. Deleting something on your computer never deletes it from Bento.",
+  "backup.folders.body":
+    "Bento keeps what's new in these folders. Deleting something on your computer never deletes it from Bento.",
   "backup.folders.empty": "You're not backing up any folder yet.",
-  "backup.localNote": "While you use Bento on this computer only, folders are kept here. They'll be uploaded to your cloud when you connect Telegram.",
+  "backup.localNote":
+    "While you use Bento on this computer only, folders are kept here. They'll be uploaded to your cloud when you connect Telegram.",
   "backup.loadFailed": "Your folders couldn't be loaded.",
   "backup.addFolder": "Add folder…",
   "backup.pickTitle": "Choose a folder to back up",
@@ -421,18 +461,18 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "backup.typePath.placeholder": "/home/ana/Pictures",
   "backup.typePath.add": "Add",
   "backup.suggestions": "Suggestions:",
-  "backup.source.toggle": "Back up \"{name}\"",
-  "backup.source.scan": "Look for changes in \"{name}\"",
-  "backup.source.remove": "Stop backing up \"{name}\"",
+  "backup.source.toggle": 'Back up "{name}"',
+  "backup.source.scan": 'Look for changes in "{name}"',
+  "backup.source.remove": 'Stop backing up "{name}"',
   "backup.source.disabled": "Off",
-  "backup.source.progressLabel": "Progress of \"{name}\"",
+  "backup.source.progressLabel": 'Progress of "{name}"',
   "backup.source.progress": "{done} of {total} files · {pending} left",
   "backup.state.idle": "Up to date",
   "backup.state.scanning": "Looking for changes…",
   "backup.state.uploading": "Uploading {count} files",
   "backup.state.paused": "Paused",
   "backup.state.error": "Needs attention",
-  "backup.remove.title": "Stop backing up \"{name}\"?",
+  "backup.remove.title": 'Stop backing up "{name}"?',
   "backup.remove.body": "Bento will stop watching this folder. What it already kept stays in your library.",
   "backup.remove.confirm": "Stop backing up",
   "backup.policy.title": "When and how",
@@ -462,7 +502,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "backup.error.action": "That couldn't be completed. Try again.",
 
   "smartSearch.title": "Smart search",
-  "smartSearch.body": "Bento can read the text in your images and understand what they're about. It all happens on this computer.",
+  "smartSearch.body":
+    "Bento can read the text in your images and understand what they're about. It all happens on this computer.",
   "smartSearch.ocr.label": "Text in images (OCR)",
   "smartSearch.ocr.body": "Find photos, screenshots and scanned documents by the text they contain.",
   "smartSearch.ocr.addonHint": "When enabled, Bento automatically downloads and sets up the OCR engine on this device.",
@@ -472,9 +513,11 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "smartSearch.ocr.installError": "Could not install the OCR engine. Please try again.",
   "smartSearch.ocr.retry": "Retry install",
   "smartSearch.semantic.label": "Search by meaning",
-  "smartSearch.semantic.body": "Find things even when you don't remember the exact words, like \"birthday at the beach\". It works on this computer, without the internet.",
+  "smartSearch.semantic.body":
+    'Find things even when you don\'t remember the exact words, like "birthday at the beach". It works on this computer, without the internet.',
   "smartSearch.peerIndexing.label": "Index files from other devices",
-  "smartSearch.peerIndexing.body": "Uses previews stored in your vault (never downloads original files). Files imported from Telegram are never indexed.",
+  "smartSearch.peerIndexing.body":
+    "Uses previews stored in your vault (never downloads original files). Files imported from Telegram are never indexed.",
   "smartSearch.locked": "This option is controlled by this computer's configuration.",
   "smartSearch.badge.working": "In progress",
   "smartSearch.badge.paused": "Paused",
@@ -498,7 +541,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "smartSearch.progress.indexing": "Progress going through your files",
   "smartSearch.announce.progress": "{state}, {percent}",
   "smartSearch.activate.title": "Turn on search by meaning",
-  "smartSearch.activate.body": "Bento will download a {size} model from {host} and keep it on this computer. Then it will go through your files little by little, without slowing the computer down. Your files never leave this computer.",
+  "smartSearch.activate.body":
+    "Bento will download a {size} model from {host} and keep it on this computer. Then it will go through your files little by little, without slowing the computer down. Your files never leave this computer.",
   "smartSearch.activate.license": "Model: {modelName} · License {license}",
   "smartSearch.activate.licenseLink": "Read the license",
   "smartSearch.activate.policyLink": "Model use policy",
@@ -513,7 +557,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "smartSearch.action.cancel": "Cancel",
   "smartSearch.action.remove": "Remove the model and free {size}",
   "smartSearch.action.update": "Update",
-  "smartSearch.remove.confirm": "Searching by name, date and text will keep working. You can turn it back on whenever you like.",
+  "smartSearch.remove.confirm":
+    "Searching by name, date and text will keep working. You can turn it back on whenever you like.",
   "smartSearch.remove.action": "Remove the model",
   "smartSearch.remove.keep": "Keep it",
   "smartSearch.update.available": "There's a new version of the model ({size})",
@@ -521,9 +566,11 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "smartSearch.update.downloading": "Downloading the new version… {done} of {total}",
   "smartSearch.update.verifying": "Checking the new version…",
   "smartSearch.action.useNow": "Use now",
-  "smartSearch.useNow.hint": "The new model is going through your files. Until it's done, search keeps using the previous one.",
+  "smartSearch.useNow.hint":
+    "The new model is going through your files. Until it's done, search keeps using the previous one.",
   "smartSearch.useNow.title": "Use the new model now?",
-  "smartSearch.useNow.body": "You'll get the new model's results right away, but for a while it will find fewer files: only the ones it has already gone through. The rest are added on their own, little by little.",
+  "smartSearch.useNow.body":
+    "You'll get the new model's results right away, but for a while it will find fewer files: only the ones it has already gone through. The rest are added on their own, little by little.",
   "smartSearch.useNow.confirm": "Use now",
   "smartSearch.useNow.keep": "Wait until it's done",
   "smartSearch.error.action": "The action couldn't be completed. Try again.",
@@ -533,7 +580,8 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "smartSearch.job.model_download": "Model download",
   "smartSearch.job.reembed": "Search by meaning reindex",
   "smartSearch.custom.title": "Your own model",
-  "smartSearch.custom.body": "To use a GGUF model of your own instead of the one Bento downloads. Only used with the \"Your own model\" provider.",
+  "smartSearch.custom.body":
+    'To use a GGUF model of your own instead of the one Bento downloads. Only used with the "Your own model" provider.',
   "smartSearch.custom.custom_model_path.label": "Model file (GGUF)",
   "smartSearch.custom.custom_model_path.help": "Path to the text model search by meaning will use.",
   "smartSearch.custom.custom_mmproj_path.label": "Image file (mmproj)",
@@ -545,11 +593,14 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "smartSearch.custom.custom_pooling.label": "Pooling",
   "smartSearch.custom.custom_pooling.help": "How the model sums up each text. Use the value from its model card.",
   "smartSearch.custom.llama_server_path.label": "llama-server program",
-  "smartSearch.custom.llama_server_path.help": "Path to another llama-server. Leave it empty to use the one Bento ships.",
+  "smartSearch.custom.llama_server_path.help":
+    "Path to another llama-server. Leave it empty to use the one Bento ships.",
   "smartSearch.custom.embedding_server_url.label": "External server",
-  "smartSearch.custom.embedding_server_url.help": "If you set it, Bento doesn't start its own server and uses this one.",
+  "smartSearch.custom.embedding_server_url.help":
+    "If you set it, Bento doesn't start its own server and uses this one.",
   "smartSearch.custom.embedding_threads.label": "Cores for search by meaning",
-  "smartSearch.custom.embedding_threads.help": "How many cores it uses while going through your files. Fewer cores, less noise.",
+  "smartSearch.custom.embedding_threads.help":
+    "How many cores it uses while going through your files. Fewer cores, less noise.",
   "smartSearch.custom.embedding_dimensions.label": "Model dimensions",
   "smartSearch.custom.embedding_dimensions.help": "Size of each vector. It must be one the model supports.",
   "smartSearch.provider.disabled": "Off",
@@ -557,12 +608,15 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "smartSearch.provider.custom": "Your own model",
   "smartSearch.provider.mock": "Simulated",
   "smartSearch.suggest.title": "Want to search by meaning?",
-  "smartSearch.suggest.body": "This computer can find your things even when you don't remember the exact words. Nothing downloads until you confirm.",
+  "smartSearch.suggest.body":
+    "This computer can find your things even when you don't remember the exact words. Nothing downloads until you confirm.",
   "smartSearch.suggest.details": "See details",
   "smartSearch.suggest.dismiss": "Not now",
-  "smartSearch.suggest.started": "The download continues in the background. You can follow it in Settings › Smart search.",
+  "smartSearch.suggest.started":
+    "The download continues in the background. You can follow it in Settings › Smart search.",
 
-  "advanced.body": "Technical options for special cases. Bento checks every change before applying it and tells you if something needs a restart.",
+  "advanced.body":
+    "Technical options for special cases. Bento checks every change before applying it and tells you if something needs a restart.",
   "advanced.space.label": "This computer's status",
   "advanced.group.storage": "Storage",
   "advanced.group.storage.help": "Where Bento keeps your data and how much space it uses on this computer.",
@@ -588,7 +642,7 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "settings.public_site_url.label": "Bento website",
   "settings.public_site_url.help": "Used to create pairing links that open from a browser.",
   "settings.inbox_keep_hours.label": "Hours in the inbox",
-  "settings.inbox_keep_hours.help": "How long messages stay in \"Bento · Bandeja\" after they're imported.",
+  "settings.inbox_keep_hours.help": 'How long messages stay in "Bento · Bandeja" after they\'re imported.',
   "settings.trash_retention_days.label": "Days in the trash",
   "settings.trash_retention_days.help": "After this time, what's in the trash is deleted forever.",
   "settings.cache_max_gb.label": "Space for originals",
@@ -599,18 +653,22 @@ export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<R
   "settings.backup_bandwidth_limit_kbps.help": "Maximum backup speed in kbit/s. 0 means no limit.",
   "settings.fake_telegram_dir.label": "Simulated Telegram folder",
   "settings.fake_telegram_dir.help": "For development and demos only.",
-  "firstRun.done.loginItemFailed": "We couldn't make Bento open when you sign in. You can try again in Settings › General.",
-  "recovery.pdfSavedAs": "Saved as \"{name}\".",
+  "firstRun.done.loginItemFailed":
+    "We couldn't make Bento open when you sign in. You can try again in Settings › General.",
+  "recovery.pdfSavedAs": 'Saved as "{name}".',
   "recovery.sheet.qr": "QR code of your recovery code",
   "prefs.launchAtLogin.failed": "Your system didn't allow Bento to open at sign-in. Try again later.",
   "advanced.keyFile.title": "Protect this folder",
-  "advanced.keyFile.body": "This computer has no secure store, so Bento keeps its key in a file inside the data folder. Avoid sharing or syncing that folder.",
+  "advanced.keyFile.body":
+    "This computer has no secure store, so Bento keeps its key in a file inside the data folder. Avoid sharing or syncing that folder.",
   "update.restart": "Restart to update",
   "update.installManual": "Install update…",
-  "update.idle": "Bento looks for new versions every few hours. With automatic downloads on, it will be ready to install whenever you like.",
+  "update.idle":
+    "Bento looks for new versions every few hours. With automatic downloads on, it will be ready to install whenever you like.",
   "settingsNav.about": "About",
   "about.version": "Version {version}",
   "about.telegramApi": "Bento uses the Telegram API and is not affiliated with Telegram.",
-  "about.noGuarantee": "Telegram does not contractually guarantee unlimited storage. If you lose all your devices and also your recovery kit, nobody can open your cloud again.",
+  "about.noGuarantee":
+    "Telegram does not contractually guarantee unlimited storage. If you lose all your devices and also your recovery kit, nobody can open your cloud again.",
   "recovery.error.checksum": "Check the code: a character isn't right.",
 };

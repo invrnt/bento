@@ -14,6 +14,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypeVar
 
+from tests.integration.db.support import migrated_session_factory
+
 from bento.adapters.fake_telegram import FAKE_LOGIN_CODE, FakeTelegramCloud, FakeTelegramOptions
 from bento.adapters.pairing import WebSocketPairingRelay
 from bento.adapters.repositories.devices import SQLiteDeviceRepository
@@ -35,7 +37,6 @@ from bento.domain.vault import VaultHeader, VaultLayout, VaultState, VaultStatus
 from bento.infrastructure.runtime import TelegramRuntime, create_fake_telegram_runtime
 from bento.ports.key_store import DEVICE_IDENTITY, VAULT_KEYRING
 from bento.ports.vault import VaultContext
-from tests.integration.db.support import migrated_session_factory
 
 T = TypeVar("T")
 VAULT_ID = "vlt_pairingtest"

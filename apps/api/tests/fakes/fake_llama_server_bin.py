@@ -20,14 +20,14 @@ import os
 import stat
 import sys
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from llama_server import FakeLlamaState, make_server  # noqa: E402
+from llama_server import FakeLlamaState, make_server
 
 
-def _control(model: str) -> Dict[str, Any]:
+def _control(model: str) -> dict[str, Any]:
     try:
         with open(model + ".fake.json", encoding="utf-8") as handle:
             data = json.load(handle)
@@ -44,7 +44,7 @@ def _launches(model: str) -> int:
         return 0
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("-m", dest="model", required=True)

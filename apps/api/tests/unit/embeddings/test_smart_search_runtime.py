@@ -11,14 +11,14 @@ import pytest
 
 from bento.application.smart_search.runtime import (
     CUSTOM_MODEL_ID,
-    SmartSearchRuntimeHooks,
-    StatusRuntimeTargets,
     EmbeddingRuntimeFailedError,
     EmbeddingRuntimeUnavailableError,
     EndpointFileReader,
     EndpointFileRuntime,
     RuntimeTarget,
+    SmartSearchRuntimeHooks,
     SmartSearchRuntimeService,
+    StatusRuntimeTargets,
     custom_model_spec,
     endpoint_file_path,
     read_endpoint_file,

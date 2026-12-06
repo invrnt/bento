@@ -39,7 +39,7 @@ class BlobCacheMaintenancePort(Protocol):
 
 
 class StorageMaintenanceService:
-    """"Liberar espacio": drops reproducible temp files and cached copies of originals already in the vault.
+    """ "Liberar espacio": drops reproducible temp files and cached copies of originals already in the vault.
 
     Blobs that exist only on this device are never touched, so reclaiming no longer requires every blob to be
     remote; it requires a reachable remote store so evicted originals can be fetched again.
@@ -63,7 +63,9 @@ class StorageMaintenanceService:
     async def status(self) -> StorageMaintenanceStatus:
         inventory = await self._inventory.summarize()
         usage = await self._cache.usage()
-        cached = await self._blob_cache.evictable_usage() if self._blob_cache is not None else CacheUsage(bytes=0, files=0)
+        cached = (
+            await self._blob_cache.evictable_usage() if self._blob_cache is not None else CacheUsage(bytes=0, files=0)
+        )
         connection_state = await self._connection_state()
         return StorageMaintenanceStatus(
             connection_state=connection_state,
@@ -82,7 +84,9 @@ class StorageMaintenanceService:
         cached = (
             await self._blob_cache.evict(max_bytes=None)
             if self._blob_cache is not None
-            else CacheReclaimResult(freed_bytes=0, deleted_files=0, retained=CacheUsage(bytes=0, files=0), skipped_recent_files=0)
+            else CacheReclaimResult(
+                freed_bytes=0, deleted_files=0, retained=CacheUsage(bytes=0, files=0), skipped_recent_files=0
+            )
         )
         return StorageReclaimResult(
             freed_bytes=temp.freed_bytes + cached.freed_bytes,

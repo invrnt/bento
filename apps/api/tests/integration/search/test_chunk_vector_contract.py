@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import text
+from tests.integration.db.support import FixedClock, migrated_session_factory
+from tests.integration.search.vector_support import MODES, add_assets, record, space, unit, vector_index
 
 from bento.adapters.manifest import SQLiteManifestJournal
 from bento.adapters.media import SQLiteBlobRefCatalog
@@ -18,8 +20,6 @@ from bento.application.indexing.embedding import ChunkVector, ChunkVectorIndexPo
 from bento.application.smart_search.reembed import EmbeddingSpaceState
 from bento.domain.smart_search import EmbeddingSpace
 from bento.infrastructure.db.engine import session_scope
-from tests.integration.db.support import FixedClock, migrated_session_factory
-from tests.integration.search.vector_support import MODES, add_assets, record, space, unit, vector_index
 
 SPACE = space("model-a", 3)
 OTHER = space("model-b", 3)
@@ -42,7 +42,9 @@ class ThreeDimProvider:
         del title
         start = self.calls
         self.calls += len(texts)
-        return tuple(unit(*(1.0 if axis == (start + offset) % 3 else 0.1 for axis in range(3))) for offset in range(len(texts)))
+        return tuple(
+            unit(*(1.0 if axis == (start + offset) % 3 else 0.1 for axis in range(3))) for offset in range(len(texts))
+        )
 
 
 class OneText:
@@ -64,7 +66,9 @@ def _rows(factory: object, space_id: str) -> list[tuple[str, int, int | None]]:
         return [
             (str(asset_id), int(chunk_no), page)
             for asset_id, chunk_no, page in session.execute(
-                text(f"SELECT asset_id, chunk_no, page FROM {CHUNKS_TABLE} WHERE space_id = :space ORDER BY asset_id, chunk_no"),
+                text(
+                    f"SELECT asset_id, chunk_no, page FROM {CHUNKS_TABLE} WHERE space_id = :space ORDER BY asset_id, chunk_no"
+                ),
                 {"space": space_id},
             )
         ]

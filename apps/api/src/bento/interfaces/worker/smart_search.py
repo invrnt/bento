@@ -50,7 +50,9 @@ class ActivationProgressPort(Protocol):
 
     async def backlog(self, space_id: str, count: int) -> SmartSearchStatus | None: ...
 
-    async def space_activated(self, space_id: str, dropped_space_ids: Sequence[str] = ()) -> SmartSearchStatus | None: ...
+    async def space_activated(
+        self, space_id: str, dropped_space_ids: Sequence[str] = ()
+    ) -> SmartSearchStatus | None: ...
 
 
 class SpaceRegistryPort(Protocol):

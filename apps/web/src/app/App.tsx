@@ -4,28 +4,28 @@ import { AppShell } from "../components/AppShell";
 import { ErrorState, LoadingState } from "../components/States";
 import { BootstrapBanner } from "../features/onboarding/BootstrapProgress";
 import { onDeepLink } from "../features/onboarding/desktopHost";
-import { FirstRun } from "../features/onboarding/FirstRun";
 import type { FirstRunProps } from "../features/onboarding/FirstRun";
+import { FirstRun } from "../features/onboarding/FirstRun";
 import { chooseLocalMode, forgetLocalMode } from "../features/onboarding/localMode";
 import { useAppGate } from "../features/onboarding/useAppGate";
 import { JoinScreen } from "../features/pairing/JoinScreen";
 import { PairingRequestsBanner } from "../features/pairing/PairingRequestsBanner";
-import { resolveRoute, navItems } from "../routes/routeConfig";
-import { AlbumDetailRoute } from "../routes/albumsDetail";
+import { t } from "../i18n/dictionary";
 import { ActivityRoute } from "../routes/activity";
 import { AlbumsRoute } from "../routes/albums";
+import { AlbumDetailRoute } from "../routes/albumsDetail";
 import { DocumentsRoute } from "../routes/documents";
 import { DriveRoute } from "../routes/drive";
 import { FavoritesRoute } from "../routes/favorites";
 import { JobsRoute } from "../routes/jobs";
 import { JoinRoute } from "../routes/join";
-import { PhotoDetailRoute } from "../routes/photosDetail";
 import { PhotosRoute } from "../routes/photos";
+import { PhotoDetailRoute } from "../routes/photosDetail";
+import { RoutePlaceholder } from "../routes/RoutePlaceholder";
+import { navItems, resolveRoute } from "../routes/routeConfig";
 import { SearchRoute } from "../routes/search";
 import { SettingsRoute } from "../routes/settings";
 import { TrashRoute } from "../routes/trash";
-import { RoutePlaceholder } from "../routes/RoutePlaceholder";
-import { t } from "../i18n/dictionary";
 import { ConnectedActivityStatusPill, ConnectedSidebarStatus, useDesktopNavigation } from "./status";
 
 const defaultRoute = "/photos";
@@ -163,7 +163,11 @@ export function App() {
 
   if (gate.kind === "locked") {
     return (
-      <JoinScreen initialStep={gate.removed ? "removed" : "choose"} onDone={() => void enterLibrary()} onLocalOnly={() => void keepLocal()} />
+      <JoinScreen
+        initialStep={gate.removed ? "removed" : "choose"}
+        onDone={() => void enterLibrary()}
+        onLocalOnly={() => void keepLocal()}
+      />
     );
   }
 

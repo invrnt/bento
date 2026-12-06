@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-
-import { apiClient } from "../../api/client";
 import type { ApiClient } from "../../api/client";
-import { getVault, isRemovedDevice, reconnectReason } from "../../api/vault";
+import { apiClient } from "../../api/client";
 import type { ReconnectReason, VaultStatus } from "../../api/vault";
+import { getVault, isRemovedDevice, reconnectReason } from "../../api/vault";
 import { hasChosenLocalMode } from "./localMode";
 
 export type Gate =
@@ -74,7 +73,9 @@ export async function readVaultWithRetry(client: ApiClient, options: GateOptions
 }
 
 export function useAppGate(client: ApiClient = apiClient, options: GateOptions = {}): AppGate {
-  const [gate, setGateState] = useState<Gate>(() => (readCachedApp() ? { kind: "app", vault: null } : { kind: "loading" }));
+  const [gate, setGateState] = useState<Gate>(() =>
+    readCachedApp() ? { kind: "app", vault: null } : { kind: "loading" },
+  );
 
   const setGate = useCallback((next: Gate) => {
     writeCachedApp(next.kind === "app");
@@ -86,7 +87,8 @@ export function useAppGate(client: ApiClient = apiClient, options: GateOptions =
     const vault = await readVaultWithRetry(client, { timeoutMs, retryDelaysMs, sleep });
     // A launch that already reached the library keeps it when the API is unreachable (never block it);
     // a first launch must not guess "app" and skip setup, so it explains and offers a retry.
-    const next = vault === null && !readCachedApp() ? { kind: "unavailable" as const } : decideGate(vault, hasChosenLocalMode());
+    const next =
+      vault === null && !readCachedApp() ? { kind: "unavailable" as const } : decideGate(vault, hasChosenLocalMode());
     setGate(next);
     return next;
   }, [client, setGate, timeoutMs, retryDelaysMs, sleep]);

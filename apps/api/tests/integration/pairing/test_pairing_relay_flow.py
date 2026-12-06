@@ -7,6 +7,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from tests.integration.fake_telegram.support import ManualClock
+from tests.integration.pairing.pairing_support import FAST, PairingDevice, make_pairing_device, wait_for_state
+from tests.integration.pairing.relay_double import RelayDouble
 
 from bento.adapters.fake_telegram import FakeTelegramCloud
 from bento.application.devices import telegram_device_model
@@ -14,9 +17,6 @@ from bento.application.pairing import PairingTimeouts, b64url_encode
 from bento.domain.errors import TelegramAccountError
 from bento.domain.pairing import PairingCode, PairingError, PairingState
 from bento.domain.vault import VaultState
-from tests.integration.fake_telegram.support import ManualClock
-from tests.integration.pairing.pairing_support import FAST, PairingDevice, make_pairing_device, wait_for_state
-from tests.integration.pairing.relay_double import RelayDouble
 
 
 async def _devices(
@@ -71,7 +71,9 @@ def test_guest_without_telegram_is_signed_in_by_the_host_and_receives_the_vault(
             assert recorded is not None and not recorded.current and recorded.active
             assert recorded.public_key == b64url_encode(guest.identity.public_key)
             authorizations = FakeTelegramCloud(tmp_path / "cloud").authorizations()
-            guest_session = next(item for item in authorizations if item.device_model == telegram_device_model(guest.device_id))
+            guest_session = next(
+                item for item in authorizations if item.device_model == telegram_device_model(guest.device_id)
+            )
             assert recorded.telegram_auth_hash == guest_session.hash
             assert len(host.account.accepted_tokens) == 1
         finally:
@@ -144,7 +146,9 @@ def test_expired_login_token_is_refreshed_on_request(tmp_path: Path) -> None:
         relay = RelayDouble()
         clock = ManualClock()
         # The guest polls rarely, so a fresh token only arrives because the host asks for one.
-        host, guest = await _devices(tmp_path, relay, clock=clock, guest_timeouts=replace(FAST, login_poll_interval=3.0))
+        host, guest = await _devices(
+            tmp_path, relay, clock=clock, guest_timeouts=replace(FAST, login_poll_interval=3.0)
+        )
         try:
             hosted = await host.pairing.host()
             assert hosted.session.code is not None
@@ -179,7 +183,9 @@ def test_telegram_login_failed_falls_back_to_the_guest_qr(tmp_path: Path) -> Non
             await _until_both_awaiting(host, guest, hosted.session.id, joined.session.id)
             await host.pairing.approve(hosted.session.id)
 
-            needs = await wait_for_state(lambda: guest.pairing.get(joined.session.id), PairingState.NEEDS_TELEGRAM_LOGIN)
+            needs = await wait_for_state(
+                lambda: guest.pairing.get(joined.session.id), PairingState.NEEDS_TELEGRAM_LOGIN
+            )
             assert needs.telegram_login_url is not None and needs.telegram_login_url.startswith("tg://login?token=")
             assert needs.session.needs_telegram_qr
             await wait_for_state(lambda: host.pairing.get(hosted.session.id), PairingState.NEEDS_TELEGRAM_LOGIN)

@@ -1,5 +1,5 @@
-import { JoinScreen } from "../features/pairing/JoinScreen";
 import type { JoinScreenProps } from "../features/pairing/JoinScreen";
+import { JoinScreen } from "../features/pairing/JoinScreen";
 import { pairingCodeFromLocation } from "../features/pairing/pairingCode";
 
 export type JoinRouteProps = Omit<JoinScreenProps, "initialCode"> & { hash: string; search: string };

@@ -31,21 +31,50 @@ ANDROID_OVERRIDES: dict[str, tuple[str, str]] = {
 LOCAL_WHEELS = {"pydantic-core", "cryptg", "pyaes", "pillow"}
 # Evaluated with the target interpreter's values: CPython 3.13 on Android (arm64-v8a or x86_64).
 ANDROID_ENVIRONMENTS = (
-    {"sys_platform": "android", "platform_machine": "aarch64", "platform_system": "Android",
-     "platform_python_implementation": "CPython", "implementation_name": "cpython", "os_name": "posix",
-     "python_version": "3.13", "python_full_version": "3.13.0"},
-    {"sys_platform": "android", "platform_machine": "x86_64", "platform_system": "Android",
-     "platform_python_implementation": "CPython", "implementation_name": "cpython", "os_name": "posix",
-     "python_version": "3.13", "python_full_version": "3.13.0"},
+    {
+        "sys_platform": "android",
+        "platform_machine": "aarch64",
+        "platform_system": "Android",
+        "platform_python_implementation": "CPython",
+        "implementation_name": "cpython",
+        "os_name": "posix",
+        "python_version": "3.13",
+        "python_full_version": "3.13.0",
+    },
+    {
+        "sys_platform": "android",
+        "platform_machine": "x86_64",
+        "platform_system": "Android",
+        "platform_python_implementation": "CPython",
+        "implementation_name": "cpython",
+        "os_name": "posix",
+        "python_version": "3.13",
+        "python_full_version": "3.13.0",
+    },
 )
 _REQUIREMENT = re.compile(r"^(?P<name>[A-Za-z0-9._-]+)==(?P<version>[^\s;]+)\s*(?:;\s*(?P<marker>.+))?$")
 
 
 def export() -> str:
     return subprocess.run(
-        ["uv", "export", "--quiet", "--project", str(BACKEND), "--extra", "android", "--no-dev", "--no-emit-project",
-         "--no-hashes", "--no-header", "--no-annotate", "--frozen"],
-        check=True, capture_output=True, text=True,
+        [
+            "uv",
+            "export",
+            "--quiet",
+            "--project",
+            str(BACKEND),
+            "--extra",
+            "android",
+            "--no-dev",
+            "--no-emit-project",
+            "--no-hashes",
+            "--no-header",
+            "--no-annotate",
+            "--frozen",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
 
 

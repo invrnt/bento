@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 
 
-def find_folder_cycle(start: str, parent_of: Callable[[str], str | None], *, limit: int = 100_000) -> tuple[str, ...] | None:
+def find_folder_cycle(
+    start: str, parent_of: Callable[[str], str | None], *, limit: int = 100_000
+) -> tuple[str, ...] | None:
     """Folders on the parent loop reachable from `start`, or None when the chain ends at the root."""
     path: list[str] = []
     position: dict[str, int] = {}

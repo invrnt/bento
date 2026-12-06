@@ -1,11 +1,15 @@
-import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { execFile } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { encodeUpdatePublicKey, parseUpdatePublicKey, verifyUpdateManifestSignature } from "../src/main/update-signature";
+import {
+  encodeUpdatePublicKey,
+  parseUpdatePublicKey,
+  verifyUpdateManifestSignature,
+} from "../src/main/update-signature";
 
 const run = promisify(execFile);
 const desktopRoot = path.resolve(import.meta.dirname, "..");
@@ -54,7 +58,11 @@ describe("release metadata scripts", () => {
       const scoped = components.find((component) => component.name === "@babel/core");
       expect(scoped?.purl).toMatch(/^pkg:npm\/%40babel\/core@[^/]+$/u);
       expect(components.every((component) => !component.name.includes("node_modules/"))).toBe(true);
-      expect(components.filter((component) => component.purl.startsWith("pkg:npm/")).every((component) => !component.purl.includes("%2F"))).toBe(true);
+      expect(
+        components
+          .filter((component) => component.purl.startsWith("pkg:npm/"))
+          .every((component) => !component.purl.includes("%2F")),
+      ).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -68,11 +76,13 @@ describe("release metadata scripts", () => {
       await mkdir(path.join(source, "two"), { recursive: true });
       await writeFile(path.join(source, "one", "Bento.zip"), "one");
       await writeFile(path.join(source, "two", "bento.ZIP"), "two");
-      await expect(run(process.execPath, [
-        path.join(desktopRoot, "scripts", "stage-artifacts.mjs"),
-        path.dirname(source),
-        path.join(root, "staged"),
-      ])).rejects.toThrow();
+      await expect(
+        run(process.execPath, [
+          path.join(desktopRoot, "scripts", "stage-artifacts.mjs"),
+          path.dirname(source),
+          path.join(root, "staged"),
+        ]),
+      ).rejects.toThrow();
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -100,7 +110,9 @@ describe("release metadata scripts", () => {
 
   it("accepts only a tag exactly matching the desktop package version", async () => {
     const script = path.join(desktopRoot, "scripts", "validate-release-tag.mjs");
-    await expect(run(process.execPath, [script, "v0.1.0"])).resolves.toMatchObject({ stdout: expect.stringContaining("v0.1.0") });
+    await expect(run(process.execPath, [script, "v0.1.0"])).resolves.toMatchObject({
+      stdout: expect.stringContaining("v0.1.0"),
+    });
     await expect(run(process.execPath, [script, "v0.1.1"])).rejects.toThrow();
     await expect(run(process.execPath, [script, "v0.1.0-rc.1"])).rejects.toThrow();
   });
@@ -127,7 +139,9 @@ describe("release metadata scripts", () => {
       for (const asset of output.assets) {
         expect(asset).toMatchObject({ platform, arch });
         expect(asset.kind).toMatch(/^[a-z-]+$/u);
-        expect(asset.url).toBe(`https://github.com/invrnt/bento/releases/download/v0.1.0/${encodeURIComponent(asset.filename)}`);
+        expect(asset.url).toBe(
+          `https://github.com/invrnt/bento/releases/download/v0.1.0/${encodeURIComponent(asset.filename)}`,
+        );
         expect(asset.sha256).toMatch(/^[a-f0-9]{64}$/u);
         expect(asset.size).toBeGreaterThan(0);
       }
@@ -155,36 +169,71 @@ describe("release metadata scripts", () => {
       const environment = { ...process.env, BENTO_UPDATE_SIGNING_KEY: pem, BENTO_UPDATE_PUBLIC_KEY: publicKey };
       const signed = await run(process.execPath, [script, manifest], { env: environment });
       const signature = await readFile(`${manifest}.sig`);
-      expect(verifyUpdateManifestSignature(await readFile(manifest), signature, parseUpdatePublicKey(publicKey!)!)).toBe(true);
+      expect(
+        verifyUpdateManifestSignature(await readFile(manifest), signature, parseUpdatePublicKey(publicKey!)!),
+      ).toBe(true);
       const keyBody = pem.split("\n")[1]!;
-      for (const output of [generated.stdout, generated.stderr, signed.stdout, signed.stderr]) expect(output).not.toContain(keyBody);
+      for (const output of [generated.stdout, generated.stderr, signed.stdout, signed.stderr])
+        expect(output).not.toContain(keyBody);
 
       // A build key that the release is not signed with would brick updates; refuse it.
       const other = path.join(root, "other.pem");
-      const otherKey = /BENTO_UPDATE_PUBLIC_KEY=(\S+)/u.exec((await run(process.execPath, [script, "--generate-key", other])).stdout)![1]!;
-      const mismatch = run(process.execPath, [script, manifest], { env: { ...environment, BENTO_UPDATE_PUBLIC_KEY: otherKey } });
+      const otherKey = /BENTO_UPDATE_PUBLIC_KEY=(\S+)/u.exec(
+        (await run(process.execPath, [script, "--generate-key", other])).stdout,
+      )![1]!;
+      const mismatch = run(process.execPath, [script, manifest], {
+        env: { ...environment, BENTO_UPDATE_PUBLIC_KEY: otherKey },
+      });
       await expect(mismatch).rejects.toMatchObject({ stderr: expect.stringContaining("does not belong") });
-      await expect(run(process.execPath, [script, manifest], { env: { ...process.env, BENTO_UPDATE_SIGNING_KEY: "garbage" } }))
-        .rejects.toMatchObject({ stderr: expect.not.stringContaining("garbage") });
-      await expect(run(process.execPath, [script, path.join(root, "notes.json")], { env: environment })).rejects.toThrow();
+      await expect(
+        run(process.execPath, [script, manifest], { env: { ...process.env, BENTO_UPDATE_SIGNING_KEY: "garbage" } }),
+      ).rejects.toMatchObject({ stderr: expect.not.stringContaining("garbage") });
+      await expect(
+        run(process.execPath, [script, path.join(root, "notes.json")], { env: environment }),
+      ).rejects.toThrow();
 
       // Rotation: both keys sign; builds embedding either key accept the release.
-      const rotation = { ...process.env, BENTO_UPDATE_SIGNING_KEY: `${pem}\n${await readFile(other, "utf8")}`, BENTO_UPDATE_PUBLIC_KEY: otherKey };
+      const rotation = {
+        ...process.env,
+        BENTO_UPDATE_SIGNING_KEY: `${pem}\n${await readFile(other, "utf8")}`,
+        BENTO_UPDATE_PUBLIC_KEY: otherKey,
+      };
       await run(process.execPath, [script, manifest], { env: rotation });
       const dual = await readFile(`${manifest}.sig`);
-      for (const key of [publicKey!, otherKey]) expect(verifyUpdateManifestSignature(await readFile(manifest), dual, parseUpdatePublicKey(key)!)).toBe(true);
+      for (const key of [publicKey!, otherKey])
+        expect(verifyUpdateManifestSignature(await readFile(manifest), dual, parseUpdatePublicKey(key)!)).toBe(true);
 
       // `release:manifest` signs automatically when the signing secret is present.
       await writeFile(path.join(root, "bento_0.1.0_amd64.deb"), "deb");
       await writeFile(path.join(root, "Bento-linux-x64-0.1.0.zip"), "zip");
       await rm(manifest);
       await rm(`${manifest}.sig`);
-      await run(process.execPath, [
-        path.join(desktopRoot, "scripts", "generate-update-manifest.mjs"),
-        "--stage", root, "--platform", "linux", "--arch", "x64", "--tag", "v0.1.0",
-        "--published-at", "2026-08-25T12:00:00.000Z", "--commit", "a".repeat(40),
-      ], { env: environment });
-      expect(verifyUpdateManifestSignature(await readFile(manifest), await readFile(`${manifest}.sig`), parseUpdatePublicKey(publicKey!)!)).toBe(true);
+      await run(
+        process.execPath,
+        [
+          path.join(desktopRoot, "scripts", "generate-update-manifest.mjs"),
+          "--stage",
+          root,
+          "--platform",
+          "linux",
+          "--arch",
+          "x64",
+          "--tag",
+          "v0.1.0",
+          "--published-at",
+          "2026-08-25T12:00:00.000Z",
+          "--commit",
+          "a".repeat(40),
+        ],
+        { env: environment },
+      );
+      expect(
+        verifyUpdateManifestSignature(
+          await readFile(manifest),
+          await readFile(`${manifest}.sig`),
+          parseUpdatePublicKey(publicKey!)!,
+        ),
+      ).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -201,7 +250,9 @@ describe("release metadata scripts", () => {
       await writeFile(path.join(root, "RELEASES"), `${sha1.toUpperCase()} ${nupkg} ${contents.length}\n`);
       const output = await generateManifest(root, "win32", "x64");
       expect(output.squirrel.nupkg).toMatchObject({ filename: nupkg, sha1, size: contents.length });
-      expect(output.squirrel.releasesContent).toBe(`${sha1.toUpperCase()} https://github.com/invrnt/bento/releases/download/v0.1.0/${nupkg} ${contents.length}\n`);
+      expect(output.squirrel.releasesContent).toBe(
+        `${sha1.toUpperCase()} https://github.com/invrnt/bento/releases/download/v0.1.0/${nupkg} ${contents.length}\n`,
+      );
       await writeFile(path.join(root, "RELEASES"), `${"0".repeat(40)} ${nupkg} ${contents.length}\n`);
       await expect(generateManifest(root, "win32", "x64")).rejects.toThrow();
     } finally {
@@ -218,19 +269,33 @@ interface UpdateManifest {
   publishedAt: string;
   target: string;
   commit: string;
-  assets: Array<{ platform: string; arch: string; kind: string; filename: string; url: string; sha256: string; size: number }>;
+  assets: Array<{
+    platform: string;
+    arch: string;
+    kind: string;
+    filename: string;
+    url: string;
+    sha256: string;
+    size: number;
+  }>;
   squirrel: { nupkg: { filename: string; sha1: string; size: number }; releasesContent: string };
 }
 
 async function generateManifest(root: string, platform: string, arch: string): Promise<UpdateManifest> {
   await run(process.execPath, [
     path.join(desktopRoot, "scripts", "generate-update-manifest.mjs"),
-    "--stage", root,
-    "--platform", platform,
-    "--arch", arch,
-    "--tag", "v0.1.0",
-    "--published-at", "2026-08-25T12:00:00.000Z",
-    "--commit", "a".repeat(40),
+    "--stage",
+    root,
+    "--platform",
+    platform,
+    "--arch",
+    arch,
+    "--tag",
+    "v0.1.0",
+    "--published-at",
+    "2026-08-25T12:00:00.000Z",
+    "--commit",
+    "a".repeat(40),
   ]);
   return JSON.parse(await readFile(path.join(root, `bento-update-${platform}-${arch}.json`), "utf8")) as UpdateManifest;
 }

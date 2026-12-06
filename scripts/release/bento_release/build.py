@@ -76,7 +76,7 @@ class Report:
     tools: dict[str, str] = field(default_factory=dict)
 
     @classmethod
-    def load(cls, path: Path) -> "Report":
+    def load(cls, path: Path) -> Report:
         data = json.loads(path.read_text(encoding="utf-8"))
         data.pop("channels", None)
         return cls(**data)
@@ -115,7 +115,16 @@ def llama_server_dir(root: Path) -> Path:
 
 def llama_build_command(root: Path) -> list[str]:
     if sys.platform == "win32":
-        return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / LLAMA_BUILD_PS1), "-Out", str(llama_server_dir(root))]
+        return [
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(root / LLAMA_BUILD_PS1),
+            "-Out",
+            str(llama_server_dir(root)),
+        ]
     return ["bash", str(root / LLAMA_BUILD_SH), "--out", str(llama_server_dir(root))]
 
 
@@ -155,11 +164,20 @@ def ci_evidence_problems(root: Path, commit: str) -> list[str]:
     path = root / EVIDENCE
     if not path.is_file():
         return [f"{EVIDENCE} is missing"]
-    passed = re.findall(r"^### Local CI PASS — `[0-9a-f]+`.*\n\n- Commit `([0-9a-f]{40})`", path.read_text(encoding="utf-8"), re.MULTILINE)
+    passed = re.findall(
+        r"^### Local CI PASS — `[0-9a-f]+`.*\n\n- Commit `([0-9a-f]{40})`",
+        path.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
     for candidate in reversed(passed):
         if candidate == commit:
             return []
-        if subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", candidate, commit], capture_output=True).returncode == 0:
+        if (
+            subprocess.run(
+                ["git", "-C", str(root), "merge-base", "--is-ancestor", candidate, commit], capture_output=True
+            ).returncode
+            == 0
+        ):
             changed = set(git(root, "diff", "--name-only", candidate, commit).splitlines())
             if changed <= {EVIDENCE}:
                 return []
@@ -216,7 +234,7 @@ class Build:
             commit=self.commit,
             dirty=self.dirty,
             host=host_id(),
-            created=_dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat(),
+            created=_dt.datetime.now(_dt.UTC).replace(microsecond=0).isoformat(),
         )
 
     # -------------------------------------------------------------------------------------- preflight
@@ -231,20 +249,31 @@ class Build:
         try:
             _, from_unreleased = changelog.release_notes(text, self.version, allow_unreleased=not o.release)
             if from_unreleased:
-                self.report.notes.append("release notes come from [Unreleased]: run `bento-release changelog cut` before a release")
+                self.report.notes.append(
+                    "release notes come from [Unreleased]: run `bento-release changelog cut` before a release"
+                )
         except changelog.ChangelogError as error:
             problems.append(str(error))
         unsupported = [c for c in o.components if c in LINUX_ONLY and not sys.platform.startswith("linux")]
         if unsupported:
             problems.append(f"{', '.join(unsupported)} can only be built on Linux")
         if {"desktop", "cli"} & set(o.components):
-            bundle_llama = os.environ.get(BUNDLE_LLAMA_SERVER_ENV) == "1" and os.environ.get(SKIP_LLAMA_SERVER_ENV) != "1"
+            bundle_llama = (
+                os.environ.get(BUNDLE_LLAMA_SERVER_ENV) == "1" and os.environ.get(SKIP_LLAMA_SERVER_ENV) != "1"
+            )
             if bundle_llama and not shutil.which("cmake"):
-                problems.append("cmake not found: BENTO_BUNDLE_LLAMA_SERVER=1 compiles llama-server (scripts/build-llama-server.sh)")
+                problems.append(
+                    "cmake not found: BENTO_BUNDLE_LLAMA_SERVER=1 compiles llama-server (scripts/build-llama-server.sh)"
+                )
         needs_node = {"sbom", "cli", "desktop", "android"} & set(o.components)
         if needs_node and not self.node_dir:
-            problems.append("Node.js 22-25 not found (desktop refuses 26): install node@24 with mise or set BENTO_RELEASE_NODE_DIR")
-        free_gb = shutil.disk_usage(o.out if o.out.exists() else o.out.parent if o.out.parent.exists() else self.root).free / 1e9
+            problems.append(
+                "Node.js 22-25 not found (desktop refuses 26): install node@24 with mise or set BENTO_RELEASE_NODE_DIR"
+            )
+        free_gb = (
+            shutil.disk_usage(o.out if o.out.exists() else o.out.parent if o.out.parent.exists() else self.root).free
+            / 1e9
+        )
         needed = sum(MIN_FREE_GB.get(component, 1) for component in o.components)
         if free_gb < needed:
             problems.append(f"only {free_gb:.1f} GB free; this build needs about {needed} GB")
@@ -258,17 +287,26 @@ class Build:
             if not o.skip_ci_evidence and not o.for_import:
                 problems += ci_evidence_problems(self.root, self.commit)
             if not o.signing_key and not o.for_import:
-                problems.append("a release needs the SHA256SUMS signing key (--signing-key or BENTO_RELEASE_SIGNING_KEY)")
+                problems.append(
+                    "a release needs the SHA256SUMS signing key (--signing-key or BENTO_RELEASE_SIGNING_KEY)"
+                )
             if not signing.allowed_signers_entries(self.root / ALLOWED_SIGNERS):
                 problems.append(f"{ALLOWED_SIGNERS} has no release key: add the public key before the first release")
             if {"desktop", "cli"} & set(o.components):
-                for name in ("BENTO_TELEGRAM_API_ID", "BENTO_TELEGRAM_API_HASH", "BENTO_RELAY_URL", "BENTO_PUBLIC_SITE_URL"):
+                for name in (
+                    "BENTO_TELEGRAM_API_ID",
+                    "BENTO_TELEGRAM_API_HASH",
+                    "BENTO_RELAY_URL",
+                    "BENTO_PUBLIC_SITE_URL",
+                ):
                     if not os.environ.get(name):
                         problems.append(f"{name} is not set (production builds embed it)")
             if sys.platform.startswith("linux") and {"desktop", "cli"} & set(o.components):
                 missing_tools = [tool for tool in ("dpkg-deb", "fakeroot") if not shutil.which(tool)]
                 if missing_tools:
-                    problems.append(f"{' and '.join(missing_tools)} needed for the .deb packages (Arch: pacman -S dpkg fakeroot)")
+                    problems.append(
+                        f"{' and '.join(missing_tools)} needed for the .deb packages (Arch: pacman -S dpkg fakeroot)"
+                    )
             if {"desktop", "android"} & set(o.components):
                 if not os.environ.get("BENTO_UPDATE_PUBLIC_KEY"):
                     problems.append("BENTO_UPDATE_PUBLIC_KEY is not set")
@@ -279,7 +317,9 @@ class Build:
         if o.skip_ci_evidence and o.release:
             self.report.notes.append("local-CI evidence check skipped (--skip-ci-evidence)")
         if o.for_import:
-            self.report.notes.append("built for import: SHA256SUMS and update manifests are signed on the release machine")
+            self.report.notes.append(
+                "built for import: SHA256SUMS and update manifests are signed on the release machine"
+            )
         if problems:
             raise ReleaseError("preflight failed:\n  - " + "\n  - ".join(problems))
 
@@ -297,7 +337,20 @@ class Build:
         python = out / f"bento-{v}-python.cdx.json"
         self.runner.run(
             "sbom-python",
-            ["uv", "export", "--project", "apps/api", "--frozen", "--no-dev", "--extra", "desktop", "--format", "cyclonedx1.5", "--output-file", str(python)],
+            [
+                "uv",
+                "export",
+                "--project",
+                "apps/api",
+                "--frozen",
+                "--no-dev",
+                "--extra",
+                "desktop",
+                "--format",
+                "cyclonedx1.5",
+                "--output-file",
+                str(python),
+            ],
         )
         npm = []
         for app, omit in (("web", ["--omit", "dev"]), ("desktop", [])):
@@ -306,7 +359,21 @@ class Build:
             # native tools) that the lock file lists without their own dependencies; the tree is still complete.
             self.runner.run(
                 f"sbom-npm-{app}",
-                ["npx", "--yes", CYCLONEDX_NPM, "--package-lock-only", "--ignore-npm-errors", "--output-reproducible", "--spec-version", "1.5", "--mc-type", "application", *omit, "--output-file", str(target)],
+                [
+                    "npx",
+                    "--yes",
+                    CYCLONEDX_NPM,
+                    "--package-lock-only",
+                    "--ignore-npm-errors",
+                    "--output-reproducible",
+                    "--spec-version",
+                    "1.5",
+                    "--mc-type",
+                    "application",
+                    *omit,
+                    "--output-file",
+                    str(target),
+                ],
                 cwd=self.root / "apps" / app,
             )
             npm.append(target)
@@ -315,7 +382,9 @@ class Build:
     def c_backend(self) -> list[str]:
         out = self.work / "backend"
         shutil.rmtree(out, ignore_errors=True)
-        self.runner.run("backend-build", ["uv", "build", "--project", "apps/api", "--out-dir", str(out), "--sdist", "--wheel"])
+        self.runner.run(
+            "backend-build", ["uv", "build", "--project", "apps/api", "--out-dir", str(out), "--sdist", "--wheel"]
+        )
         files = sorted(path for path in out.iterdir() if path.suffix in {".whl", ".gz"})
         return copy_into(files, self.product)
 
@@ -330,8 +399,25 @@ class Build:
             self.runner.run("llama-server-build", llama_build_command(self.root), timeout=10800)
         self.runner.run(
             "cli-build",
-            ["uv", "run", "--project", "apps/api", "--frozen", "--extra", "desktop", "python", "apps/api/scripts/build_cli.py",
-             "--output", str(bundle), "--build-config", "apps/desktop/resources/build-config.json", "--archive", str(archives), "--version", v],
+            [
+                "uv",
+                "run",
+                "--project",
+                "apps/api",
+                "--frozen",
+                "--extra",
+                "desktop",
+                "python",
+                "apps/api/scripts/build_cli.py",
+                "--output",
+                str(bundle),
+                "--build-config",
+                "apps/desktop/resources/build-config.json",
+                "--archive",
+                str(archives),
+                "--version",
+                v,
+            ],
             env={"BENTO_REQUIRE_LLAMA_SERVER": "1"} if with_llama else None,
         )
         executable = bundle / "bento" / ("bento.exe" if sys.platform == "win32" else "bento")
@@ -342,7 +428,12 @@ class Build:
                 raise StepError("cli-llama-server", "the CLI bundle has no llama-server")
             self.runner.run("cli-smoke-llama-server", [str(bundled[0]), "--version"])
         home = self.work / "cli-smoke"
-        smoke_env = {"STORAGE_BACKEND": "local", "BENTO_LANG": "en", "BENTO_HOME": str(home), "BENTO_DESKTOP_USER_DATA": str(self.work / "no-desktop")}
+        smoke_env = {
+            "STORAGE_BACKEND": "local",
+            "BENTO_LANG": "en",
+            "BENTO_HOME": str(home),
+            "BENTO_DESKTOP_USER_DATA": str(self.work / "no-desktop"),
+        }
         self.runner.run("cli-smoke-version", [str(executable), "--version"], env=smoke_env)
         self.runner.run("cli-smoke-daemon-start", [str(executable), "--json", "daemon", "start"], env=smoke_env)
         try:
@@ -354,7 +445,9 @@ class Build:
         if sys.platform.startswith("linux"):
             arch = {"linux-x64": "amd64", "linux-arm64": "arm64"}[host_id()]
             if shutil.which("dpkg-deb"):
-                self.runner.run("cli-deb", ["sh", "scripts/install/build_deb.sh", str(bundle / "bento"), v, str(archives), arch])
+                self.runner.run(
+                    "cli-deb", ["sh", "scripts/install/build_deb.sh", str(bundle / "bento"), v, str(archives), arch]
+                )
                 files.append(archives / f"bento-cli_{v}_{arch}.deb")
             elif self.o.release:
                 raise StepError("cli-deb", "dpkg-deb is required for the CLI .deb (Arch: pacman -S dpkg)")
@@ -365,7 +458,12 @@ class Build:
 
     def c_desktop(self) -> list[str]:
         host = host_id()
-        platform_name, arch = {"linux-x64": ("linux", "x64"), "macos-x64": ("darwin", "x64"), "macos-arm64": ("darwin", "arm64"), "windows-x64": ("win32", "x64")}.get(host, (None, None))
+        platform_name, arch = {
+            "linux-x64": ("linux", "x64"),
+            "macos-x64": ("darwin", "x64"),
+            "macos-arm64": ("darwin", "arm64"),
+            "windows-x64": ("win32", "x64"),
+        }.get(host, (None, None))
         if platform_name is None:
             raise StepError("desktop", f"no desktop target for {host}")
         deb_tools = bool(shutil.which("dpkg-deb") and shutil.which("fakeroot"))
@@ -379,16 +477,27 @@ class Build:
         make = ["npm", "--prefix", "apps/desktop", "run", "make"]
         if zip_only:
             make += ["--", "--targets", "@electron-forge/maker-zip"]
-            self.report.notes.append("desktop .deb skipped: dpkg-deb/fakeroot not installed (zip only, no linux update manifest)")
+            self.report.notes.append(
+                "desktop .deb skipped: dpkg-deb/fakeroot not installed (zip only, no linux update manifest)"
+            )
         self.runner.run("desktop-make", make)
         smoke = ["npm", "--prefix", "apps/desktop", "run", "smoke:packaged"]
-        if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and shutil.which("xvfb-run"):
+        if (
+            sys.platform.startswith("linux")
+            and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+            and shutil.which("xvfb-run")
+        ):
             smoke = ["xvfb-run", "-a", *smoke]
         self.runner.run("desktop-smoke", smoke)
-        self.runner.run("desktop-verify", ["node", "apps/desktop/scripts/verify-artifacts.mjs", *(["--package-only"] if zip_only else [])])
+        self.runner.run(
+            "desktop-verify",
+            ["node", "apps/desktop/scripts/verify-artifacts.mjs", *(["--package-only"] if zip_only else [])],
+        )
         site_id = {"linux": "linux", "darwin": "macos", "win32": "windows"}[platform_name] + f"-{arch}"
         stage = self.work / f"desktop-{site_id}"
-        self.runner.run("desktop-stage", ["node", "apps/desktop/scripts/stage-artifacts.mjs", "dist/desktop", str(stage)])
+        self.runner.run(
+            "desktop-stage", ["node", "apps/desktop/scripts/stage-artifacts.mjs", "dist/desktop", str(stage)]
+        )
         if platform_name == "linux":
             unpacked = self.root / "dist/desktop" / f"Bento-{platform_name}-{arch}"
             if unpacked.is_dir():
@@ -418,10 +527,26 @@ class Build:
             published_at = git(self.root, "log", "-1", "--format=%cI", self.commit)
             self.runner.run(
                 "desktop-update-manifest",
-                ["node", "apps/desktop/scripts/generate-update-manifest.mjs", "--stage", str(stage), "--platform", platform_name, "--arch", arch,
-                 "--tag", self.tag, "--published-at", published_at, "--commit", self.commit],
+                [
+                    "node",
+                    "apps/desktop/scripts/generate-update-manifest.mjs",
+                    "--stage",
+                    str(stage),
+                    "--platform",
+                    platform_name,
+                    "--arch",
+                    arch,
+                    "--tag",
+                    self.tag,
+                    "--published-at",
+                    published_at,
+                    "--commit",
+                    self.commit,
+                ],
             )
-        self.runner.run("desktop-checksums", ["node", "apps/desktop/scripts/checksums.mjs", str(stage), f"SHA256SUMS-{site_id}"])
+        self.runner.run(
+            "desktop-checksums", ["node", "apps/desktop/scripts/checksums.mjs", str(stage), f"SHA256SUMS-{site_id}"]
+        )
         names = copy_into(sorted(p for p in stage.iterdir() if p.is_file()), self.product)
         shutil.rmtree(self.root / "dist/desktop", ignore_errors=True)
         return names
@@ -435,14 +560,18 @@ class Build:
             main = git(self.root, "worktree", "list", "--porcelain").splitlines()[0].removeprefix("worktree ")
             source = str(Path(main) / "apps/android/python-wheels/dist")
         if not Path(source).is_dir():
-            raise StepError("android", "no Android wheels: run apps/android/python-wheels/build_all.sh or set BENTO_ANDROID_WHEELS")
+            raise StepError(
+                "android", "no Android wheels: run apps/android/python-wheels/build_all.sh or set BENTO_ANDROID_WHEELS"
+            )
         dist.symlink_to(source, target_is_directory=True)
 
     def android_env(self) -> dict[str, str]:
         # JDK 17 like scripts/local-ci.sh: BENTO_JAVA17, else the mise temurin-17 install, else JAVA_HOME.
         mise17 = Path.home() / ".local/share/mise/installs/java/temurin-17"
         java = os.environ.get("BENTO_JAVA17") or (str(mise17) if mise17.is_dir() else os.environ.get("JAVA_HOME", ""))
-        python = os.environ.get("BENTO_BUILD_PYTHON") or str(Path.home() / ".local/share/uv/python/cpython-3.13-linux-x86_64-gnu/bin/python3.13")
+        python = os.environ.get("BENTO_BUILD_PYTHON") or str(
+            Path.home() / ".local/share/uv/python/cpython-3.13-linux-x86_64-gnu/bin/python3.13"
+        )
         sdk = os.environ.get("ANDROID_HOME") or str(Path.home() / "Android/Sdk")
         return {"JAVA_HOME": java, "BENTO_BUILD_PYTHON": python, "ANDROID_HOME": sdk, "ANDROID_SDK_ROOT": sdk}
 
@@ -452,14 +581,20 @@ class Build:
         args = ["bash", "apps/android/scripts/release.sh", "--version", self.version, "--out", str(out)]
         if not self.o.release:
             args.insert(2, "--dry-run")
-            self.report.notes.append("Android APKs are dry-run builds: throwaway keystore and update key, local feed URL")
+            self.report.notes.append(
+                "Android APKs are dry-run builds: throwaway keystore and update key, local feed URL"
+            )
         env = self.android_env()
         if self.o.release:
             key = update_key_text()
             env["BENTO_UPDATE_SIGNING_KEY"] = key or ""
         self.runner.run("android-release", args, env=env, timeout=10800)
         v = self.version
-        files = sorted(out.glob(f"bento-android-{v}-*.apk")) + sorted(out.glob("bento-update-android-*.json*")) + [out / f"SHA256SUMS-android-{v}.txt"]
+        files = (
+            sorted(out.glob(f"bento-android-{v}-*.apk"))
+            + sorted(out.glob("bento-update-android-*.json*"))
+            + [out / f"SHA256SUMS-android-{v}.txt"]
+        )
         names = copy_into(files, self.android)
         private = self.o.out / "private" / "mapping"
         if (out / "mapping").is_dir():
@@ -476,8 +611,18 @@ class Build:
         self._android_wheels()
         self.runner.run(
             "android-sbom-gradle",
-            ["./gradlew", "--no-daemon", "--init-script", str(self.root / CYCLONEDX_GRADLE_INIT), "--console=plain", "--max-workers=3", "-Dorg.gradle.jvmargs=-Xmx2g",
-             f"-PbentoBuildPython={env['BENTO_BUILD_PYTHON']}", "-PbentoAbis=arm64-v8a,x86_64", ":app:cyclonedxDirectBom"],
+            [
+                "./gradlew",
+                "--no-daemon",
+                "--init-script",
+                str(self.root / CYCLONEDX_GRADLE_INIT),
+                "--console=plain",
+                "--max-workers=3",
+                "-Dorg.gradle.jvmargs=-Xmx2g",
+                f"-PbentoBuildPython={env['BENTO_BUILD_PYTHON']}",
+                "-PbentoAbis=arm64-v8a,x86_64",
+                ":app:cyclonedxDirectBom",
+            ],
             cwd=self.root / "apps/android",
             env=env,
             timeout=5400,
@@ -485,14 +630,29 @@ class Build:
         gradle = out / f"bento-{v}-android-gradle.cdx.json"
         # :app's releaseRuntimeClasspath is exactly what the APK ships (feature and core modules included);
         # the aggregate would add the benchmark, baseline-profile and smoke test modules.
-        bom = json.loads((self.root / "apps/android/app/build/reports/cyclonedx-direct/bom.json").read_text(encoding="utf-8"))
+        bom = json.loads(
+            (self.root / "apps/android/app/build/reports/cyclonedx-direct/bom.json").read_text(encoding="utf-8")
+        )
         component = bom.setdefault("metadata", {}).setdefault("component", {})
         component.update(name="bento-android", version=v)  # Gradle reports the module as `app`, version unspecified
         gradle.write_text(json.dumps(bom, indent=2) + "\n", encoding="utf-8")
         python = out / f"bento-{v}-android-python.cdx.json"
         self.runner.run(
             "android-sbom-python",
-            ["uv", "export", "--project", "apps/api", "--frozen", "--no-dev", "--extra", "android", "--format", "cyclonedx1.5", "--output-file", str(python)],
+            [
+                "uv",
+                "export",
+                "--project",
+                "apps/api",
+                "--frozen",
+                "--no-dev",
+                "--extra",
+                "android",
+                "--format",
+                "cyclonedx1.5",
+                "--output-file",
+                str(python),
+            ],
         )
         return copy_into([gradle, python], self.android)
 
@@ -531,11 +691,17 @@ class Build:
             remove_targets(channel_dir(o.out, channel, self.version), self.version, owned)
             try:
                 names = getattr(self, "c_" + component.replace("-", "_"))()
-                self.report.components[f"{component}@{host_id()}"] = {"status": "built", "files": ", ".join(sorted(names))}
+                self.report.components[f"{component}@{host_id()}"] = {
+                    "status": "built",
+                    "files": ", ".join(sorted(names)),
+                }
             except (StepError, ReleaseError) as error:
                 failed = True
                 log = getattr(error, "log", None)
-                self.report.components[f"{component}@{host_id()}"] = {"status": "failed", "detail": f"{error}" + (f" (log {log})" if log else "")}
+                self.report.components[f"{component}@{host_id()}"] = {
+                    "status": "failed",
+                    "detail": f"{error}" + (f" (log {log})" if log else ""),
+                }
                 if o.release:
                     break
         finalize(o.root, o.out, self.version, self.report, o.signing_key, release=o.release)
@@ -560,7 +726,11 @@ class Build:
 
 def sign_update_manifests(root: Path, directory: Path, key_text: str, runner_env: dict[str, str]) -> list[str]:
     """Signs desktop update manifests that have no `.sig` yet (Android's are signed by release.sh)."""
-    manifests = sorted(p for p in directory.iterdir() if inventory.DESKTOP_UPDATE_MANIFEST.match(p.name) and not (directory / f"{p.name}.sig").exists())
+    manifests = sorted(
+        p
+        for p in directory.iterdir()
+        if inventory.DESKTOP_UPDATE_MANIFEST.match(p.name) and not (directory / f"{p.name}.sig").exists()
+    )
     if not manifests:
         return []
     env = {**runner_env, "BENTO_UPDATE_SIGNING_KEY": key_text}
@@ -576,7 +746,9 @@ def sign_update_manifests(root: Path, directory: Path, key_text: str, runner_env
     return [p.name for p in manifests]
 
 
-def finalize(root: Path, out: Path, version: str, report: Report, key: Path | None, *, release: bool) -> dict[str, dict[str, object]]:
+def finalize(
+    root: Path, out: Path, version: str, report: Report, key: Path | None, *, release: bool
+) -> dict[str, dict[str, object]]:
     """Signs update manifests, writes and signs SHA256SUMS per channel, writes notes and the report."""
     text = changelog.read(root)
     notes_dir = out / "notes"
@@ -651,7 +823,9 @@ def render_report(data: dict[str, object]) -> str:
         f"# Bento {data['version']} — {data['mode']}",
         "",
         f"- Commit `{data['commit']}`{' (uncommitted changes)' if data['dirty'] else ''} · built on {data['host']} · {data['created']}",
-        f"- Tools: {', '.join(f'{k} {v}' for k, v in dict(data['tools']).items())}" if data.get("tools") else "- Tools: (finalize only)",
+        f"- Tools: {', '.join(f'{k} {v}' for k, v in dict(data['tools']).items())}"
+        if data.get("tools")
+        else "- Tools: (finalize only)",
     ]
     if data["mode"] != "release":
         lines.append("- **Dry run: these files must never be published.**")

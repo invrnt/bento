@@ -7,8 +7,18 @@ const a = (id: string) => ({ id });
 describe("mergeTimelinePages", () => {
   it("merges a day split across two pages", () => {
     const days = mergeTimelinePages([
-      { groups: [{ assets: [a("1")], date: "2026-11-29" }, { assets: [a("2"), a("3")], date: "2026-11-28" }] },
-      { groups: [{ assets: [a("4")], date: "2026-11-28" }, { assets: [a("5")], date: "2026-11-20" }] },
+      {
+        groups: [
+          { assets: [a("1")], date: "2026-11-29" },
+          { assets: [a("2"), a("3")], date: "2026-11-28" },
+        ],
+      },
+      {
+        groups: [
+          { assets: [a("4")], date: "2026-11-28" },
+          { assets: [a("5")], date: "2026-11-20" },
+        ],
+      },
     ]);
 
     expect(days.map((day) => [day.date, day.assets.map((asset) => asset.id)])).toEqual([
@@ -20,7 +30,12 @@ describe("mergeTimelinePages", () => {
 
   it("merges a day repeated after an empty group and skips repeated ids", () => {
     const days = mergeTimelinePages([
-      { groups: [{ assets: [a("1")], date: "2026-11-29" }, { assets: [], date: "2026-11-28" }] },
+      {
+        groups: [
+          { assets: [a("1")], date: "2026-11-29" },
+          { assets: [], date: "2026-11-28" },
+        ],
+      },
       { groups: [{ assets: [a("1"), a("2")], date: "2026-11-29T10:00:00" }] },
     ]);
 

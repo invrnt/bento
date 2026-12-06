@@ -72,8 +72,9 @@ class SQLitePhotoDetails:
             return {}
         with session_scope(self._session_factory) as session:
             thumbs = session.execute(
-                select(ThumbnailModel.asset_id, ThumbnailModel.blob_ref_id, ThumbnailModel.width, ThumbnailModel.height)
-                .where(ThumbnailModel.asset_id.in_(asset_ids))
+                select(
+                    ThumbnailModel.asset_id, ThumbnailModel.blob_ref_id, ThumbnailModel.width, ThumbnailModel.height
+                ).where(ThumbnailModel.asset_id.in_(asset_ids))
             ).all()
             remote = set(
                 session.scalars(
@@ -85,8 +86,7 @@ class SQLitePhotoDetails:
                 )
             )
             uploads = session.execute(
-                select(JobModel.asset_id, JobModel.status)
-                .where(
+                select(JobModel.asset_id, JobModel.status).where(
                     JobModel.asset_id.in_(asset_ids),
                     JobModel.type == JobType.REMOTE_UPLOAD.value,
                     func.json_extract(JobModel.payload_json, "$.kind") == BlobKind.ORIGINAL.value,
@@ -164,7 +164,9 @@ class SQLitePhotoDetails:
         if not asset_ids:
             return set()
         with session_scope(self._session_factory) as session:
-            return set(session.scalars(select(AssetModel.id).where(AssetModel.id.in_(asset_ids), AssetModel.kind == "video")))
+            return set(
+                session.scalars(select(AssetModel.id).where(AssetModel.id.in_(asset_ids), AssetModel.kind == "video"))
+            )
 
     def thumbnail_bytes(self) -> int:
         """Bytes of thumbnails and previews stored on this device (they are kept, never evicted)."""
@@ -188,7 +190,8 @@ class SQLitePhotoDetails:
                 .where(ThumbnailModel.asset_id == asset_id)
             ).all()
             candidates = [
-                (max(width or 0, height or 0), created_at, blob_ref_from_model(model)) for model, width, height, created_at in rows
+                (max(width or 0, height or 0), created_at, blob_ref_from_model(model))
+                for model, width, height, created_at in rows
             ]
         if not candidates:
             return None
@@ -209,7 +212,9 @@ class SQLitePhotoDetails:
                 select(AssetSourceModel, DeviceModel.name)
                 .outerjoin(DeviceModel, DeviceModel.id == AssetSourceModel.device_id)
                 .where(AssetSourceModel.asset_id == asset_id)
-                .order_by(AssetSourceModel.added_at, AssetSourceModel.device_id, AssetSourceModel.kind, AssetSourceModel.label)
+                .order_by(
+                    AssetSourceModel.added_at, AssetSourceModel.device_id, AssetSourceModel.kind, AssetSourceModel.label
+                )
             ).all()
         return [
             SourceDetail(
@@ -236,7 +241,9 @@ class SQLitePhotoDetails:
         """This device's id once a vault exists (`devices.is_current`), else None."""
         with session_scope(self._session_factory) as session:
             return session.scalar(
-                select(DeviceModel.id).where(DeviceModel.is_current.is_(True), DeviceModel.removed_at.is_(None)).limit(1)
+                select(DeviceModel.id)
+                .where(DeviceModel.is_current.is_(True), DeviceModel.removed_at.is_(None))
+                .limit(1)
             )
 
     def source_devices(self) -> list[SourceDevice]:

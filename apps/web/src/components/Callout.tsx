@@ -1,5 +1,5 @@
-import type { AriaRole, ReactNode } from "react";
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
+import type { AriaRole, ReactNode } from "react";
 
 import { cx } from "../lib/cx";
 

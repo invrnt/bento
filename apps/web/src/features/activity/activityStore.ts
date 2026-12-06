@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
-
-import { getActivity } from "../../api/activity";
 import type { Activity } from "../../api/activity";
+import { getActivity } from "../../api/activity";
 import { activePollMs, activityPollInterval, idlePollMs, normalizeActivity } from "./activityModel";
 
 export type ActivitySnapshot = {

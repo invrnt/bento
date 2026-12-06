@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.integration.db.support import migrated_session_factory
 
 from bento.adapters.fake_telegram import FAKE_LOGIN_CODE, FAKE_PASSWORD, FAKE_USER
 from bento.infrastructure.mtproto import wiring
@@ -15,7 +16,6 @@ from bento.infrastructure.services import reset_services
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 from bento.ports.key_store import DEVICE_IDENTITY, TELEGRAM_SESSION, VAULT_KEYRING
-from tests.integration.db.support import migrated_session_factory
 
 CARLOS = 777000002
 
@@ -51,7 +51,11 @@ class Recorder:
         for value in values:
             if value:
                 found.append(value)
-                found.extend(part.encode() for part in value.decode("utf-8", "replace").replace('"', " ").split() if len(part) > 20)
+                found.extend(
+                    part.encode()
+                    for part in value.decode("utf-8", "replace").replace('"', " ").split()
+                    if len(part) > 20
+                )
         keyring = values[1]
         if keyring:
             keys = wiring.vault_crypto().keyring_from_bytes(keyring).keys.values()
@@ -72,12 +76,17 @@ def _settings(tmp_path: Path, name: str, *, cloud: Path | None = None, backend: 
     (data_dir / "db").mkdir(parents=True)
     migrated_session_factory(data_dir / "db")
     return Settings(
-        data_dir=str(data_dir), storage_backend=backend, fake_telegram_dir=str(cloud or tmp_path / "cloud")  # type: ignore[arg-type]
+        data_dir=str(data_dir),
+        storage_backend=backend,
+        fake_telegram_dir=str(cloud or tmp_path / "cloud"),  # type: ignore[arg-type]
     )
 
 
 def _sign_in_with_phone(api: Recorder) -> None:
-    assert api.request("POST", "/account/login/phone", json={"phone": "+57 300 000 0001"}).json()["step"] == "code_required"
+    assert (
+        api.request("POST", "/account/login/phone", json={"phone": "+57 300 000 0001"}).json()["step"]
+        == "code_required"
+    )
     assert api.request("POST", "/account/login/code", json={"code": FAKE_LOGIN_CODE}).json()["step"] == "authorized"
 
 
@@ -86,8 +95,15 @@ def test_account_qr_login_avatar_and_logout(tmp_path: Path) -> None:
 
     signed_out = api.request("GET", "/account").json()
     assert signed_out == {
-        "step": "signed_out", "account": None, "qr_url": None, "qr": None, "qr_expires_at": None,
-        "password_hint": None, "error": None, "code_length": None, "code_delivery": None,
+        "step": "signed_out",
+        "account": None,
+        "qr_url": None,
+        "qr": None,
+        "qr_expires_at": None,
+        "password_hint": None,
+        "error": None,
+        "code_length": None,
+        "code_delivery": None,
     }
     assert api.request("GET", "/account/avatar").status_code == 404
 
@@ -100,8 +116,11 @@ def test_account_qr_login_avatar_and_logout(tmp_path: Path) -> None:
     authorized = api.request("GET", "/account").json()
     assert authorized["step"] == "authorized" and authorized["qr"] is None
     assert authorized["account"] == {
-        "user_id": FAKE_USER.user_id, "display_name": "Ana Demo", "username": "anademo",
-        "phone_masked": FAKE_USER.phone_masked, "premium": False,
+        "user_id": FAKE_USER.user_id,
+        "display_name": "Ana Demo",
+        "username": "anademo",
+        "phone_masked": FAKE_USER.phone_masked,
+        "premium": False,
     }
     avatar = api.request("GET", "/account/avatar")
     assert avatar.status_code == 200 and avatar.headers["content-type"] == "image/jpeg"
@@ -132,7 +151,9 @@ def test_account_phone_code_and_password_errors(tmp_path: Path, monkeypatch: pyt
     too_long = api.request("POST", "/account/login/password", json={"password": "p" * 300})
     assert too_long.status_code == 400 and b"ppppp" not in too_long.content
 
-    assert api.request("POST", "/account/login/password", json={"password": FAKE_PASSWORD}).json()["step"] == "authorized"
+    assert (
+        api.request("POST", "/account/login/password", json={"password": FAKE_PASSWORD}).json()["step"] == "authorized"
+    )
     for body in api.bodies:
         assert FAKE_PASSWORD.encode() not in body and FAKE_LOGIN_CODE.encode() not in body
 
@@ -154,7 +175,11 @@ def test_vault_create_recovery_kit_and_unlock_on_a_second_device(tmp_path: Path)
     creation = body["vault"]["creation"]
     assert creation["state"] == "done" and creation["error_code"] is None
     assert [(step["step"], step["state"]) for step in creation["steps"]] == [
-        ("files", "done"), ("sync", "done"), ("inbox", "done"), ("header", "done"), ("device", "done")
+        ("files", "done"),
+        ("sync", "done"),
+        ("inbox", "done"),
+        ("header", "done"),
+        ("device", "done"),
     ]
     assert desk.request("GET", "/vault").json()["creation"]["state"] == "done"
     again = desk.request("POST", "/vault")
@@ -172,7 +197,9 @@ def test_vault_create_recovery_kit_and_unlock_on_a_second_device(tmp_path: Path)
     new_code = rotated["recovery_code"]
     assert new_code != code and rotated["recovery_qr"]["rows"]
     assert desk.request("POST", "/vault/recovery-code/verify", json={"recovery_code": code}).json() == {"valid": False}
-    assert desk.request("POST", "/vault/recovery-code/verify", json={"recovery_code": "garbage"}).json() == {"valid": False}
+    assert desk.request("POST", "/vault/recovery-code/verify", json={"recovery_code": "garbage"}).json() == {
+        "valid": False
+    }
     desk.assert_no_secrets()
 
     reset_telegram_runtime()
@@ -210,20 +237,34 @@ def test_chats_import_and_share(tmp_path: Path) -> None:
     chats = api.request("GET", "/telegram/chats").json()["items"]
     assert chats[0] == {"id": FAKE_USER.user_id, "title": "Saved Messages", "kind": "saved"}
     assert not [chat for chat in chats if chat["title"].startswith("Bento")]
-    assert [chat["title"] for chat in api.request("GET", "/telegram/chats", params={"query": "carl"}).json()["items"]] == ["Carlos Ruiz"]
+    assert [
+        chat["title"] for chat in api.request("GET", "/telegram/chats", params={"query": "carl"}).json()["items"]
+    ] == ["Carlos Ruiz"]
 
     media = api.request("GET", "/telegram/import/media", params={"chat_id": FAKE_USER.user_id}).json()
     assert [item["filename"] for item in media["items"]] == ["atardecer.jpg", "recibo-cafe.pdf"]
-    assert media["next_cursor"] is None and set(media["items"][0]) == {"message_id", "kind", "filename", "size_bytes", "date"}
+    assert media["next_cursor"] is None and set(media["items"][0]) == {
+        "message_id",
+        "kind",
+        "filename",
+        "size_bytes",
+        "date",
+    }
     bad_kind = api.request("GET", "/telegram/import/media", params={"chat_id": FAKE_USER.user_id, "kind": "sticker"})
     assert bad_kind.status_code == 400
     queued = api.request("POST", "/telegram/import", json={"chat_id": FAKE_USER.user_id, "all": True}).json()
     assert queued["queued"] == 2 and queued["job_id"]
-    selected = api.request("POST", "/telegram/import", json={"chat_id": FAKE_USER.user_id, "message_ids": [media["items"][1]["message_id"]]})
+    selected = api.request(
+        "POST",
+        "/telegram/import",
+        json={"chat_id": FAKE_USER.user_id, "message_ids": [media["items"][1]["message_id"]]},
+    )
     assert selected.json()["queued"] == 1
     assert api.request("POST", "/telegram/import", json={"chat_id": FAKE_USER.user_id}).status_code == 400
 
-    upload = api.request("POST", "/assets/upload", files={"file": ("informe.txt", b"informe anual", "text/plain")}).json()
+    upload = api.request(
+        "POST", "/assets/upload", files={"file": ("informe.txt", b"informe anual", "text/plain")}
+    ).json()
     shared = api.request("POST", f"/assets/{upload['id']}/share/telegram", json={"chat_id": CARLOS, "caption": "Hola"})
     assert shared.status_code == 200 and shared.json() == {"sent": True}
     missing = api.request("POST", "/assets/asset_missing/share/telegram", json={"chat_id": CARLOS})

@@ -21,7 +21,7 @@ AFTER_APPROVAL_SECONDS = 600.0
 
 
 def _pid(value: str) -> str:
-    return value[3:] if value.startswith("id:") else value
+    return value.removeprefix("id:")
 
 
 def pairing_error(pairing: dict[str, Any]) -> CliError:
@@ -59,14 +59,21 @@ def render_pairing(out: Output, pairing: dict[str, Any]) -> None:
     if pairing.get("sas"):
         pairs.append((out.t("pair.sas"), sas_text(pairing)))
     if pairing.get("error"):
-        pairs.append((out.t("sync.error"), out.t.error_message(pairing["error"].get("code", ""), pairing["error"].get("message", ""), {})))
+        pairs.append(
+            (
+                out.t("sync.error"),
+                out.t.error_message(pairing["error"].get("code", ""), pairing["error"].get("message", ""), {}),
+            )
+        )
     pairs.append((out.t("pair.expires"), human_date(pairing.get("expires_at"))))
     out.fields(pairs)
 
 
 def _announce_code(ctx: Context, pairing: dict[str, Any], *, reverse: bool = False) -> None:
     if ctx.out.json_mode:
-        ctx.out.event("pairing_code", {key: pairing.get(key) for key in ("id", "code", "link", "web_link", "expires_at")})
+        ctx.out.event(
+            "pairing_code", {key: pairing.get(key) for key in ("id", "code", "link", "web_link", "expires_at")}
+        )
         show_qr(ctx, pairing.get("qr"), title=ctx.t("pair.qr_title"))
         return
     ctx.out.line(ctx.t("pair.show_code_title" if reverse else "pair.code_title"))
@@ -117,14 +124,24 @@ def follow_host(ctx: Context, pairing: dict[str, Any], *, approve: bool) -> dict
             raise CliError(
                 "confirmation_required",
                 "The other device is waiting: compare the emojis and approve",
-                {"pairing_id": pairing_id, "sas": pairing.get("sas"), "peer": pairing.get("peer"), "next": f"bento pair approve {pairing_id}"},
+                {
+                    "pairing_id": pairing_id,
+                    "sas": pairing.get("sas"),
+                    "peer": pairing.get("peer"),
+                    "next": f"bento pair approve {pairing_id}",
+                },
                 EXIT_USAGE,
             )
-        elif not waiting_note and state == "waiting":
+        if not waiting_note and state == "waiting":
             ctx.out.note(ctx.t("pair.waiting_guest"))
             waiting_note = True
         if time.monotonic() >= deadline:
-            raise CliError("pairing_expired", "The pairing code expired", {"pairing_id": pairing_id, "next": "bento pair --wait"}, 4)
+            raise CliError(
+                "pairing_expired",
+                "The pairing code expired",
+                {"pairing_id": pairing_id, "next": "bento pair --wait"},
+                4,
+            )
         time.sleep(POLL_SECONDS)
         pairing = dict(ctx.api.get(f"/pairing/{pairing_id}"))
 
@@ -134,7 +151,10 @@ def pair_host(ctx: Context) -> int:
     _announce_code(ctx, pairing)
     if ctx.args.wait or ctx.args.approve:
         pairing = follow_host(ctx, pairing, approve=bool(ctx.args.approve))
-        ctx.out.result(pairing, lambda out, data: out.line(out.t("pair.host_done", peer=(data.get("peer") or {}).get("device_name", "?"))))
+        ctx.out.result(
+            pairing,
+            lambda out, data: out.line(out.t("pair.host_done", peer=(data.get("peer") or {}).get("device_name", "?"))),
+        )
         return 0
     ctx.out.result(pairing, lambda out, data: out.note(out.t("pair.follow_hint", id=data["id"])))
     return 0
@@ -147,7 +167,10 @@ def pair_add(ctx: Context) -> int:
         ctx.out.result(pairing, render_pairing)
         return 0
     pairing = follow_host(ctx, pairing, approve=bool(ctx.args.approve))
-    ctx.out.result(pairing, lambda out, data: out.line(out.t("pair.host_done", peer=(data.get("peer") or {}).get("device_name", "?"))))
+    ctx.out.result(
+        pairing,
+        lambda out, data: out.line(out.t("pair.host_done", peer=(data.get("peer") or {}).get("device_name", "?"))),
+    )
     return 0
 
 
@@ -287,7 +310,10 @@ def pair_requests(ctx: Context) -> int:
         data,
         lambda out, doc: out.table(
             [out.t("col.id"), out.t("col.name"), out.t("col.platform"), out.t("col.created")],
-            [[item["id"], item["device_name"], item["platform"], human_date(item.get("created_at"))] for item in doc.get("items") or []],
+            [
+                [item["id"], item["device_name"], item["platform"], human_date(item.get("created_at"))]
+                for item in doc.get("items") or []
+            ],
             empty=out.t("pair.no_requests"),
         ),
     )
@@ -323,15 +349,43 @@ COMMANDS = (
         "Muestra un código para añadir otro dispositivo (allí: `bento join CÓDIGO`)",
         pair_host,
         (
-            arg("--wait", en="Wait for the other device and ask to approve", es="Espera al otro dispositivo y pide aprobar", action="store_true"),
-            arg("--approve", en="Approve automatically once it connects (on explicit user instruction)", es="Aprueba automáticamente al conectar (solo si la persona lo pidió)", action="store_true"),
+            arg(
+                "--wait",
+                en="Wait for the other device and ask to approve",
+                es="Espera al otro dispositivo y pide aprobar",
+                action="store_true",
+            ),
+            arg(
+                "--approve",
+                en="Approve automatically once it connects (on explicit user instruction)",
+                es="Aprueba automáticamente al conectar (solo si la persona lo pidió)",
+                action="store_true",
+            ),
         ),
         output="Pairing",
     ),
-    Command(("pair", "status"), "Pairing session state", "Estado de una vinculación", pair_status, (ID,), output="Pairing"),
-    Command(("pair", "approve"), "Approve the waiting device", "Aprueba el dispositivo en espera", pair_approve, (ID,), output="Pairing"),
-    Command(("pair", "reject"), "Reject the waiting device", "Rechaza el dispositivo en espera", pair_reject, (ID,), output="Pairing"),
-    Command(("pair", "cancel"), "Cancel a pairing session", "Cancela una vinculación", pair_cancel, (ID,), output="Pairing"),
+    Command(
+        ("pair", "status"), "Pairing session state", "Estado de una vinculación", pair_status, (ID,), output="Pairing"
+    ),
+    Command(
+        ("pair", "approve"),
+        "Approve the waiting device",
+        "Aprueba el dispositivo en espera",
+        pair_approve,
+        (ID,),
+        output="Pairing",
+    ),
+    Command(
+        ("pair", "reject"),
+        "Reject the waiting device",
+        "Rechaza el dispositivo en espera",
+        pair_reject,
+        (ID,),
+        output="Pairing",
+    ),
+    Command(
+        ("pair", "cancel"), "Cancel a pairing session", "Cancela una vinculación", pair_cancel, (ID,), output="Pairing"
+    ),
     Command(
         ("pair", "confirm"),
         "New device (fallback): the emojis match",
@@ -353,7 +407,11 @@ COMMANDS = (
         "New device: show a code for a device that has your Bento to add (`bento pair add CODE` there)",
         "Dispositivo nuevo: muestra un código para que otro dispositivo con tu Bento lo añada (allí: `bento pair add CÓDIGO`)",
         pair_show_code,
-        (arg("--no-wait", en="Return after showing the code", es="Vuelve tras mostrar el código", action="store_true"),),
+        (
+            arg(
+                "--no-wait", en="Return after showing the code", es="Vuelve tras mostrar el código", action="store_true"
+            ),
+        ),
         output="Pairing",
     ),
     Command(
@@ -362,15 +420,50 @@ COMMANDS = (
         "Añade el dispositivo nuevo que muestra este código (solo un código de tu propia pantalla)",
         pair_add,
         (
-            arg("code", en="Code shown by the new device (or its bento://add link)", es="Código que muestra el dispositivo nuevo (o su enlace bento://add)", metavar="CODE_OR_LINK"),
-            arg("--approve", en="Approve automatically once it connects (on explicit user instruction)", es="Aprueba automáticamente al conectar (solo si la persona lo pidió)", action="store_true"),
-            arg("--no-wait", en="Return after joining the session", es="Vuelve tras unirte a la sesión", action="store_true"),
+            arg(
+                "code",
+                en="Code shown by the new device (or its bento://add link)",
+                es="Código que muestra el dispositivo nuevo (o su enlace bento://add)",
+                metavar="CODE_OR_LINK",
+            ),
+            arg(
+                "--approve",
+                en="Approve automatically once it connects (on explicit user instruction)",
+                es="Aprueba automáticamente al conectar (solo si la persona lo pidió)",
+                action="store_true",
+            ),
+            arg(
+                "--no-wait",
+                en="Return after joining the session",
+                es="Vuelve tras unirte a la sesión",
+                action="store_true",
+            ),
         ),
         output="Pairing",
     ),
-    Command(("pair", "requests"), "Access requests from new devices", "Solicitudes de acceso de dispositivos nuevos", pair_requests, output="PairingRequests"),
-    Command(("pair", "review"), "Review a request (shows the emojis)", "Revisa una solicitud (muestra los emojis)", pair_review, (REQ,), output="Pairing"),
-    Command(("pair", "accept"), "Accept a reviewed request", "Acepta una solicitud revisada", pair_accept, (REQ,), output="Pairing"),
+    Command(
+        ("pair", "requests"),
+        "Access requests from new devices",
+        "Solicitudes de acceso de dispositivos nuevos",
+        pair_requests,
+        output="PairingRequests",
+    ),
+    Command(
+        ("pair", "review"),
+        "Review a request (shows the emojis)",
+        "Revisa una solicitud (muestra los emojis)",
+        pair_review,
+        (REQ,),
+        output="Pairing",
+    ),
+    Command(
+        ("pair", "accept"),
+        "Accept a reviewed request",
+        "Acepta una solicitud revisada",
+        pair_accept,
+        (REQ,),
+        output="Pairing",
+    ),
     Command(("pair", "deny"), "Deny a request", "Rechaza una solicitud", pair_deny, (REQ,), output="Pairing"),
     Command(
         ("join",),
@@ -378,8 +471,18 @@ COMMANDS = (
         "Únete a tu Bento con el código que muestra otro dispositivo",
         join,
         (
-            arg("code", en="Code (K7Q2-MXR9-T4WA) or bento:// / https link", es="Código (K7Q2-MXR9-T4WA) o enlace bento:// / https", metavar="CODE_OR_LINK"),
-            arg("--no-wait", en="Return after joining the session", es="Vuelve tras unirte a la sesión", action="store_true"),
+            arg(
+                "code",
+                en="Code (K7Q2-MXR9-T4WA) or bento:// / https link",
+                es="Código (K7Q2-MXR9-T4WA) o enlace bento:// / https",
+                metavar="CODE_OR_LINK",
+            ),
+            arg(
+                "--no-wait",
+                en="Return after joining the session",
+                es="Vuelve tras unirte a la sesión",
+                action="store_true",
+            ),
         ),
         output="Pairing",
     ),

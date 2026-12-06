@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.integration.fake_telegram.support import MemoryKeyStore, run
 
 from bento.adapters.fake_telegram import FakeTelegramAccount, FakeTelegramCloud
 from bento.domain.account import LoginStep
@@ -16,7 +17,6 @@ from bento.infrastructure import runtime as runtime_module
 from bento.infrastructure.runtime import get_telegram_runtime, reset_telegram_runtime
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.integration.fake_telegram.support import MemoryKeyStore, run
 
 
 @pytest.fixture(autouse=True)

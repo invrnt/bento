@@ -1,5 +1,5 @@
-import { BrowserWindow, nativeTheme, session } from "electron";
 import path from "node:path";
+import { BrowserWindow, nativeTheme, session } from "electron";
 import { BENTO_ORIGIN } from "../shared/contracts";
 import { isAllowedNavigation } from "./protocol";
 

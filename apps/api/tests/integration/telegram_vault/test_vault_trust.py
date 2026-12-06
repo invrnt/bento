@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from tests.integration.telegram_vault.support import VaultDevice, make_vault_device
 
 from bento.adapters.fake_telegram import FakeTelegramCloud
 from bento.application.devices import DeviceService
@@ -20,8 +21,6 @@ from bento.domain.errors import IntegrityError, RecoveryCodeInvalidError, VaultL
 from bento.domain.security import VaultKeyring
 from bento.domain.vault import DEVICE_REMOVED_REASON, SnapshotPointer, VaultHeader, VaultLayout, VaultState
 from bento.ports.key_store import VAULT_KEYRING
-from tests.integration.telegram_vault.support import VaultDevice, make_vault_device
-
 
 DIGEST = "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
 
@@ -84,7 +83,10 @@ def test_an_older_epoch_header_is_never_current_and_never_carries_its_kit_forwar
         await guest.sign_in()  # its session was closed, but the account itself is still at hand
         layout = old.layout
         attacker_code = await _pin_forged_header(
-            guest, layout, old.keyring, snapshot=SnapshotPointer(message_id=1, covers_through_message_id=999, created_at=host.clock.now())
+            guest,
+            layout,
+            old.keyring,
+            snapshot=SnapshotPointer(message_id=1, covers_through_message_id=999, created_at=host.clock.now()),
         )
         host.vault.invalidate()
 

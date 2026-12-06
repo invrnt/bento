@@ -74,13 +74,10 @@ class SQLitePipelineCatalog:
             return bool(count)
 
     async def unscheduled_local_blobs(self, *, limit: int) -> tuple[BlobRef, ...]:
-        scheduled = (
-            select(job_payload_value("blob_id"))
-            .where(
-                JobModel.type == JobType.REMOTE_UPLOAD.value,
-                JobModel.status.in_((*ACTIVE_JOB_STATUSES, JobStatus.FAILED.value)),
-                job_payload_value("blob_id").is_not(None),
-            )
+        scheduled = select(job_payload_value("blob_id")).where(
+            JobModel.type == JobType.REMOTE_UPLOAD.value,
+            JobModel.status.in_((*ACTIVE_JOB_STATUSES, JobStatus.FAILED.value)),
+            job_payload_value("blob_id").is_not(None),
         )
         statement = (
             select(BlobRefModel)

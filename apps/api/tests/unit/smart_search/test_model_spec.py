@@ -41,7 +41,9 @@ def test_manifest_parses_default_and_fallback() -> None:
     assert eg2.space(512).dims == 512
     assert eg2.space(512).id != eg2.space().id  # another dimension is another space
     assert qwen.space().dims == 1024
-    assert eg2.weights.urls[0].startswith("https://huggingface.co/") and "/resolve/" + eg2.revision in eg2.weights.urls[0]
+    assert (
+        eg2.weights.urls[0].startswith("https://huggingface.co/") and "/resolve/" + eg2.revision in eg2.weights.urls[0]
+    )
 
 
 def test_prefixes_are_asymmetric() -> None:
@@ -124,7 +126,9 @@ def test_space_ids_round_trip() -> None:
     assert legacy_space_id("", 3) == "legacy:unknown/3"
 
 
-@pytest.mark.parametrize("bad", ["", "x", "m@abcdef1/0", "m@abcdef1/x", "m/512", "M@abcdef1/512", "m@main/512", "legacy:/5"])
+@pytest.mark.parametrize(
+    "bad", ["", "x", "m@abcdef1/0", "m@abcdef1/x", "m/512", "M@abcdef1/512", "m@main/512", "legacy:/5"]
+)
 def test_malformed_space_ids(bad: str) -> None:
     with pytest.raises(InvalidEmbeddingSpaceError):
         parse_space_id(bad)
@@ -181,7 +185,13 @@ def test_best_chunk_score_wins() -> None:
 
 @pytest.mark.parametrize(
     ("provider", "exists", "expected"),
-    [("jina", True, "custom"), ("jina", False, "disabled"), ("mock", False, "mock"), ("disabled", True, "disabled"), ("weird", True, "disabled")],
+    [
+        ("jina", True, "custom"),
+        ("jina", False, "disabled"),
+        ("mock", False, "mock"),
+        ("disabled", True, "disabled"),
+        ("weird", True, "disabled"),
+    ],
 )
 def test_embeddings_provider_migration(provider: str, exists: bool, expected: str) -> None:
     assert migrate_embeddings_provider(provider, exists) == expected

@@ -1,9 +1,9 @@
-import { Download, FileText, Folder, Images, Monitor } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Download, FileText, Folder, Images, Monitor } from "lucide-react";
 
 import type { BackupSuggestion } from "../../api/backup";
-import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 import { apiErrorBody } from "./apiErrors";
 
 const kindIcons: Record<BackupSuggestion["kind"], LucideIcon> = {
@@ -47,6 +47,9 @@ export function backupErrorKey(error: unknown): MessageKey {
 
 /** Folder name to use as a label for a typed or picked path. */
 export function folderLabel(path: string): string {
-  const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean);
+  const parts = path
+    .replace(/[\\/]+$/, "")
+    .split(/[\\/]/)
+    .filter(Boolean);
   return parts.at(-1) ?? path;
 }

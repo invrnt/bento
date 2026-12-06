@@ -161,9 +161,7 @@ def _child_counts(session: Session, folder_ids: Sequence[str]) -> dict[str, int]
     for chunk in chunks(folder_ids):
         for model, column in ((FolderModel, FolderModel.parent_id), (AssetModel, AssetModel.folder_id)):
             rows = session.execute(
-                select(column, func.count())
-                .where(column.in_(chunk), model.deleted_at.is_(None))
-                .group_by(column)
+                select(column, func.count()).where(column.in_(chunk), model.deleted_at.is_(None)).group_by(column)
             ).all()
             for parent_id, count in rows:
                 counts[parent_id] = counts.get(parent_id, 0) + int(count)

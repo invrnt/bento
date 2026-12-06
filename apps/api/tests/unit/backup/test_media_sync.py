@@ -80,7 +80,9 @@ class Files:
         for row in files:
             self.rows[(row.source_id, row.relative_path)] = row
 
-    async def delete_paths(self, source_id: str, relative_paths: tuple[str, ...], *, prefixes: tuple[str, ...] = ()) -> int:
+    async def delete_paths(
+        self, source_id: str, relative_paths: tuple[str, ...], *, prefixes: tuple[str, ...] = ()
+    ) -> int:
         doomed = [key for key in self.rows if key[0] == source_id and key[1] in relative_paths]
         for key in doomed:
             del self.rows[key]
@@ -221,7 +223,9 @@ class Library:
 
     def changes(self, since_generation: int) -> MediaChanges:
         self.calls.append(f"changes:{since_generation}")
-        changed = sorted((item for item, _ in self.items.values() if item.generation > since_generation), key=lambda i: i.generation)
+        changed = sorted(
+            (item for item, _ in self.items.values() if item.generation > since_generation), key=lambda i: i.generation
+        )
         page = tuple(changed[:2])
         top = max((item.generation for item in page), default=since_generation)
         return MediaChanges(generation=top, volume_version=self.volume, items=page)
@@ -346,7 +350,9 @@ def _world(tmp_path: Path) -> World:
         versions=versions,  # type: ignore[arg-type]
         device_id=_phone_device_id,
     )
-    return World(service, library, files, sources, policy, cursor, clock, assets, ingestion, asset_sources, versions, jobs)
+    return World(
+        service, library, files, sources, policy, cursor, clock, assets, ingestion, asset_sources, versions, jobs
+    )
 
 
 def test_camera_auto_creates_the_camera_source_and_backs_it_up_into_the_photo_layout(tmp_path: Path) -> None:
@@ -490,11 +496,27 @@ def test_bridge_library_reads_media_changes_and_bucket_sizes() -> None:
 
     class Bridge:
         def buckets(self) -> str:
-            return json.dumps([{"bucket_id": "cam", "name": "Camera", "relative_path": "DCIM/Camera/", "count": 2, "video_count": 0, "size_bytes": 99}])
+            return json.dumps(
+                [
+                    {
+                        "bucket_id": "cam",
+                        "name": "Camera",
+                        "relative_path": "DCIM/Camera/",
+                        "count": 2,
+                        "video_count": 0,
+                        "size_bytes": 99,
+                    }
+                ]
+            )
 
         def media_changes(self, since: int) -> str:
             assert since == 7
-            item = {"media_id": 9, "uri": "content://media/external/images/media/9", "bucket_id": "cam", "generation": 8}
+            item = {
+                "media_id": 9,
+                "uri": "content://media/external/images/media/9",
+                "bucket_id": "cam",
+                "generation": 8,
+            }
             return json.dumps({"generation": 8, "volume_version": "abc", "items": [item], "deleted_ids": []})
 
     library = BridgeMediaLibrary(Bridge())

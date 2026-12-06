@@ -6,7 +6,9 @@ describe("search api device filter", () => {
   it("sends device_id when set", async () => {
     const fetcher = vi
       .fn<typeof fetch>()
-      .mockImplementation(async () => new Response(JSON.stringify({ facets: [], items: [], next_cursor: null }), { status: 200 }));
+      .mockImplementation(
+        async () => new Response(JSON.stringify({ facets: [], items: [], next_cursor: null }), { status: 200 }),
+      );
     const api = createSearchApi({ baseUrl: "/api", fetcher });
 
     await api.search({ deviceId: "dev_1", q: "playa", type: "photo" });

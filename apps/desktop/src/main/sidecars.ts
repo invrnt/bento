@@ -1,14 +1,17 @@
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { EventEmitter } from "node:events";
-import { BENTO_ORIGIN, LifecycleState, ProbeRequest, ProbeResult } from "../shared/contracts";
-import { RedactingLog } from "./redaction";
+import { BENTO_ORIGIN, type LifecycleState, type ProbeRequest, type ProbeResult } from "../shared/contracts";
 import { DEVICE_WRAPPING_KEY_ENV } from "./device-key";
 import { LineSplitter } from "./line-splitter";
+import { RedactingLog } from "./redaction";
 
-interface LaunchCommand { executable: string; prefixArguments: string[] }
+interface LaunchCommand {
+  executable: string;
+  prefixArguments: string[];
+}
 interface SpawnedProcess {
   pid?: number;
   exitCode: number | null;
@@ -36,7 +39,13 @@ export const POWER_STATE_FILE_ENV = "BENTO_POWER_STATE_FILE";
 export const LOW_BATTERY_PERCENT = 20;
 /** Never inherited by sidecars; main sets the token for the API process only. */
 const STRIPPED_SIDECAR_ENVIRONMENT = [
-  DEVICE_WRAPPING_KEY_ENV, DESKTOP_API_TOKEN_ENV, DESKTOP_CLI_TOKEN_ENV, SIDECAR_PATH_ENV, LLAMA_SERVER_PATH_ENV, POWER_STATE_FILE_ENV, "API_PORT",
+  DEVICE_WRAPPING_KEY_ENV,
+  DESKTOP_API_TOKEN_ENV,
+  DESKTOP_CLI_TOKEN_ENV,
+  SIDECAR_PATH_ENV,
+  LLAMA_SERVER_PATH_ENV,
+  POWER_STATE_FILE_ENV,
+  "API_PORT",
 ] as const;
 /** Two tokens (renderer + CLI) per API launch. */
 const TOKEN_HISTORY = 16;
@@ -57,7 +66,11 @@ export interface SidecarSupervisorOptions {
   strippedEnvironment?: readonly string[];
   /** base64url device wrapping key; omitted when the backend uses its key file. */
   deviceWrappingKey?: string;
-  spawnProcess?: (executable: string, args: string[], options: { env: NodeJS.ProcessEnv; stdio: ["ignore", "pipe", "pipe"] }) => SpawnedProcess;
+  spawnProcess?: (
+    executable: string,
+    args: string[],
+    options: { env: NodeJS.ProcessEnv; stdio: ["ignore", "pipe", "pipe"] },
+  ) => SpawnedProcess;
   fetch?: typeof globalThis.fetch;
   randomToken?: () => string;
   delay?: (milliseconds: number) => Promise<void>;
@@ -112,18 +125,25 @@ export class SidecarSupervisor extends EventEmitter {
   constructor(private readonly options: SidecarSupervisorOptions) {
     super();
     this.secretEnvironment = { ...options.secretEnvironment };
-    this.spawnProcess = options.spawnProcess ?? ((executable, args, childOptions) => spawn(executable, args, childOptions));
+    this.spawnProcess =
+      options.spawnProcess ?? ((executable, args, childOptions) => spawn(executable, args, childOptions));
     this.fetchImpl = options.fetch ?? globalThis.fetch;
     this.randomToken = options.randomToken ?? (() => randomBytes(32).toString("base64url"));
     this.delay = options.delay ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
-    this.log = options.log ?? new RedactingLog(() => undefined, () => [
-      ...this.redactionValues(),
-      ...Object.values(this.secretEnvironment),
-      ...(options.deviceWrappingKey ? [options.deviceWrappingKey] : []),
-    ]);
+    this.log =
+      options.log ??
+      new RedactingLog(
+        () => undefined,
+        () => [
+          ...this.redactionValues(),
+          ...Object.values(this.secretEnvironment),
+          ...(options.deviceWrappingKey ? [options.deviceWrappingKey] : []),
+        ],
+      );
     this.readinessTimeoutMs = options.readinessTimeoutMs ?? 30_000;
     this.shutdownTimeoutMs = options.shutdownTimeoutMs ?? 5_000;
-    this.llamaServerPath = options.llamaServerPath === undefined ? llamaServerPathForCommand(options.command) : options.llamaServerPath;
+    this.llamaServerPath =
+      options.llamaServerPath === undefined ? llamaServerPathForCommand(options.command) : options.llamaServerPath;
     this.batteryPercent = options.batteryPercent ?? (() => readBatteryPercent());
     this.batteryPollMs = options.batteryPollMs ?? 60_000;
   }
@@ -161,12 +181,23 @@ export class SidecarSupervisor extends EventEmitter {
   waitUntilReady(timeoutMs = 120_000): Promise<void> {
     if (this.stateValue === "ready") return Promise.resolve();
     return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => { cleanup(); reject(new Error("Desktop services are not ready")); }, timeoutMs);
+      const timeout = setTimeout(() => {
+        cleanup();
+        reject(new Error("Desktop services are not ready"));
+      }, timeoutMs);
       const listener = (status: { state: LifecycleState }): void => {
-        if (status.state === "ready") { cleanup(); resolve(); }
-        else if (status.state === "recovery" || status.state === "stopping") { cleanup(); reject(new Error("Desktop services are not available")); }
+        if (status.state === "ready") {
+          cleanup();
+          resolve();
+        } else if (status.state === "recovery" || status.state === "stopping") {
+          cleanup();
+          reject(new Error("Desktop services are not available"));
+        }
       };
-      const cleanup = (): void => { clearTimeout(timeout); this.removeListener("status", listener); };
+      const cleanup = (): void => {
+        clearTimeout(timeout);
+        this.removeListener("status", listener);
+      };
       this.on("status", listener);
     });
   }
@@ -237,7 +268,7 @@ export class SidecarSupervisor extends EventEmitter {
 
   async verify(): Promise<void> {
     const response = await this.apiFetch("/api/desktop/readiness");
-    if (!response.ok || (await response.json() as { status?: string }).status !== "ready") {
+    if (!response.ok || ((await response.json()) as { status?: string }).status !== "ready") {
       throw new Error("Desktop API did not become healthy");
     }
   }
@@ -256,8 +287,9 @@ export class SidecarSupervisor extends EventEmitter {
 
   async apiJson<T>(pathname: string, init: RequestInit = {}): Promise<T> {
     const response = await this.apiFetch(pathname, init);
-    const body = await response.json() as T;
-    if (!response.ok) throw Object.assign(new Error(`Bento API request failed (${response.status})`), { response: body });
+    const body = (await response.json()) as T;
+    if (!response.ok)
+      throw Object.assign(new Error(`Bento API request failed (${response.status})`), { response: body });
     return body;
   }
 
@@ -336,12 +368,19 @@ export class SidecarSupervisor extends EventEmitter {
     const cliToken = this.issueToken();
     this.cliToken = cliToken;
     let announce: (port: number) => void = () => undefined;
-    const announced = new Promise<number>((resolve) => { announce = resolve; });
-    // The API receives its token only through its environment and binds its own loopback port.
-    const api = this.launch("api", apiArgs, { [DESKTOP_API_TOKEN_ENV]: token, [DESKTOP_CLI_TOKEN_ENV]: cliToken }, (line) => {
-      const port = parseApiReadyLine(line);
-      if (port !== null) announce(port);
+    const announced = new Promise<number>((resolve) => {
+      announce = resolve;
     });
+    // The API receives its token only through its environment and binds its own loopback port.
+    const api = this.launch(
+      "api",
+      apiArgs,
+      { [DESKTOP_API_TOKEN_ENV]: token, [DESKTOP_CLI_TOKEN_ENV]: cliToken },
+      (line) => {
+        const port = parseApiReadyLine(line);
+        if (port !== null) announce(port);
+      },
+    );
     this.api = api;
     this.monitor("api", api);
     const deadline = Date.now() + this.readinessTimeoutMs;
@@ -384,7 +423,8 @@ export class SidecarSupervisor extends EventEmitter {
 
   private environment(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     const inherited: NodeJS.ProcessEnv = { ...process.env };
-    for (const key of [...STRIPPED_SIDECAR_ENVIRONMENT, ...(this.options.strippedEnvironment ?? [])]) delete inherited[key];
+    for (const key of [...STRIPPED_SIDECAR_ENVIRONMENT, ...(this.options.strippedEnvironment ?? [])])
+      delete inherited[key];
     return {
       ...inherited,
       ...this.options.runtimeEnvironment,
@@ -427,10 +467,17 @@ export class SidecarSupervisor extends EventEmitter {
     return child;
   }
 
-  private async runToCompletion(command: string, args: string[], extraEnvironment: Record<string, string> = {}, tolerateFailure = false): Promise<{ stdout: string }> {
+  private async runToCompletion(
+    command: string,
+    args: string[],
+    extraEnvironment: Record<string, string> = {},
+    tolerateFailure = false,
+  ): Promise<{ stdout: string }> {
     const child = this.launch(command, args, extraEnvironment);
     let stdout = "";
-    child.stdout?.on("data", (chunk) => { stdout += String(chunk); });
+    child.stdout?.on("data", (chunk) => {
+      stdout += String(chunk);
+    });
     const code = await new Promise<number>((resolve, reject) => {
       child.once("error", reject);
       child.once("exit", (exitCode) => resolve(exitCode ?? 1));
@@ -443,7 +490,8 @@ export class SidecarSupervisor extends EventEmitter {
     child.on("exit", () => {
       // A dead API's port can be taken by anyone; stop sending the token there at once.
       if (kind === "api" && this.api === child) this.apiGone();
-      if (!this.stopping && (kind === "api" ? this.api === child : this.worker === child)) void this.recoverFromCrash(kind);
+      if (!this.stopping && (kind === "api" ? this.api === child : this.worker === child))
+        void this.recoverFromCrash(kind);
     });
   }
 
@@ -469,7 +517,10 @@ export class SidecarSupervisor extends EventEmitter {
     if (!child || child.exitCode !== null) return;
     const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
     child.kill("SIGTERM");
-    const graceful = await Promise.race([exited.then(() => true), this.delay(this.shutdownTimeoutMs).then(() => false)]);
+    const graceful = await Promise.race([
+      exited.then(() => true),
+      this.delay(this.shutdownTimeoutMs).then(() => false),
+    ]);
     if (!graceful && child.exitCode === null) {
       child.kill("SIGKILL");
       await Promise.race([exited, this.delay(1_000)]);
@@ -526,7 +577,11 @@ export function llamaServerPathForCommand(
 ): string | null {
   const executable = path.basename(command.executable).toLowerCase();
   const bundle = path.dirname(command.executable);
-  if (command.prefixArguments.length === 0 && /^bento-sidecar(?:\.exe)?$/u.test(executable) && path.basename(bundle) === "bento-sidecar") {
+  if (
+    command.prefixArguments.length === 0 &&
+    /^bento-sidecar(?:\.exe)?$/u.test(executable) &&
+    path.basename(bundle) === "bento-sidecar"
+  ) {
     return resolveLlamaServerPath(path.dirname(bundle), true, environment, platform);
   }
   return resolveLlamaServerPath("", false, environment, platform);
@@ -545,10 +600,11 @@ export async function readBatteryPercent(
     if (platform === "linux") {
       const values: number[] = [];
       for (const name of await readdir(powerSupplyRoot)) {
-        const read = (file: string): Promise<string> => readFile(path.join(powerSupplyRoot, name, file), "utf8").then((text) => text.trim());
-        if (await read("type").catch(() => "") !== "Battery") continue;
+        const read = (file: string): Promise<string> =>
+          readFile(path.join(powerSupplyRoot, name, file), "utf8").then((text) => text.trim());
+        if ((await read("type").catch(() => "")) !== "Battery") continue;
         // Peripherals (mice, keyboards) report scope "Device"; only system batteries count.
-        if (await read("scope").catch(() => "System") === "Device") continue;
+        if ((await read("scope").catch(() => "System")) === "Device") continue;
         const capacity = Number.parseInt(await read("capacity").catch(() => ""), 10);
         if (Number.isFinite(capacity)) values.push(capacity);
       }
@@ -556,7 +612,9 @@ export async function readBatteryPercent(
     }
     if (platform === "darwin") {
       const output = await new Promise<string>((resolve, reject) => {
-        execFile("pmset", ["-g", "batt"], { timeout: 2_000 }, (error, stdout) => (error ? reject(error) : resolve(String(stdout))));
+        execFile("pmset", ["-g", "batt"], { timeout: 2_000 }, (error, stdout) =>
+          error ? reject(error) : resolve(String(stdout)),
+        );
       });
       const match = /(\d{1,3})%/u.exec(output);
       return match ? normalisePercent(Number(match[1])) : null;
@@ -604,10 +662,13 @@ function waitForAnnouncement(child: SpawnedProcess, announced: Promise<number>, 
       cleanup();
       reject(new Error("Desktop API exited during startup"));
     };
-    const timeout = setTimeout(() => {
-      cleanup();
-      reject(new Error("Timed out waiting for the desktop API to report its port"));
-    }, Math.max(0, deadline - Date.now()));
+    const timeout = setTimeout(
+      () => {
+        cleanup();
+        reject(new Error("Timed out waiting for the desktop API to report its port"));
+      },
+      Math.max(0, deadline - Date.now()),
+    );
     child.once("exit", exited);
     void announced.then((port) => {
       cleanup();
@@ -625,10 +686,12 @@ export const SECRET_SETTING_KEYS: readonly string[] = Object.freeze([]);
 export const SECRET_ENVIRONMENT: Readonly<Record<string, string>> = Object.freeze({});
 
 function secretEnvironment(values: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(values).flatMap(([key, value]) => {
-    const environmentKey = Object.hasOwn(SECRET_ENVIRONMENT, key) ? SECRET_ENVIRONMENT[key] : undefined;
-    return environmentKey ? [[environmentKey, value]] : [];
-  }));
+  return Object.fromEntries(
+    Object.entries(values).flatMap(([key, value]) => {
+      const environmentKey = Object.hasOwn(SECRET_ENVIRONMENT, key) ? SECRET_ENVIRONMENT[key] : undefined;
+      return environmentKey ? [[environmentKey, value]] : [];
+    }),
+  );
 }
 
 function assertApiPath(value: string): void {
@@ -641,7 +704,11 @@ function assertApiPath(value: string): void {
   } catch {
     throw new Error("Only canonical Bento API routes can be requested");
   }
-  if (!decoded.startsWith("/api/") || decoded.includes("//") || decoded.split("/").some((part) => part === "." || part === "..")) {
+  if (
+    !decoded.startsWith("/api/") ||
+    decoded.includes("//") ||
+    decoded.split("/").some((part) => part === "." || part === "..")
+  ) {
     throw new Error("Only canonical Bento API routes can be requested");
   }
 }

@@ -103,4 +103,6 @@ def test_errors_carry_contract_details() -> None:
     listed = ambiguous.details["candidates"]
     assert len(listed) == MAX_AMBIGUOUS_CANDIDATES
     assert listed[0]["id"] == f"folder_{MAX_AMBIGUOUS_CANDIDATES + 4:02d}"  # oldest first
-    assert listed[0]["kind"] == "folder" and listed[0]["path"] == "/A" and listed[0]["created_at"].startswith("2025-12-31")
+    assert (
+        listed[0]["kind"] == "folder" and listed[0]["path"] == "/A" and listed[0]["created_at"].startswith("2025-12-31")
+    )

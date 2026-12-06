@@ -11,11 +11,13 @@ from typing import Any
 
 from telethon import errors, functions, types, utils
 
-from bento.adapters.telegram_mtproto.session import MtprotoSession
 from bento.adapters.security import InMemoryKeyStore
+from bento.adapters.telegram_mtproto.session import MtprotoSession
 
 NOW = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
-ME = types.User(id=777000001, is_self=True, first_name="Ana", last_name="Demo", username="ana", phone="573001234512", access_hash=7)
+ME = types.User(
+    id=777000001, is_self=True, first_name="Ana", last_name="Demo", username="ana", phone="573001234512", access_hash=7
+)
 
 
 @dataclass
@@ -155,8 +157,18 @@ class FakeTelethonClient:
         self.allowed_reactions: set[str] | None = None
         self.sign_in_results: list[Any] = []
         self.accept_result: Any = types.Authorization(
-            hash=99, device_model="Bento (abc123)", platform="Linux", system_version="Linux 6", api_id=1, app_name="Bento",
-            app_version="0.1.0", date_created=NOW, date_active=NOW, ip="", country="", region="",
+            hash=99,
+            device_model="Bento (abc123)",
+            platform="Linux",
+            system_version="Linux 6",
+            api_id=1,
+            app_name="Bento",
+            app_version="0.1.0",
+            date_created=NOW,
+            date_active=NOW,
+            ip="",
+            country="",
+            region="",
         )
         self._channel_seq = 1_000_000_000
         self.unindexed: set[str] = set()
@@ -199,8 +211,20 @@ class FakeTelethonClient:
         self.calls.append(("send_code_request", {"phone": phone}))
         return types.auth.SentCode(type=types.auth.SentCodeTypeApp(length=5), phone_code_hash="code-hash")
 
-    async def sign_in(self, phone: str | None = None, code: str | None = None, *, password: str | None = None, phone_code_hash: str | None = None) -> Any:
-        self.calls.append(("sign_in", {"phone": phone, "code": code, "phone_code_hash": phone_code_hash, "password": password is not None}))
+    async def sign_in(
+        self,
+        phone: str | None = None,
+        code: str | None = None,
+        *,
+        password: str | None = None,
+        phone_code_hash: str | None = None,
+    ) -> Any:
+        self.calls.append(
+            (
+                "sign_in",
+                {"phone": phone, "code": code, "phone_code_hash": phone_code_hash, "password": password is not None},
+            )
+        )
         result = self.sign_in_results.pop(0) if self.sign_in_results else ME
         if isinstance(result, BaseException):
             raise result
@@ -223,8 +247,13 @@ class FakeTelethonClient:
         if isinstance(request, functions.channels.CreateChannelRequest):
             self._channel_seq += 1
             entity = types.Channel(
-                id=self._channel_seq, title=request.title, photo=types.ChatPhotoEmpty(), date=NOW,
-                creator=True, broadcast=bool(request.broadcast), access_hash=self._channel_seq,
+                id=self._channel_seq,
+                title=request.title,
+                photo=types.ChatPhotoEmpty(),
+                date=NOW,
+                creator=True,
+                broadcast=bool(request.broadcast),
+                access_hash=self._channel_seq,
             )
             self.add_channel(entity, request.about)
             return types.Updates(updates=[], users=[], chats=[entity], date=NOW, seq=0)
@@ -251,10 +280,23 @@ class FakeTelethonClient:
             return self.accept_result
         if isinstance(request, functions.account.GetAuthorizationsRequest):
             current = types.Authorization(
-                hash=0, device_model="Bento (def456)", platform="Linux", system_version="Linux 6", api_id=1, app_name="Bento",
-                app_version="0.1.0", date_created=NOW, date_active=NOW, ip="", country="", region="", current=True,
+                hash=0,
+                device_model="Bento (def456)",
+                platform="Linux",
+                system_version="Linux 6",
+                api_id=1,
+                app_name="Bento",
+                app_version="0.1.0",
+                date_created=NOW,
+                date_active=NOW,
+                ip="",
+                country="",
+                region="",
+                current=True,
             )
-            return types.account.Authorizations(authorization_ttl_days=180, authorizations=[self.accept_result, current])
+            return types.account.Authorizations(
+                authorization_ttl_days=180, authorizations=[self.accept_result, current]
+            )
         if isinstance(request, functions.account.GetPasswordRequest):
             return _Password(hint="perro")
         if isinstance(request, (functions.upload.SaveFilePartRequest, functions.upload.SaveBigFilePartRequest)):
@@ -308,7 +350,13 @@ class FakeTelethonClient:
         if callback is not None:
             await callback(len(data) // 2, len(data))
             await callback(len(data), len(data))
-        return self.post(peer_id, data=data, filename=name, mime_type=kwargs.get("mime_type") or "application/octet-stream", message=kwargs.get("caption") or "")
+        return self.post(
+            peer_id,
+            data=data,
+            filename=name,
+            mime_type=kwargs.get("mime_type") or "application/octet-stream",
+            message=kwargs.get("caption") or "",
+        )
 
     async def pin_message(self, entity: Any, message: int, notify: bool = False) -> Any:
         channel = self.channel(_peer_id(entity))
@@ -332,8 +380,30 @@ class FakeTelethonClient:
         channel = self.channel(_peer_id(entity))
         channel.messages = [item for item in channel.messages if item.id not in set(ids)]
 
-    async def iter_messages(self, entity: Any, *, min_id: int = 0, reverse: bool = False, offset_id: int = 0, filter: Any = None, limit: Any = None, search: str | None = None) -> AsyncIterator[FakeMessage]:
-        self.calls.append(("iter_messages", {"min_id": min_id, "reverse": reverse, "offset_id": offset_id, "filter": filter, "limit": limit, "search": search}))
+    async def iter_messages(
+        self,
+        entity: Any,
+        *,
+        min_id: int = 0,
+        reverse: bool = False,
+        offset_id: int = 0,
+        filter: Any = None,
+        limit: Any = None,
+        search: str | None = None,
+    ) -> AsyncIterator[FakeMessage]:
+        self.calls.append(
+            (
+                "iter_messages",
+                {
+                    "min_id": min_id,
+                    "reverse": reverse,
+                    "offset_id": offset_id,
+                    "filter": filter,
+                    "limit": limit,
+                    "search": search,
+                },
+            )
+        )
         messages = sorted(self.channel(_peer_id(entity)).messages, key=lambda item: item.id, reverse=not reverse)
         yielded = 0
         for message in messages:
@@ -353,7 +423,9 @@ class FakeTelethonClient:
         for dialog in self.dialogs:
             yield dialog
 
-    def iter_download(self, file: Any, *, offset: int = 0, request_size: int = 512 * 1024, file_size: Any = None) -> FakeDownload:
+    def iter_download(
+        self, file: Any, *, offset: int = 0, request_size: int = 512 * 1024, file_size: Any = None
+    ) -> FakeDownload:
         self.calls.append(("iter_download", {"offset": offset, "request_size": request_size}))
         return FakeDownload(self, file, offset, request_size)
 
@@ -400,7 +472,9 @@ class FakeTelethonClient:
     def post(self, peer_id: int, **fields: Any) -> FakeMessage:
         channel = self.channels.get(peer_id)
         if channel is None:
-            entity = types.Channel(id=abs(peer_id) % 10**12, title="chat", photo=types.ChatPhotoEmpty(), date=NOW, access_hash=1)
+            entity = types.Channel(
+                id=abs(peer_id) % 10**12, title="chat", photo=types.ChatPhotoEmpty(), date=NOW, access_hash=1
+            )
             channel = self.channels[peer_id] = FakeChannel(entity=entity, about="")
         message = FakeMessage(id=channel.next_id, date=NOW + timedelta(seconds=channel.next_id), **fields)
         channel.next_id += 1
@@ -476,7 +550,9 @@ def _found_by(message: FakeMessage, query: str) -> bool:
     return needle in message.message.casefold() or needle in (message.filename or "").casefold()
 
 
-def make_session(client: FakeTelethonClient, *, key_store: InMemoryKeyStore | None = None, **kwargs: Any) -> tuple[MtprotoSession, InMemoryKeyStore]:
+def make_session(
+    client: FakeTelethonClient, *, key_store: InMemoryKeyStore | None = None, **kwargs: Any
+) -> tuple[MtprotoSession, InMemoryKeyStore]:
     """A session whose factory always hands out `client` (with the stored session string)."""
     store = key_store or InMemoryKeyStore()
     built: list[str] = []
@@ -495,7 +571,12 @@ def make_session(client: FakeTelethonClient, *, key_store: InMemoryKeyStore | No
 def bento_channel(client: FakeTelethonClient, title: str, about: str, *, creator: bool = True) -> FakeChannel:
     client._channel_seq += 1
     entity = types.Channel(
-        id=client._channel_seq, title=title, photo=types.ChatPhotoEmpty(), date=NOW, creator=creator, broadcast=True,
+        id=client._channel_seq,
+        title=title,
+        photo=types.ChatPhotoEmpty(),
+        date=NOW,
+        creator=creator,
+        broadcast=True,
         access_hash=client._channel_seq,
     )
     return client.add_channel(entity, about)

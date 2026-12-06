@@ -146,7 +146,9 @@ def account_status_response(status: AccountStatus) -> AccountStatusResponse:
         if status.retry_after_seconds is not None:
             details["retry_after_seconds"] = status.retry_after_seconds
         error = ErrorBody(
-            code=status.error_code, message=ERROR_MESSAGES.get(status.error_code, "Telegram sign-in failed"), details=details
+            code=status.error_code,
+            message=ERROR_MESSAGES.get(status.error_code, "Telegram sign-in failed"),
+            details=details,
         )
     return AccountStatusResponse(
         step=status.step.value,

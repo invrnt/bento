@@ -2,12 +2,12 @@
 // origin to SEO/share URLs, emit sitemap.xml (and the IndexNow key file) when origin is configured,
 // and generate /.well-known/assetlinks.json from site.config.json.
 // `--production` (used by `npm run deploy`) refuses placeholder Android certificate fingerprints.
-import { mkdir, readFile, readdir, rm, writeFile, copyFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyAndroidRelease, assertProductionReady, assetLinksJson } from "./lib/android.mjs";
 import { minifyCss, minifyHtml } from "./lib/minify.mjs";
 import { applyRelease, validateConfig } from "./lib/release.mjs";
-import { applyAndroidRelease, assertProductionReady, assetLinksJson } from "./lib/android.mjs";
 import { buildSitemap, validateIndexNowKey } from "./lib/seo.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,7 +23,8 @@ export async function build({
   const origin = validateOrigin(rawConfig.origin ?? null);
   const indexNowKey = validateIndexNowKey(rawConfig.indexNowKey);
   const { android } = resolvedConfig;
-  if (android === null) throw new Error("site.config.json: the android block is required (package and signing certificate fingerprints)");
+  if (android === null)
+    throw new Error("site.config.json: the android block is required (package and signing certificate fingerprints)");
   if (production) assertProductionReady(android);
   await rm(output, { recursive: true, force: true });
   const files = await walk(source);
@@ -34,7 +35,10 @@ export async function build({
     await mkdir(path.dirname(target), { recursive: true });
     if (file.endsWith(".html")) {
       const html = await readFile(file, "utf8");
-      const resolved = applyOrigin(applyAndroidRelease(applyRelease(html, resolvedConfig), resolvedConfig.repository, android), origin);
+      const resolved = applyOrigin(
+        applyAndroidRelease(applyRelease(html, resolvedConfig), resolvedConfig.repository, android),
+        origin,
+      );
       await writeFile(target, minifyHtml(resolved), "utf8");
     } else if (file.endsWith(".css")) {
       await writeFile(target, minifyCss(await readFile(file, "utf8")), "utf8");

@@ -1,12 +1,11 @@
+import { ChevronLeft, ChevronRight, CirclePlay, Download, Heart, Info, RotateCw, Send, Trash2, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, CirclePlay, Download, Heart, Info, RotateCw, Send, Trash2, X } from "lucide-react";
-
+import type { Asset, PhotosApi } from "../../api/photos";
+import { assetDownloadUrl, assetPreviewUrl, assetThumbnailUrl, photosApi } from "../../api/photos";
 import { IconButton } from "../../components/IconButton";
 import { Kbd } from "../../components/Kbd";
 import { Tooltip } from "../../components/Tooltip";
-import { assetDownloadUrl, assetPreviewUrl, assetThumbnailUrl, photosApi } from "../../api/photos";
-import type { Asset, PhotosApi } from "../../api/photos";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatMessage } from "../../lib/format";
@@ -185,7 +184,9 @@ function PhotoViewer({
   const details = [
     t(isVideo ? "drive.kind.video" : "drive.kind.image"),
     formatBytes(asset.size_bytes),
-    position && position.total > 1 ? formatMessage("quicklook.position", { current: position.index + 1, total: position.total }) : null,
+    position && position.total > 1
+      ? formatMessage("quicklook.position", { current: position.index + 1, total: position.total })
+      : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -232,7 +233,9 @@ function PhotoViewer({
                   alt={asset.filename}
                   className={cx(
                     "animate-fade-in select-none rounded-lg object-contain shadow-xl",
-                    quarterTurn ? "max-h-[calc(100vw-10rem)] max-w-[calc(100vh-9rem)]" : "max-h-[calc(100vh-9rem)] max-w-full",
+                    quarterTurn
+                      ? "max-h-[calc(100vw-10rem)] max-w-[calc(100vh-9rem)]"
+                      : "max-h-[calc(100vh-9rem)] max-w-full",
                   )}
                   draggable={false}
                   src={assetPreviewUrl(asset)}
@@ -301,17 +304,43 @@ function PhotoViewer({
                 variant="overlay"
               />
               {onShare ? (
-                <IconButton icon={<Send />} label={t("share.action")} onClick={() => onShare(asset)} size="lg" tooltipSide="bottom" variant="overlay" />
+                <IconButton
+                  icon={<Send />}
+                  label={t("share.action")}
+                  onClick={() => onShare(asset)}
+                  size="lg"
+                  tooltipSide="bottom"
+                  variant="overlay"
+                />
               ) : null}
               {onDelete ? (
-                <IconButton icon={<Trash2 />} label={t("photos.delete")} onClick={() => onDelete(asset)} size="lg" tooltipSide="bottom" variant="overlay" />
+                <IconButton
+                  icon={<Trash2 />}
+                  label={t("photos.delete")}
+                  onClick={() => onDelete(asset)}
+                  size="lg"
+                  tooltipSide="bottom"
+                  variant="overlay"
+                />
               ) : null}
               <Tooltip label={t("quicklook.download")} side="bottom">
-                <a aria-label={t("quicklook.download")} className={overlayLink} download={asset.filename} href={assetDownloadUrl(asset)}>
+                <a
+                  aria-label={t("quicklook.download")}
+                  className={overlayLink}
+                  download={asset.filename}
+                  href={assetDownloadUrl(asset)}
+                >
                   <Download aria-hidden="true" className="size-5" />
                 </a>
               </Tooltip>
-              <IconButton icon={<X />} label={t("common.close")} onClick={onClose} size="lg" tooltipSide="bottom" variant="overlay" />
+              <IconButton
+                icon={<X />}
+                label={t("common.close")}
+                onClick={onClose}
+                size="lg"
+                tooltipSide="bottom"
+                variant="overlay"
+              />
             </div>
           </div>
 
@@ -418,5 +447,8 @@ function isDocumentLevel(target: Node): boolean {
 }
 
 function isEditable(target: Node | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))
+  );
 }

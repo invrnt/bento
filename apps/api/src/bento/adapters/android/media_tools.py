@@ -23,7 +23,11 @@ from bento.domain.storage import BlobKind
 
 JPEG_QUALITY = 85
 # (label, max side, kind). Grids ask for 256 and 1024 (`?size=`); 512 is derived on demand by the API.
-IMAGE_OUTPUTS = (("thumb-sm", 256, BlobKind.THUMBNAIL), ("thumb-lg", 1024, BlobKind.THUMBNAIL), ("preview", 1600, BlobKind.PREVIEW))
+IMAGE_OUTPUTS = (
+    ("thumb-sm", 256, BlobKind.THUMBNAIL),
+    ("thumb-lg", 1024, BlobKind.THUMBNAIL),
+    ("preview", 1600, BlobKind.PREVIEW),
+)
 VIDEO_OUTPUTS = (("video-thumb-sm", 256, BlobKind.THUMBNAIL), ("video-thumb-lg", 1024, BlobKind.THUMBNAIL))
 PDF_OUTPUTS = (("pdf-thumb", 512, BlobKind.THUMBNAIL), ("pdf-preview", 1600, BlobKind.PREVIEW))
 VIDEO_FRAME_AT_MS = 1000
@@ -74,7 +78,9 @@ class BridgeMediaGenerator:
         generated = []
         for label, max_side, kind in VIDEO_OUTPUTS:
             output = target / f"{label}.jpg"
-            size = call_json(self._bridge, "videoFrame", str(source_path), str(output), max_side, JPEG_QUALITY, VIDEO_FRAME_AT_MS)
+            size = call_json(
+                self._bridge, "videoFrame", str(source_path), str(output), max_side, JPEG_QUALITY, VIDEO_FRAME_AT_MS
+            )
             generated.append(_file(output, kind, f"{asset.id}-{label}.jpg", size, thumbhash=max_side == 256))
         return tuple(generated)
 

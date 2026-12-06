@@ -1,8 +1,8 @@
 import { Monitor, Moon, Sun } from "lucide-react";
 
 import { t } from "../i18n/dictionary";
-import { setThemePreference, useThemePreference } from "../lib/theme";
 import type { ThemePreference } from "../lib/theme";
+import { setThemePreference, useThemePreference } from "../lib/theme";
 import { SegmentedControl } from "./SegmentedControl";
 
 export function ThemeSwitcher() {

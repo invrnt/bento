@@ -28,10 +28,10 @@ export function thumbHashToRGBA(hash: Uint8Array): ThumbHashImage {
   const pDc = ((header24 >> 6) & 63) / 31.5 - 1;
   const qDc = ((header24 >> 12) & 63) / 31.5 - 1;
   const lScale = ((header24 >> 18) & 31) / 31;
-  const hasAlpha = (header24 >> 23) !== 0;
+  const hasAlpha = header24 >> 23 !== 0;
   const pScale = ((header16 >> 3) & 63) / 63;
   const qScale = ((header16 >> 9) & 63) / 63;
-  const isLandscape = (header16 >> 15) !== 0;
+  const isLandscape = header16 >> 15 !== 0;
   const lx = max(3, isLandscape ? (hasAlpha ? 5 : 7) : header16 & 7);
   const ly = max(3, isLandscape ? header16 & 7 : hasAlpha ? 5 : 7);
   const aDc = hasAlpha ? (hash[5] & 15) / 15 : 1;
@@ -126,8 +126,49 @@ export function rgbaToDataURL(w: number, h: number, rgba: Uint8Array): string {
   const row = w * 4 + 1;
   const idat = 6 + h * (5 + row);
   const bytes: number[] = [
-    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, w >> 8, w & 255, 0, 0, h >> 8, h & 255, 8, 6, 0, 0,
-    0, 0, 0, 0, 0, idat >>> 24, (idat >> 16) & 255, (idat >> 8) & 255, idat & 255, 73, 68, 65, 84, 120, 1,
+    137,
+    80,
+    78,
+    71,
+    13,
+    10,
+    26,
+    10,
+    0,
+    0,
+    0,
+    13,
+    73,
+    72,
+    68,
+    82,
+    0,
+    0,
+    w >> 8,
+    w & 255,
+    0,
+    0,
+    h >> 8,
+    h & 255,
+    8,
+    6,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    idat >>> 24,
+    (idat >> 16) & 255,
+    (idat >> 8) & 255,
+    idat & 255,
+    73,
+    68,
+    65,
+    84,
+    120,
+    1,
   ];
   const table = [
     0, 498536548, 997073096, 651767980, 1994146192, 1802195444, 1303535960, 1342533948, -306674912, -267414716,

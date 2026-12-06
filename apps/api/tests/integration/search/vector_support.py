@@ -8,14 +8,13 @@ import math
 
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
+from tests.integration.db.support import FixedClock, make_asset
 
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
 from bento.domain.assets import AssetKind
 from bento.domain.indexing import EmbeddingRecord
 from bento.domain.smart_search import EmbeddingSpace, space_id_for
-
-from tests.integration.db.support import FixedClock, make_asset
 
 
 def space(model_id: str, dims: int, revision: str = "a" * 40) -> EmbeddingSpace:

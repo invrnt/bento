@@ -3,11 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from tests.fakes.model_host import synthetic_blob
+from tests.unit.models.model_fakes import files_under, tiny_spec
 
 from bento.adapters.models import filesystem_store
 from bento.adapters.models.filesystem_store import FilesystemModelStore
-from tests.fakes.model_host import synthetic_blob
-from tests.unit.models.model_fakes import files_under, tiny_spec
 
 BLOB = synthetic_blob(256 * 1024, seed=7)
 

@@ -19,18 +19,6 @@ from bento.application.search.scoring import (
 )
 from bento.domain.assets import Asset, AssetKind, ProcessingState
 from bento.domain.indexing import EmbeddingRecord, OCRBlock
-from bento.domain.search_terms import LexicalQuery, lexical_query, match_score, sql_needles
-from bento.domain.smart_search import (
-    EmbeddingSpace,
-    InvalidEmbeddingSpaceError,
-    ModelSpec,
-    legacy_space_id,
-    parse_space_id,
-    relevant_semantic_scores,
-    semantic_strength,
-    similarity_rule,
-    truncate_and_renormalize,
-)
 from bento.domain.search import (
     MATCH_REASON_ORDER,
     MatchReason,
@@ -42,6 +30,18 @@ from bento.domain.search import (
     SearchResultType,
     SearchSnippet,
     build_snippet,
+)
+from bento.domain.search_terms import LexicalQuery, lexical_query, match_score, sql_needles
+from bento.domain.smart_search import (
+    EmbeddingSpace,
+    InvalidEmbeddingSpaceError,
+    ModelSpec,
+    legacy_space_id,
+    parse_space_id,
+    relevant_semantic_scores,
+    semantic_strength,
+    similarity_rule,
+    truncate_and_renormalize,
 )
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import (
@@ -176,7 +176,9 @@ class CompositeSearchIndex(SearchIndexPort):
             for result_type, count in Counter(candidate.type for candidate in sorted_candidates).items()
         )
         next_cursor = str(offset + limit) if len(sorted_candidates) > offset + limit else None
-        folder_names = self._folder_names({candidate.folder_id for candidate in page if candidate.folder_id is not None})
+        folder_names = self._folder_names(
+            {candidate.folder_id for candidate in page if candidate.folder_id is not None}
+        )
         return SearchResults(
             items=tuple(_hit(candidate, lexical.needles, folder_names) for candidate in page),
             facets=facets,
@@ -187,7 +189,9 @@ class CompositeSearchIndex(SearchIndexPort):
         if not folder_ids:
             return {}
         with session_scope(self._session_factory) as session:
-            return dict(session.execute(select(FolderModel.id, FolderModel.name).where(FolderModel.id.in_(folder_ids))).all())
+            return dict(
+                session.execute(select(FolderModel.id, FolderModel.name).where(FolderModel.id.in_(folder_ids))).all()
+            )
 
     def _add_container_hits(
         self,
@@ -197,7 +201,11 @@ class CompositeSearchIndex(SearchIndexPort):
         limit: int,
     ) -> None:
         """Files inside a folder, or photos in an album, whose name matches: `folder_name` / `album` reasons."""
-        if lexical.is_empty or query.result_type in {SearchResultType.FOLDER, SearchResultType.ALBUM, SearchResultType.OCR_BLOCK}:
+        if lexical.is_empty or query.result_type in {
+            SearchResultType.FOLDER,
+            SearchResultType.ALBUM,
+            SearchResultType.OCR_BLOCK,
+        }:
             return
         with session_scope(self._session_factory) as session:
             folders = [
@@ -211,7 +219,9 @@ class CompositeSearchIndex(SearchIndexPort):
                 if (score := _name_match_score(album.title, lexical)) > 0
             ]
             for folder_id, name, score in folders[:limit]:
-                for model in session.scalars(_asset_select(query).where(AssetModel.folder_id == folder_id).limit(limit)):
+                for model in session.scalars(
+                    _asset_select(query).where(AssetModel.folder_id == folder_id).limit(limit)
+                ):
                     self._add_member(session, candidates, model, query, score, "folder", name)
             for album_id, title, score in albums[:limit]:
                 statement = (
@@ -476,7 +486,9 @@ class CompositeSearchIndex(SearchIndexPort):
             models = list(session.scalars(_asset_select(query).where(AssetModel.id.in_(by_asset.keys()))))
             # Below the space's floor (or far below the best hit) a vector hit is noise, not a match: it is dropped
             # here, before fusion, so it neither ranks nor shows `semantic`.
-            kept = relevant_semantic_scores({model.id: by_asset[model.id] for model in models}, floor=floor, margin=margin)
+            kept = relevant_semantic_scores(
+                {model.id: by_asset[model.id] for model in models}, floor=floor, margin=margin
+            )
             top = max(kept.values(), default=floor)
             for model in models:
                 if model.id not in kept:
@@ -503,10 +515,10 @@ class CompositeSearchIndex(SearchIndexPort):
             return None
         embed_query = getattr(provider, "embed_query", None)
         if embed_query is not None:
-            provider_space = str(getattr(provider, "space").id)
+            provider_space = str(provider.space.id)
             vector: Vector = tuple(await embed_query(text))
         else:
-            record, vector = await getattr(provider, "embed_text")("query", text)
+            record, vector = await provider.embed_text("query", text)
             provider_space = legacy_space_id(record.provider, len(vector))
         active = await self._vector_index.active_space_id()
         target = active or provider_space
@@ -673,7 +685,12 @@ def _asset_candidate(session: Session, model: AssetModel, result_type: SearchRes
 
 
 def _asset_result_type(model: AssetModel, requested_type: SearchResultType | None) -> SearchResultType:
-    if requested_type in {SearchResultType.PHOTO, SearchResultType.VIDEO, SearchResultType.PDF_PAGE, SearchResultType.ASSET}:
+    if requested_type in {
+        SearchResultType.PHOTO,
+        SearchResultType.VIDEO,
+        SearchResultType.PDF_PAGE,
+        SearchResultType.ASSET,
+    }:
         return requested_type
     if requested_type == SearchResultType.DOCUMENT and model.kind != AssetKind.PDF.value:
         return SearchResultType.DOCUMENT
@@ -704,7 +721,11 @@ def _metadata_match(
         reasons.add("filename")
     if metadata_score > 0:
         reasons.add("metadata")
-    if parsed.intent == QueryIntent.DOCUMENT and model.kind in {AssetKind.DOCUMENT.value, AssetKind.PDF.value} and score > 0:
+    if (
+        parsed.intent == QueryIntent.DOCUMENT
+        and model.kind in {AssetKind.DOCUMENT.value, AssetKind.PDF.value}
+        and score > 0
+    ):
         score = min(score + 0.25, 1.0)
         other_score = min(other_score + 0.25, 1.0)
         reasons.add("document")

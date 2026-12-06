@@ -146,14 +146,7 @@ export type PhotoSelectionRequest = {
 
 export type PhotoSelection = { count: number; selection_id: string };
 
-export type PhotoBulkAction =
-  | "favorite"
-  | "unfavorite"
-  | "trash"
-  | "add_to_album"
-  | "move"
-  | "shift_date"
-  | "set_date";
+export type PhotoBulkAction = "favorite" | "unfavorite" | "trash" | "add_to_album" | "move" | "shift_date" | "set_date";
 
 export type PhotoBulkRequest = {
   action: PhotoBulkAction;
@@ -212,7 +205,10 @@ export type PhotosApi = {
   uploadPhoto(file: File): Promise<PhotoAsset>;
 };
 
-type ApiRequest = <TResponse>(path: string, options?: { body?: BodyInit | Record<string, unknown>; method?: string }) => Promise<TResponse>;
+type ApiRequest = <TResponse>(
+  path: string,
+  options?: { body?: BodyInit | Record<string, unknown>; method?: string },
+) => Promise<TResponse>;
 
 const assetKinds = new Set(["image", "video"]);
 const fallbackDate = "1970-01-01";
@@ -412,7 +408,15 @@ function groupAssetsByDate(assets: PhotoAsset[]): PhotoTimelineGroup[] {
   return groups;
 }
 
-const mediaSubtypes = new Set<string>(["photo", "video", "motion_photo", "screenshot", "screen_recording", "panorama", "burst"]);
+const mediaSubtypes = new Set<string>([
+  "photo",
+  "video",
+  "motion_photo",
+  "screenshot",
+  "screen_recording",
+  "panorama",
+  "burst",
+]);
 const sourceKinds = new Set<string>(["phone_folder", "folder_backup", "upload", "share", "telegram"]);
 
 export function normalizePhotoAsset(raw: unknown): PhotoAsset {
@@ -421,7 +425,9 @@ export function normalizePhotoAsset(raw: unknown): PhotoAsset {
   }
 
   const id = stringValue(raw.id, "asset");
-  const kind = assetKinds.has(stringValue(raw.kind, "image")) ? (stringValue(raw.kind, "image") as PhotoAssetKind) : "image";
+  const kind = assetKinds.has(stringValue(raw.kind, "image"))
+    ? (stringValue(raw.kind, "image") as PhotoAssetKind)
+    : "image";
   const subtype = optionalString(raw.media_subtype);
   const rotation = numberValue(raw.rotation);
 

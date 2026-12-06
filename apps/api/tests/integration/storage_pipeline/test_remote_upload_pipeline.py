@@ -5,6 +5,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
+from tests.integration.storage_pipeline.support import (
+    FakeMediaGenerator,
+    JobRunner,
+    RemoteSwitch,
+    migrated_data_dir,
+    pipeline_for,
+    run,
+    vault_remote_store,
+)
 
 from bento.adapters.media import SQLiteThumbnailCatalog
 from bento.application.ingestion import UploadedAssetFile
@@ -16,20 +25,13 @@ from bento.domain.jobs import JobStatus, JobType
 from bento.domain.storage import BlobKind, StorageBackend
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import BlobRefModel, CacheEntryModel, JobModel, ThumbnailModel
-from tests.integration.storage_pipeline.support import (
-    FakeMediaGenerator,
-    JobRunner,
-    RemoteSwitch,
-    migrated_data_dir,
-    pipeline_for,
-    run,
-    vault_remote_store,
-)
 
 
 def _jobs(components, job_type: JobType = JobType.REMOTE_UPLOAD) -> list[JobModel]:
     with session_scope(components.session_factory) as session:
-        return list(session.scalars(select(JobModel).where(JobModel.type == job_type.value).order_by(JobModel.created_at)))
+        return list(
+            session.scalars(select(JobModel).where(JobModel.type == job_type.value).order_by(JobModel.created_at))
+        )
 
 
 async def _ingest(components, tmp_path: Path, name: str, content: bytes):
@@ -201,7 +203,9 @@ def test_offline_uploads_wait_for_the_network_without_consuming_attempts(tmp_pat
 
         for _ in range(3):
             await JobRunner(components).run_all()
-            waiting = [job for job in _jobs(components) if job.status in {JobStatus.QUEUED.value, JobStatus.RETRYING.value}]
+            waiting = [
+                job for job in _jobs(components) if job.status in {JobStatus.QUEUED.value, JobStatus.RETRYING.value}
+            ]
             assert waiting and all(job.attempts == 0 for job in waiting)
             assert all(job.run_after is not None for job in waiting)
             for job in waiting:

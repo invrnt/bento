@@ -7,12 +7,12 @@ import time
 from collections.abc import Awaitable, Callable
 
 import pytest
+from tests.unit.pairing.pairing_doubles import UNIT, MemoryRelay, make_unit_device, with_timeouts
 
 from bento.adapters.security import VaultCrypto
 from bento.application.pairing import PairingView
 from bento.domain.errors import VaultLockedError
 from bento.domain.pairing import PairingError, PairingRole, PairingState, PairingTransport, RoomMode
-from tests.unit.pairing.pairing_doubles import UNIT, MemoryRelay, make_unit_device, with_timeouts
 
 CRYPTO = VaultCrypto()
 
@@ -120,7 +120,9 @@ def test_show_code_waits_the_whole_session_then_expires() -> None:
         shown = await guest.service.show_code()
         await asyncio.sleep(0.15)
         still = await guest.service.get(shown.session.id)
-        assert still.session.state is PairingState.WAITING, "the step timeout does not apply to the side showing the code"
+        assert still.session.state is PairingState.WAITING, (
+            "the step timeout does not apply to the side showing the code"
+        )
         assert still.session.code is not None
         expired = await _until(lambda: guest.service.get(shown.session.id), PairingState.EXPIRED)
         assert expired.session.error_code == "pairing_expired" and expired.session.code is None

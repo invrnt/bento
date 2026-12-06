@@ -106,10 +106,7 @@ export interface DirectoryPickerRequest {
   title?: string;
 }
 
-export type SecretMutation =
-  | { operation: "set"; value: string }
-  | { operation: "clear" }
-  | { operation: "unchanged" };
+export type SecretMutation = { operation: "set"; value: string } | { operation: "clear" } | { operation: "unchanged" };
 
 export interface SettingsApplyRequest {
   revision: number;

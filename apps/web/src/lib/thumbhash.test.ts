@@ -9,7 +9,19 @@ import {
 } from "./thumbhash";
 
 /** A hash with only DC terms (all AC scales 0): a flat colour. */
-function dcOnlyHash({ l, p, q, landscape = false, size = 7 }: { l: number; p: number; q: number; landscape?: boolean; size?: number }) {
+function dcOnlyHash({
+  l,
+  p,
+  q,
+  landscape = false,
+  size = 7,
+}: {
+  l: number;
+  p: number;
+  q: number;
+  landscape?: boolean;
+  size?: number;
+}) {
   const header24 = l | (p << 6) | (q << 12); // l_scale 0, no alpha
   const header16 = size | ((landscape ? 1 : 0) << 15); // p_scale 0, q_scale 0
   return new Uint8Array([header24 & 255, (header24 >> 8) & 255, (header24 >> 16) & 255, header16 & 255, header16 >> 8]);

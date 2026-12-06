@@ -133,7 +133,10 @@ class WorkerRuntime:
 
         settings = self.settings
         LOGGER.info(
-            "Worker started in %s mode (%s) with concurrency=%s", settings.storage_backend, self.mode, settings.worker_concurrency
+            "Worker started in %s mode (%s) with concurrency=%s",
+            settings.storage_backend,
+            self.mode,
+            settings.worker_concurrency,
         )
         self._job_lock = asyncio.Lock()
         self._wake = asyncio.Event()
@@ -148,7 +151,8 @@ class WorkerRuntime:
             tasks.append(asyncio.create_task(run_inbox_loop(settings, stop_event), name="bento-inbox-loop"))
         watcher = services.get_folder_watcher(settings) if self.mode == "full" else None
         pipeline_loop = asyncio.create_task(
-            StoragePipelineLoop(get_storage_pipeline(settings), watcher=watcher).run(stop_event), name="bento-pipeline-loop"
+            StoragePipelineLoop(get_storage_pipeline(settings), watcher=watcher).run(stop_event),
+            name="bento-pipeline-loop",
         )
         sync_task = start_sync_loop(settings, stop_event)
         main_types, lane_types = _split_lanes(None)
@@ -350,7 +354,7 @@ class WorkerRuntime:
                     pass
         except WorkBudgetExceeded:
             return ran, "deadline"
-        except Exception:  # noqa: BLE001 - reported to the host; the job itself was failed by the dispatcher
+        except Exception:
             LOGGER.exception("Bounded worker run failed")
             return ran, "error"
 
@@ -362,7 +366,7 @@ class WorkerRuntime:
             try:
                 if await self._process_one(types=types, lock=lock):
                     continue
-            except Exception:  # noqa: BLE001 - the dispatcher already failed the job; keep the lane alive
+            except Exception:
                 LOGGER.exception("Upload lane step failed")
             waiters = [asyncio.ensure_future(stop_event.wait()), asyncio.ensure_future(self._lane_wake.wait())]
             try:
@@ -421,9 +425,7 @@ class PowerAwareEligibility:
         return self._inner.conditions()
 
 
-def with_power_state(
-    eligibility: EligibilitySource, environ: Mapping[str, str] | None = None
-) -> EligibilitySource:
+def with_power_state(eligibility: EligibilitySource, environ: Mapping[str, str] | None = None) -> EligibilitySource:
     """Wrap the eligibility when the desktop host publishes its power state (`BENTO_POWER_STATE_FILE`)."""
     from bento.adapters.runtime.power_state import power_state_from_environment
 

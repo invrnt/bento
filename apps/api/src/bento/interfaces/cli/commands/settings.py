@@ -112,7 +112,12 @@ def schema(ctx: Context) -> int:
         lambda out, doc: out.table(
             [out.t("col.key"), out.t("col.type"), out.t("col.default"), out.t("col.choices")],
             [
-                [field["key"], field["type"], "" if field.get("default") is None else field["default"], ",".join(map(str, (field.get("constraints") or {}).get("choices") or []))]
+                [
+                    field["key"],
+                    field["type"],
+                    "" if field.get("default") is None else field["default"],
+                    ",".join(map(str, (field.get("constraints") or {}).get("choices") or [])),
+                ]
                 for field in doc.get("fields") or []
                 if field.get("editable", True)
             ],
@@ -123,8 +128,17 @@ def schema(ctx: Context) -> int:
 
 COMMANDS = (
     Command(("settings",), "Bento settings", "Configuración de Bento", default_child="ls"),
-    Command(("settings", "ls"), "Show effective settings", "Muestra la configuración efectiva", ls, output="SettingsValues"),
-    Command(("settings", "get"), "Show one setting", "Muestra un ajuste", get, (arg("key", en="Setting key", es="Clave", metavar="KEY"),), output="SettingValue"),
+    Command(
+        ("settings", "ls"), "Show effective settings", "Muestra la configuración efectiva", ls, output="SettingsValues"
+    ),
+    Command(
+        ("settings", "get"),
+        "Show one setting",
+        "Muestra un ajuste",
+        get,
+        (arg("key", en="Setting key", es="Clave", metavar="KEY"),),
+        output="SettingValue",
+    ),
     Command(
         ("settings", "set"),
         "Change settings (validated first)",
@@ -133,5 +147,11 @@ COMMANDS = (
         (arg("assignments", en="KEY=VALUE pairs", es="Pares CLAVE=VALOR", nargs="+", metavar="KEY=VALUE"),),
         output="SettingsValues",
     ),
-    Command(("settings", "schema"), "Editable settings and their types", "Ajustes editables y sus tipos", schema, output="SettingsSchema"),
+    Command(
+        ("settings", "schema"),
+        "Editable settings and their types",
+        "Ajustes editables y sus tipos",
+        schema,
+        output="SettingsSchema",
+    ),
 )

@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
-import type { RefObject } from "react";
 import { FastForward, Pause, Play, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
-
-import { apiClient } from "../../../api/client";
+import type { RefObject } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ApiClient } from "../../../api/client";
+import { apiClient } from "../../../api/client";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
 import { Callout } from "../../../components/Callout";
@@ -13,7 +12,14 @@ import { t } from "../../../i18n/dictionary";
 import { cx } from "../../../lib/cx";
 import { formatBytes, formatMessage } from "../../../lib/format";
 import { ActivationSheet } from "./ActivationSheet";
-import { actionErrorMessage, cancellableStates, describeSmartSearch, describeUpdate, removableStates, useThrottledAnnouncement } from "./model";
+import {
+  actionErrorMessage,
+  cancellableStates,
+  describeSmartSearch,
+  describeUpdate,
+  removableStates,
+  useThrottledAnnouncement,
+} from "./model";
 import { SmartSearchProgress, SmartSearchUpdateProgress } from "./SmartSearchProgress";
 import { useSmartSearchMutations, useSmartSearchStatus } from "./useSmartSearch";
 
@@ -27,7 +33,11 @@ export type SemanticSearchPanelProps = {
  * "Buscar por significado" as a managed capability: one switch that opens the confirmation sheet,
  * then every state of the download, check, start and indexing with its actions.
  */
-export function SemanticSearchPanel({ client = apiClient, idlePollIntervalMs, pollIntervalMs }: SemanticSearchPanelProps) {
+export function SemanticSearchPanel({
+  client = apiClient,
+  idlePollIntervalMs,
+  pollIntervalMs,
+}: SemanticSearchPanelProps) {
   const live = useSmartSearchStatus(client, { idlePollIntervalMs, pollIntervalMs });
   const actions = useSmartSearchMutations(client, live);
   const announcement = useThrottledAnnouncement(live.status);
@@ -111,7 +121,11 @@ export function SemanticSearchPanel({ client = apiClient, idlePollIntervalMs, po
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className="flex flex-wrap items-center gap-2 text-base font-medium text-ink">
             {t("smartSearch.semantic.label")}
-            {view ? <Badge dot pulse={view.badge.pulse} tone={view.badge.tone}>{view.badge.label}</Badge> : null}
+            {view ? (
+              <Badge dot pulse={view.badge.pulse} tone={view.badge.tone}>
+                {view.badge.label}
+              </Badge>
+            ) : null}
           </span>
           <span className="text-sm text-ink-muted" id={descriptionId}>
             {t("smartSearch.semantic.body")}
@@ -132,7 +146,9 @@ export function SemanticSearchPanel({ client = apiClient, idlePollIntervalMs, po
 
       {status && state !== "off" && state !== "ready" ? <SmartSearchProgress status={status} /> : null}
       {status?.state === "ready" && status.model ? (
-        <p className="text-sm text-ink-muted">{formatMessage("smartSearch.ready.detail", { modelName: status.model.display_name, size: modelSize })}</p>
+        <p className="text-sm text-ink-muted">
+          {formatMessage("smartSearch.ready.detail", { modelName: status.model.display_name, size: modelSize })}
+        </p>
       ) : null}
 
       {status && removableStates.has(state) ? <SmartSearchUpdateProgress status={status} /> : null}
@@ -140,7 +156,12 @@ export function SemanticSearchPanel({ client = apiClient, idlePollIntervalMs, po
       {status?.state === "ready" && status.update_available && !updating && !locked ? (
         <Callout
           action={
-            <Button aria-busy={actions.pending === "update" || undefined} leadingIcon={<RefreshCw />} onClick={() => run(actions.update, switchRef)} size="sm">
+            <Button
+              aria-busy={actions.pending === "update" || undefined}
+              leadingIcon={<RefreshCw />}
+              onClick={() => run(actions.update, switchRef)}
+              size="sm"
+            >
               {t("smartSearch.action.update")}
             </Button>
           }
@@ -173,17 +194,36 @@ export function SemanticSearchPanel({ client = apiClient, idlePollIntervalMs, po
         <div className="flex flex-wrap gap-2">
           {primary ? (
             // One element for pause, resume and retry so focus stays put when the state flips.
-            <Button aria-busy={busy || undefined} leadingIcon={primary.icon} onClick={primary.onClick} ref={primaryRef} size="sm">
+            <Button
+              aria-busy={busy || undefined}
+              leadingIcon={primary.icon}
+              onClick={primary.onClick}
+              ref={primaryRef}
+              size="sm"
+            >
               {primary.label}
             </Button>
           ) : null}
           {state === "downloading" && status?.waiting_network ? (
-            <Button aria-busy={actions.pending === "retry" || undefined} leadingIcon={<RotateCcw />} onClick={() => run(actions.retry, primaryRef)} size="sm" variant="ghost">
+            <Button
+              aria-busy={actions.pending === "retry" || undefined}
+              leadingIcon={<RotateCcw />}
+              onClick={() => run(actions.retry, primaryRef)}
+              size="sm"
+              variant="ghost"
+            >
               {t("smartSearch.action.retryNow")}
             </Button>
           ) : null}
           {cancellableStates.has(state) ? (
-            <Button aria-busy={actions.pending === "cancel" || undefined} leadingIcon={<X />} onClick={() => run(actions.cancel, cancelRef)} ref={cancelRef} size="sm" variant="ghost">
+            <Button
+              aria-busy={actions.pending === "cancel" || undefined}
+              leadingIcon={<X />}
+              onClick={() => run(actions.cancel, cancelRef)}
+              ref={cancelRef}
+              size="sm"
+              variant="ghost"
+            >
               {t("smartSearch.action.cancel")}
             </Button>
           ) : null}

@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
 import { Search } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import { t } from "../i18n/dictionary";
 import { Kbd } from "./Kbd";

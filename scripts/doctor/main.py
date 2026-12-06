@@ -6,9 +6,9 @@ import os
 import shutil
 import sqlite3
 import subprocess
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
 
 from dotenv import dotenv_values
 from pydantic import ValidationError
@@ -16,7 +16,6 @@ from pydantic import ValidationError
 from bento.adapters.security.key_store import WRAPPING_KEY_ENV, WRAPPING_KEY_FILE
 from bento.domain.settings_registry import SETTINGS_BY_KEY, SETTINGS_REGISTRY
 from bento.infrastructure.settings import Settings, load_effective_settings
-
 
 REQUIRED_DATA_DIRS = ("db", "cache", "uploads", "models", "journal", "config")
 
@@ -109,7 +108,9 @@ def _validation_detail(exc: ValidationError) -> str:
 def _check_settings_registry(settings: Settings) -> Check:
     snapshot = settings.effective_snapshot
     if snapshot is None or set(snapshot.values) != set(SETTINGS_BY_KEY):
-        return Check(name="settings registry", status="fail", detail="effective settings do not match the canonical registry")
+        return Check(
+            name="settings registry", status="fail", detail="effective settings do not match the canonical registry"
+        )
     return Check(
         name="settings registry",
         status="pass",
@@ -250,7 +251,11 @@ def _check_telegram(settings: Settings) -> Check:
         return Check(name="telegram credentials", status="fail", detail=f"{alias} must be a number")
     if settings.storage_backend != "telegram":
         state = "present" if not missing else f"missing {', '.join(missing)}"
-        return Check(name="telegram credentials", status="pass", detail=f"not required in {settings.storage_backend} mode ({state})")
+        return Check(
+            name="telegram credentials",
+            status="pass",
+            detail=f"not required in {settings.storage_backend} mode ({state})",
+        )
     if missing:
         return Check(name="telegram credentials", status="fail", detail=f"missing {', '.join(missing)}")
     return Check(name="telegram credentials", status="pass", detail="build credentials are present")
@@ -264,7 +269,9 @@ def _check_key_store(data_dir: Path, environ: Mapping[str, str]) -> Check:
         except (ValueError, binascii.Error):
             valid = False
         if not valid:
-            return Check(name="key store", status="fail", detail=f"{WRAPPING_KEY_ENV} must be a base64url-encoded 32-byte key")
+            return Check(
+                name="key store", status="fail", detail=f"{WRAPPING_KEY_ENV} must be a base64url-encoded 32-byte key"
+            )
         return Check(name="key store", status="pass", detail=f"wrapping key from {WRAPPING_KEY_ENV}")
     path = data_dir / WRAPPING_KEY_FILE
     if path.is_file():

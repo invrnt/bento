@@ -5,11 +5,11 @@ import sqlite3
 from pathlib import Path
 
 from alembic import command
+from tests.integration.db.test_migration_0004 import _columns, _config
 
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.domain.assets import AssetOrigin
 from bento.infrastructure.db.engine import create_session_factory, sqlite_url
-from tests.integration.db.test_migration_0004 import _columns, _config
 
 _ASSET = (
     "INSERT INTO assets (id, kind, mode, filename, original_filename, mime_type, size_bytes, sha256, processing_state,"
@@ -41,7 +41,9 @@ def test_0005_backfills_origin_and_downgrades_cleanly(tmp_path: Path) -> None:
     own = asyncio.run(repository.get("asset_own"))
     forwarded = asyncio.run(repository.get("asset_inbox"))
     assert own is not None and own.origin == AssetOrigin.DEVICE and own.ai_indexing_allowed
-    assert forwarded is not None and forwarded.origin == AssetOrigin.TELEGRAM_INBOX and not forwarded.ai_indexing_allowed
+    assert (
+        forwarded is not None and forwarded.origin == AssetOrigin.TELEGRAM_INBOX and not forwarded.ai_indexing_allowed
+    )
 
     command.downgrade(config, "0004_telegram_first")
 

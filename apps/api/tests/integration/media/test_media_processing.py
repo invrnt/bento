@@ -5,10 +5,16 @@ import hashlib
 from pathlib import Path
 
 from sqlalchemy import func, select
+from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
 
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.manifest import SQLiteManifestJournal
-from bento.adapters.media import BlobSourceMaterializer, LocalBlobPathResolver, SQLiteBlobRefCatalog, SQLiteThumbnailCatalog
+from bento.adapters.media import (
+    BlobSourceMaterializer,
+    LocalBlobPathResolver,
+    SQLiteBlobRefCatalog,
+    SQLiteThumbnailCatalog,
+)
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.adapters.storage.local_blob_store import LocalBlobStoreAdapter
 from bento.application.media import MediaProcessingService
@@ -19,8 +25,6 @@ from bento.domain.storage import BlobKind, BlobRef, StorageBackend
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import BlobRefModel, ManifestEventModel, ThumbnailModel
 from bento.interfaces.worker.dispatch import WorkerDispatcher
-
-from tests.integration.db.support import FixedClock, NOW, migrated_session_factory
 
 
 def test_thumbnail_job_creates_blob_thumbnail_records_and_files(tmp_path: Path) -> None:

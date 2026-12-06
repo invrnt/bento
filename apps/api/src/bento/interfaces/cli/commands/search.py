@@ -30,17 +30,30 @@ def find(ctx: Context) -> int:
     for item in items:
         key = str(item.get("asset_id") or item.get("id"))
         enriched.append({**item, "path": known.get(key)})
-    document: dict[str, Any] = {"query": params["q"], "items": enriched, "facets": last.get("facets") or [], "next_cursor": next_cursor}
+    document: dict[str, Any] = {
+        "query": params["q"],
+        "items": enriched,
+        "facets": last.get("facets") or [],
+        "next_cursor": next_cursor,
+    }
     ctx.out.result(document, _render)
     return 0
 
 
 def _render(out: Output, data: dict[str, Any]) -> None:
     rows = [
-        [kind_label(out, item.get("type")), item.get("title") or "", item.get("path") or "-", item.get("reason") or "", f"id:{item.get('asset_id') or item.get('id')}"]
+        [
+            kind_label(out, item.get("type")),
+            item.get("title") or "",
+            item.get("path") or "-",
+            item.get("reason") or "",
+            f"id:{item.get('asset_id') or item.get('id')}",
+        ]
         for item in data["items"]
     ]
-    out.table([out.t(f"col.{name}") for name in ("type", "name", "path", "reason", "id")], rows, empty=out.t("find.empty"))
+    out.table(
+        [out.t(f"col.{name}") for name in ("type", "name", "path", "reason", "id")], rows, empty=out.t("find.empty")
+    )
     if data.get("next_cursor"):
         out.note(out.t("ls.more"))
 
@@ -55,7 +68,13 @@ COMMANDS = (
             arg("query", en="Text to search", es="Texto a buscar", nargs="?"),
             arg("--in", en="Only inside this folder", es="Solo dentro de esta carpeta", dest="within", metavar="PATH"),
             arg("--type", en="Result type", es="Tipo de resultado", choices=SEARCH_TYPES),
-            arg("--from", en="From date (YYYY-MM-DD)", es="Desde la fecha (AAAA-MM-DD)", dest="date_from", metavar="DATE"),
+            arg(
+                "--from",
+                en="From date (YYYY-MM-DD)",
+                es="Desde la fecha (AAAA-MM-DD)",
+                dest="date_from",
+                metavar="DATE",
+            ),
             arg("--to", en="Until date (YYYY-MM-DD)", es="Hasta la fecha (AAAA-MM-DD)", dest="date_to", metavar="DATE"),
             arg("--limit", en="Results per page (1-100)", es="Resultados por página (1-100)", type=int, default=50),
             arg("--all", en="Follow cursors", es="Sigue los cursores", action="store_true"),

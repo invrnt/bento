@@ -1,8 +1,7 @@
-import type { ReactNode } from "react";
 import { CalendarClock, Camera, ExternalLink, FileImage, History, MapPin, Pencil, Smartphone, X } from "lucide-react";
-
-import { IconButton } from "../../../components/IconButton";
+import type { ReactNode } from "react";
 import type { Asset } from "../../../api/photos";
+import { IconButton } from "../../../components/IconButton";
 import { t } from "../../../i18n/dictionary";
 import { cx } from "../../../lib/cx";
 import { formatBytes, formatMessage, formatNumber } from "../../../lib/format";
@@ -24,7 +23,9 @@ export function InfoPanel({ asset, className, id, onClose, onEditDate }: InfoPan
   const camera = cameraLine(asset);
   const exposure = exposureLine(asset);
   const coordinates = coordinatesOf(asset);
-  const fileFacts = [dimensionsLine(asset), formatBytes(asset.size_bytes), durationLine(asset.duration_ms)].filter(Boolean).join(" · ");
+  const fileFacts = [dimensionsLine(asset), formatBytes(asset.size_bytes), durationLine(asset.duration_ms)]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <aside

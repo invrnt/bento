@@ -1,4 +1,4 @@
-import { useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import {
   File,
   FileArchive,
@@ -12,10 +12,10 @@ import {
   Play,
   Presentation,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { useState } from "react";
 
 import { cx } from "../../lib/cx";
-import { getFileTypeKind, type FileTypeKind } from "./fileType";
+import { type FileTypeKind, getFileTypeKind } from "./fileType";
 
 type FileTypeIconProps = {
   className?: string;

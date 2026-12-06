@@ -1,7 +1,7 @@
 import { version } from "../package.json";
 import { rateLimitSubject } from "./client-address";
 import { logEvent } from "./log";
-import { type Mode, NAMEPLATE_PATTERN, type Role, defaultMode, isMode, isRole } from "./protocol";
+import { defaultMode, isMode, isRole, type Mode, NAMEPLATE_PATTERN, type Role } from "./protocol";
 
 export { PairingRoom } from "./room";
 

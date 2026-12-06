@@ -5,11 +5,11 @@ from collections.abc import Callable
 
 import httpx
 import pytest
+from tests.cli.conftest import CliResult
 
 from bento.interfaces.cli.app import build_parser
 from bento.interfaces.cli.catalog import all_commands, catalog_document
 from bento.interfaces.cli.completion import SHELLS, completion_script
-from tests.cli.conftest import CliResult
 
 # Minimal valid argv for every runnable command (positionals and required flags).
 SAMPLES: dict[str, list[str]] = {
@@ -52,7 +52,20 @@ SAMPLES: dict[str, list[str]] = {
     "rename": ["rename", "/a", "b"],
     "rm": ["rm", "-r", "/a"],
     "open": ["open", "/a.pdf"],
-    "upload": ["upload", "a", "b", "--to", "/X", "--exclude", "*.tmp", "--include", "*.jpg", "--jobs", "3", "--dry-run"],
+    "upload": [
+        "upload",
+        "a",
+        "b",
+        "--to",
+        "/X",
+        "--exclude",
+        "*.tmp",
+        "--include",
+        "*.jpg",
+        "--jobs",
+        "3",
+        "--dry-run",
+    ],
     "download": ["download", "/a", "--to", ".", "-r", "--overwrite"],
     "cat": ["cat", "/a.txt"],
     "find": ["find", "luz", "--in", "/Documentos", "--type", "document", "--from", "2024-01-01", "--to", "2024-12-31"],
@@ -134,7 +147,9 @@ def test_every_command_parses_and_dispatches(name: str) -> None:
     command = next(command for command in all_commands() if command.name == name)
     expected = command.handler
     if command.default_child:
-        expected = next(child.handler for child in all_commands() if child.path == (*command.path, command.default_child))
+        expected = next(
+            child.handler for child in all_commands() if child.path == (*command.path, command.default_child)
+        )
     assert args._handler is expected
 
 
@@ -187,7 +202,17 @@ def test_commands_catalog_shape(mock_cli: Callable[..., CliResult]) -> None:
     document = result.json
     assert document == catalog_document(document["version"])
     names = {command["name"] for command in document["commands"]}
-    assert {"setup", "join", "pair", "upload", "mkdir", "vault recovery rotate", "daemon install-service", "guide", "api"} <= names
+    assert {
+        "setup",
+        "join",
+        "pair",
+        "upload",
+        "mkdir",
+        "vault recovery rotate",
+        "daemon install-service",
+        "guide",
+        "api",
+    } <= names
     upload = next(command for command in document["commands"] if command["name"] == "upload")
     assert upload["output"] == "UploadSummary"
     flags = {arg["name"]: arg for arg in upload["args"]}

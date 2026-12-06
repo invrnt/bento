@@ -14,16 +14,16 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from bento.adapters.android.host import AndroidHost
     from bento.application.indexing.ocr import PDFPageRendererPort
+    from bento.application.ingestion.assets import UploadMetadataExtractorPort
     from bento.application.media.service import MediaGeneratorPort
     from bento.domain.device import DeviceConditions, JobDeferral
-    from bento.ports.backup import BackupSuggestionsPort, FolderWatcherPort, MediaLibraryPort
-    from bento.application.ingestion.assets import UploadMetadataExtractorPort
-    from bento.ports.device import ContentImportsPort, DeviceConditionsPort, NotifierPort, TimeZonePort
-    from bento.ports.providers import OCRProviderPort, TextExtractorPort
     from bento.infrastructure.settings import Settings
+    from bento.ports.backup import BackupSuggestionsPort, FolderWatcherPort, MediaLibraryPort
     from bento.ports.blob_store import RemoteBlobStorePort
     from bento.ports.content import AssetContentPort
+    from bento.ports.device import ContentImportsPort, DeviceConditionsPort, NotifierPort, TimeZonePort
     from bento.ports.key_store import KeyStorePort
+    from bento.ports.providers import OCRProviderPort, TextExtractorPort
     from bento.ports.security import BlobCipherPort, PairingCryptoFactoryPort, VaultCryptoPort
     from bento.ports.sync import SyncStatusProviderPort
     from bento.ports.vault import VaultSessionPort

@@ -359,7 +359,9 @@ def _parse_local(value: str) -> datetime:
     try:
         parsed = datetime.fromisoformat(value.strip())
     except ValueError as exc:
-        raise ValidationFailedError("taken_local must be YYYY-MM-DDTHH:MM[:SS[.ffffff]]", {"taken_local": value}) from exc
+        raise ValidationFailedError(
+            "taken_local must be YYYY-MM-DDTHH:MM[:SS[.ffffff]]", {"taken_local": value}
+        ) from exc
     if parsed.tzinfo is not None:
         raise ValidationFailedError("taken_local must be a local wall time without offset", {"taken_local": value})
     return parsed

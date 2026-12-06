@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-
-import { desktopBridge } from "../../api/settingsDesktop";
 import type { DesktopPlatform, UpdateState } from "../../api/settingsDesktop";
+import { desktopBridge } from "../../api/settingsDesktop";
 
 export type UpdateController = {
   check: () => Promise<void>;
@@ -25,11 +24,14 @@ export function useUpdateController(desktop: DesktopPlatform): UpdateController 
     const unsubscribe = updater.onState((next) => {
       if (active) setState(next);
     });
-    void updater.getState().then((next) => {
-      if (active) setState(next);
-    }).catch(() => {
-      if (active) setState((current) => ({ ...current, error: { code: "state_unavailable" }, status: "error" }));
-    });
+    void updater
+      .getState()
+      .then((next) => {
+        if (active) setState(next);
+      })
+      .catch(() => {
+        if (active) setState((current) => ({ ...current, error: { code: "state_unavailable" }, status: "error" }));
+      });
     return () => {
       active = false;
       unsubscribe();
@@ -42,8 +44,11 @@ export function useUpdateController(desktop: DesktopPlatform): UpdateController 
       setState((current) => ({ ...current, error: undefined, status: "checking" }));
       setState(await updater.check());
     } catch {
-      try { setState(await updater.getState()); }
-      catch { setState((current) => ({ ...current, error: { code: "check_failed" }, status: "error" })); }
+      try {
+        setState(await updater.getState());
+      } catch {
+        setState((current) => ({ ...current, error: { code: "check_failed" }, status: "error" }));
+      }
     }
   }, [updater]);
 
@@ -52,8 +57,11 @@ export function useUpdateController(desktop: DesktopPlatform): UpdateController 
     try {
       setState(await updater.download());
     } catch {
-      try { setState(await updater.getState()); }
-      catch { setState((current) => ({ ...current, error: { code: "download_failed" }, status: "error" })); }
+      try {
+        setState(await updater.getState());
+      } catch {
+        setState((current) => ({ ...current, error: { code: "download_failed" }, status: "error" }));
+      }
     }
   }, [updater]);
 
@@ -64,10 +72,16 @@ export function useUpdateController(desktop: DesktopPlatform): UpdateController 
       const result = await updater.install();
       if (result.action === "manual") setState((current) => ({ ...current, status: "downloaded" }));
     } catch {
-      try { setState(await updater.getState()); }
-      catch { setState((current) => ({ ...current, error: { code: "install_failed" }, status: "error" })); }
+      try {
+        setState(await updater.getState());
+      } catch {
+        setState((current) => ({ ...current, error: { code: "install_failed" }, status: "error" }));
+      }
     }
   }, [state.status, updater]);
 
-  return useMemo(() => ({ check, download, install, state, supported: Boolean(updater) }), [check, download, install, state, updater]);
+  return useMemo(
+    () => ({ check, download, install, state, supported: Boolean(updater) }),
+    [check, download, install, state, updater],
+  );
 }

@@ -6,7 +6,9 @@ from bento.domain.indexing import OCRBlock
 
 
 class MockOCRAdapter:
-    def __init__(self, text_by_source: dict[str, str | tuple[str, ...]] | None = None, *, default_text: str = "") -> None:
+    def __init__(
+        self, text_by_source: dict[str, str | tuple[str, ...]] | None = None, *, default_text: str = ""
+    ) -> None:
         self._text_by_source = text_by_source or {}
         self._default_text = default_text
 
@@ -31,5 +33,5 @@ class MockOCRAdapter:
 
 
 def _block_id(asset_id: str, source_ref: str, index: int) -> str:
-    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode("utf-8")).hexdigest()[:16]
+    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode()).hexdigest()[:16]
     return f"ocr_{digest}"

@@ -47,7 +47,9 @@ def _asset(asset_id: str, origin: AssetOrigin | None = AssetOrigin.DEVICE) -> As
         mode=AssetMode.DRIVE,
         folder_id=None,
         filename=f"{asset_id}.txt",
-        metadata=AssetMetadata(original_filename=f"{asset_id}.txt", mime_type="text/plain", size_bytes=1, sha256="a" * 64),
+        metadata=AssetMetadata(
+            original_filename=f"{asset_id}.txt", mime_type="text/plain", size_bytes=1, sha256="a" * 64
+        ),
         processing_state=ProcessingState.INDEXED,
         favorite=False,
         created_at=NOW,
@@ -254,7 +256,9 @@ def _world(
     jobs = jobs_factory(clock)
     store = Store()
     observer = Observer()
-    catalog = Catalog({("old-model", "a" * 40): _spec("old-model", "a" * 40), ("new-model", "b" * 40): _spec("new-model", "b" * 40)})
+    catalog = Catalog(
+        {("old-model", "a" * 40): _spec("old-model", "a" * 40), ("new-model", "b" * 40): _spec("new-model", "b" * 40)}
+    )
     service = ReembedService(
         assets=world_assets,
         spaces=spaces,
@@ -290,7 +294,13 @@ def test_reembed_pages_through_own_assets_and_never_queues_telegram_or_peer_file
     progress = asyncio.run(world.service.run(NEW))
 
     embedding_jobs = world.jobs.of_type(JobType.EMBEDDING)
-    assert sorted(job.asset_id or "" for job in embedding_jobs) == ["asset_1", "asset_2", "asset_3", "asset_4", "asset_5"]
+    assert sorted(job.asset_id or "" for job in embedding_jobs) == [
+        "asset_1",
+        "asset_2",
+        "asset_3",
+        "asset_4",
+        "asset_5",
+    ]
     assert all(job.payload == {"asset_id": job.asset_id, "space_id": NEW} for job in embedding_jobs)
     assert (progress.total, progress.done, progress.queued) == (5, 0, 5)
     # Keyset pages of 3 over 8 live assets: three calls, each after the last id of the previous page.
@@ -301,7 +311,9 @@ def test_reembed_pages_through_own_assets_and_never_queues_telegram_or_peer_file
 def test_reembed_skips_assets_already_in_the_space_and_assets_with_a_pending_job() -> None:
     world = _world({OLD: EmbeddingSpaceState.ACTIVE, NEW: EmbeddingSpaceState.BUILDING}, _library())
     world.vectors.embedded[NEW] = {"asset_1"}
-    asyncio.run(world.jobs.enqueue(type=JobType.EMBEDDING, priority=4, payload={"asset_id": "asset_2"}, asset_id="asset_2"))
+    asyncio.run(
+        world.jobs.enqueue(type=JobType.EMBEDDING, priority=4, payload={"asset_id": "asset_2"}, asset_id="asset_2")
+    )
 
     progress = asyncio.run(world.service.run(NEW))
 

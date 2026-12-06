@@ -67,7 +67,7 @@ class _Store:
 
 class _Materializer:
     @asynccontextmanager
-    async def materialize(self, blob_ref: BlobRef):  # noqa: ANN201
+    async def materialize(self, blob_ref: BlobRef):
         yield Path("source.jpg")
 
 
@@ -85,7 +85,7 @@ class _Manifest:
     def __init__(self) -> None:
         self.events: list[tuple[ManifestEventType, str, dict[str, object]]] = []
 
-    async def append(self, *, type, entity_type, entity_id, payload):  # noqa: A002, ANN001, ANN201
+    async def append(self, *, type, entity_type, entity_id, payload):
         self.events.append((type, entity_id, payload))
 
 
@@ -95,7 +95,9 @@ class _Clock:
 
 
 def _ref(blob_id: str, kind: BlobKind) -> BlobRef:
-    return BlobRef(id=blob_id, asset_id="asset_1", backend=StorageBackend.LOCAL, kind=kind, object_key=f"k/{blob_id}", size_bytes=1)
+    return BlobRef(
+        id=blob_id, asset_id="asset_1", backend=StorageBackend.LOCAL, kind=kind, object_key=f"k/{blob_id}", size_bytes=1
+    )
 
 
 def _generated(kind: BlobKind, thumbhash: str | None, width: int) -> GeneratedMediaFile:

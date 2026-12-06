@@ -1,16 +1,20 @@
-import { useEffect, useRef, useState } from "react";
 import { CircleCheck, MonitorSmartphone, TriangleAlert } from "lucide-react";
-
-import { apiClient } from "../../api/client";
+import { useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../../api/client";
-import { approvePairingRequest, listPairingRequests, rejectPairingRequest, reviewPairingRequest } from "../../api/pairing";
+import { apiClient } from "../../api/client";
 import type { Pairing, PairingRequest } from "../../api/pairing";
+import {
+  approvePairingRequest,
+  listPairingRequests,
+  rejectPairingRequest,
+  reviewPairingRequest,
+} from "../../api/pairing";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { Dialog } from "../../components/Dialog";
 import { LoadingState } from "../../components/States";
-import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 import { usePolledResource } from "../../lib/usePolledResource";
 import { deviceDisplayName } from "../devices/deviceLabels";
 import { errorCode } from "../onboarding/apiErrors";
@@ -112,7 +116,9 @@ function ReviewDialog({
     setActing(approve ? "approve" : "reject");
     setFailure(null);
     try {
-      const result = approve ? await approvePairingRequest(request.id, client) : await rejectPairingRequest(request.id, client);
+      const result = approve
+        ? await approvePairingRequest(request.id, client)
+        : await rejectPairingRequest(request.id, client);
       session.setPairing(result);
       if (!approve) onClose(true);
     } catch (caught) {
@@ -140,7 +146,11 @@ function ReviewDialog({
           </Button>
         ) : (
           <>
-            <Button disabled={acting !== null || loading || working} loading={acting === "reject"} onClick={() => void decide(false)}>
+            <Button
+              disabled={acting !== null || loading || working}
+              loading={acting === "reject"}
+              onClick={() => void decide(false)}
+            >
               {t("hostPair.approve.reject")}
             </Button>
             <Button

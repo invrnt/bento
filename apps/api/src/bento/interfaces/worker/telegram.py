@@ -97,7 +97,7 @@ async def run_inbox_loop(settings: Settings, stop_event: asyncio.Event, *, servi
             failures += 1
             delay = min(IDLE_SECONDS * 2**failures, MAX_BACKOFF_SECONDS)
             LOGGER.info("Inbox scan postponed: %s", exc.code)
-        except Exception:  # noqa: BLE001 - the loop must survive anything and retry later
+        except Exception:
             failures += 1
             delay = min(IDLE_SECONDS * 2**failures, MAX_BACKOFF_SECONDS)
             LOGGER.exception("Inbox scan failed")

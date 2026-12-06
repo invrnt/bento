@@ -13,15 +13,18 @@ export const esOnboarding = {
   "setup.continue": "Continuar",
   "setup.loading": "Abriendo Bento…",
   "setup.unavailable.title": "Bento no pudo arrancar",
-  "setup.unavailable.body": "El servicio local de Bento no respondió. Tus archivos siguen a salvo; vuelve a intentarlo en un momento.",
+  "setup.unavailable.body":
+    "El servicio local de Bento no respondió. Tus archivos siguen a salvo; vuelve a intentarlo en un momento.",
   "setup.stepOf": "Paso {current} de {total}",
 
   "firstRun.documentTitle": "Bienvenida",
   "firstRun.welcome.eyebrow": "Te damos la bienvenida a Bento",
   "firstRun.reconnect.closed.title": "Tu sesión de Telegram se cerró en este equipo",
-  "firstRun.reconnect.closed.body": "Tu biblioteca local sigue aquí. Conecta tu Telegram otra vez para seguir sincronizando con tus otros dispositivos.",
+  "firstRun.reconnect.closed.body":
+    "Tu biblioteca local sigue aquí. Conecta tu Telegram otra vez para seguir sincronizando con tus otros dispositivos.",
   "firstRun.reconnect.removed.title": "Este equipo se quitó de tu nube",
-  "firstRun.reconnect.removed.body": "Otro de tus dispositivos lo quitó. Tu biblioteca local sigue aquí. Para volver a sincronizar, conecta tu Telegram y une este equipo otra vez.",
+  "firstRun.reconnect.removed.body":
+    "Otro de tus dispositivos lo quitó. Tu biblioteca local sigue aquí. Para volver a sincronizar, conecta tu Telegram y une este equipo otra vez.",
   "firstRun.reconnect.connect": "Conectar Telegram",
   "firstRun.welcome.title": "Tu nube privada, sin límite de espacio, guardada en tu Telegram.",
   "firstRun.welcome.body": "Tus fotos y archivos se cifran en este equipo antes de salir. Solo tú puedes abrirlos.",
@@ -34,7 +37,8 @@ export const esOnboarding = {
   "firstRun.welcome.start": "Empezar",
   "firstRun.welcome.join": "Ya uso Bento en otro dispositivo",
   "firstRun.welcome.localOnly": "Usar solo en este equipo",
-  "firstRun.welcome.legal": "Bento usa la API de Telegram y no está afiliado a Telegram. Telegram no garantiza por contrato un espacio ilimitado.",
+  "firstRun.welcome.legal":
+    "Bento usa la API de Telegram y no está afiliado a Telegram. Telegram no garantiza por contrato un espacio ilimitado.",
 
   "firstRun.telegram.title": "Conecta tu Telegram",
   "firstRun.telegram.body": "Bento guardará tu nube cifrada en tu propia cuenta. Tus mensajes no se tocan.",
@@ -48,7 +52,8 @@ export const esOnboarding = {
   "firstRun.creating.failedHint": "Comprueba tu conexión a internet e inténtalo otra vez.",
 
   "firstRun.backup.title": "Elige qué respaldar",
-  "firstRun.backup.body": "Bento guardará estas carpetas en tu nube y seguirá añadiendo lo nuevo. Nunca borra nada de tu equipo.",
+  "firstRun.backup.body":
+    "Bento guardará estas carpetas en tu nube y seguirá añadiendo lo nuevo. Nunca borra nada de tu equipo.",
   "firstRun.backup.listLabel": "Carpetas para respaldar",
   "firstRun.backup.empty": "No encontramos carpetas habituales. Añade las que quieras respaldar.",
   "firstRun.backup.added": "En respaldo",
@@ -56,7 +61,8 @@ export const esOnboarding = {
   "firstRun.backup.someFailed": "Algunas carpetas no se pudieron añadir. Desmárcalas o elige otras para continuar.",
 
   "firstRun.kit.title": "Guarda tu kit de recuperación",
-  "firstRun.kit.body": "Si pierdes todos tus dispositivos, tu Telegram y este código son la única forma de recuperar tu nube.",
+  "firstRun.kit.body":
+    "Si pierdes todos tus dispositivos, tu Telegram y este código son la única forma de recuperar tu nube.",
 
   "firstRun.done.title": "Todo listo",
   "firstRun.done.body": "Todo lo que guardes aquí estará también en tu Telegram, cifrado.",
@@ -92,9 +98,11 @@ export const esOnboarding = {
   "signIn.password.hint": "Pista: {hint}",
   "signIn.password.submit": "Iniciar sesión",
   "signIn.flood.title": "Telegram pidió esperar",
-  "signIn.flood.body": "Hubo demasiados intentos. Telegram pidió esperar {time}; podrás intentarlo otra vez en {clock}.",
+  "signIn.flood.body":
+    "Hubo demasiados intentos. Telegram pidió esperar {time}; podrás intentarlo otra vez en {clock}.",
   "signIn.flood.ready": "Ya puedes intentarlo otra vez.",
-  "signIn.error.notAvailable": "Esta versión de Bento no puede conectarse a Telegram. Puedes usar Bento solo en este equipo.",
+  "signIn.error.notAvailable":
+    "Esta versión de Bento no puede conectarse a Telegram. Puedes usar Bento solo en este equipo.",
   "signIn.error.expired": "El inicio de sesión caducó. Empieza otra vez.",
   "signIn.error.codeInvalid": "El código no es correcto. Revísalo e inténtalo otra vez.",
   "signIn.error.passwordInvalid": "La contraseña no es correcta. Inténtalo otra vez.",
@@ -103,7 +111,8 @@ export const esOnboarding = {
   "signIn.error.generic": "No se pudo iniciar sesión en Telegram. Inténtalo otra vez.",
 
   "join.code.title": "Conecta este equipo a tu nube",
-  "join.code.body": "En tu otro dispositivo, abre Bento › Ajustes › Dispositivos › Añadir dispositivo y escribe aquí el código que aparece.",
+  "join.code.body":
+    "En tu otro dispositivo, abre Bento › Ajustes › Dispositivos › Añadir dispositivo y escribe aquí el código que aparece.",
   "join.code.label": "Código de emparejamiento",
   "join.code.placeholder": "K7Q2-MXR9-T4WA",
   "join.code.hint": "También puedes pegar el enlace que te muestra el otro dispositivo.",
@@ -133,7 +142,8 @@ export const esOnboarding = {
   "join.pairing.waitingApproval": "Esperando la confirmación…",
   "join.pairing.receiving": "Recibiendo acceso a tu nube…",
   "join.pairing.matchTitle": "¿Ves los mismos emojis en tu otro dispositivo?",
-  "join.pairing.matchBody": "Compáralos con los que muestra tu otro dispositivo al pulsar «Revisar». Si alguno es distinto, otra persona respondió a esta solicitud.",
+  "join.pairing.matchBody":
+    "Compáralos con los que muestra tu otro dispositivo al pulsar «Revisar». Si alguno es distinto, otra persona respondió a esta solicitud.",
   "join.pairing.match": "Coinciden",
   "join.pairing.noMatch": "No coinciden",
   "join.pairing.vaultLabel": "Nube a la que se unirá este equipo",
@@ -141,18 +151,24 @@ export const esOnboarding = {
   "join.pairing.vaultDevices.one": "{count} dispositivo",
   "join.pairing.vaultDevices.other": "{count} dispositivos",
   "join.pairing.confirmFailed": "No se pudo confirmar. Inténtalo otra vez.",
-  "join.pairing.confirmedBody": "Pulsa «Añadir» en tu otro dispositivo si aún no lo hiciste. Este equipo solo aceptará el acceso de ese dispositivo.",
+  "join.pairing.confirmedBody":
+    "Pulsa «Añadir» en tu otro dispositivo si aún no lo hiciste. Este equipo solo aceptará el acceso de ese dispositivo.",
   "join.pairing.waitingAccess": "Esperando el acceso…",
   "join.pairing.mismatchTitle": "No se añadió este equipo",
-  "join.pairing.mismatchBody": "Como los emojis no coincidían, este equipo no aceptó ningún acceso. Vuelve a pedirlo o usa tu código de recuperación.",
+  "join.pairing.mismatchBody":
+    "Como los emojis no coincidían, este equipo no aceptó ningún acceso. Vuelve a pedirlo o usa tu código de recuperación.",
   "join.pairing.telegramTitle": "Inicia sesión en Telegram",
-  "join.pairing.telegramBody": "Tu otro dispositivo no pudo iniciar sesión por ti. Escanea este código con Telegram en tu móvil para continuar.",
+  "join.pairing.telegramBody":
+    "Tu otro dispositivo no pudo iniciar sesión por ti. Escanea este código con Telegram en tu móvil para continuar.",
   "join.pairing.rejectedTitle": "La solicitud fue rechazada",
-  "join.pairing.rejectedBody": "Tu otro dispositivo eligió «No soy yo». Si fuiste tú, genera un código nuevo e inténtalo otra vez.",
+  "join.pairing.rejectedBody":
+    "Tu otro dispositivo eligió «No soy yo». Si fuiste tú, genera un código nuevo e inténtalo otra vez.",
   "join.pairing.expiredTitle": "El código caducó",
-  "join.pairing.expiredBody": "Los códigos duran unos minutos. Genera uno nuevo en tu otro dispositivo (Ajustes › Dispositivos › Añadir dispositivo).",
+  "join.pairing.expiredBody":
+    "Los códigos duran unos minutos. Genera uno nuevo en tu otro dispositivo (Ajustes › Dispositivos › Añadir dispositivo).",
   "join.pairing.cancelledTitle": "Se canceló el emparejamiento",
-  "join.pairing.cancelledBody": "El otro dispositivo cerró la ventana de emparejamiento. Puedes empezar otra vez cuando quieras.",
+  "join.pairing.cancelledBody":
+    "El otro dispositivo cerró la ventana de emparejamiento. Puedes empezar otra vez cuando quieras.",
   "join.pairing.failedTitle": "No se pudo conectar",
   "join.pairing.retry": "Probar otra vez",
   "join.signin.title": "Conecta tu Telegram",
@@ -174,17 +190,21 @@ export const esOnboarding = {
   "join.noVault.body": "Esta cuenta de Telegram todavía no tiene una nube. Puedes crearla ahora.",
   "join.noVault.create": "Crear mi nube",
   "join.bootstrap.title": "Descargando tu biblioteca…",
-  "join.bootstrap.body": "Tus fotos y archivos irán apareciendo poco a poco. Puedes empezar a usar Bento mientras tanto.",
+  "join.bootstrap.body":
+    "Tus fotos y archivos irán apareciendo poco a poco. Puedes empezar a usar Bento mientras tanto.",
   "join.bootstrap.doneTitle": "Tu biblioteca está lista",
   "join.bootstrap.doneBody": "Este equipo ya forma parte de tu nube.",
   "join.bootstrap.continue": "Seguir mientras se descarga",
   "join.bootstrap.open": "Abrir mi biblioteca",
   "join.already.title": "Este equipo ya está en tu nube",
-  "join.already.body": "Bento ya está conectado aquí. Para añadir otro equipo, abre Ajustes › Dispositivos en este equipo.",
+  "join.already.body":
+    "Bento ya está conectado aquí. Para añadir otro equipo, abre Ajustes › Dispositivos en este equipo.",
   "join.already.back": "Volver a Bento",
   "join.removed.title": "Este equipo se quitó de tu nube",
-  "join.removed.body": "Otro de tus dispositivos lo quitó, así que dejó de sincronizarse. Tu biblioteca local sigue en este equipo: no se borró nada.",
-  "join.removed.next": "Para volver a sincronizar, únelo otra vez desde otro dispositivo o con tu kit de recuperación. Bento lo añadirá como un dispositivo nuevo.",
+  "join.removed.body":
+    "Otro de tus dispositivos lo quitó, así que dejó de sincronizarse. Tu biblioteca local sigue en este equipo: no se borró nada.",
+  "join.removed.next":
+    "Para volver a sincronizar, únelo otra vez desde otro dispositivo o con tu kit de recuperación. Bento lo añadirá como un dispositivo nuevo.",
   "join.removed.rejoin": "Volver a unir este equipo",
 
   "bootstrap.title": "Descargando tu biblioteca…",
@@ -195,16 +215,22 @@ export const esOnboarding = {
 
   "pairing.sas.label": "Emojis de verificación: {emojis}",
   "pairing.sas.hint": "Si no coinciden, elige «No soy yo».",
-  "pairing.problem.wrongCode": "El código no coincide. Revisa que lo escribiste bien o genera uno nuevo en tu otro dispositivo.",
+  "pairing.problem.wrongCode":
+    "El código no coincide. Revisa que lo escribiste bien o genera uno nuevo en tu otro dispositivo.",
   "pairing.problem.notFound": "Este código ya no es válido. Genera uno nuevo en tu otro dispositivo.",
-  "pairing.problem.relayUnavailable": "No pudimos usar el servicio de emparejamiento. Inicia sesión en Telegram en este equipo y pide acceso a tus otros dispositivos.",
+  "pairing.problem.relayUnavailable":
+    "No pudimos usar el servicio de emparejamiento. Inicia sesión en Telegram en este equipo y pide acceso a tus otros dispositivos.",
   "pairing.problem.rateLimited": "Hubo demasiados intentos. Espera un momento e inténtalo otra vez.",
-  "pairing.problem.telegramLogin": "No se pudo iniciar sesión en Telegram desde el otro dispositivo. Inténtalo otra vez.",
+  "pairing.problem.telegramLogin":
+    "No se pudo iniciar sesión en Telegram desde el otro dispositivo. Inténtalo otra vez.",
   "pairing.problem.network": "No hay conexión. Comprueba tu internet en los dos equipos e inténtalo otra vez.",
   "pairing.problem.generic": "Algo falló durante el emparejamiento. Inténtalo otra vez.",
-  "pairing.problem.requestTaken": "Otro dispositivo respondió a esta solicitud. Si no fuiste tú, cancela en el equipo nuevo.",
-  "pairing.problem.vaultAmbiguous": "Tu cuenta de Telegram tiene varias nubes de Bento y no sabemos a cuál unirte. Usa un código de emparejamiento o tu código de recuperación.",
-  "pairing.problem.deviceRemoved": "Ese equipo se quitó de tu nube, así que no puede volver con la misma identidad. Inténtalo otra vez desde el equipo nuevo para que se una como un dispositivo nuevo.",
+  "pairing.problem.requestTaken":
+    "Otro dispositivo respondió a esta solicitud. Si no fuiste tú, cancela en el equipo nuevo.",
+  "pairing.problem.vaultAmbiguous":
+    "Tu cuenta de Telegram tiene varias nubes de Bento y no sabemos a cuál unirte. Usa un código de emparejamiento o tu código de recuperación.",
+  "pairing.problem.deviceRemoved":
+    "Ese equipo se quitó de tu nube, así que no puede volver con la misma identidad. Inténtalo otra vez desde el equipo nuevo para que se una como un dispositivo nuevo.",
 
   "hostPair.title": "Añadir dispositivo",
   "hostPair.loading": "Preparando un código…",
@@ -233,7 +259,8 @@ export const esOnboarding = {
   "hostPair.failed.title": "No se pudo añadir el dispositivo",
   "hostPair.relay.title": "El emparejamiento rápido no está disponible",
   "hostPair.relay.body": "No pudimos conectar con el servicio que une tus dispositivos.",
-  "hostPair.relay.fallback": "En el otro equipo, inicia sesión en Telegram y elige «Pedir acceso a mis otros dispositivos». La solicitud aparecerá aquí para que la apruebes.",
+  "hostPair.relay.fallback":
+    "En el otro equipo, inicia sesión en Telegram y elige «Pedir acceso a mis otros dispositivos». La solicitud aparecerá aquí para que la apruebes.",
   "hostPair.startFailed": "No se pudo preparar un código. Inténtalo otra vez.",
   "hostPair.actionFailed": "No se pudo completar la acción. Inténtalo otra vez.",
   "hostPair.newCode": "Generar otro código",
@@ -247,7 +274,8 @@ export const esOnboarding = {
   "hostPair.enter.back": "Mostrar mi código",
   "hostPair.enter.connecting": "Conectando con el otro equipo…",
   "hostPair.enter.wrongCode": "Revisa el código: no coincide con el del otro equipo.",
-  "hostPair.enter.notFound": "Ningún equipo está mostrando ese código. Revisa que lo escribiste bien o genera uno nuevo en el otro equipo.",
+  "hostPair.enter.notFound":
+    "Ningún equipo está mostrando ese código. Revisa que lo escribiste bien o genera uno nuevo en el otro equipo.",
   "hostPair.enter.expiredBody": "Genera un código nuevo en el otro equipo y escríbelo otra vez.",
 
   "pairReq.title": "Un dispositivo nuevo quiere unirse",
@@ -281,11 +309,13 @@ export const esOnboarding = {
   "devices.remove.title": "¿Quitar «{name}»?",
   "devices.remove.consequence.sync": "Dejará de sincronizarse y se cerrará su sesión de Telegram.",
   "devices.remove.consequence.local": "Lo que ya descargó seguirá en ese equipo: no se puede borrar a distancia.",
-  "devices.remove.consequence.kit": "Bento cambiará las claves de tu nube y te dará un kit de recuperación nuevo. El actual dejará de funcionar.",
+  "devices.remove.consequence.kit":
+    "Bento cambiará las claves de tu nube y te dará un kit de recuperación nuevo. El actual dejará de funcionar.",
   "devices.remove.confirm": "Quitar dispositivo",
   "devices.remove.failed": "No se pudo quitar el dispositivo. Inténtalo otra vez.",
   "devices.removed": "Quitaste «{name}» de tu nube.",
-  "devices.sessionOpen": "Telegram todavía no permite cerrar la sesión de «{name}». Ciérrala desde Telegram › Ajustes › Dispositivos.",
+  "devices.sessionOpen":
+    "Telegram todavía no permite cerrar la sesión de «{name}». Ciérrala desde Telegram › Ajustes › Dispositivos.",
   "devices.newKit.title": "Guarda tu nuevo kit de recuperación",
   "devices.newKit.body": "Tu código anterior ya no funciona. Guarda este para poder recuperar tu nube.",
   "devices.new": "Nuevo",
@@ -300,12 +330,15 @@ export const esOnboarding = {
   "devices.remove.thisDeviceKeeps": "Este dispositivo: siempre conserva el acceso",
   "devices.remove.excluded.one": "También se quitará 1 dispositivo más",
   "devices.remove.excluded.other": "También se quitarán {count} dispositivos más",
-  "devices.remove.excluded.body": "No recibirán las claves nuevas, así que no podrán abrir lo que subas a partir de ahora. Lo que ya descargaron seguirá en esos equipos: no se puede borrar a distancia. Su sesión de Telegram seguirá abierta hasta que la cierres desde Telegram.",
+  "devices.remove.excluded.body":
+    "No recibirán las claves nuevas, así que no podrán abrir lo que subas a partir de ahora. Lo que ya descargaron seguirá en esos equipos: no se puede borrar a distancia. Su sesión de Telegram seguirá abierta hasta que la cierres desde Telegram.",
   "devices.remove.confirmMany": "Quitar {count} dispositivos",
-  "devices.remove.exclusionInvalid": "La lista de dispositivos cambió mientras la revisabas. Revísala otra vez y vuelve a intentarlo.",
+  "devices.remove.exclusionInvalid":
+    "La lista de dispositivos cambió mientras la revisabas. Revísala otra vez y vuelve a intentarlo.",
   "devices.removedMore.one": "Quitaste «{name}» y 1 dispositivo más de tu nube.",
   "devices.removedMore.other": "Quitaste «{name}» y {count} dispositivos más de tu nube.",
-  "devices.excludedSessionsOpen": "Los demás dispositivos que quitaste conservan su sesión de Telegram. Ciérrala desde Telegram › Ajustes › Dispositivos.",
+  "devices.excludedSessionsOpen":
+    "Los demás dispositivos que quitaste conservan su sesión de Telegram. Ciérrala desde Telegram › Ajustes › Dispositivos.",
 
   "recovery.code.label": "Código de recuperación",
   "recovery.copy": "Copiar",
@@ -316,7 +349,8 @@ export const esOnboarding = {
   "recovery.pdfName": "Kit de recuperación de Bento",
   "recovery.pdfSaved": "PDF guardado.",
   "recovery.pdfFailed": "No se pudo guardar el PDF. Inténtalo otra vez.",
-  "recovery.keepSafe": "Guárdalo fuera de este equipo. Cualquiera que tenga tu Telegram y este código puede abrir tu nube.",
+  "recovery.keepSafe":
+    "Guárdalo fuera de este equipo. Cualquiera que tenga tu Telegram y este código puede abrir tu nube.",
   "recovery.confirm.label": "Último grupo del código",
   "recovery.confirm.hint": "Escríbelo para confirmar que guardaste el kit.",
   "recovery.confirm.submit": "Confirmar",
@@ -331,27 +365,33 @@ export const esOnboarding = {
   "recovery.sheet.created": "Nube creada el",
   "recovery.sheet.printed": "Kit generado el",
   "recovery.sheet.keep": "Guárdalo fuera de este equipo. Con tu Telegram y este código puedes recuperar todo.",
-  "recovery.sheet.howTo": "Para usarlo: abre Bento en un equipo nuevo, elige «Ya uso Bento en otro dispositivo» › «No tengo el otro dispositivo», inicia sesión en Telegram y escribe este código.",
+  "recovery.sheet.howTo":
+    "Para usarlo: abre Bento en un equipo nuevo, elige «Ya uso Bento en otro dispositivo» › «No tengo el otro dispositivo», inicia sesión en Telegram y escribe este código.",
   "recovery.sheet.warningTitle": "Importante:",
-  "recovery.sheet.warning": "cualquier persona con acceso a tu Telegram y a este código puede abrir tu nube. No lo compartas ni lo guardes junto a tu teléfono.",
+  "recovery.sheet.warning":
+    "cualquier persona con acceso a tu Telegram y a este código puede abrir tu nube. No lo compartas ni lo guardes junto a tu teléfono.",
   "recovery.sheet.footer": "{brand} no guarda copias de este código. Si generas uno nuevo, este dejará de funcionar.",
   "recovery.section.title": "Kit de recuperación",
-  "recovery.section.body": "Con tu Telegram y este código puedes recuperar tu nube en un equipo nuevo. Bento no guarda el código: solo lo verás al generarlo.",
+  "recovery.section.body":
+    "Con tu Telegram y este código puedes recuperar tu nube en un equipo nuevo. Bento no guarda el código: solo lo verás al generarlo.",
   "recovery.status.saved": "Guardado",
   "recovery.status.notSaved": "Sin guardar",
   "recovery.status.stale": "Ya no sirve",
   "recovery.stale.title": "Tu kit de recuperación ya no sirve. Genera uno nuevo.",
-  "recovery.stale.body": "Las claves de tu nube cambiaron (por ejemplo, al quitar un dispositivo) y el código que guardaste ya no la abre.",
+  "recovery.stale.body":
+    "Las claves de tu nube cambiaron (por ejemplo, al quitar un dispositivo) y el código que guardaste ya no la abre.",
   "recovery.section.rotate": "Generar nuevo código",
   "recovery.section.verify": "Verificar código",
   "recovery.rotate.title": "¿Generar un nuevo código?",
   "recovery.rotate.bodySaved": "Tu código actual dejará de funcionar. Tendrás que guardar el nuevo kit.",
-  "recovery.rotate.bodyUnsaved": "Bento creará un código nuevo para tu kit. Cualquier código anterior dejará de funcionar.",
+  "recovery.rotate.bodyUnsaved":
+    "Bento creará un código nuevo para tu kit. Cualquier código anterior dejará de funcionar.",
   "recovery.rotate.note": "El código solo se muestra una vez. Ten a mano dónde guardarlo.",
   "recovery.rotate.confirm": "Generar código",
   "recovery.rotate.failed": "No se pudo generar un código nuevo. Inténtalo otra vez.",
   "recovery.kit.title": "Guarda tu kit de recuperación",
-  "recovery.kit.why": "Si pierdes todos tus dispositivos, tu Telegram y este código son la única forma de recuperar tu nube.",
+  "recovery.kit.why":
+    "Si pierdes todos tus dispositivos, tu Telegram y este código son la única forma de recuperar tu nube.",
   "recovery.verify.title": "Verificar código",
   "recovery.verify.body": "Asegúrate de que el código que guardaste sigue funcionando. No se cambia nada.",
   "recovery.verify.submit": "Verificar",
@@ -363,7 +403,8 @@ export const esOnboarding = {
   "account.premium": "Premium",
   "account.signOut": "Cerrar sesión",
   "account.signOut.title": "¿Cerrar sesión de Telegram?",
-  "account.signOut.body": "Tu biblioteca se queda en este equipo, pero Bento dejará de respaldar y de sincronizar con tus otros dispositivos hasta que vuelvas a iniciar sesión.",
+  "account.signOut.body":
+    "Tu biblioteca se queda en este equipo, pero Bento dejará de respaldar y de sincronizar con tus otros dispositivos hasta que vuelvas a iniciar sesión.",
   "account.signOut.confirm": "Cerrar sesión",
   "account.signOut.failed": "No se pudo cerrar la sesión. Inténtalo otra vez.",
   "account.usage.space": "En tu nube",
@@ -379,7 +420,8 @@ export const esOnboarding = {
   "account.privacy.title": "Qué ve Telegram",
   "account.privacy.encrypted": "Nombres, carpetas, fotos y textos se cifran en tus equipos antes de salir.",
   "account.privacy.telegramSees": "Telegram solo ve archivos cifrados, sus tamaños y cuándo se suben.",
-  "account.privacy.noServers": "Bento no tiene servidores que guarden tus archivos. Al añadir un dispositivo, solo pasan mensajes cifrados durante unos minutos.",
+  "account.privacy.noServers":
+    "Bento no tiene servidores que guarden tus archivos. Al añadir un dispositivo, solo pasan mensajes cifrados durante unos minutos.",
 
   "settingsNav.description": "Tu cuenta, tus dispositivos y cómo trabaja Bento en este equipo.",
   "settingsNav.general": "General",
@@ -398,7 +440,8 @@ export const esOnboarding = {
   "prefs.theme.body": "Automático sigue el modo claro u oscuro de tu equipo.",
   "prefs.desktop.title": "Al iniciar y cerrar",
   "prefs.desktop.body": "Cómo se comporta Bento en este equipo.",
-  "prefs.desktop.browserOnly": "Abrir al iniciar sesión, seguir en segundo plano y descargar actualizaciones solas están disponibles en Bento Desktop.",
+  "prefs.desktop.browserOnly":
+    "Abrir al iniciar sesión, seguir en segundo plano y descargar actualizaciones solas están disponibles en Bento Desktop.",
   "prefs.launchAtLogin.label": "Abrir Bento al iniciar sesión",
   "prefs.launchAtLogin.body": "Así tus carpetas se respaldan sin que tengas que acordarte.",
   "prefs.background.label": "Seguir en segundo plano al cerrar la ventana",
@@ -411,7 +454,8 @@ export const esOnboarding = {
   "backup.folders.title": "Carpetas",
   "backup.folders.body": "Bento guarda lo nuevo de estas carpetas. Borrar algo en tu equipo nunca lo borra de Bento.",
   "backup.folders.empty": "Todavía no respaldas ninguna carpeta.",
-  "backup.localNote": "Mientras uses Bento solo en este equipo, las carpetas se guardan aquí. Se subirán a tu nube cuando conectes Telegram.",
+  "backup.localNote":
+    "Mientras uses Bento solo en este equipo, las carpetas se guardan aquí. Se subirán a tu nube cuando conectes Telegram.",
   "backup.loadFailed": "No se pudieron cargar tus carpetas.",
   "backup.addFolder": "Añadir carpeta…",
   "backup.pickTitle": "Elige una carpeta para respaldar",
@@ -463,16 +507,19 @@ export const esOnboarding = {
   "smartSearch.body": "Bento puede leer el texto de tus imágenes y entender de qué tratan. Todo ocurre en este equipo.",
   "smartSearch.ocr.label": "Texto en imágenes (OCR)",
   "smartSearch.ocr.body": "Encuentra fotos, capturas y documentos escaneados por el texto que contienen.",
-  "smartSearch.ocr.addonHint": "Al activarlo, Bento descargará e instalará automáticamente el motor de OCR en este equipo.",
+  "smartSearch.ocr.addonHint":
+    "Al activarlo, Bento descargará e instalará automáticamente el motor de OCR en este equipo.",
   "smartSearch.ocr.downloading": "Descargando motor de OCR… {done} de {total}",
   "smartSearch.ocr.downloadingStart": "Descargando motor de OCR…",
   "smartSearch.ocr.verifying": "Verificando e instalando motor de OCR…",
   "smartSearch.ocr.installError": "No se pudo instalar el motor de OCR. Inténtalo de nuevo.",
   "smartSearch.ocr.retry": "Reintentar instalación",
   "smartSearch.semantic.label": "Buscar por significado",
-  "smartSearch.semantic.body": "Encuentra cosas aunque no recuerdes las palabras exactas, como «cumpleaños en la playa». Funciona en este equipo, sin internet.",
+  "smartSearch.semantic.body":
+    "Encuentra cosas aunque no recuerdes las palabras exactas, como «cumpleaños en la playa». Funciona en este equipo, sin internet.",
   "smartSearch.peerIndexing.label": "Indexar archivos de otros dispositivos",
-  "smartSearch.peerIndexing.body": "Usa las vistas previas de tu bóveda (nunca descarga los archivos originales). Los archivos traídos desde Telegram no se indexan.",
+  "smartSearch.peerIndexing.body":
+    "Usa las vistas previas de tu bóveda (nunca descarga los archivos originales). Los archivos traídos desde Telegram no se indexan.",
   "smartSearch.locked": "Esta opción la controla la configuración de este equipo.",
   "smartSearch.badge.working": "En curso",
   "smartSearch.badge.paused": "En pausa",
@@ -496,7 +543,8 @@ export const esOnboarding = {
   "smartSearch.progress.indexing": "Progreso de la revisión",
   "smartSearch.announce.progress": "{state}, {percent}",
   "smartSearch.activate.title": "Activar la búsqueda por significado",
-  "smartSearch.activate.body": "Bento descargará un modelo de {size} desde {host} y lo guardará en este equipo. Después revisará tus archivos poco a poco, sin frenar el equipo. Tus archivos no salen de este equipo.",
+  "smartSearch.activate.body":
+    "Bento descargará un modelo de {size} desde {host} y lo guardará en este equipo. Después revisará tus archivos poco a poco, sin frenar el equipo. Tus archivos no salen de este equipo.",
   "smartSearch.activate.license": "Modelo: {modelName} · Licencia {license}",
   "smartSearch.activate.licenseLink": "Leer la licencia",
   "smartSearch.activate.policyLink": "Política de uso del modelo",
@@ -511,7 +559,8 @@ export const esOnboarding = {
   "smartSearch.action.cancel": "Cancelar",
   "smartSearch.action.remove": "Quitar el modelo y liberar {size}",
   "smartSearch.action.update": "Actualizar",
-  "smartSearch.remove.confirm": "La búsqueda por nombre, fecha y texto seguirá funcionando. Puedes volver a activarla cuando quieras.",
+  "smartSearch.remove.confirm":
+    "La búsqueda por nombre, fecha y texto seguirá funcionando. Puedes volver a activarla cuando quieras.",
   "smartSearch.remove.action": "Quitar el modelo",
   "smartSearch.remove.keep": "Conservar",
   "smartSearch.update.available": "Hay una versión nueva del modelo ({size})",
@@ -519,19 +568,23 @@ export const esOnboarding = {
   "smartSearch.update.downloading": "Descargando la versión nueva… {done} de {total}",
   "smartSearch.update.verifying": "Comprobando la versión nueva…",
   "smartSearch.action.useNow": "Usar ya",
-  "smartSearch.useNow.hint": "El modelo nuevo está revisando tus archivos. Mientras tanto, la búsqueda sigue usando el anterior.",
+  "smartSearch.useNow.hint":
+    "El modelo nuevo está revisando tus archivos. Mientras tanto, la búsqueda sigue usando el anterior.",
   "smartSearch.useNow.title": "¿Usar ya el modelo nuevo?",
-  "smartSearch.useNow.body": "Verás los resultados del modelo nuevo desde ahora, pero por un tiempo encontrará menos archivos: solo los que ya revisó. El resto se irá sumando solo, poco a poco.",
+  "smartSearch.useNow.body":
+    "Verás los resultados del modelo nuevo desde ahora, pero por un tiempo encontrará menos archivos: solo los que ya revisó. El resto se irá sumando solo, poco a poco.",
   "smartSearch.useNow.confirm": "Usar ya",
   "smartSearch.useNow.keep": "Esperar a que termine",
   "smartSearch.error.action": "No se pudo completar la acción. Inténtalo otra vez.",
   "smartSearch.error.conflict": "El estado cambió mientras tanto. Ya ves el actual.",
   "smartSearch.error.status": "No se pudo consultar la búsqueda por significado.",
-  "smartSearch.footnote": "Ninguna de las dos envía tus archivos a internet. Buscar por nombre, fecha o tipo funciona siempre.",
+  "smartSearch.footnote":
+    "Ninguna de las dos envía tus archivos a internet. Buscar por nombre, fecha o tipo funciona siempre.",
   "smartSearch.job.model_download": "Descarga del modelo",
   "smartSearch.job.reembed": "Revisión por significado",
   "smartSearch.custom.title": "Modelo propio",
-  "smartSearch.custom.body": "Para usar un modelo GGUF tuyo en lugar del que descarga Bento. Solo se usa con el proveedor «Modelo propio».",
+  "smartSearch.custom.body":
+    "Para usar un modelo GGUF tuyo en lugar del que descarga Bento. Solo se usa con el proveedor «Modelo propio».",
   "smartSearch.custom.custom_model_path.label": "Archivo del modelo (GGUF)",
   "smartSearch.custom.custom_model_path.help": "Ruta al modelo de texto que usará la búsqueda por significado.",
   "smartSearch.custom.custom_mmproj_path.label": "Archivo para imágenes (mmproj)",
@@ -547,7 +600,8 @@ export const esOnboarding = {
   "smartSearch.custom.embedding_server_url.label": "Servidor externo",
   "smartSearch.custom.embedding_server_url.help": "Si lo indicas, Bento no inicia su propio servidor y usa este.",
   "smartSearch.custom.embedding_threads.label": "Núcleos para la búsqueda por significado",
-  "smartSearch.custom.embedding_threads.help": "Cuántos núcleos usa al revisar tus archivos. Menos núcleos, menos ruido.",
+  "smartSearch.custom.embedding_threads.help":
+    "Cuántos núcleos usa al revisar tus archivos. Menos núcleos, menos ruido.",
   "smartSearch.custom.embedding_dimensions.label": "Dimensiones del modelo",
   "smartSearch.custom.embedding_dimensions.help": "Tamaño de cada vector. Debe ser uno de los que admite el modelo.",
   "smartSearch.provider.disabled": "Apagada",
@@ -555,12 +609,14 @@ export const esOnboarding = {
   "smartSearch.provider.custom": "Modelo propio",
   "smartSearch.provider.mock": "Simulada",
   "smartSearch.suggest.title": "¿Quieres buscar por significado?",
-  "smartSearch.suggest.body": "Este equipo puede encontrar tus cosas aunque no recuerdes las palabras exactas. Nada se descarga hasta que lo confirmes.",
+  "smartSearch.suggest.body":
+    "Este equipo puede encontrar tus cosas aunque no recuerdes las palabras exactas. Nada se descarga hasta que lo confirmes.",
   "smartSearch.suggest.details": "Ver detalles",
   "smartSearch.suggest.dismiss": "Ahora no",
   "smartSearch.suggest.started": "La descarga sigue en segundo plano. Puedes verla en Ajustes › Búsqueda inteligente.",
 
-  "advanced.body": "Opciones técnicas para casos especiales. Bento valida cada cambio antes de aplicarlo y te dice si hay que reiniciar algo.",
+  "advanced.body":
+    "Opciones técnicas para casos especiales. Bento valida cada cambio antes de aplicarlo y te dice si hay que reiniciar algo.",
   "advanced.space.label": "Estado de este equipo",
   "advanced.group.storage": "Almacenamiento",
   "advanced.group.storage.help": "Dónde guarda Bento tus datos y cuánto espacio usa en este equipo.",
@@ -590,25 +646,30 @@ export const esOnboarding = {
   "settings.trash_retention_days.label": "Días en la papelera",
   "settings.trash_retention_days.help": "Después de este tiempo, lo que está en la papelera se borra para siempre.",
   "settings.cache_max_gb.label": "Espacio para originales",
-  "settings.cache_max_gb.help": "Máximo de GB de originales que Bento conserva en este equipo; las miniaturas siempre se quedan.",
+  "settings.cache_max_gb.help":
+    "Máximo de GB de originales que Bento conserva en este equipo; las miniaturas siempre se quedan.",
   "settings.backup_pause_on_battery.label": "Pausar con batería",
   "settings.backup_pause_on_battery.help": "Detiene el respaldo de carpetas mientras el equipo usa la batería.",
   "settings.backup_bandwidth_limit_kbps.label": "Límite de subida",
   "settings.backup_bandwidth_limit_kbps.help": "Velocidad máxima del respaldo en kbit/s. 0 significa sin límite.",
   "settings.fake_telegram_dir.label": "Carpeta del Telegram simulado",
   "settings.fake_telegram_dir.help": "Solo para desarrollo y demostraciones.",
-  "firstRun.done.loginItemFailed": "No pudimos activar que Bento se abra al iniciar sesión. Puedes intentarlo en Ajustes › General.",
+  "firstRun.done.loginItemFailed":
+    "No pudimos activar que Bento se abra al iniciar sesión. Puedes intentarlo en Ajustes › General.",
   "recovery.pdfSavedAs": "Guardado como «{name}».",
   "recovery.sheet.qr": "Código QR de tu código de recuperación",
   "prefs.launchAtLogin.failed": "Tu sistema no permitió abrir Bento al iniciar sesión. Inténtalo otra vez más tarde.",
   "advanced.keyFile.title": "Protege esta carpeta",
-  "advanced.keyFile.body": "Este equipo no ofrece un almacén seguro, así que Bento guarda su llave en un archivo dentro de la carpeta de datos. Evita compartir o sincronizar esa carpeta.",
+  "advanced.keyFile.body":
+    "Este equipo no ofrece un almacén seguro, así que Bento guarda su llave en un archivo dentro de la carpeta de datos. Evita compartir o sincronizar esa carpeta.",
   "update.restart": "Reiniciar para actualizar",
   "update.installManual": "Instalar actualización…",
-  "update.idle": "Bento busca versiones nuevas cada pocas horas. Si la descarga automática está activada, la tendrás lista para instalar cuando quieras.",
+  "update.idle":
+    "Bento busca versiones nuevas cada pocas horas. Si la descarga automática está activada, la tendrás lista para instalar cuando quieras.",
   "settingsNav.about": "Acerca de",
   "about.version": "Versión {version}",
   "about.telegramApi": "Bento usa la API de Telegram y no está afiliado a Telegram.",
-  "about.noGuarantee": "Telegram no garantiza por contrato un espacio ilimitado. Si pierdes todos tus dispositivos y también tu kit de recuperación, nadie puede volver a abrir tu nube.",
+  "about.noGuarantee":
+    "Telegram no garantiza por contrato un espacio ilimitado. Si pierdes todos tus dispositivos y también tu kit de recuperación, nadie puede volver a abrir tu nube.",
   "recovery.error.checksum": "Revisa el código: algún carácter no es correcto.",
 } as const;

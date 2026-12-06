@@ -3,11 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_data_dir, pipeline_for
 
 from bento.adapters.backup.suggestions import OsBackupSuggestions
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_data_dir, pipeline_for
 
 
 def _client(tmp_path: Path) -> tuple[TestClient, object]:
@@ -27,9 +27,22 @@ def test_backup_sources_crud_and_validation(tmp_path: Path) -> None:
     assert created.status_code == 200
     body = created.json()
     assert set(body) == {
-        "id", "path", "label", "enabled", "state", "files_total", "files_done",
-        "files_pending", "bytes_pending", "last_scan_at", "error", "kind", "bucket_id",
-        "bucket_kind", "since_ms", "one_shot",
+        "id",
+        "path",
+        "label",
+        "enabled",
+        "state",
+        "files_total",
+        "files_done",
+        "files_pending",
+        "bytes_pending",
+        "last_scan_at",
+        "error",
+        "kind",
+        "bucket_id",
+        "bucket_kind",
+        "since_ms",
+        "one_shot",
     }
     assert body["kind"] == "folder" and body["bucket_id"] is None and body["one_shot"] is False
     assert body["label"] == "Imágenes" and body["enabled"] is True and body["state"] == "scanning"
@@ -93,7 +106,7 @@ def test_backup_suggestions_list_existing_folders(tmp_path: Path) -> None:
     client, components = _client(tmp_path)
     home = tmp_path / "home"
     (home / "Documents").mkdir(parents=True)
-    components.backup._suggestions = OsBackupSuggestions(home=home, platform="darwin", environ={})  # noqa: SLF001
+    components.backup._suggestions = OsBackupSuggestions(home=home, platform="darwin", environ={})
 
     assert client.get("/api/backup/suggestions").json() == {
         "items": [
@@ -125,7 +138,7 @@ def test_import_once_scans_uploads_and_removes_the_source(tmp_path: Path) -> Non
     source = created.json()
     assert source["one_shot"] is True and source["label"] == "USB"
     backup = components.backup  # type: ignore[attr-defined]
-    backup._settle_seconds = 0  # noqa: SLF001
+    backup._settle_seconds = 0
 
     async def run() -> None:
         assert (await backup.scan_source(source["id"])).queued == 1

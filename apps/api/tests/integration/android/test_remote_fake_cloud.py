@@ -9,14 +9,14 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from tests.e2e.harness import Device, device_environ, wait_until
+from tests.e2e.journey_support import wait_for_convergence, wait_for_vault_ready
 
 from bento.adapters.fake_telegram.cloud import DocumentUpload, FakeTelegramCloud
 from bento.adapters.fake_telegram.options import FakeTelegramOptions
 from bento.adapters.fake_telegram.remote import RemoteFakeTelegramCloud, decode, encode, make_http_server
 from bento.domain.errors import DomainError, StorageUnavailableError
 from bento.domain.telegram import TelegramChatKind, TelegramMediaKind
-from tests.e2e.harness import Device, device_environ, wait_until
-from tests.e2e.journey_support import wait_for_convergence, wait_for_vault_ready
 
 
 @pytest.fixture
@@ -83,15 +83,28 @@ def test_fake_telegram_serve_subcommand_refuses_production(tmp_path: Path) -> No
     environ = device_environ(ENVIRONMENT="production")
     result = subprocess.run(
         [sys.executable, "-m", "bento.interfaces.desktop.launcher", "fake-telegram-serve", "--dir", str(tmp_path)],
-        capture_output=True, text=True, env=environ, timeout=60,
+        capture_output=True,
+        text=True,
+        env=environ,
+        timeout=60,
     )
     assert result.returncode != 0 and "production" in result.stderr
 
 
 def test_two_backend_processes_on_one_remote_cloud_converge(tmp_path: Path) -> None:
     served = subprocess.Popen(
-        [sys.executable, "-m", "bento.interfaces.desktop.launcher", "fake-telegram-serve", "--dir", str(tmp_path / "cloud")],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=device_environ(),
+        [
+            sys.executable,
+            "-m",
+            "bento.interfaces.desktop.launcher",
+            "fake-telegram-serve",
+            "--dir",
+            str(tmp_path / "cloud"),
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        env=device_environ(),
     )
     devices: list[Device] = []
     try:
@@ -101,7 +114,12 @@ def test_two_backend_processes_on_one_remote_cloud_converge(tmp_path: Path) -> N
         url = f"http://127.0.0.1:{json.loads(line.split(' ', 1)[1])['port']}"
         for name in ("host", "phone"):
             # Each device points at its own (unused) directory: only the URL connects them.
-            device = Device(name=name, root=tmp_path / name, cloud_dir=tmp_path / f"{name}-unused", extra_env={"BENTO_FAKE_TELEGRAM_URL": url})
+            device = Device(
+                name=name,
+                root=tmp_path / name,
+                cloud_dir=tmp_path / f"{name}-unused",
+                extra_env={"BENTO_FAKE_TELEGRAM_URL": url},
+            )
             devices.append(device.start())
         host, phone = devices
         host.sign_in_with_qr()
@@ -118,8 +136,12 @@ def test_two_backend_processes_on_one_remote_cloud_converge(tmp_path: Path) -> N
         snapshot = wait_for_convergence(host, phone, lambda shot: asset["id"] in shot["assets"], timeout=60)
         assert asset["id"] in snapshot["assets"]
         content = wait_until(
-            lambda: (r := phone.request("GET", f"/assets/{asset['id']}/download", expect=(200, 503))).status_code == 200 and r.content,
-            timeout=60, message="phone download",
+            lambda: (
+                (r := phone.request("GET", f"/assets/{asset['id']}/download", expect=(200, 503))).status_code == 200
+                and r.content
+            ),
+            timeout=60,
+            message="phone download",
         )
         assert content == b"desde el escritorio"
         assert not (tmp_path / "host-unused").exists() and not (tmp_path / "phone-unused").exists()

@@ -14,7 +14,8 @@ export class RendererEventQueue<T> {
   constructor(
     private readonly channel: string,
     private readonly maxBuffered = 16,
-    private readonly sameEvent: (left: T, right: T) => boolean = (left, right) => JSON.stringify(left) === JSON.stringify(right),
+    private readonly sameEvent: (left: T, right: T) => boolean = (left, right) =>
+      JSON.stringify(left) === JSON.stringify(right),
   ) {}
 
   get pending(): readonly T[] {

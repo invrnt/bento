@@ -1,5 +1,5 @@
-import { apiClient } from "./client";
 import type { ApiClient } from "./client";
+import { apiClient } from "./client";
 
 export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "retrying";
 

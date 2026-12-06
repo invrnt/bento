@@ -14,9 +14,9 @@ from bento.adapters.backup.pipeline import job_payload_value
 from bento.adapters.repositories.mappers import aware, require_aware
 from bento.application.account import FLOOD_WAIT_UNTIL_KEY
 from bento.application.activity import (
-    WORKER_FAILURE_KEY,
     MAX_ATTENTION_PER_KIND,
     THROUGHPUT_WINDOW_SECONDS,
+    WORKER_FAILURE_KEY,
     ActivitySnapshot,
     FailedBackupSource,
     FailedImport,
@@ -139,7 +139,9 @@ class SQLiteActivitySource:
         succeeded = and_(JobModel.type == JobType.REMOTE_UPLOAD.value, JobModel.status == JobStatus.SUCCEEDED.value)
         start = min(anchors)
         for _ in range(MAX_BATCH_WIDENING_STEPS):
-            earlier = session.scalar(select(func.min(JobModel.created_at)).where(succeeded, JobModel.updated_at >= start))
+            earlier = session.scalar(
+                select(func.min(JobModel.created_at)).where(succeeded, JobModel.updated_at >= start)
+            )
             if earlier is None or require_aware(earlier) >= start:
                 break
             start = require_aware(earlier)
@@ -171,7 +173,9 @@ class SQLiteActivitySource:
         for upload in candidates:
             if upload.state in _FINISHED_SESSION_STATES:
                 continue
-            uploaded = sum(int(part.get("size_bytes") or 0) for part in upload.completed_parts or () if isinstance(part, dict))
+            uploaded = sum(
+                int(part.get("size_bytes") or 0) for part in upload.completed_parts or () if isinstance(part, dict)
+            )
             if upload.ciphertext_size <= 0:
                 return 0
             return min(upload.plaintext_size, uploaded * upload.plaintext_size // upload.ciphertext_size)
@@ -227,7 +231,9 @@ class SQLiteActivitySource:
         for job_id, source_id in parked:
             jobs.setdefault(str(source_id), job_id)
         return tuple(
-            FailedBackupSource(job_id=jobs[source_id], source_id=source_id, label=labels.get(source_id, ""), failed_files=int(count))
+            FailedBackupSource(
+                job_id=jobs[source_id], source_id=source_id, label=labels.get(source_id, ""), failed_files=int(count)
+            )
             for source_id, count in sorted(failed_counts.items())
             if source_id in jobs and source_id in labels
         )
@@ -263,7 +269,10 @@ class SQLiteActivitySource:
             .where(
                 ContentImportModel.dismissed_at.is_(None),
                 or_(
-                    and_(ContentImportModel.finished_at.is_not(None), ContentImportItemModel.status == ImportItemStatus.FAILED.value),
+                    and_(
+                        ContentImportModel.finished_at.is_not(None),
+                        ContentImportItemModel.status == ImportItemStatus.FAILED.value,
+                    ),
                     and_(
                         ContentImportModel.finished_at.is_(None),
                         ContentImportModel.owner != PROCESS_OWNER,
@@ -294,7 +303,9 @@ class SQLiteActivitySource:
             .order_by(InboxItemModel.updated_at.desc())
             .limit(MAX_ATTENTION_PER_KIND)
         ).all()
-        return tuple(FailedInboxItem(message_id=int(message_id), error_code=error_code) for message_id, error_code in rows)
+        return tuple(
+            FailedInboxItem(message_id=int(message_id), error_code=error_code) for message_id, error_code in rows
+        )
 
 
 def _size(job: JobModel) -> int:

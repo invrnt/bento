@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-
-import { apiClient } from "../../api/client";
-import type { ApiClient } from "../../api/client";
-import {
-  getAccount,
-  startPhoneLogin,
-  startQrLogin,
-  submitLoginCode,
-  submitLoginPassword,
-} from "../../api/account";
 import type { AccountStatus, TelegramAccount } from "../../api/account";
+import { getAccount, startPhoneLogin, startQrLogin, submitLoginCode, submitLoginPassword } from "../../api/account";
+import type { ApiClient } from "../../api/client";
+import { apiClient } from "../../api/client";
 import type { ApiErrorBody } from "../../api/qr";
 import { apiErrorBody, retryAfterSeconds } from "../onboarding/apiErrors";
 
@@ -69,7 +62,9 @@ export function useTelegramLogin({
     (next: AccountStatus) => {
       if (authorized.current) return;
       setStatus((current) =>
-        next.step === "qr_pending" && !next.qr && current?.qr ? { ...next, qr: current.qr, qr_expires_at: current.qr_expires_at } : next,
+        next.step === "qr_pending" && !next.qr && current?.qr
+          ? { ...next, qr: current.qr, qr_expires_at: current.qr_expires_at }
+          : next,
       );
       if (next.step === "authorized" && next.account) {
         authorized.current = true;

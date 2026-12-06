@@ -44,7 +44,9 @@ def _offer_backups(ctx: Context) -> list[dict[str, Any]]:
     added: list[dict[str, Any]] = []
     try:
         existing = {source.get("path") for source in ctx.api.get("/backup/sources").get("items") or []}
-        suggestions = [item for item in ctx.api.get("/backup/suggestions").get("items") or [] if item.get("path") not in existing]
+        suggestions = [
+            item for item in ctx.api.get("/backup/suggestions").get("items") or [] if item.get("path") not in existing
+        ]
     except CliError:
         return added
     if not suggestions:
@@ -65,7 +67,11 @@ def setup(ctx: Context) -> int:
     target = ctx.target
     health = ctx.api.get("/health")
     done: list[str] = []
-    document: dict[str, Any] = {"target": target.public(), "storage_backend": health.get("storage_backend"), "done": done}
+    document: dict[str, Any] = {
+        "target": target.public(),
+        "storage_backend": health.get("storage_backend"),
+        "done": done,
+    }
     if _interactive(ctx):
         ctx.out.line(ctx.t("setup.welcome"))
         ctx.out.line(ctx.t("setup.target", kind=ctx.t("target." + target.kind), url=target.url))
@@ -163,11 +169,33 @@ COMMANDS = (
         "Configuración guiada: inicia sesión, crea o únete a tu bóveda, respaldos",
         setup,
         (
-            arg("--phone", en="Sign in with this phone number instead of QR", es="Inicia sesión con este teléfono en vez del QR", metavar="NUMBER"),
-            arg("--code", en="Telegram login code (with --phone)", es="Código de Telegram (con --phone)", metavar="CODE"),
-            arg("--join", en="Pairing code from another device", es="Código de vinculación de otro dispositivo", metavar="CODE"),
-            arg("--recovery-code", en="Unlock with the recovery code", es="Desbloquea con el código de recuperación", metavar="CODE"),
-            arg("--no-backup", en="Do not offer backup folders", es="No ofrece carpetas para respaldar", action="store_true"),
+            arg(
+                "--phone",
+                en="Sign in with this phone number instead of QR",
+                es="Inicia sesión con este teléfono en vez del QR",
+                metavar="NUMBER",
+            ),
+            arg(
+                "--code", en="Telegram login code (with --phone)", es="Código de Telegram (con --phone)", metavar="CODE"
+            ),
+            arg(
+                "--join",
+                en="Pairing code from another device",
+                es="Código de vinculación de otro dispositivo",
+                metavar="CODE",
+            ),
+            arg(
+                "--recovery-code",
+                en="Unlock with the recovery code",
+                es="Desbloquea con el código de recuperación",
+                metavar="CODE",
+            ),
+            arg(
+                "--no-backup",
+                en="Do not offer backup folders",
+                es="No ofrece carpetas para respaldar",
+                action="store_true",
+            ),
         ),
         output="SetupState",
     ),

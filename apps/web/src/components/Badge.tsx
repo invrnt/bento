@@ -32,7 +32,15 @@ export type BadgeProps = {
   tone?: BadgeTone;
 };
 
-export function Badge({ children, className, dot = false, icon, pulse = false, size = "sm", tone = "neutral" }: BadgeProps) {
+export function Badge({
+  children,
+  className,
+  dot = false,
+  icon,
+  pulse = false,
+  size = "sm",
+  tone = "neutral",
+}: BadgeProps) {
   return (
     <span
       className={cx(
@@ -58,7 +66,12 @@ export function StatusDot({ className, pulse = false, tone = "neutral" }: Status
   return (
     <span aria-hidden="true" className={cx("relative inline-flex size-1.5 shrink-0", className)}>
       {pulse ? (
-        <span className={cx("absolute inset-0 animate-ping rounded-full opacity-60 motion-reduce:animate-none", dotClasses[tone])} />
+        <span
+          className={cx(
+            "absolute inset-0 animate-ping rounded-full opacity-60 motion-reduce:animate-none",
+            dotClasses[tone],
+          )}
+        />
       ) : null}
       <span className={cx("relative inline-flex size-full rounded-full", dotClasses[tone])} />
     </span>

@@ -100,7 +100,9 @@ class AssetIndexData:
             )
         )
         ids.update(session.scalars(select(PDFPageModel.asset_id).distinct()))
-        ids.update(str(value) for value in session.execute(text(f"SELECT DISTINCT asset_id FROM {CHUNKS_TABLE}")).scalars())
+        ids.update(
+            str(value) for value in session.execute(text(f"SELECT DISTINCT asset_id FROM {CHUNKS_TABLE}")).scalars()
+        )
         return sorted(ids)
 
     def read(self, session: Session, asset_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
@@ -184,7 +186,12 @@ class AssetIndexData:
                 await self._pages.save_page_text(asset_id=asset_id, page_number=page_number, text=page_text)
                 if page_text.strip():
                     await self._fts.index_ocr(
-                        OCRBlock(id=_block_id(asset_id, page_number), asset_id=asset_id, text=page_text, page_number=page_number)
+                        OCRBlock(
+                            id=_block_id(asset_id, page_number),
+                            asset_id=asset_id,
+                            text=page_text,
+                            page_number=page_number,
+                        )
                     )
         elif isinstance(ocr_text, str) and ocr_text.strip():
             await self._fts.index_ocr(OCRBlock(id=_block_id(asset_id, None), asset_id=asset_id, text=ocr_text))

@@ -1,6 +1,6 @@
-import { DeepLink } from "../shared/contracts";
-import { Scheduler } from "./activity";
-import { LaunchRequest, parseDeepLink, parseLaunchArguments } from "./deep-links";
+import type { DeepLink } from "../shared/contracts";
+import type { Scheduler } from "./activity";
+import { type LaunchRequest, parseDeepLink, parseLaunchArguments } from "./deep-links";
 import { MAX_SEND_TO_FILES } from "./send-to";
 
 export interface LaunchHandlers {
@@ -26,10 +26,12 @@ export class LaunchRouter {
   private readonly schedule: Scheduler;
 
   constructor(private readonly options: { openFileDebounceMs?: number; schedule?: Scheduler } = {}) {
-    this.schedule = options.schedule ?? ((callback, delayMs) => {
-      const timer = setTimeout(callback, delayMs);
-      return () => clearTimeout(timer);
-    });
+    this.schedule =
+      options.schedule ??
+      ((callback, delayMs) => {
+        const timer = setTimeout(callback, delayMs);
+        return () => clearTimeout(timer);
+      });
   }
 
   /** Parses user arguments; deep links and files are routed, the parsed request is returned. */

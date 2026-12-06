@@ -1,17 +1,16 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
 import { Hourglass, Phone, QrCode as QrCodeIcon, RefreshCw, RotateCw } from "lucide-react";
-
-import type { ApiClient } from "../../api/client";
+import type { FormEvent } from "react";
+import { useState } from "react";
 import type { TelegramAccount } from "../../api/account";
+import type { ApiClient } from "../../api/client";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { Input } from "../../components/Input";
 import { QrCode } from "../../components/QrCode";
 import { Spinner } from "../../components/Spinner";
 import { t } from "../../i18n/dictionary";
-import { formatClock, formatDuration, tf } from "../onboarding/format";
 import { retryAfterSeconds } from "../onboarding/apiErrors";
+import { formatClock, formatDuration, tf } from "../onboarding/format";
 import { useSecondsLeft } from "../onboarding/useNow";
 import { loginErrorKey } from "./loginErrors";
 import { useTelegramLogin } from "./useTelegramLogin";
@@ -44,7 +43,12 @@ export function TelegramSignIn({ client, onAuthorized, pollIntervalMs, qrRefresh
         />
       ) : null}
       {login.view === "password" ? (
-        <PasswordForm blocked={blocked} busy={login.busy} hint={login.status?.password_hint ?? null} onSubmit={login.submitPassword} />
+        <PasswordForm
+          blocked={blocked}
+          busy={login.busy}
+          hint={login.status?.password_hint ?? null}
+          onSubmit={login.submitPassword}
+        />
       ) : null}
 
       {login.error ? (
@@ -100,7 +104,11 @@ function QrView({ login }: { login: ReturnType<typeof useTelegramLogin> }) {
           {qr ? (
             <QrCode label={t("signIn.qr.label")} matrix={qr} />
           ) : (
-            <div aria-label={t("signIn.qr.loading")} className="grid aspect-square place-items-center rounded-lg bg-sunken text-ink-subtle" role="status">
+            <div
+              aria-label={t("signIn.qr.loading")}
+              className="grid aspect-square place-items-center rounded-lg bg-sunken text-ink-subtle"
+              role="status"
+            >
               <Spinner />
             </div>
           )}
@@ -161,7 +169,13 @@ function PhoneForm({ blocked, busy, onSubmit }: FormProps & { onSubmit: (phone: 
         type="tel"
         value={phone}
       />
-      <Button className="justify-self-start" disabled={!valid || blocked} loading={busy} type="submit" variant="primary">
+      <Button
+        className="justify-self-start"
+        disabled={!valid || blocked}
+        loading={busy}
+        type="submit"
+        variant="primary"
+      >
         {t("signIn.phone.submit")}
       </Button>
     </form>
@@ -208,7 +222,12 @@ function CodeForm({
   );
 }
 
-function PasswordForm({ blocked, busy, hint, onSubmit }: FormProps & { hint: string | null; onSubmit: (password: string) => void }) {
+function PasswordForm({
+  blocked,
+  busy,
+  hint,
+  onSubmit,
+}: FormProps & { hint: string | null; onSubmit: (password: string) => void }) {
   const [password, setPassword] = useState("");
 
   function submit(event: FormEvent) {
@@ -228,7 +247,13 @@ function PasswordForm({ blocked, busy, hint, onSubmit }: FormProps & { hint: str
         type="password"
         value={password}
       />
-      <Button className="justify-self-start" disabled={!password || blocked} loading={busy} type="submit" variant="primary">
+      <Button
+        className="justify-self-start"
+        disabled={!password || blocked}
+        loading={busy}
+        type="submit"
+        variant="primary"
+      >
         {t("signIn.password.submit")}
       </Button>
     </form>

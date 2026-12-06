@@ -43,8 +43,8 @@ from bento.application.storage_maintenance import StorageMaintenanceService
 from bento.domain.asset_sources import AssetSource, AssetSourceKind
 from bento.domain.assets import Asset, AssetKind, AssetMode, MediaSubtype
 from bento.domain.drive import DriveItem, DriveSort, Folder, SortOrder
-from bento.domain.exif import summarize_exif
 from bento.domain.errors import AssetNotFoundError, DomainError, UnsupportedMediaTypeError, ValidationFailedError
+from bento.domain.exif import summarize_exif
 from bento.domain.jobs import Job, JobType
 from bento.domain.photo_layout import Placement
 from bento.domain.photos import Album, MemoryDay, TimelineFilterSpec, TimelineGroup
@@ -62,7 +62,6 @@ from bento.interfaces.http.routes_devices import router as devices_router
 from bento.interfaces.http.routes_drive_paths import router as drive_paths_router
 from bento.interfaces.http.routes_events import router as events_router
 from bento.interfaces.http.routes_pairing import router as pairing_router
-from bento.interfaces.http.routes_trash import router as trash_router
 from bento.interfaces.http.routes_search import router as search_router
 from bento.interfaces.http.routes_settings import router as settings_router
 from bento.interfaces.http.routes_smart_search import activation_service as smart_search_activation
@@ -70,6 +69,7 @@ from bento.interfaces.http.routes_smart_search import live_embeddings_provider
 from bento.interfaces.http.routes_smart_search import router as smart_search_router
 from bento.interfaces.http.routes_sync import router as sync_router
 from bento.interfaces.http.routes_telegram import router as telegram_router
+from bento.interfaces.http.routes_trash import router as trash_router
 from bento.interfaces.http.routes_vault import router as vault_router
 
 LOGGER = logging.getLogger("bento.http")
@@ -595,7 +595,9 @@ async def photos_timeline(
         result = await dependencies.photos.timeline(
             TimelineQuery(cursor=cursor, limit=_safe_limit(limit), filter=TimelineFilterSpec.parse(filter))
         )
-        found = await dependencies.assets.get_many([asset_id for group in result.groups for asset_id in group.asset_ids])
+        found = await dependencies.assets.get_many(
+            [asset_id for group in result.groups for asset_id in group.asset_ids]
+        )
         groups = [_timeline_group_response(found, group) for group in result.groups]
         _apply_grid_details(request, [asset for group in groups for asset in group.assets])
         return PhotoTimelineResponse(groups=groups, next_cursor=result.next_cursor)
@@ -604,7 +606,9 @@ async def photos_timeline(
 
 
 @router.get("/photos/timeline/index", response_model=PhotoTimelineIndexResponse)
-async def photos_timeline_index(request: Request, filter: str | None = None) -> PhotoTimelineIndexResponse | JSONResponse:
+async def photos_timeline_index(
+    request: Request, filter: str | None = None
+) -> PhotoTimelineIndexResponse | JSONResponse:
     """Local months with counts and a cursor to jump to each (fast scroller), for the same `filter` values as the
     timeline: one grouped query."""
     try:
@@ -620,7 +624,9 @@ async def photos_timeline_index(request: Request, filter: str | None = None) -> 
 
 
 @router.post("/photos/selection", response_model=PhotoSelectionResponse)
-async def create_photo_selection(request: Request, body: PhotoSelectionRequest) -> PhotoSelectionResponse | JSONResponse:
+async def create_photo_selection(
+    request: Request, body: PhotoSelectionRequest
+) -> PhotoSelectionResponse | JSONResponse:
     """A server-side selection over items the client never loaded (select a day, a month, everything), usable by
     `POST /photos/bulk` for 10 minutes. Without bounds and `asset_ids` it selects the whole `filter`."""
     try:
@@ -660,7 +666,7 @@ async def bulk_photo_action(request: Request, body: PhotoBulkRequest) -> PhotoBu
 
 @router.get("/photos/memories", response_model=PhotoMemoriesResponse)
 async def photo_memories(request: Request, today: date) -> PhotoMemoriesResponse | JSONResponse:
-    """"Hace N años": days of earlier years with the same local day as `today` (the viewer's date), one per year,
+    """ "Hace N años": days of earlier years with the same local day as `today` (the viewer's date), one per year,
     at least 3 items, newest year first, at most 10."""
     try:
         days = await _product_dependencies(request).photos.memories(today)
@@ -775,7 +781,7 @@ async def photo_detail(asset_id: str, request: Request) -> AssetResponse | JSONR
 
 @router.patch("/photos/{asset_id}/date", response_model=AssetResponse)
 async def edit_photo_date(asset_id: str, request: Request, body: PhotoDateRequest) -> AssetResponse | JSONResponse:
-    """"Editar fecha y hora": sets the capture time (`taken_local` wall time + `offset_min`); the original file is
+    """ "Editar fecha y hora": sets the capture time (`taken_local` wall time + `offset_min`); the original file is
     never rewritten. An automatically placed photo moves to its new month folder."""
     try:
         asset = await _product_dependencies(request).photos.edit_date(
@@ -817,7 +823,9 @@ async def list_jobs(
     limit: int = 50,
 ) -> JobsResponse | JSONResponse:
     try:
-        result = await _product_dependencies(request).jobs.list_jobs(ListJobsQuery(cursor=cursor, limit=_safe_limit(limit)))
+        result = await _product_dependencies(request).jobs.list_jobs(
+            ListJobsQuery(cursor=cursor, limit=_safe_limit(limit))
+        )
         items = [_job_response(job) for job in result.items]
         reasons = _wait_reasons(request, result.items)
         for item in items:
@@ -942,7 +950,7 @@ async def asset_thumbnail(asset_id: str, request: Request, size: int | None = No
 
 @router.put("/assets/{asset_id}/offline", status_code=202, response_model=OfflinePinResponse)
 async def pin_asset_offline(asset_id: str, request: Request) -> OfflinePinResponse | JSONResponse:
-    """"Disponible sin conexión": keep the original on this device, excluded from cache eviction."""
+    """ "Disponible sin conexión": keep the original on this device, excluded from cache eviction."""
     try:
         components = storage_pipeline(request)
         asset_file = await _asset_dependencies(request).files.original_file(asset_id)
@@ -1024,6 +1032,8 @@ def _wait_reasons(request: Request, jobs: tuple[Job, ...]) -> dict[str, str]:
         if reason is not None and not (reason.value == "wifi" and cutoff is not None and job.created_at <= cutoff):
             reasons[job.id] = reason.value
     return reasons
+
+
 _pin_downloads: set[Any] = set()
 
 
@@ -1206,16 +1216,21 @@ def _optional_epoch_ms(value: object) -> datetime | None:
     return moment
 
 
-_UPLOAD_SOURCE_KINDS = {AssetSourceKind.UPLOAD.value: AssetSourceKind.UPLOAD, AssetSourceKind.SHARE.value: AssetSourceKind.SHARE}
+_UPLOAD_SOURCE_KINDS = {
+    AssetSourceKind.UPLOAD.value: AssetSourceKind.UPLOAD,
+    AssetSourceKind.SHARE.value: AssetSourceKind.SHARE,
+}
 
 
 def _upload_source(request: Request, value: object) -> AssetSource | None:
-    """"Añadido desde <este dispositivo>" for a manual upload or share; None before a vault exists (no device id).
+    """ "Añadido desde <este dispositivo>" for a manual upload or share; None before a vault exists (no device id).
     `asset_id` is filled by the ingestion service once the asset exists."""
     text = _optional_form_value(value) or AssetSourceKind.UPLOAD.value
     kind = _UPLOAD_SOURCE_KINDS.get(text)
     if kind is None:
-        raise ValidationFailedError("Invalid source_kind", {"source_kind": text, "allowed": sorted(_UPLOAD_SOURCE_KINDS)})
+        raise ValidationFailedError(
+            "Invalid source_kind", {"source_kind": text, "allowed": sorted(_UPLOAD_SOURCE_KINDS)}
+        )
     device_id = _photo_details(request).current_device_id()
     if device_id is None:
         return None

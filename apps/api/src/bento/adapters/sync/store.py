@@ -160,7 +160,7 @@ class SQLiteHoldState:
 
     async def asset_states(self, asset_ids: frozenset[str]) -> Mapping[str, AssetHoldState]:
         wanted = sorted(asset_ids)
-        states = {asset_id: AssetHoldState.MISSING for asset_id in wanted}
+        states = dict.fromkeys(wanted, AssetHoldState.MISSING)
         with session_scope(self._session_factory) as session:
             for start in range(0, len(wanted), _CHUNK):
                 chunk = wanted[start : start + _CHUNK]

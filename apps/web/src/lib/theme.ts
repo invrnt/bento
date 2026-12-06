@@ -54,7 +54,11 @@ export function resolveTheme(value: ThemePreference = preference): ResolvedTheme
 }
 
 export function useThemePreference(): ThemePreference {
-  return useSyncExternalStore(subscribe, () => preference, () => "system");
+  return useSyncExternalStore(
+    subscribe,
+    () => preference,
+    () => "system",
+  );
 }
 
 function applyTheme(): void {

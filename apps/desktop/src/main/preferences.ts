@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { DesktopPreferences, DesktopPreferencesPatch } from "../shared/contracts";
+import type { DesktopPreferences, DesktopPreferencesPatch } from "../shared/contracts";
 
 export const DEFAULT_PREFERENCES: Readonly<DesktopPreferences> = Object.freeze({
   keepRunningInBackground: true,
@@ -130,7 +130,9 @@ function parseDocument(value: unknown): StateDocument | null {
   }
   const internal = document.internal as Partial<InternalState> | undefined;
   const ids = Array.isArray(internal?.notifiedAttentionIds)
-    ? internal.notifiedAttentionIds.filter((id): id is string => typeof id === "string" && ATTENTION_ID.test(id)).slice(-MAX_REMEMBERED_ATTENTION)
+    ? internal.notifiedAttentionIds
+        .filter((id): id is string => typeof id === "string" && ATTENTION_ID.test(id))
+        .slice(-MAX_REMEMBERED_ATTENTION)
     : [];
   return {
     schemaVersion: 1,

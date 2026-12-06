@@ -54,10 +54,16 @@ describe("device wrapping key provisioning", () => {
   });
 
   it("uses the backend key file when secure storage is unavailable", async () => {
-    for (const [available, backend] of [[false, "gnome_libsecret"], [true, "basic_text"]] as const) {
+    for (const [available, backend] of [
+      [false, "gnome_libsecret"],
+      [true, "basic_text"],
+    ] as const) {
       const { store, dataDir, storage } = await fixture(available, backend);
       const random = vi.fn((size: number) => Buffer.alloc(size, 1));
-      await expect(provisionDeviceWrappingKey({ store, dataDir, random })).resolves.toEqual({ secureStorage: "file", generated: false });
+      await expect(provisionDeviceWrappingKey({ store, dataDir, random })).resolves.toEqual({
+        secureStorage: "file",
+        generated: false,
+      });
       expect(random).not.toHaveBeenCalled();
       expect(storage.encryptStringAsync).not.toHaveBeenCalled();
     }
@@ -65,8 +71,13 @@ describe("device wrapping key provisioning", () => {
 
   it("falls back to the backend key file when the OS store refuses to encrypt a new key", async () => {
     const { store, dataDir, storage } = await fixture();
-    storage.encryptStringAsync.mockRejectedValueOnce(new Error("Error while encrypting the text provided to safeStorage.encryptStringAsync."));
-    await expect(provisionDeviceWrappingKey({ store, dataDir })).resolves.toEqual({ secureStorage: "file", generated: false });
+    storage.encryptStringAsync.mockRejectedValueOnce(
+      new Error("Error while encrypting the text provided to safeStorage.encryptStringAsync."),
+    );
+    await expect(provisionDeviceWrappingKey({ store, dataDir })).resolves.toEqual({
+      secureStorage: "file",
+      generated: false,
+    });
     expect(await store.hasInternal(DEVICE_WRAPPING_KEY_NAME)).toBe(false);
   });
 
@@ -75,7 +86,10 @@ describe("device wrapping key provisioning", () => {
     await mkdir(path.dirname(fileWrappingKeyPath(dataDir)), { recursive: true });
     await writeFile(fileWrappingKeyPath(dataDir), "existing file key");
     const random = vi.fn((size: number) => Buffer.alloc(size, 1));
-    await expect(provisionDeviceWrappingKey({ store, dataDir, random })).resolves.toEqual({ secureStorage: "file", generated: false });
+    await expect(provisionDeviceWrappingKey({ store, dataDir, random })).resolves.toEqual({
+      secureStorage: "file",
+      generated: false,
+    });
     expect(random).not.toHaveBeenCalled();
     expect(await store.hasInternal(DEVICE_WRAPPING_KEY_NAME)).toBe(false);
   });
@@ -84,7 +98,9 @@ describe("device wrapping key provisioning", () => {
     const { store, dataDir, storage } = await fixture();
     await provisionDeviceWrappingKey({ store, dataDir });
     storage.available = false;
-    await expect(provisionDeviceWrappingKey({ store, dataDir })).rejects.toMatchObject({ code: "device_key_store_unavailable" });
+    await expect(provisionDeviceWrappingKey({ store, dataDir })).rejects.toMatchObject({
+      code: "device_key_store_unavailable",
+    });
     storage.available = true;
     storage.decryptStringAsync.mockRejectedValueOnce(new Error("keychain reset"));
     await expect(provisionDeviceWrappingKey({ store, dataDir })).rejects.toBeInstanceOf(DeviceKeyUnavailableError);

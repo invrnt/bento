@@ -94,7 +94,9 @@ class FakeExtractor:
     def supports(self, mime_type: str) -> bool:
         return mime_type.split(";")[0].strip().lower() in self.mime_types
 
-    async def extract(self, source_path: Path, mime_type: str, *, checkpoint: Callable[[], None] | None = None) -> ExtractedText:
+    async def extract(
+        self, source_path: Path, mime_type: str, *, checkpoint: Callable[[], None] | None = None
+    ) -> ExtractedText:
         self.calls.append((source_path, mime_type))
         self.checkpoints.append(checkpoint)
         if checkpoint is not None:
@@ -125,7 +127,15 @@ class FakeJobs:
     queued: list[tuple[JobType, dict[str, object], str | None]] = field(default_factory=list)
     busy: set[JobType] = field(default_factory=set)
 
-    async def enqueue(self, *, type: JobType, priority: int, payload: dict[str, object], asset_id: str | None = None, max_attempts: int = 3) -> object:
+    async def enqueue(
+        self,
+        *,
+        type: JobType,
+        priority: int,
+        payload: dict[str, object],
+        asset_id: str | None = None,
+        max_attempts: int = 3,
+    ) -> object:
         self.queued.append((type, payload, asset_id))
         return object()
 
@@ -145,7 +155,9 @@ class FakePages:
 class FakeRecorder:
     ocr: list[tuple[str, str, tuple[tuple[int, str], ...]]] = field(default_factory=list)
 
-    async def record_ocr(self, asset_id: str, *, ocr_text: str, pdf_pages: Sequence[tuple[int, str]], language: str | None = None) -> None:
+    async def record_ocr(
+        self, asset_id: str, *, ocr_text: str, pdf_pages: Sequence[tuple[int, str]], language: str | None = None
+    ) -> None:
         self.ocr.append((asset_id, ocr_text, tuple(pdf_pages)))
 
 
@@ -224,7 +236,9 @@ def test_a_text_layer_is_usable_only_with_real_text_per_page() -> None:
     assert usable_text_layer(text(LONG_PAGE))
     assert not usable_text_layer(text())  # no text at all
     # A 10-page scan whose only text is a page number on each page.
-    assert not usable_text_layer(ExtractedText(pages=tuple(ExtractedPage(f"- {n} -", n) for n in range(1, 11)), pages_read=10))
+    assert not usable_text_layer(
+        ExtractedText(pages=tuple(ExtractedPage(f"- {n} -", n) for n in range(1, 11)), pages_read=10)
+    )
     assert usable_text_layer(text(LONG_PAGE, None, LONG_PAGE))  # mostly text with one blank page
 
 
@@ -241,17 +255,25 @@ def test_a_file_without_thumbnails_can_go_straight_to_embedding_or_ocr() -> None
     """Regression (the `.txt` bug): text files stay in `blob_stored` until their first indexing step."""
     asset = make_asset()
 
-    assert asset.transition_to(ProcessingState.EMBEDDING_PENDING, NOW).processing_state is ProcessingState.EMBEDDING_PENDING
+    assert (
+        asset.transition_to(ProcessingState.EMBEDDING_PENDING, NOW).processing_state
+        is ProcessingState.EMBEDDING_PENDING
+    )
     assert asset.transition_to(ProcessingState.OCR_PENDING, NOW).processing_state is ProcessingState.OCR_PENDING
     waiting_thumbnail = make_asset(state=ProcessingState.THUMBNAIL_PENDING)
-    assert waiting_thumbnail.transition_to(ProcessingState.EMBEDDING_PENDING, NOW).processing_state is ProcessingState.EMBEDDING_PENDING
+    assert (
+        waiting_thumbnail.transition_to(ProcessingState.EMBEDDING_PENDING, NOW).processing_state
+        is ProcessingState.EMBEDDING_PENDING
+    )
 
 
 # Service --------------------------------------------------------------------------------------------------------
 
 
 def test_plain_text_is_stored_published_and_its_embedding_refreshed(tmp_path: Path) -> None:
-    kit = kit_for(tmp_path, make_asset(), ExtractedText(pages=(ExtractedPage("hola mundo"),), pages_read=1), embeddings=True)
+    kit = kit_for(
+        tmp_path, make_asset(), ExtractedText(pages=(ExtractedPage("hola mundo"),), pages_read=1), embeddings=True
+    )
 
     stored = run(kit.service.process_asset_text("asset_1"))
 
@@ -296,7 +318,9 @@ def test_a_pdf_text_layer_is_stored_per_page_and_preferred(tmp_path: Path) -> No
 
     assert stored is not None and [page.page_number for page in stored.pages] == [1, 3]
     assert kit.pages.saved == [("asset_1", 1, LONG_PAGE), ("asset_1", 3, "Página tres: total")]
-    assert kit.recorder.ocr == [("asset_1", f"{LONG_PAGE}\nPágina tres: total", ((1, LONG_PAGE), (3, "Página tres: total")))]
+    assert kit.recorder.ocr == [
+        ("asset_1", f"{LONG_PAGE}\nPágina tres: total", ((1, LONG_PAGE), (3, "Página tres: total")))
+    ]
 
 
 def test_a_near_empty_text_layer_is_left_to_ocr_when_ocr_is_on(tmp_path: Path) -> None:
@@ -316,7 +340,9 @@ def test_a_near_empty_text_layer_is_left_to_ocr_when_ocr_is_on(tmp_path: Path) -
 
 
 def test_an_unreadable_file_fails_the_job_without_storing_anything(tmp_path: Path) -> None:
-    kit = kit_for(tmp_path, make_asset(AssetKind.PDF, mime="application/pdf"), ValidationFailedError("The PDF could not be read"))
+    kit = kit_for(
+        tmp_path, make_asset(AssetKind.PDF, mime="application/pdf"), ValidationFailedError("The PDF could not be read")
+    )
 
     with pytest.raises(ValidationFailedError, match="could not be read"):
         run(kit.service.process_asset_text("asset_1"))
@@ -387,15 +413,18 @@ def test_ocr_skips_a_pdf_that_has_a_text_layer(tmp_path: Path) -> None:
 
     # An image is never skipped because of document text.
     image = replace(pdf, kind=AssetKind.IMAGE)
-    assert run(
-        OCRIndexingService(
-            assets=FakeAssets(image),
-            blob_refs=FakeBlobRefs(None),
-            resolver=FakeResolver(tmp_path),
-            provider=provider,
-            index=_NoIndex(),  # type: ignore[arg-type]
-            manifest=_Manifest(),  # type: ignore[arg-type]
-            clock=_Clock(),
-            document_text=store,
-        )._has_text_layer(image)
-    ) is False
+    assert (
+        run(
+            OCRIndexingService(
+                assets=FakeAssets(image),
+                blob_refs=FakeBlobRefs(None),
+                resolver=FakeResolver(tmp_path),
+                provider=provider,
+                index=_NoIndex(),  # type: ignore[arg-type]
+                manifest=_Manifest(),  # type: ignore[arg-type]
+                clock=_Clock(),
+                document_text=store,
+            )._has_text_layer(image)
+        )
+        is False
+    )

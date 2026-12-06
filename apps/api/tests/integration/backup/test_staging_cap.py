@@ -6,12 +6,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
+from tests.integration.storage_pipeline.support import RemoteSwitch, age, migrated_data_dir, pipeline_for, run
 
 from bento.domain.jobs import JobStatus, JobType
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import JobModel
 from bento.infrastructure.storage_pipeline import STAGING_MAX_BYTES, STAGING_MIN_BYTES, staging_budget_bytes
-from tests.integration.storage_pipeline.support import RemoteSwitch, age, migrated_data_dir, pipeline_for, run
 
 JPEG = b"\xff\xd8\xff\xe0"
 
@@ -29,10 +29,10 @@ class Staged:
 def test_ingestion_stops_at_the_staging_budget_and_retries_shortly(tmp_path: Path) -> None:
     components = pipeline_for(migrated_data_dir(tmp_path), RemoteSwitch(None), storage_backend="local")
     backup = components.backup
-    backup._settle_seconds = 0  # noqa: SLF001
+    backup._settle_seconds = 0
     staged = Staged()
-    backup._staged = staged  # noqa: SLF001
-    backup._staging_budget = lambda: 150  # noqa: SLF001
+    backup._staged = staged
+    backup._staging_budget = lambda: 150
     root = tmp_path / "fotos"
     root.mkdir()
     for index in range(4):
@@ -42,14 +42,14 @@ def test_ingestion_stops_at_the_staging_budget_and_retries_shortly(tmp_path: Pat
     source = run(backup.add_source(str(root), label="Fotos"))
     run(backup.scan_source(source.id))
 
-    original = backup._upload_one  # noqa: SLF001
+    original = backup._upload_one
 
     async def counting(*args, **kwargs):  # type: ignore[no-untyped-def]
         outcome = await original(*args, **kwargs)
         staged.bytes += 100
         return outcome
 
-    backup._upload_one = counting  # type: ignore[method-assign]  # noqa: SLF001
+    backup._upload_one = counting  # type: ignore[method-assign]
     with session_scope(components.session_factory) as session:  # the worker claimed the scan's job
         session.query(JobModel).filter(JobModel.type == JobType.BACKUP_UPLOAD.value).delete()
     before = datetime.now(UTC)
@@ -57,7 +57,9 @@ def test_ingestion_stops_at_the_staging_budget_and_retries_shortly(tmp_path: Pat
     with session_scope(components.session_factory) as session:
         waiting = list(
             session.scalars(
-                select(JobModel).where(JobModel.type == JobType.BACKUP_UPLOAD.value, JobModel.status == JobStatus.QUEUED.value)
+                select(JobModel).where(
+                    JobModel.type == JobType.BACKUP_UPLOAD.value, JobModel.status == JobStatus.QUEUED.value
+                )
             )
         )
     assert len(waiting) == 1

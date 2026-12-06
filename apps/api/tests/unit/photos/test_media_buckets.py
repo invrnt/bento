@@ -83,9 +83,7 @@ CASES: list[tuple[str, str, BucketKind]] = [
 
 
 @pytest.mark.parametrize(("relative_path", "bucket_name", "expected"), CASES)
-def test_classify_bucket_real_paths(
-    relative_path: str, bucket_name: str, expected: BucketKind
-) -> None:
+def test_classify_bucket_real_paths(relative_path: str, bucket_name: str, expected: BucketKind) -> None:
     assert classify_bucket(relative_path, bucket_name) is expected
 
 
@@ -99,7 +97,7 @@ def test_empty_relative_path_falls_back_to_bucket_name() -> None:
 
 
 def test_only_camera_is_recommended() -> None:
-    assert RECOMMENDED_BUCKET_KINDS == frozenset({BucketKind.CAMERA})
+    assert frozenset({BucketKind.CAMERA}) == RECOMMENDED_BUCKET_KINDS
 
 
 @pytest.mark.parametrize(

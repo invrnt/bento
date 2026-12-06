@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from bento.domain.search import SearchQuery, SearchResultType, SearchResults
+from bento.domain.search import SearchQuery, SearchResults, SearchResultType
 from bento.ports.search import SearchIndexPort
 
 

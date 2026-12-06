@@ -1,7 +1,7 @@
-import { NavigateRequest, NavigationTarget } from "../shared/contracts";
-import { AttentionItem } from "./activity";
-import { AttentionCopyKind, MainStrings } from "./i18n";
-import { SendToSummary } from "./send-to";
+import type { NavigateRequest, NavigationTarget } from "../shared/contracts";
+import type { AttentionItem } from "./activity";
+import type { AttentionCopyKind, MainStrings } from "./i18n";
+import type { SendToSummary } from "./send-to";
 
 export interface NotificationOptions {
   title: string;
@@ -59,7 +59,10 @@ export class DesktopNotifier {
     if (this.options.quiet?.()) return;
     const { notifications } = this.options.strings;
     if (fresh.length > MAX_INDIVIDUAL_NOTIFICATIONS) {
-      this.show({ title: notifications.attentionSummary(fresh.length), body: notifications.attentionBody }, { target: "activity" });
+      this.show(
+        { title: notifications.attentionSummary(fresh.length), body: notifications.attentionBody },
+        { target: "activity" },
+      );
       return;
     }
     for (const item of fresh) {
@@ -76,9 +79,15 @@ export class DesktopNotifier {
     const { notifications } = this.options.strings;
     const notAdded = summary.failed + summary.rejected;
     if (summary.added > 0) {
-      this.show({ title: notifications.filesAdded(summary.added), body: notAdded ? notifications.filesFailed(notAdded) : "" }, { target: "drive" });
+      this.show(
+        { title: notifications.filesAdded(summary.added), body: notAdded ? notifications.filesFailed(notAdded) : "" },
+        { target: "drive" },
+      );
     } else if (notAdded > 0) {
-      this.show({ title: notifications.filesNoneAdded, body: notifications.filesFailed(notAdded) }, { target: "activity" });
+      this.show(
+        { title: notifications.filesNoneAdded, body: notifications.filesFailed(notAdded) },
+        { target: "activity" },
+      );
     }
   }
 
@@ -87,14 +96,19 @@ export class DesktopNotifier {
     if (this.options.memory.backgroundNoticeShown) return;
     await this.options.memory.markBackgroundNoticeShown();
     const { notifications } = this.options.strings;
-    this.show({ title: notifications.backgroundTitle, body: notifications.backgroundBody(this.options.platform), silent: true }, null);
+    this.show(
+      { title: notifications.backgroundTitle, body: notifications.backgroundBody(this.options.platform), silent: true },
+      null,
+    );
   }
 
   private show(options: NotificationOptions, request: NavigateRequest | null): void {
     if (!this.options.supported()) return;
     const notification = this.options.create({ ...options, ...(this.options.icon ? { icon: this.options.icon } : {}) });
     this.live.add(notification);
-    const release = (): void => { this.live.delete(notification); };
+    const release = (): void => {
+      this.live.delete(notification);
+    };
     notification.on("click", () => {
       release();
       this.options.activate(request);

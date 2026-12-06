@@ -19,10 +19,21 @@ def ls(ctx: Context) -> int:
 
 def _render_ls(out: Output, data: dict[str, Any]) -> None:
     rows = [
-        [kind_label(out, item.get("type")), item["name"], size_text(out, item.get("size_bytes")), date_text(item.get("deleted_at")), date_text(item.get("purge_at")), f"id:{item['id']}"]
+        [
+            kind_label(out, item.get("type")),
+            item["name"],
+            size_text(out, item.get("size_bytes")),
+            date_text(item.get("deleted_at")),
+            date_text(item.get("purge_at")),
+            f"id:{item['id']}",
+        ]
         for item in data["items"]
     ]
-    out.table([out.t(f"col.{name}") for name in ("type", "name", "size", "deleted", "purge", "id")], rows, empty=out.t("trash.empty"))
+    out.table(
+        [out.t(f"col.{name}") for name in ("type", "name", "size", "deleted", "purge", "id")],
+        rows,
+        empty=out.t("trash.empty"),
+    )
     if data.get("next_cursor"):
         out.note(out.t("ls.more"))
 
@@ -48,7 +59,18 @@ def _trash_ids(ctx: Context, values: list[str]) -> list[str]:
             raise CliError(
                 "trash_item_ambiguous",
                 "Several trashed items have this name; use id:",
-                {"input": value, "candidates": [{"id": entry["id"], "kind": entry["type"], "path": entry["name"], "created_at": entry["deleted_at"]} for entry in matches]},
+                {
+                    "input": value,
+                    "candidates": [
+                        {
+                            "id": entry["id"],
+                            "kind": entry["type"],
+                            "path": entry["name"],
+                            "created_at": entry["deleted_at"],
+                        }
+                        for entry in matches
+                    ],
+                },
             )
         ids.append(matches[0]["id"])
     return ids
@@ -103,5 +125,11 @@ COMMANDS = (
         (arg("items", en="id:<id> or name", es="id:<id> o nombre", nargs="+", metavar="ID"),),
         output="TrashPurge",
     ),
-    Command(("trash", "empty"), "Empty the trash forever (needs --yes off a TTY)", "Vacía la papelera para siempre (requiere --yes)", empty, output="TrashPurge"),
+    Command(
+        ("trash", "empty"),
+        "Empty the trash forever (needs --yes off a TTY)",
+        "Vacía la papelera para siempre (requiere --yes)",
+        empty,
+        output="TrashPurge",
+    ),
 )

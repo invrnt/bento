@@ -1,16 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-
-import { createPhotosApi, mergeTimelineGroups, motionVideoUrl } from "./photos";
 import type { PhotoTimelineGroup } from "./photos";
+import { createPhotosApi, mergeTimelineGroups, motionVideoUrl } from "./photos";
 
 type Call = { options?: { body?: unknown; method?: string }; path: string };
 
 function fakeRequest(response: unknown) {
   const calls: Call[] = [];
-  const request = vi.fn(async (path: string, options?: { body?: BodyInit | Record<string, unknown>; method?: string }) => {
-    calls.push({ options, path });
-    return response;
-  });
+  const request = vi.fn(
+    async (path: string, options?: { body?: BodyInit | Record<string, unknown>; method?: string }) => {
+      calls.push({ options, path });
+      return response;
+    },
+  );
   return { calls, request: request as unknown as Parameters<typeof createPhotosApi>[0] };
 }
 
@@ -29,7 +30,15 @@ const rawAsset = {
   processing_state: "indexed",
   rotation: 90,
   size_bytes: 1234,
-  sources: [{ added_at: "2026-06-20T10:00:00+00:00", device_id: "dev_1", device_name: "Pixel", kind: "phone_folder", label: "Cámara" }],
+  sources: [
+    {
+      added_at: "2026-06-20T10:00:00+00:00",
+      device_id: "dev_1",
+      device_name: "Pixel",
+      kind: "phone_folder",
+      label: "Cámara",
+    },
+  ],
   taken_local: "2026-06-20T05:00:00.000000",
   taken_offset_min: -300,
   taken_source: "filename",
@@ -40,7 +49,10 @@ const rawAsset = {
 
 describe("photos api", () => {
   it("requests the timeline with cursor, limit and a non-default filter", async () => {
-    const { calls, request } = fakeRequest({ groups: [{ assets: [rawAsset], date: "2026-06-20" }], next_cursor: "k.abc" });
+    const { calls, request } = fakeRequest({
+      groups: [{ assets: [rawAsset], date: "2026-06-20" }],
+      next_cursor: "k.abc",
+    });
     const api = createPhotosApi(request);
 
     const page = await api.getTimeline({ cursor: "k.prev", filter: "album:alb_1", limit: 120 });
@@ -122,7 +134,10 @@ describe("photos api", () => {
 
     const rotate = fakeRequest(rawAsset);
     const rotated = await createPhotosApi(rotate.request).rotatePhoto("ast_1", -90);
-    expect(rotate.calls[0]).toEqual({ options: { body: { degrees: -90 }, method: "POST" }, path: "/photos/ast_1/rotate" });
+    expect(rotate.calls[0]).toEqual({
+      options: { body: { degrees: -90 }, method: "POST" },
+      path: "/photos/ast_1/rotate",
+    });
     expect(rotated.rotation).toBe(90);
   });
 

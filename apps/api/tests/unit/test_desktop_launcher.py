@@ -63,7 +63,9 @@ def test_api_migrate_flag_upgrades_the_database_in_process_before_serving(monkey
     served: list[str] = []
     monkeypatch.setenv("BENTO_DESKTOP_API_TOKEN", "t" * 40)
     monkeypatch.setenv("BENTO_DESKTOP_ORIGIN", "bento://app")
-    monkeypatch.setattr(launcher, "get_settings", lambda: Settings(runtime_mode="desktop", host="127.0.0.1", data_dir=str(data_dir)))
+    monkeypatch.setattr(
+        launcher, "get_settings", lambda: Settings(runtime_mode="desktop", host="127.0.0.1", data_dir=str(data_dir))
+    )
     monkeypatch.setattr(launcher, "_serve_desktop_api", lambda app, host: served.append(host))
 
     assert launcher.main(("api", "--migrate")) == 0
@@ -90,7 +92,9 @@ def _clean_holder():
     process_secrets.clear()
 
 
-def test_every_sidecar_command_moves_desktop_secrets_out_of_the_environment(monkeypatch, capsys, tmp_path, _clean_holder) -> None:
+def test_every_sidecar_command_moves_desktop_secrets_out_of_the_environment(
+    monkeypatch, capsys, tmp_path, _clean_holder
+) -> None:
     monkeypatch.setattr(launcher, "get_settings", lambda: Settings(data_dir=str(tmp_path)))
     monkeypatch.setenv("BENTO_DESKTOP_API_TOKEN", "per-launch-token-with-more-than-32-chars")
     monkeypatch.setenv("BENTO_DEVICE_WRAPPING_KEY", "AAAA")
@@ -148,7 +152,11 @@ def test_desktop_api_sidecar_reports_the_port_it_bound_and_requires_the_token(tm
         "BENTO_DESKTOP_API_TOKEN": token,
         "PYTHONPATH": os.pathsep.join(sys.path),
         # Windows sockets and temp dirs need these; without SYSTEMROOT asyncio fails with WinError 10106.
-        **{name: os.environ[name] for name in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE") if name in os.environ},
+        **{
+            name: os.environ[name]
+            for name in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE")
+            if name in os.environ
+        },
     }
     command = [sys.executable, "-m", "bento.interfaces.desktop"]
     subprocess.run([*command, "migrate"], env=environment, cwd=tmp_path, check=True, capture_output=True, timeout=120)
@@ -202,7 +210,9 @@ def test_desktop_api_startup_failure_announces_nothing_and_fails_the_process(cap
     assert launcher.READY_PREFIX not in capsys.readouterr().out
 
 
-def test_cli_and_headless_api_tokens_are_adopted_out_of_the_environment(monkeypatch, capsys, tmp_path, _clean_holder) -> None:
+def test_cli_and_headless_api_tokens_are_adopted_out_of_the_environment(
+    monkeypatch, capsys, tmp_path, _clean_holder
+) -> None:
     monkeypatch.setattr(launcher, "get_settings", lambda: Settings(data_dir=str(tmp_path)))
     monkeypatch.setenv("BENTO_DESKTOP_CLI_TOKEN", "c" * 40)
     monkeypatch.setenv("BENTO_API_TOKEN", "h" * 40)
@@ -240,7 +250,11 @@ def test_headless_ephemeral_api_announces_its_port_and_requires_the_api_token(tm
         "DATA_DIR": str(data_dir),
         "BENTO_API_TOKEN": token,
         "PYTHONPATH": os.pathsep.join(sys.path),
-        **{name: os.environ[name] for name in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE") if name in os.environ},
+        **{
+            name: os.environ[name]
+            for name in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE")
+            if name in os.environ
+        },
     }
     command = [sys.executable, "-m", "bento.interfaces.desktop"]
     subprocess.run([*command, "migrate"], env=environment, cwd=tmp_path, check=True, capture_output=True, timeout=120)

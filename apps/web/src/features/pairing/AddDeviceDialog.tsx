@@ -1,11 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Check,
+  CircleCheck,
+  Copy,
+  Keyboard,
+  Link2,
+  MonitorSmartphone,
+  RotateCw,
+  Timer,
+  TriangleAlert,
+  Unplug,
+} from "lucide-react";
 import type { FormEvent } from "react";
-import { ArrowLeft, Check, CircleCheck, Copy, Keyboard, Link2, MonitorSmartphone, RotateCw, Timer, TriangleAlert, Unplug } from "lucide-react";
-
-import { apiClient } from "../../api/client";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../../api/client";
-import { addDeviceByCode, approvePairing, cancelPairing, hostPairing, rejectPairing, terminalPairingStates } from "../../api/pairing";
+import { apiClient } from "../../api/client";
 import type { Pairing } from "../../api/pairing";
+import {
+  addDeviceByCode,
+  approvePairing,
+  cancelPairing,
+  hostPairing,
+  rejectPairing,
+  terminalPairingStates,
+} from "../../api/pairing";
 import { StatusDot } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
@@ -16,14 +34,14 @@ import { QrCode } from "../../components/QrCode";
 import { Spinner } from "../../components/Spinner";
 import { LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
+import { deviceDisplayName } from "../devices/deviceLabels";
 import { errorCode } from "../onboarding/apiErrors";
 import { copyText } from "../onboarding/clipboard";
 import { formatClock, tf } from "../onboarding/format";
 import { useSecondsLeft } from "../onboarding/useNow";
-import { deviceDisplayName } from "../devices/deviceLabels";
 import { formatPairingInput, isCompletePairingCode } from "./pairingCode";
-import { pairingProblem, pairingProblemKeys } from "./pairingErrors";
 import type { PairingProblem } from "./pairingErrors";
+import { pairingProblem, pairingProblemKeys } from "./pairingErrors";
 import { SasEmojis, SasHint } from "./SasEmojis";
 import { usePairingSession } from "./usePairingSession";
 
@@ -57,7 +75,13 @@ type Mode = "show" | "enter";
  * Ajustes › Dispositivos › Añadir dispositivo: big QR + code, then "¿Añadir «…»?" with the emojis.
  * "¿El otro equipo muestra un código?" switches to typing the code a new device shows (`/pairing/add-device`).
  */
-export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, open, pollIntervalMs = 1000 }: AddDeviceDialogProps) {
+export function AddDeviceDialog({
+  client = apiClient,
+  onAdded,
+  onOpenChange,
+  open,
+  pollIntervalMs = 1000,
+}: AddDeviceDialogProps) {
   const [initial, setInitial] = useState<Pairing | null>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -107,7 +131,8 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
   function enterOtherCode() {
     generation.current += 1;
     const current = latest.current;
-    if (current && !terminalPairingStates.has(current.state)) void cancelPairing(current.id, client).catch(() => undefined);
+    if (current && !terminalPairingStates.has(current.state))
+      void cancelPairing(current.id, client).catch(() => undefined);
     setInitial(null);
     session.setPairing(null);
     setStarting(false);
@@ -181,7 +206,8 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
 
   function close() {
     const current = latest.current;
-    if (current && !terminalPairingStates.has(current.state)) void cancelPairing(current.id, client).catch(() => undefined);
+    if (current && !terminalPairingStates.has(current.state))
+      void cancelPairing(current.id, client).catch(() => undefined);
     onOpenChange(false);
   }
 
@@ -204,7 +230,11 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
 
   const phase = resolvePhase(mode, starting, startError, pairing, secondsLeft);
   const fieldError =
-    addProblem === "wrongCode" ? t("hostPair.enter.wrongCode") : addProblem === "notFound" ? t("hostPair.enter.notFound") : undefined;
+    addProblem === "wrongCode"
+      ? t("hostPair.enter.wrongCode")
+      : addProblem === "notFound"
+        ? t("hostPair.enter.notFound")
+        : undefined;
   const peerName = pairing?.peer ? deviceDisplayName(pairing.peer.device_name, pairing.peer.platform) : "";
   const problem = pairingProblem(pairing?.error?.code);
   const link = pairing?.web_link ?? pairing?.link ?? null;
@@ -256,7 +286,10 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
                   <div>
                     <p className="text-sm font-medium text-ink-muted">{t("hostPair.code.label")}</p>
                     <div className="mt-1 flex items-center gap-1.5">
-                      <span className="font-mono text-2xl font-semibold tracking-[0.1em] text-ink" data-testid="host-code">
+                      <span
+                        className="font-mono text-2xl font-semibold tracking-[0.1em] text-ink"
+                        data-testid="host-code"
+                      >
                         {pairing.code}
                       </span>
                       <IconButton
@@ -401,7 +434,13 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
   );
 }
 
-function resolvePhase(mode: Mode, starting: boolean, startError: string | null, pairing: Pairing | null, secondsLeft: number): Phase {
+function resolvePhase(
+  mode: Mode,
+  starting: boolean,
+  startError: string | null,
+  pairing: Pairing | null,
+  secondsLeft: number,
+): Phase {
   if (mode === "enter") {
     if (!pairing) return "enter-code";
     if (pairing.state === "waiting" || pairing.state === "connected") return "connecting";
@@ -470,7 +509,13 @@ function DialogActions({
           <Button disabled={acting !== null} loading={acting === "reject"} onClick={onReject}>
             {t("hostPair.approve.reject")}
           </Button>
-          <Button data-autofocus disabled={acting !== null} loading={acting === "approve"} onClick={onApprove} variant="primary">
+          <Button
+            data-autofocus
+            disabled={acting !== null}
+            loading={acting === "approve"}
+            onClick={onApprove}
+            variant="primary"
+          >
             {t("hostPair.approve.accept")}
           </Button>
         </>

@@ -50,7 +50,9 @@ async def list_addons(request: Request) -> AddonListResponse:
 @router.post("/addons/{addon_id}/install", response_model=AddonStatusResponse)
 async def install_addon(addon_id: str, request: Request) -> Any:
     if addon_id not in VALID_ADDONS:
-        return JSONResponse(status_code=404, content={"error": {"code": "addon_not_found", "message": f"Unknown addon: {addon_id}"}})
+        return JSONResponse(
+            status_code=404, content={"error": {"code": "addon_not_found", "message": f"Unknown addon: {addon_id}"}}
+        )
     status = addon_manager(request).start_install(addon_id)
     return AddonStatusResponse(**status.as_dict())
 
@@ -58,6 +60,8 @@ async def install_addon(addon_id: str, request: Request) -> Any:
 @router.delete("/addons/{addon_id}", response_model=AddonStatusResponse)
 async def remove_addon(addon_id: str, request: Request) -> Any:
     if addon_id not in VALID_ADDONS:
-        return JSONResponse(status_code=404, content={"error": {"code": "addon_not_found", "message": f"Unknown addon: {addon_id}"}})
+        return JSONResponse(
+            status_code=404, content={"error": {"code": "addon_not_found", "message": f"Unknown addon: {addon_id}"}}
+        )
     status = addon_manager(request).remove(addon_id)
     return AddonStatusResponse(**status.as_dict())

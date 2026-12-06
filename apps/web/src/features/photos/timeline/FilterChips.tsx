@@ -1,5 +1,5 @@
-import { t } from "../../../i18n/dictionary";
 import type { MessageKey } from "../../../i18n/dictionary";
+import { t } from "../../../i18n/dictionary";
 import { cx } from "../../../lib/cx";
 import type { TimelineFilter } from "./types";
 
@@ -12,7 +12,13 @@ const chips: Array<{ label: MessageKey; value: PhotoFilterChip }> = [
   { label: "photos.filter.screenshots", value: "screenshots" },
 ];
 
-export function FilterChips({ onChange, value }: { onChange: (filter: TimelineFilter) => void; value: TimelineFilter }) {
+export function FilterChips({
+  onChange,
+  value,
+}: {
+  onChange: (filter: TimelineFilter) => void;
+  value: TimelineFilter;
+}) {
   return (
     <div aria-label={t("photos.filter.label")} className="flex flex-wrap gap-1.5" role="group">
       {chips.map((chip) => {

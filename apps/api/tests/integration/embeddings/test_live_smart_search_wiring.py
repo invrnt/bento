@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from tests.integration.db.support import migrated_session_factory
 
 from bento.domain.smart_search import EMBEDDINGS_PROVIDER_CHOICES
 from bento.infrastructure.settings import (
@@ -18,7 +19,6 @@ from bento.infrastructure.settings import (
     settings_database_path,
 )
 from bento.interfaces.worker import main as worker_main
-from tests.integration.db.support import migrated_session_factory
 
 
 def _settings(tmp_path: Path, **values: object) -> Settings:

@@ -229,7 +229,9 @@ class EmbeddingIndexingService:
             check_safe_boundary()
             vectors.extend(await provider.embed_documents(batch, title=asset.filename))
         if len(vectors) != len(chunks):
-            raise ValidationFailedError("The embedding provider returned a wrong number of vectors", {"asset_id": asset.id})
+            raise ValidationFailedError(
+                "The embedding provider returned a wrong number of vectors", {"asset_id": asset.id}
+            )
         space = provider.space  # after embedding: the runtime may have just started the status's space
         chunk_vectors = tuple(
             ChunkVector(chunk_no=chunk.chunk_no, page=chunk.page, vector=vector)
@@ -283,9 +285,7 @@ class EmbeddingIndexingService:
             return await provider.embed_image(asset.id, source_path)
         return await self._embed_text(provider, asset)
 
-    async def _embed_text(
-        self, provider: EmbeddingVectorProviderPort, asset: Asset
-    ) -> tuple[EmbeddingRecord, Vector]:
+    async def _embed_text(self, provider: EmbeddingVectorProviderPort, asset: Asset) -> tuple[EmbeddingRecord, Vector]:
         text = await self._text_for_asset(asset)
         if not text.strip():
             raise ValidationFailedError("No text is available for embedding", {"asset_id": asset.id})
@@ -360,7 +360,7 @@ class EmbeddingIndexingService:
 
 
 def _space_record(asset_id: str, space: EmbeddingSpace, chunks: int) -> EmbeddingRecord:
-    digest = hashlib.sha1(f"{space.id}:{asset_id}".encode("utf-8")).hexdigest()
+    digest = hashlib.sha1(f"{space.id}:{asset_id}".encode()).hexdigest()
     return EmbeddingRecord(
         id=f"emb_{digest[:24]}",
         asset_id=asset_id,

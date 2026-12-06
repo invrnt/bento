@@ -20,7 +20,11 @@ def test_summary_parses_camera_exposure_and_gps() -> None:
         }
     )
     assert summary is not None
-    assert (summary.camera_make, summary.camera_model, summary.lens_model) == ("Google", "Pixel 8", "Pixel 8 back camera")
+    assert (summary.camera_make, summary.camera_model, summary.lens_model) == (
+        "Google",
+        "Pixel 8",
+        "Pixel 8 back camera",
+    )
     assert summary.exposure_display == "1/250"
     assert summary.f_number == 1.68
     assert summary.iso == 64
@@ -39,6 +43,8 @@ def test_summary_accepts_legacy_string_rationals_and_long_exposures() -> None:
 def test_summary_drops_malformed_values() -> None:
     assert summarize_exif(None) is None
     assert summarize_exif({"DateTime": "2024:01:01 00:00:00"}) is None
-    summary = summarize_exif({"Model": "X", "GPSLatitude": [95.0, 0, 0], "GPSLongitude": [1.0], "ISOSpeedRatings": True})
+    summary = summarize_exif(
+        {"Model": "X", "GPSLatitude": [95.0, 0, 0], "GPSLongitude": [1.0], "ISOSpeedRatings": True}
+    )
     assert summary is not None
     assert (summary.latitude, summary.longitude, summary.iso) == (None, None, None)

@@ -46,7 +46,9 @@ def test_each_event_loop_gets_its_own_mtproto_runtime(tmp_path: Path, created: l
     assert len(created) == 2
 
 
-def test_outside_a_loop_and_for_the_fake_backend_the_runtime_stays_per_process(tmp_path: Path, created: list[Any]) -> None:
+def test_outside_a_loop_and_for_the_fake_backend_the_runtime_stays_per_process(
+    tmp_path: Path, created: list[Any]
+) -> None:
     settings = _settings(tmp_path)
     assert get_telegram_runtime(settings, None) is get_telegram_runtime(settings, None)  # type: ignore[arg-type]
 

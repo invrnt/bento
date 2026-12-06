@@ -192,7 +192,9 @@ class MtprotoTelegramAccount:
             raise TelegramAccountError(
                 "telegram_login_expired", "The Telegram login token is no longer valid", {"reason": result}
             )
-        return AcceptedLogin(authorization_hash=getattr(result, "hash", None), device_model=getattr(result, "device_model", None))
+        return AcceptedLogin(
+            authorization_hash=getattr(result, "hash", None), device_model=getattr(result, "device_model", None)
+        )
 
     async def list_authorizations(self) -> tuple[TelegramAuthorization, ...]:
         """Telegram lists the current session with hash 0 (`current=True`)."""
@@ -260,7 +262,7 @@ class MtprotoTelegramAccount:
             remaining = (qr.expires - self._now()).total_seconds() - QR_REFRESH_MARGIN_SECONDS
             try:
                 user = await qr.wait(timeout=max(1.0, remaining))
-            except (TimeoutError, asyncio.TimeoutError):
+            except TimeoutError:
                 if not await self._recreate_qr():
                     return
                 qr = self._qr

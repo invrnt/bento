@@ -279,7 +279,7 @@ def custom_model_spec(
     name = file_name if file_name and not file_name.startswith(".") and "/" not in file_name else "model.gguf"
     if "\\" in name:
         name = "model.gguf"
-    revision = hashlib.sha256(f"{identity}\0{size_bytes}\0{mtime_ns}".encode("utf-8")).hexdigest()[:12]
+    revision = hashlib.sha256(f"{identity}\0{size_bytes}\0{mtime_ns}".encode()).hexdigest()[:12]
     try:
         chosen_pooling = Pooling((pooling or Pooling.MEAN.value).strip().lower())
     except ValueError:
@@ -466,7 +466,7 @@ class SmartSearchRuntimeService:
     async def _ensure(self, target: RuntimeTarget) -> EndpointInfo:
         try:
             info = await self._runtime.ensure(target.spec, target.space, target.weights)
-        except Exception as exc:  # noqa: BLE001 - every start failure is `error(runtime)`
+        except Exception as exc:
             LOGGER.warning("The embedding server for %s could not start: %s", target.space.id, exc.__class__.__name__)
             self._failed_space = target.space.id
             self._serving = None

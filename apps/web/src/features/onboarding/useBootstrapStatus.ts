@@ -1,7 +1,7 @@
-import { apiClient } from "../../api/client";
 import type { ApiClient } from "../../api/client";
-import { getSyncStatus } from "../../api/sync";
+import { apiClient } from "../../api/client";
 import type { SyncStatus } from "../../api/sync";
+import { getSyncStatus } from "../../api/sync";
 import { usePolledResource } from "../../lib/usePolledResource";
 
 export type BootstrapStatus = {
@@ -15,7 +15,11 @@ export type BootstrapStatus = {
 };
 
 /** "Descargando tu biblioteca… 1.240 de 3.000" from `GET /sync/status`, polled while it runs. */
-export function useBootstrapStatus(client: ApiClient = apiClient, pollIntervalMs = 1000, enabled = true): BootstrapStatus {
+export function useBootstrapStatus(
+  client: ApiClient = apiClient,
+  pollIntervalMs = 1000,
+  enabled = true,
+): BootstrapStatus {
   const resource = usePolledResource(() => getSyncStatus(client), enabled ? pollIntervalMs : null, enabled);
   return summarizeBootstrap(enabled ? resource.data : null);
 }

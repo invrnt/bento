@@ -1,5 +1,5 @@
-import { useId } from "react";
 import type { ReactNode } from "react";
+import { useId } from "react";
 
 import { Card } from "../../components/Card";
 import { CheckboxBox } from "../../components/Checkbox";
@@ -23,7 +23,10 @@ export function SettingsCard({ action, children, description, footer, icon, id, 
     <Card aria-labelledby={titleId} as="section" className="overflow-hidden" id={id} padding="none">
       <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 gap-3.5">
-          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-ink [&_svg]:size-[1.125rem]">
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-ink [&_svg]:size-[1.125rem]"
+          >
             {icon}
           </span>
           <div className="min-w-0">
@@ -55,7 +58,12 @@ export function ToggleRow({ checked, description, disabled, label, onChange, tra
   const descriptionId = useId();
 
   return (
-    <label className={cx("flex items-start gap-4 px-5 py-4", disabled ? "cursor-not-allowed" : "cursor-pointer hover:bg-hover")}>
+    <label
+      className={cx(
+        "flex items-start gap-4 px-5 py-4",
+        disabled ? "cursor-not-allowed" : "cursor-pointer hover:bg-hover",
+      )}
+    >
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="flex flex-wrap items-center gap-2 text-base font-medium text-ink">
           {label}

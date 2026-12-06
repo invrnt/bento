@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { signManifestFiles } from "./sign-update-manifest.mjs";
 
@@ -11,7 +11,8 @@ if (platform !== "darwin" && arch !== "x64") throw new Error(`${platform}-${arch
 const stage = path.resolve(required(options, "stage"));
 const tag = required(options, "tag");
 const version = tag.startsWith("v") ? tag.slice(1) : "";
-if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u.test(version)) throw new Error(`Release tag is not stable SemVer: ${tag}`);
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u.test(version))
+  throw new Error(`Release tag is not stable SemVer: ${tag}`);
 const publishedAt = new Date(required(options, "published-at"));
 if (Number.isNaN(publishedAt.valueOf())) throw new Error("published-at must be a valid ISO-8601 timestamp");
 const commit = required(options, "commit");
@@ -64,15 +65,28 @@ if (process.env.BENTO_UPDATE_SIGNING_KEY?.trim()) {
 }
 
 function selectAssets(targetPlatform, filenames) {
-  const rules = targetPlatform === "win32"
-    ? [["installer", /Setup\.exe$/iu], ["squirrel-package", /-full\.nupkg$/iu], ["squirrel-releases", /^RELEASES$/u]]
-    : targetPlatform === "darwin"
-      ? [["installer", /\.dmg$/iu], ["update-archive", /\.zip$/iu]]
-      : [["installer", /\.deb$/iu], ["portable-archive", /\.zip$/iu]];
+  const rules =
+    targetPlatform === "win32"
+      ? [
+          ["installer", /Setup\.exe$/iu],
+          ["squirrel-package", /-full\.nupkg$/iu],
+          ["squirrel-releases", /^RELEASES$/u],
+        ]
+      : targetPlatform === "darwin"
+        ? [
+            ["installer", /\.dmg$/iu],
+            ["update-archive", /\.zip$/iu],
+          ]
+        : [
+            ["installer", /\.deb$/iu],
+            ["portable-archive", /\.zip$/iu],
+          ];
   return rules.map(([kind, pattern]) => {
     const matches = filenames.filter((filename) => pattern.test(filename));
-    if (matches.length !== 1) throw new Error(`Expected exactly one ${kind} artifact for ${targetPlatform}; found ${matches.length}`);
-    if (kind !== "squirrel-releases" && !matches[0].includes(version)) throw new Error(`${matches[0]} does not include release version ${version}`);
+    if (matches.length !== 1)
+      throw new Error(`Expected exactly one ${kind} artifact for ${targetPlatform}; found ${matches.length}`);
+    if (kind !== "squirrel-releases" && !matches[0].includes(version))
+      throw new Error(`${matches[0]} does not include release version ${version}`);
     return [kind, matches[0]];
   });
 }
@@ -85,9 +99,11 @@ async function windowsMetadata(root, releaseAssets, releaseBaseUrl) {
   if (lines.length !== 1) throw new Error(`Expected one Squirrel RELEASES entry; found ${lines.length}`);
   const match = /^([A-Fa-f0-9]{40})\s+(\S+)\s+(\d+)$/u.exec(lines[0]);
   if (!match) throw new Error("Squirrel RELEASES entry is invalid");
-  if (path.basename(match[2]) !== nupkgAsset.filename) throw new Error("Squirrel RELEASES does not reference the staged nupkg");
+  if (path.basename(match[2]) !== nupkgAsset.filename)
+    throw new Error("Squirrel RELEASES does not reference the staged nupkg");
   const sha1 = await digest(path.join(root, nupkgAsset.filename), "sha1");
-  if (match[1].toLowerCase() !== sha1 || Number(match[3]) !== nupkgAsset.size) throw new Error("Squirrel RELEASES hash or size does not match the nupkg");
+  if (match[1].toLowerCase() !== sha1 || Number(match[3]) !== nupkgAsset.size)
+    throw new Error("Squirrel RELEASES hash or size does not match the nupkg");
   const nupkgUrl = `${releaseBaseUrl}/${encodeURIComponent(nupkgAsset.filename)}`;
   return {
     releasesContent: `${sha1.toUpperCase()} ${nupkgUrl} ${nupkgAsset.size}\n`,

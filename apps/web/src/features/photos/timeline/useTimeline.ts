@@ -73,7 +73,13 @@ export function useTimeline(api: PhotosApi, filter: TimelineFilter, pageSize = t
           setState((previous) =>
             keepVisible && previous.status === "ready"
               ? previous
-              : { error: caught instanceof Error ? caught.message : null, fetchingNext: false, pages: [], startCursor: cursor, status: "error" },
+              : {
+                  error: caught instanceof Error ? caught.message : null,
+                  fetchingNext: false,
+                  pages: [],
+                  startCursor: cursor,
+                  status: "error",
+                },
           );
         }
       } finally {
@@ -109,13 +115,13 @@ export function useTimeline(api: PhotosApi, filter: TimelineFilter, pageSize = t
   }, [api, filter, pageSize]);
 
   // The current list stays on screen until the jumped-to page arrives.
-  const jumpTo = useCallback((cursor: string | null) => void load(cursor, 1, stateRef.current.status === "ready"), [load]);
-
-  // Calm refresh: refetch as many pages as are loaded and swap them in at once.
-  const refresh = useCallback(
-    () => load(stateRef.current.startCursor, stateRef.current.pages.length, true),
+  const jumpTo = useCallback(
+    (cursor: string | null) => void load(cursor, 1, stateRef.current.status === "ready"),
     [load],
   );
+
+  // Calm refresh: refetch as many pages as are loaded and swap them in at once.
+  const refresh = useCallback(() => load(stateRef.current.startCursor, stateRef.current.pages.length, true), [load]);
 
   const patchAsset = useCallback((asset: TimelineAsset) => {
     setState((previous) => ({
@@ -136,7 +142,10 @@ export function useTimeline(api: PhotosApi, filter: TimelineFilter, pageSize = t
       ...previous,
       pages: previous.pages.map((page) => ({
         ...page,
-        groups: page.groups.map((group) => ({ ...group, assets: group.assets.filter((item) => !removed.has(item.id)) })),
+        groups: page.groups.map((group) => ({
+          ...group,
+          assets: group.assets.filter((item) => !removed.has(item.id)),
+        })),
       })),
     }));
   }, []);
@@ -161,7 +170,10 @@ export function useTimeline(api: PhotosApi, filter: TimelineFilter, pageSize = t
 }
 
 /** Month index for the scrubber; refetch with `reload` after changes. */
-export function useTimelineIndex(api: PhotosApi, filter: TimelineFilter): { months: TimelineMonth[]; reload: () => void } {
+export function useTimelineIndex(
+  api: PhotosApi,
+  filter: TimelineFilter,
+): { months: TimelineMonth[]; reload: () => void } {
   const [months, setMonths] = useState<TimelineMonth[]>([]);
   const [key, setKey] = useState(0);
 
@@ -211,5 +223,13 @@ export function useMemories(api: PhotosApi, today: string, enabled: boolean): Me
 }
 
 function sameMonths(a: TimelineMonth[], b: TimelineMonth[]): boolean {
-  return a.length === b.length && a.every((month, index) => month.month === b[index].month && month.count === b[index].count && month.first_cursor === b[index].first_cursor);
+  return (
+    a.length === b.length &&
+    a.every(
+      (month, index) =>
+        month.month === b[index].month &&
+        month.count === b[index].count &&
+        month.first_cursor === b[index].first_cursor,
+    )
+  );
 }

@@ -121,7 +121,9 @@ class LocalFolderScanner:
             return None
         if not stat_module.S_ISREG(info.st_mode) or _hidden_by_attributes(info):
             return None
-        return ScannedFile(relative_path=PurePosixPath(relative_path).as_posix(), size_bytes=info.st_size, mtime_ns=info.st_mtime_ns)
+        return ScannedFile(
+            relative_path=PurePosixPath(relative_path).as_posix(), size_bytes=info.st_size, mtime_ns=info.st_mtime_ns
+        )
 
     def is_directory(self, root: Path, relative_path: str) -> bool:
         path = _join(root, relative_path)

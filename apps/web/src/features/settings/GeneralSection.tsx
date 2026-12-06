@@ -1,20 +1,28 @@
-import { useEffect, useState } from "react";
 import { AppWindow, History, Languages, Palette } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import type { DesktopPlatform } from "../../api/settingsDesktop";
 import { Callout } from "../../components/Callout";
 import { Select } from "../../components/Select";
 import { ThemeSwitcher } from "../../components/ThemeSwitcher";
-import { defaultLocale, t } from "../../i18n/dictionary";
 import type { Locale } from "../../i18n/dictionary";
+import { defaultLocale, t } from "../../i18n/dictionary";
 import { setLocale, supportedLocales } from "../../i18n/locale";
-import { memoriesEnabled, setMemoriesEnabled } from "../photos/timeline/MemoriesCard";
-import { getDesktopPreferences, hasDesktopPreferences, isLaunchAtLoginError, setDesktopPreferences } from "../onboarding/desktopHost";
 import type { DesktopPreferences } from "../onboarding/desktopHost";
+import {
+  getDesktopPreferences,
+  hasDesktopPreferences,
+  isLaunchAtLoginError,
+  setDesktopPreferences,
+} from "../onboarding/desktopHost";
+import { memoriesEnabled, setMemoriesEnabled } from "../photos/timeline/MemoriesCard";
 import { SettingsCard, ToggleRow } from "./SettingsCard";
 import { UpdatePanel } from "./UpdatePanel";
 
-const localeNames: Record<Locale, "prefs.language.es" | "prefs.language.en"> = { en: "prefs.language.en", es: "prefs.language.es" };
+const localeNames: Record<Locale, "prefs.language.es" | "prefs.language.en"> = {
+  en: "prefs.language.en",
+  es: "prefs.language.es",
+};
 
 export type GeneralSectionProps = {
   desktop: DesktopPlatform | null;

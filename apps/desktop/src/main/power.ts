@@ -1,4 +1,4 @@
-import { Scheduler } from "./activity";
+import type { Scheduler } from "./activity";
 
 export interface PowerMonitorLike {
   isOnBatteryPower(): boolean;
@@ -27,15 +27,21 @@ export class PowerReporter {
   private reporting: Promise<void> = Promise.resolve();
   private readonly pollMs: number;
   private readonly schedule: Scheduler;
-  private readonly onBattery = (): void => { void this.report(true); };
-  private readonly onAc = (): void => { void this.report(false); };
+  private readonly onBattery = (): void => {
+    void this.report(true);
+  };
+  private readonly onAc = (): void => {
+    void this.report(false);
+  };
 
   constructor(private readonly options: PowerReporterOptions) {
     this.pollMs = options.pollMs ?? 60_000;
-    this.schedule = options.schedule ?? ((callback, delayMs) => {
-      const timer = setTimeout(callback, delayMs);
-      return () => clearTimeout(timer);
-    });
+    this.schedule =
+      options.schedule ??
+      ((callback, delayMs) => {
+        const timer = setTimeout(callback, delayMs);
+        return () => clearTimeout(timer);
+      });
   }
 
   get reported(): boolean | null {

@@ -168,28 +168,28 @@ def resolve_capture_time(evidence: CaptureEvidence) -> CaptureTime:
 _NOT_DIGIT = r"(?!\d)"
 _FILENAME_PATTERNS: tuple[tuple[re.Pattern[str], bool, bool], ...] = (
     # (pattern with groups Y M D [h m s [ms]], is_utc, date_only)
-    (re.compile(r"^PXL_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(\d{3})" + _NOT_DIGIT, re.I), True, False),
-    (re.compile(r"^(?:IMG|VID)-(\d{4})(\d{2})(\d{2})-WA\d+", re.I), False, True),
+    (re.compile(r"^PXL_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(\d{3})" + _NOT_DIGIT, re.IGNORECASE), True, False),
+    (re.compile(r"^(?:IMG|VID)-(\d{4})(\d{2})(\d{2})-WA\d+", re.IGNORECASE), False, True),
     (
         re.compile(
-            r"^(?:IMG|VID|PANO|MVIMG|BURST)_?(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})" + _NOT_DIGIT, re.I
+            r"^(?:IMG|VID|PANO|MVIMG|BURST)_?(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})" + _NOT_DIGIT, re.IGNORECASE
         ),
         False,
         False,
     ),
-    (re.compile(r"_BURST(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})" + _NOT_DIGIT, re.I), False, False),
+    (re.compile(r"_BURST(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})" + _NOT_DIGIT, re.IGNORECASE), False, False),
     (
-        re.compile(r"^Screenshot_(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})" + _NOT_DIGIT, re.I),
+        re.compile(r"^Screenshot_(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})" + _NOT_DIGIT, re.IGNORECASE),
         False,
         False,
     ),
     (
-        re.compile(r"^Screenshot_(\d{4})(\d{2})(\d{2})[-_](\d{2})(\d{2})(\d{2})" + _NOT_DIGIT, re.I),
+        re.compile(r"^Screenshot_(\d{4})(\d{2})(\d{2})[-_](\d{2})(\d{2})(\d{2})" + _NOT_DIGIT, re.IGNORECASE),
         False,
         False,
     ),
     (
-        re.compile(r"^signal-(\d{4})-(\d{2})-(\d{2})-(\d{2})-?(\d{2})-?(\d{2})" + _NOT_DIGIT, re.I),
+        re.compile(r"^signal-(\d{4})-(\d{2})-(\d{2})-(\d{2})-?(\d{2})-?(\d{2})" + _NOT_DIGIT, re.IGNORECASE),
         False,
         False,
     ),

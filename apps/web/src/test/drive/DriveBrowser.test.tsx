@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DriveApi, DriveAsset, DriveFolder, DriveItemsResponse, DriveSearchResponse } from "../../api/drive";
 import { clearToasts, ToastViewport } from "../../components/Toast";
-import { DriveBrowser } from "../../features/drive/DriveBrowser";
 import type { DriveBrowserProps } from "../../features/drive/DriveBrowser";
+import { DriveBrowser } from "../../features/drive/DriveBrowser";
 
 const folder: DriveFolder = {
   created_at: "2026-01-01T00:00:00Z",
@@ -58,24 +58,28 @@ function createApi(overrides: Partial<DriveApi> = {}): DriveApi {
     deleteAsset: vi.fn(async () => asset),
     deleteFolder: vi.fn(async () => folder),
     downloadUrl: (assetId) => `/api/assets/${assetId}/download`,
-    listItems: vi.fn(async (): Promise<DriveItemsResponse> => ({
-      breadcrumbs: [],
-      items: [
-        { folder, type: "folder" },
-        { asset, type: "asset" },
-      ],
-      next_cursor: null,
-    })),
+    listItems: vi.fn(
+      async (): Promise<DriveItemsResponse> => ({
+        breadcrumbs: [],
+        items: [
+          { folder, type: "folder" },
+          { asset, type: "asset" },
+        ],
+        next_cursor: null,
+      }),
+    ),
     moveAsset: vi.fn(async () => asset),
     moveFolder: vi.fn(async () => folder),
     previewUrl: (assetId) => `/api/assets/${assetId}/preview`,
     renameAsset: vi.fn(async ({ name }) => ({ ...asset, filename: name })),
     renameFolder: vi.fn(async ({ name }) => ({ ...folder, name })),
-    search: vi.fn(async (): Promise<DriveSearchResponse> => ({
-      facets: [],
-      items: [],
-      next_cursor: null,
-    })),
+    search: vi.fn(
+      async (): Promise<DriveSearchResponse> => ({
+        facets: [],
+        items: [],
+        next_cursor: null,
+      }),
+    ),
     thumbnailUrl: (assetId) => `/api/assets/${assetId}/thumbnail`,
     uploadFiles: vi.fn(async () => [asset]),
     ...overrides,
@@ -151,9 +155,7 @@ describe("DriveBrowser", () => {
     await waitFor(() => expect(createFolder).toHaveBeenCalledTimes(2));
     expect(createFolder).toHaveBeenNthCalledWith(1, { name: "Proyecto", parentId: null });
     expect(createFolder).toHaveBeenNthCalledWith(2, { name: "Informes", parentId: "folder_project" });
-    await waitFor(() =>
-      expect(api.uploadFiles).toHaveBeenCalledWith({ files: [report], folderId: "folder_reports" }),
-    );
+    await waitFor(() => expect(api.uploadFiles).toHaveBeenCalledWith({ files: [report], folderId: "folder_reports" }));
     expect(await screen.findByText("Carga finalizada")).toBeInTheDocument();
   });
 
@@ -192,7 +194,9 @@ describe("DriveBrowser", () => {
     fireEvent.change(await screen.findByLabelText("ID de carpeta destino"), { target: { value: "folder_docs" } });
     submitDialog("Guardar");
 
-    await waitFor(() => expect(api.moveAsset).toHaveBeenCalledWith({ assetId: "asset_invoice", folderId: "folder_docs" }));
+    await waitFor(() =>
+      expect(api.moveAsset).toHaveBeenCalledWith({ assetId: "asset_invoice", folderId: "folder_docs" }),
+    );
     assetView.unmount();
 
     const folderView = render(<DriveBrowser api={api} />);
@@ -344,11 +348,13 @@ describe("DriveBrowser", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
     const api = createApi({
-      listItems: vi.fn(async (): Promise<DriveItemsResponse> => ({
-        breadcrumbs: [],
-        items: [{ asset: textAsset, type: "asset" }],
-        next_cursor: null,
-      })),
+      listItems: vi.fn(
+        async (): Promise<DriveItemsResponse> => ({
+          breadcrumbs: [],
+          items: [{ asset: textAsset, type: "asset" }],
+          next_cursor: null,
+        }),
+      ),
     });
 
     try {
@@ -396,23 +402,26 @@ describe("DriveBrowser", () => {
 
   it("opens images in a large centered viewer when the card is tapped", async () => {
     const api = createApi({
-      listItems: vi.fn(async (): Promise<DriveItemsResponse> => ({
-        breadcrumbs: [],
-        items: [{ asset: imageAsset, type: "asset" }],
-        next_cursor: null,
-      })),
+      listItems: vi.fn(
+        async (): Promise<DriveItemsResponse> => ({
+          breadcrumbs: [],
+          items: [{ asset: imageAsset, type: "asset" }],
+          next_cursor: null,
+        }),
+      ),
     });
 
     const view = render(<DriveBrowser api={api} />);
     await screen.findByText("foto.jpg");
-    expect(view.container.querySelector('[data-file-type="image"] img')).toHaveClass("h-full", "w-full", "object-cover");
+    expect(view.container.querySelector('[data-file-type="image"] img')).toHaveClass(
+      "h-full",
+      "w-full",
+      "object-cover",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Abrir foto.jpg" }));
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "foto.jpg" })).toHaveAttribute(
-      "src",
-      "/api/assets/asset_photo/preview",
-    );
+    expect(screen.getByRole("img", { name: "foto.jpg" })).toHaveAttribute("src", "/api/assets/asset_photo/preview");
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -437,15 +446,17 @@ describe("DriveBrowser", () => {
 
   it("opens Quick Look with Space on a focused file and walks files with the arrows", async () => {
     const api = createApi({
-      listItems: vi.fn(async (): Promise<DriveItemsResponse> => ({
-        breadcrumbs: [],
-        items: [
-          { folder, type: "folder" },
-          { asset: imageAsset, type: "asset" },
-          { asset: { ...imageAsset, filename: "playa.jpg", id: "asset_beach" }, type: "asset" },
-        ],
-        next_cursor: null,
-      })),
+      listItems: vi.fn(
+        async (): Promise<DriveItemsResponse> => ({
+          breadcrumbs: [],
+          items: [
+            { folder, type: "folder" },
+            { asset: imageAsset, type: "asset" },
+            { asset: { ...imageAsset, filename: "playa.jpg", id: "asset_beach" }, type: "asset" },
+          ],
+          next_cursor: null,
+        }),
+      ),
     });
     renderDrive({ api });
     await screen.findByText("foto.jpg");
@@ -494,23 +505,25 @@ describe("DriveBrowser", () => {
 
   it("calls Drive scoped search with the current folder id", async () => {
     const api = createApi({
-      search: vi.fn(async (): Promise<DriveSearchResponse> => ({
-        facets: [],
-        items: [
-          {
-            asset_id: "asset_invoice",
-            id: "hit_invoice",
-            processing_state: "indexed",
-            reason: "nombre de archivo",
-            score: 1,
-            subtitle: null,
-            thumbnail_url: null,
-            title: "factura.pdf",
-            type: "asset",
-          },
-        ],
-        next_cursor: null,
-      })),
+      search: vi.fn(
+        async (): Promise<DriveSearchResponse> => ({
+          facets: [],
+          items: [
+            {
+              asset_id: "asset_invoice",
+              id: "hit_invoice",
+              processing_state: "indexed",
+              reason: "nombre de archivo",
+              score: 1,
+              subtitle: null,
+              thumbnail_url: null,
+              title: "factura.pdf",
+              type: "asset",
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
     });
 
     render(<DriveBrowser api={api} initialFolderId="folder_docs" />);

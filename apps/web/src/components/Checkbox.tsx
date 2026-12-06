@@ -1,6 +1,6 @@
+import { Check, Minus } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { useId } from "react";
-import { Check, Minus } from "lucide-react";
 
 import { cx } from "../lib/cx";
 
@@ -16,7 +16,10 @@ export function Checkbox({ className, description, hideLabel = false, id, label,
 
   return (
     <label
-      className={cx("group/checkbox inline-flex min-h-8 cursor-pointer select-none items-start gap-2.5 text-base text-ink", className)}
+      className={cx(
+        "group/checkbox inline-flex min-h-8 cursor-pointer select-none items-start gap-2.5 text-base text-ink",
+        className,
+      )}
       htmlFor={checkboxId}
     >
       <CheckboxBox boxClassName="mt-2" id={checkboxId} {...props} />

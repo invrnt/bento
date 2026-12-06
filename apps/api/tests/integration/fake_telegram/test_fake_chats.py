@@ -5,12 +5,12 @@ import zlib
 from pathlib import Path
 
 import pytest
+from tests.integration.fake_telegram.support import make_device, run, sign_in
 
 from bento.adapters.fake_telegram import FAKE_USER, FakeTelegramCloud
 from bento.adapters.fake_telegram.media import jpeg_bytes, mp4_bytes, pdf_bytes, png_bytes
 from bento.domain.errors import ValidationFailedError
 from bento.domain.telegram import TelegramChat, TelegramChatKind, TelegramMediaKind
-from tests.integration.fake_telegram.support import make_device, run, sign_in
 
 
 def test_list_chats_offers_saved_messages_and_seeded_chats_but_not_vault_channels(tmp_path: Path) -> None:
@@ -69,10 +69,19 @@ def test_downloaded_seed_media_are_valid_files(tmp_path: Path) -> None:
                 downloaded[item.filename] = target.read_bytes()
                 assert len(downloaded[item.filename]) == item.size_bytes
 
-        assert set(downloaded) == {"atardecer.jpg", "recibo-cafe.pdf", "playa.png", "paseo.mp4", "cumpleanos.jpg", "notas.txt"}
+        assert set(downloaded) == {
+            "atardecer.jpg",
+            "recibo-cafe.pdf",
+            "playa.png",
+            "paseo.mp4",
+            "cumpleanos.jpg",
+            "notas.txt",
+        }
         assert_png(downloaded["playa.png"])
         assert_jpeg(downloaded["atardecer.jpg"])
-        assert downloaded["recibo-cafe.pdf"].startswith(b"%PDF-1.4") and downloaded["recibo-cafe.pdf"].endswith(b"%%EOF\n")
+        assert downloaded["recibo-cafe.pdf"].startswith(b"%PDF-1.4") and downloaded["recibo-cafe.pdf"].endswith(
+            b"%%EOF\n"
+        )
         assert downloaded["paseo.mp4"][4:8] == b"ftyp"
 
     run(scenario())

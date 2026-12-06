@@ -99,7 +99,9 @@ def build_keys_message(
     grants: dict[str, dict[str, str]] = {}
     for device_id, public_key in sorted(recipients.items()):
         sealed = b64url_encode(crypto.seal_for_device(public_key, payload, aad=aad))
-        auth = crypto.grant_auth(sender, public_key, grant_auth_payload(context, recipient_device_id=device_id, sealed=sealed))
+        auth = crypto.grant_auth(
+            sender, public_key, grant_auth_payload(context, recipient_device_id=device_id, sealed=sealed)
+        )
         grants[device_id] = {"sealed": sealed, "auth": auth}
     return canonical_json(
         {
@@ -130,7 +132,11 @@ def parse_keys_message(payload: bytes) -> KeysMessage:
     if not isinstance(vault_id, str) or not vault_id or not _is_epoch(epoch) or not is_device_id(sender):
         raise ValidationFailedError("Invalid keys message")
     removed = data["removed_device_ids"]
-    if not isinstance(removed, list) or not all(is_device_id(item) for item in removed) or len(set(removed)) != len(removed):
+    if (
+        not isinstance(removed, list)
+        or not all(is_device_id(item) for item in removed)
+        or len(set(removed)) != len(removed)
+    ):
         raise ValidationFailedError("Invalid keys message")
     grants = data["grants"]
     if not isinstance(grants, dict):

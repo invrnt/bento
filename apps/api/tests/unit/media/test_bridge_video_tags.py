@@ -20,7 +20,14 @@ class _Bridge:
 
 def test_bridge_metadata_reader_is_a_video_tag_reader(tmp_path: Path) -> None:
     bridge = _Bridge(
-        {"width": 1080, "height": 1920, "duration_ms": 4200, "taken_at": "2024-03-05T15:11:12Z", "orientation": None, "exif": {}}
+        {
+            "width": 1080,
+            "height": 1920,
+            "duration_ms": 4200,
+            "taken_at": "2024-03-05T15:11:12Z",
+            "orientation": None,
+            "exif": {},
+        }
     )
     tags = asyncio.run(BridgeMediaMetadataReader(bridge).read_video_tags(tmp_path / "v.mp4"))
     assert tags is not None

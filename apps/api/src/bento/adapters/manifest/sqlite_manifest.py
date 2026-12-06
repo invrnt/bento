@@ -15,7 +15,6 @@ from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import ManifestEventModel
 from bento.ports.repositories import ClockPort
 
-
 JOURNAL_FILENAME = "manifest-events.jsonl"
 
 

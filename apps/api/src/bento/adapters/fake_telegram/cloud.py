@@ -574,7 +574,7 @@ class FakeTelegramCloud:
                 "Familia",
                 [
                     (None, DocumentUpload(media.jpeg_bytes(64, 64, palette[1:]), "cumpleanos.jpg")),
-                    (None, DocumentUpload("Turnos de la semana\n".encode(), "notas.txt")),
+                    (None, DocumentUpload(b"Turnos de la semana\n", "notas.txt")),
                 ],
             ),
         ]
@@ -605,7 +605,10 @@ class FakeTelegramCloud:
             },
         )
 
-def _new_chat(chat_id: int, kind: TelegramChatKind, title: str, *, about: str = "", creator: bool = False) -> dict[str, Any]:
+
+def _new_chat(
+    chat_id: int, kind: TelegramChatKind, title: str, *, about: str = "", creator: bool = False
+) -> dict[str, Any]:
     return {
         "id": chat_id,
         "kind": kind.value,
@@ -677,7 +680,9 @@ def _login_token_from_json(token: bytes, payload: dict[str, Any]) -> FakeLoginTo
 
 
 def _login_token_error(reason: str) -> TelegramAccountError:
-    return TelegramAccountError("telegram_login_expired", "The Telegram login token is no longer valid", {"reason": reason})
+    return TelegramAccountError(
+        "telegram_login_expired", "The Telegram login token is no longer valid", {"reason": reason}
+    )
 
 
 def _decode_token(value: str) -> bytes:

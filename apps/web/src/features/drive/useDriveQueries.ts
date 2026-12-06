@@ -9,7 +9,11 @@ export type AsyncState<T> = {
   refetch: () => Promise<void>;
 };
 
-export function useDriveItems(api: DriveApi, folderId: string | null, reloadKey: number): AsyncState<DriveItemsResponse> {
+export function useDriveItems(
+  api: DriveApi,
+  folderId: string | null,
+  reloadKey: number,
+): AsyncState<DriveItemsResponse> {
   const [state, setState] = useState<Omit<AsyncState<DriveItemsResponse>, "refetch">>({
     data: null,
     error: null,

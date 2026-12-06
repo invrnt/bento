@@ -10,13 +10,13 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.fakes.model_host import BLOB_SIZE, FakeModelHost, running_model_host
+from tests.integration.db.support import migrated_session_factory
+from tests.unit.models.model_fakes import ServiceKit, files_under, make_kit
 
 from bento.application.smart_search.activation import DownloadJobResult
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.fakes.model_host import BLOB_SIZE, FakeModelHost, running_model_host
-from tests.integration.db.support import migrated_session_factory
-from tests.unit.models.model_fakes import ServiceKit, files_under, make_kit
 
 STATUS_KEYS = {
     "state",

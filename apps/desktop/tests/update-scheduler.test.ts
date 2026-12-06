@@ -1,7 +1,7 @@
 import { readdir } from "node:fs/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UPDATE_CHECK_INTERVAL_MS, UpdateScheduler } from "../src/main/update-scheduler";
-import { cleanupUpdateFixtures, FixtureOptions, setup } from "./support/update-fixture";
+import { cleanupUpdateFixtures, type FixtureOptions, setup } from "./support/update-fixture";
 
 afterEach(cleanupUpdateFixtures);
 
@@ -14,9 +14,20 @@ async function scheduled(options: FixtureOptions = {}, autoDownload = true) {
   const scheduler = new UpdateScheduler({
     updates: fixture.controller,
     autoDownload: () => auto,
-    schedule: (callback, delay) => { timers.push({ callback, delay }); return () => undefined; },
+    schedule: (callback, delay) => {
+      timers.push({ callback, delay });
+      return () => undefined;
+    },
   });
-  return { ...fixture, scheduler, statuses, timers, setAuto: (value: boolean) => { auto = value; } };
+  return {
+    ...fixture,
+    scheduler,
+    statuses,
+    timers,
+    setAuto: (value: boolean) => {
+      auto = value;
+    },
+  };
 }
 
 describe("background update scheduling", () => {
@@ -25,7 +36,11 @@ describe("background update scheduling", () => {
     await scheduler.start();
     expect(statuses).toEqual(expect.arrayContaining(["checking", "available", "downloading", "downloaded"]));
     expect(statuses.indexOf("available")).toBeLessThan(statuses.indexOf("downloaded"));
-    expect(controller.state).toMatchObject({ status: "downloaded", availableVersion: "0.2.0", progress: { percent: 100 } });
+    expect(controller.state).toMatchObject({
+      status: "downloaded",
+      availableVersion: "0.2.0",
+      progress: { percent: 100 },
+    });
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(timers).toEqual([{ callback: expect.any(Function), delay: UPDATE_CHECK_INTERVAL_MS }]);
     expect(UPDATE_CHECK_INTERVAL_MS).toBe(6 * 60 * 60 * 1000);
@@ -76,7 +91,9 @@ describe("background update scheduling", () => {
     const updates = {
       state: { status: "idle" as const, installMode: "manual" as const, currentVersion: "0.1.0" },
       initialize: vi.fn(async () => updates.state),
-      check: vi.fn(async () => { throw new Error("updates_operation_in_progress"); }),
+      check: vi.fn(async () => {
+        throw new Error("updates_operation_in_progress");
+      }),
       download: vi.fn(),
     };
     const scheduler = new UpdateScheduler({ updates, autoDownload: () => true, schedule: () => () => undefined });

@@ -28,7 +28,11 @@ describe("api client", () => {
     await client.request("/health");
     await client.request("/pairing/host", { method: "POST" });
     await client.request("/upload", { body: new FormData(), headers: { "x-bento-client": "other" }, method: "POST" });
-    await client.request("/settings", { body: { a: 1 }, headers: new Headers({ accept: "application/json" }), method: "PATCH" });
+    await client.request("/settings", {
+      body: { a: 1 },
+      headers: new Headers({ accept: "application/json" }),
+      method: "PATCH",
+    });
 
     for (const [, init] of fetcher.mock.calls) {
       const headers = init?.headers as Headers;

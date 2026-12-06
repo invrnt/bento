@@ -31,4 +31,3 @@ def test_disabled_embedding_provider_reports_disabled() -> None:
             await provider.embed_text("asset_1", "hello")
 
     asyncio.run(scenario())
-

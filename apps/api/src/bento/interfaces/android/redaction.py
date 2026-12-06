@@ -34,9 +34,7 @@ _PHONE_CONTEXT = re.compile(
 # Join links (`bento://join?v=1&c=...`, `https://host/join#c=...`).
 _JOIN_CODE = re.compile(r"(?i)([?#&;]c=)[^&#\s\"']+")
 # Pairing codes: 3 groups of 4 Crockford characters, `-` or no separator (any case), or space-separated uppercase.
-_PAIRING_CODE = re.compile(
-    r"(?i:\b[0-9a-z]{4}-?[0-9a-z]{4}-?[0-9a-z]{4}\b)|\b[0-9A-Z]{4} [0-9A-Z]{4} [0-9A-Z]{4}\b"
-)
+_PAIRING_CODE = re.compile(r"(?i:\b[0-9a-z]{4}-?[0-9a-z]{4}-?[0-9a-z]{4}\b)|\b[0-9A-Z]{4} [0-9A-Z]{4} [0-9A-Z]{4}\b")
 # 2FA passwords named in context: `password=hunter2`, `"passwd": "..."`.
 _PASSWORD_CONTEXT = re.compile(
     r"(?i)(\b(?:password|passwd|pwd|passphrase|2fa|two_factor|srp)\b[\"']?\s*[=:]\s*[\"']?)[^\s\"',;&]+"

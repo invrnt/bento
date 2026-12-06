@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-
+import { navItems, routeDefinitions } from "../routes/routeConfig";
 import { en, hasMessage, t } from "./dictionary";
 import { enPhotos } from "./en/photos";
 import { esPhotos } from "./es/photos";
-import { navItems, routeDefinitions } from "../routes/routeConfig";
 
 describe("i18n dictionary", () => {
   it("contains all route placeholder keys", () => {

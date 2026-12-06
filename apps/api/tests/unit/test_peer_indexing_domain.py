@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -33,7 +33,7 @@ from bento.domain.settings_registry import (
 )
 from bento.infrastructure.settings import Settings, live_index_peer_assets, load_effective_settings
 
-NOW = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 
 
 def _make_asset(
@@ -81,13 +81,16 @@ def _make_asset(
 
 
 def test_peer_indexable_source_kinds_exclude_telegram() -> None:
-    assert PEER_INDEXABLE_SOURCE_KINDS == frozenset(
-        {
-            AssetSourceKind.PHONE_FOLDER,
-            AssetSourceKind.FOLDER_BACKUP,
-            AssetSourceKind.UPLOAD,
-            AssetSourceKind.SHARE,
-        }
+    assert (
+        frozenset(
+            {
+                AssetSourceKind.PHONE_FOLDER,
+                AssetSourceKind.FOLDER_BACKUP,
+                AssetSourceKind.UPLOAD,
+                AssetSourceKind.SHARE,
+            }
+        )
+        == PEER_INDEXABLE_SOURCE_KINDS
     )
     assert AssetSourceKind.TELEGRAM not in PEER_INDEXABLE_SOURCE_KINDS
 
@@ -204,7 +207,7 @@ def test_format_asset_metadata_text_includes_enriched_fields_and_context() -> No
         mime_type="image/png",
         origin=None,
         taken_local="2026-05-12T18:30:45",
-        taken_at=datetime(2026, 5, 11, 22, 0, tzinfo=timezone.utc),
+        taken_at=datetime(2026, 5, 11, 22, 0, tzinfo=UTC),
         media_subtype=MediaSubtype.SCREENSHOT,
         camera_make="Google",
         camera_model="Pixel 8",
@@ -253,7 +256,7 @@ def test_format_asset_metadata_text_falls_back_to_taken_at_when_taken_local_miss
         filename="montana.jpg",
         original_filename="montana.jpg",
         taken_local=None,
-        taken_at=datetime(2025, 11, 3, 9, 15, tzinfo=timezone.utc),
+        taken_at=datetime(2025, 11, 3, 9, 15, tzinfo=UTC),
     )
 
     text = format_asset_metadata_text(asset, context=None)

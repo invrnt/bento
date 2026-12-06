@@ -1,6 +1,6 @@
+import { ChevronDown } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useId } from "react";
-import { ChevronDown } from "lucide-react";
 
 import { cx } from "../lib/cx";
 

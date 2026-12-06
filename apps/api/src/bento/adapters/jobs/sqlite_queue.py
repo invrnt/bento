@@ -128,7 +128,9 @@ class SQLiteJobQueue:
             if deferral is not None:
                 for job_class, reason in deferral.reasons.items():
                     condition = _class_condition(job_class, deferral)
-                    count = int(session.scalar(select(func.count()).where(*waiting, due, condition, not_(counted))) or 0)
+                    count = int(
+                        session.scalar(select(func.count()).where(*waiting, due, condition, not_(counted))) or 0
+                    )
                     if count:
                         deferred[reason] = deferred.get(reason, 0) + count
                     counted = or_(counted, condition)
@@ -142,9 +144,7 @@ class SQLiteJobQueue:
             next_run_after=aware(next_run_after) if next_run_after is not None else None,
         )
 
-    async def has_active(
-        self, asset_id: str, *, types: frozenset[JobType], exclude_job_id: str | None = None
-    ) -> bool:
+    async def has_active(self, asset_id: str, *, types: frozenset[JobType], exclude_job_id: str | None = None) -> bool:
         statement = (
             select(func.count())
             .select_from(JobModel)

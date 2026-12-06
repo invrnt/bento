@@ -24,7 +24,12 @@ export async function submitIndexNow({ origin, key, fetchImpl = fetch }) {
     body: JSON.stringify(payload),
   });
   const ok = response.status === 200 || response.status === 202;
-  return { ok, status: response.status, detail: STATUS[response.status] ?? "unexpected response", urls: payload.urlList.length };
+  return {
+    ok,
+    status: response.status,
+    detail: STATUS[response.status] ?? "unexpected response",
+    urls: payload.urlList.length,
+  };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

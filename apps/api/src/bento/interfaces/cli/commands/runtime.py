@@ -43,7 +43,12 @@ def d_start(ctx: Context) -> int:
 def d_stop(ctx: Context) -> int:
     stopped = stop_daemon(ctx.profile, timeout=max(ctx.timeout, 20.0))
     data = {**daemon_status(ctx.profile), "stopped": stopped}
-    ctx.out.result(data, lambda out, doc: out.line(out.t("daemon.stop_done" if doc["stopped"] else "daemon.not_running", profile=doc["profile"])))
+    ctx.out.result(
+        data,
+        lambda out, doc: out.line(
+            out.t("daemon.stop_done" if doc["stopped"] else "daemon.not_running", profile=doc["profile"])
+        ),
+    )
     return 0
 
 
@@ -124,7 +129,12 @@ def d_uninstall(ctx: Context) -> int:
     existed = service.path.exists()
     if existed:
         service.path.unlink()
-    data = {"kind": service.kind, "path": str(service.path), "removed": existed, "commands": list(service.uninstall_commands)}
+    data = {
+        "kind": service.kind,
+        "path": str(service.path),
+        "removed": existed,
+        "commands": list(service.uninstall_commands),
+    }
 
     def render(out: Output, doc: dict[str, Any]) -> None:
         out.line(out.t("service.removed" if doc["removed"] else "service.absent", path=doc["path"]))
@@ -140,7 +150,13 @@ def d_uninstall(ctx: Context) -> int:
 
 def version(ctx: Context) -> int:
     target = ctx.try_target()
-    data: dict[str, Any] = {"cli": cli_version(), "python": sys.version.split()[0], "platform": sys.platform, "api": None, "target": None}
+    data: dict[str, Any] = {
+        "cli": cli_version(),
+        "python": sys.version.split()[0],
+        "platform": sys.platform,
+        "api": None,
+        "target": None,
+    }
     if target is not None:
         try:
             with ctx.client_for(target) as client:
@@ -152,7 +168,9 @@ def version(ctx: Context) -> int:
     def render(out: Output, doc: dict[str, Any]) -> None:
         out.line(f"bento {doc['cli']}")
         if doc.get("api"):
-            out.line(out.t("version.api", version=doc["api"].get("version"), kind=out.t("target." + doc["target"]["kind"])))
+            out.line(
+                out.t("version.api", version=doc["api"].get("version"), kind=out.t("target." + doc["target"]["kind"]))
+            )
 
     ctx.out.result(data, render)
     return 0
@@ -181,9 +199,13 @@ def doctor(ctx: Context) -> int:
                 checks.append(_check(name, "error", error.code))
         try:
             account = api.get("/account")
-            checks.append(_check("telegram", "ok" if account.get("step") == "authorized" else "warning", str(account.get("step"))))
+            checks.append(
+                _check("telegram", "ok" if account.get("step") == "authorized" else "warning", str(account.get("step")))
+            )
         except CliError as error:
-            checks.append(_check("telegram", "warning" if error.code in {"telegram_not_configured"} else "error", error.code))
+            checks.append(
+                _check("telegram", "warning" if error.code in {"telegram_not_configured"} else "error", error.code)
+            )
         try:
             vault = api.get("/vault")
             state = str(vault.get("state"))
@@ -193,11 +215,13 @@ def doctor(ctx: Context) -> int:
         try:
             sync = api.get("/sync/status")
             error_info = sync.get("error") or {}
-            checks.append(_check("sync", "warning" if error_info else "ok", str(error_info.get("code") or sync.get("state"))))
+            checks.append(
+                _check("sync", "warning" if error_info else "ok", str(error_info.get("code") or sync.get("state")))
+            )
         except CliError as error:
             checks.append(_check("sync", "error", error.code))
         try:
-            values = (api.get("/settings/values").get("values") or {})
+            values = api.get("/settings/values").get("values") or {}
             relay = (values.get("relay_url") or {}).get("value")
             checks.append(_check("relay", "ok" if relay else "warning", "configured" if relay else "not_configured"))
         except CliError:
@@ -207,18 +231,26 @@ def doctor(ctx: Context) -> int:
         if data_dir.exists():
             usage = shutil.disk_usage(data_dir)
             free_status = "ok" if usage.free > 2 * 1024**3 else "warning"
-            checks.append(_check("disk", free_status, human_size(usage.free, ctx.out.lang) + " free", free_bytes=usage.free))
+            checks.append(
+                _check("disk", free_status, human_size(usage.free, ctx.out.lang) + " free", free_bytes=usage.free)
+            )
             key_file = data_dir / "secure" / "wrapping.key"
             if key_file.exists():
                 checks.append(_check("device_key", "warning", "file_based_wrapping_key"))
         checks.append(_check("profile", "ok", ctx.profile.name, data_dir=str(data_dir)))
-    worst = "error" if any(item["status"] == "error" for item in checks) else ("warning" if any(item["status"] == "warning" for item in checks) else "ok")
+    worst = (
+        "error"
+        if any(item["status"] == "error" for item in checks)
+        else ("warning" if any(item["status"] == "warning" for item in checks) else "ok")
+    )
     document = {"status": worst, "checks": checks}
 
     def render(out: Output, doc: dict[str, Any]) -> None:
         marks = {"ok": "✓", "warning": "!", "error": "✗"}
         for item in doc["checks"]:
-            out.line(f"{marks[item['status']]} {out.t('doctor.' + item['name'])}: {out.t('doctor.detail.' + item['detail']) if item['detail'] in DOCTOR_DETAILS else item['detail']}")
+            out.line(
+                f"{marks[item['status']]} {out.t('doctor.' + item['name'])}: {out.t('doctor.detail.' + item['detail']) if item['detail'] in DOCTOR_DETAILS else item['detail']}"
+            )
 
     ctx.out.result(document, render)
     return 1 if worst == "error" else 0
@@ -249,12 +281,31 @@ def config_lang(ctx: Context) -> int:
 
 
 COMMANDS = (
-    Command(("daemon",), "Background Bento for this profile (headless machines)", "Bento en segundo plano para este perfil (servidores)", default_child="status"),
-    Command(("daemon", "status"), "Is the daemon running?", "¿Está el daemon en marcha?", d_status, output="DaemonStatus"),
-    Command(("daemon", "start"), "Start the daemon in the background", "Inicia el daemon en segundo plano", d_start, output="DaemonStatus"),
+    Command(
+        ("daemon",),
+        "Background Bento for this profile (headless machines)",
+        "Bento en segundo plano para este perfil (servidores)",
+        default_child="status",
+    ),
+    Command(
+        ("daemon", "status"), "Is the daemon running?", "¿Está el daemon en marcha?", d_status, output="DaemonStatus"
+    ),
+    Command(
+        ("daemon", "start"),
+        "Start the daemon in the background",
+        "Inicia el daemon en segundo plano",
+        d_start,
+        output="DaemonStatus",
+    ),
     Command(("daemon", "stop"), "Stop the daemon", "Detiene el daemon", d_stop, output="DaemonStatus"),
     Command(("daemon", "restart"), "Restart the daemon", "Reinicia el daemon", d_restart, output="DaemonStatus"),
-    Command(("daemon", "run"), "Run the supervisor in the foreground (services)", "Ejecuta el supervisor en primer plano (servicios)", d_run, output="none"),
+    Command(
+        ("daemon", "run"),
+        "Run the supervisor in the foreground (services)",
+        "Ejecuta el supervisor en primer plano (servicios)",
+        d_run,
+        output="none",
+    ),
     Command(
         ("daemon", "logs"),
         "Show daemon/API/worker logs",
@@ -267,9 +318,27 @@ COMMANDS = (
         ),
         output="DaemonLogs",
     ),
-    Command(("daemon", "install-service"), "Start Bento at login (systemd user unit / launchd agent)", "Inicia Bento al entrar (systemd de usuario / launchd)", d_install, output="ServiceFile"),
-    Command(("daemon", "uninstall-service"), "Remove the login service", "Quita el servicio de inicio", d_uninstall, output="ServiceFile"),
-    Command(("doctor",), "Check connectivity, versions, Telegram, relay and disk", "Revisa conexión, versiones, Telegram, relay y disco", doctor, output="DoctorReport"),
+    Command(
+        ("daemon", "install-service"),
+        "Start Bento at login (systemd user unit / launchd agent)",
+        "Inicia Bento al entrar (systemd de usuario / launchd)",
+        d_install,
+        output="ServiceFile",
+    ),
+    Command(
+        ("daemon", "uninstall-service"),
+        "Remove the login service",
+        "Quita el servicio de inicio",
+        d_uninstall,
+        output="ServiceFile",
+    ),
+    Command(
+        ("doctor",),
+        "Check connectivity, versions, Telegram, relay and disk",
+        "Revisa conexión, versiones, Telegram, relay y disco",
+        doctor,
+        output="DoctorReport",
+    ),
     Command(("version",), "CLI and API versions", "Versiones de la CLI y la API", version, output="Version"),
     Command(
         ("completion",),

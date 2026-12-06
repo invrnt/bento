@@ -1,8 +1,7 @@
 import { Activity, FileText, FolderClosed, Heart, Images, Settings2, SquareLibrary, Trash2 } from "lucide-react";
-
-import { t } from "../i18n/dictionary";
-import type { MessageKey } from "../i18n/dictionary";
 import type { SidebarItem } from "../components/Sidebar";
+import type { MessageKey } from "../i18n/dictionary";
+import { t } from "../i18n/dictionary";
 
 export type RouteDefinition = {
   bodyKey: MessageKey;

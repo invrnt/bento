@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.fakes.llama_server import FakeLlamaServer
 
 from bento.adapters.embeddings import LlamaCppEmbeddingProvider
 from bento.adapters.runtime.llama_server_process import (
@@ -29,7 +30,6 @@ from bento.adapters.runtime.llama_server_process import (
 )
 from bento.application.smart_search.runtime import RuntimeTarget, SmartSearchRuntimeService, endpoint_file_path
 from bento.domain.smart_search import parse_manifest
-from tests.fakes.llama_server import FakeLlamaServer
 
 FAKE_BIN = Path(__file__).parents[2] / "fakes" / "fake_llama_server_bin.py"
 MANIFEST = json.loads(

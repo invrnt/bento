@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync, createHash } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -31,13 +31,28 @@ test("version codes match app/build.gradle.kts and core/update", () => {
 
 test("manifest has the desktop schema plus the android block", async () => {
   const { apk } = await fixture();
-  const manifest = await buildManifest({ apk, arch: "arm64", version: "1.2.3", commit, certs: [cert], publishedAt: "2026-11-24T00:00:00Z" });
+  const manifest = await buildManifest({
+    apk,
+    arch: "arm64",
+    version: "1.2.3",
+    commit,
+    certs: [cert],
+    publishedAt: "2026-11-24T00:00:00Z",
+  });
   assert.equal(manifest.schemaVersion, 1);
   assert.equal(manifest.target, "android-arm64");
   assert.equal(manifest.repository, "invrnt/bento");
-  assert.deepEqual(manifest.android, { packageName: "dev.bento.app", versionCode: 1_002_003, minSdk: 29, signingCertificateSha256: [cert] });
+  assert.deepEqual(manifest.android, {
+    packageName: "dev.bento.app",
+    versionCode: 1_002_003,
+    minSdk: 29,
+    signingCertificateSha256: [cert],
+  });
   const [asset] = manifest.assets;
-  assert.equal(asset.url, "https://github.com/invrnt/bento/releases/download/android-v1.2.3/bento-android-1.2.3-arm64-v8a.apk");
+  assert.equal(
+    asset.url,
+    "https://github.com/invrnt/bento/releases/download/android-v1.2.3/bento-android-1.2.3-arm64-v8a.apk",
+  );
   assert.equal(asset.sha256, createHash("sha256").update("not really an apk").digest("hex"));
   assert.equal(asset.size, 17);
 });
@@ -52,7 +67,10 @@ test("signs with the desktop format and verifies; a tampered manifest fails", as
   const { dir, apk } = await fixture();
   const key = keys();
   const manifestPath = path.join(dir, "bento-update-android-arm64.json");
-  await writeFile(manifestPath, JSON.stringify(await buildManifest({ apk, arch: "arm64", version: "1.2.3", commit, certs: [cert] })));
+  await writeFile(
+    manifestPath,
+    JSON.stringify(await buildManifest({ apk, arch: "arm64", version: "1.2.3", commit, certs: [cert] })),
+  );
   const ids = await signManifest(manifestPath, key.pem, key.raw);
   assert.equal(ids.length, 1);
   await verifyManifest(manifestPath, key.raw);
@@ -69,6 +87,12 @@ test("local feed lists every dry-run release", async () => {
     await writeFile(path.join(dir, "bento-update-android-universal.json"), "{}");
   }
   const listing = JSON.parse(await readFile(await writeFeed(root, "http://127.0.0.1:8799"), "utf8"));
-  assert.deepEqual(listing.map((release) => release.tag_name), ["android-v0.1.1", "android-v0.1.0"]);
-  assert.equal(listing[0].assets[0].browser_download_url, "http://127.0.0.1:8799/download/android-v0.1.1/bento-update-android-universal.json");
+  assert.deepEqual(
+    listing.map((release) => release.tag_name),
+    ["android-v0.1.1", "android-v0.1.0"],
+  );
+  assert.equal(
+    listing[0].assets[0].browser_download_url,
+    "http://127.0.0.1:8799/download/android-v0.1.1/bento-update-android-universal.json",
+  );
 });

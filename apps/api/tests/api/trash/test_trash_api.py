@@ -4,9 +4,6 @@ import asyncio
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-
-from bento.infrastructure.settings import Settings
-from bento.interfaces.http.main import create_app
 from tests.integration.storage_pipeline.support import (
     JobRunner,
     RemoteSwitch,
@@ -14,6 +11,9 @@ from tests.integration.storage_pipeline.support import (
     pipeline_for,
     vault_remote_store,
 )
+
+from bento.infrastructure.settings import Settings
+from bento.interfaces.http.main import create_app
 
 
 def test_delete_moves_to_trash_and_the_trash_id_restores_or_purges(tmp_path: Path) -> None:
@@ -24,7 +24,9 @@ def test_delete_moves_to_trash_and_the_trash_id_restores_or_purges(tmp_path: Pat
     app.state.storage_pipeline = components
     client = TestClient(app)
 
-    asset = client.post("/api/assets/upload", files={"file": ("foto.jpg", b"\xff\xd8\xff" + b"x" * 64, "image/jpeg")}).json()
+    asset = client.post(
+        "/api/assets/upload", files={"file": ("foto.jpg", b"\xff\xd8\xff" + b"x" * 64, "image/jpeg")}
+    ).json()
     folder = client.post("/api/drive/folders", json={"name": "Viejos"}).json()
     asyncio.run(JobRunner(components).run_all())
 

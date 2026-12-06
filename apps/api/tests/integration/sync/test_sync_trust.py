@@ -11,13 +11,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from bento.adapters.backup.activity import SQLiteActivitySource
-from bento.application.drive import CreateFolderCommand, RenameFolderCommand
-from bento.application.sync import SyncPolicy
-from bento.application.sync.keys import build_keys_message, parse_keys_message
-from bento.application.sync.status import SyncStatusService
-from bento.domain.security import VaultKeyring
-from bento.domain.sync import SyncEntity, SyncMessageKind, SyncState
 from tests.integration.sync.support import (
     CRYPTO,
     CountingCrypto,
@@ -35,6 +28,14 @@ from tests.integration.sync.support import (
     state_int,
     state_json,
 )
+
+from bento.adapters.backup.activity import SQLiteActivitySource
+from bento.application.drive import CreateFolderCommand, RenameFolderCommand
+from bento.application.sync import SyncPolicy
+from bento.application.sync.keys import build_keys_message, parse_keys_message
+from bento.application.sync.status import SyncStatusService
+from bento.domain.security import VaultKeyring
+from bento.domain.sync import SyncEntity, SyncMessageKind, SyncState
 
 POISON = "9999999999999999-999999-dev_zzzz"
 
@@ -55,7 +56,13 @@ def test_a_far_future_clock_cannot_freeze_folders_or_the_device_registry(trio: T
             phone,
             keyring,
             raw_op(SyncEntity.FOLDER, folder.id, POISON, {"name": "Congelada"}, device="dev_zzzz"),
-            raw_op(SyncEntity.DEVICE, phone.device_id, POISON, {"removed_at": None, "name": "Inamovible"}, device="dev_zzzz"),
+            raw_op(
+                SyncEntity.DEVICE,
+                phone.device_id,
+                POISON,
+                {"removed_at": None, "name": "Inamovible"},
+                device="dev_zzzz",
+            ),
         )
         for device in (laptop, desktop):
             await device.pull()
@@ -117,7 +124,12 @@ def test_a_key_holder_cannot_rewrite_keys_and_unknown_devices_can_be_left_out(tr
                 SyncEntity.DEVICE,
                 phantom.device_id,
                 hlc,
-                {"name": "Tablet", "platform": "linux", "public_key": phone_public_key(phone), "added_at": stamp.isoformat()},
+                {
+                    "name": "Tablet",
+                    "platform": "linux",
+                    "public_key": phone_public_key(phone),
+                    "added_at": stamp.isoformat(),
+                },
                 device=phone.device_id,
             ),
         )
@@ -140,7 +152,9 @@ def test_a_key_holder_cannot_rewrite_keys_and_unknown_devices_can_be_left_out(tr
 
         assert [device.id for device in removal.excluded] == [phantom.device_id]
         keys = [ref for ref in await list_sync(desktop) if ref.kind == SyncMessageKind.KEYS][-1]
-        message = parse_keys_message(await desktop.runtime.transport.download_sync_document(desktop.vault.layout, keys.message_id))  # type: ignore[arg-type]
+        message = parse_keys_message(
+            await desktop.runtime.transport.download_sync_document(desktop.vault.layout, keys.message_id)
+        )  # type: ignore[arg-type]
         assert set(message.grants) == {desktop.device_id, laptop.device_id}
         assert {phone.device_id, phantom.device_id} <= set(message.removed_device_ids)
         acknowledged = await service.acknowledge(phantom.device_id)
@@ -169,9 +183,13 @@ def test_a_removed_device_locks_itself_out_and_forged_removals_do_not(trio: Trio
         stranger = CRYPTO.generate_device_identity()
         assert desktop.vault.keyring is not None and desktop.vault.layout is not None
         layout = desktop.vault.layout
-        forged = VaultKeyring(vault_id=layout.vault_id, current_epoch=2, keys={**desktop.vault.keyring.keys, 2: b"\x01" * 32})
+        forged = VaultKeyring(
+            vault_id=layout.vault_id, current_epoch=2, keys={**desktop.vault.keyring.keys, 2: b"\x01" * 32}
+        )
         await phone.runtime.transport.post_sync_document(
-            layout, SyncMessageKind.KEYS, build_keys_message(CRYPTO, stranger, forged, {laptop.device_id: laptop.vault.identity.public_key})
+            layout,
+            SyncMessageKind.KEYS,
+            build_keys_message(CRYPTO, stranger, forged, {laptop.device_id: laptop.vault.identity.public_key}),
         )
         await desktop.pull()
         assert await desktop.adapters.state.get_value("device_removed") is None
@@ -180,11 +198,15 @@ def test_a_removed_device_locks_itself_out_and_forged_removals_do_not(trio: Trio
         await desktop.pull()
         assert desktop.vault.keyring is not None and desktop.vault.keyring.current_epoch == 2
         assert phone.vault.keyring is not None
-        stale = VaultKeyring(vault_id=layout.vault_id, current_epoch=3, keys={**phone.vault.keyring.keys, 3: b"\x02" * 32})
+        stale = VaultKeyring(
+            vault_id=layout.vault_id, current_epoch=3, keys={**phone.vault.keyring.keys, 3: b"\x02" * 32}
+        )
         await phone.runtime.transport.post_sync_document(
             layout,
             SyncMessageKind.KEYS,
-            build_keys_message(CRYPTO, phone.vault.identity, stale, {laptop.device_id: laptop.vault.identity.public_key}),
+            build_keys_message(
+                CRYPTO, phone.vault.identity, stale, {laptop.device_id: laptop.vault.identity.public_key}
+            ),
         )
         await desktop.pull()
         assert await desktop.adapters.state.get_value("device_removed") is None
@@ -233,7 +255,17 @@ def test_bootstrap_sets_the_epoch_floor_from_the_snapshot(tmp_path: Path) -> Non
 
         # After the snapshot, the removed phone posts with the epoch it kept.
         evil_hlc = f"{clock.now_ms():016d}-000009-{phone.device_id}"
-        await post_batch(phone, old_keyring, raw_op(SyncEntity.FOLDER, "folder_evil", evil_hlc, {"name": "evil", "created_at": clock.now().isoformat()}, device=phone.device_id))
+        await post_batch(
+            phone,
+            old_keyring,
+            raw_op(
+                SyncEntity.FOLDER,
+                "folder_evil",
+                evil_hlc,
+                {"name": "evil", "created_at": clock.now().isoformat()},
+                device=phone.device_id,
+            ),
+        )
 
         await join_vault(tablet, laptop)
         await tablet.sync()
@@ -248,7 +280,9 @@ def test_bootstrap_sets_the_epoch_floor_from_the_snapshot(tmp_path: Path) -> Non
 
 
 def test_oversized_bombs_and_below_floor_documents_are_skipped_cheaply_and_never_retried(tmp_path: Path) -> None:
-    policy = SyncPolicy(post_interval_seconds=0, max_batch_document_bytes=4096, max_keys_document_bytes=2048, max_batch_json_bytes=8192)
+    policy = SyncPolicy(
+        post_interval_seconds=0, max_batch_document_bytes=4096, max_keys_document_bytes=2048, max_batch_json_bytes=8192
+    )
     laptop, desktop, phone = make_trio(tmp_path, SyncClock(), policy=policy)
 
     async def scenario() -> None:
@@ -270,13 +304,31 @@ def test_oversized_bombs_and_below_floor_documents_are_skipped_cheaply_and_never
         stamp = desktop.clock.now_ms()
         big = await phone.runtime.transport.post_sync_document(layout, SyncMessageKind.BATCH, b"BENV" + b"\x00" * 8192)
         bomb_ops = tuple(
-            raw_op(SyncEntity.FOLDER, f"folder_{index}", f"{stamp:016d}-{index:06d}-{laptop.device_id}", {"name": "x" * 900}, device=laptop.device_id)
+            raw_op(
+                SyncEntity.FOLDER,
+                f"folder_{index}",
+                f"{stamp:016d}-{index:06d}-{laptop.device_id}",
+                {"name": "x" * 900},
+                device=laptop.device_id,
+            )
             for index in range(12)
         )
         assert desktop.vault.keyring is not None
         bomb = await post_batch(laptop, desktop.vault.keyring, *bomb_ops)
-        below = await post_batch(phone, old_keyring, raw_op(SyncEntity.FOLDER, "folder_evil", f"{stamp:016d}-000001-{phone.device_id}", {"name": "evil"}, device=phone.device_id))
-        big_keys = await phone.runtime.transport.post_sync_document(layout, SyncMessageKind.KEYS, b"{" + b" " * 4096 + b"}")
+        below = await post_batch(
+            phone,
+            old_keyring,
+            raw_op(
+                SyncEntity.FOLDER,
+                "folder_evil",
+                f"{stamp:016d}-000001-{phone.device_id}",
+                {"name": "evil"},
+                device=phone.device_id,
+            ),
+        )
+        big_keys = await phone.runtime.transport.post_sync_document(
+            layout, SyncMessageKind.KEYS, b"{" + b" " * 4096 + b"}"
+        )
         good = await laptop.drive.create_folder(CreateFolderCommand(name="Después"))
         await laptop.push()
 
@@ -347,7 +399,7 @@ def test_a_pull_that_introduces_a_device_emits_new_device_once(trio: Trio) -> No
 
     async def scenario() -> None:
         assert phone.vault.keyring is not None
-        desktop.engine._notifier = Notifier()  # noqa: SLF001 - the worker passes the host notifier here
+        desktop.engine._notifier = Notifier()
         await desktop.pull()
         events.clear()  # devices already introduced before this test's op
         tablet = CRYPTO.generate_device_identity()
@@ -360,7 +412,12 @@ def test_a_pull_that_introduces_a_device_emits_new_device_once(trio: Trio) -> No
                 SyncEntity.DEVICE,
                 tablet.device_id,
                 hlc,
-                {"name": "Tablet", "platform": "android", "public_key": phone_public_key(phone), "added_at": stamp.isoformat()},
+                {
+                    "name": "Tablet",
+                    "platform": "android",
+                    "public_key": phone_public_key(phone),
+                    "added_at": stamp.isoformat(),
+                },
                 device=phone.device_id,
             ),
         )

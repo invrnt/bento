@@ -1,13 +1,12 @@
-import { useEffect } from "react";
 import type { MouseEvent } from "react";
-
-import { apiClient } from "../../api/client";
-import type { ApiClient } from "../../api/client";
+import { useEffect } from "react";
 import { getAccount } from "../../api/account";
+import type { ApiClient } from "../../api/client";
+import { apiClient } from "../../api/client";
 import { getVault } from "../../api/vault";
 import { PageHeader } from "../../components/PageHeader";
-import { t } from "../../i18n/dictionary";
 import type { Locale } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { usePolledResource } from "../../lib/usePolledResource";
 import { AccountSection } from "../account/AccountSection";
@@ -17,9 +16,9 @@ import { AboutSection } from "./AboutSection";
 import { AdvancedSection, SettingsApplyStatus, SettingsDirtyBar } from "./AdvancedSection";
 import { BackupSection } from "./BackupSection";
 import { GeneralSection } from "./GeneralSection";
-import { settingsPath, settingsSections } from "./sections";
-import type { SettingsSection } from "./sections";
 import { SmartSearchSection } from "./SmartSearchSection";
+import type { SettingsSection } from "./sections";
+import { settingsPath, settingsSections } from "./sections";
 import type { SettingsController } from "./useSettingsController";
 
 export type SettingsPageProps = {
@@ -47,8 +46,16 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const needsCloud = section === "account" || section === "devices" || section === "backup";
   const needsAccount = section === "account" || section === "devices";
-  const vault = usePolledResource(() => (needsCloud ? getVault(client) : Promise.resolve(null)), null, needsCloud ? section : "none");
-  const account = usePolledResource(() => (needsAccount ? getAccount(client) : Promise.resolve(null)), null, needsAccount ? section : "none");
+  const vault = usePolledResource(
+    () => (needsCloud ? getVault(client) : Promise.resolve(null)),
+    null,
+    needsCloud ? section : "none",
+  );
+  const account = usePolledResource(
+    () => (needsAccount ? getAccount(client) : Promise.resolve(null)),
+    null,
+    needsAccount ? section : "none",
+  );
   const active = settingsSections.find((item) => item.id === section) ?? settingsSections[0];
 
   useEffect(() => {
@@ -88,14 +95,19 @@ export function SettingsPage({
                     aria-current={current ? "page" : undefined}
                     className={cx(
                       "focus-ring group/category flex h-9 min-w-max items-center gap-3 rounded-md px-2.5 text-left text-base font-medium transition-[background-color,color,box-shadow] duration-150",
-                      current ? "bg-raised text-ink shadow-sm ring-1 ring-line" : "text-ink-muted hover:bg-hover hover:text-ink",
+                      current
+                        ? "bg-raised text-ink shadow-sm ring-1 ring-line"
+                        : "text-ink-muted hover:bg-hover hover:text-ink",
                     )}
                     href={href}
                     onClick={(event) => go(event, href)}
                   >
                     <Icon
                       aria-hidden="true"
-                      className={cx("size-[1.125rem] shrink-0 transition-colors", current ? "text-accent-ink" : "text-ink-subtle group-hover/category:text-ink-muted")}
+                      className={cx(
+                        "size-[1.125rem] shrink-0 transition-colors",
+                        current ? "text-accent-ink" : "text-ink-subtle group-hover/category:text-ink-muted",
+                      )}
                       strokeWidth={1.75}
                     />
                     {t(item.label)}
@@ -110,9 +122,17 @@ export function SettingsPage({
           <h2 className="sr-only" id="settings-section-title">
             {t(active.label)}
           </h2>
-          {section === "general" ? <GeneralSection desktop={controller.desktop} onLocaleChange={onLocaleChange} /> : null}
+          {section === "general" ? (
+            <GeneralSection desktop={controller.desktop} onLocaleChange={onLocaleChange} />
+          ) : null}
           {section === "account" ? (
-            <AccountSection account={account.data} client={client} onChanged={refreshCloud} onConnect={onStartSetup} vault={vault.data} />
+            <AccountSection
+              account={account.data}
+              client={client}
+              onChanged={refreshCloud}
+              onConnect={onStartSetup}
+              vault={vault.data}
+            />
           ) : null}
           {section === "devices" ? (
             <DevicesSection
@@ -124,11 +144,17 @@ export function SettingsPage({
               vault={vault.data}
             />
           ) : null}
-          {section === "backup" ? <BackupSection client={client} pollIntervalMs={pollIntervalMs} vault={vault.data} /> : null}
-          {section === "smart-search" ? <SmartSearchSection client={client} controller={controller} pollIntervalMs={pollIntervalMs} /> : null}
+          {section === "backup" ? (
+            <BackupSection client={client} pollIntervalMs={pollIntervalMs} vault={vault.data} />
+          ) : null}
+          {section === "smart-search" ? (
+            <SmartSearchSection client={client} controller={controller} pollIntervalMs={pollIntervalMs} />
+          ) : null}
           {section === "advanced" ? <AdvancedSection controller={controller} /> : null}
           {section === "about" ? <AboutSection controller={controller} /> : null}
-          {section === "smart-search" || section === "advanced" ? <SettingsApplyStatus controller={controller} /> : null}
+          {section === "smart-search" || section === "advanced" ? (
+            <SettingsApplyStatus controller={controller} />
+          ) : null}
         </section>
       </div>
 

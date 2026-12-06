@@ -16,7 +16,10 @@ describe("sidecar output line splitting", () => {
 
   it("drops overlong lines whole instead of truncating them", () => {
     const secret = "S".repeat(40);
-    expect(split([`${"x".repeat(10)}${secret.slice(0, 5)}`, `${secret.slice(5)}\nafter\n`], 32)).toEqual([OVERLONG_LINE, "after"]);
+    expect(split([`${"x".repeat(10)}${secret.slice(0, 5)}`, `${secret.slice(5)}\nafter\n`], 32)).toEqual([
+      OVERLONG_LINE,
+      "after",
+    ]);
     expect(split([`${"x".repeat(40)}\nok\n`], 32)).toEqual([OVERLONG_LINE, "ok"]);
     expect(split(["x".repeat(40)], 32)).toEqual([OVERLONG_LINE]);
   });

@@ -50,7 +50,10 @@ def _signature(session: Session, topic: ChangeTopic) -> str:
             session.scalar(select(func.max(ContentImportModel.finished_at))),
             session.scalar(select(func.max(ContentImportModel.dismissed_at))),
             *session.execute(
-                select(func.count(), func.count().filter(ContentImportItemModel.status.in_(("done", "duplicate", "failed"))))
+                select(
+                    func.count(),
+                    func.count().filter(ContentImportItemModel.status.in_(("done", "duplicate", "failed"))),
+                )
             ).one(),
         ]
     else:

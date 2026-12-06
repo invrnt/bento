@@ -90,9 +90,7 @@ class Context:
     def try_target(self) -> Target | None:
         """The target without starting anything (for `version`, `doctor`)."""
         try:
-            return resolve_target(
-                self.target_options(no_start=True), environ=self.environ, check=self._health_check
-            )
+            return resolve_target(self.target_options(no_start=True), environ=self.environ, check=self._health_check)
         except Exception:
             return None
 
@@ -113,7 +111,9 @@ class Context:
         return self._client
 
     def client_for(self, target: Target) -> BentoClient:
-        return BentoClient(target.url, target.token, version=cli_version(), timeout=self.timeout, transport=self._transport)
+        return BentoClient(
+            target.url, target.token, version=cli_version(), timeout=self.timeout, transport=self._transport
+        )
 
     def close(self) -> None:
         if self._client is not None:

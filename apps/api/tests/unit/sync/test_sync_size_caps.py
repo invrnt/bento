@@ -18,8 +18,13 @@ def encoded(value: object) -> int:
 
 def entry(seq: int, entity: SyncEntity, entity_id: str, fields: dict[str, object]) -> OutboxEntry:
     operation = SyncOperation(
-        op_id=f"op{seq}", hlc=f"{seq:016d}-000000-dev_a", device_id="dev_a",
-        entity=entity, entity_id=entity_id, kind=SyncOpKind.UPSERT, fields=fields,
+        op_id=f"op{seq}",
+        hlc=f"{seq:016d}-000000-dev_a",
+        device_id="dev_a",
+        entity=entity,
+        entity_id=entity_id,
+        kind=SyncOpKind.UPSERT,
+        fields=fields,
     )
     return OutboxEntry(seq=seq, operation=operation, size_bytes=encoded(operation.to_dict()))
 
@@ -34,7 +39,7 @@ def test_small_index_fields_are_kept_as_they_are() -> None:
 
 
 def test_huge_ocr_text_is_cut_to_the_text_budget_keeping_page_order() -> None:
-    page = "línea con \"comillas\" y saltos\n" * 12_000  # JSON escaping makes it bigger than its characters
+    page = 'línea con "comillas" y saltos\n' * 12_000  # JSON escaping makes it bigger than its characters
     pages = [(number, f"p{number} {page}") for number in range(1, 9)]
     fields = ocr_fields(ocr_text="\n".join(text for _, text in pages), pdf_pages=pages, language=None)
 

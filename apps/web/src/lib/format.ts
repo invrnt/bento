@@ -1,5 +1,5 @@
-import { t } from "../i18n/dictionary";
 import type { MessageKey } from "../i18n/dictionary";
+import { t } from "../i18n/dictionary";
 
 export type MessageParams = Record<string, number | string>;
 
@@ -11,7 +11,7 @@ export function appLocale(): string {
 /** Replaces `{name}` placeholders; unknown placeholders are left untouched. */
 export function interpolate(template: string, params: MessageParams = {}): string {
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-    Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match,
+    Object.hasOwn(params, name) ? String(params[name]) : match,
   );
 }
 

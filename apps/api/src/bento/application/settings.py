@@ -20,8 +20,8 @@ from bento.domain.settings import (
     SecretReferenceMutation,
     SettingApplyMode,
     SettingSource,
-    SettingValueType,
     SettingsValidationResult,
+    SettingValueType,
 )
 from bento.domain.settings_registry import (
     LEGACY_CUSTOM_MODEL_PATH,
@@ -35,7 +35,6 @@ from bento.domain.settings_registry import (
 from bento.domain.smart_search import EMBEDDINGS_PROVIDER_CHOICES, InvalidModelSpecError, migrate_embeddings_provider
 from bento.ports.models import ModelCatalogPort
 from bento.ports.settings import SettingsRepositoryPort
-
 
 _APPLY_RANK = {
     SettingApplyMode.LIVE: 0,
@@ -126,9 +125,7 @@ def _normalize_smart_search(values: dict[str, EffectiveSetting], platform: str) 
         values["embeddings_provider"] = replace(values["embeddings_provider"], value="disabled")
     model_choice = values["smart_search_model"]
     if model_choice.value not in SETTINGS_BY_KEY["smart_search_model"].choices:
-        values["smart_search_model"] = replace(
-            model_choice, value=platform_default("smart_search_model", platform)
-        )
+        values["smart_search_model"] = replace(model_choice, value=platform_default("smart_search_model", platform))
 
 
 def resolve_model_path(path: str, data_dir: str) -> Path:
@@ -201,7 +198,9 @@ class EditableSettingsService:
                 errors.append(FieldIssue(key, "unknown_setting", "Unknown setting"))
                 continue
             if definition.secret:
-                errors.append(FieldIssue(key, "secret_plaintext_forbidden", "Secret values are not accepted by this API"))
+                errors.append(
+                    FieldIssue(key, "secret_plaintext_forbidden", "Secret values are not accepted by this API")
+                )
                 continue
             if snapshot.values[key].locked or not definition.editable:
                 errors.append(FieldIssue(key, "settings_source_locked", "Setting is controlled by its source"))
@@ -222,16 +221,16 @@ class EditableSettingsService:
                 errors.append(FieldIssue(key, "settings_source_locked", "Secret is controlled by its source"))
                 continue
             if mutation.configured and not _valid_secret_reference(mutation.reference):
-                errors.append(FieldIssue(key, "invalid_secret_reference", "Configured secrets require an opaque reference"))
+                errors.append(
+                    FieldIssue(key, "invalid_secret_reference", "Configured secrets require an opaque reference")
+                )
             if not mutation.configured and mutation.reference is not None:
                 errors.append(FieldIssue(key, "invalid_secret_reference", "Missing secrets cannot retain a reference"))
 
         candidate = {key: item.value for key, item in snapshot.values.items() if item.configured is None}
         candidate.update(normalized)
         configured = {
-            key: bool(item.configured)
-            for key, item in snapshot.values.items()
-            if item.configured is not None
+            key: bool(item.configured) for key, item in snapshot.values.items() if item.configured is not None
         }
         configured.update({key: mutation.configured for key, mutation in references.items()})
         errors.extend(_cross_validate(candidate, configured, model_catalog=self._model_catalog))
@@ -266,7 +265,11 @@ class EditableSettingsService:
                 raise SettingsSourceLockedError(locked)
             raise ValidationFailedError(
                 "Settings validation failed",
-                {"fields": [{"key": issue.key, "code": issue.code, "message": issue.message} for issue in result.errors]},
+                {
+                    "fields": [
+                        {"key": issue.key, "code": issue.code, "message": issue.message} for issue in result.errors
+                    ]
+                },
             )
         serialized = {key: _serialize(_coerce(SETTINGS_BY_KEY[key].value_type, value)) for key, value in values.items()}
         await self._repository.compare_and_set(
@@ -362,11 +365,19 @@ def _cross_warnings(values: Mapping[str, Any], configured: Mapping[str, bool]) -
     if values.get("storage_backend") == "telegram" and not all(
         configured.get(key) for key in ("telegram_api_id", "telegram_api_hash")
     ):
-        warnings.append(FieldIssue("storage_backend", "telegram_not_available", "This build has no Telegram application credentials"))
+        warnings.append(
+            FieldIssue(
+                "storage_backend", "telegram_not_available", "This build has no Telegram application credentials"
+            )
+        )
     server_url = str(values.get("embedding_server_url") or "").strip()
     if server_url and urlparse(server_url).scheme in {"http", "https"} and not _is_loopback_url(server_url):
         # File text is sent to this server to be embedded; outside this device it leaves unencrypted.
-        warnings.append(FieldIssue("embedding_server_url", "embedding_server_not_local", "The embedding server is not on this device"))
+        warnings.append(
+            FieldIssue(
+                "embedding_server_url", "embedding_server_not_local", "The embedding server is not on this device"
+            )
+        )
     return warnings
 
 
@@ -391,10 +402,14 @@ def _cross_validate(
 ) -> list[FieldIssue]:
     issues: list[FieldIssue] = []
     if values.get("storage_backend") == "fake" and values.get("environment") == "production":
-        issues.append(FieldIssue("storage_backend", "storage_backend_unavailable", "The simulated Telegram is not available"))
+        issues.append(
+            FieldIssue("storage_backend", "storage_backend_unavailable", "The simulated Telegram is not available")
+        )
     data_dir = Path(str(values.get("data_dir") or ""))
     if str(data_dir) and data_dir == Path(data_dir.anchor):
-        issues.append(FieldIssue("data_dir", "filesystem_root_forbidden", "The data directory cannot be a filesystem root"))
+        issues.append(
+            FieldIssue("data_dir", "filesystem_root_forbidden", "The data directory cannot be a filesystem root")
+        )
     server_url = str(values.get("embedding_server_url") or "").strip()
     if server_url and urlparse(server_url).scheme not in {"http", "https"}:
         issues.append(FieldIssue("embedding_server_url", "invalid_url", "Expected an HTTP or HTTPS URL"))
@@ -410,7 +425,11 @@ def _smart_search_issues(
     provider = values.get("embeddings_provider")
     platform = str(values.get("platform") or "auto")
     if provider is not None and provider not in embeddings_provider_choices(platform):
-        return [FieldIssue("embeddings_provider", "smart_search_unavailable", "Search by meaning is not available on this device")]
+        return [
+            FieldIssue(
+                "embeddings_provider", "smart_search_unavailable", "Search by meaning is not available on this device"
+            )
+        ]
     if provider == "custom" and not server_url and not str(values.get("custom_model_path") or "").strip():
         # An external server (`embedding_server_url`) brings its own model.
         return [FieldIssue("custom_model_path", "model_path_required", "A model path is required")]
@@ -457,7 +476,9 @@ def _run_probes(changed: Mapping[str, Any], candidate: Mapping[str, Any]) -> tup
         path = resolve_model_path(server_path, data_dir)
         status = "passed" if path.is_file() and os.access(path, os.X_OK) else "failed"
         results.append(
-            ProbeResult("llama_server_path", status, None if status == "passed" else "The llama-server program was not found")
+            ProbeResult(
+                "llama_server_path", status, None if status == "passed" else "The llama-server program was not found"
+            )
         )
     return tuple(results)
 

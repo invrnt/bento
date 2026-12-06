@@ -244,9 +244,7 @@ class EmbeddingSpaceModel(Base):
     unique index keeps at most one `active` row. `modalities` is a sorted JSON list such as `["text"]`."""
 
     __tablename__ = "embedding_spaces"
-    __table_args__ = (
-        Index("ux_embedding_spaces_active", "state", unique=True, sqlite_where=text("state = 'active'")),
-    )
+    __table_args__ = (Index("ux_embedding_spaces_active", "state", unique=True, sqlite_where=text("state = 'active'")),)
 
     id: Mapped[str] = mapped_column(String(160), primary_key=True)
     model_id: Mapped[str] = mapped_column(String(64), nullable=False)

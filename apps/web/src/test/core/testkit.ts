@@ -32,7 +32,10 @@ export function fakeApi(initial: Record<string, Route> = {}) {
     const route = findRoute(routes, method, path);
     if (route === undefined) return json(404, { error: { code: "not_found", message: `${method} ${path}` } });
     try {
-      const value = typeof route === "function" ? await (route as (request: FakeRequest) => unknown)({ body, method, path, query: url.searchParams }) : route;
+      const value =
+        typeof route === "function"
+          ? await (route as (request: FakeRequest) => unknown)({ body, method, path, query: url.searchParams })
+          : route;
       return json(200, value);
     } catch (caught) {
       if (caught instanceof FakeHttpError) {
@@ -110,13 +113,30 @@ export function installBridge(extras: BridgeExtras = {}) {
     onNavigate: vi.fn(() => vi.fn()),
     pickDirectory: vi.fn(async () => ({ canceled: true })),
     pickFile: vi.fn(),
-    platform: vi.fn(async () => ({ arch: "x64", desktop: true, locale: "es-CO", platform: "linux", recoveryMode: false, secureStorage: "os", version: "2.0.0" })),
+    platform: vi.fn(async () => ({
+      arch: "x64",
+      desktop: true,
+      locale: "es-CO",
+      platform: "linux",
+      recoveryMode: false,
+      secureStorage: "os",
+      version: "2.0.0",
+    })),
     preferences: {
       get: vi.fn(async () => ({ autoDownloadUpdates: true, keepRunningInBackground: true, launchAtLogin: false })),
-      set: vi.fn(async (patch: Record<string, boolean>) => ({ autoDownloadUpdates: true, keepRunningInBackground: true, launchAtLogin: false, ...patch })),
+      set: vi.fn(async (patch: Record<string, boolean>) => ({
+        autoDownloadUpdates: true,
+        keepRunningInBackground: true,
+        launchAtLogin: false,
+        ...patch,
+      })),
     },
     savePageAsPdf: vi.fn(async () => ({ fileName: "Kit de recuperación de Bento.pdf", saved: true })),
-    settings: { apply: vi.fn(async () => ({ ok: true, revision: 2 })), onProgress: vi.fn(() => vi.fn()), probe: vi.fn() },
+    settings: {
+      apply: vi.fn(async () => ({ ok: true, revision: 2 })),
+      onProgress: vi.fn(() => vi.fn()),
+      probe: vi.fn(),
+    },
     ...extras,
   };
   window.bento = bridge as unknown as BentoDesktopBridge;

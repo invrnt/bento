@@ -4,7 +4,6 @@ import sqlite3
 from pathlib import Path
 
 from alembic import command
-
 from tests.integration.db.test_migration_0004 import _columns, _config, _indexes, _tables
 
 BEFORE = "0010_text_extraction_backfill"
@@ -44,7 +43,7 @@ def test_0011_upgrades_existing_rows_and_downgrades_cleanly(tmp_path: Path) -> N
 
     command.upgrade(config, REVISION)
 
-    assert _NEW_ASSET_COLUMNS <= _columns(db_path, "assets")
+    assert _columns(db_path, "assets") >= _NEW_ASSET_COLUMNS
     assert {"since_ms", "bucket_kind", "one_shot"} <= _columns(db_path, "backup_sources")
     assert {"asset_sources", "backup_seen_buckets", "media_store_cursor"} <= _tables(db_path)
     indexes = _indexes(db_path)

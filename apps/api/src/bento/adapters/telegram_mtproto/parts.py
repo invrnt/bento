@@ -73,7 +73,10 @@ class MtprotoRemotePartStore:
             return ()
         staging = Path(tempfile.mkdtemp(prefix="album-"))
         try:
-            paths = [await asyncio.to_thread(_named, staging, index, Path(path), name) for index, (path, name) in enumerate(items)]
+            paths = [
+                await asyncio.to_thread(_named, staging, index, Path(path), name)
+                for index, (path, name) in enumerate(items)
+            ]
             parts: list[RemotePart] = []
             for offset in range(0, len(paths), ALBUM_SIZE):
                 chunk = [str(path) for path in paths[offset : offset + ALBUM_SIZE]]
@@ -85,7 +88,10 @@ class MtprotoRemotePartStore:
                         token = upload_meter.start()
                         try:
                             handles = await asyncio.gather(
-                                *(upload_input_file(client, file, parallel=2, progress=self._progress(token)) for file in files)
+                                *(
+                                    upload_input_file(client, file, parallel=2, progress=self._progress(token))
+                                    for file in files
+                                )
                             )
                         finally:
                             upload_meter.finish(token)
@@ -194,7 +200,9 @@ class MtprotoRemotePartStore:
 
             async def pump(client: Any, source: Any = document) -> bool:
                 nonlocal position
-                stream = client.iter_download(source, offset=position, request_size=REQUEST_SIZE, file_size=part.size_bytes)
+                stream = client.iter_download(
+                    source, offset=position, request_size=REQUEST_SIZE, file_size=part.size_bytes
+                )
                 try:
                     async for chunk in stream:
                         position += len(chunk)

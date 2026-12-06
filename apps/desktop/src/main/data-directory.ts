@@ -17,7 +17,8 @@ export class DataDirectoryMigrator {
     const destination = validateSafePath(destinationValue);
     if ((await lstat(source)).isSymbolicLink()) throw new Error("The current data directory cannot be a symbolic link");
     await mkdir(destination, { recursive: true, mode: 0o700 });
-    if ((await lstat(destination)).isSymbolicLink()) throw new Error("The new data directory cannot be a symbolic link");
+    if ((await lstat(destination)).isSymbolicLink())
+      throw new Error("The new data directory cannot be a symbolic link");
     const realSource = await realpath(source);
     const realDestination = await realpath(destination);
     if (realSource === realDestination) throw new Error("The new data directory must be different");
@@ -30,7 +31,10 @@ export class DataDirectoryMigrator {
     }
     const relation = path.relative(realSource, realDestination);
     const reverse = path.relative(realDestination, realSource);
-    if ((!relation.startsWith("..") && !path.isAbsolute(relation)) || (!reverse.startsWith("..") && !path.isAbsolute(reverse))) {
+    if (
+      (!relation.startsWith("..") && !path.isAbsolute(relation)) ||
+      (!reverse.startsWith("..") && !path.isAbsolute(reverse))
+    ) {
       throw new Error("Data directories cannot contain one another");
     }
     if ((await readdir(realDestination)).length !== 0) throw new Error("The new data directory must be empty");

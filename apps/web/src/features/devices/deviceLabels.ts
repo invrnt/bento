@@ -1,8 +1,7 @@
-import { Computer, Laptop, Monitor, MonitorSmartphone } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-
-import { t } from "../../i18n/dictionary";
+import { Computer, Laptop, Monitor, MonitorSmartphone } from "lucide-react";
 import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 
 const platformKeys: Record<string, MessageKey> = {
   linux: "devices.platform.linux",

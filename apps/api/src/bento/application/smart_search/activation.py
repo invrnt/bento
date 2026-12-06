@@ -397,9 +397,7 @@ class SmartSearchActivationService:
         if current.state is not SmartSearchState.OFF:
             raise SmartSearchStateConflictError(current.state.value, SmartSearchEventKind.ACTIVATE.value)
         self._check_space(spec, already=0)
-        event = SmartSearchEvent(
-            SmartSearchEventKind.ACTIVATE, space_id=space.id, bytes_total=spec.weights.size_bytes
-        )
+        event = SmartSearchEvent(SmartSearchEventKind.ACTIVATE, space_id=space.id, bytes_total=spec.weights.size_bytes)
         await self.provider_switch.enable()
         await self._apply(event)
         await self.repository.save_install(_record(spec, InstallState.DOWNLOADING, 0))
@@ -465,7 +463,7 @@ class SmartSearchActivationService:
         return await self.status()
 
     async def use_now(self) -> SmartSearchStatusView:
-        """"Usar ya": switch search to the pending re-embed space before it reaches 100 %."""
+        """ "Usar ya": switch search to the pending re-embed space before it reaches 100 %."""
         current = await self.repository.load()
         space_id = await self._pending_reembed_space(current, await self.repository.installs())
         if space_id is None or self.reembed is None:
@@ -510,7 +508,6 @@ class SmartSearchActivationService:
     async def reembed_progress(self, space_id: str, done: int, total: int) -> None:
         """`ReembedObserverPort.progress`: only shown while the status is `indexing` in that space."""
         await self.repository.set_index_progress(space_id, done, total)
-
 
     async def advance(self, space_id: str, event: SmartSearchEvent) -> SmartSearchStatus | None:
         """Apply a system event to `space_id`'s status. None when the status moved on (another space, or the
@@ -910,11 +907,7 @@ class SmartSearchActivationService:
             model_id, revision, dims = parse_space_id(status.space_id)
         except InvalidEmbeddingSpaceError:
             return default, default.default_dims
-        spec = (
-            self.catalog.get(model_id, revision)
-            or _spec_at(self.catalog.get(model_id), revision)
-            or default
-        )
+        spec = self.catalog.get(model_id, revision) or _spec_at(self.catalog.get(model_id), revision) or default
         return spec, dims if dims in spec.matryoshka_dims else spec.default_dims
 
     def _spec_and_space(self, status: SmartSearchStatus) -> tuple[ModelSpec | None, EmbeddingSpace | None]:

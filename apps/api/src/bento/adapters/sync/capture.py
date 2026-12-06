@@ -200,7 +200,9 @@ class ChangeCapture:
 _capture = ChangeCapture()
 
 
-def install_change_capture(factory: sessionmaker[Session], *, now_ms: NowMs | None = None, now: Now | None = None) -> None:
+def install_change_capture(
+    factory: sessionmaker[Session], *, now_ms: NowMs | None = None, now: Now | None = None
+) -> None:
     """Install capture on one session factory (idempotent per factory)."""
     if now_ms is None and now is None:
         _capture.install(factory)
@@ -323,7 +325,9 @@ def _update_fields(session: Session, tracked: TrackedModel, obj: Any) -> dict[st
 def _deletion(tracked: TrackedModel, key: str) -> _Planned:
     if tracked is ALBUM_ITEM:
         album_id, _, asset_id = key.partition(":")
-        return _Planned(tracked, key, SyncOpKind.UPSERT, {REMOVED_FIELD: True, "album_id": album_id, "asset_id": asset_id})
+        return _Planned(
+            tracked, key, SyncOpKind.UPSERT, {REMOVED_FIELD: True, "album_id": album_id, "asset_id": asset_id}
+        )
     return _Planned(tracked, key, SyncOpKind.PURGE, {})
 
 

@@ -7,7 +7,10 @@ export const HIDDEN_ARGUMENT = "--hidden";
 
 interface LoginItemApp {
   setLoginItemSettings(settings: { openAtLogin: boolean; path?: string; args?: string[] }): void;
-  getLoginItemSettings(options?: { path?: string; args?: string[] }): { openAtLogin: boolean; wasOpenedAtLogin?: boolean };
+  getLoginItemSettings(options?: { path?: string; args?: string[] }): {
+    openAtLogin: boolean;
+    wasOpenedAtLogin?: boolean;
+  };
 }
 
 export interface LoginItemFileSystem {
@@ -59,7 +62,11 @@ export class LoginItemController {
       return;
     }
     if (this.options.platform === "win32") {
-      this.options.app.setLoginItemSettings({ openAtLogin: enabled, path: this.windowsExecutable(), args: [HIDDEN_ARGUMENT] });
+      this.options.app.setLoginItemSettings({
+        openAtLogin: enabled,
+        path: this.windowsExecutable(),
+        args: [HIDDEN_ARGUMENT],
+      });
       return;
     }
     // macOS 13+ (SMAppService) cannot pass arguments; `wasOpenedAtLogin` selects the hidden start instead.
@@ -79,7 +86,8 @@ export class LoginItemController {
 
   autostartPath(): string {
     const configured = this.options.environment.XDG_CONFIG_HOME;
-    const configHome = configured && path.isAbsolute(configured) ? configured : path.join(this.options.homeDirectory, ".config");
+    const configHome =
+      configured && path.isAbsolute(configured) ? configured : path.join(this.options.homeDirectory, ".config");
     return path.join(configHome, "autostart", "bento.desktop");
   }
 
@@ -93,12 +101,13 @@ export class LoginItemController {
     const { environment, execPath } = this.options;
     const appImage = environment.APPIMAGE;
     if (!appImage || !isDescendant(environment.APPDIR, execPath)) return execPath;
-    if (!await this.trustedAppImage(appImage)) throw new TypeError("The AppImage path cannot be used for autostart");
+    if (!(await this.trustedAppImage(appImage))) throw new TypeError("The AppImage path cannot be used for autostart");
     return appImage;
   }
 
   private async trustedAppImage(candidate: string): Promise<boolean> {
-    if (!path.isAbsolute(candidate) || path.normalize(candidate) !== candidate || CONTROL_CHARACTERS.test(candidate)) return false;
+    if (!path.isAbsolute(candidate) || path.normalize(candidate) !== candidate || CONTROL_CHARACTERS.test(candidate))
+      return false;
     try {
       const info = await this.fs.lstat(candidate);
       const uid = this.options.uid ?? process.getuid?.();
@@ -114,7 +123,8 @@ export class LoginItemController {
 }
 
 export function linuxAutostartEntry(executable: string): string {
-  if (!path.isAbsolute(executable) || /[\u0000-\u001f\u007f]/u.test(executable)) throw new TypeError("Autostart executable is invalid");
+  if (!path.isAbsolute(executable) || /[\u0000-\u001f\u007f]/u.test(executable))
+    throw new TypeError("Autostart executable is invalid");
   return [
     "[Desktop Entry]",
     "Type=Application",
@@ -144,7 +154,9 @@ function isDescendant(root: string | undefined, candidate: string): boolean {
 
 const defaultFileSystem: LoginItemFileSystem = {
   lstat: (filePath) => lstat(filePath),
-  mkdir: async (directory) => { await mkdir(directory, { recursive: true, mode: 0o700 }); },
+  mkdir: async (directory) => {
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+  },
   writeAtomic: async (filePath, contents) => {
     const temporary = `${filePath}.${randomBytes(6).toString("hex")}.tmp`;
     try {

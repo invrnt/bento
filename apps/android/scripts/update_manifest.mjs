@@ -1,6 +1,6 @@
 import { createHash, createPublicKey } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readdir, readFile, rename, rm, stat, writeFile, mkdir } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -58,10 +58,13 @@ export async function signingKeyText(environment = process.env) {
 export async function buildManifest({ apk, arch, version, commit, certs, baseUrl, publishedAt, minSdk = 29 }) {
   const code = versionCode(version);
   if (!/^[a-f0-9]{40}$/u.test(commit)) throw new Error("--commit must be a full lowercase Git SHA");
-  if (certs.length === 0 || certs.some((cert) => !/^[a-f0-9]{64}$/u.test(cert))) throw new Error("--cert-sha256 must be lowercase SHA-256 hex");
+  if (certs.length === 0 || certs.some((cert) => !/^[a-f0-9]{64}$/u.test(cert)))
+    throw new Error("--cert-sha256 must be lowercase SHA-256 hex");
   const filename = path.basename(apk);
   if (filename !== apkName(version, arch)) throw new Error(`APK must be named ${apkName(version, arch)}`);
-  const base = (baseUrl ?? `https://github.com/${REPOSITORY}/releases/download/${encodeURIComponent(`android-v${version}`)}`).replace(/\/+$/u, "");
+  const base = (
+    baseUrl ?? `https://github.com/${REPOSITORY}/releases/download/${encodeURIComponent(`android-v${version}`)}`
+  ).replace(/\/+$/u, "");
   return {
     schemaVersion: 1,
     version,
@@ -88,8 +91,14 @@ export async function buildManifest({ apk, arch, version, commit, certs, baseUrl
 
 /** Signs `<manifest>` into `<manifest>.sig` with every configured key; returns the key ids. */
 export async function signManifest(manifestPath, keyText, expectedPublicKey) {
-  const { parseSigningKeys, encodeUpdatePublicKey, encodeUpdateSignature, signUpdateManifest, updateKeyId, verifyUpdateManifestSignature } =
-    await signatureFormat();
+  const {
+    parseSigningKeys,
+    encodeUpdatePublicKey,
+    encodeUpdateSignature,
+    signUpdateManifest,
+    updateKeyId,
+    verifyUpdateManifestSignature,
+  } = await signatureFormat();
   const keys = parseSigningKeys(keyText);
   const publicKeys = keys.map((key) => createPublicKey(key));
   if (expectedPublicKey && !publicKeys.some((key) => encodeUpdatePublicKey(key) === expectedPublicKey)) {
@@ -97,7 +106,8 @@ export async function signManifest(manifestPath, keyText, expectedPublicKey) {
   }
   const bytes = await readFile(manifestPath);
   const signature = Buffer.from(encodeUpdateSignature(signUpdateManifest(bytes, keys)), "utf8");
-  for (const key of publicKeys) if (!verifyUpdateManifestSignature(bytes, signature, key)) throw new Error("Signature self-check failed");
+  for (const key of publicKeys)
+    if (!verifyUpdateManifestSignature(bytes, signature, key)) throw new Error("Signature self-check failed");
   const target = `${manifestPath}.sig`;
   const temporary = `${target}.${process.pid}.tmp`;
   try {
@@ -121,7 +131,10 @@ export async function verifyManifest(manifestPath, publicKeyText) {
 /** GitHub-shaped `releases` listing over the <root>/download/android-v… folders, for the local dry-run feed. */
 export async function writeFeed(root, origin) {
   const downloads = path.join(root, "download");
-  const tags = (await readdir(downloads, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  const tags = (await readdir(downloads, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
   const releases = [];
   for (const tag of tags) {
     const files = (await readdir(path.join(downloads, tag))).sort();
@@ -129,7 +142,11 @@ export async function writeFeed(root, origin) {
       tag_name: tag,
       draft: false,
       prerelease: false,
-      assets: files.map((name) => ({ name, state: "uploaded", browser_download_url: `${origin}/download/${tag}/${name}` })),
+      assets: files.map((name) => ({
+        name,
+        state: "uploaded",
+        browser_download_url: `${origin}/download/${tag}/${name}`,
+      })),
     });
   }
   const listing = path.join(root, "repos", REPOSITORY, "releases");
@@ -170,7 +187,10 @@ async function main([command, ...rest]) {
       arch,
       version: required(values, "version"),
       commit: required(values, "commit"),
-      certs: required(values, "cert-sha256").split(",").map((cert) => cert.trim().toLowerCase()).filter(Boolean),
+      certs: required(values, "cert-sha256")
+        .split(",")
+        .map((cert) => cert.trim().toLowerCase())
+        .filter(Boolean),
       baseUrl: values["base-url"],
       publishedAt: values["published-at"],
       minSdk: values["min-sdk"] ? Number(values["min-sdk"]) : undefined,

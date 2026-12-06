@@ -1,5 +1,5 @@
-import { apiClient } from "./client";
 import type { ApiClient } from "./client";
+import { apiClient } from "./client";
 
 export type BackupSourceState = "idle" | "scanning" | "uploading" | "paused" | "error";
 

@@ -8,9 +8,10 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
+from tests.integration.telegram_vault.support import make_vault_device
+
 from bento.domain.sync import SyncState, SyncStatus
 from bento.domain.vault import VaultState
-from tests.integration.telegram_vault.support import make_vault_device
 
 
 class FakeSync:
@@ -31,7 +32,7 @@ def test_signed_in_again_the_vault_waits_for_a_pull_before_reporting_ready(tmp_p
         await device.sign_in()
         await device.vault.create()
         sync = FakeSync()
-        device.vault._sync = lambda: sync  # noqa: SLF001 - the API process wires the sync status provider here
+        device.vault._sync = lambda: sync
         sync.last_pull_at = device.clock.now()
         assert (await device.vault.status()).state == VaultState.READY
 

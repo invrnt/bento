@@ -122,7 +122,9 @@ class World:
         self.folders.rows[folder_id] = folder
         return folder
 
-    def asset(self, asset_id: str, name: str, folder: str | None = None, *, sha: str = "a" * 64, minutes: int = 0) -> Asset:
+    def asset(
+        self, asset_id: str, name: str, folder: str | None = None, *, sha: str = "a" * 64, minutes: int = 0
+    ) -> Asset:
         at = T0 + timedelta(minutes=minutes)
         asset = Asset(
             id=asset_id,
@@ -317,7 +319,9 @@ def test_paths_for_ids(world: World) -> None:
     world.folder("folder_trash", "Old")
     world.folders.rows["folder_trash"] = world.folders.rows["folder_trash"].mark_deleted(T0)
     world.folder("folder_slash", "a/b", "folder_a")
-    result = run(world.paths.paths_for_ids(["asset_1", "folder_b", "asset_root", "folder_trash", "nope", "folder_slash"]))
+    result = run(
+        world.paths.paths_for_ids(["asset_1", "folder_b", "asset_root", "folder_trash", "nope", "folder_slash"])
+    )
     assert result.paths == {
         "asset_1": "/Docs/2026/nota.txt",
         "folder_b": "/Docs/2026",

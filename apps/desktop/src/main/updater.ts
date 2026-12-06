@@ -1,11 +1,16 @@
-import { createHash, KeyObject, randomBytes } from "node:crypto";
+import { createHash, type KeyObject, randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { createReadStream } from "node:fs";
 import { chmod, lstat, mkdir, open, readdir, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
-import { createServer, Server } from "node:http";
+import { createServer, type Server } from "node:http";
 import path from "node:path";
-import { EventEmitter } from "node:events";
-import { UpdateInstallMode, UpdateInstallResult, UpdateState } from "../shared/contracts";
-import { MAX_UPDATE_SIGNATURE_BYTES, parseUpdatePublicKey, UPDATE_SIGNATURE_SUFFIX, verifyUpdateManifestSignature } from "./update-signature";
+import type { UpdateInstallMode, UpdateInstallResult, UpdateState } from "../shared/contracts";
+import {
+  MAX_UPDATE_SIGNATURE_BYTES,
+  parseUpdatePublicKey,
+  UPDATE_SIGNATURE_SUFFIX,
+  verifyUpdateManifestSignature,
+} from "./update-signature";
 
 const OWNER = "invrnt";
 const REPOSITORY = "bento";
@@ -138,7 +143,8 @@ export class UpdateController extends EventEmitter {
 
   constructor(private readonly options: UpdateControllerOptions) {
     super();
-    if (!isStrictSemver(options.currentVersion)) throw new Error("The packaged application version is not valid semver");
+    if (!isStrictSemver(options.currentVersion))
+      throw new Error("The packaged application version is not valid semver");
     this.fetchImpl = options.fetch ?? globalThis.fetch;
     this.now = options.now ?? Date.now;
     const key = typeof options.updatePublicKey === "string" ? parseUpdatePublicKey(options.updatePublicKey) : null;
@@ -181,7 +187,8 @@ export class UpdateController extends EventEmitter {
     this.update({ status: "checking", progress: undefined, error: undefined });
     try {
       if (!this.options.isPackaged) throw updaterError("updates_development_build");
-      if (!supportedPlatform(this.options.platform, this.options.arch)) throw updaterError("updates_platform_unsupported");
+      if (!supportedPlatform(this.options.platform, this.options.arch))
+        throw updaterError("updates_platform_unsupported");
       const release = await this.fetchJson<GitHubRelease>(API_URL, 2 * MAX_MANIFEST_BYTES, "api");
       const candidate = await this.validateRelease(release);
       if (compareSemver(candidate.version, this.options.currentVersion) <= 0) {
@@ -258,7 +265,7 @@ export class UpdateController extends EventEmitter {
     this.begin("install");
     try {
       if (!this.downloaded || this.stateValue.status !== "downloaded") throw updaterError("updates_not_downloaded");
-      if (!await verifyDownloadedFile(this.downloaded)) throw updaterError("updates_staging_invalid");
+      if (!(await verifyDownloadedFile(this.downloaded))) throw updaterError("updates_staging_invalid");
       if (this.stateValue.installMode === "manual") {
         this.update({ status: "installing", error: undefined });
         const failure = await this.options.openPath(this.downloaded.filePath);
@@ -272,7 +279,10 @@ export class UpdateController extends EventEmitter {
       const updater = this.options.autoUpdater;
       let quitObserved = false;
       let cancelWatchdog = (): void => undefined;
-      const beforeQuit = (): void => { quitObserved = true; cancelWatchdog(); };
+      const beforeQuit = (): void => {
+        quitObserved = true;
+        cancelWatchdog();
+      };
       updater.once("before-quit-for-update", beforeQuit);
       try {
         await this.options.beforeInstall();
@@ -301,7 +311,13 @@ export class UpdateController extends EventEmitter {
   }
 
   private async validateRelease(release: GitHubRelease): Promise<Candidate> {
-    if (!release || typeof release !== "object" || release.draft || release.prerelease || !Array.isArray(release.assets)) {
+    if (
+      !release ||
+      typeof release !== "object" ||
+      release.draft ||
+      release.prerelease ||
+      !Array.isArray(release.assets)
+    ) {
       throw updaterError("updates_release_invalid");
     }
     const version = normalizeTag(release.tag_name);
@@ -323,7 +339,11 @@ export class UpdateController extends EventEmitter {
     const artifact = selectArtifact(validated.assets, this.options.platform);
     const asset = uniqueAsset(release.assets, artifact.filename);
     validateAssetMetadata(asset, MAX_RELEASE_BYTES, version);
-    if (asset.size !== artifact.size || githubDigest(asset.digest) !== artifact.sha256 || asset.browser_download_url !== artifact.url) {
+    if (
+      asset.size !== artifact.size ||
+      githubDigest(asset.digest) !== artifact.sha256 ||
+      asset.browser_download_url !== artifact.url
+    ) {
       throw updaterError("updates_artifact_metadata_mismatch");
     }
     if (this.options.platform === "win32") validateSquirrel(validated, artifact);
@@ -331,7 +351,12 @@ export class UpdateController extends EventEmitter {
   }
 
   /** Signature check before the manifest is parsed; GitHub digests alone do not survive a release takeover. */
-  private async verifyManifestSignature(release: GitHubRelease, manifest: string, version: string, manifestBytes: Uint8Array): Promise<void> {
+  private async verifyManifestSignature(
+    release: GitHubRelease,
+    manifest: string,
+    version: string,
+    manifestBytes: Uint8Array,
+  ): Promise<void> {
     if (!this.trust.key) {
       if (this.trust.configured) throw updaterError("updates_signature_key_invalid");
       if (!this.warnedUnsigned) {
@@ -346,7 +371,10 @@ export class UpdateController extends EventEmitter {
     const asset = matches[0]!;
     validateAssetMetadata(asset, MAX_UPDATE_SIGNATURE_BYTES, version);
     const signature = await this.fetchBytes(asset.browser_download_url, MAX_UPDATE_SIGNATURE_BYTES, "asset");
-    if (sha256(signature) !== githubDigest(asset.digest) || !verifyUpdateManifestSignature(manifestBytes, signature, this.trust.key)) {
+    if (
+      sha256(signature) !== githubDigest(asset.digest) ||
+      !verifyUpdateManifestSignature(manifestBytes, signature, this.trust.key)
+    ) {
       throw updaterError("updates_signature_invalid");
     }
   }
@@ -354,9 +382,15 @@ export class UpdateController extends EventEmitter {
   private async downloadArtifact(candidate: Candidate, temporary: string): Promise<{ sha1: string }> {
     const abort = new AbortController();
     const response = await this.safeFetch(candidate.asset.browser_download_url, "asset", abort);
-    if (!response.ok || !response.body) { abort.abort(); throw updaterError("updates_download_failed"); }
+    if (!response.ok || !response.body) {
+      abort.abort();
+      throw updaterError("updates_download_failed");
+    }
     const declared = contentLength(response.headers.get("content-length"));
-    if (declared !== null && declared !== candidate.artifact.size) { abort.abort(); throw updaterError("updates_artifact_size_mismatch"); }
+    if (declared !== null && declared !== candidate.artifact.size) {
+      abort.abort();
+      throw updaterError("updates_artifact_size_mismatch");
+    }
     const file = await open(temporary, "w", 0o600);
     const digest = createHash("sha256");
     const legacyDigest = createHash("sha1");
@@ -365,7 +399,11 @@ export class UpdateController extends EventEmitter {
     try {
       const reader = response.body.getReader();
       while (true) {
-        const { done, value } = await readWithInactivity(reader, abort, this.options.inactivityTimeoutMs ?? INACTIVITY_TIMEOUT_MS);
+        const { done, value } = await readWithInactivity(
+          reader,
+          abort,
+          this.options.inactivityTimeoutMs ?? INACTIVITY_TIMEOUT_MS,
+        );
         if (done) break;
         transferred += value.byteLength;
         if (transferred > candidate.artifact.size || transferred > MAX_RELEASE_BYTES) {
@@ -378,7 +416,7 @@ export class UpdateController extends EventEmitter {
         this.update({
           status: "downloading",
           progress: {
-            percent: Math.min(99.9, transferred / candidate.artifact.size * 100),
+            percent: Math.min(99.9, (transferred / candidate.artifact.size) * 100),
             transferredBytes: transferred,
             totalBytes: candidate.artifact.size,
             bytesPerSecond: Math.round(transferred / elapsedSeconds),
@@ -436,15 +474,25 @@ export class UpdateController extends EventEmitter {
   private async fetchBytes(url: string, maximum: number, kind: "api" | "asset"): Promise<Uint8Array> {
     const abort = new AbortController();
     const response = await this.safeFetch(url, kind, abort);
-    if (!response.ok || !response.body) { abort.abort(); throw updaterError("updates_network_failed"); }
+    if (!response.ok || !response.body) {
+      abort.abort();
+      throw updaterError("updates_network_failed");
+    }
     const declared = contentLength(response.headers.get("content-length"));
-    if (declared !== null && declared > maximum) { abort.abort(); throw updaterError("updates_response_too_large"); }
+    if (declared !== null && declared > maximum) {
+      abort.abort();
+      throw updaterError("updates_response_too_large");
+    }
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
     try {
       while (true) {
-        const { done, value } = await readWithInactivity(reader, abort, this.options.inactivityTimeoutMs ?? INACTIVITY_TIMEOUT_MS);
+        const { done, value } = await readWithInactivity(
+          reader,
+          abort,
+          this.options.inactivityTimeoutMs ?? INACTIVITY_TIMEOUT_MS,
+        );
         if (done) break;
         total += value.byteLength;
         if (total > maximum) throw updaterError("updates_response_too_large");
@@ -457,7 +505,10 @@ export class UpdateController extends EventEmitter {
     }
     const result = new Uint8Array(total);
     let offset = 0;
-    for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.byteLength; }
+    for (const chunk of chunks) {
+      result.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
     return result;
   }
 
@@ -515,10 +566,14 @@ export class UpdateController extends EventEmitter {
 }
 
 class UpdateError extends Error {
-  constructor(readonly code: string) { super(code); }
+  constructor(readonly code: string) {
+    super(code);
+  }
 }
 
-function updaterError(code: string): UpdateError { return new UpdateError(code); }
+function updaterError(code: string): UpdateError {
+  return new UpdateError(code);
+}
 
 function installMode(platform: NodeJS.Platform, packaged: boolean): UpdateInstallMode {
   if (!packaged) return "unsupported";
@@ -531,7 +586,9 @@ function supportedPlatform(platform: NodeJS.Platform, arch: string): boolean {
   return ["darwin", "win32", "linux"].includes(platform) && ["x64", "arm64"].includes(arch);
 }
 
-export function isStrictSemver(value: string): boolean { return SEMVER.test(value); }
+export function isStrictSemver(value: string): boolean {
+  return SEMVER.test(value);
+}
 
 export function compareSemver(left: string, right: string): number {
   if (!isStrictSemver(left) || !isStrictSemver(right)) throw updaterError("updates_version_invalid");
@@ -543,7 +600,10 @@ export function compareSemver(left: string, right: string): number {
   return 0;
 }
 
-export async function prepareForUpdateInstall(markQuitting: () => void, stopRuntime: () => Promise<void>): Promise<void> {
+export async function prepareForUpdateInstall(
+  markQuitting: () => void,
+  stopRuntime: () => Promise<void>,
+): Promise<void> {
   markQuitting();
   await stopRuntime();
 }
@@ -556,7 +616,12 @@ function downloadedState(downloaded: DownloadedCandidate, bytesPerSecond?: numbe
     releaseNotes: boundedText(downloaded.release.body ?? "", MAX_RELEASE_NOTES) || undefined,
     releaseDate: validDate(downloaded.release.published_at) ? downloaded.release.published_at! : undefined,
     releaseUrl: validateReleasePage(downloaded.release.html_url, downloaded.version),
-    progress: { percent: 100, transferredBytes: downloaded.artifact.size, totalBytes: downloaded.artifact.size, bytesPerSecond },
+    progress: {
+      percent: 100,
+      transferredBytes: downloaded.artifact.size,
+      totalBytes: downloaded.artifact.size,
+      bytesPerSecond,
+    },
     error: undefined,
   };
 }
@@ -615,11 +680,21 @@ async function restoreDownloaded(options: UpdateControllerOptions): Promise<Down
   return selected;
 }
 
-async function restoreDirectory(directory: string, directoryName: string, options: UpdateControllerOptions): Promise<DownloadedCandidate | null> {
+async function restoreDirectory(
+  directory: string,
+  directoryName: string,
+  options: UpdateControllerOptions,
+): Promise<DownloadedCandidate | null> {
   if (!isStrictSemver(directoryName) || compareSemver(directoryName, options.currentVersion) <= 0) return null;
   const metadataPath = path.join(directory, METADATA_NAME);
   const metadataInfo = await lstat(metadataPath);
-  if (!metadataInfo.isFile() || metadataInfo.isSymbolicLink() || metadataInfo.size <= 0 || metadataInfo.size > MAX_METADATA_BYTES) return null;
+  if (
+    !metadataInfo.isFile() ||
+    metadataInfo.isSymbolicLink() ||
+    metadataInfo.size <= 0 ||
+    metadataInfo.size > MAX_METADATA_BYTES
+  )
+    return null;
   const value = JSON.parse(await readFile(metadataPath, "utf8")) as unknown;
   const metadata = validateDownloadMetadata(value, directoryName, options.platform, options.arch);
   const filePath = path.join(directory, metadata.artifact.filename);
@@ -645,27 +720,62 @@ async function restoreDirectory(directory: string, directoryName: string, option
     digest: `sha256:${metadata.artifact.sha256}`,
     browser_download_url: metadata.artifact.url,
   };
-  return { version: metadata.version, artifact: metadata.artifact, asset, release, expectedSha1: metadata.sha1, filePath, sha1: metadata.sha1 };
+  return {
+    version: metadata.version,
+    artifact: metadata.artifact,
+    asset,
+    release,
+    expectedSha1: metadata.sha1,
+    filePath,
+    sha1: metadata.sha1,
+  };
 }
 
-function validateDownloadMetadata(value: unknown, directoryName: string, platform: NodeJS.Platform, arch: string): DownloadMetadata {
+function validateDownloadMetadata(
+  value: unknown,
+  directoryName: string,
+  platform: NodeJS.Platform,
+  arch: string,
+): DownloadMetadata {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw updaterError("updates_staging_invalid");
   const metadata = value as Partial<DownloadMetadata>;
-  if (metadata.schemaVersion !== METADATA_SCHEMA_VERSION || metadata.version !== directoryName || !isStrictSemver(metadata.version) ||
-    metadata.platform !== platform || metadata.arch !== arch || !metadata.artifact || metadata.artifact.platform !== platform ||
-    metadata.artifact.arch !== arch || typeof metadata.artifact.kind !== "string" || metadata.artifact.kind.length > 40 ||
-    typeof metadata.artifact.filename !== "string" || !safeAssetName(metadata.artifact.filename) ||
-    typeof metadata.artifact.url !== "string" || typeof metadata.artifact.sha256 !== "string" || !SHA256.test(metadata.artifact.sha256) ||
-    !Number.isSafeInteger(metadata.artifact.size) || metadata.artifact.size <= 0 || metadata.artifact.size > MAX_RELEASE_BYTES ||
+  if (
+    metadata.schemaVersion !== METADATA_SCHEMA_VERSION ||
+    metadata.version !== directoryName ||
+    !isStrictSemver(metadata.version) ||
+    metadata.platform !== platform ||
+    metadata.arch !== arch ||
+    !metadata.artifact ||
+    metadata.artifact.platform !== platform ||
+    metadata.artifact.arch !== arch ||
+    typeof metadata.artifact.kind !== "string" ||
+    metadata.artifact.kind.length > 40 ||
+    typeof metadata.artifact.filename !== "string" ||
+    !safeAssetName(metadata.artifact.filename) ||
+    typeof metadata.artifact.url !== "string" ||
+    typeof metadata.artifact.sha256 !== "string" ||
+    !SHA256.test(metadata.artifact.sha256) ||
+    !Number.isSafeInteger(metadata.artifact.size) ||
+    metadata.artifact.size <= 0 ||
+    metadata.artifact.size > MAX_RELEASE_BYTES ||
     !validArtifactExtension(metadata.artifact.kind, metadata.artifact.platform, metadata.artifact.filename) ||
-    typeof metadata.sha1 !== "string" || !/^[a-f0-9]{40}$/u.test(metadata.sha1) || !metadata.release ||
-    typeof metadata.release.url !== "string" || (metadata.release.name !== undefined && (typeof metadata.release.name !== "string" || metadata.release.name.length > 200)) ||
-    (metadata.release.notes !== undefined && (typeof metadata.release.notes !== "string" || metadata.release.notes.length > MAX_RELEASE_NOTES)) ||
-    (metadata.release.publishedAt !== undefined && !validDate(metadata.release.publishedAt))) {
+    typeof metadata.sha1 !== "string" ||
+    !/^[a-f0-9]{40}$/u.test(metadata.sha1) ||
+    !metadata.release ||
+    typeof metadata.release.url !== "string" ||
+    (metadata.release.name !== undefined &&
+      (typeof metadata.release.name !== "string" || metadata.release.name.length > 200)) ||
+    (metadata.release.notes !== undefined &&
+      (typeof metadata.release.notes !== "string" || metadata.release.notes.length > MAX_RELEASE_NOTES)) ||
+    (metadata.release.publishedAt !== undefined && !validDate(metadata.release.publishedAt))
+  ) {
     throw updaterError("updates_staging_invalid");
   }
-  if ((metadata.release.name !== undefined && boundedText(metadata.release.name, 200) !== metadata.release.name) ||
-    (metadata.release.notes !== undefined && boundedText(metadata.release.notes, MAX_RELEASE_NOTES) !== metadata.release.notes)) {
+  if (
+    (metadata.release.name !== undefined && boundedText(metadata.release.name, 200) !== metadata.release.name) ||
+    (metadata.release.notes !== undefined &&
+      boundedText(metadata.release.notes, MAX_RELEASE_NOTES) !== metadata.release.notes)
+  ) {
     throw updaterError("updates_staging_invalid");
   }
   validateAssetDownloadUrl(metadata.artifact.url, metadata.artifact.filename, metadata.version);
@@ -678,7 +788,10 @@ async function hashFile(filePath: string): Promise<{ sha256: string; sha1: strin
   const legacy = createHash("sha1");
   await new Promise<void>((resolve, reject) => {
     const stream = createReadStream(filePath);
-    stream.on("data", (chunk) => { strong.update(chunk); legacy.update(chunk); });
+    stream.on("data", (chunk) => {
+      strong.update(chunk);
+      legacy.update(chunk);
+    });
     stream.once("error", reject);
     stream.once("end", resolve);
   });
@@ -735,33 +848,62 @@ function manifestName(platform: NodeJS.Platform, arch: string): string {
   return `bento-update-${platform}-${arch}.json`;
 }
 
-function validateManifest(value: unknown, releaseVersion: string, platform: NodeJS.Platform, arch: string): UpdateManifest {
+function validateManifest(
+  value: unknown,
+  releaseVersion: string,
+  platform: NodeJS.Platform,
+  arch: string,
+): UpdateManifest {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw updaterError("updates_manifest_invalid");
   const manifest = value as Partial<UpdateManifest>;
-  if (manifest.schemaVersion !== 1 || manifest.version !== releaseVersion || manifest.repository !== `${OWNER}/${REPOSITORY}` ||
-    manifest.target !== `${platform}-${arch}` || !validDate(manifest.publishedAt) ||
-    typeof manifest.commit !== "string" || !/^[a-f0-9]{40}$/u.test(manifest.commit) ||
-    !Array.isArray(manifest.assets) || manifest.assets.length === 0 || manifest.assets.length > 8) {
+  if (
+    manifest.schemaVersion !== 1 ||
+    manifest.version !== releaseVersion ||
+    manifest.repository !== `${OWNER}/${REPOSITORY}` ||
+    manifest.target !== `${platform}-${arch}` ||
+    !validDate(manifest.publishedAt) ||
+    typeof manifest.commit !== "string" ||
+    !/^[a-f0-9]{40}$/u.test(manifest.commit) ||
+    !Array.isArray(manifest.assets) ||
+    manifest.assets.length === 0 ||
+    manifest.assets.length > 8
+  ) {
     throw updaterError("updates_manifest_invalid");
   }
   const assets = manifest.assets.map((item) => {
-    if (!item || item.platform !== platform || item.arch !== arch || typeof item.kind !== "string" || item.kind.length > 40 ||
-      typeof item.filename !== "string" || !safeAssetName(item.filename) || typeof item.url !== "string" ||
-      typeof item.sha256 !== "string" || !SHA256.test(item.sha256) || !Number.isSafeInteger(item.size) || item.size <= 0 ||
-      item.size > MAX_RELEASE_BYTES || !validArtifactExtension(item.kind, item.platform, item.filename)) {
+    if (
+      !item ||
+      item.platform !== platform ||
+      item.arch !== arch ||
+      typeof item.kind !== "string" ||
+      item.kind.length > 40 ||
+      typeof item.filename !== "string" ||
+      !safeAssetName(item.filename) ||
+      typeof item.url !== "string" ||
+      typeof item.sha256 !== "string" ||
+      !SHA256.test(item.sha256) ||
+      !Number.isSafeInteger(item.size) ||
+      item.size <= 0 ||
+      item.size > MAX_RELEASE_BYTES ||
+      !validArtifactExtension(item.kind, item.platform, item.filename)
+    ) {
       throw updaterError("updates_manifest_invalid");
     }
     validateAssetDownloadUrl(item.url, item.filename, releaseVersion);
     return item;
   });
-  if (new Set(assets.map((item) => item.filename)).size !== assets.length || new Set(assets.map((item) => item.kind)).size !== assets.length) {
+  if (
+    new Set(assets.map((item) => item.filename)).size !== assets.length ||
+    new Set(assets.map((item) => item.kind)).size !== assets.length
+  ) {
     throw updaterError("updates_manifest_invalid");
   }
   return { ...manifest, schemaVersion: 1, version: releaseVersion, assets } as UpdateManifest;
 }
 
 function selectArtifact(artifacts: UpdateArtifact[], platform: NodeJS.Platform): UpdateArtifact {
-  const expectedKind = platform === "darwin" ? "update-archive" : platform === "win32" ? "squirrel-package" : "installer";
+  const expectedKind =
+    platform === "darwin" ? "update-archive" : platform === "win32" ? "squirrel-package" : "installer";
   const matches = artifacts.filter((item) => item.kind === expectedKind);
   if (matches.length !== 1) throw updaterError("updates_artifact_unavailable");
   return matches[0]!;
@@ -769,12 +911,23 @@ function selectArtifact(artifacts: UpdateArtifact[], platform: NodeJS.Platform):
 
 function validateSquirrel(manifest: UpdateManifest, artifact: UpdateArtifact): void {
   const squirrel = manifest.squirrel;
-  if (!squirrel || !squirrel.nupkg || typeof squirrel.releasesContent !== "string" || squirrel.releasesContent.length > 1024) {
+  if (
+    !squirrel ||
+    !squirrel.nupkg ||
+    typeof squirrel.releasesContent !== "string" ||
+    squirrel.releasesContent.length > 1024
+  ) {
     throw updaterError("updates_manifest_invalid");
   }
   const nupkg = squirrel.nupkg;
-  if (nupkg.filename !== artifact.filename || nupkg.url !== artifact.url || nupkg.sha256 !== artifact.sha256 ||
-    nupkg.size !== artifact.size || typeof nupkg.sha1 !== "string" || !/^[a-f0-9]{40}$/u.test(nupkg.sha1)) {
+  if (
+    nupkg.filename !== artifact.filename ||
+    nupkg.url !== artifact.url ||
+    nupkg.sha256 !== artifact.sha256 ||
+    nupkg.size !== artifact.size ||
+    typeof nupkg.sha1 !== "string" ||
+    !/^[a-f0-9]{40}$/u.test(nupkg.sha1)
+  ) {
     throw updaterError("updates_manifest_invalid");
   }
   const line = /^([A-F0-9]{40}) (https:\/\/[^\s]+) (\d+)\n$/u.exec(squirrel.releasesContent);
@@ -798,9 +951,14 @@ function validateAssetMetadata(asset: ReleaseAsset, maximum: number, version: st
 }
 
 function validArtifactExtension(kind: string, platform: string, name: string): boolean {
-  if (platform === "darwin") return (kind === "update-archive" && name.endsWith(".zip")) || (kind === "installer" && name.endsWith(".dmg"));
-  if (platform === "win32") return (kind === "squirrel-package" && name.endsWith("-full.nupkg")) ||
-    (kind === "squirrel-releases" && name === "RELEASES") || (kind === "installer" && name.endsWith("Setup.exe"));
+  if (platform === "darwin")
+    return (kind === "update-archive" && name.endsWith(".zip")) || (kind === "installer" && name.endsWith(".dmg"));
+  if (platform === "win32")
+    return (
+      (kind === "squirrel-package" && name.endsWith("-full.nupkg")) ||
+      (kind === "squirrel-releases" && name === "RELEASES") ||
+      (kind === "installer" && name.endsWith("Setup.exe"))
+    );
   return (kind === "installer" && name.endsWith(".deb")) || (kind === "portable-archive" && name.endsWith(".zip"));
 }
 
@@ -812,13 +970,25 @@ function githubDigest(value: unknown): string {
 }
 
 function safeAssetName(value: string): boolean {
-  return value.length > 0 && value.length <= 160 && value.trim() === value && !/[\\/\u0000-\u001f\u007f]/u.test(value) && value !== "." && value !== "..";
+  return (
+    value.length > 0 &&
+    value.length <= 160 &&
+    value.trim() === value &&
+    !/[\\/\u0000-\u001f\u007f]/u.test(value) &&
+    value !== "." &&
+    value !== ".."
+  );
 }
 
 function validateAssetDownloadUrl(value: string, expectedName?: string, expectedVersion?: string): void {
   const url = new URL(value);
-  if (url.protocol !== "https:" || url.username || url.password || url.host !== "github.com" ||
-    !url.pathname.startsWith(`/${OWNER}/${REPOSITORY}/releases/download/`)) {
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.host !== "github.com" ||
+    !url.pathname.startsWith(`/${OWNER}/${REPOSITORY}/releases/download/`)
+  ) {
     throw updaterError("updates_url_rejected");
   }
   if (expectedVersion && !url.pathname.startsWith(`/${OWNER}/${REPOSITORY}/releases/download/v${expectedVersion}/`)) {
@@ -826,18 +996,30 @@ function validateAssetDownloadUrl(value: string, expectedName?: string, expected
   }
   if (expectedName) {
     let basename: string;
-    try { basename = decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf("/") + 1)); } catch { throw updaterError("updates_url_rejected"); }
+    try {
+      basename = decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf("/") + 1));
+    } catch {
+      throw updaterError("updates_url_rejected");
+    }
     if (basename !== expectedName || !safeAssetName(basename)) throw updaterError("updates_url_rejected");
   }
 }
 
 function validateReleasePage(value: string, expectedVersion?: string): string {
   const url = new URL(value);
-  if (url.protocol !== "https:" || url.username || url.password || url.origin !== "https://github.com" ||
-    !url.pathname.startsWith(`/${OWNER}/${REPOSITORY}/releases/tag/`) || url.search || url.hash) {
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.origin !== "https://github.com" ||
+    !url.pathname.startsWith(`/${OWNER}/${REPOSITORY}/releases/tag/`) ||
+    url.search ||
+    url.hash
+  ) {
     throw updaterError("updates_url_rejected");
   }
-  if (expectedVersion && url.pathname !== `/${OWNER}/${REPOSITORY}/releases/tag/v${expectedVersion}`) throw updaterError("updates_url_rejected");
+  if (expectedVersion && url.pathname !== `/${OWNER}/${REPOSITORY}/releases/tag/v${expectedVersion}`)
+    throw updaterError("updates_url_rejected");
   return value;
 }
 
@@ -849,7 +1031,11 @@ function validateRemoteUrl(value: string, kind: "api" | "asset", redirected: boo
     return;
   }
   if (!redirected) return validateAssetDownloadUrl(value);
-  const redirectHosts = new Set(["objects.githubusercontent.com", "release-assets.githubusercontent.com", "github-releases.githubusercontent.com"]);
+  const redirectHosts = new Set([
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "github-releases.githubusercontent.com",
+  ]);
   if (!redirectHosts.has(url.hostname)) throw updaterError("updates_redirect_rejected");
 }
 
@@ -883,17 +1069,24 @@ async function readWithInactivity(
   }
 }
 
-function sha256(value: Uint8Array): string { return createHash("sha256").update(value).digest("hex"); }
+function sha256(value: Uint8Array): string {
+  return createHash("sha256").update(value).digest("hex");
+}
 
 function validDate(value: unknown): boolean {
   return typeof value === "string" && value.length <= 64 && Number.isFinite(Date.parse(value));
 }
 
-function boundedText(value: string, maximum: number): string { return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/gu, "").slice(0, maximum); }
+function boundedText(value: string, maximum: number): string {
+  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/gu, "").slice(0, maximum);
+}
 
 async function localFeed(downloaded: DownloadedCandidate, token: string): Promise<Server> {
   const server = createServer((request, response) => {
-    if (request.method !== "GET" || !request.url) { response.writeHead(405).end(); return; }
+    if (request.method !== "GET" || !request.url) {
+      response.writeHead(405).end();
+      return;
+    }
     const pathname = new URL(request.url, "http://127.0.0.1").pathname;
     const root = `/${token}`;
     if (pathname === `${root}/feed.json` && downloaded.artifact.platform === "darwin") {
@@ -903,19 +1096,33 @@ async function localFeed(downloaded: DownloadedCandidate, token: string): Promis
         version: downloaded.version,
         pub_date: downloaded.release.published_at,
       });
-      response.writeHead(200, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body), "Cache-Control": "no-store" });
+      response.writeHead(200, {
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(body),
+        "Cache-Control": "no-store",
+      });
       response.end(body);
       return;
     }
     if (pathname === `${root}/RELEASES` && downloaded.artifact.platform === "win32") {
       const body = `${downloaded.sha1.toUpperCase()} ${downloaded.artifact.filename} ${downloaded.artifact.size}\n`;
-      response.writeHead(200, { "Content-Type": "text/plain", "Content-Length": Buffer.byteLength(body), "Cache-Control": "no-store" });
+      response.writeHead(200, {
+        "Content-Type": "text/plain",
+        "Content-Length": Buffer.byteLength(body),
+        "Cache-Control": "no-store",
+      });
       response.end(body);
       return;
     }
     if (pathname === `${root}/${encodeURIComponent(downloaded.artifact.filename)}`) {
-      response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": downloaded.artifact.size, "Cache-Control": "no-store" });
-      createReadStream(downloaded.filePath).on("error", () => response.destroy()).pipe(response);
+      response.writeHead(200, {
+        "Content-Type": "application/octet-stream",
+        "Content-Length": downloaded.artifact.size,
+        "Cache-Control": "no-store",
+      });
+      createReadStream(downloaded.filePath)
+        .on("error", () => response.destroy())
+        .pipe(response);
       return;
     }
     response.writeHead(404).end();
@@ -935,14 +1142,31 @@ async function waitForUpdater(updater: AutoUpdaterLike): Promise<void> {
       updater.removeListener("update-not-available", unavailable as never);
       updater.removeListener("error", failed as never);
     };
-    const downloaded = (): void => { cleanup(); resolve(); };
-    const unavailable = (): void => { cleanup(); reject(updaterError("updates_staged_update_not_found")); };
-    const failed = (): void => { cleanup(); reject(updaterError("updates_auto_updater_failed")); };
-    const timeout = setTimeout(() => { cleanup(); reject(updaterError("updates_auto_updater_timeout")); }, INSTALL_TIMEOUT_MS);
+    const downloaded = (): void => {
+      cleanup();
+      resolve();
+    };
+    const unavailable = (): void => {
+      cleanup();
+      reject(updaterError("updates_staged_update_not_found"));
+    };
+    const failed = (): void => {
+      cleanup();
+      reject(updaterError("updates_auto_updater_failed"));
+    };
+    const timeout = setTimeout(() => {
+      cleanup();
+      reject(updaterError("updates_auto_updater_timeout"));
+    }, INSTALL_TIMEOUT_MS);
     updater.once("update-downloaded", downloaded);
     updater.once("update-not-available", unavailable);
     updater.once("error", failed);
-    try { updater.checkForUpdates(); } catch { cleanup(); reject(updaterError("updates_auto_updater_failed")); }
+    try {
+      updater.checkForUpdates();
+    } catch {
+      cleanup();
+      reject(updaterError("updates_auto_updater_failed"));
+    }
   });
 }
 

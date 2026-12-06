@@ -14,24 +14,6 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
-
-from bento.adapters.backup.activity import SQLiteActivitySource
-from bento.adapters.fake_telegram import FakeTelegramCloud
-from bento.adapters.fake_telegram.cloud import DocumentUpload
-from bento.application.activity import ActivityInputs, build_activity
-from bento.application.drive import CreateFolderCommand
-from bento.application.sync import AssetIndexRecorder, SyncPolicy
-from bento.application.sync.asset_index import MAX_INDEX_TEXT_BYTES
-from bento.application.sync.keys import build_keys_message
-from bento.application.sync.status import SyncStatusService
-from bento.domain.activity import AttentionKind
-from bento.domain.backup import BackupPolicy
-from bento.domain.security import SealPurpose, VaultKeyring
-from bento.domain.sync import SyncEntity, SyncMessageKind
-from bento.domain.telegram import TelegramMediaKind
-from bento.domain.vault import VaultHeader
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import OCRBlockModel
 from tests.integration.sync.support import (
     CRYPTO,
     CountingCrypto,
@@ -50,12 +32,32 @@ from tests.integration.sync.support import (
     state_json,
 )
 
+from bento.adapters.backup.activity import SQLiteActivitySource
+from bento.adapters.fake_telegram import FakeTelegramCloud
+from bento.adapters.fake_telegram.cloud import DocumentUpload
+from bento.application.activity import ActivityInputs, build_activity
+from bento.application.drive import CreateFolderCommand
+from bento.application.sync import AssetIndexRecorder, SyncPolicy
+from bento.application.sync.asset_index import MAX_INDEX_TEXT_BYTES
+from bento.application.sync.keys import build_keys_message
+from bento.application.sync.status import SyncStatusService
+from bento.domain.activity import AttentionKind
+from bento.domain.backup import BackupPolicy
+from bento.domain.security import SealPurpose, VaultKeyring
+from bento.domain.sync import SyncEntity, SyncMessageKind
+from bento.domain.telegram import TelegramMediaKind
+from bento.domain.vault import VaultHeader
+from bento.infrastructure.db.engine import session_scope
+from bento.infrastructure.db.models import OCRBlockModel
+
 
 def cloud_of(tmp_path: Path) -> FakeTelegramCloud:
     return FakeTelegramCloud(tmp_path / "cloud")
 
 
-def replace_document(cloud: FakeTelegramCloud, device: SyncDevice, message_id: int, payload: bytes, suffix: str) -> None:
+def replace_document(
+    cloud: FakeTelegramCloud, device: SyncDevice, message_id: int, payload: bytes, suffix: str
+) -> None:
     """What a removed device with a live session can do: edit a Sync post and swap its document."""
     assert device.vault.layout is not None
     cloud.edit_message(
@@ -83,7 +85,9 @@ def count_downloads(device: SyncDevice) -> list[int]:
 
 
 def status_service(device: SyncDevice) -> SyncStatusService:
-    return SyncStatusService(enabled=True, state=device.adapters.state, outbox=device.adapters.outbox, clock=device.clock)
+    return SyncStatusService(
+        enabled=True, state=device.adapters.state, outbox=device.adapters.outbox, clock=device.clock
+    )
 
 
 def test_an_edited_batch_is_skipped_counted_and_passed_over(trio: Trio, tmp_path: Path) -> None:
@@ -102,7 +106,9 @@ def test_an_edited_batch_is_skipped_counted_and_passed_over(trio: Trio, tmp_path
             phone.device_id,
             phone.vault.keyring,
             raw_op(SyncEntity.FOLDER, folder.id, hlc_now(phone, 5), {"name": "Reescrita"}, device=phone.device_id),
-            raw_op(SyncEntity.FOLDER, "folder_planted", hlc_now(phone, 6), {"name": "Plantada"}, device=phone.device_id),
+            raw_op(
+                SyncEntity.FOLDER, "folder_planted", hlc_now(phone, 6), {"name": "Plantada"}, device=phone.device_id
+            ),
         )
         replace_document(cloud, phone, batch_id, evil, ".bsync")
         [edited] = [ref for ref in await list_sync(desktop) if ref.message_id == batch_id]
@@ -162,12 +168,16 @@ def test_an_edited_keys_message_neither_rekeys_nor_removes_a_device(trio: Trio, 
         await laptop.device_service.remove(phone.device_id)
         keys_id = [ref for ref in await list_sync(laptop) if ref.kind == SyncMessageKind.KEYS][-1].message_id
         # The removed phone swaps the rotation for one "from itself" that leaves the desktop out.
-        forged = VaultKeyring(vault_id=layout.vault_id, current_epoch=2, keys={**desktop.vault.keyring.keys, 2: b"\x07" * 32})
+        forged = VaultKeyring(
+            vault_id=layout.vault_id, current_epoch=2, keys={**desktop.vault.keyring.keys, 2: b"\x07" * 32}
+        )
         replace_document(
             cloud,
             phone,
             keys_id,
-            build_keys_message(CRYPTO, phone.vault.identity, forged, {phone.device_id: phone.vault.identity.public_key}),
+            build_keys_message(
+                CRYPTO, phone.vault.identity, forged, {phone.device_id: phone.vault.identity.public_key}
+            ),
             ".bkeys",
         )
 
@@ -320,7 +330,9 @@ def test_a_huge_ocr_result_is_cut_to_the_sync_cap_and_reaches_peers(tmp_path: Pa
         await laptop.sync()
         await desktop.sync()
         await laptop.add_asset("asset_tome", filename="tomo.pdf")
-        recorder = AssetIndexRecorder(outbox=laptop.adapters.outbox, hlc=laptop.adapters.hlc, state=laptop.adapters.state)
+        recorder = AssetIndexRecorder(
+            outbox=laptop.adapters.outbox, hlc=laptop.adapters.hlc, state=laptop.adapters.state
+        )
         page = "palabra " * 40_000  # 320 KB per page, 20 pages: far beyond one op, and beyond the 16 MiB inflate limit
         pages = tuple((number, f"página {number} {page}") for number in range(1, 21))
         await recorder.record_ocr("asset_tome", ocr_text="\n".join(text for _, text in pages) * 4, pdf_pages=pages)
@@ -331,7 +343,9 @@ def test_a_huge_ocr_result_is_cut_to_the_sync_cap_and_reaches_peers(tmp_path: Pa
         assert published >= 1
         assert await state_int(desktop, "skipped_messages") == skipped_before, "peers never drop the op"
         with session_scope(desktop.factory) as session:
-            texts = [row.text for row in session.scalars(select(OCRBlockModel).where(OCRBlockModel.asset_id == "asset_tome"))]
+            texts = [
+                row.text for row in session.scalars(select(OCRBlockModel).where(OCRBlockModel.asset_id == "asset_tome"))
+            ]
         assert texts and texts[0].startswith("página 1 ")
         total = sum(len(json.dumps(text, ensure_ascii=False).encode()) for text in texts)
         assert total <= MAX_INDEX_TEXT_BYTES
@@ -351,7 +365,10 @@ def test_batches_are_split_to_fit_the_receivers_limits(tmp_path: Path) -> None:
         await join_vault(desktop, laptop)
         await laptop.sync()
         await desktop.sync()
-        created = [await laptop.drive.create_folder(CreateFolderCommand(name=f"carpeta {index} " + "x" * 400)) for index in range(40)]
+        created = [
+            await laptop.drive.create_folder(CreateFolderCommand(name=f"carpeta {index} " + "x" * 400))
+            for index in range(40)
+        ]
         skipped_before = await state_int(desktop, "skipped_messages")
         batches_before = len([ref for ref in await list_sync(laptop) if ref.kind == SyncMessageKind.BATCH])
 
@@ -383,7 +400,9 @@ def test_a_fast_clock_is_reported_until_it_is_fixed(tmp_path: Path) -> None:
         status = await status_service(laptop).status()
         assert status.error_code == "clock_skew" and status.clock_skew_ms == skew["skew_ms"]
         snapshot = await SQLiteActivitySource(laptop.factory).snapshot(now=clock.now())
-        activity = build_activity(ActivityInputs(snapshot=snapshot, policy=BackupPolicy(), sync=status, now=clock.now()))
+        activity = build_activity(
+            ActivityInputs(snapshot=snapshot, policy=BackupPolicy(), sync=status, now=clock.now())
+        )
         [item] = [item for item in activity.attention if item.kind == AttentionKind.CLOCK_SKEW]
         assert item.id == "clock_skew" and item.title_key == "activity.attention.clock_skew"
         assert item.action.value == "none" and item.params["direction"] == "ahead" and item.params["skew_minutes"] == 60

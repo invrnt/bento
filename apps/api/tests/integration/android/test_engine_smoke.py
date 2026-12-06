@@ -14,11 +14,11 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from tests.unit.android.bridge_fakes import all_bridges
 
 from bento.infrastructure import process_secrets
 from bento.infrastructure.settings import get_settings
 from bento.interfaces.android import engine
-from tests.unit.android.bridge_fakes import all_bridges
 
 
 @pytest.fixture
@@ -70,9 +70,13 @@ def _get_with_headers(
 def _upload(port: int, token: str, name: str, content: bytes, mime: str) -> dict[str, object]:
     boundary = "bento-test-boundary"
     body = (
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n"
-        f"Content-Type: {mime}\r\n\r\n"
-    ).encode() + content + f"\r\n--{boundary}--\r\n".encode()
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\n'
+            f"Content-Type: {mime}\r\n\r\n"
+        ).encode()
+        + content
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
     request = urllib.request.Request(f"http://127.0.0.1:{port}/api/assets/upload", data=body, method="POST")
     request.add_header("Authorization", f"Bearer {token}")
     request.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
@@ -97,7 +101,9 @@ def test_engine_configure_migrate_serve_work_and_stop(android: dict[str, object]
     # Secrets live in the process holder only, never in the environment.
     assert process_secrets.get("BENTO_API_TOKEN") is None  # the token arrives with `start_api`
     assert {k: v for k, v in os.environ.items() if k != "PYTEST_CURRENT_TEST"} == {
-        k: v for k, v in android["environ_before"].items() if k != "PYTEST_CURRENT_TEST"  # type: ignore[union-attr]
+        k: v
+        for k, v in android["environ_before"].items()
+        if k != "PYTEST_CURRENT_TEST"  # type: ignore[union-attr]
     }
     assert token not in os.environ.values()
 
@@ -126,7 +132,11 @@ def test_engine_configure_migrate_serve_work_and_stop(android: dict[str, object]
     assert result["stopped_reason"] == "idle" and result["ran"] >= 1
     media_tools = android["bridges"]["media_tools"]  # type: ignore[index]
     assert [call[1][2] for call in media_tools.calls if call[0] == "thumbnail"] == [256, 1024, 1600]
-    assert _get(port, f"/api/assets/{asset['id']}", token)[1]["processing_state"] in {"thumbnail_ready", "indexed", "ready"}
+    assert _get(port, f"/api/assets/{asset['id']}", token)[1]["processing_state"] in {
+        "thumbnail_ready",
+        "indexed",
+        "ready",
+    }
 
     assert engine.on_event("conditions", json.dumps({"online": True, "unmetered": False, "metered": True})) is True
     assert engine.on_event("bogus", "{}") is False

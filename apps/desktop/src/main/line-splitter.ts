@@ -9,7 +9,10 @@ export class LineSplitter {
   private buffer = "";
   private discarding = false;
 
-  constructor(private readonly onLine: (line: string) => void, private readonly maxLength = 16 * 1024) {}
+  constructor(
+    private readonly onLine: (line: string) => void,
+    private readonly maxLength = 16 * 1024,
+  ) {}
 
   push(chunk: string): void {
     let rest = chunk;

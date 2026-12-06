@@ -1,20 +1,19 @@
-import { useEffect, useRef, useState } from "react";
 import { HardDrive } from "lucide-react";
-
-import { absoluteApiPath } from "../api/client";
-import { accountAvatarPath, getAccount } from "../api/account";
+import { useEffect, useRef, useState } from "react";
 import type { AccountStatus, TelegramAccount } from "../api/account";
-import { getVault } from "../api/vault";
+import { accountAvatarPath, getAccount } from "../api/account";
+import { absoluteApiPath } from "../api/client";
 import type { VaultStatus } from "../api/vault";
+import { getVault } from "../api/vault";
 import { StatusDot } from "../components/Badge";
 import { StatusIndicator, statusToneMap } from "../components/StatusIndicator";
-import { appRoutes, describeActivity } from "../features/activity/activityModel";
 import type { ActivityStatus } from "../features/activity/activityModel";
-import { activityStore, useActivity } from "../features/activity/activityStore";
+import { appRoutes, describeActivity } from "../features/activity/activityModel";
 import type { ActivityStore } from "../features/activity/activityStore";
+import { activityStore, useActivity } from "../features/activity/activityStore";
 import { t } from "../i18n/dictionary";
-import { formatBytes, formatMessage } from "../lib/format";
 import { cx } from "../lib/cx";
+import { formatBytes, formatMessage } from "../lib/format";
 import { usePolledResource } from "../lib/usePolledResource";
 
 type NavigateProps = {
@@ -44,7 +43,10 @@ export function ActivityStatusPill({ onNavigate, status }: ActivityStatusPillPro
   );
 }
 
-export function ConnectedActivityStatusPill({ onNavigate, store = activityStore }: NavigateProps & { store?: ActivityStore }) {
+export function ConnectedActivityStatusPill({
+  onNavigate,
+  store = activityStore,
+}: NavigateProps & { store?: ActivityStore }) {
   const { activity, error } = useActivity(store);
   return <ActivityStatusPill onNavigate={onNavigate} status={describeActivity(activity, error)} />;
 }
@@ -199,7 +201,7 @@ export function desktopNavigationHref(request: unknown): string | null {
     return null;
   }
 
-  const href = Object.prototype.hasOwnProperty.call(desktopTargets, request.target) ? desktopTargets[request.target] : appRoutes.activity;
+  const href = Object.hasOwn(desktopTargets, request.target) ? desktopTargets[request.target] : appRoutes.activity;
   const attentionId = request.attentionId;
   if (typeof attentionId !== "string" || attentionId.length === 0 || attentionId.length > 200) {
     return href;
@@ -207,7 +209,7 @@ export function desktopNavigationHref(request: unknown): string | null {
   if (href === appRoutes.activity) {
     return `${appRoutes.activity}?attention=${encodeURIComponent(attentionId)}`;
   }
-  if (href === appRoutes.settings && Object.prototype.hasOwnProperty.call(settingsAttentionTargets, attentionId)) {
+  if (href === appRoutes.settings && Object.hasOwn(settingsAttentionTargets, attentionId)) {
     return settingsAttentionTargets[attentionId];
   }
 

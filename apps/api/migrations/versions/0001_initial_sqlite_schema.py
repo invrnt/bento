@@ -4,10 +4,11 @@ Revision ID: 0001_initial_sqlite_schema
 Revises:
 Create Date: 2026-06-28 00:00:00
 """
+
 from __future__ import annotations
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0001_initial_sqlite_schema"
 down_revision = None
@@ -91,7 +92,9 @@ def upgrade() -> None:
         "thumbnails",
         sa.Column("id", sa.String(length=64), primary_key=True),
         sa.Column("asset_id", sa.String(length=64), sa.ForeignKey("assets.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("blob_ref_id", sa.String(length=64), sa.ForeignKey("blob_refs.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "blob_ref_id", sa.String(length=64), sa.ForeignKey("blob_refs.id", ondelete="SET NULL"), nullable=True
+        ),
         sa.Column("width", sa.Integer(), nullable=True),
         sa.Column("height", sa.Integer(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),

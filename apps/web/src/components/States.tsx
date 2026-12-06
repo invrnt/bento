@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import { RotateCw, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { t } from "../i18n/dictionary";
 import { cx } from "../lib/cx";

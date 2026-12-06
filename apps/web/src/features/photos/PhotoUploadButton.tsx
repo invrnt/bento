@@ -1,9 +1,8 @@
-import { useRef } from "react";
-import type { ChangeEvent } from "react";
 import { Upload } from "lucide-react";
-
-import { Button } from "../../components/Button";
+import type { ChangeEvent } from "react";
+import { useRef } from "react";
 import type { ButtonVariant } from "../../components/Button";
+import { Button } from "../../components/Button";
 import { t } from "../../i18n/dictionary";
 
 export type PhotoUploadButtonProps = {
@@ -13,7 +12,11 @@ export type PhotoUploadButtonProps = {
   variant?: ButtonVariant;
 };
 
-export function PhotoUploadButton({ label = t("photos.upload"), onFiles, variant = "primary" }: PhotoUploadButtonProps) {
+export function PhotoUploadButton({
+  label = t("photos.upload"),
+  onFiles,
+  variant = "primary",
+}: PhotoUploadButtonProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   function onChange(event: ChangeEvent<HTMLInputElement>) {

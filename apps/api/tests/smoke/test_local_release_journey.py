@@ -50,7 +50,9 @@ def test_local_release_critical_journey(tmp_path: Path) -> None:
     moved = client.post(f"/api/drive/items/{document_asset['id']}/move", json={"folder_id": folder_id})
     assert moved.status_code == 200
     nested_drive = client.get("/api/drive/items", params={"folder_id": folder_id})
-    assert any(item["asset"]["id"] == document_asset["id"] for item in nested_drive.json()["items"] if item["type"] == "asset")
+    assert any(
+        item["asset"]["id"] == document_asset["id"] for item in nested_drive.json()["items"] if item["type"] == "asset"
+    )
 
     photo = client.post(
         "/api/assets/upload",

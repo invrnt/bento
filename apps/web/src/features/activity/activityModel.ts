@@ -1,7 +1,14 @@
-import type { Activity, ActivitySummary, AttentionAction, AttentionItem, AttentionKind, TransferStats } from "../../api/activity";
+import type {
+  Activity,
+  ActivitySummary,
+  AttentionAction,
+  AttentionItem,
+  AttentionKind,
+  TransferStats,
+} from "../../api/activity";
 import type { StatusTone } from "../../components/StatusIndicator";
-import { hasMessage, t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { hasMessage, t } from "../../i18n/dictionary";
 import { formatBytes, formatDuration, formatMessage, formatPlural, interpolate } from "../../lib/format";
 
 /** In-app destinations used by status, attention actions and desktop notifications. */
@@ -38,13 +45,23 @@ export type ActivityStatus = {
   tone: StatusTone;
 };
 
-const summaries: readonly ActivitySummary[] = ["up_to_date", "uploading", "downloading", "syncing", "paused", "offline", "attention"];
+const summaries: readonly ActivitySummary[] = [
+  "up_to_date",
+  "uploading",
+  "downloading",
+  "syncing",
+  "paused",
+  "offline",
+  "attention",
+];
 const emptyStats: TransferStats = { active: 0, bytes_done: 0, bytes_total: 0, eta_seconds: null, queued: 0 };
 
 /** Tolerates partial payloads so a half-implemented backend never breaks the shell. */
 export function normalizeActivity(raw: unknown): Activity {
   const record = isRecord(raw) ? raw : {};
-  const summary = summaries.includes(record.summary as ActivitySummary) ? (record.summary as ActivitySummary) : "up_to_date";
+  const summary = summaries.includes(record.summary as ActivitySummary)
+    ? (record.summary as ActivitySummary)
+    : "up_to_date";
 
   return {
     attention: Array.isArray(record.attention) ? record.attention.flatMap(normalizeAttention) : [],
@@ -136,7 +153,10 @@ export function describeActivity(activity: Activity | null, error: Error | null 
     return status(
       "attention",
       "warning",
-      formatPlural(attention.length, { one: "activity.status.attention.one", other: "activity.status.attention.other" }),
+      formatPlural(attention.length, {
+        one: "activity.status.attention.one",
+        other: "activity.status.attention.other",
+      }),
       attention.length === 1 ? attentionTitle(attention[0]) : t("activity.status.attentionDetail"),
     );
   }
@@ -209,12 +229,18 @@ function attentionTitleKey(item: AttentionItem): MessageKey {
   if (isStaleKitItem(item)) return "activity.attention.recovery_kit.stale";
   if (item.kind === "new_device" && !nonEmptyString(item.params.name)) return "activity.attention.new_device.unnamed";
   if (hasMessage(item.title_key)) return item.title_key;
-  return attentionKinds.includes(item.kind) ? (`activity.attention.${item.kind}` as MessageKey) : "activity.attention.generic";
+  return attentionKinds.includes(item.kind)
+    ? (`activity.attention.${item.kind}` as MessageKey)
+    : "activity.attention.generic";
 }
 
 export function attentionBody(item: AttentionItem): string {
   if (isStaleKitItem(item)) return t("activity.attention.recovery_kit.stale.body");
-  return t(attentionKinds.includes(item.kind) ? (`activity.attention.${item.kind}.body` as MessageKey) : "activity.attention.generic.body");
+  return t(
+    attentionKinds.includes(item.kind)
+      ? (`activity.attention.${item.kind}.body` as MessageKey)
+      : "activity.attention.generic.body",
+  );
 }
 
 /** Where a navigation action leads; null for actions handled in place (`retry`) or none. */
@@ -266,7 +292,13 @@ function normalizeStats(raw: unknown): TransferStats {
   };
 }
 
-const attentionActions: readonly AttentionAction[] = ["retry", "open_settings", "save_recovery_kit", "open_devices", "none"];
+const attentionActions: readonly AttentionAction[] = [
+  "retry",
+  "open_settings",
+  "save_recovery_kit",
+  "open_devices",
+  "none",
+];
 
 function normalizeAttention(raw: unknown): AttentionItem[] {
   if (!isRecord(raw) || typeof raw.id !== "string" || typeof raw.kind !== "string") {

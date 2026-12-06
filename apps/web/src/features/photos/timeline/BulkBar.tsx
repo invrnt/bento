@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
 import { Heart, HeartOff, SquareLibrary, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import type { Album, AlbumsApi } from "../../../api/albums";
 import { Button } from "../../../components/Button";
@@ -47,12 +47,29 @@ export function BulkBar({ albumsApi, busy, count, onAddToAlbum, onClear, onFavor
       <span aria-live="polite" className="min-w-0 flex-1 truncate px-1 text-base font-medium tabular-nums text-ink">
         {formatPlural(count, { one: "photos.bulk.count.one", other: "photos.bulk.count.other" })}
       </span>
-      <IconButton disabled={busy} icon={<Heart />} label={t("photos.favorite")} onClick={() => onFavorite(true)} size="sm" />
-      <IconButton disabled={busy} icon={<HeartOff />} label={t("photos.unfavorite")} onClick={() => onFavorite(false)} size="sm" />
+      <IconButton
+        disabled={busy}
+        icon={<Heart />}
+        label={t("photos.favorite")}
+        onClick={() => onFavorite(true)}
+        size="sm"
+      />
+      <IconButton
+        disabled={busy}
+        icon={<HeartOff />}
+        label={t("photos.unfavorite")}
+        onClick={() => onFavorite(false)}
+        size="sm"
+      />
       <Menu
         items={
           albums.length > 0
-            ? albums.map((album) => ({ icon: <SquareLibrary />, id: album.id, label: album.title, onSelect: () => onAddToAlbum(album) }))
+            ? albums.map((album) => ({
+                icon: <SquareLibrary />,
+                id: album.id,
+                label: album.title,
+                onSelect: () => onAddToAlbum(album),
+              }))
             : [{ disabled: true, id: "none", label: t("photos.bulk.noAlbums"), onSelect: () => undefined }]
         }
         label={t("photos.bulk.addToAlbum")}

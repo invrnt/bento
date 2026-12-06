@@ -1,6 +1,6 @@
-import { net, Protocol } from "electron";
 import { extname, isAbsolute, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { net, type Protocol } from "electron";
 import { BENTO_ORIGIN } from "../shared/contracts";
 
 const CSP = [

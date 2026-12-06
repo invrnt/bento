@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from telethon import errors, functions, types, utils
+from tests.unit.telegram_mtproto.fake_telethon import ME, NOW, FakeTelethonClient, bento_channel, fail_on, make_session
 
 from bento.adapters.telegram_mtproto.chats import MtprotoTelegramChats
 from bento.adapters.telegram_mtproto.parts import REQUEST_SIZE, MtprotoRemotePartStore
@@ -17,7 +18,6 @@ from bento.domain.sync import SYNC_MESSAGE_EDITED, SyncMessageKind
 from bento.domain.telegram import RemotePart, TelegramChatKind, TelegramMediaKind
 from bento.domain.vault import CHANNEL_TITLES, VaultChannelRole, VaultLayout, channel_about
 from bento.infrastructure.mtproto.transfer import TokenBucket, TransferLimits
-from tests.unit.telegram_mtproto.fake_telethon import ME, NOW, FakeTelethonClient, bento_channel, fail_on, make_session
 
 
 def run(coroutine):  # type: ignore[no-untyped-def]
@@ -59,7 +59,9 @@ def test_create_vault_builds_broadcast_channels_mutes_archives_and_folders() -> 
         [folder] = client.requests_of(functions.messages.UpdateDialogFilterRequest)
         assert folder.id == 2 and folder.filter.title.text == "Bento"
         assert {utils.get_peer_id(peer) for peer in folder.filter.include_peers} == {
-            layout.files_channel_id, layout.sync_channel_id, layout.inbox_channel_id
+            layout.files_channel_id,
+            layout.sync_channel_id,
+            layout.inbox_channel_id,
         }
 
         assert await transport.create_vault("vlt_new") == layout  # idempotent
@@ -187,7 +189,9 @@ def test_inbox_listing_reactions_and_activity(tmp_path: Path) -> None:
         layout = _layout(client)
         transport = MtprotoVaultTransport(session)  # type: ignore[arg-type]
         photo = client.post(layout.inbox_channel_id, data=b"\xff\xd8", photo=object(), mime_type="image/jpeg")
-        video = client.post(layout.inbox_channel_id, data=b"mp4", filename="clip.mp4", mime_type="video/mp4", video=object())
+        video = client.post(
+            layout.inbox_channel_id, data=b"mp4", filename="clip.mp4", mime_type="video/mp4", video=object()
+        )
         client.post(layout.inbox_channel_id, message="text only")
         client.post(layout.inbox_channel_id, data=b"webp", filename="s.webp", sticker=object())
 
@@ -293,8 +297,12 @@ def test_chats_hide_vault_channels_and_classify_the_rest(tmp_path: Path) -> None
         client, session = _signed_in()
         layout = _layout(client)
         friend = types.User(id=777000002, first_name="Carlos", access_hash=3)
-        group = types.Chat(id=400000001, title="Familia", photo=types.ChatPhotoEmpty(), participants_count=3, date=None, version=1)
-        news = types.Channel(id=55, title="Noticias", photo=types.ChatPhotoEmpty(), date=None, broadcast=True, access_hash=5)
+        group = types.Chat(
+            id=400000001, title="Familia", photo=types.ChatPhotoEmpty(), participants_count=3, date=None, version=1
+        )
+        news = types.Channel(
+            id=55, title="Noticias", photo=types.ChatPhotoEmpty(), date=None, broadcast=True, access_hash=5
+        )
         from tests.unit.telegram_mtproto.fake_telethon import FakeDialog
 
         for entity, name in ((friend, "Carlos Ruiz"), (group, "Familia"), (news, "Noticias")):
@@ -309,7 +317,9 @@ def test_chats_hide_vault_channels_and_classify_the_rest(tmp_path: Path) -> None
             ("Familia", TelegramChatKind.GROUP),
             ("Noticias", TelegramChatKind.CHANNEL),
         ]
-        assert all(chat.id not in {layout.files_channel_id, layout.sync_channel_id, layout.inbox_channel_id} for chat in listed)
+        assert all(
+            chat.id not in {layout.files_channel_id, layout.sync_channel_id, layout.inbox_channel_id} for chat in listed
+        )
         assert [chat.title for chat in await chats.list_chats(query="fam")] == ["Familia"]
 
         source = tmp_path / "plain"
@@ -327,7 +337,8 @@ def test_chats_hide_vault_channels_and_classify_the_rest(tmp_path: Path) -> None
         document = client.post(me, data=b"%PDF", filename="r.pdf", mime_type="application/pdf")
         media = await chats.list_media(me)
         assert [(item.message_id, item.kind) for item in media] == [
-            (document.id, TelegramMediaKind.DOCUMENT), (photo.id, TelegramMediaKind.PHOTO)
+            (document.id, TelegramMediaKind.DOCUMENT),
+            (photo.id, TelegramMediaKind.PHOTO),
         ]
         photos = await chats.list_media(me, kind="photo")
         assert [item.message_id for item in photos] == [photo.id]

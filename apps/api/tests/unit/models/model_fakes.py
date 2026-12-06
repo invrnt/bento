@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from tests.fakes.model_host import MIRROR_URL, PRIMARY_URL, FakeModelHost, sha256_hex
+
 from bento.adapters.models.filesystem_store import FilesystemModelStore
 from bento.adapters.models.http_downloader import HttpModelDownloader
 from bento.adapters.models.manifest_catalog import ManifestModelCatalog
@@ -24,7 +26,6 @@ from bento.domain.smart_search import (
     SmartSearchStatus,
     parse_manifest,
 )
-from tests.fakes.model_host import MIRROR_URL, PRIMARY_URL, FakeModelHost, sha256_hex
 
 CANONICAL_MANIFEST = Path(__file__).parents[1] / "smart_search" / "manifest_v1.json"
 DEFAULT_MODEL_ID = "embeddinggemma-2-q8_0"
@@ -36,7 +37,9 @@ def canonical_manifest() -> dict[str, Any]:
     return json.loads(CANONICAL_MANIFEST.read_text(encoding="utf-8"))
 
 
-def tiny_spec(blob: bytes, *, revision: str | None = None, urls: tuple[str, ...] = (PRIMARY_URL, MIRROR_URL)) -> ModelSpec:
+def tiny_spec(
+    blob: bytes, *, revision: str | None = None, urls: tuple[str, ...] = (PRIMARY_URL, MIRROR_URL)
+) -> ModelSpec:
     """The default model (EmbeddingGemma 2 settings) with its weights swapped for the fake host's blob."""
     specs, _ = parse_manifest(canonical_manifest())
     base = next(spec for spec in specs if spec.model_id == DEFAULT_MODEL_ID)
@@ -131,7 +134,7 @@ class RecordingJobQueue:
     async def enqueue(
         self,
         *,
-        type: JobType,  # noqa: A002 - port signature
+        type: JobType,
         priority: int,
         payload: dict[str, object],
         asset_id: str | None = None,

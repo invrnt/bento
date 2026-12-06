@@ -1,8 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-
-import { JobsPage } from "../../features/jobs/JobsPage";
 import type { JobRecord } from "../../api/jobs";
+import { JobsPage } from "../../features/jobs/JobsPage";
 
 const jobs: JobRecord[] = [
   {

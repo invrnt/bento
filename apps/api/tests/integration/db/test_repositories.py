@@ -3,13 +3,12 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from tests.integration.db.support import NOW, make_asset, migrated_session_factory
 
 from bento.adapters.repositories import SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository
 from bento.domain.drive import Folder
 from bento.domain.errors import InvalidFolderMoveError
 from bento.domain.photos import Album
-
-from tests.integration.db.support import NOW, migrated_session_factory, make_asset
 
 
 def test_asset_repository_crud_and_logical_delete(tmp_path) -> None:
@@ -136,7 +135,9 @@ def test_album_repository_adds_an_album_created_with_items(tmp_path) -> None:
         await albums.add(album)
         assert await albums.get(album.id) == album
 
-        unsaved = Album(id="album_saved", title="Solo save", asset_ids=frozenset({first.id}), created_at=NOW, updated_at=NOW)
+        unsaved = Album(
+            id="album_saved", title="Solo save", asset_ids=frozenset({first.id}), created_at=NOW, updated_at=NOW
+        )
         await albums.save(unsaved)
         assert await albums.get(unsaved.id) == unsaved
 

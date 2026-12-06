@@ -113,7 +113,12 @@ class LocalRequestGuard:
             values = [value for key, value in headers if key == CLIENT_HEADER]
             if values != [CLIENT_HEADER_VALUE]:
                 await _reject(
-                    scope, send, headers, status=403, code="csrf_header_missing", message="Missing X-Bento-Client header"
+                    scope,
+                    send,
+                    headers,
+                    status=403,
+                    code="csrf_header_missing",
+                    message="Missing X-Bento-Client header",
                 )
                 return
         await self._app(scope, receive, send)

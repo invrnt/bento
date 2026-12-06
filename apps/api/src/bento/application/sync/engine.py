@@ -217,7 +217,11 @@ class SyncEngine:
         async with self._lock:
             vault_id, device_id = context.layout.vault_id, context.device.device_id
             capture = await self._values.get_json(CAPTURE)
-            if not isinstance(capture, dict) or capture.get("vault_id") != vault_id or capture.get("device_id") != device_id:
+            if (
+                not isinstance(capture, dict)
+                or capture.get("vault_id") != vault_id
+                or capture.get("device_id") != device_id
+            ):
                 if isinstance(capture, dict) and capture.get("vault_id") != vault_id:
                     await self._reset_vault_state()
                 # Capture first: changes committed from now on are captured, earlier ones are in the full state.
@@ -342,7 +346,9 @@ class SyncEngine:
             self._last_full_check = self._monotonic()
 
         revisit_seqs = tuple(
-            seq for seq, asset_id in self._held.items() if states.get(asset_id, AssetHoldState.LOCAL) != AssetHoldState.LOCAL
+            seq
+            for seq, asset_id in self._held.items()
+            if states.get(asset_id, AssetHoldState.LOCAL) != AssetHoldState.LOCAL
         )
         revisit = await self._outbox_entries(revisit_seqs)
         known = {entry.seq for entry in revisit}
@@ -478,7 +484,9 @@ class SyncEngine:
                     try:
                         processed = await self._process(context, ref, floor, own=ref.message_id in own)
                     except _Skip as skip:
-                        LOGGER.warning("Integrity: skipped Sync %s %s (%s)", ref.kind.value, ref.message_id, skip.reason)
+                        LOGGER.warning(
+                            "Integrity: skipped Sync %s %s (%s)", ref.kind.value, ref.message_id, skip.reason
+                        )
                         await self._count_skip(ref.message_id, ref.kind, skip.reason)
                         processed = _Processed(context=context, floor=floor)
                     if processed.removed:
@@ -499,7 +507,9 @@ class SyncEngine:
             if latest is not None:
                 await self._observe_clock(latest)
             if removed:
-                return context, PullResult(messages=messages, applied_batches=batches, applied_fields=fields, device_removed=True)
+                return context, PullResult(
+                    messages=messages, applied_batches=batches, applied_fields=fields, device_removed=True
+                )
             await self._values.set_datetime(LAST_PULL_AT, self._clock.now())
             if await self._state.get_value(BOOTSTRAP) is not None:
                 await self._values.delete(BOOTSTRAP)
@@ -559,7 +569,9 @@ class SyncEngine:
             if not is_own:
                 raise _Skip("below_epoch_floor")
             # Peers reject it too: publish the same ops again under the current epoch.
-            LOGGER.warning("Sync batch %s of this device landed below the key epoch floor; publishing it again", ref.message_id)
+            LOGGER.warning(
+                "Sync batch %s of this device landed below the key epoch floor; publishing it again", ref.message_id
+            )
             for operation in batch.ops:
                 await self._outbox.record(operation)
             return None
@@ -575,13 +587,17 @@ class SyncEngine:
         await self._values.set_int(OPS_SINCE_SNAPSHOT, await self._values.get_int(OPS_SINCE_SNAPSHOT) + len(operations))
         return applied
 
-    def _trusted_ops(self, operations: Sequence[SyncOperation], sent_at: datetime) -> tuple[tuple[SyncOperation, ...], int]:
+    def _trusted_ops(
+        self, operations: Sequence[SyncOperation], sent_at: datetime
+    ) -> tuple[tuple[SyncOperation, ...], int]:
         """Ops whose clock is at most the allowed skew ahead of both the message date and this device's clock."""
         limit = hlc_limit_ms(datetime_ms(self._clock.now()), datetime_ms(sent_at))
         kept = tuple(sorted((item for item in operations if hlc_within(item.hlc, limit)), key=lambda item: item.hlc))
         return kept, len(operations) - len(kept)
 
-    async def _apply_keys_message(self, context: VaultContext, ref: SyncMessageRef, floor: EpochFloor | None) -> _Processed:
+    async def _apply_keys_message(
+        self, context: VaultContext, ref: SyncMessageRef, floor: EpochFloor | None
+    ) -> _Processed:
         try:
             message = parse_keys_message(await self._download(context, ref, self._policy.max_keys_document_bytes))
         except ValidationFailedError:
@@ -622,7 +638,9 @@ class SyncEngine:
         if isinstance(self._vault, DeviceRemovalPort):
             await self._vault.forget_keys_after_removal()
 
-    async def _observe_header(self, context: VaultContext, ref: SyncMessageRef, floor: EpochFloor | None) -> EpochFloor | None:
+    async def _observe_header(
+        self, context: VaultContext, ref: SyncMessageRef, floor: EpochFloor | None
+    ) -> EpochFloor | None:
         if ref.text is None:
             return floor
         try:

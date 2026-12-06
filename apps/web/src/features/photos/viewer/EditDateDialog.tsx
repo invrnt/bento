@@ -1,24 +1,40 @@
-import { useEffect, useId, useState } from "react";
-import type { FormEvent } from "react";
 import { CalendarClock } from "lucide-react";
-
+import type { FormEvent } from "react";
+import { useEffect, useId, useState } from "react";
+import type { Asset, PhotosApi } from "../../../api/photos";
+import { photosApi } from "../../../api/photos";
 import { Button } from "../../../components/Button";
 import { Dialog } from "../../../components/Dialog";
 import { Input } from "../../../components/Input";
 import { SegmentedControl } from "../../../components/SegmentedControl";
 import { Select } from "../../../components/Select";
-import { photosApi } from "../../../api/photos";
-import type { Asset, PhotosApi } from "../../../api/photos";
 import { t } from "../../../i18n/dictionary";
 import { formatMessage, formatNumber, formatPlural } from "../../../lib/format";
-import { composeTakenLocal, formatUtcOffset, shiftDeltaMinutes, toDateTimeInputs, utcOffsetOptions } from "./formatCaptureDate";
 import type { ShiftDirection, TimeUnit } from "./formatCaptureDate";
+import {
+  composeTakenLocal,
+  formatUtcOffset,
+  shiftDeltaMinutes,
+  toDateTimeInputs,
+  utcOffsetOptions,
+} from "./formatCaptureDate";
 
-const offsetOptions = utcOffsetOptions().map((offset) => ({ label: formatUtcOffset(offset) ?? "GMT", value: String(offset) }));
+const offsetOptions = utcOffsetOptions().map((offset) => ({
+  label: formatUtcOffset(offset) ?? "GMT",
+  value: String(offset),
+}));
 
 type FieldsState = { date: string; offsetMin: number; time: string };
 
-function DateTimeZoneFields({ disabled, onChange, value }: { disabled?: boolean; onChange: (next: FieldsState) => void; value: FieldsState }) {
+function DateTimeZoneFields({
+  disabled,
+  onChange,
+  value,
+}: {
+  disabled?: boolean;
+  onChange: (next: FieldsState) => void;
+  value: FieldsState;
+}) {
   return (
     <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
       <Input
@@ -143,9 +159,12 @@ export type BulkEditDateDialogProps = {
 export function formatShiftDelta(amount: number, unit: TimeUnit, direction: ShiftDirection): string {
   const count = Math.abs(amount);
   if (unit === "hours") {
-    return formatMessage(direction === "earlier" ? "viewer.editDate.deltaHoursEarlier" : "viewer.editDate.deltaHoursLater", {
-      count: formatNumber(count),
-    });
+    return formatMessage(
+      direction === "earlier" ? "viewer.editDate.deltaHoursEarlier" : "viewer.editDate.deltaHoursLater",
+      {
+        count: formatNumber(count),
+      },
+    );
   }
   return formatPlural(
     count,
@@ -159,7 +178,15 @@ export function formatShiftDelta(amount: number, unit: TimeUnit, direction: Shif
  * Multi-select "Editar fecha y hora": shift every item by ± hours/days (keeps their spacing) or
  * put them all on the same date. Uses `POST /photos/bulk` with `shift_date` / `set_date`.
  */
-export function BulkEditDateDialog({ api = photosApi, assetIds, count, onDone, onOpenChange, open, selectionId }: BulkEditDateDialogProps) {
+export function BulkEditDateDialog({
+  api = photosApi,
+  assetIds,
+  count,
+  onDone,
+  onOpenChange,
+  open,
+  selectionId,
+}: BulkEditDateDialogProps) {
   const formId = useId();
   const [mode, setMode] = useState<BulkMode>("shift");
   const [amount, setAmount] = useState("1");

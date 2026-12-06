@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.integration.storage_pipeline.support import migrated_data_dir
 
 from bento.adapters.sync import SQLiteSyncStateStore, configure_change_capture
 from bento.infrastructure.db.engine import create_session_factory, session_scope, sqlite_url
@@ -14,7 +15,6 @@ from bento.infrastructure.db.models import FolderModel
 from bento.infrastructure.services import reset_services
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.integration.storage_pipeline.support import migrated_data_dir
 
 
 @pytest.fixture(autouse=True)
@@ -73,17 +73,29 @@ def test_status_reflects_the_worker_loop_state_and_pending_ops(tmp_path: Path) -
         state.set_value(
             "loop",
             json.dumps(
-                {"state": "waiting", "waiting_until": "2026-04-01T10:05:00+00:00", "error": {"code": "telegram_flood_wait", "message": "x"}}
+                {
+                    "state": "waiting",
+                    "waiting_until": "2026-04-01T10:05:00+00:00",
+                    "error": {"code": "telegram_flood_wait", "message": "x"},
+                }
             ),
         )
     )
     body = client.get("/api/sync/status").json()
     assert body["state"] == "waiting"
     assert body["waiting_until"] == "2026-04-01T10:05:00+00:00"
-    assert body["error"] == {"code": "telegram_flood_wait", "message": "Telegram asked to wait before retrying", "details": {}}
+    assert body["error"] == {
+        "code": "telegram_flood_wait",
+        "message": "Telegram asked to wait before retrying",
+        "details": {},
+    }
 
     # A clock more than 5 minutes ahead of Telegram's: reported while the loop itself is healthy.
-    asyncio.run(state.set_value("clock_skew", json.dumps({"skew_ms": 754_321, "message_id": 7, "at": "2026-04-01T10:00:00+00:00"})))
+    asyncio.run(
+        state.set_value(
+            "clock_skew", json.dumps({"skew_ms": 754_321, "message_id": 7, "at": "2026-04-01T10:00:00+00:00"})
+        )
+    )
     asyncio.run(state.set_value("loop", json.dumps({"state": "idle", "waiting_until": None, "error": None})))
     body = client.get("/api/sync/status").json()
     assert body["state"] == "bootstrapping"
@@ -113,6 +125,8 @@ def test_sync_now_leaves_a_marker_for_the_worker(tmp_path: Path) -> None:
 
     assert response.status_code == 200 and response.json() == {"accepted": True}
     marker = asyncio.run(
-        SQLiteSyncStateStore(create_session_factory(sqlite_url(data_dir / "db" / "bento.sqlite3"))).get_value("sync_requested_at")
+        SQLiteSyncStateStore(create_session_factory(sqlite_url(data_dir / "db" / "bento.sqlite3"))).get_value(
+            "sync_requested_at"
+        )
     )
     assert marker is not None

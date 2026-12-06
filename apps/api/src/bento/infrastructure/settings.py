@@ -3,14 +3,14 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal, Mapping
+from typing import Any, Literal
 
+from dotenv import dotenv_values
 from pydantic import AliasChoices, Field, PrivateAttr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from dotenv import dotenv_values
 
 from bento.domain.settings import EffectiveSettingsSnapshot, PersistedSettings, SecretReferenceMutation
 from bento.domain.settings_registry import (
@@ -21,7 +21,11 @@ from bento.domain.settings_registry import (
     SETTINGS_REGISTRY,
     embeddings_provider_choices,
 )
-from bento.domain.smart_search import EMBEDDINGS_PROVIDER_CHOICES, follows_smart_search_status, migrate_embeddings_provider
+from bento.domain.smart_search import (
+    EMBEDDINGS_PROVIDER_CHOICES,
+    follows_smart_search_status,
+    migrate_embeddings_provider,
+)
 
 _PROVIDER_KEYS_LOWER = frozenset({"embeddings_provider", "bento_embedding_provider"})
 _CUSTOM_MODEL_PATH_KEYS = (
@@ -75,7 +79,11 @@ class Settings(BaseSettings):
     custom_model_path: str = Field(
         default="",
         validation_alias=AliasChoices(
-            "BENTO_CUSTOM_MODEL_PATH", "JINA_MODEL_PATH", "BENTO_EMBEDDING_MODEL_PATH", "custom_model_path", "jina_model_path"
+            "BENTO_CUSTOM_MODEL_PATH",
+            "JINA_MODEL_PATH",
+            "BENTO_EMBEDDING_MODEL_PATH",
+            "custom_model_path",
+            "jina_model_path",
         ),
     )
     custom_mmproj_path: str = Field(
@@ -248,10 +256,7 @@ def load_persisted_settings(database_path: Path) -> PersistedSettings:
         return PersistedSettings()
     try:
         connection = sqlite3.connect(database_path)
-        tables = {
-            row[0]
-            for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-        }
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         if "settings" not in tables:
             return PersistedSettings()
         values = dict(connection.execute("SELECT key, value FROM settings"))

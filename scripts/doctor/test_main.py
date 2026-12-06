@@ -4,9 +4,6 @@ import base64
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
-
-from bento.infrastructure.settings import Settings
 from main import (
     _check_key_store,
     _check_settings_registry,
@@ -16,6 +13,9 @@ from main import (
     _redact_secrets,
     _validation_detail,
 )
+from pydantic import ValidationError
+
+from bento.infrastructure.settings import Settings
 
 
 def test_load_settings_uses_registry_aliases_and_process_precedence(tmp_path: Path) -> None:
@@ -60,7 +60,10 @@ def test_local_mode_reports_credentials_without_requiring_them() -> None:
 
 
 def test_non_numeric_api_id_fails() -> None:
-    assert _check_telegram(Settings(storage_backend="telegram", telegram_api_id="abc", telegram_api_hash="x")).status == "fail"
+    assert (
+        _check_telegram(Settings(storage_backend="telegram", telegram_api_id="abc", telegram_api_hash="x")).status
+        == "fail"
+    )
 
 
 def test_key_store_mode_warns_for_file_based_wrapping_keys(tmp_path: Path) -> None:

@@ -20,12 +20,7 @@ def test_initial_migration_creates_expected_sqlite_tables(tmp_path: Path) -> Non
 
     connection = sqlite3.connect(db_path)
     try:
-        names = {
-            row[0]
-            for row in connection.execute(
-                "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')"
-            )
-        }
+        names = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")}
         assert {
             "assets",
             "folders",
@@ -45,9 +40,7 @@ def test_initial_migration_creates_expected_sqlite_tables(tmp_path: Path) -> Non
             "asset_fts",
         }.issubset(names)
 
-        embedding_columns = {
-            row[1] for row in connection.execute("PRAGMA table_info(asset_embeddings)")
-        }
+        embedding_columns = {row[1] for row in connection.execute("PRAGMA table_info(asset_embeddings)")}
         assert {"provider", "vector_ref", "dimensions"}.issubset(embedding_columns)
 
         blob_columns = {row[1] for row in connection.execute("PRAGMA table_info(blob_refs)")}

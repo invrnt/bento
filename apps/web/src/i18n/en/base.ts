@@ -354,7 +354,8 @@ export const enBase: Partial<Record<MessageKey, string>> = {
   "settings.space.reclaiming": "Freeing up…",
   "settings.space.success": "Space freed:",
   "settings.space.title": "Files in the cloud",
-  "settings.space.unavailable": "The connection to Telegram couldn’t be checked. Cleanup is blocked to protect your files.",
+  "settings.space.unavailable":
+    "The connection to Telegram couldn’t be checked. Cleanup is blocked to protect your files.",
   "settings.telegram": "Telegram",
   "settings.telegram.configured": "Set up",
   "settings.telegram.notConfigured": "Not set up",
@@ -364,7 +365,8 @@ export const enBase: Partial<Record<MessageKey, string>> = {
   "settings.worker.running": "Running",
   "settings.worker.stopped": "Stopped",
   "settings.eyebrow": "Bento settings",
-  "settings.editable.subtitle": "Customize local services with safe validation, reversible changes and controlled restarts.",
+  "settings.editable.subtitle":
+    "Customize local services with safe validation, reversible changes and controlled restarts.",
   "settings.search.label": "Search settings",
   "settings.search.placeholder": "Search options, paths or variables",
   "settings.search.results": "Options that match your search.",
@@ -393,7 +395,8 @@ export const enBase: Partial<Record<MessageKey, string>> = {
   "settings.health.ok": "All good",
   "settings.health.attention": "Check",
   "settings.desktopStatus.title": "What this session can do",
-  "settings.desktopStatus.desktop": "Desktop app connected: native pickers, protected secrets and automatic restarts are available.",
+  "settings.desktopStatus.desktop":
+    "Desktop app connected: native pickers, protected secrets and automatic restarts are available.",
   "settings.desktopStatus.browser":
     "Web session: you can edit non-sensitive options. Secrets and restarts are managed from the server environment.",
   "settings.update.eyebrow": "Bento Desktop",
@@ -423,7 +426,8 @@ export const enBase: Partial<Record<MessageKey, string>> = {
     "Bento will open the location of the downloaded, verified package. Your package manager will ask you to confirm the installation.",
   "settings.update.manualReminder": "Your data and settings will stay where they are.",
   "settings.update.upToDate": "Bento is up to date.",
-  "settings.update.idle": "You can check for a new version whenever you like. Bento never downloads updates without your permission.",
+  "settings.update.idle":
+    "You can check for a new version whenever you like. Bento never downloads updates without your permission.",
   "settings.update.unsupported": "Built-in updates aren’t available in this build.",
   "settings.update.error": "The update couldn’t be completed.",
   "settings.update.errorBody": "Bento made no changes to the installed version. Try again.",
@@ -438,7 +442,8 @@ export const enBase: Partial<Record<MessageKey, string>> = {
   "settings.recovery.title": "Bento is in recovery mode",
   "settings.recovery.body": "Review the latest changes. You can restore safe values without losing your files.",
   "settings.secureStorage.title": "Secure storage unavailable",
-  "settings.secureStorage.body": "Secrets can’t be changed in this session. The current ones stay protected and hidden.",
+  "settings.secureStorage.body":
+    "Secrets can’t be changed in this session. The current ones stay protected and hidden.",
   "settings.conflict.title": "Settings changed in another window",
   "settings.conflict.body": "Reload the latest values before applying your changes again.",
   "settings.conflict.reload": "Reload settings",
@@ -488,7 +493,8 @@ export const enBase: Partial<Record<MessageKey, string>> = {
   "settings.progress.complete": "Settings applied",
   "settings.progress.working": "Processing change",
   "settings.rollback.title": "The previous settings were restored",
-  "settings.rollback.body": "The change didn’t pass the health check. Bento went back to the last valid version automatically.",
+  "settings.rollback.body":
+    "The change didn’t pass the health check. Bento went back to the last valid version automatically.",
   "settings.saved.title": "Changes saved",
   "settings.saved.body": "The effective settings are up to date and the services you need are ready.",
   "settings.portability.title": "Import and portability",
@@ -542,14 +548,16 @@ export const enBase: Partial<Record<MessageKey, string>> = {
   "settings.dataMigration.title": "What should happen to the current data?",
   "settings.dataMigration.body": "Changing this folder restarts the app. Nothing is deleted automatically.",
   "settings.dataMigration.copy": "Copy my current Bento",
-  "settings.dataMigration.copyHelp": "Checks free space, copies the data and keeps the previous folder if something fails.",
+  "settings.dataMigration.copyHelp":
+    "Checks free space, copies the data and keeps the previous folder if something fails.",
   "settings.dataMigration.empty": "Start empty in the new folder",
   "settings.dataMigration.emptyHelp": "The previous data stays untouched in its current location.",
   "settings.dataMigration.required": "Choose what to do with the current data to continue.",
   "settings.ocr_provider.label": "Text recognition",
   "settings.ocr_provider.help": "Extracts text from images on this computer so you can search it.",
   "settings.index_peer_assets.label": "Index files from other devices",
-  "settings.index_peer_assets.help": "Allows this computer to run OCR and search by meaning on backups from other devices using previews only.",
+  "settings.index_peer_assets.help":
+    "Allows this computer to run OCR and search by meaning on backups from other devices using previews only.",
   "settings.embeddings_provider.label": "Semantic search",
   "settings.embeddings_provider.help": "Builds local representations to find content by meaning.",
   "settings.jina_model_path.label": "Jina model file",
@@ -600,7 +608,8 @@ export const enBase: Partial<Record<MessageKey, string>> = {
   "onboarding.step.counter": "Step {current} of {total}",
   "onboarding.data.title": "Choose where your data will live",
   "onboarding.data.body": "Bento keeps the database, indexes, thumbnails and any files you keep local here.",
-  "onboarding.data.safe": "The folder must be writable and can’t be the root of the drive. Bento checks it before applying.",
+  "onboarding.data.safe":
+    "The folder must be writable and can’t be the root of the drive. Bento checks it before applying.",
   "onboarding.storage.title": "Choose storage",
   "onboarding.storage.body": "You can start fully local and connect Telegram whenever you like.",
   "onboarding.storage.local.title": "This computer only",

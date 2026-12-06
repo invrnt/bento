@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Download, Music, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { IconButton } from "../../components/IconButton";
 import { Kbd } from "../../components/Kbd";
@@ -10,8 +10,8 @@ import { t } from "../../i18n/dictionary";
 import { formatBytes, formatMessage } from "../../lib/format";
 import { FileTypeIcon } from "../drive/FileTypeIcon";
 import { DocumentPreview } from "./DocumentPreview";
-import { contentUrl, downloadUrl, previewUrl, quickLookKindLabels } from "./quickLookModel";
 import type { QuickLookController, QuickLookItem } from "./quickLookModel";
+import { contentUrl, downloadUrl, previewUrl, quickLookKindLabels } from "./quickLookModel";
 
 const focusableSelector = [
   "a[href]",
@@ -140,11 +140,23 @@ export function QuickLookViewer({ actions, item, meta, onClose, onNext, onPrevio
           <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
             {actions}
             <Tooltip label={t("quicklook.download")} side="bottom">
-              <a aria-label={t("quicklook.download")} className={overlayButton} download={item.name} href={downloadUrl(item)}>
+              <a
+                aria-label={t("quicklook.download")}
+                className={overlayButton}
+                download={item.name}
+                href={downloadUrl(item)}
+              >
                 <Download aria-hidden="true" className="size-5" />
               </a>
             </Tooltip>
-            <IconButton icon={<X />} label={t("common.close")} onClick={onClose} size="lg" tooltipSide="bottom" variant="overlay" />
+            <IconButton
+              icon={<X />}
+              label={t("common.close")}
+              onClick={onClose}
+              size="lg"
+              tooltipSide="bottom"
+              variant="overlay"
+            />
           </div>
         </div>
 
@@ -231,7 +243,10 @@ function QuickLookContent({ item }: { item: QuickLookItem }) {
   if (item.kind === "audio") {
     return (
       <div className="flex w-full max-w-md animate-pop-in flex-col items-center gap-5 rounded-xl border border-line bg-raised p-8 text-center shadow-xl">
-        <span aria-hidden="true" className="grid size-16 place-items-center rounded-xl bg-kind-audio-soft text-kind-audio">
+        <span
+          aria-hidden="true"
+          className="grid size-16 place-items-center rounded-xl bg-kind-audio-soft text-kind-audio"
+        >
           <Music className="size-7" strokeWidth={1.75} />
         </span>
         <p className="max-w-full truncate text-base font-medium text-ink">{item.name}</p>
@@ -331,9 +346,15 @@ function isDocumentLevel(target: Node): boolean {
 }
 
 function isEditable(target: Node | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))
+  );
 }
 
 function isInteractive(target: Node | null): boolean {
-  return target instanceof HTMLElement && Boolean(target.closest("a[href], button, input, select, textarea, video, audio, iframe, [tabindex='0']"));
+  return (
+    target instanceof HTMLElement &&
+    Boolean(target.closest("a[href], button, input, select, textarea, video, audio, iframe, [tabindex='0']"))
+  );
 }

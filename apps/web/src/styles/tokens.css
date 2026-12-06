@@ -117,13 +117,17 @@
 
   /* Elevación: sombras teñidas de tinta, siempre suaves */
   --shadow-xs: 0 1px 1px light-dark(oklch(0.25 0.02 70 / 0.05), oklch(0 0 0 / 0.25));
-  --shadow-sm: 0 1px 2px light-dark(oklch(0.25 0.02 70 / 0.07), oklch(0 0 0 / 0.3)),
+  --shadow-sm:
+    0 1px 2px light-dark(oklch(0.25 0.02 70 / 0.07), oklch(0 0 0 / 0.3)),
     0 1px 1px light-dark(oklch(0.25 0.02 70 / 0.04), oklch(0 0 0 / 0.2));
-  --shadow-md: 0 6px 16px -4px light-dark(oklch(0.25 0.02 70 / 0.1), oklch(0 0 0 / 0.45)),
+  --shadow-md:
+    0 6px 16px -4px light-dark(oklch(0.25 0.02 70 / 0.1), oklch(0 0 0 / 0.45)),
     0 2px 4px -1px light-dark(oklch(0.25 0.02 70 / 0.05), oklch(0 0 0 / 0.25));
-  --shadow-lg: 0 16px 40px -12px light-dark(oklch(0.25 0.02 70 / 0.18), oklch(0 0 0 / 0.6)),
+  --shadow-lg:
+    0 16px 40px -12px light-dark(oklch(0.25 0.02 70 / 0.18), oklch(0 0 0 / 0.6)),
     0 4px 10px -4px light-dark(oklch(0.25 0.02 70 / 0.08), oklch(0 0 0 / 0.3));
-  --shadow-xl: 0 28px 72px -18px light-dark(oklch(0.25 0.02 70 / 0.28), oklch(0 0 0 / 0.7)),
+  --shadow-xl:
+    0 28px 72px -18px light-dark(oklch(0.25 0.02 70 / 0.28), oklch(0 0 0 / 0.7)),
     0 8px 20px -8px light-dark(oklch(0.25 0.02 70 / 0.1), oklch(0 0 0 / 0.35));
   --shadow-sheen: inset 0 1px 0 light-dark(oklch(1 0 0 / 0.7), oklch(1 0 0 / 0.05));
   --shadow-sheen-accent: inset 0 1px 0 oklch(1 0 0 / 0.18), 0 1px 2px oklch(0.3 0.15 268 / 0.25);

@@ -9,14 +9,24 @@ from bento.domain.smart_search import (
     BACKLOG_REINDEX_THRESHOLD,
     IllegalSmartSearchTransitionError,
     SmartSearchError,
-    SmartSearchErrorCode as Code,
-    SmartSearchEvent as Event,
-    SmartSearchEventKind as Kind,
-    SmartSearchState as State,
-    SmartSearchStatus as Status,
     transition,
     with_download_progress,
     with_index_progress,
+)
+from bento.domain.smart_search import (
+    SmartSearchErrorCode as Code,
+)
+from bento.domain.smart_search import (
+    SmartSearchEvent as Event,
+)
+from bento.domain.smart_search import (
+    SmartSearchEventKind as Kind,
+)
+from bento.domain.smart_search import (
+    SmartSearchState as State,
+)
+from bento.domain.smart_search import (
+    SmartSearchStatus as Status,
 )
 
 SPACE = "embeddinggemma-2-q8_0@6ea3e3a309d12a4779cfda98b8c19800d2d5da71/512"
@@ -47,7 +57,10 @@ LEGAL: dict[tuple[State, Kind, Code | None], State] = {
     (State.INDEXING, Kind.FAIL, Code.RUNTIME): State.ERROR,
     (State.READY, Kind.FAIL, Code.RUNTIME): State.ERROR,
     (State.ERROR, Kind.RETRY, None): State.DOWNLOADING,  # failed step of the fixture
-    **{(s, Kind.CANCEL, None): State.OFF for s in (State.DOWNLOADING, State.PAUSED, State.VERIFYING, State.STARTING, State.ERROR)},
+    **{
+        (s, Kind.CANCEL, None): State.OFF
+        for s in (State.DOWNLOADING, State.PAUSED, State.VERIFYING, State.STARTING, State.ERROR)
+    },
     **{(s, Kind.REMOVE, None): State.OFF for s in State if s is not State.OFF},
 }
 

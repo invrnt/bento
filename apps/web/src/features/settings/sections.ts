@@ -1,5 +1,5 @@
-import { Cloud, HardDriveUpload, Info, MonitorSmartphone, Settings2, SlidersHorizontal, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Cloud, HardDriveUpload, Info, MonitorSmartphone, Settings2, SlidersHorizontal, Sparkles } from "lucide-react";
 
 import type { MessageKey } from "../../i18n/dictionary";
 

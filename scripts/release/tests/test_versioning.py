@@ -54,7 +54,9 @@ class FixtureTest(TempDirTest):
     def test_check_reports_a_drifted_manifest(self) -> None:
         root = self.version_fixture()
         path = root / "apps/api/src/bento/__init__.py"
-        path.write_text(path.read_text(encoding="utf-8").replace('__version__ = "', '__version__ = "9'), encoding="utf-8")
+        path.write_text(
+            path.read_text(encoding="utf-8").replace('__version__ = "', '__version__ = "9'), encoding="utf-8"
+        )
         problems = versioning.check(root)
         self.assertEqual(len(problems), 1)
         self.assertIn("bento.__version__", problems[0])
@@ -62,7 +64,9 @@ class FixtureTest(TempDirTest):
     def test_bump_refuses_inconsistent_manifests_and_writes_nothing(self) -> None:
         root = self.version_fixture()
         lock = root / "apps/web/package-lock.json"
-        lock.write_text(lock.read_text(encoding="utf-8").replace('"version": "0.1.0"', '"version": "0.0.9"', 1), encoding="utf-8")
+        lock.write_text(
+            lock.read_text(encoding="utf-8").replace('"version": "0.1.0"', '"version": "0.0.9"', 1), encoding="utf-8"
+        )
         snapshot = {p: (root / p).read_text(encoding="utf-8") for p in ("VERSION", "apps/desktop/package.json")}
         with self.assertRaises(versioning.VersionError):
             versioning.set_version(root, "0.1.1")
@@ -72,7 +76,9 @@ class FixtureTest(TempDirTest):
     def test_android_must_keep_reading_version(self) -> None:
         root = self.version_fixture()
         gradle = root / versioning.ANDROID_GRADLE
-        gradle.write_text(gradle.read_text(encoding="utf-8").replace('rootProject.file("../../VERSION")', '"0.1.0"'), encoding="utf-8")
+        gradle.write_text(
+            gradle.read_text(encoding="utf-8").replace('rootProject.file("../../VERSION")', '"0.1.0"'), encoding="utf-8"
+        )
         self.assertTrue(any("Android" in problem for problem in versioning.check(root)))
 
 

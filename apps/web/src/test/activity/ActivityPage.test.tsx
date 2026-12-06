@@ -4,12 +4,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Activity, AttentionItem } from "../../api/activity";
 import type { BackupPolicy } from "../../api/backup";
 import { clearToasts, ToastViewport } from "../../components/Toast";
-import { ActivityPage } from "../../features/activity/ActivityPage";
 import type { ActivityPageApi } from "../../features/activity/ActivityPage";
+import { ActivityPage } from "../../features/activity/ActivityPage";
 import { createActivityStore } from "../../features/activity/activityStore";
 
 const idleStats = { active: 0, bytes_done: 0, bytes_total: 0, eta_seconds: null, queued: 0 };
-const policy: BackupPolicy = { bandwidth_limit_kbps: 0, effective_paused: false, on_battery: false, pause_on_battery: true, paused: false };
+const policy: BackupPolicy = {
+  bandwidth_limit_kbps: 0,
+  effective_paused: false,
+  on_battery: false,
+  pause_on_battery: true,
+  paused: false,
+};
 
 function activity(overrides: Partial<Activity> = {}): Activity {
   return { attention: [], downloads: idleStats, summary: "up_to_date", uploads: idleStats, ...overrides };
@@ -31,7 +37,12 @@ function setup(data: Activity, apiOverrides: Partial<ActivityPageApi> = {}, focu
   const onNavigate = vi.fn();
   render(
     <>
-      <ActivityPage api={api} focusAttentionId={focusAttentionId} onNavigate={onNavigate} store={createActivityStore(fetcher)} />
+      <ActivityPage
+        api={api}
+        focusAttentionId={focusAttentionId}
+        onNavigate={onNavigate}
+        store={createActivityStore(fetcher)}
+      />
       <ToastViewport />
     </>,
   );
@@ -45,17 +56,28 @@ describe("ActivityPage", () => {
     setup(
       activity({
         summary: "uploading",
-        uploads: { active: 1, bytes_done: 400 * 1024 * 1024, bytes_total: 1000 * 1024 * 1024, eta_seconds: 180, queued: 11 },
+        uploads: {
+          active: 1,
+          bytes_done: 400 * 1024 * 1024,
+          bytes_total: 1000 * 1024 * 1024,
+          eta_seconds: 180,
+          queued: 11,
+        },
       }),
     );
 
     expect(await screen.findByRole("heading", { name: "Subiendo 12 archivos · 3 min" })).toBeInTheDocument();
     const uploads = screen.getByRole("region", { name: "Subidas" });
     expect(within(uploads).getByText("1 en curso · 11 en cola")).toBeInTheDocument();
-    expect(within(uploads).getByRole("progressbar", { name: "Progreso de las subidas" })).toHaveAttribute("aria-valuenow", "40");
+    expect(within(uploads).getByRole("progressbar", { name: "Progreso de las subidas" })).toHaveAttribute(
+      "aria-valuenow",
+      "40",
+    );
     expect(within(uploads).getByText("400 MB de 1000 MB")).toBeInTheDocument();
     expect(within(uploads).getByText("Quedan 3 min")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Descargas" })).getByText("No hay descargas pendientes.")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Descargas" })).getByText("No hay descargas pendientes."),
+    ).toBeInTheDocument();
   });
 
   it("pauses and resumes the backup", async () => {
@@ -128,7 +150,13 @@ describe("ActivityPage", () => {
   it("uses the backend title key when the dictionary knows it", async () => {
     setup(
       activity({
-        attention: [attention({ action: "save_recovery_kit", kind: "recovery_kit", title_key: "activity.attention.recovery_kit" })],
+        attention: [
+          attention({
+            action: "save_recovery_kit",
+            kind: "recovery_kit",
+            title_key: "activity.attention.recovery_kit",
+          }),
+        ],
         summary: "attention",
       }),
     );
@@ -149,7 +177,12 @@ describe("ActivityPage", () => {
             params: { device_id: "dev_9", first_seen_at: "2026-10-30T10:00:00Z", name: "Portátil de Ana" },
             title_key: "activity.attention.new_device",
           }),
-          attention({ action: "open_settings", id: "device_removed", kind: "device_removed", title_key: "activity.attention.device_removed" }),
+          attention({
+            action: "open_settings",
+            id: "device_removed",
+            kind: "device_removed",
+            title_key: "activity.attention.device_removed",
+          }),
           attention({
             action: "save_recovery_kit",
             id: "recovery_kit",
@@ -186,7 +219,15 @@ describe("ActivityPage", () => {
   it("highlights a new device a notification points to", async () => {
     setup(
       activity({
-        attention: [attention({ action: "open_devices", id: "new_device:dev_9", kind: "new_device", params: { name: "Torre" }, title_key: "activity.attention.new_device" })],
+        attention: [
+          attention({
+            action: "open_devices",
+            id: "new_device:dev_9",
+            kind: "new_device",
+            params: { name: "Torre" },
+            title_key: "activity.attention.new_device",
+          }),
+        ],
         summary: "attention",
       }),
       {},
@@ -222,7 +263,17 @@ describe("ActivityPage", () => {
   });
 
   it("offers a retry when activity cannot load", async () => {
-    render(<ActivityPage api={{ getBackupPolicy: vi.fn(async () => policy), retryJob: vi.fn(), syncNow: vi.fn(), updateBackupPolicy: vi.fn() }} store={createActivityStore(async () => Promise.reject(new Error("down")))} />);
+    render(
+      <ActivityPage
+        api={{
+          getBackupPolicy: vi.fn(async () => policy),
+          retryJob: vi.fn(),
+          syncNow: vi.fn(),
+          updateBackupPolicy: vi.fn(),
+        }}
+        store={createActivityStore(async () => Promise.reject(new Error("down")))}
+      />,
+    );
 
     expect(await screen.findByText("No se pudo cargar la actividad.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();

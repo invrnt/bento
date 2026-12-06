@@ -65,7 +65,7 @@ def _parser() -> argparse.ArgumentParser:
     api.add_argument(
         "--ephemeral",
         action="store_true",
-        help="headless only: bind an OS-assigned loopback port and print BENTO_API_READY {\"port\":N}",
+        help='headless only: bind an OS-assigned loopback port and print BENTO_API_READY {"port":N}',
     )
     api.add_argument(
         "--migrate",

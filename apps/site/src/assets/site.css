@@ -373,7 +373,11 @@ strong {
   z-index: 50;
   padding-block: 12px;
   border-bottom: 1px solid transparent;
-  transition: background-color 240ms var(--ease-out), border-color 240ms var(--ease-out), transform 420ms var(--ease-out), box-shadow 240ms var(--ease-out);
+  transition:
+    background-color 240ms var(--ease-out),
+    border-color 240ms var(--ease-out),
+    transform 420ms var(--ease-out),
+    box-shadow 240ms var(--ease-out);
 }
 
 .site-header.is-scrolled {
@@ -549,7 +553,11 @@ strong {
   text-align: center;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), box-shadow 200ms var(--ease-out), translate 200ms var(--ease-out);
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    box-shadow 200ms var(--ease-out),
+    translate 200ms var(--ease-out);
 }
 
 .button:hover {
@@ -568,7 +576,9 @@ strong {
 
 .button-primary:hover {
   background: var(--accent-hover);
-  box-shadow: var(--shadow-sheen-accent), 0 8px 24px -8px oklch(0.515 0.2 268 / 0.6);
+  box-shadow:
+    var(--shadow-sheen-accent),
+    0 8px 24px -8px oklch(0.515 0.2 268 / 0.6);
 }
 
 .button-secondary {
@@ -726,7 +736,10 @@ main {
 .tile {
   isolation: isolate;
   overflow: hidden;
-  transition: translate 300ms var(--ease-out), box-shadow 300ms var(--ease-out), border-color 300ms var(--ease-out);
+  transition:
+    translate 300ms var(--ease-out),
+    box-shadow 300ms var(--ease-out),
+    border-color 300ms var(--ease-out);
 }
 
 .tile::after {
@@ -734,7 +747,11 @@ main {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 0%), color-mix(in oklch, var(--accent) 12%, transparent), transparent 70%);
+  background: radial-gradient(
+    380px circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in oklch, var(--accent) 12%, transparent),
+    transparent 70%
+  );
   opacity: 0;
   transition: opacity 300ms var(--ease-out);
   pointer-events: none;
@@ -968,11 +985,18 @@ main {
 }
 
 .motion [data-reveal] {
-  transition: opacity 800ms var(--ease-out), transform 1000ms var(--ease-out);
+  transition:
+    opacity 800ms var(--ease-out),
+    transform 1000ms var(--ease-out);
 }
 
 .motion [data-stagger] > * {
-  transition: opacity 700ms var(--ease-out) calc(var(--i, 0) * 90ms), transform 1000ms var(--ease-out) calc(var(--i, 0) * 90ms), translate 300ms var(--ease-out), box-shadow 300ms var(--ease-out), border-color 300ms var(--ease-out);
+  transition:
+    opacity 700ms var(--ease-out) calc(var(--i, 0) * 90ms),
+    transform 1000ms var(--ease-out) calc(var(--i, 0) * 90ms),
+    translate 300ms var(--ease-out),
+    box-shadow 300ms var(--ease-out),
+    border-color 300ms var(--ease-out);
 }
 
 .motion [data-stagger]:not(.is-in) > * {
@@ -992,7 +1016,8 @@ main {
   position: absolute;
   inset: calc(var(--header-h) * -1) 0 0;
   z-index: -1;
-  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
   background-size: 56px 56px;
   background-position: center top;
   -webkit-mask-image: radial-gradient(ellipse 70% 60% at 70% 30%, #000 10%, transparent 75%);
@@ -1102,14 +1127,6 @@ main {
   background-repeat: no-repeat;
 }
 
-
-
-
-
-
-
-
-
 /* Photos are real, freely licensed pictures (CC0 / public domain, see apps/site/photo-credits.md),
    small and compressed; everything else is drawn. */
 .th-sunset,
@@ -1128,52 +1145,82 @@ main {
 
 .th-sunset {
   background-image: url("/assets/photos/sunset.webp");
-  background-image: image-set(url("/assets/photos/sunset.avif") type("image/avif"), url("/assets/photos/sunset.webp") type("image/webp"));
+  background-image: image-set(
+    url("/assets/photos/sunset.avif") type("image/avif"),
+    url("/assets/photos/sunset.webp") type("image/webp")
+  );
 }
 
 .th-mountain {
   background-image: url("/assets/photos/mountain.webp");
-  background-image: image-set(url("/assets/photos/mountain.avif") type("image/avif"), url("/assets/photos/mountain.webp") type("image/webp"));
+  background-image: image-set(
+    url("/assets/photos/mountain.avif") type("image/avif"),
+    url("/assets/photos/mountain.webp") type("image/webp")
+  );
 }
 
 .th-beach {
   background-image: url("/assets/photos/beach.webp");
-  background-image: image-set(url("/assets/photos/beach.avif") type("image/avif"), url("/assets/photos/beach.webp") type("image/webp"));
+  background-image: image-set(
+    url("/assets/photos/beach.avif") type("image/avif"),
+    url("/assets/photos/beach.webp") type("image/webp")
+  );
 }
 
 .th-city {
   background-image: url("/assets/photos/city.webp");
-  background-image: image-set(url("/assets/photos/city.avif") type("image/avif"), url("/assets/photos/city.webp") type("image/webp"));
+  background-image: image-set(
+    url("/assets/photos/city.avif") type("image/avif"),
+    url("/assets/photos/city.webp") type("image/webp")
+  );
 }
 
 .th-forest {
   background-image: url("/assets/photos/forest.webp");
-  background-image: image-set(url("/assets/photos/forest.avif") type("image/avif"), url("/assets/photos/forest.webp") type("image/webp"));
+  background-image: image-set(
+    url("/assets/photos/forest.avif") type("image/avif"),
+    url("/assets/photos/forest.webp") type("image/webp")
+  );
 }
 
 .th-dog {
   background-image: url("/assets/photos/dog.webp");
-  background-image: image-set(url("/assets/photos/dog.avif") type("image/avif"), url("/assets/photos/dog.webp") type("image/webp"));
+  background-image: image-set(
+    url("/assets/photos/dog.avif") type("image/avif"),
+    url("/assets/photos/dog.webp") type("image/webp")
+  );
 }
 
 .th-cat {
   background-image: url("/assets/photos/cat.webp");
-  background-image: image-set(url("/assets/photos/cat.avif") type("image/avif"), url("/assets/photos/cat.webp") type("image/webp"));
+  background-image: image-set(
+    url("/assets/photos/cat.avif") type("image/avif"),
+    url("/assets/photos/cat.webp") type("image/webp")
+  );
 }
 
 .th-food {
   background-image: url("/assets/photos/food.webp");
-  background-image: image-set(url("/assets/photos/food.avif") type("image/avif"), url("/assets/photos/food.webp") type("image/webp"));
+  background-image: image-set(
+    url("/assets/photos/food.avif") type("image/avif"),
+    url("/assets/photos/food.webp") type("image/webp")
+  );
 }
 
 .th-cake {
   background-image: url("/assets/photos/cake.webp");
-  background-image: image-set(url("/assets/photos/cake.avif") type("image/avif"), url("/assets/photos/cake.webp") type("image/webp"));
+  background-image: image-set(
+    url("/assets/photos/cake.avif") type("image/avif"),
+    url("/assets/photos/cake.webp") type("image/webp")
+  );
 }
 
 .th-flowers {
   background-image: url("/assets/photos/flowers.webp");
-  background-image: image-set(url("/assets/photos/flowers.avif") type("image/avif"), url("/assets/photos/flowers.webp") type("image/webp"));
+  background-image: image-set(
+    url("/assets/photos/flowers.avif") type("image/avif"),
+    url("/assets/photos/flowers.webp") type("image/webp")
+  );
 }
 
 /* Video: a play mark and a duration on top of any photo scene. */
@@ -1185,7 +1232,7 @@ main {
   height: 1.9em;
   translate: -50% -50%;
   border-radius: 50%;
-  background: oklch(0.15 0.01 70 / 0.45) conic-gradient(from 0deg, transparent 0 0) ;
+  background: oklch(0.15 0.01 70 / 0.45) conic-gradient(from 0deg, transparent 0 0);
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
 }
@@ -1234,7 +1281,9 @@ main {
   padding: 0.55em 0.5em;
   border-radius: 0.45em;
   background: oklch(0.995 0.002 80);
-  box-shadow: 0 0.15em 0.5em oklch(0.2 0.02 70 / 0.18), inset 0 0 0 1px oklch(0.2 0.02 70 / 0.08);
+  box-shadow:
+    0 0.15em 0.5em oklch(0.2 0.02 70 / 0.18),
+    inset 0 0 0 1px oklch(0.2 0.02 70 / 0.08);
   color: oklch(0.3 0.01 70);
 }
 
@@ -1306,7 +1355,11 @@ main {
   background:
     linear-gradient(oklch(0.56 0.13 152 / 0.85), oklch(0.56 0.13 152 / 0.85)) 0 0 / 100% 22% no-repeat,
     repeating-linear-gradient(90deg, transparent 0 calc(33.3% - 1px), oklch(0.2 0.02 70 / 0.12) calc(33.3% - 1px) 33.3%),
-    repeating-linear-gradient(180deg, transparent 0 calc(19.5% - 1px), oklch(0.2 0.02 70 / 0.12) calc(19.5% - 1px) 19.5%),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 calc(19.5% - 1px),
+      oklch(0.2 0.02 70 / 0.12) calc(19.5% - 1px) 19.5%
+    ),
     oklch(0.99 0.004 152);
 }
 
@@ -1358,7 +1411,8 @@ main {
 }
 
 .motion .hero-scene {
-  transform: rotateX(calc(var(--ty) * -6deg)) rotateY(calc(var(--tx) * 8deg)) translateY(calc(var(--p) * 5cqw)) scale(calc(1 - var(--p) * 0.05));
+  transform: rotateX(calc(var(--ty) * -6deg)) rotateY(calc(var(--tx) * 8deg)) translateY(calc(var(--p) * 5cqw))
+    scale(calc(1 - var(--p) * 0.05));
   transition: transform 600ms var(--ease-out);
 }
 
@@ -1376,9 +1430,7 @@ main {
   grid-template-rows: 1.1fr 1fr 0.72fr;
   gap: 2cqw;
   padding: 2.6cqw;
-  background:
-    radial-gradient(120% 70% at 15% 0%, oklch(1 0 0 / 0.08), transparent 60%),
-    var(--lacquer);
+  background: radial-gradient(120% 70% at 15% 0%, oklch(1 0 0 / 0.08), transparent 60%), var(--lacquer);
   box-shadow:
     inset 0 1px 0 oklch(1 0 0 / 0.14),
     0 var(--depth) 0 var(--edge),
@@ -1416,7 +1468,11 @@ main {
 }
 
 .motion .hb {
-  transform: translate3d(calc(var(--p) * var(--dx) * 1cqw), calc(var(--p) * var(--dy) * 1cqw), calc(var(--p) * var(--dz) * 1px));
+  transform: translate3d(
+    calc(var(--p) * var(--dx) * 1cqw),
+    calc(var(--p) * var(--dy) * 1cqw),
+    calc(var(--p) * var(--dz) * 1px)
+  );
   transition: transform 600ms var(--ease-out);
 }
 
@@ -1730,11 +1786,21 @@ main {
   clip-path: inset(0 71% 0 0);
 }
 
-.wave-bars span:nth-child(2n) { height: 55%; }
-.wave-bars span:nth-child(3n) { height: 85%; }
-.wave-bars span:nth-child(5n) { height: 100%; }
-.wave-bars span:nth-child(7n) { height: 42%; }
-.wave-bars span:nth-child(11n) { height: 70%; }
+.wave-bars span:nth-child(2n) {
+  height: 55%;
+}
+.wave-bars span:nth-child(3n) {
+  height: 85%;
+}
+.wave-bars span:nth-child(5n) {
+  height: 100%;
+}
+.wave-bars span:nth-child(7n) {
+  height: 42%;
+}
+.wave-bars span:nth-child(11n) {
+  height: 70%;
+}
 
 .audio-time {
   font-size: 0.7em;
@@ -1857,7 +1923,9 @@ main {
   inset: 3.4cqw;
   border-radius: 3.6cqw;
   border: 1px solid oklch(1 0 0 / 0.07);
-  box-shadow: inset 0 1px 0 oklch(0 0 0 / 0.35), 0 1px 0 oklch(1 0 0 / 0.06);
+  box-shadow:
+    inset 0 1px 0 oklch(0 0 0 / 0.35),
+    0 1px 0 oklch(1 0 0 / 0.06);
 }
 
 .lid-mark {
@@ -1956,7 +2024,9 @@ main {
 
 @media (prefers-reduced-motion: no-preference) {
   .hero-scene {
-    animation: box-arrive 900ms var(--ease-out) both, box-float 7s var(--ease-in-out) 3.4s infinite alternate;
+    animation:
+      box-arrive 900ms var(--ease-out) both,
+      box-float 7s var(--ease-in-out) 3.4s infinite alternate;
   }
 
   .hero-floor {
@@ -1988,25 +2058,51 @@ main {
     animation-delay: calc(1950ms + var(--c, 0) * 90ms);
   }
 
-  .hb-doc { --c: 1; }
-  .hb-status { --c: 2; }
-  .hb-audio { --c: 3; }
-  .hb-search { --c: 4; }
+  .hb-doc {
+    --c: 1;
+  }
+  .hb-status {
+    --c: 2;
+  }
+  .hb-audio {
+    --c: 3;
+  }
+  .hb-search {
+    --c: 4;
+  }
 
   .ph {
     animation: rise 700ms var(--ease-out) both;
     animation-delay: calc(2100ms + var(--n, 0) * 55ms);
   }
 
-  .ph-2 { --n: 1; }
-  .ph-3 { --n: 2; }
-  .ph-4 { --n: 3; }
-  .ph-5 { --n: 4; }
-  .ph-6 { --n: 5; }
-  .ph-7 { --n: 6; }
-  .ph-8 { --n: 7; }
-  .ph-9 { --n: 8; }
-  .ph-10 { --n: 9; }
+  .ph-2 {
+    --n: 1;
+  }
+  .ph-3 {
+    --n: 2;
+  }
+  .ph-4 {
+    --n: 3;
+  }
+  .ph-5 {
+    --n: 4;
+  }
+  .ph-6 {
+    --n: 5;
+  }
+  .ph-7 {
+    --n: 6;
+  }
+  .ph-8 {
+    --n: 7;
+  }
+  .ph-9 {
+    --n: 8;
+  }
+  .ph-10 {
+    --n: 9;
+  }
 
   /* The last photo uploads, and when it lands the status turns to "all up to date". */
   .ph-uploading::after {
@@ -2128,13 +2224,23 @@ main {
   0% {
     z-index: 3;
     transform: none;
-    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.18), inset 0 -1px 0 oklch(0 0 0 / 0.3), 0 var(--depth) 0 var(--edge), 0 calc(var(--depth) + 1px) 0 oklch(1 0 0 / 0.06), var(--shadow-xl);
+    box-shadow:
+      inset 0 1px 0 oklch(1 0 0 / 0.18),
+      inset 0 -1px 0 oklch(0 0 0 / 0.3),
+      0 var(--depth) 0 var(--edge),
+      0 calc(var(--depth) + 1px) 0 oklch(1 0 0 / 0.06),
+      var(--shadow-xl);
   }
 
   24% {
     z-index: 3;
     transform: translateY(-5%) scale(1.04);
-    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.18), inset 0 -1px 0 oklch(0 0 0 / 0.3), 0 var(--depth) 0 var(--edge), 0 calc(var(--depth) + 1px) 0 oklch(1 0 0 / 0.06), 0 8cqw 10cqw -3cqw oklch(0.15 0.02 70 / 0.5);
+    box-shadow:
+      inset 0 1px 0 oklch(1 0 0 / 0.18),
+      inset 0 -1px 0 oklch(0 0 0 / 0.3),
+      0 var(--depth) 0 var(--edge),
+      0 calc(var(--depth) + 1px) 0 oklch(1 0 0 / 0.06),
+      0 8cqw 10cqw -3cqw oklch(0.15 0.02 70 / 0.5);
   }
 
   58% {
@@ -2292,15 +2398,33 @@ main {
   background: var(--k);
 }
 
-.k-image { --k: var(--kind-image); }
-.k-video { --k: var(--kind-video); }
-.k-pdf { --k: var(--kind-pdf); }
-.k-doc { --k: var(--kind-doc); }
-.k-sheet { --k: var(--kind-sheet); }
-.k-audio { --k: var(--kind-audio); }
-.k-folder { --k: var(--kind-folder); }
-.k-archive { --k: var(--kind-archive); }
-.k-text { --k: var(--kind-text); }
+.k-image {
+  --k: var(--kind-image);
+}
+.k-video {
+  --k: var(--kind-video);
+}
+.k-pdf {
+  --k: var(--kind-pdf);
+}
+.k-doc {
+  --k: var(--kind-doc);
+}
+.k-sheet {
+  --k: var(--kind-sheet);
+}
+.k-audio {
+  --k: var(--kind-audio);
+}
+.k-folder {
+  --k: var(--kind-folder);
+}
+.k-archive {
+  --k: var(--kind-archive);
+}
+.k-text {
+  --k: var(--kind-text);
+}
 
 /* Story: fill, wrap, carry. A sticky stage follows the three steps. */
 
@@ -2392,7 +2516,9 @@ main {
 }
 
 .story-step .step-number {
-  transition: background-color 400ms var(--ease-out), color 400ms var(--ease-out);
+  transition:
+    background-color 400ms var(--ease-out),
+    color 400ms var(--ease-out);
 }
 
 .js .story-step:not(.is-active) .step-number {
@@ -2439,7 +2565,9 @@ main {
   inset: 0;
   display: grid;
   place-items: center;
-  transition: opacity 600ms var(--ease-out), transform 800ms var(--ease-out);
+  transition:
+    opacity 600ms var(--ease-out),
+    transform 800ms var(--ease-out);
 }
 
 .stage:not([data-active="1"]) .scene-qr,
@@ -2807,7 +2935,10 @@ main {
   padding: 2.4cqh;
   border-radius: 5.5cqh;
   background: radial-gradient(120% 70% at 15% 0%, oklch(1 0 0 / 0.08), transparent 60%), var(--lacquer);
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.14), 0 1.6cqh 0 color-mix(in oklch, var(--lacquer), black 38%), var(--shadow-xl);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.14),
+    0 1.6cqh 0 color-mix(in oklch, var(--lacquer), black 38%),
+    var(--shadow-xl);
   font-size: clamp(9px, 3.1cqh, 14px);
 }
 
@@ -2818,7 +2949,9 @@ main {
   padding: 1.6cqh;
   border-radius: 3.4cqh;
   background: var(--surface);
-  box-shadow: inset 0 0.9cqh 1.2cqh -0.7cqh oklch(0.2 0.02 70 / 0.35), inset 0 0 0 1px oklch(0.2 0.02 70 / 0.1);
+  box-shadow:
+    inset 0 0.9cqh 1.2cqh -0.7cqh oklch(0.2 0.02 70 / 0.35),
+    inset 0 0 0 1px oklch(0.2 0.02 70 / 0.1);
   overflow: hidden;
 }
 
@@ -2837,8 +2970,12 @@ main {
   width: 62%;
   aspect-ratio: 1;
   border-radius: 0.7em;
-  box-shadow: var(--shadow-md), 0 0 0 0.2em var(--raised);
-  transition: transform 900ms var(--ease-spring) 600ms, opacity 400ms 600ms;
+  box-shadow:
+    var(--shadow-md),
+    0 0 0 0.2em var(--raised);
+  transition:
+    transform 900ms var(--ease-spring) 600ms,
+    opacity 400ms 600ms;
 }
 
 .fc-peek .th:nth-child(1) {
@@ -2873,8 +3010,12 @@ main {
   padding: 0.65em 0.7em;
   border-radius: 2.2cqh;
   background: var(--raised);
-  box-shadow: var(--shadow-md), inset 0 0 0 1px var(--line);
-  transition: transform 900ms var(--ease-spring), opacity 500ms var(--ease-out);
+  box-shadow:
+    var(--shadow-md),
+    inset 0 0 0 1px var(--line);
+  transition:
+    transform 900ms var(--ease-spring),
+    opacity 500ms var(--ease-out);
 }
 
 /* A folder with its tab. */
@@ -2922,7 +3063,9 @@ main {
   border-radius: 50%;
   background: var(--success-soft);
   color: var(--success);
-  transition: transform 500ms var(--ease-spring) 1900ms, opacity 300ms 1900ms;
+  transition:
+    transform 500ms var(--ease-spring) 1900ms,
+    opacity 300ms 1900ms;
 }
 
 .fc-done .icon {
@@ -2991,9 +3134,14 @@ main {
   display: block;
   aspect-ratio: 800 / 678;
   background: url("/assets/photos/furoshiki.webp") center / contain no-repeat;
-  background-image: image-set(url("/assets/photos/furoshiki.avif") type("image/avif"), url("/assets/photos/furoshiki.webp") type("image/webp"));
+  background-image: image-set(
+    url("/assets/photos/furoshiki.avif") type("image/avif"),
+    url("/assets/photos/furoshiki.webp") type("image/webp")
+  );
   clip-path: inset(0 0 0 0);
-  transition: clip-path 1100ms var(--ease-in-out), transform 1100ms var(--ease-spring);
+  transition:
+    clip-path 1100ms var(--ease-in-out),
+    transform 1100ms var(--ease-spring);
 }
 
 .motion .stage:not([data-active="3"]) .furo-art {
@@ -3050,7 +3198,9 @@ main {
   box-shadow: var(--shadow-lg);
   font-size: clamp(9px, 3.1cqh, 14px);
   rotate: 3deg;
-  transition: transform 900ms var(--ease-spring) 1300ms, opacity 400ms 1300ms;
+  transition:
+    transform 900ms var(--ease-spring) 1300ms,
+    opacity 400ms 1300ms;
 }
 
 .motion .stage:not([data-active="3"]) .kit-card {
@@ -3118,7 +3268,9 @@ main {
   height: 8px;
   border-radius: 3px;
   background: var(--line-strong);
-  transition: width 400ms var(--ease-out), background-color 400ms;
+  transition:
+    width 400ms var(--ease-out),
+    background-color 400ms;
 }
 
 .stage[data-active="1"] .stage-dots li:nth-child(1),
@@ -3171,9 +3323,31 @@ main {
   inset: 0;
   z-index: -2;
   background-color: var(--cloth);
-  background-image: radial-gradient(circle at 50% 100%, transparent 0 20%, var(--wave) 20% 26%, transparent 26% 42%, var(--wave) 42% 48%, transparent 48% 64%, var(--wave) 64% 70%, transparent 70%), radial-gradient(circle at 50% 100%, transparent 0 20%, var(--wave) 20% 26%, transparent 26% 42%, var(--wave) 42% 48%, transparent 48% 64%, var(--wave) 64% 70%, transparent 70%);
+  background-image:
+    radial-gradient(
+      circle at 50% 100%,
+      transparent 0 20%,
+      var(--wave) 20% 26%,
+      transparent 26% 42%,
+      var(--wave) 42% 48%,
+      transparent 48% 64%,
+      var(--wave) 64% 70%,
+      transparent 70%
+    ),
+    radial-gradient(
+      circle at 50% 100%,
+      transparent 0 20%,
+      var(--wave) 20% 26%,
+      transparent 26% 42%,
+      var(--wave) 42% 48%,
+      transparent 48% 64%,
+      var(--wave) 64% 70%,
+      transparent 70%
+    );
   background-size: 40px 20px;
-  background-position: 0 0, 20px 10px;
+  background-position:
+    0 0,
+    20px 10px;
   clip-path: circle(0% at 100% 0%);
   transition: clip-path 900ms var(--ease-in-out);
 }
@@ -3236,7 +3410,10 @@ main {
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 200ms, color 200ms, box-shadow 200ms;
+  transition:
+    background-color 200ms,
+    color 200ms,
+    box-shadow 200ms;
 }
 
 .segmented button[aria-pressed="true"] {
@@ -3264,7 +3441,9 @@ main {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--raised);
-  transition: background-color 500ms, border-color 500ms;
+  transition:
+    background-color 500ms,
+    border-color 500ms;
 }
 
 .lens.is-cipher .lens-list li {
@@ -3278,7 +3457,9 @@ main {
   height: 40px;
   border-radius: var(--radius-md);
   background-image: linear-gradient(135deg, transparent 50%, color-mix(in oklch, var(--k) 30%, transparent) 50%);
-  transition: filter 500ms, background-color 500ms;
+  transition:
+    filter 500ms,
+    background-color 500ms;
 }
 
 .lens.is-cipher .lens-thumb {
@@ -3340,13 +3521,27 @@ main {
 
 .lv-noise {
   background:
-    repeating-linear-gradient(90deg, oklch(1 0 0 / 0.1) 0 3px, transparent 3px 7px, oklch(1 0 0 / 0.05) 7px 9px, transparent 9px 13px),
-    repeating-linear-gradient(0deg, oklch(1 0 0 / 0.12) 0 2px, transparent 2px 5px, oklch(0 0 0 / 0.12) 5px 8px, transparent 8px 11px),
+    repeating-linear-gradient(
+      90deg,
+      oklch(1 0 0 / 0.1) 0 3px,
+      transparent 3px 7px,
+      oklch(1 0 0 / 0.05) 7px 9px,
+      transparent 9px 13px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      oklch(1 0 0 / 0.12) 0 2px,
+      transparent 2px 5px,
+      oklch(0 0 0 / 0.12) 5px 8px,
+      transparent 8px 11px
+    ),
     oklch(0.32 0.06 268);
   box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.12);
   opacity: 0;
   scale: 0.6;
-  transition: opacity 450ms var(--ease-out), scale 600ms var(--ease-spring);
+  transition:
+    opacity 450ms var(--ease-out),
+    scale 600ms var(--ease-spring);
 }
 
 .lens.is-cipher .lv-noise {
@@ -3354,15 +3549,25 @@ main {
   scale: 1;
 }
 
-.lens-list li:nth-child(2) .lv-noise { transition-delay: 60ms; }
-.lens-list li:nth-child(3) .lv-noise { transition-delay: 120ms; }
-.lens-list li:nth-child(4) .lv-noise { transition-delay: 180ms; }
+.lens-list li:nth-child(2) .lv-noise {
+  transition-delay: 60ms;
+}
+.lens-list li:nth-child(3) .lv-noise {
+  transition-delay: 120ms;
+}
+.lens-list li:nth-child(4) .lv-noise {
+  transition-delay: 180ms;
+}
 
-.lens-list li:nth-child(5) .lv-noise { transition-delay: 240ms; }
+.lens-list li:nth-child(5) .lv-noise {
+  transition-delay: 240ms;
+}
 
 .th-doc .th-page,
 .th-page.th-doc {
-  box-shadow: inset 0 0.35em 0 var(--kind-doc), 0 0.15em 0.5em oklch(0.2 0.02 70 / 0.18);
+  box-shadow:
+    inset 0 0.35em 0 var(--kind-doc),
+    0 0.15em 0.5em oklch(0.2 0.02 70 / 0.18);
   padding-top: 0.75em;
 }
 
@@ -3388,7 +3593,9 @@ main {
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 500;
-  transition: background-color 500ms, color 500ms;
+  transition:
+    background-color 500ms,
+    color 500ms;
 }
 
 .lens-alg .icon {
@@ -3821,7 +4028,9 @@ main {
 
 .emoji-row span {
   display: inline-block;
-  transition: transform 600ms var(--ease-spring), opacity 300ms;
+  transition:
+    transform 600ms var(--ease-spring),
+    opacity 300ms;
 }
 
 .emoji-row span:nth-child(2) {
@@ -3847,7 +4056,9 @@ main {
 }
 
 .device-b {
-  transition: translate 800ms var(--ease-out) 300ms, opacity 800ms 300ms;
+  transition:
+    translate 800ms var(--ease-out) 300ms,
+    opacity 800ms 300ms;
 }
 
 .motion [data-pairing].is-typed .caret {
@@ -3900,7 +4111,6 @@ main {
     opacity: 0;
   }
 }
-
 
 /* Pairing details: a QR next to the code, emoji tiles, the encrypted relay, and the result. */
 .pair-code {
@@ -4140,7 +4350,10 @@ main {
   font-size: 0.9375rem;
   font-weight: 500;
   opacity: 0.42;
-  transition: opacity 400ms, background-color 400ms, translate 500ms var(--ease-out);
+  transition:
+    opacity 400ms,
+    background-color 400ms,
+    translate 500ms var(--ease-out);
 }
 
 .result > span:last-child {
@@ -4455,7 +4668,9 @@ mark {
 
 .sh-person:first-child {
   background: var(--raised);
-  box-shadow: var(--shadow-sm), inset 0 0 0 1.5px var(--accent);
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 0 0 1.5px var(--accent);
 }
 
 .sh-avatar {
@@ -4468,9 +4683,15 @@ mark {
   font-weight: 700;
 }
 
-.sh-1 { background: linear-gradient(135deg, oklch(0.7 0.15 30), oklch(0.6 0.17 10)); }
-.sh-2 { background: linear-gradient(135deg, oklch(0.7 0.12 160), oklch(0.58 0.13 180)); }
-.sh-3 { background: linear-gradient(135deg, oklch(0.65 0.14 268), oklch(0.55 0.16 290)); }
+.sh-1 {
+  background: linear-gradient(135deg, oklch(0.7 0.15 30), oklch(0.6 0.17 10));
+}
+.sh-2 {
+  background: linear-gradient(135deg, oklch(0.7 0.12 160), oklch(0.58 0.13 180));
+}
+.sh-3 {
+  background: linear-gradient(135deg, oklch(0.65 0.14 268), oklch(0.55 0.16 290));
+}
 
 .sh-warn {
   display: flex;
@@ -4719,7 +4940,9 @@ mark {
   padding-block: 80px;
   border-radius: 28px;
   background: radial-gradient(ellipse 80% 60% at 50% -10%, oklch(1 0 0 / 0.09), transparent 60%), var(--lacquer);
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.12), var(--shadow-xl);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.12),
+    var(--shadow-xl);
   color: var(--ink);
   isolation: isolate;
   overflow: hidden;
@@ -4730,7 +4953,9 @@ mark {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background-image: linear-gradient(oklch(1 0 0 / 0.05) 1px, transparent 1px), linear-gradient(90deg, oklch(1 0 0 / 0.05) 1px, transparent 1px);
+  background-image:
+    linear-gradient(oklch(1 0 0 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(1 0 0 / 0.05) 1px, transparent 1px);
   background-size: 56px 56px;
   -webkit-mask-image: linear-gradient(180deg, #000, transparent 70%);
   mask-image: linear-gradient(180deg, #000, transparent 70%);
@@ -4754,7 +4979,9 @@ mark {
   padding: 12px;
   border-radius: var(--radius-3xl);
   background: oklch(0 0 0 / 0.22);
-  box-shadow: inset 0 2px 8px oklch(0 0 0 / 0.3), 0 1px 0 oklch(1 0 0 / 0.08);
+  box-shadow:
+    inset 0 2px 8px oklch(0 0 0 / 0.3),
+    0 1px 0 oklch(1 0 0 / 0.08);
 }
 
 @media (min-width: 900px) {
@@ -4775,13 +5002,20 @@ mark {
   border-radius: calc(var(--radius-3xl) - 12px);
   background: oklch(1 0 0 / 0.05);
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.06);
-  transition: border-color 300ms, background-color 300ms, box-shadow 300ms, opacity 700ms var(--ease-out) calc(var(--i, 0) * 90ms), transform 1000ms var(--ease-out) calc(var(--i, 0) * 90ms);
+  transition:
+    border-color 300ms,
+    background-color 300ms,
+    box-shadow 300ms,
+    opacity 700ms var(--ease-out) calc(var(--i, 0) * 90ms),
+    transform 1000ms var(--ease-out) calc(var(--i, 0) * 90ms);
 }
 
 .download-card.is-yours {
   border-color: color-mix(in oklch, var(--accent) 70%, transparent);
   background: oklch(0.55 0.19 268 / 0.14);
-  box-shadow: 0 0 0 4px oklch(0.55 0.19 268 / 0.16), inset 0 1px 0 oklch(1 0 0 / 0.08);
+  box-shadow:
+    0 0 0 4px oklch(0.55 0.19 268 / 0.16),
+    inset 0 1px 0 oklch(1 0 0 / 0.08);
 }
 
 .os-badge {
@@ -4925,7 +5159,9 @@ a.checksums {
   border: 1px solid var(--lacquer-line);
   border-radius: var(--radius-2xl);
   background: radial-gradient(ellipse 90% 70% at 15% 0%, oklch(1 0 0 / 0.07), transparent 65%), var(--lacquer);
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.1), var(--shadow-lg);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.1),
+    var(--shadow-lg);
   color: var(--t-ink);
   overflow: hidden;
 }
@@ -5077,7 +5313,9 @@ a.checksums {
   font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+  transition:
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out);
 }
 
 .copy-cmd:hover {
@@ -5196,7 +5434,9 @@ a.checksums {
   .motion .faq details::details-content {
     block-size: 0;
     overflow: clip;
-    transition: block-size 400ms var(--ease-out), content-visibility 400ms allow-discrete;
+    transition:
+      block-size 400ms var(--ease-out),
+      content-visibility 400ms allow-discrete;
   }
 
   .motion .faq details[open]::details-content {
@@ -5227,7 +5467,9 @@ a.checksums {
 .closing-mark .plum {
   transform-box: fill-box;
   transform-origin: center;
-  transition: transform 900ms var(--ease-spring), opacity 400ms;
+  transition:
+    transform 900ms var(--ease-spring),
+    opacity 400ms;
 }
 
 .closing-mark .cell-2 {
@@ -5488,7 +5730,9 @@ a.checksums {
   padding: 10px;
   border-radius: 2.25rem;
   background: oklch(0.2 0.01 268);
-  box-shadow: var(--shadow-lg), inset 0 0 0 1px oklch(1 0 0 / 0.08);
+  box-shadow:
+    var(--shadow-lg),
+    inset 0 0 0 1px oklch(1 0 0 / 0.08);
 }
 
 .phone-frame::before {

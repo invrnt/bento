@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from tests.integration.pairing.pairing_support import PairingDevice, make_pairing_device
 
 from bento.adapters.fake_telegram import FakeTelegramCloud
 from bento.application.devices import DeviceIsCurrentError, telegram_device_model
@@ -18,7 +19,6 @@ from bento.domain.errors import DeviceNotFoundError, IntegrityError, RecoveryCod
 from bento.domain.security import SealPurpose
 from bento.domain.sync import SyncMessageKind
 from bento.domain.vault import VaultHeader
-from tests.integration.pairing.pairing_support import PairingDevice, make_pairing_device
 
 
 async def _vault_with_three_devices(
@@ -92,7 +92,9 @@ def test_removing_a_device_rotates_keys_for_the_remaining_devices(tmp_path: Path
         kept_grant = message.grants[kept.device_id]
         auth_payload = grant_auth_payload(message, recipient_device_id=kept.device_id, sealed=kept_grant.sealed)
         assert kept.crypto.verify_grant_auth(kept.identity, host.identity.public_key, auth_payload, kept_grant.auth)
-        assert not kept.crypto.verify_grant_auth(kept.identity, removed.identity.public_key, auth_payload, kept_grant.auth)
+        assert not kept.crypto.verify_grant_auth(
+            kept.identity, removed.identity.public_key, auth_payload, kept_grant.auth
+        )
         granted = kept.crypto.open_sealed(
             kept.identity, b64url_decode(kept_grant.sealed, max_bytes=65536), aad=layout.vault_id.encode()
         )
@@ -108,7 +110,10 @@ def test_removing_a_device_rotates_keys_for_the_remaining_devices(tmp_path: Path
         assert removed_keyring is not None
         with pytest.raises(IntegrityError):
             removed.crypto.open(removed_keyring, SealPurpose.SYNC, batch)
-        assert kept.crypto.open(kept.crypto.keyring_from_bytes(granted), SealPurpose.SYNC, batch) == b"new batch after removal"
+        assert (
+            kept.crypto.open(kept.crypto.keyring_from_bytes(granted), SealPurpose.SYNC, batch)
+            == b"new batch after removal"
+        )
 
         text = await host.runtime.transport.read_header_text(layout)
         assert text is not None
@@ -117,7 +122,10 @@ def test_removing_a_device_rotates_keys_for_the_remaining_devices(tmp_path: Path
         assert host.crypto.verify_header_mac(new_keyring, header.canonical_unsigned_bytes(), header.mac)
         with pytest.raises(RecoveryCodeInvalidError):
             host.crypto.unwrap_with_recovery(header.recovery, old_recovery, vault_id=layout.vault_id)
-        assert host.crypto.unwrap_with_recovery(header.recovery, removal.recovery_code, vault_id=layout.vault_id) == new_keyring
+        assert (
+            host.crypto.unwrap_with_recovery(header.recovery, removal.recovery_code, vault_id=layout.vault_id)
+            == new_keyring
+        )
 
         listed = await host.device_service.list()
         assert {device.id for device in listed} == {host.device_id, kept.device_id}

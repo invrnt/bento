@@ -61,8 +61,22 @@ export function BentoLoader({ className }: BentoLoaderProps) {
     <svg aria-hidden="true" className={cx("size-8 shrink-0", className)} viewBox="0 0 32 32">
       <rect className="fill-none stroke-line-strong" height="30" rx="8.5" strokeWidth="1.5" width="30" x="1" y="1" />
       <rect className="animate-bento fill-ink-subtle" height="22" rx="3.5" width="10.5" x="4.5" y="5" />
-      <rect className="animate-bento fill-ink-subtle [animation-delay:180ms]" height="10" rx="3.5" width="10.5" x="17" y="5" />
-      <rect className="animate-bento fill-ink-subtle [animation-delay:360ms]" height="10" rx="3.5" width="10.5" x="17" y="17" />
+      <rect
+        className="animate-bento fill-ink-subtle [animation-delay:180ms]"
+        height="10"
+        rx="3.5"
+        width="10.5"
+        x="17"
+        y="5"
+      />
+      <rect
+        className="animate-bento fill-ink-subtle [animation-delay:360ms]"
+        height="10"
+        rx="3.5"
+        width="10.5"
+        x="17"
+        y="17"
+      />
       <circle className="animate-bento fill-shu [animation-delay:540ms]" cx="22.25" cy="22" r="2.75" />
     </svg>
   );

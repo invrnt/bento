@@ -19,7 +19,9 @@ class SQLiteContentImportStore:
     async def create(self, job: ContentImport, *, owner: str, at: datetime) -> None:
         with session_scope(self._session_factory) as session:
             session.add(
-                ContentImportModel(id=job.id, owner=owner, folder_id=job.folder_id, album_id=job.album_id, created_at=at)
+                ContentImportModel(
+                    id=job.id, owner=owner, folder_id=job.folder_id, album_id=job.album_id, created_at=at
+                )
             )
             session.flush()
             session.add_all(_item_model(job.id, item) for item in job.items)
@@ -103,7 +105,9 @@ def _job(session: Session, model: ContentImportModel) -> ContentImport:
     return ContentImport(
         id=model.id,
         items=[
-            ImportItemState(client_index=row.client_index, status=row.status, asset_id=row.asset_id, error=row.error_code)
+            ImportItemState(
+                client_index=row.client_index, status=row.status, asset_id=row.asset_id, error=row.error_code
+            )
             for row in items
         ],
         folder_id=model.folder_id,

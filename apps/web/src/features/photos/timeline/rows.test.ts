@@ -19,7 +19,17 @@ const layout = buildLayout([day("2026-11-29", 5, "x"), day("2026-11-28", 2, "y")
 
 describe("timeline rows", () => {
   it("emits month, day and tile rows", () => {
-    expect(layout.rows.map((row) => row.kind)).toEqual(["month", "day", "tiles", "tiles", "day", "tiles", "month", "day", "tiles"]);
+    expect(layout.rows.map((row) => row.kind)).toEqual([
+      "month",
+      "day",
+      "tiles",
+      "tiles",
+      "day",
+      "tiles",
+      "month",
+      "day",
+      "tiles",
+    ]);
     expect(layout.assets).toHaveLength(11);
   });
 

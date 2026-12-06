@@ -16,7 +16,7 @@ from bento_release import build, changelog, publish, signing
 
 V = "0.1.0"
 
-FAKE_GH = r'''#!PYTHON
+FAKE_GH = r"""#!PYTHON
 import json, os, sys
 state_path = os.environ["FAKE_GH_STATE"]
 state = json.load(open(state_path)) if os.path.exists(state_path) else {"calls": [], "releases": {}}
@@ -37,7 +37,7 @@ elif args[:2] == ["release", "create"]:
         state["releases"][tag].pop()
 json.dump(state, open(state_path, "w"))
 sys.exit(code)
-'''
+"""
 
 
 @unittest.skipUnless(HAVE_SSH_KEYGEN, "ssh-keygen not installed")
@@ -82,7 +82,9 @@ class PublishTest(TempDirTest):
         directory.mkdir(parents=True)
         for name in (f"bento_api-{V}-py3-none-any.whl", f"bento_api-{V}.tar.gz", "install.sh", "install.ps1"):
             (directory / name).write_text(f"content of {name}")
-        report = build.Report(version=V, mode=mode, commit=commit, dirty=False, host="linux-x64", created="2026-11-24T00:00:00+00:00")
+        report = build.Report(
+            version=V, mode=mode, commit=commit, dirty=False, host="linux-x64", created="2026-11-24T00:00:00+00:00"
+        )
         report.components["backend@linux-x64"] = {"status": "built"}
         build.finalize(self.root, self.out, V, report, self.key, release=mode == "release")
 
@@ -90,16 +92,37 @@ class PublishTest(TempDirTest):
         return json.loads(self.state.read_text())["calls"] if self.state.exists() else []
 
     def allowed(self) -> set[str]:
-        return {"desktop-linux-x64", "desktop-windows-x64", "desktop-macos-x64", "desktop-macos-arm64", "cli-linux-x64", "cli-linux-arm64", "cli-macos-x64", "cli-macos-arm64", "cli-windows-x64", "sbom"}
+        return {
+            "desktop-linux-x64",
+            "desktop-windows-x64",
+            "desktop-macos-x64",
+            "desktop-macos-arm64",
+            "cli-linux-x64",
+            "cli-linux-arm64",
+            "cli-macos-x64",
+            "cli-macos-arm64",
+            "cli-windows-x64",
+            "sbom",
+        }
 
     def test_signed_tag_then_publish(self) -> None:
         self.assertEqual(publish.create_tags(self.root, V, ["product"]), ["v0.1.0"])
         self.assertIn("-----BEGIN SSH SIGNATURE-----", self.git(self.root, "cat-file", "tag", "v0.1.0"))
         self.release_build()
         publish.publish(self.root, self.out, V, ["product"], allow_missing=self.allowed(), assume_yes=True)
-        self.assertEqual(self.git(self.remote, "rev-parse", "v0.1.0^{commit}"), self.git(self.root, "rev-parse", "HEAD"))
+        self.assertEqual(
+            self.git(self.remote, "rev-parse", "v0.1.0^{commit}"), self.git(self.root, "rev-parse", "HEAD")
+        )
         verbs = [call[:2] + call[2:3] for call in self.calls()]
-        self.assertEqual(verbs, [["release", "view", "v0.1.0"], ["release", "create", "v0.1.0"], ["release", "view", "v0.1.0"], ["release", "edit", "v0.1.0"]])
+        self.assertEqual(
+            verbs,
+            [
+                ["release", "view", "v0.1.0"],
+                ["release", "create", "v0.1.0"],
+                ["release", "view", "v0.1.0"],
+                ["release", "edit", "v0.1.0"],
+            ],
+        )
         create = self.calls()[1]
         for flag in ("--verify-tag", "--draft", "--notes-file"):
             self.assertIn(flag, create)
@@ -141,7 +164,14 @@ class PublishTest(TempDirTest):
         (other / "v0.1.0" / "bento-cli-0.1.0-macos-arm64.tar.gz").write_text("mac cli")
         signing.write_sums(other / "v0.1.0")
         commit = self.git(self.root, "rev-parse", "HEAD")
-        mac = build.Report(version=V, mode="release", commit=commit, dirty=False, host="macos-arm64", created="2026-11-24T00:00:00+00:00")
+        mac = build.Report(
+            version=V,
+            mode="release",
+            commit=commit,
+            dirty=False,
+            host="macos-arm64",
+            created="2026-11-24T00:00:00+00:00",
+        )
         mac.components["cli@macos-arm64"] = {"status": "built"}
         (other / "report.json").write_text(json.dumps({**mac.__dict__, "channels": {}}))
         channels = publish.import_artifacts(self.root, self.out, V, [other], self.key)

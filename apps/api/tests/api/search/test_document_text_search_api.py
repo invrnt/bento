@@ -19,6 +19,8 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.fakes.pdf_documents import pdf_with_pages
+from tests.integration.db.support import migrated_session_factory
 
 from bento.adapters.embeddings import SQLiteEmbeddingTextCatalog
 from bento.adapters.search.composite import CompositeSearchIndex
@@ -34,15 +36,11 @@ from bento.infrastructure.storage_pipeline import reset_storage_pipeline
 from bento.interfaces.http.main import create_app
 from bento.interfaces.http.routes_search import SearchRouteDependencies
 from bento.interfaces.worker import main as worker_main
-from tests.fakes.pdf_documents import pdf_with_pages
-from tests.integration.db.support import migrated_session_factory
 
 pytest.importorskip("pypdfium2")
 
 DIMS = 64
-SPACE = EmbeddingSpace(
-    id=space_id_for("fake-bow", "b" * 40, DIMS), model_id="fake-bow", revision="b" * 40, dims=DIMS
-)
+SPACE = EmbeddingSpace(id=space_id_for("fake-bow", "b" * 40, DIMS), model_id="fake-bow", revision="b" * 40, dims=DIMS)
 LEASE = "Contrato de arrendamiento del piso. La fianza es de dos mensualidades."
 GROCERIES = "Lista de la compra: tomates, aceite de oliva y pan de pueblo."
 
@@ -117,7 +115,9 @@ def device(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Device]:
     migrated_session_factory(data_dir / "db")
     monkeypatch.setattr(worker_main, "_WORKER_EMBEDDINGS", {})
     # `mock` makes uploads queue embedding jobs; the worker's and the API's embedder are then replaced.
-    settings = Settings(data_dir=str(data_dir), storage_backend="local", ocr_provider="disabled", embeddings_provider="mock")
+    settings = Settings(
+        data_dir=str(data_dir), storage_backend="local", ocr_provider="disabled", embeddings_provider="mock"
+    )
     client = TestClient(create_app(settings))
 
     factory = create_session_factory(sqlite_url(data_dir / "db" / "bento.sqlite3"))
@@ -184,5 +184,9 @@ def test_text_and_pdf_content_is_searchable_without_ocr(device: Device) -> None:
         assert items[0]["asset_id"] == expected and "semantic" in items[0]["match_reasons"]
 
     # Both files settle as indexed.
-    states = {item["asset_id"]: item["processing_state"] for query in ("arrendamiento", "tomates") for item in device.search(query)}
+    states = {
+        item["asset_id"]: item["processing_state"]
+        for query in ("arrendamiento", "tomates")
+        for item in device.search(query)
+    }
     assert states.get(lease) == "indexed" and states.get(note) == "indexed"

@@ -17,7 +17,9 @@ sys.path.insert(0, str(RELEASE_DIR))
 from bento_release import versioning  # noqa: E402
 
 # The repository files a version fixture copies (every version site, VERSION, CHANGELOG, the Android build).
-FIXTURE_FILES = sorted({site.path for site in versioning.SITES} | {"VERSION", "CHANGELOG.md", versioning.ANDROID_GRADLE})
+FIXTURE_FILES = sorted(
+    {site.path for site in versioning.SITES} | {"VERSION", "CHANGELOG.md", versioning.ANDROID_GRADLE}
+)
 
 HAVE_SSH_KEYGEN = shutil.which("ssh-keygen") is not None
 
@@ -27,7 +29,17 @@ class TempDirTest(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory(prefix="bento-release-test-")
         self.tmp = Path(self._tmp.name)
         # Isolate git from the developer's own configuration (signing keys, hooks, templates).
-        self._env = {k: os.environ.get(k) for k in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")}
+        self._env = {
+            k: os.environ.get(k)
+            for k in (
+                "GIT_CONFIG_GLOBAL",
+                "GIT_CONFIG_NOSYSTEM",
+                "GIT_AUTHOR_NAME",
+                "GIT_AUTHOR_EMAIL",
+                "GIT_COMMITTER_NAME",
+                "GIT_COMMITTER_EMAIL",
+            )
+        }
         os.environ.update(
             GIT_CONFIG_GLOBAL=os.devnull,
             GIT_CONFIG_NOSYSTEM="1",
@@ -49,7 +61,9 @@ class TempDirTest(unittest.TestCase):
         """A throwaway, passphrase-less Ed25519 key that exists only inside this test's temp dir."""
         key = self.tmp / "keys" / name
         key.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "throwaway-test-key", "-f", str(key)], check=True)
+        subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "throwaway-test-key", "-f", str(key)], check=True
+        )
         return key
 
     def version_fixture(self) -> Path:
@@ -61,7 +75,9 @@ class TempDirTest(unittest.TestCase):
         return root
 
     def git(self, root: Path, *args: str) -> str:
-        return subprocess.run(["git", "-C", str(root), *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True).stdout.strip()
+        return subprocess.run(
+            ["git", "-C", str(root), *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        ).stdout.strip()
 
     def git_fixture(self) -> Path:
         root = self.version_fixture()

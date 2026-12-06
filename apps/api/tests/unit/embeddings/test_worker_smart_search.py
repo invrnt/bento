@@ -28,7 +28,10 @@ from bento.interfaces.worker.smart_search import (
 
 REVISION = "6ea3e3a309d12a4779cfda98b8c19800d2d5da71"
 MANAGED = EmbeddingSpace(
-    id=space_id_for("embeddinggemma-2-q8_0", REVISION, 512), model_id="embeddinggemma-2-q8_0", revision=REVISION, dims=512
+    id=space_id_for("embeddinggemma-2-q8_0", REVISION, 512),
+    model_id="embeddinggemma-2-q8_0",
+    revision=REVISION,
+    dims=512,
 )
 CUSTOM = space_id_for("custom", "0123456789ab", 768)
 NOW = datetime(2026, 11, 26, tzinfo=UTC)
@@ -191,7 +194,9 @@ def test_runtime_ready_while_indexing_resumes_reembed_unless_one_is_waiting() ->
         assert resumed.started == [MANAGED.id]
 
         jobs, waiting = FakeJobs(waiting=1), FakeReembed()
-        await relay(FakeActivation(), spaces, waiting, status(SmartSearchState.INDEXING), jobs).runtime_ready(MANAGED.id)
+        await relay(FakeActivation(), spaces, waiting, status(SmartSearchState.INDEXING), jobs).runtime_ready(
+            MANAGED.id
+        )
         assert waiting.started == []
         assert jobs.asked == [frozenset({JobType.REEMBED})]
 
@@ -274,7 +279,9 @@ def test_stopped_hook_stops_the_runtime_and_drops_the_space() -> None:
 
 def test_janitor_retires_managed_spaces_only_while_off() -> None:
     async def scenario() -> None:
-        spaces = FakeSpaces(states={MANAGED.id: EmbeddingSpaceState.ACTIVE, legacy_space_id("mock", 8): EmbeddingSpaceState.ACTIVE})
+        spaces = FakeSpaces(
+            states={MANAGED.id: EmbeddingSpaceState.ACTIVE, legacy_space_id("mock", 8): EmbeddingSpaceState.ACTIVE}
+        )
 
         busy = SmartSearchSpaceJanitor(load_status=loader(status(SmartSearchState.READY)), spaces=spaces)
         assert await busy.sweep() == ()

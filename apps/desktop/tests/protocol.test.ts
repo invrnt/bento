@@ -9,7 +9,11 @@ import { API_CSP, CSP, isAllowedNavigation, registerBentoProtocol } from "../src
 
 function setup() {
   let handler: ((request: Request) => Promise<Response>) | undefined;
-  const protocol = { handle: vi.fn((_scheme: string, value: typeof handler) => { handler = value; }) };
+  const protocol = {
+    handle: vi.fn((_scheme: string, value: typeof handler) => {
+      handler = value;
+    }),
+  };
   const api = { apiFetch: vi.fn(async () => new Response("api", { status: 200 })) };
   registerBentoProtocol(protocol as never, "/opt/bento/renderer", api);
   return { api, handler: handler!, protocol };
@@ -40,14 +44,16 @@ describe("bento protocol", () => {
 
   it("proxies only /api and strips renderer-controlled credentials", async () => {
     const { api, handler } = setup();
-    await handler(new Request("bento://app/api/settings/values?view=public", {
-      headers: {
-        authorization: "Bearer attacker-value",
-        cookie: "session=attacker",
-        origin: "https://attacker.example",
-        "x-safe-header": "kept",
-      },
-    }));
+    await handler(
+      new Request("bento://app/api/settings/values?view=public", {
+        headers: {
+          authorization: "Bearer attacker-value",
+          cookie: "session=attacker",
+          origin: "https://attacker.example",
+          "x-safe-header": "kept",
+        },
+      }),
+    );
 
     expect(api.apiFetch).toHaveBeenCalledOnce();
     const [pathname, init] = api.apiFetch.mock.calls[0] as unknown as [string, RequestInit];
@@ -61,10 +67,17 @@ describe("bento protocol", () => {
 
   it("pins nosniff and a restrictive CSP on proxied API responses", async () => {
     const { api, handler } = setup();
-    api.apiFetch.mockResolvedValueOnce(new Response("<script>alert(1)</script>", {
-      status: 200,
-      headers: { "content-type": "text/html", "content-security-policy": "default-src *", "set-cookie": "a=b", refresh: "0;url=https://x" },
-    }));
+    api.apiFetch.mockResolvedValueOnce(
+      new Response("<script>alert(1)</script>", {
+        status: 200,
+        headers: {
+          "content-type": "text/html",
+          "content-security-policy": "default-src *",
+          "set-cookie": "a=b",
+          refresh: "0;url=https://x",
+        },
+      }),
+    );
     const response = await handler(new Request("bento://app/api/assets/1/content"));
     expect(response.status).toBe(200);
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
@@ -77,18 +90,24 @@ describe("bento protocol", () => {
     expect(await response.text()).toBe("<script>alert(1)</script>");
 
     api.apiFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
-    await expect(handler(new Request("bento://app/api/x", { method: "DELETE" }))).resolves.toMatchObject({ status: 204 });
+    await expect(handler(new Request("bento://app/api/x", { method: "DELETE" }))).resolves.toMatchObject({
+      status: 204,
+    });
   });
 
   it("never hands a redirect to the renderer", async () => {
     const { api, handler } = setup();
     for (const status of [301, 302, 303, 307, 308]) {
-      api.apiFetch.mockResolvedValueOnce(new Response(null, { status, headers: { location: "https://attacker.example/" } }));
+      api.apiFetch.mockResolvedValueOnce(
+        new Response(null, { status, headers: { location: "https://attacker.example/" } }),
+      );
       const response = await handler(new Request("bento://app/api/redirect"));
       expect(response.status).toBe(502);
       expect(response.headers.get("location")).toBeNull();
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-      expect(await response.json()).toEqual({ detail: { code: "desktop_api_redirect_blocked", message: "Request rejected" } });
+      expect(await response.json()).toEqual({
+        detail: { code: "desktop_api_redirect_blocked", message: "Request rejected" },
+      });
     }
     // The loopback client refuses to follow redirects (`redirect: "error"`); that failure is a 503.
     api.apiFetch.mockRejectedValueOnce(new TypeError("fetch failed: unexpected redirect"));
@@ -99,7 +118,9 @@ describe("bento protocol", () => {
 
   it("serves renderer files with strict response security headers", async () => {
     const { handler } = setup();
-    electron.netFetch.mockResolvedValueOnce(new Response("asset", { status: 200, headers: { "content-type": "text/javascript" } }));
+    electron.netFetch.mockResolvedValueOnce(
+      new Response("asset", { status: 200, headers: { "content-type": "text/javascript" } }),
+    );
     const response = await handler(new Request("bento://app/assets/app.js"));
     expect(electron.netFetch).toHaveBeenCalledWith(new URL("assets/app.js", `${rendererRootUrl}/`).toString());
     expect(response.headers.get("content-security-policy")).toBe(CSP);
@@ -110,7 +131,11 @@ describe("bento protocol", () => {
 
   it("waits for sidecars that are still starting before failing early API requests", async () => {
     let handler: ((request: Request) => Promise<Response>) | undefined;
-    const protocol = { handle: vi.fn((_scheme: string, value: typeof handler) => { handler = value; }) };
+    const protocol = {
+      handle: vi.fn((_scheme: string, value: typeof handler) => {
+        handler = value;
+      }),
+    };
     let ready = false;
     const api = {
       status: { state: "starting" },

@@ -30,7 +30,7 @@ class _Upload:
     def __init__(self) -> None:
         self.commands: list[UploadAssetCommand] = []
 
-    async def execute(self, command: UploadAssetCommand):  # noqa: ANN201 - test double
+    async def execute(self, command: UploadAssetCommand):
         self.commands.append(command)
 
         class _Result:
@@ -43,14 +43,14 @@ class _Extractor:
     def __init__(self, metadata: ExtractedUploadMetadata) -> None:
         self.metadata = metadata
 
-    async def extract(self, source_path: Path, *, original_filename: str, declared_mime_type: str | None):  # noqa: ANN201
+    async def extract(self, source_path: Path, *, original_filename: str, declared_mime_type: str | None):
         return self.metadata
 
 
 class _BlobRefs:
-    async def add(self, blob_ref) -> None: ...  # noqa: ANN001
+    async def add(self, blob_ref) -> None: ...
 
-    async def latest_for_asset(self, asset_id, kind):  # noqa: ANN001, ANN201
+    async def latest_for_asset(self, asset_id, kind):
         return None
 
 
@@ -85,7 +85,9 @@ def _file(**fields: object) -> UploadedAssetFile:
 
 
 def test_exif_local_time_is_resolved_in_the_device_zone() -> None:
-    evidence = CaptureEvidence(filename="a.jpg", uploaded_at=UNSET_UPLOADED_AT, exif_datetime_original="2024:03:05 10:11:12")
+    evidence = CaptureEvidence(
+        filename="a.jpg", uploaded_at=UNSET_UPLOADED_AT, exif_datetime_original="2024:03:05 10:11:12"
+    )
     command = _ingest(_metadata(evidence=evidence, media_subtype=MediaSubtype.PHOTO), _file())
     assert command.capture is not None
     assert command.capture.source == CaptureSource.EXIF_ZONE
@@ -94,7 +96,9 @@ def test_exif_local_time_is_resolved_in_the_device_zone() -> None:
 
 
 def test_mediastore_instant_and_upload_time_reach_the_resolver() -> None:
-    evidence = CaptureEvidence(filename="a.jpg", uploaded_at=UNSET_UPLOADED_AT, exif_datetime_original="2024:03:05 10:11:12")
+    evidence = CaptureEvidence(
+        filename="a.jpg", uploaded_at=UNSET_UPLOADED_AT, exif_datetime_original="2024:03:05 10:11:12"
+    )
     taken_ms = int(datetime(2024, 3, 5, 13, 11, 12, tzinfo=UTC).timestamp() * 1000)
     command = _ingest(_metadata(evidence=evidence), _file(mediastore_taken_ms=taken_ms))
     assert command.capture is not None and command.capture.source == CaptureSource.EXIF_MEDIASTORE

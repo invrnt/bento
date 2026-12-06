@@ -49,17 +49,50 @@ LOGGER = logging.getLogger("bento.fake_telegram.remote")
 
 _DATACLASSES: dict[str, type] = {
     cls.__name__: cls
-    for cls in (FakeMedia, FakeMessage, FakeChat, FakeAuthorization, FakeLoginToken, DocumentUpload, TelegramAccount, FakeTelegramOptions)
+    for cls in (
+        FakeMedia,
+        FakeMessage,
+        FakeChat,
+        FakeAuthorization,
+        FakeLoginToken,
+        DocumentUpload,
+        TelegramAccount,
+        FakeTelegramOptions,
+    )
 }
 _ENUMS: dict[str, type[Enum]] = {cls.__name__: cls for cls in (TelegramChatKind, TelegramMediaKind)}
 # Every method a remote client may call (all of `FakeTelegramCloud`'s public data operations).
 REMOTE_METHODS = frozenset(
     {
-        "authorizations", "authorization", "create_authorization", "remove_authorization", "touch_authorization",
-        "issue_login_token", "login_token", "approve_login_token", "approve_pending_logins", "claim_login_token",
-        "discard_login_token", "dialogs", "chat", "read_chat", "message", "last_message_id", "create_channel",
-        "update_chat", "add_to_folder", "folders", "post_message", "edit_message", "delete_messages", "set_reaction",
-        "inject_fault", "clear_fault", "active_fault", "chat_signature", "ensure_ready",
+        "authorizations",
+        "authorization",
+        "create_authorization",
+        "remove_authorization",
+        "touch_authorization",
+        "issue_login_token",
+        "login_token",
+        "approve_login_token",
+        "approve_pending_logins",
+        "claim_login_token",
+        "discard_login_token",
+        "dialogs",
+        "chat",
+        "read_chat",
+        "message",
+        "last_message_id",
+        "create_channel",
+        "update_chat",
+        "add_to_folder",
+        "folders",
+        "post_message",
+        "edit_message",
+        "delete_messages",
+        "set_reaction",
+        "inject_fault",
+        "clear_fault",
+        "active_fault",
+        "chat_signature",
+        "ensure_ready",
     }
 )
 LEASE_SECONDS = 30.0
@@ -84,10 +117,17 @@ def encode(value: Any) -> Any:
         name = type(value).__name__
         if name not in _DATACLASSES:
             raise TypeError(f"Unsupported value {name}")
-        return {"__dc": name, "f": {field.name: encode(getattr(value, field.name)) for field in dataclasses.fields(value)}}
+        return {
+            "__dc": name,
+            "f": {field.name: encode(getattr(value, field.name)) for field in dataclasses.fields(value)},
+        }
     if isinstance(value, dict):
         return {"__dict": [[encode(key), encode(item)] for key, item in value.items()]}
-    if isinstance(value, (list, tuple, set, frozenset)) or type(value).__name__ in {"dict_values", "dict_keys", "generator"}:
+    if isinstance(value, (list, tuple, set, frozenset)) or type(value).__name__ in {
+        "dict_values",
+        "dict_keys",
+        "generator",
+    }:
         return {"__tuple": [encode(item) for item in value]}
     raise TypeError(f"Unsupported value {type(value).__name__}")
 
@@ -183,13 +223,15 @@ def make_http_server(directory: Path | str, *, host: str = "127.0.0.1", port: in
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - BaseHTTPRequestHandler API
+        def log_message(self, format: str, *args: Any) -> None:
             LOGGER.debug("fake-telegram %s", format % args)
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             length = int(self.headers.get("Content-Length") or 0)
             if length < 0 or length > MAX_REQUEST_BYTES:
-                self._send(413, {"error": {"class": "ValidationFailedError", "code": "too_large", "message": "too large"}})
+                self._send(
+                    413, {"error": {"class": "ValidationFailedError", "code": "too_large", "message": "too large"}}
+                )
                 return
             try:
                 request = json.loads(self.rfile.read(length) or b"{}")
@@ -212,12 +254,16 @@ def make_http_server(directory: Path | str, *, host: str = "127.0.0.1", port: in
             except DomainError as exc:
                 self._send(200, {"error": _encode_error(exc)})
             except PermissionError:
-                self._send(403, {"error": {"class": "DomainError", "code": "method_not_allowed", "message": "forbidden"}})
-            except Exception as exc:  # noqa: BLE001 - debug server: report, keep serving
+                self._send(
+                    403, {"error": {"class": "DomainError", "code": "method_not_allowed", "message": "forbidden"}}
+                )
+            except Exception as exc:
                 LOGGER.exception("fake-telegram call failed")
-                self._send(500, {"error": {"class": "DomainError", "code": "fake_server_error", "message": type(exc).__name__}})
+                self._send(
+                    500, {"error": {"class": "DomainError", "code": "fake_server_error", "message": type(exc).__name__}}
+                )
 
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             parsed = urlparse(self.path)
             if parsed.path == "/health":
                 self._send(200, {"ok": True})
@@ -260,7 +306,9 @@ class RemoteFakeTelegramCloud:
     """Drop-in for `FakeTelegramCloud` backed by `fake-telegram-serve`. Documents are downloaded into
     `cache_dir` on demand (`document_path` returns a local file, as the directory-backed cloud does)."""
 
-    def __init__(self, url: str, cache_dir: Path | str, *, clock: Callable[[], float] = time.time, timeout: float = 600.0) -> None:
+    def __init__(
+        self, url: str, cache_dir: Path | str, *, clock: Callable[[], float] = time.time, timeout: float = 600.0
+    ) -> None:
         self.url = url.rstrip("/")
         self.root = Path(cache_dir)
         self._clock = clock
@@ -345,7 +393,9 @@ class RemoteFakeTelegramCloud:
         return result
 
 
-def serve(directory: Path | str, *, host: str = "127.0.0.1", port: int = 0, on_ready: Callable[[int], None] | None = None) -> None:
+def serve(
+    directory: Path | str, *, host: str = "127.0.0.1", port: int = 0, on_ready: Callable[[int], None] | None = None
+) -> None:
     server = make_http_server(directory, host=host, port=port)
     if on_ready is not None:
         on_ready(int(server.server_address[1]))

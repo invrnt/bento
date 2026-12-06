@@ -10,7 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from telethon import types
+from tests.unit.telegram_mtproto.fake_telethon import FakeTelethonClient, fail_on, make_session
+from tests.unit.telegram_mtproto.test_transport_parts_chats import _layout
 
 from bento.adapters.security import StreamingBlobCipher, VaultCrypto
 from bento.adapters.storage.telegram_vault_blob_store import (
@@ -20,15 +21,13 @@ from bento.adapters.storage.telegram_vault_blob_store import (
     _part_filename,
 )
 from bento.adapters.telegram_mtproto.parts import MtprotoRemotePartStore
+from bento.domain.account import TelegramAccount
 from bento.domain.assets import AssetMetadata
 from bento.domain.errors import DomainError
 from bento.domain.storage import BlobKind, BlobRef
-from bento.domain.account import TelegramAccount
 from bento.domain.telegram import RemotePart
 from bento.ports.blob_store import RemoteBlobUpload
 from bento.ports.vault import VaultContext
-from tests.unit.telegram_mtproto.fake_telethon import FakeTelethonClient, fail_on, make_session
-from tests.unit.telegram_mtproto.test_transport_parts_chats import _layout
 
 CRYPTO = VaultCrypto()
 NOW = datetime(2026, 12, 1, 12, tzinfo=UTC)
@@ -112,7 +111,11 @@ class World:
         )
 
     def documents(self) -> list[object]:
-        return [message for message in self.client.channel(self.layout.files_channel_id).messages if message.data is not None]
+        return [
+            message
+            for message in self.client.channel(self.layout.files_channel_id).messages
+            if message.data is not None
+        ]
 
     def store_once(self, path: Path, metadata: AssetMetadata) -> BlobRef:
         return asyncio.run(self.store.store(str(path), asset_id="asset_1", kind=BlobKind.ORIGINAL, metadata=metadata))

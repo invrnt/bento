@@ -33,8 +33,12 @@ def sections(text: str) -> list[Section]:
     references = LINK_REFERENCE.search(text, headings[-1].end()) if headings else None
     result = []
     for index, heading in enumerate(headings):
-        end = headings[index + 1].start() if index + 1 < len(headings) else (references.start() if references else len(text))
-        result.append(Section(heading["name"], heading["date"], text[heading.end():end].strip("\n")))
+        end = (
+            headings[index + 1].start()
+            if index + 1 < len(headings)
+            else (references.start() if references else len(text))
+        )
+        result.append(Section(heading["name"], heading["date"], text[heading.end() : end].strip("\n")))
     return result
 
 
@@ -59,7 +63,9 @@ def validate(text: str) -> list[str]:
             problems.append(f"## [{section.name}] has no release date (`## [{section.name}] - YYYY-MM-DD`)")
         for line in section.body.splitlines():
             if line.startswith("### ") and line[4:].strip() not in CATEGORIES:
-                problems.append(f"## [{section.name}]: unknown category '{line[4:].strip()}' (use {', '.join(CATEGORIES)})")
+                problems.append(
+                    f"## [{section.name}]: unknown category '{line[4:].strip()}' (use {', '.join(CATEGORIES)})"
+                )
     return problems
 
 
@@ -90,7 +96,11 @@ def cut(text: str, version: str, date: _dt.date) -> str:
     index = next(i for i, match in enumerate(headings) if match["name"] == "Unreleased")
     heading = headings[index]
     first_reference = LINK_REFERENCE.search(text, headings[-1].end())
-    boundary = headings[index + 1].start() if index + 1 < len(headings) else (first_reference.start() if first_reference else len(text))
+    boundary = (
+        headings[index + 1].start()
+        if index + 1 < len(headings)
+        else (first_reference.start() if first_reference else len(text))
+    )
     previous = headings[index + 1]["name"] if index + 1 < len(headings) else None
     rest = text[boundary:].lstrip("\n")
     released = f"## [{version}] - {date.isoformat()}\n\n{unreleased.body.strip(chr(10))}\n"
@@ -106,7 +116,11 @@ def cut(text: str, version: str, date: _dt.date) -> str:
             for match in LINK_REFERENCE.finditer(new, tail.start())
             if match["name"].lower() not in {"unreleased", version}
         ]
-    compare = f"{REPOSITORY_URL}/compare/v{previous}...v{version}" if previous else f"{REPOSITORY_URL}/releases/tag/v{version}"
+    compare = (
+        f"{REPOSITORY_URL}/compare/v{previous}...v{version}"
+        if previous
+        else f"{REPOSITORY_URL}/releases/tag/v{version}"
+    )
     links = [f"[unreleased]: {REPOSITORY_URL}/compare/v{version}...HEAD", f"[{version}]: {compare}", *kept]
     return body.rstrip("\n") + "\n\n" + "\n".join(links) + "\n"
 

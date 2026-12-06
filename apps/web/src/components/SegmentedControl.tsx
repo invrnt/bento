@@ -1,5 +1,5 @@
-import { useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
+import { useRef } from "react";
 
 import { cx } from "../lib/cx";
 import { Tooltip } from "./Tooltip";
@@ -35,7 +35,12 @@ export function SegmentedControl<T extends string>({
   const groupRef = useRef<HTMLDivElement | null>(null);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
 
     if (!step) {
       return;
@@ -83,7 +88,11 @@ export function SegmentedControl<T extends string>({
             tabIndex={selected ? 0 : -1}
             type="button"
           >
-            {option.icon ? <span aria-hidden="true" className="contents">{option.icon}</span> : null}
+            {option.icon ? (
+              <span aria-hidden="true" className="contents">
+                {option.icon}
+              </span>
+            ) : null}
             {iconOnly ? null : <span className="truncate">{option.label}</span>}
           </button>
         );

@@ -1,5 +1,5 @@
 // Refuses to publish while owner placeholders ([[COMPLETAR: …]]) remain in the built site.
-import { readFile, readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,7 +20,8 @@ export async function findPlaceholders(directory) {
   const findings = [];
   for (const file of (await walk(directory)).sort()) {
     const text = await readFile(file, "utf8");
-    for (const match of text.matchAll(MARKER)) findings.push({ file: path.relative(directory, file), marker: match[0] });
+    for (const match of text.matchAll(MARKER))
+      findings.push({ file: path.relative(directory, file), marker: match[0] });
   }
   return findings;
 }
@@ -30,7 +31,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (findings.length > 0) {
     console.error(`Publishing blocked: ${findings.length} owner placeholder(s) remain (legal review required).`);
     for (const { file, marker } of findings) console.error(`  ${file}: ${marker}`);
-    console.error("Fill them in apps/site/src (and docs/legal), or use `npm run deploy:preview` for a review deployment.");
+    console.error(
+      "Fill them in apps/site/src (and docs/legal), or use `npm run deploy:preview` for a review deployment.",
+    );
     process.exit(1);
   }
   console.log("No placeholders left.");

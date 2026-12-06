@@ -126,7 +126,7 @@ def test_smart_search_model_choices_mirror_the_canonical_manifest() -> None:
     specs, default_id = _manifest(CANONICAL_MANIFEST)
     definition = SETTINGS_BY_KEY["smart_search_model"]
 
-    assert SMART_SEARCH_MODEL_IDS == tuple(spec.model_id for spec in specs)
+    assert tuple(spec.model_id for spec in specs) == SMART_SEARCH_MODEL_IDS
     assert definition.choices == SMART_SEARCH_MODEL_IDS
     assert definition.default == DEFAULT_SMART_SEARCH_MODEL_ID == default_id == "embeddinggemma-2-q8_0"
     assert dict(MANAGED_MODEL_DIMS) == {spec.model_id: spec.matryoshka_dims for spec in specs}
@@ -157,7 +157,9 @@ def test_registry_mirror_matches_the_shipped_manifest_when_present() -> None:
         ("embedding_threads", SettingValueType.INTEGER, default_embedding_threads(os.cpu_count() or 1)),
     ],
 )
-def test_smart_search_registry_entries_match_settings_model(key: str, value_type: SettingValueType, default: object) -> None:
+def test_smart_search_registry_entries_match_settings_model(
+    key: str, value_type: SettingValueType, default: object
+) -> None:
     definition = SETTINGS_BY_KEY[key]
 
     assert (definition.group, definition.value_type, definition.default) == ("ai", value_type, default)
@@ -231,7 +233,9 @@ def test_settings_model_accepts_the_old_field_name() -> None:
 
 def test_import_preview_maps_legacy_aliases_to_new_keys() -> None:
     preview = asyncio.run(
-        _service().import_preview("JINA_MODEL_PATH=/models/own.gguf\nBENTO_EMBEDDING_THREADS=2\nEMBEDDINGS_PROVIDER=jina")
+        _service().import_preview(
+            "JINA_MODEL_PATH=/models/own.gguf\nBENTO_EMBEDDING_THREADS=2\nEMBEDDINGS_PROVIDER=jina"
+        )
     )
     items = {item["env_key"]: item for item in preview["items"]}
 
@@ -261,7 +265,9 @@ def test_saved_jina_with_an_existing_model_becomes_custom(tmp_path: Path) -> Non
 def test_saved_jina_without_a_model_becomes_disabled(tmp_path: Path) -> None:
     snapshot = resolve_effective_settings(
         persisted=_saved(
-            embeddings_provider="jina", custom_model_path=str(tmp_path / "missing.gguf"), data_dir=str(tmp_path / "data")
+            embeddings_provider="jina",
+            custom_model_path=str(tmp_path / "missing.gguf"),
+            data_dir=str(tmp_path / "data"),
         ),
         environ={},
         runtime_mode="desktop",
@@ -427,7 +433,9 @@ def test_embedding_server_url_must_be_http_and_warns_off_device() -> None:
 
     remote = _validate({"embedding_server_url": "http://192.168.1.5:8080"})
     assert remote.valid is True
-    assert ("embedding_server_url", "embedding_server_not_local") in [(issue.key, issue.code) for issue in remote.warnings]
+    assert ("embedding_server_url", "embedding_server_not_local") in [
+        (issue.key, issue.code) for issue in remote.warnings
+    ]
 
 
 def test_custom_model_probes(tmp_path: Path) -> None:
@@ -442,7 +450,10 @@ def test_custom_model_probes(tmp_path: Path) -> None:
     relative = _validate({**base, "custom_model_path": "own.gguf"}, run_probes=True)
 
     assert passed.valid is True
-    assert [(probe.key, probe.status) for probe in passed.probes] == [("data_dir", "passed"), ("custom_model_path", "passed")]
+    assert [(probe.key, probe.status) for probe in passed.probes] == [
+        ("data_dir", "passed"),
+        ("custom_model_path", "passed"),
+    ]
     assert _codes(failed) == [("custom_mmproj_path", "settings_probe_failed")]
     # Relative paths resolve against the data directory's parent, like the runtime.
     assert relative.valid is True
@@ -496,7 +507,9 @@ def test_smart_search_model_is_visible_only_with_more_than_one_model(monkeypatch
 def test_model_file_probe_reads_custom_model_path(monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path) -> None:
     model = tmp_path / "own.gguf"
     model.write_bytes(b"GGUF")
-    monkeypatch.setattr(launcher, "get_settings", lambda: Settings(data_dir=str(tmp_path), custom_model_path=str(model)))
+    monkeypatch.setattr(
+        launcher, "get_settings", lambda: Settings(data_dir=str(tmp_path), custom_model_path=str(model))
+    )
 
     assert launcher.main(("probe", "model-file")) == 0
     output = capsys.readouterr().out
@@ -504,7 +517,9 @@ def test_model_file_probe_reads_custom_model_path(monkeypatch: pytest.MonkeyPatc
     assert str(model) not in output
 
 
-def test_model_file_probe_fails_without_a_configured_path(monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path) -> None:
+def test_model_file_probe_fails_without_a_configured_path(
+    monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path
+) -> None:
     monkeypatch.setattr(launcher, "get_settings", lambda: Settings(data_dir=str(tmp_path)))
 
     assert launcher.main(("probe", "model-file")) == 1

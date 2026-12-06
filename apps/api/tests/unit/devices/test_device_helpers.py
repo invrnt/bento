@@ -5,6 +5,7 @@ import json
 from datetime import UTC, datetime
 
 import pytest
+from tests.unit.pairing.pairing_doubles import LAYOUT, MemoryDevices, MemoryTransport, MemoryVault, StubAccount
 
 from bento.adapters.security import VaultCrypto
 from bento.application.devices import (
@@ -21,7 +22,6 @@ from bento.domain.devices import Device, DevicePlatform
 from bento.domain.errors import StorageUnavailableError, TelegramAccountError
 from bento.domain.sync import SyncMessageKind
 from bento.domain.vault import VaultHeader
-from tests.unit.pairing.pairing_doubles import LAYOUT, MemoryDevices, MemoryTransport, MemoryVault, StubAccount
 
 NOW = datetime(2026, 10, 31, 12, tzinfo=UTC)
 DEVICE = Device(
@@ -35,7 +35,13 @@ DEVICE = Device(
 
 def _authorization(hash_: int, model: str, *, current: bool = False) -> TelegramAuthorization:
     return TelegramAuthorization(
-        hash=hash_, device_model=model, platform="linux", app_name="Bento", created_at=NOW, last_active_at=NOW, current=current
+        hash=hash_,
+        device_model=model,
+        platform="linux",
+        app_name="Bento",
+        created_at=NOW,
+        last_active_at=NOW,
+        current=current,
     )
 
 
@@ -73,7 +79,9 @@ class _FailingHeaderVault(MemoryVault):
 
 
 class _TerminatingAccount(StubAccount):
-    def __init__(self, authorizations: tuple[TelegramAuthorization, ...], error: TelegramAccountError | None = None) -> None:
+    def __init__(
+        self, authorizations: tuple[TelegramAuthorization, ...], error: TelegramAccountError | None = None
+    ) -> None:
         super().__init__()
         self.authorizations = authorizations
         self.error = error
@@ -88,7 +96,9 @@ class _TerminatingAccount(StubAccount):
         self.terminated.append(authorization_hash)
 
 
-def _service(vault: MemoryVault, account: StubAccount, devices: MemoryDevices, transport: MemoryTransport) -> DeviceService:
+def _service(
+    vault: MemoryVault, account: StubAccount, devices: MemoryDevices, transport: MemoryTransport
+) -> DeviceService:
     return DeviceService(
         devices=devices,
         vault=vault,  # type: ignore[arg-type]
@@ -128,7 +138,9 @@ def test_rotation_reports_an_incomplete_header_update_and_can_be_retried() -> No
         assert devices.items[other.device_id].removed_at == NOW
         assert vault.keyring is not None and vault.keyring.current_epoch == 2
         [keys] = [transport.documents[ref.message_id] for ref in transport.messages if ref.kind is SyncMessageKind.KEYS]
-        assert set(json.loads(keys)["grants"]) == {vault.identity.device_id}, "no grant for the removed or keyless device"
+        assert set(json.loads(keys)["grants"]) == {vault.identity.device_id}, (
+            "no grant for the removed or keyless device"
+        )
         message = parse_keys_message(keys)
         assert message.sender_device_id == vault.identity.device_id
         assert message.removed_device_ids == (other.device_id,)
@@ -152,7 +164,12 @@ def test_rotation_reports_an_incomplete_header_update_and_can_be_retried() -> No
         retry = await _service(working, account, devices, transport).remove(other.device_id)
         assert retry.device.removed_at == NOW and retry.recovery_code
         assert header_box[-1].current_epoch == 3 and header_box[-1].mac is None
-        assert crypto.unwrap_with_recovery(header_box[-1].recovery, retry.recovery_code, vault_id=LAYOUT.vault_id).current_epoch == 3
+        assert (
+            crypto.unwrap_with_recovery(
+                header_box[-1].recovery, retry.recovery_code, vault_id=LAYOUT.vault_id
+            ).current_epoch
+            == 3
+        )
 
     asyncio.run(scenario())
 
@@ -181,8 +198,14 @@ def test_rotation_grants_are_sender_authenticated_and_list_every_removed_device(
         devices = MemoryDevices()
         for identity, removed_at in ((kept, None), (removed, None), (earlier, NOW)):
             await devices.save(
-                Device(id=identity.device_id, name="Equipo", platform=DevicePlatform.LINUX,
-                       public_key=b64url_encode(identity.public_key), added_at=NOW, removed_at=removed_at)
+                Device(
+                    id=identity.device_id,
+                    name="Equipo",
+                    platform=DevicePlatform.LINUX,
+                    public_key=b64url_encode(identity.public_key),
+                    added_at=NOW,
+                    removed_at=removed_at,
+                )
             )
         transport = MemoryTransport()
         with pytest.raises(DeviceRotationIncompleteError):

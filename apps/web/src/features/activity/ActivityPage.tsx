@@ -1,5 +1,3 @@
-import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import {
   Activity as ActivityIcon,
   ArrowRight,
@@ -25,10 +23,12 @@ import {
   Unplug,
   Upload,
 } from "lucide-react";
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { AttentionItem, TransferStats } from "../../api/activity";
-import { getBackupPolicy, updateBackupPolicy } from "../../api/backup";
 import type { BackupPolicy } from "../../api/backup";
+import { getBackupPolicy, updateBackupPolicy } from "../../api/backup";
 import { retryJob } from "../../api/jobs";
 import { requestSyncNow } from "../../api/sync";
 import { Button } from "../../components/Button";
@@ -37,12 +37,13 @@ import { PageHeader } from "../../components/PageHeader";
 import { ProgressBar } from "../../components/ProgressBar";
 import { ErrorState, LoadingState } from "../../components/States";
 import { showToast } from "../../components/Toast";
-import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatDuration, formatMessage, formatNumber } from "../../lib/format";
 import { navigateTo } from "../../lib/navigation";
 import { usePolledResource } from "../../lib/usePolledResource";
+import type { ActivityStatusKind } from "./activityModel";
 import {
   actionableAttention,
   appRoutes,
@@ -55,9 +56,8 @@ import {
   transferCount,
   transferPercent,
 } from "./activityModel";
-import type { ActivityStatusKind } from "./activityModel";
-import { activityStore, useActivity } from "./activityStore";
 import type { ActivityStore } from "./activityStore";
+import { activityStore, useActivity } from "./activityStore";
 
 export type ActivityPageApi = {
   getBackupPolicy: () => Promise<BackupPolicy>;
@@ -177,7 +177,10 @@ export function ActivityPage({
       {activity ? (
         <>
           <Card as="section" aria-labelledby="activity-status-title" className="flex items-start gap-4" padding="lg">
-            <span aria-hidden="true" className={cx("grid size-11 shrink-0 place-items-center rounded-lg [&_svg]:size-5", hero.tile)}>
+            <span
+              aria-hidden="true"
+              className={cx("grid size-11 shrink-0 place-items-center rounded-lg [&_svg]:size-5", hero.tile)}
+            >
               {hero.icon}
             </span>
             <div className="min-w-0 pt-0.5">
@@ -229,9 +232,16 @@ export function ActivityPage({
         </>
       ) : null}
 
-      <section aria-labelledby="activity-advanced-title" className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
+      <section
+        aria-labelledby="activity-advanced-title"
+        className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between"
+      >
         <div className="flex min-w-0 gap-3">
-          <ActivityIcon aria-hidden="true" className="mt-0.5 size-[1.125rem] shrink-0 text-ink-subtle" strokeWidth={1.75} />
+          <ActivityIcon
+            aria-hidden="true"
+            className="mt-0.5 size-[1.125rem] shrink-0 text-ink-subtle"
+            strokeWidth={1.75}
+          />
           <div className="min-w-0">
             <h2 className="text-sm font-medium text-ink" id="activity-advanced-title">
               {t("activity.advanced.title")}
@@ -281,7 +291,10 @@ function TransferCard({
         <h2 className="text-base font-semibold text-ink">{t(titleKey)}</h2>
         {count > 0 ? (
           <span className="ml-auto text-sm tabular-nums text-ink-muted">
-            {formatMessage("activity.transfer.counts", { active: formatNumber(stats.active), queued: formatNumber(stats.queued) })}
+            {formatMessage("activity.transfer.counts", {
+              active: formatNumber(stats.active),
+              queued: formatNumber(stats.queued),
+            })}
           </span>
         ) : null}
       </div>
@@ -377,7 +390,13 @@ function AttentionRow({
         </div>
       </div>
       {action && actionKey ? (
-        <Button className="self-start sm:self-center" leadingIcon={action.icon} loading={pending} onClick={onRun} size="sm">
+        <Button
+          className="self-start sm:self-center"
+          leadingIcon={action.icon}
+          loading={pending}
+          onClick={onRun}
+          size="sm"
+        >
           {t(actionKey)}
         </Button>
       ) : null}

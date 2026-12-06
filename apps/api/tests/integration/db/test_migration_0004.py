@@ -11,6 +11,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, func, select
+from tests.integration.db.support import NOW, FixedClock, make_asset, migrated_session_factory
 
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog, SQLiteThumbnailCatalog
 from bento.adapters.repositories.assets import SQLiteAssetRepository
@@ -20,7 +21,6 @@ from bento.domain.security import EncryptionMetadata, EncryptionMode
 from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
 from bento.infrastructure.db.engine import create_session_factory, session_scope, sqlite_url
 from bento.infrastructure.db.models import Base, BlobPartModel
-from tests.integration.db.support import NOW, FixedClock, make_asset, migrated_session_factory
 
 NEW_TABLES = {
     "blob_parts",
@@ -75,8 +75,8 @@ def test_0004_upgrades_existing_rows_and_downgrades_cleanly(tmp_path: Path) -> N
 
     command.upgrade(config, "head")
 
-    assert NEW_TABLES <= _tables(db_path)
-    assert NEW_BLOB_COLUMNS <= _columns(db_path, "blob_refs")
+    assert _tables(db_path) >= NEW_TABLES
+    assert _columns(db_path, "blob_refs") >= NEW_BLOB_COLUMNS
     assert {"ix_backup_files_state", "ix_cache_entries_last_accessed_at"} <= _indexes(db_path)
     catalog = SQLiteBlobRefCatalog(create_session_factory(sqlite_url(db_path)), FixedClock())
     legacy = asyncio.run(catalog.get("blob_legacy"))
@@ -91,7 +91,7 @@ def test_0004_upgrades_existing_rows_and_downgrades_cleanly(tmp_path: Path) -> N
     with sqlite3.connect(db_path) as connection:
         assert connection.execute("SELECT id, file_id FROM blob_refs").fetchall() == [("blob_legacy", "file-1")]
     command.upgrade(config, "head")
-    assert NEW_TABLES <= _tables(db_path)
+    assert _tables(db_path) >= NEW_TABLES
 
 
 def test_migrated_schema_matches_orm_models(tmp_path: Path) -> None:
@@ -175,7 +175,9 @@ def test_blob_parts_epoch_and_format_round_trip_through_the_catalog(tmp_path: Pa
         with sqlite3.connect(tmp_path / "bento.sqlite3") as connection:
             connection.execute("PRAGMA foreign_keys=ON")
             connection.execute("DELETE FROM blob_refs WHERE id = 'blob_thumb'")
-            assert connection.execute("SELECT COUNT(*) FROM blob_parts WHERE blob_ref_id = 'blob_thumb'").fetchone() == (0,)
+            assert connection.execute(
+                "SELECT COUNT(*) FROM blob_parts WHERE blob_ref_id = 'blob_thumb'"
+            ).fetchone() == (0,)
 
     asyncio.run(scenario())
 
@@ -214,7 +216,9 @@ def test_device_repository_round_trip_and_single_current_device(tmp_path: Path) 
         assert await repository.list(include_removed=True) == (laptop, removed)
 
         await repository.save(replace(removed, current=True))
-        assert [device.id for device in await repository.list(include_removed=True) if device.current] == ["dev_desktop"]
+        assert [device.id for device in await repository.list(include_removed=True) if device.current] == [
+            "dev_desktop"
+        ]
 
     asyncio.run(scenario())
 

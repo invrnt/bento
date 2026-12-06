@@ -54,7 +54,13 @@ def test_extra_chunks_are_left_out_before_the_op_outgrows_the_cap() -> None:
 
 
 def test_old_peers_without_space_are_an_unknown_space() -> None:
-    old = {"provider": "mock", "dimensions": 2, "vector_b64_f32": embedding_fields(provider="mock", dimensions=2, vector=(1.0, 0.0))["embedding"]["vector_b64_f32"]}
+    old = {
+        "provider": "mock",
+        "dimensions": 2,
+        "vector_b64_f32": embedding_fields(provider="mock", dimensions=2, vector=(1.0, 0.0))["embedding"][
+            "vector_b64_f32"
+        ],
+    }
 
     parsed = _parse_embedding(old)
 

@@ -1,5 +1,3 @@
-import { useEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
 import {
   ArrowLeft,
   Check,
@@ -17,9 +15,11 @@ import {
   Unplug,
   Users,
 } from "lucide-react";
-
-import { apiClient } from "../../api/client";
+import type { FormEvent, ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../../api/client";
+import { apiClient } from "../../api/client";
+import type { Pairing } from "../../api/pairing";
 import {
   cancelPairing,
   confirmPairing,
@@ -29,7 +29,6 @@ import {
   showPairingCode,
   terminalPairingStates,
 } from "../../api/pairing";
-import type { Pairing } from "../../api/pairing";
 import { getVault, unlockVault } from "../../api/vault";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
@@ -48,14 +47,24 @@ import { useBootstrapStatus } from "../onboarding/useBootstrapStatus";
 import { useSecondsLeft } from "../onboarding/useNow";
 import { RecoveryCodeForm } from "../recovery/RecoveryCodeForm";
 import { recoveryErrorKey } from "../recovery/recoveryCode";
-import { formatPairingInput, isCompletePairingCode } from "./pairingCode";
-import { pairingProblem, pairingProblemKeys } from "./pairingErrors";
-import type { PairingProblem } from "./pairingErrors";
 import { PairingVaultSummary } from "./PairingVaultSummary";
+import { formatPairingInput, isCompletePairingCode } from "./pairingCode";
+import type { PairingProblem } from "./pairingErrors";
+import { pairingProblem, pairingProblemKeys } from "./pairingErrors";
 import { SasEmojis } from "./SasEmojis";
 import { usePairingSession } from "./usePairingSession";
 
-export type JoinStep = "code" | "show" | "pairing" | "signin" | "choose" | "recovery" | "no-vault" | "bootstrap" | "already" | "removed";
+export type JoinStep =
+  | "code"
+  | "show"
+  | "pairing"
+  | "signin"
+  | "choose"
+  | "recovery"
+  | "no-vault"
+  | "bootstrap"
+  | "already"
+  | "removed";
 
 export type JoinScreenProps = {
   /** This device is already part of a vault (e.g. a join link opened on a set-up device). */
@@ -114,7 +123,8 @@ export function JoinScreen({
   }, [initialCode]);
 
   useEffect(() => {
-    if (step === "pairing" && (pairing?.state === "bootstrapping" || pairing?.state === "completed")) setStep("bootstrap");
+    if (step === "pairing" && (pairing?.state === "bootstrapping" || pairing?.state === "completed"))
+      setStep("bootstrap");
   }, [pairing?.state, step]);
 
   // Once the phone scanned the code the session moves on: from here it looks exactly like joining with a typed code.
@@ -213,7 +223,8 @@ export function JoinScreen({
     showRequest.current += 1;
     setShowing(false);
     setShowProblem(null);
-    if (pairing && !terminalPairingStates.has(pairing.state)) void cancelPairing(pairing.id, client).catch(() => undefined);
+    if (pairing && !terminalPairingStates.has(pairing.state))
+      void cancelPairing(pairing.id, client).catch(() => undefined);
     setStarted(null);
     setMismatch(false);
     setConfirmFailed(false);
@@ -252,7 +263,11 @@ export function JoinScreen({
             {t("join.already.back")}
           </Button>
         }
-        hero={<HeroIcon tone="success"><CircleCheck /></HeroIcon>}
+        hero={
+          <HeroIcon tone="success">
+            <CircleCheck />
+          </HeroIcon>
+        }
         stepKey="already"
         title={t("join.already.title")}
         width="md"
@@ -278,7 +293,12 @@ export function JoinScreen({
             {t("join.signin.checking")}
           </p>
         ) : (
-          <TelegramSignIn client={client} onAuthorized={() => void afterSignIn()} pollIntervalMs={loginPollIntervalMs} qrRefreshMs={qrRefreshMs} />
+          <TelegramSignIn
+            client={client}
+            onAuthorized={() => void afterSignIn()}
+            pollIntervalMs={loginPollIntervalMs}
+            qrRefreshMs={qrRefreshMs}
+          />
         )}
       </SetupFrame>
     );
@@ -300,7 +320,11 @@ export function JoinScreen({
             ) : null}
           </>
         }
-        hero={<HeroIcon><ShieldCheck /></HeroIcon>}
+        hero={
+          <HeroIcon>
+            <ShieldCheck />
+          </HeroIcon>
+        }
         stepKey="choose"
         title={t("join.choose.title")}
       >
@@ -312,7 +336,12 @@ export function JoinScreen({
             onClick={() => void requestAccess()}
             title={t("join.choose.request.title")}
           />
-          <ChoiceCard body={t("join.choose.recovery.body")} icon={<LifeBuoy />} onClick={() => openRecovery("choose")} title={t("join.choose.recovery.title")} />
+          <ChoiceCard
+            body={t("join.choose.recovery.body")}
+            icon={<LifeBuoy />}
+            onClick={() => openRecovery("choose")}
+            title={t("join.choose.recovery.title")}
+          />
           {requestProblem ? <ProblemCallout problem={requestProblem} /> : null}
         </div>
       </SetupFrame>
@@ -328,11 +357,21 @@ export function JoinScreen({
             {t("setup.back")}
           </Button>
         }
-        hero={<HeroIcon><LifeBuoy /></HeroIcon>}
+        hero={
+          <HeroIcon>
+            <LifeBuoy />
+          </HeroIcon>
+        }
         stepKey="recovery"
         title={t("join.recovery.title")}
       >
-        <RecoveryCodeForm busy={unlocking} error={unlockError} onChange={() => setUnlockError(null)} onSubmit={(value) => void unlock(value)} submitLabel={t("join.recovery.submit")} />
+        <RecoveryCodeForm
+          busy={unlocking}
+          error={unlockError}
+          onChange={() => setUnlockError(null)}
+          onSubmit={(value) => void unlock(value)}
+          submitLabel={t("join.recovery.submit")}
+        />
       </SetupFrame>
     );
   }
@@ -365,7 +404,11 @@ export function JoinScreen({
             </div>
           </>
         }
-        hero={<HeroIcon><Unplug /></HeroIcon>}
+        hero={
+          <HeroIcon>
+            <Unplug />
+          </HeroIcon>
+        }
         stepKey="removed"
         title={t("join.removed.title")}
       />
@@ -388,7 +431,11 @@ export function JoinScreen({
             ) : null}
           </>
         }
-        hero={<HeroIcon tone="warning"><TriangleAlert /></HeroIcon>}
+        hero={
+          <HeroIcon tone="warning">
+            <TriangleAlert />
+          </HeroIcon>
+        }
         stepKey="no-vault"
         title={t("join.noVault.title")}
         width="md"
@@ -406,7 +453,8 @@ export function JoinScreen({
         onCancel={() => leavePairing("code")}
         onNoDevice={() => leavePairing("signin")}
         onRegenerate={() => {
-          if (pairing && !terminalPairingStates.has(pairing.state)) void cancelPairing(pairing.id, client).catch(() => undefined);
+          if (pairing && !terminalPairingStates.has(pairing.state))
+            void cancelPairing(pairing.id, client).catch(() => undefined);
           void showCode();
         }}
         onUseTelegram={() => leavePairing("signin")}
@@ -440,7 +488,8 @@ export function JoinScreen({
     );
   }
 
-  const fieldError = joinProblem === "wrongCode" || joinProblem === "notFound" ? t(pairingProblemKeys[joinProblem]) : undefined;
+  const fieldError =
+    joinProblem === "wrongCode" || joinProblem === "notFound" ? t(pairingProblemKeys[joinProblem]) : undefined;
   // Arriving from the "removed" explanation, going back returns there.
   const codeBack = initialStep === "removed" ? () => setStep("removed") : onBack;
 
@@ -461,13 +510,25 @@ export function JoinScreen({
           </Button>
         </>
       }
-      hero={<HeroIcon><MonitorSmartphone /></HeroIcon>}
+      hero={
+        <HeroIcon>
+          <MonitorSmartphone />
+        </HeroIcon>
+      }
       stepKey="code"
       title={t("join.code.title")}
     >
       <div className="grid gap-5">
-        <ChoiceCard body={t("join.show.choice.body")} icon={<ScanQrCode />} onClick={() => void showCode()} title={t("join.show.choice.title")} />
-        <p className="flex items-center gap-3 text-xs font-medium uppercase tracking-wide text-ink-subtle" aria-hidden="true">
+        <ChoiceCard
+          body={t("join.show.choice.body")}
+          icon={<ScanQrCode />}
+          onClick={() => void showCode()}
+          title={t("join.show.choice.title")}
+        />
+        <p
+          className="flex items-center gap-3 text-xs font-medium uppercase tracking-wide text-ink-subtle"
+          aria-hidden="true"
+        >
           <span className="h-px flex-1 bg-line" />
           {t("join.show.or")}
           <span className="h-px flex-1 bg-line" />
@@ -519,7 +580,10 @@ function StepList({ steps }: { steps: string[] }) {
     <ol className="grid gap-3.5">
       {steps.map((text, index) => (
         <li className="flex gap-3 text-base text-ink" key={text}>
-          <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent-ink">
+          <span
+            aria-hidden="true"
+            className="grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent-ink"
+          >
             {index + 1}
           </span>
           <span className="pt-0.5">{text}</span>
@@ -597,7 +661,10 @@ function ShowCodeStep({
               {live?.qr && !expired ? (
                 <QrCode label={t("join.show.qr.label")} matrix={live.qr} />
               ) : (
-                <div className="grid aspect-square place-items-center rounded-lg bg-sunken text-ink-subtle" role="status">
+                <div
+                  className="grid aspect-square place-items-center rounded-lg bg-sunken text-ink-subtle"
+                  role="status"
+                >
                   {expired ? <Timer aria-hidden="true" className="size-8" /> : <Spinner />}
                   {starting ? <span className="sr-only">{t("join.show.loading")}</span> : null}
                 </div>
@@ -696,7 +763,11 @@ function PairingStep({
       <SetupFrame
         description={t("join.pairing.mismatchBody")}
         footer={failureFooter}
-        hero={<HeroIcon tone="warning"><ShieldAlert /></HeroIcon>}
+        hero={
+          <HeroIcon tone="warning">
+            <ShieldAlert />
+          </HeroIcon>
+        }
         stepKey="pairing-mismatch"
         title={t("join.pairing.mismatchTitle")}
         width="md"
@@ -781,7 +852,10 @@ function PairingStep({
               {pairing.telegram_qr ? (
                 <QrCode label={t("signIn.qr.label")} matrix={pairing.telegram_qr} />
               ) : (
-                <div className="grid aspect-square place-items-center rounded-lg bg-sunken text-ink-subtle" role="status">
+                <div
+                  className="grid aspect-square place-items-center rounded-lg bg-sunken text-ink-subtle"
+                  role="status"
+                >
                   <Spinner />
                 </div>
               )}
@@ -795,7 +869,11 @@ function PairingStep({
         <SetupFrame
           description={t("join.pairing.rejectedBody")}
           footer={failureFooter}
-          hero={<HeroIcon tone="warning"><TriangleAlert /></HeroIcon>}
+          hero={
+            <HeroIcon tone="warning">
+              <TriangleAlert />
+            </HeroIcon>
+          }
           stepKey="pairing-rejected"
           title={t("join.pairing.rejectedTitle")}
           width="md"
@@ -806,7 +884,11 @@ function PairingStep({
         <SetupFrame
           description={t("join.pairing.expiredBody")}
           footer={failureFooter}
-          hero={<HeroIcon tone="warning"><Timer /></HeroIcon>}
+          hero={
+            <HeroIcon tone="warning">
+              <Timer />
+            </HeroIcon>
+          }
           stepKey="pairing-expired"
           title={t("join.pairing.expiredTitle")}
           width="md"
@@ -817,7 +899,11 @@ function PairingStep({
         <SetupFrame
           description={t("join.pairing.cancelledBody")}
           footer={failureFooter}
-          hero={<HeroIcon tone="warning"><TriangleAlert /></HeroIcon>}
+          hero={
+            <HeroIcon tone="warning">
+              <TriangleAlert />
+            </HeroIcon>
+          }
           stepKey="pairing-cancelled"
           title={t("join.pairing.cancelledTitle")}
           width="md"
@@ -828,7 +914,11 @@ function PairingStep({
         <SetupFrame
           description={t(pairingProblemKeys[pairingProblem(pairing.error?.code)])}
           footer={failureFooter}
-          hero={<HeroIcon tone="danger"><TriangleAlert /></HeroIcon>}
+          hero={
+            <HeroIcon tone="danger">
+              <TriangleAlert />
+            </HeroIcon>
+          }
           stepKey="pairing-failed"
           title={t("join.pairing.failedTitle")}
           width="md"
@@ -837,7 +927,9 @@ function PairingStep({
     default:
       return (
         <SetupFrame
-          description={pairing.transport === "telegram" ? t("join.pairing.requestBody") : t("join.pairing.connectingBody")}
+          description={
+            pairing.transport === "telegram" ? t("join.pairing.requestBody") : t("join.pairing.connectingBody")
+          }
           footer={
             <Button onClick={onCancel} variant="ghost">
               {t("hostPair.cancel")}
@@ -856,7 +948,15 @@ function PairingStep({
   }
 }
 
-function BootstrapStep({ client, onDone, pollIntervalMs }: { client: ApiClient; onDone: () => void; pollIntervalMs: number }) {
+function BootstrapStep({
+  client,
+  onDone,
+  pollIntervalMs,
+}: {
+  client: ApiClient;
+  onDone: () => void;
+  pollIntervalMs: number;
+}) {
   const progress = useBootstrapStatus(client, pollIntervalMs);
 
   return (
@@ -867,7 +967,11 @@ function BootstrapStep({ client, onDone, pollIntervalMs }: { client: ApiClient; 
           {progress.finished ? t("join.bootstrap.open") : t("join.bootstrap.continue")}
         </Button>
       }
-      hero={<HeroIcon tone={progress.finished ? "success" : "accent"}>{progress.finished ? <CircleCheck /> : <CloudDownload />}</HeroIcon>}
+      hero={
+        <HeroIcon tone={progress.finished ? "success" : "accent"}>
+          {progress.finished ? <CircleCheck /> : <CloudDownload />}
+        </HeroIcon>
+      }
       stepKey="bootstrap"
       title={progress.finished ? t("join.bootstrap.doneTitle") : t("join.bootstrap.title")}
     >

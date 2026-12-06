@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-
-import { emptyTrash, listTrash, purgeTrash, restoreTrash } from "../../api/trash";
 import type { TrashItem } from "../../api/trash";
+import { emptyTrash, listTrash, purgeTrash, restoreTrash } from "../../api/trash";
 
 export type TrashApi = {
   empty: () => Promise<{ purged: number }>;
-  list: (params: { cursor?: string | null; limit?: number }) => Promise<{ items: TrashItem[]; next_cursor: string | null }>;
+  list: (params: {
+    cursor?: string | null;
+    limit?: number;
+  }) => Promise<{ items: TrashItem[]; next_cursor: string | null }>;
   purge: (ids: string[]) => Promise<{ purged: number }>;
   restore: (ids: string[]) => Promise<{ restored: number }>;
 };
@@ -28,7 +30,13 @@ export type TrashState = {
 };
 
 export function useTrash(api: TrashApi) {
-  const [state, setState] = useState<TrashState>({ error: null, items: [], loadingMore: false, nextCursor: null, status: "loading" });
+  const [state, setState] = useState<TrashState>({
+    error: null,
+    items: [],
+    loadingMore: false,
+    nextCursor: null,
+    status: "loading",
+  });
   const generation = useRef(0);
 
   const reload = useCallback(async () => {
@@ -63,7 +71,10 @@ export function useTrash(api: TrashApi) {
       if (current === generation.current) {
         setState((previous) => ({
           ...previous,
-          items: [...previous.items, ...page.items.filter((item) => !previous.items.some((known) => known.id === item.id))],
+          items: [
+            ...previous.items,
+            ...page.items.filter((item) => !previous.items.some((known) => known.id === item.id)),
+          ],
           loadingMore: false,
           nextCursor: page.next_cursor,
         }));

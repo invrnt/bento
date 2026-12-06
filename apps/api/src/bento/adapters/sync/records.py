@@ -158,7 +158,9 @@ class HlcCursor:
 class OpWriter:
     """Adds outbox rows and local field clocks/tombstones for local ops, in the caller's transaction."""
 
-    def __init__(self, session: Session, config: CaptureConfig, *, now_ms: NowMs = system_now_ms, now: Now = system_now) -> None:
+    def __init__(
+        self, session: Session, config: CaptureConfig, *, now_ms: NowMs = system_now_ms, now: Now = system_now
+    ) -> None:
         self._session = session
         self._config = config
         self._now = now
@@ -224,7 +226,10 @@ class OpWriter:
                     self._purged.add(key)
                     self._session.add(
                         SyncPurgedModel(
-                            entity=operation.entity.value, entity_id=operation.entity_id, hlc=operation.hlc, purged_at=now
+                            entity=operation.entity.value,
+                            entity_id=operation.entity_id,
+                            hlc=operation.hlc,
+                            purged_at=now,
                         )
                     )
         self.count += 1

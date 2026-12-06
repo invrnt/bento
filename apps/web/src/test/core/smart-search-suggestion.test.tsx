@@ -8,19 +8,37 @@ import { fakeApi } from "./testkit";
 vi.hoisted(() => Object.defineProperty(navigator, "language", { configurable: true, value: "es-ES" }));
 
 const offer = {
-  dims: 768, display_name: "EmbeddingGemma 2", download_host: "huggingface.co", license_spdx: "Apache-2.0", license_url: "/api/smart-search/license",
-  model_id: "embeddinggemma-2-q8_0", size_bytes: 309_855_456,
+  dims: 768,
+  display_name: "EmbeddingGemma 2",
+  download_host: "huggingface.co",
+  license_spdx: "Apache-2.0",
+  license_url: "/api/smart-search/license",
+  model_id: "embeddinggemma-2-q8_0",
+  size_bytes: 309_855_456,
 };
 const statusOf = (overrides: Partial<SmartSearchStatus> = {}): SmartSearchStatus => ({
-  can_use_now: false, download: { bytes_done: 0, bytes_total: 0 }, error_code: null, failed_step: null, free_bytes: 52_613_349_376, indexing: { done: 0, total: 0 }, locked: false,
-  model: offer, search_available: false, space_id: null, state: "off", suggest_in_onboarding: true, update_available: null,
-  waiting_network: false, ...overrides,
+  can_use_now: false,
+  download: { bytes_done: 0, bytes_total: 0 },
+  error_code: null,
+  failed_step: null,
+  free_bytes: 52_613_349_376,
+  indexing: { done: 0, total: 0 },
+  locked: false,
+  model: offer,
+  search_available: false,
+  space_id: null,
+  state: "off",
+  suggest_in_onboarding: true,
+  update_available: null,
+  waiting_network: false,
+  ...overrides,
 });
 
 function setup(status: SmartSearchStatus = statusOf()) {
   const api = fakeApi({
     "GET /smart-search": () => status,
-    "POST /smart-search/activate": () => statusOf({ download: { bytes_done: 0, bytes_total: offer.size_bytes }, state: "downloading" }),
+    "POST /smart-search/activate": () =>
+      statusOf({ download: { bytes_done: 0, bytes_total: offer.size_bytes }, state: "downloading" }),
   });
   render(<SmartSearchSuggestion client={api.client} />);
   return api;
@@ -60,9 +78,13 @@ describe("onboarding smart search suggestion (D8)", () => {
     sheet = screen.getByRole("dialog", { name: "Activar la búsqueda por significado" });
     fireEvent.click(within(sheet).getByRole("button", { name: "Descargar y activar" }));
 
-    const started = await screen.findByText("La descarga sigue en segundo plano. Puedes verla en Ajustes › Búsqueda inteligente.");
+    const started = await screen.findByText(
+      "La descarga sigue en segundo plano. Puedes verla en Ajustes › Búsqueda inteligente.",
+    );
     await waitFor(() => expect(started.closest("[role=status]")).toHaveFocus());
-    expect(api.callsTo("POST /smart-search/activate")).toEqual([{ body: {}, method: "POST", path: "/smart-search/activate" }]);
+    expect(api.callsTo("POST /smart-search/activate")).toEqual([
+      { body: {}, method: "POST", path: "/smart-search/activate" },
+    ]);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

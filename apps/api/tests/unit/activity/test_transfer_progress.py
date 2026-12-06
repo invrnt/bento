@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 
-from bento.application.activity import ActivityService, ActivitySnapshot
 from tests.unit.activity.test_attention_announcer import Clock, Notifier, Policy, Source
+
+from bento.application.activity import ActivityService, ActivitySnapshot
 
 
 def _service(source: Source, notifier: Notifier) -> ActivityService:

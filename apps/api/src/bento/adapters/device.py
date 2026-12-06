@@ -80,9 +80,7 @@ class RateLimitedNotifier:
         """Send pending progress whose window has closed."""
         with self._lock:
             now = self._clock()
-            ready = [
-                kind for kind in self._pending if now - self._last_sent.get(kind, float("-inf")) >= self._interval
-            ]
+            ready = [kind for kind in self._pending if now - self._last_sent.get(kind, float("-inf")) >= self._interval]
             to_send = [self._pending.pop(kind) for kind in ready]
             for kind in ready:
                 self._last_sent[kind] = now

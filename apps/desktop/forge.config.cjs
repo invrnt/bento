@@ -27,20 +27,24 @@ function required(name) {
   return value;
 }
 
-const macSigning = isMacSigning ? {
-  osxSign: { identity: required("APPLE_SIGNING_IDENTITY") },
-  osxNotarize: {
-    appleId: required("APPLE_ID"),
-    appleIdPassword: required("APPLE_APP_SPECIFIC_PASSWORD"),
-    teamId: required("APPLE_TEAM_ID"),
-  },
-} : {};
-const windowsSigning = isWindowsSigning ? {
-  windowsSign: {
-    certificateFile: required("WINDOWS_CERTIFICATE_FILE"),
-    certificatePassword: required("WINDOWS_CERTIFICATE_PASSWORD"),
-  },
-} : {};
+const macSigning = isMacSigning
+  ? {
+      osxSign: { identity: required("APPLE_SIGNING_IDENTITY") },
+      osxNotarize: {
+        appleId: required("APPLE_ID"),
+        appleIdPassword: required("APPLE_APP_SPECIFIC_PASSWORD"),
+        teamId: required("APPLE_TEAM_ID"),
+      },
+    }
+  : {};
+const windowsSigning = isWindowsSigning
+  ? {
+      windowsSign: {
+        certificateFile: required("WINDOWS_CERTIFICATE_FILE"),
+        certificatePassword: required("WINDOWS_CERTIFICATE_PASSWORD"),
+      },
+    }
+  : {};
 
 module.exports = {
   outDir: path.resolve(__dirname, "../../dist/desktop"),
@@ -52,14 +56,21 @@ module.exports = {
     protocols: [{ name: "Bento", schemes: ["bento"] }],
     extendInfo: {
       // "Open with Bento" for any file without becoming the default handler.
-      CFBundleDocumentTypes: [{
-        CFBundleTypeName: "Bento",
-        CFBundleTypeRole: "Viewer",
-        LSHandlerRank: "Alternate",
-        LSItemContentTypes: ["public.data"],
-      }],
+      CFBundleDocumentTypes: [
+        {
+          CFBundleTypeName: "Bento",
+          CFBundleTypeRole: "Viewer",
+          LSHandlerRank: "Alternate",
+          LSItemContentTypes: ["public.data"],
+        },
+      ],
     },
-    icon: process.platform === "darwin" ? `${iconRoot}.icns` : process.platform === "win32" ? `${iconRoot}.ico` : `${iconRoot}.png`,
+    icon:
+      process.platform === "darwin"
+        ? `${iconRoot}.icns`
+        : process.platform === "win32"
+          ? `${iconRoot}.ico`
+          : `${iconRoot}.png`,
     ...macSigning,
     ...windowsSigning,
     extraResource: [path.join(sidecarBundle, "bento-sidecar"), buildConfig, trayIcons].concat(llamaServer),
@@ -78,10 +89,12 @@ module.exports = {
       config: {
         name: "bento",
         setupIcon: `${iconRoot}.ico`,
-        ...(isWindowsSigning ? {
-          certificateFile: required("WINDOWS_CERTIFICATE_FILE"),
-          certificatePassword: required("WINDOWS_CERTIFICATE_PASSWORD"),
-        } : {}),
+        ...(isWindowsSigning
+          ? {
+              certificateFile: required("WINDOWS_CERTIFICATE_FILE"),
+              certificatePassword: required("WINDOWS_CERTIFICATE_PASSWORD"),
+            }
+          : {}),
       },
     },
     { name: "@electron-forge/maker-dmg", platforms: ["darwin"], config: { format: "ULFO", icon: `${iconRoot}.icns` } },

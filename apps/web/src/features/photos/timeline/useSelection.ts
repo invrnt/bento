@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { PhotosApi } from "../../../api/photos";
+import type { ClickModifiers, SelectionState } from "./selection";
 import {
   bulkTarget,
   clickSelect,
@@ -11,7 +12,6 @@ import {
   setDay,
   toggleId,
 } from "./selection";
-import type { ClickModifiers, SelectionState } from "./selection";
 import type { TimelineFilter } from "./types";
 
 export type SelectionController = {
@@ -27,7 +27,11 @@ export type SelectionController = {
   toggle: (id: string) => void;
 };
 
-export function useSelection(api: PhotosApi, filter: TimelineFilter, orderedIds: readonly string[]): SelectionController {
+export function useSelection(
+  api: PhotosApi,
+  filter: TimelineFilter,
+  orderedIds: readonly string[],
+): SelectionController {
   const [state, setState] = useState<SelectionState>(emptySelection);
 
   useEffect(() => {
@@ -56,7 +60,8 @@ export function useSelection(api: PhotosApi, filter: TimelineFilter, orderedIds:
     range: useCallback((id: string) => setState((current) => selectRange(current, id, orderedIds)), [orderedIds]),
     selectAll: selectEverything,
     setDay: useCallback(
-      (dayIds: readonly string[], checked: boolean) => setState((current) => setDay(current, dayIds, checked, orderedIds)),
+      (dayIds: readonly string[], checked: boolean) =>
+        setState((current) => setDay(current, dayIds, checked, orderedIds)),
       [orderedIds],
     ),
     state,

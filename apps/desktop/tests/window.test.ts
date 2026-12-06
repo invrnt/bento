@@ -35,11 +35,13 @@ vi.mock("electron", () => ({
   },
 }));
 
-import { lockDownSession, createMainWindow } from "../src/main/window";
+import { createMainWindow, lockDownSession } from "../src/main/window";
 
 describe("BrowserWindow security", () => {
   it("creates a sandboxed, isolated renderer without Node or insecure features", () => {
-    const window = createMainWindow({ preloadPath: "/opt/bento/preload.js" }) as unknown as InstanceType<typeof electron.FakeWindow>;
+    const window = createMainWindow({ preloadPath: "/opt/bento/preload.js" }) as unknown as InstanceType<
+      typeof electron.FakeWindow
+    >;
     expect(window.options.webPreferences).toMatchObject({
       preload: "/opt/bento/preload.js",
       contextIsolation: true,
@@ -75,7 +77,8 @@ describe("BrowserWindow security", () => {
     const handlers = Object.fromEntries(window.webContents.on.mock.calls.map(([event, handler]) => [event, handler]));
     for (const eventName of ["will-navigate", "will-frame-navigate"]) {
       const preventDefault = vi.fn();
-      if (eventName === "will-frame-navigate") handlers[eventName]?.({ url: "https://attacker.example", preventDefault });
+      if (eventName === "will-frame-navigate")
+        handlers[eventName]?.({ url: "https://attacker.example", preventDefault });
       else handlers[eventName]?.({ preventDefault }, "https://attacker.example");
       expect(preventDefault).toHaveBeenCalledOnce();
     }

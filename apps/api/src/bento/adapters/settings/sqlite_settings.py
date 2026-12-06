@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from bento.domain.indexing import IndexProviderState
 from bento.domain.errors import SettingsRevisionConflictError, ValidationFailedError
+from bento.domain.indexing import IndexProviderState
 from bento.domain.settings import PersistedSettings, PublicSettings, SecretReferenceMutation, WorkerStatus
 from bento.domain.settings_registry import SETTINGS_BY_KEY
 from bento.domain.storage import StorageBackend

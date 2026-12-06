@@ -74,7 +74,9 @@ class TelegramImportService:
         next_cursor = str(items[-1].message_id) if len(items) >= PAGE_SIZE else None
         return MediaPage(items=items, next_cursor=next_cursor)
 
-    async def enqueue(self, chat_id: int, *, message_ids: tuple[int, ...] = (), all_items: bool = False) -> ImportQueued:
+    async def enqueue(
+        self, chat_id: int, *, message_ids: tuple[int, ...] = (), all_items: bool = False
+    ) -> ImportQueued:
         if not all_items and not message_ids:
             raise ValidationFailedError("Choose what to import", {"reason": "nothing_selected"})
         wanted = set(message_ids)

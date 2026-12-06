@@ -279,9 +279,7 @@ class HttpModelDownloader:
                 return self._write_failure(exc, part, done)
         return self._complete(digest.hexdigest(), file, part, final, progress, url)
 
-    def _finalize(
-        self, file: ModelFile, part: Path, final: Path, progress: _Progress, url: str
-    ) -> DownloadOutcome:
+    def _finalize(self, file: ModelFile, part: Path, final: Path, progress: _Progress, url: str) -> DownloadOutcome:
         """The `.part` already holds every byte (a stop right at the end, or a kill before the rename)."""
         digest = hashlib.sha256()
         with part.open("rb") as handle:

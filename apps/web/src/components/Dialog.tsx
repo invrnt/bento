@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef } from "react";
-import type { ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import type { ReactNode } from "react";
+import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 
 import { t } from "../i18n/dictionary";
 import { cx } from "../lib/cx";
@@ -135,11 +135,20 @@ export function Dialog({
               </p>
             ) : null}
           </div>
-          <IconButton className="-mr-1.5 -mt-0.5" icon={<X />} label={t("common.close")} onClick={() => onOpenChange(false)} />
+          <IconButton
+            className="-mr-1.5 -mt-0.5"
+            icon={<X />}
+            label={t("common.close")}
+            onClick={() => onOpenChange(false)}
+          />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-2 text-base text-ink-muted sm:px-6 sm:pb-6">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-2 text-base text-ink-muted sm:px-6 sm:pb-6">
+          {children}
+        </div>
         {actions ? (
-          <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-subtle px-5 py-3.5 sm:px-6">{actions}</div>
+          <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-subtle px-5 py-3.5 sm:px-6">
+            {actions}
+          </div>
         ) : null}
       </div>
     </div>,

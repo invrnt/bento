@@ -30,9 +30,9 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
-from dataset import documents, queries  # noqa: E402
+from dataset import documents, queries
 
-from bento.domain.smart_search import chunk_text, estimate_tokens, truncate_and_renormalize  # noqa: E402
+from bento.domain.smart_search import chunk_text, estimate_tokens, truncate_and_renormalize
 
 
 @dataclass(frozen=True)
@@ -99,11 +99,32 @@ class Server:
         key_file.write_text(self.key)
         key_file.chmod(0o600)
         self.argv = [
-            str(binary), "-m", str(model), "--embeddings", "--pooling", pooling,
-            "-c", "2048", "-ub", "2048", "-b", "2048", "-np", "1",
-            "-t", str(THREADS), "-tb", str(THREADS),
-            "--host", "127.0.0.1", "--port", str(self.port),
-            "--api-key-file", str(key_file), "--no-ui", "--offline",
+            str(binary),
+            "-m",
+            str(model),
+            "--embeddings",
+            "--pooling",
+            pooling,
+            "-c",
+            "2048",
+            "-ub",
+            "2048",
+            "-b",
+            "2048",
+            "-np",
+            "1",
+            "-t",
+            str(THREADS),
+            "-tb",
+            str(THREADS),
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(self.port),
+            "--api-key-file",
+            str(key_file),
+            "--no-ui",
+            "--offline",
         ]
         self.proc: subprocess.Popen[bytes] | None = None
 
@@ -177,7 +198,11 @@ def score(rankings: dict[str, list[str]], qs: list[dict[str, Any]]) -> dict[str,
         per_lang.setdefault(q["lang"], []).append((recall5, rr))
         per_lang.setdefault("all", []).append((recall5, rr))
     summary = {
-        lang: {"recall5": statistics.fmean(v[0] for v in vals), "mrr": statistics.fmean(v[1] for v in vals), "n": len(vals)}
+        lang: {
+            "recall5": statistics.fmean(v[0] for v in vals),
+            "mrr": statistics.fmean(v[1] for v in vals),
+            "n": len(vals),
+        }
         for lang, vals in per_lang.items()
     }
     return {"summary": summary, "queries": rows}
@@ -290,8 +315,8 @@ def main() -> None:
             langs = " ".join(f"{k}:{v['recall5']:.3f}/{v['mrr']:.3f}" for k, v in sorted(s.items()) if k != "all")
             print(f"| {r['model']} | {dims} | {s['all']['recall5']:.3f} | {s['all']['mrr']:.3f} | {langs} |")
         print(
-            f"  cold {r['cold_start_s']:.2f}s warm {r['warm_start_s']:.2f}s first-q {r['first_query_after_cold_s']*1000:.0f}ms "
-            f"rss idle {r['rss_idle_kib']['VmRSS']/1024:.0f}MiB after {r['rss_after_kib']['VmRSS']/1024:.0f}MiB hwm {r['rss_after_kib']['VmHWM']/1024:.0f}MiB "
+            f"  cold {r['cold_start_s']:.2f}s warm {r['warm_start_s']:.2f}s first-q {r['first_query_after_cold_s'] * 1000:.0f}ms "
+            f"rss idle {r['rss_idle_kib']['VmRSS'] / 1024:.0f}MiB after {r['rss_after_kib']['VmRSS'] / 1024:.0f}MiB hwm {r['rss_after_kib']['VmHWM'] / 1024:.0f}MiB "
             f"q p50 {r['query_ms']['p50']:.1f}ms p95 {r['query_ms']['p95']:.1f}ms thr {r['throughput']['chunks_per_s']:.2f} ch/s "
             f"est {r['estimator']}"
         )

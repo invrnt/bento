@@ -100,18 +100,33 @@ def _render_status(out: Output, data: dict[str, Any]) -> None:
     account = data.get("account") or {}
     sync = data.get("sync") or {}
     pairs: list[tuple[str, Any]] = [
-        (out.t("status.target"), f"{out.t('target.' + target['kind'])} · {target['url']} · v{version.get('version', '?')}"),
+        (
+            out.t("status.target"),
+            f"{out.t('target.' + target['kind'])} · {target['url']} · v{version.get('version', '?')}",
+        ),
         (out.t("status.storage"), out.t(f"storage.{data.get('storage_backend')}")),
     ]
     if data.get("storage_backend") != "local":
-        pairs.append((out.t("status.account"), account_label(account.get("account")) if not account.get("error") else out.t.error_message(account["error"]["code"], account["error"]["message"], {})))
+        pairs.append(
+            (
+                out.t("status.account"),
+                account_label(account.get("account"))
+                if not account.get("error")
+                else out.t.error_message(account["error"]["code"], account["error"]["message"], {}),
+            )
+        )
     if not vault.get("error"):
         usage_info = vault.get("usage") or {}
         pairs.append((out.t("status.vault"), out.t(f"vault.state.{vault.get('state')}")))
         if vault.get("state") == "ready":
             from bento.interfaces.cli.output import human_size
 
-            pairs.append((out.t("status.files"), f"{usage_info.get('files', 0)} · {human_size(usage_info.get('bytes', 0), out.lang)}"))
+            pairs.append(
+                (
+                    out.t("status.files"),
+                    f"{usage_info.get('files', 0)} · {human_size(usage_info.get('bytes', 0), out.lang)}",
+                )
+            )
             pairs.append((out.t("status.devices"), vault.get("devices_count")))
     if not sync.get("error"):
         pairs.append((out.t("status.sync"), out.t(f"sync.state.{sync.get('state')}")))
@@ -197,7 +212,9 @@ def login_flow(
                 status = dict(ctx.api.post("/account/login/qr"))
             if status.get("step") == "qr_pending" and status.get("qr_url") != shown:
                 shown = status.get("qr_url")
-                ctx.out.event("login_qr", {"qr_url": status.get("qr_url"), "qr_expires_at": status.get("qr_expires_at")})
+                ctx.out.event(
+                    "login_qr", {"qr_url": status.get("qr_url"), "qr_expires_at": status.get("qr_expires_at")}
+                )
                 show_qr(ctx, status.get("qr"), title=ctx.t("login.qr_refreshed"))
             if status.get("step") == "signed_out":
                 status = dict(ctx.api.post("/account/login/qr"))
@@ -206,9 +223,19 @@ def login_flow(
     if status.get("step") == "failed" or (status.get("error") and status.get("step") != "authorized"):
         raise _account_error(status)
     if status.get("step") == "code_required":
-        raise CliError("telegram_code_required", "Telegram is waiting for the login code", {"next": "bento login --code CODE"}, EXIT_SETUP_REQUIRED)
+        raise CliError(
+            "telegram_code_required",
+            "Telegram is waiting for the login code",
+            {"next": "bento login --code CODE"},
+            EXIT_SETUP_REQUIRED,
+        )
     if status.get("step") == "password_required":
-        raise CliError("telegram_password_required", "Telegram needs the 2FA password", {"next": "bento login --password-stdin"}, EXIT_SETUP_REQUIRED)
+        raise CliError(
+            "telegram_password_required",
+            "Telegram needs the 2FA password",
+            {"next": "bento login --password-stdin"},
+            EXIT_SETUP_REQUIRED,
+        )
     return status
 
 
@@ -251,7 +278,13 @@ def whoami(ctx: Context) -> int:
 
 
 COMMANDS = (
-    Command(("status",), "One-screen summary (exit 6 when setup is required)", "Resumen en una pantalla (sale con 6 si falta configurar)", status, output="Status"),
+    Command(
+        ("status",),
+        "One-screen summary (exit 6 when setup is required)",
+        "Resumen en una pantalla (sale con 6 si falta configurar)",
+        status,
+        output="Status",
+    ),
     Command(
         ("login",),
         "Sign in to Telegram (QR by default, or --phone)",
@@ -260,11 +293,33 @@ COMMANDS = (
         (
             arg("--phone", en="Phone number with country code", es="Teléfono con código de país", metavar="NUMBER"),
             arg("--code", en="Login code Telegram sent you", es="Código que te envió Telegram", metavar="CODE"),
-            arg("--password-stdin", en="Read the 2FA password from stdin", es="Lee la contraseña 2FA de stdin", action="store_true"),
-            arg("--no-wait", en="Start the QR login and return it", es="Inicia el QR y lo devuelve sin esperar", action="store_true"),
+            arg(
+                "--password-stdin",
+                en="Read the 2FA password from stdin",
+                es="Lee la contraseña 2FA de stdin",
+                action="store_true",
+            ),
+            arg(
+                "--no-wait",
+                en="Start the QR login and return it",
+                es="Inicia el QR y lo devuelve sin esperar",
+                action="store_true",
+            ),
         ),
         output="AccountStatus",
     ),
-    Command(("logout",), "Sign out of Telegram (keeps the local library)", "Cierra la sesión de Telegram (conserva la biblioteca local)", logout, output="AccountStatus"),
-    Command(("whoami",), "The signed-in Telegram account", "La cuenta de Telegram conectada", whoami, output="TelegramAccount"),
+    Command(
+        ("logout",),
+        "Sign out of Telegram (keeps the local library)",
+        "Cierra la sesión de Telegram (conserva la biblioteca local)",
+        logout,
+        output="AccountStatus",
+    ),
+    Command(
+        ("whoami",),
+        "The signed-in Telegram account",
+        "La cuenta de Telegram conectada",
+        whoami,
+        output="TelegramAccount",
+    ),
 )

@@ -1,5 +1,5 @@
-import { apiClient } from "./client";
 import type { ApiClient } from "./client";
+import { apiClient } from "./client";
 
 export type TelegramChat = { id: number; kind: "saved" | "user" | "group" | "channel"; title: string };
 

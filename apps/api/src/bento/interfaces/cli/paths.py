@@ -48,9 +48,7 @@ class BentoRef:
 
 
 def _invalid(text: str, reason: str) -> CliError:
-    return CliError(
-        "validation_failed", "Invalid Bento path", {"path": text, "reason": reason}, exit_code=2
-    )
+    return CliError("validation_failed", "Invalid Bento path", {"path": text, "reason": reason}, exit_code=2)
 
 
 def parse_ref(text: str) -> BentoRef:
@@ -63,9 +61,8 @@ def parse_ref(text: str) -> BentoRef:
     if len(raw) > MAX_PATH_LENGTH:
         raise _invalid(text, "too_long")
     must_be_folder = raw.endswith("/") and raw not in {"", "/"}
-    body = raw[1:] if raw.startswith("/") else raw
-    if body.endswith("/"):
-        body = body[:-1]
+    body = raw.removeprefix("/")
+    body = body.removesuffix("/")
     if not body:
         return BentoRef(text="/", item_id=None, segments=(), must_be_folder=False)
     segments = tuple(unicodedata.normalize("NFC", part) for part in body.split("/"))
@@ -113,4 +110,3 @@ def join_segments(base: BentoRef, relative: tuple[str, ...]) -> BentoRef:
         raise ValueError("resolve id: references to a path before joining")
     clean = tuple(unicodedata.normalize("NFC", part) for part in relative)
     return path_ref(base.segments + clean)
-

@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import io
-import json
 import stat
 import sys
 import tarfile
@@ -48,7 +47,7 @@ class _StaticServer:
         payloads = self._payloads
 
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:  # noqa: N802
+            def do_GET(self) -> None:
                 key = self.path.lstrip("/")
                 data = payloads.get(key)
                 if data is None:

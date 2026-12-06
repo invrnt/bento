@@ -13,8 +13,8 @@ from telethon import functions, types
 
 from bento.adapters.telegram_mtproto.media import message_media
 from bento.adapters.telegram_mtproto.session import MtprotoSession
-from bento.adapters.telegram_mtproto.upload import upload_input_file
 from bento.adapters.telegram_mtproto.transport import download_message
+from bento.adapters.telegram_mtproto.upload import upload_input_file
 from bento.domain.errors import ValidationFailedError
 from bento.domain.telegram import TelegramChat, TelegramChatKind, TelegramMediaItem, TelegramMediaKind
 from bento.domain.vault import VAULT_TITLE_PREFIX, parse_channel_marker

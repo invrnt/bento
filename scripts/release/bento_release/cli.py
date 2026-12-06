@@ -69,7 +69,9 @@ def _components(args: argparse.Namespace) -> tuple[str, ...]:
     skipped = set(args.skip.split(",")) if args.skip else set()
     unknown = (set(chosen) | skipped) - set(build.COMPONENTS)
     if unknown:
-        raise build.ReleaseError(f"unknown component(s): {', '.join(sorted(unknown))} (choose from {', '.join(build.COMPONENTS)})")
+        raise build.ReleaseError(
+            f"unknown component(s): {', '.join(sorted(unknown))} (choose from {', '.join(build.COMPONENTS)})"
+        )
     return tuple(c for c in build.COMPONENTS if c in chosen and c not in skipped)
 
 
@@ -92,7 +94,14 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 def cmd_import(args: argparse.Namespace) -> int:
     version = _version(args)
-    publish.import_artifacts(ROOT, _out(args, version), version, [Path(p).expanduser().resolve() for p in args.sources], publish.default_signing_key(args.signing_key), replace=args.replace)
+    publish.import_artifacts(
+        ROOT,
+        _out(args, version),
+        version,
+        [Path(p).expanduser().resolve() for p in args.sources],
+        publish.default_signing_key(args.signing_key),
+        replace=args.replace,
+    )
     return 0
 
 
@@ -109,7 +118,9 @@ def cmd_sign(args: argparse.Namespace) -> int:
 
 def cmd_verify(args: argparse.Namespace) -> int:
     directory = Path(args.directory).expanduser().resolve()
-    allowed = Path(args.allowed_signers).expanduser().resolve() if args.allowed_signers else ROOT / build.ALLOWED_SIGNERS
+    allowed = (
+        Path(args.allowed_signers).expanduser().resolve() if args.allowed_signers else ROOT / build.ALLOWED_SIGNERS
+    )
     print(signing.verify(directory, allowed))
     problems = signing.check_sums(directory)
     for problem in problems:
@@ -120,7 +131,11 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def _channels(value: str) -> list[str]:
-    return {"product": [inventory.PRODUCT], "android": [inventory.ANDROID], "all": [inventory.PRODUCT, inventory.ANDROID]}[value]
+    return {
+        "product": [inventory.PRODUCT],
+        "android": [inventory.ANDROID],
+        "all": [inventory.PRODUCT, inventory.ANDROID],
+    }[value]
 
 
 def cmd_tag(args: argparse.Namespace) -> int:
@@ -136,7 +151,15 @@ def cmd_publish(args: argparse.Namespace) -> int:
     unknown = allow - {t.id for t in inventory.TARGETS}
     if unknown:
         raise build.ReleaseError(f"unknown target(s) for --allow-missing: {', '.join(sorted(unknown))}")
-    publish.publish(ROOT, _out(args, version), version, _channels(args.channel), allow_missing=allow, assume_yes=args.yes, remote=args.remote)
+    publish.publish(
+        ROOT,
+        _out(args, version),
+        version,
+        _channels(args.channel),
+        allow_missing=allow,
+        assume_yes=args.yes,
+        remote=args.remote,
+    )
     return 0
 
 
@@ -146,7 +169,10 @@ def cmd_models(args: argparse.Namespace) -> int:
     if args.action == "plan":
         grouped, problems = models.plan(ROOT, manifest)
         for tag, items in grouped.items():
-            print(f"{tag}: " + ", ".join(f"{item.name} ({item.size_bytes} bytes, sha256 {item.sha256[:12]}…)" for item in items))
+            print(
+                f"{tag}: "
+                + ", ".join(f"{item.name} ({item.size_bytes} bytes, sha256 {item.sha256[:12]}…)" for item in items)
+            )
         if not grouped:
             print("the manifest lists no GitHub Releases mirror URL")
         for problem in problems:
@@ -156,14 +182,24 @@ def cmd_models(args: argparse.Namespace) -> int:
         if not args.source:
             raise build.ReleaseError("models stage needs --source (the folder with the downloaded model files)")
         licenses = Path(args.licenses).expanduser().resolve() if args.licenses else None
-        models.stage(ROOT, Path(args.source).expanduser().resolve(), out, manifest_path=manifest, licenses=licenses, key=publish.default_signing_key(args.signing_key))
+        models.stage(
+            ROOT,
+            Path(args.source).expanduser().resolve(),
+            out,
+            manifest_path=manifest,
+            licenses=licenses,
+            key=publish.default_signing_key(args.signing_key),
+        )
         return 0
     models.publish(ROOT, out, args.tag or None, manifest_path=manifest, assume_yes=args.yes)
     return 0
 
 
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(prog="bento-release", description="Local release tool for Bento (docs/dev/releasing.md). Default: a dry-run build.")
+    root = argparse.ArgumentParser(
+        prog="bento-release",
+        description="Local release tool for Bento (docs/dev/releasing.md). Default: a dry-run build.",
+    )
     sub = root.add_subparsers(dest="command")
 
     def common(p: argparse.ArgumentParser, out: bool = True) -> None:
@@ -186,13 +222,27 @@ def parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("build", help="build everything this machine can (dry run unless --release)")
     common(p)
-    p.add_argument("--release", action="store_true", help="strict release build: signed tags at HEAD, clean tree, CI evidence, all keys")
+    p.add_argument(
+        "--release",
+        action="store_true",
+        help="strict release build: signed tags at HEAD, clean tree, CI evidence, all keys",
+    )
     p.add_argument("--only", help=f"comma-separated components ({', '.join(build.COMPONENTS)})")
     p.add_argument("--skip", help="comma-separated components to leave out")
-    p.add_argument("--signing-key", help="SSH key that signs SHA256SUMS (or BENTO_RELEASE_SIGNING_KEY); a .pub uses ssh-agent")
+    p.add_argument(
+        "--signing-key", help="SSH key that signs SHA256SUMS (or BENTO_RELEASE_SIGNING_KEY); a .pub uses ssh-agent"
+    )
     p.add_argument("--keep-work", action="store_true", help="keep the work/ scratch directory")
-    p.add_argument("--skip-ci-evidence", action="store_true", help="release: do not require a recorded local-CI PASS (noted in the report)")
-    p.add_argument("--for-import", action="store_true", help="release build on a Windows/macOS/arm64 machine, imported on the Linux release machine")
+    p.add_argument(
+        "--skip-ci-evidence",
+        action="store_true",
+        help="release: do not require a recorded local-CI PASS (noted in the report)",
+    )
+    p.add_argument(
+        "--for-import",
+        action="store_true",
+        help="release build on a Windows/macOS/arm64 machine, imported on the Linux release machine",
+    )
     p.set_defaults(func=cmd_build)
 
     p = sub.add_parser("import", help="add the dist/release/<version> folder built on another machine")
@@ -217,7 +267,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--channel", choices=["product", "android", "all"], default="all")
     p.set_defaults(func=cmd_tag)
 
-    p = sub.add_parser("publish", help="push the signed tags and create the GitHub releases (explicit, never automatic)")
+    p = sub.add_parser(
+        "publish", help="push the signed tags and create the GitHub releases (explicit, never automatic)"
+    )
     common(p)
     p.add_argument("--channel", choices=["product", "android", "all"], default="all")
     p.add_argument("--allow-missing", help="comma-separated target ids knowingly left out of this release")
@@ -225,7 +277,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--yes", action="store_true", help="skip the typed confirmation")
     p.set_defaults(func=cmd_publish)
 
-    p = sub.add_parser("models", help="smart search model mirror (D3): plan, stage or publish the GitHub release copies")
+    p = sub.add_parser(
+        "models", help="smart search model mirror (D3): plan, stage or publish the GitHub release copies"
+    )
     p.add_argument("action", choices=["plan", "stage", "publish"])
     p.add_argument("--manifest", help=f"defaults to {models.MANIFEST}")
     p.add_argument("--source", help="stage: folder with the model files downloaded from the pinned Hugging Face URLs")
@@ -242,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["--publish"]:  # documented alias: `bento-release --publish` == `bento-release publish`
         argv[0] = "publish"
-    if not argv or argv[0].startswith("-") and argv[0] not in {"-h", "--help"}:
+    if not argv or (argv[0].startswith("-") and argv[0] not in {"-h", "--help"}):
         argv.insert(0, "build")
     args = parser().parse_args(argv)
     try:

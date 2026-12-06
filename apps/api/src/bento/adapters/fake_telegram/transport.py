@@ -92,7 +92,9 @@ class FakeVaultTransport:
         self._observe(chat, refs[-1].message_id if len(refs) >= limit else None)
         return tuple(refs)
 
-    async def download_sync_document(self, layout: VaultLayout, message_id: int, *, max_bytes: int | None = None) -> bytes:
+    async def download_sync_document(
+        self, layout: VaultLayout, message_id: int, *, max_bytes: int | None = None
+    ) -> bytes:
         path = await self._session.call(self._sync_document_path, layout.sync_channel_id, message_id)
         return await self._session.run(_read_bytes, path, max_bytes)
 
@@ -156,12 +158,16 @@ class FakeVaultTransport:
         with self._cloud.locked():
             existing: dict[VaultChannelRole, int] = {}
             for chat in self._cloud.dialogs():
-                parsed = parse_channel_marker(chat.about) if chat.kind == TelegramChatKind.CHANNEL and chat.creator else None
+                parsed = (
+                    parse_channel_marker(chat.about) if chat.kind == TelegramChatKind.CHANNEL and chat.creator else None
+                )
                 if parsed is not None and parsed[1] == vault_id:
                     existing.setdefault(parsed[0], chat.id)
             for role in VaultChannelRole:
                 if role not in existing:
-                    existing[role] = self._cloud.create_channel(CHANNEL_TITLES[role.value], channel_about(role, vault_id)).id
+                    existing[role] = self._cloud.create_channel(
+                        CHANNEL_TITLES[role.value], channel_about(role, vault_id)
+                    ).id
                 self._cloud.update_chat(existing[role], muted=True, archived=role != VaultChannelRole.INBOX)
             self._cloud.add_to_folder(CHAT_FOLDER_TITLE, existing.values())
             return VaultLayout(

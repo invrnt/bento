@@ -125,7 +125,12 @@ describe("OS-backed secure secret storage", () => {
   it("deletes legacy Bot API secrets on startup without decrypting or needing the OS store", async () => {
     const file = await secretPath();
     const writer = new SecureSecretStore(file, fakeSafeStorage(), "darwin");
-    const mutations = Object.fromEntries([...LEGACY_SECRET_SETTING_KEYS, "kept_secret"].map((key) => [key, { operation: "set" as const, value: `value-${key}` }]));
+    const mutations = Object.fromEntries(
+      [...LEGACY_SECRET_SETTING_KEYS, "kept_secret"].map((key) => [
+        key,
+        { operation: "set" as const, value: `value-${key}` },
+      ]),
+    );
     await (await writer.prepare(mutations)).commit();
     await writer.writeInternal("device-wrapping-key", "internal");
 

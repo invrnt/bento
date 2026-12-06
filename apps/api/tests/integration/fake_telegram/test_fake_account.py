@@ -5,12 +5,12 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from tests.integration.fake_telegram.support import ManualClock, make_device, run, sign_in
 
 from bento.adapters.fake_telegram import FAKE_PASSWORD, FAKE_USER, FakeTelegramAccount, FakeTelegramCloud
 from bento.domain.account import LoginStep
 from bento.domain.errors import TelegramAccountError
 from bento.ports.key_store import TELEGRAM_SESSION
-from tests.integration.fake_telegram.support import ManualClock, make_device, run, sign_in
 
 
 def test_qr_login_auto_approves_after_two_seconds(tmp_path: Path) -> None:
@@ -199,7 +199,6 @@ def test_fresh_sessions_can_be_configured_to_refuse_terminating_others(tmp_path:
             await host.runtime.account.terminate_authorization(phone.hash)
 
         assert refused.value.code == "telegram_session_too_new"
-
 
     run(scenario())
 

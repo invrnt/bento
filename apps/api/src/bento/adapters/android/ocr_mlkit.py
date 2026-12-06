@@ -47,12 +47,14 @@ class MLKitOCRAdapter:
                     id=_block_id(asset_id, source_ref, index),
                     asset_id=asset_id,
                     text=text,
-                    confidence=float(confidence) if isinstance(confidence, (int, float)) and not isinstance(confidence, bool) else None,
+                    confidence=float(confidence)
+                    if isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
+                    else None,
                 )
             )
         return tuple(blocks)
 
 
 def _block_id(asset_id: str, source_ref: str, index: int) -> str:
-    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode("utf-8")).hexdigest()[:16]
+    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode()).hexdigest()[:16]
     return f"ocr_{digest}"

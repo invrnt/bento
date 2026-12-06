@@ -13,13 +13,13 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from tests.integration.pairing.pairing_support import PairingDevice, make_pairing_device
+from tests.integration.pairing.relay_double import RelayDouble, relay_in_thread
 
 from bento.application.pairing import b64url_encode
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 from bento.interfaces.http.routes_pairing import get_device_service, get_pairing_service
-from tests.integration.pairing.pairing_support import PairingDevice, make_pairing_device
-from tests.integration.pairing.relay_double import RelayDouble, relay_in_thread
 
 SITE = "https://bento.example"
 
@@ -99,7 +99,10 @@ def _assert_no_secrets(bodies: list[str], secrets: list[str]) -> None:
 
 def test_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble) -> None:
     host, guest = _setup(tmp_path, relay.url)
-    with TestClient(_app(host, tmp_path / "host-app")) as host_client, TestClient(_app(guest, tmp_path / "guest-app")) as guest_client:
+    with (
+        TestClient(_app(host, tmp_path / "host-app")) as host_client,
+        TestClient(_app(guest, tmp_path / "guest-app")) as guest_client,
+    ):
         hosting, joining = Recorder(host_client), Recorder(guest_client)
         hosted = hosting.call("POST", "/api/pairing/host")
         assert hosted["role"] == "host" and hosted["transport"] == "relay" and hosted["state"] == "waiting"
@@ -140,7 +143,10 @@ def test_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble) -> None:
 
 def test_reverse_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble) -> None:
     host, guest = _setup(tmp_path, relay.url)
-    with TestClient(_app(host, tmp_path / "host-app")) as host_client, TestClient(_app(guest, tmp_path / "guest-app")) as guest_client:
+    with (
+        TestClient(_app(host, tmp_path / "host-app")) as host_client,
+        TestClient(_app(guest, tmp_path / "guest-app")) as guest_client,
+    ):
         hosting, showing = Recorder(host_client), Recorder(guest_client)
         shown = showing.call("POST", "/api/pairing/show-code")
         assert shown["role"] == "guest" and shown["transport"] == "relay" and shown["state"] == "waiting"
@@ -185,7 +191,10 @@ def test_show_code_on_an_outdated_relay_answers_503(tmp_path: Path) -> None:
 
 def test_fallback_pairing_over_http(tmp_path: Path) -> None:
     host, guest = _setup(tmp_path, "", guest_signed_in=True)
-    with TestClient(_app(host, tmp_path / "host-app")) as host_client, TestClient(_app(guest, tmp_path / "guest-app")) as guest_client:
+    with (
+        TestClient(_app(host, tmp_path / "host-app")) as host_client,
+        TestClient(_app(guest, tmp_path / "guest-app")) as guest_client,
+    ):
         hosting, joining = Recorder(host_client), Recorder(guest_client)
         requested = joining.call("POST", "/api/pairing/request")
         assert requested["transport"] == "telegram" and requested["role"] == "guest" and requested["state"] == "waiting"
@@ -220,7 +229,10 @@ def test_fallback_pairing_over_http(tmp_path: Path) -> None:
 
 def test_pairing_errors(tmp_path: Path, relay: RelayDouble) -> None:
     host, guest = _setup(tmp_path, relay.url, guest_signed_in=True)
-    with TestClient(_app(host, tmp_path / "host-app")) as host_client, TestClient(_app(guest, tmp_path / "guest-app")) as guest_client:
+    with (
+        TestClient(_app(host, tmp_path / "host-app")) as host_client,
+        TestClient(_app(guest, tmp_path / "guest-app")) as guest_client,
+    ):
         invalid = guest_client.post("/api/pairing/join", json={"code": "not-a-code"})
         assert invalid.status_code == 400 and invalid.json()["error"]["code"] == "pairing_code_invalid"
         assert invalid.json()["error"]["request_id"]
@@ -255,9 +267,10 @@ def test_pairing_errors(tmp_path: Path, relay: RelayDouble) -> None:
 
 def test_unavailable_relay_answers_503(tmp_path: Path) -> None:
     host, guest = _setup(tmp_path, "")
-    with TestClient(_app(host, tmp_path / "host-app", site_url="")) as host_client, TestClient(
-        _app(guest, tmp_path / "guest-app")
-    ) as guest_client:
+    with (
+        TestClient(_app(host, tmp_path / "host-app", site_url="")) as host_client,
+        TestClient(_app(guest, tmp_path / "guest-app")) as guest_client,
+    ):
         for client, path, body in (
             (host_client, "/api/pairing/host", None),
             (guest_client, "/api/pairing/join", {"code": "K7Q2-MXR9-T4WA"}),
@@ -281,12 +294,13 @@ def test_local_only_mode_has_no_pairing(tmp_path: Path) -> None:
 
 
 def test_composition_root_wires_the_stage_15_factories(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.integration.db.support import migrated_session_factory
+    from tests.integration.pairing.pairing_support import FakeVaultSession
+
     from bento.adapters.security import InMemoryKeyStore, PairingCryptoFactory, VaultCrypto
     from bento.infrastructure import services
     from bento.infrastructure.runtime import get_telegram_runtime, reset_telegram_runtime
     from bento.interfaces.http.routes_pairing import PairingComponents
-    from tests.integration.db.support import migrated_session_factory
-    from tests.integration.pairing.pairing_support import FakeVaultSession
 
     data_dir = tmp_path / "data"
     (data_dir / "db").mkdir(parents=True)

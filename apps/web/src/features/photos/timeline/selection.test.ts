@@ -7,8 +7,8 @@ import {
   emptySelection,
   isSelected,
   selectAll,
-  selectRange,
   selectionCount,
+  selectRange,
   setDay,
   toggleId,
 } from "./selection";

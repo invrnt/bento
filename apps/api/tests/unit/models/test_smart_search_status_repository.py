@@ -6,6 +6,8 @@ import asyncio
 from dataclasses import replace
 from pathlib import Path
 
+from tests.integration.db.support import FixedClock, migrated_session_factory
+
 from bento.adapters.models.sqlite_status import SQLiteSmartSearchStatusRepository
 from bento.application.smart_search.activation import InstallState, ModelInstallRecord
 from bento.domain.smart_search import (
@@ -16,7 +18,6 @@ from bento.domain.smart_search import (
     SmartSearchStatus,
     transition,
 )
-from tests.integration.db.support import FixedClock, migrated_session_factory
 
 SPACE = "embeddinggemma-2-q8_0@6ea3e3a309d12a4779cfda98b8c19800d2d5da71/512"
 
@@ -32,9 +33,7 @@ def test_status_round_trips_and_writes_are_compare_and_set(tmp_path: Path) -> No
         off = await repo.load()
         assert off == SmartSearchStatus()
 
-        downloading = transition(
-            off, SmartSearchEvent(SmartSearchEventKind.ACTIVATE, space_id=SPACE, bytes_total=1000)
-        )
+        downloading = transition(off, SmartSearchEvent(SmartSearchEventKind.ACTIVATE, space_id=SPACE, bytes_total=1000))
         assert await repo.replace(off, downloading) is True
         assert await repo.load() == downloading
 
@@ -102,7 +101,9 @@ def test_model_installs_upsert_list_and_delete(tmp_path: Path) -> None:
     async def scenario() -> None:
         await repo.save_install(record)
         await repo.save_install(replace(record, bytes_done=1024, state=InstallState.UPDATE_DOWNLOADING))
-        await repo.save_install(replace(record, revision="0123456789abcdef", state=InstallState.ERROR, error_code="checksum"))
+        await repo.save_install(
+            replace(record, revision="0123456789abcdef", state=InstallState.ERROR, error_code="checksum")
+        )
 
         installs = await repo.installs()
         assert [(item.revision, item.state, item.bytes_done) for item in installs] == [

@@ -9,18 +9,33 @@ export interface BootstrapState {
 }
 
 export class BootstrapStore {
-  constructor(private readonly filePath: string, private readonly defaultDataDir: string) {}
+  constructor(
+    private readonly filePath: string,
+    private readonly defaultDataDir: string,
+  ) {}
 
   async load(): Promise<BootstrapState> {
     try {
       const value = JSON.parse(await readFile(this.filePath, "utf8")) as Partial<BootstrapState>;
-      if (value.schemaVersion !== 1 || !Number.isSafeInteger(value.lastKnownGoodRevision) || (value.lastKnownGoodRevision ?? -1) < 0) {
+      if (
+        value.schemaVersion !== 1 ||
+        !Number.isSafeInteger(value.lastKnownGoodRevision) ||
+        (value.lastKnownGoodRevision ?? -1) < 0
+      ) {
         throw new Error("Desktop bootstrap metadata is invalid");
       }
-      return { schemaVersion: 1, dataDir: validateSafePath(value.dataDir), lastKnownGoodRevision: value.lastKnownGoodRevision! };
+      return {
+        schemaVersion: 1,
+        dataDir: validateSafePath(value.dataDir),
+        lastKnownGoodRevision: value.lastKnownGoodRevision!,
+      };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      const initial = { schemaVersion: 1 as const, dataDir: validateSafePath(this.defaultDataDir), lastKnownGoodRevision: 0 };
+      const initial = {
+        schemaVersion: 1 as const,
+        dataDir: validateSafePath(this.defaultDataDir),
+        lastKnownGoodRevision: 0,
+      };
       await this.save(initial);
       return initial;
     }

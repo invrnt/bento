@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import { formatMessage } from "../../lib/format";
-import { contentUrl } from "./quickLookModel";
 import type { QuickLookItem } from "./quickLookModel";
+import { contentUrl } from "./quickLookModel";
 
 /** Text previews read only the first 256 KB through a Range request. */
 export const textPreviewBytes = 256 * 1024;
@@ -41,7 +41,11 @@ export function DocumentPreview({ item }: { item: QuickLookItem }) {
           const content = await response.text();
           const total = totalBytes(response.headers?.get?.("content-range") ?? null);
           if (!cancelled) {
-            setState({ content, status: "text", truncated: response.status === 206 && total !== null && total > textPreviewBytes });
+            setState({
+              content,
+              status: "text",
+              truncated: response.status === 206 && total !== null && total > textPreviewBytes,
+            });
           }
           return;
         }

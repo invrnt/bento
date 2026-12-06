@@ -256,7 +256,8 @@ class VaultCreationProgress:
 
     def failed(self, error_code: str) -> VaultCreationProgress:
         steps = tuple(
-            (name, VaultCreationState.FAILED if value == VaultCreationState.RUNNING else value) for name, value in self.steps
+            (name, VaultCreationState.FAILED if value == VaultCreationState.RUNNING else value)
+            for name, value in self.steps
         )
         return replace(self, state=VaultCreationState.FAILED, steps=steps, error_code=error_code)
 

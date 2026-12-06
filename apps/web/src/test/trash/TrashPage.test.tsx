@@ -44,7 +44,9 @@ describe("TrashPage", () => {
   afterEach(() => act(() => clearToasts()));
 
   it("lists deleted items with their deletion and purge dates", async () => {
-    renderTrash(createApi([item(), item({ id: "folder_1", name: "Viajes", purge_at: "2026-11-01T10:00:00Z", type: "folder" })]));
+    renderTrash(
+      createApi([item(), item({ id: "folder_1", name: "Viajes", purge_at: "2026-11-01T10:00:00Z", type: "folder" })]),
+    );
 
     const list = await screen.findByRole("list", { name: "Elementos en la papelera" });
     expect(within(list).getByText("factura.pdf")).toBeInTheDocument();
@@ -73,7 +75,11 @@ describe("TrashPage", () => {
   });
 
   it("restores several selected items at once", async () => {
-    const api = createApi([item(), item({ id: "asset_2", name: "playa.jpg" }), item({ id: "asset_3", name: "nota.txt" })]);
+    const api = createApi([
+      item(),
+      item({ id: "asset_2", name: "playa.jpg" }),
+      item({ id: "asset_3", name: "nota.txt" }),
+    ]);
     renderTrash(api);
 
     fireEvent.click(await screen.findByRole("checkbox", { name: "Seleccionar factura.pdf" }));
@@ -93,7 +99,11 @@ describe("TrashPage", () => {
     renderTrash(api);
 
     fireEvent.click(await screen.findByRole("checkbox", { name: "Seleccionar todo" }));
-    fireEvent.click(within(screen.getByRole("region", { name: "Selección de la papelera" })).getByRole("button", { name: "Borrar para siempre" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Selección de la papelera" })).getByRole("button", {
+        name: "Borrar para siempre",
+      }),
+    );
 
     const dialog = screen.getByRole("dialog", { name: "Borrar para siempre" });
     expect(dialog).toHaveTextContent("2 elementos");
@@ -147,7 +157,10 @@ describe("TrashPage", () => {
   });
 
   it("offers a retry when the trash cannot load", async () => {
-    const list = vi.fn<TrashApi["list"]>().mockRejectedValueOnce(new Error("down")).mockResolvedValue({ items: [], next_cursor: null });
+    const list = vi
+      .fn<TrashApi["list"]>()
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValue({ items: [], next_cursor: null });
     renderTrash(createApi([], { list }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));

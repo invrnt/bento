@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronLeft, FileText, Film, Image, Import, Music, RotateCw } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-
-import { importFromTelegram } from "../../api/telegram";
+import { Check, ChevronLeft, FileText, Film, Image, Import, Music, RotateCw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { TelegramChat, TelegramMediaItem } from "../../api/telegram";
+import { importFromTelegram } from "../../api/telegram";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { CheckboxBox } from "../../components/Checkbox";
@@ -11,8 +10,8 @@ import { Dialog } from "../../components/Dialog";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { LoadingState } from "../../components/States";
 import { showToast } from "../../components/Toast";
-import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatDay, formatMessage, formatPlural } from "../../lib/format";
 import { navigateTo } from "../../lib/navigation";
@@ -21,11 +20,15 @@ import { activityStore } from "../activity/activityStore";
 import { chatTitle, TelegramChatPicker } from "../share/TelegramChatPicker";
 import { telegramErrorMessage } from "../share/telegramErrors";
 import type { ListChats } from "../share/useTelegramChats";
-import { useTelegramMedia } from "./useTelegramMedia";
 import type { ListMedia, MediaFilter } from "./useTelegramMedia";
+import { useTelegramMedia } from "./useTelegramMedia";
 
 export type ImportApi = {
-  importMedia?: (request: { all?: boolean; chat_id: number; message_ids?: number[] }) => Promise<{ job_id: string; queued: number }>;
+  importMedia?: (request: {
+    all?: boolean;
+    chat_id: number;
+    message_ids?: number[];
+  }) => Promise<{ job_id: string; queued: number }>;
   listChats?: ListChats;
   listMedia?: ListMedia;
 };
@@ -45,7 +48,12 @@ const kindStyles: Record<TelegramMediaItem["kind"], { icon: LucideIcon; label: M
 };
 
 /** Two steps: choose a chat (Saved Messages first), then pick media and import in the background. */
-export function ImportFromTelegramDialog({ api, onClose, onNavigate = navigateTo, open }: ImportFromTelegramDialogProps) {
+export function ImportFromTelegramDialog({
+  api,
+  onClose,
+  onNavigate = navigateTo,
+  open,
+}: ImportFromTelegramDialogProps) {
   return open ? <ImportDialogBody api={api} onClose={onClose} onNavigate={onNavigate} /> : null;
 }
 
@@ -75,7 +83,10 @@ function ImportDialogBody({
       backRef.current?.focus();
     }
   }, [step]);
-  const selectedCount = useMemo(() => media.items.filter((item) => selected.has(item.message_id)).length, [media.items, selected]);
+  const selectedCount = useMemo(
+    () => media.items.filter((item) => selected.has(item.message_id)).length,
+    [media.items, selected],
+  );
   const allLoadedSelected = media.items.length > 0 && selectedCount === media.items.length;
   const canSelectWholeChat = allLoadedSelected && Boolean(media.nextCursor) && kind === "all";
 
@@ -119,13 +130,18 @@ function ImportDialogBody({
     setError(null);
     const messageIds = media.items.filter((item) => selected.has(item.message_id)).map((item) => item.message_id);
     try {
-      const result = await importMedia(wholeChat ? { all: true, chat_id: chat.id } : { chat_id: chat.id, message_ids: messageIds });
+      const result = await importMedia(
+        wholeChat ? { all: true, chat_id: chat.id } : { chat_id: chat.id, message_ids: messageIds },
+      );
       onClose();
       void activityStore.refresh();
       showToast({
         action: { label: t("import.viewProgress"), onAction: () => onNavigate(appRoutes.activity) },
         icon: <Import />,
-        message: formatPlural(result.queued ?? messageIds.length, { one: "import.started.one", other: "import.started.other" }),
+        message: formatPlural(result.queued ?? messageIds.length, {
+          one: "import.started.one",
+          other: "import.started.other",
+        }),
         tone: "success",
       });
     } catch (caught) {
@@ -162,7 +178,9 @@ function ImportDialogBody({
           )}
         </>
       }
-      description={step === "media" && chat ? formatMessage("import.fromChat", { chat: chatTitle(chat) }) : t("import.chooseChat")}
+      description={
+        step === "media" && chat ? formatMessage("import.fromChat", { chat: chatTitle(chat) }) : t("import.chooseChat")
+      }
       icon={<Import />}
       onOpenChange={(isOpen) => {
         if (!isOpen && !submitting) {
@@ -235,8 +253,15 @@ function ImportDialogBody({
                 someSelected={!wholeChat && selectedCount > 0 && !allLoadedSelected}
               />
               {canSelectWholeChat || wholeChat ? (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-accent-soft px-3 py-2 text-sm text-ink" role="status">
-                  <span>{wholeChat ? t("import.wholeChatSelected") : formatMessage("import.allVisibleSelected", { count: media.items.length })}</span>
+                <div
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-accent-soft px-3 py-2 text-sm text-ink"
+                  role="status"
+                >
+                  <span>
+                    {wholeChat
+                      ? t("import.wholeChatSelected")
+                      : formatMessage("import.allVisibleSelected", { count: media.items.length })}
+                  </span>
                   <button
                     className="focus-ring rounded-xs font-medium text-accent-ink hover:underline"
                     onClick={toggleWholeChat}
@@ -252,7 +277,12 @@ function ImportDialogBody({
                 role="group"
               >
                 {media.items.map((item) => (
-                  <MediaTile item={item} key={item.message_id} onToggle={() => toggle(item)} selected={wholeChat || selected.has(item.message_id)} />
+                  <MediaTile
+                    item={item}
+                    key={item.message_id}
+                    onToggle={() => toggle(item)}
+                    selected={wholeChat || selected.has(item.message_id)}
+                  />
                 ))}
               </div>
               {media.nextCursor ? (
@@ -315,7 +345,9 @@ function MediaTile({ item, onToggle, selected }: { item: TelegramMediaItem; onTo
   const style = kindStyles[item.kind] ?? kindStyles.document;
   const Icon = style.icon;
   const name = item.filename || t(style.label);
-  const meta = [item.filename ? t(style.label) : null, formatBytes(item.size_bytes), formatDay(item.date)].filter(Boolean).join(" · ");
+  const meta = [item.filename ? t(style.label) : null, formatBytes(item.size_bytes), formatDay(item.date)]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <button

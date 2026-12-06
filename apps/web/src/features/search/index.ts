@@ -1,2 +1,2 @@
-export { SearchView } from "./SearchView";
 export type { SearchViewProps } from "./SearchView";
+export { SearchView } from "./SearchView";

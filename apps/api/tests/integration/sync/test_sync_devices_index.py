@@ -8,6 +8,16 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import select
+from tests.integration.sync.support import (
+    CRYPTO,
+    NoopManifest,
+    SyncClock,
+    SyncDevice,
+    create_vault,
+    join_vault,
+    make_cloud_device,
+    synced_state,
+)
 
 from bento.adapters.embeddings import MockEmbeddingProvider
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog
@@ -28,16 +38,6 @@ from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import DeviceModel, OCRBlockModel
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.routes_pairing import device_session_factory
-from tests.integration.sync.support import (
-    CRYPTO,
-    NoopManifest,
-    SyncClock,
-    SyncDevice,
-    create_vault,
-    join_vault,
-    make_cloud_device,
-    synced_state,
-)
 
 
 @pytest.fixture
@@ -62,19 +62,40 @@ def test_device_ops_keep_local_columns_and_stamp_the_sender_last_seen(pair: tupl
 
     async def scenario() -> None:
         now = first.clock.now()
-        own = Device(id=second.device_id, name="Escritorio", platform=DevicePlatform.LINUX, public_key="cHVi",
-                     added_at=now, current=True, last_seen_at=now - timedelta(days=3))
+        own = Device(
+            id=second.device_id,
+            name="Escritorio",
+            platform=DevicePlatform.LINUX,
+            public_key="cHVi",
+            added_at=now,
+            current=True,
+            last_seen_at=now - timedelta(days=3),
+        )
         await SQLiteDeviceRepository(second.factory).save(own)
         for device in (first, second):
             await SQLiteDeviceRepository(device.factory).save(
-                Device(id=first.device_id, name="Portátil", platform=DevicePlatform.LINUX, public_key="a2V5",
-                       added_at=now, current=device is first, last_seen_at=now)
+                Device(
+                    id=first.device_id,
+                    name="Portátil",
+                    platform=DevicePlatform.LINUX,
+                    public_key="a2V5",
+                    added_at=now,
+                    current=device is first,
+                    last_seen_at=now,
+                )
             )
         # The laptop records the desktop too (as a pairing host does) and renames it; a device's own row only
         # takes `removed_at` from peers, so the desktop keeps its own name while every other device sees the new one.
         await SQLiteDeviceRepository(first.factory).save(
-            Device(id=second.device_id, name="Escritorio · Linux", platform=DevicePlatform.LINUX, public_key="cHVi",
-                   added_at=now, current=False, last_seen_at=None)
+            Device(
+                id=second.device_id,
+                name="Escritorio · Linux",
+                platform=DevicePlatform.LINUX,
+                public_key="cHVi",
+                added_at=now,
+                current=False,
+                last_seen_at=None,
+            )
         )
         await first.push()
         await second.pull()
@@ -104,8 +125,13 @@ def test_pairing_device_factory_has_change_capture(tmp_path: Path) -> None:
 
         await SQLiteSyncStateStore(factory).set_value("capture", '{"device_id":"dev_host","vault_id":"vlt_x"}')
         await SQLiteDeviceRepository(factory).save(
-            Device(id="dev_guest", name="Invitado", platform=DevicePlatform.MACOS, public_key="cHVi",
-                   added_at=datetime(2026, 1, 1, tzinfo=UTC))
+            Device(
+                id="dev_guest",
+                name="Invitado",
+                platform=DevicePlatform.MACOS,
+                public_key="cHVi",
+                added_at=datetime(2026, 1, 1, tzinfo=UTC),
+            )
         )
         [entry] = await SQLiteSyncOutbox(factory).page()
         assert (entry.operation.entity.value, entry.operation.entity_id) == ("device", "dev_guest")
@@ -114,7 +140,9 @@ def test_pairing_device_factory_has_change_capture(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
-def test_own_batch_sealed_with_an_old_epoch_after_rotation_is_published_again(pair: tuple[SyncDevice, SyncDevice]) -> None:
+def test_own_batch_sealed_with_an_old_epoch_after_rotation_is_published_again(
+    pair: tuple[SyncDevice, SyncDevice],
+) -> None:
     first, second = pair
 
     async def scenario() -> None:
@@ -145,7 +173,9 @@ def test_own_batch_sealed_with_an_old_epoch_after_rotation_is_published_again(pa
     asyncio.run(scenario())
 
 
-def test_ocr_and_embedding_results_reach_peers_without_reindexing(pair: tuple[SyncDevice, SyncDevice], tmp_path: Path) -> None:
+def test_ocr_and_embedding_results_reach_peers_without_reindexing(
+    pair: tuple[SyncDevice, SyncDevice], tmp_path: Path
+) -> None:
     first, second = pair
 
     async def scenario() -> None:
@@ -154,8 +184,14 @@ def test_ocr_and_embedding_results_reach_peers_without_reindexing(pair: tuple[Sy
         local_original.parent.mkdir(parents=True)
         local_original.write_bytes(b"jpeg bytes")
         await SQLiteBlobRefCatalog(first.factory, first.clock).add(
-            BlobRef(id="blob_local_receipt", asset_id="asset_receipt", backend=StorageBackend.LOCAL, kind=BlobKind.ORIGINAL,
-                    object_key="originals/recibo.jpg", size_bytes=10)
+            BlobRef(
+                id="blob_local_receipt",
+                asset_id="asset_receipt",
+                backend=StorageBackend.LOCAL,
+                kind=BlobKind.ORIGINAL,
+                object_key="originals/recibo.jpg",
+                size_bytes=10,
+            )
         )
         recorder = AssetIndexRecorder(outbox=first.adapters.outbox, hlc=first.adapters.hlc, state=first.adapters.state)
 
@@ -168,14 +204,24 @@ def test_ocr_and_embedding_results_reach_peers_without_reindexing(pair: tuple[Sy
                 return await SQLiteBlobRefCatalog(first.factory, first.clock).get("blob_local_receipt")
 
         ocr = OCRIndexingService(
-            assets=first.assets, blob_refs=LatestLocal(), resolver=Resolver(),  # type: ignore[arg-type]
-            provider=MockOCRAdapter(default_text="Total factura panadería"), index=SQLiteFTSSearchIndex(first.factory, first.clock),
-            manifest=NoopManifest(), clock=first.clock, index_recorder=recorder,  # type: ignore[arg-type]
+            assets=first.assets,
+            blob_refs=LatestLocal(),
+            resolver=Resolver(),  # type: ignore[arg-type]
+            provider=MockOCRAdapter(default_text="Total factura panadería"),
+            index=SQLiteFTSSearchIndex(first.factory, first.clock),
+            manifest=NoopManifest(),
+            clock=first.clock,
+            index_recorder=recorder,  # type: ignore[arg-type]
         )
         embedding = EmbeddingIndexingService(
-            assets=first.assets, blob_refs=LatestLocal(), resolver=Resolver(),  # type: ignore[arg-type]
-            provider=MockEmbeddingProvider(dimensions=8), index=SQLiteVecSearchIndex(first.factory, first.clock, dimensions=8),
-            manifest=NoopManifest(), clock=first.clock, index_recorder=recorder,  # type: ignore[arg-type]
+            assets=first.assets,
+            blob_refs=LatestLocal(),
+            resolver=Resolver(),  # type: ignore[arg-type]
+            provider=MockEmbeddingProvider(dimensions=8),
+            index=SQLiteVecSearchIndex(first.factory, first.clock, dimensions=8),
+            manifest=NoopManifest(),
+            clock=first.clock,
+            index_recorder=recorder,  # type: ignore[arg-type]
         )
         await ocr.process_asset_ocr("asset_receipt")
         await embedding.process_asset_embedding("asset_receipt")
@@ -210,7 +256,9 @@ def test_pairing_messages_and_unknown_text_are_skipped_by_the_sync_cursor(pair: 
     async def scenario() -> None:
         context = await first.context()
         transport = first.runtime.transport
-        await transport.post_sync_text(context.layout, SyncMessageKind.PAIRING, '{"bento": "pair_request", "request_id": "r1"}')
+        await transport.post_sync_text(
+            context.layout, SyncMessageKind.PAIRING, '{"bento": "pair_request", "request_id": "r1"}'
+        )
         await transport.post_sync_document(context.layout, SyncMessageKind.PAIRING, b"opaque pairing frame")
         folder = await first.drive.create_folder(CreateFolderCommand(name="Después del emparejamiento"))
         await first.push()

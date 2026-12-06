@@ -154,7 +154,9 @@ class ModelSpec:
             )
         floor_dims = [dims for dims, _ in self.min_similarity]
         if len(set(floor_dims)) != len(floor_dims) or not set(floor_dims) <= set(self.matryoshka_dims):
-            raise InvalidModelSpecError("min_similarity keys must be distinct matryoshka dims", {"model_id": self.model_id})
+            raise InvalidModelSpecError(
+                "min_similarity keys must be distinct matryoshka dims", {"model_id": self.model_id}
+            )
         if any(not 0.0 <= value < 1.0 for _, value in self.min_similarity):
             raise InvalidModelSpecError("min_similarity values must be in [0, 1)", {"model_id": self.model_id})
         if self.similarity_margin is not None and not 0.0 < self.similarity_margin <= 1.0:
@@ -265,9 +267,7 @@ def _parse_model(entry: Any) -> ModelSpec:
             min_similarity=tuple(
                 sorted((int(dims), float(value)) for dims, value in dict(entry.get("min_similarity", {})).items())
             ),
-            similarity_margin=(
-                None if entry.get("similarity_margin") is None else float(entry["similarity_margin"])
-            ),
+            similarity_margin=(None if entry.get("similarity_margin") is None else float(entry["similarity_margin"])),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise InvalidModelSpecError("Malformed manifest model entry", {"error": type(exc).__name__}) from exc
@@ -331,9 +331,7 @@ class PeerVectorDecision(StrEnum):
     STORE_ONLY = "store_only"
 
 
-def peer_vector_decision(
-    active_space_id: str | None, peer_space_id: str | None, peer_dims: int
-) -> PeerVectorDecision:
+def peer_vector_decision(active_space_id: str | None, peer_space_id: str | None, peer_dims: int) -> PeerVectorDecision:
     """Synced `asset_index.embedding` vectors are indexed only in the same space.
 
     Peers that send no `space` (pre-Stage-24) are an unknown space: stored, never indexed.
@@ -456,7 +454,7 @@ def _is_symbol(char: str) -> bool:
 
 def _char_cost(char: str) -> tuple[int, int]:
     """(whole tokens, plain chars) contributed by one character."""
-    if char.isspace() or char.isalpha() and not _is_wide(char):
+    if char.isspace() or (char.isalpha() and not _is_wide(char)):
         return 0, 1
     if _is_wide(char) or char.isdigit():
         return 1, 0  # CJK chars and digits tokenize ~1:1 (Gemma and Qwen split digits)
@@ -722,9 +720,7 @@ def transition(status: SmartSearchStatus, event: SmartSearchEvent) -> SmartSearc
     if kind is SmartSearchEventKind.DOWNLOADED:
         if state is not SmartSearchState.DOWNLOADING:
             raise illegal
-        return replace(
-            status, state=SmartSearchState.VERIFYING, waiting_network=False, bytes_done=status.bytes_total
-        )
+        return replace(status, state=SmartSearchState.VERIFYING, waiting_network=False, bytes_done=status.bytes_total)
     if kind is SmartSearchEventKind.VERIFIED:
         if state is not SmartSearchState.VERIFYING:
             raise illegal
@@ -762,9 +758,7 @@ def transition(status: SmartSearchStatus, event: SmartSearchEvent) -> SmartSearc
             raise illegal
         if status.error_code is SmartSearchErrorCode.CHECKSUM:
             # The bad file was deleted: download again from zero.
-            return replace(
-                status, state=SmartSearchState.DOWNLOADING, error_code=None, failed_step=None, bytes_done=0
-            )
+            return replace(status, state=SmartSearchState.DOWNLOADING, error_code=None, failed_step=None, bytes_done=0)
         return replace(status, state=status.failed_step, error_code=None, failed_step=None)
     if kind is SmartSearchEventKind.CANCEL:
         if state not in _CANCELLABLE:

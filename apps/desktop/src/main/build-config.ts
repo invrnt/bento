@@ -11,7 +11,7 @@ export const BUILD_CONFIG_KEYS = [
   "BENTO_PUBLIC_SITE_URL",
 ] as const;
 
-export type BuildConfigKey = typeof BUILD_CONFIG_KEYS[number];
+export type BuildConfigKey = (typeof BUILD_CONFIG_KEYS)[number];
 export type BuildConfig = Partial<Record<BuildConfigKey, string>>;
 
 /** Desktop-main-only field (never forwarded to sidecars): base64 of the raw Ed25519 update key. */
@@ -103,10 +103,12 @@ export interface LoadBuildConfigOptions {
 /** Packaged builds read only the generated resource file; development reads the parent environment. */
 export async function loadBuildConfig(options: LoadBuildConfigOptions): Promise<BuildConfigResult> {
   if (!options.packaged) {
-    const candidate: Record<string, string> = Object.fromEntries(BUILD_CONFIG_KEYS.flatMap((key) => {
-      const value = options.environment[key];
-      return value === undefined ? [] : [[key, value]];
-    }));
+    const candidate: Record<string, string> = Object.fromEntries(
+      BUILD_CONFIG_KEYS.flatMap((key) => {
+        const value = options.environment[key];
+        return value === undefined ? [] : [[key, value]];
+      }),
+    );
     const updateKey = options.environment[UPDATE_PUBLIC_KEY_ENV];
     if (updateKey !== undefined) candidate[UPDATE_PUBLIC_KEY_FIELD] = updateKey;
     return { ...parseBuildConfig(candidate, { allowLoopbackInsecure: true }), source: "environment" };
@@ -119,7 +121,8 @@ export async function loadBuildConfig(options: LoadBuildConfigOptions): Promise<
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { config: {}, rejected: [], source: "packaged" };
     return { config: {}, rejected: ["_document"], source: "packaged" };
   }
-  if (Buffer.byteLength(raw, "utf8") > MAX_BUILD_CONFIG_BYTES) return { config: {}, rejected: ["_document"], source: "packaged" };
+  if (Buffer.byteLength(raw, "utf8") > MAX_BUILD_CONFIG_BYTES)
+    return { config: {}, rejected: ["_document"], source: "packaged" };
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

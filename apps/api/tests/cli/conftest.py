@@ -48,7 +48,15 @@ def invoke(
     start_daemon: Any = None,
 ) -> CliResult:
     stdout, stderr = _capture(), _capture()
-    code = run(args, stdout=stdout, stderr=stderr, stdin=io.StringIO(stdin), environ=environ, transport=transport, start_daemon=start_daemon)
+    code = run(
+        args,
+        stdout=stdout,
+        stderr=stderr,
+        stdin=io.StringIO(stdin),
+        environ=environ,
+        transport=transport,
+        start_daemon=start_daemon,
+    )
     stdout.flush()
     stderr.flush()
     return CliResult(
@@ -72,7 +80,13 @@ def cli_env(tmp_path: Path) -> dict[str, str]:
 def mock_cli(cli_env: dict[str, str]) -> Callable[..., CliResult]:
     """Run the CLI against an `httpx.MockTransport` handler."""
 
-    def runner(args: list[str], handler: Callable[[httpx.Request], httpx.Response], *, stdin: str = "", env: dict[str, str] | None = None) -> CliResult:
+    def runner(
+        args: list[str],
+        handler: Callable[[httpx.Request], httpx.Response],
+        *,
+        stdin: str = "",
+        env: dict[str, str] | None = None,
+    ) -> CliResult:
         environ = {**cli_env, "BENTO_API_URL": "http://127.0.0.1:9", **(env or {})}
         return invoke(args, environ=environ, stdin=stdin, transport=httpx.MockTransport(handler))
 

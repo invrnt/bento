@@ -12,7 +12,7 @@ from bento.interfaces.cli.output import Output
 
 
 def _did(value: str) -> str:
-    return value[3:] if value.startswith("id:") else value
+    return value.removeprefix("id:")
 
 
 def _device_rows(out: Output, devices: list[dict[str, Any]]) -> list[list[Any]]:
@@ -25,7 +25,15 @@ def _device_rows(out: Output, devices: list[dict[str, Any]]) -> list[list[Any]]:
             marks.append(out.t("devices.review"))
         if device.get("removed_at"):
             marks.append(out.t("devices.removed"))
-        rows.append([device["name"], device.get("platform"), date_text(device.get("last_seen_at")), " ".join(marks), device["id"]])
+        rows.append(
+            [
+                device["name"],
+                device.get("platform"),
+                date_text(device.get("last_seen_at")),
+                " ".join(marks),
+                device["id"],
+            ]
+        )
     return rows
 
 
@@ -63,7 +71,9 @@ def remove(ctx: Context) -> int:
     body = {"exclude_device_ids": excluded} if excluded else None
     data = dict(ctx.api.delete(f"/devices/{device_id}", body))
     show_recovery_code(ctx, str(data.get("recovery_code")), data.get("recovery_qr"))
-    ctx.out.result(data, lambda out, doc: out.line(out.t("devices.removed_done", count=len(doc.get("removed_device_ids") or []))))
+    ctx.out.result(
+        data, lambda out, doc: out.line(out.t("devices.removed_done", count=len(doc.get("removed_device_ids") or [])))
+    )
     return 0
 
 
@@ -85,14 +95,37 @@ COMMANDS = (
         (arg("--include-removed", en="Include removed devices", es="Incluye los eliminados", action="store_true"),),
         output="DeviceList",
     ),
-    Command(("devices", "rename"), "Rename a device", "Renombra un dispositivo", rename, (ID, arg("name", en="New name", es="Nombre nuevo", metavar="NAME")), output="Device"),
+    Command(
+        ("devices", "rename"),
+        "Rename a device",
+        "Renombra un dispositivo",
+        rename,
+        (ID, arg("name", en="New name", es="Nombre nuevo", metavar="NAME")),
+        output="Device",
+    ),
     Command(
         ("devices", "remove"),
         "Remove a device (rotates keys, prints a new recovery code)",
         "Elimina un dispositivo (rota las llaves y muestra un código nuevo)",
         remove,
-        (ID, arg("--exclude", en="Also remove these unknown devices", es="Elimina también estos dispositivos desconocidos", nargs="+", metavar="ID")),
+        (
+            ID,
+            arg(
+                "--exclude",
+                en="Also remove these unknown devices",
+                es="Elimina también estos dispositivos desconocidos",
+                nargs="+",
+                metavar="ID",
+            ),
+        ),
         output="DeviceRemoval",
     ),
-    Command(("devices", "ack"), "Mark a new device as reviewed", "Marca un dispositivo nuevo como revisado", ack, (ID,), output="Device"),
+    Command(
+        ("devices", "ack"),
+        "Mark a new device as reviewed",
+        "Marca un dispositivo nuevo como revisado",
+        ack,
+        (ID,),
+        output="Device",
+    ),
 )

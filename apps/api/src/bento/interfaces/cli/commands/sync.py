@@ -28,7 +28,12 @@ def render_sync(out: Output, data: dict[str, Any]) -> None:
         pairs.append((out.t("sync.waiting_until"), date_text(data["waiting_until"])))
     error = data.get("error")
     if error:
-        pairs.append((out.t("sync.error"), out.t.error_message(error.get("code", ""), error.get("message", ""), error.get("details") or {})))
+        pairs.append(
+            (
+                out.t("sync.error"),
+                out.t.error_message(error.get("code", ""), error.get("message", ""), error.get("details") or {}),
+            )
+        )
     out.fields(pairs)
 
 
@@ -39,7 +44,9 @@ def sync_status(ctx: Context) -> int:
 
 def sync_now(ctx: Context) -> int:
     data = ctx.api.post("/sync/now")
-    ctx.out.result(data, lambda out, doc: out.line(out.t("sync.requested" if doc.get("accepted") else "sync.local_only")))
+    ctx.out.result(
+        data, lambda out, doc: out.line(out.t("sync.requested" if doc.get("accepted") else "sync.local_only"))
+    )
     return 0
 
 
@@ -89,7 +96,17 @@ def jobs_ls(ctx: Context) -> int:
         {"items": items},
         lambda out, doc: out.table(
             [out.t(f"col.{name}") for name in ("id", "type", "state", "attempts", "modified", "error")],
-            [[job["id"], job["type"], job["status"], f"{job['attempts']}/{job['max_attempts']}", date_text(job.get("updated_at")), (job.get("error") or "")[:60]] for job in doc["items"]],
+            [
+                [
+                    job["id"],
+                    job["type"],
+                    job["status"],
+                    f"{job['attempts']}/{job['max_attempts']}",
+                    date_text(job.get("updated_at")),
+                    (job.get("error") or "")[:60],
+                ]
+                for job in doc["items"]
+            ],
             empty=out.t("jobs.empty"),
         ),
     )
@@ -117,7 +134,14 @@ COMMANDS = (
         "Uploads, downloads and items needing attention",
         "Subidas, descargas y avisos",
         activity,
-        (arg("--watch", en="Keep watching (NDJSON with --json)", es="Sigue mirando (NDJSON con --json)", action="store_true"),),
+        (
+            arg(
+                "--watch",
+                en="Keep watching (NDJSON with --json)",
+                es="Sigue mirando (NDJSON con --json)",
+                action="store_true",
+            ),
+        ),
         output="Activity",
     ),
     Command(("jobs",), "Background jobs", "Tareas en segundo plano", default_child="ls"),
@@ -127,11 +151,30 @@ COMMANDS = (
         "Lista las tareas en segundo plano",
         jobs_ls,
         (
-            arg("--state", en="Only jobs in this state", es="Solo tareas en este estado", choices=JOB_STATES, metavar="S"),
+            arg(
+                "--state",
+                en="Only jobs in this state",
+                es="Solo tareas en este estado",
+                choices=JOB_STATES,
+                metavar="S",
+            ),
             arg("--limit", en="Maximum jobs", es="Máximo de tareas", type=int, default=50),
         ),
         output="JobList",
     ),
-    Command(("jobs", "retry"), "Retry a failed job", "Reintenta una tarea fallida", jobs_retry, (arg("id", en="Job id", es="Id de la tarea", metavar="ID"),), output="Job"),
-    Command(("reindex",), "Rebuild search indexes in the background", "Reconstruye los índices de búsqueda", reindex, output="Reindex"),
+    Command(
+        ("jobs", "retry"),
+        "Retry a failed job",
+        "Reintenta una tarea fallida",
+        jobs_retry,
+        (arg("id", en="Job id", es="Id de la tarea", metavar="ID"),),
+        output="Job",
+    ),
+    Command(
+        ("reindex",),
+        "Rebuild search indexes in the background",
+        "Reconstruye los índices de búsqueda",
+        reindex,
+        output="Reindex",
+    ),
 )

@@ -25,21 +25,27 @@ export function normalizeFingerprint(value) {
 
 export function validateAndroidConfig(android) {
   if (!android || typeof android !== "object") throw new Error("site.config.json: android must be an object");
-  if (!PACKAGE.test(android.package ?? "")) throw new Error("site.config.json: android.package must be an application id such as dev.bento.app");
+  if (!PACKAGE.test(android.package ?? ""))
+    throw new Error("site.config.json: android.package must be an application id such as dev.bento.app");
   const raw = android.sha256CertFingerprints;
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new Error("site.config.json: android.sha256CertFingerprints must list at least one signing certificate");
   }
   const fingerprints = raw.map((value, index) => {
     const normalized = normalizeFingerprint(value);
-    if (!normalized) throw new Error(`site.config.json: android.sha256CertFingerprints[${index}] must look like AB:CD:… (32 bytes, from apksigner or keytool)`);
+    if (!normalized)
+      throw new Error(
+        `site.config.json: android.sha256CertFingerprints[${index}] must look like AB:CD:… (32 bytes, from apksigner or keytool)`,
+      );
     return normalized;
   });
-  if (new Set(fingerprints).size !== fingerprints.length) throw new Error("site.config.json: android.sha256CertFingerprints has duplicates");
+  if (new Set(fingerprints).size !== fingerprints.length)
+    throw new Error("site.config.json: android.sha256CertFingerprints has duplicates");
 
   const release = android.release ?? null;
   if (release === null) return { package: android.package, sha256CertFingerprints: fingerprints, release: null };
-  if (!TAG.test(release.tag ?? "")) throw new Error("site.config.json: android.release.tag must be a stable tag such as v1.2.3 or android-v1.2.3");
+  if (!TAG.test(release.tag ?? ""))
+    throw new Error("site.config.json: android.release.tag must be a stable tag such as v1.2.3 or android-v1.2.3");
   const assets = release.assets ?? {};
   const sha256 = release.sha256 ?? {};
   for (const group of [assets, sha256]) {
@@ -49,14 +55,17 @@ export function validateAndroidConfig(android) {
   }
   for (const id of ANDROID_ASSET_IDS) {
     if (typeof assets[id] !== "string" || !FILE_NAME.test(assets[id])) {
-      throw new Error(`site.config.json: android.release.assets.${id} must be the exact .apk file name published in the release`);
+      throw new Error(
+        `site.config.json: android.release.assets.${id} must be the exact .apk file name published in the release`,
+      );
     }
     if (typeof sha256[id] !== "string" || !SHA256.test(sha256[id].toLowerCase())) {
       throw new Error(`site.config.json: android.release.sha256.${id} must be the 64-character SHA-256 of that APK`);
     }
   }
   const checksums = release.checksums ?? "SHA256SUMS-android";
-  if (typeof checksums !== "string" || !/^[^/\\]+$/u.test(checksums)) throw new Error("site.config.json: android.release.checksums must be a file name");
+  if (typeof checksums !== "string" || !/^[^/\\]+$/u.test(checksums))
+    throw new Error("site.config.json: android.release.checksums must be a file name");
   return {
     package: android.package,
     sha256CertFingerprints: fingerprints,
@@ -74,8 +83,8 @@ export function assertProductionReady(android) {
   const placeholders = android.sha256CertFingerprints.filter(isPlaceholder);
   if (placeholders.length > 0) {
     throw new Error(
-      "Production build blocked: site.config.json android.sha256CertFingerprints still holds a placeholder. "
-      + "Add the SHA-256 fingerprint of the Android release signing certificate (see docs/dev/android.md).",
+      "Production build blocked: site.config.json android.sha256CertFingerprints still holds a placeholder. " +
+        "Add the SHA-256 fingerprint of the Android release signing certificate (see docs/dev/android.md).",
     );
   }
 }
@@ -127,8 +136,11 @@ export function applyAndroidRelease(html, repository, android) {
     if (!/\bhref="[^"]*"/u.test(tag)) throw new Error(`Download anchor without href: ${tag}`);
     return tag.replace(/\bhref="[^"]*"/u, `href="${escapeHtml(href)}"`);
   });
-  return withLinks.replace(/(<code\b[^>]*\bdata-android-sha256="([^"]+)"[^>]*>)[\s\S]*?(<\/code>)/gu, (_match, open, id, close) => {
-    if (!ANDROID_ASSET_IDS.includes(id)) throw new Error(`Unknown data-android-sha256 "${id}"`);
-    return `${open}${release.sha256[id]}${close}`;
-  });
+  return withLinks.replace(
+    /(<code\b[^>]*\bdata-android-sha256="([^"]+)"[^>]*>)[\s\S]*?(<\/code>)/gu,
+    (_match, open, id, close) => {
+      if (!ANDROID_ASSET_IDS.includes(id)) throw new Error(`Unknown data-android-sha256 "${id}"`);
+      return `${open}${release.sha256[id]}${close}`;
+    },
+  );
 }

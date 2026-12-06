@@ -95,7 +95,7 @@ class Ingestion:
     def __init__(self) -> None:
         self.gate: asyncio.Event | None = None
 
-    async def upload_file(self, file) -> UploadAssetResult:  # noqa: ANN001
+    async def upload_file(self, file) -> UploadAssetResult:
         if self.gate is not None:
             await self.gate.wait()
 
@@ -105,7 +105,9 @@ class Ingestion:
         return UploadAssetResult(asset=_Asset(), blob_ref=None, duplicate=False)  # type: ignore[arg-type]
 
 
-def _service(tmp: Path, store: MemoryStore, notifier: Notifier, ingestion: Ingestion, owner: str) -> ContentImportService:
+def _service(
+    tmp: Path, store: MemoryStore, notifier: Notifier, ingestion: Ingestion, owner: str
+) -> ContentImportService:
     return ContentImportService(
         imports=Handles(tmp),
         ingestion=ingestion,
@@ -126,7 +128,10 @@ def test_progress_is_persisted_and_failures_raise_attention(tmp_path: Path) -> N
             await asyncio.sleep(0.01)
         stored = await store.get(job.id)
         assert stored is not None and stored.done
-        assert [(item.status, item.error) for item in stored.items] == [("done", None), ("failed", "content_unreadable")]
+        assert [(item.status, item.error) for item in stored.items] == [
+            ("done", None),
+            ("failed", "content_unreadable"),
+        ]
         assert notifier.events[-1].name == "transfer_finished"
         assert notifier.events[-1].payload == {"kind": "import", "count": 1, "failed": 1}
 

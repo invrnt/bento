@@ -128,4 +128,3 @@ class BlobSourceMaterializer:
             yield await self._blob_store.download(blob_ref, destination)
         finally:
             destination.unlink(missing_ok=True)
-

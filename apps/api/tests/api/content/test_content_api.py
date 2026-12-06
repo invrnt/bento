@@ -4,10 +4,6 @@ import asyncio
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-
-from bento.domain.storage import BlobKind, StorageBackend
-from bento.infrastructure.settings import Settings
-from bento.interfaces.http.main import create_app
 from tests.integration.storage_pipeline.support import (
     JobRunner,
     RemoteSwitch,
@@ -15,6 +11,10 @@ from tests.integration.storage_pipeline.support import (
     pipeline_for,
     vault_remote_store,
 )
+
+from bento.domain.storage import BlobKind, StorageBackend
+from bento.infrastructure.settings import Settings
+from bento.interfaces.http.main import create_app
 
 CONTENT = bytes(range(256)) * 600  # 153,600 bytes: many 4 KiB segments across several 8 KiB parts
 

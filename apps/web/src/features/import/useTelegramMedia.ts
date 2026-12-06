@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-
-import { listTelegramMedia } from "../../api/telegram";
 import type { TelegramMediaItem, TelegramMediaKind } from "../../api/telegram";
+import { listTelegramMedia } from "../../api/telegram";
 
 export type MediaFilter = "all" | Exclude<TelegramMediaKind, "audio">;
 
@@ -40,7 +39,13 @@ export function useTelegramMedia(chatId: number | null, kind: MediaFilter, listM
     listMedia({ chat_id: chatId, kind })
       .then((page) => {
         if (current === generation.current) {
-          setState({ error: null, items: page.items, loadingMore: false, nextCursor: page.next_cursor, status: "ready" });
+          setState({
+            error: null,
+            items: page.items,
+            loadingMore: false,
+            nextCursor: page.next_cursor,
+            status: "ready",
+          });
         }
       })
       .catch((error: unknown) => {

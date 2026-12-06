@@ -1,18 +1,17 @@
-import { useEffect, useState } from "react";
 import { RotateCcw, ScanText, Sparkles } from "lucide-react";
-
-import { installAddon, listAddons } from "../../api/addons";
+import { useEffect, useState } from "react";
 import type { AddonStatus } from "../../api/addons";
-import { apiClient } from "../../api/client";
+import { installAddon, listAddons } from "../../api/addons";
 import type { ApiClient } from "../../api/client";
+import { apiClient } from "../../api/client";
 import type { SettingDefinition } from "../../api/settings";
-import { Badge } from "../../components/Badge";
 import type { BadgeTone } from "../../components/Badge";
+import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { ErrorState, LoadingState } from "../../components/States";
-import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 import { formatBytes, formatMessage } from "../../lib/format";
 import { SettingsCard, ToggleRow } from "./SettingsCard";
 import { SemanticSearchPanel } from "./smart-search/SemanticSearchPanel";
@@ -42,19 +41,29 @@ type SchemaField = SettingDefinition & { hidden?: boolean };
  * (`index_peer_assets`) stay plain switches saved with the settings bar; search by meaning is
  * managed by `/api/smart-search` and never writes `embeddings_provider` from here.
  */
-export function SmartSearchSection({ client = apiClient, controller, idlePollIntervalMs, pollIntervalMs }: SmartSearchSectionProps) {
+export function SmartSearchSection({
+  client = apiClient,
+  controller,
+  idlePollIntervalMs,
+  pollIntervalMs,
+}: SmartSearchSectionProps) {
   if (controller.isLoading && !controller.schema) return <LoadingState />;
-  if (controller.error && !controller.schema) return <ErrorState body={t("settings.settingsError.body")} onRetry={() => void controller.refresh()} />;
+  if (controller.error && !controller.schema)
+    return <ErrorState body={t("settings.settingsError.body")} onRetry={() => void controller.refresh()} />;
 
   const ocrField = controller.schema?.fields.find((field) => field.key === "ocr_provider");
-  const peerField: SchemaField | undefined = controller.schema?.fields.find((field) => field.key === "index_peer_assets");
+  const peerField: SchemaField | undefined = controller.schema?.fields.find(
+    (field) => field.key === "index_peer_assets",
+  );
   const storageBackend = controller.values?.values.storage_backend?.value ?? controller.publicSettings?.storage_backend;
   const isLocalOnly = storageBackend === "local";
 
   return (
     <div className="grid gap-4">
       <SettingsCard description={t("smartSearch.body")} icon={<Sparkles />} title={t("smartSearch.title")}>
-        {ocrField ? <OcrRow client={client} controller={controller} locked={ocrField.locked || !ocrField.editable} /> : null}
+        {ocrField ? (
+          <OcrRow client={client} controller={controller} locked={ocrField.locked || !ocrField.editable} />
+        ) : null}
         <SemanticSearchPanel client={client} idlePollIntervalMs={idlePollIntervalMs} pollIntervalMs={pollIntervalMs} />
         {peerField && !peerField.hidden && !isLocalOnly ? (
           <PeerIndexingRow controller={controller} locked={peerField.locked || !peerField.editable} />
@@ -67,7 +76,15 @@ export function SmartSearchSection({ client = apiClient, controller, idlePollInt
   );
 }
 
-function OcrRow({ client, controller, locked }: { client: ApiClient; controller: SettingsController; locked: boolean }) {
+function OcrRow({
+  client,
+  controller,
+  locked,
+}: {
+  client: ApiClient;
+  controller: SettingsController;
+  locked: boolean;
+}) {
   const saved = controller.values?.values.ocr_provider?.value;
   const draft = controller.draft.ocr_provider;
   const enabled = typeof draft === "string" ? draft !== "disabled" : false;
@@ -153,7 +170,10 @@ function OcrRow({ client, controller, locked }: { client: ApiClient; controller:
   const addonStatusText =
     addon?.state === "downloading"
       ? addon.bytes_total > 0
-        ? formatMessage("smartSearch.ocr.downloading", { done: formatBytes(addon.bytes_done), total: formatBytes(addon.bytes_total) })
+        ? formatMessage("smartSearch.ocr.downloading", {
+            done: formatBytes(addon.bytes_done),
+            total: formatBytes(addon.bytes_total),
+          })
         : t("smartSearch.ocr.downloadingStart")
       : addon?.state === "verifying"
         ? t("smartSearch.ocr.verifying")

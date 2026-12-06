@@ -1,7 +1,7 @@
 import path from "node:path";
-import { LifecycleState, UpdateState } from "../shared/contracts";
-import { ActivityState } from "./activity";
-import { MainStrings } from "./i18n";
+import type { LifecycleState, UpdateState } from "../shared/contracts";
+import type { ActivityState } from "./activity";
+import type { MainStrings } from "./i18n";
 
 export type TrayIconState = "idle" | "syncing" | "paused" | "attention";
 export const TRAY_ICON_STATES: readonly TrayIconState[] = ["idle", "syncing", "paused", "attention"];
@@ -41,11 +41,17 @@ export function trayModel(input: TrayInput, strings: MainStrings): TrayModel {
         break;
       case "uploading":
         icon = "syncing";
-        status = strings.tray.uploading(Math.max(1, activity.uploads.active + activity.uploads.queued), activity.uploads.etaSeconds);
+        status = strings.tray.uploading(
+          Math.max(1, activity.uploads.active + activity.uploads.queued),
+          activity.uploads.etaSeconds,
+        );
         break;
       case "downloading":
         icon = "syncing";
-        status = strings.tray.downloading(Math.max(1, activity.downloads.active + activity.downloads.queued), activity.downloads.etaSeconds);
+        status = strings.tray.downloading(
+          Math.max(1, activity.downloads.active + activity.downloads.queued),
+          activity.downloads.etaSeconds,
+        );
         break;
       case "syncing":
         icon = "syncing";
@@ -67,9 +73,14 @@ export function trayModel(input: TrayInput, strings: MainStrings): TrayModel {
   }
   const policy = input.activity.policy;
   const backupAction = input.lifecycle === "ready" && policy ? (policy.paused ? "resume" : "pause") : null;
-  const updateAction = input.update?.status === "downloaded"
-    ? input.update.installMode === "automatic" ? "restart" : input.update.installMode === "manual" ? "install" : null
-    : null;
+  const updateAction =
+    input.update?.status === "downloaded"
+      ? input.update.installMode === "automatic"
+        ? "restart"
+        : input.update.installMode === "manual"
+          ? "install"
+          : null
+      : null;
   const tooltip = strings.tray.tooltip(status);
   return {
     icon,
@@ -125,8 +136,10 @@ export function trayMenuTemplate(model: TrayModel, strings: MainStrings, actions
     { type: "separator" },
     { label: strings.menu.open, click: () => actions.open() },
   ];
-  if (model.backupAction === "pause") items.push({ label: strings.menu.pauseBackup, click: () => actions.setBackupPaused(true) });
-  if (model.backupAction === "resume") items.push({ label: strings.menu.resumeBackup, click: () => actions.setBackupPaused(false) });
+  if (model.backupAction === "pause")
+    items.push({ label: strings.menu.pauseBackup, click: () => actions.setBackupPaused(true) });
+  if (model.backupAction === "resume")
+    items.push({ label: strings.menu.resumeBackup, click: () => actions.setBackupPaused(false) });
   if (model.updateAction) {
     items.push({
       label: model.updateAction === "restart" ? strings.menu.restartToUpdate : strings.menu.installUpdate,
@@ -157,7 +170,9 @@ export class TrayController {
     }
     this.tray.setToolTip(model.tooltip);
     // Linux requires setting the menu again after any change.
-    this.tray.setContextMenu(this.options.buildMenu(trayMenuTemplate(model, this.options.strings, this.options.actions)));
+    this.tray.setContextMenu(
+      this.options.buildMenu(trayMenuTemplate(model, this.options.strings, this.options.actions)),
+    );
     this.rendered = key;
   }
 

@@ -163,7 +163,7 @@ async def update_smart_search_model(request: Request) -> SmartSearchStatusRespon
 
 @router.post("/smart-search/use-now", response_model=SmartSearchStatusResponse)
 async def use_smart_search_space_now(request: Request) -> SmartSearchStatusResponse | JSONResponse:
-    """"Usar ya": search switches to the space being re-embedded before it reaches 100 %."""
+    """ "Usar ya": search switches to the space being re-embedded before it reaches 100 %."""
     try:
         return _response(await activation_service(request).use_now())
     except DomainError as exc:

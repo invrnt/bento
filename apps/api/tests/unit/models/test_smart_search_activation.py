@@ -7,6 +7,15 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from tests.fakes.model_host import BLOB_SIZE, MIRROR_URL, PRIMARY_URL, FakeModelHost, running_model_host
+from tests.unit.models.model_fakes import (
+    DEFAULT_MODEL_ID,
+    LimitedSpaceStore,
+    ServiceKit,
+    files_under,
+    make_kit,
+    tiny_catalog,
+)
 
 from bento.application.smart_search.activation import (
     MODEL_DOWNLOAD_MAX_ATTEMPTS,
@@ -24,15 +33,6 @@ from bento.domain.smart_search import (
     SmartSearchState,
     SmartSearchStatus,
     space_id_for,
-)
-from tests.fakes.model_host import BLOB_SIZE, MIRROR_URL, PRIMARY_URL, FakeModelHost, running_model_host
-from tests.unit.models.model_fakes import (
-    DEFAULT_MODEL_ID,
-    LimitedSpaceStore,
-    ServiceKit,
-    files_under,
-    make_kit,
-    tiny_catalog,
 )
 
 
@@ -299,7 +299,7 @@ def test_retry_while_waiting_for_the_network_wakes_the_waiting_job_without_a_tra
     woken: list[JobType] = []
 
     class Wake:
-        async def wake(self, *, type: JobType) -> int:  # noqa: A002 - port signature
+        async def wake(self, *, type: JobType) -> int:
             woken.append(type)
             return 1
 
@@ -402,7 +402,13 @@ def test_cancel_and_remove_are_state_checked(tmp_path: Path, host: FakeModelHost
     kit = make_kit(tmp_path, host)
 
     async def scenario() -> None:
-        for action in (kit.service.cancel, kit.service.remove, kit.service.pause, kit.service.resume, kit.service.retry):
+        for action in (
+            kit.service.cancel,
+            kit.service.remove,
+            kit.service.pause,
+            kit.service.resume,
+            kit.service.retry,
+        ):
             with pytest.raises(SmartSearchStateConflictError) as error:
                 await action()
             assert error.value.details["state"] == "off"

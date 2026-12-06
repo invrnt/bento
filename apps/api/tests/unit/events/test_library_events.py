@@ -46,7 +46,9 @@ def test_ready_then_changes_for_watched_topics_and_heartbeats_when_idle() -> Non
             {library: "b", jobs: "2"},
         ]
     )
-    service = LibraryEventsService(signatures=signatures, interval=1.0, heartbeat=3.0, sleep=clock.sleep, monotonic=clock)
+    service = LibraryEventsService(
+        signatures=signatures, interval=1.0, heartbeat=3.0, sleep=clock.sleep, monotonic=clock
+    )
     events = _collect(service, topics=[library, jobs], max_seconds=8)
     assert [(event.kind, event.topics) for event in events] == [
         ("ready", (jobs, library)),
@@ -58,7 +60,9 @@ def test_ready_then_changes_for_watched_topics_and_heartbeats_when_idle() -> Non
 
 def test_unwatched_topics_never_fire_and_a_disconnect_ends_the_stream() -> None:
     clock = Clock()
-    signatures = Signatures([{ChangeTopic.LIBRARY: "a", ChangeTopic.JOBS: "1"}, {ChangeTopic.LIBRARY: "a", ChangeTopic.JOBS: "2"}])
+    signatures = Signatures(
+        [{ChangeTopic.LIBRARY: "a", ChangeTopic.JOBS: "1"}, {ChangeTopic.LIBRARY: "a", ChangeTopic.JOBS: "2"}]
+    )
     service = LibraryEventsService(signatures=signatures, interval=1.0, sleep=clock.sleep, monotonic=clock)
     assert [event.kind for event in _collect(service, topics=[ChangeTopic.LIBRARY], max_seconds=5)] == ["ready"]
 

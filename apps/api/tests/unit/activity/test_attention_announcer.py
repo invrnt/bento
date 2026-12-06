@@ -82,7 +82,11 @@ def test_without_a_delivering_notifier_nothing_is_computed() -> None:
 
     async def scenario() -> None:
         service = ActivityService(
-            source=Source(), policy=Policy(), clock=Clock(), notifier=NullNotifier(), announced=Store()  # type: ignore[arg-type]
+            source=Source(),
+            policy=Policy(),
+            clock=Clock(),
+            notifier=NullNotifier(),
+            announced=Store(),  # type: ignore[arg-type]
         )
         assert await service.announce() == 0
 

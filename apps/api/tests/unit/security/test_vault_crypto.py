@@ -7,6 +7,7 @@ import struct
 import zlib
 
 import pytest
+from tests.unit.security.crypto_support import DeterministicRandom, flip_bit
 
 from bento.adapters.security import VaultCrypto
 from bento.adapters.security.primitives import b64url_encode, vault_subkey
@@ -14,7 +15,6 @@ from bento.adapters.security.vault_crypto import SEAL_PURPOSE_LABELS
 from bento.domain.errors import IntegrityError, RecoveryCodeInvalidError, ValidationFailedError
 from bento.domain.security import KeyPurpose, RecoveryWrap, SealPurpose, VaultKeyring
 from bento.domain.vault import canonical_json
-from tests.unit.security.crypto_support import DeterministicRandom, flip_bit
 
 RECOVERY_FORMAT = re.compile(r"(?:[0-9A-HJKMNP-TV-Z]{4}-){8}[0-9A-HJKMNP-TV-Z]{4}")
 crypto = VaultCrypto()

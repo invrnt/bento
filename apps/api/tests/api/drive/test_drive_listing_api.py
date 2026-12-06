@@ -53,7 +53,9 @@ def test_asset_detail_carries_exif_summary_and_local_state(tmp_path: Path) -> No
     buffer = BytesIO()
     Image.new("RGB", (8, 8), "red").save(buffer, format="JPEG", exif=exif)
 
-    asset_id = client.post("/api/assets/upload", files={"file": ("p.jpg", buffer.getvalue(), "image/jpeg")}).json()["id"]
+    asset_id = client.post("/api/assets/upload", files={"file": ("p.jpg", buffer.getvalue(), "image/jpeg")}).json()[
+        "id"
+    ]
     body = client.get(f"/api/assets/{asset_id}").json()
     assert body["exif"]["camera_make"] == "Google"
     assert body["exif"]["camera_model"] == "Pixel 8"

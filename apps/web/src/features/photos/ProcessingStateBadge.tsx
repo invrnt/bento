@@ -1,8 +1,8 @@
-import { Badge } from "../../components/Badge";
-import type { BadgeTone } from "../../components/Badge";
-import { t } from "../../i18n/dictionary";
-import type { MessageKey } from "../../i18n/dictionary";
 import type { PhotoProcessingState } from "../../api/photos";
+import type { BadgeTone } from "../../components/Badge";
+import { Badge } from "../../components/Badge";
+import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 
 const stateLabels: Record<PhotoProcessingState, MessageKey> = {
   blob_stored: "photos.state.blobStored",

@@ -1,5 +1,5 @@
-import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
+import { useState } from "react";
 
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
@@ -17,7 +17,15 @@ export type RecoveryCodeFormProps = {
 };
 
 /** A 36-character recovery code field that formats itself in groups of 4 while typing or pasting. */
-export function RecoveryCodeForm({ busy = false, error, extraActions, hint, onChange, onSubmit, submitLabel }: RecoveryCodeFormProps) {
+export function RecoveryCodeForm({
+  busy = false,
+  error,
+  extraActions,
+  hint,
+  onChange,
+  onSubmit,
+  submitLabel,
+}: RecoveryCodeFormProps) {
   const [value, setValue] = useState("");
   const complete = isCompleteRecoveryCode(value);
 

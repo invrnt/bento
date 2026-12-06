@@ -7,7 +7,15 @@ import { fakeApi, installBridge, installMemoryStorage, removeBridge } from "../t
 import { App } from "./App";
 
 const vault = (state: VaultStatus["state"]): VaultStatus => ({
-  created_at: null, devices_count: 1, other_vaults: 0, reason: null, recovery_kit_saved: true, recovery_kit_stale: false, state, usage: { bytes: 0, files: 0 }, vault_id: "vlt_1",
+  created_at: null,
+  devices_count: 1,
+  other_vaults: 0,
+  reason: null,
+  recovery_kit_saved: true,
+  recovery_kit_stale: false,
+  state,
+  usage: { bytes: 0, files: 0 },
+  vault_id: "vlt_1",
 });
 
 /** Routes every typed client call through an in-memory API (the default client captured `fetch` at import). */
@@ -84,7 +92,9 @@ describe("first-run gate", () => {
     routeApi({ "GET /vault": vault("signed_out") });
     window.history.pushState({}, "", "/photos");
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Tu nube privada, sin límite de espacio, guardada en tu Telegram." })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Tu nube privada, sin límite de espacio, guardada en tu Telegram." }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Navegación principal" })).not.toBeInTheDocument();
   });
 
@@ -144,7 +154,15 @@ describe("first-run gate", () => {
 
   it("routes the Actividad recovery-kit link to Cuenta y nube", async () => {
     routeApi({
-      "GET /account": { account: null, error: null, password_hint: null, qr: null, qr_expires_at: null, qr_url: null, step: "authorized" },
+      "GET /account": {
+        account: null,
+        error: null,
+        password_hint: null,
+        qr: null,
+        qr_expires_at: null,
+        qr_url: null,
+        step: "authorized",
+      },
       "GET /pairing/requests": { items: [] },
       "GET /vault": { ...vault("ready"), recovery_kit_saved: false },
     });

@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-
-import { ErrorState, LoadingState } from "../../components/States";
-import { photosApi } from "../../api/photos";
 import type { Asset, PhotosApi } from "../../api/photos";
+import { photosApi } from "../../api/photos";
+import { ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import { PhotoLightbox } from "./PhotoLightbox";
 

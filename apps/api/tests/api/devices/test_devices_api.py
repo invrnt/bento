@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from tests.integration.pairing.pairing_support import PairingDevice, make_pairing_device
 
 from bento.application.devices import telegram_device_model
 from bento.application.pairing import b64url_encode
@@ -16,7 +17,6 @@ from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 from bento.interfaces.http.qr import recovery_qr_matrix
 from bento.interfaces.http.routes_pairing import get_device_service, get_pairing_service
-from tests.integration.pairing.pairing_support import PairingDevice, make_pairing_device
 
 RECOVERY_CODE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){8}$")
 
@@ -152,16 +152,24 @@ def test_removal_preview_exclusions_and_acknowledging_new_devices(tmp_path: Path
         assert preview.status_code == 200, preview.text
         recipients = [item["id"] for item in preview.json()["recipients"]]
         assert recipients[0] == host.device_id and set(recipients) == {host.device_id, stranger.device_id}
-        assert client.get(f"/api/devices/{host.device_id}/removal-preview").json()["error"]["code"] == "device_is_current"
+        assert (
+            client.get(f"/api/devices/{host.device_id}/removal-preview").json()["error"]["code"] == "device_is_current"
+        )
         assert client.get("/api/devices/dev_missing/removal-preview").status_code == 404
 
-        invalid = client.request("DELETE", f"/api/devices/{laptop.device_id}", json={"exclude_device_ids": [host.device_id]})
+        invalid = client.request(
+            "DELETE", f"/api/devices/{laptop.device_id}", json={"exclude_device_ids": [host.device_id]}
+        )
         assert invalid.status_code == 400 and invalid.json()["error"]["code"] == "device_exclusion_invalid"
-        removed = client.request("DELETE", f"/api/devices/{laptop.device_id}", json={"exclude_device_ids": [stranger.device_id]})
+        removed = client.request(
+            "DELETE", f"/api/devices/{laptop.device_id}", json={"exclude_device_ids": [stranger.device_id]}
+        )
         assert removed.status_code == 200, removed.text
         assert removed.json()["removed_device_ids"] == [laptop.device_id, stranger.device_id]
 
-        everything = {item["id"]: item for item in client.get("/api/devices", params={"include_removed": "true"}).json()["items"]}
+        everything = {
+            item["id"]: item for item in client.get("/api/devices", params={"include_removed": "true"}).json()["items"]
+        }
         assert everything[stranger.device_id]["removed_at"] is not None
         assert everything[stranger.device_id]["needs_review"] is False
 

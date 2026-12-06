@@ -83,7 +83,13 @@ def _status_code(error: DomainError) -> int:
         return 409
     if error.code == "unsupported_media_type":
         return 415
-    if error.code in {"storage_unavailable", "vault_locked", "vault_not_found", "telegram_not_authorized", "telegram_flood_wait"}:
+    if error.code in {
+        "storage_unavailable",
+        "vault_locked",
+        "vault_not_found",
+        "telegram_not_authorized",
+        "telegram_flood_wait",
+    }:
         return 503
     if error.code == "integrity_failed":
         return 502

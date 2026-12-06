@@ -9,7 +9,6 @@ from bento.domain.drive import Folder
 from bento.domain.errors import InvalidFolderMoveError, ValidationFailedError
 from bento.domain.jobs import Job, JobStatus, JobType
 
-
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 SHA = "a" * 64
 

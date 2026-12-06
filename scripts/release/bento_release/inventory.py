@@ -27,7 +27,10 @@ class Target:
         return [re.compile("^" + pattern.replace("{v}", re.escape(version)) + "$") for pattern in self.patterns]
 
     def all_regexes(self, version: str) -> list[re.Pattern[str]]:
-        return [re.compile("^" + pattern.replace("{v}", re.escape(version)) + "$") for pattern in (*self.patterns, *self.optional_patterns)]
+        return [
+            re.compile("^" + pattern.replace("{v}", re.escape(version)) + "$")
+            for pattern in (*self.patterns, *self.optional_patterns)
+        ]
 
 
 PRODUCT = "product"
@@ -38,30 +41,65 @@ TARGETS: tuple[Target, ...] = (
         "desktop-linux-x64",
         PRODUCT,
         "Linux x64",
-        (r"bento(?:-desktop)?_{v}_amd64\.deb", r"Bento-linux-x64-{v}\.zip", r"Bento-linux-x64-{v}\.tar\.xz", r"install-desktop\.sh", r"bento-update-linux-x64\.json", r"SHA256SUMS-linux-x64"),
+        (
+            r"bento(?:-desktop)?_{v}_amd64\.deb",
+            r"Bento-linux-x64-{v}\.zip",
+            r"Bento-linux-x64-{v}\.tar\.xz",
+            r"install-desktop\.sh",
+            r"bento-update-linux-x64\.json",
+            r"SHA256SUMS-linux-x64",
+        ),
         optional_patterns=(r"bento-desktop-{v}-\d+-x86_64\.pkg\.tar\.zst", r"Bento-{v}-x86_64\.AppImage"),
     ),
     Target(
         "desktop-windows-x64",
         PRODUCT,
         "Windows x64",
-        (r"Bento-{v}-Setup\.exe", r"bento-{v}-full\.nupkg", r"RELEASES", r"bento-update-win32-x64\.json", r"SHA256SUMS-windows-x64"),
+        (
+            r"Bento-{v}-Setup\.exe",
+            r"bento-{v}-full\.nupkg",
+            r"RELEASES",
+            r"bento-update-win32-x64\.json",
+            r"SHA256SUMS-windows-x64",
+        ),
     ),
-    Target("desktop-macos-x64", PRODUCT, "macOS Intel", (r"Bento-{v}-x64\.dmg", r"Bento-darwin-x64-{v}\.zip", r"bento-update-darwin-x64\.json", r"SHA256SUMS-macos-x64")),
+    Target(
+        "desktop-macos-x64",
+        PRODUCT,
+        "macOS Intel",
+        (
+            r"Bento-{v}-x64\.dmg",
+            r"Bento-darwin-x64-{v}\.zip",
+            r"bento-update-darwin-x64\.json",
+            r"SHA256SUMS-macos-x64",
+        ),
+    ),
     Target(
         "desktop-macos-arm64",
         PRODUCT,
         "macOS Apple silicon",
-        (r"Bento-{v}-arm64\.dmg", r"Bento-darwin-arm64-{v}\.zip", r"bento-update-darwin-arm64\.json", r"SHA256SUMS-macos-arm64"),
+        (
+            r"Bento-{v}-arm64\.dmg",
+            r"Bento-darwin-arm64-{v}\.zip",
+            r"bento-update-darwin-arm64\.json",
+            r"SHA256SUMS-macos-arm64",
+        ),
     ),
     Target("cli-linux-x64", PRODUCT, "Linux x64", (r"bento-cli-{v}-linux-x64\.tar\.gz", r"bento-cli_{v}_amd64\.deb")),
-    Target("cli-linux-arm64", PRODUCT, "Linux arm64", (r"bento-cli-{v}-linux-arm64\.tar\.gz", r"bento-cli_{v}_arm64\.deb")),
+    Target(
+        "cli-linux-arm64", PRODUCT, "Linux arm64", (r"bento-cli-{v}-linux-arm64\.tar\.gz", r"bento-cli_{v}_arm64\.deb")
+    ),
     Target("cli-macos-x64", PRODUCT, "macOS Intel", (r"bento-cli-{v}-macos-x64\.tar\.gz",)),
     Target("cli-macos-arm64", PRODUCT, "macOS Apple silicon", (r"bento-cli-{v}-macos-arm64\.tar\.gz",)),
     Target("cli-windows-x64", PRODUCT, "Windows x64", (r"bento-cli-{v}-windows-x64\.zip",)),
     Target("cli-installers", PRODUCT, "any", (r"install\.sh", r"install\.ps1")),
     Target("backend", PRODUCT, "any", (r"bento_api-{v}-py3-none-any\.whl", r"bento_api-{v}\.tar\.gz")),
-    Target("sbom", PRODUCT, "any", (r"bento-{v}-python\.cdx\.json", r"bento-{v}-npm-web\.cdx\.json", r"bento-{v}-npm-desktop\.cdx\.json")),
+    Target(
+        "sbom",
+        PRODUCT,
+        "any",
+        (r"bento-{v}-python\.cdx\.json", r"bento-{v}-npm-web\.cdx\.json", r"bento-{v}-npm-desktop\.cdx\.json"),
+    ),
     Target(
         "android",
         ANDROID,

@@ -64,8 +64,18 @@ export function formatUtcOffset(offsetMin: number | null | undefined): string | 
 export function formatWallTime(wall: WallTime, locale: string = appLocale()): string {
   const instant = new Date(Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second));
   instant.setUTCFullYear(wall.year);
-  const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" }).format(instant);
-  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", hourCycle: "h23", minute: "2-digit", timeZone: "UTC" }).format(instant);
+  const day = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+    year: "numeric",
+  }).format(instant);
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    hourCycle: "h23",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(instant);
   return `${day}, ${time}`;
 }
 
@@ -121,7 +131,11 @@ export function toDateTimeInputs(fields: CaptureFields, now: Date = new Date()):
 
   const instant = parseInstant(fields.taken_at ?? fields.created_at) ?? now;
   const local = localWallTime(instant);
-  return { date: wallDate(local), offsetMin: -instant.getTimezoneOffset(), time: `${pad(local.hour)}:${pad(local.minute)}` };
+  return {
+    date: wallDate(local),
+    offsetMin: -instant.getTimezoneOffset(),
+    time: `${pad(local.hour)}:${pad(local.minute)}`,
+  };
 }
 
 /** `YYYY-MM-DD` + `HH:MM` → `YYYY-MM-DDTHH:MM:00` for `PATCH /photos/{id}/date`; `null` when invalid. */

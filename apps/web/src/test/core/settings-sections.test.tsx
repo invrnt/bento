@@ -10,30 +10,92 @@ import { settingsLocation } from "../../features/settings/sections";
 import type { SettingsController } from "../../features/settings/useSettingsController";
 import { FakeHttpError, fakeApi, installBridge, installMemoryStorage, recoveryCode, removeBridge } from "./testkit";
 
-const field = (overrides: Partial<SettingDefinition> & Pick<SettingDefinition, "key" | "group" | "type">): SettingDefinition => ({
-  apply_mode: "restart_worker", availability: "both", constraints: { choices: [], maximum: null, minimum: null }, default: null, editable: true,
-  env_aliases: [overrides.key.toUpperCase()], help_key: `settings.${overrides.key}.help`, label_key: `settings.${overrides.key}.label`, locked: false, probe: null,
-  secret: false, source: "saved", ...overrides,
+const field = (
+  overrides: Partial<SettingDefinition> & Pick<SettingDefinition, "key" | "group" | "type">,
+): SettingDefinition => ({
+  apply_mode: "restart_worker",
+  availability: "both",
+  constraints: { choices: [], maximum: null, minimum: null },
+  default: null,
+  editable: true,
+  env_aliases: [overrides.key.toUpperCase()],
+  help_key: `settings.${overrides.key}.help`,
+  label_key: `settings.${overrides.key}.label`,
+  locked: false,
+  probe: null,
+  secret: false,
+  source: "saved",
+  ...overrides,
 });
 
 const fields: SettingDefinition[] = [
-  field({ constraints: { choices: ["disabled", "mock", "rapidocr"], maximum: null, minimum: null }, group: "ai", key: "ocr_provider", type: "choice" }),
-  field({ constraints: { choices: ["disabled", "mock", "jina"], maximum: null, minimum: null }, group: "ai", key: "embeddings_provider", type: "choice" }),
+  field({
+    constraints: { choices: ["disabled", "mock", "rapidocr"], maximum: null, minimum: null },
+    group: "ai",
+    key: "ocr_provider",
+    type: "choice",
+  }),
+  field({
+    constraints: { choices: ["disabled", "mock", "jina"], maximum: null, minimum: null },
+    group: "ai",
+    key: "embeddings_provider",
+    type: "choice",
+  }),
   field({ group: "performance", key: "worker_concurrency", type: "integer" }),
   field({ group: "storage", key: "data_dir", probe: "writable_directory", type: "path" }),
-  field({ constraints: { choices: ["local", "telegram"], maximum: null, minimum: null }, env_aliases: ["STORAGE_BACKEND"], group: "storage", key: "storage_backend", locked: true, source: "environment", type: "choice" }),
+  field({
+    constraints: { choices: ["local", "telegram"], maximum: null, minimum: null },
+    env_aliases: ["STORAGE_BACKEND"],
+    group: "storage",
+    key: "storage_backend",
+    locked: true,
+    source: "environment",
+    type: "choice",
+  }),
   field({ group: "telegram", key: "telegram_bot_token", secret: true, type: "secret" }),
 ];
 
 function controller(overrides: Partial<SettingsController> = {}): SettingsController {
   return {
-    applyOutcome: null, applyProgress: [], conflict: false, dataMigration: null, desktop: null, dirty: false, discard: vi.fn(), dismissImport: vi.fn(),
-    draft: { data_dir: "/data", embeddings_provider: "mock", ocr_provider: "disabled", storage_backend: "telegram", worker_concurrency: 1 },
-    error: null, exportSafe: vi.fn(), fieldErrors: {}, importPreview: null, importPreviewFromFile: vi.fn(), importValues: vi.fn(), isApplying: false,
-    isLoading: false, isReclaiming: false, isValidating: false, pickPath: vi.fn(), probe: vi.fn(),
-    publicSettings: { embeddings_state: "ready", ocr_state: "disabled", storage_backend: "telegram" }, reclaim: vi.fn(), reclaimError: null,
-    reclaimResult: null, refresh: vi.fn(), resetGroup: vi.fn(), save: vi.fn(), schema: { fields, revision: 3 }, setDataMigration: vi.fn(), setValue: vi.fn(),
-    validate: vi.fn(), validation: null,
+    applyOutcome: null,
+    applyProgress: [],
+    conflict: false,
+    dataMigration: null,
+    desktop: null,
+    dirty: false,
+    discard: vi.fn(),
+    dismissImport: vi.fn(),
+    draft: {
+      data_dir: "/data",
+      embeddings_provider: "mock",
+      ocr_provider: "disabled",
+      storage_backend: "telegram",
+      worker_concurrency: 1,
+    },
+    error: null,
+    exportSafe: vi.fn(),
+    fieldErrors: {},
+    importPreview: null,
+    importPreviewFromFile: vi.fn(),
+    importValues: vi.fn(),
+    isApplying: false,
+    isLoading: false,
+    isReclaiming: false,
+    isValidating: false,
+    pickPath: vi.fn(),
+    probe: vi.fn(),
+    publicSettings: { embeddings_state: "ready", ocr_state: "disabled", storage_backend: "telegram" },
+    reclaim: vi.fn(),
+    reclaimError: null,
+    reclaimResult: null,
+    refresh: vi.fn(),
+    resetGroup: vi.fn(),
+    save: vi.fn(),
+    schema: { fields, revision: 3 },
+    setDataMigration: vi.fn(),
+    setValue: vi.fn(),
+    validate: vi.fn(),
+    validation: null,
     values: {
       revision: 3,
       values: {
@@ -50,19 +112,47 @@ function controller(overrides: Partial<SettingsController> = {}): SettingsContro
 }
 
 const vault = (overrides: Partial<VaultStatus> = {}): VaultStatus => ({
-  created_at: "2026-10-01T10:00:00Z", devices_count: 2, other_vaults: 0, reason: null, recovery_kit_saved: true, recovery_kit_stale: false, state: "ready",
-  usage: { bytes: 52_428_800_000, files: 1200 }, vault_id: "vlt_1", ...overrides,
+  created_at: "2026-10-01T10:00:00Z",
+  devices_count: 2,
+  other_vaults: 0,
+  reason: null,
+  recovery_kit_saved: true,
+  recovery_kit_stale: false,
+  state: "ready",
+  usage: { bytes: 52_428_800_000, files: 1200 },
+  vault_id: "vlt_1",
+  ...overrides,
 });
 const signedIn = {
   account: { display_name: "Ana Pérez", phone_masked: "+57 ••• ••• 12", premium: true, user_id: 7, username: "ana" },
-  error: null, password_hint: null, qr: null, qr_expires_at: null, qr_url: null, step: "authorized",
+  error: null,
+  password_hint: null,
+  qr: null,
+  qr_expires_at: null,
+  qr_url: null,
+  step: "authorized",
 };
 
-function renderSettings(section: SettingsSection, routes: Record<string, unknown> = {}, state: SettingsController = controller(), extra: Record<string, unknown> = {}) {
+function renderSettings(
+  section: SettingsSection,
+  routes: Record<string, unknown> = {},
+  state: SettingsController = controller(),
+  extra: Record<string, unknown> = {},
+) {
   const api = fakeApi({ "GET /account": signedIn, "GET /vault": vault(), ...routes });
   const onNavigate = vi.fn();
   const onStartSetup = vi.fn();
-  render(<SettingsPage client={api.client} controller={state} onNavigate={onNavigate} onStartSetup={onStartSetup} pollIntervalMs={10} section={section} {...extra} />);
+  render(
+    <SettingsPage
+      client={api.client}
+      controller={state}
+      onNavigate={onNavigate}
+      onStartSetup={onStartSetup}
+      pollIntervalMs={10}
+      section={section}
+      {...extra}
+    />,
+  );
   return { api, onNavigate, onStartSetup };
 }
 
@@ -79,8 +169,18 @@ describe("settings information architecture", () => {
   it("lists the sections as links and navigates without reloading", () => {
     const { onNavigate } = renderSettings("general");
     const nav = screen.getByRole("navigation", { name: "Categorías de Ajustes" });
-    const labels = within(nav).getAllByRole("link").map((link) => link.textContent);
-    expect(labels).toEqual(["General", "Cuenta y nube", "Dispositivos", "Respaldo", "Búsqueda inteligente", "Avanzado", "Acerca de"]);
+    const labels = within(nav)
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    expect(labels).toEqual([
+      "General",
+      "Cuenta y nube",
+      "Dispositivos",
+      "Respaldo",
+      "Búsqueda inteligente",
+      "Avanzado",
+      "Acerca de",
+    ]);
     expect(within(nav).getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
     fireEvent.click(within(nav).getByRole("link", { name: "Dispositivos" }));
     expect(onNavigate).toHaveBeenCalledWith("/settings/devices");
@@ -138,7 +238,9 @@ describe("General", () => {
     await waitFor(() => expect(bridge.preferences.set).toHaveBeenCalledWith({ launchAtLogin: true }));
     expect(await screen.findByText("Cambios guardados.")).toBeInTheDocument();
 
-    bridge.preferences.set.mockRejectedValueOnce(new Error("Error invoking remote method 'bento:preferences-set': Error: preferences_launch_at_login_failed"));
+    bridge.preferences.set.mockRejectedValueOnce(
+      new Error("Error invoking remote method 'bento:preferences-set': Error: preferences_launch_at_login_failed"),
+    );
     fireEvent.click(launch);
     expect(await screen.findByText(/Tu sistema no permitió abrir Bento al iniciar sesión/)).toBeInTheDocument();
   });
@@ -146,7 +248,9 @@ describe("General", () => {
 
 describe("Cuenta y nube", () => {
   it("shows the account, usage and signs out explaining the consequence", async () => {
-    const { api } = renderSettings("account", { "POST /account/logout": { ...signedIn, account: null, step: "signed_out" } });
+    const { api } = renderSettings("account", {
+      "POST /account/logout": { ...signedIn, account: null, step: "signed_out" },
+    });
     expect(await screen.findByRole("heading", { name: "Ana Pérez" })).toBeInTheDocument();
     expect(screen.getByText("@ana · +57 ••• ••• 12")).toBeInTheDocument();
     expect(screen.getByText("Premium")).toBeInTheDocument();
@@ -162,7 +266,10 @@ describe("Cuenta y nube", () => {
   });
 
   it("offers to connect Telegram when signed out", async () => {
-    const { onStartSetup } = renderSettings("account", { "GET /account": { ...signedIn, account: null, step: "signed_out" }, "GET /vault": vault({ state: "local_only" }) });
+    const { onStartSetup } = renderSettings("account", {
+      "GET /account": { ...signedIn, account: null, step: "signed_out" },
+      "GET /vault": vault({ state: "local_only" }),
+    });
     fireEvent.click(await screen.findByRole("button", { name: "Conectar mi Telegram" }));
     expect(onStartSetup).toHaveBeenCalledOnce();
   });
@@ -216,7 +323,11 @@ describe("Cuenta y nube", () => {
     expect(within(card).getAllByRole("button", { name: "Generar nuevo código" })).toHaveLength(1);
 
     fireEvent.click(within(warning).getByRole("button", { name: "Generar nuevo código" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "¿Generar un nuevo código?" })).getByRole("button", { name: "Generar código" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "¿Generar un nuevo código?" })).getByRole("button", {
+        name: "Generar código",
+      }),
+    );
     expect(await screen.findByRole("dialog", { name: "Guarda tu kit de recuperación" })).toBeInTheDocument();
     expect(api.callsTo("POST /vault/recovery-code")).toHaveLength(1);
   });
@@ -229,7 +340,9 @@ describe("Cuenta y nube", () => {
   });
 
   it("offers to join again when another device removed this one", async () => {
-    const { onStartSetup } = renderSettings("account", { "GET /vault": vault({ reason: "device_removed", state: "locked" }) });
+    const { onStartSetup } = renderSettings("account", {
+      "GET /vault": vault({ reason: "device_removed", state: "locked" }),
+    });
     expect(await screen.findByText("Este equipo se quitó de tu nube")).toBeInTheDocument();
     expect(screen.getByText(/Tu biblioteca local sigue aquí/)).toBeInTheDocument();
     expect(screen.queryByText("Este equipo todavía no tiene acceso a tu nube")).not.toBeInTheDocument();
@@ -244,7 +357,9 @@ describe("Cuenta y nube", () => {
     fireEvent.click(screen.getByRole("button", { name: "Generar código" }));
     const kit = await screen.findByRole("dialog", { name: "Guarda tu kit de recuperación" });
     fireEvent.click(within(kit).getByRole("button", { name: "Guardar PDF" }));
-    await waitFor(() => expect(bridge.savePageAsPdf).toHaveBeenCalledWith({ suggestedName: "Kit de recuperación de Bento" }));
+    await waitFor(() =>
+      expect(bridge.savePageAsPdf).toHaveBeenCalledWith({ suggestedName: "Kit de recuperación de Bento" }),
+    );
     expect(await within(kit).findByText("Guardado como «Kit de recuperación de Bento.pdf».")).toBeInTheDocument();
     expect(screen.getByTestId("recovery-kit-sheet")).toHaveTextContent("Kit de recuperación de Bento");
   });
@@ -252,10 +367,25 @@ describe("Cuenta y nube", () => {
 
 describe("Respaldo", () => {
   const source = {
-    bytes_pending: 1_610_612_736, enabled: true, error: null, files_done: 30, files_pending: 12, files_total: 42, id: "src_1", label: "Imágenes",
-    last_scan_at: null, path: "/home/ana/Imágenes", state: "uploading",
+    bytes_pending: 1_610_612_736,
+    enabled: true,
+    error: null,
+    files_done: 30,
+    files_pending: 12,
+    files_total: 42,
+    id: "src_1",
+    label: "Imágenes",
+    last_scan_at: null,
+    path: "/home/ana/Imágenes",
+    state: "uploading",
   };
-  const policy = { bandwidth_limit_kbps: 0, effective_paused: false, on_battery: false, pause_on_battery: true, paused: false };
+  const policy = {
+    bandwidth_limit_kbps: 0,
+    effective_paused: false,
+    on_battery: false,
+    pause_on_battery: true,
+    paused: false,
+  };
 
   it("lists folders with progress and changes the policy right away", async () => {
     const { api } = renderSettings("backup", {
@@ -280,7 +410,12 @@ describe("Respaldo", () => {
     await waitFor(() => expect(api.callsTo("PATCH /backup/policy")[1]?.body).toEqual({ bandwidth_limit_kbps: 5000 }));
 
     fireEvent.click(screen.getByRole("button", { name: "Documentos" }));
-    await waitFor(() => expect(api.callsTo("POST /backup/sources")[0]?.body).toEqual({ label: "Documentos", path: "/home/ana/Documentos" }));
+    await waitFor(() =>
+      expect(api.callsTo("POST /backup/sources")[0]?.body).toEqual({
+        label: "Documentos",
+        path: "/home/ana/Documentos",
+      }),
+    );
   });
 
   it("adds a typed folder in the browser and explains refusals", async () => {
@@ -295,7 +430,9 @@ describe("Respaldo", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Añadir carpeta…" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Ruta de la carpeta" }), { target: { value: "/" } });
     fireEvent.click(screen.getByRole("button", { name: "Añadir" }));
-    expect(await screen.findByText("No se puede respaldar la raíz del disco. Elige una carpeta concreta.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No se puede respaldar la raíz del disco. Elige una carpeta concreta."),
+    ).toBeInTheDocument();
     expect(api.callsTo("POST /backup/sources")[0].body).toEqual({ label: "/", path: "/" });
   });
 
@@ -305,8 +442,24 @@ describe("Respaldo", () => {
       "GET /backup/sources": { items: [] },
       "GET /backup/suggestions": {
         items: [
-          { bucket_kind: "other", is_new: false, kind: "downloads", label: "Descargas", path: "/home/ana/Descargas", recommended: false, size_bytes: 10 },
-          { bucket_kind: "camera", is_new: false, kind: "pictures", label: "Imágenes", path: "/home/ana/Imágenes", recommended: true, size_bytes: 10 },
+          {
+            bucket_kind: "other",
+            is_new: false,
+            kind: "downloads",
+            label: "Descargas",
+            path: "/home/ana/Descargas",
+            recommended: false,
+            size_bytes: 10,
+          },
+          {
+            bucket_kind: "camera",
+            is_new: false,
+            kind: "pictures",
+            label: "Imágenes",
+            path: "/home/ana/Imágenes",
+            recommended: true,
+            size_bytes: 10,
+          },
         ],
       },
     });
@@ -324,7 +477,14 @@ describe("Respaldo", () => {
       "GET /backup/policy": policy,
       "GET /backup/sources": { items: [] },
       "GET /backup/suggestions": { items: [] },
-      "POST /backup/import-once": { ...source, id: "src_9", label: "Viaje", one_shot: true, path: "/media/usb/Viaje", since_ms: null },
+      "POST /backup/import-once": {
+        ...source,
+        id: "src_9",
+        label: "Viaje",
+        one_shot: true,
+        path: "/media/usb/Viaje",
+        since_ms: null,
+      },
     });
     fireEvent.click(await screen.findByRole("button", { name: "Importar una carpeta una vez" }));
     await waitFor(() => expect(api.callsTo("POST /backup/import-once")[0]?.body).toEqual({ path: "/media/usb/Viaje" }));
@@ -339,19 +499,36 @@ describe("Respaldo", () => {
       "GET /backup/sources": { items: [] },
       "GET /backup/suggestions": { items: [] },
     });
-    expect(await screen.findByText("El respaldo está en pausa porque el equipo está usando la batería.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("El respaldo está en pausa porque el equipo está usando la batería."),
+    ).toBeInTheDocument();
   });
 });
 
 describe("Búsqueda inteligente", () => {
   const smartSearchOff: SmartSearchStatus = {
-    can_use_now: false, download: { bytes_done: 0, bytes_total: 0 }, error_code: null, failed_step: null, free_bytes: 52_613_349_376,
-    indexing: { done: 0, total: 0 }, locked: false,
+    can_use_now: false,
+    download: { bytes_done: 0, bytes_total: 0 },
+    error_code: null,
+    failed_step: null,
+    free_bytes: 52_613_349_376,
+    indexing: { done: 0, total: 0 },
+    locked: false,
     model: {
-      dims: 768, display_name: "EmbeddingGemma 2", download_host: "huggingface.co", license_spdx: "Apache-2.0", license_url: "/api/smart-search/license",
-      model_id: "embeddinggemma-2-q8_0", size_bytes: 309_855_456,
+      dims: 768,
+      display_name: "EmbeddingGemma 2",
+      download_host: "huggingface.co",
+      license_spdx: "Apache-2.0",
+      license_url: "/api/smart-search/license",
+      model_id: "embeddinggemma-2-q8_0",
+      size_bytes: 309_855_456,
     },
-    search_available: false, space_id: null, state: "off", suggest_in_onboarding: false, update_available: null, waiting_network: false,
+    search_available: false,
+    space_id: null,
+    state: "off",
+    suggest_in_onboarding: false,
+    update_available: null,
+    waiting_network: false,
   };
 
   it("keeps OCR as a plain switch saved through the settings bar", () => {
@@ -393,7 +570,16 @@ describe("Avanzado", () => {
   });
 
   it("asks to protect the data folder in file key mode and only offers supported probes", () => {
-    const state = controller({ desktop: { arch: "x64", desktop: true, platform: "linux", recoveryMode: false, secureStorage: "file" as never, version: "2.0.0" } });
+    const state = controller({
+      desktop: {
+        arch: "x64",
+        desktop: true,
+        platform: "linux",
+        recoveryMode: false,
+        secureStorage: "file" as never,
+        version: "2.0.0",
+      },
+    });
     renderSettings("advanced", {}, state);
     expect(screen.getByText("Protege esta carpeta")).toBeInTheDocument();
     const probes = screen.getAllByRole("button", { name: "Comprobar ahora" });

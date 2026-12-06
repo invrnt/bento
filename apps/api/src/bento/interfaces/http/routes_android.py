@@ -37,7 +37,9 @@ class ImportNotFoundError(DomainError):
 async def start_import(request: Request, body: ImportRequest) -> dict[str, Any] | JSONResponse:
     try:
         job = await _service(request).start(
-            [ContentImportItem(**item.model_dump()) for item in body.items], folder_id=body.folder_id, album_id=body.album_id
+            [ContentImportItem(**item.model_dump()) for item in body.items],
+            folder_id=body.folder_id,
+            album_id=body.album_id,
         )
         return _import(job)
     except DomainError as exc:
@@ -96,7 +98,9 @@ def _service(request: Request) -> ContentImportService:
         from bento.application.photos import AddAlbumAssetCommand
         from bento.interfaces.http.routes import _product_dependencies
 
-        await _product_dependencies(request).photos.add_asset_to_album(AddAlbumAssetCommand(album_id=album_id, asset_id=asset_id))
+        await _product_dependencies(request).photos.add_asset_to_album(
+            AddAlbumAssetCommand(album_id=album_id, asset_id=asset_id)
+        )
 
     service = ContentImportService(
         imports=services.get_content_imports(settings),

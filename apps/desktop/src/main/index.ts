@@ -10,23 +10,37 @@ import {
   dialog,
   ipcMain,
   Menu,
-  nativeImage,
   Notification,
+  nativeImage,
   powerMonitor,
   protocol,
   safeStorage,
   shell,
   Tray,
 } from "electron";
+import {
+  BENTO_ORIGIN,
+  type DeepLink,
+  type DesktopPreferences,
+  type DesktopPreferencesPatch,
+  IPC_CHANNELS,
+  type NavigateRequest,
+  type PlatformMetadata,
+} from "../shared/contracts";
 import { ActivityMonitor } from "./activity";
 import { WindowLifecycle } from "./background";
 import { BootstrapStore } from "./bootstrap";
+import {
+  buildConfigRedactions,
+  loadBuildConfig,
+  sidecarRuntimeEnvironment,
+  UPDATE_PUBLIC_KEY_FIELD,
+} from "./build-config";
 import { CliEndpointFile } from "./cli-endpoint";
-import { buildConfigRedactions, loadBuildConfig, sidecarRuntimeEnvironment, UPDATE_PUBLIC_KEY_FIELD } from "./build-config";
 import { applicationMenuTemplate, debuggingSwitches } from "./debugging";
 import { argumentsFromAdditionalData, DEEP_LINK_SCHEME, userArguments } from "./deep-links";
 import { provisionDeviceWrappingKey } from "./device-key";
-import { createStrings, MainStrings } from "./i18n";
+import { createStrings, type MainStrings } from "./i18n";
 import { registerIpcHandlers } from "./ipc";
 import { LaunchRouter } from "./launch-router";
 import { LoginItemController } from "./login-items";
@@ -40,27 +54,31 @@ import { RendererEventQueue } from "./renderer-events";
 import { LEGACY_SECRET_SETTING_KEYS, SecureSecretStore } from "./secrets";
 import { SendToUploader } from "./send-to";
 import { SettingsTransaction } from "./settings-transaction";
-import { ApiEndpoint, resolveSidecarCommand, SidecarSupervisor } from "./sidecars";
+import { type ApiEndpoint, resolveSidecarCommand, SidecarSupervisor } from "./sidecars";
 import { handleSquirrelEvent, squirrelEvent, squirrelStubExecutable, squirrelUpdateExecutable } from "./squirrel";
 import { TrayController, trayModel } from "./tray";
 import { UpdateScheduler } from "./update-scheduler";
 import { prepareForUpdateInstall, UpdateController } from "./updater";
 import { createMainWindow, lockDownSession } from "./window";
-import { BENTO_ORIGIN, DeepLink, DesktopPreferences, DesktopPreferencesPatch, IPC_CHANNELS, NavigateRequest, PlatformMetadata } from "../shared/contracts";
 
-protocol.registerSchemesAsPrivileged([{
-  scheme: "bento",
-  privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: false },
-}]);
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "bento",
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: false },
+  },
+]);
 
 const smoke = process.env.BENTO_DESKTOP_SMOKE === "1";
 const defaultApp = Boolean(process.defaultApp);
 // Packaged builds never expose a debugging endpoint (Chromium remote debugging has no fuse).
-const refusedSwitches = app.isPackaged ? debuggingSwitches(process.argv, (name) => app.commandLine.hasSwitch(name)) : [];
+const refusedSwitches = app.isPackaged
+  ? debuggingSwitches(process.argv, (name) => app.commandLine.hasSwitch(name))
+  : [];
 const devTools = !app.isPackaged;
 const launchArguments = userArguments(process.argv, defaultApp);
 const squirrel = squirrelEvent(process.argv, process.platform);
-const squirrelInstalled = process.platform === "win32" && app.isPackaged && existsSync(squirrelUpdateExecutable(process.execPath));
+const squirrelInstalled =
+  process.platform === "win32" && app.isPackaged && existsSync(squirrelUpdateExecutable(process.execPath));
 const launches = new LaunchRouter();
 const deepLinks = new RendererEventQueue<DeepLink>(IPC_CHANNELS.deepLinkReceived);
 const navigation = new RendererEventQueue<NavigateRequest>(IPC_CHANNELS.navigateRequested);
@@ -79,17 +97,24 @@ if (refusedSwitches.length) {
   app.exit(1);
 } else if (squirrel && squirrel !== "firstrun") {
   // Squirrel install/update/uninstall launches only adjust shortcuts and registrations, then quit.
-  void app.whenReady()
-    .then(() => handleSquirrelEvent(squirrel, {
-      execPath: process.execPath,
-      appDataDirectory: app.getPath("appData"),
-      description: createStrings(app.getPreferredSystemLanguages()).language === "en" ? "Send to Bento" : "Enviar a Bento",
-      runUpdate: (args) => runSquirrelUpdate(args),
-      writeShortcutLink: (shortcutPath, operation, options) => shell.writeShortcutLink(shortcutPath, operation, options),
-      removeFile: (filePath) => unlink(filePath),
-      removeLoginItem: (stub) => app.setLoginItemSettings({ openAtLogin: false, path: stub, args: ["--hidden"] }),
-      removeProtocolClient: (stub) => { app.removeAsDefaultProtocolClient(DEEP_LINK_SCHEME, stub, []); },
-    }))
+  void app
+    .whenReady()
+    .then(() =>
+      handleSquirrelEvent(squirrel, {
+        execPath: process.execPath,
+        appDataDirectory: app.getPath("appData"),
+        description:
+          createStrings(app.getPreferredSystemLanguages()).language === "en" ? "Send to Bento" : "Enviar a Bento",
+        runUpdate: (args) => runSquirrelUpdate(args),
+        writeShortcutLink: (shortcutPath, operation, options) =>
+          shell.writeShortcutLink(shortcutPath, operation, options),
+        removeFile: (filePath) => unlink(filePath),
+        removeLoginItem: (stub) => app.setLoginItemSettings({ openAtLogin: false, path: stub, args: ["--hidden"] }),
+        removeProtocolClient: (stub) => {
+          app.removeAsDefaultProtocolClient(DEEP_LINK_SCHEME, stub, []);
+        },
+      }),
+    )
     .catch(() => true)
     .finally(() => app.quit());
 } else if (!app.requestSingleInstanceLock({ bento: 1, args: launchArguments })) {
@@ -117,15 +142,19 @@ if (refusedSwitches.length) {
     }
     event.preventDefault();
     quitting = true;
-    void supervisor.stop()
+    void supervisor
+      .stop()
       .finally(() => cliEndpoint?.remove())
       .finally(() => app.exit(0));
   });
   app.on("window-all-closed", () => app.quit());
   startHidden = launches.arguments(launchArguments).hidden;
-  void app.whenReady().then(startDesktop).catch(async (error) => {
-    await showRecovery(error);
-  });
+  void app
+    .whenReady()
+    .then(startDesktop)
+    .catch(async (error) => {
+      await showRecovery(error);
+    });
 }
 
 async function startDesktop(): Promise<void> {
@@ -139,25 +168,39 @@ async function startDesktop(): Promise<void> {
   const knownSecrets: string[] = [];
   // The per-launch API tokens are redacted too, even though only main and the API ever hold them.
   const log = new RedactingLog(
-    (line) => { void appendFile(logPath, `${line}\n`, { encoding: "utf8", mode: 0o600 }); },
+    (line) => {
+      void appendFile(logPath, `${line}\n`, { encoding: "utf8", mode: 0o600 });
+    },
     () => [...knownSecrets, ...(supervisor?.redactionValues() ?? [])],
   );
   const state = new DesktopStateStore(path.join(desktopData, "preferences.json"));
   if ((await state.load()).recovered) log.write("warn", "desktop preferences were reset to defaults");
-  const bootstrapStore = new BootstrapStore(path.join(desktopData, "bootstrap.json"), path.join(userData, "bento-data"));
+  const bootstrapStore = new BootstrapStore(
+    path.join(desktopData, "bootstrap.json"),
+    path.join(userData, "bento-data"),
+  );
   const bootstrap = await bootstrapStore.load();
   const secretStore = new SecureSecretStore(path.join(desktopData, "secrets.json"), safeStorage);
   const removedLegacy = await secretStore.removeSecrets(LEGACY_SECRET_SETTING_KEYS);
   if (removedLegacy) log.write("info", "removed legacy Bot API secrets", { count: removedLegacy });
   const secretValues = await secretStore.values();
   knownSecrets.push(...Object.values(secretValues));
-  const buildConfig = await loadBuildConfig({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, environment: process.env });
-  if (buildConfig.rejected.length) log.write("warn", "ignored invalid build configuration", { keys: buildConfig.rejected });
+  const buildConfig = await loadBuildConfig({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    environment: process.env,
+  });
+  if (buildConfig.rejected.length)
+    log.write("warn", "ignored invalid build configuration", { keys: buildConfig.rejected });
   knownSecrets.push(...buildConfigRedactions(buildConfig.config));
   const deviceKey = await provisionDeviceWrappingKey({ store: secretStore, dataDir: bootstrap.dataDir });
   if (deviceKey.key) knownSecrets.push(deviceKey.key);
   log.write("info", "device key store", { secureStorage: deviceKey.secureStorage, generated: deviceKey.generated });
-  const runtimeEnvironment = sidecarRuntimeEnvironment({ packaged: app.isPackaged, buildConfig: buildConfig.config, environment: process.env });
+  const runtimeEnvironment = sidecarRuntimeEnvironment({
+    packaged: app.isPackaged,
+    buildConfig: buildConfig.config,
+    environment: process.env,
+  });
   supervisor = new SidecarSupervisor({
     command: resolveSidecarCommand(process.resourcesPath, app.isPackaged, path.resolve(app.getAppPath(), "../api")),
     dataDir: bootstrap.dataDir,
@@ -177,11 +220,14 @@ async function startDesktop(): Promise<void> {
   });
   cliEndpoint = endpointFile;
   await endpointFile.remove();
-  sidecars.on("api-endpoint", (endpoint: ApiEndpoint | null) => { void endpointFile.update(endpoint); });
+  sidecars.on("api-endpoint", (endpoint: ApiEndpoint | null) => {
+    void endpointFile.update(endpoint);
+  });
   registerBentoProtocol(protocol, path.join(app.getAppPath(), "dist", "renderer"), sidecars);
   lockDownSession();
   // Development keeps Electron's default menu (reload, developer tools).
-  if (app.isPackaged) Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenuTemplate(process.platform, strings.appMenu)));
+  if (app.isPackaged)
+    Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenuTemplate(process.platform, strings.appMenu)));
   // Start the Python sidecar in parallel with window creation so Chromium loads the UI while Python boots.
   const sidecarsReady = sidecars.start();
   const transaction = new SettingsTransaction(sidecars, secretStore, bootstrapStore, bootstrap);
@@ -192,19 +238,28 @@ async function startDesktop(): Promise<void> {
     isPackaged: app.isPackaged,
     stagingRoot: path.join(desktopData, "updates"),
     // An invalid key (or an unreadable build configuration) is `null`: every update check fails closed.
-    updatePublicKey: buildConfig.rejected.some((key) => key === UPDATE_PUBLIC_KEY_FIELD || key === "_document") ? null : buildConfig.updatePublicKey,
+    updatePublicKey: buildConfig.rejected.some((key) => key === UPDATE_PUBLIC_KEY_FIELD || key === "_document")
+      ? null
+      : buildConfig.updatePublicKey,
     warn: (message) => log.write("warn", message),
     autoUpdater,
     openPath: (filePath) => shell.openPath(filePath),
-    beforeInstall: () => prepareForUpdateInstall(() => { quitting = true; }, () => sidecars.stop()),
+    beforeInstall: () =>
+      prepareForUpdateInstall(
+        () => {
+          quitting = true;
+        },
+        () => sidecars.stop(),
+      ),
     recoverAfterInstallFailure: async () => {
       quitting = false;
       await sidecars.start();
     },
   });
-  const scheduler = app.isPackaged && !smoke
-    ? new UpdateScheduler({ updates, autoDownload: () => state.preferences.autoDownloadUpdates })
-    : null;
+  const scheduler =
+    app.isPackaged && !smoke
+      ? new UpdateScheduler({ updates, autoDownload: () => state.preferences.autoDownloadUpdates })
+      : null;
   const loginItems = new LoginItemController({
     platform: process.platform,
     packaged: app.isPackaged && !smoke,
@@ -216,9 +271,15 @@ async function startDesktop(): Promise<void> {
   });
   startHidden ||= loginItems.launchedHidden(launchArguments);
 
-  const trayRoot = app.isPackaged ? path.join(process.resourcesPath, "tray") : path.join(app.getAppPath(), "resources", "tray");
+  const trayRoot = app.isPackaged
+    ? path.join(process.resourcesPath, "tray")
+    : path.join(app.getAppPath(), "resources", "tray");
   const activity = new ActivityMonitor({ client: sidecars, isReady: () => sidecars.status.state === "ready" });
-  const power = new PowerReporter({ monitor: powerMonitor, client: sidecars, isReady: () => sidecars.status.state === "ready" });
+  const power = new PowerReporter({
+    monitor: powerMonitor,
+    client: sidecars,
+    isReady: () => sidecars.status.state === "ready",
+  });
   const notifier = new DesktopNotifier({
     platform: process.platform,
     strings,
@@ -237,12 +298,16 @@ async function startDesktop(): Promise<void> {
     dock: app.dock,
     keepRunningInBackground: () => state.preferences.keepRunningInBackground,
     isQuitting: () => quitting,
-    onHiddenToBackground: () => { void notifier.backgroundNotice().catch(() => undefined); },
+    onHiddenToBackground: () => {
+      void notifier.backgroundNotice().catch(() => undefined);
+    },
   });
   let tray: TrayController | null = null;
   const refreshTray = (): void => {
     try {
-      tray?.render(trayModel({ lifecycle: sidecars.status.state, activity: activity.state, update: updates.state }, strings));
+      tray?.render(
+        trayModel({ lifecycle: sidecars.status.state, activity: activity.state, update: updates.state }, strings),
+      );
     } catch (error) {
       log.write("warn", "tray update failed", { error: String(error) });
     }
@@ -257,8 +322,12 @@ async function startDesktop(): Promise<void> {
       buildMenu: (template) => Menu.buildFromTemplate(template),
       actions: {
         open: () => showMainWindow(),
-        setBackupPaused: (paused) => { void activity.setPaused(paused).then(refreshTray); },
-        installUpdate: () => { void updates.install().catch(() => undefined); },
+        setBackupPaused: (paused) => {
+          void activity.setPaused(paused).then(refreshTray);
+        },
+        installUpdate: () => {
+          void updates.install().catch(() => undefined);
+        },
         quit: () => app.quit(),
       },
     });
@@ -355,7 +424,9 @@ async function startDesktop(): Promise<void> {
       showMainWindow();
     },
     rejectedDeepLink: () => log.write("warn", "rejected deep link"),
-    files: (paths) => { void uploader.enqueue(paths); },
+    files: (paths) => {
+      void uploader.enqueue(paths);
+    },
   });
 
   activity.start();
@@ -372,7 +443,9 @@ async function startDesktop(): Promise<void> {
   if (smoke) {
     const window = mainWindow;
     if (window.webContents.isLoading()) {
-      window.webContents.once("did-finish-load", () => { void smokeAwaitFirstRun(window); });
+      window.webContents.once("did-finish-load", () => {
+        void smokeAwaitFirstRun(window);
+      });
     } else {
       void smokeAwaitFirstRun(window);
     }
@@ -384,7 +457,9 @@ async function smokeAwaitFirstRun(window: BrowserWindow): Promise<void> {
   const deadline = Date.now() + 40_000;
   let gate = "";
   while (Date.now() < deadline && !window.isDestroyed()) {
-    gate = String(await window.webContents.executeJavaScript("document.documentElement.dataset.gate ?? ''").catch(() => ""));
+    gate = String(
+      await window.webContents.executeJavaScript("document.documentElement.dataset.gate ?? ''").catch(() => ""),
+    );
     if (gate === "first-run") {
       app.quit();
       return;
@@ -426,7 +501,11 @@ function showMainWindow(): void {
 function registerProtocolClient(): void {
   try {
     if (process.platform === "win32") {
-      app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME, squirrelInstalled ? squirrelStubExecutable(process.execPath) : process.execPath, []);
+      app.setAsDefaultProtocolClient(
+        DEEP_LINK_SCHEME,
+        squirrelInstalled ? squirrelStubExecutable(process.execPath) : process.execPath,
+        [],
+      );
     } else {
       app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
     }
@@ -439,8 +518,14 @@ function runSquirrelUpdate(args: string[]): Promise<void> {
   return new Promise((resolve) => {
     const child = spawn(squirrelUpdateExecutable(process.execPath), args, { detached: true, stdio: "ignore" });
     const timeout = setTimeout(resolve, 10_000);
-    child.once("error", () => { clearTimeout(timeout); resolve(); });
-    child.once("close", () => { clearTimeout(timeout); resolve(); });
+    child.once("error", () => {
+      clearTimeout(timeout);
+      resolve();
+    });
+    child.once("close", () => {
+      clearTimeout(timeout);
+      resolve();
+    });
   });
 }
 
@@ -457,12 +542,16 @@ async function showRecovery(error: unknown): Promise<void> {
       mainWindow = null;
     }
     if (protocol.isProtocolHandled("bento")) protocol.unhandle("bento");
-    protocol.handle("bento", () => new Response(recoveryHtml(safeDiagnostic(message)), {
-      headers: {
-        "content-type": "text/html; charset=utf-8",
-        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
-      },
-    }));
+    protocol.handle(
+      "bento",
+      () =>
+        new Response(recoveryHtml(safeDiagnostic(message)), {
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+          },
+        }),
+    );
     lockDownSession();
     mainWindow = new BrowserWindow({
       width: 720,
@@ -482,7 +571,10 @@ function recoveryHtml(diagnostic: string): string {
 }
 
 function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/gu, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[character]!);
+  return value.replace(
+    /[&<>"']/gu,
+    (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!,
+  );
 }
 
 function safeDiagnostic(message: string): string {

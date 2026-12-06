@@ -1,15 +1,15 @@
 // Validates the built site (dist/): internal links and anchors, no external requests,
 // strict CSP, basic accessibility, es/en parity, and the download-link rewrite.
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm, stat, writeFile, mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, it, before } from "node:test";
+import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build } from "../scripts/build.mjs";
 import { findPlaceholders } from "../scripts/check-placeholders.mjs";
 import { headersFor, parseCsp, parseHeaders } from "../scripts/lib/headers.mjs";
-import { applyRelease, ASSET_IDS, validateConfig } from "../scripts/lib/release.mjs";
+import { ASSET_IDS, applyRelease, validateConfig } from "../scripts/lib/release.mjs";
 import { elementText, tags, textContent } from "./lib/html.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -41,7 +41,8 @@ function urlPathFor(file) {
 
 async function resolveInternal(urlPath) {
   const clean = decodeURIComponent(urlPath);
-  if (clean.endsWith("/")) return (await exists(path.join(dist, clean, "index.html"))) ? path.join(dist, clean, "index.html") : null;
+  if (clean.endsWith("/"))
+    return (await exists(path.join(dist, clean, "index.html"))) ? path.join(dist, clean, "index.html") : null;
   if (await exists(path.join(dist, clean))) return path.join(dist, clean);
   if (await exists(path.join(dist, clean, "index.html"))) return path.join(dist, clean, "index.html");
   return null;
@@ -136,11 +137,13 @@ describe("links", () => {
         if (tag.name !== "a" || tag.attrs.href === undefined || !/^[a-z][a-z0-9+.-]*:/iu.test(tag.attrs.href)) continue;
         const href = tag.attrs.href;
         if (href.startsWith("bento:")) {
-          if (!page.urlPath.endsWith("/join/") || href !== "bento://join") problems.push(`${page.urlPath}: unexpected ${href}`);
+          if (!page.urlPath.endsWith("/join/") || href !== "bento://join")
+            problems.push(`${page.urlPath}: unexpected ${href}`);
           continue;
         }
         const url = new URL(href);
-        if (url.protocol !== "https:" || !ALLOWED_EXTERNAL_HOSTS.has(url.hostname)) problems.push(`${page.urlPath}: external link ${href}`);
+        if (url.protocol !== "https:" || !ALLOWED_EXTERNAL_HOSTS.has(url.hostname))
+          problems.push(`${page.urlPath}: external link ${href}`);
       }
     }
     assert.deepEqual(problems, []);
@@ -157,9 +160,9 @@ describe("no external requests", () => {
   it("loads only same-origin resources and has no inline code or styles", async () => {
     const { origin } = JSON.parse(await readFile(path.join(root, "site.config.json"), "utf8"));
     const isSameOriginMetadataLink = (tag) =>
-      (tag.attrs.rel === "canonical" || tag.attrs.rel === "alternate")
-      && origin
-      && (tag.attrs.href ?? "").startsWith(`${origin}/`);
+      (tag.attrs.rel === "canonical" || tag.attrs.rel === "alternate") &&
+      origin &&
+      (tag.attrs.href ?? "").startsWith(`${origin}/`);
     const problems = [];
     for (const page of pages.values()) {
       for (const tag of page.tags) {
@@ -167,17 +170,22 @@ describe("no external requests", () => {
         for (const name of Object.keys(tag.attrs)) {
           if (name.startsWith("on")) problems.push(`${where}: inline handler ${name}`);
           if (name === "style") problems.push(`${where}: inline style`);
-          if (name === "srcset" || name === "poster" || name === "action" || name === "formaction" || name === "ping") problems.push(`${where}: ${name}`);
+          if (name === "srcset" || name === "poster" || name === "action" || name === "formaction" || name === "ping")
+            problems.push(`${where}: ${name}`);
         }
-        if (["iframe", "object", "embed", "form", "style", "base", "frame", "video", "audio"].includes(tag.name)) problems.push(`${where}: element not allowed`);
+        if (["iframe", "object", "embed", "form", "style", "base", "frame", "video", "audio"].includes(tag.name))
+          problems.push(`${where}: element not allowed`);
         if (tag.name === "meta" && tag.attrs["http-equiv"]) problems.push(`${where}: http-equiv not allowed`);
-        if (tag.name === "link" && !(tag.attrs.href ?? "").startsWith("/") && !isSameOriginMetadataLink(tag)) problems.push(`${where}: external link element`);
-        if (tag.name === "img" && (!("alt" in tag.attrs) || !(tag.attrs.src ?? "").startsWith("/"))) problems.push(`${where}: image must be same-origin with alt`);
+        if (tag.name === "link" && !(tag.attrs.href ?? "").startsWith("/") && !isSameOriginMetadataLink(tag))
+          problems.push(`${where}: external link element`);
+        if (tag.name === "img" && (!("alt" in tag.attrs) || !(tag.attrs.src ?? "").startsWith("/")))
+          problems.push(`${where}: image must be same-origin with alt`);
         if (tag.name === "script") {
           if (tag.attrs.type === "application/ld+json") {
             if (tag.attrs.src) problems.push(`${where}: ld+json must not load external src`);
           } else {
-            if (!(tag.attrs.src ?? "").startsWith("/assets/")) problems.push(`${where}: script must be a same-origin file`);
+            if (!(tag.attrs.src ?? "").startsWith("/assets/"))
+              problems.push(`${where}: script must be a same-origin file`);
             if (tag.attrs.type !== "module") problems.push(`${where}: scripts must be modules`);
           }
         }
@@ -230,7 +238,8 @@ describe("no external requests", () => {
     assert.ok(scripts.length >= 2);
     for (const file of scripts) {
       const source = await readFile(file, "utf8");
-      for (const pattern of forbidden) assert.doesNotMatch(source, pattern, `${path.relative(dist, file)} matches ${pattern}`);
+      for (const pattern of forbidden)
+        assert.doesNotMatch(source, pattern, `${path.relative(dist, file)} matches ${pattern}`);
       for (const match of source.matchAll(/\bimport\b[^"'`]*["'`]([^"'`]+)["'`]/gu)) {
         assert.ok(match[1].startsWith("./"), `${path.relative(dist, file)} imports ${match[1]}`);
       }
@@ -278,7 +287,10 @@ describe("accessibility basics", () => {
       assert.equal(main.length, 1, page.urlPath);
       const skip = page.tags.find((tag) => tag.name === "a" && tag.attrs.class === "skip-link");
       assert.equal(skip?.attrs.href, `#${main[0].attrs.id}`, page.urlPath);
-      assert.ok(page.tags.some((tag) => tag.name === "meta" && tag.attrs.name === "viewport"), page.urlPath);
+      assert.ok(
+        page.tags.some((tag) => tag.name === "meta" && tag.attrs.name === "viewport"),
+        page.urlPath,
+      );
     }
   });
 
@@ -286,12 +298,15 @@ describe("accessibility basics", () => {
     const problems = [];
     for (const page of pages.values()) {
       for (const tag of page.tags) {
-        if (tag.name === "svg" && tag.attrs["aria-hidden"] !== "true" && tag.attrs.role !== "img") problems.push(`${page.urlPath}: svg without aria-hidden`);
-        if (tag.name === "nav" && !tag.attrs["aria-label"] && !tag.attrs["aria-labelledby"]) problems.push(`${page.urlPath}: unlabeled nav`);
+        if (tag.name === "svg" && tag.attrs["aria-hidden"] !== "true" && tag.attrs.role !== "img")
+          problems.push(`${page.urlPath}: svg without aria-hidden`);
+        if (tag.name === "nav" && !tag.attrs["aria-label"] && !tag.attrs["aria-labelledby"])
+          problems.push(`${page.urlPath}: unlabeled nav`);
       }
       for (const element of ["a", "button", "summary"]) {
         for (const body of elementText(page.html, element)) {
-          if (textContent(body.replace(/<svg[\s\S]*?<\/svg>/gu, "")) === "" && !body.includes("data-join-code")) problems.push(`${page.urlPath}: empty <${element}>`);
+          if (textContent(body.replace(/<svg[\s\S]*?<\/svg>/gu, "")) === "" && !body.includes("data-join-code"))
+            problems.push(`${page.urlPath}: empty <${element}>`);
         }
       }
     }
@@ -320,7 +335,11 @@ describe("honest copy", () => {
     for (const urlPath of ["/", "/en/"]) {
       const page = [...pages.values()].find((candidate) => candidate.urlPath === urlPath);
       const text = textContent(page.html);
-      assert.ok(urlPath === "/" ? text.includes("no lo garantiza por contrato") : text.includes("does not guarantee one by contract"));
+      assert.ok(
+        urlPath === "/"
+          ? text.includes("no lo garantiza por contrato")
+          : text.includes("does not guarantee one by contract"),
+      );
       assert.ok(page.ids.has(urlPath === "/" ? "limites" : "limits"));
     }
   });
@@ -330,7 +349,12 @@ describe("honest copy", () => {
       "/privacy/": {
         service: "Modelo de búsqueda inteligente (opcional)",
         when: "Solo si activas la búsqueda por significado",
-        claims: ["huggingface.co", "github.com", "no se envía ningún dato de tus archivos", "el modelo funciona en tu dispositivo"],
+        claims: [
+          "huggingface.co",
+          "github.com",
+          "no se envía ningún dato de tus archivos",
+          "el modelo funciona en tu dispositivo",
+        ],
       },
       "/en/privacy/": {
         service: "Smart search model (optional)",
@@ -355,9 +379,14 @@ describe("downloads", () => {
   it("offers every release asset on both home pages", () => {
     for (const urlPath of ["/", "/en/"]) {
       const page = [...pages.values()].find((candidate) => candidate.urlPath === urlPath);
-      const assets = page.tags.filter((tag) => tag.attrs["data-asset"]).map((tag) => tag.attrs["data-asset"]).sort();
+      const assets = page.tags
+        .filter((tag) => tag.attrs["data-asset"])
+        .map((tag) => tag.attrs["data-asset"])
+        .sort();
       assert.deepEqual(assets, [...ASSET_IDS].sort(), urlPath);
-      for (const tag of page.tags.filter((candidate) => candidate.attrs["data-asset"] || candidate.attrs["data-checksums"])) {
+      for (const tag of page.tags.filter(
+        (candidate) => candidate.attrs["data-asset"] || candidate.attrs["data-checksums"],
+      )) {
         assert.ok(tag.attrs.href.startsWith("https://github.com/invrnt/bento/releases/"), tag.attrs.href);
       }
     }
@@ -377,11 +406,18 @@ describe("downloads", () => {
         },
       },
     };
-    const html = '<a class="button" data-asset="windows-x64" href="https://github.com/invrnt/bento/releases/latest">W</a>'
-      + '<a data-checksums="linux-x64" href="https://github.com/invrnt/bento/releases/latest">S</a><a href="/x/">keep</a>';
+    const html =
+      '<a class="button" data-asset="windows-x64" href="https://github.com/invrnt/bento/releases/latest">W</a>' +
+      '<a data-checksums="linux-x64" href="https://github.com/invrnt/bento/releases/latest">S</a><a href="/x/">keep</a>';
     const output = applyRelease(html, config);
-    assert.match(output, /href="https:\/\/github\.com\/invrnt\/bento\/releases\/download\/v1\.2\.3\/Bento-1\.2\.3%20Setup\.exe"/u);
-    assert.match(output, /href="https:\/\/github\.com\/invrnt\/bento\/releases\/download\/v1\.2\.3\/SHA256SUMS-linux-x64"/u);
+    assert.match(
+      output,
+      /href="https:\/\/github\.com\/invrnt\/bento\/releases\/download\/v1\.2\.3\/Bento-1\.2\.3%20Setup\.exe"/u,
+    );
+    assert.match(
+      output,
+      /href="https:\/\/github\.com\/invrnt\/bento\/releases\/download\/v1\.2\.3\/SHA256SUMS-linux-x64"/u,
+    );
     assert.match(output, /<a href="\/x\/">keep<\/a>/u);
     assert.equal(applyRelease(html, { repository: "invrnt/bento", release: null }), html);
   });
@@ -389,10 +425,19 @@ describe("downloads", () => {
   it("rejects incomplete or unsafe release configuration", () => {
     assert.throws(() => validateConfig({ repository: "nope", release: null }));
     assert.throws(() => validateConfig({ repository: "invrnt/bento", release: { tag: "latest", assets: {} } }));
-    assert.throws(() => validateConfig({ repository: "invrnt/bento", release: { tag: "v1.0.0", assets: { "windows-x64": "a.exe" } } }));
+    assert.throws(() =>
+      validateConfig({ repository: "invrnt/bento", release: { tag: "v1.0.0", assets: { "windows-x64": "a.exe" } } }),
+    );
     const assets = Object.fromEntries(ASSET_IDS.map((id) => [id, `${id}.bin`]));
-    assert.throws(() => validateConfig({ repository: "invrnt/bento", release: { tag: "v1.0.0", assets: { ...assets, "windows-x64": "../evil.exe" } } }));
-    assert.throws(() => validateConfig({ repository: "invrnt/bento", release: { tag: "v1.0.0", assets: { ...assets, extra: "x" } } }));
+    assert.throws(() =>
+      validateConfig({
+        repository: "invrnt/bento",
+        release: { tag: "v1.0.0", assets: { ...assets, "windows-x64": "../evil.exe" } },
+      }),
+    );
+    assert.throws(() =>
+      validateConfig({ repository: "invrnt/bento", release: { tag: "v1.0.0", assets: { ...assets, extra: "x" } } }),
+    );
     assert.doesNotThrow(() => validateConfig({ repository: "invrnt/bento", release: { tag: "v1.0.0", assets } }));
   });
 
@@ -415,11 +460,17 @@ describe("link previews", () => {
   it("gives both home pages a same-site share image that exists", async () => {
     for (const page of pages.values()) {
       if (page.urlPath !== "/" && page.urlPath !== "/en/") continue;
-      const meta = Object.fromEntries(page.tags.filter((tag) => tag.name === "meta" && (tag.attrs.property || tag.attrs.name)).map((tag) => [tag.attrs.property ?? tag.attrs.name, tag.attrs.content]));
-      for (const key of ["og:title", "og:description", "og:image", "og:image:alt", "twitter:card"]) assert.ok(meta[key], `${page.urlPath}: ${key}`);
+      const meta = Object.fromEntries(
+        page.tags
+          .filter((tag) => tag.name === "meta" && (tag.attrs.property || tag.attrs.name))
+          .map((tag) => [tag.attrs.property ?? tag.attrs.name, tag.attrs.content]),
+      );
+      for (const key of ["og:title", "og:description", "og:image", "og:image:alt", "twitter:card"])
+        assert.ok(meta[key], `${page.urlPath}: ${key}`);
       assert.equal(meta["twitter:image"], meta["og:image"]);
       const { origin } = JSON.parse(await readFile(path.join(root, "site.config.json"), "utf8"));
-      const image = origin && meta["og:image"].startsWith(`${origin}/`) ? meta["og:image"].slice(origin.length) : meta["og:image"];
+      const image =
+        origin && meta["og:image"].startsWith(`${origin}/`) ? meta["og:image"].slice(origin.length) : meta["og:image"];
       assert.ok(image.startsWith("/"), `${page.urlPath}: share image must be on this site, got ${meta["og:image"]}`);
       assert.ok(await resolveInternal(image), `${page.urlPath}: missing ${image}`);
     }
@@ -429,11 +480,19 @@ describe("link previews", () => {
     const output = await mkdtemp(path.join(tmpdir(), "bento-site-"));
     try {
       const android = { package: "dev.bento.app", sha256CertFingerprints: ["[[COMPLETAR: release]]"], release: null };
-      await build({ output, config: { repository: "invrnt/bento", origin: "https://bento.example", release: null, android } });
+      await build({
+        output,
+        config: { repository: "invrnt/bento", origin: "https://bento.example", release: null, android },
+      });
       const html = await readFile(path.join(output, "index.html"), "utf8");
       assert.match(html, /property="og:image" content="https:\/\/bento\.example\/assets\/social\/og-es\.jpg"/u);
       assert.match(html, /property="og:url" content="https:\/\/bento\.example\/"/u);
-      await assert.rejects(build({ output, config: { repository: "invrnt/bento", origin: "http://bento.example/", release: null, android } }));
+      await assert.rejects(
+        build({
+          output,
+          config: { repository: "invrnt/bento", origin: "http://bento.example/", release: null, android },
+        }),
+      );
     } finally {
       await rm(output, { recursive: true, force: true });
     }
@@ -445,7 +504,16 @@ describe("seo", () => {
     const { origin } = JSON.parse(await readFile(path.join(root, "site.config.json"), "utf8"));
     assert.ok(origin, "origin must be configured");
     const sitemap = await readFile(path.join(dist, "sitemap.xml"), "utf8");
-    for (const loc of ["/", "/en/", "/security/", "/en/security/", "/privacy/", "/en/privacy/", "/terms/", "/en/terms/"]) {
+    for (const loc of [
+      "/",
+      "/en/",
+      "/security/",
+      "/en/security/",
+      "/privacy/",
+      "/en/privacy/",
+      "/terms/",
+      "/en/terms/",
+    ]) {
       assert.ok(sitemap.includes(`<loc>${origin}${loc}</loc>`), `sitemap missing ${loc}`);
     }
     assert.ok(!sitemap.includes("/join/"), "sitemap must exclude /join/");
@@ -457,8 +525,12 @@ describe("seo", () => {
   it("includes SoftwareApplication and FAQPage JSON-LD on both home pages", () => {
     for (const urlPath of ["/", "/en/"]) {
       const page = [...pages.values()].find((candidate) => candidate.urlPath === urlPath);
-      const blocks = [...page.html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/gu)].map((m) => JSON.parse(m[1]));
-      const types = new Set(blocks.flatMap((doc) => (Array.isArray(doc["@graph"]) ? doc["@graph"].map((n) => n["@type"]) : [doc["@type"]])));
+      const blocks = [...page.html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/gu)].map((m) =>
+        JSON.parse(m[1]),
+      );
+      const types = new Set(
+        blocks.flatMap((doc) => (Array.isArray(doc["@graph"]) ? doc["@graph"].map((n) => n["@type"]) : [doc["@type"]])),
+      );
       assert.ok(types.has("SoftwareApplication"), `${urlPath}: SoftwareApplication`);
       assert.ok(types.has("FAQPage"), `${urlPath}: FAQPage`);
     }

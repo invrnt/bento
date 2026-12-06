@@ -40,9 +40,7 @@ class Assets:
         return asset if asset is not None and not asset.is_deleted else None
 
     async def get_by_sha256_any(self, sha256: str) -> Asset | None:
-        matches = sorted(
-            (a for a in self.by_id.values() if a.metadata.sha256 == sha256), key=lambda a: a.is_deleted
-        )
+        matches = sorted((a for a in self.by_id.values() if a.metadata.sha256 == sha256), key=lambda a: a.is_deleted)
         return matches[0] if matches else None
 
     async def names_in_folder(self, folder_id: str | None) -> frozenset[str]:
@@ -67,7 +65,7 @@ class Folders:
 
 
 class BlobStore:
-    async def store(self, source_ref: str, *, asset_id: str | None, kind: BlobKind, metadata: AssetMetadata, **_: Any):  # noqa: ANN201
+    async def store(self, source_ref: str, *, asset_id: str | None, kind: BlobKind, metadata: AssetMetadata, **_: Any):
         return BlobRef(
             id=f"blob-{asset_id}",
             asset_id=asset_id,
@@ -91,7 +89,7 @@ class Jobs:
 class Manifest:
     events: list[tuple[ManifestEventType, str, dict[str, Any]]] = field(default_factory=list)
 
-    async def append(self, *, type, entity_type, entity_id, payload):  # noqa: ANN001, ANN202 - test double
+    async def append(self, *, type, entity_type, entity_id, payload):
         self.events.append((type, entity_id, payload))
 
 
@@ -150,7 +148,7 @@ def command(**overrides: Any) -> UploadAssetCommand:
     return UploadAssetCommand(**values)
 
 
-def run(world: World, cmd: UploadAssetCommand, **kwargs: Any):  # noqa: ANN201
+def run(world: World, cmd: UploadAssetCommand, **kwargs: Any):
     return asyncio.run(world.use_case(**kwargs).execute(cmd))
 
 
@@ -179,14 +177,21 @@ def test_photo_without_folder_goes_to_layout_with_capture_and_facts() -> None:
     assert (asset.metadata.width, asset.metadata.camera_model) == (4000, "Pixel 8")
     assert world.sources.rows == [
         AssetSource(
-            asset_id=asset.id, device_id="dev-1", kind=AssetSourceKind.UPLOAD, label=None, bucket_kind=None, added_at=NOW
+            asset_id=asset.id,
+            device_id="dev-1",
+            kind=AssetSourceKind.UPLOAD,
+            label=None,
+            bucket_kind=None,
+            added_at=NOW,
         )
     ]
 
 
 def test_folder_given_is_manual_with_unique_name() -> None:
     world = World()
-    world.folders.by_id["folder_mine"] = Folder(id="folder_mine", name="Mías", parent_id=None, created_at=NOW, updated_at=NOW)
+    world.folders.by_id["folder_mine"] = Folder(
+        id="folder_mine", name="Mías", parent_id=None, created_at=NOW, updated_at=NOW
+    )
     run(world, command(folder_id="folder_mine", sha256="d" * 64))
     result = run(world, command(folder_id="folder_mine"))
     assert (result.asset.folder_id, result.asset.placement) == ("folder_mine", Placement.MANUAL)

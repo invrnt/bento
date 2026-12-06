@@ -3,10 +3,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from tests.integration.fake_telegram.support import ManualClock, make_device, run, sign_in
 
 from bento.adapters.fake_telegram import FakeTelegramCloud
 from bento.domain.errors import TelegramAccountError, TelegramFloodWaitError
-from tests.integration.fake_telegram.support import ManualClock, make_device, run, sign_in
 
 
 def test_injected_faults_fail_authorized_calls_of_every_instance_until_they_expire(tmp_path: Path) -> None:

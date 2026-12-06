@@ -6,6 +6,14 @@ import asyncio
 from pathlib import Path
 
 import pytest
+from tests.integration.sync.support import (
+    SyncClock,
+    SyncDevice,
+    create_vault,
+    join_vault,
+    make_cloud_device,
+    synced_state,
+)
 
 from bento.application.drive import (
     CreateFolderCommand,
@@ -18,14 +26,6 @@ from bento.application.photos import AddAlbumAssetCommand, CreateAlbumCommand, U
 from bento.domain.sync import SyncMessageKind
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import AssetModel, FolderModel, SyncPurgedModel
-from tests.integration.sync.support import (
-    SyncClock,
-    SyncDevice,
-    create_vault,
-    join_vault,
-    make_cloud_device,
-    synced_state,
-)
 
 
 @pytest.fixture
@@ -203,7 +203,9 @@ async def await_restore(device: SyncDevice, asset_id: str) -> None:
         row.deleted_at = None
 
 
-def test_concurrent_folder_moves_that_form_a_cycle_converge_without_a_cycle(pair: tuple[SyncDevice, SyncDevice]) -> None:
+def test_concurrent_folder_moves_that_form_a_cycle_converge_without_a_cycle(
+    pair: tuple[SyncDevice, SyncDevice],
+) -> None:
     first, second = pair
 
     async def scenario() -> None:
@@ -235,7 +237,9 @@ def test_large_outbox_is_split_into_several_batches(pair: tuple[SyncDevice, Sync
         with session_scope(first.factory) as session:
             now = first.clock.now()
             for index in range(600):
-                session.add(FolderModel(id=f"folder_{index:04d}", name=f"Carpeta {index}", created_at=now, updated_at=now))
+                session.add(
+                    FolderModel(id=f"folder_{index:04d}", name=f"Carpeta {index}", created_at=now, updated_at=now)
+                )
         published = await first.push()
         assert published == 600
         batches = await sync_messages(first, SyncMessageKind.BATCH)
@@ -404,10 +408,11 @@ def test_keys_grant_updates_the_keyring_and_old_epoch_batches_after_rotation_are
     first, second = pair
 
     async def scenario() -> None:
+        from tests.integration.sync.support import CRYPTO
+
         from bento.application.sync.keys import build_keys_message
         from bento.domain.security import SealPurpose
         from bento.domain.sync import SyncBatch
-        from tests.integration.sync.support import CRYPTO
 
         await first.register()
         await first.push()
@@ -416,7 +421,10 @@ def test_keys_grant_updates_the_keyring_and_old_epoch_batches_after_rotation_are
         old_keyring = context.keyring
         rotated = CRYPTO.rotate_keyring(old_keyring)
         message = build_keys_message(
-            CRYPTO, first.vault.identity, rotated, {second.device_id: second.vault.identity.public_key},
+            CRYPTO,
+            first.vault.identity,
+            rotated,
+            {second.device_id: second.vault.identity.public_key},
             removed_device_ids=["dev_removed"],
         )
         await first.runtime.transport.post_sync_document(context.layout, SyncMessageKind.KEYS, message)
@@ -424,12 +432,27 @@ def test_keys_grant_updates_the_keyring_and_old_epoch_batches_after_rotation_are
 
         # A removed device still holding epoch 1 posts after the rotation: rejected by the floor.
         stale = SyncBatch.from_dict(
-            {"bento": "sync-batch", "v": 1, "batch": "stale-batch", "device": "dev_removed", "ops": [
-                {"op": "op-stale", "hlc": "9999999999999999-000000-dev_removed", "device": "dev_removed",
-                 "entity": "folder", "id": "folder_evil", "kind": "upsert", "fields": {"name": "evil"}}
-            ]}
+            {
+                "bento": "sync-batch",
+                "v": 1,
+                "batch": "stale-batch",
+                "device": "dev_removed",
+                "ops": [
+                    {
+                        "op": "op-stale",
+                        "hlc": "9999999999999999-000000-dev_removed",
+                        "device": "dev_removed",
+                        "entity": "folder",
+                        "id": "folder_evil",
+                        "kind": "upsert",
+                        "fields": {"name": "evil"},
+                    }
+                ],
+            }
         )
-        envelope = CRYPTO.seal_json(old_keyring, SealPurpose.SYNC, stale.to_dict(), aad=context.layout.vault_id.encode())
+        envelope = CRYPTO.seal_json(
+            old_keyring, SealPurpose.SYNC, stale.to_dict(), aad=context.layout.vault_id.encode()
+        )
         await first.runtime.transport.post_sync_document(context.layout, SyncMessageKind.BATCH, envelope)
 
         await first.drive.create_folder(CreateFolderCommand(name="Nueva época"))

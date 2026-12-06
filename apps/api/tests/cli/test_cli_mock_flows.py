@@ -9,17 +9,37 @@ from typing import Any
 
 import httpx
 import pytest
+from tests.cli.conftest import CliResult
 
 from bento.interfaces.cli.commands import account as account_module
 from bento.interfaces.cli.commands import pairing as pairing_module
-from tests.cli.conftest import CliResult
 
 Responder = Callable[[httpx.Request], Any]
-FOLDER = {"id": "folder_1", "name": "Fotos", "parent_id": None, "created_at": "2024-01-01T00:00:00+00:00", "updated_at": "2024-01-01T00:00:00+00:00"}
+FOLDER = {
+    "id": "folder_1",
+    "name": "Fotos",
+    "parent_id": None,
+    "created_at": "2024-01-01T00:00:00+00:00",
+    "updated_at": "2024-01-01T00:00:00+00:00",
+}
 
 
 def asset(asset_id: str, name: str, *, duplicate: bool = False, folder_id: str | None = "folder_1") -> dict[str, Any]:
-    return {"id": asset_id, "kind": "document", "mode": "x", "folder_id": folder_id, "filename": name, "mime_type": "text/plain", "size_bytes": 1, "sha256": "0" * 64, "favorite": False, "processing_state": "indexed", "created_at": "2024-01-01T00:00:00+00:00", "updated_at": "2024-01-01T00:00:00+00:00", "duplicate": duplicate}
+    return {
+        "id": asset_id,
+        "kind": "document",
+        "mode": "x",
+        "folder_id": folder_id,
+        "filename": name,
+        "mime_type": "text/plain",
+        "size_bytes": 1,
+        "sha256": "0" * 64,
+        "favorite": False,
+        "processing_state": "indexed",
+        "created_at": "2024-01-01T00:00:00+00:00",
+        "updated_at": "2024-01-01T00:00:00+00:00",
+        "duplicate": duplicate,
+    }
 
 
 class FakeApi:
@@ -28,7 +48,9 @@ class FakeApi:
         self.requests: list[httpx.Request] = []
 
     def on(self, method: str, path: str, *responses: Any) -> None:
-        self.routes[(method, path)] = [response if callable(response) else (lambda _r, value=response: value) for response in responses]
+        self.routes[(method, path)] = [
+            response if callable(response) else (lambda _r, value=response: value) for response in responses
+        ]
 
     def calls(self, method: str, path: str) -> list[httpx.Request]:
         return [request for request in self.requests if request.method == method and request.url.path == "/api" + path]
@@ -47,7 +69,9 @@ class FakeApi:
 
 
 def error(status: int, code: str, **details: Any) -> httpx.Response:
-    return httpx.Response(status, json={"error": {"code": code, "message": code, "details": details, "request_id": "r"}})
+    return httpx.Response(
+        status, json={"error": {"code": code, "message": code, "details": details, "request_id": "r"}}
+    )
 
 
 def body(request: httpx.Request) -> Any:
@@ -71,13 +95,23 @@ def _local_tree(root: Path) -> Path:
     return root / "Viaje"
 
 
-def test_upload_skips_known_content_and_ensures_each_folder_once_parents_first(mock_cli: Callable[..., CliResult], tmp_path: Path) -> None:
+def test_upload_skips_known_content_and_ensures_each_folder_once_parents_first(
+    mock_cli: Callable[..., CliResult], tmp_path: Path
+) -> None:
     import hashlib
 
     viaje = _local_tree(tmp_path)
     known = hashlib.sha256(b"already in bento").hexdigest()
     api = FakeApi()
-    api.on("POST", "/assets/lookup", lambda request: {"items": {known: {"asset": asset("asset_old", "existing.txt"), "path": "/Archivo/existing.txt"}} if known in body(request)["sha256"] else {}})
+    api.on(
+        "POST",
+        "/assets/lookup",
+        lambda request: {
+            "items": {known: {"asset": asset("asset_old", "existing.txt"), "path": "/Archivo/existing.txt"}}
+            if known in body(request)["sha256"]
+            else {}
+        },
+    )
     ensured: list[str] = []
 
     def ensure(request: httpx.Request) -> Any:
@@ -108,7 +142,9 @@ def test_upload_skips_known_content_and_ensures_each_folder_once_parents_first(m
     assert uploaded == {"/Fotos/Viaje/top.txt", "/Fotos/Viaje/Dia1/new.txt"}
 
 
-def test_upload_retries_transient_failures_and_reports_partial(mock_cli: Callable[..., CliResult], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_upload_retries_transient_failures_and_reports_partial(
+    mock_cli: Callable[..., CliResult], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from bento.interfaces.cli import transfer
 
     monkeypatch.setattr(transfer.time, "sleep", lambda _: None)
@@ -128,7 +164,9 @@ def test_upload_retries_transient_failures_and_reports_partial(mock_cli: Callabl
         return asset("asset_ok", name, folder_id=None)
 
     api.on("POST", "/assets/upload", upload)
-    result = mock_cli(["upload", str(tmp_path / "ok.txt"), str(tmp_path / "bad.txt"), str(tmp_path / "missing.txt"), "--json"], api)
+    result = mock_cli(
+        ["upload", str(tmp_path / "ok.txt"), str(tmp_path / "bad.txt"), str(tmp_path / "missing.txt"), "--json"], api
+    )
     assert result.code == 7
     statuses = {Path(item["local_path"]).name: item for item in result.json["items"]}
     assert statuses["ok.txt"]["status"] == "uploaded" and statuses["ok.txt"]["path"] == "/ok.txt"
@@ -138,7 +176,9 @@ def test_upload_retries_transient_failures_and_reports_partial(mock_cli: Callabl
     assert not api.calls("POST", "/drive/folders/ensure")  # root needs no ensure
 
 
-def test_no_dedupe_skips_the_lookup_and_reports_api_duplicates(mock_cli: Callable[..., CliResult], tmp_path: Path) -> None:
+def test_no_dedupe_skips_the_lookup_and_reports_api_duplicates(
+    mock_cli: Callable[..., CliResult], tmp_path: Path
+) -> None:
     (tmp_path / "a.txt").write_text("a")
     api = FakeApi()
     api.on("POST", "/drive/folders/ensure", {"folder": FOLDER, "path": "/Fotos", "created": []})
@@ -156,7 +196,11 @@ def test_download_never_overwrites(mock_cli: Callable[..., CliResult], tmp_path:
     target.mkdir()
     (target / "a.txt").write_text("local copy")
     api = FakeApi()
-    api.on("GET", "/drive/resolve", {"kind": "asset", "path": "/a.txt", "folder": None, "asset": asset("asset_a", "a.txt"), "breadcrumbs": []})
+    api.on(
+        "GET",
+        "/drive/resolve",
+        {"kind": "asset", "path": "/a.txt", "folder": None, "asset": asset("asset_a", "a.txt"), "breadcrumbs": []},
+    )
     api.on("GET", "/assets/asset_a/download", lambda _r: httpx.Response(200, content=b"remote"))
     first = mock_cli(["download", "/a.txt", "--to", str(target), "--json"], api)
     assert first.code == 0 and first.json["skipped"] == 1
@@ -171,7 +215,11 @@ def test_download_never_overwrites(mock_cli: Callable[..., CliResult], tmp_path:
 def test_requests_carry_token_and_client_header_and_verbose_redacts(mock_cli: Callable[..., CliResult]) -> None:
     api = FakeApi()
     api.on("GET", "/drive/items", {"items": [], "next_cursor": None, "breadcrumbs": []})
-    result = mock_cli(["api", "GET", "/drive/items", "--query", "limit=5", "--verbose", "--json"], api, env={"BENTO_API_TOKEN": "s3cr3t-token-value"})
+    result = mock_cli(
+        ["api", "GET", "/drive/items", "--query", "limit=5", "--verbose", "--json"],
+        api,
+        env={"BENTO_API_TOKEN": "s3cr3t-token-value"},
+    )
     assert result.code == 0
     request = api.requests[0]
     assert request.headers["authorization"] == "Bearer s3cr3t-token-value"
@@ -194,7 +242,11 @@ def test_unreachable_api_is_exit_5(cli_env: dict[str, str]) -> None:
     def refuse(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused", request=request)
 
-    result = invoke(["ls", "--json"], environ={**cli_env, "BENTO_API_URL": "http://127.0.0.1:9"}, transport=httpx.MockTransport(refuse))
+    result = invoke(
+        ["ls", "--json"],
+        environ={**cli_env, "BENTO_API_URL": "http://127.0.0.1:9"},
+        transport=httpx.MockTransport(refuse),
+    )
     assert result.code == 5 and result.error["code"] == "bento_unreachable"
 
 
@@ -205,15 +257,64 @@ def _status_api(vault_state: str, *, account_step: str = "authorized") -> FakeAp
     api = FakeApi()
     api.on("GET", "/health", {"status": "ok", "storage_backend": "telegram", "telegram_configured": True})
     api.on("GET", "/version", {"name": "Bento", "version": "0.3.0", "environment": "local"})
-    api.on("GET", "/account", {"step": account_step, "account": {"user_id": 1, "display_name": "Ana", "username": "ana", "phone_masked": "+57 ••• 12", "premium": False} if account_step == "authorized" else None, "qr_url": None, "qr": None, "qr_expires_at": None, "password_hint": None, "error": None})
-    api.on("GET", "/vault", {"state": vault_state, "vault_id": None, "created_at": None, "recovery_kit_saved": False, "devices_count": 1, "usage": {"files": 0, "bytes": 0}, "other_vaults": 0})
-    api.on("GET", "/sync/status", {"state": "idle", "pending_ops": 0, "last_push_at": None, "last_pull_at": None, "bootstrap": None, "waiting_until": None, "error": None})
+    api.on(
+        "GET",
+        "/account",
+        {
+            "step": account_step,
+            "account": {
+                "user_id": 1,
+                "display_name": "Ana",
+                "username": "ana",
+                "phone_masked": "+57 ••• 12",
+                "premium": False,
+            }
+            if account_step == "authorized"
+            else None,
+            "qr_url": None,
+            "qr": None,
+            "qr_expires_at": None,
+            "password_hint": None,
+            "error": None,
+        },
+    )
+    api.on(
+        "GET",
+        "/vault",
+        {
+            "state": vault_state,
+            "vault_id": None,
+            "created_at": None,
+            "recovery_kit_saved": False,
+            "devices_count": 1,
+            "usage": {"files": 0, "bytes": 0},
+            "other_vaults": 0,
+        },
+    )
+    api.on(
+        "GET",
+        "/sync/status",
+        {
+            "state": "idle",
+            "pending_ops": 0,
+            "last_push_at": None,
+            "last_pull_at": None,
+            "bootstrap": None,
+            "waiting_until": None,
+            "error": None,
+        },
+    )
     api.on("GET", "/activity", {"summary": "up_to_date", "uploads": {}, "downloads": {}, "attention": []})
     return api
 
 
-@pytest.mark.parametrize(("state", "next_command"), [("no_vault", "bento setup"), ("locked", "bento join CODE"), ("signed_out", "bento setup")])
-def test_status_exits_6_when_setup_is_required(mock_cli: Callable[..., CliResult], state: str, next_command: str) -> None:
+@pytest.mark.parametrize(
+    ("state", "next_command"),
+    [("no_vault", "bento setup"), ("locked", "bento join CODE"), ("signed_out", "bento setup")],
+)
+def test_status_exits_6_when_setup_is_required(
+    mock_cli: Callable[..., CliResult], state: str, next_command: str
+) -> None:
     result = mock_cli(["status", "--json"], _status_api(state))
     assert result.code == 6
     assert result.json["setup"] == {"required": True, "reason": state, "next": next_command}
@@ -238,7 +339,15 @@ def test_setup_without_tty_returns_step_and_next(mock_cli: Callable[..., CliResu
 
 def test_setup_unlocks_with_the_recovery_code(mock_cli: Callable[..., CliResult]) -> None:
     api = _status_api("locked")
-    ready = {"state": "ready", "vault_id": "vlt_1", "created_at": None, "recovery_kit_saved": True, "devices_count": 2, "usage": {"files": 3, "bytes": 10}, "other_vaults": 0}
+    ready = {
+        "state": "ready",
+        "vault_id": "vlt_1",
+        "created_at": None,
+        "recovery_kit_saved": True,
+        "devices_count": 2,
+        "usage": {"files": 3, "bytes": 10},
+        "other_vaults": 0,
+    }
     api.on("GET", "/vault", api.routes[("GET", "/vault")][0], lambda _r: ready)
     api.on("POST", "/vault/unlock", ready)
     result = mock_cli(["setup", "--recovery-code", "AAAA-BBBB-CCCC", "--json"], api)
@@ -257,7 +366,16 @@ def test_setup_local_storage_is_already_complete(mock_cli: Callable[..., CliResu
 
 
 def _account(step: str, **extra: Any) -> dict[str, Any]:
-    return {"step": step, "account": None, "qr_url": None, "qr": None, "qr_expires_at": None, "password_hint": None, "error": None, **extra}
+    return {
+        "step": step,
+        "account": None,
+        "qr_url": None,
+        "qr": None,
+        "qr_expires_at": None,
+        "password_hint": None,
+        "error": None,
+        **extra,
+    }
 
 
 def test_qr_login_refreshes_an_expired_code_and_waits(mock_cli: Callable[..., CliResult]) -> None:
@@ -268,7 +386,10 @@ def test_qr_login_refreshes_an_expired_code_and_waits(mock_cli: Callable[..., Cl
         "/account",
         _account("signed_out"),
         _account("qr_pending", qr_url="tg://login?token=a", qr=qr, qr_expires_at="2000-01-01T00:00:00+00:00"),
-        _account("authorized", account={"user_id": 1, "display_name": "Ana", "username": None, "phone_masked": None, "premium": False}),
+        _account(
+            "authorized",
+            account={"user_id": 1, "display_name": "Ana", "username": None, "phone_masked": None, "premium": False},
+        ),
     )
     api.on(
         "POST",
@@ -287,8 +408,17 @@ def test_phone_login_with_code_and_password_from_stdin(mock_cli: Callable[..., C
     api.on("GET", "/account", _account("signed_out"))
     api.on("POST", "/account/login/phone", _account("code_required"))
     api.on("POST", "/account/login/code", _account("password_required", password_hint="gato"))
-    api.on("POST", "/account/login/password", _account("authorized", account={"user_id": 1, "display_name": "Ana", "username": None, "phone_masked": None, "premium": False}))
-    result = mock_cli(["login", "--phone", "+573001112233", "--code", "12345", "--password-stdin", "--json"], api, stdin="hunter2\n")
+    api.on(
+        "POST",
+        "/account/login/password",
+        _account(
+            "authorized",
+            account={"user_id": 1, "display_name": "Ana", "username": None, "phone_masked": None, "premium": False},
+        ),
+    )
+    result = mock_cli(
+        ["login", "--phone", "+573001112233", "--code", "12345", "--password-stdin", "--json"], api, stdin="hunter2\n"
+    )
     assert result.code == 0
     assert body(api.calls("POST", "/account/login/password")[0]) == {"password": "hunter2"}
     assert "hunter2" not in result.stdout + result.stderr
@@ -302,7 +432,14 @@ def test_phone_login_without_code_off_a_tty_is_a_usage_error(mock_cli: Callable[
     assert result.code == 2 and result.error["details"]["flag"] == "--code"
     resume = FakeApi()
     resume.on("GET", "/account", _account("code_required"))
-    resume.on("POST", "/account/login/code", _account("authorized", account={"user_id": 1, "display_name": "Ana", "username": None, "phone_masked": None, "premium": False}))
+    resume.on(
+        "POST",
+        "/account/login/code",
+        _account(
+            "authorized",
+            account={"user_id": 1, "display_name": "Ana", "username": None, "phone_masked": None, "premium": False},
+        ),
+    )
     assert mock_cli(["login", "--code", "12345", "--json"], resume).code == 0
 
 
@@ -310,7 +447,11 @@ def test_login_failure_maps_the_error(mock_cli: Callable[..., CliResult]) -> Non
     api = FakeApi()
     api.on("GET", "/account", _account("signed_out"))
     api.on("POST", "/account/login/phone", _account("code_required"))
-    api.on("POST", "/account/login/code", _account("failed", error={"code": "telegram_code_invalid", "message": "bad", "details": {}}))
+    api.on(
+        "POST",
+        "/account/login/code",
+        _account("failed", error={"code": "telegram_code_invalid", "message": "bad", "details": {}}),
+    )
     result = mock_cli(["login", "--phone", "+1", "--code", "1", "--json"], api)
     assert result.error["code"] == "telegram_code_invalid"
 
@@ -319,14 +460,36 @@ def test_login_failure_maps_the_error(mock_cli: Callable[..., CliResult]) -> Non
 
 
 def _pairing(state: str, **extra: Any) -> dict[str, Any]:
-    return {"id": "pair_1", "role": "host", "transport": "relay", "state": state, "code": "K7Q2-MXR9-T4WA", "link": "bento://join?v=1&c=K7Q2-MXR9-T4WA", "web_link": None, "qr": {"size": 1, "rows": ["1"]}, "expires_at": "2999-01-01T00:00:00+00:00", "peer": None, "sas": None, "telegram_qr": None, "error": None, "vault": None, **extra}
+    return {
+        "id": "pair_1",
+        "role": "host",
+        "transport": "relay",
+        "state": state,
+        "code": "K7Q2-MXR9-T4WA",
+        "link": "bento://join?v=1&c=K7Q2-MXR9-T4WA",
+        "web_link": None,
+        "qr": {"size": 1, "rows": ["1"]},
+        "expires_at": "2999-01-01T00:00:00+00:00",
+        "peer": None,
+        "sas": None,
+        "telegram_qr": None,
+        "error": None,
+        "vault": None,
+        **extra,
+    }
 
 
 def test_pair_approve_flow_prints_sas_and_approves(mock_cli: Callable[..., CliResult]) -> None:
     api = FakeApi()
     api.on("POST", "/pairing/host", _pairing("waiting"))
     peer = {"device_name": "Servidor", "platform": "linux"}
-    api.on("GET", "/pairing/pair_1", _pairing("connected"), _pairing("awaiting_approval", peer=peer, sas=["🐙", "🌵", "🎈", "🚀"]), _pairing("completed", peer=peer))
+    api.on(
+        "GET",
+        "/pairing/pair_1",
+        _pairing("connected"),
+        _pairing("awaiting_approval", peer=peer, sas=["🐙", "🌵", "🎈", "🚀"]),
+        _pairing("completed", peer=peer),
+    )
     api.on("POST", "/pairing/pair_1/approve", _pairing("approving", peer=peer))
     result = mock_cli(["pair", "--approve", "--lang", "es"], api)
     assert result.code == 0, result.stderr
@@ -339,7 +502,11 @@ def test_pair_approve_flow_prints_sas_and_approves(mock_cli: Callable[..., CliRe
 def test_pair_wait_off_a_tty_asks_for_explicit_approval(mock_cli: Callable[..., CliResult]) -> None:
     api = FakeApi()
     api.on("POST", "/pairing/host", _pairing("waiting"))
-    api.on("GET", "/pairing/pair_1", _pairing("awaiting_approval", peer={"device_name": "X", "platform": "linux"}, sas=["🐙", "🌵", "🎈", "🚀"]))
+    api.on(
+        "GET",
+        "/pairing/pair_1",
+        _pairing("awaiting_approval", peer={"device_name": "X", "platform": "linux"}, sas=["🐙", "🌵", "🎈", "🚀"]),
+    )
     result = mock_cli(["pair", "--wait", "--json"], api)
     assert result.code == 2
     assert result.error["code"] == "confirmation_required"
@@ -394,7 +561,11 @@ def test_join_failure_exit_code(mock_cli: Callable[..., CliResult]) -> None:
 def test_irreversible_commands_need_yes_off_a_tty(mock_cli: Callable[..., CliResult], args: list[str]) -> None:
     api = FakeApi()
     api.on("GET", "/devices/dev_2/removal-preview", {"recipients": []})
-    api.on("GET", "/drive/resolve", {"kind": "asset", "path": "/a.jpg", "folder": None, "asset": asset("asset_1", "a.jpg"), "breadcrumbs": []})
+    api.on(
+        "GET",
+        "/drive/resolve",
+        {"kind": "asset", "path": "/a.jpg", "folder": None, "asset": asset("asset_1", "a.jpg"), "breadcrumbs": []},
+    )
     result = mock_cli([*args, "--json"], api)
     assert result.code == 2 and result.error["code"] == "confirmation_required"
     assert not [request for request in api.requests if request.method in {"POST", "DELETE"}]
@@ -402,8 +573,22 @@ def test_irreversible_commands_need_yes_off_a_tty(mock_cli: Callable[..., CliRes
 
 def test_devices_remove_with_yes_prints_the_new_recovery_code(mock_cli: Callable[..., CliResult]) -> None:
     api = FakeApi()
-    api.on("GET", "/devices/dev_2/removal-preview", {"recipients": [{"id": "dev_1", "name": "Este", "needs_review": False}]})
-    api.on("DELETE", "/devices/dev_2", {"device": {"id": "dev_2"}, "telegram_session_closed": True, "recovery_code": "NEW1-NEW2", "recovery_qr": {"size": 1, "rows": ["1"]}, "removed_device_ids": ["dev_2", "dev_3"]})
+    api.on(
+        "GET",
+        "/devices/dev_2/removal-preview",
+        {"recipients": [{"id": "dev_1", "name": "Este", "needs_review": False}]},
+    )
+    api.on(
+        "DELETE",
+        "/devices/dev_2",
+        {
+            "device": {"id": "dev_2"},
+            "telegram_session_closed": True,
+            "recovery_code": "NEW1-NEW2",
+            "recovery_qr": {"size": 1, "rows": ["1"]},
+            "removed_device_ids": ["dev_2", "dev_3"],
+        },
+    )
     result = mock_cli(["devices", "remove", "id:dev_2", "--exclude", "dev_3", "--yes", "--lang", "es"], api)
     assert result.code == 0
     assert body(api.calls("DELETE", "/devices/dev_2")[0]) == {"exclude_device_ids": ["dev_3"]}
@@ -415,10 +600,34 @@ def test_devices_remove_with_yes_prints_the_new_recovery_code(mock_cli: Callable
 
 def test_settings_set_validates_then_patches_with_revision(mock_cli: Callable[..., CliResult]) -> None:
     api = FakeApi()
-    api.on("GET", "/settings/schema", {"revision": 3, "fields": [{"key": "worker_concurrency", "type": "integer", "secret": False}, {"key": "telegram_api_hash", "type": "secret", "secret": True}]})
-    api.on("POST", "/settings/validate", {"valid": True, "errors": [], "warnings": [], "probes": [], "restart_plan": {"mode": "x", "affected_keys": [], "services": ["worker"]}})
+    api.on(
+        "GET",
+        "/settings/schema",
+        {
+            "revision": 3,
+            "fields": [
+                {"key": "worker_concurrency", "type": "integer", "secret": False},
+                {"key": "telegram_api_hash", "type": "secret", "secret": True},
+            ],
+        },
+    )
+    api.on(
+        "POST",
+        "/settings/validate",
+        {
+            "valid": True,
+            "errors": [],
+            "warnings": [],
+            "probes": [],
+            "restart_plan": {"mode": "x", "affected_keys": [], "services": ["worker"]},
+        },
+    )
     api.on("GET", "/settings/values", {"revision": 3, "values": {}})
-    api.on("PATCH", "/settings/values", {"revision": 4, "values": {}, "restart_plan": {"mode": "x", "affected_keys": [], "services": ["worker"]}})
+    api.on(
+        "PATCH",
+        "/settings/values",
+        {"revision": 4, "values": {}, "restart_plan": {"mode": "x", "affected_keys": [], "services": ["worker"]}},
+    )
     result = mock_cli(["settings", "set", "worker_concurrency=2", "--json"], api)
     assert result.code == 0
     assert body(api.calls("POST", "/settings/validate")[0]) == {"values": {"worker_concurrency": 2}}
@@ -428,14 +637,34 @@ def test_settings_set_validates_then_patches_with_revision(mock_cli: Callable[..
 
     invalid = FakeApi()
     invalid.on("GET", "/settings/schema", api.routes[("GET", "/settings/schema")][0])
-    invalid.on("POST", "/settings/validate", {"valid": False, "errors": [{"key": "worker_concurrency", "code": "out_of_range", "message": "x"}], "warnings": []})
+    invalid.on(
+        "POST",
+        "/settings/validate",
+        {
+            "valid": False,
+            "errors": [{"key": "worker_concurrency", "code": "out_of_range", "message": "x"}],
+            "warnings": [],
+        },
+    )
     rejected = mock_cli(["settings", "set", "worker_concurrency=99", "--json"], invalid)
     assert rejected.code == 2 and rejected.error["details"]["errors"][0]["code"] == "out_of_range"
     assert not invalid.calls("PATCH", "/settings/values")
 
 
 def test_backup_add_is_idempotent(mock_cli: Callable[..., CliResult], tmp_path: Path) -> None:
-    source = {"id": "src_1", "path": str(tmp_path.resolve()), "label": "Docs", "enabled": True, "state": "idle", "files_total": 0, "files_done": 0, "files_pending": 0, "bytes_pending": 0, "last_scan_at": None, "error": None}
+    source = {
+        "id": "src_1",
+        "path": str(tmp_path.resolve()),
+        "label": "Docs",
+        "enabled": True,
+        "state": "idle",
+        "files_total": 0,
+        "files_done": 0,
+        "files_pending": 0,
+        "bytes_pending": 0,
+        "last_scan_at": None,
+        "error": None,
+    }
     api = FakeApi()
     api.on("GET", "/backup/sources", {"items": [source]})
     result = mock_cli(["backup", "add", str(tmp_path), "--json"], api)
@@ -445,7 +674,14 @@ def test_backup_add_is_idempotent(mock_cli: Callable[..., CliResult], tmp_path: 
 
 def test_trash_restore_by_ambiguous_name_lists_candidates(mock_cli: Callable[..., CliResult]) -> None:
     api = FakeApi()
-    entry = {"type": "asset", "name": "a.txt", "size_bytes": 1, "deleted_at": "2024-01-01T00:00:00+00:00", "purge_at": "2024-02-01T00:00:00+00:00", "thumbnail_url": None}
+    entry = {
+        "type": "asset",
+        "name": "a.txt",
+        "size_bytes": 1,
+        "deleted_at": "2024-01-01T00:00:00+00:00",
+        "purge_at": "2024-02-01T00:00:00+00:00",
+        "thumbnail_url": None,
+    }
     api.on("GET", "/trash", {"items": [{**entry, "id": "asset_1"}, {**entry, "id": "asset_2"}], "next_cursor": None})
     result = mock_cli(["trash", "restore", "a.txt", "--json"], api)
     assert result.code == 4 and len(result.error["details"]["candidates"]) == 2
@@ -455,7 +691,27 @@ def test_trash_restore_by_ambiguous_name_lists_candidates(mock_cli: Callable[...
 
 def test_find_adds_paths(mock_cli: Callable[..., CliResult]) -> None:
     api = FakeApi()
-    api.on("GET", "/search", {"items": [{"id": "hit_1", "type": "document", "asset_id": "asset_1", "title": "luz.pdf", "subtitle": None, "thumbnail_url": None, "score": 1.0, "reason": "name", "processing_state": "indexed"}], "facets": [], "next_cursor": None})
+    api.on(
+        "GET",
+        "/search",
+        {
+            "items": [
+                {
+                    "id": "hit_1",
+                    "type": "document",
+                    "asset_id": "asset_1",
+                    "title": "luz.pdf",
+                    "subtitle": None,
+                    "thumbnail_url": None,
+                    "score": 1.0,
+                    "reason": "name",
+                    "processing_state": "indexed",
+                }
+            ],
+            "facets": [],
+            "next_cursor": None,
+        },
+    )
     api.on("POST", "/drive/paths", {"paths": {"asset_1": "/Documentos/luz.pdf"}, "missing": []})
     result = mock_cli(["find", "luz", "--json"], api)
     assert result.json["items"][0]["path"] == "/Documentos/luz.pdf"
@@ -466,7 +722,12 @@ def test_pair_json_streams_code_and_sas_events_before_the_final_document(mock_cl
     api = FakeApi()
     api.on("POST", "/pairing/host", _pairing("waiting"))
     peer = {"device_name": "Servidor", "platform": "linux"}
-    api.on("GET", "/pairing/pair_1", _pairing("awaiting_approval", peer=peer, sas=["🐙", "🌵", "🎈", "🚀"]), _pairing("completed", peer=peer))
+    api.on(
+        "GET",
+        "/pairing/pair_1",
+        _pairing("awaiting_approval", peer=peer, sas=["🐙", "🌵", "🎈", "🚀"]),
+        _pairing("completed", peer=peer),
+    )
     api.on("POST", "/pairing/pair_1/approve", _pairing("approving", peer=peer))
     result = mock_cli(["pair", "--approve", "--json"], api)
     assert result.code == 0, result.stderr

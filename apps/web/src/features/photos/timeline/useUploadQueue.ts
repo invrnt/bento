@@ -23,7 +23,11 @@ const concurrency = 2;
 const duplicateSlackMs = 5000;
 
 export function isMediaFile(file: File): boolean {
-  return file.type.startsWith("image/") || file.type.startsWith("video/") || /\.(heic|heif|dng|raw|cr2|nef|arw|mkv|mov)$/i.test(file.name);
+  return (
+    file.type.startsWith("image/") ||
+    file.type.startsWith("video/") ||
+    /\.(heic|heif|dng|raw|cr2|nef|arw|mkv|mov)$/i.test(file.name)
+  );
 }
 
 /**

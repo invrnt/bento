@@ -6,6 +6,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from tests.integration.db.support import make_asset
 
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
@@ -13,8 +14,6 @@ from bento.infrastructure.db.clock import SystemClock
 from bento.infrastructure.db.engine import create_session_factory, sqlite_url
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-
-from tests.integration.db.support import make_asset
 
 
 def test_search_api_contract_shape(tmp_path: Path) -> None:

@@ -8,9 +8,15 @@ from typing import Any
 
 import pytest
 from telethon import errors
+from tests.unit.telegram_mtproto.fake_telethon import FakeTelethonClient, make_session
 
 from bento.adapters.security import InMemoryKeyStore
-from bento.domain.errors import StorageUnavailableError, TelegramAccountError, TelegramFloodWaitError, TelegramNotAvailableError
+from bento.domain.errors import (
+    StorageUnavailableError,
+    TelegramAccountError,
+    TelegramFloodWaitError,
+    TelegramNotAvailableError,
+)
 from bento.infrastructure.mtproto.client import TelethonClientFactory
 from bento.infrastructure.mtproto.config import ClientIdentity, TelegramAppCredentials, load_credentials, system_version
 from bento.infrastructure.mtproto.flood import FloodWaitPolicy
@@ -18,7 +24,6 @@ from bento.infrastructure.mtproto.runtime import create_mtproto_runtime, live_ba
 from bento.infrastructure.mtproto.transfer import TokenBucket, TransferLimits
 from bento.infrastructure.settings import Settings
 from bento.ports.key_store import TELEGRAM_SESSION
-from tests.unit.telegram_mtproto.fake_telethon import FakeTelethonClient, make_session
 
 
 def run(coroutine):  # type: ignore[no-untyped-def]

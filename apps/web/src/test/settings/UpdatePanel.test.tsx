@@ -24,16 +24,33 @@ describe("desktop update experience", () => {
   it("checks explicitly, downloads with accessible progress and confirms installation", async () => {
     let listener: ((state: UpdateState) => void) | undefined;
     let finishDownload: ((state: UpdateState) => void) | undefined;
-    const available: UpdateState = { availableVersion: "0.5.0", currentVersion: "0.4.0", installMode: "automatic", releaseName: "Bento 0.5", releaseNotes: "Mejoras de rendimiento", status: "available" };
+    const available: UpdateState = {
+      availableVersion: "0.5.0",
+      currentVersion: "0.4.0",
+      installMode: "automatic",
+      releaseName: "Bento 0.5",
+      releaseNotes: "Mejoras de rendimiento",
+      status: "available",
+    };
     const downloaded: UpdateState = { ...available, status: "downloaded" };
     const install = vi.fn(async () => ({ action: "restarting" as const }));
-    const download = vi.fn(() => new Promise<UpdateState>((resolve) => { finishDownload = resolve; }));
+    const download = vi.fn(
+      () =>
+        new Promise<UpdateState>((resolve) => {
+          finishDownload = resolve;
+        }),
+    );
     installBridge({
       check: vi.fn(async () => available),
       download,
-      getState: vi.fn(async (): Promise<UpdateState> => ({ currentVersion: "0.4.0", installMode: "automatic", status: "idle" })),
+      getState: vi.fn(
+        async (): Promise<UpdateState> => ({ currentVersion: "0.4.0", installMode: "automatic", status: "idle" }),
+      ),
       install,
-      onState: (next) => { listener = next; return vi.fn(); },
+      onState: (next) => {
+        listener = next;
+        return vi.fn();
+      },
     });
 
     render(<UpdatePanel desktop={platform} />);
@@ -46,7 +63,13 @@ describe("desktop update experience", () => {
     expect(screen.getByText("Mejoras de rendimiento")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Descargar actualización" }));
-    act(() => listener?.({ ...available, progress: { percent: 42.5, totalBytes: 20_000_000, transferredBytes: 8_500_000 }, status: "downloading" }));
+    act(() =>
+      listener?.({
+        ...available,
+        progress: { percent: 42.5, totalBytes: 20_000_000, transferredBytes: 8_500_000 },
+        status: "downloading",
+      }),
+    );
     const progress = screen.getByRole("progressbar", { name: "Progreso de descarga de la actualización" });
     expect(progress).toHaveAttribute("aria-valuenow", "43");
     expect(screen.getByText("42,5%")).toBeInTheDocument();
@@ -64,25 +87,47 @@ describe("desktop update experience", () => {
     installBridge({
       check: vi.fn(),
       download: vi.fn(),
-      getState: vi.fn(async (): Promise<UpdateState> => ({ availableVersion: "0.5.0", currentVersion: "0.4.0", installMode: "manual", status: "downloaded" })),
+      getState: vi.fn(
+        async (): Promise<UpdateState> => ({
+          availableVersion: "0.5.0",
+          currentVersion: "0.4.0",
+          installMode: "manual",
+          status: "downloaded",
+        }),
+      ),
       install,
       onState: () => vi.fn(),
     });
     render(<UpdatePanel desktop={{ ...platform, platform: "linux" }} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Instalar actualización…" }));
-    expect(screen.getByRole("dialog", { name: "Instalar la actualización en Linux" })).toHaveTextContent("paquete descargado y verificado");
+    expect(screen.getByRole("dialog", { name: "Instalar la actualización en Linux" })).toHaveTextContent(
+      "paquete descargado y verificado",
+    );
     expect(install).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Mostrar instalador" }));
     await waitFor(() => expect(install).toHaveBeenCalledOnce());
   });
 
   it("shows a safe error code and lets the user retry", async () => {
-    const check = vi.fn(async (): Promise<UpdateState> => ({ currentVersion: "0.4.0", installMode: "automatic", status: "not-available" }));
+    const check = vi.fn(
+      async (): Promise<UpdateState> => ({
+        currentVersion: "0.4.0",
+        installMode: "automatic",
+        status: "not-available",
+      }),
+    );
     installBridge({
       check,
       download: vi.fn(),
-      getState: vi.fn(async (): Promise<UpdateState> => ({ currentVersion: "0.4.0", error: { code: "NETWORK_UNAVAILABLE", message: "private filesystem detail" }, installMode: "automatic", status: "error" })),
+      getState: vi.fn(
+        async (): Promise<UpdateState> => ({
+          currentVersion: "0.4.0",
+          error: { code: "NETWORK_UNAVAILABLE", message: "private filesystem detail" },
+          installMode: "automatic",
+          status: "error",
+        }),
+      ),
       install: vi.fn(),
       onState: () => vi.fn(),
     });

@@ -133,9 +133,7 @@ def test_peer_ocr_skips_when_allow_peer_assets_disabled(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("origin", [AssetOrigin.TELEGRAM_INBOX, AssetOrigin.TELEGRAM_IMPORT])
-def test_local_telegram_assets_skipped_even_when_peer_indexing_enabled(
-    tmp_path: Path, origin: AssetOrigin
-) -> None:
+def test_local_telegram_assets_skipped_even_when_peer_indexing_enabled(tmp_path: Path, origin: AssetOrigin) -> None:
     async def scenario() -> None:
         asset = make_asset(origin=origin)
         original = make_blob(asset, BlobKind.ORIGINAL, tmp_path)
@@ -664,9 +662,7 @@ def test_peer_embedding_skips_when_allow_peer_assets_disabled(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize("origin", [AssetOrigin.TELEGRAM_INBOX, AssetOrigin.TELEGRAM_IMPORT])
-def test_local_telegram_embedding_skipped_even_when_peer_indexing_enabled(
-    tmp_path: Path, origin: AssetOrigin
-) -> None:
+def test_local_telegram_embedding_skipped_even_when_peer_indexing_enabled(tmp_path: Path, origin: AssetOrigin) -> None:
     async def scenario() -> None:
         asset = make_asset(origin=origin, processing_state=ProcessingState.INDEXED)
         provider = FakeSpaceEmbeddingProvider()
@@ -805,7 +801,7 @@ def make_asset(
 
 def make_blob(asset: Asset, kind: BlobKind, root: Path) -> BlobRef:
     key = f"{asset.id}_{kind.value}.bin"
-    (root / key).write_bytes(f"{kind.value}-bytes".encode("utf-8"))
+    (root / key).write_bytes(f"{kind.value}-bytes".encode())
     return BlobRef(
         id=f"blob_{asset.id}_{kind.value}",
         asset_id=asset.id,
@@ -852,7 +848,9 @@ class FakeAssets:
         self.by_id[asset.id] = asset
         self.saved.append(asset)
 
-    async def list_photos_timeline(self, *, filter: Any, cursor: str | None, limit: int) -> tuple[tuple[Any, ...], None]:
+    async def list_photos_timeline(
+        self, *, filter: Any, cursor: str | None, limit: int
+    ) -> tuple[tuple[Any, ...], None]:
         del filter, cursor, limit
         return (), None
 
@@ -1096,9 +1094,7 @@ class FakeJobs:
 class FakeActiveJobs:
     active: set[tuple[str, JobType]] = field(default_factory=set)
 
-    async def has_active(
-        self, asset_id: str, *, types: frozenset[JobType], exclude_job_id: str | None = None
-    ) -> bool:
+    async def has_active(self, asset_id: str, *, types: frozenset[JobType], exclude_job_id: str | None = None) -> bool:
         del exclude_job_id
         return any((asset_id, job_type) in self.active for job_type in types)
 
@@ -1133,9 +1129,7 @@ class FakeSpaceEmbeddingProvider:
     async def is_enabled(self) -> bool:
         return self.enabled
 
-    async def embed_documents(
-        self, texts: Sequence[str], *, title: str | None = None
-    ) -> tuple[tuple[float, ...], ...]:
+    async def embed_documents(self, texts: Sequence[str], *, title: str | None = None) -> tuple[tuple[float, ...], ...]:
         self.calls.append((tuple(texts), title))
         if self.fail is not None:
             raise self.fail

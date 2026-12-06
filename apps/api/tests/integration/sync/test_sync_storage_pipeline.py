@@ -5,12 +5,6 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from bento.application.ingestion import UploadedAssetFile
-from bento.domain.jobs import JobType
-from bento.domain.storage import StorageBackend
-from bento.domain.sync import SyncEntity, SyncOpKind
-from bento.infrastructure.settings import Settings
-from bento.infrastructure.storage_pipeline import StoragePipelineComponents, build_storage_pipeline
 from tests.integration.storage_pipeline.support import JobRunner, RemoteSwitch, vault_remote_store
 from tests.integration.sync.support import (
     SyncClock,
@@ -20,6 +14,13 @@ from tests.integration.sync.support import (
     make_cloud_device,
     synced_state,
 )
+
+from bento.application.ingestion import UploadedAssetFile
+from bento.domain.jobs import JobType
+from bento.domain.storage import StorageBackend
+from bento.domain.sync import SyncEntity, SyncOpKind
+from bento.infrastructure.settings import Settings
+from bento.infrastructure.storage_pipeline import StoragePipelineComponents, build_storage_pipeline
 
 
 def pipeline(device: SyncDevice, tmp_path: Path, remote: RemoteSwitch) -> StoragePipelineComponents:
@@ -50,7 +51,9 @@ def test_remote_upload_completion_publishes_the_blob_and_releases_held_asset_ops
         source = tmp_path / "incoming" / "factura.txt"
         source.parent.mkdir(parents=True)
         source.write_bytes(b"factura confidencial " * 600)
-        uploaded = await components.ingestion.upload_file(UploadedAssetFile(source_path=source, original_filename="factura.txt"))
+        uploaded = await components.ingestion.upload_file(
+            UploadedAssetFile(source_path=source, original_filename="factura.txt")
+        )
         asset_id = uploaded.asset.id
         assert uploaded.blob_ref is not None and uploaded.blob_ref.backend == StorageBackend.LOCAL
 

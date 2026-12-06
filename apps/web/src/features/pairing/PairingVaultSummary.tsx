@@ -1,5 +1,5 @@
-import { useId } from "react";
 import { CalendarDays, MonitorSmartphone } from "lucide-react";
+import { useId } from "react";
 
 import type { PairingVault } from "../../api/pairing";
 import { t } from "../../i18n/dictionary";

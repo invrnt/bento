@@ -1,5 +1,5 @@
 import path from "node:path";
-import {
+import type {
   DesktopPreferencesPatch,
   DirectoryPickerRequest,
   FilePickerRequest,
@@ -101,18 +101,21 @@ function validateSecretMutation(value: unknown): SecretMutation {
 export function validateSettingsApply(value: unknown): SettingsApplyRequest {
   const input = record(value, "settings apply request");
   onlyKeys(input, ["revision", "values", "secrets", "runProbes", "dataMigration"], "settings apply request");
-  if (!Number.isSafeInteger(input.revision) || (input.revision as number) < 0) throw new TypeError("revision is invalid");
+  if (!Number.isSafeInteger(input.revision) || (input.revision as number) < 0)
+    throw new TypeError("revision is invalid");
   const values = record(input.values, "settings values");
   const secretsInput = record(input.secrets, "settings secrets");
   for (const key of Object.keys(values)) if (!KEY.test(key)) throw new TypeError("settings key is invalid");
   validateJson(values);
-  if (Buffer.byteLength(JSON.stringify(values), "utf8") > MAX_DRAFT_BYTES) throw new TypeError("settings draft is too large");
+  if (Buffer.byteLength(JSON.stringify(values), "utf8") > MAX_DRAFT_BYTES)
+    throw new TypeError("settings draft is too large");
   const secrets: Record<string, SecretMutation> = {};
   for (const [key, mutation] of Object.entries(secretsInput)) {
     if (!KEY.test(key) || !SECRET_SETTING_KEYS.includes(key)) throw new TypeError("secret key is invalid");
     secrets[key] = validateSecretMutation(mutation);
   }
-  if (input.runProbes !== undefined && typeof input.runProbes !== "boolean") throw new TypeError("runProbes is invalid");
+  if (input.runProbes !== undefined && typeof input.runProbes !== "boolean")
+    throw new TypeError("runProbes is invalid");
   if (input.dataMigration !== undefined && input.dataMigration !== "copy" && input.dataMigration !== "use-empty") {
     throw new TypeError("dataMigration is invalid");
   }
@@ -157,16 +160,22 @@ export function validateSavePdfRequest(value: unknown): SavePdfRequest {
   onlyKeys(input, ["suggestedName"], "PDF request");
   if (input.suggestedName === undefined) return {};
   const name = input.suggestedName;
-  if (typeof name !== "string" || name.trim().length < 1 || name.length > 120 ||
-    /[\u0000-\u001f\u007f/\\:*?"<>|]/u.test(name) || name.trim().startsWith(".") ||
-    WINDOWS_RESERVED_NAME.test(name.trim())) {
+  if (
+    typeof name !== "string" ||
+    name.trim().length < 1 ||
+    name.length > 120 ||
+    /[\u0000-\u001f\u007f/\\:*?"<>|]/u.test(name) ||
+    name.trim().startsWith(".") ||
+    WINDOWS_RESERVED_NAME.test(name.trim())
+  ) {
     throw new TypeError("suggestedName is invalid");
   }
   return { suggestedName: name.trim() };
 }
 
 export function validateSafePath(value: unknown): string {
-  if (typeof value !== "string" || !path.isAbsolute(value) || value.includes("\0")) throw new TypeError("path is invalid");
+  if (typeof value !== "string" || !path.isAbsolute(value) || value.includes("\0"))
+    throw new TypeError("path is invalid");
   const resolved = path.resolve(value);
   if (resolved === path.parse(resolved).root) throw new TypeError("filesystem root is not allowed");
   return resolved;

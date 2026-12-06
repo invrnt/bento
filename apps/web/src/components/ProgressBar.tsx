@@ -28,7 +28,10 @@ export function ProgressBar({ className, label, tone = "accent", value }: Progre
       role={label ? "progressbar" : undefined}
     >
       <div
-        className={cx("h-full rounded-full transition-[width] duration-300 ease-out motion-reduce:transition-none", toneClasses[tone])}
+        className={cx(
+          "h-full rounded-full transition-[width] duration-300 ease-out motion-reduce:transition-none",
+          toneClasses[tone],
+        )}
         style={{ width: `${percent}%` }}
       />
     </div>

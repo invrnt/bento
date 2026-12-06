@@ -9,13 +9,13 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
 import pytest
+from tests.unit.pairing.pairing_doubles import UNIT, MemoryRelay, MemorySyncState, make_unit_device, with_timeouts
 
 from bento.adapters.security import PairingCryptoFactory, VaultCrypto
 from bento.application.pairing import PairingService, PairingView, b64url_encode, join_request_message
 from bento.domain.devices import Device, DevicePlatform
 from bento.domain.errors import TelegramAccountError, VaultLockedError
 from bento.domain.pairing import PairingCode, PairingError, PairingRole, PairingState
-from tests.unit.pairing.pairing_doubles import UNIT, MemoryRelay, MemorySyncState, make_unit_device, with_timeouts
 
 CRYPTO = VaultCrypto()
 
@@ -90,7 +90,10 @@ def test_host_without_guest_expires() -> None:
     async def scenario() -> None:
         relay = MemoryRelay()
         host = make_unit_device(
-            relay, crypto=CRYPTO, keyring=CRYPTO.generate_keyring("vlt_unit"), timeouts=with_timeouts(UNIT, session_ttl=0.1)
+            relay,
+            crypto=CRYPTO,
+            keyring=CRYPTO.generate_keyring("vlt_unit"),
+            timeouts=with_timeouts(UNIT, session_ttl=0.1),
         )
         hosted = await host.service.host()
         expired = await _until(lambda: host.service.get(hosted.session.id), PairingState.EXPIRED)
@@ -212,7 +215,9 @@ async def _raw_guest(relay: MemoryRelay, code: PairingCode):  # type: ignore[no-
     return channel, crypto
 
 
-@pytest.mark.parametrize("attack", ["wrong_direction", "garbage_frame", "replayed_frame", "impersonation", "unknown_type"])
+@pytest.mark.parametrize(
+    "attack", ["wrong_direction", "garbage_frame", "replayed_frame", "impersonation", "unknown_type"]
+)
 def test_hostile_guests_fail_the_host_session(attack: str) -> None:
     async def scenario() -> None:
         relay = MemoryRelay()
@@ -242,7 +247,9 @@ def test_hostile_guests_fail_the_host_session(attack: str) -> None:
         failed = await _until(lambda: host.service.get(hosted.session.id), PairingState.FAILED)
         assert failed.session.error_code == "pairing_protocol"
         assert host.devices.items == {}
-        assert not any(frame[0] == 0x03 and len(frame) > 200 for frame in relay.rooms[hosted.session.code.nameplate].host.sent)  # type: ignore[union-attr]
+        assert not any(
+            frame[0] == 0x03 and len(frame) > 200 for frame in relay.rooms[hosted.session.code.nameplate].host.sent
+        )  # type: ignore[union-attr]
 
     asyncio.run(scenario())
 
@@ -266,7 +273,10 @@ def test_host_falls_back_when_the_login_token_keeps_expiring() -> None:
         await _until(lambda: guest.service.get(joined.session.id), PairingState.COMPLETED)
         await _until(lambda: host.service.get(hosted.session.id), PairingState.COMPLETED)
         assert host.devices.items[guest.vault.identity.device_id].telegram_auth_hash is None
-        assert b64url_encode(guest.vault.identity.public_key) == host.devices.items[guest.vault.identity.device_id].public_key
+        assert (
+            b64url_encode(guest.vault.identity.public_key)
+            == host.devices.items[guest.vault.identity.device_id].public_key
+        )
 
     asyncio.run(scenario())
 
@@ -321,7 +331,9 @@ def test_a_removed_device_id_cannot_join_again(known_as: str) -> None:
     async def scenario() -> None:
         relay = MemoryRelay()
         sync_state = MemorySyncState()
-        host = make_unit_device(relay, crypto=CRYPTO, keyring=CRYPTO.generate_keyring("vlt_unit"), sync_state=sync_state)
+        host = make_unit_device(
+            relay, crypto=CRYPTO, keyring=CRYPTO.generate_keyring("vlt_unit"), sync_state=sync_state
+        )
         guest = make_unit_device(relay, crypto=CRYPTO, keyring=None, name="Nuevo · Linux")
         guest_id = guest.vault.identity.device_id
         removed = _removed_device(guest_id, guest.vault.identity.public_key)

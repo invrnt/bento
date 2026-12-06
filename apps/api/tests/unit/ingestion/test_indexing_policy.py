@@ -21,7 +21,7 @@ class _Upload:
     def __init__(self) -> None:
         self.commands: list[UploadAssetCommand] = []
 
-    async def execute(self, command: UploadAssetCommand):  # noqa: ANN201 - test double
+    async def execute(self, command: UploadAssetCommand):
         self.commands.append(command)
 
         class _Result:
@@ -33,7 +33,11 @@ class _Upload:
 class _Extractor:
     async def extract(self, source_path: Path, *, original_filename: str, declared_mime_type: str | None):
         return ExtractedUploadMetadata(
-            filename=original_filename, mime_type="image/png", size_bytes=1, sha256="a" * 64, exif=None,
+            filename=original_filename,
+            mime_type="image/png",
+            size_bytes=1,
+            sha256="a" * 64,
+            exif=None,
             evidence=CaptureEvidence(filename=original_filename, uploaded_at=_NOW),
         )
 

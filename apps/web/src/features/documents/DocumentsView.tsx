@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
 import { Download, Eye, MoreHorizontal, Send } from "lucide-react";
+import { useMemo, useState } from "react";
 
 import type { SearchHit } from "../../api/search";
 import { IconButton } from "../../components/IconButton";
@@ -7,20 +7,26 @@ import { Menu } from "../../components/Menu";
 import { t } from "../../i18n/dictionary";
 import { formatMessage } from "../../lib/format";
 import { QuickLook } from "../quicklook/QuickLook";
-import { downloadUrl, quickLookKind, useQuickLook } from "../quicklook/quickLookModel";
 import type { QuickLookItem } from "../quicklook/quickLookModel";
-import { SearchView } from "../search";
+import { downloadUrl, quickLookKind, useQuickLook } from "../quicklook/quickLookModel";
 import type { SearchViewProps } from "../search";
+import { SearchView } from "../search";
 import { SearchResultsList } from "../search/SearchResultsList";
-import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
+import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
 
 export type DocumentsViewProps = Omit<SearchViewProps, "renderResults" | "scope"> & {
   shareApi?: ShareApi;
 };
 
 export function DocumentsView({ shareApi, ...props }: DocumentsViewProps) {
-  return <SearchView {...props} renderResults={(items) => <DocumentResults items={items} shareApi={shareApi} />} scope="documents" />;
+  return (
+    <SearchView
+      {...props}
+      renderResults={(items) => <DocumentResults items={items} shareApi={shareApi} />}
+      scope="documents"
+    />
+  );
 }
 
 /** Results open in Quick Look (click, Enter or Space) and can be sent by Telegram. */
@@ -47,8 +53,18 @@ function DocumentResults({ items, shareApi }: { items: SearchHit[]; shareApi?: S
           return item ? (
             <Menu
               items={[
-                { icon: <Eye />, id: "quicklook", label: t("quicklook.action"), onSelect: () => quickLook.open(item.id) },
-                { icon: <Send />, id: "share", label: t("share.action"), onSelect: () => setShareTarget({ id: item.id, name: item.name }) },
+                {
+                  icon: <Eye />,
+                  id: "quicklook",
+                  label: t("quicklook.action"),
+                  onSelect: () => quickLook.open(item.id),
+                },
+                {
+                  icon: <Send />,
+                  id: "share",
+                  label: t("share.action"),
+                  onSelect: () => setShareTarget({ id: item.id, name: item.name }),
+                },
                 {
                   icon: <Download />,
                   id: "download",
@@ -93,7 +109,14 @@ export function documentQuickLookItems(hits: SearchHit[]): QuickLookItem[] {
     seen.add(hit.asset_id);
     items.push({
       id: hit.asset_id,
-      kind: hit.type === "pdf_page" ? "pdf" : hit.type === "photo" ? "image" : hit.type === "video" ? "video" : quickLookKind(hit.title),
+      kind:
+        hit.type === "pdf_page"
+          ? "pdf"
+          : hit.type === "photo"
+            ? "image"
+            : hit.type === "video"
+              ? "video"
+              : quickLookKind(hit.title),
       name: hit.title,
     });
   }

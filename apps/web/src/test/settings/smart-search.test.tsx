@@ -5,8 +5,8 @@ import type { SettingDefinition } from "../../api/settings";
 import type { SmartSearchErrorCode, SmartSearchState, SmartSearchStatus } from "../../api/smartSearch";
 import { SmartSearchSection } from "../../features/settings/SmartSearchSection";
 import type { SettingsController } from "../../features/settings/useSettingsController";
-import { FakeHttpError, fakeApi } from "../core/testkit";
 import type { Route } from "../core/testkit";
+import { FakeHttpError, fakeApi } from "../core/testkit";
 
 // The dictionary picks the locale at import time and jsdom reports en-US: pin Spanish first.
 vi.hoisted(() => Object.defineProperty(navigator, "language", { configurable: true, value: "es-ES" }));
@@ -40,23 +40,73 @@ const statusOf = (overrides: Partial<SmartSearchStatus> = {}): SmartSearchStatus
   ...overrides,
 });
 const downloading = (bytesDone = 0, overrides: Partial<SmartSearchStatus> = {}) =>
-  statusOf({ download: { bytes_done: bytesDone, bytes_total: model.size_bytes }, space_id: spaceId, state: "downloading", ...overrides });
+  statusOf({
+    download: { bytes_done: bytesDone, bytes_total: model.size_bytes },
+    space_id: spaceId,
+    state: "downloading",
+    ...overrides,
+  });
 const ready = (overrides: Partial<SmartSearchStatus> = {}) =>
-  statusOf({ download: { bytes_done: model.size_bytes, bytes_total: model.size_bytes }, search_available: true, space_id: spaceId, state: "ready", ...overrides });
+  statusOf({
+    download: { bytes_done: model.size_bytes, bytes_total: model.size_bytes },
+    search_available: true,
+    space_id: spaceId,
+    state: "ready",
+    ...overrides,
+  });
 
 const ocrField: SettingDefinition = {
-  apply_mode: "restart_worker", availability: "both", constraints: { choices: ["disabled", "mock", "rapidocr"], maximum: null, minimum: null }, default: "disabled",
-  editable: true, env_aliases: ["OCR_PROVIDER"], group: "ai", help_key: "settings.ocr_provider.help", key: "ocr_provider", label_key: "settings.ocr_provider.label",
-  locked: false, probe: null, secret: false, source: "saved", type: "choice",
+  apply_mode: "restart_worker",
+  availability: "both",
+  constraints: { choices: ["disabled", "mock", "rapidocr"], maximum: null, minimum: null },
+  default: "disabled",
+  editable: true,
+  env_aliases: ["OCR_PROVIDER"],
+  group: "ai",
+  help_key: "settings.ocr_provider.help",
+  key: "ocr_provider",
+  label_key: "settings.ocr_provider.label",
+  locked: false,
+  probe: null,
+  secret: false,
+  source: "saved",
+  type: "choice",
 };
 
 function controller(overrides: Partial<SettingsController> = {}): SettingsController {
   return {
-    applyOutcome: null, applyProgress: [], conflict: false, dataMigration: null, desktop: null, dirty: false, discard: vi.fn(), dismissImport: vi.fn(),
-    draft: { embeddings_provider: "disabled", ocr_provider: "disabled" }, error: null, exportSafe: vi.fn(), fieldErrors: {}, importPreview: null,
-    importPreviewFromFile: vi.fn(), importValues: vi.fn(), isApplying: false, isLoading: false, isReclaiming: false, isValidating: false, pickPath: vi.fn(), probe: vi.fn(),
-    publicSettings: { embeddings_state: "disabled", ocr_state: "disabled", storage_backend: "telegram" }, reclaim: vi.fn(), reclaimError: null, reclaimResult: null,
-    refresh: vi.fn(), resetGroup: vi.fn(), save: vi.fn(), schema: { fields: [ocrField], revision: 3 }, setDataMigration: vi.fn(), setValue: vi.fn(), validate: vi.fn(),
+    applyOutcome: null,
+    applyProgress: [],
+    conflict: false,
+    dataMigration: null,
+    desktop: null,
+    dirty: false,
+    discard: vi.fn(),
+    dismissImport: vi.fn(),
+    draft: { embeddings_provider: "disabled", ocr_provider: "disabled" },
+    error: null,
+    exportSafe: vi.fn(),
+    fieldErrors: {},
+    importPreview: null,
+    importPreviewFromFile: vi.fn(),
+    importValues: vi.fn(),
+    isApplying: false,
+    isLoading: false,
+    isReclaiming: false,
+    isValidating: false,
+    pickPath: vi.fn(),
+    probe: vi.fn(),
+    publicSettings: { embeddings_state: "disabled", ocr_state: "disabled", storage_backend: "telegram" },
+    reclaim: vi.fn(),
+    reclaimError: null,
+    reclaimResult: null,
+    refresh: vi.fn(),
+    resetGroup: vi.fn(),
+    save: vi.fn(),
+    schema: { fields: [ocrField], revision: 3 },
+    setDataMigration: vi.fn(),
+    setValue: vi.fn(),
+    validate: vi.fn(),
     validation: null,
     values: {
       revision: 3,
@@ -90,7 +140,12 @@ function smartSearchServer(initial: SmartSearchStatus, routes: Record<string, Ro
       return set({ ...current, download, error_code: null, failed_step: null, state: step, waiting_network: false });
     },
     "POST /smart-search/update": () =>
-      set({ ...current, update: { progress: { bytes_done: 0, bytes_total: current.update_available?.size_bytes ?? 0, state: "downloading" } } }),
+      set({
+        ...current,
+        update: {
+          progress: { bytes_done: 0, bytes_total: current.update_available?.size_bytes ?? 0, state: "downloading" },
+        },
+      }),
     ...routes,
   });
   return { api, current: () => current, set };
@@ -134,15 +189,27 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     const { api, state } = renderSection(statusOf());
     const control = await semanticSwitch();
     expect(control).not.toBeChecked();
-    expect(screen.getByText(/Encuentra cosas aunque no recuerdes las palabras exactas, como «cumpleaños en la playa»/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Encuentra cosas aunque no recuerdes las palabras exactas, como «cumpleaños en la playa»/),
+    ).toBeInTheDocument();
 
     fireEvent.click(control);
     const sheet = screen.getByRole("dialog", { name: "Activar la búsqueda por significado" });
-    expect(within(sheet).getByText(/Bento descargará un modelo de 296 MB desde huggingface\.co y lo guardará en este equipo\./)).toBeInTheDocument();
+    expect(
+      within(sheet).getByText(
+        /Bento descargará un modelo de 296 MB desde huggingface\.co y lo guardará en este equipo\./,
+      ),
+    ).toBeInTheDocument();
     expect(within(sheet).getByText(/Tus archivos no salen de este equipo\./)).toBeInTheDocument();
     expect(within(sheet).getByText("Modelo: EmbeddingGemma 2 · Licencia Apache-2.0")).toBeInTheDocument();
-    expect(within(sheet).getByRole("link", { name: "Leer la licencia" })).toHaveAttribute("href", "/api/smart-search/license");
-    expect(within(sheet).getByRole("link", { name: "Política de uso del modelo" })).toHaveAttribute("href", "https://ai.google.dev/gemma/prohibited_use_policy");
+    expect(within(sheet).getByRole("link", { name: "Leer la licencia" })).toHaveAttribute(
+      "href",
+      "/api/smart-search/license",
+    );
+    expect(within(sheet).getByRole("link", { name: "Política de uso del modelo" })).toHaveAttribute(
+      "href",
+      "https://ai.google.dev/gemma/prohibited_use_policy",
+    );
     expect(within(sheet).getByRole("button", { name: "Descargar y activar" })).toBeEnabled();
     expect(control).not.toBeChecked();
 
@@ -165,7 +232,9 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(control).toHaveFocus();
     expect(control).toBeChecked();
-    expect(api.callsTo("POST /smart-search/activate")).toEqual([{ body: {}, method: "POST", path: "/smart-search/activate" }]);
+    expect(api.callsTo("POST /smart-search/activate")).toEqual([
+      { body: {}, method: "POST", path: "/smart-search/activate" },
+    ]);
     expect(screen.getByText("Descargando… 0 B de 296 MB")).toBeInTheDocument();
 
     pressWithKeyboard(screen.getByRole("button", { name: "Pausar" }));
@@ -193,7 +262,9 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
   });
 
   it("exposes indexing progress with counts", async () => {
-    renderSection(statusOf({ indexing: { done: 1240, total: 3000 }, search_available: true, space_id: spaceId, state: "indexing" }));
+    renderSection(
+      statusOf({ indexing: { done: 1240, total: 3000 }, search_available: true, space_id: spaceId, state: "indexing" }),
+    );
     const bar = await screen.findByRole("progressbar", { name: "Progreso de la revisión" });
     expect(bar).toHaveAttribute("aria-valuenow", "41");
     expect(bar).toHaveAttribute("aria-valuemax", "100");
@@ -203,17 +274,29 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
   });
 
   it.each<[string, SmartSearchStatus, string, string[]]>([
-    ["waiting for the network", downloading(52_000_000, { waiting_network: true }), "Esperando conexión · se reanudará sola", ["Pausar", "Reintentar ahora", "Cancelar"]],
+    [
+      "waiting for the network",
+      downloading(52_000_000, { waiting_network: true }),
+      "Esperando conexión · se reanudará sola",
+      ["Pausar", "Reintentar ahora", "Cancelar"],
+    ],
     ["paused", downloading(52_000_000, { state: "paused" }), "En pausa · 49,6 MB de 296 MB", ["Reanudar", "Cancelar"]],
     ["verifying", downloading(model.size_bytes, { state: "verifying" }), "Comprobando el archivo…", ["Cancelar"]],
     ["starting", downloading(model.size_bytes, { state: "starting" }), "Preparando…", ["Cancelar"]],
-    ["indexing before the backlog is counted", statusOf({ space_id: spaceId, state: "indexing" }), "Revisando tus archivos…", ["Quitar el modelo y liberar 296 MB"]],
+    [
+      "indexing before the backlog is counted",
+      statusOf({ space_id: spaceId, state: "indexing" }),
+      "Revisando tus archivos…",
+      ["Quitar el modelo y liberar 296 MB"],
+    ],
   ])("shows %s with its actions", async (_name, status, text, buttons) => {
     renderSection(status);
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(await semanticSwitch()).toBeChecked();
     for (const name of buttons) expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    expect(screen.getAllByRole("button").filter((button) => !button.closest("[role=dialog]"))).toHaveLength(buttons.length);
+    expect(screen.getAllByRole("button").filter((button) => !button.closest("[role=dialog]"))).toHaveLength(
+      buttons.length,
+    );
   });
 
   it("tries a download that waits for the network again at once, keeping its progress", async () => {
@@ -238,39 +321,67 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     // The installed model keeps serving search: the status stays ready, with a secondary progress line.
     expect(await screen.findByText("Descargando la versión nueva… 0 B de 305 MB")).toBeInTheDocument();
     expect(screen.getByText("Lista")).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: "Progreso de la actualización" })).toHaveAttribute("aria-valuenow", "0");
+    expect(screen.getByRole("progressbar", { name: "Progreso de la actualización" })).toHaveAttribute(
+      "aria-valuenow",
+      "0",
+    );
     expect(screen.queryByRole("button", { name: "Actualizar" })).not.toBeInTheDocument();
     expect(api.callsTo("POST /smart-search/update")).toHaveLength(1);
   });
 
   it("shows a running update under the ready state", async () => {
     renderSection(
-      ready({ update_available: { progress: { bytes_done: 160_000_000, bytes_total: 320_000_000, state: "downloading" }, revision: "abc123", size_bytes: 320_000_000 } }),
+      ready({
+        update_available: {
+          progress: { bytes_done: 160_000_000, bytes_total: 320_000_000, state: "downloading" },
+          revision: "abc123",
+          size_bytes: 320_000_000,
+        },
+      }),
     );
     expect(await screen.findByText("Descargando la versión nueva… 153 MB de 305 MB")).toBeInTheDocument();
     expect(screen.getByText("Lista")).toBeInTheDocument();
     const line = screen.getByTestId("smart-search-update-progress");
     expect(within(line).getByText("50%")).toBeInTheDocument();
-    expect(within(line).getByRole("progressbar", { name: "Progreso de la actualización" })).toHaveAttribute("aria-valuenow", "50");
+    expect(within(line).getByRole("progressbar", { name: "Progreso de la actualización" })).toHaveAttribute(
+      "aria-valuenow",
+      "50",
+    );
     expect(screen.queryByRole("button", { name: "Actualizar" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Quitar el modelo y liberar 296 MB" })).toBeInTheDocument();
     cleanup();
 
-    renderSection(ready({ update: { progress: { bytes_done: 320_000_000, bytes_total: 320_000_000, state: "downloading" } } }));
+    renderSection(
+      ready({ update: { progress: { bytes_done: 320_000_000, bytes_total: 320_000_000, state: "downloading" } } }),
+    );
     expect(await screen.findByText("Comprobando la versión nueva…")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
   it("offers «Usar ya» during a re-embed and asks before switching", async () => {
-    const reembedding = statusOf({ can_use_now: true, indexing: { done: 400, total: 1000 }, search_available: true, space_id: spaceId, state: "indexing" });
+    const reembedding = statusOf({
+      can_use_now: true,
+      indexing: { done: 400, total: 1000 },
+      search_available: true,
+      space_id: spaceId,
+      state: "indexing",
+    });
     const { api, set } = renderSection(reembedding, { "POST /smart-search/use-now": () => set(ready()) });
     const control = await semanticSwitch();
-    expect(screen.getByText("El modelo nuevo está revisando tus archivos. Mientras tanto, la búsqueda sigue usando el anterior.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "El modelo nuevo está revisando tus archivos. Mientras tanto, la búsqueda sigue usando el anterior.",
+      ),
+    ).toBeInTheDocument();
     const useNow = screen.getByRole("button", { name: "Usar ya" });
 
     pressWithKeyboard(useNow);
     let dialog = screen.getByRole("dialog", { name: "¿Usar ya el modelo nuevo?" });
-    expect(within(dialog).getByText(/Verás los resultados del modelo nuevo desde ahora, pero por un tiempo encontrará menos archivos/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        /Verás los resultados del modelo nuevo desde ahora, pero por un tiempo encontrará menos archivos/,
+      ),
+    ).toBeInTheDocument();
     const keep = within(dialog).getByRole("button", { name: "Esperar a que termine" });
     expect(keep).toHaveFocus();
     fireEvent.click(keep);
@@ -282,21 +393,30 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     dialog = screen.getByRole("dialog", { name: "¿Usar ya el modelo nuevo?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Usar ya" }));
     expect(await screen.findByText("Lista")).toBeInTheDocument();
-    expect(api.callsTo("POST /smart-search/use-now")).toEqual([{ body: undefined, method: "POST", path: "/smart-search/use-now" }]);
+    expect(api.callsTo("POST /smart-search/use-now")).toEqual([
+      { body: undefined, method: "POST", path: "/smart-search/use-now" },
+    ]);
     expect(screen.queryByRole("button", { name: "Usar ya" })).not.toBeInTheDocument();
     await waitFor(() => expect(control).toHaveFocus());
   });
 
   it("re-reads the status when «Usar ya» is refused", async () => {
-    const { api, set } = renderSection(statusOf({ can_use_now: true, search_available: true, space_id: spaceId, state: "indexing" }), {
-      "POST /smart-search/use-now": () => {
-        set(ready());
-        throw new FakeHttpError(409, "smart_search_state_conflict", { event: "use_now", state: "ready" });
+    const { api, set } = renderSection(
+      statusOf({ can_use_now: true, search_available: true, space_id: spaceId, state: "indexing" }),
+      {
+        "POST /smart-search/use-now": () => {
+          set(ready());
+          throw new FakeHttpError(409, "smart_search_state_conflict", { event: "use_now", state: "ready" });
+        },
       },
-    });
+    );
     await semanticSwitch();
     fireEvent.click(screen.getByRole("button", { name: "Usar ya" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "¿Usar ya el modelo nuevo?" })).getByRole("button", { name: "Usar ya" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "¿Usar ya el modelo nuevo?" })).getByRole("button", {
+        name: "Usar ya",
+      }),
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent("El estado cambió mientras tanto. Ya ves el actual.");
     expect(await screen.findByText("Lista")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Usar ya" })).not.toBeInTheDocument();
@@ -305,7 +425,8 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
 
   it("announces state changes politely, and progress at most every 10 %", async () => {
     const total = 2000;
-    const at = (done: number, state: SmartSearchState = "downloading") => statusOf({ download: { bytes_done: done, bytes_total: total }, space_id: spaceId, state });
+    const at = (done: number, state: SmartSearchState = "downloading") =>
+      statusOf({ download: { bytes_done: done, bytes_total: total }, space_id: spaceId, state });
     const { api, set } = renderSection(at(0), {}, { idlePollIntervalMs: 10, pollIntervalMs: 10 });
     const announcer = screen.getByTestId("smart-search-announcer");
     expect(announcer).toHaveAttribute("role", "status");
@@ -341,7 +462,11 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
 
     pressWithKeyboard(remove);
     let dialog = screen.getByRole("dialog", { name: "Quitar el modelo y liberar 296 MB" });
-    expect(within(dialog).getByText("La búsqueda por nombre, fecha y texto seguirá funcionando. Puedes volver a activarla cuando quieras.")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "La búsqueda por nombre, fecha y texto seguirá funcionando. Puedes volver a activarla cuando quieras.",
+      ),
+    ).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Conservar" })).toHaveFocus();
     fireEvent.click(within(dialog).getByRole("button", { name: "Conservar" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -394,7 +519,9 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     ["space", "downloading", "No hay espacio suficiente en este equipo.", "Descargando… 49,6 MB de 296 MB"],
     ["runtime", "starting", "El motor de búsqueda no pudo iniciar en este equipo.", "Preparando…"],
   ])("explains a %s error and retries the step that failed", async (code, failedStep, message, after) => {
-    const { api } = renderSection(downloading(52_000_000, { error_code: code, failed_step: failedStep, state: "error" }));
+    const { api } = renderSection(
+      downloading(52_000_000, { error_code: code, failed_step: failedStep, state: "error" }),
+    );
     const control = await semanticSwitch();
     expect(screen.getByText(message)).toBeInTheDocument();
     expect(screen.getByText("Con problemas")).toBeInTheDocument();
@@ -464,7 +591,9 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
   it("keeps a locked, off switch closed and explains an env lock refusal", async () => {
     renderSection(statusOf({ locked: true }));
     const control = await screen.findByRole("checkbox", { name: "Buscar por significado" });
-    await waitFor(() => expect(screen.getByText("Esta opción la controla la configuración de este equipo.")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText("Esta opción la controla la configuración de este equipo.")).toBeInTheDocument(),
+    );
     expect(control).toBeDisabled();
     fireEvent.click(control);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -478,7 +607,9 @@ describe("Búsqueda inteligente › Buscar por significado", () => {
     fireEvent.click(await semanticSwitch());
     const sheet = screen.getByRole("dialog", { name: "Activar la búsqueda por significado" });
     fireEvent.click(within(sheet).getByRole("button", { name: "Descargar y activar" }));
-    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Esta opción la controla la configuración de este equipo.");
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent(
+      "Esta opción la controla la configuración de este equipo.",
+    );
   });
 
   it("offers to try again when the status cannot be read", async () => {

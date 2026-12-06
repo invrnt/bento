@@ -5,12 +5,12 @@ import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from tests.api.assets.test_assets_api import _migrated_data_dir
 
 from bento.adapters.repositories.change_signatures import SQLiteChangeSignatures
 from bento.application.events import ChangeTopic
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.api.assets.test_assets_api import _migrated_data_dir
 
 
 def test_events_stream_is_sse_and_validates_topics(tmp_path: Path) -> None:

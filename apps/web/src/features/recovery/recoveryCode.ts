@@ -18,7 +18,8 @@ export function normalizeRecoveryInput(value: string): string {
 export function recoveryGroups(code: string): string[] {
   const normalized = normalizeRecoveryInput(code);
   const groups: string[] = [];
-  for (let index = 0; index < normalized.length; index += groupSize) groups.push(normalized.slice(index, index + groupSize));
+  for (let index = 0; index < normalized.length; index += groupSize)
+    groups.push(normalized.slice(index, index + groupSize));
   return groups;
 }
 

@@ -5,6 +5,9 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from tests.integration.db.support import FixedClock, make_asset, migrated_session_factory
+from tests.integration.search.vector_support import seeded_unit
+
 from bento.adapters.repositories import SQLiteAssetRepository, SQLiteFolderRepository
 from bento.adapters.search.composite import CompositeSearchIndex
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
@@ -13,9 +16,6 @@ from bento.domain.assets import AssetKind, AssetMetadata, AssetMode
 from bento.domain.drive import Folder
 from bento.domain.indexing import EmbeddingRecord, OCRBlock
 from bento.domain.search import SearchQuery, SearchResultType
-
-from tests.integration.db.support import FixedClock, migrated_session_factory, make_asset
-from tests.integration.search.vector_support import seeded_unit
 
 
 def test_filename_only_search_works_with_embeddings_disabled(tmp_path: Path) -> None:
@@ -71,7 +71,11 @@ class _LegacyQueryProvider:
 
     async def embed_text(self, asset_id: str, text: str) -> tuple[EmbeddingRecord, tuple[float, ...]]:
         record = EmbeddingRecord(
-            id=f"emb_{asset_id}", asset_id=asset_id, provider="mock", vector_ref="mock:text", dimensions=self._dimensions
+            id=f"emb_{asset_id}",
+            asset_id=asset_id,
+            provider="mock",
+            vector_ref="mock:text",
+            dimensions=self._dimensions,
         )
         return record, seeded_unit(text, self._dimensions)
 
@@ -234,7 +238,9 @@ def test_hits_carry_reason_codes_snippet_folder_mime_and_origin(tmp_path: Path) 
         now = datetime(2026, 1, 1, tzinfo=UTC)
         await folders.add(Folder(id="folder_tax", name="Impuestos", parent_id=None, created_at=now, updated_at=now))
         scan = replace(make_asset("asset_scan", filename="scan.pdf", folder_id="folder_tax"), origin=AssetOrigin.DEVICE)
-        inbox = replace(make_asset("asset_inbox", filename="otro.pdf", sha256="b" * 64), origin=AssetOrigin.TELEGRAM_INBOX)
+        inbox = replace(
+            make_asset("asset_inbox", filename="otro.pdf", sha256="b" * 64), origin=AssetOrigin.TELEGRAM_INBOX
+        )
         photo = replace(
             make_asset("asset_beach", filename="IMG_1.jpg", sha256="c" * 64, kind=AssetKind.IMAGE), origin=None
         )
@@ -242,7 +248,9 @@ def test_hits_carry_reason_codes_snippet_folder_mime_and_origin(tmp_path: Path) 
             await assets.add(asset)
             await search.index_asset(asset)
         await search.index_ocr(
-            OCRBlock(id="ocr_1", asset_id=scan.id, text="Factura número 42. Total a pagar: 99 € por el café de la mañana")
+            OCRBlock(
+                id="ocr_1", asset_id=scan.id, text="Factura número 42. Total a pagar: 99 € por el café de la mañana"
+            )
         )
         await search.index_ocr(OCRBlock(id="ocr_2", asset_id=inbox.id, text="Otro café"))
         await SQLiteAlbumRepository(factory).add(
@@ -250,7 +258,9 @@ def test_hits_carry_reason_codes_snippet_folder_mime_and_origin(tmp_path: Path) 
         )
 
         results = await search.search(SearchQuery(text="café"))
-        scan_hit = next(item for item in results.items if item.asset_id == scan.id and item.type != SearchResultType.OCR_BLOCK)
+        scan_hit = next(
+            item for item in results.items if item.asset_id == scan.id and item.type != SearchResultType.OCR_BLOCK
+        )
         assert scan_hit.match_reasons[0] == MatchReason.OCR_TEXT
         assert scan_hit.snippet is not None and scan_hit.snippet.source == MatchReason.OCR_TEXT
         start, end = scan_hit.snippet.highlights[0]
@@ -291,9 +301,18 @@ def test_filename_match_finds_an_asset_older_than_the_candidate_window(tmp_path:
         assets = SQLiteAssetRepository(factory)
         search = CompositeSearchIndex(factory, clock, text_index=SQLiteFTSSearchIndex(factory, clock))
         old = make_asset("asset_old", filename="endesa-recibo-abril.png", kind=AssetKind.IMAGE, sha256="0" * 64)
-        await assets.add(replace(old, created_at=datetime(2020, 1, 1, tzinfo=UTC), updated_at=datetime(2020, 1, 1, tzinfo=UTC)))
+        await assets.add(
+            replace(old, created_at=datetime(2020, 1, 1, tzinfo=UTC), updated_at=datetime(2020, 1, 1, tzinfo=UTC))
+        )
         for index in range(60):
-            await assets.add(make_asset(f"asset_new_{index:02d}", filename=f"photo-{index:02d}.jpg", kind=AssetKind.IMAGE, sha256=f"{index + 1:064x}"))
+            await assets.add(
+                make_asset(
+                    f"asset_new_{index:02d}",
+                    filename=f"photo-{index:02d}.jpg",
+                    kind=AssetKind.IMAGE,
+                    sha256=f"{index + 1:064x}",
+                )
+            )
 
         results = await search.search(SearchQuery(text="endesa", limit=6))
 

@@ -4,6 +4,8 @@ import asyncio
 import json
 from pathlib import Path
 
+from tests.integration.db.support import FixedClock, make_asset, migrated_session_factory
+
 from bento.adapters.manifest import SQLiteManifestJournal
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
@@ -13,8 +15,6 @@ from bento.domain.manifest import ManifestEntityType, ManifestEventType
 from bento.domain.search import SearchQuery, SearchResultType
 from bento.domain.settings import WorkerStatus
 from bento.domain.storage import StorageBackend
-
-from tests.integration.db.support import FixedClock, migrated_session_factory, make_asset
 
 
 def test_fts_indexes_asset_metadata_and_ocr_text(tmp_path: Path) -> None:

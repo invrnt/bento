@@ -1,6 +1,12 @@
 export type MainLanguage = "es" | "en";
 
-export type AttentionCopyKind = "upload_failed" | "sync_error" | "flood_wait" | "recovery_kit" | "inbox_failed" | "generic";
+export type AttentionCopyKind =
+  | "upload_failed"
+  | "sync_error"
+  | "flood_wait"
+  | "recovery_kit"
+  | "inbox_failed"
+  | "generic";
 
 export interface MainStrings {
   language: MainLanguage;
@@ -120,23 +126,33 @@ function spanish(locale: string): MainStrings {
     },
     notifications: {
       backgroundTitle: "Bento sigue funcionando en segundo plano",
-      backgroundBody: (platform) => platform === "darwin"
-        ? "Lo encuentras en la barra de menús. Elige «Salir» para cerrarlo."
-        : "Lo encuentras en la bandeja del sistema. Elige «Salir» para cerrarlo.",
+      backgroundBody: (platform) =>
+        platform === "darwin"
+          ? "Lo encuentras en la barra de menús. Elige «Salir» para cerrarlo."
+          : "Lo encuentras en la bandeja del sistema. Elige «Salir» para cerrarlo.",
       attentionTitle: (kind, params) => {
         switch (kind) {
-          case "upload_failed": return "No se pudo subir un archivo";
-          case "sync_error": return "La sincronización necesita atención";
-          case "flood_wait": return params.waitMinutes ? `Telegram pidió esperar ${count(params.waitMinutes)} min` : "Telegram pidió esperar un momento";
-          case "recovery_kit": return "Guarda tu kit de recuperación";
-          case "inbox_failed": return "No se pudo importar algo de tu Bandeja";
-          default: return "Bento necesita tu atención";
+          case "upload_failed":
+            return "No se pudo subir un archivo";
+          case "sync_error":
+            return "La sincronización necesita atención";
+          case "flood_wait":
+            return params.waitMinutes
+              ? `Telegram pidió esperar ${count(params.waitMinutes)} min`
+              : "Telegram pidió esperar un momento";
+          case "recovery_kit":
+            return "Guarda tu kit de recuperación";
+          case "inbox_failed":
+            return "No se pudo importar algo de tu Bandeja";
+          default:
+            return "Bento necesita tu atención";
         }
       },
       attentionBody: "Abre Bento para revisarlo.",
       attentionSummary: (value) => `Bento tiene ${count(value)} avisos para ti`,
       filesAdded: (value) => (value === 1 ? "1 archivo añadido a Bento" : `${count(value)} archivos añadidos a Bento`),
-      filesFailed: (value) => (value === 1 ? "1 archivo no se pudo añadir." : `${count(value)} archivos no se pudieron añadir.`),
+      filesFailed: (value) =>
+        value === 1 ? "1 archivo no se pudo añadir." : `${count(value)} archivos no se pudieron añadir.`,
       filesNoneAdded: "No se pudieron añadir los archivos",
     },
     pdf: {
@@ -184,23 +200,33 @@ function english(locale: string): MainStrings {
     },
     notifications: {
       backgroundTitle: "Bento keeps running in the background",
-      backgroundBody: (platform) => platform === "darwin"
-        ? "You can find it in the menu bar. Choose “Quit” to close it."
-        : "You can find it in the system tray. Choose “Quit” to close it.",
+      backgroundBody: (platform) =>
+        platform === "darwin"
+          ? "You can find it in the menu bar. Choose “Quit” to close it."
+          : "You can find it in the system tray. Choose “Quit” to close it.",
       attentionTitle: (kind, params) => {
         switch (kind) {
-          case "upload_failed": return "A file could not be uploaded";
-          case "sync_error": return "Sync needs your attention";
-          case "flood_wait": return params.waitMinutes ? `Telegram asked to wait ${count(params.waitMinutes)} min` : "Telegram asked to wait a moment";
-          case "recovery_kit": return "Save your recovery kit";
-          case "inbox_failed": return "Something in your Inbox could not be imported";
-          default: return "Bento needs your attention";
+          case "upload_failed":
+            return "A file could not be uploaded";
+          case "sync_error":
+            return "Sync needs your attention";
+          case "flood_wait":
+            return params.waitMinutes
+              ? `Telegram asked to wait ${count(params.waitMinutes)} min`
+              : "Telegram asked to wait a moment";
+          case "recovery_kit":
+            return "Save your recovery kit";
+          case "inbox_failed":
+            return "Something in your Inbox could not be imported";
+          default:
+            return "Bento needs your attention";
         }
       },
       attentionBody: "Open Bento to review it.",
       attentionSummary: (value) => `Bento has ${count(value)} notices for you`,
       filesAdded: (value) => (value === 1 ? "1 file added to Bento" : `${count(value)} files added to Bento`),
-      filesFailed: (value) => (value === 1 ? "1 file could not be added." : `${count(value)} files could not be added.`),
+      filesFailed: (value) =>
+        value === 1 ? "1 file could not be added." : `${count(value)} files could not be added.`,
       filesNoneAdded: "The files could not be added",
     },
     pdf: {

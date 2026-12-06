@@ -44,11 +44,25 @@ export function buildLayout(
     rows.push({ height: rowHeights.month, key: `m:${section.month}`, kind: "month", month: section.month });
     for (const day of section.days) {
       const start = assets.length;
-      rows.push({ count: day.assets.length, date: day.date, height: rowHeights.day, key: `d:${day.date}`, kind: "day", start });
+      rows.push({
+        count: day.assets.length,
+        date: day.date,
+        height: rowHeights.day,
+        key: `d:${day.date}`,
+        kind: "day",
+        start,
+      });
       for (let offset = 0; offset < day.assets.length; offset += columns) {
         const count = Math.min(columns, day.assets.length - offset);
         const rowIndex = rows.length;
-        rows.push({ count, date: day.date, height: tileSize + gap, key: `t:${day.date}:${offset}`, kind: "tiles", start: start + offset });
+        rows.push({
+          count,
+          date: day.date,
+          height: tileSize + gap,
+          key: `t:${day.date}:${offset}`,
+          kind: "tiles",
+          start: start + offset,
+        });
         for (let index = 0; index < count; index += 1) {
           rowOfAsset.push(rowIndex);
         }
@@ -88,7 +102,12 @@ export function rowAtOffset(offsets: number[], offset: number): number {
   return found;
 }
 
-export function visibleRowRange(layout: TimelineLayout, scrollTop: number, viewport: number, overscan = 3): [number, number] {
+export function visibleRowRange(
+  layout: TimelineLayout,
+  scrollTop: number,
+  viewport: number,
+  overscan = 3,
+): [number, number] {
   if (layout.rows.length === 0) {
     return [0, -1];
   }
@@ -113,7 +132,11 @@ export function monthAtOffset(layout: TimelineLayout, scrollTop: number): string
  * Keyboard movement over the flat asset list: left/right step by one, up/down
  * move to the same column of the previous/next tile row (across day headers).
  */
-export function moveFocus(layout: TimelineLayout, index: number, key: "ArrowDown" | "ArrowLeft" | "ArrowRight" | "ArrowUp" | "End" | "Home"): number {
+export function moveFocus(
+  layout: TimelineLayout,
+  index: number,
+  key: "ArrowDown" | "ArrowLeft" | "ArrowRight" | "ArrowUp" | "End" | "Home",
+): number {
   const lastIndex = layout.assets.length - 1;
   if (lastIndex < 0) {
     return -1;

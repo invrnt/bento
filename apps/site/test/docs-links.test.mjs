@@ -1,7 +1,7 @@
 // Checks that every relative link (and heading anchor) in the repository's Markdown
 // documentation resolves: README.md, docs/**, and this package's README.
 import assert from "node:assert/strict";
-import { readFile, readdir, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -30,9 +30,7 @@ async function kind(target) {
 
 /** Removes fenced code blocks and inline code so their contents are not treated as links. */
 function stripCode(markdown) {
-  return markdown
-    .replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gmu, "")
-    .replace(/`[^`\n]*`/gu, "");
+  return markdown.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gmu, "").replace(/`[^`\n]*`/gu, "");
 }
 
 /** GitHub heading anchors (github-slugger rules), including -1, -2 suffixes for duplicates. */
@@ -46,7 +44,10 @@ export function anchorsFor(markdown) {
       .replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1")
       .replace(/<[^>]+>/gu, "")
       .replace(/[`*~]/gu, "");
-    const base = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "").replace(/ /gu, "-");
+    const base = text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "")
+      .replace(/ /gu, "-");
     const count = seen.get(base) ?? 0;
     anchors.add(count === 0 ? base : `${base}-${count}`);
     seen.set(base, count + 1);
@@ -122,7 +123,10 @@ describe("documentation links", () => {
   });
 
   it("keeps Spanish and English user guides and legal documents in parity", async () => {
-    for (const [directory, count] of [["docs/user", 15], ["docs/legal", 3]]) {
+    for (const [directory, count] of [
+      ["docs/user", 15],
+      ["docs/legal", 3],
+    ]) {
       const es = (await readdir(path.join(repoRoot, directory, "es"))).filter((name) => name.endsWith(".md"));
       const en = (await readdir(path.join(repoRoot, directory, "en"))).filter((name) => name.endsWith(".md"));
       assert.equal(es.length, count, `${directory}/es`);
@@ -133,8 +137,17 @@ describe("documentation links", () => {
 
 describe("anchorsFor", () => {
   it("follows GitHub's slug rules", () => {
-    const anchors = anchorsFor("# Título\n## ¿Qué ve Telegram?\n## If pairing with a code doesn’t work\n## `STORAGE_BACKEND` modes\n## Uso\n## Uso\n```\n# not a heading\n```\n");
-    for (const anchor of ["título", "qué-ve-telegram", "if-pairing-with-a-code-doesnt-work", "storage_backend-modes", "uso", "uso-1"]) {
+    const anchors = anchorsFor(
+      "# Título\n## ¿Qué ve Telegram?\n## If pairing with a code doesn’t work\n## `STORAGE_BACKEND` modes\n## Uso\n## Uso\n```\n# not a heading\n```\n",
+    );
+    for (const anchor of [
+      "título",
+      "qué-ve-telegram",
+      "if-pairing-with-a-code-doesnt-work",
+      "storage_backend-modes",
+      "uso",
+      "uso-1",
+    ]) {
       assert.ok(anchors.has(anchor), anchor);
     }
     assert.ok(!anchors.has("not-a-heading"));

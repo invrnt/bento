@@ -5,14 +5,6 @@ from datetime import timedelta
 from pathlib import Path
 
 from sqlalchemy import func, select
-
-from bento.application.drive import CreateFolderCommand
-from bento.application.ingestion import UploadedAssetFile
-from bento.domain.errors import TelegramFloodWaitError
-from bento.domain.jobs import JobType
-from bento.domain.storage import BlobKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetModel, BlobRefModel, CacheEntryModel, FolderModel, JobModel
 from tests.integration.storage_pipeline.support import (
     JobRunner,
     RemoteSwitch,
@@ -21,6 +13,14 @@ from tests.integration.storage_pipeline.support import (
     run,
     vault_remote_store,
 )
+
+from bento.application.drive import CreateFolderCommand
+from bento.application.ingestion import UploadedAssetFile
+from bento.domain.errors import TelegramFloodWaitError
+from bento.domain.jobs import JobType
+from bento.domain.storage import BlobKind
+from bento.infrastructure.db.engine import session_scope
+from bento.infrastructure.db.models import AssetModel, BlobRefModel, CacheEntryModel, FolderModel, JobModel
 
 
 async def _uploaded(components, tmp_path: Path, name: str, content: bytes, folder_id: str | None = None):
@@ -55,7 +55,10 @@ def test_trash_lists_restores_and_purges_with_remote_deletion(tmp_path: Path) ->
         await components.drive.delete_folder(album.id)
         entries, cursor = await trash.list()
         assert cursor is None
-        assert [(entry.item.id, entry.item.type.value) for entry in entries] == [(album.id, "folder"), (loose.id, "asset")]
+        assert [(entry.item.id, entry.item.type.value) for entry in entries] == [
+            (album.id, "folder"),
+            (loose.id, "asset"),
+        ]
         folder_entry, asset_entry = entries
         assert folder_entry.item.size_bytes == len(b"%PDF mapa")
         assert asset_entry.item.purge_at - asset_entry.item.deleted_at == timedelta(days=30)
@@ -165,7 +168,7 @@ def test_restoring_an_item_whose_folder_is_still_trashed_moves_it_to_the_root(tm
         await components.drive.delete_folder(folder.id)
 
         assert await components.trash.restore((asset.id, child.id)) == 2
-        restored_child = await components.drive._folders.get(child.id)  # noqa: SLF001
+        restored_child = await components.drive._folders.get(child.id)
         assert restored_child.parent_id is None
         assert (await components.assets.get(asset.id)).folder_id == child.id
 

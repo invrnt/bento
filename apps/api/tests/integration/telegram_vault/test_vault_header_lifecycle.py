@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from tests.integration.telegram_vault.support import VaultDevice, make_vault_device
 
 from bento.adapters.security import VaultCrypto
 from bento.application.vault import RECOVERY_KIT_SAVED_KEY
@@ -17,7 +18,6 @@ from bento.domain.errors import IntegrityError, RecoveryCodeInvalidError, Storag
 from bento.domain.security import RecoveryWrap
 from bento.domain.sync import SyncMessageKind
 from bento.domain.vault import VaultHeader, VaultLayout
-from tests.integration.telegram_vault.support import VaultDevice, make_vault_device
 
 
 def run(coroutine):  # type: ignore[no-untyped-def]

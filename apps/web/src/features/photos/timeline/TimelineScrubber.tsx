@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { t } from "../../../i18n/dictionary";
 import { cx } from "../../../lib/cx";
@@ -53,7 +53,10 @@ export function TimelineScrubber({ currentMonth, months, onJump }: TimelineScrub
     return null;
   }
 
-  const currentIndex = Math.max(0, months.findIndex((month) => month.month === currentMonth));
+  const currentIndex = Math.max(
+    0,
+    months.findIndex((month) => month.month === currentMonth),
+  );
   const shownIndex = preview ?? currentIndex;
   const shown = marks[shownIndex];
 

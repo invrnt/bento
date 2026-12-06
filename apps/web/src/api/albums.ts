@@ -23,7 +23,10 @@ export type AlbumsApi = {
   removeAlbumItem(albumId: string, assetId: string): Promise<Album>;
 };
 
-type ApiRequest = <TResponse>(path: string, options?: { body?: BodyInit | Record<string, unknown>; method?: string }) => Promise<TResponse>;
+type ApiRequest = <TResponse>(
+  path: string,
+  options?: { body?: BodyInit | Record<string, unknown>; method?: string },
+) => Promise<TResponse>;
 
 export function createAlbumsApi(request: ApiRequest = apiClient.request): AlbumsApi {
   return {

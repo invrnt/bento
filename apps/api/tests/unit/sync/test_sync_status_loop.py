@@ -90,7 +90,11 @@ def test_status_reports_bootstrap_progress_waiting_and_errors() -> None:
     assert status.last_pull_at == NOW
 
     state.values["loop"] = json.dumps(
-        {"state": "waiting", "waiting_until": "2026-05-01T09:05:00+00:00", "error": {"code": "telegram_flood_wait", "message": "x"}}
+        {
+            "state": "waiting",
+            "waiting_until": "2026-05-01T09:05:00+00:00",
+            "error": {"code": "telegram_flood_wait", "message": "x"},
+        }
     )
     status = status_of(state)
     assert status.state == SyncState.WAITING and status.waiting_until == datetime(2026, 5, 1, 9, 5, tzinfo=UTC)
@@ -161,7 +165,9 @@ class FakeTransport:
         return False
 
 
-def run_loop(engine: FakeEngine, vault: FakeVault, state: MemoryState, *, until: Any, seconds: float = 3.0) -> list[str]:
+def run_loop(
+    engine: FakeEngine, vault: FakeVault, state: MemoryState, *, until: Any, seconds: float = 3.0
+) -> list[str]:
     async def scenario() -> None:
         stop = asyncio.Event()
         loop = SyncLoop(
@@ -171,8 +177,12 @@ def run_loop(engine: FakeEngine, vault: FakeVault, state: MemoryState, *, until:
             state=state,  # type: ignore[arg-type]
             clock=Clock(),
             policy=SyncLoopPolicy(
-                activity_timeout_seconds=0.2, tick_seconds=0.01, not_ready_poll_seconds=0.02,
-                backoff_initial_seconds=0.01, backoff_max_seconds=0.02, flood_wait_jitter_seconds=0,
+                activity_timeout_seconds=0.2,
+                tick_seconds=0.01,
+                not_ready_poll_seconds=0.02,
+                backoff_initial_seconds=0.01,
+                backoff_max_seconds=0.02,
+                flood_wait_jitter_seconds=0,
             ),
         )
         task = asyncio.create_task(loop.run(stop))
@@ -215,7 +225,9 @@ def test_status_reports_a_skewed_clock_after_any_loop_failure() -> None:
     assert status.state == SyncState.IDLE, "sync keeps running with a skewed clock"
     assert status.error_code == "clock_skew" and status.clock_skew_ms == 3_600_000
 
-    state.values["loop"] = json.dumps({"state": "offline", "waiting_until": None, "error": {"code": "telegram_network", "message": "x"}})
+    state.values["loop"] = json.dumps(
+        {"state": "offline", "waiting_until": None, "error": {"code": "telegram_network", "message": "x"}}
+    )
     status = status_of(state)
     assert status.error_code == "telegram_network" and status.clock_skew_ms == 3_600_000
 

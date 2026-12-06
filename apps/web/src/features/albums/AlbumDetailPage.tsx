@@ -1,14 +1,13 @@
-import { useEffect, useState } from "react";
 import { ArrowLeft, SquareLibrary } from "lucide-react";
-
+import { useEffect, useState } from "react";
+import type { Album, AlbumsApi } from "../../api/albums";
+import { albumsApi } from "../../api/albums";
+import type { PhotosApi } from "../../api/photos";
 import { Badge } from "../../components/Badge";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
-import { albumsApi } from "../../api/albums";
-import type { AlbumsApi, Album } from "../../api/albums";
-import type { PhotosApi } from "../../api/photos";
 import { t } from "../../i18n/dictionary";
-import { PhotosPage } from "../photos/PhotosPage";
 import type { PhotosPageProps } from "../photos/PhotosPage";
+import { PhotosPage } from "../photos/PhotosPage";
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 
@@ -20,7 +19,13 @@ export type AlbumDetailPageProps = {
 } & Pick<PhotosPageProps, "importApi" | "restoreFromTrash" | "shareApi">;
 
 /** An album is a fixed timeline view (`album:<id>`): same grid, lightbox and selection as Fotos. */
-export function AlbumDetailPage({ albumId, api = albumsApi, onBack = backToAlbums, photosApi, ...rest }: AlbumDetailPageProps) {
+export function AlbumDetailPage({
+  albumId,
+  api = albumsApi,
+  onBack = backToAlbums,
+  photosApi,
+  ...rest
+}: AlbumDetailPageProps) {
   const [album, setAlbum] = useState<Album | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +61,9 @@ export function AlbumDetailPage({ albumId, api = albumsApi, onBack = backToAlbum
   }
 
   if (!album) {
-    return <EmptyState body={t("albums.detailEmptyBody")} icon={<SquareLibrary />} title={t("albums.detailEmptyTitle")} />;
+    return (
+      <EmptyState body={t("albums.detailEmptyBody")} icon={<SquareLibrary />} title={t("albums.detailEmptyTitle")} />
+    );
   }
 
   const count = album.asset_ids.length;
@@ -86,7 +93,9 @@ export function AlbumDetailPage({ albumId, api = albumsApi, onBack = backToAlbum
       }
       fixedFilter={`album:${album.id}`}
       onRemovedFromAlbum={(ids) =>
-        setAlbum((current) => (current ? { ...current, asset_ids: current.asset_ids.filter((id) => !ids.includes(id)) } : current))
+        setAlbum((current) =>
+          current ? { ...current, asset_ids: current.asset_ids.filter((id) => !ids.includes(id)) } : current,
+        )
       }
       title={album.title}
     />

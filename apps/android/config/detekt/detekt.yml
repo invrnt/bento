@@ -10,7 +10,7 @@ complexity:
     allowedLines: 80
 naming:
   FunctionNaming:
-    ignoreAnnotated: ['Composable', 'Test']
+    ignoreAnnotated: ["Composable", "Test"]
   MatchingDeclarationName:
     active: false
 style:

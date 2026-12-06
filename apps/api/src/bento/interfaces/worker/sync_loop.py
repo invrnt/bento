@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.media import SQLiteBlobRefCatalog
 from bento.adapters.ocr import SQLiteOCRCompletionStore
-from bento.adapters.repositories import SQLiteAssetRepository, SqlAssetSourceRepository
+from bento.adapters.repositories import SqlAssetSourceRepository, SQLiteAssetRepository
 from bento.adapters.repositories.devices import SQLiteDeviceRepository
 from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
 from bento.adapters.sync import (
@@ -135,7 +135,9 @@ async def stop_sync_loop(task: asyncio.Task[None] | None, *, timeout_seconds: fl
             await task
 
 
-def create_asset_index_recorder(settings: Settings, session_factory: sessionmaker[Session]) -> AssetIndexRecorder | None:
+def create_asset_index_recorder(
+    settings: Settings, session_factory: sessionmaker[Session]
+) -> AssetIndexRecorder | None:
     if settings.storage_backend == "local":
         return None
     return AssetIndexRecorder(

@@ -22,7 +22,10 @@ function ok(body: unknown): Response {
 }
 
 function unavailable(): Response {
-  return new Response(JSON.stringify({ detail: "starting" }), { status: 503, headers: { "content-type": "application/json" } });
+  return new Response(JSON.stringify({ detail: "starting" }), {
+    status: 503,
+    headers: { "content-type": "application/json" },
+  });
 }
 
 /** A fetch that never settles unless its signal aborts (the API hung on its first request). */

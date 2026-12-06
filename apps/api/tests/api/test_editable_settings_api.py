@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+from tests.integration.db.support import migrated_session_factory
 
 from bento.adapters.settings import SQLiteSettingsRepository
 from bento.application.settings import EditableSettingsService
 from bento.infrastructure.db.clock import SystemClock
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.integration.db.support import migrated_session_factory
 
 
 def _client(tmp_path) -> TestClient:

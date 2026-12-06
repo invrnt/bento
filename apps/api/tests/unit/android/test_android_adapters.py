@@ -9,6 +9,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from tests.unit.android.bridge_fakes import (
+    FakeBridgeException,
+    FakeContentImports,
+    FakeDeviceConditions,
+    FakeMediaStoreSource,
+    FakeMediaTools,
+    FakeNotifier,
+    FakeOcr,
+)
 
 from bento.adapters.android.bridge import (
     BridgeIOError,
@@ -25,21 +34,17 @@ from bento.adapters.android.media_store import BridgeMediaLibrary, MediaStoreSug
 from bento.adapters.android.media_tools import BridgeMediaGenerator, BridgeMediaMetadataReader, BridgePDFPageRenderer
 from bento.adapters.android.notifier import BridgeNotifier
 from bento.adapters.android.ocr_mlkit import MLKitOCRAdapter
-from bento.adapters.device import NullNotifier, PermissiveDeviceConditions, RateLimitedNotifier, UnavailableContentImports
+from bento.adapters.device import (
+    NullNotifier,
+    PermissiveDeviceConditions,
+    RateLimitedNotifier,
+    UnavailableContentImports,
+)
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, ProcessingState
 from bento.domain.device import PERMISSIVE_CONDITIONS, Thermal
 from bento.domain.media_buckets import BucketKind
 from bento.domain.storage import BlobKind
 from bento.ports.device import ContentHandleError, transfer_finished, transfer_progress
-from tests.unit.android.bridge_fakes import (
-    FakeBridgeException,
-    FakeContentImports,
-    FakeDeviceConditions,
-    FakeMediaStoreSource,
-    FakeMediaTools,
-    FakeNotifier,
-    FakeOcr,
-)
 
 
 def test_bridge_exceptions_map_to_typed_errors_without_leaking_messages() -> None:
@@ -153,7 +158,11 @@ def test_media_tools_generator_images_videos_pdfs_and_pillow_fallback(tmp_path: 
         source.write_bytes(b"x")
 
         images = await generator.generate(_asset(AssetKind.IMAGE, "image/heic"), source)
-        assert [(f.kind, f.width) for f in images] == [(BlobKind.THUMBNAIL, 256), (BlobKind.THUMBNAIL, 1024), (BlobKind.PREVIEW, 1600)]
+        assert [(f.kind, f.width) for f in images] == [
+            (BlobKind.THUMBNAIL, 256),
+            (BlobKind.THUMBNAIL, 1024),
+            (BlobKind.PREVIEW, 1600),
+        ]
         assert all(f.path.is_file() and len(f.sha256) == 64 for f in images)
         video = await generator.generate(_asset(AssetKind.VIDEO, "video/mp4"), source)
         assert [call[0] for call in bridge.calls[-2:]] == ["videoFrame", "videoFrame"] and len(video) == 2
@@ -208,9 +217,14 @@ def test_media_library_pages_scans_checks_existence_and_opens_descriptors(tmp_pa
     assert library.access().location is True
     buckets = library.buckets()
     assert [(bucket.name, bucket.count) for bucket in buckets] == [("Camera", 6), ("Download", 0)]
-    assert buckets[0].size_bytes == sum(len(f"photo {index}".encode()) for index in range(1, 7)) and buckets[1].size_bytes == 0
+    assert (
+        buckets[0].size_bytes == sum(len(f"photo {index}".encode()) for index in range(1, 7))
+        and buckets[1].size_bytes == 0
+    )
     suggestions = MediaStoreSuggestions(library).suggestions()
-    assert [(s.path, s.bucket_kind, s.recommended) for s in suggestions] == [("media_store:cam", BucketKind.CAMERA, True)]
+    assert [(s.path, s.bucket_kind, s.recommended) for s in suggestions] == [
+        ("media_store:cam", BucketKind.CAMERA, True)
+    ]
     assert suggestions[0].size_bytes == buckets[0].size_bytes
 
 
@@ -223,7 +237,11 @@ def test_media_store_watcher_routes_changes_by_bucket() -> None:
     assert watcher.notify(None) == 2
     watcher.unwatch("src_cam")
     assert watcher.notify(frozenset({"cam"})) == 0
-    assert changes == [("src_cam", "media_store:cam"), ("src_cam", "media_store:cam"), ("src_shots", "media_store:shots")]
+    assert changes == [
+        ("src_cam", "media_store:cam"),
+        ("src_cam", "media_store:cam"),
+        ("src_shots", "media_store:shots"),
+    ]
 
 
 def test_android_host_builds_only_the_bridges_it_got() -> None:

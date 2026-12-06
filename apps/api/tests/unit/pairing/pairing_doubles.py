@@ -149,7 +149,11 @@ class StubAccount:
         return AccountStatus(step=LoginStep.QR_PENDING, qr_url=f"tg://login?token={token.decode()}", qr_token=token)
 
     async def status(self) -> AccountStatus:
-        return AccountStatus(step=LoginStep.AUTHORIZED, account=ACCOUNT) if self.authorized else AccountStatus(step=LoginStep.SIGNED_OUT)
+        return (
+            AccountStatus(step=LoginStep.AUTHORIZED, account=ACCOUNT)
+            if self.authorized
+            else AccountStatus(step=LoginStep.SIGNED_OUT)
+        )
 
     async def start_qr_login(self) -> AccountStatus:
         return await self.poll_login()
@@ -197,8 +201,12 @@ class MemoryTransport:
         self.documents[ref.message_id] = payload
         return ref
 
-    async def list_sync_messages(self, layout: VaultLayout, *, after_message_id: int, limit: int = 100) -> tuple[SyncMessageRef, ...]:
-        return tuple(ref for ref in self.messages if ref.message_id > after_message_id and ref.message_id not in self.deleted)[:limit]
+    async def list_sync_messages(
+        self, layout: VaultLayout, *, after_message_id: int, limit: int = 100
+    ) -> tuple[SyncMessageRef, ...]:
+        return tuple(
+            ref for ref in self.messages if ref.message_id > after_message_id and ref.message_id not in self.deleted
+        )[:limit]
 
     async def download_sync_document(self, layout: VaultLayout, message_id: int) -> bytes:
         return self.documents[message_id]
@@ -238,7 +246,9 @@ class MemorySyncState:
 
 
 class MemoryVault:
-    def __init__(self, crypto: VaultCrypto, *, keyring: VaultKeyring | None = None, authorized: Callable[[], bool] = lambda: True) -> None:
+    def __init__(
+        self, crypto: VaultCrypto, *, keyring: VaultKeyring | None = None, authorized: Callable[[], bool] = lambda: True
+    ) -> None:
         self.crypto = crypto
         self.keyring = keyring
         self.identity: DeviceIdentity = crypto.generate_device_identity()

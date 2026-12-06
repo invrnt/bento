@@ -4,9 +4,10 @@ import multiprocessing
 from pathlib import Path
 from typing import Any
 
-from bento.adapters.fake_telegram import FakeTelegramCloud
 from tests.integration.fake_telegram.fake_cloud_device import VAULT_ID, guest_qr_login, sync_device
 from tests.integration.fake_telegram.support import make_device, run, sign_in
+
+from bento.adapters.fake_telegram import FakeTelegramCloud
 
 POSTS = 15
 

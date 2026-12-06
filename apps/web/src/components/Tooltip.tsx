@@ -1,5 +1,5 @@
-import { useId } from "react";
 import type { ReactElement } from "react";
+import { useId } from "react";
 
 import { cx } from "../lib/cx";
 

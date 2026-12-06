@@ -1,5 +1,5 @@
-import { useState } from "react";
 import { X } from "lucide-react";
+import { useState } from "react";
 
 import { assetThumbnailUrl } from "../../../api/photos";
 import { IconButton } from "../../../components/IconButton";
@@ -89,7 +89,9 @@ export function MemoriesCard({ items, onOpen, today }: MemoriesCardProps) {
           onClick={() => onOpen(item)}
           type="button"
         >
-          {item.years_ago === 1 ? t("memories.lastYear") : formatMessage("memories.years", { years: formatNumber(item.years_ago) })}
+          {item.years_ago === 1
+            ? t("memories.lastYear")
+            : formatMessage("memories.years", { years: formatNumber(item.years_ago) })}
         </button>
       ))}
       <IconButton

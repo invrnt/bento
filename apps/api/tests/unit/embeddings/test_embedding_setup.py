@@ -127,7 +127,9 @@ def test_managed_dims_and_model_come_from_settings(tmp_path: Path) -> None:
     invalid = SettingsRuntimeTargets(settings(tmp_path, embedding_dimensions=300), catalog=FakeCatalog(), store=store)
     assert invalid.model()[1].dims == EG2.default_dims  # type: ignore[index]
     qwen = SettingsRuntimeTargets(
-        settings(tmp_path, smart_search_model=QWEN.model_id, embedding_dimensions=1024), catalog=FakeCatalog(), store=store
+        settings(tmp_path, smart_search_model=QWEN.model_id, embedding_dimensions=1024),
+        catalog=FakeCatalog(),
+        store=store,
     )
     assert qwen.model()[1].id == QWEN.space(1024).id  # type: ignore[index]
 
@@ -171,14 +173,22 @@ def test_custom_model_target(tmp_path: Path) -> None:
 def test_server_url_and_threads(tmp_path: Path) -> None:
     assert configured_server_url(settings(tmp_path, embedding_server_url=LEGACY_DEFAULT_SERVER_URL)) is None
     assert configured_server_url(settings(tmp_path, embedding_server_url="  ")) is None
-    assert configured_server_url(settings(tmp_path, embedding_server_url="http://llama:8080/v1/embeddings")) == "http://llama:8080"
-    assert configured_server_url(settings(tmp_path, embedding_server_url="http://127.0.0.1:9000/")) == "http://127.0.0.1:9000"
+    assert (
+        configured_server_url(settings(tmp_path, embedding_server_url="http://llama:8080/v1/embeddings"))
+        == "http://llama:8080"
+    )
+    assert (
+        configured_server_url(settings(tmp_path, embedding_server_url="http://127.0.0.1:9000/"))
+        == "http://127.0.0.1:9000"
+    )
 
     assert embedding_threads(settings(tmp_path, embedding_threads=3)) == 3
     assert embedding_threads(settings(tmp_path, embedding_threads=0), cpu_count=16) == 4
     assert embedding_threads(settings(tmp_path, embedding_threads=None), cpu_count=2) == 1
 
-    assert isinstance(build_runtime(settings(tmp_path, embedding_server_url="http://llama:8080")), ExternalEmbeddingServer)
+    assert isinstance(
+        build_runtime(settings(tmp_path, embedding_server_url="http://llama:8080")), ExternalEmbeddingServer
+    )
     assert isinstance(build_runtime(settings(tmp_path), environ={"PATH": ""}), LlamaServerProcess)
 
 
@@ -195,7 +205,9 @@ def test_query_provider_reads_the_workers_endpoint_file(tmp_path: Path) -> None:
         )
         assert await provider.is_enabled() is True
 
-        assert isinstance(build_query_provider(settings(tmp_path, embeddings_provider="disabled")), DisabledEmbeddingProvider)
+        assert isinstance(
+            build_query_provider(settings(tmp_path, embeddings_provider="disabled")), DisabledEmbeddingProvider
+        )
         assert isinstance(build_query_provider(values), DisabledEmbeddingProvider)  # no catalog: nothing to query
 
     asyncio.run(scenario())

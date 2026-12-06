@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-
-import { enqueueReindex, listJobs, retryJob } from "../../api/jobs";
-import type { JobRecord, JobsListResponse } from "../../api/jobs";
-import { apiClient } from "../../api/client";
 import type { ApiClient } from "../../api/client";
+import { apiClient } from "../../api/client";
+import type { JobRecord, JobsListResponse } from "../../api/jobs";
+import { enqueueReindex, listJobs, retryJob } from "../../api/jobs";
 
 export type JobsController = {
   error: Error | null;

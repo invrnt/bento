@@ -6,7 +6,6 @@ import type {
   DesktopPreferencesPatch,
   DirectoryPickerRequest,
   FilePickerRequest,
-  IPC_CHANNELS as SharedChannels,
   LifecycleStatus,
   NavigateRequest,
   PlatformMetadata,
@@ -17,6 +16,7 @@ import type {
   SavePdfResult,
   SettingsApplyRequest,
   SettingsApplyResult,
+  IPC_CHANNELS as SharedChannels,
   UpdateInstallResult,
   UpdateState,
 } from "../shared/contracts";
@@ -89,28 +89,34 @@ export function createBentoBridge(ipc: NarrowIpcRenderer): BentoDesktopBridge {
       apply: (request: SettingsApplyRequest) =>
         ipc.invoke(IPC_CHANNELS.settingsApply, request) as Promise<SettingsApplyResult>,
       probe: (request: ProbeRequest) => ipc.invoke(IPC_CHANNELS.settingsProbe, request) as Promise<ProbeResult>,
-      onProgress: (listener: (event: ProgressEvent) => void) =>
-        subscribe(IPC_CHANNELS.settingsProgress, listener),
+      onProgress: (listener: (event: ProgressEvent) => void) => subscribe(IPC_CHANNELS.settingsProgress, listener),
     }),
     lifecycle: Object.freeze({
       status: () => ipc.invoke(IPC_CHANNELS.lifecycleStatus) as Promise<LifecycleStatus>,
-      onStatus: (listener: (status: LifecycleStatus) => void) =>
-        subscribe(IPC_CHANNELS.lifecycleChanged, listener),
+      onStatus: (listener: (status: LifecycleStatus) => void) => subscribe(IPC_CHANNELS.lifecycleChanged, listener),
     }),
     updates: Object.freeze({
       getState: () => ipc.invoke(IPC_CHANNELS.updatesState) as Promise<UpdateState>,
       check: () => ipc.invoke(IPC_CHANNELS.updatesCheck) as Promise<UpdateState>,
       download: () => ipc.invoke(IPC_CHANNELS.updatesDownload) as Promise<UpdateState>,
       install: () => ipc.invoke(IPC_CHANNELS.updatesInstall) as Promise<UpdateInstallResult>,
-      onState: (listener: (state: UpdateState) => void) =>
-        subscribe(IPC_CHANNELS.updatesChanged, listener),
+      onState: (listener: (state: UpdateState) => void) => subscribe(IPC_CHANNELS.updatesChanged, listener),
     }),
     preferences: Object.freeze({
       get: () => ipc.invoke(IPC_CHANNELS.preferencesGet) as Promise<DesktopPreferences>,
-      set: (patch: DesktopPreferencesPatch) => ipc.invoke(IPC_CHANNELS.preferencesSet, patch) as Promise<DesktopPreferences>,
+      set: (patch: DesktopPreferencesPatch) =>
+        ipc.invoke(IPC_CHANNELS.preferencesSet, patch) as Promise<DesktopPreferences>,
     }),
-    onDeepLink: buffered<DeepLink>(IPC_CHANNELS.deepLinkReceived, IPC_CHANNELS.deepLinkSubscribe, IPC_CHANNELS.deepLinkUnsubscribe),
-    onNavigate: buffered<NavigateRequest>(IPC_CHANNELS.navigateRequested, IPC_CHANNELS.navigateSubscribe, IPC_CHANNELS.navigateUnsubscribe),
+    onDeepLink: buffered<DeepLink>(
+      IPC_CHANNELS.deepLinkReceived,
+      IPC_CHANNELS.deepLinkSubscribe,
+      IPC_CHANNELS.deepLinkUnsubscribe,
+    ),
+    onNavigate: buffered<NavigateRequest>(
+      IPC_CHANNELS.navigateRequested,
+      IPC_CHANNELS.navigateSubscribe,
+      IPC_CHANNELS.navigateUnsubscribe,
+    ),
     savePageAsPdf: (request: SavePdfRequest = {}) =>
       ipc.invoke(IPC_CHANNELS.savePageAsPdf, request) as Promise<SavePdfResult>,
   });

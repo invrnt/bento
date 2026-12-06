@@ -8,14 +8,14 @@ from pathlib import Path
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
+from tests.integration.db.support import NOW, migrated_session_factory
+from tests.integration.search.vector_support import space, unit
 
 from bento.adapters.search.sqlite_vec import pack_vector
 from bento.adapters.sync import SQLiteSyncApplier, install_change_capture
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
 from bento.infrastructure.db.engine import session_scope, sqlite_url
 from bento.infrastructure.db.models import SyncStateModel
-from tests.integration.db.support import NOW, migrated_session_factory
-from tests.integration.search.vector_support import space, unit
 
 PEER = "dev_peer"
 ISO = NOW.isoformat()
@@ -56,7 +56,11 @@ def _factory_without_foreign_keys(tmp_path: Path) -> sessionmaker[Session]:
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     install_change_capture(factory, now_ms=lambda: 1_000, now=lambda: NOW)
     with session_scope(factory) as session:
-        session.add(SyncStateModel(key="capture", value=json.dumps({"vault_id": "vlt_t", "device_id": "dev_local"}), updated_at=NOW))
+        session.add(
+            SyncStateModel(
+                key="capture", value=json.dumps({"vault_id": "vlt_t", "device_id": "dev_local"}), updated_at=NOW
+            )
+        )
     return factory
 
 
@@ -84,7 +88,14 @@ def test_purge_deletes_chunk_vectors_of_every_space(tmp_path: Path) -> None:
                             "INSERT INTO asset_embedding_chunks (space_id, asset_id, chunk_no, page, vector, created_at) "
                             "VALUES (:space, :asset, :chunk, :page, :vector, :created)"
                         ),
-                        {"space": space_id, "asset": asset_id, "chunk": chunk_no, "page": chunk_no + 1, "vector": vector, "created": ISO},
+                        {
+                            "space": space_id,
+                            "asset": asset_id,
+                            "chunk": chunk_no,
+                            "page": chunk_no + 1,
+                            "vector": vector,
+                            "created": ISO,
+                        },
                     )
     assert _chunk_rows(factory, "asset_1") == 4
 
@@ -92,4 +103,3 @@ def test_purge_deletes_chunk_vectors_of_every_space(tmp_path: Path) -> None:
 
     assert _chunk_rows(factory, "asset_1") == 0
     assert _chunk_rows(factory, "asset_2") == 4  # other assets keep their vectors
-

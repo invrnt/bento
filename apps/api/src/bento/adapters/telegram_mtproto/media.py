@@ -28,7 +28,9 @@ def message_media(message: Any) -> MessageMedia | None:
     if document is not None and getattr(message, "sticker", None) is not None:
         return None
     file = getattr(message, "file", None)
-    mime_type = (getattr(file, "mime_type", None) or ("image/jpeg" if photo is not None else "")) or "application/octet-stream"
+    mime_type = (
+        getattr(file, "mime_type", None) or ("image/jpeg" if photo is not None else "")
+    ) or "application/octet-stream"
     name = getattr(file, "name", None)
     if not name:
         extension = getattr(file, "ext", None) or mimetypes.guess_extension(mime_type) or ""
@@ -42,7 +44,9 @@ def message_media(message: Any) -> MessageMedia | None:
     else:
         kind = kind_for_mime(mime_type)
     size = getattr(file, "size", None)
-    return MessageMedia(kind=kind, filename=name, mime_type=mime_type, size_bytes=int(size) if size is not None else None)
+    return MessageMedia(
+        kind=kind, filename=name, mime_type=mime_type, size_bytes=int(size) if size is not None else None
+    )
 
 
 def kind_for_mime(mime_type: str) -> TelegramMediaKind:

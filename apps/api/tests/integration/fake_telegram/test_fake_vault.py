@@ -5,13 +5,13 @@ import time
 from pathlib import Path
 
 import pytest
+from tests.integration.fake_telegram.support import make_device, run, sign_in
 
 from bento.adapters.fake_telegram import DocumentUpload, FakeTelegramCloud
 from bento.domain.errors import IntegrityError, StorageUnavailableError, ValidationFailedError
 from bento.domain.sync import SYNC_MESSAGE_EDITED, SyncMessageKind
 from bento.domain.telegram import RemotePart, TelegramMediaKind
-from bento.domain.vault import CHANNEL_TITLES, channel_about, VaultChannelRole, VaultLayout
-from tests.integration.fake_telegram.support import make_device, run, sign_in
+from bento.domain.vault import CHANNEL_TITLES, VaultChannelRole, VaultLayout, channel_about
 
 
 async def _vault(tmp_path: Path, vault_id: str = "vlt_demo"):

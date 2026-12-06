@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 import pytest
+from tests.unit.pairing.pairing_doubles import MemoryDevices
 
 from bento.adapters.security import VaultCrypto
 from bento.application.pairing import b64url_encode
@@ -26,7 +27,6 @@ from bento.domain.errors import IntegrityError
 from bento.domain.security import DeviceIdentity, VaultKeyring
 from bento.domain.vault import VaultLayout
 from bento.ports.vault import VaultContext
-from tests.unit.pairing.pairing_doubles import MemoryDevices
 
 CRYPTO = VaultCrypto()
 LAYOUT = VaultLayout(vault_id="vlt_keys", files_channel_id=-1001, sync_channel_id=-1002, inbox_channel_id=-1003)
@@ -79,10 +79,19 @@ class World:
     def context(self, keyring: VaultKeyring = KEYRING) -> VaultContext:
         return VaultContext(layout=LAYOUT, keyring=keyring, device=self.me, account=ACCOUNT)
 
-    async def register(self, identity: DeviceIdentity, *, removed_at: datetime | None = None, current: bool = False) -> None:
+    async def register(
+        self, identity: DeviceIdentity, *, removed_at: datetime | None = None, current: bool = False
+    ) -> None:
         await self.devices.save(
-            Device(id=identity.device_id, name="Equipo", platform=DevicePlatform.LINUX,
-                   public_key=b64url_encode(identity.public_key), added_at=NOW, removed_at=removed_at, current=current)
+            Device(
+                id=identity.device_id,
+                name="Equipo",
+                platform=DevicePlatform.LINUX,
+                public_key=b64url_encode(identity.public_key),
+                added_at=NOW,
+                removed_at=removed_at,
+                current=current,
+            )
         )
 
     def removed(self) -> list[str]:
@@ -94,7 +103,11 @@ def world() -> World:
     devices, state = CountingDevices(), MemoryState()
     result = World(
         applier=KeysGrantApplier(crypto=CRYPTO, devices=devices, values=SyncStateValues(state), clock=Clock()),
-        devices=devices, state=state, me=me, laptop=laptop, phone=phone,
+        devices=devices,
+        state=state,
+        me=me,
+        laptop=laptop,
+        phone=phone,
     )
 
     async def setup() -> None:
@@ -146,7 +159,11 @@ def test_removal_already_known_locally_is_not_saved_again() -> None:
     w = world()
     asyncio.run(w.register(w.phone, removed_at=datetime(2026, 10, 30, tzinfo=UTC)))
     w.devices.saves.clear()
-    asyncio.run(w.applier.apply(grant(w.laptop, CRYPTO.rotate_keyring(KEYRING), w.me, removed=(w.phone.device_id,)), w.context()))
+    asyncio.run(
+        w.applier.apply(
+            grant(w.laptop, CRYPTO.rotate_keyring(KEYRING), w.me, removed=(w.phone.device_id,)), w.context()
+        )
+    )
     assert w.devices.saves == []
     assert w.removed() == [w.phone.device_id]
     assert w.devices.items[w.phone.device_id].removed_at == datetime(2026, 10, 30, tzinfo=UTC)
@@ -212,7 +229,9 @@ def test_own_messages_are_checked_against_this_device_identity() -> None:
     w = world()
     w.devices.items.pop(w.me.device_id)
     rotated = CRYPTO.rotate_keyring(KEYRING)
-    assert asyncio.run(w.applier.apply(grant(w.me, rotated, w.me, removed=(w.phone.device_id,)), w.context())) == rotated
+    assert (
+        asyncio.run(w.applier.apply(grant(w.me, rotated, w.me, removed=(w.phone.device_id,)), w.context())) == rotated
+    )
     impostor = grant(w.laptop, attacker_keyring(), w.me)
     rejected(w, replace(impostor, sender_device_id=w.me.device_id), "keys_grant_auth")
 
@@ -220,7 +239,10 @@ def test_own_messages_are_checked_against_this_device_identity() -> None:
 def test_messages_without_a_grant_here_or_for_another_vault_change_nothing() -> None:
     w = world()
     rotated = CRYPTO.rotate_keyring(KEYRING)
-    assert asyncio.run(w.applier.apply(grant(w.laptop, rotated, w.laptop, removed=(w.phone.device_id,)), w.context())) is None
+    assert (
+        asyncio.run(w.applier.apply(grant(w.laptop, rotated, w.laptop, removed=(w.phone.device_id,)), w.context()))
+        is None
+    )
     other_vault = replace(grant(w.laptop, rotated, w.me), vault_id="vlt_other")
     assert asyncio.run(w.applier.apply(other_vault, w.context())) is None
     assert w.devices.saves == [] and REMOVED_DEVICES not in w.state.values
@@ -230,7 +252,9 @@ def test_unreadable_sealed_box_with_a_valid_tag_is_rejected() -> None:
     w = world()
     message = grant(w.laptop, CRYPTO.rotate_keyring(KEYRING), w.me)
     sealed = "not-base64!"
-    auth = CRYPTO.grant_auth(w.laptop, w.me.public_key, grant_auth_payload(message, recipient_device_id=w.me.device_id, sealed=sealed))
+    auth = CRYPTO.grant_auth(
+        w.laptop, w.me.public_key, grant_auth_payload(message, recipient_device_id=w.me.device_id, sealed=sealed)
+    )
     rejected(w, replace(message, grants={w.me.device_id: KeysGrant(sealed=sealed, auth=auth)}), "keys_grant")
 
 
@@ -256,4 +280,6 @@ def test_a_rotation_without_this_device_from_an_active_peer_means_it_was_removed
     assert not removes(grant(w.me, rotated, w.laptop)), "never this device's own message"
     assert not removes(grant(w.laptop, rotated, w.laptop), rotated), "only a newer epoch"
     asyncio.run(w.applier.apply(grant(w.laptop, rotated, w.me, removed=(w.phone.device_id,)), w.context()))
-    assert not removes(grant(w.phone, CRYPTO.rotate_keyring(rotated), w.laptop), rotated), "removed senders remove nobody"
+    assert not removes(grant(w.phone, CRYPTO.rotate_keyring(rotated), w.laptop), rotated), (
+        "removed senders remove nobody"
+    )

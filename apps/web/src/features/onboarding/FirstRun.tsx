@@ -1,13 +1,21 @@
+import {
+  ArrowLeft,
+  CircleCheck,
+  Cloud,
+  Inbox,
+  LockKeyhole,
+  MonitorSmartphone,
+  MousePointerClick,
+  Search,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CircleCheck, Cloud, Inbox, LockKeyhole, MonitorSmartphone, MousePointerClick, Search } from "lucide-react";
-
-import { apiClient } from "../../api/client";
-import type { ApiClient } from "../../api/client";
-import { getAccount } from "../../api/account";
 import type { TelegramAccount } from "../../api/account";
-import { createVault, getVault } from "../../api/vault";
-import type { ReconnectReason, VaultStatus } from "../../api/vault";
+import { getAccount } from "../../api/account";
+import type { ApiClient } from "../../api/client";
+import { apiClient } from "../../api/client";
 import type { QrMatrix } from "../../api/qr";
+import type { ReconnectReason, VaultStatus } from "../../api/vault";
+import { createVault, getVault } from "../../api/vault";
 import { BentoLoader, BrandMark } from "../../components/BrandMark";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
@@ -78,11 +86,25 @@ export function FirstRun({
   }
 
   if (step === "welcome" && reconnect) {
-    return <ReconnectStep leaving={leaving} onConnect={() => setStep("telegram")} onLocalOnly={() => void keepLocal()} reason={reconnect} />;
+    return (
+      <ReconnectStep
+        leaving={leaving}
+        onConnect={() => setStep("telegram")}
+        onLocalOnly={() => void keepLocal()}
+        reason={reconnect}
+      />
+    );
   }
 
   if (step === "welcome") {
-    return <WelcomeStep leaving={leaving} onJoin={onJoin} onLocalOnly={() => void keepLocal()} onStart={() => setStep("telegram")} />;
+    return (
+      <WelcomeStep
+        leaving={leaving}
+        onJoin={onJoin}
+        onLocalOnly={() => void keepLocal()}
+        onStart={() => setStep("telegram")}
+      />
+    );
   }
 
   if (step === "telegram") {
@@ -151,7 +173,17 @@ export function FirstRun({
   return <DoneStep client={client} onFinish={finish} steps={{ current: totalSteps, total: totalSteps }} />;
 }
 
-function WelcomeStep({ leaving, onJoin, onLocalOnly, onStart }: { leaving: boolean; onJoin: () => void; onLocalOnly: () => void; onStart: () => void }) {
+function WelcomeStep({
+  leaving,
+  onJoin,
+  onLocalOnly,
+  onStart,
+}: {
+  leaving: boolean;
+  onJoin: () => void;
+  onLocalOnly: () => void;
+  onStart: () => void;
+}) {
   const points = [
     { body: t("firstRun.welcome.point1.body"), icon: LockKeyhole, title: t("firstRun.welcome.point1.title") },
     { body: t("firstRun.welcome.point2.body"), icon: Cloud, title: t("firstRun.welcome.point2.title") },
@@ -172,7 +204,10 @@ function WelcomeStep({ leaving, onJoin, onLocalOnly, onStart }: { leaving: boole
       <ul className="grid gap-3.5">
         {points.map(({ body, icon: Icon, title }) => (
           <li className="flex gap-3" key={title}>
-            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-ink">
+            <span
+              aria-hidden="true"
+              className="grid size-9 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-ink"
+            >
               <Icon className="size-[1.125rem]" strokeWidth={1.75} />
             </span>
             <span className="grid gap-0.5">
@@ -266,7 +301,8 @@ function CreatingStep({
       try {
         const current = await getVault(client).catch(() => null);
         if (current?.state === "locked") return callbacks.current.onExistingVault();
-        if (current?.state === "ready" || current?.state === "bootstrapping") return callbacks.current.onCreated(current, null, null);
+        if (current?.state === "ready" || current?.state === "bootstrapping")
+          return callbacks.current.onCreated(current, null, null);
         const created = await createVault(client);
         callbacks.current.onCreated(created.vault, created.recovery_code, recoveryQrFrom(created));
       } catch (caught) {
@@ -295,7 +331,9 @@ function CreatingStep({
           <div className="flex items-center gap-3 rounded-lg border border-line bg-subtle p-3">
             <AccountAvatar name={account.display_name} revision={account.user_id} />
             <div className="min-w-0">
-              <p className="truncate font-medium text-ink">{tf("firstRun.creating.connectedAs", { name: account.display_name })}</p>
+              <p className="truncate font-medium text-ink">
+                {tf("firstRun.creating.connectedAs", { name: account.display_name })}
+              </p>
               {account.username ? <p className="truncate text-sm text-ink-muted">@{account.username}</p> : null}
             </div>
             <CircleCheck aria-hidden="true" className="ml-auto size-5 shrink-0 text-success-ink" />
@@ -319,7 +357,15 @@ function CreatingStep({
   );
 }
 
-function DoneStep({ client, onFinish, steps }: { client: ApiClient; onFinish: () => void; steps: { current: number; total: number } }) {
+function DoneStep({
+  client,
+  onFinish,
+  steps,
+}: {
+  client: ApiClient;
+  onFinish: () => void;
+  steps: { current: number; total: number };
+}) {
   const [loginItemFailed, setLoginItemFailed] = useState(false);
   const loginItemRequested = useRef(false);
 
@@ -347,7 +393,11 @@ function DoneStep({ client, onFinish, steps }: { client: ApiClient; onFinish: ()
           {t("firstRun.done.open")}
         </Button>
       }
-      hero={<HeroIcon tone="success"><CircleCheck /></HeroIcon>}
+      hero={
+        <HeroIcon tone="success">
+          <CircleCheck />
+        </HeroIcon>
+      }
       stepKey="done"
       steps={steps}
       title={t("firstRun.done.title")}
@@ -355,7 +405,10 @@ function DoneStep({ client, onFinish, steps }: { client: ApiClient; onFinish: ()
       <ul className="grid gap-3">
         {tips.map(({ body, icon: Icon, title }) => (
           <li className="flex items-start gap-3 rounded-lg border border-line bg-subtle p-3.5" key={title}>
-            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-raised text-accent-ink shadow-xs ring-1 ring-line">
+            <span
+              aria-hidden="true"
+              className="grid size-9 shrink-0 place-items-center rounded-md bg-raised text-accent-ink shadow-xs ring-1 ring-line"
+            >
               <Icon className="size-[1.125rem]" strokeWidth={1.75} />
             </span>
             <span className="grid gap-0.5">
@@ -364,7 +417,8 @@ function DoneStep({ client, onFinish, steps }: { client: ApiClient; onFinish: ()
                 <span className="text-sm text-ink-muted">{body}</span>
               ) : (
                 <span className="flex items-center gap-1.5 text-sm text-ink-muted">
-                  {t("firstRun.done.tip.search.body")} <Kbd>{apple ? t("search.shortcutMac") : t("search.shortcut")}</Kbd>
+                  {t("firstRun.done.tip.search.body")}{" "}
+                  <Kbd>{apple ? t("search.shortcutMac") : t("search.shortcut")}</Kbd>
                 </span>
               )}
             </span>

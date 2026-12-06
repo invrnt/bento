@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-
-import { ApiError, apiClient } from "../../api/client";
 import type { ApiClient } from "../../api/client";
-import { getPairing, terminalPairingStates } from "../../api/pairing";
+import { ApiError, apiClient } from "../../api/client";
 import type { Pairing } from "../../api/pairing";
+import { getPairing, terminalPairingStates } from "../../api/pairing";
 
 export type PairingSession = {
   pairing: Pairing | null;
@@ -34,11 +33,16 @@ export function usePairingSession(
       try {
         const next = await getPairing(id!, client);
         // A late poll must never undo a local decision (approve/reject/cancel) that already ended it.
-        if (!cancelled) setPairing((current) => (current && current.id === next.id && terminalPairingStates.has(current.state) ? current : next));
+        if (!cancelled)
+          setPairing((current) =>
+            current && current.id === next.id && terminalPairingStates.has(current.state) ? current : next,
+          );
       } catch (caught) {
         // Sessions live in API memory; a restart forgets them.
         if (!cancelled && caught instanceof ApiError && caught.status === 404) {
-          setPairing((current) => (current ? { ...current, error: { code: "pairing_not_found", message: "" }, state: "failed" } : current));
+          setPairing((current) =>
+            current ? { ...current, error: { code: "pairing_not_found", message: "" }, state: "failed" } : current,
+          );
           return;
         }
       }

@@ -165,7 +165,9 @@ class MtprotoVaultTransport:
 
         return await self._session.call(scan)
 
-    async def download_sync_document(self, layout: VaultLayout, message_id: int, *, max_bytes: int | None = None) -> bytes:
+    async def download_sync_document(
+        self, layout: VaultLayout, message_id: int, *, max_bytes: int | None = None
+    ) -> bytes:
         async def download(client: Any) -> bytes:
             channel = await self._session.input_peer(client, layout.sync_channel_id)
             data = await download_message(client, channel, message_id, bytes, max_bytes=max_bytes, reject_edited=True)
@@ -189,7 +191,7 @@ class MtprotoVaultTransport:
             self._watched = (client, chats)
         try:
             await asyncio.wait_for(self._activity.wait(), timeout=max(0.0, timeout_seconds))
-        except (TimeoutError, asyncio.TimeoutError):
+        except TimeoutError:
             return False
         self._activity.clear()
         return True
@@ -309,7 +311,9 @@ class MtprotoVaultTransport:
                 client(
                     functions.account.UpdateNotifySettingsRequest(
                         peer=types.InputNotifyPeer(peer=peer),
-                        settings=types.InputPeerNotifySettings(show_previews=False, silent=True, mute_until=MUTE_FOREVER),
+                        settings=types.InputPeerNotifySettings(
+                            show_previews=False, silent=True, mute_until=MUTE_FOREVER
+                        ),
                     )
                 ),
                 "mute",
@@ -340,7 +344,11 @@ class MtprotoVaultTransport:
         result = await client(functions.messages.GetDialogFiltersRequest())
         filters = list(getattr(result, "filters", result) or [])
         folder = next(
-            (item for item in filters if isinstance(item, types.DialogFilter) and _filter_title(item) == CHAT_FOLDER_TITLE),
+            (
+                item
+                for item in filters
+                if isinstance(item, types.DialogFilter) and _filter_title(item) == CHAT_FOLDER_TITLE
+            ),
             None,
         )
         if folder is not None:
@@ -351,7 +359,9 @@ class MtprotoVaultTransport:
             filter_id = folder.id
         else:
             used = {getattr(item, "id", None) for item in filters}
-            filter_id = next((value for value in range(FIRST_CUSTOM_FILTER_ID, MAX_FILTER_ID + 1) if value not in used), None)
+            filter_id = next(
+                (value for value in range(FIRST_CUSTOM_FILTER_ID, MAX_FILTER_ID + 1) if value not in used), None
+            )
             if filter_id is None:
                 return
             include = peers

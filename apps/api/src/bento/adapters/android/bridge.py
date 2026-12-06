@@ -39,7 +39,13 @@ class BridgeIOError(BridgeError):
 
 _ERRORS: dict[str, type[BridgeError]] = {
     cls.code: cls
-    for cls in (BridgeUnsupportedError, BridgeNotFoundError, BridgePermissionDeniedError, BridgeCancelledError, BridgeIOError)
+    for cls in (
+        BridgeUnsupportedError,
+        BridgeNotFoundError,
+        BridgePermissionDeniedError,
+        BridgeCancelledError,
+        BridgeIOError,
+    )
 }
 
 

@@ -15,7 +15,7 @@ const target = path.join(desktopRoot, "resources", "build-config.json");
 const keepExisting = process.argv.includes("--keep-existing");
 const requireTelegram = process.argv.includes("--require-telegram");
 
-if (keepExisting && await exists(target)) {
+if (keepExisting && (await exists(target))) {
   console.log("build-config: keeping existing resources/build-config.json");
   process.exit(0);
 }
@@ -39,7 +39,9 @@ const updatePublicKey = process.env[UPDATE_PUBLIC_KEY_ENV]?.trim();
 if (updatePublicKey) candidate[UPDATE_PUBLIC_KEY_FIELD] = updatePublicKey;
 const parsed = parseBuildConfig(candidate, { allowLoopbackInsecure: false });
 const { rejected } = parsed;
-const config = parsed.updatePublicKey ? { ...parsed.config, [UPDATE_PUBLIC_KEY_FIELD]: parsed.updatePublicKey } : parsed.config;
+const config = parsed.updatePublicKey
+  ? { ...parsed.config, [UPDATE_PUBLIC_KEY_FIELD]: parsed.updatePublicKey }
+  : parsed.config;
 if (rejected.length) {
   console.error(`build-config: invalid values for ${rejected.join(", ")}`);
   process.exit(1);

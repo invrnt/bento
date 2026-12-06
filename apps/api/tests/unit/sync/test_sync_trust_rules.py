@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
+from tests.integration.db.support import NOW, migrated_session_factory
 
 from bento.adapters.repositories import SQLiteFolderRepository
 from bento.adapters.repositories.devices import SQLiteDeviceRepository
@@ -45,7 +46,6 @@ from bento.infrastructure.db.models import (
     SyncStateModel,
 )
 from bento.ports.sync import EntityState
-from tests.integration.db.support import NOW, migrated_session_factory
 
 LOCAL = "dev_local"
 PEER = "dev_peer"
@@ -59,7 +59,9 @@ def hlc(offset_ms: int = 0, counter: int = 0, device: str = PEER) -> str:
     return f"{NOW_MS + offset_ms:016d}-{counter:06d}-{device}"
 
 
-def op(entity: SyncEntity, entity_id: str, at: str, fields: dict[str, Any] | None = None, *, purge: bool = False) -> SyncOperation:
+def op(
+    entity: SyncEntity, entity_id: str, at: str, fields: dict[str, Any] | None = None, *, purge: bool = False
+) -> SyncOperation:
     return SyncOperation(
         op_id=f"op-{entity_id}-{at}",
         hlc=at,
@@ -76,7 +78,9 @@ def factory(tmp_path: Path) -> sessionmaker[Session]:
     session_factory = migrated_session_factory(tmp_path, session_hooks=False)
     install_change_capture(session_factory, now_ms=lambda: NOW_MS, now=lambda: NOW)
     with session_scope(session_factory) as session:
-        session.add(SyncStateModel(key="capture", value=json.dumps({"vault_id": "vlt_t", "device_id": LOCAL}), updated_at=NOW))
+        session.add(
+            SyncStateModel(key="capture", value=json.dumps({"vault_id": "vlt_t", "device_id": LOCAL}), updated_at=NOW)
+        )
     return session_factory
 
 
@@ -197,8 +201,15 @@ def test_snapshot_states_with_untrusted_clocks_are_not_applied(factory: sessionm
 
 
 def device_fields(public_key: str = "a2V5", **overrides: Any) -> dict[str, Any]:
-    return {"name": "Teléfono", "platform": "linux", "public_key": public_key, "telegram_auth_hash": None,
-            "added_at": ISO, "removed_at": None, **overrides}
+    return {
+        "name": "Teléfono",
+        "platform": "linux",
+        "public_key": public_key,
+        "telegram_auth_hash": None,
+        "added_at": ISO,
+        "removed_at": None,
+        **overrides,
+    }
 
 
 def device_row(factory: sessionmaker[Session], device_id: str) -> DeviceModel | None:
@@ -236,13 +247,19 @@ def test_devices_are_never_purged_or_reactivated_by_peers(factory: sessionmaker[
     with session_scope(factory) as session:
         session.add(SyncStateModel(key="removed_device_ids", value=json.dumps(["dev_phone"]), updated_at=NOW))
     apply(factory, op(SyncEntity.DEVICE, "dev_phone", hlc(6), {"removed_at": ISO}))
-    apply(factory, op(SyncEntity.DEVICE, "dev_phone", hlc(7, device="dev_phone"), {"removed_at": None}), sender="dev_phone")
+    apply(
+        factory,
+        op(SyncEntity.DEVICE, "dev_phone", hlc(7, device="dev_phone"), {"removed_at": None}),
+        sender="dev_phone",
+    )
 
     row = device_row(factory, "dev_phone")
     assert row is not None and row.removed_at is not None
 
 
-def test_devices_first_seen_through_sync_need_review_unless_they_predate_this_device(factory: sessionmaker[Session]) -> None:
+def test_devices_first_seen_through_sync_need_review_unless_they_predate_this_device(
+    factory: sessionmaker[Session],
+) -> None:
     apply(factory, op(SyncEntity.DEVICE, "dev_new", hlc(), device_fields()), sender="dev_peer")
 
     new = asyncio.run(SQLiteDeviceRepository(factory).get("dev_new"))

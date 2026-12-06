@@ -7,8 +7,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from alembic.script import ScriptDirectory
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 
 from bento.domain.devices import DevicePlatform
 from bento.domain.settings_registry import PLATFORM_DEFAULTS, platform_default
@@ -90,14 +90,21 @@ def test_platform_defaults_apply_only_on_android_and_saved_values_win(tmp_path: 
     for key, value in PLATFORM_DEFAULTS["android"].items():
         assert getattr(android, key) == value
         assert platform_default(key, "auto") == getattr(desktop, key)
-    assert (desktop.backup_wifi_only, desktop.ocr_requires_charging, desktop.backup_only_charging) == (False, False, False)
+    assert (desktop.backup_wifi_only, desktop.ocr_requires_charging, desktop.backup_only_charging) == (
+        False,
+        False,
+        False,
+    )
 
     from bento.domain.settings import PersistedSettings
 
     saved = PersistedSettings(values={"backup_wifi_only": "false"})
-    assert load_effective_settings(
-        Settings(data_dir=str(tmp_path)), environ={"BENTO_PLATFORM": "android"}, persisted=saved
-    ).backup_wifi_only is False
+    assert (
+        load_effective_settings(
+            Settings(data_dir=str(tmp_path)), environ={"BENTO_PLATFORM": "android"}, persisted=saved
+        ).backup_wifi_only
+        is False
+    )
 
 
 def test_process_secrets_put_holds_and_blank_forgets() -> None:

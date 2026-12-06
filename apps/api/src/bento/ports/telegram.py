@@ -66,7 +66,9 @@ class VaultTransportPort(Protocol):
         """Post and pin a new header (unpinning the previous one). Returns its message id."""
         ...
 
-    async def post_sync_document(self, layout: VaultLayout, kind: SyncMessageKind, payload: bytes) -> SyncMessageRef: ...
+    async def post_sync_document(
+        self, layout: VaultLayout, kind: SyncMessageKind, payload: bytes
+    ) -> SyncMessageRef: ...
 
     async def post_sync_text(self, layout: VaultLayout, kind: SyncMessageKind, text: str) -> SyncMessageRef:
         """Plaintext Sync messages are only used for fallback pairing requests/offers."""
@@ -79,7 +81,9 @@ class VaultTransportPort(Protocol):
         Edited messages are listed with `edited=True`."""
         ...
 
-    async def download_sync_document(self, layout: VaultLayout, message_id: int, *, max_bytes: int | None = None) -> bytes:
+    async def download_sync_document(
+        self, layout: VaultLayout, message_id: int, *, max_bytes: int | None = None
+    ) -> bytes:
         """The document of one Sync message. With `max_bytes`, a larger document raises `ValidationFailedError`
         before it is downloaded (the size is read again from the message, which may have been edited). A message
         that was edited raises `IntegrityError(SYNC_MESSAGE_EDITED)` before anything is downloaded."""
@@ -91,7 +95,9 @@ class VaultTransportPort(Protocol):
         """Block until a new Sync or Inbox message arrives or the timeout elapses. True when activity arrived."""
         ...
 
-    async def list_inbox(self, layout: VaultLayout, *, after_message_id: int, limit: int = 50) -> tuple[InboxItem, ...]: ...
+    async def list_inbox(
+        self, layout: VaultLayout, *, after_message_id: int, limit: int = 50
+    ) -> tuple[InboxItem, ...]: ...
 
     async def download_inbox_item(self, layout: VaultLayout, message_id: int, destination: Path) -> Path: ...
 

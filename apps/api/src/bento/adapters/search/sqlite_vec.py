@@ -295,9 +295,7 @@ class SQLiteVecSearchIndex:
         with session_scope(self._session_factory) as session:
             rows = session.execute(text(f"SELECT id, state FROM {SPACES_TABLE} ORDER BY created_at, id")).all()
         return tuple(
-            str(space_id)
-            for space_id, state in rows
-            if include_retired or state != EmbeddingSpaceState.RETIRED.value
+            str(space_id) for space_id, state in rows if include_retired or state != EmbeddingSpaceState.RETIRED.value
         )
 
     async def rebuild_space_index(self, space_id: str) -> bool:
@@ -383,7 +381,9 @@ class SQLiteVecSearchIndex:
             raise ValueError("Spaces become active only through activate_space()")
         now = self._clock.now()
         with session_scope(self._session_factory) as session:
-            existing = session.execute(text(f"SELECT state FROM {SPACES_TABLE} WHERE id = :id"), {"id": space.id}).scalar()
+            existing = session.execute(
+                text(f"SELECT state FROM {SPACES_TABLE} WHERE id = :id"), {"id": space.id}
+            ).scalar()
             if existing is None:
                 session.execute(
                     text(
@@ -429,7 +429,11 @@ class SQLiteVecSearchIndex:
             ]
             session.execute(
                 text(f"UPDATE {SPACES_TABLE} SET state = :retired WHERE state = :active AND id != :id"),
-                {"retired": EmbeddingSpaceState.RETIRED.value, "active": EmbeddingSpaceState.ACTIVE.value, "id": space_id},
+                {
+                    "retired": EmbeddingSpaceState.RETIRED.value,
+                    "active": EmbeddingSpaceState.ACTIVE.value,
+                    "id": space_id,
+                },
             )
             session.execute(
                 text(f"UPDATE {SPACES_TABLE} SET state = :active, activated_at = :now WHERE id = :id").bindparams(
@@ -548,7 +552,9 @@ def stored_embeddings(session: Session, asset_ids: Sequence[str]) -> dict[str, l
     ).mappings():
         page = row["page"]
         chunks.setdefault((str(row["space_id"]), str(row["asset_id"])), []).append(
-            StoredChunk(chunk_no=int(row["chunk_no"]), page=int(page) if page is not None else None, vector=bytes(row["vector"]))
+            StoredChunk(
+                chunk_no=int(row["chunk_no"]), page=int(page) if page is not None else None, vector=bytes(row["vector"])
+            )
         )
     result: dict[str, list[StoredEmbedding]] = {}
     for asset_id, spaces in order.items():
@@ -562,7 +568,9 @@ def stored_embeddings(session: Session, asset_ids: Sequence[str]) -> dict[str, l
             if not valid:
                 continue
             result.setdefault(asset_id, []).append(
-                StoredEmbedding(space_id=space, asset_id=asset_id, provider=str(meta["provider"]), dimensions=dims, chunks=valid)
+                StoredEmbedding(
+                    space_id=space, asset_id=asset_id, provider=str(meta["provider"]), dimensions=dims, chunks=valid
+                )
             )
     return result
 
@@ -610,7 +618,9 @@ def _dbapi_connection(session: Session) -> sqlite3.Connection:
 
 def _table_exists(session: Session, name: str) -> bool:
     return (
-        session.execute(text("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :name"), {"name": name}).scalar()
+        session.execute(
+            text("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :name"), {"name": name}
+        ).scalar()
         is not None
     )
 
@@ -622,7 +632,9 @@ def _vec_table_exists(session: Session, space_id: str) -> bool:
 def _has_vectors(session: Session, space_id: str) -> bool:
     """Whether the space has chunks (an empty or retired space gets no search table)."""
     return (
-        session.execute(text(f"SELECT 1 FROM {CHUNKS_TABLE} WHERE space_id = :space_id LIMIT 1"), {"space_id": space_id}).scalar()
+        session.execute(
+            text(f"SELECT 1 FROM {CHUNKS_TABLE} WHERE space_id = :space_id LIMIT 1"), {"space_id": space_id}
+        ).scalar()
         is not None
     )
 
@@ -718,7 +730,9 @@ def _vec_table_consistent(session: Session, space_id: str) -> bool:
         ),
         {"space_id": space_id},
     ).scalar()
-    rows = session.execute(text(f"SELECT COUNT(*) FROM {ROWS_TABLE} WHERE space_id = :space_id"), {"space_id": space_id}).scalar()
+    rows = session.execute(
+        text(f"SELECT COUNT(*) FROM {ROWS_TABLE} WHERE space_id = :space_id"), {"space_id": space_id}
+    ).scalar()
     vectors = session.execute(text(f"SELECT COUNT(*) FROM {vec_table_name(space_id)}")).scalar()
     return int(chunks or 0) == int(mapped or 0) == int(rows or 0) == int(vectors or 0)
 
@@ -736,7 +750,10 @@ def _insert_vec_rows(session: Session, space_id: str, asset_id: str, chunks: Ite
             ),
             {"space_id": space_id, "asset_id": asset_id, "chunk_no": chunk_no},
         ).scalar_one()
-        session.execute(text(f"INSERT INTO {table} (rowid, embedding) VALUES (:rowid, :embedding)"), {"rowid": rowid, "embedding": vector})
+        session.execute(
+            text(f"INSERT INTO {table} (rowid, embedding) VALUES (:rowid, :embedding)"),
+            {"rowid": rowid, "embedding": vector},
+        )
 
 
 def _delete_asset_chunks(session: Session, space_id: str, asset_id: str, *, vec_ready: bool) -> None:
@@ -829,14 +846,16 @@ def _persist_metadata(session: Session, space_id: str, record: EmbeddingRecord, 
 
 def embedding_row_id(space_id: str, asset_id: str) -> str:
     """`asset_embeddings.id`: one metadata row per (space, asset)."""
-    digest = hashlib.sha256(f"{space_id}\n{asset_id}".encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(f"{space_id}\n{asset_id}".encode()).hexdigest()
     return f"emb_{digest[:40]}"
 
 
 # Search
 
 
-def _sqlite_vec_distances(session: Session, space_id: str, vector: Vector, *, limit: int) -> list[tuple[str, int, float]]:
+def _sqlite_vec_distances(
+    session: Session, space_id: str, vector: Vector, *, limit: int
+) -> list[tuple[str, int, float]]:
     # Each asset has at most MAX_CHUNKS_PER_ASSET chunks, so the best chunk of every top-`limit` asset is among
     # the nearest `limit * MAX_CHUNKS_PER_ASSET` chunks: the result equals the exact scan.
     k = min(limit * MAX_CHUNKS_PER_ASSET, _KNN_MAX)

@@ -247,7 +247,9 @@ def build_worker_embedding(
     provider = provider if provider is not None else str(getattr(settings, "embeddings_provider", "disabled"))
     dimensions = int(getattr(settings, "embedding_dimensions", 768))
     if provider == "mock":
-        return WorkerEmbedding(provider=MockEmbeddingProvider(dimensions=dimensions), runtime=None, dimensions=dimensions)
+        return WorkerEmbedding(
+            provider=MockEmbeddingProvider(dimensions=dimensions), runtime=None, dimensions=dimensions
+        )
     if provider not in SMART_PROVIDERS:
         return WorkerEmbedding(provider=DisabledEmbeddingProvider(), runtime=None, dimensions=dimensions)
     targets = SettingsRuntimeTargets(settings, catalog=catalog, store=store, load_status=load_status, provider=provider)
@@ -325,4 +327,3 @@ def _served_model(
             return None
 
     return current
-

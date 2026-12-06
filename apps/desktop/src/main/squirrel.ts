@@ -33,13 +33,17 @@ export interface SquirrelDependencies {
   appDataDirectory: string;
   description: string;
   runUpdate(args: string[]): Promise<void>;
-  writeShortcutLink(shortcutPath: string, operation: "create", options: {
-    target: string;
-    description: string;
-    icon: string;
-    iconIndex: number;
-    appUserModelId: string;
-  }): boolean;
+  writeShortcutLink(
+    shortcutPath: string,
+    operation: "create",
+    options: {
+      target: string;
+      description: string;
+      icon: string;
+      iconIndex: number;
+      appUserModelId: string;
+    },
+  ): boolean;
   removeFile(filePath: string): Promise<void>;
   removeLoginItem(stubExecutable: string): void;
   removeProtocolClient(stubExecutable: string): void;
@@ -68,7 +72,15 @@ export async function handleSquirrelEvent(event: SquirrelEvent, dependencies: Sq
   }
   await dependencies.runUpdate(["--removeShortcut", executableName]).catch(() => undefined);
   await dependencies.removeFile(shortcut).catch(() => undefined);
-  try { dependencies.removeLoginItem(stub); } catch { /* best effort */ }
-  try { dependencies.removeProtocolClient(stub); } catch { /* best effort */ }
+  try {
+    dependencies.removeLoginItem(stub);
+  } catch {
+    /* best effort */
+  }
+  try {
+    dependencies.removeProtocolClient(stub);
+  } catch {
+    /* best effort */
+  }
   return true;
 }

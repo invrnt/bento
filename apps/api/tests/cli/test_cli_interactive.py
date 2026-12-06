@@ -7,10 +7,10 @@ from typing import Any
 
 import httpx
 import pytest
+from tests.cli.test_cli_mock_flows import FakeApi, _pairing, _status_api, body
 
 from bento.interfaces.cli.app import run
 from bento.interfaces.cli.commands import pairing as pairing_module
-from tests.cli.test_cli_mock_flows import FakeApi, _pairing, _status_api, body
 
 
 class Tty(io.StringIO):
@@ -36,16 +36,41 @@ def _fast_polling(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pairing_module, "POLL_SECONDS", 0.0)
 
 
-READY = {"state": "ready", "vault_id": "vlt_1", "created_at": None, "recovery_kit_saved": True, "devices_count": 1, "usage": {"files": 0, "bytes": 0}, "other_vaults": 0}
+READY = {
+    "state": "ready",
+    "vault_id": "vlt_1",
+    "created_at": None,
+    "recovery_kit_saved": True,
+    "devices_count": 1,
+    "usage": {"files": 0, "bytes": 0},
+    "other_vaults": 0,
+}
 
 
 def test_setup_creates_the_vault_confirms_the_kit_and_offers_backups(cli_env: dict[str, str]) -> None:
     api = _status_api("no_vault")
     api.on("GET", "/vault", api.routes[("GET", "/vault")][0], lambda _r: READY)
-    api.on("POST", "/vault", {"vault": {**READY, "recovery_kit_saved": False}, "recovery_code": "ABCD-EFGH-JKLM", "recovery_qr": {"size": 1, "rows": ["1"]}})
+    api.on(
+        "POST",
+        "/vault",
+        {
+            "vault": {**READY, "recovery_kit_saved": False},
+            "recovery_code": "ABCD-EFGH-JKLM",
+            "recovery_qr": {"size": 1, "rows": ["1"]},
+        },
+    )
     api.on("POST", "/vault/recovery-code/confirm", READY)
     api.on("GET", "/backup/sources", {"items": []})
-    api.on("GET", "/backup/suggestions", {"items": [{"path": "/home/ana/Imágenes", "label": "Imágenes", "kind": "pictures"}, {"path": "/home/ana/Descargas", "label": "Descargas", "kind": "downloads"}]})
+    api.on(
+        "GET",
+        "/backup/suggestions",
+        {
+            "items": [
+                {"path": "/home/ana/Imágenes", "label": "Imágenes", "kind": "pictures"},
+                {"path": "/home/ana/Descargas", "label": "Descargas", "kind": "downloads"},
+            ]
+        },
+    )
     api.on("POST", "/backup/sources", lambda request: {"id": "src_1", **body(request)})
     # create? (Enter = yes) · last group: wrong, then right · back up Imágenes: s · Descargas: n
     code, stdout, stderr = run_tty(["setup"], api, "\nXXXX\njklm\ns\nn\n", cli_env)
@@ -53,7 +78,9 @@ def test_setup_creates_the_vault_confirms_the_kit_and_offers_backups(cli_env: di
     assert "ABCD-EFGH-JKLM" in stdout and "no se volverá a mostrar" in stdout
     assert "No coincide" in stderr
     assert body(api.calls("POST", "/vault/recovery-code/confirm")[0]) == {"last_group": "JKLM"}
-    assert [body(request) for request in api.calls("POST", "/backup/sources")] == [{"path": "/home/ana/Imágenes", "label": "Imágenes"}]
+    assert [body(request) for request in api.calls("POST", "/backup/sources")] == [
+        {"path": "/home/ana/Imágenes", "label": "Imágenes"}
+    ]
     assert "Tu nube Bento está lista" in stdout
 
 
@@ -75,8 +102,16 @@ def test_setup_on_a_locked_device_joins_with_a_typed_code(cli_env: dict[str, str
 def test_host_rejects_when_the_emojis_do_not_match(cli_env: dict[str, str]) -> None:
     api = FakeApi()
     api.on("POST", "/pairing/host", _pairing("waiting"))
-    api.on("GET", "/pairing/pair_1", _pairing("awaiting_approval", peer={"device_name": "Raro", "platform": "linux"}, sas=["🐙", "🌵", "🎈", "🚀"]))
-    api.on("POST", "/pairing/pair_1/reject", _pairing("rejected", error={"code": "pairing_rejected", "message": "rejected"}))
+    api.on(
+        "GET",
+        "/pairing/pair_1",
+        _pairing("awaiting_approval", peer={"device_name": "Raro", "platform": "linux"}, sas=["🐙", "🌵", "🎈", "🚀"]),
+    )
+    api.on(
+        "POST",
+        "/pairing/pair_1/reject",
+        _pairing("rejected", error={"code": "pairing_rejected", "message": "rejected"}),
+    )
     code, stdout, stderr = run_tty(["pair", "--wait"], api, "n\n", cli_env)
     assert code == 4
     assert "¿Coinciden los emojis?" in stderr

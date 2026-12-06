@@ -1,8 +1,8 @@
 import { appLocale } from "../../lib/format";
 
+export type { MessageParams } from "../../lib/format";
 // Shared formatters live in lib/format.ts; `tf` is the short name used across the core flows.
 export { formatBytes, formatDuration, formatMessage as tf } from "../../lib/format";
-export type { MessageParams } from "../../lib/format";
 
 // ES2023 `useGrouping: "always"`; the ES2022 lib in tsconfig only types booleans.
 const alwaysGroup = { useGrouping: "always" } as unknown as Intl.NumberFormatOptions;

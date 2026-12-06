@@ -62,15 +62,21 @@ describe("rate limiting", () => {
 
     for (let i = 0; i < LIMIT; i += 1) {
       // Every request comes from a different address inside the same /64.
-      const response = await roomRequest(freshNameplate(), "guest", { "CF-Connecting-IP": `${prefix}:${hex()}:${hex()}::${i + 1}` });
+      const response = await roomRequest(freshNameplate(), "guest", {
+        "CF-Connecting-IP": `${prefix}:${hex()}:${hex()}::${i + 1}`,
+      });
       expect(response.status).toBe(101);
       response.webSocket?.accept();
       response.webSocket?.close(1000, "done");
     }
-    const limited = await roomRequest(freshNameplate(), "guest", { "CF-Connecting-IP": `${prefix}:ffff:ffff:ffff:ffff` });
+    const limited = await roomRequest(freshNameplate(), "guest", {
+      "CF-Connecting-IP": `${prefix}:ffff:ffff:ffff:ffff`,
+    });
     expect(limited.status).toBe(429);
 
-    const neighbour = await roomRequest(freshNameplate(), "guest", { "CF-Connecting-IP": `2001:db8:${hex()}:${hex()}::1` });
+    const neighbour = await roomRequest(freshNameplate(), "guest", {
+      "CF-Connecting-IP": `2001:db8:${hex()}:${hex()}::1`,
+    });
     expect(neighbour.status).toBe(101);
     neighbour.webSocket?.accept();
     neighbour.webSocket?.close(1000, "done");
@@ -91,7 +97,19 @@ describe("rate-limit subjects", () => {
   });
 
   it("puts anything malformed into one shared bucket", () => {
-    for (const value of [null, "", "unknown", "256.0.0.1", "01.2.3.4", "1.2.3", "2001:db8::1::2", "2001:db8:1:2:3:4:5:6:7", "12345::1", "2001:db8:g::1", "1:2:3:4:5:6:7:8::"]) {
+    for (const value of [
+      null,
+      "",
+      "unknown",
+      "256.0.0.1",
+      "01.2.3.4",
+      "1.2.3",
+      "2001:db8::1::2",
+      "2001:db8:1:2:3:4:5:6:7",
+      "12345::1",
+      "2001:db8:g::1",
+      "1:2:3:4:5:6:7:8::",
+    ]) {
       expect(rateLimitSubject(value)).toBe("unknown");
     }
   });
@@ -109,12 +127,17 @@ describe("per-nameplate connection limit", () => {
     await expectError(await connect(nameplate, "host", randomIp()), "nameplate_taken");
 
     const stub = roomStub(nameplate);
-    const attempts = await runInDurableObject(stub, (_instance, ctx) => ctx.storage.kv.get<AttemptWindow>(ATTEMPTS_KEY));
+    const attempts = await runInDurableObject(stub, (_instance, ctx) =>
+      ctx.storage.kv.get<AttemptWindow>(ATTEMPTS_KEY),
+    );
     expect(attempts?.count).toBe(NAMEPLATE_ATTEMPT_LIMIT);
 
     // Once the window has passed, the nameplate works again.
     await runInDurableObject(stub, (_instance, ctx) => {
-      ctx.storage.kv.put(ATTEMPTS_KEY, { started_at: Date.now() - NAMEPLATE_ATTEMPT_WINDOW_MS - 1, count: NAMEPLATE_ATTEMPT_LIMIT });
+      ctx.storage.kv.put(ATTEMPTS_KEY, {
+        started_at: Date.now() - NAMEPLATE_ATTEMPT_WINDOW_MS - 1,
+        count: NAMEPLATE_ATTEMPT_LIMIT,
+      });
     });
     const host = await openHost(nameplate);
     host.close();

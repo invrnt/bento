@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
+from tests.integration.db.support import NOW, FixedClock, make_asset, migrated_session_factory
 
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog, SQLiteThumbnailCatalog
 from bento.adapters.repositories import SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository
@@ -30,7 +31,6 @@ from bento.infrastructure.db.models import (
     SyncPurgedModel,
     SyncStateModel,
 )
-from tests.integration.db.support import NOW, FixedClock, make_asset, migrated_session_factory
 
 DEVICE = "dev_capture"
 
@@ -41,7 +41,9 @@ def factory(tmp_path: Path) -> sessionmaker[Session]:
     ticks = iter(range(1_000, 10_000_000, 10))
     install_change_capture(session_factory, now_ms=lambda: next(ticks), now=lambda: NOW)
     with session_scope(session_factory) as session:
-        session.add(SyncStateModel(key="capture", value=json.dumps({"vault_id": "vlt_t", "device_id": DEVICE}), updated_at=NOW))
+        session.add(
+            SyncStateModel(key="capture", value=json.dumps({"vault_id": "vlt_t", "device_id": DEVICE}), updated_at=NOW)
+        )
     return session_factory
 
 
@@ -66,7 +68,9 @@ def remote_blob(asset_id: str, *, blob_id: str = "blob_1", parts: int = 1) -> Bl
         size_bytes=300,
         sha256="b" * 64,
         encryption=EncryptionMetadata(mode=EncryptionMode.AES_GCM_STREAM, key_epoch=1, format_version=2),
-        parts=tuple(BlobPart(index=i, channel_id="-1001", message_id=str(10 + i), size_bytes=100) for i in range(parts)),
+        parts=tuple(
+            BlobPart(index=i, channel_id="-1001", message_id=str(10 + i), size_bytes=100) for i in range(parts)
+        ),
     )
 
 
@@ -82,13 +86,20 @@ def test_insert_update_delete_produce_upsert_diff_and_purge(factory: sessionmake
 
     asyncio.run(scenario())
     assert ops(factory) == [
-        ("folder", "folder_1", "upsert", {"name": "Docs", "parent_id": None, "created_at": NOW.isoformat(), "deleted_at": None}),
+        (
+            "folder",
+            "folder_1",
+            "upsert",
+            {"name": "Docs", "parent_id": None, "created_at": NOW.isoformat(), "deleted_at": None},
+        ),
         ("folder", "folder_1", "upsert", {"name": "Papeles"}),
         ("folder", "folder_1", "purge", {}),
     ]
     with session_scope(factory) as session:
         assert session.get(SyncPurgedModel, ("folder", "folder_1")) is not None
-        assert list(session.scalars(select(SyncFieldClockModel).where(SyncFieldClockModel.entity_id == "folder_1"))) == []
+        assert (
+            list(session.scalars(select(SyncFieldClockModel).where(SyncFieldClockModel.entity_id == "folder_1"))) == []
+        )
 
 
 def test_untracked_columns_and_timezone_round_trips_are_not_changes(factory: sessionmaker[Session]) -> None:
@@ -99,7 +110,9 @@ def test_untracked_columns_and_timezone_round_trips_are_not_changes(factory: ses
         clear(factory)
         stored = await assets.get("asset_1")
         assert stored is not None
-        await assets.save(replace(stored, processing_state=ProcessingState.FAILED_PARTIAL, updated_at=NOW.replace(hour=13)))
+        await assets.save(
+            replace(stored, processing_state=ProcessingState.FAILED_PARTIAL, updated_at=NOW.replace(hour=13))
+        )
         await assets.save(stored.toggle_favorite(NOW))
 
     asyncio.run(scenario())
@@ -129,7 +142,12 @@ def test_local_blob_refs_are_ignored_until_they_become_remote_with_parts_folded(
         await SQLiteAssetRepository(factory).add(make_asset("asset_1"))
         catalog = SQLiteBlobRefCatalog(factory, FixedClock())
         local = BlobRef(
-            id="blob_1", asset_id="asset_1", backend=StorageBackend.LOCAL, kind=BlobKind.ORIGINAL, object_key="o/1", size_bytes=128
+            id="blob_1",
+            asset_id="asset_1",
+            backend=StorageBackend.LOCAL,
+            kind=BlobKind.ORIGINAL,
+            object_key="o/1",
+            size_bytes=128,
         )
         clear(factory)
         await catalog.add(local)
@@ -142,8 +160,15 @@ def test_local_blob_refs_are_ignored_until_they_become_remote_with_parts_folded(
     assert [item[:3] for item in recorded] == [("blob", "blob_1", "upsert"), ("blob", "blob_1", "upsert")]
     full, update_only = recorded[0][3], recorded[1][3]
     assert set(full) == {
-        "asset_id", "kind", "size_bytes", "sha256", "encryption_mode", "key_epoch", "format_version",
-        "cipher_header_sha256", "parts",
+        "asset_id",
+        "kind",
+        "size_bytes",
+        "sha256",
+        "encryption_mode",
+        "key_epoch",
+        "format_version",
+        "cipher_header_sha256",
+        "parts",
     }
     assert full["parts"] == [
         {"index": 0, "channel_id": -1001, "message_id": 10, "size_bytes": 100},
@@ -158,7 +183,14 @@ def test_deleting_blob_refs_purges_only_remote_ones(factory: sessionmaker[Sessio
         catalog = SQLiteBlobRefCatalog(factory, FixedClock())
         await catalog.add(remote_blob("asset_1", blob_id="blob_remote"))
         await catalog.add(
-            BlobRef(id="blob_local", asset_id="asset_1", backend=StorageBackend.LOCAL, kind=BlobKind.THUMBNAIL, object_key="t/1", size_bytes=1)
+            BlobRef(
+                id="blob_local",
+                asset_id="asset_1",
+                backend=StorageBackend.LOCAL,
+                kind=BlobKind.THUMBNAIL,
+                object_key="t/1",
+                size_bytes=1,
+            )
         )
         clear(factory)
         with session_scope(factory) as session:
@@ -180,7 +212,11 @@ def test_album_saves_net_bulk_replaced_items_into_adds_and_removals(factory: ses
         album = replace(album, asset_ids=frozenset({"asset_a", "asset_b"}))
         await albums.save(album)
         clear(factory)
-        await albums.save(replace(album, title="Viaje 2", asset_ids=frozenset({"asset_b", "asset_c"}), updated_at=NOW.replace(hour=14)))
+        await albums.save(
+            replace(
+                album, title="Viaje 2", asset_ids=frozenset({"asset_b", "asset_c"}), updated_at=NOW.replace(hour=14)
+            )
+        )
 
     asyncio.run(scenario())
     recorded = sorted(ops(factory), key=lambda item: item[1])
@@ -191,7 +227,12 @@ def test_album_saves_net_bulk_replaced_items_into_adds_and_removals(factory: ses
             "album_item",
             "album_1:asset_c",
             "upsert",
-            {"album_id": "album_1", "asset_id": "asset_c", "created_at": NOW.replace(hour=14).isoformat(), "removed": False},
+            {
+                "album_id": "album_1",
+                "asset_id": "asset_c",
+                "created_at": NOW.replace(hour=14).isoformat(),
+                "removed": False,
+            },
         ),
     ]
 
@@ -201,8 +242,17 @@ def test_thumbnails_carry_their_asset_and_blob_ids(factory: sessionmaker[Session
         await SQLiteAssetRepository(factory).add(make_asset("asset_1"))
         clear(factory)
         catalog = SQLiteBlobRefCatalog(factory, FixedClock())
-        thumb = BlobRef(id="blob_t", asset_id="asset_1", backend=StorageBackend.LOCAL, kind=BlobKind.THUMBNAIL, object_key="t/1", size_bytes=9)
-        await SQLiteThumbnailCatalog(factory, FixedClock(), catalog).add(asset_id="asset_1", blob_ref=thumb, width=64, height=48)
+        thumb = BlobRef(
+            id="blob_t",
+            asset_id="asset_1",
+            backend=StorageBackend.LOCAL,
+            kind=BlobKind.THUMBNAIL,
+            object_key="t/1",
+            size_bytes=9,
+        )
+        await SQLiteThumbnailCatalog(factory, FixedClock(), catalog).add(
+            asset_id="asset_1", blob_ref=thumb, width=64, height=48
+        )
 
     asyncio.run(scenario())
     [(entity, _, kind, fields)] = ops(factory)
@@ -215,7 +265,9 @@ def test_bulk_orm_updates_of_synced_columns_are_captured(factory: sessionmaker[S
         await SQLiteAssetRepository(factory).add(make_asset("asset_1"))
         clear(factory)
         with session_scope(factory) as session:
-            session.execute(update(AssetModel).where(AssetModel.id == "asset_1").values(favorite=True, processing_state="failed"))
+            session.execute(
+                update(AssetModel).where(AssetModel.id == "asset_1").values(favorite=True, processing_state="failed")
+            )
         with session_scope(factory) as session:
             session.execute(update(AssetModel).where(AssetModel.id == "asset_1").values(processing_state="indexed"))
 
@@ -239,7 +291,9 @@ def test_sync_apply_sessions_and_detached_vaults_are_never_captured(factory: ses
 def test_factories_without_capture_installed_pay_nothing(tmp_path: Path) -> None:
     plain = migrated_session_factory(tmp_path)
     with session_scope(plain) as session:
-        session.add(SyncStateModel(key="capture", value=json.dumps({"vault_id": "v", "device_id": DEVICE}), updated_at=NOW))
+        session.add(
+            SyncStateModel(key="capture", value=json.dumps({"vault_id": "v", "device_id": DEVICE}), updated_at=NOW)
+        )
         session.add(FolderModel(id="folder_1", name="A", created_at=NOW, updated_at=NOW))
     assert ops(plain) == []
 

@@ -28,7 +28,9 @@ def _asset(**changes: object) -> Asset:
         "mode": AssetMode.PHOTOS,
         "folder_id": None,
         "filename": "IMG_1.jpg",
-        "metadata": AssetMetadata(original_filename="IMG_1.jpg", mime_type="image/jpeg", size_bytes=10, sha256="a" * 64),
+        "metadata": AssetMetadata(
+            original_filename="IMG_1.jpg", mime_type="image/jpeg", size_bytes=10, sha256="a" * 64
+        ),
         "processing_state": ProcessingState.INDEXED,
         "favorite": False,
         "created_at": NOW,

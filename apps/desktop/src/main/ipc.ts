@@ -1,20 +1,20 @@
-import { BrowserWindow, dialog, IpcMain, IpcMainInvokeEvent, OpenDialogOptions } from "electron";
+import { type BrowserWindow, dialog, type IpcMain, type IpcMainInvokeEvent, type OpenDialogOptions } from "electron";
 import {
   BENTO_ORIGIN,
-  DesktopPreferences,
-  DesktopPreferencesPatch,
+  type DesktopPreferences,
+  type DesktopPreferencesPatch,
   IPC_CHANNELS,
-  LifecycleStatus,
-  PlatformMetadata,
-  ProbeResult,
-  ProgressEvent,
-  SavePdfRequest,
-  SavePdfResult,
-  SettingsApplyResult,
-  UpdateInstallResult,
-  UpdateState,
+  type LifecycleStatus,
+  type PlatformMetadata,
+  type ProbeResult,
+  type ProgressEvent,
+  type SavePdfRequest,
+  type SavePdfResult,
+  type SettingsApplyResult,
+  type UpdateInstallResult,
+  type UpdateState,
 } from "../shared/contracts";
-import { RendererTarget } from "./renderer-events";
+import type { RendererTarget } from "./renderer-events";
 import { assertMainWindowFrame } from "./sender";
 import {
   validateDirectoryPicker,
@@ -31,7 +31,10 @@ export interface IpcDependencies {
   window: () => BrowserWindow | null;
   platform: () => Promise<PlatformMetadata>;
   lifecycleStatus: () => LifecycleStatus;
-  applySettings: (request: ReturnType<typeof validateSettingsApply>, progress: (event: ProgressEvent) => void) => Promise<SettingsApplyResult>;
+  applySettings: (
+    request: ReturnType<typeof validateSettingsApply>,
+    progress: (event: ProgressEvent) => void,
+  ) => Promise<SettingsApplyResult>;
   runProbe: (request: ReturnType<typeof validateProbe>) => Promise<ProbeResult>;
   updates: {
     state: UpdateState;
@@ -119,23 +122,44 @@ export function registerIpcHandlers(dependencies: IpcDependencies): () => void {
     });
   });
   handle(IPC_CHANNELS.settingsProbe, (_event, payload) => dependencies.runProbe(validateProbe(payload)));
-  handle(IPC_CHANNELS.updatesState, (_event, payload) => { assertNoPayload(payload); return dependencies.updates.state; });
-  handle(IPC_CHANNELS.updatesCheck, (_event, payload) => { assertNoPayload(payload); return dependencies.updates.check(); });
-  handle(IPC_CHANNELS.updatesDownload, (_event, payload) => { assertNoPayload(payload); return dependencies.updates.download(); });
-  handle(IPC_CHANNELS.updatesInstall, (_event, payload) => { assertNoPayload(payload); return dependencies.updates.install(); });
-  handle(IPC_CHANNELS.preferencesGet, (_event, payload) => { assertNoPayload(payload); return dependencies.preferences.get(); });
-  handle(IPC_CHANNELS.preferencesSet, (_event, payload) => dependencies.preferences.set(validatePreferencesPatch(payload)));
-  const subscription = (stream: RendererSubscription, subscribe: boolean) => (event: IpcMainInvokeEvent, payload: unknown): void => {
+  handle(IPC_CHANNELS.updatesState, (_event, payload) => {
     assertNoPayload(payload);
-    assertMainWindowFrame(event, dependencies.window());
-    if (subscribe) stream.subscribe(event.sender);
-    else stream.unsubscribe(event.sender);
-  };
+    return dependencies.updates.state;
+  });
+  handle(IPC_CHANNELS.updatesCheck, (_event, payload) => {
+    assertNoPayload(payload);
+    return dependencies.updates.check();
+  });
+  handle(IPC_CHANNELS.updatesDownload, (_event, payload) => {
+    assertNoPayload(payload);
+    return dependencies.updates.download();
+  });
+  handle(IPC_CHANNELS.updatesInstall, (_event, payload) => {
+    assertNoPayload(payload);
+    return dependencies.updates.install();
+  });
+  handle(IPC_CHANNELS.preferencesGet, (_event, payload) => {
+    assertNoPayload(payload);
+    return dependencies.preferences.get();
+  });
+  handle(IPC_CHANNELS.preferencesSet, (_event, payload) =>
+    dependencies.preferences.set(validatePreferencesPatch(payload)),
+  );
+  const subscription =
+    (stream: RendererSubscription, subscribe: boolean) =>
+    (event: IpcMainInvokeEvent, payload: unknown): void => {
+      assertNoPayload(payload);
+      assertMainWindowFrame(event, dependencies.window());
+      if (subscribe) stream.subscribe(event.sender);
+      else stream.unsubscribe(event.sender);
+    };
   handle(IPC_CHANNELS.deepLinkSubscribe, subscription(dependencies.deepLinks, true));
   handle(IPC_CHANNELS.deepLinkUnsubscribe, subscription(dependencies.deepLinks, false));
   handle(IPC_CHANNELS.navigateSubscribe, subscription(dependencies.navigation, true));
   handle(IPC_CHANNELS.navigateUnsubscribe, subscription(dependencies.navigation, false));
-  handle(IPC_CHANNELS.savePageAsPdf, (event, payload) => dependencies.savePageAsPdf(event, validateSavePdfRequest(payload)));
+  handle(IPC_CHANNELS.savePageAsPdf, (event, payload) =>
+    dependencies.savePageAsPdf(event, validateSavePdfRequest(payload)),
+  );
 
   return () => {
     for (const channel of COMMAND_CHANNELS) dependencies.ipcMain.removeHandler(channel);
@@ -146,4 +170,4 @@ function assertNoPayload(payload: unknown): void {
   if (payload !== undefined) throw new TypeError("This IPC command does not accept a payload");
 }
 
-export { IPC_CHANNELS, BENTO_ORIGIN };
+export { BENTO_ORIGIN, IPC_CHANNELS };

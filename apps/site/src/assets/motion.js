@@ -48,13 +48,16 @@ header?.addEventListener("focusin", () => header.classList.remove("is-hidden"));
 // Scroll progress: [data-progress] gets --p from 0 to 1 while it crosses the viewport
 // ("exit" measures from the top of the page until the element has scrolled away).
 const tracked = new Set();
-const progressObserver = new IntersectionObserver((entries) => {
-  for (const entry of entries) {
-    if (entry.isIntersecting) tracked.add(entry.target);
-    else tracked.delete(entry.target);
-  }
-  schedule();
-}, { rootMargin: "15% 0px" });
+const progressObserver = new IntersectionObserver(
+  (entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) tracked.add(entry.target);
+      else tracked.delete(entry.target);
+    }
+    schedule();
+  },
+  { rootMargin: "15% 0px" },
+);
 for (const element of doc.querySelectorAll("[data-progress]")) progressObserver.observe(element);
 
 function updateProgress() {
@@ -62,7 +65,9 @@ function updateProgress() {
   const measured = [...tracked].map((element) => [element, element.getBoundingClientRect()]);
   for (const [element, rect] of measured) {
     const exit = element.getAttribute("data-progress") === "exit";
-    const progress = exit ? clamp(-rect.top / Math.max(1, rect.height * 0.9)) : clamp((height - rect.top) / (height + rect.height));
+    const progress = exit
+      ? clamp(-rect.top / Math.max(1, rect.height * 0.9))
+      : clamp((height - rect.top) / (height + rect.height));
     element.style.setProperty("--p", progress.toFixed(4));
   }
 }
@@ -85,13 +90,16 @@ globalThis.addEventListener("resize", schedule);
 for (const group of doc.querySelectorAll("[data-stagger]")) {
   [...group.children].forEach((child, index) => child.style.setProperty("--i", String(index)));
 }
-const revealObserver = new IntersectionObserver((entries) => {
-  for (const entry of entries) {
-    if (!entry.isIntersecting) continue;
-    entry.target.classList.add("is-in");
-    revealObserver.unobserve(entry.target);
-  }
-}, { rootMargin: "0px 0px -10% 0px", threshold: 0.08 });
+const revealObserver = new IntersectionObserver(
+  (entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("is-in");
+      revealObserver.unobserve(entry.target);
+    }
+  },
+  { rootMargin: "0px 0px -10% 0px", threshold: 0.08 },
+);
 for (const element of doc.querySelectorAll("[data-reveal], [data-stagger]")) revealObserver.observe(element);
 
 // Looping illustrations only animate while on screen.
@@ -101,11 +109,13 @@ const liveObserver = new IntersectionObserver((entries) => {
 for (const element of doc.querySelectorAll("[data-live]")) liveObserver.observe(element);
 
 // Story: the sticky stage follows the step closest to the middle of the viewport.
-const stories = [...doc.querySelectorAll("[data-story]")].map((story) => ({
-  stage: story.querySelector("[data-stage]"),
-  steps: [...story.querySelectorAll("[data-step]")],
-  current: null,
-})).filter((story) => story.stage && story.steps.length > 0);
+const stories = [...doc.querySelectorAll("[data-story]")]
+  .map((story) => ({
+    stage: story.querySelector("[data-stage]"),
+    steps: [...story.querySelectorAll("[data-step]")],
+    current: null,
+  }))
+  .filter((story) => story.stage && story.steps.length > 0);
 
 function updateStories() {
   const middle = globalThis.innerHeight / 2;
@@ -176,7 +186,8 @@ for (const lens of doc.querySelectorAll("[data-lens]")) {
   const setMode = (mode) => {
     const cipher = mode === "cipher";
     lens.classList.toggle("is-cipher", cipher);
-    for (const button of buttons) button.setAttribute("aria-pressed", String(button.getAttribute("data-lens-mode") === mode));
+    for (const button of buttons)
+      button.setAttribute("aria-pressed", String(button.getAttribute("data-lens-mode") === mode));
     for (const field of fields) scramble(field.element, cipher ? field.cipher : field.plain);
   };
   for (const button of buttons) {
@@ -187,11 +198,15 @@ for (const lens of doc.querySelectorAll("[data-lens]")) {
   }
   const controls = lens.querySelector("[data-lens-controls]");
   if (controls) controls.hidden = false;
-  onceVisible(lens, async () => {
-    if (!motion) return;
-    await wait(1400);
-    if (!touched) setMode("cipher");
-  }, { threshold: 0.6 });
+  onceVisible(
+    lens,
+    async () => {
+      if (!motion) return;
+      await wait(1400);
+      if (!touched) setMode("cipher");
+    },
+    { threshold: 0.6 },
+  );
 }
 
 // Pairing demo: the code types itself in, the emojis appear, the countdown runs.
@@ -228,7 +243,8 @@ for (const search of doc.querySelectorAll("[data-search-demo]")) {
   const words = (field?.getAttribute("data-words") ?? "").split("|").filter(Boolean);
   if (!field || words.length === 0 || !motion) continue;
   const show = (index) => {
-    for (const result of results) result.classList.toggle("is-match", result.getAttribute("data-result") === String(index));
+    for (const result of results)
+      result.classList.toggle("is-match", result.getAttribute("data-result") === String(index));
   };
   onceVisible(search, async () => {
     for (let round = 0; ; round = (round + 1) % words.length) {
@@ -254,26 +270,44 @@ const numberFormat = new Intl.NumberFormat(root.lang || "es");
 for (const element of doc.querySelectorAll("[data-count]")) {
   const target = Number(element.getAttribute("data-count"));
   if (!motion || !Number.isFinite(target) || target === 0) continue;
-  onceVisible(element, () => {
-    const start = performance.now();
-    const duration = 1100;
-    const step = (now) => {
-      const progress = clamp((now - start) / duration);
-      const eased = 1 - (1 - progress) ** 4;
-      element.textContent = numberFormat.format(Math.round(target * eased));
-      if (progress < 1) requestAnimationFrame(step);
-    };
-    element.textContent = "0";
-    requestAnimationFrame(step);
-  }, { threshold: 0.8 });
+  onceVisible(
+    element,
+    () => {
+      const start = performance.now();
+      const duration = 1100;
+      const step = (now) => {
+        const progress = clamp((now - start) / duration);
+        const eased = 1 - (1 - progress) ** 4;
+        element.textContent = numberFormat.format(Math.round(target * eased));
+        if (progress < 1) requestAnimationFrame(step);
+      };
+      element.textContent = "0";
+      requestAnimationFrame(step);
+    },
+    { threshold: 0.8 },
+  );
 }
 
 // Downloads: point out the visitor's own system (desktop and Android).
 const agent = (globalThis.navigator?.userAgent ?? "").toLowerCase();
-const platform = (globalThis.navigator?.userAgentData?.platform ?? globalThis.navigator?.platform ?? agent).toLowerCase();
+const platform = (
+  globalThis.navigator?.userAgentData?.platform ??
+  globalThis.navigator?.platform ??
+  agent
+).toLowerCase();
 const isAndroid = /android/u.test(agent);
 const mobile = /iphone|ipad|ipod|mobile/u.test(agent);
-const system = isAndroid ? "android" : mobile ? null : /win/u.test(platform) ? "windows" : /mac/u.test(platform) ? "macos" : /linux|x11/u.test(platform) ? "linux" : null;
+const system = isAndroid
+  ? "android"
+  : mobile
+    ? null
+    : /win/u.test(platform)
+      ? "windows"
+      : /mac/u.test(platform)
+        ? "macos"
+        : /linux|x11/u.test(platform)
+          ? "linux"
+          : null;
 if (system) {
   for (const card of doc.querySelectorAll(`[data-os="${system}"]`)) {
     card.classList.add("is-yours");
@@ -311,15 +345,19 @@ for (const stage of doc.querySelectorAll(".hero-stage")) {
   const query = stage.querySelector(".hb-query > span");
   const word = query?.textContent ?? "";
   if (query && motion) query.textContent = "";
-  onceVisible(stage, async () => {
-    stage.classList.add("is-open");
-    if (!query || !motion) return;
-    await wait(2900);
-    for (let index = 1; index <= word.length; index += 1) {
-      query.textContent = word.slice(0, index);
-      await wait(85);
-    }
-  }, { threshold: 0.3 });
+  onceVisible(
+    stage,
+    async () => {
+      stage.classList.add("is-open");
+      if (!query || !motion) return;
+      await wait(2900);
+      for (let index = 1; index <= word.length; index += 1) {
+        query.textContent = word.slice(0, index);
+        await wait(85);
+      }
+    },
+    { threshold: 0.3 },
+  );
 }
 
 // Pointer effects: a gentle tilt on the hero box and a soft light that follows the cursor.

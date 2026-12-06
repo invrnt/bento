@@ -25,7 +25,11 @@ def _render_sources(out: Output, data: dict[str, Any]) -> None:
         ]
         for source in data["items"]
     ]
-    out.table([out.t(f"col.{name}") for name in ("name", "folder", "state", "files", "pending", "scanned", "id")], rows, empty=out.t("backup.empty"))
+    out.table(
+        [out.t(f"col.{name}") for name in ("name", "folder", "state", "files", "pending", "scanned", "id")],
+        rows,
+        empty=out.t("backup.empty"),
+    )
 
 
 def ls(ctx: Context) -> int:
@@ -43,7 +47,11 @@ def add(ctx: Context) -> int:
         raise usage("Not a local directory", directory=str(directory))
     absolute = str(directory.resolve())
     existing = next(
-        (source for source in (ctx.api.get("/backup/sources").get("items") or []) if _same(source.get("path"), absolute)),
+        (
+            source
+            for source in (ctx.api.get("/backup/sources").get("items") or [])
+            if _same(source.get("path"), absolute)
+        ),
         None,
     )
     if existing is not None:
@@ -132,7 +140,10 @@ def policy(ctx: Context) -> int:
                 (out.t("backup.policy.pause_on_battery"), out.t("yes") if doc.get("pause_on_battery") else out.t("no")),
                 (out.t("backup.policy.bandwidth"), out.t("backup.policy.unlimited") if not limit else f"{limit} kbps"),
                 (out.t("backup.policy.on_battery"), out.t("yes") if doc.get("on_battery") else out.t("no")),
-                (out.t("backup.policy.effective"), out.t("backup.policy.paused_now") if doc.get("effective_paused") else out.t("backup.policy.active")),
+                (
+                    out.t("backup.policy.effective"),
+                    out.t("backup.policy.paused_now") if doc.get("effective_paused") else out.t("backup.policy.active"),
+                ),
             ]
         )
 
@@ -143,21 +154,60 @@ def policy(ctx: Context) -> int:
 ID_ARG = arg("id", en="Backup source id", es="Id de la carpeta respaldada", metavar="ID")
 
 COMMANDS = (
-    Command(("backup",), "Automatic backup of local folders", "Respaldo automático de carpetas locales", default_child="ls"),
+    Command(
+        ("backup",), "Automatic backup of local folders", "Respaldo automático de carpetas locales", default_child="ls"
+    ),
     Command(("backup", "ls"), "List backed-up folders", "Lista las carpetas respaldadas", ls, output="BackupSources"),
     Command(
         ("backup", "add"),
         "Back up a local folder (idempotent)",
         "Respalda una carpeta local (idempotente)",
         add,
-        (arg("directory", en="Local directory", es="Carpeta local", metavar="DIR"), arg("--label", en="Display name", es="Nombre visible", metavar="L")),
+        (
+            arg("directory", en="Local directory", es="Carpeta local", metavar="DIR"),
+            arg("--label", en="Display name", es="Nombre visible", metavar="L"),
+        ),
         output="BackupSource",
     ),
-    Command(("backup", "remove"), "Stop backing up a folder (uploaded files stay)", "Deja de respaldar una carpeta (lo subido se conserva)", remove, (ID_ARG,), output="BackupRemoved"),
-    Command(("backup", "enable"), "Resume a backed-up folder", "Reactiva una carpeta respaldada", enable, (ID_ARG,), output="BackupSource"),
-    Command(("backup", "disable"), "Pause a backed-up folder", "Pausa una carpeta respaldada", disable, (ID_ARG,), output="BackupSource"),
-    Command(("backup", "scan"), "Rescan a backed-up folder now", "Vuelve a revisar una carpeta ahora", scan, (ID_ARG,), output="BackupSource"),
-    Command(("backup", "suggestions"), "Suggested folders (Pictures, Documents…)", "Carpetas sugeridas (Imágenes, Documentos…)", suggestions, output="BackupSuggestions"),
+    Command(
+        ("backup", "remove"),
+        "Stop backing up a folder (uploaded files stay)",
+        "Deja de respaldar una carpeta (lo subido se conserva)",
+        remove,
+        (ID_ARG,),
+        output="BackupRemoved",
+    ),
+    Command(
+        ("backup", "enable"),
+        "Resume a backed-up folder",
+        "Reactiva una carpeta respaldada",
+        enable,
+        (ID_ARG,),
+        output="BackupSource",
+    ),
+    Command(
+        ("backup", "disable"),
+        "Pause a backed-up folder",
+        "Pausa una carpeta respaldada",
+        disable,
+        (ID_ARG,),
+        output="BackupSource",
+    ),
+    Command(
+        ("backup", "scan"),
+        "Rescan a backed-up folder now",
+        "Vuelve a revisar una carpeta ahora",
+        scan,
+        (ID_ARG,),
+        output="BackupSource",
+    ),
+    Command(
+        ("backup", "suggestions"),
+        "Suggested folders (Pictures, Documents…)",
+        "Carpetas sugeridas (Imágenes, Documentos…)",
+        suggestions,
+        output="BackupSuggestions",
+    ),
     Command(
         ("backup", "policy"),
         "Show or change the backup policy",
@@ -167,7 +217,13 @@ COMMANDS = (
             arg("--pause", en="Pause all backups", es="Pausa todos los respaldos", action="store_true"),
             arg("--resume", en="Resume backups", es="Reanuda los respaldos", action="store_true"),
             arg("--pause-on-battery", en="Pause on battery", es="Pausar con batería", choices=("on", "off")),
-            arg("--bandwidth-kbps", en="Upload limit in kbps (0 = unlimited)", es="Límite de subida en kbps (0 = sin límite)", type=int, metavar="N"),
+            arg(
+                "--bandwidth-kbps",
+                en="Upload limit in kbps (0 = unlimited)",
+                es="Límite de subida en kbps (0 = sin límite)",
+                type=int,
+                metavar="N",
+            ),
         ),
         output="BackupPolicy",
     ),

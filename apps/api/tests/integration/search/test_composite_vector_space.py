@@ -4,6 +4,9 @@ import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tests.integration.db.support import FixedClock, make_asset, migrated_session_factory
+from tests.integration.search.vector_support import record, space, unit
+
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.adapters.search.composite import CompositeSearchIndex
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
@@ -11,9 +14,6 @@ from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
 from bento.domain.assets import AssetKind
 from bento.domain.search import MatchReason, SearchQuery
 from bento.domain.smart_search import EmbeddingSpace, truncate_and_renormalize
-
-from tests.integration.db.support import FixedClock, make_asset, migrated_session_factory
-from tests.integration.search.vector_support import record, space, unit
 
 QUERY_VECTOR = unit(1.0, 0.0, 0.0, 0.0)
 

@@ -2,8 +2,8 @@ import { ArrowLeft, Compass } from "lucide-react";
 
 import { Button } from "../components/Button";
 import { EmptyState } from "../components/States";
-import { t } from "../i18n/dictionary";
 import type { MessageKey } from "../i18n/dictionary";
+import { t } from "../i18n/dictionary";
 
 export type RoutePlaceholderProps = {
   bodyKey: MessageKey;

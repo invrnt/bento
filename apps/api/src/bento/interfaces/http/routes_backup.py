@@ -177,7 +177,7 @@ async def add_backup_source(request: Request, body: BackupSourceCreateRequest) -
 
 @router.post("/backup/import-once", response_model=BackupSourceResponse)
 async def import_folder_once(request: Request, body: BackupImportOnceRequest) -> BackupSourceResponse | JSONResponse:
-    """"Importar una carpeta una vez": uploads a folder without watching it; the source goes away when done."""
+    """ "Importar una carpeta una vez": uploads a folder without watching it; the source goes away when done."""
     try:
         return _source(await pipeline(request).backup.import_once(body.path, body.label))
     except DomainError as exc:
@@ -226,7 +226,7 @@ async def backup_suggestions(request: Request) -> BackupSuggestionsResponse | JS
 
 @router.post("/backup/suggestions/ack", response_model=BackupSuggestionsAckResponse)
 async def acknowledge_backup_suggestions(request: Request) -> BackupSuggestionsAckResponse | JSONResponse:
-    """"Revisar": every folder listed so far stops being new."""
+    """ "Revisar": every folder listed so far stops being new."""
     try:
         return BackupSuggestionsAckResponse(acknowledged=await pipeline(request).backup.acknowledge_suggestions())
     except DomainError as exc:
@@ -292,7 +292,7 @@ async def backup_status(request: Request) -> BackupStatusResponse | JSONResponse
 
 @router.post("/backup/run-now", status_code=202, response_model=BackupRunNowResponse)
 async def backup_run_now(request: Request) -> BackupRunNowResponse | JSONResponse:
-    """"Respaldar ahora": lifts the Wi-Fi rule for the current backlog (battery and thermal rules still apply)."""
+    """ "Respaldar ahora": lifts the Wi-Fi rule for the current backlog (battery and thermal rules still apply)."""
     try:
         from bento.adapters.device_state import SQLiteRunNowState
         from bento.infrastructure.db.clock import SystemClock
@@ -309,7 +309,9 @@ async def backup_run_now(request: Request) -> BackupRunNowResponse | JSONRespons
 
 
 @router.get("/backup/free-up-space/preview", response_model=FreeUpSpacePreviewResponse)
-async def free_up_space_preview(request: Request, source_id: str | None = None) -> FreeUpSpacePreviewResponse | JSONResponse:
+async def free_up_space_preview(
+    request: Request, source_id: str | None = None
+) -> FreeUpSpacePreviewResponse | JSONResponse:
     try:
         preview = await pipeline(request).backup.free_up_space_preview(source_id)
         return FreeUpSpacePreviewResponse(
@@ -325,7 +327,9 @@ async def free_up_space_preview(request: Request, source_id: str | None = None) 
 
 
 @router.post("/backup/free-up-space/confirm", response_model=FreeUpSpaceConfirmResponse)
-async def free_up_space_confirm(request: Request, body: FreeUpSpaceConfirmRequest) -> FreeUpSpaceConfirmResponse | JSONResponse:
+async def free_up_space_confirm(
+    request: Request, body: FreeUpSpaceConfirmRequest
+) -> FreeUpSpaceConfirmResponse | JSONResponse:
     try:
         freed = await pipeline(request).backup.free_up_space_confirm(tuple(str(item)[:64] for item in body.media_ids))
         return FreeUpSpaceConfirmResponse(freed=freed)

@@ -78,7 +78,9 @@ def test_resolve_errors(client: TestClient) -> None:
     error = _error(client.get("/api/drive/resolve", params={"path": "/Docs"}), 409, "path_ambiguous")
     assert error["details"]["path"] == "/Docs"
     assert [c["id"] for c in error["details"]["candidates"]] == [docs["id"], duplicate["id"]]
-    assert all(c["kind"] == "folder" and c["path"] == "/Docs" and c["created_at"] for c in error["details"]["candidates"])
+    assert all(
+        c["kind"] == "folder" and c["path"] == "/Docs" and c["created_at"] for c in error["details"]["candidates"]
+    )
 
     error = _error(client.get("/api/drive/resolve", params={"path": "/Nada/x"}), 404, "path_not_found")
     assert error["details"] == {"path": "/Nada/x", "missing_from": 0}
@@ -113,7 +115,10 @@ def test_ensure_creates_reuses_oldest_and_is_idempotent(client: TestClient) -> N
     _folder(client, "Fotos")  # a newer duplicate never wins and never causes path_ambiguous
     reused = client.post("/api/drive/folders/ensure", json={"path": "/Fotos/2026/Febrero"}).json()
     assert len(reused["created"]) == 1
-    assert client.get("/api/drive/resolve", params={"path": f"id:{reused['folder']['id']}"}).json()["breadcrumbs"][0]["id"] == fotos_id
+    assert (
+        client.get("/api/drive/resolve", params={"path": f"id:{reused['folder']['id']}"}).json()["breadcrumbs"][0]["id"]
+        == fotos_id
+    )
 
     root = client.post("/api/drive/folders/ensure", json={"path": "/"}).json()
     assert root == {"folder": None, "path": "/", "created": []}

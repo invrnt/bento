@@ -1,5 +1,5 @@
-import { apiClient } from "./client";
 import type { ApiClient } from "./client";
+import { apiClient } from "./client";
 import type { ApiErrorBody, QrMatrix } from "./qr";
 
 export type PairingState =
@@ -84,7 +84,12 @@ export function confirmPairing(id: string, client: ApiClient = apiClient): Promi
 
 /** A guest of the Sync-channel fallback must confirm the emojis itself before it accepts any access. */
 export function needsGuestConfirmation(pairing: Pairing): boolean {
-  return pairing.role === "guest" && pairing.transport === "telegram" && pairing.state === "awaiting_approval" && pairing.sas !== null;
+  return (
+    pairing.role === "guest" &&
+    pairing.transport === "telegram" &&
+    pairing.state === "awaiting_approval" &&
+    pairing.sas !== null
+  );
 }
 
 export function rejectPairing(id: string, client: ApiClient = apiClient): Promise<Pairing> {

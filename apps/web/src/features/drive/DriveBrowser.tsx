@@ -1,5 +1,3 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DragEvent, FormEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   ChevronDown,
   CornerDownLeft,
@@ -22,6 +20,8 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import type { DragEvent, FormEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { DriveApi, DriveBreadcrumb } from "../../api/drive";
 import { driveApi } from "../../api/drive";
@@ -34,35 +34,35 @@ import { CheckboxBox } from "../../components/Checkbox";
 import { Dialog } from "../../components/Dialog";
 import { IconButton } from "../../components/IconButton";
 import { Input } from "../../components/Input";
-import { Menu } from "../../components/Menu";
 import type { MenuItem } from "../../components/Menu";
+import { Menu } from "../../components/Menu";
 import { PageHeader } from "../../components/PageHeader";
 import { ProgressBar } from "../../components/ProgressBar";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { VirtualGrid } from "../../components/VirtualGrid";
 import { VirtualList } from "../../components/VirtualList";
-import { cx } from "../../lib/cx";
-import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
-import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
+import { t } from "../../i18n/dictionary";
+import { cx } from "../../lib/cx";
 import type { ImportApi } from "../import/ImportFromTelegramDialog";
+import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
 import { QuickLook } from "../quicklook/QuickLook";
-import { quickLookKeyHandlers, quickLookKind, useQuickLook } from "../quicklook/quickLookModel";
 import type { QuickLookItem } from "../quicklook/quickLookModel";
-import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
+import { quickLookKeyHandlers, quickLookKind, useQuickLook } from "../quicklook/quickLookModel";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
+import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
 import { deleteWithUndo } from "../trash/undoableDelete";
 import { ActionContextMenu } from "./ActionContextMenu";
-import { entryFromItem, entryFromSearchItem, formatBytes, isIndexingState, isPartialFailureState } from "./driveModel";
+import { downloadableDriveEntries, downloadDriveEntries, moveDriveEntries, trashDriveEntries } from "./bulkOperations";
 import type { DriveEntry } from "./driveModel";
+import { entryFromItem, entryFromSearchItem, formatBytes, isIndexingState, isPartialFailureState } from "./driveModel";
 import { FileTypeIcon } from "./FileTypeIcon";
-import { getFileTypeKind } from "./fileType";
-import type { FileTypeKind } from "./fileType";
 import { FolderTree } from "./FolderTree";
-import { selectionFromDataTransfer, selectionFromFiles, uploadSelection } from "./folderUpload";
+import type { FileTypeKind } from "./fileType";
+import { getFileTypeKind } from "./fileType";
 import type { UploadProgress, UploadSummary } from "./folderUpload";
-import { downloadDriveEntries, downloadableDriveEntries, moveDriveEntries, trashDriveEntries } from "./bulkOperations";
+import { selectionFromDataTransfer, selectionFromFiles, uploadSelection } from "./folderUpload";
 import { useDriveItems, useDriveSearch } from "./useDriveQueries";
 
 type LayoutMode = "grid" | "list";
@@ -325,7 +325,11 @@ export function DriveBrowser({
 
   /** Reversible: moves to trash at once and offers "Deshacer" instead of asking first. */
   async function removeEntries(targets: DriveEntry[]) {
-    await deleteWithUndo({ onChange: reload, perform: () => trashDriveEntries(api, targets), restore: restoreFromTrash });
+    await deleteWithUndo({
+      onChange: reload,
+      perform: () => trashDriveEntries(api, targets),
+      restore: restoreFromTrash,
+    });
   }
 
   function removeFromQuickLook(item: QuickLookItem) {
@@ -361,7 +365,13 @@ export function DriveBrowser({
       </Button>
       <Menu
         items={[
-          { disabled: uploading, icon: <FolderUp />, id: "folder", label: t("drive.upload.pickFolder"), onSelect: pickFolder },
+          {
+            disabled: uploading,
+            icon: <FolderUp />,
+            id: "folder",
+            label: t("drive.upload.pickFolder"),
+            onSelect: pickFolder,
+          },
           { icon: <Import />, id: "import", label: t("import.action"), onSelect: () => setImportOpen(true) },
         ]}
         label={t("drive.add.more")}
@@ -450,7 +460,12 @@ export function DriveBrowser({
               placeholder={t("drive.search.placeholder")}
               trailing={
                 canSubmitSearch ? (
-                  <IconButton icon={<CornerDownLeft />} label={t("drive.search.submit")} onClick={submitSearch} size="sm" />
+                  <IconButton
+                    icon={<CornerDownLeft />}
+                    label={t("drive.search.submit")}
+                    onClick={submitSearch}
+                    size="sm"
+                  />
                 ) : showingSearch ? (
                   <IconButton icon={<X />} label={t("drive.search.clear")} onClick={clearSearch} size="sm" />
                 ) : null
@@ -531,7 +546,11 @@ export function DriveBrowser({
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           {itemsState.loading && !itemsState.data ? <LoadingState label={t("drive.loading")} /> : null}
           {itemsState.error ? (
-            <ErrorState body={itemsState.error.message} onRetry={() => void itemsState.refetch()} title={t("drive.error.title")} />
+            <ErrorState
+              body={itemsState.error.message}
+              onRetry={() => void itemsState.refetch()}
+              title={t("drive.error.title")}
+            />
           ) : null}
           {searchState.loading ? <LoadingState label={t("drive.search.loading")} /> : null}
           {searchState.error ? (
@@ -735,7 +754,11 @@ function UploadStatusPanel({
           aria-hidden="true"
           className={cx(
             "grid size-8 shrink-0 place-items-center rounded-md [&_svg]:size-4",
-            failed ? "bg-danger-soft text-danger-ink" : progress ? "bg-accent-soft text-accent-ink" : "bg-success-soft text-success-ink",
+            failed
+              ? "bg-danger-soft text-danger-ink"
+              : progress
+                ? "bg-accent-soft text-accent-ink"
+                : "bg-success-soft text-success-ink",
           )}
         >
           <Upload />
@@ -757,8 +780,8 @@ function UploadStatusPanel({
           ) : null}
           {summary ? (
             <p className="mt-1 text-sm text-ink-muted">
-              {summary.uploaded} {t("drive.upload.uploadedCount")} · {summary.skippedDuplicates} {t("drive.upload.duplicateCount")} ·{" "}
-              {summary.failures.length} {t("drive.upload.failedCount")}
+              {summary.uploaded} {t("drive.upload.uploadedCount")} · {summary.skippedDuplicates}{" "}
+              {t("drive.upload.duplicateCount")} · {summary.failures.length} {t("drive.upload.failedCount")}
             </p>
           ) : null}
           {error ? <p className="mt-1 text-sm text-danger-ink">{error}</p> : null}
@@ -856,7 +879,13 @@ function SelectionBar({
         {`${selectedCount} ${t(selectedCount === 1 ? "drive.selection.countOne" : "drive.selection.count")}`}
       </span>
       <span aria-hidden="true" className="mx-2 h-5 w-px shrink-0 bg-line" />
-      <Button aria-label={t("drive.action.bulkMove")} leadingIcon={<FolderInput />} onClick={onBulkMove} size="sm" variant="ghost">
+      <Button
+        aria-label={t("drive.action.bulkMove")}
+        leadingIcon={<FolderInput />}
+        onClick={onBulkMove}
+        size="sm"
+        variant="ghost"
+      >
         {t("drive.action.move")}
       </Button>
       {downloadableCount > 0 ? (
@@ -910,7 +939,12 @@ function DriveGridCard({ entry, handlers, onToggleSelection, searchMode, selecte
           {...entryKeyHandlers(entry, handlers)}
         >
           <span className="relative grid min-h-0 w-full flex-1 place-items-center overflow-hidden rounded-md bg-sunken">
-            <FileTypeIcon mimeType={entry.mimeType} name={entry.name} previewSrc={entry.thumbnailUrl} type={entry.kind} />
+            <FileTypeIcon
+              mimeType={entry.mimeType}
+              name={entry.name}
+              previewSrc={entry.thumbnailUrl}
+              type={entry.kind}
+            />
             <EntryStateBadge className="absolute bottom-2 left-2" entry={entry} />
           </span>
           <span className="grid min-w-0 gap-0.5 px-1 pb-0.5 pr-9 pt-2">
@@ -959,7 +993,13 @@ function DriveListRow({ entry, handlers, onToggleSelection, searchMode, selected
           type="button"
           {...entryKeyHandlers(entry, handlers)}
         >
-          <FileTypeIcon mimeType={entry.mimeType} name={entry.name} previewSrc={entry.thumbnailUrl} size="list" type={entry.kind} />
+          <FileTypeIcon
+            mimeType={entry.mimeType}
+            name={entry.name}
+            previewSrc={entry.thumbnailUrl}
+            size="list"
+            type={entry.kind}
+          />
           <span className="grid min-w-0 gap-0.5">
             <span className="truncate text-base font-medium text-ink">{entry.name}</span>
             <span className="flex min-w-0 items-center gap-2 text-xs text-ink-subtle">
@@ -970,7 +1010,9 @@ function DriveListRow({ entry, handlers, onToggleSelection, searchMode, selected
           </span>
         </button>
         <span className="hidden truncate text-sm text-ink-muted sm:block">{entryKindLabel(entry)}</span>
-        <span className="hidden text-right text-sm tabular-nums text-ink-muted sm:block">{formatBytes(entry.sizeBytes) || "—"}</span>
+        <span className="hidden text-right text-sm tabular-nums text-ink-muted sm:block">
+          {formatBytes(entry.sizeBytes) || "—"}
+        </span>
         <span className="hidden truncate text-sm text-ink-muted lg:block">{formatDate(entry.updatedAt)}</span>
         <DriveEntryMenu entry={entry} handlers={handlers} />
       </article>
@@ -1087,7 +1129,12 @@ function getDriveEntryActions(entry: DriveEntry, handlers: EntryHandlers): MenuI
       ? [
           { icon: <Eye />, id: "quicklook", label: t("quicklook.action"), onSelect: () => handlers.quickLook(entry) },
           { icon: <Send />, id: "share", label: t("share.action"), onSelect: () => handlers.share(entry) },
-          { icon: <Download />, id: "download", label: t("drive.action.download"), onSelect: () => handlers.download(entry) },
+          {
+            icon: <Download />,
+            id: "download",
+            label: t("drive.action.download"),
+            onSelect: () => handlers.download(entry),
+          },
         ]
       : [];
 
@@ -1152,7 +1199,8 @@ function ActionDialog({ action, error, onOpenChange, onSubmit, setValue, value }
         : isBulkMove
           ? "drive.dialog.bulkMoveTitle"
           : "drive.dialog.moveTitle";
-  const icon = action.type === "create-folder" ? <FolderPlus /> : action.type === "rename" ? <PencilLine /> : <FolderInput />;
+  const icon =
+    action.type === "create-folder" ? <FolderPlus /> : action.type === "rename" ? <PencilLine /> : <FolderInput />;
   const description =
     action.type === "bulk-move"
       ? `${action.entries.length} ${t(action.entries.length === 1 ? "drive.count.one" : "drive.count.many")}`

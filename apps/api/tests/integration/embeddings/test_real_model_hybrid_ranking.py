@@ -17,6 +17,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
+from tests.integration.embeddings.real_model_support import model_spec, needs_real_model, real_provider
+from tests.integration.embeddings.small_library import FILES, QUERIES, RELEVANT, ndcg_at
 
 from bento.adapters.embeddings import LlamaCppEmbeddingProvider
 from bento.adapters.embeddings.sqlite_text import SQLiteEmbeddingTextCatalog
@@ -29,10 +32,6 @@ from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, Proc
 from bento.domain.indexing import EmbeddingRecord, ExtractedPage
 from bento.domain.search import MatchReason, SearchQuery
 from bento.domain.smart_search import chunk_text
-
-from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
-from tests.integration.embeddings.real_model_support import model_spec, needs_real_model, real_provider
-from tests.integration.embeddings.small_library import FILES, QUERIES, RELEVANT, ndcg_at
 
 pytestmark = pytest.mark.real_model
 

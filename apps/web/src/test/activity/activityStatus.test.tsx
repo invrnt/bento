@@ -1,8 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import type { Activity, AttentionItem } from "../../api/activity";
 import type { AccountStatus } from "../../api/account";
+import type { Activity, AttentionItem } from "../../api/activity";
 import type { VaultStatus } from "../../api/vault";
 import {
   ActivityStatusPill,
@@ -11,7 +10,13 @@ import {
   SidebarStatus,
   subscribeDesktopNavigation,
 } from "../../app/status";
-import { activityPollInterval, attentionHref, attentionTitle, describeActivity, normalizeActivity } from "../../features/activity/activityModel";
+import {
+  activityPollInterval,
+  attentionHref,
+  attentionTitle,
+  describeActivity,
+  normalizeActivity,
+} from "../../features/activity/activityModel";
 import { createActivityStore } from "../../features/activity/activityStore";
 
 const idleStats = { active: 0, bytes_done: 0, bytes_total: 0, eta_seconds: null, queued: 0 };
@@ -27,22 +32,44 @@ function attention(overrides: Partial<AttentionItem> = {}): AttentionItem {
 describe("describeActivity", () => {
   it.each([
     [activity(), "Todo al día", "success"],
-    [activity({ summary: "uploading", uploads: { ...idleStats, active: 1, eta_seconds: 180, queued: 11 } }), "Subiendo 12 archivos · 3 min", "active"],
-    [activity({ summary: "uploading", uploads: { ...idleStats, active: 1, eta_seconds: null, queued: 0 } }), "Subiendo 1 archivo", "active"],
+    [
+      activity({ summary: "uploading", uploads: { ...idleStats, active: 1, eta_seconds: 180, queued: 11 } }),
+      "Subiendo 12 archivos · 3 min",
+      "active",
+    ],
+    [
+      activity({ summary: "uploading", uploads: { ...idleStats, active: 1, eta_seconds: null, queued: 0 } }),
+      "Subiendo 1 archivo",
+      "active",
+    ],
     [activity({ summary: "uploading" }), "Subiendo…", "active"],
-    [activity({ downloads: { ...idleStats, active: 2, eta_seconds: 3900, queued: 3 }, summary: "downloading" }), "Descargando 5 archivos · 1 h 5 min", "active"],
+    [
+      activity({ downloads: { ...idleStats, active: 2, eta_seconds: 3900, queued: 3 }, summary: "downloading" }),
+      "Descargando 5 archivos · 1 h 5 min",
+      "active",
+    ],
     [activity({ summary: "syncing" }), "Sincronizando…", "active"],
     [activity({ summary: "paused" }), "Pausado", "idle"],
     [activity({ summary: "offline" }), "Sin conexión — se reanudará solo", "warning"],
     [
-      activity({ attention: [attention({ action: "none", kind: "flood_wait", params: { retry_after_seconds: 240 } })], summary: "attention" }),
+      activity({
+        attention: [attention({ action: "none", kind: "flood_wait", params: { retry_after_seconds: 240 } })],
+        summary: "attention",
+      }),
       "Telegram pidió esperar 4 min",
       "warning",
     ],
-    [activity({ attention: [attention({ action: "none", kind: "flood_wait" })], summary: "uploading" }), "Telegram pidió esperar un momento", "warning"],
+    [
+      activity({ attention: [attention({ action: "none", kind: "flood_wait" })], summary: "uploading" }),
+      "Telegram pidió esperar un momento",
+      "warning",
+    ],
     [activity({ attention: [attention()], summary: "attention" }), "Necesita tu atención", "warning"],
     [
-      activity({ attention: [attention(), attention({ action: "save_recovery_kit", id: "kit", kind: "recovery_kit" })], summary: "attention" }),
+      activity({
+        attention: [attention(), attention({ action: "save_recovery_kit", id: "kit", kind: "recovery_kit" })],
+        summary: "attention",
+      }),
       "2 avisos necesitan tu atención",
       "warning",
     ],
@@ -51,19 +78,31 @@ describe("describeActivity", () => {
   });
 
   it("says calmly that this device was removed, ahead of transfers", () => {
-    const removed = attention({ action: "open_settings", id: "device_removed", kind: "device_removed", title_key: "activity.attention.device_removed" });
+    const removed = attention({
+      action: "open_settings",
+      id: "device_removed",
+      kind: "device_removed",
+      title_key: "activity.attention.device_removed",
+    });
     expect(describeActivity(activity({ attention: [removed], summary: "attention" }))).toMatchObject({
       detail: "Tu biblioteca local sigue aquí. Vuelve a unirlo para sincronizar.",
       kind: "removed",
       label: "Este equipo se quitó de tu nube",
       tone: "warning",
     });
-    expect(describeActivity(activity({ attention: [removed], summary: "uploading", uploads: { ...idleStats, active: 1 } })).kind).toBe("removed");
+    expect(
+      describeActivity(activity({ attention: [removed], summary: "uploading", uploads: { ...idleStats, active: 1 } }))
+        .kind,
+    ).toBe("removed");
   });
 
   it("names a new device and a stale kit in the status detail", () => {
     const newDevice = attention({
-      action: "open_devices", id: "new_device:dev_9", kind: "new_device", params: { device_id: "dev_9", name: "Portátil de Ana" }, title_key: "activity.attention.new_device",
+      action: "open_devices",
+      id: "new_device:dev_9",
+      kind: "new_device",
+      params: { device_id: "dev_9", name: "Portátil de Ana" },
+      title_key: "activity.attention.new_device",
     });
     expect(describeActivity(activity({ attention: [newDevice], summary: "attention" }))).toMatchObject({
       detail: "Se añadió «Portátil de Ana» a tu nube",
@@ -72,18 +111,40 @@ describe("describeActivity", () => {
     expect(attentionTitle({ ...newDevice, params: {} })).toBe("Se añadió un dispositivo a tu nube");
     expect(attentionTitle({ ...newDevice, title_key: "" })).toBe("Se añadió «Portátil de Ana» a tu nube");
 
-    const stale = attention({ action: "save_recovery_kit", id: "recovery_kit", kind: "recovery_kit", params: { reason: "stale" }, title_key: "activity.attention.recovery_kit" });
-    expect(describeActivity(activity({ attention: [stale], summary: "attention" })).detail).toBe("Tu kit de recuperación ya no sirve: genera uno nuevo");
+    const stale = attention({
+      action: "save_recovery_kit",
+      id: "recovery_kit",
+      kind: "recovery_kit",
+      params: { reason: "stale" },
+      title_key: "activity.attention.recovery_kit",
+    });
+    expect(describeActivity(activity({ attention: [stale], summary: "attention" })).detail).toBe(
+      "Tu kit de recuperación ya no sirve: genera uno nuevo",
+    );
 
     const skew = attention({
-      action: "none", id: "clock_skew", kind: "clock_skew", params: { direction: "ahead", skew_minutes: 9, skew_seconds: 540 }, title_key: "activity.attention.clock_skew",
+      action: "none",
+      id: "clock_skew",
+      kind: "clock_skew",
+      params: { direction: "ahead", skew_minutes: 9, skew_seconds: 540 },
+      title_key: "activity.attention.clock_skew",
     });
-    expect(normalizeActivity(activity({ attention: [skew], summary: "attention" })).attention[0]?.kind).toBe("clock_skew");
+    expect(normalizeActivity(activity({ attention: [skew], summary: "attention" })).attention[0]?.kind).toBe(
+      "clock_skew",
+    );
     expect(attentionTitle(skew)).toBe("La fecha y hora de este equipo no son correctas");
     expect(attentionHref(skew)).toBeNull();
 
-    const stopped = attention({ action: "none", id: "worker_failed", kind: "worker_failed", params: { error: "FileNotFoundError" }, title_key: "activity.attention.worker_failed" });
-    expect(normalizeActivity(activity({ attention: [stopped], summary: "attention" })).attention[0]?.kind).toBe("worker_failed");
+    const stopped = attention({
+      action: "none",
+      id: "worker_failed",
+      kind: "worker_failed",
+      params: { error: "FileNotFoundError" },
+      title_key: "activity.attention.worker_failed",
+    });
+    expect(normalizeActivity(activity({ attention: [stopped], summary: "attention" })).attention[0]?.kind).toBe(
+      "worker_failed",
+    );
     expect(attentionTitle(stopped)).toBe("Bento dejó de subir y sincronizar");
     expect(attentionHref(stopped)).toBeNull();
   });
@@ -91,26 +152,51 @@ describe("describeActivity", () => {
   it("keeps the new actions and maps each one to a route", () => {
     const normalized = normalizeActivity({
       attention: [
-        { action: "open_devices", id: "new_device:dev_9", kind: "new_device", params: { name: "Torre" }, title_key: "activity.attention.new_device" },
-        { action: "open_settings", id: "device_removed", kind: "device_removed", params: {}, title_key: "activity.attention.device_removed" },
+        {
+          action: "open_devices",
+          id: "new_device:dev_9",
+          kind: "new_device",
+          params: { name: "Torre" },
+          title_key: "activity.attention.new_device",
+        },
+        {
+          action: "open_settings",
+          id: "device_removed",
+          kind: "device_removed",
+          params: {},
+          title_key: "activity.attention.device_removed",
+        },
         { action: "open_settings", id: "inbox", kind: "inbox_failed", params: {}, title_key: "" },
         { action: "retry", id: "upload", kind: "upload_failed", params: {}, title_key: "" },
       ],
       summary: "attention",
     });
-    expect(normalized.attention.map((item) => item.action)).toEqual(["open_devices", "open_settings", "open_settings", "retry"]);
-    expect(normalized.attention.map(attentionHref)).toEqual(["/settings/devices", "/settings/account", "/settings", null]);
+    expect(normalized.attention.map((item) => item.action)).toEqual([
+      "open_devices",
+      "open_settings",
+      "open_settings",
+      "retry",
+    ]);
+    expect(normalized.attention.map(attentionHref)).toEqual([
+      "/settings/devices",
+      "/settings/account",
+      "/settings",
+      null,
+    ]);
   });
 
   it("describes loading and unreachable states", () => {
     expect(describeActivity(null)).toMatchObject({ kind: "loading", label: "Comprobando…" });
-    expect(describeActivity(null, new Error("offline"))).toMatchObject({ kind: "unavailable", label: "Estado no disponible" });
+    expect(describeActivity(null, new Error("offline"))).toMatchObject({
+      kind: "unavailable",
+      label: "Estado no disponible",
+    });
   });
 
   it("explains a single attention item with its own title", () => {
-    expect(describeActivity(activity({ attention: [attention({ kind: "recovery_kit" })], summary: "attention" })).detail).toBe(
-      "Guarda tu kit de recuperación",
-    );
+    expect(
+      describeActivity(activity({ attention: [attention({ kind: "recovery_kit" })], summary: "attention" })).detail,
+    ).toBe("Guarda tu kit de recuperación");
   });
 
   it("normalizes partial payloads and picks the poll interval", () => {
@@ -247,7 +333,9 @@ describe("status surfaces", () => {
       activity({ summary: "uploading", uploads: { ...idleStats, active: 1, eta_seconds: 60, queued: 1 } }),
     );
 
-    render(<ConnectedSidebarStatus api={{ getAccount: async () => account, getVault: async () => vault }} store={store} />);
+    render(
+      <ConnectedSidebarStatus api={{ getAccount: async () => account, getVault: async () => vault }} store={store} />,
+    );
 
     const link = await screen.findByRole("link", { name: /Ana/ });
     await waitFor(() => expect(link).toHaveTextContent("48,8 GB en tu nube"));
@@ -258,17 +346,34 @@ describe("status surfaces", () => {
   it("tells a removed device apart and hides the empty usage of a locked vault", async () => {
     const account: AccountStatus = {
       account: { display_name: "Ana", phone_masked: null, premium: false, user_id: 1, username: null },
-      error: null, password_hint: null, qr: null, qr_expires_at: null, qr_url: null, step: "authorized",
+      error: null,
+      password_hint: null,
+      qr: null,
+      qr_expires_at: null,
+      qr_url: null,
+      step: "authorized",
     };
     const vault: VaultStatus = {
-      created_at: null, devices_count: 0, other_vaults: 0, reason: "device_removed", recovery_kit_saved: false, recovery_kit_stale: false,
-      state: "locked", usage: { bytes: 0, files: 0 }, vault_id: "vlt_1",
+      created_at: null,
+      devices_count: 0,
+      other_vaults: 0,
+      reason: "device_removed",
+      recovery_kit_saved: false,
+      recovery_kit_stale: false,
+      state: "locked",
+      usage: { bytes: 0, files: 0 },
+      vault_id: "vlt_1",
     };
     const store = createActivityStore(async () =>
-      activity({ attention: [attention({ action: "open_settings", id: "device_removed", kind: "device_removed" })], summary: "attention" }),
+      activity({
+        attention: [attention({ action: "open_settings", id: "device_removed", kind: "device_removed" })],
+        summary: "attention",
+      }),
     );
 
-    render(<ConnectedSidebarStatus api={{ getAccount: async () => account, getVault: async () => vault }} store={store} />);
+    render(
+      <ConnectedSidebarStatus api={{ getAccount: async () => account, getVault: async () => vault }} store={store} />,
+    );
 
     const link = await screen.findByRole("link", { name: /Ana/ });
     await waitFor(() => expect(link).toHaveTextContent("Este equipo se quitó de tu nube"));
@@ -276,7 +381,9 @@ describe("status surfaces", () => {
   });
 
   it("speaks of this device when there is no Telegram account", () => {
-    render(<SidebarStatus account={null} status={describeActivity(activity())} usage={{ bytes: 1536, scope: "device" }} />);
+    render(
+      <SidebarStatus account={null} status={describeActivity(activity())} usage={{ bytes: 1536, scope: "device" }} />,
+    );
 
     expect(screen.getByRole("link", { name: /Este equipo/ })).toHaveTextContent("1,5 KB en este equipo");
   });
@@ -285,13 +392,17 @@ describe("status surfaces", () => {
 describe("desktop navigation adapter", () => {
   it("maps notification targets to routes, falling back to Activity", () => {
     expect(desktopNavigationHref({ target: "activity" })).toBe("/activity");
-    expect(desktopNavigationHref({ attentionId: "att 1/2", target: "activity" })).toBe("/activity?attention=att%201%2F2");
+    expect(desktopNavigationHref({ attentionId: "att 1/2", target: "activity" })).toBe(
+      "/activity?attention=att%201%2F2",
+    );
     expect(desktopNavigationHref({ attentionId: "a", target: "recovery-kit" })).toBe("/settings?section=recovery");
     expect(desktopNavigationHref({ target: "settings" })).toBe("/settings");
     expect(desktopNavigationHref({ target: "drive" })).toBe("/drive");
     expect(desktopNavigationHref({ attentionId: "x", target: "something-new" })).toBe("/activity?attention=x");
     // Security notifications: a new device opens its Activity item, a removal opens Cuenta y nube.
-    expect(desktopNavigationHref({ attentionId: "new_device:dev_9", target: "activity" })).toBe("/activity?attention=new_device%3Adev_9");
+    expect(desktopNavigationHref({ attentionId: "new_device:dev_9", target: "activity" })).toBe(
+      "/activity?attention=new_device%3Adev_9",
+    );
     expect(desktopNavigationHref({ attentionId: "device_removed", target: "settings" })).toBe("/settings/account");
     expect(desktopNavigationHref({ attentionId: "inbox_failed:1", target: "settings" })).toBe("/settings");
     expect(desktopNavigationHref({ target: "devices" })).toBe("/settings/devices");

@@ -1,17 +1,16 @@
-import { useEffect, useId, useState } from "react";
-import type { FormEvent } from "react";
 import { ArrowLeft, CircleCheck, FolderPlus, Star } from "lucide-react";
-
-import type { ApiClient } from "../../api/client";
-import { addBackupSource, listBackupSources, listBackupSuggestions } from "../../api/backup";
+import type { FormEvent } from "react";
+import { useEffect, useId, useState } from "react";
 import type { BackupSuggestion } from "../../api/backup";
+import { addBackupSource, listBackupSources, listBackupSuggestions } from "../../api/backup";
+import type { ApiClient } from "../../api/client";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { CheckboxBox } from "../../components/Checkbox";
 import { Input } from "../../components/Input";
 import { LoadingState } from "../../components/States";
-import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { backupErrorKey, backupKindIcon, backupSuggestionLabel, folderLabel } from "./backupSources";
 import { canPickDirectory, pickDirectory } from "./desktopHost";
@@ -52,7 +51,13 @@ export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
       const existing = new Set((sources.items ?? []).map((source) => source.path));
       setChoices([
         ...(sources.items ?? []).map((source) => ({
-          added: true, error: null, kind: null, label: source.label, path: source.path, recommended: false, selected: true,
+          added: true,
+          error: null,
+          kind: null,
+          label: source.label,
+          path: source.path,
+          recommended: false,
+          selected: true,
         })),
         ...(suggestions.items ?? [])
           .filter((suggestion) => !existing.has(suggestion.path))
@@ -60,7 +65,13 @@ export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
           .map((suggestion) => {
             const recommended = Boolean(suggestion.recommended);
             return {
-              added: false, error: null, kind: suggestion.kind, label: backupSuggestionLabel(suggestion), path: suggestion.path, recommended, selected: recommended,
+              added: false,
+              error: null,
+              kind: suggestion.kind,
+              label: backupSuggestionLabel(suggestion),
+              path: suggestion.path,
+              recommended,
+              selected: recommended,
             };
           }),
       ]);
@@ -78,7 +89,18 @@ export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
       if (list.some((choice) => choice.path === trimmed)) {
         return list.map((choice) => (choice.path === trimmed ? { ...choice, selected: true } : choice));
       }
-      return [...list, { added: false, error: null, kind: null, label: folderLabel(trimmed), path: trimmed, recommended: false, selected: true }];
+      return [
+        ...list,
+        {
+          added: false,
+          error: null,
+          kind: null,
+          label: folderLabel(trimmed),
+          path: trimmed,
+          recommended: false,
+          selected: true,
+        },
+      ];
     });
   }
 
@@ -136,7 +158,12 @@ export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
             <Button onClick={onNext} variant="ghost">
               {t("firstRun.backup.skip")}
             </Button>
-            <Button disabled={!choices || selectedCount === 0} loading={saving} onClick={() => void save()} variant="primary">
+            <Button
+              disabled={!choices || selectedCount === 0}
+              loading={saving}
+              onClick={() => void save()}
+              variant="primary"
+            >
               {t("setup.continue")}
             </Button>
           </div>
@@ -157,14 +184,21 @@ export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
                   <FolderChoice
                     choice={choice}
                     onToggle={(selected) =>
-                      setChoices((current) => current?.map((item) => (item.path === choice.path ? { ...item, error: null, selected } : item)) ?? current)
+                      setChoices(
+                        (current) =>
+                          current?.map((item) =>
+                            item.path === choice.path ? { ...item, error: null, selected } : item,
+                          ) ?? current,
+                      )
                     }
                   />
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="rounded-lg border border-dashed border-line-strong px-4 py-6 text-center text-base text-ink-muted">{t("firstRun.backup.empty")}</p>
+            <p className="rounded-lg border border-dashed border-line-strong px-4 py-6 text-center text-base text-ink-muted">
+              {t("firstRun.backup.empty")}
+            </p>
           )}
 
           {typing ? (
@@ -183,7 +217,12 @@ export function BackupStep({ client, onBack, onNext, steps }: BackupStepProps) {
               </Button>
             </form>
           ) : (
-            <Button className="justify-self-start" leadingIcon={<FolderPlus />} onClick={() => void pick()} variant="ghost">
+            <Button
+              className="justify-self-start"
+              leadingIcon={<FolderPlus />}
+              onClick={() => void pick()}
+              variant="ghost"
+            >
               {t("backup.addFolder")}
             </Button>
           )}
@@ -220,7 +259,10 @@ function FolderChoice({ choice, onToggle }: { choice: Choice; onToggle: (selecte
         disabled={choice.added}
         onChange={(event) => onToggle(event.target.checked)}
       />
-      <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-raised text-accent-ink shadow-xs ring-1 ring-line">
+      <span
+        aria-hidden="true"
+        className="grid size-9 shrink-0 place-items-center rounded-md bg-raised text-accent-ink shadow-xs ring-1 ring-line"
+      >
         <Icon className="size-[1.125rem]" strokeWidth={1.75} />
       </span>
       <span className="grid min-w-0 flex-1 gap-0.5">

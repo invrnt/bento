@@ -1,9 +1,17 @@
-import { absoluteApiPath, apiClient } from "./client";
 import type { ApiClient } from "./client";
+import { absoluteApiPath, apiClient } from "./client";
 
 // `orchestration/api/smart-search-contract.md` (Stage 23) is the source of truth for these shapes.
 
-export type SmartSearchState = "off" | "downloading" | "paused" | "verifying" | "starting" | "indexing" | "ready" | "error";
+export type SmartSearchState =
+  | "off"
+  | "downloading"
+  | "paused"
+  | "verifying"
+  | "starting"
+  | "indexing"
+  | "ready"
+  | "error";
 export type SmartSearchErrorCode = "download" | "checksum" | "space" | "runtime";
 
 export type SmartSearchModelOffer = {
@@ -70,7 +78,10 @@ export function getSmartSearchStatus(client: ApiClient = apiClient): Promise<Sma
 }
 
 /** `off → downloading`; both fields default to the manifest's recommendation. */
-export function activateSmartSearch(activation: SmartSearchActivation = {}, client: ApiClient = apiClient): Promise<SmartSearchStatus> {
+export function activateSmartSearch(
+  activation: SmartSearchActivation = {},
+  client: ApiClient = apiClient,
+): Promise<SmartSearchStatus> {
   return client.request<SmartSearchStatus>("/smart-search/activate", { body: activation, method: "POST" });
 }
 
@@ -111,12 +122,17 @@ export function removeSmartSearchModel(client: ApiClient = apiClient): Promise<S
  * The running update download, if any. The backend exposes it as `update.progress`; reading
  * `update_available.progress` too keeps the UI working whichever object the body nests it in.
  */
-export function smartSearchUpdateProgress(status: Pick<SmartSearchStatus, "update" | "update_available">): SmartSearchUpdateProgress | null {
+export function smartSearchUpdateProgress(
+  status: Pick<SmartSearchStatus, "update" | "update_available">,
+): SmartSearchUpdateProgress | null {
   return status.update?.progress ?? status.update_available?.progress ?? null;
 }
 
 /** Absolute URL of the shipped license text, for a link that opens outside the app. */
-export function smartSearchLicenseHref(model: Pick<SmartSearchModelOffer, "license_url">, client: Pick<ApiClient, "baseUrl"> = apiClient): string {
+export function smartSearchLicenseHref(
+  model: Pick<SmartSearchModelOffer, "license_url">,
+  client: Pick<ApiClient, "baseUrl"> = apiClient,
+): string {
   return absoluteApiPath(model.license_url, client);
 }
 

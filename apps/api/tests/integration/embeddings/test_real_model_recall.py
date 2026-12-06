@@ -23,10 +23,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.integration.embeddings.real_model_support import dataset, dot, model_spec, needs_real_model, real_provider
 
 from bento.domain.smart_search import best_chunk_scores, chunk_text, truncate_and_renormalize
-
-from tests.integration.embeddings.real_model_support import dataset, dot, model_spec, needs_real_model, real_provider
 
 pytestmark = pytest.mark.real_model
 

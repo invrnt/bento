@@ -11,10 +11,7 @@ export type DesktopPlatform = {
   version: string;
 };
 
-export type SecretOperation =
-  | { operation: "clear" }
-  | { operation: "set"; value: string }
-  | { operation: "unchanged" };
+export type SecretOperation = { operation: "clear" } | { operation: "set"; value: string } | { operation: "unchanged" };
 
 export type DesktopApplyResult = {
   errors?: FieldIssue[];
@@ -73,12 +70,24 @@ export type BentoDesktopBridge = {
     status(): Promise<{ recoveryMode: boolean; state: string }>;
   };
   pickDirectory(options?: { title?: string }): Promise<{ canceled: boolean; path?: string }>;
-  pickFile(options?: { filters?: { extensions: string[]; name: string }[]; title?: string }): Promise<{ canceled: boolean; path?: string }>;
+  pickFile(options?: {
+    filters?: { extensions: string[]; name: string }[];
+    title?: string;
+  }): Promise<{ canceled: boolean; path?: string }>;
   platform(): Promise<DesktopPlatform>;
   settings: {
-    apply(input: { dataMigration?: "copy" | "use-empty"; revision: number; runProbes?: boolean; secrets: Record<string, SecretOperation>; values: Record<string, unknown> }): Promise<DesktopApplyResult>;
+    apply(input: {
+      dataMigration?: "copy" | "use-empty";
+      revision: number;
+      runProbes?: boolean;
+      secrets: Record<string, SecretOperation>;
+      values: Record<string, unknown>;
+    }): Promise<DesktopApplyResult>;
     onProgress(listener: (event: ApplyProgress) => void): () => void;
-    probe(input: { kind: "ffmpeg" | "model-file" | "ocr" | "writable-directory"; path?: string }): Promise<{ code?: string; status: "failed" | "ok" }>;
+    probe(input: {
+      kind: "ffmpeg" | "model-file" | "ocr" | "writable-directory";
+      path?: string;
+    }): Promise<{ code?: string; status: "failed" | "ok" }>;
   };
   updates?: {
     check(): Promise<UpdateState>;

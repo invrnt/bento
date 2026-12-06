@@ -6,12 +6,12 @@ import sqlite3
 from pathlib import Path
 
 from alembic import command
+from tests.integration.db.test_migration_0004 import _config
 
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.domain.jobs import JobStatus, JobType
 from bento.infrastructure.db.clock import SystemClock
 from bento.infrastructure.db.engine import create_session_factory, sqlite_url
-from tests.integration.db.test_migration_0004 import _config
 
 BEFORE = "0009_smart_search"
 REVISION = "0010_text_extraction_backfill"
@@ -34,8 +34,16 @@ def _asset(db_path: Path, asset_id: str, mime: str, *, origin: str | None = "dev
     with sqlite3.connect(db_path) as connection:
         connection.execute(
             _ASSET,
-            (asset_id, kind, f"{asset_id}.bin", f"{asset_id}.bin", mime, asset_id.ljust(64, "0")[:64], origin,
-             "2026-01-02 00:00:00" if deleted else None),
+            (
+                asset_id,
+                kind,
+                f"{asset_id}.bin",
+                f"{asset_id}.bin",
+                mime,
+                asset_id.ljust(64, "0")[:64],
+                origin,
+                "2026-01-02 00:00:00" if deleted else None,
+            ),
         )
 
 

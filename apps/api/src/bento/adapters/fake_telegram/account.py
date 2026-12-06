@@ -64,7 +64,9 @@ class FakeTelegramAccount:
             raise TelegramAccountError("telegram_login_expired", "No phone login is in progress")
         if re.sub(r"\s", "", code) != FAKE_LOGIN_CODE:
             return replace(self._pending_status(self._pending), error_code="telegram_code_invalid")
-        authorization = await self._session.run(self._cloud.create_authorization, await self._session.announced_options())
+        authorization = await self._session.run(
+            self._cloud.create_authorization, await self._session.announced_options()
+        )
         return await self._finish(authorization.id)
 
     async def submit_password(self, password: str) -> AccountStatus:
@@ -103,10 +105,12 @@ class FakeTelegramAccount:
     async def terminate_authorization(self, authorization_hash: int) -> None:
         current_id = await self._session.require()
         current = await self._session.run(self._cloud.authorization, current_id)
-        if self._options.session_too_new and current is not None and self._cloud.now() - current.created_at < _FRESH_SESSION:
-            raise TelegramAccountError(
-                "telegram_session_too_new", "This session is too new to sign out other devices"
-            )
+        if (
+            self._options.session_too_new
+            and current is not None
+            and self._cloud.now() - current.created_at < _FRESH_SESSION
+        ):
+            raise TelegramAccountError("telegram_session_too_new", "This session is too new to sign out other devices")
         removed = None
         if authorization_hash != 0:
             removed = await self._session.run(self._cloud.remove_authorization, authorization_hash=authorization_hash)
@@ -144,7 +148,9 @@ class FakeTelegramAccount:
             return self._pending_status(pending)
         token = pending.token
         record = await self._session.run(self._cloud.login_token, token.token)
-        auto_approve = record is not None and record.approved_authorization_id is None and not self._options.manual_login
+        auto_approve = (
+            record is not None and record.approved_authorization_id is None and not self._options.manual_login
+        )
         if auto_approve and record is not None and not self._expired(record):
             if (self._cloud.now() - record.created_at).total_seconds() >= self._options.auto_approve_seconds:
                 await self._session.run(self._cloud.approve_login_token, token.token, PHONE_AUTHORIZATION_ID)

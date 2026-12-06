@@ -38,5 +38,7 @@ export function elementText(html, tagName) {
 }
 
 export function textContent(fragment) {
-  return decodeEntities(fragment.replace(/<[^>]*>/gu, " ")).replace(/\s+/gu, " ").trim();
+  return decodeEntities(fragment.replace(/<[^>]*>/gu, " "))
+    .replace(/\s+/gu, " ")
+    .trim();
 }

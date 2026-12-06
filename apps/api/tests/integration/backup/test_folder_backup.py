@@ -6,6 +6,15 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import select
+from tests.integration.storage_pipeline.support import (
+    JobRunner,
+    RemoteSwitch,
+    age,
+    migrated_data_dir,
+    pipeline_for,
+    run,
+    vault_remote_store,
+)
 
 from bento.adapters.backup.repositories import SQLiteBackupPolicyRepository
 from bento.adapters.backup.watcher import WatchdogFolderWatcher
@@ -19,22 +28,13 @@ from bento.domain.storage import BlobKind, StorageBackend
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import AssetModel, BackupFileModel, FolderModel, JobModel, SettingModel
 from bento.interfaces.worker.storage_pipeline import StoragePipelineLoop
-from tests.integration.storage_pipeline.support import (
-    JobRunner,
-    RemoteSwitch,
-    age,
-    migrated_data_dir,
-    pipeline_for,
-    run,
-    vault_remote_store,
-)
 
 JPEG = b"\xff\xd8\xff\xe0" + b"photo" * 50
 
 
 def _components(tmp_path: Path, remote: RemoteSwitch | None = None):
     components = pipeline_for(migrated_data_dir(tmp_path), remote or RemoteSwitch(None), storage_backend="local")
-    components.backup._settle_seconds = 0  # noqa: SLF001 - files in tests are written right before scanning
+    components.backup._settle_seconds = 0
     return components
 
 
@@ -232,13 +232,13 @@ def test_failed_files_are_retryable_through_a_parked_scan_job(tmp_path: Path) ->
         (root / "a.txt").write_text("a")
         age(root / "a.txt")
         source = await components.backup.add_source(str(root))
-        ingestion = components.backup._ingestion  # noqa: SLF001
+        ingestion = components.backup._ingestion
 
         class Broken:
             async def upload_file(self, file):  # type: ignore[no-untyped-def]
                 raise OSError("disk full")
 
-        components.backup._ingestion = Broken()  # noqa: SLF001
+        components.backup._ingestion = Broken()
         await JobRunner(components).run_all()
         with session_scope(components.session_factory) as session:
             assert session.get(BackupFileModel, (source.id, "a.txt")).state == BackupFileState.FAILED.value
@@ -248,7 +248,7 @@ def test_failed_files_are_retryable_through_a_parked_scan_job(tmp_path: Path) ->
         assert item.kind.value == "upload_failed" and item.action.value == "retry"
         assert item.params["source_id"] == source.id and item.params["count"] == 1
 
-        components.backup._ingestion = ingestion  # noqa: SLF001
+        components.backup._ingestion = ingestion
         await JobsUseCases(jobs=components.jobs, clock=components.clock).retry_failed_job(item.params["job_id"])
         await JobRunner(components).run_all()
         with session_scope(components.session_factory) as session:

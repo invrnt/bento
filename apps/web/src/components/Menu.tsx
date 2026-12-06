@@ -1,5 +1,5 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { cx } from "../lib/cx";
@@ -24,13 +24,21 @@ export type MenuProps = {
 };
 
 const triggerVariants = {
-  ghost: "border-transparent bg-transparent text-ink-muted hover:bg-hover hover:text-ink aria-expanded:bg-pressed aria-expanded:text-ink",
+  ghost:
+    "border-transparent bg-transparent text-ink-muted hover:bg-hover hover:text-ink aria-expanded:bg-pressed aria-expanded:text-ink",
   secondary: "border-line bg-raised px-2.5 text-ink shadow-xs hover:bg-subtle aria-expanded:bg-subtle",
 };
 
 const itemSelector = 'button[role="menuitem"]:not(:disabled)';
 
-export function Menu({ align = "end", items, label, trigger, triggerClassName, triggerVariant = "secondary" }: MenuProps) {
+export function Menu({
+  align = "end",
+  items,
+  label,
+  trigger,
+  triggerClassName,
+  triggerVariant = "secondary",
+}: MenuProps) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<CSSProperties>({});
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -143,7 +151,9 @@ export function Menu({ align = "end", items, label, trigger, triggerClassName, t
             >
               {items.map((item, index) => (
                 <Fragment key={item.id}>
-                  {item.separatorBefore && index > 0 ? <div className="-mx-1.5 my-1.5 h-px bg-line" role="separator" /> : null}
+                  {item.separatorBefore && index > 0 ? (
+                    <div className="-mx-1.5 my-1.5 h-px bg-line" role="separator" />
+                  ) : null}
                   <button
                     className={cx(
                       "flex h-9 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-base outline-none transition-colors duration-100 disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0",
@@ -160,7 +170,11 @@ export function Menu({ align = "end", items, label, trigger, triggerClassName, t
                     tabIndex={-1}
                     type="button"
                   >
-                    {item.icon ? <span aria-hidden="true" className="contents">{item.icon}</span> : null}
+                    {item.icon ? (
+                      <span aria-hidden="true" className="contents">
+                        {item.icon}
+                      </span>
+                    ) : null}
                     <span className="truncate">{item.label}</span>
                   </button>
                 </Fragment>

@@ -55,7 +55,11 @@ SITES: tuple[Site, ...] = (
     _site("apps/api/pyproject.toml", "API pyproject.toml", r'^version = "([^"]*)"$'),
     _site("apps/api/uv.lock", "API uv.lock", r'^\[\[package\]\]\nname = "bento-api"\nversion = "([^"]*)"$'),
     _site("apps/api/src/bento/__init__.py", "bento.__version__", r'^__version__ = "([^"]*)"$'),
-    _site("apps/api/src/bento/infrastructure/settings.py", "API settings app_version", r'^    app_version: str = "([^"]*)"$'),
+    _site(
+        "apps/api/src/bento/infrastructure/settings.py",
+        "API settings app_version",
+        r'^    app_version: str = "([^"]*)"$',
+    ),
     _site(
         "apps/api/src/bento/domain/settings_registry.py",
         "settings registry APP_VERSION",
@@ -83,7 +87,11 @@ def bumped(version: str, kind: str) -> str:
         parse(kind)
         return kind
     major, minor, patch = parse(version)
-    candidates = {"major": f"{major + 1}.0.0", "minor": f"{major}.{minor + 1}.0", "patch": f"{major}.{minor}.{patch + 1}"}
+    candidates = {
+        "major": f"{major + 1}.0.0",
+        "minor": f"{major}.{minor + 1}.0",
+        "patch": f"{major}.{minor}.{patch + 1}",
+    }
     if kind not in candidates:
         raise VersionError(f"bump must be major, minor, patch or an explicit X.Y.Z, got '{kind}'")
     parse(candidates[kind])

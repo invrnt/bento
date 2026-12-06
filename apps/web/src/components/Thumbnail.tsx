@@ -1,8 +1,7 @@
-import { useState } from "react";
 import type { ReactNode } from "react";
-
-import { cx } from "../lib/cx";
+import { useState } from "react";
 import { t } from "../i18n/dictionary";
+import { cx } from "../lib/cx";
 
 export type ThumbnailProps = {
   alt?: string;

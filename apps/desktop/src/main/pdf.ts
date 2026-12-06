@@ -1,9 +1,9 @@
-import { constants } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { constants } from "node:fs";
 import { copyFile, link, open, rename, unlink } from "node:fs/promises";
 import path from "node:path";
-import { SavePdfRequest, SavePdfResult } from "../shared/contracts";
-import { assertMainWindowFrame, SenderEventLike, SenderFrameLike } from "./sender";
+import type { SavePdfRequest, SavePdfResult } from "../shared/contracts";
+import { assertMainWindowFrame, type SenderEventLike, type SenderFrameLike } from "./sender";
 import { validateSafePath } from "./validation";
 
 export interface PdfWebContents {
@@ -27,12 +27,15 @@ export interface PdfSaverOptions {
   defaultFileName: string;
   dialogTitle: string;
   filterName: string;
-  showSaveDialog: (window: PdfWindow, options: {
-    title: string;
-    defaultPath: string;
-    filters: Array<{ name: string; extensions: string[] }>;
-    properties: Array<"createDirectory" | "showOverwriteConfirmation">;
-  }) => Promise<SaveDialogResult>;
+  showSaveDialog: (
+    window: PdfWindow,
+    options: {
+      title: string;
+      defaultPath: string;
+      filters: Array<{ name: string; extensions: string[] }>;
+      properties: Array<"createDirectory" | "showOverwriteConfirmation">;
+    },
+  ) => Promise<SaveDialogResult>;
   /** With `exclusive`, rejects with `EEXIST` instead of replacing an existing file. */
   writeFileAtomic?: (filePath: string, data: Uint8Array, options?: { exclusive?: boolean }) => Promise<void>;
 }
@@ -57,7 +60,10 @@ export class PdfSaver {
       data = await window.webContents.printToPDF({ printBackground: true, pageSize: "A4" });
       const result = await this.options.showSaveDialog(window, {
         title: this.options.dialogTitle,
-        defaultPath: path.join(this.options.documentsDirectory(), pdfFileName(request.suggestedName, this.options.defaultFileName)),
+        defaultPath: path.join(
+          this.options.documentsDirectory(),
+          pdfFileName(request.suggestedName, this.options.defaultFileName),
+        ),
         filters: [{ name: this.options.filterName, extensions: ["pdf"] }],
         properties: ["createDirectory", "showOverwriteConfirmation"],
       });
@@ -98,8 +104,15 @@ export function pdfFileName(suggested: string | undefined, fallback: string): st
  * `exclusive` publishes with a hard link (or an exclusive copy where links are unsupported), so an
  * existing file is never replaced and the call rejects with `EEXIST`.
  */
-export async function writeFileAtomic(filePath: string, data: Uint8Array, options: { exclusive?: boolean } = {}): Promise<void> {
-  const temporary = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${randomBytes(6).toString("hex")}.tmp`);
+export async function writeFileAtomic(
+  filePath: string,
+  data: Uint8Array,
+  options: { exclusive?: boolean } = {},
+): Promise<void> {
+  const temporary = path.join(
+    path.dirname(filePath),
+    `.${path.basename(filePath)}.${randomBytes(6).toString("hex")}.tmp`,
+  );
   const handle = await open(temporary, "wx", 0o600);
   try {
     await handle.writeFile(data);

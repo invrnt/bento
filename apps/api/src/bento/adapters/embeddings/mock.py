@@ -32,7 +32,7 @@ class MockEmbeddingProvider:
         return await self._embed(asset_id, seed, "image")
 
     async def _embed(self, asset_id: str, value: str, kind: str) -> tuple[EmbeddingRecord, tuple[float, ...]]:
-        digest = hashlib.sha1(f"{self._provider_name}:{asset_id}:{kind}:{value}".encode("utf-8")).hexdigest()
+        digest = hashlib.sha1(f"{self._provider_name}:{asset_id}:{kind}:{value}".encode()).hexdigest()
         vector = _unit_vector(digest, self._dimensions)
         record = EmbeddingRecord(
             id=f"emb_{digest[:24]}",
@@ -48,7 +48,7 @@ def _unit_vector(seed: str, dimensions: int) -> tuple[float, ...]:
     values: list[float] = []
     counter = 0
     while len(values) < dimensions:
-        block = hashlib.sha256(f"{seed}:{counter}".encode("utf-8")).digest()
+        block = hashlib.sha256(f"{seed}:{counter}".encode()).digest()
         for index in range(0, len(block), 4):
             raw = int.from_bytes(block[index : index + 4], "big", signed=False)
             values.append((raw / 0xFFFFFFFF) * 2.0 - 1.0)

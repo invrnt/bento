@@ -15,7 +15,10 @@ export function rateLimitSubject(address: string | null): string {
     const low = ipv6[7] ?? 0;
     return `v4:${[high >> 8, high & 0xff, low >> 8, low & 0xff].join(".")}`;
   }
-  return `v6:${ipv6.slice(0, 4).map((group) => group.toString(16).padStart(4, "0")).join(":")}::/64`;
+  return `v6:${ipv6
+    .slice(0, 4)
+    .map((group) => group.toString(16).padStart(4, "0"))
+    .join(":")}::/64`;
 }
 
 function parseIpv4(value: string): number[] | null {

@@ -1,9 +1,17 @@
-import { useState } from "react";
+import {
+  BatteryLow,
+  FolderInput,
+  FolderPlus,
+  Gauge,
+  HardDriveUpload,
+  Pause,
+  RefreshCw,
+  Star,
+  Trash2,
+} from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
-import { BatteryLow, FolderInput, FolderPlus, Gauge, HardDriveUpload, Pause, RefreshCw, Star, Trash2 } from "lucide-react";
-
-import { apiClient } from "../../api/client";
-import type { ApiClient } from "../../api/client";
+import { useState } from "react";
+import type { BackupPolicy, BackupSource } from "../../api/backup";
 import {
   addBackupSource,
   getBackupPolicy,
@@ -15,10 +23,11 @@ import {
   updateBackupPolicy,
   updateBackupSource,
 } from "../../api/backup";
-import type { BackupPolicy, BackupSource } from "../../api/backup";
+import type { ApiClient } from "../../api/client";
+import { apiClient } from "../../api/client";
 import type { VaultStatus } from "../../api/vault";
-import { Badge } from "../../components/Badge";
 import type { BadgeTone } from "../../components/Badge";
+import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { CheckboxBox } from "../../components/Checkbox";
@@ -28,8 +37,8 @@ import { Input } from "../../components/Input";
 import { ProgressBar } from "../../components/ProgressBar";
 import { Select } from "../../components/Select";
 import { ErrorState, LoadingState } from "../../components/States";
-import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 import { usePolledResource } from "../../lib/usePolledResource";
 import { backupErrorKey, backupKindIcon, backupSuggestionLabel, folderLabel } from "../onboarding/backupSources";
 import { canPickDirectory, pickDirectory } from "../onboarding/desktopHost";
@@ -71,7 +80,9 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
   const currentPolicy = policyOverride ?? policy.data;
   const localOnly = !(vault?.state === "ready" || vault?.state === "bootstrapping");
 
-  async function changePolicy(patch: Partial<Pick<BackupPolicy, "bandwidth_limit_kbps" | "pause_on_battery" | "paused">>) {
+  async function changePolicy(
+    patch: Partial<Pick<BackupPolicy, "bandwidth_limit_kbps" | "pause_on_battery" | "paused">>,
+  ) {
     setPolicyFailed(false);
     if (currentPolicy) setPolicyOverride({ ...currentPolicy, ...patch });
     try {
@@ -140,7 +151,12 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
               pickTitle={t("backup.importOnce.pickTitle")}
               variant="ghost"
             />
-            <FolderPickerButton icon={<FolderPlus />} label={t("backup.addFolder")} onPick={(path) => void addFolder(path)} pickTitle={t("backup.pickTitle")} />
+            <FolderPickerButton
+              icon={<FolderPlus />}
+              label={t("backup.addFolder")}
+              onPick={(path) => void addFolder(path)}
+              pickTitle={t("backup.pickTitle")}
+            />
           </div>
         }
         description={t("backup.folders.body")}
@@ -153,7 +169,9 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
             <ErrorState body={t("backup.loadFailed")} onRetry={() => void sources.refresh()} />
           </div>
         ) : null}
-        {sources.data && !items.length ? <p className="px-5 py-6 text-center text-base text-ink-muted">{t("backup.folders.empty")}</p> : null}
+        {sources.data && !items.length ? (
+          <p className="px-5 py-6 text-center text-base text-ink-muted">{t("backup.folders.empty")}</p>
+        ) : null}
         {items.map((source) => (
           <SourceRow
             key={source.id}
@@ -170,7 +188,11 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
               const Icon = backupKindIcon(suggestion.kind);
               return (
                 <Button
-                  aria-label={suggestion.recommended ? `${backupSuggestionLabel(suggestion)}, ${t("backup.recommended")}` : backupSuggestionLabel(suggestion)}
+                  aria-label={
+                    suggestion.recommended
+                      ? `${backupSuggestionLabel(suggestion)}, ${t("backup.recommended")}`
+                      : backupSuggestionLabel(suggestion)
+                  }
                   key={suggestion.path}
                   leadingIcon={<Icon />}
                   onClick={() => void addFolder(suggestion.path)}
@@ -216,7 +238,9 @@ export function BackupSection({ client = apiClient, pollIntervalMs = 5000, vault
               description={t("backup.battery.body")}
               label={t("backup.battery.label")}
               onChange={(pause_on_battery) => void changePolicy({ pause_on_battery })}
-              trailing={currentPolicy.on_battery ? <Badge icon={<BatteryLow />}>{t("backup.battery.onBattery")}</Badge> : null}
+              trailing={
+                currentPolicy.on_battery ? <Badge icon={<BatteryLow />}>{t("backup.battery.onBattery")}</Badge> : null
+              }
             />
             <div className="px-5 py-4">
               <Select
@@ -372,7 +396,10 @@ function SourceRow({
           checked={source.enabled}
           onChange={(event) => onToggle(event.target.checked)}
         />
-        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-sunken text-ink-muted">
+        <span
+          aria-hidden="true"
+          className="grid size-9 shrink-0 place-items-center rounded-md bg-sunken text-ink-muted"
+        >
           <Icon className="size-[1.125rem]" strokeWidth={1.75} />
         </span>
         <div className="grid min-w-0 flex-1 gap-1">
@@ -399,7 +426,12 @@ function SourceRow({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1 self-end sm:self-center">
-        <IconButton disabled={!source.enabled} icon={<RefreshCw />} label={tf("backup.source.scan", { name: source.label })} onClick={onScan} />
+        <IconButton
+          disabled={!source.enabled}
+          icon={<RefreshCw />}
+          label={tf("backup.source.scan", { name: source.label })}
+          onClick={onScan}
+        />
         <IconButton icon={<Trash2 />} label={tf("backup.source.remove", { name: source.label })} onClick={onRemove} />
       </div>
     </div>

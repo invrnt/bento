@@ -237,7 +237,9 @@ class TelegramVaultBlobStore:
                     small.append((index, session, ciphertext, upload))
                     queued[session.id] = index
                 else:
-                    results[index] = await self._store_session(context, session, Path(upload.source_ref), upload.metadata)
+                    results[index] = await self._store_session(
+                        context, session, Path(upload.source_ref), upload.metadata
+                    )
             for offset in range(0, len(small), ALBUM_SIZE):
                 chunk = small[offset : offset + ALBUM_SIZE]
                 remotes = await upload_part_batch(
@@ -380,7 +382,9 @@ class TelegramVaultBlobStore:
         if result.plaintext_sha256 != metadata.sha256 or result.ciphertext_size != session.ciphertext_size:
             raise ValidationFailedError("Blob changed while it was being encrypted")
 
-    async def _upload_missing_parts(self, context: VaultContext, session: UploadSession, ciphertext: Path) -> UploadSession:
+    async def _upload_missing_parts(
+        self, context: VaultContext, session: UploadSession, ciphertext: Path
+    ) -> UploadSession:
         total = session.ciphertext_size
         completed = list(session.completed_parts)
         # Parts are uploaded in order, so a resumed session keeps the split it started with.
@@ -407,7 +411,9 @@ class TelegramVaultBlobStore:
         await self._sessions.save(session)
         return session
 
-    async def _adopt_sent_part(self, context: VaultContext, session: UploadSession, index: int, length: int) -> RemotePart | None:
+    async def _adopt_sent_part(
+        self, context: VaultContext, session: UploadSession, index: int, length: int
+    ) -> RemotePart | None:
         """Part `index` of a resumed session already in the channel (sent, never recorded), or `None`."""
         if not session.resumed or not isinstance(self._parts, PartLocator):
             return None
@@ -506,7 +512,11 @@ def _session_from_model(model: UploadSessionModel) -> UploadSession:
         plaintext_size=int(model.plaintext_size),
         ciphertext_size=int(model.ciphertext_size),
         completed_parts=tuple(
-            RemotePart(channel_id=int(item["channel_id"]), message_id=int(item["message_id"]), size_bytes=int(item["size_bytes"]))
+            RemotePart(
+                channel_id=int(item["channel_id"]),
+                message_id=int(item["message_id"]),
+                size_bytes=int(item["size_bytes"]),
+            )
             for item in parts
         ),
         state=model.state,

@@ -109,7 +109,9 @@ def usable_text_layer(extracted: ExtractedText) -> bool:
     return extracted.visible_chars >= MIN_TEXT_LAYER_CHARS_PER_PAGE * max(1, extracted.pages_read)
 
 
-def cap_extracted_pages(pages: list[ExtractedPage], *, max_chars: int = MAX_DOCUMENT_TEXT_CHARS) -> tuple[tuple[ExtractedPage, ...], bool]:
+def cap_extracted_pages(
+    pages: list[ExtractedPage], *, max_chars: int = MAX_DOCUMENT_TEXT_CHARS
+) -> tuple[tuple[ExtractedPage, ...], bool]:
     """Keep pages in order until `max_chars` characters; returns the kept pages and whether text was cut."""
     kept: list[ExtractedPage] = []
     budget = max_chars

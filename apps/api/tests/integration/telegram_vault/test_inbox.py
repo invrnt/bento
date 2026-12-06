@@ -5,6 +5,8 @@ from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
+from tests.integration.telegram_vault.support import VaultDevice, local_ingestion, make_vault_device
+
 from bento.adapters.fake_telegram import DocumentUpload
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.repositories import SQLiteAssetRepository
@@ -13,7 +15,6 @@ from bento.application.inbox import InboxService, InboxState
 from bento.domain.assets import AssetOrigin
 from bento.domain.errors import UploadTooLargeError
 from bento.domain.jobs import Job, JobType
-from tests.integration.telegram_vault.support import VaultDevice, local_ingestion, make_vault_device
 
 
 def run(coroutine):  # type: ignore[no-untyped-def]
@@ -25,7 +26,9 @@ class RefusingIngestion:
         raise UploadTooLargeError(10, 1)
 
 
-def _inbox(device: VaultDevice, *, keep_hours: int = 24, ingestion: object | None = None) -> tuple[InboxService, SQLiteJobQueue, SQLiteInboxItems]:
+def _inbox(
+    device: VaultDevice, *, keep_hours: int = 24, ingestion: object | None = None
+) -> tuple[InboxService, SQLiteJobQueue, SQLiteInboxItems]:
     jobs = SQLiteJobQueue(device.sessions, device.clock)
     items = SQLiteInboxItems(device.sessions)
     service = InboxService(
@@ -197,4 +200,3 @@ def test_devices_of_one_account_import_each_item_once(tmp_path: Path) -> None:
         assert [job.payload["message_id"] for job in await _queued(leader_jobs)] == [fresh]
 
     run(scenario())
-

@@ -62,9 +62,7 @@ class SQLiteEmbeddingMetadataContext:
                 )
             ).all()
         source_labels = tuple(sorted({label.strip() for label, _ in source_rows if label and label.strip()}))
-        source_bucket_kinds = tuple(
-            sorted({bucket.strip() for _, bucket in source_rows if bucket and bucket.strip()})
-        )
+        source_bucket_kinds = tuple(sorted({bucket.strip() for _, bucket in source_rows if bucket and bucket.strip()}))
         return AssetIndexingMetadata(
             folder_name=folder_name or None,
             album_titles=album_titles,

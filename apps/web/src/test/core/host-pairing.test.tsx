@@ -11,8 +11,21 @@ vi.hoisted(() => Object.defineProperty(navigator, "language", { configurable: tr
 const sas = ["🐙", "🌵", "🎈", "🚀"];
 const peer = { device_name: "Portátil de Ana", platform: "linux" };
 const hosted = (overrides: Partial<Pairing> = {}): Pairing => ({
-  code: "K7Q2-MXR9-T4WA", error: null, expires_at: new Date(Date.now() + 600_000).toISOString(), id: "pair_h", link: "bento://join?v=1&c=K7Q2-MXR9-T4WA",
-  peer: null, qr: qrMatrix, role: "host", sas: null, state: "waiting", telegram_qr: null, transport: "relay", vault: null, web_link: "https://bento.app/join#v=1&c=K7Q2-MXR9-T4WA", ...overrides,
+  code: "K7Q2-MXR9-T4WA",
+  error: null,
+  expires_at: new Date(Date.now() + 600_000).toISOString(),
+  id: "pair_h",
+  link: "bento://join?v=1&c=K7Q2-MXR9-T4WA",
+  peer: null,
+  qr: qrMatrix,
+  role: "host",
+  sas: null,
+  state: "waiting",
+  telegram_qr: null,
+  transport: "relay",
+  vault: null,
+  web_link: "https://bento.app/join#v=1&c=K7Q2-MXR9-T4WA",
+  ...overrides,
 });
 
 afterEach(cleanup);
@@ -21,7 +34,9 @@ function renderDialog(routes: Record<string, unknown>) {
   const api = fakeApi(routes);
   const onAdded = vi.fn();
   const onOpenChange = vi.fn();
-  render(<AddDeviceDialog client={api.client} onAdded={onAdded} onOpenChange={onOpenChange} open pollIntervalMs={10} />);
+  render(
+    <AddDeviceDialog client={api.client} onAdded={onAdded} onOpenChange={onOpenChange} open pollIntervalMs={10} />,
+  );
   return { api, onAdded, onOpenChange };
 }
 
@@ -34,11 +49,15 @@ describe("add device (host)", () => {
     });
 
     const dialog = await screen.findByRole("dialog", { name: "Añadir dispositivo" });
-    expect(await within(dialog).findByRole("img", { name: "Código QR para añadir un dispositivo" })).toBeInTheDocument();
+    expect(
+      await within(dialog).findByRole("img", { name: "Código QR para añadir un dispositivo" }),
+    ).toBeInTheDocument();
     expect(within(dialog).getByTestId("host-code")).toHaveTextContent("K7Q2-MXR9-T4WA");
     expect(within(dialog).getByText("https://bento.app/join#v=1&c=K7Q2-MXR9-T4WA")).toBeInTheDocument();
     expect(within(dialog).getByText(/Caduca en (10:00|9:\d\d)/)).toBeInTheDocument();
-    expect(within(dialog).getByText("En el otro equipo, abre Bento y elige «Ya uso Bento en otro dispositivo».")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("En el otro equipo, abre Bento y elige «Ya uso Bento en otro dispositivo»."),
+    ).toBeInTheDocument();
 
     const approve = await screen.findByRole("dialog", { name: "¿Añadir «Portátil de Ana · Linux»?" });
     expect(within(approve).getByRole("img", { name: "Emojis de verificación: 🐙 🌵 🎈 🚀" })).toBeInTheDocument();
@@ -150,9 +169,17 @@ describe("fallback join requests", () => {
   it("shows a non-modal banner, then reviews the emojis and approves", async () => {
     const api = fakeApi({
       "GET /pairing/pair_r": hosted({ id: "pair_r", peer, state: "completed", transport: "telegram" }),
-      "GET /pairing/requests": { items: [{ created_at: "2026-10-31T10:00:00Z", device_name: "Portátil de Ana", id: "req_1", platform: "linux" }] },
+      "GET /pairing/requests": {
+        items: [{ created_at: "2026-10-31T10:00:00Z", device_name: "Portátil de Ana", id: "req_1", platform: "linux" }],
+      },
       "POST /pairing/requests/req_1/approve": hosted({ id: "pair_r", peer, state: "approving", transport: "telegram" }),
-      "POST /pairing/requests/req_1/review": hosted({ id: "pair_r", peer, sas, state: "awaiting_approval", transport: "telegram" }),
+      "POST /pairing/requests/req_1/review": hosted({
+        id: "pair_r",
+        peer,
+        sas,
+        state: "awaiting_approval",
+        transport: "telegram",
+      }),
     });
     render(<PairingRequestsBanner client={api.client} pollIntervalMs={10} />);
 
@@ -171,7 +198,9 @@ describe("fallback join requests", () => {
 
   it("tells the person when another device already answered the request", async () => {
     const api = fakeApi({
-      "GET /pairing/requests": { items: [{ created_at: "2026-10-31T10:00:00Z", device_name: "Portátil de Ana", id: "req_3", platform: "linux" }] },
+      "GET /pairing/requests": {
+        items: [{ created_at: "2026-10-31T10:00:00Z", device_name: "Portátil de Ana", id: "req_3", platform: "linux" }],
+      },
       "POST /pairing/requests/req_3/review": hosted({
         error: { code: "pairing_request_taken", message: "Another device answered this request" },
         id: "pair_t",
@@ -195,7 +224,9 @@ describe("fallback join requests", () => {
 
   it("explains that a removed device has to join as a new one", async () => {
     const api = fakeApi({
-      "GET /pairing/requests": { items: [{ created_at: "2026-10-31T10:00:00Z", device_name: "Mesa", id: "req_4", platform: "windows" }] },
+      "GET /pairing/requests": {
+        items: [{ created_at: "2026-10-31T10:00:00Z", device_name: "Mesa", id: "req_4", platform: "windows" }],
+      },
       "POST /pairing/requests/req_4/review": () => {
         throw new FakeHttpError(409, "pairing_device_removed");
       },
@@ -207,7 +238,9 @@ describe("fallback join requests", () => {
 
   it("can be dismissed for now", async () => {
     const api = fakeApi({
-      "GET /pairing/requests": { items: [{ created_at: "2026-10-31T10:00:00Z", device_name: "Mesa", id: "req_2", platform: "windows" }] },
+      "GET /pairing/requests": {
+        items: [{ created_at: "2026-10-31T10:00:00Z", device_name: "Mesa", id: "req_2", platform: "windows" }],
+      },
     });
     render(<PairingRequestsBanner client={api.client} pollIntervalMs={10} />);
     fireEvent.click(await screen.findByRole("button", { name: "Ahora no" }));

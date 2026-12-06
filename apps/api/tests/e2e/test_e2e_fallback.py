@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
-
 from tests.e2e.harness import World, free_port, sigterm_as_interrupt, wait_until
 from tests.e2e.journey_support import (
     assert_absent_for,

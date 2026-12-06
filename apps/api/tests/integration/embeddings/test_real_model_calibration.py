@@ -22,11 +22,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
-from bento.domain.smart_search import best_chunk_scores, chunk_text, semantic_cutoff, truncate_and_renormalize
-
 from tests.integration.embeddings.real_model_support import dataset, dot, model_spec, needs_real_model, real_provider
 from tests.integration.embeddings.test_real_model_recall import CROSS_LANGUAGE_QUERIES
+
+from bento.domain.smart_search import best_chunk_scores, chunk_text, semantic_cutoff, truncate_and_renormalize
 
 pytestmark = pytest.mark.real_model
 
@@ -173,7 +172,12 @@ def test_similarity_calibration_on_the_pinned_model(tmp_path: Path) -> None:
             for query, relevant, s in labelled
         ]
         off_topic_rows = [
-            {"lang": lang, "query": query, "top": round(max(s.values()), 4), "top5": sorted(s.values(), reverse=True)[4]}
+            {
+                "lang": lang,
+                "query": query,
+                "top": round(max(s.values()), 4),
+                "top5": sorted(s.values(), reverse=True)[4],
+            }
             for (lang, query), s in zip(OFF_TOPIC_QUERIES, off_topic, strict=True)
         ]
         report["dims"][str(dims)] = {
@@ -190,12 +194,17 @@ def test_similarity_calibration_on_the_pinned_model(tmp_path: Path) -> None:
     path = os.environ.get("BENTO_REAL_MODEL_CALIBRATION_REPORT")
     if path:
         Path(path).expanduser().write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    brief = {dims: {k: v for k, v in entry.items() if k not in {"per_query", "off_topic", "sweep"}} for dims, entry in report["dims"].items()}
+    brief = {
+        dims: {k: v for k, v in entry.items() if k not in {"per_query", "off_topic", "sweep"}}
+        for dims, entry in report["dims"].items()
+    }
     print(json.dumps(brief, indent=2), file=sys.stderr)
 
     default = report["dims"][str(spec.default_dims)]
     floor = spec.min_similarity_for(spec.default_dims)
-    chosen = next(row for row in default["sweep"] if row["floor"] == round(floor, 2) and row["margin"] == spec.similarity_margin)
+    chosen = next(
+        row for row in default["sweep"] if row["floor"] == round(floor, 2) and row["margin"] == spec.similarity_margin
+    )
     print(json.dumps({"chosen": chosen}, indent=2), file=sys.stderr)
     unfiltered = next(row for row in default["sweep"] if row["floor"] == FLOORS[0] and row["margin"] is None)
     assert chosen["recall5_cross"] >= RECALL_AT_5_WITH_FLOOR, chosen

@@ -9,6 +9,8 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from tests.integration.db.support import FixedClock, migrated_session_factory
+
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.runtime.power_state import (
     POWER_STATE_FILE_ENV,
@@ -20,12 +22,13 @@ from bento.application.jobs import AlwaysEligible
 from bento.domain.device import NO_DEFERRAL, JobClass, JobDeferral, WaitReason
 from bento.domain.jobs import JobPriority, JobType
 from bento.interfaces.worker.runtime import PowerAwareEligibility, with_power_state
-from tests.integration.db.support import FixedClock, migrated_session_factory
 
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
 
 
-def write_power(path: Path, *, low: bool, on_battery: bool = True, updated_at: datetime | None = NOW, percent: int = 12) -> None:
+def write_power(
+    path: Path, *, low: bool, on_battery: bool = True, updated_at: datetime | None = NOW, percent: int = 12
+) -> None:
     document: dict[str, object] = {"on_battery": on_battery, "battery_percent": percent, "low_battery": low}
     if updated_at is not None:
         document["updated_at"] = updated_at.isoformat().replace("+00:00", "Z")
@@ -84,7 +87,9 @@ def test_power_file_comes_from_the_environment(tmp_path: Path) -> None:
 
     base = AlwaysEligible()
     assert with_power_state(base, {}) is base
-    assert isinstance(with_power_state(base, {POWER_STATE_FILE_ENV: str(tmp_path / "power.json")}), PowerAwareEligibility)
+    assert isinstance(
+        with_power_state(base, {POWER_STATE_FILE_ENV: str(tmp_path / "power.json")}), PowerAwareEligibility
+    )
 
 
 class Low:
@@ -108,7 +113,9 @@ class FixedEligibility:
 
 def test_low_battery_adds_an_indexing_deferral_on_top_of_the_host_rules() -> None:
     assert PowerAwareEligibility(AlwaysEligible(), Low(False)).current() is NO_DEFERRAL
-    assert PowerAwareEligibility(AlwaysEligible(), Low(True)).current().reasons == {JobClass.INDEXING: WaitReason.BATTERY}
+    assert PowerAwareEligibility(AlwaysEligible(), Low(True)).current().reasons == {
+        JobClass.INDEXING: WaitReason.BATTERY
+    }
 
     host = JobDeferral(reasons={JobClass.VIDEO_UPLOAD: WaitReason.WIFI, JobClass.INDEXING: WaitReason.THERMAL})
     kept = PowerAwareEligibility(FixedEligibility(host), Low(True)).current()  # type: ignore[arg-type]

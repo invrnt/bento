@@ -91,7 +91,9 @@ def _fish(table: dict[str, list[str]]) -> str:
 
 
 def _powershell(table: dict[str, list[str]]) -> str:
-    entries = "\n".join(f"  '{key}' = @({', '.join(repr(word) for word in words)})" for key, words in sorted(table.items()))
+    entries = "\n".join(
+        f"  '{key}' = @({', '.join(repr(word) for word in words)})" for key, words in sorted(table.items())
+    )
     return f"""# bento completion (PowerShell). Install: bento completion powershell | Out-String | Invoke-Expression
 $BentoWords = @{{
 {entries}

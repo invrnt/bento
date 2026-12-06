@@ -55,9 +55,11 @@ export const esEveryday = {
   "activity.advanced.link": "Ver trabajos en segundo plano",
   "activity.advanced.title": "Para usuarios avanzados",
   "activity.attention.clock_skew": "La fecha y hora de este equipo no son correctas",
-  "activity.attention.clock_skew.body": "Activa la fecha y hora automáticas en tu sistema para que tus dispositivos no pierdan cambios.",
+  "activity.attention.clock_skew.body":
+    "Activa la fecha y hora automáticas en tu sistema para que tus dispositivos no pierdan cambios.",
   "activity.attention.worker_failed": "Bento dejó de subir y sincronizar",
-  "activity.attention.worker_failed.body": "Su motor en segundo plano se detiene una y otra vez. Tus archivos están a salvo. Reinicia Bento; si sigue pasando, actualízalo.",
+  "activity.attention.worker_failed.body":
+    "Su motor en segundo plano se detiene una y otra vez. Tus archivos están a salvo. Reinicia Bento; si sigue pasando, actualízalo.",
   "activity.attention.flood_wait": "Telegram pidió esperar un poco",
   "activity.attention.flood_wait.body": "Bento reanudará los envíos automáticamente.",
   "activity.attention.generic": "Algo necesita tu atención",
@@ -68,12 +70,14 @@ export const esEveryday = {
   "activity.attention.new_device.unnamed": "Se añadió un dispositivo a tu nube",
   "activity.attention.new_device.body": "Si no lo reconoces, quítalo desde Dispositivos.",
   "activity.attention.device_removed": "Este equipo se quitó de tu nube",
-  "activity.attention.device_removed.body": "Tu biblioteca local sigue aquí. Vuelve a unir este equipo para sincronizar otra vez.",
+  "activity.attention.device_removed.body":
+    "Tu biblioteca local sigue aquí. Vuelve a unir este equipo para sincronizar otra vez.",
   "activity.attention.label": "Avisos",
   "activity.attention.recovery_kit": "Guarda tu kit de recuperación",
   "activity.attention.recovery_kit.body": "Con él puedes recuperar todo aunque pierdas tus dispositivos.",
   "activity.attention.recovery_kit.stale": "Tu kit de recuperación ya no sirve: genera uno nuevo",
-  "activity.attention.recovery_kit.stale.body": "Las claves de tu nube cambiaron y el código que guardaste ya no la abre.",
+  "activity.attention.recovery_kit.stale.body":
+    "Las claves de tu nube cambiaron y el código que guardaste ya no la abre.",
   "activity.attention.sync_error": "La sincronización se detuvo",
   "activity.attention.sync_error.body": "Tus archivos siguen a salvo en este equipo.",
   "activity.attention.title": "Necesita tu atención",

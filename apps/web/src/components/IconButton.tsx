@@ -1,8 +1,8 @@
 import type { ComponentProps, ReactNode } from "react";
 
 import { cx } from "../lib/cx";
-import { Tooltip } from "./Tooltip";
 import type { TooltipSide } from "./Tooltip";
+import { Tooltip } from "./Tooltip";
 
 export type IconButtonVariant = "ghost" | "secondary" | "overlay";
 export type IconButtonSize = "sm" | "md" | "lg";

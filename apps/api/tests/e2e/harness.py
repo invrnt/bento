@@ -295,7 +295,7 @@ class Device:
 
 def _terminate(process: subprocess.Popen[bytes] | None, timeout: float = 15.0) -> None:
     if process is None or process.poll() is not None:
-        return None
+        return
     with contextlib.suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGTERM)
     try:
@@ -304,7 +304,7 @@ def _terminate(process: subprocess.Popen[bytes] | None, timeout: float = 15.0) -
         with contextlib.suppress(ProcessLookupError):
             os.killpg(process.pid, signal.SIGKILL)
         process.wait(timeout=timeout)
-    return None
+    return
 
 
 @dataclass

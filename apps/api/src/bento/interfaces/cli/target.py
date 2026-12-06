@@ -42,7 +42,9 @@ class TargetOptions:
     start_timeout: float = 60.0
 
 
-def health_ok(url: str, token: str | None, *, timeout: float = 3.0, transport: httpx.BaseTransport | None = None) -> bool:
+def health_ok(
+    url: str, token: str | None, *, timeout: float = 3.0, transport: httpx.BaseTransport | None = None
+) -> bool:
     headers = {CLIENT_HEADER: CLIENT_HEADER_VALUE}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -54,7 +56,9 @@ def health_ok(url: str, token: str | None, *, timeout: float = 3.0, transport: h
     return response.status_code == 200
 
 
-def live_endpoint(path: os.PathLike[str] | str, *, check: Callable[[str, str | None], bool] = health_ok) -> Endpoint | None:
+def live_endpoint(
+    path: os.PathLike[str] | str, *, check: Callable[[str, str | None], bool] = health_ok
+) -> Endpoint | None:
     from pathlib import Path
 
     endpoint = read_endpoint(Path(path))

@@ -21,6 +21,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from spake2 import SPAKE2_A, SPAKE2_B
+from tests.unit.security.crypto_support import DeterministicRandom
 
 from bento.adapters.security import (
     SAS_EMOJIS,
@@ -36,7 +37,6 @@ from bento.adapters.security.vault_crypto import recovery_wrap_key
 from bento.application.sync.keys import build_keys_message, grant_auth_payload, parse_keys_message
 from bento.domain.security import BlobCipherParams, KeyPurpose, RecoveryWrap, SealPurpose, VaultKeyring
 from bento.domain.vault import canonical_json
-from tests.unit.security.crypto_support import DeterministicRandom
 
 FIXTURE = Path(__file__).parent / "fixtures" / "crypto_vectors.json"
 REGENERATE = os.environ.get("BENTO_REGENERATE_CRYPTO_VECTORS") == "1"
@@ -242,7 +242,9 @@ def test_published_vectors_still_decrypt(tmp_path: Path) -> None:
     grant_vector = fixture["grant_auth"]
     sender = crypto.device_identity_from_bytes(grant_vector["sender"].encode())
     recipient = crypto.device_identity_from_bytes(grant_vector["recipient"].encode())
-    assert crypto.verify_grant_auth(recipient, sender.public_key, grant_vector["payload"].encode(), grant_vector["auth"])
+    assert crypto.verify_grant_auth(
+        recipient, sender.public_key, grant_vector["payload"].encode(), grant_vector["auth"]
+    )
     message = parse_keys_message(fixture["keys_message"].encode())
     assert (message.sender_device_id, message.removed_device_ids) == (sender.device_id, (REMOVED_DEVICE_ID,))
     grant = message.grants[recipient.device_id]
@@ -359,26 +361,43 @@ def test_published_vectors_follow_spec_formulas() -> None:
     grant_recipient_key = X25519PrivateKey.from_private_bytes(recipient_private)
     grant_recipient_public = grant_recipient_key.public_key().public_bytes_raw()
     static_shared = grant_recipient_key.exchange(X25519PublicKey.from_public_bytes(grant_sender_public))
-    grant_auth_key = _hkdf(static_shared, min(grant_sender_public, grant_recipient_public) + max(grant_sender_public, grant_recipient_public),
-                           b"bento/v1/keys-grant-auth")
+    grant_auth_key = _hkdf(
+        static_shared,
+        min(grant_sender_public, grant_recipient_public) + max(grant_sender_public, grant_recipient_public),
+        b"bento/v1/keys-grant-auth",
+    )
     assert b64url_decode(grant_vector["auth"]) == _hmac(grant_auth_key, grant_vector["payload"].encode())
 
     keys = json.loads(fixture["keys_message"])
     assert fixture["keys_message"].encode() == canonical_json(keys)
     recipient_id = json.loads(grant_vector["recipient"])["device_id"]
     assert keys == {
-        "bento": "keys", "v": 2, "vault_id": VAULT_ID, "epoch": 2,
+        "bento": "keys",
+        "v": 2,
+        "vault_id": VAULT_ID,
+        "epoch": 2,
         "sender_device_id": json.loads(grant_vector["sender"])["device_id"],
         "removed_device_ids": [REMOVED_DEVICE_ID],
-        "grants": {recipient_id: {"sealed": keys["grants"][recipient_id]["sealed"],
-                                  "auth": keys["grants"][recipient_id]["auth"]}},
+        "grants": {
+            recipient_id: {
+                "sealed": keys["grants"][recipient_id]["sealed"],
+                "auth": keys["grants"][recipient_id]["auth"],
+            }
+        },
     }
     grant = keys["grants"][recipient_id]
-    auth_payload = canonical_json({
-        "bento": "keys-grant", "v": 2, "vault_id": VAULT_ID, "epoch": 2,
-        "sender_device_id": keys["sender_device_id"], "recipient_device_id": recipient_id,
-        "removed_device_ids": [REMOVED_DEVICE_ID], "sealed": grant["sealed"],
-    })
+    auth_payload = canonical_json(
+        {
+            "bento": "keys-grant",
+            "v": 2,
+            "vault_id": VAULT_ID,
+            "epoch": 2,
+            "sender_device_id": keys["sender_device_id"],
+            "recipient_device_id": recipient_id,
+            "removed_device_ids": [REMOVED_DEVICE_ID],
+            "sealed": grant["sealed"],
+        }
+    )
     assert b64url_decode(grant["auth"]) == _hmac(grant_auth_key, auth_payload)
     grant_box = b64url_decode(grant["sealed"])
     grant_shared = grant_recipient_key.exchange(X25519PublicKey.from_public_bytes(grant_box[5:37]))

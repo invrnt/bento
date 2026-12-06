@@ -1,7 +1,14 @@
-import { apiClient } from "./client";
 import type { ApiClient } from "./client";
+import { apiClient } from "./client";
 
-export type ActivitySummary = "up_to_date" | "uploading" | "downloading" | "syncing" | "paused" | "offline" | "attention";
+export type ActivitySummary =
+  | "up_to_date"
+  | "uploading"
+  | "downloading"
+  | "syncing"
+  | "paused"
+  | "offline"
+  | "attention";
 
 export type TransferStats = {
   active: number;

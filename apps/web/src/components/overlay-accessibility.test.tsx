@@ -37,12 +37,7 @@ describe("overlay accessibility", () => {
       return (
         <div>
           <Button onClick={() => setOpen(true)}>Abrir</Button>
-          <Dialog
-            actions={<Button>Confirmar</Button>}
-            onOpenChange={setOpen}
-            open={open}
-            title="Confirmacion"
-          >
+          <Dialog actions={<Button>Confirmar</Button>} onOpenChange={setOpen} open={open} title="Confirmacion">
             Contenido del dialogo
           </Dialog>
         </div>

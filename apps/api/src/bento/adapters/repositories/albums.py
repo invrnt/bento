@@ -52,9 +52,7 @@ class SQLiteAlbumRepository:
 
 
 def _album_asset_ids(session: Session, album_id: str) -> frozenset[str]:
-    return frozenset(
-        session.scalars(select(AlbumAssetModel.asset_id).where(AlbumAssetModel.album_id == album_id))
-    )
+    return frozenset(session.scalars(select(AlbumAssetModel.asset_id).where(AlbumAssetModel.album_id == album_id)))
 
 
 def _replace_album_assets(session: Session, album: Album) -> None:

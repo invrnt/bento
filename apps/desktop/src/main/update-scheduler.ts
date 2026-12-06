@@ -1,5 +1,5 @@
-import { UpdateState } from "../shared/contracts";
-import { Scheduler } from "./activity";
+import type { UpdateState } from "../shared/contracts";
+import type { Scheduler } from "./activity";
 
 export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
@@ -31,10 +31,12 @@ export class UpdateScheduler {
 
   constructor(private readonly options: UpdateSchedulerOptions) {
     this.intervalMs = options.intervalMs ?? UPDATE_CHECK_INTERVAL_MS;
-    this.schedule = options.schedule ?? ((callback, delayMs) => {
-      const timer = setTimeout(callback, delayMs);
-      return () => clearTimeout(timer);
-    });
+    this.schedule =
+      options.schedule ??
+      ((callback, delayMs) => {
+        const timer = setTimeout(callback, delayMs);
+        return () => clearTimeout(timer);
+      });
   }
 
   start(): Promise<void> {
@@ -51,7 +53,9 @@ export class UpdateScheduler {
 
   /** One check (+ background download when enabled); never throws. */
   runCycle(): Promise<void> {
-    this.cycle ??= this.check().finally(() => { this.cycle = null; });
+    this.cycle ??= this.check().finally(() => {
+      this.cycle = null;
+    });
     return this.cycle;
   }
 

@@ -75,9 +75,7 @@ async def indexable_asset_pages(
             peer_ids = [asset.id for asset in page if asset.origin is None]
             kinds = await source_kinds.kinds_for_assets(peer_ids) if peer_ids else {}
             eligible = tuple(
-                asset
-                for asset in page
-                if can_index_asset(asset, kinds.get(asset.id, ()), allow_peer_assets=True)
+                asset for asset in page if can_index_asset(asset, kinds.get(asset.id, ()), allow_peer_assets=True)
             )
         else:
             eligible = tuple(asset for asset in page if asset.ai_indexing_allowed)

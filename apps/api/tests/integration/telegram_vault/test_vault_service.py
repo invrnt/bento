@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from tests.integration.telegram_vault.support import VaultDevice, make_vault_device
 
 from bento.adapters.settings import SQLiteSettingsRepository
 from bento.application.vault import (
@@ -26,7 +27,6 @@ from bento.domain.errors import (
 )
 from bento.domain.vault import VaultHeader, VaultState
 from bento.ports.key_store import VAULT_KEYRING
-from tests.integration.telegram_vault.support import VaultDevice, make_vault_device
 
 RECOVERY_CODE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){8}$")
 
@@ -252,7 +252,9 @@ def test_install_registers_the_device_and_merges_epochs(tmp_path: Path) -> None:
         [row] = await guest.devices.list()
         assert row.current and row.public_key
         rotated = first.crypto.rotate_keyring(context.keyring)
-        await guest.vault.install(context.layout, replace(rotated, keys={2: rotated.keys[2], 1: context.keyring.keys[1]}))
+        await guest.vault.install(
+            context.layout, replace(rotated, keys={2: rotated.keys[2], 1: context.keyring.keys[1]})
+        )
         assert set((await guest.vault.require()).keyring.keys) == {1, 2}
 
     run(scenario())
@@ -322,7 +324,9 @@ def test_a_saved_local_choice_becomes_telegram_once_a_vault_exists(tmp_path: Pat
     async def scenario() -> None:
         device = make_vault_device(tmp_path, tmp_path / "cloud", "desk")
         settings = SQLiteSettingsRepository(device.sessions, device.clock)
-        await settings.compare_and_set(expected_revision=0, values={"storage_backend": json.dumps("local")}, secret_references={})
+        await settings.compare_and_set(
+            expected_revision=0, values={"storage_backend": json.dumps("local")}, secret_references={}
+        )
         await device.sign_in()
 
         await device.vault.create()

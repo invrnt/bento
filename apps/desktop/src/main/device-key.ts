@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { access } from "node:fs/promises";
 import path from "node:path";
-import { SecureStorageMode } from "../shared/contracts";
+import type { SecureStorageMode } from "../shared/contracts";
 
 /** Reserved internal name in the secure store; it can never collide with a settings key. */
 export const DEVICE_WRAPPING_KEY_NAME = "device-wrapping-key";
@@ -25,9 +25,11 @@ export interface DeviceKeyProvision {
 
 export class DeviceKeyUnavailableError extends Error {
   constructor(readonly code: "device_key_store_unavailable" | "device_key_invalid") {
-    super(code === "device_key_store_unavailable"
-      ? "The operating system secure store is unavailable, so Bento cannot unlock this device's keys"
-      : "The stored device key is invalid");
+    super(
+      code === "device_key_store_unavailable"
+        ? "The operating system secure store is unavailable, so Bento cannot unlock this device's keys"
+        : "The stored device key is invalid",
+    );
   }
 }
 

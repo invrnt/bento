@@ -13,6 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from tests.fakes.llama_server import FakeLlamaServer, fake_vector
 
 from bento.adapters.embeddings import (
     EmbeddingInputTooLongError,
@@ -30,7 +31,6 @@ from bento.domain.smart_search import (
     truncate_and_renormalize,
 )
 from bento.ports.models import EndpointInfo
-from tests.fakes.llama_server import FakeLlamaServer, fake_vector
 
 MANIFEST = json.loads((Path(__file__).parents[1] / "smart_search" / "manifest_v1.json").read_text(encoding="utf-8"))
 SPECS, _ = parse_manifest(MANIFEST)
@@ -248,7 +248,9 @@ def test_multimodal_space_sends_image_content_parts_without_prefix(tmp_path: Pat
             assert len(vector) == 768
             (inputs,) = fake.state.embedding_inputs()
             encoded = base64.b64encode(b"\xff\xd8\xffpreview").decode("ascii")
-            assert inputs == [{"content": [{"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}}]}]
+            assert inputs == [
+                {"content": [{"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}}]}
+            ]
 
     asyncio.run(scenario())
 

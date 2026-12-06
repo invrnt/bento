@@ -5,12 +5,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-
-from bento.adapters.media import metadata as metadata_module
-from bento.adapters.media.metadata import LocalUploadMetadataExtractor, gps_datetime_utc, sniff_mime_type
-from bento.adapters.media.video_tags import VideoTags
-from bento.application.ingestion.metadata import ExtractedUploadMetadata
-from bento.domain.assets import MediaSubtype
 from tests.fixtures.media.builders import (
     FAKE_MP4,
     ExifSpec,
@@ -22,6 +16,12 @@ from tests.fixtures.media.builders import (
     write_motion_photo,
     write_png,
 )
+
+from bento.adapters.media import metadata as metadata_module
+from bento.adapters.media.metadata import LocalUploadMetadataExtractor, gps_datetime_utc, sniff_mime_type
+from bento.adapters.media.video_tags import VideoTags
+from bento.application.ingestion.metadata import ExtractedUploadMetadata
+from bento.domain.assets import MediaSubtype
 
 CAMERA = ExifSpec(
     make=" Google ",
@@ -49,9 +49,7 @@ class _VideoTags:
         return self.tags
 
 
-def _extract(
-    path: Path, filename: str | None = None, *, video: VideoTags | None = None
-) -> ExtractedUploadMetadata:
+def _extract(path: Path, filename: str | None = None, *, video: VideoTags | None = None) -> ExtractedUploadMetadata:
     extractor = LocalUploadMetadataExtractor(video_tags=_VideoTags(video))
     return asyncio.run(extractor.extract(path, original_filename=filename or path.name, declared_mime_type=None))
 
@@ -86,7 +84,9 @@ def test_jpeg_without_exif_has_no_evidence_but_has_dimensions(tmp_path: Path) ->
 
 
 def test_heic_is_sniffed_and_read(tmp_path: Path) -> None:
-    path = write_heic(tmp_path / "IMG_2.bin", size=(40, 30), exif=ExifSpec(make="Apple", datetime_original="2023:12:31 23:59:58"))
+    path = write_heic(
+        tmp_path / "IMG_2.bin", size=(40, 30), exif=ExifSpec(make="Apple", datetime_original="2023:12:31 23:59:58")
+    )
     metadata = _extract(path, "IMG_2.HEIC")
     assert metadata.mime_type == "image/heic"
     assert (metadata.width, metadata.height) == (40, 30)
@@ -177,7 +177,9 @@ def test_ftyp_brand_sniffing(header: bytes, expected: str | None) -> None:
 
 
 def test_gps_datetime_parsing() -> None:
-    assert gps_datetime_utc("2024:03:05", [23.0, 59.0, 59.9999999]) == datetime(2024, 3, 5, 23, 59, 59, 999999, tzinfo=UTC)
+    assert gps_datetime_utc("2024:03:05", [23.0, 59.0, 59.9999999]) == datetime(
+        2024, 3, 5, 23, 59, 59, 999999, tzinfo=UTC
+    )
     assert gps_datetime_utc("2024:03:05", [25.0, 0.0, 0.0]) is None
     assert gps_datetime_utc("garbage", [1.0, 2.0, 3.0]) is None
     assert gps_datetime_utc("2024:03:05", None) is None

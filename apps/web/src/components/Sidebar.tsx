@@ -65,7 +65,10 @@ export function Sidebar({ activePath, className, footer, homeHref = "/photos", i
                   {Icon ? (
                     <Icon
                       aria-hidden
-                      className={cx("size-[1.125rem] shrink-0 transition-colors", active ? "text-accent-ink" : "text-ink-subtle group-hover/nav:text-ink-muted")}
+                      className={cx(
+                        "size-[1.125rem] shrink-0 transition-colors",
+                        active ? "text-accent-ink" : "text-ink-subtle group-hover/nav:text-ink-muted",
+                      )}
                       strokeWidth={1.75}
                     />
                   ) : null}

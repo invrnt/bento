@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { NAMEPLATE_ATTEMPT_LIMIT } from "../src/protocol";
 import { ROOM_STATE_KEY, type RoomState } from "../src/room";
 import {
-  type TestSocket,
   bytes,
   connect,
   expectError,
@@ -14,6 +13,7 @@ import {
   openPair,
   randomIp,
   roomStub,
+  type TestSocket,
 } from "./helpers";
 
 function readState(nameplate: string): Promise<RoomState | undefined> {

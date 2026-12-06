@@ -25,7 +25,9 @@ def _activity(snapshot: ActivitySnapshot = ActivitySnapshot(), **kwargs):  # typ
 
 
 def test_idle_library_is_up_to_date() -> None:
-    activity = _activity(sync=SyncStatus(state=SyncState.IDLE), vault=VaultStatus(state=VaultState.READY, recovery_kit_saved=True))
+    activity = _activity(
+        sync=SyncStatus(state=SyncState.IDLE), vault=VaultStatus(state=VaultState.READY, recovery_kit_saved=True)
+    )
     assert activity.summary.value == "up_to_date"
     assert activity.uploads == TransferStats() and activity.attention == ()
 
@@ -57,7 +59,10 @@ def test_pause_only_stops_folder_backup() -> None:
 
 
 def test_offline_downloads_and_sync_states() -> None:
-    assert _activity(ActivitySnapshot(uploads_queued=2), sync=SyncStatus(state=SyncState.OFFLINE)).summary.value == "offline"
+    assert (
+        _activity(ActivitySnapshot(uploads_queued=2), sync=SyncStatus(state=SyncState.OFFLINE)).summary.value
+        == "offline"
+    )
     downloads = TransferStats(active=1, bytes_total=10, bytes_done=5)
     assert _activity(downloads=downloads).summary.value == "downloading"
     assert _activity(sync=SyncStatus(state=SyncState.BOOTSTRAPPING)).summary.value == "syncing"
@@ -91,7 +96,12 @@ def test_attention_items_use_i18n_keys_and_actionable_params() -> None:
     assert items["flood_wait"].params == {"retry_after_seconds": 240, "retry_after_minutes": 4}
     assert items["upload_failed:job_1"].params == {"job_id": "job_1", "asset_id": "asset_1"}
     assert items["upload_failed:job_1"].action.value == "retry"
-    assert items["backup_failed:bsrc_1"].params == {"job_id": "job_2", "source_id": "bsrc_1", "label": "Fotos", "count": 3}
+    assert items["backup_failed:bsrc_1"].params == {
+        "job_id": "job_2",
+        "source_id": "bsrc_1",
+        "label": "Fotos",
+        "count": 3,
+    }
     assert items["recovery_kit"].action.value == "save_recovery_kit"
     assert items["sync_error"].params == {"code": "sync_integrity"} and items["sync_error"].action.value == "retry"
     assert items["inbox_failed:42"].params == {"message_id": 42, "code": "unsupported"}
@@ -135,7 +145,9 @@ def test_recovery_kit_reminder_only_for_ready_vaults() -> None:
 
 
 def test_devices_first_seen_through_sync_ask_for_a_review() -> None:
-    snapshot = ActivitySnapshot(new_devices=(NewDevice(device_id="dev_x", name="Tablet", first_seen_at=NOW, introduced_by="dev_a"),))
+    snapshot = ActivitySnapshot(
+        new_devices=(NewDevice(device_id="dev_x", name="Tablet", first_seen_at=NOW, introduced_by="dev_a"),)
+    )
     activity = _activity(snapshot, vault=VaultStatus(state=VaultState.READY, recovery_kit_saved=True))
     [item] = activity.attention
     assert (item.id, item.kind.value, item.action.value) == ("new_device:dev_x", "new_device", "open_devices")
@@ -147,7 +159,11 @@ def test_devices_first_seen_through_sync_ask_for_a_review() -> None:
 def test_a_removed_device_and_a_stale_kit_are_attention_items() -> None:
     removed = _activity(vault=VaultStatus(state=VaultState.LOCKED, reason=DEVICE_REMOVED_REASON))
     [item] = removed.attention
-    assert (item.id, item.title_key, item.action.value) == ("device_removed", "activity.attention.device_removed", "open_settings")
+    assert (item.id, item.title_key, item.action.value) == (
+        "device_removed",
+        "activity.attention.device_removed",
+        "open_settings",
+    )
 
     stale = _activity(vault=VaultStatus(state=VaultState.READY, recovery_kit_saved=False, recovery_kit_stale=True))
     [kit] = stale.attention
@@ -160,7 +176,10 @@ def test_a_skewed_clock_is_an_attention_item_without_a_retry() -> None:
     ahead = _activity(sync=SyncStatus(state=SyncState.IDLE, error_code="clock_skew", clock_skew_ms=3_599_000))
     [item] = ahead.attention
     assert (item.id, item.kind.value, item.title_key, item.action.value) == (
-        "clock_skew", "clock_skew", "activity.attention.clock_skew", "none"
+        "clock_skew",
+        "clock_skew",
+        "activity.attention.clock_skew",
+        "none",
     )
     assert item.params == {"direction": "ahead", "skew_seconds": 3599, "skew_minutes": 60}
     assert ahead.summary.value == "attention"
@@ -197,7 +216,9 @@ def test_uploads_expose_files_uploaded_out_of_the_batch() -> None:
 
 
 def test_a_crashing_worker_is_attention_not_uploading() -> None:
-    snapshot = ActivitySnapshot(backup_pending_files=2_000, worker_failed_at=NOW - timedelta(minutes=1), worker_error="FileNotFoundError")
+    snapshot = ActivitySnapshot(
+        backup_pending_files=2_000, worker_failed_at=NOW - timedelta(minutes=1), worker_error="FileNotFoundError"
+    )
     activity = _activity(snapshot)
     assert activity.summary.value == "attention"
     item = next(item for item in activity.attention if item.kind.value == "worker_failed")

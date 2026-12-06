@@ -5,15 +5,14 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import text
+from tests.integration.db.support import FixedClock, migrated_session_factory
+from tests.integration.search.vector_support import MODES, add_assets, space, unit, vector_index
 
 from bento.adapters.search.sqlite_vec import CHUNKS_TABLE, unknown_peer_space_id, vec_table_name
 from bento.adapters.sync.index_data import AssetIndexData
 from bento.application.sync.asset_index import embedding_fields
 from bento.application.sync.codec import encode_vector
 from bento.infrastructure.db.engine import session_scope
-
-from tests.integration.db.support import FixedClock, migrated_session_factory
-from tests.integration.search.vector_support import MODES, add_assets, space, unit, vector_index
 
 ACTIVE = space("model-a", 3)
 FOREIGN = space("model-b", 3)
@@ -31,11 +30,15 @@ def _chunk_spaces(factory: object, asset_id: str) -> list[str]:
 
 def _table_exists(factory: object, name: str) -> bool:
     with session_scope(factory) as session:  # type: ignore[arg-type]
-        return session.execute(text("SELECT 1 FROM sqlite_master WHERE name = :name"), {"name": name}).scalar() is not None
+        return (
+            session.execute(text("SELECT 1 FROM sqlite_master WHERE name = :name"), {"name": name}).scalar() is not None
+        )
 
 
 @pytest.mark.parametrize("use_sqlite_vec", MODES)
-def test_peer_vectors_of_the_active_space_are_indexed_and_others_only_stored(tmp_path: Path, use_sqlite_vec: bool) -> None:
+def test_peer_vectors_of_the_active_space_are_indexed_and_others_only_stored(
+    tmp_path: Path, use_sqlite_vec: bool
+) -> None:
     factory = migrated_session_factory(tmp_path)
     vectors = vector_index(factory, sqlite_vec=use_sqlite_vec)
     data = AssetIndexData(factory, FixedClock(), vector_dimensions=3)
@@ -46,7 +49,9 @@ def test_peer_vectors_of_the_active_space_are_indexed_and_others_only_stored(tmp
         await vectors.register_space(ACTIVE)
         await vectors.activate_space(ACTIVE.id)
 
-        await data.write("asset_same", embedding_fields(provider="managed", dimensions=3, vector=query, space=ACTIVE.id))
+        await data.write(
+            "asset_same", embedding_fields(provider="managed", dimensions=3, vector=query, space=ACTIVE.id)
+        )
         await data.write(
             "asset_foreign", embedding_fields(provider="managed", dimensions=3, vector=query, space=FOREIGN.id)
         )

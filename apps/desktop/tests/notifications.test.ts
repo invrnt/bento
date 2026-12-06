@@ -2,9 +2,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AttentionItem } from "../src/main/activity";
+import type { AttentionItem } from "../src/main/activity";
 import { createStrings } from "../src/main/i18n";
-import { attentionTarget, DesktopNotifier, NotificationOptions } from "../src/main/notifications";
+import { attentionTarget, DesktopNotifier, type NotificationOptions } from "../src/main/notifications";
 import { DesktopStateStore } from "../src/main/preferences";
 
 const roots: string[] = [];
@@ -23,7 +23,10 @@ async function fixture(options: { quiet?: boolean; supported?: boolean; locale?:
   const create = vi.fn((notificationOptions: NotificationOptions) => {
     const listeners = new Map<string, () => void>();
     const notification = {
-      on: (event: string, listener: () => void) => { listeners.set(event, listener); return notification; },
+      on: (event: string, listener: () => void) => {
+        listeners.set(event, listener);
+        return notification;
+      },
       show: () => shown.push({ ...notificationOptions, click: () => listeners.get("click")?.() }),
     };
     return notification;
@@ -41,7 +44,11 @@ async function fixture(options: { quiet?: boolean; supported?: boolean; locale?:
   return { activate, create, memory, notifier, root, shown };
 }
 
-const item = (id: string, kind: AttentionItem["kind"] = "upload_failed", action: AttentionItem["action"] = "retry"): AttentionItem => ({ id, kind, action });
+const item = (
+  id: string,
+  kind: AttentionItem["kind"] = "upload_failed",
+  action: AttentionItem["action"] = "retry",
+): AttentionItem => ({ id, kind, action });
 
 describe("native notifications", () => {
   it("notifies once per new attention item id, across polls and restarts", async () => {
@@ -55,7 +62,12 @@ describe("native notifications", () => {
     const restarted = new DesktopStateStore(path.join(root, "preferences.json"));
     await restarted.load();
     const again = new DesktopNotifier({
-      platform: "linux", strings: createStrings(["es"]), supported: () => true, create: vi.fn(), memory: restarted, activate: vi.fn(),
+      platform: "linux",
+      strings: createStrings(["es"]),
+      supported: () => true,
+      create: vi.fn(),
+      memory: restarted,
+      activate: vi.fn(),
     });
     await again.attention([item("a1"), item("r1", "recovery_kit")]);
     expect(shown).toHaveLength(2);
@@ -63,7 +75,10 @@ describe("native notifications", () => {
 
   it("routes clicks to the matching renderer target", async () => {
     const { activate, notifier, shown } = await fixture();
-    await notifier.attention([item("k1", "recovery_kit", "save_recovery_kit"), item("s1", "sync_error", "open_settings")]);
+    await notifier.attention([
+      item("k1", "recovery_kit", "save_recovery_kit"),
+      item("s1", "sync_error", "open_settings"),
+    ]);
     shown[0]!.click();
     shown[1]!.click();
     expect(activate.mock.calls).toEqual([

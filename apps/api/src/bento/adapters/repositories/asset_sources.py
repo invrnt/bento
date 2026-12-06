@@ -28,7 +28,9 @@ class SqlAssetSourceRepository:
             rows = session.scalars(
                 select(AssetSourceModel)
                 .where(AssetSourceModel.asset_id == asset_id)
-                .order_by(AssetSourceModel.added_at, AssetSourceModel.device_id, AssetSourceModel.kind, AssetSourceModel.label)
+                .order_by(
+                    AssetSourceModel.added_at, AssetSourceModel.device_id, AssetSourceModel.kind, AssetSourceModel.label
+                )
             )
             return tuple(source for row in rows if (source := asset_source_from_model(row)) is not None)
 

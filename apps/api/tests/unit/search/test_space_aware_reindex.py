@@ -171,7 +171,11 @@ def test_text_only_queues_text_extraction_for_own_documents_whatever_ocr_and_emb
 def test_text_extraction_is_queued_even_with_ocr_and_embeddings_off() -> None:
     jobs = Jobs()
     service = ReindexService(
-        assets=Assets(_library()), jobs=jobs, active=jobs, ocr_enabled=False, embeddings_enabled=False  # type: ignore[arg-type]
+        assets=Assets(_library()),
+        jobs=jobs,
+        active=jobs,
+        ocr_enabled=False,
+        embeddings_enabled=False,  # type: ignore[arg-type]
     )
 
     assert asyncio.run(service.run()) == 2

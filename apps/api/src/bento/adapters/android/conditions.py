@@ -21,7 +21,9 @@ class BridgeDeviceConditions:
     which calls `update` with the new snapshot and notifies subscribers. A failing bridge reports the last known
     (initially permissive) conditions rather than stalling every job."""
 
-    def __init__(self, bridge: Any, *, ttl: float = SNAPSHOT_TTL_SECONDS, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self, bridge: Any, *, ttl: float = SNAPSHOT_TTL_SECONDS, clock: Callable[[], float] = time.monotonic
+    ) -> None:
         self._bridge = bridge
         self._ttl = ttl
         self._clock = clock
@@ -79,5 +81,5 @@ class BridgeDeviceConditions:
         for callback in subscribers:
             try:
                 callback(conditions)
-            except Exception:  # noqa: BLE001 - one subscriber never breaks the others
+            except Exception:
                 LOGGER.warning("Conditions subscriber failed", exc_info=True)

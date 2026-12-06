@@ -1,8 +1,7 @@
-import { useState } from "react";
 import { LockOpen, Send } from "lucide-react";
-
-import { shareAssetToTelegram } from "../../api/telegram";
+import { useState } from "react";
 import type { TelegramChat } from "../../api/telegram";
+import { shareAssetToTelegram } from "../../api/telegram";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { Dialog } from "../../components/Dialog";
@@ -38,7 +37,9 @@ export function ShareToTelegramDialog({ api, onClose, target }: ShareToTelegramD
 }
 
 function ShareDialogBody({ api = {}, onClose, target }: { api?: ShareApi; onClose: () => void; target: ShareTarget }) {
-  const share = api.share ?? ((assetId: string, chatId: number, caption?: string) => shareAssetToTelegram(assetId, chatId, caption));
+  const share =
+    api.share ??
+    ((assetId: string, chatId: number, caption?: string) => shareAssetToTelegram(assetId, chatId, caption));
   const [chat, setChat] = useState<TelegramChat | null>(null);
   const [caption, setCaption] = useState("");
   const [sending, setSending] = useState(false);
@@ -68,7 +69,14 @@ function ShareDialogBody({ api = {}, onClose, target }: { api?: ShareApi; onClos
           <Button onClick={onClose} variant="ghost">
             {t("share.cancel")}
           </Button>
-          <Button disabled={!chat} form="share-telegram-form" leadingIcon={<Send />} loading={sending} type="submit" variant="primary">
+          <Button
+            disabled={!chat}
+            form="share-telegram-form"
+            leadingIcon={<Send />}
+            loading={sending}
+            type="submit"
+            variant="primary"
+          >
             {t("share.send")}
           </Button>
         </>

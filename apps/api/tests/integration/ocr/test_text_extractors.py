@@ -9,12 +9,12 @@ import sys
 from pathlib import Path
 
 import pytest
+from tests.fakes.pdf_documents import pdf_with_pages
 
 from bento.adapters.text import CompositeTextExtractor, PlainTextExtractor, Pypdfium2TextLayerExtractor
 from bento.adapters.text.plain import decode_text
 from bento.domain.errors import ValidationFailedError
 from bento.domain.indexing import ExtractedText
-from tests.fakes.pdf_documents import pdf_with_pages
 
 
 def extract(extractor: object, path: Path, mime: str, **kwargs: object) -> ExtractedText:
@@ -33,7 +33,9 @@ def write(tmp_path: Path, name: str, data: bytes) -> Path:
 @pytest.mark.parametrize(
     ("data", "expected"),
     [
-        pytest.param("Factura de la luz: 45,20 € — añadido".encode(), "Factura de la luz: 45,20 € — añadido", id="utf-8"),
+        pytest.param(
+            "Factura de la luz: 45,20 € — añadido".encode(), "Factura de la luz: 45,20 € — añadido", id="utf-8"
+        ),
         pytest.param(b"\xef\xbb\xbfcon BOM \xc3\xb1", "con BOM ñ", id="utf-8-bom"),
         pytest.param("\ufeffUTF-16 «niño»".encode("utf-16-le"), "UTF-16 «niño»", id="utf-16-le-bom"),
         pytest.param("\ufeffbig endian ü".encode("utf-16-be"), "big endian ü", id="utf-16-be-bom"),

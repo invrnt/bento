@@ -1,5 +1,5 @@
-import { desktopBridge } from "../../api/settingsDesktop";
 import type { DesktopPlatform } from "../../api/settingsDesktop";
+import { desktopBridge } from "../../api/settingsDesktop";
 
 /**
  * Tiny typed adapter over the Telegram-first additions to `window.bento`
@@ -67,7 +67,10 @@ export function canSavePdf(): boolean {
 export async function savePageAsPdf(suggestedName?: string): Promise<SavePdfResult | null> {
   if (!canSavePdf()) return null;
   const result = await bridge()!.savePageAsPdf!(suggestedName ? { suggestedName } : undefined);
-  return { fileName: typeof result?.fileName === "string" ? result.fileName : undefined, saved: Boolean(result?.saved) };
+  return {
+    fileName: typeof result?.fileName === "string" ? result.fileName : undefined,
+    saved: Boolean(result?.saved),
+  };
 }
 
 export function canPickDirectory(): boolean {

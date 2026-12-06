@@ -93,7 +93,9 @@ def downloaded_addon_binary(data_dir: Path, addon_id: str, *, windows: bool | No
     return None
 
 
-def resolve_ocr_binary(data_dir: Path | None = None, *, environ: dict[str, str] | os._Environ[str] | None = None) -> Path | None:
+def resolve_ocr_binary(
+    data_dir: Path | None = None, *, environ: dict[str, str] | os._Environ[str] | None = None
+) -> Path | None:
     env = os.environ if environ is None else environ
     override = env.get("BENTO_OCR_BINARY_PATH", "").strip()
     if override:
@@ -191,7 +193,9 @@ class RuntimeAddonManager:
         bundled_llama_path: Path | None = None,
     ) -> None:
         self._data_dir = data_dir.expanduser().resolve()
-        self._base_url = (base_url or os.environ.get(ADDONS_BASE_URL_ENV, "").strip() or DEFAULT_RELEASE_BASE_URL).rstrip("/")
+        self._base_url = (
+            base_url or os.environ.get(ADDONS_BASE_URL_ENV, "").strip() or DEFAULT_RELEASE_BASE_URL
+        ).rstrip("/")
         self._app_version = app_version or "0.1.0"
         self._bundled_llama_path = bundled_llama_path
         self._live: dict[str, AddonStatus] = {}
@@ -273,7 +277,9 @@ class RuntimeAddonManager:
                         async for chunk in response.aiter_bytes(_CHUNK_BYTES):
                             handle.write(chunk)
                             done += len(chunk)
-                            self._live[addon_id] = replace(self._live[addon_id], bytes_done=done, bytes_total=max(total, done))
+                            self._live[addon_id] = replace(
+                                self._live[addon_id], bytes_done=done, bytes_total=max(total, done)
+                            )
 
             self._live[addon_id] = replace(self._live[addon_id], state="verifying")
             actual_sha256 = await asyncio.to_thread(_sha256_file, archive_path)

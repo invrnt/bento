@@ -10,17 +10,19 @@ from pathlib import Path
 
 import httpx
 import pytest
+from tests.cli.conftest import invoke
 
 from bento.interfaces.cli.daemon import daemon_environment, is_desktop_data_dir, service_file, stop_daemon
 from bento.interfaces.cli.errors import CliError
 from bento.interfaces.cli.profiles import Profile, read_endpoint
-from tests.cli.conftest import invoke
 
 _SETTING_ENV = {"DATA_DIR", "API_PORT", "HOST", "STORAGE_BACKEND", "ENVIRONMENT", "BENTO_RUNTIME_MODE"}
 
 
 def base_environ(tmp_path: Path, **values: str) -> dict[str, str]:
-    environ = {key: value for key, value in os.environ.items() if not key.startswith("BENTO_") and key not in _SETTING_ENV}
+    environ = {
+        key: value for key, value in os.environ.items() if not key.startswith("BENTO_") and key not in _SETTING_ENV
+    }
     environ.update(
         {
             "BENTO_HOME": str(tmp_path / "home"),
@@ -60,7 +62,9 @@ def test_daemon_run_writes_the_endpoint_serves_with_token_and_cleans_up(tmp_path
         assert len(endpoint.token) >= 32
         if os.name == "posix":
             assert (profile.endpoint_file.stat().st_mode & 0o777) == 0o600
-        health = httpx.get(endpoint.url + "/api/health", headers={"Authorization": f"Bearer {endpoint.token}"}, timeout=5)
+        health = httpx.get(
+            endpoint.url + "/api/health", headers={"Authorization": f"Bearer {endpoint.token}"}, timeout=5
+        )
         assert health.status_code == 200 and health.json()["storage_backend"] == "local"
         # The token never reaches the logs.
         logs = "".join(path.read_text(errors="replace") for path in profile.logs_dir.glob("*.log"))
@@ -122,7 +126,15 @@ def test_daemon_refuses_the_desktop_data_directory(tmp_path: Path) -> None:
 
 def test_daemon_environment_is_headless_and_strips_foreign_secrets(tmp_path: Path) -> None:
     profile = Profile.load("default", tmp_path)
-    env = daemon_environment(profile, {"BENTO_DESKTOP_CLI_TOKEN": "x" * 40, "BENTO_API_TOKEN": "y" * 40, "BENTO_DEVICE_WRAPPING_KEY": "k", "PATH": "/bin"})
+    env = daemon_environment(
+        profile,
+        {
+            "BENTO_DESKTOP_CLI_TOKEN": "x" * 40,
+            "BENTO_API_TOKEN": "y" * 40,
+            "BENTO_DEVICE_WRAPPING_KEY": "k",
+            "PATH": "/bin",
+        },
+    )
     assert env["DATA_DIR"] == str(profile.data_dir)
     assert env["BENTO_RUNTIME_MODE"] == "headless" and env["HOST"] == "127.0.0.1"
     assert env["STORAGE_BACKEND"] == "telegram"
@@ -132,7 +144,9 @@ def test_daemon_environment_is_headless_and_strips_foreign_secrets(tmp_path: Pat
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="systemd unit on Linux")
 def test_systemd_user_unit(tmp_path: Path) -> None:
-    service = service_file(Profile.load("work", tmp_path), {"XDG_CONFIG_HOME": str(tmp_path / "cfg"), "BENTO_HOME": str(tmp_path)})
+    service = service_file(
+        Profile.load("work", tmp_path), {"XDG_CONFIG_HOME": str(tmp_path / "cfg"), "BENTO_HOME": str(tmp_path)}
+    )
     assert service.path == tmp_path / "cfg" / "systemd" / "user" / "bento@work.service"
     assert "daemon run --profile work" in service.content
     assert f"Environment=BENTO_HOME={tmp_path}" in service.content

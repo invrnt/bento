@@ -90,7 +90,9 @@ UNNAMED = "Sin nombre"
 UNKNOWN_SOURCE = "sync"
 """`introduced_by` of device rows created from data whose sending device is unknown."""
 _SNAPSHOT_CHUNK = 500
-_ASSET_SCOPED = frozenset({SyncEntity.ASSET_INDEX, SyncEntity.THUMBNAIL, SyncEntity.ALBUM_ITEM, SyncEntity.ASSET_SOURCE})
+_ASSET_SCOPED = frozenset(
+    {SyncEntity.ASSET_INDEX, SyncEntity.THUMBNAIL, SyncEntity.ALBUM_ITEM, SyncEntity.ASSET_SOURCE}
+)
 
 
 class SQLiteSyncApplier:
@@ -132,10 +134,7 @@ class SQLiteSyncApplier:
             session.add(SyncAppliedBatchModel(batch_id=batch_id, message_id=message_id, applied_at=self._now()))
         await self._write_index(f"{PENDING_INDEX_PREFIX}{batch_id}", context.index_work, context.purged_assets)
         if self._on_applied is not None and (
-            context.touched_assets
-            or context.preview_assets
-            or context.text_updated_assets
-            or context.embedded_assets
+            context.touched_assets or context.preview_assets or context.text_updated_assets or context.embedded_assets
         ):
             try:
                 await self._on_applied.on_batch_applied(
@@ -187,7 +186,9 @@ class SQLiteSyncApplier:
     async def recover_pending_index(self) -> None:
         """Finish search index writes journaled by a batch whose process stopped right after committing."""
         with session_scope(self._session_factory) as session:
-            rows = list(session.scalars(select(SyncStateModel).where(SyncStateModel.key.startswith(PENDING_INDEX_PREFIX))))
+            rows = list(
+                session.scalars(select(SyncStateModel).where(SyncStateModel.key.startswith(PENDING_INDEX_PREFIX)))
+            )
             journals = [(row.key, row.value) for row in rows]
         for key, value in journals:
             try:
@@ -298,9 +299,9 @@ class _ApplyContext:
             if name in state.clocks and name not in snapshot_clocks:
                 continue
             snapshot_clock = snapshot_clocks.get(name)
-            if snapshot_clock is not None and snapshot_clock > self._local_clock(clocks, name):
-                accepted[name] = value
-            elif snapshot_clock is None and fresh:
+            if (snapshot_clock is not None and snapshot_clock > self._local_clock(clocks, name)) or (
+                snapshot_clock is None and fresh
+            ):
                 accepted[name] = value
         if not accepted:
             return 0
@@ -429,7 +430,9 @@ class _ApplyContext:
 
     def _purge_blob(self, blob_id: str) -> None:
         self.session.execute(delete(BlobPartModel).where(BlobPartModel.blob_ref_id == blob_id))
-        self.session.execute(update(ThumbnailModel).where(ThumbnailModel.blob_ref_id == blob_id).values(blob_ref_id=None))
+        self.session.execute(
+            update(ThumbnailModel).where(ThumbnailModel.blob_ref_id == blob_id).values(blob_ref_id=None)
+        )
         self.session.execute(delete(BlobRefModel).where(BlobRefModel.id == blob_id))
 
     def _purge_thumbnail(self, thumbnail_id: str) -> None:
@@ -583,7 +586,9 @@ class _ApplyContext:
                 stored = json.loads(row.value) if row is not None else []
             except ValueError:
                 stored = []
-            self._removed_devices = frozenset(item for item in stored if isinstance(item, str)) if isinstance(stored, list) else frozenset()
+            self._removed_devices = (
+                frozenset(item for item in stored if isinstance(item, str)) if isinstance(stored, list) else frozenset()
+            )
         return self._removed_devices
 
     def _exists(self, entity: SyncEntity, entity_id: str) -> bool:
@@ -672,7 +677,9 @@ class _ApplyContext:
     def _move_to_root(self, row: FolderModel, reason: str) -> None:
         row.parent_id = None
         row.updated_at = self.now
-        self.notices.append({"kind": "folder_moved_to_root", "folder_id": row.id, "reason": reason, "at": self.now.isoformat()})
+        self.notices.append(
+            {"kind": "folder_moved_to_root", "folder_id": row.id, "reason": reason, "at": self.now.isoformat()}
+        )
         LOGGER.info("Moved a synced folder to the root (%s)", reason)
         self.session.flush()
 
@@ -777,7 +784,9 @@ def _new_thumbnail(entity_id: str, now: datetime) -> ThumbnailModel:
 
 def _new_asset_source(entity_id: str, now: datetime) -> AssetSourceModel:
     asset_id, device_id, kind, label = split_composite_key(BY_ENTITY[SyncEntity.ASSET_SOURCE], entity_id)
-    return AssetSourceModel(asset_id=asset_id, device_id=device_id, kind=kind, label=label, bucket_kind=None, added_at=now)
+    return AssetSourceModel(
+        asset_id=asset_id, device_id=device_id, kind=kind, label=label, bucket_kind=None, added_at=now
+    )
 
 
 def _new_device(entity_id: str, now: datetime) -> DeviceModel:

@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
+
 from bento.adapters.sync.store import SQLiteSyncStateStore
 from bento.application.vault import VaultStatePort
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import SyncStateModel
-from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
 
 
 def test_values_round_trip_with_the_injected_clock(tmp_path: Path) -> None:

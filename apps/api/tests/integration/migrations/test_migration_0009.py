@@ -9,6 +9,7 @@ import pytest
 from alembic import command
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from tests.integration.db.test_migration_0004 import _columns, _config
 
 from bento.domain.smart_search import legacy_space_id
 from bento.infrastructure.db.engine import create_session_factory, session_scope, sqlite_url
@@ -21,7 +22,6 @@ from bento.infrastructure.db.models import (
     SmartSearchStatusModel,
 )
 from bento.infrastructure.settings import Settings
-from tests.integration.db.test_migration_0004 import _columns, _config
 
 BEFORE = "0008_android_gaps"
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
@@ -236,9 +236,7 @@ def test_0009_new_tables_accept_rows(tmp_path: Path) -> None:
         )
 
     with session_scope(factory) as session:
-        chunks = session.scalars(
-            select(AssetEmbeddingChunkModel).order_by(AssetEmbeddingChunkModel.chunk_no)
-        ).all()
+        chunks = session.scalars(select(AssetEmbeddingChunkModel).order_by(AssetEmbeddingChunkModel.chunk_no)).all()
         assert [(chunk.chunk_no, chunk.page, len(chunk.vector)) for chunk in chunks] == [(0, 1, 2048), (1, None, 2048)]
         space = session.get(EmbeddingSpaceModel, SPACE)
         assert space is not None and space.modalities == ["text"] and space.state == "active"

@@ -62,9 +62,10 @@ def test_vault_header_canonical_bytes_are_sorted_compact_and_exclude_mac() -> No
     assert canonical == json.dumps(json.loads(canonical), sort_keys=True, separators=(",", ":")).encode()
     assert canonical == make_header(mac="other").canonical_unsigned_bytes()
     assert canonical != make_header(current_epoch=3).canonical_unsigned_bytes()
-    assert header.to_json().encode() == json.dumps(
-        {**json.loads(canonical), "mac": "bWFj"}, sort_keys=True, separators=(",", ":")
-    ).encode()
+    assert (
+        header.to_json().encode()
+        == json.dumps({**json.loads(canonical), "mac": "bWFj"}, sort_keys=True, separators=(",", ":")).encode()
+    )
 
 
 @pytest.mark.parametrize(

@@ -145,7 +145,9 @@ describe("brand primitives", () => {
   it("links the status pill to the jobs route", () => {
     const onNavigate = vi.fn();
 
-    render(<StatusIndicator detail="Activos: 0" href="/jobs" label="Sin trabajos pendientes" onNavigate={onNavigate} />);
+    render(
+      <StatusIndicator detail="Activos: 0" href="/jobs" label="Sin trabajos pendientes" onNavigate={onNavigate} />,
+    );
     fireEvent.click(screen.getByRole("link", { name: /Sin trabajos pendientes/ }));
 
     expect(onNavigate).toHaveBeenCalledWith("/jobs");
@@ -154,7 +156,12 @@ describe("brand primitives", () => {
 
   it("opens and closes the navigation drawer on small screens", () => {
     render(
-      <AppShell activePath="/photos" navItems={[{ href: "/photos", label: "Fotos" }]} onNavigate={vi.fn()} onSearch={vi.fn()}>
+      <AppShell
+        activePath="/photos"
+        navItems={[{ href: "/photos", label: "Fotos" }]}
+        onNavigate={vi.fn()}
+        onSearch={vi.fn()}
+      >
         <p>Contenido</p>
       </AppShell>,
     );

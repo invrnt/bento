@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, KeyObject, sign, verify } from "node:crypto";
+import { createHash, createPublicKey, type KeyObject, sign, verify } from "node:crypto";
 
 // Ed25519 signatures over the exact bytes of a per-target update manifest, published as the
 // detached release asset `<manifest>.sig`. Shared by the updater and scripts/sign-update-manifest.mjs
@@ -53,13 +53,18 @@ export function updateKeyId(key: KeyObject): string {
 }
 
 export function signUpdateManifest(manifest: Uint8Array, privateKeys: readonly KeyObject[]): UpdateSignatureDocument {
-  if (privateKeys.length === 0 || privateKeys.length > MAX_UPDATE_SIGNATURES) throw new Error("Expected one to four signing keys");
+  if (privateKeys.length === 0 || privateKeys.length > MAX_UPDATE_SIGNATURES)
+    throw new Error("Expected one to four signing keys");
   return {
     schemaVersion: 1,
     algorithm: "ed25519",
     signatures: privateKeys.map((privateKey) => {
-      if (privateKey.type !== "private" || privateKey.asymmetricKeyType !== "ed25519") throw new Error("Signing keys must be Ed25519 private keys");
-      return { keyId: updateKeyId(privateKey), signature: sign(null, signedMessage(manifest), privateKey).toString("base64") };
+      if (privateKey.type !== "private" || privateKey.asymmetricKeyType !== "ed25519")
+        throw new Error("Signing keys must be Ed25519 private keys");
+      return {
+        keyId: updateKeyId(privateKey),
+        signature: sign(null, signedMessage(manifest), privateKey).toString("base64"),
+      };
     }),
   };
 }
@@ -69,7 +74,11 @@ export function encodeUpdateSignature(document: UpdateSignatureDocument): string
 }
 
 /** True only for a well-formed signature document with a valid signature by `publicKey`. */
-export function verifyUpdateManifestSignature(manifest: Uint8Array, signatureFile: Uint8Array, publicKey: KeyObject): boolean {
+export function verifyUpdateManifestSignature(
+  manifest: Uint8Array,
+  signatureFile: Uint8Array,
+  publicKey: KeyObject,
+): boolean {
   const document = parseSignatureDocument(signatureFile);
   if (!document) return false;
   const keyId = updateKeyId(publicKey);

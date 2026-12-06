@@ -8,6 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from tests.integration.telegram_vault.support import VaultDevice, make_vault_device
 
 from bento.adapters.storage.telegram_vault_blob_store import (
     MAX_PART_BYTES,
@@ -24,7 +25,6 @@ from bento.domain.security import EncryptionMode
 from bento.domain.storage import BlobKind, BlobPart, StorageBackend
 from bento.domain.telegram import RemotePart
 from bento.domain.vault import VaultLayout
-from tests.integration.telegram_vault.support import VaultDevice, make_vault_device
 
 MIB = 1024 * 1024
 
@@ -97,7 +97,9 @@ def test_round_trip_in_parts_with_v2_metadata(tmp_path: Path) -> None:
         assert all(message.media.filename.endswith(".bpart") for message in documents)
         assert all(metadata.original_filename not in message.media.filename for message in documents)
         # Telegram only ever holds ciphertext.
-        stored = b"".join(device.cloud.document_path(layout.files_channel_id, message.id).read_bytes() for message in documents)
+        stored = b"".join(
+            device.cloud.document_path(layout.files_channel_id, message.id).read_bytes() for message in documents
+        )
         assert path.read_bytes()[:64] not in stored and stored[:4] == b"BNT2"
 
         destination = tmp_path / "restored.mp4"
@@ -160,9 +162,9 @@ def test_changed_source_or_epoch_never_reuses_saved_nonces(tmp_path: Path) -> No
         # After a key rotation the half-done upload restarts under the new epoch and its old parts are deleted.
         path, metadata = _source(tmp_path, 200_000, "other.mp4")
         with pytest.raises(ConnectionError):
-            await device.blob_store(parts=CrashingParts(device.runtime.parts, fail_at=2), part_size_bytes=64 * 1024).store(
-                str(path), asset_id="asset_2", kind=BlobKind.ORIGINAL, metadata=metadata
-            )
+            await device.blob_store(
+                parts=CrashingParts(device.runtime.parts, fail_at=2), part_size_bytes=64 * 1024
+            ).store(str(path), asset_id="asset_2", kind=BlobKind.ORIGINAL, metadata=metadata)
         context = await device.vault.require()
         layout = context.layout
         before = {message.id for message in device.cloud.read_chat(layout.files_channel_id)[1] if message.media}

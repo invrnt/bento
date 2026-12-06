@@ -13,22 +13,30 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from sqlalchemy import func, select
+from tests.fakes.pdf_documents import pdf_with_pages
+from tests.integration.db.support import FixedClock, make_asset, migrated_session_factory
+from tests.integration.storage_pipeline.support import FakeMediaGenerator
 
 from bento.adapters.embeddings import MockEmbeddingProvider
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.manifest import SQLiteManifestJournal
-from bento.adapters.media import BlobSourceMaterializer, LocalBlobPathResolver, SQLiteBlobRefCatalog, SQLiteThumbnailCatalog
+from bento.adapters.media import (
+    BlobSourceMaterializer,
+    LocalBlobPathResolver,
+    SQLiteBlobRefCatalog,
+    SQLiteThumbnailCatalog,
+)
 from bento.adapters.ocr import MockOCRAdapter
 from bento.adapters.repositories import SQLiteAssetRepository, SQLiteFolderRepository
 from bento.adapters.search.composite import CompositeSearchIndex
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
 from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
 from bento.adapters.storage.local_blob_store import LocalBlobStoreAdapter
+from bento.adapters.text import CompositeTextExtractor, PlainTextExtractor, Pypdfium2TextLayerExtractor
 from bento.application.indexing import OCRIndexingService, PDFPageRender
 from bento.application.indexing.embedding import EmbeddingIndexingService
 from bento.application.indexing.reindex import ReindexService
 from bento.application.indexing.text import TextExtractionService
-from bento.adapters.text import CompositeTextExtractor, PlainTextExtractor, Pypdfium2TextLayerExtractor
 from bento.application.media import MediaProcessingService, ProcessingCompletionService
 from bento.application.upload import UploadAssetCommand, UploadAssetUseCase
 from bento.domain.assets import Asset, AssetOrigin, ProcessingState
@@ -37,9 +45,6 @@ from bento.domain.search import SearchQuery
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import AssetEmbeddingModel, AssetTextModel, JobModel, OCRBlockModel
 from bento.interfaces.worker.dispatch import WorkerDispatcher
-from tests.integration.db.support import FixedClock, make_asset, migrated_session_factory
-from tests.fakes.pdf_documents import pdf_with_pages
-from tests.integration.storage_pipeline.support import FakeMediaGenerator
 
 MIME = {"txt": "text/plain", "jpg": "image/jpeg", "pdf": "application/pdf"}
 
@@ -285,13 +290,17 @@ def test_telegram_files_never_reach_ocr_or_embeddings_but_stay_findable_by_name(
         # Work queued some other way (older jobs, retries, a reindex) is refused when it runs.
         for asset in (photo, receipt):
             await worker.jobs.enqueue(type=JobType.OCR, priority=3, payload={"asset_id": asset.id}, asset_id=asset.id)
-            await worker.jobs.enqueue(type=JobType.EMBEDDING, priority=4, payload={"asset_id": asset.id}, asset_id=asset.id)
+            await worker.jobs.enqueue(
+                type=JobType.EMBEDDING, priority=4, payload={"asset_id": asset.id}, asset_id=asset.id
+            )
         assert await worker.drain() == 4
         assert _ai_rows(worker) == (0, 0)
         assert await worker.state(photo.id) == ProcessingState.INDEXED
 
         search = CompositeSearchIndex(
-            worker.factory, worker.clock, text_index=SQLiteFTSSearchIndex(worker.factory, worker.clock)  # type: ignore[arg-type]
+            worker.factory,
+            worker.clock,
+            text_index=SQLiteFTSSearchIndex(worker.factory, worker.clock),  # type: ignore[arg-type]
         )
         results = await search.search(SearchQuery(text="reenviada"))
         assert [item.asset_id for item in results.items] == [photo.id]
@@ -378,7 +387,9 @@ def test_a_pdf_text_layer_is_read_before_ocr_and_ocr_is_skipped(tmp_path: Path) 
         assert _ai_rows(worker) == (0, 1)  # OCR skipped: the text layer is preferred
 
         search = CompositeSearchIndex(
-            worker.factory, worker.clock, text_index=SQLiteFTSSearchIndex(worker.factory, worker.clock)  # type: ignore[arg-type]
+            worker.factory,
+            worker.clock,
+            text_index=SQLiteFTSSearchIndex(worker.factory, worker.clock),  # type: ignore[arg-type]
         )
         results = await search.search(SearchQuery(text="fianza"))
         assert [item.asset_id for item in results.items] == [pdf.id]
@@ -447,4 +458,4 @@ def test_the_text_backfill_reads_existing_files_then_refreshes_their_embeddings(
 
 
 def with_embeddings(service: TextExtractionService) -> None:
-    service._embeddings_enabled = lambda: True  # noqa: SLF001 - the harness flips one policy flag
+    service._embeddings_enabled = lambda: True

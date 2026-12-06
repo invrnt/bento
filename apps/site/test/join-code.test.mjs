@@ -49,7 +49,10 @@ describe("parseJoinFragment", () => {
     const parsed = parseJoinFragment("#v=1&c=k7q2+mxr9+t4wa");
     assert.equal(parsed.status, "ok");
     assert.equal(parsed.code, "K7Q2-MXR9-T4WA");
-    assert.match(parsed.appLink, /^bento:\/\/join\?v=1&c=[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/u);
+    assert.match(
+      parsed.appLink,
+      /^bento:\/\/join\?v=1&c=[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/u,
+    );
   });
 
   it("accepts percent-encoding, a missing version, extra parameters and a bare code", () => {

@@ -3,11 +3,17 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import { BENTO_ORIGIN } from "../src/shared/contracts";
-import { parseApiReadyLine, resolveSidecarCommand, SECRET_ENVIRONMENT, SECRET_SETTING_KEYS, SidecarSupervisor } from "../src/main/sidecars";
+import { sidecarRuntimeEnvironment } from "../src/main/build-config";
 import { RedactingLog } from "../src/main/redaction";
 import { LEGACY_SECRET_SETTING_KEYS } from "../src/main/secrets";
-import { sidecarRuntimeEnvironment } from "../src/main/build-config";
+import {
+  parseApiReadyLine,
+  resolveSidecarCommand,
+  SECRET_ENVIRONMENT,
+  SECRET_SETTING_KEYS,
+  SidecarSupervisor,
+} from "../src/main/sidecars";
+import { BENTO_ORIGIN } from "../src/shared/contracts";
 
 class FakeChild extends EventEmitter {
   pid = 42;
@@ -100,9 +106,11 @@ describe("authenticated sidecar lifecycle", () => {
     }
     const registryPath = path.resolve(import.meta.dirname, "../../api/src/bento/domain/settings_registry.py");
     const registry = await readFile(registryPath, "utf8");
-    const registeredSecrets = Object.fromEntries([...registry.matchAll(
-      /_field\("([a-z0-9_]+)", \("([A-Z0-9_]+)"(?:,\s*"[A-Z0-9_]+")*,?\),[^\n]*secret=True\)/gu,
-    )].map((match) => [match[1], match[2]] as const));
+    const registeredSecrets = Object.fromEntries(
+      [
+        ...registry.matchAll(/_field\("([a-z0-9_]+)", \("([A-Z0-9_]+)"(?:,\s*"[A-Z0-9_]+")*,?\),[^\n]*secret=True\)/gu),
+      ].map((match) => [match[1], match[2]] as const),
+    );
     for (const [key, alias] of Object.entries(SECRET_ENVIRONMENT)) {
       expect(registeredSecrets[key]).toBe(alias);
       expect(SECRET_SETTING_KEYS).toContain(key);
@@ -133,7 +141,11 @@ describe("authenticated sidecar lifecycle", () => {
 
   it("injects the device wrapping key and build configuration, stripping inherited overrides", async () => {
     const launches: Array<{ command: string; env: NodeJS.ProcessEnv }> = [];
-    const inherited = { BENTO_DEVICE_WRAPPING_KEY: "inherited-wrapping-key", BENTO_RELAY_URL: "wss://inherited.example", PATH: process.env.PATH };
+    const inherited = {
+      BENTO_DEVICE_WRAPPING_KEY: "inherited-wrapping-key",
+      BENTO_RELAY_URL: "wss://inherited.example",
+      PATH: process.env.PATH,
+    };
     const previous = { ...process.env };
     Object.assign(process.env, inherited);
     try {
@@ -144,7 +156,7 @@ describe("authenticated sidecar lifecycle", () => {
         runtimeEnvironment: { BENTO_TELEGRAM_API_ID: "12345", BENTO_RUNTIME_MODE: "headless" },
         strippedEnvironment: ["BENTO_RELAY_URL"],
         deviceWrappingKey: key,
-          randomToken: () => "unguessable-per-launch-token-1234567890",
+        randomToken: () => "unguessable-per-launch-token-1234567890",
         fetch: async () => jsonResponse({ status: "ready" }),
         spawnProcess: (_executable, arguments_, options) => {
           const child = new FakeChild();
@@ -181,7 +193,7 @@ describe("authenticated sidecar lifecycle", () => {
         dataDir: "/tmp/bento-test-data",
         runtimeEnvironment: runtime.set,
         strippedEnvironment: runtime.strip,
-          randomToken: () => "unguessable-per-launch-token-1234567890",
+        randomToken: () => "unguessable-per-launch-token-1234567890",
         fetch: async () => jsonResponse({ status: "ready" }),
         spawnProcess: (_executable, arguments_, options) => {
           const child = new FakeChild();
@@ -209,7 +221,7 @@ describe("authenticated sidecar lifecycle", () => {
       const supervisor = new SidecarSupervisor({
         command: { executable: "bento-sidecar", prefixArguments: [] },
         dataDir: "/tmp/bento-test-data",
-          randomToken: () => "unguessable-per-launch-token-1234567890",
+        randomToken: () => "unguessable-per-launch-token-1234567890",
         fetch: async () => jsonResponse({ status: "ready" }),
         spawnProcess: (_executable, arguments_, options) => {
           const child = new FakeChild();
@@ -354,11 +366,11 @@ describe("authenticated sidecar lifecycle", () => {
     const started = supervisor.start();
     await vi.waitFor(() => expect(api).not.toBeNull());
     // Other output, partial lines, and malformed announcements are not a port.
-    api!.stdout.write("INFO starting\nBENTO_API_READY {\"port\":0}\nBENTO_API_READY {\"port\":1,\"x\":2}\nBENTO_API_");
+    api!.stdout.write('INFO starting\nBENTO_API_READY {"port":0}\nBENTO_API_READY {"port":1,"x":2}\nBENTO_API_');
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(fetch).not.toHaveBeenCalled();
     await expect(supervisor.apiFetch("/api/health")).rejects.toThrow(/not available/u);
-    api!.stdout.write("READY {\"port\":50123}\r\n");
+    api!.stdout.write('READY {"port":50123}\r\n');
     await started;
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:50123/api/desktop/readiness");
@@ -394,7 +406,7 @@ describe("authenticated sidecar lifecycle", () => {
     const supervisor = new SidecarSupervisor({
       command: { executable: "bento-sidecar", prefixArguments: [] },
       dataDir: "/tmp/bento-test-data",
-      randomToken: () => `unguessable-per-launch-token-${String(issued += 1).padStart(12, "0")}`,
+      randomToken: () => `unguessable-per-launch-token-${String((issued += 1)).padStart(12, "0")}`,
       fetch: async () => jsonResponse({ status: "ready" }),
       delay: () => new Promise((resolve) => setTimeout(resolve, 5)),
       spawnProcess: (_executable, arguments_, options) => {
@@ -411,11 +423,16 @@ describe("authenticated sidecar lifecycle", () => {
     await expect(supervisor.apiFetch("/api/health")).rejects.toThrow(/not available/u);
     await vi.waitFor(() => expect(launches.filter((launch) => launch.command === "api")).toHaveLength(2));
     await vi.waitFor(() => expect(supervisor.status.state).toBe("ready"));
-    const tokens = launches.filter((launch) => launch.command === "api").map((launch) => launch.env.BENTO_DESKTOP_API_TOKEN);
+    const tokens = launches
+      .filter((launch) => launch.command === "api")
+      .map((launch) => launch.env.BENTO_DESKTOP_API_TOKEN);
     expect(new Set(tokens).size).toBe(2);
     // Each launch also issues a CLI token; every issued token is redacted.
     const apiLaunches = launches.filter((launch) => launch.command === "api");
-    const issuedTokens = apiLaunches.flatMap((launch) => [launch.env.BENTO_DESKTOP_API_TOKEN, launch.env.BENTO_DESKTOP_CLI_TOKEN]);
+    const issuedTokens = apiLaunches.flatMap((launch) => [
+      launch.env.BENTO_DESKTOP_API_TOKEN,
+      launch.env.BENTO_DESKTOP_CLI_TOKEN,
+    ]);
     expect(new Set(issuedTokens).size).toBe(4);
     expect(supervisor.redactionValues()).toEqual(issuedTokens);
   });
@@ -423,7 +440,10 @@ describe("authenticated sidecar lifecycle", () => {
   it("redacts sidecar output line by line, even when a secret is split across chunks", async () => {
     const lines: string[] = [];
     let supervisorRef: SidecarSupervisor | null = null;
-    const log = new RedactingLog((line) => lines.push(line), () => supervisorRef?.redactionValues() ?? []);
+    const log = new RedactingLog(
+      (line) => lines.push(line),
+      () => supervisorRef?.redactionValues() ?? [],
+    );
     let api: FakeChild | null = null;
     const supervisor = new SidecarSupervisor({
       command: { executable: "bento-sidecar", prefixArguments: [] },
@@ -463,20 +483,33 @@ describe("authenticated sidecar lifecycle", () => {
       'bento_api_ready {"port":43127}',
       ' BENTO_API_READY {"port":43127}',
       'BENTO_API_READY {"port":43127',
-    ]) expect(parseApiReadyLine(line)).toBeNull();
+    ])
+      expect(parseApiReadyLine(line)).toBeNull();
   });
 
   it("ignores BENTO_SIDECAR_PATH in packaged builds and never forwards it", async () => {
     const environment = { BENTO_SIDECAR_PATH: "/tmp/evil-sidecar" };
-    expect(resolveSidecarCommand("/opt/Bento/resources", true, "/src/api", environment, "linux"))
-      .toEqual({ executable: path.join("/opt/Bento/resources", "bento-sidecar", "bento-sidecar"), prefixArguments: [] });
-    expect(resolveSidecarCommand("C:/Bento/resources", true, "/src/api", environment, "win32").executable).toMatch(/bento-sidecar\.exe$/u);
-    expect(resolveSidecarCommand("/opt/Bento/resources", false, "/src/api", environment, "linux"))
-      .toEqual({ executable: "/tmp/evil-sidecar", prefixArguments: [] });
-    expect(resolveSidecarCommand("/opt/Bento/resources", false, "/src/api", {}, "linux"))
-      .toEqual({ executable: "uv", prefixArguments: ["run", "--project", "/src/api", "bento-sidecar"] });
+    expect(resolveSidecarCommand("/opt/Bento/resources", true, "/src/api", environment, "linux")).toEqual({
+      executable: path.join("/opt/Bento/resources", "bento-sidecar", "bento-sidecar"),
+      prefixArguments: [],
+    });
+    expect(resolveSidecarCommand("C:/Bento/resources", true, "/src/api", environment, "win32").executable).toMatch(
+      /bento-sidecar\.exe$/u,
+    );
+    expect(resolveSidecarCommand("/opt/Bento/resources", false, "/src/api", environment, "linux")).toEqual({
+      executable: "/tmp/evil-sidecar",
+      prefixArguments: [],
+    });
+    expect(resolveSidecarCommand("/opt/Bento/resources", false, "/src/api", {}, "linux")).toEqual({
+      executable: "uv",
+      prefixArguments: ["run", "--project", "/src/api", "bento-sidecar"],
+    });
 
-    const inherited = { BENTO_SIDECAR_PATH: "/tmp/evil-sidecar", BENTO_DESKTOP_API_TOKEN: "inherited-token", API_PORT: "1" };
+    const inherited = {
+      BENTO_SIDECAR_PATH: "/tmp/evil-sidecar",
+      BENTO_DESKTOP_API_TOKEN: "inherited-token",
+      API_PORT: "1",
+    };
     Object.assign(process.env, inherited);
     try {
       const { launches, supervisor } = setup();
@@ -501,7 +534,10 @@ describe("authenticated sidecar lifecycle", () => {
       randomToken: () => `per-launch-token-${String(++counter).padStart(2, "0")}-abcdefghijklmnopqrstuvwxyz`,
       fetch: async () => jsonResponse({ status: "ready" }),
       delay: async () => undefined,
-      log: new RedactingLog((line) => lines.push(line), () => supervisor.redactionValues()),
+      log: new RedactingLog(
+        (line) => lines.push(line),
+        () => supervisor.redactionValues(),
+      ),
       spawnProcess: (_executable, arguments_, options) => {
         const child = new FakeChild();
         const command = arguments_[0] ?? "";

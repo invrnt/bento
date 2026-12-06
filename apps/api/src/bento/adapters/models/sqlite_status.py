@@ -8,7 +8,20 @@ the fields a transition changes, and progress writes only touch the counters.
 
 from __future__ import annotations
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, String, and_, column, delete, insert, select, table, update
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Integer,
+    String,
+    and_,
+    column,
+    delete,
+    insert,
+    select,
+    table,
+    update,
+)
 from sqlalchemy.orm import Session, sessionmaker
 
 from bento.application.smart_search.activation import InstallState, ModelInstallRecord

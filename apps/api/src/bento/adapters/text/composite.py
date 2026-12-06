@@ -23,4 +23,6 @@ class CompositeTextExtractor:
         for extractor in self._extractors:
             if extractor.supports(mime_type):
                 return await extractor.extract(source_path, mime_type, checkpoint=checkpoint)
-        raise ValidationFailedError("No text extractor for this file type", {"mime_type": normalized_mime_type(mime_type)})
+        raise ValidationFailedError(
+            "No text extractor for this file type", {"mime_type": normalized_mime_type(mime_type)}
+        )

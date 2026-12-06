@@ -1,5 +1,5 @@
-import { cp, mkdir, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { cp, mkdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   checkLlamaBundle,
@@ -17,8 +17,15 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 
 await run("uv", [
-  "run", "--project", resolve(import.meta.dirname, "../../api"), "--extra", "desktop",
-  "python", resolve(import.meta.dirname, "../../api/scripts/build_desktop_sidecar.py"), "--output", output,
+  "run",
+  "--project",
+  resolve(import.meta.dirname, "../../api"),
+  "--extra",
+  "desktop",
+  "python",
+  resolve(import.meta.dirname, "../../api/scripts/build_desktop_sidecar.py"),
+  "--output",
+  output,
 ]);
 await rm(resolve(output, ".pyinstaller-work"), { recursive: true, force: true });
 
@@ -30,7 +37,15 @@ if (skipLlamaServer()) {
   if (!process.env[LLAMA_SERVER_DIR_ENV]) {
     // The build script is a no-op when its cached output already matches the pin and flags.
     if (process.platform === "win32") {
-      await run("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", resolve(repositoryRoot, "scripts", "build-llama-server.ps1"), "-Out", source]);
+      await run("powershell", [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        resolve(repositoryRoot, "scripts", "build-llama-server.ps1"),
+        "-Out",
+        source,
+      ]);
     } else {
       await run("bash", [resolve(repositoryRoot, "scripts", "build-llama-server.sh"), "--out", source]);
     }

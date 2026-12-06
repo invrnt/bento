@@ -7,7 +7,9 @@ const repositoryRoot = path.resolve(import.meta.dirname, "../../..");
 const output = path.resolve(process.argv[2] ?? path.join(repositoryRoot, "dist", "desktop", "bento-sbom.cdx.json"));
 const desktopPackage = JSON.parse(await readFile(path.join(repositoryRoot, "apps/desktop/package.json"), "utf8"));
 const suppliedVersion = process.env.BENTO_RELEASE_VERSION;
-const componentVersion = suppliedVersion?.startsWith("v") ? suppliedVersion.slice(1) : suppliedVersion ?? desktopPackage.version;
+const componentVersion = suppliedVersion?.startsWith("v")
+  ? suppliedVersion.slice(1)
+  : (suppliedVersion ?? desktopPackage.version);
 const components = new Map();
 
 for (const lockPath of ["apps/web/package-lock.json", "apps/desktop/package-lock.json"]) {
@@ -58,13 +60,19 @@ components.set(`github:${llamaPurl}`, {
   externalReferences: [{ type: "distribution", url: llama.sourceUrl }],
   properties: [{ name: "bento:llama-cpp-commit", value: llama.commit }],
   // Vendored into the llama.cpp tree at this tag and compiled into llama-server.
-  components: llama.components.filter((component) => !component.name.startsWith("llama.cpp")).map((component) => ({
-    type: "library",
-    name: component.name,
-    version: `vendored-${llama.tag}`,
-    "bom-ref": `${llamaPurl}#${component.name.replace(/[^A-Za-z0-9._-]+/gu, "-")}`,
-    licenses: [/^[A-Za-z0-9.+-]+$/u.test(component.license) ? { license: { id: component.license } } : { license: { name: component.license } }],
-  })),
+  components: llama.components
+    .filter((component) => !component.name.startsWith("llama.cpp"))
+    .map((component) => ({
+      type: "library",
+      name: component.name,
+      version: `vendored-${llama.tag}`,
+      "bom-ref": `${llamaPurl}#${component.name.replace(/[^A-Za-z0-9._-]+/gu, "-")}`,
+      licenses: [
+        /^[A-Za-z0-9.+-]+$/u.test(component.license)
+          ? { license: { id: component.license } }
+          : { license: { name: component.license } },
+      ],
+    })),
 });
 
 const lockDigest = createHash("sha256").update(uvLock).digest("hex");

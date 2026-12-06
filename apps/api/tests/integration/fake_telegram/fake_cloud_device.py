@@ -8,10 +8,11 @@ from multiprocessing.queues import Queue
 from pathlib import Path
 from typing import Any
 
+from tests.integration.fake_telegram.support import MemoryKeyStore, sign_in
+
 from bento.adapters.fake_telegram import FakeTelegramOptions
 from bento.domain.sync import SyncMessageKind
 from bento.infrastructure.runtime import create_fake_telegram_runtime
-from tests.integration.fake_telegram.support import MemoryKeyStore, sign_in
 
 VAULT_ID = "vlt_shared"
 

@@ -42,7 +42,12 @@ class InventoryTest(unittest.TestCase):
         for name, target in cases.items():
             with self.subTest(name=name):
                 self.assertEqual(inventory.classify(name, V).id, target)
-        for name in ("Bento-0.2.0-Setup.exe", "notes.txt", "bento-cli-0.1.0-linux-x64.tar.gz.sha256", "Bento-0.1.0 Setup.exe"):
+        for name in (
+            "Bento-0.2.0-Setup.exe",
+            "notes.txt",
+            "bento-cli-0.1.0-linux-x64.tar.gz.sha256",
+            "Bento-0.1.0 Setup.exe",
+        ):
             with self.subTest(name=name):
                 self.assertIsNone(inventory.classify(name, V))
 
@@ -72,7 +77,9 @@ class RemoveTargetsTest(TempDirTest):
 
 class FinalizeTest(TempDirTest):
     def report(self, mode: str = "dry-run") -> build.Report:
-        return build.Report(version=V, mode=mode, commit="0" * 40, dirty=False, host="linux-x64", created="2026-11-24T00:00:00+00:00")
+        return build.Report(
+            version=V, mode=mode, commit="0" * 40, dirty=False, host="linux-x64", created="2026-11-24T00:00:00+00:00"
+        )
 
     def test_unsigned_dry_run_report(self) -> None:
         out = self.tmp / "out"
@@ -111,7 +118,14 @@ class PreflightTest(TempDirTest):
         with self.assertRaises(build.ReleaseError) as raised:
             build.Build(options).preflight()
         message = str(raised.exception)
-        for expected in ("no ## [0.1.0] section", "not clean", "tag v0.1.0 does not exist", "evidence/local-ci.md", "signing key", "allowed_signers"):
+        for expected in (
+            "no ## [0.1.0] section",
+            "not clean",
+            "tag v0.1.0 does not exist",
+            "evidence/local-ci.md",
+            "signing key",
+            "allowed_signers",
+        ):
             self.assertIn(expected, message)
 
     def test_dry_run_tolerates_what_a_release_refuses(self) -> None:
@@ -124,14 +138,18 @@ class PreflightTest(TempDirTest):
     def test_version_mismatch_fails_even_in_a_dry_run(self) -> None:
         root = self.git_fixture()
         with self.assertRaises(build.ReleaseError):
-            build.Build(build.Options(root=root, version="0.2.0", out=self.tmp / "out", components=("backend",))).preflight()
+            build.Build(
+                build.Options(root=root, version="0.2.0", out=self.tmp / "out", components=("backend",))
+            ).preflight()
 
     def test_ci_evidence_accepts_an_ancestor_that_only_differs_in_the_log(self) -> None:
         root = self.git_fixture()
         tested = self.git(root, "rev-parse", "HEAD")
         evidence = root / build.EVIDENCE
         evidence.parent.mkdir(parents=True)
-        evidence.write_text(f"# Local CI Evidence\n\n### Local CI PASS — `{tested[:10]}` (HEAD)\n\n- Commit `{tested}` · tree `x`\n")
+        evidence.write_text(
+            f"# Local CI Evidence\n\n### Local CI PASS — `{tested[:10]}` (HEAD)\n\n- Commit `{tested}` · tree `x`\n"
+        )
         self.git(root, "add", "-A")
         self.git(root, "commit", "-q", "-m", "evidence")
         self.assertEqual(build.ci_evidence_problems(root, self.git(root, "rev-parse", "HEAD")), [])
@@ -149,7 +167,9 @@ class RunnerTest(TempDirTest):
 
         env = {**os.environ, "BENTO_TELEGRAM_API_HASH": "0123456789abcdef-not-a-real-hash"}
         runner = Runner(self.tmp, self.tmp / "logs", env)
-        log = runner.run("echo", [sys.executable, "-c", "import os; print('hash=' + os.environ['BENTO_TELEGRAM_API_HASH'])"])
+        log = runner.run(
+            "echo", [sys.executable, "-c", "import os; print('hash=' + os.environ['BENTO_TELEGRAM_API_HASH'])"]
+        )
         text = log.read_text()
         self.assertIn("hash=[redacted]", text)
         self.assertNotIn("not-a-real-hash", text)

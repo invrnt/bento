@@ -48,7 +48,9 @@ def test_memories_keep_past_years_with_three_items_newest_first_at_most_ten() ->
 def test_selection_bounds_cover_whole_prefixes() -> None:
     assets = Assets(())
     selection = asyncio.run(
-        _use_cases(assets).create_selection(SelectPhotosCommand(from_local="2026-03", to_local="2026-02", asset_ids=("z",)))
+        _use_cases(assets).create_selection(
+            SelectPhotosCommand(from_local="2026-03", to_local="2026-02", asset_ids=("z",))
+        )
     )
     assert selection.asset_ids == ("x", "y", "z")
     call = assets.calls[0]

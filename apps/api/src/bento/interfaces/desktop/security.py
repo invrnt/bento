@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from bento.infrastructure import process_secrets
 from bento.interfaces.http.request_guard import MIN_TOKEN_LENGTH, bearer_credential

@@ -116,5 +116,5 @@ export function getFileTypeKind(type: "asset" | "folder", name: string, mimeType
   }
 
   const extension = name.toLowerCase().split(".").pop();
-  return extension ? extensionKinds[extension] ?? "other" : "other";
+  return extension ? (extensionKinds[extension] ?? "other") : "other";
 }

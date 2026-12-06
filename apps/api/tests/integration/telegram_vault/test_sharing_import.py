@@ -4,6 +4,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
+from tests.integration.telegram_vault.support import local_ingestion, make_vault_device
 
 from bento.adapters.fake_telegram import FAKE_USER
 from bento.adapters.jobs import SQLiteJobQueue
@@ -15,7 +16,6 @@ from bento.domain.assets import AssetOrigin
 from bento.domain.errors import AssetNotFoundError, StorageUnavailableError, ValidationFailedError
 from bento.domain.jobs import JobType
 from bento.domain.telegram import TelegramChatKind
-from tests.integration.telegram_vault.support import local_ingestion, make_vault_device
 
 CARLOS = 777000002
 
@@ -60,7 +60,9 @@ def test_sharing_sends_a_decrypted_copy_with_the_visible_name(tmp_path: Path) ->
             await sharing.share("asset_missing", CARLOS)
         with pytest.raises(ValidationFailedError):
             await sharing.share(result.asset.id, CARLOS, caption="x" * 1025)
-        offline = SharingService(assets=SQLiteAssetRepository(device.sessions), content=lambda: LocalContent({}), chats=lambda: None)
+        offline = SharingService(
+            assets=SQLiteAssetRepository(device.sessions), content=lambda: LocalContent({}), chats=lambda: None
+        )
         with pytest.raises(StorageUnavailableError):
             await offline.share(result.asset.id, CARLOS)
 
@@ -128,7 +130,9 @@ def test_import_pages_through_long_chats(tmp_path: Path) -> None:
         cloud = device.cloud
         for index in range(PAGE_SIZE + 5):
             cloud.post_message(CARLOS, document=DocumentUpload(f"nota {index}".encode(), f"nota-{index}.txt"))
-        service = TelegramImportService(chats=lambda: device.runtime.chats, jobs=SQLiteJobQueue(device.sessions, device.clock))
+        service = TelegramImportService(
+            chats=lambda: device.runtime.chats, jobs=SQLiteJobQueue(device.sessions, device.clock)
+        )
 
         first = await service.list_media(CARLOS)
         assert len(first.items) == PAGE_SIZE and first.next_cursor is not None

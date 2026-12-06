@@ -192,9 +192,7 @@ class SQLiteBlobCache:
         with session_scope(self._session_factory) as session:
             orphans = list(
                 session.scalars(
-                    select(CacheEntryModel).where(
-                        CacheEntryModel.blob_ref_id.not_in(select(BlobRefModel.id))
-                    )
+                    select(CacheEntryModel).where(CacheEntryModel.blob_ref_id.not_in(select(BlobRefModel.id)))
                 )
             )
             for entry in orphans:
@@ -209,7 +207,9 @@ class SQLiteBlobCache:
                 session.execute(
                     select(CacheEntryModel, BlobRefModel.asset_id)
                     .join(BlobRefModel, BlobRefModel.id == CacheEntryModel.blob_ref_id)
-                    .where(BlobRefModel.kind.in_(EVICTABLE_KINDS), BlobRefModel.backend == StorageBackend.TELEGRAM.value)
+                    .where(
+                        BlobRefModel.kind.in_(EVICTABLE_KINDS), BlobRefModel.backend == StorageBackend.TELEGRAM.value
+                    )
                     .order_by(CacheEntryModel.last_accessed_at.asc(), CacheEntryModel.blob_ref_id.asc())
                 )
             )
@@ -354,4 +354,3 @@ def _unlink(path: Path) -> bool:
         return False
     except OSError:
         return False
-

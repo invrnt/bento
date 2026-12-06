@@ -59,9 +59,7 @@ class SQLiteOCRCompletionStore:
         with session_scope(self._session_factory) as session:
             for batch in chunks(asset_ids):
                 completed.update(
-                    session.scalars(
-                        select(AssetOCRCheckModel.asset_id).where(AssetOCRCheckModel.asset_id.in_(batch))
-                    )
+                    session.scalars(select(AssetOCRCheckModel.asset_id).where(AssetOCRCheckModel.asset_id.in_(batch)))
                 )
                 remaining = [asset_id for asset_id in batch if asset_id not in completed]
                 if not remaining:
@@ -80,9 +78,7 @@ class SQLiteOCRCompletionStore:
                     continue
                 completed.update(
                     session.scalars(
-                        select(OCRBlockModel.asset_id)
-                        .where(OCRBlockModel.asset_id.in_(remaining))
-                        .distinct()
+                        select(OCRBlockModel.asset_id).where(OCRBlockModel.asset_id.in_(remaining)).distinct()
                     )
                 )
         return frozenset(completed)

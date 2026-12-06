@@ -1,12 +1,11 @@
-import { useState } from "react";
 import { LogOut, Send } from "lucide-react";
-
-import { apiClient } from "../../api/client";
-import type { ApiClient } from "../../api/client";
-import { logout } from "../../api/account";
+import { useState } from "react";
 import type { AccountStatus } from "../../api/account";
-import { isRemovedDevice } from "../../api/vault";
+import { logout } from "../../api/account";
+import type { ApiClient } from "../../api/client";
+import { apiClient } from "../../api/client";
 import type { VaultStatus } from "../../api/vault";
+import { isRemovedDevice } from "../../api/vault";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
@@ -64,10 +63,16 @@ export function AccountSection({ account, client = apiClient, onChanged, onConne
                 {profile.premium ? <Badge tone="accent">{t("account.premium")}</Badge> : null}
               </div>
               <p className="mt-0.5 truncate text-base text-ink-muted">
-                {[profile.username ? `@${profile.username}` : null, profile.phone_masked].filter(Boolean).join(" · ") || t("account.connected")}
+                {[profile.username ? `@${profile.username}` : null, profile.phone_masked].filter(Boolean).join(" · ") ||
+                  t("account.connected")}
               </p>
             </div>
-            <Button className="self-start sm:self-center" leadingIcon={<LogOut />} onClick={() => setConfirmSignOut(true)} variant="secondary">
+            <Button
+              className="self-start sm:self-center"
+              leadingIcon={<LogOut />}
+              onClick={() => setConfirmSignOut(true)}
+              variant="secondary"
+            >
               {t("account.signOut")}
             </Button>
           </div>
@@ -82,7 +87,10 @@ export function AccountSection({ account, client = apiClient, onChanged, onConne
       ) : (
         <Card className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" padding="md">
           <div className="flex min-w-0 gap-3.5">
-            <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-ink">
+            <span
+              aria-hidden="true"
+              className="grid size-10 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-ink"
+            >
               <Send className="size-5" strokeWidth={1.75} />
             </span>
             <div className="min-w-0">
@@ -115,7 +123,9 @@ export function AccountSection({ account, client = apiClient, onChanged, onConne
         </Callout>
       ) : null}
 
-      {hasCloud ? <RecoverySection accountName={profile?.display_name} client={client} onChanged={onChanged} vault={vault} /> : null}
+      {hasCloud ? (
+        <RecoverySection accountName={profile?.display_name} client={client} onChanged={onChanged} vault={vault} />
+      ) : null}
 
       <Dialog
         actions={

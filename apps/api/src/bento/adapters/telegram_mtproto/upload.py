@@ -69,7 +69,9 @@ async def upload_input_file(
                     return
                 data = await asyncio.to_thread(_read_part, handle, index)
                 request = (
-                    SaveBigFilePartRequest(file_id, index, total_parts, data) if big else SaveFilePartRequest(file_id, index, data)
+                    SaveBigFilePartRequest(file_id, index, total_parts, data)
+                    if big
+                    else SaveFilePartRequest(file_id, index, data)
                 )
                 await _send_part(client, request)
                 await report(len(data))
@@ -96,7 +98,7 @@ async def _send_part(client: Any, request: Any) -> None:
             if await client(request):
                 return
             raise ConnectionError("Telegram did not accept the file part")
-        except (ConnectionError, OSError, asyncio.TimeoutError):
+        except (TimeoutError, ConnectionError, OSError):
             if attempt == PART_RETRIES:
                 raise
             await asyncio.sleep(0.5 * (attempt + 1))

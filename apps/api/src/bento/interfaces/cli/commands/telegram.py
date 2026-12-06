@@ -39,7 +39,13 @@ def share(ctx: Context) -> int:
     if ctx.args.caption:
         body["caption"] = ctx.args.caption
     data = ctx.api.post(f"/assets/{resolved['asset']['id']}/share/telegram", body)
-    document = {**data, "id": resolved["asset"]["id"], "path": resolved.get("path"), "chat_id": ctx.args.chat, "encrypted": False}
+    document = {
+        **data,
+        "id": resolved["asset"]["id"],
+        "path": resolved.get("path"),
+        "chat_id": ctx.args.chat,
+        "encrypted": False,
+    }
     ctx.out.result(document, lambda out, doc: out.line(out.t("share.sent", path=doc["path"])))
     return 0
 
@@ -48,7 +54,9 @@ def import_list(ctx: Context) -> int:
     items: list[dict[str, Any]] = []
     cursor: str | None = None
     while True:
-        page = ctx.api.get("/telegram/import/media", {"chat_id": ctx.args.list_chat, "cursor": cursor, "kind": ctx.args.kind})
+        page = ctx.api.get(
+            "/telegram/import/media", {"chat_id": ctx.args.list_chat, "cursor": cursor, "kind": ctx.args.kind}
+        )
         items.extend(page.get("items") or [])
         cursor = page.get("next_cursor")
         if not cursor or not ctx.args.all or len(items) >= 5000:
@@ -58,7 +66,16 @@ def import_list(ctx: Context) -> int:
     def render(out: Output, doc: dict[str, Any]) -> None:
         out.table(
             [out.t("col.id"), out.t("col.kind"), out.t("col.name"), out.t("col.size"), out.t("col.date")],
-            [[item["message_id"], item["kind"], item["filename"], size_text(out, item.get("size_bytes")), date_text(item.get("date"))] for item in doc["items"]],
+            [
+                [
+                    item["message_id"],
+                    item["kind"],
+                    item["filename"],
+                    size_text(out, item.get("size_bytes")),
+                    date_text(item.get("date")),
+                ]
+                for item in doc["items"]
+            ],
             empty=out.t("telegram.no_media"),
         )
 
@@ -75,7 +92,9 @@ def import_media(ctx: Context) -> int:
     if ctx.args.message_ids:
         body["message_ids"] = ctx.args.message_ids
     data = ctx.api.post("/telegram/import", body)
-    ctx.out.result(data, lambda out, doc: out.line(out.t("import.queued", count=doc.get("queued", 0), job=doc.get("job_id"))))
+    ctx.out.result(
+        data, lambda out, doc: out.line(out.t("import.queued", count=doc.get("queued", 0), job=doc.get("job_id")))
+    )
     return 0
 
 
@@ -112,7 +131,14 @@ COMMANDS = (
         (
             arg("--chat", en="Chat id", es="Id del chat", type=int, metavar="CHAT_ID"),
             arg("--all", en="Import every media message", es="Importa todos los archivos", action="store_true"),
-            arg("--message-ids", en="Only these message ids", es="Solo estos mensajes", type=int, nargs="+", metavar="ID"),
+            arg(
+                "--message-ids",
+                en="Only these message ids",
+                es="Solo estos mensajes",
+                type=int,
+                nargs="+",
+                metavar="ID",
+            ),
         ),
         output="ImportQueued",
     ),
@@ -123,7 +149,13 @@ COMMANDS = (
         import_list,
         (
             arg("--chat", en="Chat id", es="Id del chat", type=int, required=True, dest="list_chat", metavar="CHAT_ID"),
-            arg("--kind", en="Media kind", es="Tipo de archivo", choices=("photo", "video", "document", "all"), default="all"),
+            arg(
+                "--kind",
+                en="Media kind",
+                es="Tipo de archivo",
+                choices=("photo", "video", "document", "all"),
+                default="all",
+            ),
             arg("--all", en="Follow cursors", es="Sigue los cursores", action="store_true"),
         ),
         output="TelegramMedia",

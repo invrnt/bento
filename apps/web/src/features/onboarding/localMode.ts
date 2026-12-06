@@ -1,5 +1,5 @@
-import { apiClient } from "../../api/client";
 import type { ApiClient } from "../../api/client";
+import { apiClient } from "../../api/client";
 import { getSettingsValues, patchSettings } from "../../api/settings";
 import { desktopBridge } from "../../api/settingsDesktop";
 
@@ -42,7 +42,12 @@ export async function chooseLocalMode(client: ApiClient = apiClient): Promise<vo
     if (!backend || backend.locked || backend.value === "local") return;
     const bridge = desktopBridge();
     if (bridge) {
-      await bridge.settings.apply({ revision: snapshot.revision, runProbes: false, secrets: {}, values: { storage_backend: "local" } });
+      await bridge.settings.apply({
+        revision: snapshot.revision,
+        runProbes: false,
+        secrets: {},
+        values: { storage_backend: "local" },
+      });
     } else {
       await patchSettings({ revision: snapshot.revision, values: { storage_backend: "local" } }, client);
     }

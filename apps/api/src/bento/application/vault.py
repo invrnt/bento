@@ -269,7 +269,11 @@ class VaultService:
                 removed = await self._removal_flag() is not None or await self._identity_removed(
                     await self._identities.get()
                 )
-                if not removed and self._sync_signal() is not None and await self._state.get_value(SESSION_LOST_KEY) is None:
+                if (
+                    not removed
+                    and self._sync_signal() is not None
+                    and await self._state.get_value(SESSION_LOST_KEY) is None
+                ):
                     # After the next sign-in, hold `bootstrapping` until a pull has run: a removal keys message
                     # posted while this session was closed is found before the vault is ever reported ready.
                     await self._state.set_value(SESSION_LOST_KEY, self._clock.now().isoformat())
@@ -329,7 +333,9 @@ class VaultService:
         if local is None:
             return None
         layout, keyring = local
-        context = VaultContext(layout=layout, keyring=keyring, device=await self._identities.get(), account=account.account)
+        context = VaultContext(
+            layout=layout, keyring=keyring, device=await self._identities.get(), account=account.account
+        )
         self._context = _CachedContext(token=token, context=context, at=self._monotonic())
         return context
 
@@ -892,7 +898,9 @@ class VaultService:
             await self._state.set_value(RECOVERY_KIT_SAVED_KEY, flag)
         return saved
 
-    async def _delete_superseded_headers(self, ports: TelegramPorts, layout: VaultLayout, current_message_id: int) -> None:
+    async def _delete_superseded_headers(
+        self, ports: TelegramPorts, layout: VaultLayout, current_message_id: int
+    ) -> None:
         """Best effort: older headers carry the keyring wrapped by older recovery codes, so they must not linger.
 
         Scans the Sync channel from where this device's last cleanup stopped and deletes every header posted before

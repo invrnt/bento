@@ -132,10 +132,14 @@ def test_vault_grant_is_parsed_and_validated() -> None:
 
 
 def test_other_messages() -> None:
-    token = parse_peer_message({"type": "login_token", "login_token_b64": b64url_encode(b"t2")}, sender=PairingRole.GUEST)
+    token = parse_peer_message(
+        {"type": "login_token", "login_token_b64": b64url_encode(b"t2")}, sender=PairingRole.GUEST
+    )
     assert token.login_token == b"t2"
     _protocol_error({"type": "login_token"})
-    failed = parse_peer_message({"type": "telegram_login_failed", "reason": "telegram_network"}, sender=PairingRole.HOST)
+    failed = parse_peer_message(
+        {"type": "telegram_login_failed", "reason": "telegram_network"}, sender=PairingRole.HOST
+    )
     assert failed.reason == "telegram_network"
     odd = parse_peer_message({"type": "telegram_login_failed", "reason": "<script>"}, sender=PairingRole.HOST)
     assert odd.reason == "unknown"
@@ -167,7 +171,8 @@ def test_fallback_messages_are_parsed_or_ignored() -> None:
     for junk in (
         '{"bento":"pair_grant","v":1,"request_id":"%s","sealed_keyring":"%s"}' % (request_id, KEY),
         '{"bento":"pair_grant","v":1,"request_id":"%s","grant":""}' % request_id,
-        '{"bento":"pair_grant","v":1,"request_id":"%s","grant":"%s"}' % (request_id, b64url_encode(bytes(48 * 1024 + 29))),
+        '{"bento":"pair_grant","v":1,"request_id":"%s","grant":"%s"}'
+        % (request_id, b64url_encode(bytes(48 * 1024 + 29))),
         "",
         "plain text",
         "[1]",
@@ -205,4 +210,4 @@ def test_base64url_and_names() -> None:
         decode_public_key(b64url_encode(bytes(33)))
     assert normalize_device_name("  Mi\tPortátil  ") == "Mi Portátil"
     with pytest.raises(ValidationFailedError):
-        normalize_device_name("​zero-width")
+        normalize_device_name("\u200bzero-width")

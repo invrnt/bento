@@ -95,7 +95,7 @@ def format_drive_path(names: Iterable[str]) -> str:
 def parse_drive_path(text: str) -> DrivePath:
     if len(text) > MAX_PATH_LENGTH:
         raise _invalid("too_long")
-    body = text[1:] if text.startswith("/") else text
+    body = text.removeprefix("/")
     if not body:
         return DrivePath()
     must_be_folder = body.endswith("/")

@@ -148,7 +148,7 @@ class LlamaCppEmbeddingProvider:
         """Pre-Stage-24 entry point: embeds `source_ref` as one document text."""
         await self.embed_documents([source_ref])
         spec, space = self._model()
-        digest = hashlib.sha1(f"{space.id}:{asset_id}:{source_ref}".encode("utf-8")).hexdigest()
+        digest = hashlib.sha1(f"{space.id}:{asset_id}:{source_ref}".encode()).hexdigest()
         return EmbeddingRecord(
             id=f"emb_{digest[:24]}",
             asset_id=asset_id,
@@ -186,13 +186,15 @@ class LlamaCppEmbeddingProvider:
         if self._ensure is not None:
             try:
                 info = self._usable(await self._ensure())
-            except Exception as exc:  # noqa: BLE001 - surfaced as "unavailable" to the indexing job
+            except Exception as exc:
                 raise EmbeddingModelUnavailableError("The embedding server is not available") from exc
         if info is None:
             raise EmbeddingModelUnavailableError("The embedding server is not available")
         return info
 
-    async def _embed_inputs(self, info: EndpointInfo, inputs: list[Any], dims: int, timeout: float) -> tuple[Vector, ...]:
+    async def _embed_inputs(
+        self, info: EndpointInfo, inputs: list[Any], dims: int, timeout: float
+    ) -> tuple[Vector, ...]:
         body = {"input": inputs, "model": self._model()[0].model_id, "encoding_format": "float"}
         for attempt in range(2):
             last = attempt == 1

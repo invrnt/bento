@@ -18,7 +18,13 @@ def test_progress_marks_steps_and_fails_the_running_one() -> None:
     )
     failed = progress.failed("telegram_flood_wait")
     assert failed.state == VaultCreationState.FAILED and failed.error_code == "telegram_flood_wait"
-    assert _states(failed) == {"files": "done", "sync": "failed", "inbox": "pending", "header": "pending", "device": "pending"}
+    assert _states(failed) == {
+        "files": "done",
+        "sync": "failed",
+        "inbox": "pending",
+        "header": "pending",
+        "device": "pending",
+    }
     assert set(_states(progress.finished()).values()) == {"done"}
 
 

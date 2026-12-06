@@ -623,38 +623,37 @@ def service_file(profile: Profile, environ: Mapping[str, str] | None = None) -> 
             ),
             uninstall_commands=(f"systemctl --user disable --now {unit}", "systemctl --user daemon-reload"),
         )
-    else:
-        label = f"app.bento.cli.{profile.name}"
-        path = Path.home() / "Library" / "LaunchAgents" / f"{label}.plist"
-        args_xml = "\n".join(f"    <string>{_xml(part)}</string>" for part in argv)
-        env_xml = ""
-        if home_override:
-            env_xml = (
-                "  <key>EnvironmentVariables</key>\n  <dict>\n"
-                f"    <key>BENTO_HOME</key>\n    <string>{_xml(home_override)}</string>\n  </dict>\n"
-            )
-        log = _xml(str(profile.log_file("daemon")))
-        content = (
-            '<?xml version="1.0" encoding="UTF-8"?>\n'
-            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
-            '<plist version="1.0">\n<dict>\n'
-            f"  <key>Label</key>\n  <string>{label}</string>\n"
-            f"  <key>ProgramArguments</key>\n  <array>\n{args_xml}\n  </array>\n"
-            f"{env_xml}"
-            "  <key>RunAtLoad</key>\n  <true/>\n"
-            "  <key>KeepAlive</key>\n  <dict>\n    <key>SuccessfulExit</key>\n    <false/>\n  </dict>\n"
-            f"  <key>StandardOutPath</key>\n  <string>{log}</string>\n"
-            f"  <key>StandardErrorPath</key>\n  <string>{log}</string>\n"
-            "</dict>\n</plist>\n"
+    label = f"app.bento.cli.{profile.name}"
+    path = Path.home() / "Library" / "LaunchAgents" / f"{label}.plist"
+    args_xml = "\n".join(f"    <string>{_xml(part)}</string>" for part in argv)
+    env_xml = ""
+    if home_override:
+        env_xml = (
+            "  <key>EnvironmentVariables</key>\n  <dict>\n"
+            f"    <key>BENTO_HOME</key>\n    <string>{_xml(home_override)}</string>\n  </dict>\n"
         )
-        quoted = shlex.quote(str(path))
-        return ServiceFile(
-            kind="launchd",
-            path=path,
-            content=content,
-            commands=(f"launchctl bootstrap gui/$(id -u) {quoted}",),
-            uninstall_commands=(f"launchctl bootout gui/$(id -u)/{label}",),
-        )
+    log = _xml(str(profile.log_file("daemon")))
+    content = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+        '<plist version="1.0">\n<dict>\n'
+        f"  <key>Label</key>\n  <string>{label}</string>\n"
+        f"  <key>ProgramArguments</key>\n  <array>\n{args_xml}\n  </array>\n"
+        f"{env_xml}"
+        "  <key>RunAtLoad</key>\n  <true/>\n"
+        "  <key>KeepAlive</key>\n  <dict>\n    <key>SuccessfulExit</key>\n    <false/>\n  </dict>\n"
+        f"  <key>StandardOutPath</key>\n  <string>{log}</string>\n"
+        f"  <key>StandardErrorPath</key>\n  <string>{log}</string>\n"
+        "</dict>\n</plist>\n"
+    )
+    quoted = shlex.quote(str(path))
+    return ServiceFile(
+        kind="launchd",
+        path=path,
+        content=content,
+        commands=(f"launchctl bootstrap gui/$(id -u) {quoted}",),
+        uninstall_commands=(f"launchctl bootout gui/$(id -u)/{label}",),
+    )
 
 
 def _systemd_quote(value: str) -> str:

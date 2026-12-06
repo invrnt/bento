@@ -188,7 +188,9 @@ class SQLiteTrashRepository:
             folder_ids = (row.id, *_descendants(session, (row.id,)))
             size = int(
                 session.scalar(
-                    select(func.coalesce(func.sum(AssetModel.size_bytes), 0)).where(AssetModel.folder_id.in_(folder_ids))
+                    select(func.coalesce(func.sum(AssetModel.size_bytes), 0)).where(
+                        AssetModel.folder_id.in_(folder_ids)
+                    )
                 )
                 or 0
             )
@@ -205,7 +207,9 @@ class SQLiteTrashRepository:
 def _expand(session: Session, ids: tuple[str, ...]) -> PurgeScope:
     if not ids:
         return PurgeScope((), (), ())
-    top_assets = list(session.scalars(select(AssetModel.id).where(AssetModel.id.in_(ids), AssetModel.deleted_at.is_not(None))))
+    top_assets = list(
+        session.scalars(select(AssetModel.id).where(AssetModel.id.in_(ids), AssetModel.deleted_at.is_not(None)))
+    )
     top_folders = list(
         session.scalars(select(FolderModel.id).where(FolderModel.id.in_(ids), FolderModel.deleted_at.is_not(None)))
     )
@@ -224,7 +228,9 @@ def _descendants(session: Session, roots: tuple[str, ...]) -> list[str]:
     frontier = list(roots)
     while frontier:
         children = [
-            child for child in session.scalars(select(FolderModel.id).where(FolderModel.parent_id.in_(frontier))) if child not in seen
+            child
+            for child in session.scalars(select(FolderModel.id).where(FolderModel.parent_id.in_(frontier)))
+            if child not in seen
         ]
         seen.update(children)
         found.extend(children)

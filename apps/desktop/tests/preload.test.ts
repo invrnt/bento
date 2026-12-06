@@ -159,7 +159,9 @@ describe("preload allowlisted bridge", () => {
 
   it("stays loadable in a sandboxed renderer: only electron is required at runtime", async () => {
     const source = await readFile(path.resolve(import.meta.dirname, "../src/preload/index.ts"), "utf8");
-    const runtimeImports = [...source.matchAll(/^import\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gmu)].map((match) => match[1]);
+    const runtimeImports = [...source.matchAll(/^import\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gmu)].map(
+      (match) => match[1],
+    );
     expect(runtimeImports).toEqual(["electron"]);
     expect(source).not.toMatch(/require\(/u);
     expect(PRELOAD_CHANNELS).toEqual(IPC_CHANNELS);

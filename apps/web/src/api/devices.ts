@@ -1,5 +1,5 @@
-import { apiClient } from "./client";
 import type { ApiClient } from "./client";
+import { apiClient } from "./client";
 import type { QrMatrix } from "./qr";
 
 export type DevicePlatform = "linux" | "macos" | "windows" | "other";
@@ -47,7 +47,11 @@ export function getRemovalPreview(id: string, client: ApiClient = apiClient): Pr
 }
 
 /** Removes `id`; `excludeDeviceIds` are removed too and get no share of the new keys. */
-export function removeDevice(id: string, excludeDeviceIds: readonly string[] = [], client: ApiClient = apiClient): Promise<DeviceRemoval> {
+export function removeDevice(
+  id: string,
+  excludeDeviceIds: readonly string[] = [],
+  client: ApiClient = apiClient,
+): Promise<DeviceRemoval> {
   return client.request<DeviceRemoval>(`/devices/${encodeURIComponent(id)}`, {
     ...(excludeDeviceIds.length ? { body: { exclude_device_ids: [...excludeDeviceIds] } } : {}),
     method: "DELETE",

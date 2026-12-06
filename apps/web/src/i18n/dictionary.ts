@@ -43,7 +43,8 @@ const esBase = {
   "drive.dialog.deleteBody": "El elemento se ocultará de Drive y se conservará como borrado lógico.",
   "drive.dialog.deleteConfirm": "Eliminar",
   "drive.dialog.deleteTitle": "Eliminar elemento",
-  "drive.dialog.bulkDeleteBody": "Los elementos seleccionados se ocultarán de Drive y se conservarán como borrados lógicos.",
+  "drive.dialog.bulkDeleteBody":
+    "Los elementos seleccionados se ocultarán de Drive y se conservarán como borrados lógicos.",
   "drive.dialog.bulkDeleteTitle": "Eliminar elementos seleccionados",
   "drive.dialog.folderIdLabel": "ID de carpeta destino",
   "drive.dialog.folderIdPlaceholder": "folder_…",
@@ -347,18 +348,22 @@ const esBase = {
   "settings.space.action": "Liberar espacio",
   "settings.space.confirm": "Liberar ahora",
   "settings.space.connected": "Telegram está conectado y todos los archivos de Bento están respaldados en la nube.",
-  "settings.space.dialogBody": "Se eliminarán miniaturas y descargas temporales antiguas del equipo. Tus archivos seguirán en Telegram y Bento los descargará bajo demanda. La base de datos y la configuración local se conservarán.",
+  "settings.space.dialogBody":
+    "Se eliminarán miniaturas y descargas temporales antiguas del equipo. Tus archivos seguirán en Telegram y Bento los descargará bajo demanda. La base de datos y la configuración local se conservarán.",
   "settings.space.dialogTitle": "¿Liberar el espacio local de Bento?",
   "settings.space.error": "No se pudo liberar el espacio. Se conservó la caché local.",
   "settings.space.files": "archivos temporales",
-  "settings.space.localBlobs": "Todavía hay archivos cuyo único respaldo está en este equipo. La limpieza está bloqueada para protegerlos.",
-  "settings.space.localMetadata": "Bento conserva localmente solo la base de datos, configuración e índices necesarios; los archivos se descargan desde Telegram al abrirlos.",
+  "settings.space.localBlobs":
+    "Todavía hay archivos cuyo único respaldo está en este equipo. La limpieza está bloqueada para protegerlos.",
+  "settings.space.localMetadata":
+    "Bento conserva localmente solo la base de datos, configuración e índices necesarios; los archivos se descargan desde Telegram al abrirlos.",
   "settings.space.notConfigured": "Configura Telegram como almacenamiento antes de liberar copias locales.",
   "settings.space.reclaimable": "Espacio liberable",
   "settings.space.reclaiming": "Liberando…",
   "settings.space.success": "Espacio liberado:",
   "settings.space.title": "Archivos en la nube",
-  "settings.space.unavailable": "No se pudo verificar la conexión con Telegram. La limpieza está bloqueada para proteger tus archivos.",
+  "settings.space.unavailable":
+    "No se pudo verificar la conexión con Telegram. La limpieza está bloqueada para proteger tus archivos.",
   "settings.telegram": "Telegram",
   "settings.telegram.configured": "Configurado",
   "settings.telegram.notConfigured": "No configurado",
@@ -368,7 +373,8 @@ const esBase = {
   "settings.worker.running": "En ejecución",
   "settings.worker.stopped": "Detenido",
   "settings.eyebrow": "Configuración de Bento",
-  "settings.editable.subtitle": "Personaliza los servicios locales con validación segura, cambios reversibles y reinicios controlados.",
+  "settings.editable.subtitle":
+    "Personaliza los servicios locales con validación segura, cambios reversibles y reinicios controlados.",
   "settings.search.label": "Buscar en Ajustes",
   "settings.search.placeholder": "Buscar opciones, rutas o variables",
   "settings.search.results": "Opciones que coinciden con tu búsqueda.",
@@ -397,8 +403,10 @@ const esBase = {
   "settings.health.ok": "En orden",
   "settings.health.attention": "Revisar",
   "settings.desktopStatus.title": "Capacidades de esta sesión",
-  "settings.desktopStatus.desktop": "App de escritorio conectada: selectores nativos, secretos protegidos y reinicios automáticos disponibles.",
-  "settings.desktopStatus.browser": "Sesión web: puedes editar opciones no sensibles. Los secretos y reinicios se gestionan desde el entorno del servidor.",
+  "settings.desktopStatus.desktop":
+    "App de escritorio conectada: selectores nativos, secretos protegidos y reinicios automáticos disponibles.",
+  "settings.desktopStatus.browser":
+    "Sesión web: puedes editar opciones no sensibles. Los secretos y reinicios se gestionan desde el entorno del servidor.",
   "settings.update.eyebrow": "Bento Desktop",
   "settings.update.title": "Versión y actualizaciones",
   "settings.update.currentVersion": "Versión instalada:",
@@ -422,24 +430,29 @@ const esBase = {
   "settings.update.installLater": "Ahora no",
   "settings.update.showPackage": "Mostrar instalador",
   "settings.update.manualTitle": "Instalar la actualización en Linux",
-  "settings.update.manualBody": "Bento abrirá la ubicación del paquete descargado y verificado. Tu gestor de paquetes te pedirá confirmación para instalarlo.",
+  "settings.update.manualBody":
+    "Bento abrirá la ubicación del paquete descargado y verificado. Tu gestor de paquetes te pedirá confirmación para instalarlo.",
   "settings.update.manualReminder": "Tus datos y ajustes permanecerán en su ubicación actual.",
   "settings.update.upToDate": "Bento está actualizado.",
-  "settings.update.idle": "Puedes buscar una versión nueva cuando quieras. Bento nunca descargará actualizaciones sin tu permiso.",
+  "settings.update.idle":
+    "Puedes buscar una versión nueva cuando quieras. Bento nunca descargará actualizaciones sin tu permiso.",
   "settings.update.unsupported": "Las actualizaciones integradas no están disponibles en esta compilación.",
   "settings.update.error": "No se pudo completar la actualización.",
   "settings.update.errorBody": "Bento no hizo cambios en la versión instalada. Inténtalo de nuevo.",
-  "settings.update.errorNetwork": "No fue posible conectarse o completar la descarga. Comprueba la conexión e inténtalo de nuevo.",
+  "settings.update.errorNetwork":
+    "No fue posible conectarse o completar la descarga. Comprueba la conexión e inténtalo de nuevo.",
   "settings.update.errorVerification": "La descarga no superó la verificación de seguridad y fue rechazada.",
   "settings.update.errorInstall": "No fue posible iniciar el instalador. Tu versión actual permanece intacta.",
   "settings.update.errorUnsupported": "Esta compilación no admite actualizaciones integradas.",
   "settings.update.errorCode": "Código:",
   "settings.headless.title": "Modo navegador o servidor",
-  "settings.headless.body": "Las variables de entorno tienen prioridad y aparecen bloqueadas. Abre Bento Desktop para gestionar secretos y reinicios desde aquí.",
+  "settings.headless.body":
+    "Las variables de entorno tienen prioridad y aparecen bloqueadas. Abre Bento Desktop para gestionar secretos y reinicios desde aquí.",
   "settings.recovery.title": "Bento está en modo de recuperación",
   "settings.recovery.body": "Revisa los últimos cambios. Puedes restaurar valores seguros sin perder tus archivos.",
   "settings.secureStorage.title": "Almacén seguro no disponible",
-  "settings.secureStorage.body": "Los secretos no se pueden cambiar en esta sesión. Las opciones actuales seguirán protegidas y sin mostrarse.",
+  "settings.secureStorage.body":
+    "Los secretos no se pueden cambiar en esta sesión. Las opciones actuales seguirán protegidas y sin mostrarse.",
   "settings.conflict.title": "La configuración cambió en otra ventana",
   "settings.conflict.body": "Recarga los valores recientes antes de volver a aplicar tus cambios.",
   "settings.conflict.reload": "Recargar ajustes",
@@ -489,7 +502,8 @@ const esBase = {
   "settings.progress.complete": "Configuración aplicada",
   "settings.progress.working": "Procesando cambio",
   "settings.rollback.title": "Se restauró la configuración anterior",
-  "settings.rollback.body": "El cambio no pasó la comprobación de salud. Bento volvió automáticamente a la última versión válida.",
+  "settings.rollback.body":
+    "El cambio no pasó la comprobación de salud. Bento volvió automáticamente a la última versión válida.",
   "settings.saved.title": "Cambios guardados",
   "settings.saved.body": "La configuración efectiva está actualizada y los servicios necesarios están listos.",
   "settings.portability.title": "Importación y portabilidad",
@@ -529,7 +543,8 @@ const esBase = {
   "settings.runtime_mode.label": "Modo de ejecución",
   "settings.runtime_mode.help": "Indica si Bento está alojado por Desktop o por un servidor.",
   "settings.storage_backend.label": "Destino de archivos",
-  "settings.storage_backend.help": "Local funciona sin conexión. Telegram requiere que todos los chats y secretos estén listos.",
+  "settings.storage_backend.help":
+    "Local funciona sin conexión. Telegram requiere que todos los chats y secretos estén listos.",
   "settings.host.label": "Dirección del servicio",
   "settings.host.help": "Interfaz de red usada por la API en modo servidor.",
   "settings.api_port.label": "Puerto de API",
@@ -543,14 +558,16 @@ const esBase = {
   "settings.dataMigration.title": "¿Qué hacemos con los datos actuales?",
   "settings.dataMigration.body": "Cambiar esta carpeta reinicia la app. Nada se elimina automáticamente.",
   "settings.dataMigration.copy": "Copiar mi Bento actual",
-  "settings.dataMigration.copyHelp": "Comprueba el espacio, copia los datos y conserva la carpeta anterior si algo falla.",
+  "settings.dataMigration.copyHelp":
+    "Comprueba el espacio, copia los datos y conserva la carpeta anterior si algo falla.",
   "settings.dataMigration.empty": "Empezar vacío en la nueva carpeta",
   "settings.dataMigration.emptyHelp": "Los datos anteriores permanecen intactos en su ubicación actual.",
   "settings.dataMigration.required": "Elige cómo tratar los datos actuales para continuar.",
   "settings.ocr_provider.label": "Reconocimiento de texto",
   "settings.ocr_provider.help": "Extrae texto de imágenes localmente para poder buscarlo.",
   "settings.index_peer_assets.label": "Indexar archivos de otros dispositivos",
-  "settings.index_peer_assets.help": "Permite que este equipo indexe con OCR y búsqueda por significado las copias de otros dispositivos usando solo vistas previas.",
+  "settings.index_peer_assets.help":
+    "Permite que este equipo indexe con OCR y búsqueda por significado las copias de otros dispositivos usando solo vistas previas.",
   "settings.embeddings_provider.label": "Búsqueda semántica",
   "settings.embeddings_provider.help": "Crea representaciones locales para encontrar contenido por significado.",
   "settings.jina_model_path.label": "Archivo del modelo Jina",
@@ -589,7 +606,8 @@ const esBase = {
   "settings.bento_encryption_key_id.help": "Nombre estable usado para identificar la clave activa.",
   "onboarding.eyebrow": "Primer inicio",
   "onboarding.title": "Prepara tu Bento",
-  "onboarding.subtitle": "Cuatro pasos breves para elegir opciones seguras. Podrás cambiar todo más tarde desde Ajustes.",
+  "onboarding.subtitle":
+    "Cuatro pasos breves para elegir opciones seguras. Podrás cambiar todo más tarde desde Ajustes.",
   "onboarding.progress.label": "Progreso de configuración inicial",
   "onboarding.progress.complete": "Paso completado",
   "onboarding.progress.current": "Paso actual",
@@ -600,8 +618,10 @@ const esBase = {
   "onboarding.step.review": "Revisión",
   "onboarding.step.counter": "Paso {current} de {total}",
   "onboarding.data.title": "Elige dónde vivirán tus datos",
-  "onboarding.data.body": "Bento conserva aquí la base de datos, índices, miniaturas y archivos que decidas mantener locales.",
-  "onboarding.data.safe": "La carpeta debe ser escribible y no puede ser la raíz del disco. Bento la comprobará antes de aplicar.",
+  "onboarding.data.body":
+    "Bento conserva aquí la base de datos, índices, miniaturas y archivos que decidas mantener locales.",
+  "onboarding.data.safe":
+    "La carpeta debe ser escribible y no puede ser la raíz del disco. Bento la comprobará antes de aplicar.",
   "onboarding.storage.title": "Elige el almacenamiento",
   "onboarding.storage.body": "Puedes empezar completamente local y conectar Telegram cuando quieras.",
   "onboarding.storage.local.title": "Solo este equipo",
@@ -609,16 +629,19 @@ const esBase = {
   "onboarding.storage.telegram.title": "Telegram privado",
   "onboarding.storage.telegram.body": "Usa chats privados como almacén remoto después de completar la conexión.",
   "onboarding.telegram.title": "Conecta Telegram de forma segura",
-  "onboarding.telegram.body": "Estos valores pasan directamente al almacén seguro del sistema. Bento no los mostrará de nuevo ni los incluirá en exportaciones.",
+  "onboarding.telegram.body":
+    "Estos valores pasan directamente al almacén seguro del sistema. Bento no los mostrará de nuevo ni los incluirá en exportaciones.",
   "onboarding.ai.title": "Activa IA local si la necesitas",
   "onboarding.ai.body": "OCR y búsqueda semántica se ejecutan en tu equipo y aumentan el uso de CPU y disco.",
   "onboarding.ai.ocr.title": "OCR en imágenes",
   "onboarding.ai.ocr.body": "Permite buscar texto fotografiado o escaneado.",
   "onboarding.ai.embeddings.title": "Búsqueda semántica",
   "onboarding.ai.embeddings.body": "Encuentra contenido relacionado aunque no use las mismas palabras.",
-  "onboarding.ai.optional": "Puedes dejar ambas opciones apagadas: la búsqueda por nombre, metadatos y texto seguirá disponible.",
+  "onboarding.ai.optional":
+    "Puedes dejar ambas opciones apagadas: la búsqueda por nombre, metadatos y texto seguirá disponible.",
   "onboarding.review.title": "Todo listo para revisar",
-  "onboarding.review.body": "Bento validará estas opciones, guardará los cambios y arrancará solo los servicios necesarios.",
+  "onboarding.review.body":
+    "Bento validará estas opciones, guardará los cambios y arrancará solo los servicios necesarios.",
   "onboarding.review.aiEnabled": "Alguna capacidad local activada",
   "onboarding.review.aiDisabled": "Capacidades opcionales desactivadas",
   "onboarding.recommended": "Recomendado",
@@ -646,7 +669,7 @@ export function t(key: MessageKey, locale: Locale = defaultLocale): string {
 }
 
 export function hasMessage(key: string): key is MessageKey {
-  return Object.prototype.hasOwnProperty.call(es, key);
+  return Object.hasOwn(es, key);
 }
 
 export function messageKeys(): MessageKey[] {

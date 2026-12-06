@@ -13,6 +13,9 @@ import math
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
+from tests.integration.search.vector_support import record
+
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.adapters.search.composite import CompositeSearchIndex
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
@@ -21,9 +24,6 @@ from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, Proc
 from bento.domain.indexing import ExtractedPage
 from bento.domain.search import MatchReason, SearchQuery
 from bento.domain.smart_search import EmbeddingSpace, ModelSpec, parse_manifest
-
-from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
-from tests.integration.search.vector_support import record
 
 DIMS = 768
 CANONICAL = Path(__file__).parents[2] / "unit" / "smart_search" / "manifest_v1.json"
@@ -104,7 +104,9 @@ async def _library(tmp_path: Path, files: list[File], *, smart: bool = True) -> 
         if asset.kind is not AssetKind.IMAGE:  # OCR off: images have no text row, like production
             await fts.replace_document_text(asset.id, [ExtractedPage(text=file.text)] if file.text else [])
         if file.cosine is not None:
-            await vectors.index_embedding_vector(record(asset.id, DIMS), _at_cosine(file.cosine, index + 2), space_id=SPACE.id)
+            await vectors.index_embedding_vector(
+                record(asset.id, DIMS), _at_cosine(file.cosine, index + 2), space_id=SPACE.id
+            )
     return CompositeSearchIndex(
         factory,
         clock,

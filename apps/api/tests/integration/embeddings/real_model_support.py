@@ -48,7 +48,9 @@ def model_spec() -> ModelSpec:
 
 
 @asynccontextmanager
-async def real_provider(run_dir: Path, spec: ModelSpec, dims: int | None = None) -> AsyncIterator[LlamaCppEmbeddingProvider]:
+async def real_provider(
+    run_dir: Path, spec: ModelSpec, dims: int | None = None
+) -> AsyncIterator[LlamaCppEmbeddingProvider]:
     """A provider on a freshly started `llama-server`, stopped on exit."""
     space = spec.space(spec.native_dims if dims is None else dims)
     runtime = LlamaServerProcess(

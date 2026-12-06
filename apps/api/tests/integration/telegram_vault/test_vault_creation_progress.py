@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.integration.telegram_vault.support import make_vault_device
 
 from bento.domain.errors import DomainError
 from bento.domain.vault import VaultChannelRole, VaultCreationState, VaultState
-from tests.integration.telegram_vault.support import make_vault_device
 
 
 def test_status_reports_the_steps_while_create_runs_and_after_a_failure(tmp_path: Path) -> None:
@@ -24,7 +24,7 @@ def test_status_reports_the_steps_while_create_runs_and_after_a_failure(tmp_path
         async def observed(vault_id: str, *, on_channel: Any = None) -> Any:
             def report(role: VaultChannelRole) -> None:
                 on_channel(role)
-                seen.append({step.value: state.value for step, state in device.vault._creation.steps})  # noqa: SLF001
+                seen.append({step.value: state.value for step, state in device.vault._creation.steps})
 
             layout = await original(vault_id, on_channel=report)
             mid = await device.vault.status()  # answered from memory while create runs
@@ -50,7 +50,9 @@ def test_status_reports_the_steps_while_create_runs_and_after_a_failure(tmp_path
         with pytest.raises(DomainError):
             await second.vault.create()
         failed = (await second.vault.status()).creation
-        assert failed is not None and failed.state == VaultCreationState.FAILED and failed.error_code == "telegram_network"
+        assert (
+            failed is not None and failed.state == VaultCreationState.FAILED and failed.error_code == "telegram_network"
+        )
         assert dict((step.value, state.value) for step, state in failed.steps)["sync"] == "failed"
 
     asyncio.run(scenario())

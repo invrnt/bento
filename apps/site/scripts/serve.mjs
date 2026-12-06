@@ -1,6 +1,7 @@
 // Local preview of dist/ with the same _headers (CSP included) and Pages-style routing.
-import { createServer } from "node:http";
+
 import { readFile, stat } from "node:fs/promises";
+import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { headersFor, parseHeaders } from "./lib/headers.mjs";
@@ -49,7 +50,10 @@ export async function createPreviewServer(dist = path.join(root, "dist")) {
       status = 404;
       pathname = "/404.html";
     }
-    const headers = { "Content-Type": types[path.extname(file)] ?? "application/octet-stream", ...headersFor(rules, pathname) };
+    const headers = {
+      "Content-Type": types[path.extname(file)] ?? "application/octet-stream",
+      ...headersFor(rules, pathname),
+    };
     response.writeHead(status, headers).end(await readFile(file));
   });
 }

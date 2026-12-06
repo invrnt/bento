@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from tests.unit.models.model_fakes import canonical_manifest
 
 from bento.adapters.models.manifest_catalog import ManifestModelCatalog
 from bento.domain.smart_search import InvalidModelSpecError, Pooling
@@ -14,7 +15,6 @@ from bento.infrastructure.models import (
     models_root,
     packaged_manifest_data,
 )
-from tests.unit.models.model_fakes import canonical_manifest
 
 PACKAGED = Path(__file__).parents[3] / "src" / "bento" / "infrastructure" / "models" / "manifest.json"
 

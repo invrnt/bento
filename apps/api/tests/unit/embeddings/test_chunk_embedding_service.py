@@ -8,6 +8,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.unit.embeddings.test_embedding_service import (
+    FakeAssets,
+    FakeBlobRefs,
+    FakeClock,
+    FakeManifest,
+    FakeResolver,
+    FakeTextCatalog,
+    FakeVectorIndex,
+    make_asset,
+)
 
 from bento.application.indexing.embedding import ChunkVector, EmbeddingIndexingService
 from bento.application.work_budget import WorkBudgetExceeded, work_deadline
@@ -21,16 +31,6 @@ from bento.domain.smart_search import (
     space_id_for,
 )
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
-from tests.unit.embeddings.test_embedding_service import (
-    FakeAssets,
-    FakeBlobRefs,
-    FakeClock,
-    FakeManifest,
-    FakeResolver,
-    FakeTextCatalog,
-    FakeVectorIndex,
-    make_asset,
-)
 
 SPACE = EmbeddingSpace(
     id=space_id_for("embeddinggemma-2-q8_0", "6ea3e3a309d12a4779cfda98b8c19800d2d5da71", 4),
@@ -156,7 +156,14 @@ def test_long_document_is_chunked_capped_and_sent_in_batches_of_eight(tmp_path: 
         assets, manifest = FakeAssets(asset), FakeManifest()
         provider, index, recorder = FakeSpaceProvider(), FakeChunkIndex(), FakeRecorder()
         service = build(
-            tmp_path, asset, provider=provider, index=index, text=LONG_TEXT, assets=assets, manifest=manifest, recorder=recorder
+            tmp_path,
+            asset,
+            provider=provider,
+            index=index,
+            text=LONG_TEXT,
+            assets=assets,
+            manifest=manifest,
+            recorder=recorder,
         )
 
         record = await service.process_asset_embedding(asset.id)
@@ -259,9 +266,8 @@ def test_budget_exhaustion_requeues_without_failing_the_asset(tmp_path: Path) ->
         provider, index = FakeSpaceProvider(), FakeChunkIndex()
         service = build(tmp_path, asset, provider=provider, index=index, text=LONG_TEXT, assets=assets)
 
-        with work_deadline(0.0, clock=lambda: 1.0):
-            with pytest.raises(WorkBudgetExceeded):
-                await service.process_asset_embedding(asset.id)
+        with work_deadline(0.0, clock=lambda: 1.0), pytest.raises(WorkBudgetExceeded):
+            await service.process_asset_embedding(asset.id)
 
         assert provider.calls == []
         assert index.calls == []

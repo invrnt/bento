@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
+from tests.integration.db.support import NOW, FixedClock, make_asset, migrated_session_factory
 
 from bento.adapters.repositories import SQLiteAssetRepository, SQLiteFolderRepository
 from bento.adapters.sync import install_change_capture
@@ -17,7 +18,6 @@ from bento.domain.drive import Folder
 from bento.domain.drive_paths import parse_drive_path
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import SyncOutboxModel, SyncStateModel
-from tests.integration.db.support import NOW, FixedClock, make_asset, migrated_session_factory
 
 
 class NullManifest:
@@ -74,7 +74,10 @@ def test_batch_queries(tmp_path: Path) -> None:
         assert [f.id for f in await folders.list_children([None])] == ["folder_a"]
         assert {f.id for f in await folders.list_children([None, "folder_a"])} == {"folder_a", "folder_b"}
         assert await folders.ids_with_children(["folder_a", "folder_b"], include_assets=False) == {"folder_a"}
-        assert await folders.ids_with_children(["folder_a", "folder_b"], include_assets=True) == {"folder_a", "folder_b"}
+        assert await folders.ids_with_children(["folder_a", "folder_b"], include_assets=True) == {
+            "folder_a",
+            "folder_b",
+        }
         listed = await assets.list_in_folders([None, "folder_b"])
         assert [a.id for a in listed] == ["asset_root", "asset_b1", "asset_b2"]  # root first, then filename
         capped = await assets.list_in_folders(["folder_b", None], limit=2)

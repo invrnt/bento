@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { ArrowUp } from "lucide-react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { PhotoAsset } from "../../api/photos";
 import { Button } from "../../components/Button";
@@ -13,10 +13,18 @@ import { cx } from "../../lib/cx";
 import { formatMessage, formatPlural } from "../../lib/format";
 import { formatDayLabel, formatDayLong, formatMonthLabel, localDateString } from "./dateGrouping";
 import { PhotoCard } from "./PhotoCard";
-import { buildLayout, columnsFor, monthAtOffset, moveFocus, rowAtOffset, tileSizeFor, visibleRowRange } from "./timeline/rows";
 import type { TimelineLayout, TimelineRow } from "./timeline/rows";
-import { dayCheckState, hasSelection, isSelected } from "./timeline/selection";
+import {
+  buildLayout,
+  columnsFor,
+  monthAtOffset,
+  moveFocus,
+  rowAtOffset,
+  tileSizeFor,
+  visibleRowRange,
+} from "./timeline/rows";
 import type { SelectionState } from "./timeline/selection";
+import { dayCheckState, hasSelection, isSelected } from "./timeline/selection";
 import type { DayGroup } from "./timeline/types";
 
 const gap = 4;
@@ -263,7 +271,9 @@ export function PhotoGrid({
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-11 items-center bg-surface/90 px-1 backdrop-blur-md"
         >
-          <span className="text-md font-semibold tracking-tight text-ink first-letter:uppercase">{formatMonthLabel(currentMonth)}</span>
+          <span className="text-md font-semibold tracking-tight text-ink first-letter:uppercase">
+            {formatMonthLabel(currentMonth)}
+          </span>
         </div>
       ) : null}
       <div
@@ -320,7 +330,9 @@ export function PhotoGrid({
       case "month":
         return (
           <div className="flex h-full items-end pb-2" role="rowheader">
-            <h2 className="text-xl font-semibold tracking-tight text-ink first-letter:uppercase">{formatMonthLabel(row.month)}</h2>
+            <h2 className="text-xl font-semibold tracking-tight text-ink first-letter:uppercase">
+              {formatMonthLabel(row.month)}
+            </h2>
           </div>
         );
       case "day": {
@@ -329,7 +341,14 @@ export function PhotoGrid({
         const dayLabel = formatDayLabel(row.date, today);
         return (
           <div className="group/day flex h-full items-center gap-2" role="rowheader">
-            <span className={cx("transition-opacity duration-150", selecting || check !== "none" ? "opacity-100" : "opacity-0 group-hover/day:opacity-100 focus-within:opacity-100")}>
+            <span
+              className={cx(
+                "transition-opacity duration-150",
+                selecting || check !== "none"
+                  ? "opacity-100"
+                  : "opacity-0 group-hover/day:opacity-100 focus-within:opacity-100",
+              )}
+            >
               <CheckboxBox
                 aria-label={formatMessage("photos.timeline.selectDay", { day: formatDayLong(row.date) })}
                 checked={check === "all"}

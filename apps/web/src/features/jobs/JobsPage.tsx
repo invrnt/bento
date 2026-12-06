@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import {
   Activity,
   BookOpen,
@@ -15,17 +16,15 @@ import {
   Sparkles,
   Tags,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-
-import { Badge } from "../../components/Badge";
+import type { JobRecord, JobStatus, JobType } from "../../api/jobs";
 import type { BadgeTone } from "../../components/Badge";
+import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
-import type { JobRecord, JobStatus, JobType } from "../../api/jobs";
-import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 
 export type JobsPageProps = {
@@ -194,7 +193,15 @@ export function JobsPage({
   );
 }
 
-function JobRow({ isRetrying, job, onRetry }: { isRetrying: boolean; job: JobRecord; onRetry: (jobId: string) => void }) {
+function JobRow({
+  isRetrying,
+  job,
+  onRetry,
+}: {
+  isRetrying: boolean;
+  job: JobRecord;
+  onRetry: (jobId: string) => void;
+}) {
   const TypeIcon = typeIcons[job.type] ?? Activity;
   const status = statusTones[job.status] ?? { pulse: false, tone: "neutral" as const };
   const failed = job.status === "failed";
@@ -203,7 +210,10 @@ function JobRow({ isRetrying, job, onRetry }: { isRetrying: boolean; job: JobRec
     <tr className="border-t border-line transition-colors duration-150 hover:bg-hover">
       <td className={cx(cellClasses, "whitespace-nowrap")}>
         <span className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-sm bg-sunken text-ink-muted">
+          <span
+            aria-hidden="true"
+            className="grid size-7 shrink-0 place-items-center rounded-sm bg-sunken text-ink-muted"
+          >
             <TypeIcon className="size-3.5" />
           </span>
           <span className="font-medium text-ink">{jobTypeLabel(job.type)}</span>
@@ -227,8 +237,12 @@ function JobRow({ isRetrying, job, onRetry }: { isRetrying: boolean; job: JobRec
           </span>
         )}
       </td>
-      <td className={cx(cellClasses, "whitespace-nowrap text-sm tabular-nums text-ink-muted")}>{formatDate(job.created_at)}</td>
-      <td className={cx(cellClasses, "whitespace-nowrap text-sm tabular-nums text-ink-muted")}>{formatDate(job.updated_at)}</td>
+      <td className={cx(cellClasses, "whitespace-nowrap text-sm tabular-nums text-ink-muted")}>
+        {formatDate(job.created_at)}
+      </td>
+      <td className={cx(cellClasses, "whitespace-nowrap text-sm tabular-nums text-ink-muted")}>
+        {formatDate(job.updated_at)}
+      </td>
       <td className={cx(cellClasses, "text-right")}>
         {failed ? (
           <Button

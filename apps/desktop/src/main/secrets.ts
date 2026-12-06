@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { SecretMutation } from "../shared/contracts";
+import type { SecretMutation } from "../shared/contracts";
 
 interface SafeStorageLike {
   isAsyncEncryptionAvailable(): Promise<boolean>;
@@ -97,10 +97,12 @@ export class SecureSecretStore {
         encrypted: (await this.storage.encryptStringAsync(mutation.value)).toString("base64"),
       };
     }
-    const references = Object.fromEntries(Object.keys(mutations).map((key) => {
-      const item = after.secrets[key];
-      return [key, { reference: item?.reference ?? null, configured: Boolean(item) }];
-    }));
+    const references = Object.fromEntries(
+      Object.keys(mutations).map((key) => {
+        const item = after.secrets[key];
+        return [key, { reference: item?.reference ?? null, configured: Boolean(item) }];
+      }),
+    );
     const decode = async (): Promise<Record<string, string>> => {
       const result: Record<string, string> = {};
       for (const [key, item] of Object.entries(after.secrets)) {
@@ -187,14 +189,19 @@ function validDocument(value: unknown): value is SecretDocument {
   if (document.version !== 1 || !document.secrets || typeof document.secrets !== "object") return false;
   if (document.internal !== undefined) {
     if (!document.internal || typeof document.internal !== "object" || Array.isArray(document.internal)) return false;
-    const validInternal = Object.entries(document.internal).every(([name, item]) =>
-      INTERNAL_NAME.test(name) && item && typeof item.encrypted === "string" && item.encrypted.length > 0,
+    const validInternal = Object.entries(document.internal).every(
+      ([name, item]) =>
+        INTERNAL_NAME.test(name) && item && typeof item.encrypted === "string" && item.encrypted.length > 0,
     );
     if (!validInternal) return false;
   }
-  return Object.values(document.secrets).every((item) =>
-    item && typeof item.reference === "string" && item.reference.startsWith("desktop-secret:") &&
-    typeof item.encrypted === "string" && item.encrypted.length > 0,
+  return Object.values(document.secrets).every(
+    (item) =>
+      item &&
+      typeof item.reference === "string" &&
+      item.reference.startsWith("desktop-secret:") &&
+      typeof item.encrypted === "string" &&
+      item.encrypted.length > 0,
   );
 }
 

@@ -23,15 +23,15 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.fakes.model_host import FakeModelHost, running_model_host
+from tests.integration.db.support import migrated_session_factory
+from tests.unit.models.model_fakes import fake_host_downloader, tiny_catalog
 
 from bento.application.smart_search.runtime import endpoint_file_path, read_endpoint_file
 from bento.infrastructure.settings import Settings
 from bento.infrastructure.storage_pipeline import reset_storage_pipeline
 from bento.interfaces.http.main import create_app
 from bento.interfaces.worker import main as worker_main
-from tests.fakes.model_host import FakeModelHost, running_model_host
-from tests.integration.db.support import migrated_session_factory
-from tests.unit.models.model_fakes import fake_host_downloader, tiny_catalog
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the fake llama-server listens on a Unix socket")
 

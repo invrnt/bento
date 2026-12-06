@@ -111,7 +111,9 @@ class OsBackupSuggestions:
         return result
 
 
-def sample_camera_files(root: Path, *, max_files: int = SAMPLE_MAX_FILES, max_entries: int = SAMPLE_MAX_ENTRIES) -> tuple[int, int]:
+def sample_camera_files(
+    root: Path, *, max_files: int = SAMPLE_MAX_FILES, max_entries: int = SAMPLE_MAX_ENTRIES
+) -> tuple[int, int]:
     """(images with camera EXIF `Make`/`Model`, images sampled): a bounded breadth-first walk over at most
     `max_files` images and `max_entries` directory entries; symlinks and hidden/temp names are skipped."""
     camera = sampled = visited = 0

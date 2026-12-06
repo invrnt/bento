@@ -1,11 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Eye,
+  Heart,
+  Images,
+  Import,
+  Search,
+  Send,
+  Sparkles,
+  SquareLibrary,
+  SquareMinus,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
-import { Eye, Heart, Images, Import, Search, Send, Sparkles, SquareLibrary, SquareMinus, Trash2, X } from "lucide-react";
-
-import { albumsApi as defaultAlbumsApi } from "../../api/albums";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Album, AlbumsApi } from "../../api/albums";
-import { photosApi } from "../../api/photos";
+import { albumsApi as defaultAlbumsApi } from "../../api/albums";
 import type { PhotoAsset, PhotosApi, SearchPhotoResult, TimelineFilter } from "../../api/photos";
+import { photosApi } from "../../api/photos";
 import { restoreTrash } from "../../api/trash";
 import { Button } from "../../components/Button";
 import { IconButton } from "../../components/IconButton";
@@ -17,10 +28,10 @@ import { Thumbnail } from "../../components/Thumbnail";
 import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
 import { formatMessage, formatNumber, formatPlural } from "../../lib/format";
-import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
 import type { ImportApi } from "../import/ImportFromTelegramDialog";
-import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
+import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
+import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
 import { deleteWithUndo } from "../trash/undoableDelete";
 import { assetLocalDate, localDateString, monthOf } from "./dateGrouping";
 import { PhotoLightbox } from "./PhotoLightbox";
@@ -142,7 +153,11 @@ export function PhotosPage({
       return;
     }
     const day = days.find((group) => group.date === pendingDay);
-    if (day) setDay(day.assets.map((asset) => asset.id), true);
+    if (day)
+      setDay(
+        day.assets.map((asset) => asset.id),
+        true,
+      );
     setPendingDay(null);
   }, [days, fetchNext, fetchingNext, hasMore, pendingDay, setDay]);
 
@@ -153,7 +168,10 @@ export function PhotosPage({
       setPendingDay(date);
       return;
     }
-    setDay(day.assets.map((asset) => asset.id), checked);
+    setDay(
+      day.assets.map((asset) => asset.id),
+      checked,
+    );
   }
 
   const selectedIndex = selectedAsset ? orderedIds.indexOf(selectedAsset.id) : -1;
@@ -225,9 +243,12 @@ export function PhotosPage({
       selection.clear();
       showToast({
         icon: <Heart />,
-        message: formatPlural(count, favorite
-          ? { one: "photos.bulk.favorited.one", other: "photos.bulk.favorited.other" }
-          : { one: "photos.bulk.unfavorited.one", other: "photos.bulk.unfavorited.other" }),
+        message: formatPlural(
+          count,
+          favorite
+            ? { one: "photos.bulk.favorited.one", other: "photos.bulk.favorited.other" }
+            : { one: "photos.bulk.unfavorited.one", other: "photos.bulk.unfavorited.other" },
+        ),
         tone: "success",
       });
       await refreshAll();
@@ -300,7 +321,12 @@ export function PhotosPage({
   function menuFor(asset: PhotoAsset): MenuItem[] {
     return [
       { icon: <Eye />, id: "quicklook", label: t("quicklook.action"), onSelect: () => setSelectedAsset(asset) },
-      { icon: <Send />, id: "share", label: t("share.action"), onSelect: () => setShareTarget({ id: asset.id, name: asset.filename }) },
+      {
+        icon: <Send />,
+        id: "share",
+        label: t("share.action"),
+        onSelect: () => setShareTarget({ id: asset.id, name: asset.filename }),
+      },
       {
         icon: <Heart />,
         id: "favorite",
@@ -308,9 +334,23 @@ export function PhotosPage({
         onSelect: () => void toggleFavorite(asset),
       },
       ...(albumId
-        ? [{ icon: <SquareMinus />, id: "remove-from-album", label: t("albums.removeFromAlbum"), onSelect: () => void removeFromAlbum(asset) }]
+        ? [
+            {
+              icon: <SquareMinus />,
+              id: "remove-from-album",
+              label: t("albums.removeFromAlbum"),
+              onSelect: () => void removeFromAlbum(asset),
+            },
+          ]
         : []),
-      { icon: <Trash2 />, id: "delete", label: t("photos.delete"), onSelect: () => void trashIds([asset.id]), separatorBefore: true, tone: "danger" },
+      {
+        icon: <Trash2 />,
+        id: "delete",
+        label: t("photos.delete"),
+        onSelect: () => void trashIds([asset.id]),
+        separatorBefore: true,
+        tone: "danger",
+      },
     ];
   }
 
@@ -335,10 +375,19 @@ export function PhotosPage({
   const content = (
     <>
       {timeline.status === "loading" ? <LoadingState label={t("photos.loading")} /> : null}
-      {timeline.status === "error" ? <ErrorState body={timeline.error ?? t("photos.loadError")} onRetry={() => timeline.jumpTo(timeline.startCursor)} /> : null}
+      {timeline.status === "error" ? (
+        <ErrorState
+          body={timeline.error ?? t("photos.loadError")}
+          onRetry={() => timeline.jumpTo(timeline.startCursor)}
+        />
+      ) : null}
       {empty ? (
         <EmptyState
-          action={main && filter === "all" ? <PhotoUploadButton label={t("photos.uploadFirst")} onFiles={uploads.add} variant="secondary" /> : null}
+          action={
+            main && filter === "all" ? (
+              <PhotoUploadButton label={t("photos.uploadFirst")} onFiles={uploads.add} variant="secondary" />
+            ) : null
+          }
           body={emptyBody}
           icon={isFavorites || filter === "favorites" ? <Heart /> : albumId ? <SquareLibrary /> : <Images />}
           title={emptyTitle}
@@ -386,7 +435,11 @@ export function PhotosPage({
           leadingIcon={<Search />}
           onChange={(event) => setQuery(event.currentTarget.value)}
           placeholder={t("photos.searchPlaceholder")}
-          trailing={query ? <IconButton icon={<X />} label={t("photos.searchClear")} onClick={() => setQuery("")} size="sm" /> : null}
+          trailing={
+            query ? (
+              <IconButton icon={<X />} label={t("photos.searchClear")} onClick={() => setQuery("")} size="sm" />
+            ) : null
+          }
           type="search"
           value={query}
           wrapperClassName="max-w-md"
@@ -413,7 +466,11 @@ export function PhotosPage({
         ) : null}
       </div>
 
-      {main ? <UploadDropZone onFiles={uploads.add}>{content}</UploadDropZone> : <div className="relative flex min-h-0 flex-1 flex-col">{content}</div>}
+      {main ? (
+        <UploadDropZone onFiles={uploads.add}>{content}</UploadDropZone>
+      ) : (
+        <div className="relative flex min-h-0 flex-1 flex-col">{content}</div>
+      )}
 
       <UploadTray items={uploads.items} onClose={uploads.clear} onRetry={uploads.retryFailed} onShow={showUploaded} />
       <PhotoLightbox
@@ -453,7 +510,9 @@ function SearchResults({
     return <ErrorState body={t("photos.searchError")} />;
   }
   if (state === "ready" && items.length === 0) {
-    return <EmptyState body={t("photos.searchEmptyBody")} icon={<Search />} size="sm" title={t("photos.searchEmptyTitle")} />;
+    return (
+      <EmptyState body={t("photos.searchEmptyBody")} icon={<Search />} size="sm" title={t("photos.searchEmptyTitle")} />
+    );
   }
   if (items.length === 0) {
     return null;

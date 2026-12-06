@@ -54,7 +54,7 @@ class Folders:
 class Manifest:
     events: list[tuple[ManifestEventType, ManifestEntityType, str, dict[str, Any]]] = field(default_factory=list)
 
-    async def append(self, *, type, entity_type, entity_id, payload):  # noqa: ANN001, ANN202 - test double
+    async def append(self, *, type, entity_type, entity_id, payload):
         self.events.append((type, entity_type, entity_id, payload))
 
 
@@ -133,9 +133,9 @@ def test_folder_for_creates_three_folders_once_with_manifest_events() -> None:
 
     root_id, year_id, month_id = photo_folder_ids(day)
     assert month == again == month_id
-    assert [(f.name, f.parent_id) for f in (folders.by_id[root_id], folders.by_id[year_id], folders.by_id[month_id])] == [
-        (name, parent) for name, parent in zip(photo_folder_names(day), (None, root_id, year_id), strict=True)
-    ]
+    assert [
+        (f.name, f.parent_id) for f in (folders.by_id[root_id], folders.by_id[year_id], folders.by_id[month_id])
+    ] == [(name, parent) for name, parent in zip(photo_folder_names(day), (None, root_id, year_id), strict=True)]
     assert manifest.events == [
         (ManifestEventType.FOLDER_CREATED, ManifestEntityType.FOLDER, root_id, {"name": "Fotos", "parent_id": None}),
         (ManifestEventType.FOLDER_CREATED, ManifestEntityType.FOLDER, year_id, {"name": "2026", "parent_id": root_id}),
@@ -215,7 +215,9 @@ def test_replace_with_edit_inherits_and_trashes_old() -> None:
         metadata=replace(photo("new", sha="b").metadata, taken_local="2026-11-30T08:00:00.000000", width=4000),
     )
     assets = Assets({"old": old, "new": new})
-    album = Album(id="al", title="Viaje", asset_ids=frozenset({"old"}), created_at=NOW, updated_at=NOW, cover_asset_id="old")
+    album = Album(
+        id="al", title="Viaje", asset_ids=frozenset({"old"}), created_at=NOW, updated_at=NOW, cover_asset_id="old"
+    )
     albums, sources, manifest = Albums({"al": album}), Sources(), Manifest()
     versions = PhotoVersionService(assets=assets, albums=albums, sources=sources, manifest=manifest, clock=Clock())
 

@@ -123,7 +123,9 @@ class RelayDouble:
         role = query["role"][0]
         default_mode = "open" if role == "host" else "join"
         mode = query.get("mode", [default_mode])[0] if self.supports_mode else default_mode
-        error = await (self._admit_opener(nameplate, ws, role) if mode == "open" else self._admit_joiner(nameplate, ws, role))
+        error = await (
+            self._admit_opener(nameplate, ws, role) if mode == "open" else self._admit_joiner(nameplate, ws, role)
+        )
         if error is not None:
             self.events.append(("rejected", error))
             await _send(ws, {"type": "error", "code": error})

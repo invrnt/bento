@@ -3,16 +3,18 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from tests.api.assets.test_assets_api import _migrated_data_dir
 
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.api.assets.test_assets_api import _migrated_data_dir
 
 
 def test_album_detail_and_item_removal_match_the_web_client(tmp_path: Path) -> None:
     client = TestClient(create_app(Settings(data_dir=str(_migrated_data_dir(tmp_path)), storage_backend="local")))
     photo = client.post(
-        "/api/assets/upload", files={"file": ("playa.txt", b"not really a photo", "text/plain")}, data={"mode": "photos"}
+        "/api/assets/upload",
+        files={"file": ("playa.txt", b"not really a photo", "text/plain")},
+        data={"mode": "photos"},
     ).json()
     album = client.post("/api/photos/albums", json={"title": "Vacaciones"}).json()
     client.post(f"/api/photos/albums/{album['id']}/items", json={"asset_id": photo["id"]})

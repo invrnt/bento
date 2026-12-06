@@ -4,12 +4,24 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Dialog } from "../../components/Dialog";
 import { QuickLook } from "../../features/quicklook/QuickLook";
-import { quickLookKeyHandlers, quickLookKind, useQuickLook } from "../../features/quicklook/quickLookModel";
 import type { QuickLookItem } from "../../features/quicklook/quickLookModel";
+import { quickLookKeyHandlers, quickLookKind, useQuickLook } from "../../features/quicklook/quickLookModel";
 
 const items: QuickLookItem[] = [
-  { id: "asset_photo", kind: "image", name: "playa.jpg", previewUrl: "/api/assets/asset_photo/preview", sizeBytes: 2048 },
-  { id: "asset_clip", kind: "video", name: "clip.mp4", posterUrl: "/api/assets/asset_clip/thumbnail", sizeBytes: 5_242_880 },
+  {
+    id: "asset_photo",
+    kind: "image",
+    name: "playa.jpg",
+    previewUrl: "/api/assets/asset_photo/preview",
+    sizeBytes: 2048,
+  },
+  {
+    id: "asset_clip",
+    kind: "video",
+    name: "clip.mp4",
+    posterUrl: "/api/assets/asset_clip/thumbnail",
+    sizeBytes: 5_242_880,
+  },
   { id: "asset_zip", kind: "other", name: "fotos.zip" },
 ];
 
@@ -20,7 +32,12 @@ function Harness({ extraDialog = false }: { extraDialog?: boolean }) {
   return (
     <div>
       {items.map((item) => (
-        <button key={item.id} onClick={() => quickLook.open(item.id)} type="button" {...quickLookKeyHandlers(() => quickLook.open(item.id))}>
+        <button
+          key={item.id}
+          onClick={() => quickLook.open(item.id)}
+          type="button"
+          {...quickLookKeyHandlers(() => quickLook.open(item.id))}
+        >
           {`Abrir ${item.name}`}
         </button>
       ))}
@@ -50,7 +67,10 @@ describe("Quick Look", () => {
     fireEvent.keyDown(opener, { key: " " });
     const viewer = screen.getByRole("dialog", { name: "playa.jpg" });
     expect(viewer).toHaveFocus();
-    expect(within(viewer).getByRole("img", { name: "playa.jpg" })).toHaveAttribute("src", "/api/assets/asset_photo/preview");
+    expect(within(viewer).getByRole("img", { name: "playa.jpg" })).toHaveAttribute(
+      "src",
+      "/api/assets/asset_photo/preview",
+    );
     expect(viewer).toHaveTextContent("Imagen · 2 KB · 1 de 3");
 
     fireEvent.keyDown(viewer, { key: "Escape" });
@@ -143,7 +163,15 @@ describe("Quick Look", () => {
   it("does not hijack modified Space presses", () => {
     const open = vi.fn();
     const handlers = quickLookKeyHandlers(open);
-    const event = { altKey: false, ctrlKey: true, key: " ", metaKey: false, preventDefault: vi.fn(), repeat: false, shiftKey: false };
+    const event = {
+      altKey: false,
+      ctrlKey: true,
+      key: " ",
+      metaKey: false,
+      preventDefault: vi.fn(),
+      repeat: false,
+      shiftKey: false,
+    };
 
     handlers.onKeyDown(event as never);
     expect(open).not.toHaveBeenCalled();

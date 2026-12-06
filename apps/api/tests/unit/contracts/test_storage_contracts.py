@@ -16,7 +16,9 @@ def test_blob_parts_must_be_contiguous_and_ordered() -> None:
             kind=BlobKind.ORIGINAL,
             object_key="vault/blob_1",
             size_bytes=10,
-            parts=tuple(BlobPart(index=index, channel_id="-1001", message_id=str(index + 1), size_bytes=5) for index in indexes),
+            parts=tuple(
+                BlobPart(index=index, channel_id="-1001", message_id=str(index + 1), size_bytes=5) for index in indexes
+            ),
         )
 
     assert len(ref(0, 1).parts) == 2

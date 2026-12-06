@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy.orm import Session, sessionmaker
+from tests.integration.db.support import migrated_session_factory
 
 from bento.adapters.fake_telegram import FAKE_LOGIN_CODE, FakeTelegramCloud, FakeTelegramOptions
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog
@@ -21,7 +22,6 @@ from bento.application.vault import DeviceDescription, TelegramPorts, VaultServi
 from bento.domain.devices import DevicePlatform
 from bento.infrastructure.runtime import TelegramRuntime, bento_device_model, create_fake_telegram_runtime
 from bento.ports.telegram import RemotePartStorePort
-from tests.integration.db.support import migrated_session_factory
 
 START = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
 
@@ -60,7 +60,9 @@ class VaultDevice:
         status = await self.runtime.account.submit_code(FAKE_LOGIN_CODE)
         assert status.authorized
 
-    def blob_store(self, *, parts: RemotePartStorePort | None = None, part_size_bytes: int = 64 * 1024, **kwargs: Any) -> TelegramVaultBlobStore:
+    def blob_store(
+        self, *, parts: RemotePartStorePort | None = None, part_size_bytes: int = 64 * 1024, **kwargs: Any
+    ) -> TelegramVaultBlobStore:
         return TelegramVaultBlobStore(
             vault=self.vault,
             parts=parts or self.runtime.parts,
@@ -90,7 +92,9 @@ def make_vault_device(root: Path, cloud_dir: Path, name: str, *, telegram: bool 
     state = SQLiteSyncStateStore(sessions, now=clock.now)
     devices = SQLiteDeviceRepository(sessions)
     vault = VaultService(
-        telegram=(lambda: TelegramPorts(account=runtime.account, transport=runtime.transport)) if telegram else (lambda: None),
+        telegram=(lambda: TelegramPorts(account=runtime.account, transport=runtime.transport))
+        if telegram
+        else (lambda: None),
         crypto=crypto,
         key_store=key_store,
         state=state,
@@ -120,7 +124,7 @@ def local_ingestion(device: VaultDevice) -> Any:
     from bento.adapters.jobs import SQLiteJobQueue
     from bento.adapters.manifest import SQLiteManifestJournal
     from bento.adapters.media import LocalUploadMetadataExtractor
-    from bento.adapters.repositories import SQLiteAssetRepository, SQLiteFolderRepository, SqlAssetSourceRepository
+    from bento.adapters.repositories import SqlAssetSourceRepository, SQLiteAssetRepository, SQLiteFolderRepository
     from bento.adapters.storage.local_blob_store import LocalBlobStoreAdapter
     from bento.application.ingestion import AssetIngestionService
     from bento.application.photo_placement import PhotoPlacementService

@@ -1,5 +1,5 @@
-import { apiClient } from "./client";
 import type { ApiClient } from "./client";
+import { apiClient } from "./client";
 import type { QrMatrix } from "./qr";
 
 export type VaultState = "local_only" | "signed_out" | "no_vault" | "locked" | "bootstrapping" | "ready";
@@ -26,7 +26,9 @@ export function isRemovedDevice(vault: Pick<VaultStatus, "reason" | "state"> | n
 export type ReconnectReason = "session_closed" | "device_removed";
 
 /** A signed-out device that was attached to a cloud before: offer to reconnect, not the first-run welcome. */
-export function reconnectReason(vault: Pick<VaultStatus, "reason" | "state"> | null | undefined): ReconnectReason | null {
+export function reconnectReason(
+  vault: Pick<VaultStatus, "reason" | "state"> | null | undefined,
+): ReconnectReason | null {
   if (vault?.state !== "signed_out") return null;
   return vault.reason === "session_closed" || vault.reason === "device_removed" ? vault.reason : null;
 }
@@ -52,7 +54,10 @@ export function rotateRecoveryCode(
 }
 
 export function confirmRecoveryKit(lastGroup: string, client: ApiClient = apiClient): Promise<VaultStatus> {
-  return client.request<VaultStatus>("/vault/recovery-code/confirm", { body: { last_group: lastGroup }, method: "POST" });
+  return client.request<VaultStatus>("/vault/recovery-code/confirm", {
+    body: { last_group: lastGroup },
+    method: "POST",
+  });
 }
 
 export function verifyRecoveryCode(recoveryCode: string, client: ApiClient = apiClient): Promise<{ valid: boolean }> {

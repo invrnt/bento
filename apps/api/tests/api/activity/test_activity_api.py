@@ -4,10 +4,10 @@ import asyncio
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_data_dir, pipeline_for
 
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_data_dir, pipeline_for
 
 
 def test_activity_snapshot_for_an_idle_and_a_busy_library(tmp_path: Path) -> None:
@@ -17,7 +17,15 @@ def test_activity_snapshot_for_an_idle_and_a_busy_library(tmp_path: Path) -> Non
     app.state.storage_pipeline = components
     client = TestClient(app)
 
-    idle = {"active": 0, "queued": 0, "bytes_total": 0, "bytes_done": 0, "eta_seconds": None, "files_done": 0, "files_total": 0}
+    idle = {
+        "active": 0,
+        "queued": 0,
+        "bytes_total": 0,
+        "bytes_done": 0,
+        "eta_seconds": None,
+        "files_done": 0,
+        "files_total": 0,
+    }
     assert client.get("/api/activity").json() == {
         "summary": "up_to_date",
         "uploads": idle,

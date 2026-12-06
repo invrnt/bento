@@ -28,7 +28,8 @@ export function normalizeCode(value) {
 
 /** The deep link the desktop app accepts (it re-validates the canonical code strictly). */
 export function appLinkFor(code) {
-  if (typeof code !== "string" || !CANONICAL_CODE.test(code)) throw new TypeError("appLinkFor expects a canonical code");
+  if (typeof code !== "string" || !CANONICAL_CODE.test(code))
+    throw new TypeError("appLinkFor expects a canonical code");
   return `bento://join?v=${SUPPORTED_VERSION}&c=${code}`;
 }
 

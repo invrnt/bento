@@ -50,7 +50,11 @@ class SQLiteDevicePolicySource:
             if self._cached is not None and self._clock() - self._cached[0] < CACHE_SECONDS:
                 return self._cached[1]
         with session_scope(self._session_factory) as session:
-            saved = dict(session.execute(select(SettingModel.key, SettingModel.value).where(SettingModel.key.in_(POLICY_KEYS))).all())
+            saved = dict(
+                session.execute(
+                    select(SettingModel.key, SettingModel.value).where(SettingModel.key.in_(POLICY_KEYS))
+                ).all()
+            )
         values = {key: self._value(key, saved) for key in POLICY_KEYS}
         policy = DevicePolicy(
             wifi_only=values["backup_wifi_only"],

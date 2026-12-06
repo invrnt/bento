@@ -114,7 +114,9 @@ def plan_flush(
         published = deliverable(entry, max_op_bytes=max_op_bytes)
         if published is None:
             LOGGER.warning(
-                "Dropped a %s op of %s bytes: it exceeds the sync op size cap", entry.operation.entity.value, entry.size_bytes
+                "Dropped a %s op of %s bytes: it exceeds the sync op size cap",
+                entry.operation.entity.value,
+                entry.size_bytes,
             )
             oversized.append(entry.seq)
         else:

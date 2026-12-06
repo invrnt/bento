@@ -97,7 +97,9 @@ class Uploader:
             )
             for path in walked.missing
         ]
-        entries += [UploadEntry(local_path=str(item.path), status="skipped", reason=item.reason) for item in walked.skipped]
+        entries += [
+            UploadEntry(local_path=str(item.path), status="skipped", reason=item.reason) for item in walked.skipped
+        ]
         entries += [
             UploadEntry(
                 local_path=str(item.path),
@@ -163,7 +165,10 @@ class Uploader:
 
     def ensure_folders(self, entries: Sequence[UploadEntry]) -> None:
         base = self._base()
-        needed = sorted({entry.relative_dir for entry in entries if entry.status == "planned"}, key=lambda parts: (len(parts), parts))
+        needed = sorted(
+            {entry.relative_dir for entry in entries if entry.status == "planned"},
+            key=lambda parts: (len(parts), parts),
+        )
         for relative in needed:
             target = join_segments(base, relative)
             try:
@@ -207,7 +212,9 @@ class Uploader:
                     entry.status = "duplicate"
                 else:
                     entry.status = "uploaded"
-                    entry.path = join_path(self._folder_paths.get(entry.relative_dir, "/"), str(asset.get("filename") or name))
+                    entry.path = join_path(
+                        self._folder_paths.get(entry.relative_dir, "/"), str(asset.get("filename") or name)
+                    )
                 self.on_bytes(entry.size_bytes)
                 return
             except CliError as error:
@@ -231,7 +238,9 @@ class Uploader:
         duplicates = [entry for entry in entries if entry.status == "duplicate" and entry.path is None and entry.asset]
         if duplicates:
             with contextlib.suppress(CliError):
-                data = self.api.post("/drive/paths", {"ids": [entry.asset["id"] for entry in duplicates if entry.asset]})
+                data = self.api.post(
+                    "/drive/paths", {"ids": [entry.asset["id"] for entry in duplicates if entry.asset]}
+                )
                 found = data.get("paths") or {}
                 for entry in duplicates:
                     if entry.asset:
@@ -258,7 +267,10 @@ def planned_bytes(entries: Sequence[UploadEntry]) -> int:
 
 
 def summarize(entries: Sequence[UploadEntry], *, to: str, dry_run: bool) -> dict[str, Any]:
-    counts = {status: sum(1 for entry in entries if entry.status == status) for status in ("uploaded", "duplicate", "skipped", "failed", "planned")}
+    counts = {
+        status: sum(1 for entry in entries if entry.status == status)
+        for status in ("uploaded", "duplicate", "skipped", "failed", "planned")
+    }
     document: dict[str, Any] = {
         "to": to,
         "dry_run": dry_run,
@@ -289,7 +301,13 @@ class DownloadEntry:
     error: dict[str, Any] | None = None
 
     def public(self) -> dict[str, Any]:
-        data: dict[str, Any] = {"id": self.id, "path": self.path, "local_path": self.local_path, "status": self.status, "size_bytes": self.size_bytes}
+        data: dict[str, Any] = {
+            "id": self.id,
+            "path": self.path,
+            "local_path": self.local_path,
+            "status": self.status,
+            "size_bytes": self.size_bytes,
+        }
         if self.reason:
             data["reason"] = self.reason
         if self.error:
@@ -319,7 +337,9 @@ class Downloader:
     def file(self, asset: dict[str, Any], bento_path: str, directory: Path) -> None:
         target = self._target(directory, str(asset.get("filename") or asset.get("id")))
         size = int(asset.get("size_bytes") or 0)
-        entry = DownloadEntry(path=bento_path, local_path=str(target), status="downloaded", size_bytes=size, id=asset.get("id"))
+        entry = DownloadEntry(
+            path=bento_path, local_path=str(target), status="downloaded", size_bytes=size, id=asset.get("id")
+        )
         self.entries.append(entry)
         if target.exists() and not self.overwrite:
             entry.status, entry.reason = "skipped", "exists"
@@ -342,7 +362,9 @@ class Downloader:
         try:
             directory.mkdir(parents=True, exist_ok=True)
         except OSError as error:
-            self.entries.append(DownloadEntry(path=bento_path, local_path=str(directory), status="failed", error=_failure(error)))
+            self.entries.append(
+                DownloadEntry(path=bento_path, local_path=str(directory), status="failed", error=_failure(error))
+            )
             return
         cursor: str | None = None
         while True:

@@ -17,7 +17,11 @@ export type UndoableDeleteOptions = {
  * Reversible delete: moves items to trash at once (no confirmation) and shows
  * "Movido a la papelera · Deshacer". Undo restores them from trash.
  */
-export async function deleteWithUndo({ onChange, perform, restore = restoreTrash }: UndoableDeleteOptions): Promise<boolean> {
+export async function deleteWithUndo({
+  onChange,
+  perform,
+  restore = restoreTrash,
+}: UndoableDeleteOptions): Promise<boolean> {
   let result: { failed: number; trashedIds: string[] };
   try {
     result = await perform();

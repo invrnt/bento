@@ -9,13 +9,19 @@ afterEach(cleanupUpdateFixtures);
 describe("controlled desktop updater", () => {
   it("marks application shutdown before stopping services so before-quit cannot abort Squirrel", async () => {
     const order: string[] = [];
-    await prepareForUpdateInstall(() => order.push("quitting"), async () => { order.push("stop"); });
+    await prepareForUpdateInstall(
+      () => order.push("quitting"),
+      async () => {
+        order.push("stop");
+      },
+    );
     expect(order).toEqual(["quitting", "stop"]);
   });
 
   it("accepts only strict stable semver and compares without downgrade ambiguity", () => {
     expect(isStrictSemver("1.2.3")).toBe(true);
-    for (const invalid of ["v1.2.3", "1.2", "01.2.3", "1.2.3-beta", "1.2.3+build"]) expect(isStrictSemver(invalid)).toBe(false);
+    for (const invalid of ["v1.2.3", "1.2", "01.2.3", "1.2.3-beta", "1.2.3+build"])
+      expect(isStrictSemver(invalid)).toBe(false);
     expect(compareSemver("10.0.0", "2.99.99")).toBe(1);
     expect(compareSemver("1.2.3", "1.2.3")).toBe(0);
   });
@@ -23,9 +29,17 @@ describe("controlled desktop updater", () => {
   it("checks metadata explicitly without downloading the package", async () => {
     const fixture = await setup();
     const state = await fixture.controller.check();
-    expect(state).toMatchObject({ status: "available", currentVersion: "0.1.0", availableVersion: "0.2.0", installMode: "manual" });
+    expect(state).toMatchObject({
+      status: "available",
+      currentVersion: "0.1.0",
+      availableVersion: "0.2.0",
+      installMode: "manual",
+    });
     expect(fixture.fetch).toHaveBeenCalledTimes(2);
-    expect(fixture.fetch.mock.calls.map((call) => call[0])).toEqual([expect.stringContaining("api.github.com/repos/invrnt/bento"), manifestUrl]);
+    expect(fixture.fetch.mock.calls.map((call) => call[0])).toEqual([
+      expect.stringContaining("api.github.com/repos/invrnt/bento"),
+      manifestUrl,
+    ]);
     expect(fixture.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
   });
 
@@ -36,7 +50,11 @@ describe("controlled desktop updater", () => {
     fixture.controller.on("state", (state) => states.push(state.status));
     const state = await fixture.controller.download();
     expect(state.status).toBe("downloaded");
-    expect(state.progress).toMatchObject({ percent: 100, transferredBytes: artifactBytes.length, totalBytes: artifactBytes.length });
+    expect(state.progress).toMatchObject({
+      percent: 100,
+      transferredBytes: artifactBytes.length,
+      totalBytes: artifactBytes.length,
+    });
     expect(fixture.fetch).toHaveBeenCalledTimes(3);
     expect(await readFile(path.join(fixture.root, "0.2.0", artifactName))).toEqual(artifactBytes);
     expect(states).toContain("downloading");
@@ -55,7 +73,10 @@ describe("controlled desktop updater", () => {
     expect(relaunched.state.status).toBe("idle");
     await expect(initializing).resolves.toMatchObject({ status: "downloaded", availableVersion: "0.2.0" });
     expect(fixture.fetch).not.toHaveBeenCalled();
-    await expect(relaunched.install()).resolves.toEqual({ action: "manual", packageManager: "system-package-installer" });
+    await expect(relaunched.install()).resolves.toEqual({
+      action: "manual",
+      packageManager: "system-package-installer",
+    });
   });
 
   it("rejects and removes a tampered persisted package on relaunch", async () => {
@@ -109,9 +130,14 @@ describe("controlled desktop updater", () => {
 
   it("aborts a check whose response headers never arrive", async () => {
     const fixture = await setup({ networkTimeoutMs: 10 });
-    fixture.fetch.mockImplementation((_input, init) => new Promise((_resolve, reject) => {
-      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
-    }));
+    fixture.fetch.mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), {
+            once: true,
+          });
+        }),
+    );
     expect((await fixture.controller.check()).error?.code).toBe("updates_network_timeout");
   });
 
@@ -120,7 +146,11 @@ describe("controlled desktop updater", () => {
     const normalFetch = fixture.fetch.getMockImplementation()!;
     fixture.fetch.mockImplementation(async (input, init) => {
       if (String(input) === manifestUrl) {
-        const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new Uint8Array([123])); } });
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array([123]));
+          },
+        });
         return new Response(stream, { status: 200 });
       }
       return normalFetch(input, init);
@@ -133,7 +163,11 @@ describe("controlled desktop updater", () => {
     const normalFetch = fixture.fetch.getMockImplementation()!;
     fixture.fetch.mockImplementation(async (input, init) => {
       if (String(input).endsWith(artifactName)) {
-        const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(artifactBytes.subarray(0, 1)); } });
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(artifactBytes.subarray(0, 1));
+          },
+        });
         return new Response(stream, { status: 200, headers: { "content-length": String(artifactBytes.length) } });
       }
       return normalFetch(input, init);
@@ -147,7 +181,10 @@ describe("controlled desktop updater", () => {
     const fixture = await setup();
     await fixture.controller.check();
     await fixture.controller.download();
-    await expect(fixture.controller.install()).resolves.toEqual({ action: "manual", packageManager: "system-package-installer" });
+    await expect(fixture.controller.install()).resolves.toEqual({
+      action: "manual",
+      packageManager: "system-package-installer",
+    });
     expect(fixture.openPath).toHaveBeenCalledWith(path.join(fixture.root, "0.2.0", artifactName));
     expect(fixture.beforeInstall).not.toHaveBeenCalled();
   });
@@ -201,20 +238,30 @@ describe("controlled desktop updater", () => {
     await fixture.controller.check();
     expect(fixture.autoUpdater.setFeedURL).not.toHaveBeenCalled();
     await fixture.controller.download();
-    fixture.autoUpdater.checkForUpdates.mockImplementation(() => queueMicrotask(() => fixture.autoUpdater.emit("update-downloaded")));
+    fixture.autoUpdater.checkForUpdates.mockImplementation(() =>
+      queueMicrotask(() => fixture.autoUpdater.emit("update-downloaded")),
+    );
     await expect(fixture.controller.install()).resolves.toEqual({ action: "restarting" });
-    expect(fixture.autoUpdater.setFeedURL).toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/[a-f0-9]+$/u) }));
+    expect(fixture.autoUpdater.setFeedURL).toHaveBeenCalledWith(
+      expect.objectContaining({ url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/[a-f0-9]+$/u) }),
+    );
     expect(fixture.beforeInstall).toHaveBeenCalledTimes(1);
     expect(fixture.autoUpdater.quitAndInstall).toHaveBeenCalledTimes(1);
-    expect(fixture.beforeInstall.mock.invocationCallOrder[0]).toBeLessThan(fixture.autoUpdater.quitAndInstall.mock.invocationCallOrder[0]!);
+    expect(fixture.beforeInstall.mock.invocationCallOrder[0]).toBeLessThan(
+      fixture.autoUpdater.quitAndInstall.mock.invocationCallOrder[0]!,
+    );
   });
 
   it("recovers runtime services if quitAndInstall throws after they were stopped", async () => {
     const fixture = await setup({ platform: "win32", includeSquirrel: true });
     await fixture.controller.check();
     await fixture.controller.download();
-    fixture.autoUpdater.checkForUpdates.mockImplementation(() => queueMicrotask(() => fixture.autoUpdater.emit("update-downloaded")));
-    fixture.autoUpdater.quitAndInstall.mockImplementation(() => { throw new Error("sensitive native failure"); });
+    fixture.autoUpdater.checkForUpdates.mockImplementation(() =>
+      queueMicrotask(() => fixture.autoUpdater.emit("update-downloaded")),
+    );
+    fixture.autoUpdater.quitAndInstall.mockImplementation(() => {
+      throw new Error("sensitive native failure");
+    });
     await expect(fixture.controller.install()).rejects.toThrow("updates_auto_updater_failed");
     expect(fixture.recoverAfterInstallFailure).toHaveBeenCalledTimes(1);
     expect(fixture.controller.state).toMatchObject({ status: "error", error: { code: "updates_auto_updater_failed" } });
@@ -225,7 +272,9 @@ describe("controlled desktop updater", () => {
     const fixture = await setup({ platform: "win32", includeSquirrel: true });
     await fixture.controller.check();
     await fixture.controller.download();
-    fixture.autoUpdater.checkForUpdates.mockImplementation(() => queueMicrotask(() => fixture.autoUpdater.emit("update-downloaded")));
+    fixture.autoUpdater.checkForUpdates.mockImplementation(() =>
+      queueMicrotask(() => fixture.autoUpdater.emit("update-downloaded")),
+    );
     fixture.beforeInstall.mockRejectedValueOnce(new Error("stop failed"));
     await expect(fixture.controller.install()).rejects.toThrow("updates_auto_updater_failed");
     expect(fixture.recoverAfterInstallFailure).toHaveBeenCalledTimes(1);
@@ -236,11 +285,18 @@ describe("controlled desktop updater", () => {
     const fixture = await setup({ platform: "win32", includeSquirrel: true });
     await fixture.controller.check();
     await fixture.controller.download();
-    fixture.autoUpdater.checkForUpdates.mockImplementation(() => queueMicrotask(() => fixture.autoUpdater.emit("update-downloaded")));
+    fixture.autoUpdater.checkForUpdates.mockImplementation(() =>
+      queueMicrotask(() => fixture.autoUpdater.emit("update-downloaded")),
+    );
     await fixture.controller.install();
     expect(fixture.scheduleInstallWatchdog).toHaveBeenCalledWith(expect.any(Function), 30_000);
     fixture.watchdogs[0]!();
-    await vi.waitFor(() => expect(fixture.controller.state).toMatchObject({ status: "error", error: { code: "updates_install_did_not_exit" } }));
+    await vi.waitFor(() =>
+      expect(fixture.controller.state).toMatchObject({
+        status: "error",
+        error: { code: "updates_install_did_not_exit" },
+      }),
+    );
     expect(fixture.recoverAfterInstallFailure).toHaveBeenCalledTimes(1);
   });
 
@@ -248,8 +304,12 @@ describe("controlled desktop updater", () => {
     const fixture = await setup({ platform: "win32", includeSquirrel: true });
     await fixture.controller.check();
     await fixture.controller.download();
-    fixture.autoUpdater.checkForUpdates.mockImplementation(() => queueMicrotask(() => fixture.autoUpdater.emit("update-downloaded")));
-    fixture.autoUpdater.quitAndInstall.mockImplementation(() => { fixture.autoUpdater.emit("before-quit-for-update"); });
+    fixture.autoUpdater.checkForUpdates.mockImplementation(() =>
+      queueMicrotask(() => fixture.autoUpdater.emit("update-downloaded")),
+    );
+    fixture.autoUpdater.quitAndInstall.mockImplementation(() => {
+      fixture.autoUpdater.emit("before-quit-for-update");
+    });
     await fixture.controller.install();
     expect(fixture.scheduleInstallWatchdog).not.toHaveBeenCalled();
     expect(fixture.recoverAfterInstallFailure).not.toHaveBeenCalled();

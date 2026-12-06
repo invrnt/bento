@@ -5,7 +5,7 @@ description = "Bento local-first API and worker package."
 license = "AGPL-3.0-only"
 requires-python = ">=3.12"
 # Android (Chaquopy, Python 3.13, `sys_platform == "android"`) installs the `android` profile below instead of the
-# desktop-only parts of this list (`orchestration/architecture/android-runtime.md` §4/§4.1).
+# desktop-only parts of this list (`docs/architecture/android-runtime.md` §4/§4.1).
 dependencies = [
   "alembic>=1.14,<2",
   "cryptography>=46,<47; sys_platform != 'android'",
@@ -57,6 +57,8 @@ dev = [
   "pre-commit>=4,<5",
   "pytest>=8.3,<9",
   "pytest-xdist>=3.6,<4",
+  "ruff==0.17.6",
+  "import-linter==2.17",
 ]
 desktop = [
   "pillow-heif>=1,<2",
@@ -92,3 +94,32 @@ required-version = ">=0.11,<0.13"
 testpaths = ["tests"]
 pythonpath = ["src", "."]
 addopts = "-q"
+
+# Architecture contracts (docs/architecture/boundaries-layers.md), checked by `make lint` (lint-imports).
+# Known debt, not yet enforced: some adapters import application services and infrastructure settings.
+[tool.importlinter]
+root_package = "bento"
+
+[[tool.importlinter.contracts]]
+name = "domain depends on nothing else in bento"
+type = "forbidden"
+source_modules = ["bento.domain"]
+forbidden_modules = ["bento.ports", "bento.application", "bento.adapters", "bento.infrastructure", "bento.interfaces"]
+
+[[tool.importlinter.contracts]]
+name = "ports depend only on domain"
+type = "forbidden"
+source_modules = ["bento.ports"]
+forbidden_modules = ["bento.application", "bento.adapters", "bento.infrastructure", "bento.interfaces"]
+
+[[tool.importlinter.contracts]]
+name = "application depends only on domain and ports"
+type = "forbidden"
+source_modules = ["bento.application"]
+forbidden_modules = ["bento.adapters", "bento.infrastructure", "bento.interfaces"]
+
+[[tool.importlinter.contracts]]
+name = "adapters never import interfaces"
+type = "forbidden"
+source_modules = ["bento.adapters"]
+forbidden_modules = ["bento.interfaces"]

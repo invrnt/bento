@@ -43,10 +43,7 @@ type FileSystemFileEntryLike = FileSystemEntryLike & {
 
 type FileSystemDirectoryEntryLike = FileSystemEntryLike & {
   createReader: () => {
-    readEntries: (
-      success: (entries: FileSystemEntryLike[]) => void,
-      error?: (error: DOMException) => void,
-    ) => void;
+    readEntries: (success: (entries: FileSystemEntryLike[]) => void, error?: (error: DOMException) => void) => void;
   };
 };
 
@@ -248,7 +245,10 @@ function addParentDirectories(path: string, directories: Set<string>) {
 }
 
 function normalizeRelativePath(path: string): string {
-  const parts = path.replaceAll("\\", "/").split("/").filter((part) => part && part !== ".");
+  const parts = path
+    .replaceAll("\\", "/")
+    .split("/")
+    .filter((part) => part && part !== ".");
   if (parts.some((part) => part === "..")) {
     throw new Error("Parent path segments are not allowed");
   }

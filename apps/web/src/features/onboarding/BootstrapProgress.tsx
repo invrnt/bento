@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
 import { CloudDownload } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import type { ApiClient } from "../../api/client";
 import { Callout } from "../../components/Callout";
@@ -20,7 +20,11 @@ export function bootstrapLine(progress: BootstrapStatus): string {
 export function BootstrapMeter({ progress }: { progress: BootstrapStatus }) {
   return (
     <div className="grid gap-2.5">
-      <ProgressBar className="h-2" label={t("bootstrap.label")} value={progress.finished ? 100 : (progress.percent ?? 4)} />
+      <ProgressBar
+        className="h-2"
+        label={t("bootstrap.label")}
+        value={progress.finished ? 100 : (progress.percent ?? 4)}
+      />
       <p aria-live="polite" className="text-sm tabular-nums text-ink-muted" role="status">
         {progress.finished ? t("bootstrap.finished") : bootstrapLine(progress)}
       </p>

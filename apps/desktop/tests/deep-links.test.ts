@@ -1,10 +1,15 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { argumentsFromAdditionalData, parseDeepLink, parseLaunchArguments, userArguments } from "../src/main/deep-links";
+import {
+  argumentsFromAdditionalData,
+  parseDeepLink,
+  parseLaunchArguments,
+  userArguments,
+} from "../src/main/deep-links";
 import { LaunchRouter } from "../src/main/launch-router";
 import { RendererEventQueue } from "../src/main/renderer-events";
-import { DeepLink } from "../src/shared/contracts";
+import type { DeepLink } from "../src/shared/contracts";
 
 const CODE = "K7Q2-MXR9-T4WA";
 
@@ -85,7 +90,14 @@ describe("launch arguments", () => {
 
   it("accepts only well-formed second-instance additional data", () => {
     expect(argumentsFromAdditionalData({ bento: 1, args: ["--hidden"] })).toEqual(["--hidden"]);
-    for (const value of [null, [], { args: ["x"] }, { bento: 2, args: [] }, { bento: 1, args: [1] }, { bento: 1, args: "x" }]) {
+    for (const value of [
+      null,
+      [],
+      { args: ["x"] },
+      { bento: 2, args: [] },
+      { bento: 1, args: [1] },
+      { bento: 1, args: "x" },
+    ]) {
       expect(argumentsFromAdditionalData(value)).toBeNull();
     }
     expect(argumentsFromAdditionalData({ bento: 1, args: new Array(10_001).fill("x") })).toBeNull();
@@ -118,7 +130,12 @@ describe("cold start buffering", () => {
   it("groups macOS open-file bursts into one batch", () => {
     const timers: Array<() => void> = [];
     const cancel = vi.fn();
-    const router = new LaunchRouter({ schedule: (callback) => { timers.push(callback); return cancel; } });
+    const router = new LaunchRouter({
+      schedule: (callback) => {
+        timers.push(callback);
+        return cancel;
+      },
+    });
     const handlers = { deepLink: vi.fn(), rejectedDeepLink: vi.fn(), files: vi.fn() };
     router.attach(handlers);
     router.openFile("/tmp/a.jpg");

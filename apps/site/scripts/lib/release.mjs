@@ -4,13 +4,7 @@
 // The optional `android` block (scripts/lib/android.mjs) is validated here too.
 import { validateAndroidConfig } from "./android.mjs";
 
-export const ASSET_IDS = Object.freeze([
-  "windows-x64",
-  "macos-arm64",
-  "macos-x64",
-  "linux-x64-deb",
-  "linux-x64-zip",
-]);
+export const ASSET_IDS = Object.freeze(["windows-x64", "macos-arm64", "macos-x64", "linux-x64-deb", "linux-x64-zip"]);
 
 const CHECKSUM_TARGETS = Object.freeze({
   "windows-x64": "windows-x64",
@@ -24,11 +18,13 @@ const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 
 export function validateConfig(config) {
   if (!config || typeof config !== "object") throw new Error("site.config.json must be an object");
-  if (!REPOSITORY.test(config.repository ?? "")) throw new Error("site.config.json: repository must look like owner/name");
+  if (!REPOSITORY.test(config.repository ?? ""))
+    throw new Error("site.config.json: repository must look like owner/name");
   const android = config.android === undefined ? null : validateAndroidConfig(config.android);
   const release = config.release ?? null;
   if (release === null) return { repository: config.repository, release: null, android };
-  if (!TAG.test(release.tag ?? "")) throw new Error("site.config.json: release.tag must be a stable tag such as v1.2.3");
+  if (!TAG.test(release.tag ?? ""))
+    throw new Error("site.config.json: release.tag must be a stable tag such as v1.2.3");
   const assets = release.assets ?? {};
   for (const id of ASSET_IDS) {
     const filename = assets[id];

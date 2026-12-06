@@ -161,7 +161,7 @@ def run(
     except BrokenPipeError:
         _silence_broken_pipe()
         return 0
-    except Exception as exc:  # noqa: BLE001 - last-resort mapping to the error document
+    except Exception as exc:
         out.error(CliError("unexpected_error", f"{type(exc).__name__}: {exc}", {}, EXIT_UNEXPECTED))
         if env.get("BENTO_DEBUG"):
             raise
@@ -188,4 +188,3 @@ def _silence_broken_pipe() -> None:
         os.dup2(devnull, sys.stdout.fileno())
     except (OSError, ValueError):
         pass
-

@@ -17,7 +17,9 @@ export function AboutSection({ controller }: { controller: SettingsController })
         description={
           <>
             {t("app.tagline")}
-            {version ? <span className="mt-1 block font-mono text-xs tabular-nums">{tf("about.version", { version })}</span> : null}
+            {version ? (
+              <span className="mt-1 block font-mono text-xs tabular-nums">{tf("about.version", { version })}</span>
+            ) : null}
           </>
         }
         icon={<Info />}

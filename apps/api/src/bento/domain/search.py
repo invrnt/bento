@@ -111,7 +111,9 @@ class SearchResults:
 SNIPPET_RADIUS = 60
 
 
-def build_snippet(text: str, tokens: tuple[str, ...], source: MatchReason, *, radius: int = SNIPPET_RADIUS) -> SearchSnippet | None:
+def build_snippet(
+    text: str, tokens: tuple[str, ...], source: MatchReason, *, radius: int = SNIPPET_RADIUS
+) -> SearchSnippet | None:
     """The excerpt around the first token found (case-insensitive) with every token occurrence highlighted;
     `None` when no token occurs."""
     flat = " ".join(text.split())
@@ -152,7 +154,8 @@ def build_snippet(text: str, tokens: tuple[str, ...], source: MatchReason, *, ra
     shown = prefix + excerpt + suffix
     offset = _utf16_length(prefix)
     highlights = tuple(
-        (offset + _utf16_length(excerpt[:span_start]), offset + _utf16_length(excerpt[:span_end])) for span_start, span_end in merged
+        (offset + _utf16_length(excerpt[:span_start]), offset + _utf16_length(excerpt[:span_end]))
+        for span_start, span_end in merged
     )
     return SearchSnippet(text=shown, highlights=highlights, source=source)
 

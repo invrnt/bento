@@ -72,7 +72,9 @@ def _render_upload(out: Output, data: dict[str, Any]) -> None:
         status = item["status"]
         if status == "failed":
             error = item.get("error") or {}
-            out.line(f"✗ {item['local_path']}: {out.t.error_message(error.get('code', ''), error.get('message', ''), error.get('details') or {})}")
+            out.line(
+                f"✗ {item['local_path']}: {out.t.error_message(error.get('code', ''), error.get('message', ''), error.get('details') or {})}"
+            )
         elif status == "duplicate" and not out.quiet:
             out.line(out.t("upload.duplicate", local=item["local_path"], path=item.get("path") or "?"))
         elif status == "uploaded" and not out.quiet:
@@ -80,7 +82,15 @@ def _render_upload(out: Output, data: dict[str, Any]) -> None:
         elif status == "planned":
             out.line(out.t("upload.planned", local=item["local_path"]))
     if data["dry_run"]:
-        out.line(out.t("upload.dry_run_summary", planned=data.get("planned", 0), duplicates=data["duplicates"], skipped=data["skipped"], size=human_size(data.get("planned_bytes", 0), out.lang)))
+        out.line(
+            out.t(
+                "upload.dry_run_summary",
+                planned=data.get("planned", 0),
+                duplicates=data["duplicates"],
+                skipped=data["skipped"],
+                size=human_size(data.get("planned_bytes", 0), out.lang),
+            )
+        )
     else:
         out.line(
             out.t(
@@ -115,7 +125,9 @@ def download(ctx: Context) -> int:
             downloader.file(resolved["asset"], path, directory)
         elif kind == "folder":
             folder = resolved["folder"]
-            downloader.folder(str(folder["id"]), path, directory / safe_local_name(str(folder.get("name") or folder["id"])))
+            downloader.folder(
+                str(folder["id"]), path, directory / safe_local_name(str(folder.get("name") or folder["id"]))
+            )
         else:
             downloader.folder(None, "/", directory)
     progress.close()
@@ -134,7 +146,15 @@ def _render_download(out: Output, data: dict[str, Any]) -> None:
             out.line(out.t("download.exists", local=item["local_path"]))
         elif not out.quiet:
             out.line(f"✓ {item['path']} → {item['local_path']}")
-    out.line(out.t("download.summary", downloaded=data["downloaded"], skipped=data["skipped"], failed=data["failed"], size=human_size(data["bytes"], out.lang)))
+    out.line(
+        out.t(
+            "download.summary",
+            downloaded=data["downloaded"],
+            skipped=data["skipped"],
+            failed=data["failed"],
+            size=human_size(data["bytes"], out.lang),
+        )
+    )
     if data["skipped"]:
         out.note(out.t("download.overwrite_hint"))
 
@@ -161,17 +181,76 @@ COMMANDS = (
         "Sube archivos y carpetas completas (sin duplicados; reanudable)",
         upload,
         (
-            arg("local", en="Local files or directories (DIR/ uploads only its contents)", es="Archivos o carpetas locales (DIR/ sube solo su contenido)", nargs="+", metavar="LOCAL"),
-            arg("--to", en="Destination Bento folder (created like mkdir -p; default /)", es="Carpeta de destino en Bento (se crea como mkdir -p; por defecto /)", metavar="PATH"),
-            arg("--exclude", en="Skip names/relative paths matching GLOB (repeatable)", es="Omite nombres/rutas que coincidan con GLOB (repetible)", action="append", metavar="GLOB"),
-            arg("--include", en="Only upload files matching GLOB (repeatable)", es="Solo sube archivos que coincidan con GLOB (repetible)", action="append", metavar="GLOB"),
-            arg("--hidden", en="Include hidden files and OS junk", es="Incluye archivos ocultos y basura del sistema", action="store_true"),
-            arg("--follow-symlinks", en="Follow symbolic links while walking", es="Sigue enlaces simbólicos", action="store_true"),
-            arg("--flatten", en="Put every file directly in --to", es="Pone todos los archivos directamente en --to", action="store_true"),
-            arg("--jobs", en="Concurrent uploads (default 2)", es="Subidas simultáneas (por defecto 2)", type=int, default=2),
-            arg("--dry-run", en="Plan only: hash and check duplicates, change nothing", es="Solo planifica: calcula hashes y duplicados, sin cambios", action="store_true"),
-            arg("--no-dedupe", en="Skip the duplicate pre-check (the API still deduplicates)", es="Omite la comprobación previa de duplicados", action="store_true"),
-            arg("--wait", en="Wait until the encrypted copies reach Telegram", es="Espera a que las copias cifradas lleguen a Telegram", action="store_true"),
+            arg(
+                "local",
+                en="Local files or directories (DIR/ uploads only its contents)",
+                es="Archivos o carpetas locales (DIR/ sube solo su contenido)",
+                nargs="+",
+                metavar="LOCAL",
+            ),
+            arg(
+                "--to",
+                en="Destination Bento folder (created like mkdir -p; default /)",
+                es="Carpeta de destino en Bento (se crea como mkdir -p; por defecto /)",
+                metavar="PATH",
+            ),
+            arg(
+                "--exclude",
+                en="Skip names/relative paths matching GLOB (repeatable)",
+                es="Omite nombres/rutas que coincidan con GLOB (repetible)",
+                action="append",
+                metavar="GLOB",
+            ),
+            arg(
+                "--include",
+                en="Only upload files matching GLOB (repeatable)",
+                es="Solo sube archivos que coincidan con GLOB (repetible)",
+                action="append",
+                metavar="GLOB",
+            ),
+            arg(
+                "--hidden",
+                en="Include hidden files and OS junk",
+                es="Incluye archivos ocultos y basura del sistema",
+                action="store_true",
+            ),
+            arg(
+                "--follow-symlinks",
+                en="Follow symbolic links while walking",
+                es="Sigue enlaces simbólicos",
+                action="store_true",
+            ),
+            arg(
+                "--flatten",
+                en="Put every file directly in --to",
+                es="Pone todos los archivos directamente en --to",
+                action="store_true",
+            ),
+            arg(
+                "--jobs",
+                en="Concurrent uploads (default 2)",
+                es="Subidas simultáneas (por defecto 2)",
+                type=int,
+                default=2,
+            ),
+            arg(
+                "--dry-run",
+                en="Plan only: hash and check duplicates, change nothing",
+                es="Solo planifica: calcula hashes y duplicados, sin cambios",
+                action="store_true",
+            ),
+            arg(
+                "--no-dedupe",
+                en="Skip the duplicate pre-check (the API still deduplicates)",
+                es="Omite la comprobación previa de duplicados",
+                action="store_true",
+            ),
+            arg(
+                "--wait",
+                en="Wait until the encrypted copies reach Telegram",
+                es="Espera a que las copias cifradas lleguen a Telegram",
+                action="store_true",
+            ),
         ),
         output="UploadSummary",
     ),
@@ -182,9 +261,25 @@ COMMANDS = (
         download,
         (
             arg("paths", en="Bento paths or id:", es="Rutas de Bento o id:", nargs="+", metavar="PATH"),
-            arg("--to", en="Local directory (default: current)", es="Carpeta local (por defecto: la actual)", metavar="DIR"),
-            arg("-r", "--recursive", en="Download folders recreating the tree", es="Descarga carpetas recreando el árbol", action="store_true"),
-            arg("--overwrite", en="Replace existing local files", es="Reemplaza archivos locales existentes", action="store_true"),
+            arg(
+                "--to",
+                en="Local directory (default: current)",
+                es="Carpeta local (por defecto: la actual)",
+                metavar="DIR",
+            ),
+            arg(
+                "-r",
+                "--recursive",
+                en="Download folders recreating the tree",
+                es="Descarga carpetas recreando el árbol",
+                action="store_true",
+            ),
+            arg(
+                "--overwrite",
+                en="Replace existing local files",
+                es="Reemplaza archivos locales existentes",
+                action="store_true",
+            ),
         ),
         output="DownloadSummary",
     ),
@@ -197,4 +292,3 @@ COMMANDS = (
         output="bytes",
     ),
 )
-

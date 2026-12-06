@@ -27,7 +27,9 @@ class BridgeMediaLibrary:
     def access(self) -> MediaAccess:
         data = call_json(self._bridge, "access")
         data = data if isinstance(data, dict) else {}
-        return MediaAccess(full=bool(data.get("full")), partial=bool(data.get("partial")), location=bool(data.get("location")))
+        return MediaAccess(
+            full=bool(data.get("full")), partial=bool(data.get("partial")), location=bool(data.get("location"))
+        )
 
     def buckets(self) -> tuple[MediaBucket, ...]:
         data = call_json(self._bridge, "buckets")

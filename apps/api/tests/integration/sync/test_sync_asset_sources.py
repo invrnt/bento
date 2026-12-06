@@ -9,13 +9,13 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
+from tests.integration.sync.support import SyncClock, SyncDevice, create_vault, join_vault, make_cloud_device
 
 from bento.adapters.repositories.asset_sources import SqlAssetSourceRepository
 from bento.domain.asset_sources import AssetSource, AssetSourceKind
 from bento.domain.media_buckets import BucketKind
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import AssetModel, AssetSourceModel, SyncPurgedModel
-from tests.integration.sync.support import SyncClock, SyncDevice, create_vault, join_vault, make_cloud_device
 
 
 @pytest.fixture
@@ -113,7 +113,9 @@ def test_snapshot_bootstrap_carries_asset_sources(tmp_path: Path) -> None:
         repository = SqlAssetSourceRepository(first.factory)
         for asset_id in ("asset_a", "asset_b"):
             await repository.add(
-                AssetSource(asset_id, first.device_id, AssetSourceKind.PHONE_FOLDER, "WhatsApp Images", None, clock.now())
+                AssetSource(
+                    asset_id, first.device_id, AssetSourceKind.PHONE_FOLDER, "WhatsApp Images", None, clock.now()
+                )
             )
         await first.sync()
         context = await first.context()

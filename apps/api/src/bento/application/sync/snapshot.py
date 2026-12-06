@@ -61,7 +61,11 @@ def snapshot_payload(
 
 
 def parse_snapshot(payload: Any) -> ParsedSnapshot:
-    if not isinstance(payload, Mapping) or payload.get("bento") != SNAPSHOT_MARKER or payload.get("v") != SNAPSHOT_VERSION:
+    if (
+        not isinstance(payload, Mapping)
+        or payload.get("bento") != SNAPSHOT_MARKER
+        or payload.get("v") != SNAPSHOT_VERSION
+    ):
         raise ValidationFailedError("Invalid sync snapshot")
     try:
         states = tuple(_state(item) for item in payload["states"])

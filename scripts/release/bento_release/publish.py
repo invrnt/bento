@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from . import inventory, signing
-from .build import ALLOWED_SIGNERS, Report, ReleaseError, channel_dir, finalize, git, signed_tag_at
+from .build import ALLOWED_SIGNERS, ReleaseError, Report, channel_dir, finalize, git, signed_tag_at
 from .runner import say
 
 REPOSITORY = "invrnt/bento"
@@ -24,7 +24,9 @@ REPOSITORY = "invrnt/bento"
 # ---------------------------------------------------------------------------------------------- import
 
 
-def import_artifacts(root: Path, out: Path, version: str, sources: list[Path], key: Path | None, *, replace: bool = False) -> dict[str, object]:
+def import_artifacts(
+    root: Path, out: Path, version: str, sources: list[Path], key: Path | None, *, replace: bool = False
+) -> dict[str, object]:
     """Adds the output of `bento-release build` on another machine (its dist/release/<version>/ folder)."""
     target_report = out / "report.json"
     if not target_report.is_file():
@@ -60,7 +62,9 @@ def import_artifacts(root: Path, out: Path, version: str, sources: list[Path], k
                     raise ReleaseError(f"{path.name} is not part of a {inventory.tag_for(channel, version)} release")
                 existing = destination / path.name
                 if existing.exists() and signing.sha256(existing) != signing.sha256(path) and not replace:
-                    raise ReleaseError(f"{path.name} already exists with different content (use --replace to overwrite)")
+                    raise ReleaseError(
+                        f"{path.name} already exists with different content (use --replace to overwrite)"
+                    )
                 shutil.copy2(path, existing)
                 existing.chmod(0o644)
                 copied.append(path.name)
@@ -143,7 +147,9 @@ def publish_problems(root: Path, out: Path, version: str, channels: list[str], a
         names = {p.name for p in directory.iterdir() if p.is_file()}
         for target_id, patterns in inventory.missing(names, channel, version).items():
             if target_id not in allow_missing:
-                problems.append(f"{tag}: {target_id} is missing ({', '.join(patterns)}); build it or pass --allow-missing {target_id}")
+                problems.append(
+                    f"{tag}: {target_id} is missing ({', '.join(patterns)}); build it or pass --allow-missing {target_id}"
+                )
         unsigned = inventory.unsigned_manifests(names)
         if unsigned:
             problems.append(f"{tag}: update manifests without signature: {', '.join(unsigned)}")
@@ -156,7 +162,16 @@ def publish_problems(root: Path, out: Path, version: str, channels: list[str], a
     return problems
 
 
-def publish(root: Path, out: Path, version: str, channels: list[str], *, allow_missing: set[str], assume_yes: bool, remote: str = "origin") -> None:
+def publish(
+    root: Path,
+    out: Path,
+    version: str,
+    channels: list[str],
+    *,
+    allow_missing: set[str],
+    assume_yes: bool,
+    remote: str = "origin",
+) -> None:
     problems = publish_problems(root, out, version, channels, allow_missing)
     if problems:
         raise ReleaseError("refusing to publish:\n  - " + "\n  - ".join(problems))
@@ -167,7 +182,9 @@ def publish(root: Path, out: Path, version: str, channels: list[str], *, allow_m
         plan.append((channel, tag, directory, sorted(p for p in directory.iterdir() if p.is_file())))
     say("about to publish (this is public and cannot be undone cleanly):")
     for channel, tag, _, files in plan:
-        say(f"  git push {remote} {tag}; gh release create {tag} ({len(files)} assets, latest={'yes' if channel == inventory.PRODUCT else 'no'})")
+        say(
+            f"  git push {remote} {tag}; gh release create {tag} ({len(files)} assets, latest={'yes' if channel == inventory.PRODUCT else 'no'})"
+        )
     if allow_missing:
         say(f"  missing targets accepted: {', '.join(sorted(allow_missing))}")
     if not assume_yes:
@@ -176,21 +193,42 @@ def publish(root: Path, out: Path, version: str, channels: list[str], *, allow_m
         if input(f"Type the version ({version}) to publish: ").strip() != version:
             raise ReleaseError("not confirmed")
     for channel, tag, directory, files in plan:
-        if subprocess.run([shutil.which("gh") or "gh", "release", "view", tag, "--repo", REPOSITORY], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
-            raise ReleaseError(f"release {tag} already exists on GitHub; inspect it (a published release is never modified)")
+        if (
+            subprocess.run(
+                [shutil.which("gh") or "gh", "release", "view", tag, "--repo", REPOSITORY],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            ).returncode
+            == 0
+        ):
+            raise ReleaseError(
+                f"release {tag} already exists on GitHub; inspect it (a published release is never modified)"
+            )
         result = subprocess.run(["git", "-C", str(root), "push", remote, f"refs/tags/{tag}"])
         if result.returncode != 0:
             raise ReleaseError(f"git push {remote} {tag} failed")
         title = f"Bento {version}" if channel == inventory.PRODUCT else f"Bento para Android {version}"
         _gh(
-            "release", "create", tag, "--repo", REPOSITORY, "--verify-tag", "--draft", "--title", title,
-            "--notes-file", str(out / "notes" / f"{tag}.md"), *map(str, files),
+            "release",
+            "create",
+            tag,
+            "--repo",
+            REPOSITORY,
+            "--verify-tag",
+            "--draft",
+            "--title",
+            title,
+            "--notes-file",
+            str(out / "notes" / f"{tag}.md"),
+            *map(str, files),
         )
         listed = json.loads(_gh("release", "view", tag, "--repo", REPOSITORY, "--json", "assets", capture=True))
         remote_assets = {asset["name"]: asset["size"] for asset in listed.get("assets", [])}
         local_assets = {github_asset_name(path.name): path.stat().st_size for path in files}
         if remote_assets != local_assets:
-            raise ReleaseError(f"{tag}: the uploaded draft does not match the local assets; inspect the draft before retrying")
+            raise ReleaseError(
+                f"{tag}: the uploaded draft does not match the local assets; inspect the draft before retrying"
+            )
         latest = "--latest" if channel == inventory.PRODUCT else "--latest=false"
         _gh("release", "edit", tag, "--repo", REPOSITORY, "--draft=false", latest)
         say(f"published https://github.com/{REPOSITORY}/releases/tag/{tag}")

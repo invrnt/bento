@@ -4,11 +4,11 @@ import asyncio
 import sqlite3
 
 import pytest
+from tests.integration.db.support import FixedClock, migrated_session_factory
 
 from bento.adapters.settings import SQLiteSettingsRepository
 from bento.domain.errors import SettingsRevisionConflictError, ValidationFailedError
 from bento.domain.settings import SecretReferenceMutation
-from tests.integration.db.support import FixedClock, migrated_session_factory
 
 
 def test_settings_compare_and_set_is_versioned_and_secret_safe(tmp_path) -> None:
@@ -17,9 +17,7 @@ def test_settings_compare_and_set_is_versioned_and_secret_safe(tmp_path) -> None
         first = await repository.compare_and_set(
             expected_revision=0,
             values={"worker_concurrency": "2"},
-            secret_references={
-                "telegram_api_hash": SecretReferenceMutation("secure:telegram-token", True)
-            },
+            secret_references={"telegram_api_hash": SecretReferenceMutation("secure:telegram-token", True)},
         )
         assert first.revision == 1
         assert first.values == {"worker_concurrency": "2"}

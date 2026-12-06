@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.integration.db.support import migrated_session_factory
 
 from bento.infrastructure import process_secrets
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.integration.db.support import migrated_session_factory
 
 TOKEN = "desktop-test-token-with-more-than-32-characters"
 ORIGIN = "bento://app"
@@ -39,14 +39,20 @@ def test_desktop_api_requires_exact_origin_and_bearer_on_every_route(tmp_path) -
 
     assert client.get("/api/health").status_code == 403
     assert client.get("/api/health", headers={"Origin": ORIGIN}).status_code == 401
-    assert client.get(
-        "/api/health",
-        headers={"Origin": "bento://hostile", "Authorization": f"Bearer {TOKEN}"},
-    ).status_code == 403
-    assert client.get(
-        "/api/health",
-        headers={"Origin": ORIGIN, "Authorization": "Bearer incorrect"},
-    ).status_code == 401
+    assert (
+        client.get(
+            "/api/health",
+            headers={"Origin": "bento://hostile", "Authorization": f"Bearer {TOKEN}"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            "/api/health",
+            headers={"Origin": ORIGIN, "Authorization": "Bearer incorrect"},
+        ).status_code
+        == 401
+    )
 
     response = client.get(
         "/api/health",

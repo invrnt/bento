@@ -37,7 +37,10 @@ describe("desktop build configuration", () => {
       config: { BENTO_RELAY_URL: VALID.BENTO_RELAY_URL },
       rejected: [],
     });
-    expect(parseBuildConfig({ BENTO_TELEGRAM_API_ID: "" }, { allowLoopbackInsecure: false })).toEqual({ config: {}, rejected: [] });
+    expect(parseBuildConfig({ BENTO_TELEGRAM_API_ID: "" }, { allowLoopbackInsecure: false })).toEqual({
+      config: {},
+      rejected: [],
+    });
   });
 
   it.each([
@@ -70,20 +73,32 @@ describe("desktop build configuration", () => {
     const local = { BENTO_RELAY_URL: "ws://127.0.0.1:8787", BENTO_PUBLIC_SITE_URL: "http://localhost:4321" };
     expect(parseBuildConfig(local, { allowLoopbackInsecure: true }).config).toEqual(local);
     expect(parseBuildConfig(local, { allowLoopbackInsecure: false }).config).toEqual({});
-    expect(parseBuildConfig({ BENTO_RELAY_URL: "ws://relay.example" }, { allowLoopbackInsecure: true }).config).toEqual({});
+    expect(parseBuildConfig({ BENTO_RELAY_URL: "ws://relay.example" }, { allowLoopbackInsecure: true }).config).toEqual(
+      {},
+    );
   });
 
   it("reads only the packaged resource file in packaged builds", async () => {
     const root = await resources(JSON.stringify(VALID));
-    const result = await loadBuildConfig({ packaged: true, resourcesPath: root, environment: { BENTO_RELAY_URL: "wss://other.example" } });
+    const result = await loadBuildConfig({
+      packaged: true,
+      resourcesPath: root,
+      environment: { BENTO_RELAY_URL: "wss://other.example" },
+    });
     expect(result).toEqual({ config: VALID, rejected: [], source: "packaged" });
   });
 
   it("treats a missing, malformed, or oversized packaged file as empty configuration", async () => {
-    await expect(loadBuildConfig({ packaged: true, resourcesPath: await resources(), environment: {} })).resolves.toEqual({ config: {}, rejected: [], source: "packaged" });
-    await expect(loadBuildConfig({ packaged: true, resourcesPath: await resources("{not json"), environment: {} })).resolves.toMatchObject({ config: {}, rejected: ["_document"] });
+    await expect(
+      loadBuildConfig({ packaged: true, resourcesPath: await resources(), environment: {} }),
+    ).resolves.toEqual({ config: {}, rejected: [], source: "packaged" });
+    await expect(
+      loadBuildConfig({ packaged: true, resourcesPath: await resources("{not json"), environment: {} }),
+    ).resolves.toMatchObject({ config: {}, rejected: ["_document"] });
     const huge = JSON.stringify({ BENTO_RELAY_URL: `wss://relay.example/${"a".repeat(70_000)}` });
-    await expect(loadBuildConfig({ packaged: true, resourcesPath: await resources(huge), environment: {} })).resolves.toMatchObject({ config: {}, rejected: ["_document"] });
+    await expect(
+      loadBuildConfig({ packaged: true, resourcesPath: await resources(huge), environment: {} }),
+    ).resolves.toMatchObject({ config: {}, rejected: ["_document"] });
   });
 
   it("reads the same variables from the parent environment in development", async () => {
@@ -92,7 +107,11 @@ describe("desktop build configuration", () => {
       resourcesPath: "/nonexistent",
       environment: { ...VALID, BENTO_RELAY_URL: "ws://localhost:8787", UNRELATED: "x" },
     });
-    expect(result).toEqual({ config: { ...VALID, BENTO_RELAY_URL: "ws://localhost:8787" }, rejected: [], source: "environment" });
+    expect(result).toEqual({
+      config: { ...VALID, BENTO_RELAY_URL: "ws://localhost:8787" },
+      rejected: [],
+      source: "environment",
+    });
   });
 
   it("forwards build values to sidecars and strips inherited or invalid overrides", () => {
@@ -102,30 +121,48 @@ describe("desktop build configuration", () => {
       environment: { BENTO_TELEGRAM_API_HASH: "inherited", STORAGE_BACKEND: "fake", BENTO_DEV_STORAGE_BACKEND: "fake" },
     });
     expect(packaged.set).toEqual({ BENTO_TELEGRAM_API_ID: VALID.BENTO_TELEGRAM_API_ID, ENVIRONMENT: "production" });
-    expect(packaged.strip).toEqual(expect.arrayContaining([
-      "BENTO_DEVICE_WRAPPING_KEY",
-      "BENTO_DEV_STORAGE_BACKEND",
-      "BENTO_TELEGRAM_API_HASH",
-      "BENTO_RELAY_URL",
-      "BENTO_PUBLIC_SITE_URL",
-      "STORAGE_BACKEND",
-    ]));
+    expect(packaged.strip).toEqual(
+      expect.arrayContaining([
+        "BENTO_DEVICE_WRAPPING_KEY",
+        "BENTO_DEV_STORAGE_BACKEND",
+        "BENTO_TELEGRAM_API_HASH",
+        "BENTO_RELAY_URL",
+        "BENTO_PUBLIC_SITE_URL",
+        "STORAGE_BACKEND",
+      ]),
+    );
     expect(packaged.strip).not.toContain("BENTO_TELEGRAM_API_ID");
   });
 
   it("runs packaged builds as production so the simulated Telegram cloud can never be selected", () => {
-    const packaged = sidecarRuntimeEnvironment({ packaged: true, buildConfig: VALID, environment: { ENVIRONMENT: "local", BENTO_DEV_STORAGE_BACKEND: "fake" } });
+    const packaged = sidecarRuntimeEnvironment({
+      packaged: true,
+      buildConfig: VALID,
+      environment: { ENVIRONMENT: "local", BENTO_DEV_STORAGE_BACKEND: "fake" },
+    });
     expect(packaged.set.ENVIRONMENT).toBe("production");
     expect(packaged.set).not.toHaveProperty("STORAGE_BACKEND");
     expect(packaged.strip).toContain("BENTO_DEV_STORAGE_BACKEND");
   });
 
   it("forwards STORAGE_BACKEND=fake only for unpackaged runs and keeps their environment", () => {
-    const development = sidecarRuntimeEnvironment({ packaged: false, buildConfig: {}, environment: { BENTO_DEV_STORAGE_BACKEND: "fake", ENVIRONMENT: "local" } });
+    const development = sidecarRuntimeEnvironment({
+      packaged: false,
+      buildConfig: {},
+      environment: { BENTO_DEV_STORAGE_BACKEND: "fake", ENVIRONMENT: "local" },
+    });
     expect(development.set).toEqual({ STORAGE_BACKEND: "fake" });
     expect(development.strip).not.toContain("ENVIRONMENT");
-    expect(sidecarRuntimeEnvironment({ packaged: false, buildConfig: {}, environment: { BENTO_DEV_STORAGE_BACKEND: "telegram" } }).set).toEqual({});
-    expect(sidecarRuntimeEnvironment({ packaged: false, buildConfig: {}, environment: { STORAGE_BACKEND: "fake" } }).strip).not.toContain("STORAGE_BACKEND");
+    expect(
+      sidecarRuntimeEnvironment({
+        packaged: false,
+        buildConfig: {},
+        environment: { BENTO_DEV_STORAGE_BACKEND: "telegram" },
+      }).set,
+    ).toEqual({});
+    expect(
+      sidecarRuntimeEnvironment({ packaged: false, buildConfig: {}, environment: { STORAGE_BACKEND: "fake" } }).strip,
+    ).not.toContain("STORAGE_BACKEND");
   });
 
   it("redacts the API hash from desktop logs", () => {
@@ -140,7 +177,11 @@ describe("update public key", () => {
   it("reads updatePublicKey for main only and never forwards it to sidecars", async () => {
     const parsed = parseBuildConfig({ ...VALID, updatePublicKey }, { allowLoopbackInsecure: false });
     expect(parsed).toEqual({ config: VALID, rejected: [], updatePublicKey });
-    const packaged = await loadBuildConfig({ packaged: true, resourcesPath: await resources(JSON.stringify({ updatePublicKey })), environment: {} });
+    const packaged = await loadBuildConfig({
+      packaged: true,
+      resourcesPath: await resources(JSON.stringify({ updatePublicKey })),
+      environment: {},
+    });
     expect(packaged).toMatchObject({ config: {}, rejected: [], updatePublicKey });
     const runtime = sidecarRuntimeEnvironment({ packaged: true, buildConfig: packaged.config, environment: {} });
     expect(Object.values(runtime.set)).not.toContain(updatePublicKey);
@@ -155,9 +196,18 @@ describe("update public key", () => {
   });
 
   it("reads BENTO_UPDATE_PUBLIC_KEY in development and ignores it when packaged", async () => {
-    await expect(loadBuildConfig({ packaged: false, resourcesPath: "/nonexistent", environment: { BENTO_UPDATE_PUBLIC_KEY: updatePublicKey } }))
-      .resolves.toMatchObject({ updatePublicKey, source: "environment" });
-    const packaged = await loadBuildConfig({ packaged: true, resourcesPath: await resources("{}"), environment: { BENTO_UPDATE_PUBLIC_KEY: updatePublicKey } });
+    await expect(
+      loadBuildConfig({
+        packaged: false,
+        resourcesPath: "/nonexistent",
+        environment: { BENTO_UPDATE_PUBLIC_KEY: updatePublicKey },
+      }),
+    ).resolves.toMatchObject({ updatePublicKey, source: "environment" });
+    const packaged = await loadBuildConfig({
+      packaged: true,
+      resourcesPath: await resources("{}"),
+      environment: { BENTO_UPDATE_PUBLIC_KEY: updatePublicKey },
+    });
     expect(packaged.updatePublicKey).toBeUndefined();
   });
 });

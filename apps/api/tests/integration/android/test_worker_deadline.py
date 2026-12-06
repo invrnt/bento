@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from tests.integration.db.support import make_asset, migrated_session_factory
+
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.jobs.sqlite_queue import job_class
 from bento.adapters.repositories import SQLiteAssetRepository
@@ -17,7 +19,6 @@ from bento.domain.jobs import Job, JobStatus, JobType
 from bento.infrastructure.settings import Settings
 from bento.interfaces.worker.dispatch import WorkerDispatcher
 from bento.interfaces.worker.runtime import WorkerRuntime
-from tests.integration.db.support import make_asset, migrated_session_factory
 
 NOW = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 METERED = DeviceConditions(metered=True, unmetered=False, charging=False, battery_pct=70)
@@ -39,9 +40,15 @@ async def _seed(tmp_path: Path) -> tuple[SQLiteJobQueue, Clock, dict[str, Job]]:
     await assets.add(make_asset("asset_video", kind=AssetKind.VIDEO, filename="v.mp4", sha256="b" * 64))
     queue = SQLiteJobQueue(factory, clock)
     jobs = {
-        "photo": await queue.enqueue(type=JobType.REMOTE_UPLOAD, priority=10, payload={"kind": "original"}, asset_id="asset_photo"),
-        "video": await queue.enqueue(type=JobType.REMOTE_UPLOAD, priority=10, payload={"kind": "original"}, asset_id="asset_video"),
-        "thumb": await queue.enqueue(type=JobType.REMOTE_UPLOAD, priority=11, payload={"kind": "thumbnail"}, asset_id="asset_photo"),
+        "photo": await queue.enqueue(
+            type=JobType.REMOTE_UPLOAD, priority=10, payload={"kind": "original"}, asset_id="asset_photo"
+        ),
+        "video": await queue.enqueue(
+            type=JobType.REMOTE_UPLOAD, priority=10, payload={"kind": "original"}, asset_id="asset_video"
+        ),
+        "thumb": await queue.enqueue(
+            type=JobType.REMOTE_UPLOAD, priority=11, payload={"kind": "thumbnail"}, asset_id="asset_photo"
+        ),
         "ocr": await queue.enqueue(type=JobType.OCR, priority=3, payload={}, asset_id="asset_photo"),
         "scan": await queue.enqueue(type=JobType.BACKUP_SCAN, priority=5, payload={}),
     }
@@ -70,8 +77,12 @@ def test_queue_skips_deferred_classes_and_counts_them_by_reason(tmp_path: Path) 
         assert await queue.claim_next("w", types=frozenset({JobType.OCR})) is not None
         # Run-now: uploads queued before the override ignore the Wi-Fi rule; newer ones keep waiting.
         clock.current = NOW + timedelta(minutes=5)
-        later = await queue.enqueue(type=JobType.REMOTE_UPLOAD, priority=10, payload={"kind": "original"}, asset_id="asset_photo")
-        overridden = job_deferral(METERED, DevicePolicy(wifi_only=True), wifi_override_before=NOW + timedelta(minutes=1))
+        later = await queue.enqueue(
+            type=JobType.REMOTE_UPLOAD, priority=10, payload={"kind": "original"}, asset_id="asset_photo"
+        )
+        overridden = job_deferral(
+            METERED, DevicePolicy(wifi_only=True), wifi_override_before=NOW + timedelta(minutes=1)
+        )
         released = [await queue.claim_next("w", deferral=overridden), await queue.claim_next("w", deferral=overridden)]
         assert {job.id for job in released if job} == {jobs["photo"].id, jobs["video"].id}
         assert await queue.claim_next("w", deferral=overridden) is None
@@ -151,7 +162,7 @@ def test_a_job_stopped_at_a_safe_boundary_is_requeued_without_an_attempt(tmp_pat
         media = FakeMedia(clock, step_seconds=30, boundary_inside=True)
         runtime = _runtime(queue, media, clock, tmp_path)
 
-        result = await runtime.run_until(int(10 * 1000), None)
+        result = await runtime.run_until(10 * 1000, None)
         assert result.stopped_reason == "deadline" and result.ran == 0
         stored = await queue.get(job.id)
         assert stored is not None and stored.status == JobStatus.RETRYING and stored.attempts == 0

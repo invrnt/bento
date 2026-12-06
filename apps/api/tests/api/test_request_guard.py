@@ -9,18 +9,20 @@ from fastapi.testclient import TestClient
 from starlette.applications import Starlette
 from starlette.routing import WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
+from tests.integration.db.support import migrated_session_factory
 
 from bento.infrastructure import process_secrets
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 from bento.interfaces.http.request_guard import LOOPBACK_HOSTS, LocalRequestGuard, allowed_hosts_from_environ, host_name
-from tests.integration.db.support import migrated_session_factory
 
 WEB_ORIGIN = "http://127.0.0.1:5173"
 POST_PATH = "/api/pairing/host"  # local mode answers 503 `telegram_not_configured` once past the guard
 
 
-def _client(tmp_path: Path, *, base_url: str = "http://127.0.0.1:8000", headers: dict[str, str] | None = None) -> TestClient:
+def _client(
+    tmp_path: Path, *, base_url: str = "http://127.0.0.1:8000", headers: dict[str, str] | None = None
+) -> TestClient:
     app = create_app(Settings(data_dir=str(tmp_path), storage_backend="local"))
     return TestClient(app, base_url=base_url, headers=headers or {})
 
@@ -46,7 +48,9 @@ def test_loopback_hosts_are_allowed(tmp_path: Path, host: str) -> None:
     assert client.post(POST_PATH).status_code == 503
 
 
-@pytest.mark.parametrize("host", ["evil.example", "evil.example:8000", "127.0.0.1.evil.example", "localhost.", "0.0.0.0:8000"])
+@pytest.mark.parametrize(
+    "host", ["evil.example", "evil.example:8000", "127.0.0.1.evil.example", "localhost.", "0.0.0.0:8000"]
+)
 def test_other_hosts_are_rejected_even_for_reads(tmp_path: Path, host: str) -> None:
     client = _client(tmp_path, headers={"X-Bento-Client": "web"})
     for method in ("GET", "POST"):
@@ -79,7 +83,11 @@ def test_rejections_keep_cors_headers_for_the_web_origin(tmp_path: Path) -> None
     assert rejected.status_code == 403 and rejected.headers["access-control-allow-origin"] == WEB_ORIGIN
     foreign = client.options(
         POST_PATH,
-        headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-bento-client"},
+        headers={
+            "Origin": "https://evil.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "x-bento-client",
+        },
     )
     assert "access-control-allow-origin" not in foreign.headers
 
@@ -150,7 +158,9 @@ def test_api_token_does_not_bypass_the_host_check(tmp_path: Path, monkeypatch: p
     assert response.status_code == 400 and response.json()["error"]["code"] == "host_not_allowed"
 
 
-def test_api_token_short_values_fail_closed_and_blank_means_unset(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_api_token_short_values_fail_closed_and_blank_means_unset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("BENTO_API_TOKEN", "too-short")
     with pytest.raises(RuntimeError, match="BENTO_API_TOKEN"):
         _client(tmp_path)
@@ -182,9 +192,8 @@ def _websocket_app(api_token: str | None) -> LocalRequestGuard:
 
 def test_api_token_on_websockets() -> None:
     client = TestClient(_websocket_app(API_TOKEN), base_url="http://127.0.0.1")
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect("ws://127.0.0.1/ws"):
-            pass
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("ws://127.0.0.1/ws"):
+        pass
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("ws://127.0.0.1/ws", headers={"Authorization": "Bearer wrong"}):
             pass

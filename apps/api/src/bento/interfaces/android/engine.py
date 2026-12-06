@@ -301,7 +301,9 @@ def _configured_summary() -> dict[str, object]:
         "platform": settings.platform,
         "environment": settings.environment,
         "storage_backend": settings.storage_backend,
-        "bridges": sorted(key for key, value in (_engine.host.bridges if _engine.host else {}).items() if value is not None),
+        "bridges": sorted(
+            key for key, value in (_engine.host.bridges if _engine.host else {}).items() if value is not None
+        ),
     }
 
 
@@ -360,9 +362,7 @@ def start_api(api_token: str, server_key: str) -> int:
 
         listener = bind_loopback_listener("127.0.0.1")
         port = int(listener.getsockname()[1])
-        app = ServerProofMiddleware(
-            create_app(settings, guard_environ={}, openapi=_engine.openapi), key=key, port=port
-        )
+        app = ServerProofMiddleware(create_app(settings, guard_environ={}, openapi=_engine.openapi), key=key, port=port)
         config = uvicorn.Config(
             app,
             host="127.0.0.1",
@@ -418,7 +418,7 @@ def _stop_api(timeout: float) -> bool:
 def _serve_api(server: uvicorn.Server, listener: socket.socket) -> None:
     try:
         server.run(sockets=[listener])
-    except Exception as exc:  # noqa: BLE001 - recorded for `status()`; Kotlin restarts the engine
+    except Exception as exc:
         LOGGER.exception("API server crashed")
         _record_error("api", exc)
     finally:
@@ -469,7 +469,7 @@ def _worker_main(runtime: WorkerRuntime) -> None:
         crashed = False
         try:
             loop.run_until_complete(runtime.run(stop_event))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             LOGGER.exception("Worker loop crashed")
             _record_error("worker", exc)
             crashed = True
@@ -570,7 +570,7 @@ def _handle_event(kind: str, payload_json: str) -> None:
         elif kind == "low_memory":
             gc.collect()
         _wake_worker()
-    except Exception:  # noqa: BLE001 - an event never takes the engine down
+    except Exception:
         LOGGER.warning("Engine event %s failed", kind, exc_info=True)
 
 
@@ -600,7 +600,12 @@ def status() -> dict[str, object]:
         api_port = _engine.api_port if _engine.api_thread is not None and _engine.api_thread.is_alive() else None
         worker = _engine.worker_mode if _worker_alive() else "stopped"
         last_error = _engine.last_error
-    return {"api_port": api_port, "worker": worker, "telegram": _telegram_state(settings, worker), "last_error": last_error}
+    return {
+        "api_port": api_port,
+        "worker": worker,
+        "telegram": _telegram_state(settings, worker),
+        "last_error": last_error,
+    }
 
 
 def _telegram_state(settings: Settings | None, worker: str) -> str:

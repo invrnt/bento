@@ -80,7 +80,12 @@ def arg(*flags: str, en: str, es: str, **options: Any) -> Arg:
 
 
 GLOBAL_ARGS: tuple[Arg, ...] = (
-    arg("--json", en="Print exactly one JSON document on stdout", es="Imprime un único documento JSON en stdout", action="store_true"),
+    arg(
+        "--json",
+        en="Print exactly one JSON document on stdout",
+        es="Imprime un único documento JSON en stdout",
+        action="store_true",
+    ),
     arg("--profile", en="CLI profile (default: default)", es="Perfil de la CLI (por defecto: default)", metavar="NAME"),
     arg(
         "--target",
@@ -88,11 +93,27 @@ GLOBAL_ARGS: tuple[Arg, ...] = (
         es="Qué Bento usar",
         choices=("auto", "desktop", "daemon"),
     ),
-    arg("--api-url", en="Use this API URL as-is (with BENTO_API_TOKEN)", es="Usa esta URL de API tal cual (con BENTO_API_TOKEN)", metavar="URL"),
-    arg("--no-start", en="Never start the daemon automatically", es="No iniciar el daemon automáticamente", action="store_true"),
+    arg(
+        "--api-url",
+        en="Use this API URL as-is (with BENTO_API_TOKEN)",
+        es="Usa esta URL de API tal cual (con BENTO_API_TOKEN)",
+        metavar="URL",
+    ),
+    arg(
+        "--no-start",
+        en="Never start the daemon automatically",
+        es="No iniciar el daemon automáticamente",
+        action="store_true",
+    ),
     arg("-y", "--yes", en="Confirm irreversible actions", es="Confirma acciones irreversibles", action="store_true"),
     arg("-q", "--quiet", en="Less human output", es="Menos salida para humanos", action="store_true"),
-    arg("--timeout", en="Seconds to wait for the API / long operations", es="Segundos de espera para la API / operaciones largas", type=float, metavar="SECONDS"),
+    arg(
+        "--timeout",
+        en="Seconds to wait for the API / long operations",
+        es="Segundos de espera para la API / operaciones largas",
+        type=float,
+        metavar="SECONDS",
+    ),
     arg("--lang", en="Output language", es="Idioma de la salida", choices=("es", "en")),
 )
 

@@ -73,7 +73,13 @@ def parse_sums(text: str) -> dict[str, str]:
     for number, line in enumerate(text.splitlines(), 1):
         digest, separator, name = line.partition("  ")
         name = name.removeprefix("*")
-        if not separator or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest) or not name or "/" in name:
+        if (
+            not separator
+            or len(digest) != 64
+            or any(c not in "0123456789abcdef" for c in digest)
+            or not name
+            or "/" in name
+        ):
             raise SigningError(f"{SUMS} line {number} is not `<sha256>  <file>`")
         if name in entries:
             raise SigningError(f"{SUMS} lists {name} twice")
@@ -114,9 +120,16 @@ def sign(directory: Path, key: Path) -> Path:
     if signature.exists():
         signature.unlink()
     # ssh-keygen may prompt for the key passphrase on the terminal; nothing it prints contains key material.
-    result = subprocess.run([_ssh_keygen(), "-Y", "sign", "-f", str(key), "-n", NAMESPACE, str(sums)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    result = subprocess.run(
+        [_ssh_keygen(), "-Y", "sign", "-f", str(key), "-n", NAMESPACE, str(sums)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
     if result.returncode != 0 or not signature.is_file():
-        raise SigningError(f"ssh-keygen -Y sign failed (exit {result.returncode}): {(result.stderr.strip().splitlines() or [''])[-1]}")
+        raise SigningError(
+            f"ssh-keygen -Y sign failed (exit {result.returncode}): {(result.stderr.strip().splitlines() or [''])[-1]}"
+        )
     signature.chmod(0o644)
     return signature
 
@@ -128,7 +141,9 @@ def public_key_of(key: Path) -> str:
     pub = key.with_name(key.name + ".pub")
     if pub.is_file():
         return pub.read_text(encoding="utf-8").strip()
-    result = subprocess.run([_ssh_keygen(), "-y", "-f", str(key)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    result = subprocess.run(
+        [_ssh_keygen(), "-y", "-f", str(key)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
     if result.returncode != 0:
         raise SigningError("could not derive the public key (ssh-keygen -y failed)")
     return result.stdout.strip()
@@ -137,7 +152,11 @@ def public_key_of(key: Path) -> str:
 def allowed_signers_entries(path: Path) -> list[str]:
     if not path.is_file():
         return []
-    return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    return [
+        line.strip()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
 
 
 def allowed_signers_line(public_key: str) -> str:
@@ -156,7 +175,19 @@ def verify(directory: Path, allowed_signers: Path) -> str:
         raise SigningError(f"{allowed_signers} lists no release key yet")
     with sums.open("rb") as stdin:
         result = subprocess.run(
-            [_ssh_keygen(), "-Y", "verify", "-f", str(allowed_signers), "-I", PRINCIPAL, "-n", NAMESPACE, "-s", str(signature)],
+            [
+                _ssh_keygen(),
+                "-Y",
+                "verify",
+                "-f",
+                str(allowed_signers),
+                "-I",
+                PRINCIPAL,
+                "-n",
+                NAMESPACE,
+                "-s",
+                str(signature),
+            ],
             stdin=stdin,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

@@ -2,16 +2,13 @@ from __future__ import annotations
 
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from bento.adapters.backup.scanner import LocalFolderScanner, is_ignored_name
-from bento.adapters.backup.suggestions import OsBackupSuggestions
-from datetime import timedelta
-
-from bento.adapters.backup.suggestions import sample_camera_files
+from bento.adapters.backup.suggestions import OsBackupSuggestions, sample_camera_files
 from bento.application.backup import (
     SKIP_BEFORE_SINCE,
     SKIP_VIDEOS,
@@ -25,8 +22,8 @@ from bento.application.backup import (
     validate_source_path,
 )
 from bento.domain.backup import BackupFile, BackupFileState, BackupPolicy, BackupSource, BackupSuggestionKind, MediaItem
-from bento.ports.backup import MediaReconcileState
 from bento.domain.errors import BackupSourceInvalidError
+from bento.ports.backup import MediaReconcileState
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -65,7 +62,9 @@ def test_hostile_backup_source_paths_are_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="absolute"):
         LocalFolderScanner().inspect("relative/path")
 
-    accepted = validate_source_path(LocalFolderScanner().inspect(str(photos / "2024" / "..")), data_dir=data_dir, existing=())
+    accepted = validate_source_path(
+        LocalFolderScanner().inspect(str(photos / "2024" / "..")), data_dir=data_dir, existing=()
+    )
     assert accepted == photos.resolve()
 
 
@@ -239,7 +238,9 @@ def test_media_skip_reasons_follow_since_and_videos() -> None:
     source = _source(Path("/x"))
     assert media_skip_reason(source, _item(), BackupPolicy()) is None
     assert media_skip_reason(source, _item(mime_type="video/mp4"), BackupPolicy(include_videos=False)) == SKIP_VIDEOS
-    since = BackupSource(id="s", path="media_store:cam", label="C", enabled=True, created_at=NOW, updated_at=NOW, since_ms=3_000)
+    since = BackupSource(
+        id="s", path="media_store:cam", label="C", enabled=True, created_at=NOW, updated_at=NOW, since_ms=3_000
+    )
     assert media_skip_reason(since, _item(), BackupPolicy()) == SKIP_BEFORE_SINCE
     assert media_skip_reason(since, _item(date_taken_ms=4_000), BackupPolicy()) is None
     # No taken date: the modification time decides.
@@ -257,14 +258,20 @@ def test_decide_file_skips_revives_and_keeps_previous_asset_for_edits() -> None:
     revived = decide_file(source, skipped, scanned, skip_reason=None, retry_failed=False, now=NOW, source_key="1")
     assert revived is not None and revived.state == BackupFileState.PENDING
 
-    done = BackupFile("s", "a.jpg", 10, 100, BackupFileState.DONE, NOW, sha256="a" * 64, asset_id="asset_1", source_key="1")
+    done = BackupFile(
+        "s", "a.jpg", 10, 100, BackupFileState.DONE, NOW, sha256="a" * 64, asset_id="asset_1", source_key="1"
+    )
     assert decide_file(source, done, scanned, skip_reason=SKIP_BEFORE_SINCE, retry_failed=False, now=NOW) is None
     assert decide_file(source, done, scanned, skip_reason=None, retry_failed=False, now=NOW) is None
-    edited = decide_file(source, done, ScannedFile("a.jpg", 12, 101), skip_reason=None, retry_failed=False, now=NOW, source_key="1")
+    edited = decide_file(
+        source, done, ScannedFile("a.jpg", 12, 101), skip_reason=None, retry_failed=False, now=NOW, source_key="1"
+    )
     assert edited is not None and edited.state == BackupFileState.PENDING
     assert (edited.asset_id, edited.sha256) == ("asset_1", "a" * 64)
     freed = replace_state(done, BackupFileState.FREED)
-    assert decide_file(source, freed, ScannedFile("a.jpg", 12, 101), skip_reason=None, retry_failed=False, now=NOW) is None
+    assert (
+        decide_file(source, freed, ScannedFile("a.jpg", 12, 101), skip_reason=None, retry_failed=False, now=NOW) is None
+    )
 
 
 def replace_state(file: BackupFile, state: BackupFileState) -> BackupFile:

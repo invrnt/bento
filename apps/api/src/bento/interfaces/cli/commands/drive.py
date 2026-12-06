@@ -34,12 +34,20 @@ def ls(ctx: Context) -> int:
     parent_path = str(resolved.get("path") or "/")
     if resolved.get("kind") == "asset":
         asset = resolved["asset"]
-        entry = {"type": "asset", "id": asset["id"], "name": asset["filename"], "updated_at": asset.get("updated_at"), "asset": asset}
+        entry = {
+            "type": "asset",
+            "id": asset["id"],
+            "name": asset["filename"],
+            "updated_at": asset.get("updated_at"),
+            "asset": asset,
+        }
         document: dict[str, Any] = {"path": parent_path, "items": [{**entry, "path": parent_path}], "next_cursor": None}
     else:
         params = {"folder_id": folder_id_of(resolved), "limit": ctx.args.limit, "cursor": ctx.args.cursor}
         items, next_cursor, _ = pages(ctx, "/drive/items", params, follow=ctx.args.all)
-        ordered = sorted(items, key=lambda item: (FOLDERS_FIRST.get(str(item.get("type")), 2), str(item.get("name", "")).casefold()))
+        ordered = sorted(
+            items, key=lambda item: (FOLDERS_FIRST.get(str(item.get("type")), 2), str(item.get("name", "")).casefold())
+        )
         document = {
             "path": parent_path,
             "folder": resolved.get("folder"),
@@ -143,7 +151,11 @@ def _render_stat(out: Output, item: dict[str, Any]) -> None:
     pairs: list[tuple[str, Any]] = [(out.t("col.path"), item.get("path")), (out.t("col.type"), kind_label(out, kind))]
     if kind == "folder" and item.get("folder"):
         folder = item["folder"]
-        pairs += [("id", f"id:{folder['id']}"), (out.t("col.created"), date_text(folder.get("created_at"))), (out.t("col.modified"), date_text(folder.get("updated_at")))]
+        pairs += [
+            ("id", f"id:{folder['id']}"),
+            (out.t("col.created"), date_text(folder.get("created_at"))),
+            (out.t("col.modified"), date_text(folder.get("updated_at"))),
+        ]
     elif kind == "asset" and item.get("asset"):
         asset = item["asset"]
         pairs += [
@@ -175,14 +187,21 @@ def mkdir(ctx: Context) -> int:
         if parents:
             data = ctx.api.post("/drive/folders/ensure", {"path": ref.canonical})
             folder = data.get("folder") or {}
-            return {"id": folder.get("id"), "path": data.get("path"), "folder": folder, "created": bool(data.get("created"))}
+            return {
+                "id": folder.get("id"),
+                "path": data.get("path"),
+                "folder": folder,
+                "created": bool(data.get("created")),
+            }
         try:
             existing = resolve(ctx, ref)
         except CliError as error:
             if error.code != "path_not_found":
                 raise
         else:
-            raise CliError("path_exists", "The path already exists", {"path": existing.get("path"), "id": item_id(existing)})
+            raise CliError(
+                "path_exists", "The path already exists", {"path": existing.get("path"), "id": item_id(existing)}
+            )
         try:
             parent = resolve_folder(ctx, ref.parent)
         except CliError as error:
@@ -190,7 +209,12 @@ def mkdir(ctx: Context) -> int:
                 error.details.setdefault("hint", "bento mkdir -p")
             raise
         folder = ctx.api.post("/drive/folders", {"name": ref.name, "parent_id": folder_id_of(parent)})
-        return {"id": folder["id"], "path": join_path(str(parent.get("path") or "/"), ref.name), "folder": folder, "created": True}
+        return {
+            "id": folder["id"],
+            "path": join_path(str(parent.get("path") or "/"), ref.name),
+            "folder": folder,
+            "created": True,
+        }
 
     return run_batch(ctx, ctx.args.paths, make, human=_render_mkdir)
 
@@ -242,7 +266,12 @@ def mv(ctx: Context) -> int:
     try:
         destination = resolve_folder(ctx, destination_ref)
     except CliError as error:
-        if error.code != "path_not_found" or len(sources) != 1 or destination_ref.item_id is not None or destination_ref.must_be_folder:
+        if (
+            error.code != "path_not_found"
+            or len(sources) != 1
+            or destination_ref.item_id is not None
+            or destination_ref.must_be_folder
+        ):
             raise
         new_name = _check_name(destination_ref.name)
         destination = resolve_folder(ctx, destination_ref.parent)
@@ -254,7 +283,13 @@ def mv(ctx: Context) -> int:
         before = source.get("path")
         _move(ctx, source, target_folder, new_name)
         name = new_name or (source["folder"]["name"] if source.get("kind") == "folder" else source["asset"]["filename"])
-        return {"id": item_id(source), "kind": source.get("kind"), "from": before, "path": join_path(target_path, name), "status": "moved"}
+        return {
+            "id": item_id(source),
+            "kind": source.get("kind"),
+            "from": before,
+            "path": join_path(target_path, name),
+            "status": "moved",
+        }
 
     return run_batch(ctx, sources, move_one, human=_render_moved)
 
@@ -269,7 +304,13 @@ def rename(ctx: Context) -> int:
     before = str(source.get("path") or "/")
     _rename(ctx, source, new_name)
     parent = before.rsplit("/", 1)[0] or "/"
-    item = {"id": item_id(source), "kind": source.get("kind"), "from": before, "path": join_path(parent, new_name), "status": "renamed"}
+    item = {
+        "id": item_id(source),
+        "kind": source.get("kind"),
+        "from": before,
+        "path": join_path(parent, new_name),
+        "status": "renamed",
+    }
     ctx.out.result(item, _render_moved)
     return 0
 
@@ -330,10 +371,21 @@ COMMANDS = (
         ls,
         (
             arg("path", en=PATH_HELP[0], es=PATH_HELP[1], nargs="?"),
-            arg("-l", "--long", en="Show size, type, dates and indexing state", es="Muestra tamaño, tipo, fechas y estado", action="store_true"),
+            arg(
+                "-l",
+                "--long",
+                en="Show size, type, dates and indexing state",
+                es="Muestra tamaño, tipo, fechas y estado",
+                action="store_true",
+            ),
             arg("--limit", en="Page size (1-200)", es="Tamaño de página (1-200)", type=int, default=100),
             arg("--cursor", en="Continue from a next_cursor", es="Continúa desde un next_cursor"),
-            arg("--all", en="Follow cursors and list everything", es="Sigue los cursores y lista todo", action="store_true"),
+            arg(
+                "--all",
+                en="Follow cursors and list everything",
+                es="Sigue los cursores y lista todo",
+                action="store_true",
+            ),
         ),
         output="DriveListing",
     ),
@@ -345,9 +397,21 @@ COMMANDS = (
         (
             arg("path", en=PATH_HELP[0], es=PATH_HELP[1], nargs="?"),
             arg("--depth", en="Levels (1-20, default 3)", es="Niveles (1-20, por defecto 3)", type=int, default=3),
-            arg("--files", en="Include files (default)", es="Incluye archivos (por defecto)", action="store_true", default=True),
+            arg(
+                "--files",
+                en="Include files (default)",
+                es="Incluye archivos (por defecto)",
+                action="store_true",
+                default=True,
+            ),
             arg("--no-files", en="Only folders", es="Solo carpetas", action="store_false", dest="files"),
-            arg("--max-nodes", en="Maximum nodes (default 2000)", es="Máximo de nodos (por defecto 2000)", type=int, default=2000),
+            arg(
+                "--max-nodes",
+                en="Maximum nodes (default 2000)",
+                es="Máximo de nodos (por defecto 2000)",
+                type=int,
+                default=2000,
+            ),
         ),
         output="DriveTree",
     ),
@@ -365,7 +429,13 @@ COMMANDS = (
         "Crea carpetas (-p: también las intermedias, reutiliza existentes)",
         mkdir,
         (
-            arg("-p", "--parents", en="Create missing parents; succeed if it exists", es="Crea las intermedias; no falla si existe", action="store_true"),
+            arg(
+                "-p",
+                "--parents",
+                en="Create missing parents; succeed if it exists",
+                es="Crea las intermedias; no falla si existe",
+                action="store_true",
+            ),
             arg("paths", en="Folder path", es="Ruta de la carpeta", nargs="+", metavar="PATH"),
         ),
         output="MkdirResult",

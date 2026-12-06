@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 from alembic import command
-
 from tests.integration.db.test_migration_0004 import _columns, _config, _tables
 
 BEFORE = "0011_photo_backup"
@@ -33,8 +32,7 @@ def test_0012_creates_asset_ocr_checks_cascades_and_downgrades_cleanly(tmp_path:
     with sqlite3.connect(db_path) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
-            "INSERT INTO asset_ocr_checks (asset_id, checked_at) "
-            "VALUES ('asset_old', '2026-01-02 00:00:00')"
+            "INSERT INTO asset_ocr_checks (asset_id, checked_at) VALUES ('asset_old', '2026-01-02 00:00:00')"
         )
         assert connection.execute(
             "SELECT asset_id, checked_at FROM asset_ocr_checks WHERE asset_id = 'asset_old'"
@@ -42,14 +40,12 @@ def test_0012_creates_asset_ocr_checks_cascades_and_downgrades_cleanly(tmp_path:
 
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(
-                "INSERT INTO asset_ocr_checks (asset_id, checked_at) "
-                "VALUES ('asset_old', '2026-01-03 00:00:00')"
+                "INSERT INTO asset_ocr_checks (asset_id, checked_at) VALUES ('asset_old', '2026-01-03 00:00:00')"
             )
 
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(
-                "INSERT INTO asset_ocr_checks (asset_id, checked_at) "
-                "VALUES ('asset_missing', '2026-01-03 00:00:00')"
+                "INSERT INTO asset_ocr_checks (asset_id, checked_at) VALUES ('asset_missing', '2026-01-03 00:00:00')"
             )
 
         connection.execute("DELETE FROM assets WHERE id = 'asset_old'")

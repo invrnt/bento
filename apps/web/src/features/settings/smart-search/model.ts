@@ -1,18 +1,34 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { SmartSearchErrorCode, SmartSearchNoSpaceDetails, SmartSearchState, SmartSearchStatus } from "../../../api/smartSearch";
+import type {
+  SmartSearchErrorCode,
+  SmartSearchNoSpaceDetails,
+  SmartSearchState,
+  SmartSearchStatus,
+} from "../../../api/smartSearch";
 import { smartSearchErrorCodes, smartSearchUpdateProgress } from "../../../api/smartSearch";
 import type { BadgeTone } from "../../../components/Badge";
-import { t } from "../../../i18n/dictionary";
 import type { MessageKey } from "../../../i18n/dictionary";
+import { t } from "../../../i18n/dictionary";
 import { appLocale, formatBytes, formatMessage } from "../../../lib/format";
 import { apiErrorBody } from "../../onboarding/apiErrors";
 import { formatCount } from "../../onboarding/format";
 
 /** States with work running in the background: poll often and show progress. */
-export const busyStates: ReadonlySet<SmartSearchState> = new Set<SmartSearchState>(["downloading", "verifying", "starting", "indexing"]);
+export const busyStates: ReadonlySet<SmartSearchState> = new Set<SmartSearchState>([
+  "downloading",
+  "verifying",
+  "starting",
+  "indexing",
+]);
 /** `POST /smart-search/cancel` is legal from these. */
-export const cancellableStates: ReadonlySet<SmartSearchState> = new Set<SmartSearchState>(["downloading", "paused", "verifying", "starting", "error"]);
+export const cancellableStates: ReadonlySet<SmartSearchState> = new Set<SmartSearchState>([
+  "downloading",
+  "paused",
+  "verifying",
+  "starting",
+  "error",
+]);
 /** Turning the switch off here asks to remove the installed model. */
 export const removableStates: ReadonlySet<SmartSearchState> = new Set<SmartSearchState>(["indexing", "ready"]);
 
@@ -35,7 +51,9 @@ const badges: Record<SmartSearchState, { label: MessageKey; pulse?: boolean; ton
 };
 
 export function formatPercent(percent: number): string {
-  return formatMessage("smartSearch.progress.percent", { percent: new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 0 }).format(Math.floor(percent)) });
+  return formatMessage("smartSearch.progress.percent", {
+    percent: new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 0 }).format(Math.floor(percent)),
+  });
 }
 
 export type SmartSearchProgressView = { kind: "download" | "indexing"; percent: number };
@@ -58,13 +76,20 @@ function ratio(done: number, total: number): number {
 /** One place that turns a status body into the copy, badge and progress the section shows. */
 export function describeSmartSearch(status: SmartSearchStatus): SmartSearchView {
   const badge = badges[status.state] ?? badges.off;
-  const view = (text: string, progress: SmartSearchProgressView | null = null, indeterminate = false): SmartSearchView => ({
+  const view = (
+    text: string,
+    progress: SmartSearchProgressView | null = null,
+    indeterminate = false,
+  ): SmartSearchView => ({
     badge: { label: t(badge.label), pulse: Boolean(badge.pulse), tone: badge.tone },
     indeterminate,
     progress,
     text,
   });
-  const download = { kind: "download" as const, percent: ratio(status.download.bytes_done, status.download.bytes_total) };
+  const download = {
+    kind: "download" as const,
+    percent: ratio(status.download.bytes_done, status.download.bytes_total),
+  };
   const bytes = { done: formatBytes(status.download.bytes_done), total: formatBytes(status.download.bytes_total) };
 
   switch (status.state) {
@@ -81,7 +106,10 @@ export function describeSmartSearch(status: SmartSearchStatus): SmartSearchView 
     case "indexing":
       return status.indexing.total > 0
         ? view(
-            formatMessage("smartSearch.state.indexing", { done: formatCount(status.indexing.done), total: formatCount(status.indexing.total) }),
+            formatMessage("smartSearch.state.indexing", {
+              done: formatCount(status.indexing.done),
+              total: formatCount(status.indexing.total),
+            }),
             { kind: "indexing", percent: ratio(status.indexing.done, status.indexing.total) },
           )
         : view(t("smartSearch.state.indexingStart"), null, true);
@@ -99,11 +127,15 @@ export function describeUpdate(status: SmartSearchStatus): SmartSearchUpdateView
   const progress = smartSearchUpdateProgress(status);
   if (!progress) return null;
   const complete = progress.bytes_total > 0 && progress.bytes_done >= progress.bytes_total;
-  if (complete || progress.state === "verifying") return { indeterminate: true, percent: 100, text: t("smartSearch.update.verifying") };
+  if (complete || progress.state === "verifying")
+    return { indeterminate: true, percent: 100, text: t("smartSearch.update.verifying") };
   return {
     indeterminate: false,
     percent: ratio(progress.bytes_done, progress.bytes_total),
-    text: formatMessage("smartSearch.update.downloading", { done: formatBytes(progress.bytes_done), total: formatBytes(progress.bytes_total) }),
+    text: formatMessage("smartSearch.update.downloading", {
+      done: formatBytes(progress.bytes_done),
+      total: formatBytes(progress.bytes_total),
+    }),
   };
 }
 
@@ -129,7 +161,8 @@ export function actionErrorMessage(error: unknown): string {
   if (body?.code === smartSearchErrorCodes.stateConflict) return t("smartSearch.error.conflict");
   if (body?.code === smartSearchErrorCodes.noSpace) {
     const details = body.details as Partial<SmartSearchNoSpaceDetails>;
-    if (typeof details.required_bytes === "number" && typeof details.free_bytes === "number") return spaceMessage(details.required_bytes, details.free_bytes);
+    if (typeof details.required_bytes === "number" && typeof details.free_bytes === "number")
+      return spaceMessage(details.required_bytes, details.free_bytes);
     return t("smartSearch.state.error.space");
   }
   return t("smartSearch.error.action");
@@ -156,7 +189,12 @@ export function nextAnnouncement(previous: Announcement | null, status: SmartSea
   const bucket = view.progress ? Math.floor(view.progress.percent / 10) : -1;
   if (!previous) return { bucket, key, message: "" };
   if (previous.key === key && previous.bucket === bucket) return null;
-  const message = view.progress ? formatMessage("smartSearch.announce.progress", { percent: formatPercent(view.progress.percent), state: view.text }) : view.text;
+  const message = view.progress
+    ? formatMessage("smartSearch.announce.progress", {
+        percent: formatPercent(view.progress.percent),
+        state: view.text,
+      })
+    : view.text;
   return { bucket, key, message };
 }
 

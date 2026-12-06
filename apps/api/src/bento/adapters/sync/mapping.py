@@ -189,7 +189,9 @@ def split_composite_key(tracked: TrackedModel, key: str) -> tuple[str, ...]:
         raise ValueError(f"{tracked.entity.value} has a plain id key")
     parts = tuple(key.split(":", count - 1))
     if len(parts) != count or not all(parts[:-1]):
-        raise ValueError(f"{tracked.entity.value} keys look like " + ":".join(f"<{name}>" for name in tracked.key_fields))
+        raise ValueError(
+            f"{tracked.entity.value} keys look like " + ":".join(f"<{name}>" for name in tracked.key_fields)
+        )
     if tracked.entity == SyncEntity.ALBUM_ITEM and not parts[-1]:
         raise ValueError("album item keys look like <album_id>:<asset_id>")
     return parts

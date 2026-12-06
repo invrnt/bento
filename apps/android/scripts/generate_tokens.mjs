@@ -7,7 +7,7 @@
 // OKLCH is converted to sRGB at generation time with the CSS Color 4 gamut-mapping algorithm
 // (chroma reduction until the clipped color is within ΔEOK 0.02), the same one browsers use.
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -182,7 +182,11 @@ function parseShadow(value) {
     const inset = layer.startsWith("inset ");
     const body = inset ? layer.slice(6) : layer;
     const colorStart = body.search(/(light-dark|oklch)\(/);
-    const lengths = body.slice(0, colorStart).trim().split(/\s+/).map((l) => (l === "0" ? 0 : remToDp(l)));
+    const lengths = body
+      .slice(0, colorStart)
+      .trim()
+      .split(/\s+/)
+      .map((l) => (l === "0" ? 0 : remToDp(l)));
     const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
     return { inset, x, y, blur, spread, color: parseThemedColor(body.slice(colorStart).trim()) };
   });
@@ -200,16 +204,30 @@ export function parseTokens(css) {
     const m = name.match(/^--text-([\w]+)$/);
     if (m) text.push({ name: m[1], size: remToDp(value), lineHeight: remToDp(decl.get(`${name}--line-height`)) });
   }
-  const tracking = [...decl].filter(([n]) => n.startsWith("--tracking-")).map(([n, v]) => ({ name: n.slice(11), em: Number(v.replace("em", "")) }));
-  const radius = [...decl].filter(([n]) => n.startsWith("--radius-")).map(([n, v]) => ({ name: n.slice(9), dp: remToDp(v) }));
-  const shadows = [...decl].filter(([n]) => n.startsWith("--shadow-")).map(([n, v]) => ({ name: n.slice(9), layers: parseShadow(v) }));
+  const tracking = [...decl]
+    .filter(([n]) => n.startsWith("--tracking-"))
+    .map(([n, v]) => ({ name: n.slice(11), em: Number(v.replace("em", "")) }));
+  const radius = [...decl]
+    .filter(([n]) => n.startsWith("--radius-"))
+    .map(([n, v]) => ({ name: n.slice(9), dp: remToDp(v) }));
+  const shadows = [...decl]
+    .filter(([n]) => n.startsWith("--shadow-"))
+    .map(([n, v]) => ({ name: n.slice(9), layers: parseShadow(v) }));
   const easing = [...decl]
     .filter(([n]) => n.startsWith("--ease-"))
-    .map(([n, v]) => ({ name: n.slice(7), points: v.match(/cubic-bezier\(([^)]+)\)/)[1].split(",").map(Number) }));
+    .map(([n, v]) => ({
+      name: n.slice(7),
+      points: v
+        .match(/cubic-bezier\(([^)]+)\)/)[1]
+        .split(",")
+        .map(Number),
+    }));
   const animations = [...decl]
     .filter(([n]) => n.startsWith("--animate-"))
     .map(([n, v]) => ({ name: n.slice(10), ms: ms(v.split(" ")[1]) }));
-  const durations = [...decl].filter(([n]) => n.startsWith("--duration-")).map(([n, v]) => ({ name: n.slice(11), ms: ms(v) }));
+  const durations = [...decl]
+    .filter(([n]) => n.startsWith("--duration-"))
+    .map(([n, v]) => ({ name: n.slice(11), ms: ms(v) }));
   const sizes = [...decl]
     .filter(([n]) => n.startsWith("--size-"))
     .map(([n, v]) => ({ name: n.slice(7), dp: remToDp(v) }));
@@ -233,7 +251,7 @@ export function emitKotlin(tokens) {
   const themed = tokens.colors.filter((c) => !["media", "media-raised"].includes(c.name));
   const lines = [];
   lines.push(header("apps/web/src/styles/tokens.css"));
-  lines.push("@file:Suppress(\"MagicNumber\", \"ktlint\")");
+  lines.push('@file:Suppress("MagicNumber", "ktlint")');
   lines.push("");
   lines.push("package dev.bento.designsystem.generated");
   lines.push("");
@@ -251,7 +269,9 @@ export function emitKotlin(tokens) {
   lines.push("");
   lines.push("/** One shadow layer: CSS `x y blur spread color`, in dp. */");
   lines.push("@Immutable");
-  lines.push("public data class BentoShadowLayer(val x: Dp, val y: Dp, val blur: Dp, val spread: Dp, val color: Color, val inset: Boolean)");
+  lines.push(
+    "public data class BentoShadowLayer(val x: Dp, val y: Dp, val blur: Dp, val spread: Dp, val color: Color, val inset: Boolean)",
+  );
   lines.push("");
   lines.push("@Immutable");
   lines.push("public data class BentoShadowTokens(");
@@ -260,19 +280,28 @@ export function emitKotlin(tokens) {
   lines.push("");
   lines.push("public object BentoTokens {");
   for (const theme of ["light", "dark"]) {
-    lines.push(`    public val ${theme === "light" ? "LightColors" : "DarkColors"}: BentoColorTokens = BentoColorTokens(`);
+    lines.push(
+      `    public val ${theme === "light" ? "LightColors" : "DarkColors"}: BentoColorTokens = BentoColorTokens(`,
+    );
     for (const c of themed) {
-      const comment = singleColors.has(c.name) ? "" : `, // ${toHex(c[theme])}${c[theme].a < 255 ? ` @ ${(c[theme].a / 255).toFixed(3)}` : ""}`;
+      const comment = singleColors.has(c.name)
+        ? ""
+        : `, // ${toHex(c[theme])}${c[theme].a < 255 ? ` @ ${(c[theme].a / 255).toFixed(3)}` : ""}`;
       lines.push(`        ${camel(c.name)} = Color(0x${toArgbHex(c[theme])})${comment || ","}`);
     }
     lines.push("    )");
     lines.push("");
   }
   for (const theme of ["light", "dark"]) {
-    lines.push(`    public val ${theme === "light" ? "LightShadows" : "DarkShadows"}: BentoShadowTokens = BentoShadowTokens(`);
+    lines.push(
+      `    public val ${theme === "light" ? "LightShadows" : "DarkShadows"}: BentoShadowTokens = BentoShadowTokens(`,
+    );
     for (const s of tokens.shadows) {
       const layers = s.layers
-        .map((l) => `BentoShadowLayer(${kDp(l.x)}, ${kDp(l.y)}, ${kDp(l.blur)}, ${kDp(l.spread)}, Color(0x${toArgbHex(l.color[theme])}), inset = ${l.inset})`)
+        .map(
+          (l) =>
+            `BentoShadowLayer(${kDp(l.x)}, ${kDp(l.y)}, ${kDp(l.blur)}, ${kDp(l.spread)}, Color(0x${toArgbHex(l.color[theme])}), inset = ${l.inset})`,
+        )
         .join(", ");
       lines.push(`        ${camel(s.name)} = listOf(${layers}),`);
     }
@@ -286,7 +315,8 @@ export function emitKotlin(tokens) {
   }
   lines.push("");
   lines.push("    public object Radius {");
-  for (const r of tokens.radius) lines.push(`        public val ${camel(r.name === "2xl" ? "xxl" : r.name)}: Dp = ${kDp(r.dp)}`);
+  for (const r of tokens.radius)
+    lines.push(`        public val ${camel(r.name === "2xl" ? "xxl" : r.name)}: Dp = ${kDp(r.dp)}`);
   lines.push("        /** Mobile exception: 48 dp fields and buttons use 12 dp (design-system/android.md §3). */");
   lines.push(`        public val controlMobile: Dp = ${kDp(mobile.radiusControl)}`);
   lines.push("    }");
@@ -312,7 +342,8 @@ export function emitKotlin(tokens) {
     const name = camel(t.name.replace(/^(\d)xl$/, "xl$1").replace(/^2xs$/, "xxs"));
     lines.push(`        public val ${name}: Pair<Float, Float> = ${kNum(t.size)} to ${kNum(t.lineHeight)}`);
   }
-  for (const t of tokens.tracking) lines.push(`        public val tracking${camel("-" + t.name)}: Float = ${kNum(t.em)} // em`);
+  for (const t of tokens.tracking)
+    lines.push(`        public val tracking${camel("-" + t.name)}: Float = ${kNum(t.em)} // em`);
   lines.push("    }");
   lines.push("");
   lines.push("    public object Duration {");
@@ -322,7 +353,9 @@ export function emitKotlin(tokens) {
   lines.push("");
   lines.push("    public object Easing {");
   for (const e of tokens.easing) {
-    lines.push(`        public val ${camel("ease-" + e.name)}: CubicBezierEasing = CubicBezierEasing(${e.points.map(kNum).join(", ")})`);
+    lines.push(
+      `        public val ${camel("ease-" + e.name)}: CubicBezierEasing = CubicBezierEasing(${e.points.map(kNum).join(", ")})`,
+    );
   }
   lines.push("    }");
   lines.push("}");
@@ -335,7 +368,9 @@ const xmlName = (name) => `bento_${name.replace(/-/g, "_")}`;
 export function emitColorsXml(tokens, theme) {
   const lines = ['<?xml version="1.0" encoding="utf-8"?>'];
   lines.push(`<!-- ${header("apps/web/src/styles/tokens.css").slice(3)} -->`);
-  lines.push("<!-- Color resources for system surfaces (launcher, splash, notification, AVD). Compose uses BentoTokens. -->");
+  lines.push(
+    "<!-- Color resources for system surfaces (launcher, splash, notification, AVD). Compose uses BentoTokens. -->",
+  );
   lines.push("<resources>");
   for (const c of tokens.colors) {
     const v = c[theme];
@@ -382,7 +417,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const check = process.argv.includes("--check");
   const drift = writeOrCheck(generate(readFileSync(paths.tokensCss, "utf8")), check);
   if (drift.length) {
-    console.error(`Design tokens drifted from tokens.css; run \`npm run generate\` in apps/android/scripts:\n  ${drift.join("\n  ")}`);
+    console.error(
+      `Design tokens drifted from tokens.css; run \`npm run generate\` in apps/android/scripts:\n  ${drift.join("\n  ")}`,
+    );
     process.exit(1);
   }
   if (!check) console.log("Bento tokens generated.");

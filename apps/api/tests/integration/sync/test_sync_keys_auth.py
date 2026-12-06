@@ -13,14 +13,6 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import text
-
-from bento.application.drive import CreateFolderCommand
-from bento.application.sync.codec import b64url_decode, b64url_encode
-from bento.application.sync.keys import build_keys_message, parse_keys_message
-from bento.domain.security import DeviceIdentity, VaultKeyring
-from bento.domain.sync import SyncEntity, SyncMessageKind
-from bento.domain.vault import canonical_json
-from bento.infrastructure.db.engine import session_scope
 from tests.integration.sync.support import (
     CRYPTO,
     SyncClock,
@@ -31,6 +23,14 @@ from tests.integration.sync.support import (
     synced_state,
 )
 
+from bento.application.drive import CreateFolderCommand
+from bento.application.sync.codec import b64url_decode, b64url_encode
+from bento.application.sync.keys import build_keys_message, parse_keys_message
+from bento.domain.security import DeviceIdentity, VaultKeyring
+from bento.domain.sync import SyncEntity, SyncMessageKind
+from bento.domain.vault import canonical_json
+from bento.infrastructure.db.engine import session_scope
+
 Trio = tuple[SyncDevice, SyncDevice, SyncDevice]
 
 
@@ -38,7 +38,9 @@ Trio = tuple[SyncDevice, SyncDevice, SyncDevice]
 def trio(tmp_path: Path) -> Trio:
     clock = SyncClock()
     cloud = tmp_path / "cloud"
-    laptop, desktop, phone = (make_cloud_device(tmp_path, cloud, name, clock) for name in ("laptop", "desktop", "phone"))
+    laptop, desktop, phone = (
+        make_cloud_device(tmp_path, cloud, name, clock) for name in ("laptop", "desktop", "phone")
+    )
 
     async def setup() -> None:
         await create_vault(laptop)
@@ -50,7 +52,11 @@ def trio(tmp_path: Path) -> Trio:
             for device in (laptop, desktop, phone):
                 await device.sync()
         for device in (laptop, desktop, phone):
-            assert {item.id for item in await device.devices.list()} == {laptop.device_id, desktop.device_id, phone.device_id}
+            assert {item.id for item in await device.devices.list()} == {
+                laptop.device_id,
+                desktop.device_id,
+                phone.device_id,
+            }
 
     asyncio.run(setup())
     return laptop, desktop, phone
@@ -66,7 +72,11 @@ async def post_keys(
 ) -> bytes:
     """Any device signed in to the account can post to the Sync channel."""
     payload = build_keys_message(
-        CRYPTO, sender, keyring, {item.device_id: item.vault.identity.public_key for item in recipients}, removed_device_ids=removed
+        CRYPTO,
+        sender,
+        keyring,
+        {item.device_id: item.vault.identity.public_key for item in recipients},
+        removed_device_ids=removed,
     )
     await post_raw(poster, payload)
     return payload
@@ -267,8 +277,13 @@ def test_v1_keys_messages_are_rejected(trio: Trio) -> None:
         sealed = CRYPTO.seal_for_device(
             desktop.vault.identity.public_key, CRYPTO.keyring_to_bytes(rotated), aad=context.layout.vault_id.encode()
         )
-        v1 = {"bento": "keys", "v": 1, "vault_id": context.layout.vault_id, "epoch": 2,
-              "grants": {desktop.device_id: b64url_encode(sealed)}}
+        v1 = {
+            "bento": "keys",
+            "v": 1,
+            "vault_id": context.layout.vault_id,
+            "epoch": 2,
+            "grants": {desktop.device_id: b64url_encode(sealed)},
+        }
         await post_raw(laptop, canonical_json(v1))
         await desktop.pull()
         assert epochs(desktop) == (1, {1})

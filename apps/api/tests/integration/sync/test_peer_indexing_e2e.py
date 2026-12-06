@@ -23,12 +23,15 @@ from typing import Any
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
+from tests.integration.db.support import migrated_session_factory
+from tests.integration.search.vector_support import seeded_unit, space
+from tests.integration.sync.support import SyncClock
 
 from bento.adapters.embeddings import SQLiteEmbeddingMetadataContext, SQLiteEmbeddingTextCatalog
 from bento.adapters.jobs.sqlite_queue import SQLiteJobQueue
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog
 from bento.adapters.ocr import SQLiteOCRCompletionStore
-from bento.adapters.repositories import SQLiteAssetRepository, SqlAssetSourceRepository
+from bento.adapters.repositories import SqlAssetSourceRepository, SQLiteAssetRepository
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
 from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
 from bento.adapters.settings import SQLiteSettingsRepository
@@ -60,9 +63,6 @@ from bento.infrastructure.db.models import (
 )
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.integration.db.support import migrated_session_factory
-from tests.integration.search.vector_support import seeded_unit, space
-from tests.integration.sync.support import SyncClock
 
 PHONE_DEVICE_ID = "dev_phone_e2e"
 DESKTOP_DEVICE_ID = "dev_desktop_e2e"
@@ -483,9 +483,7 @@ def test_peer_sync_preview_only_ocr_embedding_and_reindex_idempotency(tmp_path: 
 
         # Confirm Asset B's empty ocr_text recorded its sync field clock
         with session_scope(node.factory) as session:
-            assert (
-                session.get(SyncFieldClockModel, (SyncEntity.ASSET_INDEX.value, "asset_b", "ocr_text")) is not None
-            )
+            assert session.get(SyncFieldClockModel, (SyncEntity.ASSET_INDEX.value, "asset_b", "ocr_text")) is not None
 
         # Trigger enqueued OCR ONLY for Asset A, and EMBEDDING ONLY for Assets A and B
         assert _queued_asset_ids(node.factory, JobType.OCR) == ["asset_a"]
@@ -525,8 +523,7 @@ def test_peer_sync_preview_only_ocr_embedding_and_reindex_idempotency(tmp_path: 
         pending = await node.sync.outbox.pending(limit=100)
         index_ops = [entry.operation for entry in pending if entry.operation.entity == SyncEntity.ASSET_INDEX]
         assert any(
-            op.entity_id == "asset_a" and op.fields.get("ocr_text") == "Recibo farmacia 42 EUR"
-            for op in index_ops
+            op.entity_id == "asset_a" and op.fields.get("ocr_text") == "Recibo farmacia 42 EUR" for op in index_ops
         )
         assert any(
             op.entity_id == "asset_a"

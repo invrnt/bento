@@ -63,9 +63,7 @@ class SelectiveJobQueuePort(JobQueuePort, Protocol):
 
 
 class ActiveJobsPort(Protocol):
-    async def has_active(
-        self, asset_id: str, *, types: frozenset[JobType], exclude_job_id: str | None = None
-    ) -> bool:
+    async def has_active(self, asset_id: str, *, types: frozenset[JobType], exclude_job_id: str | None = None) -> bool:
         """Whether the asset has queued, running, or retrying jobs of these types (other than `exclude_job_id`)."""
         ...
 

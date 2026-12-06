@@ -14,7 +14,9 @@ afterEach(async () => {
 
 class FakePowerMonitor extends EventEmitter {
   battery = false;
-  isOnBatteryPower(): boolean { return this.battery; }
+  isOnBatteryPower(): boolean {
+    return this.battery;
+  }
 }
 
 describe("power reporting", () => {
@@ -35,9 +37,21 @@ describe("power reporting", () => {
       monitor,
       client,
       isReady: () => ready,
-      schedule: (callback) => { polls.push(callback); return () => undefined; },
+      schedule: (callback) => {
+        polls.push(callback);
+        return () => undefined;
+      },
     });
-    return { bodies, client, monitor, polls, reporter, setReady: (value: boolean) => { ready = value; } };
+    return {
+      bodies,
+      client,
+      monitor,
+      polls,
+      reporter,
+      setReady: (value: boolean) => {
+        ready = value;
+      },
+    };
   }
 
   it("reports the initial state and every battery/AC transition once", async () => {
@@ -89,7 +103,9 @@ describe("recovery kit PDF saving", () => {
     const mainFrame = { processId: 7, routingId: 1, parent: null };
     const webContents = { mainFrame, printToPDF: vi.fn(async () => pdfBytes) };
     const window = { webContents, isDestroyed: () => false };
-    const showSaveDialog = vi.fn(async (_window: unknown, options: { defaultPath: string }) => dialogResult(options.defaultPath));
+    const showSaveDialog = vi.fn(async (_window: unknown, options: { defaultPath: string }) =>
+      dialogResult(options.defaultPath),
+    );
     const saver = new PdfSaver({
       window: () => window,
       documentsDirectory: () => root,
@@ -103,9 +119,15 @@ describe("recovery kit PDF saving", () => {
   }
 
   it("prints the main window to A4 with backgrounds and writes the chosen file atomically", async () => {
-    const { pdfBytes, root, saver, showSaveDialog, trusted, webContents } = await fixture((defaultPath) => ({ canceled: false, filePath: defaultPath }));
+    const { pdfBytes, root, saver, showSaveDialog, trusted, webContents } = await fixture((defaultPath) => ({
+      canceled: false,
+      filePath: defaultPath,
+    }));
     const expected = Buffer.from(pdfBytes);
-    await expect(saver.save(trusted, {})).resolves.toEqual({ saved: true, fileName: "Kit de recuperación de Bento.pdf" });
+    await expect(saver.save(trusted, {})).resolves.toEqual({
+      saved: true,
+      fileName: "Kit de recuperación de Bento.pdf",
+    });
     expect(webContents.printToPDF).toHaveBeenCalledWith({ printBackground: true, pageSize: "A4" });
     expect(showSaveDialog.mock.calls[0]?.[1]).toMatchObject({
       defaultPath: path.join(root, "Kit de recuperación de Bento.pdf"),
@@ -120,18 +142,30 @@ describe("recovery kit PDF saving", () => {
   });
 
   it("uses a sanitized suggestion and appends the .pdf extension", async () => {
-    const { root, saver, showSaveDialog, trusted } = await fixture((defaultPath) => ({ canceled: false, filePath: defaultPath.replace(/\.pdf$/u, "") }));
-    await expect(saver.save(trusted, { suggestedName: "Mi kit" })).resolves.toEqual({ saved: true, fileName: "Mi kit.pdf" });
+    const { root, saver, showSaveDialog, trusted } = await fixture((defaultPath) => ({
+      canceled: false,
+      filePath: defaultPath.replace(/\.pdf$/u, ""),
+    }));
+    await expect(saver.save(trusted, { suggestedName: "Mi kit" })).resolves.toEqual({
+      saved: true,
+      fileName: "Mi kit.pdf",
+    });
     expect(showSaveDialog.mock.calls[0]?.[1].defaultPath).toBe(path.join(root, "Mi kit.pdf"));
     expect(pdfFileName(undefined, "Fallback.pdf")).toBe("Fallback.pdf");
     expect(pdfFileName("Kit.PDF", "x")).toBe("Kit.PDF");
   });
 
   it("never replaces an existing file the dialog did not confirm after appending .pdf", async () => {
-    const { root, saver, trusted } = await fixture((defaultPath) => ({ canceled: false, filePath: defaultPath.replace(/\.pdf$/u, "") }));
+    const { root, saver, trusted } = await fixture((defaultPath) => ({
+      canceled: false,
+      filePath: defaultPath.replace(/\.pdf$/u, ""),
+    }));
     await writeFile(path.join(root, "Mi kit.pdf"), "existing kit");
     await writeFile(path.join(root, "Mi kit (2).pdf"), "second kit");
-    await expect(saver.save(trusted, { suggestedName: "Mi kit" })).resolves.toEqual({ saved: true, fileName: "Mi kit (3).pdf" });
+    await expect(saver.save(trusted, { suggestedName: "Mi kit" })).resolves.toEqual({
+      saved: true,
+      fileName: "Mi kit (3).pdf",
+    });
     expect(await readFile(path.join(root, "Mi kit.pdf"), "utf8")).toBe("existing kit");
     expect(await readFile(path.join(root, "Mi kit (2).pdf"), "utf8")).toBe("second kit");
     expect(await readFile(path.join(root, "Mi kit (3).pdf"), "utf8")).toBe("%PDF-1.7 recovery kit");
@@ -142,7 +176,10 @@ describe("recovery kit PDF saving", () => {
   it("still replaces a .pdf path the dialog confirmed", async () => {
     const { root, saver, trusted } = await fixture((defaultPath) => ({ canceled: false, filePath: defaultPath }));
     await writeFile(path.join(root, "Kit de recuperación de Bento.pdf"), "old kit");
-    await expect(saver.save(trusted, {})).resolves.toEqual({ saved: true, fileName: "Kit de recuperación de Bento.pdf" });
+    await expect(saver.save(trusted, {})).resolves.toEqual({
+      saved: true,
+      fileName: "Kit de recuperación de Bento.pdf",
+    });
     expect(await readFile(path.join(root, "Kit de recuperación de Bento.pdf"), "utf8")).toBe("%PDF-1.7 recovery kit");
   });
 
@@ -154,8 +191,20 @@ describe("recovery kit PDF saving", () => {
 
   it.each([
     ["another webContents", (trusted: { sender: unknown; senderFrame: object }) => ({ ...trusted, sender: {} })],
-    ["a subframe", (trusted: { sender: unknown; senderFrame: object }) => ({ ...trusted, senderFrame: { processId: 7, routingId: 2, parent: {} } })],
-    ["a frame from another process", (trusted: { sender: unknown; senderFrame: object }) => ({ ...trusted, senderFrame: { processId: 8, routingId: 1, parent: null } })],
+    [
+      "a subframe",
+      (trusted: { sender: unknown; senderFrame: object }) => ({
+        ...trusted,
+        senderFrame: { processId: 7, routingId: 2, parent: {} },
+      }),
+    ],
+    [
+      "a frame from another process",
+      (trusted: { sender: unknown; senderFrame: object }) => ({
+        ...trusted,
+        senderFrame: { processId: 8, routingId: 1, parent: null },
+      }),
+    ],
     ["a missing frame", (trusted: { sender: unknown; senderFrame: object }) => ({ ...trusted, senderFrame: null })],
   ])("refuses requests from %s before printing", async (_label, mutate) => {
     const { saver, showSaveDialog, trusted, webContents } = await fixture(() => ({ canceled: true }));
@@ -173,7 +222,10 @@ describe("recovery kit PDF saving", () => {
       defaultFileName: "Kit.pdf",
       dialogTitle: "t",
       filterName: "PDF",
-      showSaveDialog: () => new Promise((resolve) => { finish = resolve; }),
+      showSaveDialog: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
     });
     const first = pending.save(trusted, {});
     await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
@@ -188,7 +240,9 @@ describe("recovery kit PDF saving", () => {
     roots.push(root);
     const target = path.join(root, "kit.pdf");
     await writeFileAtomic(target, Buffer.from("old"), { exclusive: true });
-    await expect(writeFileAtomic(target, Buffer.from("new"), { exclusive: true })).rejects.toMatchObject({ code: "EEXIST" });
+    await expect(writeFileAtomic(target, Buffer.from("new"), { exclusive: true })).rejects.toMatchObject({
+      code: "EEXIST",
+    });
     expect(await readFile(target, "utf8")).toBe("old");
     expect(await readdir(root)).toEqual(["kit.pdf"]);
   });

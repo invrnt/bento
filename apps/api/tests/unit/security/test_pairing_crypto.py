@@ -3,12 +3,12 @@ from __future__ import annotations
 import unicodedata
 
 import pytest
+from tests.unit.security.crypto_support import DeterministicRandom, flip_bit
 
 from bento.adapters.security import SAS_EMOJIS, PairingCryptoFactory, PairingCryptoSession, verify_commitment
 from bento.adapters.security.pairing_crypto import MAX_FRAME_BYTES, sas_from_bits
 from bento.domain.errors import IntegrityError, ValidationFailedError
 from bento.domain.pairing import PairingCode
-from tests.unit.security.crypto_support import DeterministicRandom, flip_bit
 
 factory = PairingCryptoFactory()
 PASSWORD = PairingCode.parse("K7Q2-MXR9-T4WA").password
@@ -317,7 +317,10 @@ def test_fallback_grant_key_agrees_and_is_separate_from_the_sas() -> None:
     assert guest_key == host_key and len(guest_key) == 32
     assert host.grant_key_with(guest.public_key(), **{**transcript, "request_id": "req_other"}) != host_key  # type: ignore[arg-type]
     intruder = factory.fallback_keys()
-    assert intruder.grant_key_with(guest.public_key(), **_transcript(guest.public_key(), intruder.public_key())) != host_key  # type: ignore[arg-type]
+    assert (
+        intruder.grant_key_with(guest.public_key(), **_transcript(guest.public_key(), intruder.public_key()))
+        != host_key
+    )  # type: ignore[arg-type]
     for keys, peer, call_transcript in (
         (host, intruder.public_key(), transcript),
         (intruder, guest.public_key(), transcript),
@@ -337,7 +340,9 @@ def test_fallback_grant_only_opens_for_the_sas_verified_host() -> None:
 
     # A channel writer knows every public value but neither ephemeral private key.
     forged = intruder.seal_grant(
-        guest.public_key(), b"attacker keyring", **_transcript(guest.public_key(), intruder.public_key())  # type: ignore[arg-type]
+        guest.public_key(),
+        b"attacker keyring",
+        **_transcript(guest.public_key(), intruder.public_key()),  # type: ignore[arg-type]
     )
     tampered = (flip_bit(grant, 0), flip_bit(grant, 12 * 8), flip_bit(grant, len(grant) * 8 - 1))  # nonce, body, tag
     for bad in (forged, *tampered, grant[:20], b"", grant + b"x"):

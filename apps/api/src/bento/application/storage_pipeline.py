@@ -201,7 +201,9 @@ class StoragePipelineService:
 
     async def claim_batch_companions(self, job: Job, *, worker_id: str) -> tuple[Job, ...]:
         """Other due thumbnail/preview uploads to send in the same album as `job` (claimed for this worker)."""
-        if job.type != JobType.REMOTE_UPLOAD or job.payload.get("kind") not in {kind.value for kind in SMALL_BLOB_KINDS}:
+        if job.type != JobType.REMOTE_UPLOAD or job.payload.get("kind") not in {
+            kind.value for kind in SMALL_BLOB_KINDS
+        }:
             return ()
         if self._remote() is None:
             return ()
@@ -248,7 +250,9 @@ class StoragePipelineService:
         """Returns the uploads still to be sent one by one."""
         store = pending[0].store
         uploads = [
-            RemoteBlobUpload(source_ref=str(item.path), asset_id=item.asset_id, kind=item.blob_ref.kind, metadata=item.metadata)
+            RemoteBlobUpload(
+                source_ref=str(item.path), asset_id=item.asset_id, kind=item.blob_ref.kind, metadata=item.metadata
+            )
             for item in pending
         ]
         try:
@@ -272,7 +276,9 @@ class StoragePipelineService:
             LOGGER.warning("Album upload of %s small blobs failed (%s); uploading them one by one", len(pending), code)
             return pending
         if len(remote_refs) != len(pending):
-            LOGGER.warning("Album upload returned %s refs for %s blobs; uploading them one by one", len(remote_refs), len(pending))
+            LOGGER.warning(
+                "Album upload returned %s refs for %s blobs; uploading them one by one", len(remote_refs), len(pending)
+            )
             return pending
         for item, remote_ref in zip(pending, remote_refs, strict=True):
             try:
@@ -357,7 +363,9 @@ class StoragePipelineService:
             run_after = self._clock.now() + timedelta(seconds=delay_seconds)
         job = await self._jobs.enqueue(
             type=JobType.REMOTE_UPLOAD,
-            priority=REMOTE_UPLOAD_PRIORITY_ORIGINAL if blob_ref.kind == BlobKind.ORIGINAL else REMOTE_UPLOAD_PRIORITY_DERIVED,
+            priority=REMOTE_UPLOAD_PRIORITY_ORIGINAL
+            if blob_ref.kind == BlobKind.ORIGINAL
+            else REMOTE_UPLOAD_PRIORITY_DERIVED,
             payload=payload,
             asset_id=blob_ref.asset_id,
             max_attempts=REMOTE_UPLOAD_MAX_ATTEMPTS,
@@ -369,7 +377,9 @@ class StoragePipelineService:
 
 
 def _uploadable(blob_ref: BlobRef) -> bool:
-    return blob_ref.backend == StorageBackend.LOCAL and blob_ref.kind in UPLOADABLE_KINDS and blob_ref.asset_id is not None
+    return (
+        blob_ref.backend == StorageBackend.LOCAL and blob_ref.kind in UPLOADABLE_KINDS and blob_ref.asset_id is not None
+    )
 
 
 async def _upload_metadata(blob_ref: BlobRef, asset: AssetMetadata, path: Path) -> AssetMetadata:

@@ -39,30 +39,44 @@ export function parseSigningKeys(text) {
     } catch {
       throw new Error(`${SIGNING_KEY_ENV} key #${index + 1} could not be parsed`);
     }
-    if (key.asymmetricKeyType !== "ed25519") throw new Error(`${SIGNING_KEY_ENV} key #${index + 1} is not an Ed25519 key`);
+    if (key.asymmetricKeyType !== "ed25519")
+      throw new Error(`${SIGNING_KEY_ENV} key #${index + 1} is not an Ed25519 key`);
     return key;
   });
 }
 
 export async function signManifestFiles(manifestPaths, { signingKeyText, expectedPublicKey } = {}) {
-  const { encodeUpdatePublicKey, encodeUpdateSignature, parseUpdatePublicKey, signUpdateManifest, updateKeyId, verifyUpdateManifestSignature } = await signatures();
+  const {
+    encodeUpdatePublicKey,
+    encodeUpdateSignature,
+    parseUpdatePublicKey,
+    signUpdateManifest,
+    updateKeyId,
+    verifyUpdateManifestSignature,
+  } = await signatures();
   if (manifestPaths.length === 0) throw new Error("No updater manifests to sign");
   const keys = parseSigningKeys(signingKeyText);
   const publicKeys = keys.map((key) => createPublicKey(key));
-  if (new Set(publicKeys.map((key) => updateKeyId(key))).size !== publicKeys.length) throw new Error("Duplicate signing keys");
+  if (new Set(publicKeys.map((key) => updateKeyId(key))).size !== publicKeys.length)
+    throw new Error("Duplicate signing keys");
   if (expectedPublicKey) {
-    if (!parseUpdatePublicKey(expectedPublicKey)) throw new Error(`${PUBLIC_KEY_ENV} is not base64 of a raw 32-byte Ed25519 key`);
+    if (!parseUpdatePublicKey(expectedPublicKey))
+      throw new Error(`${PUBLIC_KEY_ENV} is not base64 of a raw 32-byte Ed25519 key`);
     if (!publicKeys.some((key) => encodeUpdatePublicKey(key) === expectedPublicKey)) {
-      throw new Error(`${PUBLIC_KEY_ENV} does not belong to any key in ${SIGNING_KEY_ENV}; builds would reject this release`);
+      throw new Error(
+        `${PUBLIC_KEY_ENV} does not belong to any key in ${SIGNING_KEY_ENV}; builds would reject this release`,
+      );
     }
   }
   const written = [];
   for (const manifestPath of manifestPaths) {
-    if (!MANIFEST_NAME.test(path.basename(manifestPath))) throw new Error(`Not an updater manifest: ${path.basename(manifestPath)}`);
+    if (!MANIFEST_NAME.test(path.basename(manifestPath)))
+      throw new Error(`Not an updater manifest: ${path.basename(manifestPath)}`);
     const manifest = await readFile(manifestPath);
     const signature = Buffer.from(encodeUpdateSignature(signUpdateManifest(manifest, keys)), "utf8");
     for (const publicKey of publicKeys) {
-      if (!verifyUpdateManifestSignature(manifest, signature, publicKey)) throw new Error("Signature self-check failed");
+      if (!verifyUpdateManifestSignature(manifest, signature, publicKey))
+        throw new Error("Signature self-check failed");
     }
     const target = `${manifestPath}.sig`;
     const temporary = `${target}.${process.pid}.tmp`;
@@ -73,7 +87,11 @@ export async function signManifestFiles(manifestPaths, { signingKeyText, expecte
       await rm(temporary, { force: true });
       throw error;
     }
-    written.push({ manifest: path.basename(manifestPath), signature: path.basename(target), keyIds: publicKeys.map((key) => updateKeyId(key)) });
+    written.push({
+      manifest: path.basename(manifestPath),
+      signature: path.basename(target),
+      keyIds: publicKeys.map((key) => updateKeyId(key)),
+    });
   }
   return written;
 }
@@ -92,19 +110,26 @@ async function main(arguments_) {
   if (arguments_[0] === "--generate-key") {
     if (arguments_.length !== 2) throw new Error("Usage: --generate-key <out.pem>");
     const publicKey = await generateSigningKey(path.resolve(arguments_[1]));
-    console.log(`Wrote a new Ed25519 signing key to ${arguments_[1]} (keep it secret; store it as ${SIGNING_KEY_ENV}).`);
+    console.log(
+      `Wrote a new Ed25519 signing key to ${arguments_[1]} (keep it secret; store it as ${SIGNING_KEY_ENV}).`,
+    );
     console.log(`${PUBLIC_KEY_ENV}=${publicKey}`);
     return;
   }
   if (arguments_[0] === "--public-key") {
-    for (const key of parseSigningKeys(process.env[SIGNING_KEY_ENV])) console.log(encodeUpdatePublicKey(createPublicKey(key)));
+    for (const key of parseSigningKeys(process.env[SIGNING_KEY_ENV]))
+      console.log(encodeUpdatePublicKey(createPublicKey(key)));
     return;
   }
-  const written = await signManifestFiles(arguments_.map((value) => path.resolve(value)), {
-    signingKeyText: process.env[SIGNING_KEY_ENV],
-    expectedPublicKey: process.env[PUBLIC_KEY_ENV]?.trim() || undefined,
-  });
-  for (const item of written) console.log(`signed ${item.manifest} -> ${item.signature} (key ids: ${item.keyIds.join(", ")})`);
+  const written = await signManifestFiles(
+    arguments_.map((value) => path.resolve(value)),
+    {
+      signingKeyText: process.env[SIGNING_KEY_ENV],
+      expectedPublicKey: process.env[PUBLIC_KEY_ENV]?.trim() || undefined,
+    },
+  );
+  for (const item of written)
+    console.log(`signed ${item.manifest} -> ${item.signature} (key ids: ${item.keyIds.join(", ")})`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

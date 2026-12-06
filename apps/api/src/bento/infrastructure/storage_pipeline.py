@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy.orm import Session, sessionmaker
 
 from bento.adapters.backup.activity import SQLiteActivitySource
-from bento.adapters.backup.staging import SQLiteStagedUploads
+from bento.adapters.backup.media import LocalMediaStaging, SQLiteMediaBackupCatalog
 from bento.adapters.backup.pipeline import SQLitePipelineCatalog
 from bento.adapters.backup.repositories import (
     BANDWIDTH_SETTING,
@@ -31,16 +31,16 @@ from bento.adapters.backup.repositories import (
     SQLiteMediaStoreCursor,
 )
 from bento.adapters.backup.scanner import LocalFolderScanner
-from bento.adapters.backup.media import LocalMediaStaging, SQLiteMediaBackupCatalog
+from bento.adapters.backup.staging import SQLiteStagedUploads
 from bento.adapters.backup.trash import SQLiteTrashRepository
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.manifest import SQLiteManifestJournal
 from bento.adapters.media import LocalBlobPathResolver, SQLiteBlobRefCatalog
 from bento.adapters.repositories import (
+    SqlAssetSourceRepository,
     SQLiteAlbumRepository,
     SQLiteAssetRepository,
     SQLiteFolderRepository,
-    SqlAssetSourceRepository,
 )
 from bento.adapters.repositories.ids import new_id
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
@@ -111,7 +111,9 @@ class StoragePipelineComponents:
             return False
         if await self.backup_jobs.has_waiting(JobType.CACHE_EVICT):
             return False
-        await self.jobs.enqueue(type=JobType.CACHE_EVICT, priority=7, payload={"low_storage": low_storage} if low_storage else {})
+        await self.jobs.enqueue(
+            type=JobType.CACHE_EVICT, priority=7, payload={"low_storage": low_storage} if low_storage else {}
+        )
         return True
 
 
@@ -241,7 +243,9 @@ def build_storage_pipeline(
         media=services.get_media_library(settings),
         media_staging=LocalMediaStaging(data_dir / "uploads" / "phone"),
         staged=None if settings.storage_backend == StorageBackend.LOCAL.value else SQLiteStagedUploads(factory),
-        staging_budget=lambda: staging_budget_bytes(services.get_device_conditions(settings).snapshot().storage_free_bytes),
+        staging_budget=lambda: staging_budget_bytes(
+            services.get_device_conditions(settings).snapshot().storage_free_bytes
+        ),
         media_catalog=SQLiteMediaBackupCatalog(factory),
         media_cursor=SQLiteMediaStoreCursor(factory),
         seen_buckets=SQLiteBackupSeenBuckets(factory),

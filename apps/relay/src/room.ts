@@ -5,22 +5,22 @@ import {
   CLOSE_ERROR,
   CLOSE_EXPIRED,
   CLOSE_NORMAL,
+  defaultMode,
   type ErrorCode,
-  type Mode,
+  encodeFrame,
+  isCloseCommand,
+  isMode,
+  isRole,
   MAX_FRAME_BYTES,
   MAX_FRAMES_PER_SIDE,
+  type Mode,
   NAMEPLATE_ATTEMPT_LIMIT,
   NAMEPLATE_ATTEMPT_WINDOW_MS,
+  peerOf,
   ROLES,
   ROOM_TTL_MS,
   type Role,
   type ServerFrame,
-  encodeFrame,
-  isCloseCommand,
-  defaultMode,
-  isMode,
-  isRole,
-  peerOf,
   utf8Length,
 } from "./protocol";
 
@@ -327,9 +327,10 @@ export class PairingRoom extends DurableObject<Env> {
   /** Counts one connection attempt; false once this window's budget is spent (not counted then). */
   private countAttempt(now: number): boolean {
     const current = this.readAttempts();
-    const window = current !== undefined && now < current.started_at + NAMEPLATE_ATTEMPT_WINDOW_MS
-      ? current
-      : { started_at: now, count: 0 };
+    const window =
+      current !== undefined && now < current.started_at + NAMEPLATE_ATTEMPT_WINDOW_MS
+        ? current
+        : { started_at: now, count: 0 };
     if (window.count >= NAMEPLATE_ATTEMPT_LIMIT) {
       return false;
     }

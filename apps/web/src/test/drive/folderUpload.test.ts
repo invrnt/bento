@@ -35,11 +35,13 @@ describe("folder upload", () => {
     const existing = folder("folder_project", "Proyecto", null);
     const created = folder("folder_docs", "Documentos", existing.id);
     const uploadedAsset = asset("asset_report", created.id);
-    const listItems = vi.fn(async ({ folderId }: { folderId: string | null }): Promise<DriveItemsResponse> => ({
-      breadcrumbs: [],
-      items: folderId === null ? [{ folder: existing, type: "folder" }] : [],
-      next_cursor: null,
-    }));
+    const listItems = vi.fn(
+      async ({ folderId }: { folderId: string | null }): Promise<DriveItemsResponse> => ({
+        breadcrumbs: [],
+        items: folderId === null ? [{ folder: existing, type: "folder" }] : [],
+        next_cursor: null,
+      }),
+    );
     const createFolder = vi.fn(async () => created);
     const uploadFiles = vi.fn(async () => [uploadedAsset]);
     const progress = vi.fn();

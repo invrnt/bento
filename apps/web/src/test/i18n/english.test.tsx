@@ -12,7 +12,9 @@ describe("English dictionary", () => {
   });
 
   it("keeps the same placeholders as Spanish", () => {
-    const mismatched = messageKeys().filter((key) => placeholders(es[key]).join() !== placeholders(en[key] ?? "").join());
+    const mismatched = messageKeys().filter(
+      (key) => placeholders(es[key]).join() !== placeholders(en[key] ?? "").join(),
+    );
     expect(mismatched).toEqual([]);
   });
 
@@ -37,7 +39,10 @@ describe("App in English", () => {
   async function loadEnglish() {
     Object.defineProperty(window.navigator, "language", { configurable: true, value: "en-US" });
     vi.resetModules();
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => jsonResponse(responseFor(String(input)))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => jsonResponse(responseFor(String(input)))),
+    );
     return {
       App: (await import("../../app/App")).App,
       ActivityPage: (await import("../../features/activity/ActivityPage")).ActivityPage,
@@ -57,7 +62,10 @@ describe("App in English", () => {
     for (const label of ["Photos", "Albums", "Favorites", "Documents", "Jobs", "Trash", "Settings"]) {
       expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
     }
-    expect(screen.getByRole("searchbox", { name: "Global search" })).toHaveAttribute("placeholder", "Search photos, files and text…");
+    expect(screen.getByRole("searchbox", { name: "Global search" })).toHaveAttribute(
+      "placeholder",
+      "Search photos, files and text…",
+    );
     expect(await screen.findAllByRole("button", { name: "Upload files" })).not.toHaveLength(0);
     expect(screen.getByRole("heading", { name: "Empty folder" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Import from Telegram…" })).toBeInTheDocument();
@@ -78,7 +86,13 @@ describe("App in English", () => {
     const activity = render(
       <ActivityPage
         api={{
-          getBackupPolicy: async () => ({ bandwidth_limit_kbps: 0, effective_paused: false, on_battery: false, pause_on_battery: true, paused: false }),
+          getBackupPolicy: async () => ({
+            bandwidth_limit_kbps: 0,
+            effective_paused: false,
+            on_battery: false,
+            pause_on_battery: true,
+            paused: false,
+          }),
           retryJob: vi.fn(),
           syncNow: vi.fn(),
           updateBackupPolicy: vi.fn(),
@@ -133,7 +147,11 @@ function expectNoSpanishCopy() {
   const leaks = new Set<string>();
 
   for (const element of Array.from(document.body.querySelectorAll<HTMLElement>("*"))) {
-    for (const value of [element.getAttribute("aria-label"), element.getAttribute("placeholder"), element.getAttribute("title")]) {
+    for (const value of [
+      element.getAttribute("aria-label"),
+      element.getAttribute("placeholder"),
+      element.getAttribute("title"),
+    ]) {
       if (value && spanishOnly.has(value)) leaks.add(value);
     }
     for (const node of Array.from(element.childNodes)) {
@@ -152,8 +170,28 @@ function jsonResponse(body: unknown) {
 function responseFor(url: string): unknown {
   if (url.includes("/drive/items")) return { breadcrumbs: [], items: [], next_cursor: null };
   if (url.includes("/activity")) return { attention: [], downloads: {}, summary: "up_to_date", uploads: {} };
-  if (url.includes("/account")) return { account: null, error: null, password_hint: null, qr: null, qr_expires_at: null, qr_url: null, step: "signed_out" };
-  if (url.includes("/vault")) return { created_at: null, devices_count: 1, other_vaults: 0, reason: null, recovery_kit_saved: false, recovery_kit_stale: false, state: "local_only", usage: { bytes: 0, files: 0 }, vault_id: null };
+  if (url.includes("/account"))
+    return {
+      account: null,
+      error: null,
+      password_hint: null,
+      qr: null,
+      qr_expires_at: null,
+      qr_url: null,
+      step: "signed_out",
+    };
+  if (url.includes("/vault"))
+    return {
+      created_at: null,
+      devices_count: 1,
+      other_vaults: 0,
+      reason: null,
+      recovery_kit_saved: false,
+      recovery_kit_stale: false,
+      state: "local_only",
+      usage: { bytes: 0, files: 0 },
+      vault_id: null,
+    };
   if (url.includes("/drive/folders")) return { items: [] };
   return {};
 }

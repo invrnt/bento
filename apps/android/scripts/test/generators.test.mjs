@@ -1,11 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-
+import { _internal, emitIcons, generateIcons, lucideVersions, readManifest, svgToPaths } from "../generate_icons.mjs";
 import { generate, oklchToSrgb, parseOklch, parseTokens, paths, toHex, writeOrCheck } from "../generate_tokens.mjs";
-import { emitIcons, generateIcons, lucideVersions, readManifest, svgToPaths, _internal } from "../generate_icons.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(paths.tokensCss, "utf8");
@@ -30,8 +29,16 @@ test("out-of-gamut colors are chroma-reduced, not clipped per channel", () => {
 test("every brand.md hex matches the generated sRGB value (±2 per channel)", () => {
   const tokens = parseTokens(css);
   const byName = new Map(tokens.colors.map((c) => [c.name, c]));
-  const rows = [...brand.matchAll(/^\|\s*`([a-z-]+)`(?:\s*\/\s*`([a-z-]+)`)?[^|]*\|[^|]*?\|\s*`(#[0-9a-f]{6})`(?:\s*\/\s*`(#[0-9a-f]{6})`)?\s*\|\s*`(#[0-9a-f]{6})`(?:\s*\/\s*`(#[0-9a-f]{6})`)?\s*\|/gm)];
-  const twoCol = [...brand.matchAll(/^\|\s*`([a-z-]+)`(?:\s*\/\s*`([a-z-]+)`)?[^|]*\|\s*`(#[0-9a-f]{6})`(?:\s*\/\s*`(#[0-9a-f]{6})`)?\s*\|\s*`(#[0-9a-f]{6})`(?:\s*\/\s*`(#[0-9a-f]{6})`)?\s*\|/gm)];
+  const rows = [
+    ...brand.matchAll(
+      /^\|\s*`([a-z-]+)`(?:\s*\/\s*`([a-z-]+)`)?[^|]*\|[^|]*?\|\s*`(#[0-9a-f]{6})`(?:\s*\/\s*`(#[0-9a-f]{6})`)?\s*\|\s*`(#[0-9a-f]{6})`(?:\s*\/\s*`(#[0-9a-f]{6})`)?\s*\|/gm,
+    ),
+  ];
+  const twoCol = [
+    ...brand.matchAll(
+      /^\|\s*`([a-z-]+)`(?:\s*\/\s*`([a-z-]+)`)?[^|]*\|\s*`(#[0-9a-f]{6})`(?:\s*\/\s*`(#[0-9a-f]{6})`)?\s*\|\s*`(#[0-9a-f]{6})`(?:\s*\/\s*`(#[0-9a-f]{6})`)?\s*\|/gm,
+    ),
+  ];
   const checks = [];
   for (const m of [...rows, ...twoCol]) {
     const [, a, b, la, lb, da, db] = m;
@@ -43,7 +50,10 @@ test("every brand.md hex matches the generated sRGB value (±2 per channel)", ()
   for (const [name, light, dark] of checks) {
     const token = byName.get(name);
     assert.ok(token, `token ${name} exists`);
-    for (const [expected, actual, theme] of [[light, token.light, "light"], [dark, token.dark, "dark"]]) {
+    for (const [expected, actual, theme] of [
+      [light, token.light, "light"],
+      [dark, token.dark, "dark"],
+    ]) {
       const got = channels(toHex(actual));
       const want = channels(expected);
       const off = Math.max(...got.map((g, i) => Math.abs(g - want[i])));
@@ -83,7 +93,9 @@ test("svg primitives convert to paths", () => {
   assert.equal(_internal.rectPath({ width: 10, height: 4 }), "M0 0h10v4h-10Z");
   assert.match(_internal.rectPath({ x: 2, y: 2, width: 20, height: 20, rx: 2 }), /^M4 2H20A2 2 0 0 1 22 4/);
   assert.equal(_internal.pointsPath("1 2 3 4 5 6", true), "M1 2L3 4L5 6Z");
-  const paths = svgToPaths('<svg><circle cx="12" cy="8" r="2" /><line x1="1" y1="2" x2="3" y2="4" /><path d="M0 0h1" /></svg>');
+  const paths = svgToPaths(
+    '<svg><circle cx="12" cy="8" r="2" /><line x1="1" y1="2" x2="3" y2="4" /><path d="M0 0h1" /></svg>',
+  );
   assert.deepEqual(paths, ["M10 8A2 2 0 1 0 14 8A2 2 0 1 0 10 8Z", "M1 2L3 4", "M0 0h1"]);
   assert.throws(() => svgToPaths("<svg></svg>"));
 });
@@ -93,11 +105,46 @@ test("icons.json uses the pinned lucide version and canonical names", () => {
   assert.equal(lucide, web);
   const manifest = readManifest();
   const names = manifest.icons.map((i) => i.name);
-  for (const canonical of ["Images", "SquareLibrary", "Heart", "FolderClosed", "FileText", "Activity", "Settings2", "Upload", "FolderUp", "Download", "PencilLine", "FolderInput", "Trash2", "Eye", "RotateCw", "Search", "Smartphone", "CloudUpload", "CloudOff", "ScanLine", "QrCode", "Share2", "Lock"]) {
+  for (const canonical of [
+    "Images",
+    "SquareLibrary",
+    "Heart",
+    "FolderClosed",
+    "FileText",
+    "Activity",
+    "Settings2",
+    "Upload",
+    "FolderUp",
+    "Download",
+    "PencilLine",
+    "FolderInput",
+    "Trash2",
+    "Eye",
+    "RotateCw",
+    "Search",
+    "Smartphone",
+    "CloudUpload",
+    "CloudOff",
+    "ScanLine",
+    "QrCode",
+    "Share2",
+    "Lock",
+  ]) {
     assert.ok(names.includes(canonical), `${canonical} listed`);
   }
   assert.throws(() => emitIcons({ icons: [{ name: "bad-name", lucide: "x", use: "" }] }, () => "", "0"));
-  assert.throws(() => emitIcons({ icons: [{ name: "X", lucide: "x", use: "" }, { name: "X", lucide: "x", use: "" }] }, () => '<path d="M0 0"/>', "0"));
+  assert.throws(() =>
+    emitIcons(
+      {
+        icons: [
+          { name: "X", lucide: "x", use: "" },
+          { name: "X", lucide: "x", use: "" },
+        ],
+      },
+      () => '<path d="M0 0"/>',
+      "0",
+    ),
+  );
   const kotlin = generateIcons();
   const text = Object.values(kotlin)[0];
   assert.match(text, /object BentoNavIcons \{[\s\S]*val Images: ImageVector by lazy \{ imagesIcon\(1\.75f/);

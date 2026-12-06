@@ -50,18 +50,21 @@ describe("Send to Bento validation", () => {
     expect(result.rejected).toEqual({ directory: 1, missing: 1, invalid: 3, duplicate: 1 });
   });
 
-  it.skipIf(process.platform === "win32")("rejects a selected symbolic link instead of following it out of the selection", async () => {
-    const root = await workspace();
-    const secret = path.join(root, "outside", "id_ed25519");
-    await mkdir(path.dirname(secret));
-    await writeFile(secret, "private key");
-    const link = path.join(root, "innocent.jpg");
-    await symlink(secret, link);
-    const result = await validateSendToBatch([link]);
-    expect(result.accepted).toEqual([]);
-    expect(result.rejected).toEqual({ symlink: 1 });
-    await expect(openRegularFile(link)).rejects.toMatchObject({ code: "ELOOP" });
-  });
+  it.skipIf(process.platform === "win32")(
+    "rejects a selected symbolic link instead of following it out of the selection",
+    async () => {
+      const root = await workspace();
+      const secret = path.join(root, "outside", "id_ed25519");
+      await mkdir(path.dirname(secret));
+      await writeFile(secret, "private key");
+      const link = path.join(root, "innocent.jpg");
+      await symlink(secret, link);
+      const result = await validateSendToBatch([link]);
+      expect(result.accepted).toEqual([]);
+      expect(result.rejected).toEqual({ symlink: 1 });
+      await expect(openRegularFile(link)).rejects.toMatchObject({ code: "ELOOP" });
+    },
+  );
 
   it.skipIf(process.platform === "win32")("rejects devices and other non-regular files", async () => {
     const result = await validateSendToBatch(["/dev/null"]);
@@ -73,7 +76,9 @@ describe("Send to Bento validation", () => {
       lstat: vi.fn(async () => ({ isFile: () => true, isDirectory: () => false, isSymbolicLink: () => false })),
       realpath: vi.fn(async (value: string) => value),
     };
-    const candidates = Array.from({ length: MAX_SEND_TO_FILES + 5 }, (_value, index) => path.resolve(`/tmp/file-${index}.jpg`));
+    const candidates = Array.from({ length: MAX_SEND_TO_FILES + 5 }, (_value, index) =>
+      path.resolve(`/tmp/file-${index}.jpg`),
+    );
     const result = await validateSendToBatch(candidates, fs);
     expect(result.accepted).toHaveLength(MAX_SEND_TO_FILES);
     expect(result.rejected).toEqual({ too_many: 5 });
@@ -96,9 +101,9 @@ describe("Send to Bento upload request", () => {
     expect(upload.contentType).toBe("multipart/form-data; boundary=BentoBoundary123");
     expect(await bodyText(upload.body)).toBe(
       "--BentoBoundary123\r\n" +
-      'Content-Disposition: form-data; name="file"; filename="fo%22to.jpg"\r\n' +
-      "Content-Type: application/octet-stream\r\n\r\n" +
-      "hello world\r\n--BentoBoundary123--\r\n",
+        'Content-Disposition: form-data; name="file"; filename="fo%22to.jpg"\r\n' +
+        "Content-Type: application/octet-stream\r\n\r\n" +
+        "hello world\r\n--BentoBoundary123--\r\n",
     );
     expect(() => multipartFileUpload("x", content(), "bad\r\nboundary")).toThrow(TypeError);
   });
@@ -143,14 +148,23 @@ describe("Send to Bento upload request", () => {
   it("closes every opened file even when the request fails before reading it", async () => {
     const close = vi.fn(async () => undefined);
     const uploader = new SendToUploader({
-      client: { apiFetch: vi.fn(async () => { throw new Error("connection refused"); }) },
+      client: {
+        apiFetch: vi.fn(async () => {
+          throw new Error("connection refused");
+        }),
+      },
       waitUntilReady: async () => undefined,
       onComplete: vi.fn(),
       fs: {
         lstat: async () => ({ isFile: () => true, isDirectory: () => false, isSymbolicLink: () => false }),
         realpath: async (value) => value,
       },
-      openForUpload: async () => ({ chunks: (async function* () { yield Buffer.from("x"); })(), close }),
+      openForUpload: async () => ({
+        chunks: (async function* () {
+          yield Buffer.from("x");
+        })(),
+        close,
+      }),
     });
     await expect(uploader.enqueue([path.resolve("/tmp/a.jpg")])).resolves.toEqual({ added: 0, failed: 1, rejected: 0 });
     expect(close).toHaveBeenCalledTimes(1);
@@ -160,10 +174,15 @@ describe("Send to Bento upload request", () => {
     const onComplete = vi.fn();
     const order: string[] = [];
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const uploader = new SendToUploader({
       client: { apiFetch: vi.fn(async () => new Response("{}", { status: 200 })) },
-      waitUntilReady: async () => { order.push("ready"); await gate; },
+      waitUntilReady: async () => {
+        order.push("ready");
+        await gate;
+      },
       onComplete,
       fs: {
         lstat: async () => ({ isFile: () => true, isDirectory: () => false, isSymbolicLink: () => false }),
@@ -171,7 +190,12 @@ describe("Send to Bento upload request", () => {
       },
       openForUpload: async (filePath) => {
         order.push(path.basename(filePath));
-        return { chunks: (async function* () { yield Buffer.from("x"); })(), close: async () => undefined };
+        return {
+          chunks: (async function* () {
+            yield Buffer.from("x");
+          })(),
+          close: async () => undefined,
+        };
       },
     });
     const first = uploader.enqueue([path.resolve("/tmp/one.jpg")]);
@@ -188,7 +212,13 @@ describe("Send to Bento upload request", () => {
     const file = path.join(root, "a.txt");
     await writeFile(file, "x");
     const client = { apiFetch: vi.fn() };
-    const uploader = new SendToUploader({ client, waitUntilReady: async () => { throw new Error("recovery"); }, onComplete: vi.fn() });
+    const uploader = new SendToUploader({
+      client,
+      waitUntilReady: async () => {
+        throw new Error("recovery");
+      },
+      onComplete: vi.fn(),
+    });
     await expect(uploader.enqueue([file])).resolves.toEqual({ added: 0, failed: 1, rejected: 0 });
     expect(client.apiFetch).not.toHaveBeenCalled();
   });

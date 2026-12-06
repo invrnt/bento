@@ -94,9 +94,7 @@ def test_validation_restart_plan_import_redaction_and_safe_export() -> None:
 def test_secret_snapshot_exposes_presence_never_plaintext() -> None:
     snapshot = resolve_effective_settings(
         persisted=PersistedSettings(
-            secret_references={
-                "telegram_api_hash": SecretReferenceMutation("secure:telegram-hash", True)
-            }
+            secret_references={"telegram_api_hash": SecretReferenceMutation("secure:telegram-hash", True)}
         ),
         environ={},
         runtime_mode="desktop",

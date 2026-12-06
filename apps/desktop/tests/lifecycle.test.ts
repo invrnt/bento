@@ -3,7 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WindowLifecycle } from "../src/main/background";
-import { desktopExecArgument, HIDDEN_ARGUMENT, linuxAutostartEntry, LoginItemController } from "../src/main/login-items";
+import {
+  desktopExecArgument,
+  HIDDEN_ARGUMENT,
+  LoginItemController,
+  linuxAutostartEntry,
+} from "../src/main/login-items";
 import { DEFAULT_PREFERENCES, DesktopStateStore } from "../src/main/preferences";
 import { handleSquirrelEvent, sendToShortcutPath, squirrelEvent, squirrelStubExecutable } from "../src/main/squirrel";
 
@@ -23,7 +28,11 @@ describe("desktop preferences", () => {
   it("defaults to running in the background, auto-downloading updates, and login launch off until onboarding", async () => {
     const store = new DesktopStateStore(path.join(await temporary(), "preferences.json"));
     await store.load();
-    expect(store.preferences).toEqual({ keepRunningInBackground: true, launchAtLogin: false, autoDownloadUpdates: true });
+    expect(store.preferences).toEqual({
+      keepRunningInBackground: true,
+      launchAtLogin: false,
+      autoDownloadUpdates: true,
+    });
     expect(DEFAULT_PREFERENCES).toEqual(store.preferences);
   });
 
@@ -36,22 +45,33 @@ describe("desktop preferences", () => {
     await reloaded.load();
     expect(reloaded.preferences.launchAtLogin).toBe(true);
     if (process.platform !== "win32") expect((await stat(file)).mode & 0o777).toBe(0o600);
-    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ schemaVersion: 1, preferences: { launchAtLogin: true } });
+    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({
+      schemaVersion: 1,
+      preferences: { launchAtLogin: true },
+    });
   });
 
   it("does not persist a preference whose side effect fails", async () => {
     const file = path.join(await temporary(), "preferences.json");
     const store = new DesktopStateStore(file);
     await store.load();
-    const effect = vi.fn(async () => { throw new Error("preferences_launch_at_login_failed"); });
-    await expect(store.updatePreferences({ launchAtLogin: true }, effect)).rejects.toThrow("preferences_launch_at_login_failed");
+    const effect = vi.fn(async () => {
+      throw new Error("preferences_launch_at_login_failed");
+    });
+    await expect(store.updatePreferences({ launchAtLogin: true }, effect)).rejects.toThrow(
+      "preferences_launch_at_login_failed",
+    );
     expect(effect).toHaveBeenCalledWith({ ...DEFAULT_PREFERENCES, launchAtLogin: true }, DEFAULT_PREFERENCES);
     expect(store.preferences.launchAtLogin).toBe(false);
     await expect(readFile(file)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("recovers from corrupt or hostile documents with safe defaults", async () => {
-    for (const contents of ["{not json", JSON.stringify({ schemaVersion: 2 }), JSON.stringify({ schemaVersion: 1, preferences: { launchAtLogin: "yes" } })]) {
+    for (const contents of [
+      "{not json",
+      JSON.stringify({ schemaVersion: 2 }),
+      JSON.stringify({ schemaVersion: 1, preferences: { launchAtLogin: "yes" } }),
+    ]) {
       const file = path.join(await temporary(), "preferences.json");
       await writeFile(file, contents);
       const store = new DesktopStateStore(file);
@@ -59,11 +79,14 @@ describe("desktop preferences", () => {
       expect(store.preferences).toEqual(DEFAULT_PREFERENCES);
     }
     const file = path.join(await temporary(), "preferences.json");
-    await writeFile(file, JSON.stringify({
-      schemaVersion: 1,
-      preferences: { keepRunningInBackground: false, unknown: true },
-      internal: { backgroundNoticeShown: true, notifiedAttentionIds: ["ok", "../bad", 7] },
-    }));
+    await writeFile(
+      file,
+      JSON.stringify({
+        schemaVersion: 1,
+        preferences: { keepRunningInBackground: false, unknown: true },
+        internal: { backgroundNoticeShown: true, notifiedAttentionIds: ["ok", "../bad", 7] },
+      }),
+    );
     const store = new DesktopStateStore(file);
     await store.load();
     expect(store.preferences).toEqual({ ...DEFAULT_PREFERENCES, keepRunningInBackground: false });
@@ -82,8 +105,14 @@ describe("desktop preferences", () => {
 });
 
 describe("launch at login", () => {
-  function controller(platform: NodeJS.Platform, overrides: Partial<ConstructorParameters<typeof LoginItemController>[0]> = {}) {
-    const app = { setLoginItemSettings: vi.fn(), getLoginItemSettings: vi.fn(() => ({ openAtLogin: false, wasOpenedAtLogin: true })) };
+  function controller(
+    platform: NodeJS.Platform,
+    overrides: Partial<ConstructorParameters<typeof LoginItemController>[0]> = {},
+  ) {
+    const app = {
+      setLoginItemSettings: vi.fn(),
+      getLoginItemSettings: vi.fn(() => ({ openAtLogin: false, wasOpenedAtLogin: true })),
+    };
     const fs = {
       mkdir: vi.fn(async () => undefined),
       writeAtomic: vi.fn(async () => undefined),
@@ -93,7 +122,10 @@ describe("launch at login", () => {
     const login = new LoginItemController({
       platform,
       packaged: true,
-      execPath: platform === "win32" ? "C:\\Users\\Ana\\AppData\\Local\\bento\\app-0.2.0\\bento.exe" : "/usr/lib/bento-desktop/bento",
+      execPath:
+        platform === "win32"
+          ? "C:\\Users\\Ana\\AppData\\Local\\bento\\app-0.2.0\\bento.exe"
+          : "/usr/lib/bento-desktop/bento",
       environment: {},
       homeDirectory: "/home/ana",
       app,
@@ -130,7 +162,11 @@ describe("launch at login", () => {
   it.skipIf(process.platform === "win32")("writes and removes an XDG autostart entry on Linux", async () => {
     const { app, fs, login } = controller("linux", {
       execPath: "/tmp/.mount_BentoA1b2C3/bento",
-      environment: { XDG_CONFIG_HOME: "/home/ana/.cfg", APPIMAGE: "/home/ana/Apps/Bento.AppImage", APPDIR: "/tmp/.mount_BentoA1b2C3" },
+      environment: {
+        XDG_CONFIG_HOME: "/home/ana/.cfg",
+        APPIMAGE: "/home/ana/Apps/Bento.AppImage",
+        APPDIR: "/tmp/.mount_BentoA1b2C3",
+      },
     });
     await login.apply(true);
     expect(fs.mkdir).toHaveBeenCalledWith(path.join("/home/ana/.cfg", "autostart"));
@@ -146,45 +182,57 @@ describe("launch at login", () => {
     expect(fallback.login.autostartPath()).toBe(path.join("/home/ana", ".config", "autostart", "bento.desktop"));
   });
 
-  it.skipIf(process.platform === "win32")("uses an inherited APPIMAGE only when it is this app's own trusted AppImage", async () => {
-    const mounted = { execPath: "/tmp/.mount_BentoA1b2C3/bento" };
-    const environment = { APPIMAGE: "/home/ana/Apps/Bento.AppImage", APPDIR: "/tmp/.mount_BentoA1b2C3" };
-    const exec = (fs: { writeAtomic: { mock: { calls: unknown[][] } } }) => /Exec=(.*) --hidden/u.exec(String(fs.writeAtomic.mock.calls[0]?.[1]))?.[1];
+  it.skipIf(process.platform === "win32")(
+    "uses an inherited APPIMAGE only when it is this app's own trusted AppImage",
+    async () => {
+      const mounted = { execPath: "/tmp/.mount_BentoA1b2C3/bento" };
+      const environment = { APPIMAGE: "/home/ana/Apps/Bento.AppImage", APPDIR: "/tmp/.mount_BentoA1b2C3" };
+      const exec = (fs: { writeAtomic: { mock: { calls: unknown[][] } } }) =>
+        /Exec=(.*) --hidden/u.exec(String(fs.writeAtomic.mock.calls[0]?.[1]))?.[1];
 
-    // Inherited from some other AppImage (we are not running from its mount): ignored.
-    const inherited = controller("linux", { environment: { APPIMAGE: "/home/ana/Apps/Other.AppImage", APPDIR: "/tmp/.mount_Other" } });
-    await inherited.login.apply(true);
-    expect(exec(inherited.fs)).toBe("/usr/lib/bento-desktop/bento");
-    expect(inherited.fs.lstat).not.toHaveBeenCalled();
-
-    const untrusted: Array<[string, Partial<{ isFile: () => boolean; uid: number; mode: number }> | Error, Record<string, string>?]> = [
-      ["owned by another user", { uid: 0 }],
-      ["writable by everyone", { mode: 0o100777 }],
-      ["not a regular file (symlink, directory)", { isFile: () => false }],
-      ["missing", new Error("ENOENT")],
-      ["relative", {}, { APPIMAGE: "Apps/Bento.AppImage" }],
-      ["not normalized", {}, { APPIMAGE: "/home/ana/Apps/../Apps/Bento.AppImage" }],
-    ];
-    for (const [, stats, extra] of untrusted) {
-      const { fs, login } = controller("linux", { ...mounted, environment: { ...environment, ...extra } });
-      fs.lstat.mockImplementation(async () => {
-        if (stats instanceof Error) throw stats;
-        return { isFile: () => true, uid: 1000, mode: 0o100755, ...stats };
+      // Inherited from some other AppImage (we are not running from its mount): ignored.
+      const inherited = controller("linux", {
+        environment: { APPIMAGE: "/home/ana/Apps/Other.AppImage", APPDIR: "/tmp/.mount_Other" },
       });
-      await expect(login.apply(true)).rejects.toThrow(TypeError);
-      expect(fs.writeAtomic).not.toHaveBeenCalled();
-    }
+      await inherited.login.apply(true);
+      expect(exec(inherited.fs)).toBe("/usr/lib/bento-desktop/bento");
+      expect(inherited.fs.lstat).not.toHaveBeenCalled();
 
-    const trusted = controller("linux", { ...mounted, environment });
-    await trusted.login.apply(true);
-    expect(exec(trusted.fs)).toBe("/home/ana/Apps/Bento.AppImage");
-    expect(trusted.fs.lstat).toHaveBeenCalledWith("/home/ana/Apps/Bento.AppImage");
-  });
+      const untrusted: Array<
+        [string, Partial<{ isFile: () => boolean; uid: number; mode: number }> | Error, Record<string, string>?]
+      > = [
+        ["owned by another user", { uid: 0 }],
+        ["writable by everyone", { mode: 0o100777 }],
+        ["not a regular file (symlink, directory)", { isFile: () => false }],
+        ["missing", new Error("ENOENT")],
+        ["relative", {}, { APPIMAGE: "Apps/Bento.AppImage" }],
+        ["not normalized", {}, { APPIMAGE: "/home/ana/Apps/../Apps/Bento.AppImage" }],
+      ];
+      for (const [, stats, extra] of untrusted) {
+        const { fs, login } = controller("linux", { ...mounted, environment: { ...environment, ...extra } });
+        fs.lstat.mockImplementation(async () => {
+          if (stats instanceof Error) throw stats;
+          return { isFile: () => true, uid: 1000, mode: 0o100755, ...stats };
+        });
+        await expect(login.apply(true)).rejects.toThrow(TypeError);
+        expect(fs.writeAtomic).not.toHaveBeenCalled();
+      }
+
+      const trusted = controller("linux", { ...mounted, environment });
+      await trusted.login.apply(true);
+      expect(exec(trusted.fs)).toBe("/home/ana/Apps/Bento.AppImage");
+      expect(trusted.fs.lstat).toHaveBeenCalledWith("/home/ana/Apps/Bento.AppImage");
+    },
+  );
 
   it("writes the real autostart file atomically", async () => {
     const home = await temporary();
     const login = new LoginItemController({
-      platform: "linux", packaged: true, execPath: "/opt/Bento/bento", environment: {}, homeDirectory: home,
+      platform: "linux",
+      packaged: true,
+      execPath: "/opt/Bento/bento",
+      environment: {},
+      homeDirectory: home,
       app: { setLoginItemSettings: vi.fn(), getLoginItemSettings: vi.fn(() => ({ openAtLogin: false })) },
     });
     await login.apply(true);
@@ -205,7 +253,9 @@ describe("launch at login", () => {
 
   it("quotes Exec arguments per the Desktop Entry specification", () => {
     expect(desktopExecArgument("/opt/Bento/bento")).toBe("/opt/Bento/bento");
-    expect(desktopExecArgument("/home/ana/My Apps/Bento 100%.AppImage")).toBe('"/home/ana/My Apps/Bento 100%%.AppImage"');
+    expect(desktopExecArgument("/home/ana/My Apps/Bento 100%.AppImage")).toBe(
+      '"/home/ana/My Apps/Bento 100%%.AppImage"',
+    );
     expect(desktopExecArgument('/tmp/a"b$c`d\\e')).toBe('"/tmp/a\\\\"b\\\\$c\\\\`d\\\\\\\\e"');
     expect(() => linuxAutostartEntry("/tmp/evil\nExec=rm -rf ~")).toThrow(TypeError);
     expect(() => linuxAutostartEntry("relative/bento")).toThrow(TypeError);
@@ -216,17 +266,36 @@ describe("background window lifecycle", () => {
   function windowFixture() {
     let closeListener!: (event: { preventDefault(): void }) => void;
     const window = {
-      on: vi.fn((_event: "close", listener: (event: { preventDefault(): void }) => void) => { closeListener = listener; }),
-      show: vi.fn(), hide: vi.fn(), focus: vi.fn(), restore: vi.fn(),
-      isMinimized: vi.fn(() => true), isDestroyed: vi.fn(() => false),
+      on: vi.fn((_event: "close", listener: (event: { preventDefault(): void }) => void) => {
+        closeListener = listener;
+      }),
+      show: vi.fn(),
+      hide: vi.fn(),
+      focus: vi.fn(),
+      restore: vi.fn(),
+      isMinimized: vi.fn(() => true),
+      isDestroyed: vi.fn(() => false),
     };
-    return { window, close: () => { const event = { preventDefault: vi.fn() }; closeListener(event); return event; } };
+    return {
+      window,
+      close: () => {
+        const event = { preventDefault: vi.fn() };
+        closeListener(event);
+        return event;
+      },
+    };
   }
 
   it("hides instead of closing, notifies on hide, and hides the macOS dock only while closed", () => {
     const dock = { hide: vi.fn(), show: vi.fn() };
     const hidden = vi.fn();
-    const lifecycle = new WindowLifecycle({ platform: "darwin", dock, keepRunningInBackground: () => true, isQuitting: () => false, onHiddenToBackground: hidden });
+    const lifecycle = new WindowLifecycle({
+      platform: "darwin",
+      dock,
+      keepRunningInBackground: () => true,
+      isQuitting: () => false,
+      onHiddenToBackground: hidden,
+    });
     const { window, close } = windowFixture();
     lifecycle.attach(window);
     const event = close();
@@ -245,7 +314,13 @@ describe("background window lifecycle", () => {
     let quitting = false;
     let keepRunning = true;
     const dock = { hide: vi.fn(), show: vi.fn() };
-    const lifecycle = new WindowLifecycle({ platform: "linux", dock, keepRunningInBackground: () => keepRunning, isQuitting: () => quitting, onHiddenToBackground: vi.fn() });
+    const lifecycle = new WindowLifecycle({
+      platform: "linux",
+      dock,
+      keepRunningInBackground: () => keepRunning,
+      isQuitting: () => quitting,
+      onHiddenToBackground: vi.fn(),
+    });
     const { window, close } = windowFixture();
     lifecycle.attach(window);
     quitting = true;
@@ -291,7 +366,10 @@ describe("Windows Squirrel events and Send To", () => {
     expect(deps.writeShortcutLink).toHaveBeenCalledWith(
       "C:\\Users\\Ana\\AppData\\Roaming\\Microsoft\\Windows\\SendTo\\Bento.lnk",
       "create",
-      expect.objectContaining({ target: "C:\\Users\\Ana\\AppData\\Local\\bento\\bento.exe", appUserModelId: "com.squirrel.bento.bento" }),
+      expect.objectContaining({
+        target: "C:\\Users\\Ana\\AppData\\Local\\bento\\bento.exe",
+        appUserModelId: "com.squirrel.bento.bento",
+      }),
     );
   });
 

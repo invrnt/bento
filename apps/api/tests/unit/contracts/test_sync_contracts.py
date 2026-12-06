@@ -62,7 +62,11 @@ def test_hlc_receive_is_greater_than_local_and_remote() -> None:
 def test_hlc_string_order_equals_tuple_order_with_device_tiebreak() -> None:
     generator = random.Random(7)
     clocks = [
-        Hlc(generator.choice([0, 9, 10, 1_730_000_000_000]), generator.randrange(0, 1_000), f"dev_{generator.choice('abz')}")
+        Hlc(
+            generator.choice([0, 9, 10, 1_730_000_000_000]),
+            generator.randrange(0, 1_000),
+            f"dev_{generator.choice('abz')}",
+        )
         for _ in range(200)
     ]
 
@@ -127,7 +131,9 @@ def test_sync_operation_validation() -> None:
         make(kind=SyncOpKind.PURGE)
     assert make(kind=SyncOpKind.PURGE, fields={}).kind == SyncOpKind.PURGE
     with pytest.raises(ValidationFailedError):
-        SyncOperation.from_dict({"op": "x", "hlc": HLC_A, "device": "dev_aa", "entity": "nope", "id": "1", "kind": "upsert"})
+        SyncOperation.from_dict(
+            {"op": "x", "hlc": HLC_A, "device": "dev_aa", "entity": "nope", "id": "1", "kind": "upsert"}
+        )
 
 
 def test_sync_batch_round_trips_through_json() -> None:

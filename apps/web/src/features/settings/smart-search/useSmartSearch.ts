@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
-import { apiClient } from "../../../api/client";
 import type { ApiClient } from "../../../api/client";
+import { apiClient } from "../../../api/client";
+import type { SmartSearchActivation, SmartSearchStatus } from "../../../api/smartSearch";
 import {
   activateSmartSearch,
   cancelSmartSearch,
@@ -13,7 +13,6 @@ import {
   switchSmartSearchNow,
   updateSmartSearchModel,
 } from "../../../api/smartSearch";
-import type { SmartSearchActivation, SmartSearchStatus } from "../../../api/smartSearch";
 import { usePolledResource } from "../../../lib/usePolledResource";
 import { busyStates } from "./model";
 
@@ -36,7 +35,10 @@ export type SmartSearchStatusResource = {
 };
 
 /** `GET /api/smart-search`, polled every second while work runs and slowly otherwise. */
-export function useSmartSearchStatus(client: ApiClient = apiClient, options: SmartSearchStatusOptions = {}): SmartSearchStatusResource {
+export function useSmartSearchStatus(
+  client: ApiClient = apiClient,
+  options: SmartSearchStatusOptions = {},
+): SmartSearchStatusResource {
   const { enabled = true, idlePollIntervalMs = 10_000, pollIntervalMs = 1000 } = options;
   const [busy, setBusy] = useState(false);
   const resource = usePolledResource<SmartSearchStatus | null>(
@@ -57,10 +59,24 @@ export function useSmartSearchStatus(client: ApiClient = apiClient, options: Sma
   baseRef.current = resource.data;
   const setStatus = useCallback((next: SmartSearchStatus) => setOverride({ base: baseRef.current, status: next }), []);
 
-  return { error: status ? null : resource.error, isLoading: resource.isLoading && !status, refresh: resource.refresh, setStatus, status };
+  return {
+    error: status ? null : resource.error,
+    isLoading: resource.isLoading && !status,
+    refresh: resource.refresh,
+    setStatus,
+    status,
+  };
 }
 
-export type SmartSearchAction = "activate" | "pause" | "resume" | "retry" | "cancel" | "update" | "switchNow" | "remove";
+export type SmartSearchAction =
+  | "activate"
+  | "pause"
+  | "resume"
+  | "retry"
+  | "cancel"
+  | "update"
+  | "switchNow"
+  | "remove";
 
 export type SmartSearchMutations = {
   activate: (activation?: SmartSearchActivation) => Promise<SmartSearchStatus | null>;
@@ -117,7 +133,8 @@ export function useSmartSearchMutations(
 
   return useMemo(
     () => ({
-      activate: (activation: SmartSearchActivation = {}) => run("activate", () => activateSmartSearch(activation, client)),
+      activate: (activation: SmartSearchActivation = {}) =>
+        run("activate", () => activateSmartSearch(activation, client)),
       cancel: () => run("cancel", () => cancelSmartSearch(client)),
       clearError: () => setError(null),
       error,

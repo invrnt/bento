@@ -90,8 +90,20 @@ def api(ctx: Context) -> int:
 
 
 COMMANDS = (
-    Command(("commands",), "Command catalog (use --json)", "Catálogo de comandos (usa --json)", commands, output="CommandCatalog"),
-    Command(("guide",), "Guide for AI agents organizing files with Bento", "Guía para agentes de IA que organizan archivos con Bento", guide, output="markdown"),
+    Command(
+        ("commands",),
+        "Command catalog (use --json)",
+        "Catálogo de comandos (usa --json)",
+        commands,
+        output="CommandCatalog",
+    ),
+    Command(
+        ("guide",),
+        "Guide for AI agents organizing files with Bento",
+        "Guía para agentes de IA que organizan archivos con Bento",
+        guide,
+        output="markdown",
+    ),
     Command(
         ("api",),
         "Authenticated raw call to the local API (escape hatch)",
@@ -99,10 +111,26 @@ COMMANDS = (
         api,
         (
             arg("method", en="HTTP method", es="Método HTTP", metavar="METHOD"),
-            arg("path", en="Path under /api (e.g. /drive/items)", es="Ruta bajo /api (p. ej. /drive/items)", metavar="PATH"),
+            arg(
+                "path",
+                en="Path under /api (e.g. /drive/items)",
+                es="Ruta bajo /api (p. ej. /drive/items)",
+                metavar="PATH",
+            ),
             arg("--data", en="JSON body or @file", es="Cuerpo JSON o @archivo", metavar="JSON"),
-            arg("--query", en="Query parameter (repeatable)", es="Parámetro de consulta (repetible)", action="append", metavar="K=V"),
-            arg("--verbose", en="Show the request on stderr (token redacted)", es="Muestra la petición en stderr (sin el token)", action="store_true"),
+            arg(
+                "--query",
+                en="Query parameter (repeatable)",
+                es="Parámetro de consulta (repetible)",
+                action="append",
+                metavar="K=V",
+            ),
+            arg(
+                "--verbose",
+                en="Show the request on stderr (token redacted)",
+                es="Muestra la petición en stderr (sin el token)",
+                action="store_true",
+            ),
         ),
         output="ApiResponse",
     ),

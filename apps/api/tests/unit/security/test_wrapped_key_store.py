@@ -279,7 +279,9 @@ def test_desktop_provided_key_wins_and_never_touches_the_key_file(tmp_path: Path
     assert loaded.file_based is False and loaded.path is None
 
 
-def test_invalid_desktop_provided_key_fails_closed_without_creating_a_key_file(tmp_path: Path, held_wrapping_key) -> None:
+def test_invalid_desktop_provided_key_fails_closed_without_creating_a_key_file(
+    tmp_path: Path, held_wrapping_key
+) -> None:
     held_wrapping_key("not-a-valid-key")
 
     with pytest.raises(ValidationFailedError) as caught:

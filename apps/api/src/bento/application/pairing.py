@@ -250,10 +250,14 @@ def parse_peer_message(payload: Mapping[str, Any], *, sender: PairingRole) -> Pe
             return PeerMessage(message_type, grant=_parse_grant(payload))
         if message_type is MessageType.TELEGRAM_LOGIN_FAILED:
             reason = payload.get("reason")
-            return PeerMessage(message_type, reason=reason if isinstance(reason, str) and _REASON.match(reason) else "unknown")
+            return PeerMessage(
+                message_type, reason=reason if isinstance(reason, str) and _REASON.match(reason) else "unknown"
+            )
         if message_type is MessageType.REJECTED:
             reason = payload.get("reason")
-            return PeerMessage(message_type, reason=reason if isinstance(reason, str) and _REASON.match(reason) else None)
+            return PeerMessage(
+                message_type, reason=reason if isinstance(reason, str) and _REASON.match(reason) else None
+            )
     except ValidationFailedError:
         raise pairing_error("pairing_protocol") from None
     return PeerMessage(message_type)
@@ -991,7 +995,9 @@ class PairingService:
         except PairingError as exc:
             if exc.code == "pairing_device_removed":
                 with contextlib.suppress(DomainError):
-                    await self._send(channel, crypto, {"type": MessageType.REJECTED.value, "reason": DEVICE_REMOVED_REASON})
+                    await self._send(
+                        channel, crypto, {"type": MessageType.REJECTED.value, "reason": DEVICE_REMOVED_REASON}
+                    )
             raise
 
     async def _authorize_guest(
@@ -1069,7 +1075,11 @@ class PairingService:
             channel,
             crypto,
             join_request_message(
-                identity, name=info.name, platform=info.platform, app_version=info.app_version, login_token=login.sent_token
+                identity,
+                name=info.name,
+                platform=info.platform,
+                app_version=info.app_version,
+                login_token=login.sent_token,
             ),
         )
         self._set(session, PairingState.AWAITING_APPROVAL, sas=crypto.sas())
@@ -1104,7 +1114,9 @@ class PairingService:
             elif message.type is MessageType.VAULT_GRANT and keyring is None:
                 assert message.grant is not None
                 grant = message.grant
-                keyring = self._open_grant(identity, grant.sealed_keyring, grant.layout.vault_id, aad=grant.layout.vault_id)
+                keyring = self._open_grant(
+                    identity, grant.sealed_keyring, grant.layout.vault_id, aad=grant.layout.vault_id
+                )
                 if session.state is not PairingState.APPROVING:
                     self._set(session, PairingState.APPROVING)
                 if not login.authorized:
@@ -1191,7 +1203,9 @@ class PairingService:
             session.telegram_login_url = status.qr_url
         self._set(session, PairingState.NEEDS_TELEGRAM_LOGIN)
 
-    async def _handshake(self, session: _Session, channel: PairingChannelPort, crypto: PairingCryptoSessionPort) -> None:
+    async def _handshake(
+        self, session: _Session, channel: PairingChannelPort, crypto: PairingCryptoSessionPort
+    ) -> None:
         """SPAKE2 then key confirmation; a mismatch aborts and burns the room."""
         await channel.send(crypto.start())
         try:
@@ -1222,7 +1236,9 @@ class PairingService:
                 return
             session.events.put_nowait(_Peer(message))
 
-    async def _send(self, channel: PairingChannelPort, crypto: PairingCryptoSessionPort, message: dict[str, Any]) -> None:
+    async def _send(
+        self, channel: PairingChannelPort, crypto: PairingCryptoSessionPort, message: dict[str, Any]
+    ) -> None:
         await channel.send(crypto.encrypt_message(message))
 
     async def _expect(self, session: _Session, deadline: float, message_type: MessageType) -> PeerMessage:
@@ -1335,7 +1351,9 @@ class PairingService:
                     return
             if len(refs) >= 100:
                 continue
-            event = await self._next(session, min(session.deadline, self._now() + self._timeouts.fallback_poll_interval))
+            event = await self._next(
+                session, min(session.deadline, self._now() + self._timeouts.fallback_poll_interval)
+            )
             if event is None and self._now() >= session.deadline:
                 raise _Abort(PairingState.EXPIRED, "pairing_request_expired")
 
@@ -1400,7 +1418,9 @@ class PairingService:
         host_eph = keys.public_key()
         guest_eph = b""
         while session.sas is None:
-            event = await self._next(session, min(session.deadline, self._now() + self._timeouts.fallback_poll_interval))
+            event = await self._next(
+                session, min(session.deadline, self._now() + self._timeouts.fallback_poll_interval)
+            )
             if event is None:
                 if self._now() >= session.deadline:
                     raise _Abort(PairingState.EXPIRED, "pairing_request_expired")
@@ -1474,7 +1494,9 @@ class PairingService:
                 context.layout, fallback_payload(FallbackKind.GRANT, request.request_id, grant=b64url_encode(grant))
             )
             self._index.answered.add(request.request_id)
-            await self._record_device(request.device_id, request.device_name, request.platform, request.public_key, None)
+            await self._record_device(
+                request.device_id, request.device_name, request.platform, request.public_key, None
+            )
             logger.info("pairing %s granted vault access through the Sync channel", session.id)
             self._finish(session, PairingState.COMPLETED)
             return
@@ -1758,7 +1780,9 @@ class PairingService:
         ids = tuple(sorted(session.cleanup_ids))
         session.cleanup_ids.clear()
         try:
-            await asyncio.wait_for(self._transport.delete_sync_messages(session.cleanup_layout, ids), self._timeouts.cleanup)
+            await asyncio.wait_for(
+                self._transport.delete_sync_messages(session.cleanup_layout, ids), self._timeouts.cleanup
+            )
         except Exception:
             logger.warning("pairing %s could not delete its Sync messages", session.id)
 
@@ -1774,12 +1798,16 @@ class PairingService:
             session.sas = tuple(sas)
         self._notify(session)
 
-    def _finish(self, session: _Session, state: PairingState, code: str | None = None, message: str | None = None) -> None:
+    def _finish(
+        self, session: _Session, state: PairingState, code: str | None = None, message: str | None = None
+    ) -> None:
         if session.state.terminal:
             return
         if not can_transition(session.state, state):
             state, code = PairingState.FAILED, code or "pairing_internal"
-        logger.info("pairing %s: %s -> %s%s", session.id, session.state.value, state.value, f" ({code})" if code else "")
+        logger.info(
+            "pairing %s: %s -> %s%s", session.id, session.state.value, state.value, f" ({code})" if code else ""
+        )
         session.state = state
         if state is not PairingState.COMPLETED and code is not None:
             session.error_code = code

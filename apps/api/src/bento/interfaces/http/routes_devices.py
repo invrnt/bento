@@ -18,7 +18,6 @@ from bento.domain.errors import DomainError
 from bento.interfaces.http.qr import QrMatrix, recovery_qr_matrix
 from bento.interfaces.http.routes_pairing import domain_error_response, get_device_service
 
-
 router = APIRouter(tags=["devices"])
 
 

@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
+from tests.integration.db.support import NOW, migrated_session_factory
 
 from bento.adapters.sync import SQLiteHlcSource, SQLiteSyncApplier, install_change_capture
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
@@ -27,7 +28,6 @@ from bento.infrastructure.db.models import (
     ThumbnailModel,
 )
 from bento.ports.sync import EntityState
-from tests.integration.db.support import NOW, migrated_session_factory
 
 LOCAL = "dev_local"
 PEER = "dev_peer"
@@ -38,7 +38,9 @@ def hlc(ms: int, counter: int = 0, device: str = PEER) -> str:
     return f"{ms:016d}-{counter:06d}-{device}"
 
 
-def op(entity: SyncEntity, entity_id: str, at: str, fields: dict[str, Any] | None = None, *, purge: bool = False) -> SyncOperation:
+def op(
+    entity: SyncEntity, entity_id: str, at: str, fields: dict[str, Any] | None = None, *, purge: bool = False
+) -> SyncOperation:
     return SyncOperation(
         op_id=f"op-{entity_id}-{at}",
         hlc=at,
@@ -73,7 +75,9 @@ def factory(tmp_path: Path) -> sessionmaker[Session]:
     session_factory = migrated_session_factory(tmp_path)
     install_change_capture(session_factory, now_ms=lambda: 1_000, now=lambda: NOW)
     with session_scope(session_factory) as session:
-        session.add(SyncStateModel(key="capture", value=json.dumps({"vault_id": "vlt_t", "device_id": LOCAL}), updated_at=NOW))
+        session.add(
+            SyncStateModel(key="capture", value=json.dumps({"vault_id": "vlt_t", "device_id": LOCAL}), updated_at=NOW)
+        )
     return session_factory
 
 
@@ -87,10 +91,14 @@ def asset(factory: sessionmaker[Session], asset_id: str = "asset_1") -> AssetMod
         return session.get(AssetModel, asset_id)
 
 
-def test_concurrent_edits_keep_the_newest_value_per_field_regardless_of_arrival_order(factory: sessionmaker[Session]) -> None:
+def test_concurrent_edits_keep_the_newest_value_per_field_regardless_of_arrival_order(
+    factory: sessionmaker[Session],
+) -> None:
     apply(factory, op(SyncEntity.ASSET, "asset_1", hlc(10), ASSET_FIELDS))
     newer_rename = op(SyncEntity.ASSET, "asset_1", hlc(30, device="dev_b"), {"filename": "b.jpg"})
-    older_rename_and_favorite = op(SyncEntity.ASSET, "asset_1", hlc(20, device="dev_c"), {"filename": "c.jpg", "favorite": True})
+    older_rename_and_favorite = op(
+        SyncEntity.ASSET, "asset_1", hlc(20, device="dev_c"), {"filename": "c.jpg", "favorite": True}
+    )
 
     assert apply(factory, newer_rename) == 1
     assert apply(factory, older_rename_and_favorite) == 1  # only `favorite` is newer than its clock
@@ -126,11 +134,33 @@ def test_purge_is_terminal_and_cascades_like_the_schema(factory: sessionmaker[Se
     apply(
         factory,
         op(SyncEntity.ASSET, "asset_1", hlc(10), ASSET_FIELDS),
-        op(SyncEntity.BLOB, "blob_1", hlc(11), {"asset_id": "asset_1", "kind": "original", "size_bytes": 5, "sha256": None,
-                                                "encryption_mode": "aes_gcm_stream", "key_epoch": 1, "format_version": 2,
-                                                "parts": [{"index": 0, "channel_id": -100, "message_id": 4, "size_bytes": 5}]}),
-        op(SyncEntity.THUMBNAIL, "thumb_1", hlc(12), {"asset_id": "asset_1", "blob_id": "blob_t", "width": 1, "height": 1}),
-        op(SyncEntity.ALBUM_ITEM, "album_1:asset_1", hlc(13), {"album_id": "album_1", "asset_id": "asset_1", "created_at": ISO, "removed": False}),
+        op(
+            SyncEntity.BLOB,
+            "blob_1",
+            hlc(11),
+            {
+                "asset_id": "asset_1",
+                "kind": "original",
+                "size_bytes": 5,
+                "sha256": None,
+                "encryption_mode": "aes_gcm_stream",
+                "key_epoch": 1,
+                "format_version": 2,
+                "parts": [{"index": 0, "channel_id": -100, "message_id": 4, "size_bytes": 5}],
+            },
+        ),
+        op(
+            SyncEntity.THUMBNAIL,
+            "thumb_1",
+            hlc(12),
+            {"asset_id": "asset_1", "blob_id": "blob_t", "width": 1, "height": 1},
+        ),
+        op(
+            SyncEntity.ALBUM_ITEM,
+            "album_1:asset_1",
+            hlc(13),
+            {"album_id": "album_1", "asset_id": "asset_1", "created_at": ISO, "removed": False},
+        ),
     )
     assert apply(factory, op(SyncEntity.ASSET, "asset_1", hlc(50), purge=True)) == 1
     assert apply(factory, op(SyncEntity.ASSET, "asset_1", hlc(90), {"filename": "zombie.jpg"})) == 0
@@ -156,7 +186,10 @@ def test_applied_ops_are_never_captured_but_advance_the_local_hlc(factory: sessi
 
 
 def test_reapplying_a_batch_or_its_ops_changes_nothing(factory: sessionmaker[Session]) -> None:
-    operations = (op(SyncEntity.FOLDER, "folder_1", hlc(10), FOLDER_FIELDS), op(SyncEntity.FOLDER, "folder_1", hlc(11), {"name": "B"}))
+    operations = (
+        op(SyncEntity.FOLDER, "folder_1", hlc(10), FOLDER_FIELDS),
+        op(SyncEntity.FOLDER, "folder_1", hlc(11), {"name": "B"}),
+    )
     assert apply(factory, *operations, batch="batch-1") == 5
     assert apply(factory, *operations, batch="batch-1") == 0
     assert apply(factory, *operations, batch="batch-resent") == 0
@@ -167,7 +200,9 @@ def test_folder_cycles_move_the_latest_mover_to_the_root_in_any_order(tmp_path: 
         directory.mkdir()
         session_factory = migrated_session_factory(directory)
         with session_scope(session_factory) as session:
-            session.add(SyncStateModel(key="capture", value=json.dumps({"vault_id": "v", "device_id": LOCAL}), updated_at=NOW))
+            session.add(
+                SyncStateModel(key="capture", value=json.dumps({"vault_id": "v", "device_id": LOCAL}), updated_at=NOW)
+            )
         apply(
             session_factory,
             op(SyncEntity.FOLDER, "folder_a", hlc(1), {**FOLDER_FIELDS, "name": "A"}),
@@ -184,12 +219,18 @@ def test_folder_cycles_move_the_latest_mover_to_the_root_in_any_order(tmp_path: 
         with session_scope(session_factory) as session:
             return {row.id: row.parent_id for row in session.scalars(select(FolderModel))}
 
-    results = [converge(order, tmp_path / str(position)) for position, order in enumerate([[0, 1, 2], [2, 1, 0], [1, 2, 0]])]
+    results = [
+        converge(order, tmp_path / str(position)) for position, order in enumerate([[0, 1, 2], [2, 1, 0], [1, 2, 0]])
+    ]
     assert results[0] == results[1] == results[2] == {"folder_a": "folder_b", "folder_b": "folder_c", "folder_c": None}
 
 
 def test_parent_pointing_to_a_purged_folder_moves_to_the_root_with_a_notice(factory: sessionmaker[Session]) -> None:
-    apply(factory, op(SyncEntity.FOLDER, "folder_p", hlc(1), FOLDER_FIELDS), op(SyncEntity.FOLDER, "folder_c", hlc(2), FOLDER_FIELDS))
+    apply(
+        factory,
+        op(SyncEntity.FOLDER, "folder_p", hlc(1), FOLDER_FIELDS),
+        op(SyncEntity.FOLDER, "folder_c", hlc(2), FOLDER_FIELDS),
+    )
     apply(factory, op(SyncEntity.FOLDER, "folder_p", hlc(5), purge=True))
     apply(factory, op(SyncEntity.FOLDER, "folder_c", hlc(4, device="dev_late"), {"parent_id": "folder_p"}))
     with session_scope(factory) as session:
@@ -202,7 +243,12 @@ def test_unknown_references_are_applied_as_is(factory: sessionmaker[Session]) ->
     apply(
         factory,
         op(SyncEntity.ASSET, "asset_1", hlc(10), {**ASSET_FIELDS, "folder_id": "folder_not_yet_here"}),
-        op(SyncEntity.THUMBNAIL, "thumb_1", hlc(11), {"asset_id": "asset_unknown", "blob_id": "blob_unknown", "width": 2, "height": 2}),
+        op(
+            SyncEntity.THUMBNAIL,
+            "thumb_1",
+            hlc(11),
+            {"asset_id": "asset_unknown", "blob_id": "blob_unknown", "width": 2, "height": 2},
+        ),
     )
     with session_scope(factory) as session:
         assert session.get(AssetModel, "asset_1").folder_id == "folder_not_yet_here"  # type: ignore[union-attr]
@@ -213,7 +259,10 @@ def test_album_item_removal_beats_older_adds_and_snapshots_honour_tombstones(fac
     key = "album_1:asset_1"
     item = {"album_id": "album_1", "asset_id": "asset_1", "created_at": ISO, "removed": False}
     apply(factory, op(SyncEntity.ALBUM_ITEM, key, hlc(10), item))
-    apply(factory, op(SyncEntity.ALBUM_ITEM, key, hlc(20), {"removed": True, "album_id": "album_1", "asset_id": "asset_1"}))
+    apply(
+        factory,
+        op(SyncEntity.ALBUM_ITEM, key, hlc(20), {"removed": True, "album_id": "album_1", "asset_id": "asset_1"}),
+    )
     apply(factory, op(SyncEntity.ALBUM_ITEM, key, hlc(15, device="dev_stale"), item))
     with session_scope(factory) as session:
         assert list(session.scalars(select(AlbumAssetModel))) == []
@@ -257,8 +306,14 @@ def test_assets_from_peers_have_unknown_provenance_and_are_never_indexed_here(fa
 
 def test_asset_sources_apply_by_composite_key_and_go_with_their_asset(factory: sessionmaker[Session]) -> None:
     key = "asset_1:dev_phone:phone_folder:WhatsApp: Images"
-    fields = {"asset_id": "asset_1", "device_id": "dev_phone", "kind": "phone_folder", "label": "WhatsApp: Images",
-              "bucket_kind": None, "added_at": ISO}
+    fields = {
+        "asset_id": "asset_1",
+        "device_id": "dev_phone",
+        "kind": "phone_folder",
+        "label": "WhatsApp: Images",
+        "bucket_kind": None,
+        "added_at": ISO,
+    }
     apply(
         factory,
         op(SyncEntity.ASSET, "asset_1", hlc(10), {**ASSET_FIELDS, "placement": None, "rotation": 90}),
@@ -282,7 +337,17 @@ def test_asset_sources_apply_by_composite_key_and_go_with_their_asset(factory: s
     with session_scope(factory) as session:
         assert len(list(session.scalars(select(AssetSourceModel)))) == 2
     apply(factory, op(SyncEntity.ASSET, "asset_1", hlc(30), purge=True))
-    assert apply(factory, op(SyncEntity.ASSET_SOURCE, "asset_1:dev_y:share:", hlc(40), {**fields, "device_id": "dev_y",
-                                                                                        "kind": "share", "label": ""})) > 0
+    assert (
+        apply(
+            factory,
+            op(
+                SyncEntity.ASSET_SOURCE,
+                "asset_1:dev_y:share:",
+                hlc(40),
+                {**fields, "device_id": "dev_y", "kind": "share", "label": ""},
+            ),
+        )
+        > 0
+    )
     with session_scope(factory) as session:
         assert list(session.scalars(select(AssetSourceModel))) == []

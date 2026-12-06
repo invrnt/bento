@@ -160,7 +160,7 @@ def _build_search_dependencies(request: Request, *, provider: str) -> SearchRout
                 vector_index=vector_index,
                 query_embedding_provider=query_provider,
             )
-        )
+        ),
     )
     return dependencies
 

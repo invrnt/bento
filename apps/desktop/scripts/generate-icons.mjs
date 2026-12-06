@@ -1,5 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -56,36 +56,51 @@ const COMPARTMENTS = [
 ];
 const GLYPHS = {
   idle: { color: "#e94f13", shape: (fill) => `<circle cx="22.25" cy="22" r="2.75" fill="${fill}"/>` },
-  syncing: { color: "#3857d8", shape: (fill) => `<path d="M22.25 18.4 L25.9 22.1 H23.55 V25.6 H20.95 V22.1 H18.6 Z" fill="${fill}"/>` },
+  syncing: {
+    color: "#3857d8",
+    shape: (fill) => `<path d="M22.25 18.4 L25.9 22.1 H23.55 V25.6 H20.95 V22.1 H18.6 Z" fill="${fill}"/>`,
+  },
   paused: {
     color: "#655f59",
-    shape: (fill) => `<rect x="19.85" y="18.9" width="1.9" height="6.2" rx="0.6" fill="${fill}"/><rect x="22.75" y="18.9" width="1.9" height="6.2" rx="0.6" fill="${fill}"/>`,
+    shape: (fill) =>
+      `<rect x="19.85" y="18.9" width="1.9" height="6.2" rx="0.6" fill="${fill}"/><rect x="22.75" y="18.9" width="1.9" height="6.2" rx="0.6" fill="${fill}"/>`,
   },
   attention: {
     color: "#dd9314",
-    shape: (fill, cut) => cut
-      ? `<mask id="alert"><circle cx="22.25" cy="22" r="3.6" fill="#fff"/><rect x="21.6" y="19.4" width="1.3" height="3.4" rx="0.65" fill="#000"/><circle cx="22.25" cy="24.5" r="0.75" fill="#000"/></mask><circle cx="22.25" cy="22" r="3.6" fill="${fill}" mask="url(#alert)"/>`
-      : `<circle cx="22.25" cy="22" r="3.6" fill="${fill}"/><rect x="21.6" y="19.4" width="1.3" height="3.4" rx="0.65" fill="#221d18"/><circle cx="22.25" cy="24.5" r="0.75" fill="#221d18"/>`,
+    shape: (fill, cut) =>
+      cut
+        ? `<mask id="alert"><circle cx="22.25" cy="22" r="3.6" fill="#fff"/><rect x="21.6" y="19.4" width="1.3" height="3.4" rx="0.65" fill="#000"/><circle cx="22.25" cy="24.5" r="0.75" fill="#000"/></mask><circle cx="22.25" cy="22" r="3.6" fill="${fill}" mask="url(#alert)"/>`
+        : `<circle cx="22.25" cy="22" r="3.6" fill="${fill}"/><rect x="21.6" y="19.4" width="1.3" height="3.4" rx="0.65" fill="#221d18"/><circle cx="22.25" cy="24.5" r="0.75" fill="#221d18"/>`,
   },
 };
 
 function compartments(fill) {
-  return COMPARTMENTS.map((item) => `<rect x="${item.x}" y="${item.y}" width="${item.width}" height="${item.height}" rx="3.5" fill="${fill}"/>`).join("");
+  return COMPARTMENTS.map(
+    (item) =>
+      `<rect x="${item.x}" y="${item.y}" width="${item.width}" height="${item.height}" rx="3.5" fill="${fill}"/>`,
+  ).join("");
 }
 
 function colorTraySvg(state) {
   const glyph = GLYPHS[state];
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">` +
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">` +
     `<rect x="0.5" y="0.5" width="31" height="31" rx="8.5" fill="#221d18" stroke="#f5f2ee" stroke-opacity="0.55"/>` +
-    compartments("#f5f2ee") + glyph.shape(glyph.color, false) + `</svg>`;
+    compartments("#f5f2ee") +
+    glyph.shape(glyph.color, false) +
+    `</svg>`
+  );
 }
 
 // macOS template images: black + alpha only; compartments are cut out of the box.
 function templateTraySvg(state) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">` +
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">` +
     `<mask id="box"><rect width="32" height="32" fill="#fff"/>${compartments("#000")}</mask>` +
     `<rect width="32" height="32" rx="9" fill="#000" mask="url(#box)"/>` +
-    GLYPHS[state].shape("#000", true) + `</svg>`;
+    GLYPHS[state].shape("#000", true) +
+    `</svg>`
+  );
 }
 
 async function generateTrayIcons() {

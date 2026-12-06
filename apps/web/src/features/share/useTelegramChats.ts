@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-
-import { listTelegramChats } from "../../api/telegram";
 import type { TelegramChat } from "../../api/telegram";
+import { listTelegramChats } from "../../api/telegram";
 
 export type ListChats = (params: { limit?: number; query?: string }) => Promise<{ items: TelegramChat[] }>;
 

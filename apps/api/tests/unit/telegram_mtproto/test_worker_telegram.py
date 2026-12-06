@@ -15,8 +15,15 @@ NOW = datetime(2026, 10, 1, tzinfo=UTC)
 
 def _job(job_type: JobType) -> Job:
     return Job(
-        id="job_1", type=job_type, status=JobStatus.RUNNING, priority=0, payload={}, attempts=0, max_attempts=1,
-        created_at=NOW, updated_at=NOW,
+        id="job_1",
+        type=job_type,
+        status=JobStatus.RUNNING,
+        priority=0,
+        payload={},
+        attempts=0,
+        max_attempts=1,
+        created_at=NOW,
+        updated_at=NOW,
     )
 
 

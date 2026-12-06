@@ -4,7 +4,9 @@ import { ackSuggestions, addBackupSource, importOnce, updateBackupPolicy } from 
 import { createApiClient } from "./client";
 
 function jsonClient(body: unknown = {}) {
-  const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify(body), { status: 200 }));
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => new Response(JSON.stringify(body), { status: 200 }));
   return { client: createApiClient({ baseUrl: "/api", fetcher }), fetcher };
 }
 
@@ -19,7 +21,11 @@ describe("backup api", () => {
 
     await importOnce("/home/me/Pictures/Viaje", client);
 
-    expect(sent(fetcher)).toEqual({ body: { path: "/home/me/Pictures/Viaje" }, method: "POST", url: "/api/backup/import-once" });
+    expect(sent(fetcher)).toEqual({
+      body: { path: "/home/me/Pictures/Viaje" },
+      method: "POST",
+      url: "/api/backup/import-once",
+    });
   });
 
   it("acknowledges suggestions", async () => {
@@ -45,6 +51,10 @@ describe("backup api", () => {
 
     await updateBackupPolicy({ camera_auto: false, include_videos: false }, client);
 
-    expect(sent(fetcher)).toEqual({ body: { camera_auto: false, include_videos: false }, method: "PATCH", url: "/api/backup/policy" });
+    expect(sent(fetcher)).toEqual({
+      body: { camera_auto: false, include_videos: false },
+      method: "PATCH",
+      url: "/api/backup/policy",
+    });
   });
 });

@@ -4,12 +4,12 @@ import asyncio
 
 import pytest
 from telethon import errors, functions
+from tests.unit.telegram_mtproto.fake_telethon import NOW, FakeTelethonClient, fail_on, make_session
 
 from bento.adapters.telegram_mtproto.account import MtprotoTelegramAccount
 from bento.domain.account import LoginStep
 from bento.domain.errors import TelegramAccountError
 from bento.ports.key_store import TELEGRAM_SESSION
-from tests.unit.telegram_mtproto.fake_telethon import NOW, FakeTelethonClient, fail_on, make_session
 
 
 def run(coroutine):  # type: ignore[no-untyped-def]
@@ -47,7 +47,7 @@ def test_qr_tokens_are_recreated_before_they_expire() -> None:
     async def scenario() -> None:
         account, client, _ = _account()
         await account.start_qr_login()
-        await client.qr_outcome.put(asyncio.TimeoutError())
+        await client.qr_outcome.put(TimeoutError())
         for _ in range(20):
             await asyncio.sleep(0)
 
@@ -97,7 +97,10 @@ def test_phone_login_maps_code_errors_and_flood_waits() -> None:
         wrong = await account.submit_code("1 2 3 4 5")
         assert wrong.step == LoginStep.CODE_REQUIRED and wrong.error_code == "telegram_code_invalid"
         assert client.calls_of("sign_in")[-1] == {
-            "phone": "+57 300 123 4512", "code": "12345", "phone_code_hash": "code-hash", "password": False
+            "phone": "+57 300 123 4512",
+            "code": "12345",
+            "phone_code_hash": "code-hash",
+            "password": False,
         }
         client.sign_in_results = [errors.SessionPasswordNeededError(request=None)]
         assert (await account.submit_code("12345")).step == LoginStep.PASSWORD_REQUIRED
@@ -158,7 +161,9 @@ def test_authorizations_list_and_termination() -> None:
         with pytest.raises(TelegramAccountError) as raised:
             await account.terminate_authorization(0)
         assert raised.value.code == "telegram_authorization_not_found"
-        client.failures = [fail_on("ResetAuthorizationRequest", errors.FreshResetAuthorisationForbiddenError(request=None))]
+        client.failures = [
+            fail_on("ResetAuthorizationRequest", errors.FreshResetAuthorisationForbiddenError(request=None))
+        ]
         with pytest.raises(TelegramAccountError) as raised:
             await account.terminate_authorization(99)
         assert raised.value.code == "telegram_session_too_new"

@@ -29,25 +29,33 @@ describe("desktop IPC payload validation", () => {
   });
 
   it.each(LEGACY_SECRET_SETTING_KEYS)("rejects removed Bot API secret mutations: %s", (key) => {
-    expect(() => validateSettingsApply({ revision: 1, values: {}, secrets: { [key]: { operation: "set", value: "secret" } } })).toThrow(TypeError);
-    expect(() => validateSettingsApply({ revision: 1, values: {}, secrets: { [key]: { operation: "unchanged" } } })).toThrow(TypeError);
+    expect(() =>
+      validateSettingsApply({ revision: 1, values: {}, secrets: { [key]: { operation: "set", value: "secret" } } }),
+    ).toThrow(TypeError);
+    expect(() =>
+      validateSettingsApply({ revision: 1, values: {}, secrets: { [key]: { operation: "unchanged" } } }),
+    ).toThrow(TypeError);
   });
 
   it("accepts only the two explicit data-directory migration choices", () => {
     for (const dataMigration of ["copy", "use-empty"] as const) {
-      expect(validateSettingsApply({
+      expect(
+        validateSettingsApply({
+          revision: 1,
+          values: { data_dir: "/tmp/bento-new-data" },
+          secrets: {},
+          dataMigration,
+        }).dataMigration,
+      ).toBe(dataMigration);
+    }
+    expect(() =>
+      validateSettingsApply({
         revision: 1,
         values: { data_dir: "/tmp/bento-new-data" },
         secrets: {},
-        dataMigration,
-      }).dataMigration).toBe(dataMigration);
-    }
-    expect(() => validateSettingsApply({
-      revision: 1,
-      values: { data_dir: "/tmp/bento-new-data" },
-      secrets: {},
-      dataMigration: "merge",
-    })).toThrow(/dataMigration/i);
+        dataMigration: "merge",
+      }),
+    ).toThrow(/dataMigration/i);
   });
 
   it.each([

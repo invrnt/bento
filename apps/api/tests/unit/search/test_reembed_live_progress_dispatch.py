@@ -8,10 +8,11 @@ import asyncio
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
+from tests.unit.search.test_reembed_service import NEW, NOW, Jobs, World, _asset, _world
+
 from bento.application.smart_search.reembed import EmbeddingSpaceState
 from bento.domain.jobs import Job, JobStatus, JobType
 from bento.interfaces.worker.dispatch import WorkerDispatcher
-from tests.unit.search.test_reembed_service import NEW, NOW, Jobs, World, _asset, _world
 
 
 @dataclass

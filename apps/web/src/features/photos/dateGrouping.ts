@@ -9,7 +9,9 @@ type GroupLike<A> = { assets: A[]; date: string };
  * local day (a day can be split across two pages, or repeated inside one).
  * Empty groups are dropped; asset ids already seen are skipped.
  */
-export function mergeTimelinePages<A extends { id: string }>(pages: Array<{ groups: GroupLike<A>[] }>): Array<GroupLike<A>> {
+export function mergeTimelinePages<A extends { id: string }>(
+  pages: Array<{ groups: GroupLike<A>[] }>,
+): Array<GroupLike<A>> {
   const merged: Array<GroupLike<A>> = [];
   const seen = new Set<string>();
 

@@ -133,7 +133,7 @@ async def _time_sqlite(args: argparse.Namespace, vectors: list[Vector]) -> None:
     dimensions = len(vectors[0])
     records = []
     for index, vector in enumerate(vectors):
-        digest = hashlib.sha1(f"bench:{index}".encode("utf-8")).hexdigest()
+        digest = hashlib.sha1(f"bench:{index}".encode()).hexdigest()
         records.append(
             (
                 EmbeddingRecord(

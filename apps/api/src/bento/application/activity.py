@@ -176,7 +176,6 @@ class ActivityService:
             )
         )
 
-
     async def report_progress(self) -> None:
         """Emits `transfer_progress` for the whole backup (files reach Telegram, not just get prepared), and
         `transfer_finished` once the batch drains. The host's ongoing notification shows these numbers."""
@@ -290,7 +289,9 @@ def _attention(inputs: ActivityInputs) -> list[AttentionItem]:
     failed_at = snapshot.worker_failed_at
     if failed_at is not None and inputs.now - failed_at <= WORKER_FAILURE_ATTENTION:
         # Uploads, backup and sync all stop with the worker; without this item the UI only says "preparing".
-        items.append(_item("worker_failed", AttentionKind.WORKER_FAILED, AttentionAction.NONE, error=snapshot.worker_error))
+        items.append(
+            _item("worker_failed", AttentionKind.WORKER_FAILED, AttentionAction.NONE, error=snapshot.worker_error)
+        )
     wait_seconds = _flood_wait_seconds(inputs)
     if wait_seconds is not None and wait_seconds > FLOOD_WAIT_ATTENTION_SECONDS:
         items.append(
@@ -344,7 +345,9 @@ def _attention(inputs: ActivityInputs) -> list[AttentionItem]:
     if vault is not None and vault.state == VaultState.READY and not vault.recovery_kit_saved:
         # `stale`: the kit wraps an older key epoch ("genera un nuevo kit").
         reason = "stale" if vault.recovery_kit_stale else None
-        items.append(_item("recovery_kit", AttentionKind.RECOVERY_KIT, AttentionAction.SAVE_RECOVERY_KIT, reason=reason))
+        items.append(
+            _item("recovery_kit", AttentionKind.RECOVERY_KIT, AttentionAction.SAVE_RECOVERY_KIT, reason=reason)
+        )
     if vault is not None and vault.reason == DEVICE_REMOVED_REASON:
         items.append(_item("device_removed", AttentionKind.DEVICE_REMOVED, AttentionAction.OPEN_SETTINGS))
     for device in snapshot.new_devices[:MAX_ATTENTION_PER_KIND]:

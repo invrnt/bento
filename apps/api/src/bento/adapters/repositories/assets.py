@@ -28,9 +28,7 @@ class SQLiteAssetRepository:
 
     async def get(self, asset_id: str) -> Asset | None:
         with session_scope(self._session_factory) as session:
-            model = session.scalar(
-                select(AssetModel).where(AssetModel.id == asset_id, AssetModel.deleted_at.is_(None))
-            )
+            model = session.scalar(select(AssetModel).where(AssetModel.id == asset_id, AssetModel.deleted_at.is_(None)))
             return asset_from_model(model) if model is not None else None
 
     async def get_by_sha256(self, sha256: str) -> Asset | None:
@@ -116,7 +114,9 @@ class SQLiteAssetRepository:
         """File names of the live assets directly in `folder_id` (`None` = the Drive root)."""
         condition = AssetModel.folder_id.is_(None) if folder_id is None else AssetModel.folder_id == folder_id
         with session_scope(self._session_factory) as session:
-            return frozenset(session.scalars(select(AssetModel.filename).where(condition, AssetModel.deleted_at.is_(None))))
+            return frozenset(
+                session.scalars(select(AssetModel.filename).where(condition, AssetModel.deleted_at.is_(None)))
+            )
 
     async def list_photos_timeline(
         self,

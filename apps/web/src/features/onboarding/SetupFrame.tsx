@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef } from "react";
 import type { ReactNode } from "react";
+import { useEffect, useId, useRef } from "react";
 
 import { BrandLogo } from "../../components/BrandMark";
 import { t } from "../../i18n/dictionary";
@@ -70,7 +70,12 @@ export function SetupFrame({
             <div className={cx("px-6 pb-6 sm:px-8 sm:pb-8", showLogo || steps ? "pt-7" : "pt-8 sm:pt-10")}>
               {hero ? <div className="mb-5">{hero}</div> : null}
               {eyebrow ? <p className="mb-1.5 text-sm font-medium text-ink-muted">{eyebrow}</p> : null}
-              <h1 className="text-2xl font-semibold tracking-tighter text-ink outline-none" id={titleId} ref={titleRef} tabIndex={-1}>
+              <h1
+                className="text-2xl font-semibold tracking-tighter text-ink outline-none"
+                id={titleId}
+                ref={titleRef}
+                tabIndex={-1}
+              >
                 {title}
               </h1>
               {description ? <div className="mt-2 max-w-xl text-base text-ink-muted">{description}</div> : null}
@@ -98,7 +103,11 @@ function StepProgress({ current, total }: { current: number; total: number }) {
           <li
             className={cx(
               "h-1.5 rounded-full transition-[width,background-color] duration-200",
-              index + 1 === current ? "w-5 bg-accent" : index + 1 < current ? "w-1.5 bg-accent" : "w-1.5 bg-line-strong",
+              index + 1 === current
+                ? "w-5 bg-accent"
+                : index + 1 < current
+                  ? "w-1.5 bg-accent"
+                  : "w-1.5 bg-line-strong",
             )}
             key={index}
           />
@@ -109,7 +118,13 @@ function StepProgress({ current, total }: { current: number; total: number }) {
 }
 
 /** Square icon tile used as a step hero. */
-export function HeroIcon({ children, tone = "accent" }: { children: ReactNode; tone?: "accent" | "success" | "warning" | "danger" }) {
+export function HeroIcon({
+  children,
+  tone = "accent",
+}: {
+  children: ReactNode;
+  tone?: "accent" | "success" | "warning" | "danger";
+}) {
   return (
     <span
       aria-hidden="true"

@@ -50,7 +50,9 @@ describe("formatCaptureDate", () => {
   });
 
   it("omits the zone when the offset is unknown", () => {
-    expect(formatCaptureDate({ taken_local: "2019-07-01T08:05:00", taken_offset_min: null }, "en")).toBe("Jul 1, 2019, 08:05");
+    expect(formatCaptureDate({ taken_local: "2019-07-01T08:05:00", taken_offset_min: null }, "en")).toBe(
+      "Jul 1, 2019, 08:05",
+    );
   });
 
   it("falls back to taken_at in the viewer's zone", () => {
@@ -93,7 +95,14 @@ describe("estimated capture sources", () => {
 
 describe("edit helpers", () => {
   it("parses taken_local strictly", () => {
-    expect(parseTakenLocal("2024-02-29T10:11:12.000000")).toEqual({ day: 29, hour: 10, minute: 11, month: 2, second: 12, year: 2024 });
+    expect(parseTakenLocal("2024-02-29T10:11:12.000000")).toEqual({
+      day: 29,
+      hour: 10,
+      minute: 11,
+      month: 2,
+      second: 12,
+      year: 2024,
+    });
     expect(parseTakenLocal("2023-02-29T10:11:12")).toBeNull();
     expect(parseTakenLocal(null)).toBeNull();
   });

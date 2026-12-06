@@ -8,12 +8,12 @@ import tracemalloc
 from pathlib import Path
 
 import pytest
+from tests.unit.security.crypto_support import flip_bit
 
 from bento.adapters.security import LocalAesGcmEncryptionAdapter, StreamingBlobCipher, VaultCrypto
 from bento.adapters.security.stream_aead import HEADER_SIZE
 from bento.domain.errors import IntegrityError, ValidationFailedError
 from bento.domain.security import BlobCipherParams, VaultKeyring
-from tests.unit.security.crypto_support import flip_bit
 
 SEGMENT = 4096
 
@@ -191,7 +191,7 @@ def test_truncation_extension_and_segment_swaps_fail(tmp_path: Path) -> None:
         "foreign_header": other[:36] + b"".join(segments),
         "foreign_segment": header + other[36 : 36 + stride] + segments[1] + segments[2],
     }
-    for truncated_length in (*range(0, 40), *range(40, len(ciphertext), 97)):
+    for truncated_length in (*range(40), *range(40, len(ciphertext), 97)):
         candidates[f"truncate_{truncated_length}"] = ciphertext[:truncated_length]
 
     path = tmp_path / "candidate"
@@ -444,10 +444,25 @@ def test_expected_header_digest_is_checked_before_any_segment(tmp_path: Path) ->
     async def read(offset: int, length: int) -> bytes:
         return data[offset : offset + length]
 
-    assert asyncio.run(cipher.decrypt_range(read, ciphertext_size=len(data), start=5, length=5, keyring=keyring, expected_header_sha256=digest)) == b"xxxxx"
+    assert (
+        asyncio.run(
+            cipher.decrypt_range(
+                read, ciphertext_size=len(data), start=5, length=5, keyring=keyring, expected_header_sha256=digest
+            )
+        )
+        == b"xxxxx"
+    )
     for wrong in ("A" * 43, "ñ"):
         with pytest.raises(IntegrityError):
-            asyncio.run(cipher.decrypt_range(read, ciphertext_size=len(data), start=5, length=5, keyring=keyring, expected_header_sha256=wrong))
+            asyncio.run(
+                cipher.decrypt_range(
+                    read, ciphertext_size=len(data), start=5, length=5, keyring=keyring, expected_header_sha256=wrong
+                )
+            )
         with pytest.raises(IntegrityError):
-            asyncio.run(cipher.decrypt_file(ciphertext, tmp_path / "out.bin", keyring=keyring, expected_header_sha256=wrong))
-    assert asyncio.run(cipher.decrypt_file(ciphertext, tmp_path / "out.bin", keyring=keyring, expected_header_sha256=digest))
+            asyncio.run(
+                cipher.decrypt_file(ciphertext, tmp_path / "out.bin", keyring=keyring, expected_header_sha256=wrong)
+            )
+    assert asyncio.run(
+        cipher.decrypt_file(ciphertext, tmp_path / "out.bin", keyring=keyring, expected_header_sha256=digest)
+    )

@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import type { TelegramChat } from "../../api/telegram";
 import { clearToasts, ToastViewport } from "../../components/Toast";
-import { ShareToTelegramDialog } from "../../features/share/ShareToTelegramDialog";
 import type { ShareApi } from "../../features/share/ShareToTelegramDialog";
+import { ShareToTelegramDialog } from "../../features/share/ShareToTelegramDialog";
 
 const chats: TelegramChat[] = [
   { id: 2, kind: "user", title: "Carlos Ruiz" },
@@ -94,7 +94,9 @@ describe("ShareToTelegramDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
 
     const dialog = screen.getByRole("dialog", { name: "Enviar por Telegram" });
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Telegram pidió esperar 2 min. Inténtalo después.");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Telegram pidió esperar 2 min. Inténtalo después.",
+    );
     expect(onClose).not.toHaveBeenCalled();
     expect(within(dialog).getByRole("button", { name: "Enviar" })).toBeEnabled();
   });
@@ -102,7 +104,9 @@ describe("ShareToTelegramDialog", () => {
   it("asks to connect Telegram when chats are unavailable, with a retry", async () => {
     const listChats = vi
       .fn<NonNullable<ShareApi["listChats"]>>()
-      .mockRejectedValueOnce(new ApiError("Service Unavailable", 503, { error: { code: "telegram_not_authorized", message: "x" } }))
+      .mockRejectedValueOnce(
+        new ApiError("Service Unavailable", 503, { error: { code: "telegram_not_authorized", message: "x" } }),
+      )
       .mockResolvedValue({ items: chats });
     renderShare({ listChats });
 

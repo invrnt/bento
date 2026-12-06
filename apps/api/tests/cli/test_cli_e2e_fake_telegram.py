@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from tests.cli.conftest import CliResult, invoke
 from tests.cli.test_cli_daemon import base_environ
 
@@ -79,7 +78,11 @@ def test_two_devices_setup_pair_by_code_and_share_files(tmp_path: Path) -> None:
             joined: dict[str, CliResult] = {}
             guest = threading.Thread(target=lambda: joined.setdefault("result", cli("desktop", "join", code)))
             guest.start()
-            waiting = wait_for(lambda: (lambda state: state if state.json.get("state") == "awaiting_approval" else None)(cli("laptop", "pair", "status", pairing_id)))
+            waiting = wait_for(
+                lambda: (lambda state: state if state.json.get("state") == "awaiting_approval" else None)(
+                    cli("laptop", "pair", "status", pairing_id)
+                )
+            )
             assert len(waiting.json["sas"]) == 4
             approved = cli("laptop", "pair", "approve", pairing_id)
             assert approved.code == 0, approved.stderr

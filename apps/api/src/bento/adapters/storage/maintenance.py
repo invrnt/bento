@@ -20,9 +20,7 @@ class SQLiteStorageInventory:
     async def summarize(self) -> StorageInventory:
         with session_scope(self._session_factory) as session:
             counts = dict(
-                session.execute(
-                    select(BlobRefModel.backend, func.count()).group_by(BlobRefModel.backend)
-                ).all()
+                session.execute(select(BlobRefModel.backend, func.count()).group_by(BlobRefModel.backend)).all()
             )
         telegram = int(counts.get(StorageBackend.TELEGRAM.value, 0))
         local = int(counts.get(StorageBackend.LOCAL.value, 0))

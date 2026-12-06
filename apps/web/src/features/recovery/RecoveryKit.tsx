@@ -1,22 +1,27 @@
-import { useId, useState } from "react";
-import type { FormEvent } from "react";
 import { Check, Copy, FileDown, Printer, ShieldAlert } from "lucide-react";
-
-import { apiClient } from "../../api/client";
+import type { FormEvent } from "react";
+import { useId, useState } from "react";
 import type { ApiClient } from "../../api/client";
-import { confirmRecoveryKit } from "../../api/vault";
-import type { VaultStatus } from "../../api/vault";
+import { apiClient } from "../../api/client";
 import type { QrMatrix } from "../../api/qr";
+import type { VaultStatus } from "../../api/vault";
+import { confirmRecoveryKit } from "../../api/vault";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { Input } from "../../components/Input";
 import { t } from "../../i18n/dictionary";
 import { errorCode } from "../onboarding/apiErrors";
 import { copyText } from "../onboarding/clipboard";
-import { tf } from "../onboarding/format";
 import { canSavePdf, savePageAsPdf } from "../onboarding/desktopHost";
-import { formatRecoveryCode, lastRecoveryGroup, matchesLastGroup, normalizeRecoveryInput, recoveryGroups } from "./recoveryCode";
+import { tf } from "../onboarding/format";
 import { RecoveryKitSheet } from "./RecoveryKitSheet";
+import {
+  formatRecoveryCode,
+  lastRecoveryGroup,
+  matchesLastGroup,
+  normalizeRecoveryInput,
+  recoveryGroups,
+} from "./recoveryCode";
 
 export type RecoveryKitProps = {
   accountName?: string | null;
@@ -35,7 +40,15 @@ type Notice = "copied" | "copyFailed" | "pdfSaved" | "pdfFailed" | null;
 const mismatchCodes = new Set(["recovery_code_invalid", "recovery_group_mismatch", "validation_failed"]);
 
 /** Shows a fresh recovery code, lets the person copy/print/save it and confirm by typing the last group. */
-export function RecoveryKit({ accountName, client = apiClient, code, createdAt, onConfirmed, onLater, qr = null }: RecoveryKitProps) {
+export function RecoveryKit({
+  accountName,
+  client = apiClient,
+  code,
+  createdAt,
+  onConfirmed,
+  onLater,
+  qr = null,
+}: RecoveryKitProps) {
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
@@ -65,7 +78,8 @@ export function RecoveryKit({ accountName, client = apiClient, code, createdAt, 
       }
     } catch (caught) {
       // A second click while the save dialog is open is not an error worth showing.
-      if (!String(caught instanceof Error ? caught.message : caught).includes("pdf_save_in_progress")) setNotice("pdfFailed");
+      if (!String(caught instanceof Error ? caught.message : caught).includes("pdf_save_in_progress"))
+        setNotice("pdfFailed");
     } finally {
       setSaving(false);
     }
@@ -83,7 +97,9 @@ export function RecoveryKit({ accountName, client = apiClient, code, createdAt, 
       const vault = await confirmRecoveryKit(normalizeRecoveryInput(typed), client);
       onConfirmed(vault);
     } catch (caught) {
-      setError(mismatchCodes.has(errorCode(caught) ?? "") ? t("recovery.confirm.mismatch") : t("recovery.confirm.failed"));
+      setError(
+        mismatchCodes.has(errorCode(caught) ?? "") ? t("recovery.confirm.mismatch") : t("recovery.confirm.failed"),
+      );
     } finally {
       setConfirming(false);
     }
@@ -114,11 +130,20 @@ export function RecoveryKit({ accountName, client = apiClient, code, createdAt, 
           <Button leadingIcon={notice === "copied" ? <Check /> : <Copy />} onClick={() => void copy()} size="sm">
             {notice === "copied" ? t("recovery.copied") : t("recovery.copy")}
           </Button>
-          <Button leadingIcon={desktopPdf ? <FileDown /> : <Printer />} loading={saving} onClick={() => void save()} size="sm">
+          <Button
+            leadingIcon={desktopPdf ? <FileDown /> : <Printer />}
+            loading={saving}
+            onClick={() => void save()}
+            size="sm"
+          >
             {desktopPdf ? t("recovery.savePdf") : t("recovery.print")}
           </Button>
           <span aria-live="polite" className="text-sm text-ink-muted" role="status">
-            {notice === "pdfSaved" ? (savedName ? tf("recovery.pdfSavedAs", { name: savedName }) : t("recovery.pdfSaved")) : null}
+            {notice === "pdfSaved"
+              ? savedName
+                ? tf("recovery.pdfSavedAs", { name: savedName })
+                : t("recovery.pdfSaved")
+              : null}
             {notice === "pdfFailed" ? t("recovery.pdfFailed") : null}
             {notice === "copyFailed" ? t("recovery.copyFailed") : null}
           </span>

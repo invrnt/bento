@@ -101,7 +101,9 @@ class FakeMediaStoreSource:
         self.buckets_meta[bucket_id] = {"name": name, "relative_path": relative_path}
         (self.root / bucket_id).mkdir(parents=True, exist_ok=True)
 
-    def add(self, bucket_id: str, name: str, content: bytes, *, mime: str = "image/jpeg", taken_ms: int = 1_709_633_472_000) -> int:
+    def add(
+        self, bucket_id: str, name: str, content: bytes, *, mime: str = "image/jpeg", taken_ms: int = 1_709_633_472_000
+    ) -> int:
         self._next_id += 1
         media_id = self._next_id
         path = self.root / bucket_id / name
@@ -159,20 +161,32 @@ class FakeMediaStoreSource:
 
     def scan(self, bucketId: str, afterMediaId: int, limit: int) -> str:  # noqa: N803
         self.calls.append(f"scan:{bucketId}:{afterMediaId}")
-        matching = sorted(media_id for media_id, item in self.items.items() if item["bucket_id"] == bucketId and media_id > afterMediaId)
+        matching = sorted(
+            media_id
+            for media_id, item in self.items.items()
+            if item["bucket_id"] == bucketId and media_id > afterMediaId
+        )
         page = matching[:limit]
         next_after = page[-1] if len(matching) > limit else None
-        return json.dumps({"items": [self._public(self.items[media_id]) for media_id in page], "next_after": next_after})
+        return json.dumps(
+            {"items": [self._public(self.items[media_id]) for media_id in page], "next_after": next_after}
+        )
 
     def changes(self, sinceGeneration: int, limit: int) -> str:  # noqa: N803
         changed = [item for item in self.items.values() if item["generation"] > sinceGeneration][:limit]
         return json.dumps(
-            {"items": [self._public(item) for item in changed], "max_generation": max((i["generation"] for i in changed), default=sinceGeneration)}
+            {
+                "items": [self._public(item) for item in changed],
+                "max_generation": max((i["generation"] for i in changed), default=sinceGeneration),
+            }
         )
 
     def media_changes(self, sinceGeneration: int) -> str:  # noqa: N803
         self.calls.append(f"media_changes:{sinceGeneration}")
-        changed = sorted((item for item in self.items.values() if item["generation"] > sinceGeneration), key=lambda i: i["generation"])
+        changed = sorted(
+            (item for item in self.items.values() if item["generation"] > sinceGeneration),
+            key=lambda i: i["generation"],
+        )
         return json.dumps(
             {
                 "generation": max((item["generation"] for item in changed), default=sinceGeneration),

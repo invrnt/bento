@@ -18,7 +18,9 @@ describe("AppShell", () => {
         navItems={navItems}
         onNavigate={onNavigate}
         onSearch={vi.fn()}
-        sidebarStatus={<SidebarStatus account={null} onNavigate={onNavigate} status={describeActivity(null)} usage={null} />}
+        sidebarStatus={
+          <SidebarStatus account={null} onNavigate={onNavigate} status={describeActivity(null)} usage={null} />
+        }
       >
         <p>Contenido</p>
       </AppShell>,
@@ -27,7 +29,10 @@ describe("AppShell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Abrir menú" }));
     const sidebar = document.getElementById("app-sidebar")!;
     const status = within(sidebar).getByRole("link", { name: /Este equipo/ });
-    expect(status.compareDocumentPosition(within(sidebar).getByRole("radiogroup", { name: "Tema" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      status.compareDocumentPosition(within(sidebar).getByRole("radiogroup", { name: "Tema" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     fireEvent.click(status);
     expect(onNavigate).toHaveBeenCalledWith("/activity");
@@ -45,6 +50,8 @@ describe("AppShell", () => {
     act(() => {
       showToast({ message: "Movido a la papelera" });
     });
-    expect(within(screen.getByRole("region", { name: "Notificaciones" })).getByRole("status")).toHaveTextContent("Movido a la papelera");
+    expect(within(screen.getByRole("region", { name: "Notificaciones" })).getByRole("status")).toHaveTextContent(
+      "Movido a la papelera",
+    );
   });
 });

@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
-import type { DragEvent, ReactNode } from "react";
 import { Upload } from "lucide-react";
+import type { DragEvent, ReactNode } from "react";
+import { useRef, useState } from "react";
 
 import { formatMessage, formatNumber } from "../../../lib/format";
 
@@ -12,7 +12,15 @@ function draggedFileCount(event: DragEvent<HTMLElement>): number {
 }
 
 /** Drop target over the timeline with the "Suelta para subir 12 fotos" overlay. */
-export function UploadDropZone({ children, disabled = false, onFiles }: { children: ReactNode; disabled?: boolean; onFiles: (files: File[]) => void }) {
+export function UploadDropZone({
+  children,
+  disabled = false,
+  onFiles,
+}: {
+  children: ReactNode;
+  disabled?: boolean;
+  onFiles: (files: File[]) => void;
+}) {
   const [count, setCount] = useState(0);
   const depth = useRef(0);
 

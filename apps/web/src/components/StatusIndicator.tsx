@@ -1,7 +1,7 @@
 import { t } from "../i18n/dictionary";
 import { cx } from "../lib/cx";
-import { StatusDot } from "./Badge";
 import type { BadgeTone } from "./Badge";
+import { StatusDot } from "./Badge";
 import { Tooltip } from "./Tooltip";
 
 /** `active` means work in progress (uploads, sync): the only tone whose dot pulses. */
@@ -44,7 +44,10 @@ export function StatusIndicator({
       <Tooltip label={detail} side="bottom">
         {href ? (
           <a
-            className={cx(pillClasses, "focus-ring transition-colors duration-150 hover:border-line-strong hover:text-ink")}
+            className={cx(
+              pillClasses,
+              "focus-ring transition-colors duration-150 hover:border-line-strong hover:text-ink",
+            )}
             href={href}
             onClick={(event) => {
               if (!onNavigate) {

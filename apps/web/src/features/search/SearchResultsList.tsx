@@ -1,16 +1,15 @@
-import type { ReactNode } from "react";
-import { File, FileStack, FileText, Film, Folder, Image, ScanText, Sparkles, SquareLibrary } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-
-import { Badge } from "../../components/Badge";
+import { File, FileStack, FileText, Film, Folder, Image, ScanText, Sparkles, SquareLibrary } from "lucide-react";
+import type { ReactNode } from "react";
+import type { SearchHit, SearchProcessingState, SearchResultType } from "../../api/search";
 import type { BadgeTone } from "../../components/Badge";
+import { Badge } from "../../components/Badge";
 import { Card } from "../../components/Card";
 import { ProgressBar } from "../../components/ProgressBar";
 import { Thumbnail } from "../../components/Thumbnail";
 import { VirtualList } from "../../components/VirtualList";
-import type { SearchHit, SearchProcessingState, SearchResultType } from "../../api/search";
-import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { groupSearchHits } from "./searchFilters";
 
@@ -88,7 +87,12 @@ export function SearchResultsList({ className, items, onOpenItem, renderItemActi
               height={Math.min(maxGroupHeight, group.items.length * rowHeight)}
               items={group.items}
               renderItem={(item, index) => (
-                <SearchResultItem actions={renderItemActions?.(item)} first={index === 0} item={item} onOpen={onOpenItem} />
+                <SearchResultItem
+                  actions={renderItemActions?.(item)}
+                  first={index === 0}
+                  item={item}
+                  onOpen={onOpenItem}
+                />
               )}
             />
           </Card>
@@ -146,7 +150,9 @@ function SearchResultItem({
           </div>
           <div className="flex shrink-0 items-center gap-2 pt-1" title={t("search.relevance")}>
             {percent === null ? null : <ProgressBar className="w-16" value={percent} />}
-            <span className="min-w-9 whitespace-nowrap text-right text-xs tabular-nums text-ink-muted">{formatScore(percent)}</span>
+            <span className="min-w-9 whitespace-nowrap text-right text-xs tabular-nums text-ink-muted">
+              {formatScore(percent)}
+            </span>
             {actions ? <div className="relative z-10 -my-1.5">{actions}</div> : null}
           </div>
         </div>

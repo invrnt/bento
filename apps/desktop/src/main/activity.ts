@@ -1,12 +1,20 @@
 import { EventEmitter } from "node:events";
 
-export const ACTIVITY_SUMMARIES = ["up_to_date", "uploading", "downloading", "syncing", "paused", "offline", "attention"] as const;
+export const ACTIVITY_SUMMARIES = [
+  "up_to_date",
+  "uploading",
+  "downloading",
+  "syncing",
+  "paused",
+  "offline",
+  "attention",
+] as const;
 export const ATTENTION_KINDS = ["upload_failed", "sync_error", "flood_wait", "recovery_kit", "inbox_failed"] as const;
 export const ATTENTION_ACTIONS = ["retry", "open_settings", "save_recovery_kit", "none"] as const;
 
-export type ActivitySummary = typeof ACTIVITY_SUMMARIES[number];
-export type AttentionKind = typeof ATTENTION_KINDS[number];
-export type AttentionAction = typeof ATTENTION_ACTIONS[number];
+export type ActivitySummary = (typeof ACTIVITY_SUMMARIES)[number];
+export type AttentionKind = (typeof ATTENTION_KINDS)[number];
+export type AttentionAction = (typeof ATTENTION_ACTIONS)[number];
 
 export interface TransferStats {
   active: number;
@@ -51,7 +59,7 @@ function count(value: unknown): number {
 }
 
 function transfer(value: unknown): TransferStats {
-  const input = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const input = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const eta = input.eta_seconds;
   return {
     active: count(input.active),
@@ -66,30 +74,40 @@ function transfer(value: unknown): TransferStats {
 export function parseActivity(value: unknown): ActivitySnapshot | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const input = value as Record<string, unknown>;
-  if (typeof input.summary !== "string" || !(ACTIVITY_SUMMARIES as readonly string[]).includes(input.summary)) return null;
+  if (typeof input.summary !== "string" || !(ACTIVITY_SUMMARIES as readonly string[]).includes(input.summary))
+    return null;
   const attention: AttentionItem[] = [];
   if (Array.isArray(input.attention)) {
     for (const candidate of input.attention.slice(0, MAX_ATTENTION_ITEMS)) {
       if (!candidate || typeof candidate !== "object") continue;
       const item = candidate as Record<string, unknown>;
       if (typeof item.id !== "string" || !ATTENTION_ID.test(item.id)) continue;
-      const kind = typeof item.kind === "string" && (ATTENTION_KINDS as readonly string[]).includes(item.kind)
-        ? item.kind as AttentionKind
-        : "unknown";
-      const action = typeof item.action === "string" && (ATTENTION_ACTIONS as readonly string[]).includes(item.action)
-        ? item.action as AttentionAction
-        : "none";
-      const params = item.params && typeof item.params === "object" ? item.params as Record<string, unknown> : {};
+      const kind =
+        typeof item.kind === "string" && (ATTENTION_KINDS as readonly string[]).includes(item.kind)
+          ? (item.kind as AttentionKind)
+          : "unknown";
+      const action =
+        typeof item.action === "string" && (ATTENTION_ACTIONS as readonly string[]).includes(item.action)
+          ? (item.action as AttentionAction)
+          : "none";
+      const params = item.params && typeof item.params === "object" ? (item.params as Record<string, unknown>) : {};
       const retry = params.retry_after_seconds;
       attention.push({
         id: item.id,
         kind,
         action,
-        ...(typeof retry === "number" && Number.isFinite(retry) && retry > 0 ? { retryAfterSeconds: Math.round(retry) } : {}),
+        ...(typeof retry === "number" && Number.isFinite(retry) && retry > 0
+          ? { retryAfterSeconds: Math.round(retry) }
+          : {}),
       });
     }
   }
-  return { summary: input.summary as ActivitySummary, uploads: transfer(input.uploads), downloads: transfer(input.downloads), attention };
+  return {
+    summary: input.summary as ActivitySummary,
+    uploads: transfer(input.uploads),
+    downloads: transfer(input.downloads),
+    attention,
+  };
 }
 
 export function parsePolicy(value: unknown): BackupPolicy | null {
@@ -132,10 +150,12 @@ export class ActivityMonitor extends EventEmitter {
   constructor(private readonly options: ActivityMonitorOptions) {
     super();
     this.intervalMs = options.intervalMs ?? 5_000;
-    this.schedule = options.schedule ?? ((callback, delayMs) => {
-      const timer = setTimeout(callback, delayMs);
-      return () => clearTimeout(timer);
-    });
+    this.schedule =
+      options.schedule ??
+      ((callback, delayMs) => {
+        const timer = setTimeout(callback, delayMs);
+        return () => clearTimeout(timer);
+      });
   }
 
   get state(): ActivityState {
@@ -172,7 +192,9 @@ export class ActivityMonitor extends EventEmitter {
   }
 
   refresh(): Promise<void> {
-    this.inFlight ??= this.poll().finally(() => { this.inFlight = null; });
+    this.inFlight ??= this.poll().finally(() => {
+      this.inFlight = null;
+    });
     return this.inFlight;
   }
 
@@ -196,7 +218,8 @@ export class ActivityMonitor extends EventEmitter {
     this.cancelTimer = null;
     if (!this.running || this.suspended) return;
     await this.refresh();
-    if (this.running && !this.suspended && !this.cancelTimer) this.cancelTimer = this.schedule(() => void this.tick(), this.intervalMs);
+    if (this.running && !this.suspended && !this.cancelTimer)
+      this.cancelTimer = this.schedule(() => void this.tick(), this.intervalMs);
   }
 
   private async poll(): Promise<void> {

@@ -7,8 +7,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build } from "../scripts/build.mjs";
-import { createPreviewServer } from "../scripts/serve.mjs";
-import { headersFor, parseHeaders } from "../scripts/lib/headers.mjs";
+import { SCREENSHOTS } from "../scripts/import-android-screenshots.mjs";
 import {
   ANDROID_ASSET_IDS,
   applyAndroidRelease,
@@ -16,7 +15,8 @@ import {
   assetLinks,
   validateAndroidConfig,
 } from "../scripts/lib/android.mjs";
-import { SCREENSHOTS } from "../scripts/import-android-screenshots.mjs";
+import { headersFor, parseHeaders } from "../scripts/lib/headers.mjs";
+import { createPreviewServer } from "../scripts/serve.mjs";
 import { tags } from "./lib/html.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,7 +39,10 @@ function siteConfig(android) {
 
 const androidRelease = {
   tag: "android-v1.4.0",
-  assets: { "android-arm64": "bento-android-1.4.0-arm64-v8a.apk", "android-universal": "bento-android-1.4.0-universal.apk" },
+  assets: {
+    "android-arm64": "bento-android-1.4.0-arm64-v8a.apk",
+    "android-universal": "bento-android-1.4.0-universal.apk",
+  },
   sha256: { "android-arm64": HASH_A, "android-universal": HASH_B.toUpperCase() },
 };
 
@@ -79,8 +82,12 @@ describe("assetlinks.json", () => {
     assert.throws(() => validateAndroidConfig(androidConfig({ package: "dev.bento.app/../x" })));
     assert.throws(() => validateAndroidConfig(androidConfig({ sha256CertFingerprints: [] })));
     assert.throws(() => validateAndroidConfig(androidConfig({ sha256CertFingerprints: ["14:6D:E9"] })));
-    assert.throws(() => validateAndroidConfig(androidConfig({ sha256CertFingerprints: [RELEASE_FP.replace(/:/gu, "")] })));
-    assert.throws(() => validateAndroidConfig(androidConfig({ sha256CertFingerprints: [RELEASE_FP, RELEASE_FP.toLowerCase()] })));
+    assert.throws(() =>
+      validateAndroidConfig(androidConfig({ sha256CertFingerprints: [RELEASE_FP.replace(/:/gu, "")] })),
+    );
+    assert.throws(() =>
+      validateAndroidConfig(androidConfig({ sha256CertFingerprints: [RELEASE_FP, RELEASE_FP.toLowerCase()] })),
+    );
     assert.throws(() => validateAndroidConfig(androidConfig({ sha256CertFingerprints: ["TODO"] })));
   });
 
@@ -89,7 +96,9 @@ describe("assetlinks.json", () => {
     assert.throws(() => assertProductionReady(pending), /placeholder/u);
     assert.doesNotThrow(() => assertProductionReady(validateAndroidConfig(androidConfig())));
     await assert.rejects(
-      withTempBuild(siteConfig(androidConfig({ sha256CertFingerprints: [PLACEHOLDER] })), async () => {}, { production: true }),
+      withTempBuild(siteConfig(androidConfig({ sha256CertFingerprints: [PLACEHOLDER] })), async () => {}, {
+        production: true,
+      }),
       /Production build blocked/u,
     );
   });
@@ -142,22 +151,54 @@ describe("Android release links", () => {
   it("validates the release block", () => {
     assert.doesNotThrow(() => validateAndroidConfig(androidConfig({ release: androidRelease })));
     assert.throws(() => validateAndroidConfig(androidConfig({ release: { ...androidRelease, tag: "latest" } })));
-    assert.throws(() => validateAndroidConfig(androidConfig({ release: { ...androidRelease, assets: { "android-arm64": "x.apk" } } })));
-    assert.throws(() => validateAndroidConfig(androidConfig({ release: { ...androidRelease, assets: { ...androidRelease.assets, "android-arm64": "../x.apk" } } })));
-    assert.throws(() => validateAndroidConfig(androidConfig({ release: { ...androidRelease, assets: { ...androidRelease.assets, "android-arm64": "x.zip" } } })));
-    assert.throws(() => validateAndroidConfig(androidConfig({ release: { ...androidRelease, sha256: { ...androidRelease.sha256, "android-arm64": "abc" } } })));
-    assert.throws(() => validateAndroidConfig(androidConfig({ release: { ...androidRelease, sha256: { ...androidRelease.sha256, extra: HASH_A } } })));
+    assert.throws(() =>
+      validateAndroidConfig(androidConfig({ release: { ...androidRelease, assets: { "android-arm64": "x.apk" } } })),
+    );
+    assert.throws(() =>
+      validateAndroidConfig(
+        androidConfig({
+          release: { ...androidRelease, assets: { ...androidRelease.assets, "android-arm64": "../x.apk" } },
+        }),
+      ),
+    );
+    assert.throws(() =>
+      validateAndroidConfig(
+        androidConfig({
+          release: { ...androidRelease, assets: { ...androidRelease.assets, "android-arm64": "x.zip" } },
+        }),
+      ),
+    );
+    assert.throws(() =>
+      validateAndroidConfig(
+        androidConfig({ release: { ...androidRelease, sha256: { ...androidRelease.sha256, "android-arm64": "abc" } } }),
+      ),
+    );
+    assert.throws(() =>
+      validateAndroidConfig(
+        androidConfig({ release: { ...androidRelease, sha256: { ...androidRelease.sha256, extra: HASH_A } } }),
+      ),
+    );
   });
 
   it("rewrites download anchors and fills SHA-256 values", () => {
     const android = validateAndroidConfig(androidConfig({ release: androidRelease }));
-    const html = '<a data-android-asset="android-arm64" href="https://github.com/invrnt/bento/releases/latest">A</a>'
-      + '<code class="hash" data-android-sha256="android-universal">pending</code>'
-      + '<a data-android-checksums href="https://github.com/invrnt/bento/releases/latest">S</a><a href="/x/">keep</a>';
+    const html =
+      '<a data-android-asset="android-arm64" href="https://github.com/invrnt/bento/releases/latest">A</a>' +
+      '<code class="hash" data-android-sha256="android-universal">pending</code>' +
+      '<a data-android-checksums href="https://github.com/invrnt/bento/releases/latest">S</a><a href="/x/">keep</a>';
     const output = applyAndroidRelease(html, "invrnt/bento", android);
-    assert.match(output, /href="https:\/\/github\.com\/invrnt\/bento\/releases\/download\/android-v1\.4\.0\/bento-android-1\.4\.0-arm64-v8a\.apk"/u);
-    assert.match(output, new RegExp(`<code class="hash" data-android-sha256="android-universal">${HASH_B}</code>`, "u"));
-    assert.match(output, /href="https:\/\/github\.com\/invrnt\/bento\/releases\/download\/android-v1\.4\.0\/SHA256SUMS-android"/u);
+    assert.match(
+      output,
+      /href="https:\/\/github\.com\/invrnt\/bento\/releases\/download\/android-v1\.4\.0\/bento-android-1\.4\.0-arm64-v8a\.apk"/u,
+    );
+    assert.match(
+      output,
+      new RegExp(`<code class="hash" data-android-sha256="android-universal">${HASH_B}</code>`, "u"),
+    );
+    assert.match(
+      output,
+      /href="https:\/\/github\.com\/invrnt\/bento\/releases\/download\/android-v1\.4\.0\/SHA256SUMS-android"/u,
+    );
     assert.match(output, /<a href="\/x\/">keep<\/a>/u);
     assert.equal(applyAndroidRelease(html, "invrnt/bento", validateAndroidConfig(androidConfig())), html);
     assert.throws(() => applyAndroidRelease('<a data-android-asset="ios" href="#">x</a>', "invrnt/bento", android));
@@ -185,7 +226,9 @@ describe("Android download page", () => {
       const all = tags(await readFile(path.join(dist, page), "utf8"));
       const assets = all.filter((tag) => tag.attrs["data-android-asset"]).map((tag) => tag.attrs["data-android-asset"]);
       assert.deepEqual([...new Set(assets)].sort(), [...ANDROID_ASSET_IDS].sort());
-      const hashes = all.filter((tag) => tag.name === "code" && tag.attrs["data-android-sha256"]).map((tag) => tag.attrs["data-android-sha256"]);
+      const hashes = all
+        .filter((tag) => tag.name === "code" && tag.attrs["data-android-sha256"])
+        .map((tag) => tag.attrs["data-android-sha256"]);
       assert.deepEqual(hashes.sort(), [...ANDROID_ASSET_IDS].sort());
       assert.ok(all.some((tag) => tag.name === "a" && "data-android-checksums" in tag.attrs));
     });

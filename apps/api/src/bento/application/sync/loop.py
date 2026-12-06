@@ -88,7 +88,9 @@ class SyncLoop:
                 until = self._clock.now() + timedelta(seconds=seconds)
                 LOGGER.info("Telegram asked the sync loop to wait %s s", seconds)
                 await self._report(SyncState.WAITING, waiting_until=until, error=exc)
-                await self._idle(stop, seconds + self._jitter() * self._policy.flood_wait_jitter_seconds, wake_on_request=False)
+                await self._idle(
+                    stop, seconds + self._jitter() * self._policy.flood_wait_jitter_seconds, wake_on_request=False
+                )
             except Exception as exc:  # noqa: BLE001 - the loop must survive any failure and report it
                 state = classify_failure(exc)
                 if state == SyncState.ERROR:

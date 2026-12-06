@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { QrCode, darkRuns, logoSquare } from "../../components/QrCode";
+import { darkRuns, logoSquare, QrCode } from "../../components/QrCode";
 import { qrMatrix } from "./testkit";
 
 describe("QrCode", () => {

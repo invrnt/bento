@@ -84,7 +84,12 @@ export function dayCheckState(state: SelectionState, dayIds: readonly string[]):
   return selected === 0 ? "none" : selected === dayIds.length ? "all" : "some";
 }
 
-export function setDay(state: SelectionState, dayIds: readonly string[], checked: boolean, loadedIds: readonly string[]): SelectionState {
+export function setDay(
+  state: SelectionState,
+  dayIds: readonly string[],
+  checked: boolean,
+  loadedIds: readonly string[],
+): SelectionState {
   const ids = materialize(state, loadedIds);
   for (const id of dayIds) {
     if (checked) ids.add(id);
@@ -107,7 +112,9 @@ export function pruneSelection(state: SelectionState, removedIds: Iterable<strin
 
 /** Payload for `bulkAction`: the token when selecting everything, ids otherwise. */
 export function bulkTarget(state: SelectionState): { asset_ids: string[]; selection_id: string | null } {
-  return state.all ? { asset_ids: [], selection_id: state.all.selection_id } : { asset_ids: Array.from(state.ids), selection_id: null };
+  return state.all
+    ? { asset_ids: [], selection_id: state.all.selection_id }
+    : { asset_ids: Array.from(state.ids), selection_id: null };
 }
 
 /** Leaving "select all" by editing it keeps every loaded id selected. */

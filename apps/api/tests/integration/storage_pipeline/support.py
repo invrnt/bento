@@ -19,6 +19,7 @@ from typing import Any
 
 from alembic import command
 from alembic.config import Config
+from tests.integration.fake_telegram.support import make_device, sign_in
 
 from bento.adapters.security import StreamingBlobCipher, VaultCrypto
 from bento.application.media.service import GeneratedMediaFile
@@ -31,9 +32,8 @@ from bento.domain.telegram import RemotePart
 from bento.infrastructure.db.engine import sqlite_url
 from bento.infrastructure.settings import Settings
 from bento.infrastructure.storage_pipeline import StoragePipelineComponents, build_storage_pipeline
-from bento.ports.blob_store import RemoteBlobUpload
 from bento.interfaces.worker.storage_pipeline import StoragePipelineJobHandler
-from tests.integration.fake_telegram.support import make_device, sign_in
+from bento.ports.blob_store import RemoteBlobUpload
 
 API_ROOT = Path(__file__).parents[3]
 
@@ -108,9 +108,7 @@ class VaultRemoteBlobStore:
             object_key=f"vault/{blob_id}",
             size_bytes=result.plaintext_size,
             sha256=result.plaintext_sha256,
-            encryption=EncryptionMetadata(
-                mode=EncryptionMode.AES_GCM_STREAM, key_epoch=params.epoch, format_version=2
-            ),
+            encryption=EncryptionMetadata(mode=EncryptionMode.AES_GCM_STREAM, key_epoch=params.epoch, format_version=2),
             parts=tuple(remote_parts),
         )
         self.stored.append(ref)
@@ -126,7 +124,9 @@ class VaultRemoteBlobStore:
             self.albums.append([upload.kind for upload in chunk])
             for upload in chunk:
                 refs.append(
-                    await self.store(upload.source_ref, asset_id=upload.asset_id, kind=upload.kind, metadata=upload.metadata)
+                    await self.store(
+                        upload.source_ref, asset_id=upload.asset_id, kind=upload.kind, metadata=upload.metadata
+                    )
                 )
         return tuple(refs)
 
@@ -195,7 +195,9 @@ async def vault_remote_store(tmp_path: Path, *, part_size: int = 64 * 1024) -> V
     await sign_in(device)
     layout = await device.runtime.transport.create_vault("vlt_pipeline")
     keyring = VaultCrypto().generate_keyring("vlt_pipeline")
-    store = VaultRemoteBlobStore(device.runtime.parts, layout, keyring, work_dir=tmp_path / "remote-work", part_size=part_size)
+    store = VaultRemoteBlobStore(
+        device.runtime.parts, layout, keyring, work_dir=tmp_path / "remote-work", part_size=part_size
+    )
     store.cloud_dir = cloud_dir
     return store
 

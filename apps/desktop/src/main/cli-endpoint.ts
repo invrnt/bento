@@ -25,7 +25,10 @@ export interface CliEndpointFileOptions {
   warn?: (message: string, context?: Record<string, unknown>) => void;
 }
 
-export function cliEndpointDocument(endpoint: ApiEndpoint, options: { pid: number; appVersion: string; startedAt: Date }): CliEndpointDocument {
+export function cliEndpointDocument(
+  endpoint: ApiEndpoint,
+  options: { pid: number; appVersion: string; startedAt: Date },
+): CliEndpointDocument {
   return {
     version: 1,
     kind: "desktop",
@@ -57,7 +60,11 @@ export class CliEndpointFile {
   }
 
   publish(endpoint: ApiEndpoint): Promise<void> {
-    const document = cliEndpointDocument(endpoint, { pid: this.options.pid, appVersion: this.options.appVersion, startedAt: this.now() });
+    const document = cliEndpointDocument(endpoint, {
+      pid: this.options.pid,
+      appVersion: this.options.appVersion,
+      startedAt: this.now(),
+    });
     return this.enqueue(() => this.write(document), "desktop CLI endpoint could not be written");
   }
 

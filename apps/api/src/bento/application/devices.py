@@ -213,9 +213,7 @@ class DeviceService:
             return False
         return True
 
-    async def _rotate(
-        self, context: VaultContext, *, removed_device_id: str, also_removed: Iterable[str] = ()
-    ) -> str:
+    async def _rotate(self, context: VaultContext, *, removed_device_id: str, also_removed: Iterable[str] = ()) -> str:
         removed_device_ids = {removed_device_id, *also_removed}
         # Verified at the epoch that is still current, so the new header may keep its snapshot pointer.
         await self._vault.read_header()
@@ -231,7 +229,9 @@ class DeviceService:
         try:
             await self._vault.update_header(mutate)
         except DomainError as exc:
-            logger.warning("key rotation for removed device %s left the header unchanged: %s", removed_device_id, exc.code)
+            logger.warning(
+                "key rotation for removed device %s left the header unchanged: %s", removed_device_id, exc.code
+            )
             raise DeviceRotationIncompleteError(removed_device_id, exc.code) from exc
         if isinstance(self._vault, RecoveryKitRecorderPort):
             await self._vault.remember_recovery_kit(recovery_code, wrap)

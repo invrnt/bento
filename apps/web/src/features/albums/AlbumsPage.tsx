@@ -1,14 +1,13 @@
-import { useEffect, useState } from "react";
 import { Plus, SquareLibrary } from "lucide-react";
-
+import { useEffect, useState } from "react";
+import type { Album, AlbumsApi } from "../../api/albums";
+import { albumsApi } from "../../api/albums";
+import { assetThumbnailUrl } from "../../api/photos";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
-import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { Input } from "../../components/Input";
 import { PageHeader } from "../../components/PageHeader";
-import { albumsApi } from "../../api/albums";
-import type { Album, AlbumsApi } from "../../api/albums";
-import { assetThumbnailUrl } from "../../api/photos";
+import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import { AlbumCover } from "./AlbumCover";
 

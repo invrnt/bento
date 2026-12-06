@@ -68,7 +68,11 @@ def test_android_background_workers_ask_for_job_kinds_that_exist() -> None:
     """`run_worker_until(kinds=…)` rejects unknown kinds; a typo there made every OCR run fail and retry forever."""
     from bento.domain.jobs import JobType
 
-    workers = (ROOT / "apps/android/core/background/src/main/kotlin/dev/bento/background/Workers.kt").read_text(encoding="utf-8")
-    kinds = [kind for group in re.findall(r"kinds = listOf\(([^)]*)\)", workers) for kind in re.findall(r'"([^"]+)"', group)]
+    workers = (ROOT / "apps/android/core/background/src/main/kotlin/dev/bento/background/Workers.kt").read_text(
+        encoding="utf-8"
+    )
+    kinds = [
+        kind for group in re.findall(r"kinds = listOf\(([^)]*)\)", workers) for kind in re.findall(r'"([^"]+)"', group)
+    ]
     assert kinds, "no worker kinds found"
     assert [kind for kind in kinds if kind not in {job.value for job in JobType}] == []

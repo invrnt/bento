@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DeepLink } from "../shared/contracts";
+import type { DeepLink } from "../shared/contracts";
 
 export const DEEP_LINK_SCHEME = "bento";
 export const PAIRING_CODE = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/u;

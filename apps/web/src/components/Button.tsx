@@ -9,8 +9,7 @@ export type ButtonSize = "sm" | "md" | "lg";
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
     "border-transparent bg-accent text-on-accent shadow-sheen-accent hover:bg-accent-hover active:translate-y-px",
-  secondary:
-    "border-line bg-raised text-ink shadow-xs hover:border-line-strong hover:bg-subtle active:bg-sunken",
+  secondary: "border-line bg-raised text-ink shadow-xs hover:border-line-strong hover:bg-subtle active:bg-sunken",
   ghost: "border-transparent bg-transparent text-ink-muted hover:bg-hover hover:text-ink active:bg-pressed",
   danger: "border-transparent bg-danger text-on-danger shadow-sm hover:bg-danger-hover active:translate-y-px",
   "danger-ghost": "border-transparent bg-transparent text-danger-ink hover:bg-danger-soft active:bg-danger-soft",

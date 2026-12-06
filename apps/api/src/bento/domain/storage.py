@@ -37,7 +37,9 @@ class BlobPart:
 
     @classmethod
     def from_remote(cls, index: int, part: RemotePart) -> BlobPart:
-        return cls(index=index, channel_id=str(part.channel_id), message_id=str(part.message_id), size_bytes=part.size_bytes)
+        return cls(
+            index=index, channel_id=str(part.channel_id), message_id=str(part.message_id), size_bytes=part.size_bytes
+        )
 
     def remote(self) -> RemotePart:
         return RemotePart(channel_id=int(self.channel_id), message_id=int(self.message_id), size_bytes=self.size_bytes)

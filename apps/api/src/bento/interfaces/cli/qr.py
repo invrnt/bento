@@ -48,7 +48,9 @@ def render_qr(qr: Mapping[str, Any] | None, *, ansi: bool, quiet: int = QUIET_ZO
         if ansi:
             lines.append(_ansi_line(top_row, bottom_row))
         else:
-            lines.append("".join(_plain_char(not top, not bottom) for top, bottom in zip(top_row, bottom_row, strict=True)))
+            lines.append(
+                "".join(_plain_char(not top, not bottom) for top, bottom in zip(top_row, bottom_row, strict=True))
+            )
     return "\n".join(lines)
 
 

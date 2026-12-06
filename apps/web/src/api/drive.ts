@@ -77,13 +77,22 @@ export type DriveApi = {
   deleteAsset: (assetId: string) => Promise<DriveAsset>;
   deleteFolder: (folderId: string) => Promise<DriveFolder>;
   downloadUrl: (assetId: string) => string;
-  listItems: (input: { cursor?: string | null; folderId: string | null; limit?: number }) => Promise<DriveItemsResponse>;
+  listItems: (input: {
+    cursor?: string | null;
+    folderId: string | null;
+    limit?: number;
+  }) => Promise<DriveItemsResponse>;
   moveAsset: (input: { assetId: string; folderId: string | null }) => Promise<DriveAsset>;
   moveFolder: (input: { folderId: string; parentId: string | null }) => Promise<DriveFolder>;
   previewUrl: (assetId: string) => string;
   renameAsset: (input: { assetId: string; name: string }) => Promise<DriveAsset>;
   renameFolder: (input: { folderId: string; name: string }) => Promise<DriveFolder>;
-  search: (input: { cursor?: string | null; folderId: string | null; limit?: number; query: string }) => Promise<DriveSearchResponse>;
+  search: (input: {
+    cursor?: string | null;
+    folderId: string | null;
+    limit?: number;
+    query: string;
+  }) => Promise<DriveSearchResponse>;
   thumbnailUrl: (assetId: string) => string;
   uploadFiles: (input: { files: File[]; folderId: string | null }) => Promise<DriveAsset[]>;
 };

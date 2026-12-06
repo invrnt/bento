@@ -33,7 +33,9 @@ class ChecksumTest(TempDirTest):
         directory = assets(self.tmp / "assets")
         signing.write_sums(directory)
         if subprocess.run(["sha256sum", "--version"], capture_output=True).returncode == 0:
-            subprocess.run(["sha256sum", "--check", "--strict", "SHA256SUMS"], cwd=directory, check=True, capture_output=True)
+            subprocess.run(
+                ["sha256sum", "--check", "--strict", "SHA256SUMS"], cwd=directory, check=True, capture_output=True
+            )
 
     def test_refuses_collisions_links_dirs_and_empty_files(self) -> None:
         for name, setup in (
@@ -91,7 +93,11 @@ class SignatureTest(TempDirTest):
     def test_signature_from_another_namespace_is_rejected(self) -> None:
         key, directory, allowed = self.signed()
         (directory / "SHA256SUMS.sig").unlink()
-        subprocess.run(["ssh-keygen", "-Y", "sign", "-f", str(key), "-n", "git", str(directory / "SHA256SUMS")], check=True, capture_output=True)
+        subprocess.run(
+            ["ssh-keygen", "-Y", "sign", "-f", str(key), "-n", "git", str(directory / "SHA256SUMS")],
+            check=True,
+            capture_output=True,
+        )
         with self.assertRaises(signing.SigningError):
             signing.verify(directory, allowed)
 

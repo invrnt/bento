@@ -147,7 +147,10 @@ def vault_status_response(status: VaultStatus) -> VaultStatusResponse:
         creation=(
             VaultCreationResponse(
                 state=status.creation.state.value,
-                steps=[VaultCreationStepResponse(step=step.value, state=state.value) for step, state in status.creation.steps],
+                steps=[
+                    VaultCreationStepResponse(step=step.value, state=state.value)
+                    for step, state in status.creation.steps
+                ],
                 error_code=status.creation.error_code,
             )
             if status.creation is not None

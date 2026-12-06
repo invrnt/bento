@@ -155,9 +155,7 @@ class DrivePathUseCases:
             parent_ids = [node.id for node in level]
             child_folders = await self._folders.list_children(parent_ids)
             remaining = max_nodes - nodes
-            child_assets = (
-                await self._assets.list_in_folders(parent_ids, limit=remaining + 1) if include_assets else ()
-            )
+            child_assets = await self._assets.list_in_folders(parent_ids, limit=remaining + 1) if include_assets else ()
             # A capped asset query is complete only for folder ids sorting below its last row's.
             capped = len(child_assets) > remaining
             last_folder_id = child_assets[-1].folder_id if capped else None
@@ -209,7 +207,8 @@ class DrivePathUseCases:
         folders = await self._folders.get_many(unique)
         assets = await self._assets.get_many([item_id for item_id in unique if item_id not in folders])
         chains = await self._folder_chains(
-            [folder.id for folder in folders.values()] + [asset.folder_id for asset in assets.values() if asset.folder_id]
+            [folder.id for folder in folders.values()]
+            + [asset.folder_id for asset in assets.values() if asset.folder_id]
         )
         paths: dict[str, str] = {}
         missing: list[str] = []
@@ -251,7 +250,9 @@ class DrivePathUseCases:
             if index == last_index and not path.must_be_folder:
                 parent_id = parent.id if parent is not None else None
                 assets = [
-                    asset for asset in await self._assets.list_in_folders([parent_id]) if name_matches(asset.filename, segment)
+                    asset
+                    for asset in await self._assets.list_in_folders([parent_id])
+                    if name_matches(asset.filename, segment)
                 ]
             if not folders and not assets:
                 raise PathNotFoundError(path.canonical, index)
@@ -270,7 +271,9 @@ class DrivePathUseCases:
             chain.append(parent)
         if parent is None:
             return ResolvedDriveItem(kind=DriveNodeKind.ROOT, path=ROOT_PATH)
-        return ResolvedDriveItem(kind=DriveNodeKind.FOLDER, path=path.canonical, folder=parent, breadcrumbs=tuple(chain))
+        return ResolvedDriveItem(
+            kind=DriveNodeKind.FOLDER, path=path.canonical, folder=parent, breadcrumbs=tuple(chain)
+        )
 
     async def _resolve_id(self, item_id: str) -> ResolvedDriveItem:
         reference = f"id:{item_id}"
@@ -320,7 +323,9 @@ class DrivePathUseCases:
             frontier = {
                 folder.parent_id
                 for folder in found.values()
-                if folder.parent_id is not None and folder.parent_id not in known and folder.parent_id not in unavailable
+                if folder.parent_id is not None
+                and folder.parent_id not in known
+                and folder.parent_id not in unavailable
             }
         chains: dict[str, tuple[Folder, ...] | None] = {}
         for folder_id in folder_ids:

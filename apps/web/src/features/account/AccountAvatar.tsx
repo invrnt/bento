@@ -1,7 +1,6 @@
 import { useState } from "react";
-
-import { absoluteApiPath } from "../../api/client";
 import { accountAvatarPath } from "../../api/account";
+import { absoluteApiPath } from "../../api/client";
 import { cx } from "../../lib/cx";
 
 export type AccountAvatarProps = {
@@ -34,7 +33,13 @@ export function AccountAvatar({ className, name, revision, size = "md" }: Accoun
     >
       <span>{initials(name)}</span>
       {failed ? null : (
-        <img alt="" className="absolute inset-0 size-full object-cover" decoding="async" onError={() => setFailed(true)} src={src} />
+        <img
+          alt=""
+          className="absolute inset-0 size-full object-cover"
+          decoding="async"
+          onError={() => setFailed(true)}
+          src={src}
+        />
       )}
     </span>
   );

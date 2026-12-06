@@ -9,9 +9,10 @@ import time
 from pathlib import Path
 from typing import Any
 
+from tests.e2e.harness import Device, DeviceError, World, wait_until
+
 from bento.adapters.fake_telegram import FakeTelegramCloud
 from bento.domain.vault import VaultChannelRole, parse_channel_marker
-from tests.e2e.harness import Device, DeviceError, World, wait_until
 
 # Large enough for several Range slices, recognizable if it ever leaks to the cloud in plaintext.
 DOCUMENT_BYTES = b"".join(f"factura e2e linea {index:05d} total 123.45 COP\n".encode() for index in range(200))

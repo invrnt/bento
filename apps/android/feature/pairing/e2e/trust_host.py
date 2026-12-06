@@ -33,7 +33,6 @@ sys.path.insert(0, str(API_ROOT / "tests" / "integration" / "pairing"))
 from relay_double import RelayDouble  # noqa: E402
 
 
-
 class FixedPortRelay(RelayDouble):
     def __init__(self, port: int) -> None:
         super().__init__()
@@ -42,7 +41,9 @@ class FixedPortRelay(RelayDouble):
     async def start(self) -> str:
         from websockets.asyncio.server import serve
 
-        self._server = await serve(self._handle, "127.0.0.1", self.port, process_request=self._process_request, compression=None, max_size=None)
+        self._server = await serve(
+            self._handle, "127.0.0.1", self.port, process_request=self._process_request, compression=None, max_size=None
+        )
         self.url = f"ws://127.0.0.1:{self.port}"
         return self.url
 
@@ -121,7 +122,16 @@ def main() -> int:
     try:
         base = {k: v for k, v in os.environ.items() if not k.startswith("BENTO_")}
         processes.append(
-            sidecar("fake-telegram-serve", "--dir", str(root / "cloud"), "--port", str(fake_port), env=base, log=root / "fake.log", pgids=pgids)
+            sidecar(
+                "fake-telegram-serve",
+                "--dir",
+                str(root / "cloud"),
+                "--port",
+                str(fake_port),
+                env=base,
+                log=root / "fake.log",
+                pgids=pgids,
+            )
         )
         threading.Thread(target=run_relay, args=(relay_port,), daemon=True).start()
 
@@ -148,7 +158,9 @@ def main() -> int:
 
         for port in host_ports.values():
             wait_for(f"http://127.0.0.1:{port}/api/health")
-        print("TRUST_HOST_READY " + json.dumps({"fake": fake_port, "relay": relay_port, "hosts": host_ports}), flush=True)
+        print(
+            "TRUST_HOST_READY " + json.dumps({"fake": fake_port, "relay": relay_port, "hosts": host_ports}), flush=True
+        )
         while all(process.poll() is None for process in processes if process.args[-1] != "migrate"):
             time.sleep(1)
         raise SystemExit("a sidecar exited; see the host logs")

@@ -1,5 +1,5 @@
-import { access, readFile } from "node:fs/promises";
 import { constants } from "node:fs";
+import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import { checkChecksums } from "./checksums.mjs";
 
@@ -51,9 +51,11 @@ export async function readLlamaPin(script = buildScript) {
     sourceSha256: value("LLAMA_CPP_SOURCE_SHA256"),
     components: parseComponents(text),
   };
-  if (!/^b\d+$/u.test(pin.tag) || pin.tag !== `b${pin.buildNumber}`) throw new Error(`Invalid llama.cpp pin ${pin.tag}/${pin.buildNumber}`);
+  if (!/^b\d+$/u.test(pin.tag) || pin.tag !== `b${pin.buildNumber}`)
+    throw new Error(`Invalid llama.cpp pin ${pin.tag}/${pin.buildNumber}`);
   if (!/^[0-9a-f]{64}$/u.test(pin.sourceSha256)) throw new Error("LLAMA_CPP_SOURCE_SHA256 is not a SHA-256");
-  if (!pin.sourceUrl.startsWith("https://github.com/ggml-org/llama.cpp/")) throw new Error("LLAMA_CPP_SOURCE_URL is not the ggml-org source");
+  if (!pin.sourceUrl.startsWith("https://github.com/ggml-org/llama.cpp/"))
+    throw new Error("LLAMA_CPP_SOURCE_URL is not the ggml-org source");
   return pin;
 }
 
@@ -61,11 +63,14 @@ export async function readLlamaPin(script = buildScript) {
 function parseComponents(text) {
   const block = /print_licenses\(\) \{\n {2}cat <<'EOF'\n([\s\S]*?)\nEOF\n\}/u.exec(text);
   if (!block) throw new Error("build-llama-server.sh has no print_licenses list");
-  return block[1].split("\n").filter(Boolean).map((line) => {
-    const [name, license, where] = line.split(" | ");
-    if (!name || !license || !where) throw new Error(`Malformed component line: ${line}`);
-    return { name, license, where };
-  });
+  return block[1]
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [name, license, where] = line.split(" | ");
+      if (!name || !license || !where) throw new Error(`Malformed component line: ${line}`);
+      return { name, license, where };
+    });
 }
 
 /**
@@ -73,7 +78,10 @@ function parseComponents(text) {
  * target, and every file against its SHA256SUMS. `compareHashes: false` is for code-signed packages,
  * where codesign/Authenticode rewrote the binaries after the build.
  */
-export async function checkLlamaBundle(directory, { platform = process.platform, arch = process.arch, pin, compareHashes = true } = {}) {
+export async function checkLlamaBundle(
+  directory,
+  { platform = process.platform, arch = process.arch, pin, compareHashes = true } = {},
+) {
   const problems = [];
   const executable = path.join(directory, llamaServerExecutable(platform));
   try {
@@ -87,10 +95,12 @@ export async function checkLlamaBundle(directory, { platform = process.platform,
   } catch {
     return [`${LLAMA_BUILD_INFO} is missing or invalid in ${directory}`];
   }
-  const expected = pin ?? await readLlamaPin();
+  const expected = pin ?? (await readLlamaPin());
   if (info.tag !== expected.tag) problems.push(`llama-server was built from ${info.tag}, the pin is ${expected.tag}`);
-  if (info.source_sha256 !== expected.sourceSha256) problems.push("llama-server was built from a source tarball with another digest");
-  if (info.target !== `${platform}-${arch}`) problems.push(`llama-server was built for ${info.target}, not ${platform}-${arch}`);
+  if (info.source_sha256 !== expected.sourceSha256)
+    problems.push("llama-server was built from a source tarball with another digest");
+  if (info.target !== `${platform}-${arch}`)
+    problems.push(`llama-server was built for ${info.target}, not ${platform}-${arch}`);
   try {
     const sums = await checkChecksums(directory);
     if (compareHashes) problems.push(...sums);

@@ -7,11 +7,12 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from tests.integration.db.support import migrated_session_factory
+
 from bento.adapters.backup.activity import SQLiteActivitySource
 from bento.domain.jobs import JobStatus, JobType
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import JobModel
-from tests.integration.db.support import migrated_session_factory
 
 NOW = datetime(2026, 12, 5, 20, 0, tzinfo=UTC)
 

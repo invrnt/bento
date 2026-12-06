@@ -19,7 +19,8 @@ export function telegramErrorMessage(error: unknown): string {
   const code = typeof body?.code === "string" ? body.code : null;
 
   if (code === "telegram_flood_wait") {
-    const details = typeof body?.details === "object" && body.details !== null ? (body.details as Record<string, unknown>) : {};
+    const details =
+      typeof body?.details === "object" && body.details !== null ? (body.details as Record<string, unknown>) : {};
     const seconds = typeof details.retry_after_seconds === "number" ? details.retry_after_seconds : null;
     const duration = formatDuration(seconds);
     return duration ? formatMessage("telegram.error.floodWait", { duration }) : t("telegram.error.generic");

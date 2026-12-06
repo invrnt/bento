@@ -21,10 +21,10 @@ describe("jobs api", () => {
   it("posts failed job retries and admin reindex requests", async () => {
     const fetcher = vi.fn<typeof fetch>().mockImplementation(() =>
       Promise.resolve(
-      new Response(JSON.stringify({ id: "job 1" }), {
-        headers: { "content-type": "application/json" },
-        status: 200,
-      }),
+        new Response(JSON.stringify({ id: "job 1" }), {
+          headers: { "content-type": "application/json" },
+          status: 200,
+        }),
       ),
     );
     const client = createApiClient({ baseUrl: "/api", fetcher });
@@ -32,11 +32,7 @@ describe("jobs api", () => {
     await retryJob("job 1", client);
     await enqueueReindex(client);
 
-    expect(fetcher).toHaveBeenNthCalledWith(
-      1,
-      "/api/jobs/job%201/retry",
-      expect.objectContaining({ method: "POST" }),
-    );
+    expect(fetcher).toHaveBeenNthCalledWith(1, "/api/jobs/job%201/retry", expect.objectContaining({ method: "POST" }));
     expect(fetcher).toHaveBeenNthCalledWith(2, "/api/admin/reindex", expect.objectContaining({ method: "POST" }));
   });
 });

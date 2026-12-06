@@ -26,7 +26,16 @@ def test_empty_and_blank_inputs_give_no_chunks() -> None:
 
 @pytest.mark.parametrize(
     ("text", "tokens"),
-    [("Hola mundo", 4), ("hello", 2), ("42,10 €", 7), ("東京タワー", 5), ("👍", 3), ("👍🏽", 6), ("niño", 2), ("nin\u0303o", 3)],
+    [
+        ("Hola mundo", 4),
+        ("hello", 2),
+        ("42,10 €", 7),
+        ("東京タワー", 5),
+        ("👍", 3),
+        ("👍🏽", 6),
+        ("niño", 2),
+        ("nin\u0303o", 3),
+    ],
 )
 def test_token_estimate_golden(text: str, tokens: int) -> None:
     assert estimate_tokens(text) == tokens

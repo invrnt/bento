@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
 import { ArchiveRestore, MoreHorizontal, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { absoluteApiPath } from "../../api/client";
 import type { TrashItem } from "../../api/trash";
@@ -16,8 +16,8 @@ import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatDay, formatMessage, formatPlural } from "../../lib/format";
 import { FileTypeIcon } from "../drive/FileTypeIcon";
-import { defaultTrashApi, useTrash } from "./useTrash";
 import type { TrashApi } from "./useTrash";
+import { defaultTrashApi, useTrash } from "./useTrash";
 
 export type TrashPageProps = {
   api?: TrashApi;
@@ -35,7 +35,10 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [busy, setBusy] = useState(false);
   const items = trash.items;
-  const selectedIds = useMemo(() => items.filter((item) => selected.has(item.id)).map((item) => item.id), [items, selected]);
+  const selectedIds = useMemo(
+    () => items.filter((item) => selected.has(item.id)).map((item) => item.id),
+    [items, selected],
+  );
   const allSelected = items.length > 0 && selectedIds.length === items.length;
   const someSelected = selectedIds.length > 0 && !allSelected;
   const totalBytes = useMemo(() => items.reduce((sum, item) => sum + (item.size_bytes || 0), 0), [items]);
@@ -62,7 +65,11 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
       await trash.restore(ids);
       setSelected((current) => without(current, ids));
       showToast({
-        message: formatPlural(ids.length, { one: "trash.toast.restored.one", other: "trash.toast.restored.other" }, { name }),
+        message: formatPlural(
+          ids.length,
+          { one: "trash.toast.restored.one", other: "trash.toast.restored.other" },
+          { name },
+        ),
         tone: "success",
       });
     } catch {
@@ -87,7 +94,11 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
         setSelected((current) => without(current, confirmation.ids));
         showToast({
           icon: <Trash2 />,
-          message: formatPlural(confirmation.ids.length, { one: "trash.toast.purged.one", other: "trash.toast.purged.other" }, { name }),
+          message: formatPlural(
+            confirmation.ids.length,
+            { one: "trash.toast.purged.one", other: "trash.toast.purged.other" },
+            { name },
+          ),
         });
       }
       setConfirmation(null);
@@ -123,7 +134,12 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
       {trash.status === "error" ? <ErrorState body={t("trash.error")} onRetry={() => void trash.reload()} /> : null}
 
       {trash.status === "ready" && items.length === 0 ? (
-        <EmptyState body={t("trash.emptyState.body")} className="flex-1" icon={<Trash2 />} title={t("trash.emptyState.title")} />
+        <EmptyState
+          body={t("trash.emptyState.body")}
+          className="flex-1"
+          icon={<Trash2 />}
+          title={t("trash.emptyState.title")}
+        />
       ) : null}
 
       {trash.status === "ready" && items.length > 0 ? (
@@ -194,7 +210,13 @@ export function TrashPage({ api = defaultTrashApi, now }: TrashPageProps) {
             <Button onClick={() => setConfirmation(null)} variant="ghost">
               {t("trash.cancel")}
             </Button>
-            <Button data-autofocus leadingIcon={<Trash2 />} loading={busy} onClick={() => void confirm()} variant="danger">
+            <Button
+              data-autofocus
+              leadingIcon={<Trash2 />}
+              loading={busy}
+              onClick={() => void confirm()}
+              variant="danger"
+            >
               {confirmation?.type === "empty" ? t("trash.emptyAction") : t("trash.purge")}
             </Button>
           </>
@@ -250,7 +272,9 @@ function SelectAll({
         <span>{t("trash.selectAll")}</span>
       </label>
       <span className="text-sm tabular-nums text-ink-subtle">
-        {[formatPlural(count, { one: "trash.count.one", other: "trash.count.other" }), formatBytes(totalBytes)].filter(Boolean).join(" · ")}
+        {[formatPlural(count, { one: "trash.count.one", other: "trash.count.other" }), formatBytes(totalBytes)]
+          .filter(Boolean)
+          .join(" · ")}
       </span>
     </div>
   );
@@ -306,7 +330,14 @@ function TrashRow({
           <span className="sm:hidden"> · {purgeText}</span>
         </span>
       </div>
-      <span className={cx("hidden truncate text-sm sm:block", purgeSoon ? "font-medium text-warning-ink" : "text-ink-muted")}>{purgeText}</span>
+      <span
+        className={cx(
+          "hidden truncate text-sm sm:block",
+          purgeSoon ? "font-medium text-warning-ink" : "text-ink-muted",
+        )}
+      >
+        {purgeText}
+      </span>
       <div className="flex items-center gap-1">
         <Button
           aria-label={formatMessage("trash.restoreItem", { name: item.name })}
@@ -321,7 +352,14 @@ function TrashRow({
         <Menu
           items={[
             { icon: <ArchiveRestore />, id: "restore", label: t("trash.restore"), onSelect: onRestore },
-            { icon: <Trash2 />, id: "purge", label: t("trash.purge"), onSelect: onPurge, separatorBefore: true, tone: "danger" },
+            {
+              icon: <Trash2 />,
+              id: "purge",
+              label: t("trash.purge"),
+              onSelect: onPurge,
+              separatorBefore: true,
+              tone: "danger",
+            },
           ]}
           label={formatMessage("trash.actions", { name: item.name })}
           trigger={<MoreHorizontal aria-hidden="true" />}

@@ -6,7 +6,7 @@ const sourceRoot = path.resolve(process.argv[2] ?? path.join(desktopRoot, "../..
 const outputRoot = path.resolve(process.argv[3] ?? path.join(desktopRoot, "../../dist/release"));
 const makerRoot = path.join(sourceRoot, "make");
 const candidates = [
-  ...await walk(makerRoot),
+  ...(await walk(makerRoot)),
   ...(await readdir(sourceRoot, { withFileTypes: true }))
     .filter((entry) => entry.isFile() && entry.name.endsWith(".cdx.json"))
     .map((entry) => path.join(sourceRoot, entry.name)),
@@ -30,7 +30,7 @@ async function walk(directory) {
   const result = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const target = path.join(directory, entry.name);
-    if (entry.isDirectory()) result.push(...await walk(target));
+    if (entry.isDirectory()) result.push(...(await walk(target)));
     else if (entry.isFile()) result.push(target);
   }
   return result;

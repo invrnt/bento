@@ -23,9 +23,7 @@ class PairingChannelPort(Protocol):
 class PairingRelayPort(Protocol):
     async def available(self) -> bool: ...
 
-    async def open_room(
-        self, nameplate: str, role: PairingRole, *, mode: RoomMode | None = None
-    ) -> PairingChannelPort:
+    async def open_room(self, nameplate: str, role: PairingRole, *, mode: RoomMode | None = None) -> PairingChannelPort:
         """Connect as `role`; `mode=None` is the relay default for the role (host opens, guest joins).
 
         Raises `PairingError('pairing_nameplate_taken'|'pairing_room_not_found'|'pairing_relay_unavailable', ...)`."""

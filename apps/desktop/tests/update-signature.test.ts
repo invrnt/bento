@@ -24,7 +24,16 @@ describe("update manifest signatures", () => {
     const { encoded, publicKey } = keyPair();
     expect(encoded).toMatch(/^[A-Za-z0-9+/]{43}=$/u);
     expect(updateKeyId(parseUpdatePublicKey(encoded)!)).toBe(updateKeyId(publicKey));
-    for (const invalid of ["", "abc", encoded.slice(0, -1), `${encoded}=`, Buffer.alloc(31).toString("base64"), Buffer.alloc(33).toString("base64"), encoded.replace(/=$/u, ""), Buffer.from(encoded, "base64").toString("base64url")]) {
+    for (const invalid of [
+      "",
+      "abc",
+      encoded.slice(0, -1),
+      `${encoded}=`,
+      Buffer.alloc(31).toString("base64"),
+      Buffer.alloc(33).toString("base64"),
+      encoded.replace(/=$/u, ""),
+      Buffer.from(encoded, "base64").toString("base64url"),
+    ]) {
       expect(parseUpdatePublicKey(invalid)).toBeNull();
     }
   });
@@ -33,14 +42,18 @@ describe("update manifest signatures", () => {
     const signer = keyPair();
     const signature = Buffer.from(encodeUpdateSignature(signUpdateManifest(manifest, [signer.privateKey])));
     expect(verifyUpdateManifestSignature(manifest, signature, signer.publicKey)).toBe(true);
-    expect(verifyUpdateManifestSignature(Buffer.concat([manifest, Buffer.from(" ")]), signature, signer.publicKey)).toBe(false);
+    expect(
+      verifyUpdateManifestSignature(Buffer.concat([manifest, Buffer.from(" ")]), signature, signer.publicKey),
+    ).toBe(false);
     expect(verifyUpdateManifestSignature(manifest, signature, keyPair().publicKey)).toBe(false);
   });
 
   it("supports dual-signed rotation releases", () => {
     const previous = keyPair();
     const next = keyPair();
-    const signature = Buffer.from(encodeUpdateSignature(signUpdateManifest(manifest, [previous.privateKey, next.privateKey])));
+    const signature = Buffer.from(
+      encodeUpdateSignature(signUpdateManifest(manifest, [previous.privateKey, next.privateKey])),
+    );
     expect(verifyUpdateManifestSignature(manifest, signature, previous.publicKey)).toBe(true);
     expect(verifyUpdateManifestSignature(manifest, signature, next.publicKey)).toBe(true);
   });
@@ -64,7 +77,8 @@ describe("update manifest signatures", () => {
       encode({ ...document, signatures: [{ ...entry, signature: otherSignature }] }),
       encode({ ...document, signatures: [{ keyId: entry!.keyId, signature: entry!.signature, note: "x" }] }),
       Buffer.alloc(5000, 32),
-    ]) expect(verifyUpdateManifestSignature(manifest, candidate, signer.publicKey)).toBe(false);
+    ])
+      expect(verifyUpdateManifestSignature(manifest, candidate, signer.publicKey)).toBe(false);
   });
 
   it("refuses non-Ed25519 or missing signing keys", () => {
@@ -104,7 +118,10 @@ describe("updater signature enforcement", () => {
   it("fails closed when the embedded key is unusable", async () => {
     for (const updatePublicKey of [null, "not-a-key"]) {
       const fixture = await setup({ signWith: [keyPair().privateKey], updatePublicKey });
-      expect(await fixture.controller.check()).toMatchObject({ status: "error", error: { code: "updates_signature_key_invalid" } });
+      expect(await fixture.controller.check()).toMatchObject({
+        status: "error",
+        error: { code: "updates_signature_key_invalid" },
+      });
     }
   });
 

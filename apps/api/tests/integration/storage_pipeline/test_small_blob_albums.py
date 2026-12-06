@@ -5,15 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from sqlalchemy import select
-
-from bento.adapters.media import SQLiteThumbnailCatalog
-from bento.application.ingestion import UploadedAssetFile
-from bento.application.media import MediaProcessingService
-from bento.domain.errors import StorageUnavailableError, TelegramFloodWaitError
-from bento.domain.jobs import JobStatus, JobType
-from bento.domain.storage import BlobKind, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import BlobRefModel, JobModel, ThumbnailModel
 from tests.integration.storage_pipeline.support import (
     FakeMediaGenerator,
     JobRunner,
@@ -23,6 +14,15 @@ from tests.integration.storage_pipeline.support import (
     run,
     vault_remote_store,
 )
+
+from bento.adapters.media import SQLiteThumbnailCatalog
+from bento.application.ingestion import UploadedAssetFile
+from bento.application.media import MediaProcessingService
+from bento.domain.errors import TelegramFloodWaitError
+from bento.domain.jobs import JobStatus, JobType
+from bento.domain.storage import BlobKind, StorageBackend
+from bento.infrastructure.db.engine import session_scope
+from bento.infrastructure.db.models import BlobRefModel, JobModel, ThumbnailModel
 
 
 class ThumbnailOnlyGenerator(FakeMediaGenerator):
@@ -49,7 +49,9 @@ async def _library(tmp_path: Path, count: int, *, generator: FakeMediaGenerator 
         source = tmp_path / "incoming" / f"foto-{index}.jpg"
         source.parent.mkdir(parents=True, exist_ok=True)
         source.write_bytes(b"\xff\xd8\xff" + f"jpeg {index}".encode() * 50)
-        result = await components.ingestion.upload_file(UploadedAssetFile(source_path=source, original_filename=source.name))
+        result = await components.ingestion.upload_file(
+            UploadedAssetFile(source_path=source, original_filename=source.name)
+        )
         await media.process_asset_media(result.asset.id)
         assets.append(result.asset)
     # Thumbnails were generated above; drain their (no-op here) jobs so only remote uploads remain.
@@ -91,7 +93,9 @@ def test_pending_thumbnails_and_previews_share_albums_of_ten(tmp_path: Path) -> 
 
 def test_a_single_pending_small_blob_uses_store(tmp_path: Path) -> None:
     async def scenario() -> None:
-        store, components, [asset] = await _library(tmp_path, 1, generator=ThumbnailOnlyGenerator(tmp_path / "generated"))
+        store, components, [asset] = await _library(
+            tmp_path, 1, generator=ThumbnailOnlyGenerator(tmp_path / "generated")
+        )
 
         await JobRunner(components).run_all()
 

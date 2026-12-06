@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from tests.integration.pairing.pairing_support import PairingDevice, make_pairing_device, wait_for_state
 
 from bento.adapters.fake_telegram import FakeTelegramCloud
 from bento.adapters.security import FallbackPairingKeys
@@ -18,10 +19,8 @@ from bento.domain.errors import TelegramAccountError, VaultNotFoundError
 from bento.domain.pairing import PairingError, PairingRole, PairingState, PairingTransport, PairingVaultInfo
 from bento.domain.security import VaultKeyring
 from bento.domain.sync import SyncMessageKind
-from bento.domain.vault import VaultHeader
-from bento.domain.vault import VaultState
+from bento.domain.vault import VaultHeader, VaultState
 from bento.ports.key_store import VAULT_KEYRING
-from tests.integration.pairing.pairing_support import PairingDevice, make_pairing_device, wait_for_state
 
 
 async def _devices(tmp_path: Path) -> tuple[PairingDevice, PairingDevice]:
@@ -60,7 +59,9 @@ def test_fallback_pairing_end_to_end(tmp_path: Path) -> None:
             assert reviewed.session.state == PairingState.AWAITING_APPROVAL
             assert reviewed.session.peer is not None and reviewed.session.peer.device_name == "guest · Linux"
 
-            guest_view = await wait_for_state(lambda: guest.pairing.get(requested.session.id), PairingState.AWAITING_APPROVAL)
+            guest_view = await wait_for_state(
+                lambda: guest.pairing.get(requested.session.id), PairingState.AWAITING_APPROVAL
+            )
             assert guest_view.session.sas == reviewed.session.sas and len(reviewed.session.sas or ()) == 4
             assert host.vault.layout is not None
             header_text = await host.runtime.transport.read_header_text(host.vault.layout)
@@ -80,7 +81,11 @@ def test_fallback_pairing_end_to_end(tmp_path: Path) -> None:
             assert unconfirmed.session.state == PairingState.AWAITING_APPROVAL
             assert guest.vault.installs == []
             confirmed = await guest.pairing.confirm(requested.session.id)
-            assert confirmed.session.state in {PairingState.APPROVING, PairingState.BOOTSTRAPPING, PairingState.COMPLETED}
+            assert confirmed.session.state in {
+                PairingState.APPROVING,
+                PairingState.BOOTSTRAPPING,
+                PairingState.COMPLETED,
+            }
             await wait_for_state(lambda: guest.pairing.get(requested.session.id), PairingState.COMPLETED)
 
             assert await guest.vault.keyring() == await host.vault.keyring()
@@ -147,7 +152,10 @@ def test_host_rejects_a_reveal_that_does_not_match_the_commitment(tmp_path: Path
             cloud = FakeTelegramCloud(tmp_path / "cloud")
             offer = None
             for _ in range(200):
-                offer = next((item for item in _pairing_texts(cloud, layout.sync_channel_id) if item["bento"] == "pair_offer"), None)
+                offer = next(
+                    (item for item in _pairing_texts(cloud, layout.sync_channel_id) if item["bento"] == "pair_offer"),
+                    None,
+                )
                 if offer is not None:
                     break
                 await asyncio.sleep(0.01)
@@ -156,7 +164,12 @@ def test_host_rejects_a_reveal_that_does_not_match_the_commitment(tmp_path: Path
                 layout,
                 SyncMessageKind.PAIRING,
                 json.dumps(
-                    {"bento": "pair_reveal", "v": 1, "request_id": request_id, "eph_pub": b64url_encode(forged.public_key())}
+                    {
+                        "bento": "pair_reveal",
+                        "v": 1,
+                        "request_id": request_id,
+                        "eph_pub": b64url_encode(forged.public_key()),
+                    }
                 ),
             )
             view = await review
@@ -315,7 +328,9 @@ def test_guest_never_installs_the_keys_of_a_channel_writer_that_answers_first(tm
                     }
                 ),
             )
-            shown = await wait_for_state(lambda: guest.pairing.get(requested.session.id), PairingState.AWAITING_APPROVAL)
+            shown = await wait_for_state(
+                lambda: guest.pairing.get(requested.session.id), PairingState.AWAITING_APPROVAL
+            )
             reveal = await _wait_for_text(cloud, layout.sync_channel_id, "pair_reveal")
             guest_eph = b64url_decode(reveal["eph_pub"], max_bytes=32)
             device_key = b64url_decode(request["public_key"], max_bytes=32)
@@ -344,7 +359,9 @@ def test_guest_never_installs_the_keys_of_a_channel_writer_that_answers_first(tm
             header = VaultHeader.from_json(header_text)
             await host.runtime.transport.publish_header_text(
                 layout,
-                replace(header, mac=guest.crypto.header_mac(attacker_keyring, header.canonical_unsigned_bytes())).to_json(),
+                replace(
+                    header, mac=guest.crypto.header_mac(attacker_keyring, header.canonical_unsigned_bytes())
+                ).to_json(),
             )
             sealed = guest.crypto.seal_for_device(
                 device_key, guest.crypto.keyring_to_bytes(attacker_keyring), aad=request_id.encode()
@@ -586,7 +603,7 @@ def test_a_new_fallback_request_emits_pairing_request_once(tmp_path: Path) -> No
 
     async def scenario() -> None:
         host, guest = await _devices(tmp_path)
-        host.pairing._notifier = Notifier()  # noqa: SLF001 - the API wires the host notifier here
+        host.pairing._notifier = Notifier()
         try:
             await guest.pairing.request_access()
             [request] = await host.pairing.list_requests()

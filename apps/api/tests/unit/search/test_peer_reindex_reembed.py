@@ -184,9 +184,7 @@ class FakeJobs:
     async def backlog(self, *, types: frozenset[JobType] | None = None) -> JobBacklog:
         pending_statuses = {JobStatus.QUEUED, JobStatus.RETRYING}
         count = sum(
-            1
-            for job in self.jobs.values()
-            if job.status in pending_statuses and (types is None or job.type in types)
+            1 for job in self.jobs.values() if job.status in pending_statuses and (types is None or job.type in types)
         )
         return JobBacklog(runnable=count)
 
@@ -417,7 +415,9 @@ def test_reembed_with_peer_assets_enabled_tracks_progress_and_activates_space() 
     assert initial.scheduled_check is True
     assert spaces.active == OLD_SPACE
 
-    embedding_jobs = [(payload, asset_id) for job_type, payload, asset_id in jobs.queued if job_type is JobType.EMBEDDING]
+    embedding_jobs = [
+        (payload, asset_id) for job_type, payload, asset_id in jobs.queued if job_type is JobType.EMBEDDING
+    ]
     assert embedding_jobs == [
         ({"asset_id": "02_local_pending", "space_id": SPACE}, "02_local_pending"),
         ({"asset_id": "05_peer_pending", "space_id": SPACE}, "05_peer_pending"),

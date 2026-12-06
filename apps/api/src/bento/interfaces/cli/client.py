@@ -199,5 +199,7 @@ def api_error(response: httpx.Response) -> CliError:
                 for item in detail
                 if isinstance(item, dict)
             ]
-            return CliError("request_validation_failed", "The API rejected the request", {"fields": fields}, 2, status=status)
+            return CliError(
+                "request_validation_failed", "The API rejected the request", {"fields": fields}, 2, status=status
+            )
     return CliError("http_error", f"HTTP {status}", {"status": status}, status=status)

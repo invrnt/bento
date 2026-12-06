@@ -35,9 +35,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 API_ROOT = REPO_ROOT / "apps" / "api"
 sys.path.insert(0, str(API_ROOT))
 
-from bento.adapters.fake_telegram import FakeTelegramCloud  # noqa: E402
-from bento.adapters.fake_telegram.cloud import DocumentUpload  # noqa: E402
-from bento.domain.vault import VaultChannelRole  # noqa: E402
 from tests.e2e.harness import Device, World, relay_double, sigterm_as_interrupt, wait_until  # noqa: E402
 from tests.e2e.journey_support import (  # noqa: E402
     DOCUMENT_BYTES,
@@ -47,6 +44,10 @@ from tests.e2e.journey_support import (  # noqa: E402
     wait_for_pairing,
     wait_for_vault_ready,
 )
+
+from bento.adapters.fake_telegram import FakeTelegramCloud  # noqa: E402
+from bento.adapters.fake_telegram.cloud import DocumentUpload  # noqa: E402
+from bento.domain.vault import VaultChannelRole  # noqa: E402
 
 NAMES = "abcde"
 

@@ -49,7 +49,15 @@ class Runner:
         self.env = env
         log_dir.mkdir(parents=True, exist_ok=True)
 
-    def run(self, step: str, command: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None, timeout: int = 7200) -> Path:
+    def run(
+        self,
+        step: str,
+        command: list[str],
+        *,
+        cwd: Path | None = None,
+        env: dict[str, str] | None = None,
+        timeout: int = 7200,
+    ) -> Path:
         """Runs `command`; output goes to logs/<step>.log (secret values redacted). Raises StepError on failure."""
         log = self.log_dir / f"{step}.log"
         merged = {**self.env, **(env or {})}
@@ -62,7 +70,14 @@ class Runner:
             handle.flush()
             try:
                 # Streamed so a long step can be followed with `tail -f`; secret values are redacted below.
-                process = subprocess.run([executable, *command[1:]], cwd=cwd or self.root, env=merged, stdout=handle, stderr=subprocess.STDOUT, timeout=timeout)
+                process = subprocess.run(
+                    [executable, *command[1:]],
+                    cwd=cwd or self.root,
+                    env=merged,
+                    stdout=handle,
+                    stderr=subprocess.STDOUT,
+                    timeout=timeout,
+                )
             except subprocess.TimeoutExpired:
                 raise StepError(step, f"timed out after {timeout}s", log) from None
             except FileNotFoundError:
@@ -82,7 +97,9 @@ class Runner:
 
 def node_version(node: str) -> tuple[int, ...] | None:
     try:
-        out = subprocess.run([node, "--version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30).stdout
+        out = subprocess.run(
+            [node, "--version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30
+        ).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None
     try:

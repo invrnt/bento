@@ -11,12 +11,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from bento.adapters.repositories.ids import new_id
 from bento.domain.assets import Asset, AssetKind, ProcessingState
 from bento.domain.indexing import EmbeddingRecord, ExtractedPage, OCRBlock
-from bento.domain.search import SearchFacet, SearchHit, SearchQuery, SearchResultType, SearchResults
+from bento.domain.search import SearchFacet, SearchHit, SearchQuery, SearchResults, SearchResultType
 from bento.domain.search_terms import lexical_query
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import AssetEmbeddingModel, AssetModel, AssetTextModel, OCRBlockModel
 from bento.ports.repositories import ClockPort
-
 
 DOCUMENT_TEXT_SOURCE = "document"
 """`asset_text.source` of text read from the file itself (`text_extract`); preferred over `ocr` when both exist."""

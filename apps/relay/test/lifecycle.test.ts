@@ -3,16 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { ROOM_TTL_MS } from "../src/protocol";
 import { ROOM_STATE_KEY, type RoomState } from "../src/room";
-import {
-  bytes,
-  connect,
-  expectError,
-  expectPeerLeft,
-  freshNameplate,
-  openHost,
-  openPair,
-  roomStub,
-} from "./helpers";
+import { bytes, connect, expectError, expectPeerLeft, freshNameplate, openHost, openPair, roomStub } from "./helpers";
 
 describe("host first", () => {
   it("welcomes the host with an ISO expiry 10 minutes ahead", async () => {
@@ -129,7 +120,10 @@ describe("burning", () => {
 
     // The close event is delivered to the Durable Object asynchronously.
     const isBurned = (): Promise<boolean | undefined> =>
-      runInDurableObject(roomStub(nameplate), (_instance, ctx) => ctx.storage.kv.get<RoomState>(ROOM_STATE_KEY)?.burned);
+      runInDurableObject(
+        roomStub(nameplate),
+        (_instance, ctx) => ctx.storage.kv.get<RoomState>(ROOM_STATE_KEY)?.burned,
+      );
     await expect.poll(isBurned).toBe(true);
     await expectError(await connect(nameplate, "guest"), "room_not_found");
   });

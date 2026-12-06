@@ -96,7 +96,8 @@ function makeController(options: ControllerOptions = {}): SettingsController {
   const peerField = options.peerField === undefined ? makePeerField() : options.peerField;
   const draftValue = options.draftValue ?? true;
   const publicStorageBackend = options.publicStorageBackend ?? "telegram";
-  const valuesStorageBackend = options.valuesStorageBackend === undefined ? publicStorageBackend : options.valuesStorageBackend;
+  const valuesStorageBackend =
+    options.valuesStorageBackend === undefined ? publicStorageBackend : options.valuesStorageBackend;
 
   const fields: SettingDefinition[] = peerField ? [ocrField, peerField] : [ocrField];
   const values: Record<string, SettingValue> = {
@@ -105,7 +106,12 @@ function makeController(options: ControllerOptions = {}): SettingsController {
     ocr_provider: { apply_mode: "restart_worker", locked: false, source: "saved", value: "disabled" },
   };
   if (valuesStorageBackend !== null) {
-    values.storage_backend = { apply_mode: "restart_services", locked: false, source: "saved", value: valuesStorageBackend };
+    values.storage_backend = {
+      apply_mode: "restart_services",
+      locked: false,
+      source: "saved",
+      value: valuesStorageBackend,
+    };
   }
 
   return {
@@ -152,7 +158,9 @@ async function renderSection(options: ControllerOptions = {}) {
     "GET /smart-search": () => statusOf(),
   });
   const state = makeController(options);
-  render(<SmartSearchSection client={api.client} controller={state} idlePollIntervalMs={null} pollIntervalMs={60_000} />);
+  render(
+    <SmartSearchSection client={api.client} controller={state} idlePollIntervalMs={null} pollIntervalMs={60_000} />,
+  );
   const semantic = await screen.findByRole("checkbox", { name: "Buscar por significado" });
   await waitFor(() => expect(semantic).toBeEnabled());
   return { api, state };
@@ -171,7 +179,11 @@ afterEach(() => {
 
 describe("Búsqueda inteligente › Indexar archivos de otros dispositivos", () => {
   it("renders the Spanish label, helper text, and toggles index_peer_assets via keyboard and click", async () => {
-    const { state } = await renderSection({ draftValue: true, peerField: makePeerField({ hidden: false }), publicStorageBackend: "telegram" });
+    const { state } = await renderSection({
+      draftValue: true,
+      peerField: makePeerField({ hidden: false }),
+      publicStorageBackend: "telegram",
+    });
 
     const control = screen.getByRole("checkbox", { name: PEER_LABEL });
     expect(control).toBeEnabled();
@@ -188,7 +200,11 @@ describe("Búsqueda inteligente › Indexar archivos de otros dispositivos", () 
 
     cleanup();
 
-    const second = await renderSection({ draftValue: false, peerField: makePeerField({ hidden: false }), publicStorageBackend: "telegram" });
+    const second = await renderSection({
+      draftValue: false,
+      peerField: makePeerField({ hidden: false }),
+      publicStorageBackend: "telegram",
+    });
     const offControl = screen.getByRole("checkbox", { name: PEER_LABEL });
     expect(offControl).not.toBeChecked();
 
@@ -197,14 +213,22 @@ describe("Búsqueda inteligente › Indexar archivos de otros dispositivos", () 
   });
 
   it("hides the toggle when storage_backend is local", async () => {
-    await renderSection({ peerField: makePeerField({ hidden: false }), publicStorageBackend: "local", valuesStorageBackend: "local" });
+    await renderSection({
+      peerField: makePeerField({ hidden: false }),
+      publicStorageBackend: "local",
+      valuesStorageBackend: "local",
+    });
     expect(screen.queryByRole("checkbox", { name: PEER_LABEL })).not.toBeInTheDocument();
     expect(screen.queryByText(PEER_BODY)).not.toBeInTheDocument();
 
     cleanup();
 
     // Also hides when storage_backend is only reported via publicSettings.
-    await renderSection({ peerField: makePeerField({ hidden: false }), publicStorageBackend: "local", valuesStorageBackend: null });
+    await renderSection({
+      peerField: makePeerField({ hidden: false }),
+      publicStorageBackend: "local",
+      valuesStorageBackend: null,
+    });
     expect(screen.queryByRole("checkbox", { name: PEER_LABEL })).not.toBeInTheDocument();
   });
 

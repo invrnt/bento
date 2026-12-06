@@ -7,11 +7,6 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-
-from bento.adapters.models.http_downloader import HttpModelDownloader
-from bento.application.work_budget import WorkBudgetExceeded, check_safe_boundary, work_deadline
-from bento.domain.smart_search import ModelFile, ModelFileRole
-from bento.ports.models import DownloadResult
 from tests.fakes.model_host import (
     BLOB_SIZE,
     MIRROR_URL,
@@ -21,6 +16,11 @@ from tests.fakes.model_host import (
     sha256_hex,
 )
 from tests.unit.models.model_fakes import TEST_BLOCK_BYTES, fake_host_downloader
+
+from bento.adapters.models.http_downloader import HttpModelDownloader
+from bento.application.work_budget import WorkBudgetExceeded, check_safe_boundary, work_deadline
+from bento.domain.smart_search import ModelFile, ModelFileRole
+from bento.ports.models import DownloadResult
 
 
 @pytest.fixture
@@ -187,7 +187,9 @@ def test_should_stop_is_polled_between_blocks_and_keeps_the_part(tmp_path: Path,
         polls.append(size_of(part))
         return len(polls) >= 3  # the first poll happens before the request
 
-    outcome = fake_host_downloader(host).download_blocking(model_file(host), part, lambda *_: None, stop_after_two_blocks)
+    outcome = fake_host_downloader(host).download_blocking(
+        model_file(host), part, lambda *_: None, stop_after_two_blocks
+    )
 
     assert outcome.result is DownloadResult.STOPPED
     assert outcome.bytes_done == 2 * TEST_BLOCK_BYTES
@@ -267,9 +269,8 @@ def test_the_work_budget_stops_the_download_at_a_block_boundary(tmp_path: Path, 
 
     async def scenario() -> None:
         downloader = fake_host_downloader(host)
-        with work_deadline(0.0, clock=lambda: 1.0):
-            with pytest.raises(WorkBudgetExceeded):
-                await downloader.download(model_file(host), part, lambda *_: None, should_stop)
+        with work_deadline(0.0, clock=lambda: 1.0), pytest.raises(WorkBudgetExceeded):
+            await downloader.download(model_file(host), part, lambda *_: None, should_stop)
 
     asyncio.run(scenario())
     assert size_of(part) == TEST_BLOCK_BYTES  # the bytes received so far stay for the next run

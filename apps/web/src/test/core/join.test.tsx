@@ -11,16 +11,42 @@ import { FakeHttpError, fakeApi, qrMatrix, recoveryCode, sequence } from "./test
 vi.hoisted(() => Object.defineProperty(navigator, "language", { configurable: true, value: "es-ES" }));
 
 const pairing = (overrides: Partial<Pairing> = {}): Pairing => ({
-  code: null, error: null, expires_at: new Date(Date.now() + 600_000).toISOString(), id: "pair_1", link: null, peer: null, qr: null,
-  role: "guest", sas: null, state: "waiting", telegram_qr: null, transport: "relay", vault: null, web_link: null, ...overrides,
+  code: null,
+  error: null,
+  expires_at: new Date(Date.now() + 600_000).toISOString(),
+  id: "pair_1",
+  link: null,
+  peer: null,
+  qr: null,
+  role: "guest",
+  sas: null,
+  state: "waiting",
+  telegram_qr: null,
+  transport: "relay",
+  vault: null,
+  web_link: null,
+  ...overrides,
 });
 const sas = ["🐙", "🌵", "🎈", "🚀"];
 const authorized: AccountStatus = {
   account: { display_name: "Ana", phone_masked: null, premium: false, user_id: 7, username: "ana" },
-  error: null, password_hint: null, qr: null, qr_expires_at: null, qr_url: null, step: "authorized",
+  error: null,
+  password_hint: null,
+  qr: null,
+  qr_expires_at: null,
+  qr_url: null,
+  step: "authorized",
 };
 const vault = (state: VaultStatus["state"]): VaultStatus => ({
-  created_at: null, devices_count: 2, other_vaults: 0, reason: null, recovery_kit_saved: true, recovery_kit_stale: false, state, usage: { bytes: 0, files: 0 }, vault_id: "vlt_1",
+  created_at: null,
+  devices_count: 2,
+  other_vaults: 0,
+  reason: null,
+  recovery_kit_saved: true,
+  recovery_kit_stale: false,
+  state,
+  usage: { bytes: 0, files: 0 },
+  vault_id: "vlt_1",
 });
 
 afterEach(cleanup);
@@ -28,18 +54,55 @@ afterEach(cleanup);
 function renderJoin(routes: Record<string, unknown>, props: Partial<Parameters<typeof JoinScreen>[0]> = {}) {
   const api = fakeApi(routes);
   const onDone = vi.fn();
-  render(<JoinScreen client={api.client} loginPollIntervalMs={10} onDone={onDone} pollIntervalMs={10} qrRefreshMs={60_000} {...props} />);
+  render(
+    <JoinScreen
+      client={api.client}
+      loginPollIntervalMs={10}
+      onDone={onDone}
+      pollIntervalMs={10}
+      qrRefreshMs={60_000}
+      {...props}
+    />,
+  );
   return { api, onDone };
 }
 
 describe("joining from a new device", () => {
   it("joins with a code, shows the emojis while the host approves and downloads the library", async () => {
     const { api, onDone } = renderJoin({
-      "GET /pairing/pair_1": sequence(pairing({ sas, state: "awaiting_approval" }), pairing({ sas, state: "awaiting_approval" }), pairing({ state: "completed" })),
+      "GET /pairing/pair_1": sequence(
+        pairing({ sas, state: "awaiting_approval" }),
+        pairing({ sas, state: "awaiting_approval" }),
+        pairing({ state: "completed" }),
+      ),
       "GET /sync/status": sequence(
-        { bootstrap: { done: 1240, total: 3000 }, error: null, last_pull_at: null, last_push_at: null, pending_ops: 0, state: "bootstrapping", waiting_until: null },
-        { bootstrap: { done: 1240, total: 3000 }, error: null, last_pull_at: null, last_push_at: null, pending_ops: 0, state: "bootstrapping", waiting_until: null },
-        { bootstrap: { done: 3000, total: 3000 }, error: null, last_pull_at: null, last_push_at: null, pending_ops: 0, state: "idle", waiting_until: null },
+        {
+          bootstrap: { done: 1240, total: 3000 },
+          error: null,
+          last_pull_at: null,
+          last_push_at: null,
+          pending_ops: 0,
+          state: "bootstrapping",
+          waiting_until: null,
+        },
+        {
+          bootstrap: { done: 1240, total: 3000 },
+          error: null,
+          last_pull_at: null,
+          last_push_at: null,
+          pending_ops: 0,
+          state: "bootstrapping",
+          waiting_until: null,
+        },
+        {
+          bootstrap: { done: 3000, total: 3000 },
+          error: null,
+          last_pull_at: null,
+          last_push_at: null,
+          pending_ops: 0,
+          state: "idle",
+          waiting_until: null,
+        },
       ),
       "POST /pairing/join": pairing(),
     });
@@ -123,12 +186,21 @@ describe("joining from a new device", () => {
 
   it("asks this device to confirm the emojis before it accepts access through Telegram", async () => {
     const vaultInfo = { created_at: "2025-03-12T09:30:00Z", devices_count: 3 };
-    const fallback = (overrides: Partial<Pairing> = {}) => pairing({ id: "pair_3", transport: "telegram", vault: vaultInfo, ...overrides });
+    const fallback = (overrides: Partial<Pairing> = {}) =>
+      pairing({ id: "pair_3", transport: "telegram", vault: vaultInfo, ...overrides });
     const { api, onDone } = renderJoin(
       {
         "GET /account": authorized,
         "GET /pairing/pair_3": sequence(fallback({ sas, state: "awaiting_approval" })),
-        "GET /sync/status": { bootstrap: null, error: null, last_pull_at: null, last_push_at: null, pending_ops: 0, state: "idle", waiting_until: null },
+        "GET /sync/status": {
+          bootstrap: null,
+          error: null,
+          last_pull_at: null,
+          last_push_at: null,
+          pending_ops: 0,
+          state: "idle",
+          waiting_until: null,
+        },
         "GET /vault": vault("locked"),
         "POST /pairing/pair_3/confirm": fallback({ sas, state: "approving" }),
         "POST /pairing/request": fallback(),
@@ -137,14 +209,23 @@ describe("joining from a new device", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: /Pedir acceso a mis otros dispositivos/ }));
 
-    expect(await screen.findByRole("heading", { name: "¿Ves los mismos emojis en tu otro dispositivo?" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "¿Ves los mismos emojis en tu otro dispositivo?" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Emojis de verificación: 🐙 🌵 🎈 🚀" })).toBeInTheDocument();
     const summary = screen.getByRole("group", { name: "Nube a la que se unirá este equipo" });
     expect(summary).toHaveTextContent("Creada el 12 de marzo de 2025");
     expect(summary).toHaveTextContent("3 dispositivos");
     expect(api.callsTo("POST /pairing/pair_3/confirm")).toHaveLength(0);
 
-    api.on("GET /pairing/pair_3", sequence(fallback({ sas, state: "approving" }), fallback({ sas, state: "approving" }), fallback({ state: "completed" })));
+    api.on(
+      "GET /pairing/pair_3",
+      sequence(
+        fallback({ sas, state: "approving" }),
+        fallback({ sas, state: "approving" }),
+        fallback({ state: "completed" }),
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Coinciden" }));
     await waitFor(() => expect(api.callsTo("POST /pairing/pair_3/confirm")).toHaveLength(1));
     expect(await screen.findByText("Esperando el acceso…")).toBeInTheDocument();
@@ -156,7 +237,8 @@ describe("joining from a new device", () => {
   });
 
   it("stops without accepting anything when the emojis do not match", async () => {
-    const fallback = (overrides: Partial<Pairing> = {}) => pairing({ id: "pair_4", sas, state: "awaiting_approval", transport: "telegram", ...overrides });
+    const fallback = (overrides: Partial<Pairing> = {}) =>
+      pairing({ id: "pair_4", sas, state: "awaiting_approval", transport: "telegram", ...overrides });
     const { api } = renderJoin(
       {
         "DELETE /pairing/pair_4": fallback({ sas: null, state: "cancelled" }),
@@ -205,7 +287,15 @@ describe("joining from a new device", () => {
   it("unlocks with the recovery kit when there is no other device", async () => {
     const { api } = renderJoin({
       "GET /account": authorized,
-      "GET /sync/status": { bootstrap: null, error: null, last_pull_at: null, last_push_at: null, pending_ops: 0, state: "idle", waiting_until: null },
+      "GET /sync/status": {
+        bootstrap: null,
+        error: null,
+        last_pull_at: null,
+        last_push_at: null,
+        pending_ops: 0,
+        state: "idle",
+        waiting_until: null,
+      },
       "GET /vault": vault("locked"),
       "POST /vault/unlock": sequence(new FakeHttpError(400, "recovery_code_invalid"), vault("bootstrapping")),
     });
@@ -255,7 +345,15 @@ describe("joining from a new device", () => {
   it("unlocks a removed device with the recovery kit", async () => {
     const { api } = renderJoin(
       {
-        "GET /sync/status": { bootstrap: null, error: null, last_pull_at: null, last_push_at: null, pending_ops: 0, state: "idle", waiting_until: null },
+        "GET /sync/status": {
+          bootstrap: null,
+          error: null,
+          last_pull_at: null,
+          last_push_at: null,
+          pending_ops: 0,
+          state: "idle",
+          waiting_until: null,
+        },
         "POST /vault/unlock": vault("bootstrapping"),
       },
       { initialStep: "removed" },
@@ -298,7 +396,9 @@ describe("showing a code for the phone to scan", () => {
     fireEvent.click(screen.getByRole("button", { name: /Escanear desde mi móvil/ }));
 
     expect(await screen.findByRole("heading", { name: "Escanea este código con tu móvil" })).toBeInTheDocument();
-    expect(await screen.findByRole("img", { name: "Código QR para añadir este equipo desde tu móvil" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("img", { name: "Código QR para añadir este equipo desde tu móvil" }),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("show-code")).toHaveTextContent("K7Q2-MXR9-T4WA");
     expect(screen.getByText("Abre Bento en tu móvil.")).toBeInTheDocument();
     expect(screen.getByText("Ve a Ajustes › Dispositivos › Añadir dispositivo.")).toBeInTheDocument();

@@ -71,7 +71,9 @@ class SQLiteSnapshotSource:
         with session_scope(self._session_factory) as session:
             return tuple(
                 (row.entity, row.entity_id, row.hlc)
-                for row in session.scalars(select(SyncPurgedModel).order_by(SyncPurgedModel.entity, SyncPurgedModel.entity_id))
+                for row in session.scalars(
+                    select(SyncPurgedModel).order_by(SyncPurgedModel.entity, SyncPurgedModel.entity_id)
+                )
             )
 
     def _album_item_tombstones(self, remote: set[str]) -> list[EntityState]:
@@ -142,7 +144,9 @@ class SQLiteFullStatePublisher:
                     for row in rows:
                         if tracked is BLOB and row.backend != TELEGRAM_BACKEND:
                             continue
-                        writer.emit(tracked.entity, entity_key(tracked, row), SyncOpKind.UPSERT, row_fields(tracked, row))
+                        writer.emit(
+                            tracked.entity, entity_key(tracked, row), SyncOpKind.UPSERT, row_fields(tracked, row)
+                        )
                     count += writer.count
         with session_scope(self._session_factory) as session:
             existing = set(session.scalars(select(AssetModel.id)))

@@ -1,17 +1,17 @@
-import { useId, useState } from "react";
-import { Bookmark, Check, Megaphone, RotateCw, Search, User, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Bookmark, Check, Megaphone, RotateCw, Search, User, Users } from "lucide-react";
+import { useId, useState } from "react";
 
 import type { TelegramChat } from "../../api/telegram";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { Spinner } from "../../components/Spinner";
-import { t } from "../../i18n/dictionary";
 import type { MessageKey } from "../../i18n/dictionary";
+import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { telegramErrorMessage } from "./telegramErrors";
-import { useTelegramChats } from "./useTelegramChats";
 import type { ListChats } from "./useTelegramChats";
+import { useTelegramChats } from "./useTelegramChats";
 
 const kindIcons: Record<TelegramChat["kind"], LucideIcon> = {
   channel: Megaphone,
@@ -76,12 +76,25 @@ export function TelegramChatPicker({ listChats, onSelect, selectedId }: Telegram
             </div>
           ) : null}
           {chats.status === "ready" && chats.chats.length === 0 ? (
-            <p className="p-4 text-sm text-ink-muted">{query.trim() ? t("telegram.chats.empty") : t("telegram.chats.emptyRecent")}</p>
+            <p className="p-4 text-sm text-ink-muted">
+              {query.trim() ? t("telegram.chats.empty") : t("telegram.chats.emptyRecent")}
+            </p>
           ) : null}
           {chats.chats.length > 0 ? (
-            <div className={cx("divide-y divide-line transition-opacity duration-150", chats.status === "loading" && "opacity-60")}>
+            <div
+              className={cx(
+                "divide-y divide-line transition-opacity duration-150",
+                chats.status === "loading" && "opacity-60",
+              )}
+            >
               {chats.chats.map((chat) => (
-                <ChatOption chat={chat} checked={chat.id === selectedId} groupName={groupName} key={chat.id} onSelect={onSelect} />
+                <ChatOption
+                  chat={chat}
+                  checked={chat.id === selectedId}
+                  groupName={groupName}
+                  key={chat.id}
+                  onSelect={onSelect}
+                />
               ))}
             </div>
           ) : null}
@@ -112,7 +125,14 @@ function ChatOption({
         checked ? "bg-accent-soft" : "hover:bg-hover",
       )}
     >
-      <input checked={checked} className="sr-only" name={groupName} onChange={() => onSelect(chat)} type="radio" value={String(chat.id)} />
+      <input
+        checked={checked}
+        className="sr-only"
+        name={groupName}
+        onChange={() => onSelect(chat)}
+        type="radio"
+        value={String(chat.id)}
+      />
       <span
         aria-hidden="true"
         className={cx(

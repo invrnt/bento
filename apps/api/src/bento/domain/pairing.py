@@ -149,15 +149,9 @@ class PairingSession:
 
 ALLOWED_TRANSITIONS: dict[PairingState, frozenset[PairingState]] = {
     PairingState.WAITING: frozenset({PairingState.CONNECTED, *_TERMINAL}),
-    PairingState.CONNECTED: frozenset(
-        {PairingState.AWAITING_APPROVAL, PairingState.NEEDS_TELEGRAM_LOGIN, *_TERMINAL}
-    ),
-    PairingState.AWAITING_APPROVAL: frozenset(
-        {PairingState.APPROVING, PairingState.NEEDS_TELEGRAM_LOGIN, *_TERMINAL}
-    ),
-    PairingState.NEEDS_TELEGRAM_LOGIN: frozenset(
-        {PairingState.AWAITING_APPROVAL, PairingState.APPROVING, *_TERMINAL}
-    ),
+    PairingState.CONNECTED: frozenset({PairingState.AWAITING_APPROVAL, PairingState.NEEDS_TELEGRAM_LOGIN, *_TERMINAL}),
+    PairingState.AWAITING_APPROVAL: frozenset({PairingState.APPROVING, PairingState.NEEDS_TELEGRAM_LOGIN, *_TERMINAL}),
+    PairingState.NEEDS_TELEGRAM_LOGIN: frozenset({PairingState.AWAITING_APPROVAL, PairingState.APPROVING, *_TERMINAL}),
     PairingState.APPROVING: frozenset({PairingState.BOOTSTRAPPING, PairingState.NEEDS_TELEGRAM_LOGIN, *_TERMINAL}),
     PairingState.BOOTSTRAPPING: frozenset({PairingState.COMPLETED, PairingState.FAILED}),
 }

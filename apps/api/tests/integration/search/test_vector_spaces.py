@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import text
+from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
+from tests.integration.search.vector_support import MODES, add_assets, record, seeded_unit, space, unit, vector_index
 
 from bento.adapters.search.sqlite_vec import (
     CHUNKS_TABLE,
@@ -16,9 +18,6 @@ from bento.adapters.search.sqlite_vec import (
 )
 from bento.application.smart_search.reembed import EmbeddingSpaceState
 from bento.infrastructure.db.engine import session_scope
-
-from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
-from tests.integration.search.vector_support import MODES, add_assets, record, seeded_unit, space, unit, vector_index
 
 SPACE_A = space("model-a", 3)
 SPACE_B = space("model-b", 3)
@@ -189,7 +188,9 @@ def test_activating_a_managed_space_drops_legacy_vectors(tmp_path: Path) -> None
     async def scenario() -> None:
         await add_assets(factory, "asset_1")
         await index.index_embedding_vector(record("asset_1", 3, provider="mock"), unit(1.0, 0.0, 0.0))
-        assert [hit.asset_id for hit in await index.search_vectors(unit(1.0, 0.0, 0.0), limit=1, provider="mock")] == ["asset_1"]
+        assert [hit.asset_id for hit in await index.search_vectors(unit(1.0, 0.0, 0.0), limit=1, provider="mock")] == [
+            "asset_1"
+        ]
         await index.register_space(SPACE_A)
 
         dropped = await index.activate_space(SPACE_A.id)
@@ -208,7 +209,9 @@ def test_legacy_vectors_move_into_their_legacy_space(tmp_path: Path) -> None:
         legacy = unit(0.0, 0.0, 1.0)
         with session_scope(factory) as session:
             session.execute(
-                text("CREATE TABLE asset_embedding_vectors_fallback (embedding_id TEXT PRIMARY KEY, vector BLOB NOT NULL)")
+                text(
+                    "CREATE TABLE asset_embedding_vectors_fallback (embedding_id TEXT PRIMARY KEY, vector BLOB NOT NULL)"
+                )
             )
             session.execute(
                 text(
@@ -247,7 +250,9 @@ def test_remove_asset_clears_every_space(tmp_path: Path, use_sqlite_vec: bool) -
             await index.index_embedding_vector(record("asset_2", 3), unit(0.0, 1.0, 0.0), space_id=target.id)
 
         await index.remove_asset("asset_1", space_id=SPACE_B.id)
-        assert [hit.asset_id for hit in await index.search_vectors(unit(1.0, 0.0, 0.0), limit=5, space_id=SPACE_B.id)] == ["asset_2"]
+        assert [
+            hit.asset_id for hit in await index.search_vectors(unit(1.0, 0.0, 0.0), limit=5, space_id=SPACE_B.id)
+        ] == ["asset_2"]
         assert await index.assets_with_vectors(SPACE_A.id, ["asset_1", "asset_2"]) == frozenset({"asset_1", "asset_2"})
 
         await index.remove_asset("asset_1")

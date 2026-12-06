@@ -1,4 +1,5 @@
-const SENSITIVE_KEY = /(?:authorization|cookie|password|secret|token|api[_-]?hash|chat[_-]?id|wrapping[_-]?key|recovery[_-]?code|session)/iu;
+const SENSITIVE_KEY =
+  /(?:authorization|cookie|password|secret|token|api[_-]?hash|chat[_-]?id|wrapping[_-]?key|recovery[_-]?code|session)/iu;
 const BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/giu;
 const QUERY_SECRET = /([?&](?:token|password|secret|api[_-]?hash)=)[^&\s]+/giu;
 
@@ -16,10 +17,12 @@ export function redact<T>(value: T, secretValues: readonly string[] = []): T {
     if (seen.has(input)) return "[CIRCULAR]";
     seen.add(input);
     if (Array.isArray(input)) return input.map((item) => visit(item, seen));
-    return Object.fromEntries(Object.entries(input as Record<string, unknown>).map(([key, item]) => [
-      key,
-      SENSITIVE_KEY.test(key) ? "[REDACTED]" : visit(item, seen),
-    ]));
+    return Object.fromEntries(
+      Object.entries(input as Record<string, unknown>).map(([key, item]) => [
+        key,
+        SENSITIVE_KEY.test(key) ? "[REDACTED]" : visit(item, seen),
+      ]),
+    );
   };
   return visit(value, new WeakSet()) as T;
 }

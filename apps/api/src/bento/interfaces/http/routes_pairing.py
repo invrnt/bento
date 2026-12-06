@@ -244,7 +244,9 @@ async def reject_pairing_request(
 
 
 @router.post("/pairing/host", response_model=PairingResponse)
-async def host_pairing(request: Request, service: PairingService = Depends(get_pairing_service)) -> PairingResponse | JSONResponse:
+async def host_pairing(
+    request: Request, service: PairingService = Depends(get_pairing_service)
+) -> PairingResponse | JSONResponse:
     return await _respond(request, service.host())
 
 
@@ -272,7 +274,9 @@ async def add_device_by_code(
 
 
 @router.post("/pairing/request", response_model=PairingResponse)
-async def request_pairing(request: Request, service: PairingService = Depends(get_pairing_service)) -> PairingResponse | JSONResponse:
+async def request_pairing(
+    request: Request, service: PairingService = Depends(get_pairing_service)
+) -> PairingResponse | JSONResponse:
     return await _respond(request, service.request_access())
 
 

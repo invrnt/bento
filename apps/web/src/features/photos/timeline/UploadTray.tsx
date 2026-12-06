@@ -21,7 +21,9 @@ export function UploadTray({ items, onClose, onRetry, onShow }: UploadTrayProps)
   if (items.length === 0) return null;
 
   const total = items.length;
-  const finished = items.filter((item) => item.status === "done" || item.status === "duplicate" || item.status === "failed").length;
+  const finished = items.filter(
+    (item) => item.status === "done" || item.status === "duplicate" || item.status === "failed",
+  ).length;
   const duplicates = items.filter((item) => item.status === "duplicate").length;
   const failed = items.filter((item) => item.status === "failed").length;
   const uploaded = items.filter((item) => item.status === "done");
@@ -35,7 +37,13 @@ export function UploadTray({ items, onClose, onRetry, onShow }: UploadTrayProps)
     >
       <div className="flex items-start gap-3">
         <span aria-hidden="true" className="mt-0.5 text-ink-muted">
-          {busy ? <Spinner /> : failed > 0 ? <CircleAlert className="size-4 text-danger-ink" /> : <CircleCheck className="size-4 text-success-ink" />}
+          {busy ? (
+            <Spinner />
+          ) : failed > 0 ? (
+            <CircleAlert className="size-4 text-danger-ink" />
+          ) : (
+            <CircleCheck className="size-4 text-success-ink" />
+          )}
         </span>
         <div aria-live="polite" className="grid min-w-0 flex-1 gap-0.5">
           <p className="text-base font-medium text-ink">
@@ -44,10 +52,14 @@ export function UploadTray({ items, onClose, onRetry, onShow }: UploadTrayProps)
               : formatPlural(uploaded.length, { one: "photos.upload.done.one", other: "photos.upload.done.other" })}
           </p>
           {duplicates > 0 ? (
-            <p className="text-sm text-ink-muted">{formatMessage("photos.upload.duplicates", { count: formatNumber(duplicates) })}</p>
+            <p className="text-sm text-ink-muted">
+              {formatMessage("photos.upload.duplicates", { count: formatNumber(duplicates) })}
+            </p>
           ) : null}
           {failed > 0 ? (
-            <p className="text-sm text-danger-ink">{formatPlural(failed, { one: "photos.upload.failed.one", other: "photos.upload.failed.other" })}</p>
+            <p className="text-sm text-danger-ink">
+              {formatPlural(failed, { one: "photos.upload.failed.one", other: "photos.upload.failed.other" })}
+            </p>
           ) : null}
         </div>
         <IconButton disabled={busy} icon={<X />} label={t("photos.upload.close")} onClick={onClose} size="sm" />

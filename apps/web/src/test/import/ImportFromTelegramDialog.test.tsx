@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TelegramChat, TelegramMediaItem } from "../../api/telegram";
 import { clearToasts, ToastViewport } from "../../components/Toast";
-import { ImportFromTelegramDialog } from "../../features/import/ImportFromTelegramDialog";
 import type { ImportApi } from "../../features/import/ImportFromTelegramDialog";
+import { ImportFromTelegramDialog } from "../../features/import/ImportFromTelegramDialog";
 
 const chats: TelegramChat[] = [
   { id: 2, kind: "user", title: "Carlos Ruiz" },
@@ -12,14 +12,28 @@ const chats: TelegramChat[] = [
 ];
 
 function media(id: number, overrides: Partial<TelegramMediaItem> = {}): TelegramMediaItem {
-  return { date: "2026-10-03T10:00:00Z", filename: `foto-${id}.jpg`, kind: "photo", message_id: id, size_bytes: 2_500_000, ...overrides };
+  return {
+    date: "2026-10-03T10:00:00Z",
+    filename: `foto-${id}.jpg`,
+    kind: "photo",
+    message_id: id,
+    size_bytes: 2_500_000,
+    ...overrides,
+  };
 }
 
 function setup(apiOverrides: Partial<ImportApi> = {}) {
   const api: ImportApi = {
     importMedia: vi.fn(async (request) => ({ job_id: "job_import", queued: request.message_ids?.length ?? 40 })),
     listChats: vi.fn(async () => ({ items: chats })),
-    listMedia: vi.fn(async () => ({ items: [media(10), media(11, { filename: "", kind: "video" }), media(12, { filename: "acta.pdf", kind: "document" })], next_cursor: null })),
+    listMedia: vi.fn(async () => ({
+      items: [
+        media(10),
+        media(11, { filename: "", kind: "video" }),
+        media(12, { filename: "acta.pdf", kind: "document" }),
+      ],
+      next_cursor: null,
+    })),
     ...apiOverrides,
   };
   const onClose = vi.fn();

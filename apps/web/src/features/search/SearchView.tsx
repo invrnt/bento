@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
 import { SearchX } from "lucide-react";
-
-import { PageHeader } from "../../components/PageHeader";
-import { ErrorState, EmptyState, LoadingState } from "../../components/States";
+import type { ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SearchApi, SearchDeviceFacet, SearchHit } from "../../api/search";
+import { PageHeader } from "../../components/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { SearchFiltersBar } from "./SearchFiltersBar";
@@ -49,7 +48,10 @@ export function SearchView({ client, renderResults, scope = "global" }: SearchVi
         <EmptyState body={t("search.empty.body")} icon={<SearchX />} title={t("search.empty.title")} />
       ) : null}
       {!results.error && items.length > 0 ? (
-        <div aria-busy={refreshing || undefined} className={cx("transition-opacity duration-150", refreshing && "opacity-60")}>
+        <div
+          aria-busy={refreshing || undefined}
+          className={cx("transition-opacity duration-150", refreshing && "opacity-60")}
+        >
           {renderResults ? renderResults(items) : <SearchResultsList items={items} />}
         </div>
       ) : null}

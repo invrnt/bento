@@ -12,7 +12,9 @@ def _link(tmp_path: Path, target: str) -> Path:
 
 
 def test_tz_env_wins(tmp_path: Path) -> None:
-    zone = SystemTimeZone(environ={"TZ": "America/Bogota"}, localtime=_link(tmp_path, "/usr/share/zoneinfo/Europe/Madrid"))
+    zone = SystemTimeZone(
+        environ={"TZ": "America/Bogota"}, localtime=_link(tmp_path, "/usr/share/zoneinfo/Europe/Madrid")
+    )
     assert zone.current_zone() == "America/Bogota"
 
 

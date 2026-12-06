@@ -1,14 +1,4 @@
-import {
-  chmod,
-  mkdtemp,
-  mkdir,
-  readFile,
-  readdir,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -43,7 +33,9 @@ describe("data directory migration safety", () => {
     await expect(migrator.validate(source, source, "use-empty")).rejects.toThrow(/different/i);
     await expect(migrator.validate(source, path.join(source, "nested"), "use-empty")).rejects.toThrow(/contain/i);
     await mkdir(path.join(destination, "nested"), { recursive: true });
-    await expect(migrator.validate(path.join(destination, "nested"), destination, "use-empty")).rejects.toThrow(/contain/i);
+    await expect(migrator.validate(path.join(destination, "nested"), destination, "use-empty")).rejects.toThrow(
+      /contain/i,
+    );
   });
 
   it("rejects a non-empty destination without overwriting its contents", async () => {
@@ -69,9 +61,9 @@ describe("data directory migration safety", () => {
     const linkedSource = path.join(sourceFixture.root, "linked-source");
     await mkdir(realSource);
     await symlink(realSource, linkedSource, "dir");
-    await expect(
-      sourceFixture.migrator.validate(linkedSource, sourceFixture.destination, "copy"),
-    ).rejects.toThrow(/symbolic link/i);
+    await expect(sourceFixture.migrator.validate(linkedSource, sourceFixture.destination, "copy")).rejects.toThrow(
+      /symbolic link/i,
+    );
 
     const destinationFixture = await fixture();
     const realDestination = path.join(destinationFixture.root, "real-destination");
@@ -95,11 +87,7 @@ describe("data directory migration safety", () => {
     const copyFixture = await fixture();
     await mkdir(path.join(copyFixture.source, "nested"));
     await writeFile(path.join(copyFixture.source, "nested", "asset.bin"), "asset payload");
-    const copyDestination = await copyFixture.migrator.validate(
-      copyFixture.source,
-      copyFixture.destination,
-      "copy",
-    );
+    const copyDestination = await copyFixture.migrator.validate(copyFixture.source, copyFixture.destination, "copy");
     await copyFixture.migrator.execute(copyFixture.source, copyDestination, "copy");
     await expect(readFile(path.join(copyDestination, "nested", "asset.bin"), "utf8")).resolves.toBe("asset payload");
 
@@ -113,18 +101,27 @@ describe("data directory migration safety", () => {
     await emptyFixture.migrator.execute(emptyFixture.source, emptyDestination, "use-empty");
     await expect(readdir(emptyDestination)).resolves.toEqual([]);
   });
-  it.skipIf(process.platform === "win32")("rejects a destination owned by another user or writable by everyone", async () => {
-    const { destination, root, source } = await fixture();
-    await mkdir(destination);
-    const uid = process.getuid!();
-    const foreign = new DataDirectoryMigrator(async () => Number.MAX_SAFE_INTEGER, () => uid + 1);
-    await expect(foreign.validate(source, destination, "use-empty")).rejects.toThrow(/belong to the current user/u);
+  it.skipIf(process.platform === "win32")(
+    "rejects a destination owned by another user or writable by everyone",
+    async () => {
+      const { destination, root, source } = await fixture();
+      await mkdir(destination);
+      const uid = process.getuid!();
+      const foreign = new DataDirectoryMigrator(
+        async () => Number.MAX_SAFE_INTEGER,
+        () => uid + 1,
+      );
+      await expect(foreign.validate(source, destination, "use-empty")).rejects.toThrow(/belong to the current user/u);
 
-    const shared = path.join(root, "shared");
-    await mkdir(shared);
-    await chmod(shared, 0o777);
-    const owner = new DataDirectoryMigrator(async () => Number.MAX_SAFE_INTEGER, () => uid);
-    await expect(owner.validate(source, shared, "use-empty")).rejects.toThrow(/writable by other users/u);
-    await expect(owner.validate(source, destination, "use-empty")).resolves.toBe(await realpath(destination));
-  });
+      const shared = path.join(root, "shared");
+      await mkdir(shared);
+      await chmod(shared, 0o777);
+      const owner = new DataDirectoryMigrator(
+        async () => Number.MAX_SAFE_INTEGER,
+        () => uid,
+      );
+      await expect(owner.validate(source, shared, "use-empty")).rejects.toThrow(/writable by other users/u);
+      await expect(owner.validate(source, destination, "use-empty")).resolves.toBe(await realpath(destination));
+    },
+  );
 });

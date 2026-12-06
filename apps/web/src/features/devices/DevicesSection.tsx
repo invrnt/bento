@@ -1,13 +1,12 @@
-import { useId, useState } from "react";
-import type { FormEvent } from "react";
 import { Check, KeyRound, MonitorSmartphone, PencilLine, Plus, Trash2, Unplug } from "lucide-react";
-
-import { apiClient } from "../../api/client";
+import type { FormEvent } from "react";
+import { useId, useState } from "react";
 import type { ApiClient } from "../../api/client";
-import { acknowledgeDevice, getRemovalPreview, listDevices, removeDevice, renameDevice } from "../../api/devices";
+import { apiClient } from "../../api/client";
 import type { Device, DeviceRemoval } from "../../api/devices";
-import { isRemovedDevice } from "../../api/vault";
+import { acknowledgeDevice, getRemovalPreview, listDevices, removeDevice, renameDevice } from "../../api/devices";
 import type { VaultStatus } from "../../api/vault";
+import { isRemovedDevice } from "../../api/vault";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
@@ -38,9 +37,20 @@ export type DevicesSectionProps = {
 };
 
 /** Ajustes › Dispositivos: every device in the vault, review new ones, rename, remove (new kit), add. */
-export function DevicesSection({ accountName, client = apiClient, onChanged, onConnect, pairingPollIntervalMs, vault }: DevicesSectionProps) {
+export function DevicesSection({
+  accountName,
+  client = apiClient,
+  onChanged,
+  onConnect,
+  pairingPollIntervalMs,
+  vault,
+}: DevicesSectionProps) {
   const cloud = vault?.state === "ready" || vault?.state === "bootstrapping";
-  const devices = usePolledResource(() => (cloud ? listDevices(client) : Promise.resolve({ items: [] as Device[] })), null, cloud);
+  const devices = usePolledResource(
+    () => (cloud ? listDevices(client) : Promise.resolve({ items: [] as Device[] })),
+    null,
+    cloud,
+  );
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Device | null>(null);
   const [removal, setRemoval] = useState<DeviceRemoval | null>(null);
@@ -82,7 +92,9 @@ export function DevicesSection({ accountName, client = apiClient, onChanged, onC
       </div>
 
       {devices.isLoading && !devices.data ? <LoadingState /> : null}
-      {devices.error && !devices.data ? <ErrorState body={t("devices.loadFailed")} onRetry={() => void devices.refresh()} /> : null}
+      {devices.error && !devices.data ? (
+        <ErrorState body={t("devices.loadFailed")} onRetry={() => void devices.refresh()} />
+      ) : null}
 
       {items.length ? (
         <Card as="section" padding="none">
@@ -143,7 +155,11 @@ export function DevicesSection({ accountName, client = apiClient, onChanged, onC
           <div className="grid gap-4">
             <Callout role="status" tone="success">
               {alsoRemoved > 0
-                ? formatPlural(alsoRemoved, { one: "devices.removedMore.one", other: "devices.removedMore.other" }, { name: removal.device.name })
+                ? formatPlural(
+                    alsoRemoved,
+                    { one: "devices.removedMore.one", other: "devices.removedMore.other" },
+                    { name: removal.device.name },
+                  )
                 : tf("devices.removed", { name: removal.device.name })}
             </Callout>
             {!removal.telegram_session_closed ? (
@@ -265,7 +281,10 @@ function DeviceRow({
     <li className="grid gap-3 px-4 py-4 sm:px-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-3.5">
-          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-md bg-sunken text-ink-muted">
+          <span
+            aria-hidden="true"
+            className="grid size-10 shrink-0 place-items-center rounded-md bg-sunken text-ink-muted"
+          >
             <Icon className="size-5" strokeWidth={1.75} />
           </span>
           {editing ? (
@@ -317,9 +336,17 @@ function DeviceRow({
         </div>
         {editing ? null : (
           <div className="flex shrink-0 items-center gap-1 self-end sm:self-center">
-            <IconButton icon={<PencilLine />} label={tf("devices.rename.action", { name: device.name })} onClick={() => setEditing(true)} />
+            <IconButton
+              icon={<PencilLine />}
+              label={tf("devices.rename.action", { name: device.name })}
+              onClick={() => setEditing(true)}
+            />
             {device.current ? null : (
-              <IconButton icon={<Trash2 />} label={tf("devices.remove.action", { name: device.name })} onClick={onRemove} />
+              <IconButton
+                icon={<Trash2 />}
+                label={tf("devices.remove.action", { name: device.name })}
+                onClick={onRemove}
+              />
             )}
           </div>
         )}
@@ -379,10 +406,14 @@ function RemoveDeviceDialog({
   const [problem, setProblem] = useState<RemovalProblem | null>(null);
   const keepTitleId = useId();
   const keepBodyId = useId();
-  const recipients = orderRecipients((preview.data?.recipients ?? []).filter((recipient) => recipient.id !== device.id && !recipient.removed_at));
+  const recipients = orderRecipients(
+    (preview.data?.recipients ?? []).filter((recipient) => recipient.id !== device.id && !recipient.removed_at),
+  );
   const isShared = sharedNames([device, ...knownDevices, ...recipients]);
   // Only devices still offered by the preview can be excluded; this device always keeps access.
-  const excluded = recipients.filter((recipient) => !recipient.current && unticked.has(recipient.id)).map((recipient) => recipient.id);
+  const excluded = recipients
+    .filter((recipient) => !recipient.current && unticked.has(recipient.id))
+    .map((recipient) => recipient.id);
   const loadingPreview = preview.isLoading && !preview.data;
 
   function toggle(id: string, keep: boolean) {
@@ -418,8 +449,16 @@ function RemoveDeviceDialog({
           <Button disabled={busy} onClick={onClose} variant="ghost">
             {t("setup.cancel")}
           </Button>
-          <Button disabled={loadingPreview} leadingIcon={<Trash2 />} loading={busy} onClick={() => void remove()} variant="danger">
-            {excluded.length ? tf("devices.remove.confirmMany", { count: excluded.length + 1 }) : t("devices.remove.confirm")}
+          <Button
+            disabled={loadingPreview}
+            leadingIcon={<Trash2 />}
+            loading={busy}
+            onClick={() => void remove()}
+            variant="danger"
+          >
+            {excluded.length
+              ? tf("devices.remove.confirmMany", { count: excluded.length + 1 })
+              : t("devices.remove.confirm")}
           </Button>
         </>
       }
@@ -499,7 +538,10 @@ function RemoveDeviceDialog({
         {excluded.length ? (
           <Callout
             role="status"
-            title={formatPlural(excluded.length, { one: "devices.remove.excluded.one", other: "devices.remove.excluded.other" })}
+            title={formatPlural(excluded.length, {
+              one: "devices.remove.excluded.one",
+              other: "devices.remove.excluded.other",
+            })}
             tone="warning"
           >
             {t("devices.remove.excluded.body")}

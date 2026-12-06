@@ -1,16 +1,7 @@
-import { apiClient } from "./client";
 import type { ApiClientOptions } from "./client";
-import { createApiClient } from "./client";
+import { apiClient, createApiClient } from "./client";
 
-export type SearchResultType =
-  | "asset"
-  | "folder"
-  | "photo"
-  | "video"
-  | "document"
-  | "pdf_page"
-  | "ocr_block"
-  | "album";
+export type SearchResultType = "asset" | "folder" | "photo" | "video" | "document" | "pdf_page" | "ocr_block" | "album";
 
 export type SearchProcessingState = "indexed" | "indexing" | "pending" | "partial" | "disabled" | "failed";
 

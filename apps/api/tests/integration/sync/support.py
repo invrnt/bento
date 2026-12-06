@@ -15,6 +15,8 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
+from tests.integration.db.support import migrated_session_factory
+from tests.integration.fake_telegram.support import sign_in
 
 from bento.adapters.fake_telegram import FakeTelegramOptions
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog
@@ -46,8 +48,6 @@ from bento.infrastructure.db.models import (
 )
 from bento.infrastructure.runtime import TelegramRuntime, create_fake_telegram_runtime
 from bento.ports.vault import VaultContext
-from tests.integration.db.support import migrated_session_factory
-from tests.integration.fake_telegram.support import sign_in
 
 VAULT_ID = "vlt_sync_test"
 ACCOUNT = TelegramAccount(user_id=777000001, display_name="Ana Demo")
@@ -218,7 +218,9 @@ class SyncDevice:
         context = await self.engine.prepare(await self.context())
         await self.engine.pull(context)
 
-    async def add_asset(self, asset_id: str, *, filename: str = "foto.jpg", folder_id: str | None = None, remote: bool = True) -> Asset:
+    async def add_asset(
+        self, asset_id: str, *, filename: str = "foto.jpg", folder_id: str | None = None, remote: bool = True
+    ) -> Asset:
         now = self.clock.now()
         asset = Asset(
             id=asset_id,
@@ -308,7 +310,9 @@ def make_cloud_device(
         clock=clock,
         policy=policy or SyncPolicy(post_interval_seconds=0),
     )
-    return SyncDevice(name=name, factory=factory, adapters=adapters, vault=vault, runtime=runtime, engine=engine, clock=clock)
+    return SyncDevice(
+        name=name, factory=factory, adapters=adapters, vault=vault, runtime=runtime, engine=engine, clock=clock
+    )
 
 
 async def create_vault(device: SyncDevice) -> VaultKeyring:
@@ -361,7 +365,13 @@ def make_trio(tmp_path: Path, clock: SyncClock, policy: SyncPolicy | None = None
 
 def raw_op(entity: SyncEntity, entity_id: str, hlc: str, fields: dict[str, Any], *, device: str) -> SyncOperation:
     return SyncOperation(
-        op_id=str(uuid.uuid4()), hlc=hlc, device_id=device, entity=entity, entity_id=entity_id, kind=SyncOpKind.UPSERT, fields=fields
+        op_id=str(uuid.uuid4()),
+        hlc=hlc,
+        device_id=device,
+        entity=entity,
+        entity_id=entity_id,
+        kind=SyncOpKind.UPSERT,
+        fields=fields,
     )
 
 
@@ -437,7 +447,10 @@ def synced_state(factory: sessionmaker[Session]) -> dict[str, Any]:
             )
             for row in session.scalars(select(AssetModel))
         }
-        albums = {row.id: (row.title, _iso(row.created_at), _iso(row.deleted_at)) for row in session.scalars(select(AlbumModel))}
+        albums = {
+            row.id: (row.title, _iso(row.created_at), _iso(row.deleted_at))
+            for row in session.scalars(select(AlbumModel))
+        }
         items = sorted((row.album_id, row.asset_id) for row in session.scalars(select(AlbumAssetModel)))
         blobs = {
             row.id: (
@@ -453,10 +466,18 @@ def synced_state(factory: sessionmaker[Session]) -> dict[str, Any]:
             for row in session.scalars(select(BlobRefModel).where(BlobRefModel.backend == "telegram"))
         }
         thumbnails = {
-            row.id: (row.asset_id, row.blob_ref_id, row.width, row.height) for row in session.scalars(select(ThumbnailModel))
+            row.id: (row.asset_id, row.blob_ref_id, row.width, row.height)
+            for row in session.scalars(select(ThumbnailModel))
         }
         devices = {
-            row.id: (row.name, row.platform, row.public_key, row.telegram_auth_hash, _iso(row.added_at), _iso(row.removed_at))
+            row.id: (
+                row.name,
+                row.platform,
+                row.public_key,
+                row.telegram_auth_hash,
+                _iso(row.added_at),
+                _iso(row.removed_at),
+            )
             for row in session.scalars(select(DeviceModel))
         }
     return {

@@ -12,17 +12,17 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
+from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_data_dir, pipeline_for
+from tests.unit.android.bridge_fakes import FakeContentImports, FakeMediaTools, FakeNotifier
 
 from bento.adapters.android.host import AndroidHost
-from bento.domain.storage import StorageBackend
 from bento.domain.photo_time import format_taken_local
+from bento.domain.storage import StorageBackend
 from bento.infrastructure import services
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import AssetModel, BlobRefModel, CacheEntryModel, JobModel
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_data_dir, pipeline_for
-from tests.unit.android.bridge_fakes import FakeContentImports, FakeMediaTools, FakeNotifier
 
 
 @pytest.fixture
@@ -70,8 +70,14 @@ def test_imports_adopt_fd_handles_sanitize_names_and_dedupe(android, tmp_path: P
     again = imports.register(shared / "a.pdf", "copy.pdf", "application/pdf")
     started = client.post(
         "/api/android/imports",
-        json={"items": [{"fd_handle": first}, {"fd_handle": second, "display_name": "foto.jpg", "mime_type": "image/jpeg"},
-                        {"fd_handle": again}, {"fd_handle": 999}]},
+        json={
+            "items": [
+                {"fd_handle": first},
+                {"fd_handle": second, "display_name": "foto.jpg", "mime_type": "image/jpeg"},
+                {"fd_handle": again},
+                {"fd_handle": 999},
+            ]
+        },
     )
     assert started.status_code == 202
     body = _wait_import(client, started.json()["import_id"])
@@ -127,7 +133,9 @@ def test_thumbnail_sizes_etag_timeline_paging_index_and_item_fields(android) -> 
     client, components, _bridges = android
     ids = []
     for index in range(5):
-        uploaded = client.post("/api/assets/upload", files={"file": (f"p{index}.jpg", _jpeg((index * 40, 0, 0)), "image/jpeg")})
+        uploaded = client.post(
+            "/api/assets/upload", files={"file": (f"p{index}.jpg", _jpeg((index * 40, 0, 0)), "image/jpeg")}
+        )
         ids.append(uploaded.json()["id"])
     import asyncio
 
@@ -149,7 +157,9 @@ def test_thumbnail_sizes_etag_timeline_paging_index_and_item_fields(android) -> 
             session.execute(
                 update(AssetModel)
                 .where(AssetModel.id == asset_id)
-                .values(taken_at=moment, taken_offset_min=0, taken_local=format_taken_local(moment.replace(tzinfo=None)))
+                .values(
+                    taken_at=moment, taken_offset_min=0, taken_local=format_taken_local(moment.replace(tzinfo=None))
+                )
             )
 
     page = client.get("/api/photos/timeline", params={"limit": 2}).json()
@@ -162,7 +172,11 @@ def test_thumbnail_sizes_etag_timeline_paging_index_and_item_fields(android) -> 
         page = client.get("/api/photos/timeline", params={"limit": 2, "cursor": page["next_cursor"]}).json()
         seen += [asset["id"] for group in page["groups"] for asset in group["assets"]]
     assert seen == ids  # keyset paging: no duplicates or gaps
-    assert [a["id"] for g in client.get("/api/photos/timeline", params={"cursor": second_page_cursor}).json()["groups"] for a in g["assets"]] == ids[2:]
+    assert [
+        a["id"]
+        for g in client.get("/api/photos/timeline", params={"cursor": second_page_cursor}).json()["groups"]
+        for a in g["assets"]
+    ] == ids[2:]
 
     index = client.get("/api/photos/timeline/index").json()["months"]
     assert [(month["month"], month["count"]) for month in index] == [("2024-03", 4), ("2024-02", 1)]
@@ -174,7 +188,9 @@ def test_thumbnail_sizes_etag_timeline_paging_index_and_item_fields(android) -> 
     medium = client.get(f"/api/assets/{ids[0]}/thumbnail", params={"size": 512})
     large = client.get(f"/api/assets/{ids[0]}/thumbnail", params={"size": 1024})
     assert medium.headers["etag"] == large.headers["etag"] != small.headers["etag"]  # nearest not smaller: 1024
-    cached = client.get(f"/api/assets/{ids[0]}/thumbnail", params={"size": 256}, headers={"If-None-Match": small.headers["etag"]})
+    cached = client.get(
+        f"/api/assets/{ids[0]}/thumbnail", params={"size": 256}, headers={"If-None-Match": small.headers["etag"]}
+    )
     assert cached.status_code == 304
     assert client.get(f"/api/assets/{ids[0]}/thumbnail", params={"size": 300}).status_code == 400
     default = client.get(f"/api/assets/{ids[0]}/thumbnail")
@@ -184,12 +200,22 @@ def test_thumbnail_sizes_etag_timeline_paging_index_and_item_fields(android) -> 
         session.execute(update(JobModel).where(JobModel.asset_id == ids[1]).values(status="failed"))
         session.add(
             JobModel(
-                id="job_up", type="remote_upload", status="queued", priority=1, payload_json={"kind": "original"},
-                attempts=0, max_attempts=3, asset_id=ids[1], created_at=base, updated_at=base,
+                id="job_up",
+                type="remote_upload",
+                status="queued",
+                priority=1,
+                payload_json={"kind": "original"},
+                attempts=0,
+                max_attempts=3,
+                asset_id=ids[1],
+                created_at=base,
+                updated_at=base,
             )
         )
         session.execute(
-            update(BlobRefModel).where(BlobRefModel.asset_id == ids[2], BlobRefModel.kind == "original").values(backend="telegram")
+            update(BlobRefModel)
+            .where(BlobRefModel.asset_id == ids[2], BlobRefModel.kind == "original")
+            .values(backend="telegram")
         )
     states = {
         a["id"]: a["remote_state"] for g in client.get("/api/photos/timeline").json()["groups"] for a in g["assets"]
@@ -201,24 +227,51 @@ def test_offline_pins_and_local_storage(android) -> None:  # type: ignore[no-unt
     client, components, _bridges = android
     asset = client.post("/api/assets/upload", files={"file": ("doc.pdf", b"%PDF-1.4 pin me", "application/pdf")}).json()
     local_pin = client.put(f"/api/assets/{asset['id']}/offline")
-    assert local_pin.status_code == 202 and local_pin.json() == {"asset_id": asset["id"], "pinned": True, "downloading": False}
+    assert local_pin.status_code == 202 and local_pin.json() == {
+        "asset_id": asset["id"],
+        "pinned": True,
+        "downloading": False,
+    }
 
     # An uploaded original cached locally: pinning marks the cache entry and eviction skips it.
     with session_scope(components.session_factory) as session:
-        session.execute(update(BlobRefModel).where(BlobRefModel.asset_id == asset["id"]).values(backend=StorageBackend.TELEGRAM.value))
-        blob = session.query(BlobRefModel).filter(BlobRefModel.asset_id == asset["id"], BlobRefModel.kind == "original").one()
+        session.execute(
+            update(BlobRefModel)
+            .where(BlobRefModel.asset_id == asset["id"])
+            .values(backend=StorageBackend.TELEGRAM.value)
+        )
+        blob = (
+            session.query(BlobRefModel)
+            .filter(BlobRefModel.asset_id == asset["id"], BlobRefModel.kind == "original")
+            .one()
+        )
         path = components.cache.path_for(blob.id)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"%PDF-1.4 pin me")
-        session.add(CacheEntryModel(blob_ref_id=blob.id, path=str(path), size_bytes=15, last_accessed_at=datetime(2020, 1, 1, tzinfo=UTC)))
+        session.add(
+            CacheEntryModel(
+                blob_ref_id=blob.id, path=str(path), size_bytes=15, last_accessed_at=datetime(2020, 1, 1, tzinfo=UTC)
+            )
+        )
     detail = client.get(f"/api/assets/{asset['id']}").json()
     assert (detail["offline_pinned"], detail["locally_available"]) == (False, True)  # cached, evictable
     assert client.put(f"/api/assets/{asset['id']}/offline").json()["pinned"] is True
     detail = client.get(f"/api/assets/{asset['id']}").json()
     assert (detail["offline_pinned"], detail["locally_available"]) == (True, True)
     storage = client.get("/api/storage/local").json()
-    assert storage["pinned_bytes"] == 15 and storage["pinned_count"] == 1 and storage["cache_limit_bytes"] == components.cache_max_bytes
-    assert set(storage) == {"cache_bytes", "cache_files", "pinned_bytes", "pinned_count", "cache_limit_bytes", "thumbs_bytes"}
+    assert (
+        storage["pinned_bytes"] == 15
+        and storage["pinned_count"] == 1
+        and storage["cache_limit_bytes"] == components.cache_max_bytes
+    )
+    assert set(storage) == {
+        "cache_bytes",
+        "cache_files",
+        "pinned_bytes",
+        "pinned_count",
+        "cache_limit_bytes",
+        "thumbs_bytes",
+    }
     import asyncio
 
     with session_scope(components.session_factory) as session:  # no processing pending for the asset
@@ -241,9 +294,16 @@ def test_pairing_link_form_depends_on_the_site_url() -> None:
 
     code = PairingCode.parse("X2B0-2YM6-Q3SQ")
     session = SimpleNamespace(
-        id="pair_1", role=SimpleNamespace(value="host"), transport=SimpleNamespace(value="relay"),
-        state=SimpleNamespace(value="waiting"), code=code, expires_at=datetime(2026, 1, 1, tzinfo=UTC), peer=None,
-        sas=None, error_code=None, vault=SimpleNamespace(created_at=None, devices_count=1),
+        id="pair_1",
+        role=SimpleNamespace(value="host"),
+        transport=SimpleNamespace(value="relay"),
+        state=SimpleNamespace(value="waiting"),
+        code=code,
+        expires_at=datetime(2026, 1, 1, tzinfo=UTC),
+        peer=None,
+        sas=None,
+        error_code=None,
+        vault=SimpleNamespace(created_at=None, devices_count=1),
     )
     view = SimpleNamespace(session=session, telegram_login_url=None, error_message=None)
     plain = pairing_response(view)  # type: ignore[arg-type]
@@ -254,9 +314,10 @@ def test_pairing_link_form_depends_on_the_site_url() -> None:
 
 
 def test_jobs_and_status_show_why_work_waits(tmp_path: Path) -> None:
+    from tests.unit.android.bridge_fakes import FakeDeviceConditions
+
     from bento.adapters.jobs import SQLiteJobQueue
     from bento.domain.jobs import JobType
-    from tests.unit.android.bridge_fakes import FakeDeviceConditions
 
     conditions = FakeDeviceConditions(unmetered=False, metered=True, charging=False, battery_pct=60)
     services.install_android_host(AndroidHost.from_bridges({"conditions": conditions}))

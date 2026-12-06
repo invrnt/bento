@@ -62,5 +62,7 @@ def test_install_routes_logging_and_stdout_to_a_redacted_file(tmp_path: Path, cl
     assert "RuntimeError: boom <redacted>" in content
     redaction.uninstall()
     assert sys.stdout is original_stdout
-    assert not any(isinstance(handler.filters[0] if handler.filters else None, redaction.RedactingFilter)
-                   for handler in logging.getLogger().handlers)
+    assert not any(
+        isinstance(handler.filters[0] if handler.filters else None, redaction.RedactingFilter)
+        for handler in logging.getLogger().handlers
+    )

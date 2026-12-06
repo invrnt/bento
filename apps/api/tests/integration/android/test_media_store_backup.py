@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
+from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_data_dir, pipeline_for
+from tests.unit.android.bridge_fakes import FakeDeviceConditions, FakeMediaStoreSource, FakeNotifier
 
 from bento.adapters.android.host import AndroidHost
 from bento.domain.backup import BackupFileState
@@ -19,8 +21,6 @@ from bento.infrastructure import services
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import AssetModel, AssetSourceModel, BackupFileModel, BlobRefModel, FolderModel
 from bento.interfaces.http.main import create_app
-from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_data_dir, pipeline_for
-from tests.unit.android.bridge_fakes import FakeDeviceConditions, FakeMediaStoreSource, FakeNotifier
 
 
 @pytest.fixture
@@ -35,10 +35,14 @@ def phone(tmp_path: Path) -> Iterator[tuple[TestClient, object, FakeMediaStoreSo
         AndroidHost.from_bridges({"media_store": store, "conditions": FakeDeviceConditions(), "notifier": notifier})
     )
     data_dir = migrated_data_dir(tmp_path)
-    components = pipeline_for(data_dir, RemoteSwitch(None), storage_backend="local", platform="android", device_name="Pixel 7a")
+    components = pipeline_for(
+        data_dir, RemoteSwitch(None), storage_backend="local", platform="android", device_name="Pixel 7a"
+    )
     from bento.infrastructure.settings import Settings
 
-    app = create_app(Settings(data_dir=str(data_dir), platform="android", device_name="Pixel 7a", storage_backend="local"))
+    app = create_app(
+        Settings(data_dir=str(data_dir), platform="android", device_name="Pixel 7a", storage_backend="local")
+    )
     app.state.storage_pipeline = components
     try:
         yield TestClient(app), components, store
@@ -60,20 +64,30 @@ def test_media_store_buckets_back_up_with_dedupe_edits_removals_and_free_up_spac
     store.add("wa", "IMG-WA0001.jpg", b"\xff\xd8 whatsapp")
 
     suggestions = client.get("/api/backup/suggestions").json()["items"]
-    assert [(s["kind"], s["bucket_id"], s["bucket_kind"], s["count"], s["recommended"], s["is_new"]) for s in suggestions] == [
+    assert [
+        (s["kind"], s["bucket_id"], s["bucket_kind"], s["count"], s["recommended"], s["is_new"]) for s in suggestions
+    ] == [
         ("media_store", "cam", "camera", 3, True, False),
         ("media_store", "wa", "messaging", 1, False, False),
     ]
-    assert suggestions[0]["size_bytes"] == sum(len(c) for c in (b"\xff\xd8 first photo", b"\xff\xd8 second photo", b"\xff\xd8 already in the vault"))
+    assert suggestions[0]["size_bytes"] == sum(
+        len(c) for c in (b"\xff\xd8 first photo", b"\xff\xd8 second photo", b"\xff\xd8 already in the vault")
+    )
 
     # The same bytes already uploaded from elsewhere: linked, never uploaded twice.
-    existing = client.post("/api/assets/upload", files={"file": ("dup.jpg", b"\xff\xd8 already in the vault", "image/jpeg")}).json()
+    existing = client.post(
+        "/api/assets/upload", files={"file": ("dup.jpg", b"\xff\xd8 already in the vault", "image/jpeg")}
+    ).json()
 
     created = client.post("/api/backup/sources", json={"kind": "media_store", "bucket_id": "cam"})
     assert created.status_code == 200, created.text
     source = created.json()
     assert (source["kind"], source["bucket_id"], source["label"], source["path"], source["bucket_kind"]) == (
-        "media_store", "cam", "Camera", "media_store:cam", "camera",
+        "media_store",
+        "cam",
+        "Camera",
+        "media_store:cam",
+        "camera",
     )
     assert client.post("/api/backup/sources", json={"kind": "media_store", "bucket_id": "cam"}).status_code == 400
     assert client.post("/api/backup/sources", json={"kind": "media_store", "bucket_id": "nope"}).status_code == 400
@@ -99,7 +113,9 @@ def test_media_store_buckets_back_up_with_dedupe_edits_removals_and_free_up_spac
     assert photo.origin == "device" and photo.placement == "auto"
     month = folders[photo.folder_id]
     assert month.name.startswith("2024-03 ") and folders[month.parent_id].name == "2024"
-    assert photo.taken_at is not None and photo.taken_at.replace(tzinfo=UTC) == datetime.fromtimestamp(1_709_633_472, UTC)
+    assert photo.taken_at is not None and photo.taken_at.replace(tzinfo=UTC) == datetime.fromtimestamp(
+        1_709_633_472, UTC
+    )
     linked = [row for row in sources if row.asset_id == existing["id"]]
     assert [(row.kind, row.label, row.bucket_kind) for row in linked if row.kind == "phone_folder"] == [
         ("phone_folder", "Camera", "camera")
@@ -142,7 +158,9 @@ def test_media_store_buckets_back_up_with_dedupe_edits_removals_and_free_up_spac
     verified_asset = files[str(second)].asset_id
     with session_scope(components.session_factory) as session:
         session.execute(
-            update(BlobRefModel).where(BlobRefModel.asset_id == verified_asset).values(backend=StorageBackend.TELEGRAM.value)
+            update(BlobRefModel)
+            .where(BlobRefModel.asset_id == verified_asset)
+            .values(backend=StorageBackend.TELEGRAM.value)
         )
     preview = client.get("/api/backup/free-up-space/preview").json()
     assert preview["count"] == 1 and preview["items"][0] == {
@@ -163,7 +181,14 @@ def test_media_store_buckets_back_up_with_dedupe_edits_removals_and_free_up_spac
     assert client.get(f"/api/assets/{verified_asset}").status_code == 200  # the asset stays
 
     status = client.get("/api/backup/status").json()
-    assert set(status) == {"pending", "waiting", "uploaded_today", "last_backup_at", "partial_access", "location_access"}
+    assert set(status) == {
+        "pending",
+        "waiting",
+        "uploaded_today",
+        "last_backup_at",
+        "partial_access",
+        "location_access",
+    }
     assert set(status["waiting"]) >= {"wifi", "charging", "battery"}
     assert status["location_access"] is True and status["partial_access"] is False
     run_now = client.post("/api/backup/run-now")
@@ -198,7 +223,9 @@ def test_camera_auto_since_and_videos(phone) -> None:  # type: ignore[no-untyped
     new = store.add("wa", "IMG-WA-new.jpg", b"\xff\xd8 new", taken_ms=1_800_000_000_000)
 
     assert client.patch("/api/backup/policy", json={"include_videos": False}).json()["include_videos"] is False
-    wa = client.post("/api/backup/sources", json={"kind": "media_store", "bucket_id": "wa", "since_ms": 1_700_000_000_000}).json()
+    wa = client.post(
+        "/api/backup/sources", json={"kind": "media_store", "bucket_id": "wa", "since_ms": 1_700_000_000_000}
+    ).json()
     assert wa["since_ms"] == 1_700_000_000_000
 
     async def run() -> None:

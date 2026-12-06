@@ -32,7 +32,17 @@ def test_permissive_conditions_never_defer_anything_under_any_policy() -> None:
 
 @pytest.mark.parametrize(
     ("online", "unmetered", "charging", "battery", "power_save", "thermal", "data_saver"),
-    list(itertools.product((True, False), (True, False), (True, False), (80, 10), (False, True), (Thermal.NONE, Thermal.MODERATE), (False, True))),
+    list(
+        itertools.product(
+            (True, False),
+            (True, False),
+            (True, False),
+            (80, 10),
+            (False, True),
+            (Thermal.NONE, Thermal.MODERATE),
+            (False, True),
+        )
+    ),
 )
 def test_every_combination_matches_the_rules(
     online: bool, unmetered: bool, charging: bool, battery: int, power_save: bool, thermal: Thermal, data_saver: bool
@@ -69,7 +79,9 @@ def _expected(job_class: JobClass, c: DeviceConditions, p: DevicePolicy) -> Wait
     if job_class in originals:
         if p.only_charging and not c.charging:
             return WaitReason.CHARGING
-        if not c.unmetered and (p.wifi_only or c.data_saver or (job_class == JobClass.VIDEO_UPLOAD and not p.videos_on_metered)):
+        if not c.unmetered and (
+            p.wifi_only or c.data_saver or (job_class == JobClass.VIDEO_UPLOAD and not p.videos_on_metered)
+        ):
             return WaitReason.WIFI
     return None
 
@@ -100,7 +112,14 @@ def test_run_now_override_lifts_only_the_wifi_rule() -> None:
 def test_conditions_parse_tolerantly_and_stay_permissive_when_missing() -> None:
     assert DeviceConditions.from_mapping({}) == DeviceConditions()
     parsed = DeviceConditions.from_mapping(
-        {"online": True, "unmetered_wifi": False, "charging": "false", "battery_pct": 300, "thermal": "MODERATE", "x": 1}
+        {
+            "online": True,
+            "unmetered_wifi": False,
+            "charging": "false",
+            "battery_pct": 300,
+            "thermal": "MODERATE",
+            "x": 1,
+        }
     )
     assert parsed.metered and not parsed.unmetered and not parsed.charging and parsed.battery_pct == 100 and parsed.hot
     offline = DeviceConditions.from_mapping({"online": False, "unmetered": True, "thermal": "lava"})

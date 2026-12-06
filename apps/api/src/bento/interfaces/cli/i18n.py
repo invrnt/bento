@@ -817,4 +817,3 @@ def detect_lang(explicit: str | None, environ: Mapping[str, str], config_file: P
         if value:
             return "en" if value.startswith("en") else "es"
     return "es"
-

@@ -136,7 +136,15 @@ def plan(root: Path, manifest_path: Path | None = None) -> tuple[dict[str, list[
     return grouped, problems
 
 
-def stage(root: Path, source: Path, out: Path, *, manifest_path: Path | None = None, licenses: Path | None = None, key: Path | None = None) -> dict[str, list[str]]:
+def stage(
+    root: Path,
+    source: Path,
+    out: Path,
+    *,
+    manifest_path: Path | None = None,
+    licenses: Path | None = None,
+    key: Path | None = None,
+) -> dict[str, list[str]]:
     """Copies verified model files into `<out>/<tag>/` with their license, notes and SHA256SUMS."""
     grouped, problems = plan(root, manifest_path)
     if problems:
@@ -155,7 +163,9 @@ def stage(root: Path, source: Path, out: Path, *, manifest_path: Path | None = N
                 if not local.is_file():
                     raise ReleaseError(f"{item.name} is not in {source} (download it from the pinned Hugging Face URL)")
                 if local.stat().st_size != item.size_bytes:
-                    raise ReleaseError(f"{item.name}: {local.stat().st_size} bytes, the manifest pins {item.size_bytes}")
+                    raise ReleaseError(
+                        f"{item.name}: {local.stat().st_size} bytes, the manifest pins {item.size_bytes}"
+                    )
                 digest = signing.sha256(local)
                 if digest != item.sha256:
                     raise ReleaseError(f"{item.name}: SHA-256 {digest} does not match the manifest's {item.sha256}")
@@ -213,7 +223,9 @@ def _gh(*args: str, capture: bool = False) -> str:
     return result.stdout or ""
 
 
-def publish_problems(root: Path, out: Path, tags: list[str], *, manifest_path: Path | None = None, allowed_signers: Path | None = None) -> list[str]:
+def publish_problems(
+    root: Path, out: Path, tags: list[str], *, manifest_path: Path | None = None, allowed_signers: Path | None = None
+) -> list[str]:
     grouped, problems = plan(root, manifest_path)
     allowed = allowed_signers or root / "scripts/release/allowed_signers"
     for tag in tags:
@@ -242,7 +254,15 @@ def publish_problems(root: Path, out: Path, tags: list[str], *, manifest_path: P
     return problems
 
 
-def publish(root: Path, out: Path, tags: list[str] | None = None, *, manifest_path: Path | None = None, assume_yes: bool = False, allowed_signers: Path | None = None) -> list[str]:
+def publish(
+    root: Path,
+    out: Path,
+    tags: list[str] | None = None,
+    *,
+    manifest_path: Path | None = None,
+    assume_yes: bool = False,
+    allowed_signers: Path | None = None,
+) -> list[str]:
     """Creates each mirror release as a draft, checks the uploaded inventory, then publishes it (never latest)."""
     grouped, _ = plan(root, manifest_path)
     chosen = tags or sorted(grouped)
@@ -262,18 +282,41 @@ def publish(root: Path, out: Path, tags: list[str] | None = None, *, manifest_pa
     for tag in chosen:
         directory = out / tag
         files = sorted(p for p in directory.iterdir() if p.is_file())
-        if subprocess.run([shutil.which("gh") or "gh", "release", "view", tag, "--repo", REPOSITORY], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
-            raise ReleaseError(f"release {tag} already exists on GitHub; a mirror for a pinned revision is never replaced")
+        if (
+            subprocess.run(
+                [shutil.which("gh") or "gh", "release", "view", tag, "--repo", REPOSITORY],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            ).returncode
+            == 0
+        ):
+            raise ReleaseError(
+                f"release {tag} already exists on GitHub; a mirror for a pinned revision is never replaced"
+            )
         title = f"Model mirror: {', '.join(sorted({item.display_name for item in grouped[tag]}))} ({tag.rsplit('-', 1)[-1]})"
         _gh(
-            "release", "create", tag, "--repo", REPOSITORY, "--target", commit, "--draft", "--latest=false", "--title", title,
-            "--notes-file", str(notes_path(out, tag)), *map(str, files),
+            "release",
+            "create",
+            tag,
+            "--repo",
+            REPOSITORY,
+            "--target",
+            commit,
+            "--draft",
+            "--latest=false",
+            "--title",
+            title,
+            "--notes-file",
+            str(notes_path(out, tag)),
+            *map(str, files),
         )
         listed = json.loads(_gh("release", "view", tag, "--repo", REPOSITORY, "--json", "assets", capture=True))
         remote_assets = {asset["name"]: asset["size"] for asset in listed.get("assets", [])}
         local_assets = {path.name: path.stat().st_size for path in files}
         if remote_assets != local_assets:
-            raise ReleaseError(f"{tag}: the uploaded draft does not match the staged files; inspect the draft before retrying")
+            raise ReleaseError(
+                f"{tag}: the uploaded draft does not match the staged files; inspect the draft before retrying"
+            )
         _gh("release", "edit", tag, "--repo", REPOSITORY, "--draft=false", "--latest=false")
         say(f"published https://github.com/{REPOSITORY}/releases/tag/{tag}")
         published.append(tag)

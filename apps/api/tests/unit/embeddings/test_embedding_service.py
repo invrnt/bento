@@ -104,10 +104,10 @@ def service_for(
     tmp_path: Path,
     asset: Asset,
     *,
-    assets: "FakeAssets",
+    assets: FakeAssets,
     provider: Any,
-    index: "FakeVectorIndex | None" = None,
-    manifest: "FakeManifest | None" = None,
+    index: FakeVectorIndex | None = None,
+    manifest: FakeManifest | None = None,
     text_catalog: Any | None = None,
 ) -> EmbeddingIndexingService:
     source = tmp_path / asset.filename
@@ -188,7 +188,9 @@ class FakeAssets:
     async def get_by_sha256_any(self, sha256: str) -> Asset | None:
         return None
 
-    async def list_photos_timeline(self, *, filter: Any, cursor: str | None, limit: int) -> tuple[tuple[Any, ...], None]:
+    async def list_photos_timeline(
+        self, *, filter: Any, cursor: str | None, limit: int
+    ) -> tuple[tuple[Any, ...], None]:
         return (), None
 
     async def names_in_folder(self, folder_id: str | None) -> frozenset[str]:

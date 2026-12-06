@@ -1,4 +1,4 @@
-.PHONY: dev up watch down logs doctor seed test setup backend-install frontend-install desktop-install backend-test frontend-test desktop-test desktop-build desktop-package desktop-make desktop-smoke desktop-verify desktop-release-artifacts smoke e2e two-devices pre-commit-install pre-commit pre-push release-check release-dry-run
+.PHONY: lint format tooling-install dev up watch down logs doctor seed test setup backend-install frontend-install desktop-install backend-test frontend-test desktop-test desktop-build desktop-package desktop-make desktop-smoke desktop-verify desktop-release-artifacts smoke e2e two-devices pre-commit-install pre-commit pre-push release-check release-dry-run
 
 dev: up
 
@@ -24,6 +24,20 @@ seed: backend-install
 	uv run --project apps/api python scripts/seed/main.py
 
 test: backend-test frontend-test desktop-test
+
+tooling-install:
+	npm install --no-audit --no-fund
+
+lint: backend-install tooling-install
+	uv run --project apps/api ruff check .
+	uv run --project apps/api ruff format --check .
+	cd apps/api && uv run lint-imports
+	npx biome ci .
+
+format: backend-install tooling-install
+	uv run --project apps/api ruff check --fix .
+	uv run --project apps/api ruff format .
+	npx biome check --write .
 
 backend-install:
 	uv sync --project apps/api --extra dev

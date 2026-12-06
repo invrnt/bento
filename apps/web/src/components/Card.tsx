@@ -17,7 +17,14 @@ const paddingClasses = {
 };
 
 /** A compartment inside the page. Never nest one Card inside another. */
-export function Card({ as: Element = "div", children, className, padding = "md", tone = "raised", ...props }: CardProps) {
+export function Card({
+  as: Element = "div",
+  children,
+  className,
+  padding = "md",
+  tone = "raised",
+  ...props
+}: CardProps) {
   return (
     <Element
       className={cx(

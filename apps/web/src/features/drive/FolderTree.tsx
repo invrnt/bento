@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
 import { ChevronRight, Folder, FolderOpen, HardDrive, RotateCw, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import type { DriveApi, DriveBreadcrumb, DriveFolder } from "../../api/drive";
 import { Spinner } from "../../components/Spinner";
-import { cx } from "../../lib/cx";
 import { t } from "../../i18n/dictionary";
+import { cx } from "../../lib/cx";
 
 type FolderTreeProps = {
   api: DriveApi;
@@ -74,7 +74,9 @@ export function FolderTree({ api, breadcrumbs, currentFolderId, onNavigate, relo
       aria-label={t("drive.tree.label")}
       className="hidden w-60 shrink-0 flex-col overflow-hidden rounded-lg border border-line bg-subtle lg:flex"
     >
-      <h2 className="flex h-11 shrink-0 items-center px-4 text-xs font-medium text-ink-subtle">{t("drive.tree.title")}</h2>
+      <h2 className="flex h-11 shrink-0 items-center px-4 text-xs font-medium text-ink-subtle">
+        {t("drive.tree.title")}
+      </h2>
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-0 overflow-auto px-2 pb-2" role="tree">
           <FolderNode
@@ -117,7 +119,20 @@ type FolderNodeProps = {
 };
 
 function FolderNode(props: FolderNodeProps) {
-  const { ancestorIds, childrenByParent, currentFolderId, depth, expanded, failed, folder, label, loading, onLoad, onNavigate, onToggle } = props;
+  const {
+    ancestorIds,
+    childrenByParent,
+    currentFolderId,
+    depth,
+    expanded,
+    failed,
+    folder,
+    label,
+    loading,
+    onLoad,
+    onNavigate,
+    onToggle,
+  } = props;
   const folderId = folder?.id ?? null;
   const key = folderKey(folderId);
   const isExpanded = expanded.has(key);
@@ -175,16 +190,18 @@ function FolderNode(props: FolderNodeProps) {
               {t("drive.tree.empty")}
             </p>
           ) : null}
-          {childFolders?.filter((child) => child.id !== folderId && !ancestorIds.has(child.id)).map((child) => (
-            <FolderNode
-              {...props}
-              ancestorIds={new Set([...ancestorIds, ...(folderId ? [folderId] : [])])}
-              depth={depth + 1}
-              folder={child}
-              key={child.id}
-              label={child.name}
-            />
-          ))}
+          {childFolders
+            ?.filter((child) => child.id !== folderId && !ancestorIds.has(child.id))
+            .map((child) => (
+              <FolderNode
+                {...props}
+                ancestorIds={new Set([...ancestorIds, ...(folderId ? [folderId] : [])])}
+                depth={depth + 1}
+                folder={child}
+                key={child.id}
+                label={child.name}
+              />
+            ))}
         </div>
       ) : null}
     </div>

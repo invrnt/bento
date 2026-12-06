@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
+from tests.api.assets.test_assets_api import _migrated_data_dir
 
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, MediaSubtype, ProcessingState
@@ -20,7 +21,6 @@ from bento.infrastructure.db.engine import create_session_factory, session_scope
 from bento.infrastructure.db.models import AlbumAssetModel, AlbumModel, AssetModel, AssetSourceModel, DeviceModel
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
-from tests.api.assets.test_assets_api import _migrated_data_dir
 
 NOW = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
 
@@ -87,8 +87,14 @@ def gallery(tmp_path: Path) -> tuple[TestClient, object]:
         session.add(AlbumModel(id="album_1", title="Viaje", created_at=NOW, updated_at=NOW))
         session.add(DeviceModel(id="dev_pixel", name="Pixel de Ana", platform="android", public_key="k", added_at=NOW))
         session.flush()
-        session.add_all([AlbumAssetModel(album_id="album_1", asset_id=i, created_at=NOW) for i in ("asset_b", "asset_e")])
-        session.add(AssetSourceModel(asset_id="asset_c", device_id="dev_pixel", kind="phone_folder", label="Cámara", added_at=NOW))
+        session.add_all(
+            [AlbumAssetModel(album_id="album_1", asset_id=i, created_at=NOW) for i in ("asset_b", "asset_e")]
+        )
+        session.add(
+            AssetSourceModel(
+                asset_id="asset_c", device_id="dev_pixel", kind="phone_folder", label="Cámara", added_at=NOW
+            )
+        )
     client = TestClient(create_app(Settings(data_dir=str(data_dir), storage_backend="local")))
     return client, factory
 
@@ -177,7 +183,8 @@ def test_selection_by_prefix_bounds_and_bulk_actions(gallery) -> None:  # type: 
         "asset_e",
     ]
     album = client.post(
-        "/api/photos/bulk", json={"asset_ids": ["asset_a", "asset_missing"], "action": "add_to_album", "album_id": "album_1"}
+        "/api/photos/bulk",
+        json={"asset_ids": ["asset_a", "asset_missing"], "action": "add_to_album", "album_id": "album_1"},
     )
     assert album.json() == {"count": 1}
     assert "asset_a" in client.get("/api/photos/albums/album_1").json()["asset_ids"]
@@ -193,7 +200,9 @@ def test_selection_by_prefix_bounds_and_bulk_actions(gallery) -> None:  # type: 
 
 def test_bulk_date_shift_and_set_move_auto_photos_to_their_month(gallery) -> None:  # type: ignore[no-untyped-def]
     client, _factory = gallery
-    shifted = client.post("/api/photos/bulk", json={"asset_ids": ["asset_a"], "action": "shift_date", "delta_minutes": 60})
+    shifted = client.post(
+        "/api/photos/bulk", json={"asset_ids": ["asset_a"], "action": "shift_date", "delta_minutes": 60}
+    )
     assert shifted.json() == {"count": 1}
     moved = client.get("/api/assets/asset_a").json()
     assert moved["taken_local"] == "2026-03-11T00:30:00.000000" and moved["taken_source"] == "user"
@@ -201,7 +210,12 @@ def test_bulk_date_shift_and_set_move_auto_photos_to_their_month(gallery) -> Non
 
     set_ = client.post(
         "/api/photos/bulk",
-        json={"asset_ids": ["asset_b", "asset_e"], "action": "set_date", "taken_local": "2020-01-05T10:00:00", "offset_min": 60},
+        json={
+            "asset_ids": ["asset_b", "asset_e"],
+            "action": "set_date",
+            "taken_local": "2020-01-05T10:00:00",
+            "offset_min": 60,
+        },
     )
     assert set_.json() == {"count": 2}
     assert _ids(client.get("/api/photos/timeline").json())[-2:] == ["asset_e", "asset_b"]
@@ -216,8 +230,12 @@ def test_edit_date_and_rotate(gallery) -> None:  # type: ignore[no-untyped-def]
     assert body["taken_local"] == "2024-07-01T18:45:00.000000" and body["taken_offset_min"] == -300
     assert body["taken_source"] == "user" and body["date_estimated"] is False
     assert body["taken_at"].startswith("2024-07-01T23:45:00")
-    assert client.patch("/api/photos/asset_c/date", json={"taken_local": "2024-07-01T18:45:00+02:00"}).status_code == 400
-    assert client.patch("/api/photos/asset_missing/date", json={"taken_local": "2024-07-01T18:45:00"}).status_code == 404
+    assert (
+        client.patch("/api/photos/asset_c/date", json={"taken_local": "2024-07-01T18:45:00+02:00"}).status_code == 400
+    )
+    assert (
+        client.patch("/api/photos/asset_missing/date", json={"taken_local": "2024-07-01T18:45:00"}).status_code == 404
+    )
 
     assert client.post("/api/photos/asset_a/rotate", json={"degrees": 90}).json()["rotation"] == 90
     assert client.post("/api/photos/asset_a/rotate", json={"degrees": 180}).json()["rotation"] == 270
@@ -245,7 +263,10 @@ def test_memories_are_past_years_same_local_day_at_least_three_items(tmp_path: P
     asyncio.run(seed())
     client = TestClient(create_app(Settings(data_dir=str(data_dir), storage_backend="local")))
     items = client.get("/api/photos/memories", params={"today": "2026-11-29"}).json()["items"]
-    assert [(item["years_ago"], item["day"], item["count"]) for item in items] == [(3, "2023-11-29", 3), (6, "2020-11-29", 4)]
+    assert [(item["years_ago"], item["day"], item["count"]) for item in items] == [
+        (3, "2023-11-29", 3),
+        (6, "2020-11-29", 4),
+    ]
     assert items[0]["cover_asset_id"] == "asset_2023_2"
     page = client.get("/api/photos/timeline", params={"cursor": items[0]["cursor"], "limit": 1}).json()
     assert _ids(page) == ["asset_2023_2"]
@@ -255,10 +276,18 @@ def test_memories_are_past_years_same_local_day_at_least_three_items(tmp_path: P
 def test_photo_detail_lists_sources_and_the_previous_version(gallery) -> None:  # type: ignore[no-untyped-def]
     client, factory = gallery
     with session_scope(factory) as session:
-        session.execute(update(AssetModel).where(AssetModel.id == "asset_e").values(replaced_by="asset_c", deleted_at=NOW))
+        session.execute(
+            update(AssetModel).where(AssetModel.id == "asset_e").values(replaced_by="asset_c", deleted_at=NOW)
+        )
     body = client.get("/api/photos/asset_c").json()
     assert body["sources"] == [
-        {"device_id": "dev_pixel", "device_name": "Pixel de Ana", "kind": "phone_folder", "label": "Cámara", "added_at": NOW.isoformat()}
+        {
+            "device_id": "dev_pixel",
+            "device_name": "Pixel de Ana",
+            "kind": "phone_folder",
+            "label": "Cámara",
+            "added_at": NOW.isoformat(),
+        }
     ]
     assert body["previous_version_id"] == "asset_e"
     assert client.get("/api/assets/asset_c").json()["sources"] == []
@@ -305,4 +334,3 @@ def test_search_filters_by_device(gallery) -> None:  # type: ignore[no-untyped-d
     body = client.get("/api/search", params={"q": "asset", "device_id": "dev_pixel"}).json()
     assert {item["asset_id"] for item in body["items"]} == {"asset_c"}
     assert body["devices"] == [{"id": "dev_pixel", "name": "Pixel de Ana"}]
-

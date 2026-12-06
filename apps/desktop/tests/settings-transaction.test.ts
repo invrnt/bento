@@ -19,7 +19,11 @@ function fixtures() {
   const validation = {
     valid: true,
     errors: [],
-    restart_plan: { mode: "restart_services", services: ["api", "worker"], affected_keys: ["worker_concurrency", "sample_token"] },
+    restart_plan: {
+      mode: "restart_services",
+      services: ["api", "worker"],
+      affected_keys: ["worker_concurrency", "sample_token"],
+    },
   };
   const applied = { ...previous, revision: 5, restart_plan: validation.restart_plan };
   const prepared = {
@@ -59,7 +63,18 @@ function fixtures() {
     dataDir: "/tmp/bento-data",
     lastKnownGoodRevision: 4,
   });
-  return { applied, bootstrap, prepared, previous, progress, secrets, sidecars, transaction, validation, patchCount: () => patchCount };
+  return {
+    applied,
+    bootstrap,
+    prepared,
+    previous,
+    progress,
+    secrets,
+    sidecars,
+    transaction,
+    validation,
+    patchCount: () => patchCount,
+  };
 }
 
 function bodyOf(call: [unknown, ...unknown[]]): Record<string, unknown> {
@@ -129,17 +144,26 @@ describe("transactional settings apply", () => {
       }
       throw new Error("unexpected call");
     });
-    state.sidecars.verify.mockRejectedValueOnce(new Error("Bearer launch-token leaked failure")).mockResolvedValueOnce(undefined);
+    state.sidecars.verify
+      .mockRejectedValueOnce(new Error("Bearer launch-token leaked failure"))
+      .mockResolvedValueOnce(undefined);
 
     const result = await state.transaction.apply(request, (event) => state.progress.push(event));
-    expect(result).toMatchObject({ ok: false, revision: 6, rolledBack: true, errors: [{ code: "desktop_apply_rolled_back" }] });
+    expect(result).toMatchObject({
+      ok: false,
+      revision: 6,
+      rolledBack: true,
+      errors: [{ code: "desktop_apply_rolled_back" }],
+    });
     expect(JSON.stringify(result)).not.toContain("launch-token");
     expect(state.prepared.rollback).toHaveBeenCalledOnce();
     expect(state.sidecars.restart).toHaveBeenLastCalledWith(["api", "worker"], { sample_token: "old-secret" });
     expect(state.sidecars.verify).toHaveBeenCalledTimes(2);
     expect(state.bootstrap.save).not.toHaveBeenCalled();
 
-    const patchCalls = state.sidecars.apiJson.mock.calls.filter((call) => call[0] === "/api/settings/values" && (call[1] as RequestInit)?.method === "PATCH");
+    const patchCalls = state.sidecars.apiJson.mock.calls.filter(
+      (call) => call[0] === "/api/settings/values" && (call[1] as RequestInit)?.method === "PATCH",
+    );
     expect(bodyOf(patchCalls[1]!)).toMatchObject({
       revision: 5,
       values: { worker_concurrency: 1 },
@@ -156,11 +180,13 @@ describe("transactional settings apply", () => {
       ok: false,
       revision: 4,
       rolledBack: false,
-      errors: [{
-        key: "_",
-        code: "desktop_recovery_required",
-        message: "Bento could not restore the last known good configuration",
-      }],
+      errors: [
+        {
+          key: "_",
+          code: "desktop_recovery_required",
+          message: "Bento could not restore the last known good configuration",
+        },
+      ],
     });
     expect(state.progress.at(-1)).toMatchObject({ phase: "rolling-back", status: "failed" });
     expect(state.bootstrap.save).not.toHaveBeenCalled();
@@ -272,7 +298,11 @@ describe("transactional settings apply", () => {
     state.sidecars.apiJson.mockImplementation(async (pathname: string, init?: RequestInit) => {
       if (pathname === "/api/settings/validate") return state.validation;
       if (pathname === "/api/settings/values" && init?.method === "PATCH") {
-        return { revision: 1, values: {}, restart_plan: { mode: "restart_services", services: ["api", "worker"], affected_keys: Object.keys(values) } };
+        return {
+          revision: 1,
+          values: {},
+          restart_plan: { mode: "restart_services", services: ["api", "worker"], affected_keys: Object.keys(values) },
+        };
       }
       if (pathname === "/api/settings/values") {
         valuesReads += 1;
@@ -287,15 +317,18 @@ describe("transactional settings apply", () => {
       { schemaVersion: 1, dataDir: oldDataDir, lastKnownGoodRevision: 4 },
       dataDirectories as never,
     );
-    const result = await transaction.apply({
-      revision: 4,
-      values,
-      secrets: {
-        sample_token: { operation: "set", value: "new-secret" },
-        sample_signing_key: { operation: "clear" },
+    const result = await transaction.apply(
+      {
+        revision: 4,
+        values,
+        secrets: {
+          sample_token: { operation: "set", value: "new-secret" },
+          sample_signing_key: { operation: "clear" },
+        },
+        dataMigration: "use-empty",
       },
-      dataMigration: "use-empty",
-    }, () => undefined);
+      () => undefined,
+    );
 
     const patchCalls = state.sidecars.apiJson.mock.calls.filter(
       (call) => call[0] === "/api/settings/values" && (call[1] as RequestInit)?.method === "PATCH",
@@ -361,7 +394,10 @@ describe("transactional settings apply", () => {
       if (pathname === "/api/settings/values" && init?.method === "PATCH") {
         patchWrites += 1;
         return patchWrites === 1
-          ? { ...state.applied, restart_plan: { mode: "restart_app", services: ["desktop"], affected_keys: ["data_dir"] } }
+          ? {
+              ...state.applied,
+              restart_plan: { mode: "restart_app", services: ["desktop"], affected_keys: ["data_dir"] },
+            }
           : { ...state.previous, revision: 6, restart_plan: state.validation.restart_plan };
       }
       if (pathname === "/api/settings/values") {
@@ -414,8 +450,12 @@ describe("transactional settings apply", () => {
           sample_signing_key: { reference: null, configured: false },
         },
         values: changedSecretValues,
-        commit: vi.fn(async () => { events.push("secrets:commit"); }),
-        rollback: vi.fn(async () => { events.push("secrets:rollback"); }),
+        commit: vi.fn(async () => {
+          events.push("secrets:commit");
+        }),
+        rollback: vi.fn(async () => {
+          events.push("secrets:rollback");
+        }),
       };
       state.secrets.references.mockResolvedValue({
         sample_token: "desktop-secret:old-token",
@@ -432,8 +472,12 @@ describe("transactional settings apply", () => {
       };
       let currentDataDir = oldDataDir;
       Object.assign(state.sidecars, {
-        stop: vi.fn(async () => { events.push(`stop:${currentDataDir}`); }),
-        start: vi.fn(async () => { events.push(`start:${currentDataDir}`); }),
+        stop: vi.fn(async () => {
+          events.push(`stop:${currentDataDir}`);
+        }),
+        start: vi.fn(async () => {
+          events.push(`start:${currentDataDir}`);
+        }),
         setDataDir: vi.fn((value: string) => {
           currentDataDir = value;
           events.push(`data-dir:${value}`);
@@ -452,7 +496,10 @@ describe("transactional settings apply", () => {
             return { revision: 1, values: {}, restart_plan: state.validation.restart_plan };
           }
           return patchWrites === 1
-            ? { ...state.applied, restart_plan: { mode: "restart_app", services: ["desktop"], affected_keys: ["data_dir"] } }
+            ? {
+                ...state.applied,
+                restart_plan: { mode: "restart_app", services: ["desktop"], affected_keys: ["data_dir"] },
+              }
             : { ...state.previous, revision: 6, restart_plan: state.validation.restart_plan };
         }
         if (pathname === "/api/settings/values") {
@@ -473,23 +520,23 @@ describe("transactional settings apply", () => {
         dataDirectories as never,
       );
 
-      const result = await transaction.apply({
-        revision: 4,
-        values: { data_dir: newDataDir },
-        secrets: {
-          sample_token: { operation: "set", value: "new-token" },
-          sample_signing_key: { operation: "clear" },
+      const result = await transaction.apply(
+        {
+          revision: 4,
+          values: { data_dir: newDataDir },
+          secrets: {
+            sample_token: { operation: "set", value: "new-token" },
+            sample_signing_key: { operation: "clear" },
+          },
+          dataMigration,
         },
-        dataMigration,
-      }, () => undefined);
+        () => undefined,
+      );
 
       expect(result).toMatchObject({ ok: false, rolledBack: true });
       expect(prepared.commit).toHaveBeenCalledOnce();
       expect(prepared.rollback).toHaveBeenCalledOnce();
-      expect(state.sidecars.setSecretEnvironment.mock.calls).toEqual([
-        [changedSecretValues],
-        [previousSecretValues],
-      ]);
+      expect(state.sidecars.setSecretEnvironment.mock.calls).toEqual([[changedSecretValues], [previousSecretValues]]);
       expect(changedSecretValues).not.toHaveProperty("sample_signing_key");
       expect(previousSecretValues.sample_token).toBe("old-token");
       expect(previousSecretValues.sample_signing_key).toBe("old-signing-key-secret");

@@ -1,18 +1,16 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Album, AlbumsApi } from "../../api/albums";
+import type { PhotoTimelineGroup } from "../../api/photos";
 import { clearToasts, ToastViewport } from "../../components/Toast";
-
 import { AlbumDetailPage } from "../../features/albums/AlbumDetailPage";
 import { AlbumsPage } from "../../features/albums/AlbumsPage";
 import { PhotoLightbox } from "../../features/photos/PhotoLightbox";
-import { PhotoTimeline } from "../../features/photos/PhotoTimeline";
 import { PhotosPage } from "../../features/photos/PhotosPage";
+import { PhotoTimeline } from "../../features/photos/PhotoTimeline";
 import { emptySelection } from "../../features/photos/timeline/selection";
 import type { TimelineQuery } from "../../features/photos/timeline/useTimeline";
-import type { AlbumsApi, Album } from "../../api/albums";
-import type { PhotoTimelineGroup } from "../../api/photos";
 import { makePhotoAsset as asset, makePhotosApi as photosApiMock } from "./fixtures";
 
 describe("Photos UI", () => {
@@ -32,7 +30,10 @@ describe("Photos UI", () => {
         selection={gridSelection()}
         timeline={timelineQuery([
           { assets: [asset({ id: "asset_1", filename: "playa.jpg" })], date: "2026-06-20" },
-          { assets: [asset({ id: "asset_2", filename: "cena.jpg", taken_local: "2026-05-01T09:00:00.000000" })], date: "2026-05-01" },
+          {
+            assets: [asset({ id: "asset_2", filename: "cena.jpg", taken_local: "2026-05-01T09:00:00.000000" })],
+            date: "2026-05-01",
+          },
         ])}
       />,
     );
@@ -97,7 +98,9 @@ describe("Photos UI", () => {
     unmount();
 
     const photos = photosApiMock({
-      getTimeline: vi.fn().mockResolvedValue({ groups: [{ assets: [asset()], date: "2026-06-20" }], next_cursor: null }),
+      getTimeline: vi
+        .fn()
+        .mockResolvedValue({ groups: [{ assets: [asset()], date: "2026-06-20" }], next_cursor: null }),
     });
     render(<AlbumDetailPage albumId="album_1" api={api} photosApi={photos} />);
 
@@ -130,7 +133,9 @@ describe("Photos UI", () => {
   it("offers Quick Look, sharing and delete from a photo's context menu", async () => {
     const listChats = vi.fn(async () => ({ items: [{ id: 1, kind: "saved" as const, title: "Saved Messages" }] }));
     const api = photosApiMock({
-      getTimeline: vi.fn().mockResolvedValue({ groups: [{ assets: [asset()], date: "2026-06-20" }], next_cursor: null }),
+      getTimeline: vi
+        .fn()
+        .mockResolvedValue({ groups: [{ assets: [asset()], date: "2026-06-20" }], next_cursor: null }),
     });
     render(<PhotosPage api={api} shareApi={{ listChats }} />);
 
@@ -146,9 +151,18 @@ describe("Photos UI", () => {
   it("moves a photo to trash from the viewer and undoes it", async () => {
     const getTimeline = vi
       .fn()
-      .mockResolvedValueOnce({ groups: [{ assets: [asset(), asset({ filename: "cena.jpg", id: "asset_2" })], date: "2026-06-20" }], next_cursor: null })
-      .mockResolvedValueOnce({ groups: [{ assets: [asset({ filename: "cena.jpg", id: "asset_2" })], date: "2026-06-20" }], next_cursor: null })
-      .mockResolvedValue({ groups: [{ assets: [asset(), asset({ filename: "cena.jpg", id: "asset_2" })], date: "2026-06-20" }], next_cursor: null });
+      .mockResolvedValueOnce({
+        groups: [{ assets: [asset(), asset({ filename: "cena.jpg", id: "asset_2" })], date: "2026-06-20" }],
+        next_cursor: null,
+      })
+      .mockResolvedValueOnce({
+        groups: [{ assets: [asset({ filename: "cena.jpg", id: "asset_2" })], date: "2026-06-20" }],
+        next_cursor: null,
+      })
+      .mockResolvedValue({
+        groups: [{ assets: [asset(), asset({ filename: "cena.jpg", id: "asset_2" })], date: "2026-06-20" }],
+        next_cursor: null,
+      });
     const bulkAction = vi.fn(async () => ({ count: 1 }));
     const restoreFromTrash = vi.fn(async () => ({ restored: 1 }));
     render(
@@ -159,7 +173,9 @@ describe("Photos UI", () => {
     );
 
     fireEvent.click(await screen.findByRole("gridcell", { name: "playa.jpg" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "playa.jpg" })).getByRole("button", { name: "Eliminar" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "playa.jpg" })).getByRole("button", { name: "Eliminar" }),
+    );
 
     await waitFor(() => expect(bulkAction).toHaveBeenCalledWith({ action: "trash", asset_ids: ["asset_1"] }));
     expect(await screen.findByRole("dialog", { name: "cena.jpg" })).toBeInTheDocument();
@@ -227,19 +243,20 @@ function LightboxHarness() {
       <button onClick={() => setOpen(true)} type="button">
         Abrir
       </button>
-      {open ? (
-        <PhotoLightbox
-          asset={asset()}
-          onClose={() => setOpen(false)}
-          onToggleFavorite={vi.fn()}
-        />
-      ) : null}
+      {open ? <PhotoLightbox asset={asset()} onClose={() => setOpen(false)} onToggleFavorite={vi.fn()} /> : null}
     </div>
   );
 }
 
 function gridSelection() {
-  return { clear: vi.fn(), click: vi.fn(() => false), range: vi.fn(), selectAll: vi.fn(), state: emptySelection, toggle: vi.fn() };
+  return {
+    clear: vi.fn(),
+    click: vi.fn(() => false),
+    range: vi.fn(),
+    selectAll: vi.fn(),
+    state: emptySelection,
+    toggle: vi.fn(),
+  };
 }
 
 function timelineQuery(days: PhotoTimelineGroup[]): TimelineQuery {

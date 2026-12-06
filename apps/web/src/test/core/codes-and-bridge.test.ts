@@ -1,19 +1,39 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { decideGate } from "../../features/onboarding/useAppGate";
-import { onDeepLink, savePageAsPdf, secureStorageMode, setDesktopPreferences, isLaunchAtLoginError } from "../../features/onboarding/desktopHost";
-import { formatPairingInput, isCompletePairingCode, pairingCodeFromLocation } from "../../features/pairing/pairingCode";
-import { pairingProblem } from "../../features/pairing/pairingErrors";
-import { formatRecoveryInput, isCompleteRecoveryCode, matchesLastGroup, recoveryErrorKey, recoveryGroups, recoveryQrFrom } from "../../features/recovery/recoveryCode";
-import { backupErrorKey } from "../../features/onboarding/backupSources";
 import { ApiError } from "../../api/client";
 import type { VaultStatus } from "../../api/vault";
+import { backupErrorKey } from "../../features/onboarding/backupSources";
+import {
+  isLaunchAtLoginError,
+  onDeepLink,
+  savePageAsPdf,
+  secureStorageMode,
+  setDesktopPreferences,
+} from "../../features/onboarding/desktopHost";
+import { decideGate } from "../../features/onboarding/useAppGate";
+import { formatPairingInput, isCompletePairingCode, pairingCodeFromLocation } from "../../features/pairing/pairingCode";
+import { pairingProblem } from "../../features/pairing/pairingErrors";
+import {
+  formatRecoveryInput,
+  isCompleteRecoveryCode,
+  matchesLastGroup,
+  recoveryErrorKey,
+  recoveryGroups,
+  recoveryQrFrom,
+} from "../../features/recovery/recoveryCode";
 import { installBridge, recoveryCode, removeBridge } from "./testkit";
 
 afterEach(removeBridge);
 
 const vault = (state: VaultStatus["state"]): VaultStatus => ({
-  created_at: null, devices_count: 1, other_vaults: 0, reason: null, recovery_kit_saved: false, recovery_kit_stale: false, state, usage: { bytes: 0, files: 0 }, vault_id: null,
+  created_at: null,
+  devices_count: 1,
+  other_vaults: 0,
+  reason: null,
+  recovery_kit_saved: false,
+  recovery_kit_stale: false,
+  state,
+  usage: { bytes: 0, files: 0 },
+  vault_id: null,
 });
 
 describe("pairing codes", () => {
@@ -76,7 +96,8 @@ describe("recovery codes", () => {
 
 describe("backup folder errors", () => {
   it("explains why a folder was refused", () => {
-    const refused = (reason: string) => new ApiError("Bad", 400, { error: { code: "backup_source_invalid", details: { reason }, message: "" } });
+    const refused = (reason: string) =>
+      new ApiError("Bad", 400, { error: { code: "backup_source_invalid", details: { reason }, message: "" } });
     expect(backupErrorKey(refused("filesystem_root"))).toBe("backup.error.root");
     expect(backupErrorKey(refused("inside_data_dir"))).toBe("backup.error.dataDir");
     expect(backupErrorKey(refused("overlap"))).toBe("backup.error.overlap");
@@ -93,11 +114,20 @@ describe("first-run gate", () => {
     expect(decideGate(vault("signed_out"), true).kind).toBe("app");
     expect(decideGate(vault("locked"), false)).toEqual({ kind: "locked" });
     // Removed by another device: the gate explains it before offering to join again.
-    expect(decideGate({ ...vault("locked"), reason: "device_removed" }, true)).toEqual({ kind: "locked", removed: true });
+    expect(decideGate({ ...vault("locked"), reason: "device_removed" }, true)).toEqual({
+      kind: "locked",
+      removed: true,
+    });
     expect(decideGate({ ...vault("locked"), reason: "something_new" }, false)).toEqual({ kind: "locked" });
     // Signed out after being attached to a cloud: reconnect instead of the first-run welcome.
-    expect(decideGate({ ...vault("signed_out"), reason: "session_closed" }, false)).toEqual({ kind: "first-run", reconnect: "session_closed" });
-    expect(decideGate({ ...vault("signed_out"), reason: "device_removed" }, false)).toEqual({ kind: "first-run", reconnect: "device_removed" });
+    expect(decideGate({ ...vault("signed_out"), reason: "session_closed" }, false)).toEqual({
+      kind: "first-run",
+      reconnect: "session_closed",
+    });
+    expect(decideGate({ ...vault("signed_out"), reason: "device_removed" }, false)).toEqual({
+      kind: "first-run",
+      reconnect: "device_removed",
+    });
     expect(decideGate({ ...vault("signed_out"), reason: "session_closed" }, true).kind).toBe("app");
     expect(decideGate(vault("ready"), false).kind).toBe("app");
     expect(decideGate(vault("bootstrapping"), false).kind).toBe("app");
@@ -115,7 +145,12 @@ describe("desktop bridge adapter", () => {
 
   it("passes only well-formed join links", () => {
     let emit: (link: unknown) => void = () => undefined;
-    installBridge({ onDeepLink: vi.fn((listener) => { emit = listener; return vi.fn(); }) });
+    installBridge({
+      onDeepLink: vi.fn((listener) => {
+        emit = listener;
+        return vi.fn();
+      }),
+    });
     const listener = vi.fn();
     onDeepLink(listener);
     emit({ code: "k7q2-mxr9-t4wa", kind: "join" });
@@ -131,7 +166,11 @@ describe("desktop bridge adapter", () => {
     expect(secureStorageMode({ secureStorage: "file" } as never)).toBe("file");
     expect(secureStorageMode({ secureStorage: "available" } as never)).toBe("os");
     expect(secureStorageMode(null)).toBeNull();
-    expect(isLaunchAtLoginError(new Error("Error invoking remote method 'bento:preferences-set': Error: preferences_launch_at_login_failed"))).toBe(true);
+    expect(
+      isLaunchAtLoginError(
+        new Error("Error invoking remote method 'bento:preferences-set': Error: preferences_launch_at_login_failed"),
+      ),
+    ).toBe(true);
     expect(isLaunchAtLoginError(new Error("TypeError"))).toBe(false);
   });
 });

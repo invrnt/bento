@@ -1,12 +1,16 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { execFile } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { promisify } from "node:util";
 import { describe, expect, it, vi } from "vitest";
+// @ts-expect-error -- plain ES module shared by the packaging scripts (no type declarations).
+import { checkChecksums, parseChecksums, writeChecksums } from "../scripts/checksums.mjs";
+// @ts-expect-error -- plain ES module shared by the packaging scripts (no type declarations).
+import { checkLlamaBundle, llamaBuildOutput, llamaServerExecutable, readLlamaPin } from "../scripts/llama-server.mjs";
 import {
   LLAMA_SERVER_PATH_ENV,
   llamaServerPathForCommand,
@@ -15,10 +19,6 @@ import {
   resolveLlamaServerPath,
   SidecarSupervisor,
 } from "../src/main/sidecars";
-// @ts-expect-error -- plain ES module shared by the packaging scripts (no type declarations).
-import { checkChecksums, parseChecksums, writeChecksums } from "../scripts/checksums.mjs";
-// @ts-expect-error -- plain ES module shared by the packaging scripts (no type declarations).
-import { checkLlamaBundle, llamaBuildOutput, llamaServerExecutable, readLlamaPin } from "../scripts/llama-server.mjs";
 
 const run = promisify(execFile);
 const desktopRoot = path.resolve(import.meta.dirname, "..");
@@ -44,11 +44,22 @@ async function fakeBundle(root: string, pin: Pin, target = `${process.platform}-
   const executable = path.join(directory, llamaServerExecutable() as string);
   await writeFile(executable, "#!/bin/sh\necho 'version: 1.1.0-dev (build 12777)'\n");
   await chmod(executable, 0o755);
-  await writeFile(path.join(directory, process.platform === "win32" ? "ggml-cpu-haswell.dll" : "libggml-cpu-haswell.so"), "cpu backend");
+  await writeFile(
+    path.join(directory, process.platform === "win32" ? "ggml-cpu-haswell.dll" : "libggml-cpu-haswell.so"),
+    "cpu backend",
+  );
   await writeFile(path.join(directory, "licenses", "LICENSE-llama.cpp"), "MIT License\n");
-  await writeFile(path.join(directory, "bento-llama-server.json"), JSON.stringify({
-    schema_version: 1, name: "llama-server", tag: pin.tag, source_sha256: pin.sourceSha256, target, license: "MIT",
-  }));
+  await writeFile(
+    path.join(directory, "bento-llama-server.json"),
+    JSON.stringify({
+      schema_version: 1,
+      name: "llama-server",
+      tag: pin.tag,
+      source_sha256: pin.sourceSha256,
+      target,
+      license: "MIT",
+    }),
+  );
   await writeChecksums(directory);
   return directory;
 }
@@ -69,10 +80,23 @@ class FakeChild extends EventEmitter {
   }
 }
 
-function supervisorWith(options: { dataDir: string; command?: { executable: string; prefixArguments: string[] }; batteryPercent?: () => Promise<number | null> }) {
+function supervisorWith(options: {
+  dataDir: string;
+  command?: { executable: string; prefixArguments: string[] };
+  batteryPercent?: () => Promise<number | null>;
+}) {
   const launches: Array<{ command: string; env: NodeJS.ProcessEnv }> = [];
-  const fetch = vi.fn(async () => new Response(JSON.stringify({ status: "ready" }), { status: 200, headers: { "content-type": "application/json" } }));
-  const command = options.command ?? { executable: "/opt/Bento/resources/bento-sidecar/bento-sidecar", prefixArguments: [] };
+  const fetch = vi.fn(
+    async () =>
+      new Response(JSON.stringify({ status: "ready" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  const command = options.command ?? {
+    executable: "/opt/Bento/resources/bento-sidecar/bento-sidecar",
+    prefixArguments: [],
+  };
   const supervisor = new SidecarSupervisor({
     command,
     dataDir: options.dataDir,
@@ -87,7 +111,7 @@ function supervisorWith(options: { dataDir: string; command?: { executable: stri
       const subcommand = arguments_[command.prefixArguments.length] ?? "";
       launches.push({ command: subcommand, env: spawnOptions.env });
       if (subcommand === "migrate") queueMicrotask(() => child.exit(0));
-      if (subcommand === "api") queueMicrotask(() => child.stdout.write("BENTO_API_READY {\"port\":43127}\n"));
+      if (subcommand === "api") queueMicrotask(() => child.stdout.write('BENTO_API_READY {"port":43127}\n'));
       return child;
     },
   });
@@ -97,21 +121,45 @@ function supervisorWith(options: { dataDir: string; command?: { executable: stri
 describe("bundled llama-server location", () => {
   it("always uses the packaged binary in packaged builds and ignores the environment there", () => {
     const environment = { [LLAMA_SERVER_PATH_ENV]: "/tmp/evil-llama-server" };
-    expect(resolveLlamaServerPath("/opt/Bento/resources", true, environment, "linux"))
-      .toBe(path.join("/opt/Bento/resources", "llama-server", "llama-server"));
-    expect(resolveLlamaServerPath("C:/Bento/resources", true, environment, "win32")).toMatch(/llama-server[\\/]llama-server\.exe$/u);
+    expect(resolveLlamaServerPath("/opt/Bento/resources", true, environment, "linux")).toBe(
+      path.join("/opt/Bento/resources", "llama-server", "llama-server"),
+    );
+    expect(resolveLlamaServerPath("C:/Bento/resources", true, environment, "win32")).toMatch(
+      /llama-server[\\/]llama-server\.exe$/u,
+    );
     expect(resolveLlamaServerPath("/opt/Bento/resources", false, environment, "linux")).toBe("/tmp/evil-llama-server");
     expect(resolveLlamaServerPath("/opt/Bento/resources", false, {}, "linux")).toBeNull();
   });
 
   it("derives the path from the packaged sidecar layout, not from uv development commands", () => {
-    expect(llamaServerPathForCommand({ executable: path.join("/opt/Bento/resources", "bento-sidecar", "bento-sidecar"), prefixArguments: [] }, {}, "linux"))
-      .toBe(path.join("/opt/Bento/resources", "llama-server", "llama-server"));
-    expect(llamaServerPathForCommand({ executable: path.join("C:/Bento/resources", "bento-sidecar", "bento-sidecar.exe"), prefixArguments: [] }, {}, "win32"))
-      .toMatch(/llama-server\.exe$/u);
-    expect(llamaServerPathForCommand({ executable: "uv", prefixArguments: ["run", "--project", "/src/api", "bento-sidecar"] }, {}, "linux")).toBeNull();
-    expect(llamaServerPathForCommand({ executable: "uv", prefixArguments: ["run"] }, { [LLAMA_SERVER_PATH_ENV]: "/dev/llama-server" }, "linux"))
-      .toBe("/dev/llama-server");
+    expect(
+      llamaServerPathForCommand(
+        { executable: path.join("/opt/Bento/resources", "bento-sidecar", "bento-sidecar"), prefixArguments: [] },
+        {},
+        "linux",
+      ),
+    ).toBe(path.join("/opt/Bento/resources", "llama-server", "llama-server"));
+    expect(
+      llamaServerPathForCommand(
+        { executable: path.join("C:/Bento/resources", "bento-sidecar", "bento-sidecar.exe"), prefixArguments: [] },
+        {},
+        "win32",
+      ),
+    ).toMatch(/llama-server\.exe$/u);
+    expect(
+      llamaServerPathForCommand(
+        { executable: "uv", prefixArguments: ["run", "--project", "/src/api", "bento-sidecar"] },
+        {},
+        "linux",
+      ),
+    ).toBeNull();
+    expect(
+      llamaServerPathForCommand(
+        { executable: "uv", prefixArguments: ["run"] },
+        { [LLAMA_SERVER_PATH_ENV]: "/dev/llama-server" },
+        "linux",
+      ),
+    ).toBe("/dev/llama-server");
   });
 
   it("passes BENTO_LLAMA_SERVER_PATH and the power state file to the worker, never an inherited value", async () => {
@@ -122,20 +170,32 @@ describe("bundled llama-server location", () => {
       const { launches, supervisor } = supervisorWith({ dataDir });
       await supervisor.start();
       const worker = launches.find((launch) => launch.command === "worker")!;
-      expect(worker.env[LLAMA_SERVER_PATH_ENV]).toBe(path.join("/opt/Bento/resources", "llama-server", llamaServerExecutable() as string));
+      expect(worker.env[LLAMA_SERVER_PATH_ENV]).toBe(
+        path.join("/opt/Bento/resources", "llama-server", llamaServerExecutable() as string),
+      );
       expect(worker.env[POWER_STATE_FILE_ENV]).toBe(path.join(dataDir, "run", "power.json"));
       for (const launch of launches) expect(launch.env[LLAMA_SERVER_PATH_ENV]).not.toBe("/tmp/inherited-llama-server");
       await supervisor.stop();
 
-      const development = supervisorWith({ dataDir, command: { executable: "uv", prefixArguments: ["run", "bento-sidecar"] } });
+      const development = supervisorWith({
+        dataDir,
+        command: { executable: "uv", prefixArguments: ["run", "bento-sidecar"] },
+      });
       await development.supervisor.start();
       // Constructed while the variable was set: development honours an explicit override.
-      expect(development.launches.find((launch) => launch.command === "worker")!.env[LLAMA_SERVER_PATH_ENV]).toBe("/tmp/inherited-llama-server");
+      expect(development.launches.find((launch) => launch.command === "worker")!.env[LLAMA_SERVER_PATH_ENV]).toBe(
+        "/tmp/inherited-llama-server",
+      );
       await development.supervisor.stop();
       delete process.env[LLAMA_SERVER_PATH_ENV];
-      const plain = supervisorWith({ dataDir, command: { executable: "uv", prefixArguments: ["run", "bento-sidecar"] } });
+      const plain = supervisorWith({
+        dataDir,
+        command: { executable: "uv", prefixArguments: ["run", "bento-sidecar"] },
+      });
       await plain.supervisor.start();
-      expect(plain.launches.find((launch) => launch.command === "worker")!.env).not.toHaveProperty(LLAMA_SERVER_PATH_ENV);
+      expect(plain.launches.find((launch) => launch.command === "worker")!.env).not.toHaveProperty(
+        LLAMA_SERVER_PATH_ENV,
+      );
       await plain.supervisor.stop();
     } finally {
       if (previous === undefined) delete process.env[LLAMA_SERVER_PATH_ENV];
@@ -154,7 +214,11 @@ describe("power state for smart search indexing", () => {
       await supervisor.start();
       const file = path.join(dataDir, "run", "power.json");
       const report = async (onBattery: boolean): Promise<Record<string, unknown>> => {
-        await supervisor.apiFetch("/api/backup/power", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on_battery: onBattery }) });
+        await supervisor.apiFetch("/api/backup/power", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ on_battery: onBattery }),
+        });
         await supervisor.setPowerState(onBattery);
         return JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
       };
@@ -167,7 +231,10 @@ describe("power state for smart search indexing", () => {
       expect(await report(true)).toMatchObject({ on_battery: true, battery_percent: null, low_battery: true });
       expect(await report(false)).toMatchObject({ on_battery: false, battery_percent: null, low_battery: false });
       // The request itself still reaches the API unchanged.
-      expect(fetch).toHaveBeenCalledWith("http://127.0.0.1:43127/api/backup/power", expect.objectContaining({ method: "POST" }));
+      expect(fetch).toHaveBeenCalledWith(
+        "http://127.0.0.1:43127/api/backup/power",
+        expect.objectContaining({ method: "POST" }),
+      );
       await supervisor.stop();
     } finally {
       await rm(dataDir, { recursive: true, force: true });
@@ -196,7 +263,7 @@ describe("power state for smart search indexing", () => {
 
 describe("llama-server build scripts", () => {
   it("pin one llama.cpp tag and source digest in both scripts", async () => {
-    const pin = await readLlamaPin() as Pin;
+    const pin = (await readLlamaPin()) as Pin;
     expect(pin.tag).toBe("b12777");
     expect(pin.buildNumber).toBe("12777");
     expect(pin.sourceUrl).toBe("https://github.com/ggml-org/llama.cpp/archive/refs/tags/b12777.tar.gz");
@@ -205,15 +272,27 @@ describe("llama-server build scripts", () => {
     expect(powershell).toContain(`$LlamaCppTag = "${pin.tag}"`);
     expect(powershell).toContain(`$LlamaCppSourceSha256 = "${pin.sourceSha256}"`);
     expect(powershell).toContain(`$LlamaCppCommit = "${pin.commit}"`);
-    for (const component of pin.components) expect(powershell).toContain(`"${component.name} | ${component.license} | ${component.where}"`);
-    expect(pin.components.map((component) => component.name)).toEqual(expect.arrayContaining(["llama.cpp (ggml-org)", "cpp-httplib (yhirose)", "nlohmann/json (Niels Lohmann)"]));
+    for (const component of pin.components)
+      expect(powershell).toContain(`"${component.name} | ${component.license} | ${component.where}"`);
+    expect(pin.components.map((component) => component.name)).toEqual(
+      expect.arrayContaining(["llama.cpp (ggml-org)", "cpp-httplib (yhirose)", "nlohmann/json (Niels Lohmann)"]),
+    );
   });
 
   it("build CPU-dispatching, offline-only servers and verify the source before extracting it", async () => {
     const shell = await readFile(path.join(repositoryRoot, "scripts", "build-llama-server.sh"), "utf8");
     const powershell = await readFile(path.join(repositoryRoot, "scripts", "build-llama-server.ps1"), "utf8");
     for (const script of [shell, powershell]) {
-      for (const flag of ["-DGGML_BACKEND_DL=ON", "-DGGML_NATIVE=OFF", "-DGGML_CPU_ALL_VARIANTS=ON", "-DLLAMA_OPENSSL=OFF", "-DLLAMA_USE_PREBUILT_UI=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DGGML_OPENMP=OFF"]) {
+      for (const flag of [
+        "-DGGML_BACKEND_DL=ON",
+        "-DGGML_NATIVE=OFF",
+        "-DGGML_CPU_ALL_VARIANTS=ON",
+        "-DLLAMA_OPENSSL=OFF",
+        "-DLLAMA_USE_PREBUILT_UI=OFF",
+        "-DLLAMA_BUILD_TESTS=OFF",
+        "-DLLAMA_BUILD_EXAMPLES=OFF",
+        "-DGGML_OPENMP=OFF",
+      ]) {
         expect(script).toContain(flag);
       }
       expect(script).toContain("--target llama-server");
@@ -228,16 +307,23 @@ describe("llama-server build scripts", () => {
     expect(shell).toContain("-DCMAKE_INSTALL_RPATH='$ORIGIN'");
     expect(shell).toContain("-DCMAKE_INSTALL_RPATH='@loader_path'");
     expect(shell).toContain("-DGGML_METAL=ON");
-    expect(powershell).toContain('dist\\llama-server\\$Target');
+    expect(powershell).toContain("dist\\llama-server\\$Target");
     expect(powershell).toContain("-DGGML_CPU_ALL_VARIANTS=OFF");
-    const { stdout } = await run("bash", [path.join(repositoryRoot, "scripts", "build-llama-server.sh"), "--print-target"]).catch(() => ({ stdout: "" }));
+    const { stdout } = await run("bash", [
+      path.join(repositoryRoot, "scripts", "build-llama-server.sh"),
+      "--print-target",
+    ]).catch(() => ({ stdout: "" }));
     if (process.platform !== "win32") expect(stdout.trim()).toBe(`${process.platform}-${process.arch}`);
   });
 
   it("put the output in a predictable per-platform folder", () => {
     expect(llamaBuildOutput("linux", "x64", {})).toBe(path.join(repositoryRoot, "dist", "llama-server", "linux-x64"));
-    expect(llamaBuildOutput("win32", "arm64", {})).toBe(path.join(repositoryRoot, "dist", "llama-server", "win32-arm64"));
-    expect(llamaBuildOutput("darwin", "arm64", { BENTO_LLAMA_SERVER_DIR: "/prebuilt" })).toBe(path.resolve("/prebuilt"));
+    expect(llamaBuildOutput("win32", "arm64", {})).toBe(
+      path.join(repositoryRoot, "dist", "llama-server", "win32-arm64"),
+    );
+    expect(llamaBuildOutput("darwin", "arm64", { BENTO_LLAMA_SERVER_DIR: "/prebuilt" })).toBe(
+      path.resolve("/prebuilt"),
+    );
   });
 });
 
@@ -245,16 +331,21 @@ describe("llama-server bundle verification", () => {
   it("accepts a bundle built from the pin for this target and rejects tampering", async () => {
     const root = await temporaryDirectory("bento-llama-bundle-");
     try {
-      const pin = await readLlamaPin() as Pin;
+      const pin = (await readLlamaPin()) as Pin;
       const directory = await fakeBundle(root, pin);
       expect(await checkLlamaBundle(directory, { pin })).toEqual([]);
-      const library = path.join(directory, process.platform === "win32" ? "ggml-cpu-haswell.dll" : "libggml-cpu-haswell.so");
+      const library = path.join(
+        directory,
+        process.platform === "win32" ? "ggml-cpu-haswell.dll" : "libggml-cpu-haswell.so",
+      );
       await writeFile(library, "tampered backend");
       expect((await checkLlamaBundle(directory, { pin })).join("\n")).toMatch(/does not match its SHA-256/u);
       // Code-signed packages rewrite binaries; presence and pin are still enforced there.
       expect(await checkLlamaBundle(directory, { pin, compareHashes: false })).toEqual([]);
       await writeFile(path.join(directory, "unlisted.so"), "extra");
-      expect((await checkLlamaBundle(directory, { pin, compareHashes: false })).join("\n")).toMatch(/unlisted\.so is not listed/u);
+      expect((await checkLlamaBundle(directory, { pin, compareHashes: false })).join("\n")).toMatch(
+        /unlisted\.so is not listed/u,
+      );
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -263,7 +354,7 @@ describe("llama-server bundle verification", () => {
   it("rejects another tag, another source digest or another target", async () => {
     const root = await temporaryDirectory("bento-llama-pin-");
     try {
-      const pin = await readLlamaPin() as Pin;
+      const pin = (await readLlamaPin()) as Pin;
       const otherTarget = process.arch === "x64" ? `${process.platform}-arm64` : `${process.platform}-x64`;
       const wrongTarget = await fakeBundle(path.join(root, "a"), pin, otherTarget);
       expect((await checkLlamaBundle(wrongTarget, { pin })).join("\n")).toContain(`built for ${otherTarget}`);
@@ -280,7 +371,11 @@ describe("llama-server bundle verification", () => {
 
   it("parses SHA256SUMS strictly", async () => {
     const digest = createHash("sha256").update("x").digest("hex");
-    expect(parseChecksums(`${digest}  llama-server\n${digest}  licenses/LICENSE-llama.cpp\n`).get("licenses/LICENSE-llama.cpp")).toBe(digest);
+    expect(
+      parseChecksums(`${digest}  llama-server\n${digest}  licenses/LICENSE-llama.cpp\n`).get(
+        "licenses/LICENSE-llama.cpp",
+      ),
+    ).toBe(digest);
     expect(() => parseChecksums(`${digest}  ../escape\n`)).toThrow(/unsafe path/u);
     expect(() => parseChecksums(`${digest}  /etc/passwd\n`)).toThrow(/unsafe path/u);
     expect(() => parseChecksums("not a checksum line\n")).toThrow();
@@ -327,10 +422,16 @@ describe("desktop packaging includes llama-server", () => {
       const output = path.join(root, "bento.cdx.json");
       await run(process.execPath, [path.join(desktopRoot, "scripts", "generate-sbom.mjs"), output]);
       const bom = JSON.parse(await readFile(output, "utf8")) as { components: Array<Record<string, unknown>> };
-      const llama = bom.components.find((component) => component.name === "llama.cpp") as {
-        version: string; purl: string; licenses: unknown[]; hashes: Array<{ content: string }>; components: Array<{ name: string }>;
-      } | undefined;
-      const pin = await readLlamaPin() as Pin;
+      const llama = bom.components.find((component) => component.name === "llama.cpp") as
+        | {
+            version: string;
+            purl: string;
+            licenses: unknown[];
+            hashes: Array<{ content: string }>;
+            components: Array<{ name: string }>;
+          }
+        | undefined;
+      const pin = (await readLlamaPin()) as Pin;
       expect(llama?.version).toBe(pin.tag);
       expect(llama?.purl).toBe(`pkg:github/ggml-org/llama.cpp@${pin.tag}`);
       expect(llama?.licenses).toEqual([{ license: { id: "MIT" } }]);
@@ -342,7 +443,10 @@ describe("desktop packaging includes llama-server", () => {
   });
 
   it("bundles the sqlite-vec extension (guarded) and, for the CLI, llama-server", async () => {
-    const sidecarSpec = await readFile(path.join(repositoryRoot, "apps", "api", "packaging", "bento-sidecar.spec"), "utf8");
+    const sidecarSpec = await readFile(
+      path.join(repositoryRoot, "apps", "api", "packaging", "bento-sidecar.spec"),
+      "utf8",
+    );
     const cliSpec = await readFile(path.join(repositoryRoot, "apps", "api", "packaging", "bento-cli.spec"), "utf8");
     for (const spec of [sidecarSpec, cliSpec]) {
       expect(spec).toContain('collect_dynamic_libs("sqlite_vec"');

@@ -1,5 +1,5 @@
-import { apiClient } from "./client";
 import type { ApiClient } from "./client";
+import { apiClient } from "./client";
 import type { ApiErrorBody, QrMatrix } from "./qr";
 
 export type LoginStep = "signed_out" | "qr_pending" | "code_required" | "password_required" | "authorized" | "failed";

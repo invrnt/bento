@@ -4,6 +4,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
+from tests.integration.telegram_vault.support import VaultDevice, make_vault_device
 
 from bento.adapters.fake_telegram import FAKE_LOGIN_CODE, FAKE_PASSWORD
 from bento.adapters.jobs import SQLiteJobQueue
@@ -12,7 +13,6 @@ from bento.domain.account import LoginStep
 from bento.domain.errors import TelegramAccountError, TelegramNotAvailableError
 from bento.domain.jobs import JobType
 from bento.domain.vault import VaultState
-from tests.integration.telegram_vault.support import VaultDevice, make_vault_device
 
 
 def run(coroutine):  # type: ignore[no-untyped-def]

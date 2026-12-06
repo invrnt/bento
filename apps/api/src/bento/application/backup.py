@@ -132,7 +132,9 @@ class BackupFileStorePort(Protocol):
 
     async def save_many(self, files: tuple[BackupFile, ...]) -> None: ...
 
-    async def delete_paths(self, source_id: str, relative_paths: tuple[str, ...], *, prefixes: tuple[str, ...] = ()) -> int: ...
+    async def delete_paths(
+        self, source_id: str, relative_paths: tuple[str, ...], *, prefixes: tuple[str, ...] = ()
+    ) -> int: ...
 
     async def by_source_keys(self, source_ids: tuple[str, ...], keys: tuple[str, ...]) -> tuple[BackupFile, ...]: ...
 
@@ -333,9 +335,7 @@ def decide_file(
             error_code=skip_reason,
             source_key=source_key,
         )
-    revived = (
-        existing is not None and existing.state == BackupFileState.SKIPPED and existing.error_code in SKIP_REASONS
-    )
+    revived = existing is not None and existing.state == BackupFileState.SKIPPED and existing.error_code in SKIP_REASONS
     if not revived and not needs_upload(existing, scanned, retry_failed=retry_failed):
         return None
     return BackupFile(
@@ -534,10 +534,12 @@ class BackupService:
         return await self.get_source(source.id)
 
     async def import_once(self, raw_path: str, label: str | None = None) -> BackupSource:
-        """"Importar una carpeta una vez": scanned once, never watched, removed when its files are in (kept)."""
+        """ "Importar una carpeta una vez": scanned once, never watched, removed when its files are in (kept)."""
         return await self.add_source(raw_path, label, one_shot=True)
 
-    async def add_media_source(self, bucket_id: str, label: str | None = None, *, since_ms: int | None = None) -> BackupSource:
+    async def add_media_source(
+        self, bucket_id: str, label: str | None = None, *, since_ms: int | None = None
+    ) -> BackupSource:
         """Back up a MediaStore bucket (Android); its media lands in the photo layout."""
         if self._media is None:
             raise BackupSourceInvalidError("media_store_unavailable")
@@ -582,7 +584,7 @@ class BackupService:
         *,
         enabled: bool | None = None,
         label: str | None = None,
-        since_ms: int | None | _Unset = UNSET,
+        since_ms: int | _Unset | None = UNSET,
     ) -> BackupSource:
         source = await self._require(source_id)
         changes: dict[str, object] = {}
@@ -635,7 +637,7 @@ class BackupService:
         )
 
     async def acknowledge_suggestions(self) -> int:
-        """"Revisar" done: every bucket listed so far stops being new."""
+        """ "Revisar" done: every bucket listed so far stops being new."""
         if self._seen_buckets is None:
             return 0
         await self.suggestions()  # record buckets that were never listed before the acknowledgement
@@ -957,11 +959,21 @@ class BackupService:
             await self._files.save_many((replace(uploading, state=BackupFileState.FAILED, error_code=exc.code[:64]),))
             return BackupFileState.FAILED
         except OSError:
-            await self._files.save_many((replace(uploading, state=BackupFileState.FAILED, error_code="source_unreadable"),))
+            await self._files.save_many(
+                (replace(uploading, state=BackupFileState.FAILED, error_code="source_unreadable"),)
+            )
             return BackupFileState.FAILED
         # The row keeps the stat taken before ingestion, so a file edited meanwhile is picked up by the next scan.
         await self._files.save_many(
-            (replace(uploading, state=BackupFileState.DONE, sha256=sha256, asset_id=asset_id, updated_at=self._clock.now()),)
+            (
+                replace(
+                    uploading,
+                    state=BackupFileState.DONE,
+                    sha256=sha256,
+                    asset_id=asset_id,
+                    updated_at=self._clock.now(),
+                ),
+            )
         )
         return BackupFileState.DONE
 
@@ -974,7 +986,9 @@ class BackupService:
             name = name.strip()[:255] or "_"
             existing = await self._folders.find_child(parent_id, name)
             if existing is None:
-                existing = (await self._folder_creator.create_folder(CreateFolderCommand(name=name, parent_id=parent_id))).id
+                existing = (
+                    await self._folder_creator.create_folder(CreateFolderCommand(name=name, parent_id=parent_id))
+                ).id
             parent_id = existing
         return parent_id
 
@@ -1000,7 +1014,9 @@ class BackupService:
             await self._asset_sources.add(await self._asset_source(known.id, kind, source))
         return known.id, known.metadata.sha256
 
-    async def _ingested(self, result: UploadAssetResult, kind: AssetSourceKind, source: BackupSource) -> tuple[str, str]:
+    async def _ingested(
+        self, result: UploadAssetResult, kind: AssetSourceKind, source: BackupSource
+    ) -> tuple[str, str]:
         if result.duplicate and not result.asset.is_deleted and self._asset_sources is not None:
             await self._asset_sources.add(await self._asset_source(result.asset.id, kind, source))
         return result.asset.id, result.asset.metadata.sha256
@@ -1114,7 +1130,9 @@ class BackupService:
             return
         covered = {source.bucket_id for source in await self._media_sources(enabled_only=False)}
         if any(
-            item.bucket_id and item.bucket_id not in covered and classify_bucket(item.relative_path, "") == BucketKind.CAMERA
+            item.bucket_id
+            and item.bucket_id not in covered
+            and classify_bucket(item.relative_path, "") == BucketKind.CAMERA
             for item in items
         ):
             assert self._media is not None
@@ -1198,7 +1216,9 @@ class BackupService:
         return decide_file(
             source,
             existing,
-            ScannedFile(relative_path=_media_relative_path(item), size_bytes=item.size_bytes, mtime_ns=item.change_token),
+            ScannedFile(
+                relative_path=_media_relative_path(item), size_bytes=item.size_bytes, mtime_ns=item.change_token
+            ),
             skip_reason=media_skip_reason(source, item, policy),
             retry_failed=False,
             now=now,
@@ -1237,7 +1257,11 @@ class BackupService:
         media = self._media
         try:
             staged, sha256 = await asyncio.to_thread(
-                _with_stream, media, item, require_original, lambda stream: staging.stage_hashing(stream, item.display_name)
+                _with_stream,
+                media,
+                item,
+                require_original,
+                lambda stream: staging.stage_hashing(stream, item.display_name),
             )
             try:
                 known = await self._assets.get_by_sha256_any(sha256) if self._assets is not None else None
@@ -1270,10 +1294,20 @@ class BackupService:
             await self._files.save_many((replace(uploading, state=BackupFileState.FAILED, error_code=exc.code[:64]),))
             return BackupFileState.FAILED
         except Exception:  # noqa: BLE001 - unreadable content, revoked permission, bridge failure
-            await self._files.save_many((replace(uploading, state=BackupFileState.FAILED, error_code="source_unreadable"),))
+            await self._files.save_many(
+                (replace(uploading, state=BackupFileState.FAILED, error_code="source_unreadable"),)
+            )
             return BackupFileState.FAILED
         await self._files.save_many(
-            (replace(uploading, state=BackupFileState.DONE, sha256=sha256, asset_id=asset_id, updated_at=self._clock.now()),)
+            (
+                replace(
+                    uploading,
+                    state=BackupFileState.DONE,
+                    sha256=sha256,
+                    asset_id=asset_id,
+                    updated_at=self._clock.now(),
+                ),
+            )
         )
         return BackupFileState.DONE
 
@@ -1315,7 +1349,9 @@ class BackupService:
         present = await asyncio.to_thread(self._media.existing, tuple(file.source_key or "" for file in candidates))
         return FreeUpSpacePreview(
             items=tuple(
-                FreeUpSpaceItem(asset_id=file.asset_id or "", media_id=file.source_key or "", size_bytes=file.size_bytes)
+                FreeUpSpaceItem(
+                    asset_id=file.asset_id or "", media_id=file.source_key or "", size_bytes=file.size_bytes
+                )
                 for file in candidates
                 if file.source_key in present
             )
@@ -1335,7 +1371,9 @@ class BackupService:
     async def _verified_media_files(self, source_ids: tuple[str, ...]) -> list[BackupFile]:
         assert self._media_catalog is not None
         files = await self._media_catalog.done_media_files(source_ids)
-        verified = await self._media_catalog.verified_originals(tuple(sorted({f.asset_id for f in files if f.asset_id})))
+        verified = await self._media_catalog.verified_originals(
+            tuple(sorted({f.asset_id for f in files if f.asset_id}))
+        )
         return [
             file
             for file in files
@@ -1435,6 +1473,8 @@ def _media_relative_path(item: MediaItem) -> str:
     return name[:MAX_LABEL_LENGTH]
 
 
-def _with_stream(media: MediaLibraryPort, item: MediaItem, require_original: bool, use: Callable[[BinaryIO], object]) -> object:
+def _with_stream(
+    media: MediaLibraryPort, item: MediaItem, require_original: bool, use: Callable[[BinaryIO], object]
+) -> object:
     with media.open(item, require_original=require_original) as stream:
         return use(stream)
