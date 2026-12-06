@@ -19,7 +19,8 @@ from bento.domain.errors import TelegramFloodWaitError
 LOGGER = logging.getLogger("bento.telegram.flood")
 
 T = TypeVar("T")
-LongWaitRecorder = Callable[[int], Awaitable[None]]
+LongWaitRecorder = Callable[..., Awaitable[None]]
+"""`(seconds, request=<TL request name or None>)`."""
 
 
 class FloodWaitPolicy:
@@ -50,13 +51,20 @@ class FloodWaitPolicy:
                 if seconds is None:
                     raise
                 if seconds > self._max_sleep or attempt >= self._max_retries:
+                    LOGGER.warning("Telegram asked to wait %ss after %s", seconds, _request_name(exc) or "a request")
                     if self._on_long_wait is not None:
                         try:
-                            await self._on_long_wait(seconds)
+                            await self._on_long_wait(seconds, request=_request_name(exc))
                         except Exception:  # noqa: BLE001 - recording the wait must never hide it
                             LOGGER.warning("Could not record a Telegram flood wait of %ss", seconds)
                     raise TelegramFloodWaitError(seconds) from exc
                 attempt += 1
                 delay = seconds + self._jitter * self._random()
-                LOGGER.info("Telegram asked to wait %ss; retrying in %.1fs", seconds, delay)
+                LOGGER.info("Telegram asked to wait %ss (%s); retrying in %.1fs", seconds, _request_name(exc), delay)
                 await self._sleep(delay)
+
+
+def _request_name(exc: BaseException) -> str | None:
+    """`SearchRequest` for the request Telegram throttled (the type only, never its payload)."""
+    request = getattr(exc, "request", None)
+    return None if request is None else type(request).__name__

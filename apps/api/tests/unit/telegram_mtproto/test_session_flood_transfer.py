@@ -52,8 +52,11 @@ def test_flood_waits_are_slept_exactly_plus_jitter_then_retried() -> None:
 def test_long_flood_waits_are_recorded_and_raised() -> None:
     recorded: list[int] = []
 
-    async def record(seconds: int) -> None:
+    async def record(seconds: int, request: str | None = None) -> None:
         recorded.append(seconds)
+        requests.append(request)
+
+    requests: list[str | None] = []
 
     sleeps = Sleeps()
     policy = FloodWaitPolicy(sleep=sleeps, on_long_wait=record)
@@ -64,9 +67,9 @@ def test_long_flood_waits_are_recorded_and_raised() -> None:
     with pytest.raises(TelegramFloodWaitError) as raised:
         run(policy.run(operation))
     assert raised.value.retry_after_seconds == 420 and raised.value.details == {"retry_after_seconds": 420}
-    assert recorded == [420] and sleeps.calls == []
+    assert recorded == [420] and sleeps.calls == [] and requests == [None]
 
-    async def broken_recorder(seconds: int) -> None:
+    async def broken_recorder(seconds: int, request: str | None = None) -> None:
         raise RuntimeError("disk full")
 
     with pytest.raises(TelegramFloodWaitError):

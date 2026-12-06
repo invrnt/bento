@@ -10,6 +10,7 @@ import asyncio
 import os
 import shutil
 import tempfile
+import time
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
@@ -28,15 +29,18 @@ from bento.domain.vault import VaultLayout
 REQUEST_SIZE = 512 * 1024
 ALBUM_SIZE = ALBUM_MAX_DOCUMENTS
 FILE_REFERENCE_RETRIES = 3
-FIND_SEARCH_LIMIT = 20
-"""Documents returned by the filename search (part names are unique, so one hit is the norm)."""
 FIND_RECENT_LIMIT = 100
-"""Most recent documents scanned when the search has nothing (Telegram can index a fresh message late)."""
+"""Most recent channel messages read when looking for a part sent before a crash (it is necessarily recent)."""
+FIND_CACHE_SECONDS = 60.0
+"""One history read serves every lookup of a resumed batch (an album asks once per item)."""
 
 
 class MtprotoRemotePartStore:
-    def __init__(self, session: MtprotoSession) -> None:
+    def __init__(self, session: MtprotoSession, *, clock: Any = time.monotonic) -> None:
         self._session = session
+        self._clock = clock
+        self._recent: dict[int, tuple[float, list[Any]]] = {}
+        self._recent_lock = asyncio.Lock()
 
     async def upload_part(self, layout: VaultLayout, source: Path, *, filename: str) -> RemotePart:
         async with self._session.transfers.upload_slot():
@@ -57,7 +61,10 @@ class MtprotoRemotePartStore:
                     silent=True,
                 )
 
-            message = await self._session.call(upload)
+            try:
+                message = await self._session.call(upload)
+            finally:
+                self._recent.clear()  # a send (even one whose answer was lost) makes the cached history stale
         return _part(layout.files_channel_id, message)
 
     async def upload_parts(self, layout: VaultLayout, items: Sequence[tuple[Path, str]]) -> tuple[RemotePart, ...]:
@@ -84,7 +91,10 @@ class MtprotoRemotePartStore:
                             upload_meter.finish(token)
                         return await client.send_file(channel, list(handles), force_document=True, silent=True)
 
-                    messages = await self._session.call(upload)
+                    try:
+                        messages = await self._session.call(upload)
+                    finally:
+                        self._recent.clear()
                 if not isinstance(messages, list) or len(messages) != len(chunk):
                     raise StorageUnavailableError(StorageBackend.TELEGRAM.value)
                 parts.extend(_part(layout.files_channel_id, message) for message in messages)
@@ -97,22 +107,28 @@ class MtprotoRemotePartStore:
 
         A send whose answer was lost (crash, dropped connection) still leaves the message in the channel; the blob
         store asks this before sending that part again, so a retry adopts it instead of posting a duplicate.
+
+        Reads the recent history once (plain `getHistory`; `messages.search` is rate limited hard and an album of
+        resumed items would fire one per item) and reuses it for `FIND_CACHE_SECONDS`.
         """
+        for message in await self._recent_messages(layout.files_channel_id):
+            if _is_part(message, filename, size_bytes):
+                return _part(layout.files_channel_id, message)
+        return None
 
-        async def find(client: Any) -> Any:
-            channel = await self._session.input_peer(client, layout.files_channel_id)
-            documents = types.InputMessagesFilterDocument()
-            found = await _first_match(
-                client.iter_messages(channel, search=filename, filter=documents, limit=FIND_SEARCH_LIMIT), filename, size_bytes
-            )
-            if found is None:
-                found = await _first_match(
-                    client.iter_messages(channel, filter=documents, limit=FIND_RECENT_LIMIT), filename, size_bytes
-                )
-            return found
+    async def _recent_messages(self, channel_id: int) -> list[Any]:
+        async with self._recent_lock:
+            cached = self._recent.get(channel_id)
+            if cached is not None and self._clock() - cached[0] < FIND_CACHE_SECONDS:
+                return cached[1]
 
-        message = await self._session.call(find)
-        return None if message is None else _part(layout.files_channel_id, message)
+            async def read(client: Any) -> list[Any]:
+                channel = await self._session.input_peer(client, channel_id)
+                return [message async for message in client.iter_messages(channel, limit=FIND_RECENT_LIMIT)]
+
+            messages = await self._session.call(read)
+            self._recent[channel_id] = (self._clock(), messages)
+            return messages
 
     async def download_part(self, part: RemotePart, destination: Path) -> Path:
         destination = Path(destination)
@@ -219,14 +235,11 @@ def _part(channel_id: int, message: Any) -> RemotePart:
     return RemotePart(channel_id=channel_id, message_id=int(message.id), size_bytes=int(size))
 
 
-async def _first_match(messages: Any, filename: str, size_bytes: int) -> Any:
-    async for message in messages:
-        file = getattr(message, "file", None)
-        if file is None or getattr(message, "document", None) is None or getattr(message, "edit_date", None) is not None:
-            continue
-        if file.name == filename and file.size == size_bytes:
-            return message
-    return None
+def _is_part(message: Any, filename: str, size_bytes: int) -> bool:
+    file = getattr(message, "file", None)
+    if file is None or getattr(message, "document", None) is None or getattr(message, "edit_date", None) is not None:
+        return False
+    return bool(file.name == filename and file.size == size_bytes)
 
 
 def _named(staging: Path, index: int, source: Path, filename: str) -> Path:
