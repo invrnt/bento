@@ -56,6 +56,8 @@ export const esEveryday = {
   "activity.advanced.title": "Para usuarios avanzados",
   "activity.attention.clock_skew": "La fecha y hora de este equipo no son correctas",
   "activity.attention.clock_skew.body": "Activa la fecha y hora automáticas en tu sistema para que tus dispositivos no pierdan cambios.",
+  "activity.attention.worker_failed": "Bento dejó de subir y sincronizar",
+  "activity.attention.worker_failed.body": "Su motor en segundo plano se detiene una y otra vez. Tus archivos están a salvo. Reinicia Bento; si sigue pasando, actualízalo.",
   "activity.attention.flood_wait": "Telegram pidió esperar un poco",
   "activity.attention.flood_wait.body": "Bento reanudará los envíos automáticamente.",
   "activity.attention.generic": "Algo necesita tu atención",

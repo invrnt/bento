@@ -14,12 +14,13 @@ are skipped, and the result says so. One job runs at a time (`worker_concurrency
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal, Protocol
 
 from bento.application.work_budget import WorkBudgetExceeded, work_deadline
@@ -35,6 +36,10 @@ LOGGER = logging.getLogger("bento.worker")
 WorkerMode = Literal["full", "drain"]
 StoppedReason = Literal["idle", "deadline", "conditions", "error", "stopped"]
 IDLE_POLL_SECONDS = 1.0
+LANE_IDLE_SECONDS = 0.5
+UPLOAD_LANE_TYPES = frozenset({JobType.REMOTE_UPLOAD})
+HEALTHY_RUN_SECONDS = 60.0
+"""Clean running after which a recorded crash no longer shows in Activity."""
 ANNOUNCE_INTERVAL_SECONDS = 30.0
 
 
@@ -92,7 +97,32 @@ class WorkerRuntime:
             self._wake.set()
 
     async def run(self, stop_event: asyncio.Event) -> None:
-        """Run until `stop_event`: background loops always, the job loop only in `full` mode."""
+        """Run until `stop_event`: background loops always, the job loop only in `full` mode.
+
+        A crash is written to `sync_state` (`WORKER_FAILURE_KEY`) before it propagates, so Activity can say the
+        engine keeps stopping; a minute of clean running removes it."""
+        try:
+            await self._run(stop_event)
+        except Exception as exc:
+            await self._set_failure(exc)
+            raise
+
+    async def _set_failure(self, exc: BaseException | None) -> None:
+        from bento.adapters.sync.store import SQLiteSyncStateStore
+        from bento.application.activity import WORKER_FAILURE_KEY
+        from bento.infrastructure.db.engine import create_app_session_factory
+
+        try:
+            store = SQLiteSyncStateStore(create_app_session_factory(self.settings), now=lambda: datetime.now(UTC))
+            if exc is None:
+                await store.delete_value(WORKER_FAILURE_KEY)
+            else:
+                at = datetime.fromtimestamp(self._wall_clock(), UTC).isoformat()
+                await store.set_value(WORKER_FAILURE_KEY, json.dumps({"at": at, "error": exc.__class__.__name__}))
+        except Exception as error:  # noqa: BLE001 - reporting must never mask the crash itself
+            LOGGER.debug("Worker failure state not written: %s", error.__class__.__name__)
+
+    async def _run(self, stop_event: asyncio.Event) -> None:
         from bento.adapters.sync import configure_change_capture
         from bento.infrastructure.storage_pipeline import get_storage_pipeline
         from bento.interfaces.worker.storage_pipeline import StoragePipelineLoop
@@ -105,6 +135,7 @@ class WorkerRuntime:
         )
         self._job_lock = asyncio.Lock()
         self._wake = asyncio.Event()
+        self._lane_wake = asyncio.Event()
         configure_change_capture(settings.storage_backend != "local")
         dispatcher = self.dispatcher
         released = await dispatcher.jobs.release_abandoned(dispatcher.worker_id)
@@ -118,9 +149,17 @@ class WorkerRuntime:
             StoragePipelineLoop(get_storage_pipeline(settings), watcher=watcher).run(stop_event), name="bento-pipeline-loop"
         )
         sync_task = start_sync_loop(settings, stop_event)
+        main_types, lane_types = _split_lanes(None)
+        if self.mode == "full":
+            tasks.append(asyncio.create_task(self._upload_lane(lane_types, stop_event), name="bento-upload-lane"))
+        healthy_after = self._clock() + HEALTHY_RUN_SECONDS
         try:
             while not stop_event.is_set():
-                if self.mode == "full" and await self._process_one():
+                if healthy_after is not None and self._clock() >= healthy_after:
+                    healthy_after = None
+                    await self._set_failure(None)
+                if self.mode == "full" and await self._process_one(types=main_types):
+                    self._lane_wake.set()
                     continue
                 await self._announce_attention()
                 self._flush_notifications()
@@ -157,39 +196,101 @@ class WorkerRuntime:
             flush()
 
     async def run_until(self, deadline_epoch_ms: int, kinds: list[str] | None = None) -> RunResult:
-        """Run eligible jobs (of `kinds`, or all) until `deadline_epoch_ms` or until none is eligible."""
+        """Run eligible jobs (of `kinds`, or all) until `deadline_epoch_ms` or until none is eligible.
+
+        Uploads drain in their own lane beside the other jobs (see `_split_lanes`)."""
         types = _job_types(kinds)
+        main_types, lane_types = _split_lanes(types)
         deadline = self._clock() + max(0.0, deadline_epoch_ms / 1000 - self._wall_clock())
-        ran = 0
-        reason: StoppedReason = "idle"
-        try:
-            while True:
-                if self._clock() >= deadline:
-                    reason = "deadline"
-                    break
-                with work_deadline(deadline, clock=self._clock):
-                    processed = await self._process_one(types=types)
-                if not processed:
-                    reason = "idle"
-                    break
-                ran += 1
-        except WorkBudgetExceeded:
-            reason = "deadline"
-        except Exception:  # noqa: BLE001 - reported to the host; the job itself was failed by the dispatcher
-            LOGGER.exception("Bounded worker run failed")
-            reason = "error"
+        main_done = asyncio.Event()
+        queued = asyncio.Event()
+
+        async def main() -> tuple[int, StoppedReason]:
+            try:
+                return await self._drain(main_types, deadline, lambda: True, lock=None, after_job=queued.set)
+            finally:
+                main_done.set()
+                queued.set()
+
+        async def lane() -> tuple[int, StoppedReason]:
+            if not lane_types:
+                return 0, "idle"
+            # Idle uploads wait while the main lane may still create some (backup ingestion queues one per file).
+            return await self._drain(lane_types, deadline, main_done.is_set, lock=asyncio.Lock(), idle=queued)
+
+        (main_ran, main_reason), (lane_ran, lane_reason) = await asyncio.gather(main(), lane())
+        reasons = {main_reason, lane_reason}
+        reason: StoppedReason = "error" if "error" in reasons else "deadline" if "deadline" in reasons else "idle"
         await self._announce_attention(force=True)
         self._flush_notifications()
         backlog = await self.backlog(types)
         if reason == "idle" and backlog.deferred and not backlog.runnable:
             reason = "conditions"
         return RunResult(
-            ran=ran,
+            ran=main_ran + lane_ran,
             remaining=backlog.remaining,
             next_eligible_at=backlog.next_run_after,
             stopped_reason=reason,
             waiting={key.value: value for key, value in backlog.deferred.items()},
         )
+
+    async def _drain(
+        self,
+        types: frozenset[JobType] | None,
+        deadline: float,
+        may_stop: Callable[[], bool],
+        *,
+        lock: asyncio.Lock | None,
+        after_job: Callable[[], None] | None = None,
+        idle: asyncio.Event | None = None,
+    ) -> tuple[int, StoppedReason]:
+        """Process `types` until `deadline`, or until none is eligible and `may_stop()` says nothing more will come.
+
+        `after_job` runs after each job (the main lane wakes the upload lane); an idle lane waits for `idle`."""
+        ran = 0
+        try:
+            while True:
+                if self._clock() >= deadline:
+                    return ran, "deadline"
+                with work_deadline(deadline, clock=self._clock):
+                    processed = await self._process_one(types=types, lock=lock)
+                if processed:
+                    ran += 1
+                    if after_job is not None:
+                        after_job()
+                    continue
+                if may_stop():
+                    return ran, "idle"
+                if idle is None:
+                    await asyncio.sleep(LANE_IDLE_SECONDS)
+                    continue
+                idle.clear()
+                try:
+                    await asyncio.wait_for(idle.wait(), timeout=LANE_IDLE_SECONDS)
+                except TimeoutError:
+                    pass
+        except WorkBudgetExceeded:
+            return ran, "deadline"
+        except Exception:  # noqa: BLE001 - reported to the host; the job itself was failed by the dispatcher
+            LOGGER.exception("Bounded worker run failed")
+            return ran, "error"
+
+    async def _upload_lane(self, types: frozenset[JobType], stop_event: asyncio.Event) -> None:
+        """`full` mode: uploads (network bound) run while the main loop hashes, encrypts and indexes."""
+        lock = asyncio.Lock()
+        while not stop_event.is_set():
+            self._lane_wake.clear()
+            try:
+                if await self._process_one(types=types, lock=lock):
+                    continue
+            except Exception:  # noqa: BLE001 - the dispatcher already failed the job; keep the lane alive
+                LOGGER.exception("Upload lane step failed")
+            waiters = [asyncio.ensure_future(stop_event.wait()), asyncio.ensure_future(self._lane_wake.wait())]
+            try:
+                await asyncio.wait(waiters, timeout=IDLE_POLL_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for waiter in waiters:
+                    waiter.cancel()
 
     async def backlog(self, types: frozenset[JobType] | None = None) -> JobBacklog:
         jobs = self.dispatcher.jobs
@@ -198,9 +299,10 @@ class WorkerRuntime:
             return JobBacklog()
         return await backlog(types=types, deferral=self._eligibility.current())
 
-    async def _process_one(self, *, types: frozenset[JobType] | None = None) -> bool:
-        lock = self._job_lock or asyncio.Lock()
-        self._job_lock = lock
+    async def _process_one(self, *, types: frozenset[JobType] | None = None, lock: asyncio.Lock | None = None) -> bool:
+        if lock is None:
+            lock = self._job_lock or asyncio.Lock()
+            self._job_lock = lock
         async with lock:
             return await self.dispatcher.process_one(types=types, deferral=self._eligibility.current())
 
@@ -248,6 +350,16 @@ def with_power_state(
 
     power = power_state_from_environment(environ)
     return eligibility if power is None else PowerAwareEligibility(eligibility, power)
+
+
+def _split_lanes(types: frozenset[JobType] | None) -> tuple[frozenset[JobType] | None, frozenset[JobType]]:
+    """(main lane, upload lane) job types for a run limited to `types` (None: all).
+
+    Uploads are network bound and take one Telegram transfer slot; everything else (hashing, encryption,
+    thumbnails, OCR, embeddings) stays one at a time, so CPU use is unchanged (worker concurrency 1)."""
+    if types is None:
+        return frozenset(JobType) - UPLOAD_LANE_TYPES, UPLOAD_LANE_TYPES
+    return types - UPLOAD_LANE_TYPES, types & UPLOAD_LANE_TYPES
 
 
 def _job_types(kinds: list[str] | None) -> frozenset[JobType] | None:

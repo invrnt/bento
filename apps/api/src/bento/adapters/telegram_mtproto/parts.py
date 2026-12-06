@@ -18,6 +18,7 @@ from typing import Any
 from telethon import errors, types
 
 from bento.adapters.telegram_mtproto.session import MtprotoSession
+from bento.adapters.telegram_mtproto.upload import upload_input_file
 from bento.domain.errors import IntegrityError, StorageUnavailableError, ValidationFailedError
 from bento.domain.storage import StorageBackend
 from bento.domain.telegram import ALBUM_MAX_DOCUMENTS, RemotePart
@@ -37,14 +38,14 @@ class MtprotoRemotePartStore:
 
             async def upload(client: Any) -> Any:
                 channel = await self._session.input_peer(client, layout.files_channel_id)
+                handle = await upload_input_file(client, source, name=filename, progress=self._progress())
                 return await client.send_file(
                     channel,
-                    str(source),
+                    handle,
                     force_document=True,
                     attributes=[types.DocumentAttributeFilename(file_name=filename)],
                     mime_type="application/octet-stream",
                     silent=True,
-                    progress_callback=self._progress(),
                 )
 
             message = await self._session.call(upload)
@@ -64,9 +65,11 @@ class MtprotoRemotePartStore:
 
                     async def upload(client: Any, files: list[str] = chunk) -> Any:
                         channel = await self._session.input_peer(client, layout.files_channel_id)
-                        return await client.send_file(
-                            channel, files, force_document=True, silent=True, progress_callback=self._progress()
+                        # Small blobs side by side (each has its own byte counter for the bandwidth budget).
+                        handles = await asyncio.gather(
+                            *(upload_input_file(client, file, parallel=2, progress=self._progress()) for file in files)
                         )
+                        return await client.send_file(channel, list(handles), force_document=True, silent=True)
 
                     messages = await self._session.call(upload)
                 if not isinstance(messages, list) or len(messages) != len(chunk):

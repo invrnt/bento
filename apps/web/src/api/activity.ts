@@ -19,7 +19,8 @@ export type AttentionKind =
   | "inbox_failed"
   | "new_device"
   | "device_removed"
-  | "clock_skew";
+  | "clock_skew"
+  | "worker_failed";
 
 export type AttentionAction = "retry" | "open_settings" | "save_recovery_kit" | "open_devices" | "none";
 

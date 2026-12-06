@@ -250,7 +250,7 @@ def test_parts_upload_with_filename_bandwidth_and_albums(tmp_path: Path) -> None
 
         albums = [call["file"] for call in client.calls_of("send_file")[1:]]
         assert [len(album) for album in albums] == [10, 2]
-        assert [Path(name).name for name in albums[0][:2]] == ["part-0.bpart", "part-1.bpart"]
+        assert [handle.name for handle in albums[0][:2]] == ["part-0.bpart", "part-1.bpart"]
         assert [item.size_bytes for item in uploaded] == list(range(1, 13))
 
     run(scenario())

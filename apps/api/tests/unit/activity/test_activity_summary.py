@@ -165,3 +165,27 @@ def test_a_skewed_clock_is_an_attention_item_without_a_retry() -> None:
 
     behind = _activity(sync=SyncStatus(state=SyncState.IDLE, error_code="clock_skew", clock_skew_ms=-400_000))
     assert behind.attention[0].params == {"direction": "behind", "skew_seconds": 400, "skew_minutes": 7}
+
+
+def test_finished_uploads_of_the_batch_count_toward_done_and_total() -> None:
+    # 2.5 GB already uploaded in this batch, 40 MB of the file in flight, 24.5 GB still to go.
+    snapshot = ActivitySnapshot(
+        uploads_running=1,
+        uploads_queued=2000,
+        upload_bytes_total=24_000,
+        upload_bytes_done=40,
+        upload_bytes_completed=2_500,
+        backup_pending_bytes=500,
+    )
+    uploads = _activity(snapshot).uploads
+    assert (uploads.bytes_done, uploads.bytes_total) == (2_540, 27_000)
+
+
+def test_a_crashing_worker_is_attention_not_uploading() -> None:
+    snapshot = ActivitySnapshot(backup_pending_files=2_000, worker_failed_at=NOW - timedelta(minutes=1), worker_error="FileNotFoundError")
+    activity = _activity(snapshot)
+    assert activity.summary.value == "attention"
+    item = next(item for item in activity.attention if item.kind.value == "worker_failed")
+    assert item.params == {"error": "FileNotFoundError"} and item.action.value == "none"
+    stale = ActivitySnapshot(backup_pending_files=2_000, worker_failed_at=NOW - timedelta(hours=1))
+    assert _activity(stale).summary.value == "uploading"
