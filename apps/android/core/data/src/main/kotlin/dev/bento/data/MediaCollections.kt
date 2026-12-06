@@ -50,6 +50,35 @@ data class PhoneFolder(
     val error: String?
 )
 
+/** Live backup + upload progress snapshot for the Photos first-backup state and top progress banner. */
+data class BackupLiveProgress(
+    val enabledFolders: Int = 0,
+    val scanning: Boolean = false,
+    val filesDone: Int = 0,
+    val filesTotal: Int = 0,
+    val filesPending: Int = 0,
+    val uploadsActive: Int = 0,
+    val uploadsQueued: Int = 0,
+    val bytesDone: Long = 0L,
+    val bytesTotal: Long = 0L,
+    val etaSeconds: Long? = null,
+    val uploadedToday: Int = 0,
+    val paused: Boolean = false,
+    val effectivePaused: Boolean = false,
+    val waitReason: String? = null
+) {
+    val uploadsCount: Int get() = uploadsActive + uploadsQueued
+    val totalPending: Int get() = maxOf(filesPending, uploadsCount)
+    val isWaiting: Boolean get() = paused || effectivePaused || waitReason != null
+    val active: Boolean get() = scanning || totalPending > 0
+    val fraction: Float?
+        get() = when {
+            bytesTotal > 0L -> (bytesDone.toFloat() / bytesTotal.toFloat()).coerceIn(0f, 1f)
+            filesTotal > 0 && filesDone > 0 -> (filesDone.toFloat() / filesTotal.toFloat()).coerceIn(0f, 1f)
+            else -> null
+        }
+}
+
 class PhoneFoldersRepository(private val api: BentoEndpoints) {
     suspend fun folders(): List<PhoneFolder> = api.listBackupSources().items.map { it.toPhoneFolder() }
 
@@ -57,6 +86,49 @@ class PhoneFoldersRepository(private val api: BentoEndpoints) {
     suspend fun partialAccessVisible(): Int? {
         if (!api.backupStatus().partialAccess) return null
         return folders().filter { it.kind == "media_store" }.sumOf { it.filesTotal }
+    }
+
+    /** Combines backup sources, backup status/policy, and active upload stats for live UX feedback. */
+    suspend fun backupLiveProgress(): BackupLiveProgress {
+        val sources = api.listBackupSources().items.filter { it.kind == "media_store" && it.enabled }
+        val status = runCatching { api.backupStatus() }.getOrNull()
+        val policy = runCatching { api.getBackupPolicy() }.getOrNull()
+        val activity = runCatching { api.getActivity() as? JsonObject }.getOrNull()
+        val uploads = activity?.get("uploads") as? JsonObject
+        val uploadsActive = (uploads?.get("active") as? JsonPrimitive)?.intOrNull ?: 0
+        val uploadsQueued = (uploads?.get("queued") as? JsonPrimitive)?.intOrNull ?: 0
+        val bytesDone = (uploads?.get("bytes_done") as? JsonPrimitive)?.longOrNull ?: 0L
+        val bytesTotal = (uploads?.get("bytes_total") as? JsonPrimitive)?.longOrNull ?: 0L
+        val etaSeconds = (uploads?.get("eta_seconds") as? JsonPrimitive)?.longOrNull
+
+        // Files that reached Telegram out of the current batch (the same numbers as the transfer notification);
+        // older engines without them fall back to the folders' prepared counts.
+        val uploadedFiles = (uploads?.get("files_done") as? JsonPrimitive)?.intOrNull
+        val batchFiles = (uploads?.get("files_total") as? JsonPrimitive)?.intOrNull
+        val filesDone = if (batchFiles != null && batchFiles > 0) uploadedFiles ?: 0 else sources.sumOf { it.filesDone.toInt() }
+        val filesTotal = if (batchFiles != null && batchFiles > 0) batchFiles else sources.sumOf { it.filesTotal.toInt() }
+        val sourcePending = sources.sumOf { it.filesPending.toInt() }
+        val statusPending = status?.pending?.toInt() ?: 0
+        val scanning = sources.any { it.lastScanAt == null } || (sources.isNotEmpty() && statusPending > 0 && sourcePending == 0 && uploadsActive + uploadsQueued == 0)
+        val waitReason = status?.waiting?.entries?.firstOrNull { it.value > 0L }?.key
+        val effectiveBytesTotal = if (bytesTotal > 0L) bytesTotal else sources.sumOf { it.bytesPending }
+
+        return BackupLiveProgress(
+            enabledFolders = sources.size,
+            scanning = scanning,
+            filesDone = filesDone,
+            filesTotal = filesTotal,
+            filesPending = maxOf(sourcePending, statusPending),
+            uploadsActive = uploadsActive,
+            uploadsQueued = uploadsQueued,
+            bytesDone = bytesDone,
+            bytesTotal = effectiveBytesTotal,
+            etaSeconds = etaSeconds,
+            uploadedToday = status?.uploadedToday?.toInt() ?: 0,
+            paused = policy?.paused == true,
+            effectivePaused = policy?.effectivePaused == true,
+            waitReason = waitReason
+        )
     }
 }
 

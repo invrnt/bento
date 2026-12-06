@@ -26,6 +26,24 @@
     <string name="photos_empty_body">Respalda las fotos de este teléfono o sube algunas para empezar.</string>
     <string name="photos_empty_backup">Respaldar fotos del teléfono</string>
     <string name="photos_empty_upload">Subir fotos</string>
+    <string name="photos_backup_preparing_title">Preparando tus fotos y videos…</string>
+    <string name="photos_backup_uploading_title">Respaldando tus fotos y videos</string>
+    <string name="photos_backup_waiting_wifi_title">Esperando Wi-Fi para respaldar</string>
+    <string name="photos_backup_waiting_battery_title">Respaldo en pausa por batería</string>
+    <string name="photos_backup_waiting_charging_title">Esperando cargador para respaldar</string>
+    <string name="photos_backup_waiting_offline_title">Sin conexión para respaldar</string>
+    <string name="photos_backup_waiting_thermal_title">Respaldo en pausa para evitar calor</string>
+    <string name="photos_backup_paused_title">Respaldo en pausa</string>
+    <string name="photos_backup_first_body">Tus fotos y videos se cifran en tu teléfono y aparecerán aquí conforme se suban.</string>
+    <string name="photos_backup_scanning_detail">Analizando tu galería para empezar a subir…</string>
+    <string name="photos_backup_count_of">%1$s de %2$s elementos</string>
+    <string name="photos_backup_action_activity">Ver actividad</string>
+    <string name="photos_backup_action_settings">Ajustes de respaldo</string>
+    <plurals name="photos_backup_remaining">
+        <item quantity="one">Queda %1$s elemento por subir</item>
+        <item quantity="many">Quedan %1$s de elementos por subir</item>
+        <item quantity="other">Quedan %1$s elementos por subir</item>
+    </plurals>
     <string name="photos_error_load">No pudimos cargar tus fotos. Tu biblioteca sigue a salvo.</string>
     <string name="photos_card_backup_title">Respalda las fotos de este teléfono</string>
     <string name="photos_card_backup_body">Se cifran antes de salir y quedan en tu nube.</string>

@@ -68,7 +68,9 @@ private val viewerMetadata: Map<String, Any> = EntryInsets.FullBleed +
  * by their feature agent (Stage 21).
  */
 fun EntryProviderScope<Route>.bentoEntries(navigator: Navigator) {
-    entry<Route.Photos>(metadata = EntryInsets.Tabs) { PhotosRoute(photosNavigation(navigator), LocalNavAnimatedContentScope.current) }
+    entry<Route.Photos>(metadata = EntryInsets.Tabs) {
+        PhotosRoute(photosNavigation(navigator), LocalNavAnimatedContentScope.current, avatar = { AccountAvatarFor(navigator) })
+    }
     entry<Route.Files>(metadata = EntryInsets.Tabs) { key -> FilesDestination(navigator, key) }
     entry<Route.Collections>(metadata = EntryInsets.Tabs) { CollectionsRoute(collectionsNavigation(navigator)) }
     entry<Route.Search> { key -> SearchDestination(navigator, key) }

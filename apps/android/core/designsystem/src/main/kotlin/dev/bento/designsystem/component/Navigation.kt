@@ -255,7 +255,12 @@ public fun StatusAvatar(
 }
 
 internal fun initials(name: String): String =
-    name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "·" }
+    name.trim()
+        .split(Regex("\\s+"))
+        .filter { it.isNotEmpty() }
+        .take(2)
+        .joinToString("") { word -> String(Character.toChars(word.codePointAt(0))).uppercase() }
+        .ifEmpty { "·" }
 
 /** A top-level destination. [icon] should come from `BentoNavIcons` (stroke 1.75). */
 @Immutable

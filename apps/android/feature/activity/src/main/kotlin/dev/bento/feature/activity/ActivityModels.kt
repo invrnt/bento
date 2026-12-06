@@ -179,6 +179,8 @@ object StatusLines {
                     StatusLine.Waiting(o.backup.pending, o.backup.waitReason!!)
                 }
 
+            o.backupOn && (o.backup?.pending ?: 0) > 0 -> StatusLine.Uploading(o.backup!!.pending, a.uploads.etaSeconds)
+
             a.summary == "syncing" -> StatusLine.Syncing
 
             o.attention.isNotEmpty() -> StatusLine.Attention(o.attention.size)
@@ -193,13 +195,16 @@ object StatusLines {
 
         o.attention.isNotEmpty() -> AvatarStatus.Attention
 
-        o.paused || o.policy?.effectivePaused == true -> AvatarStatus.Paused
+        o.paused || o.policy?.effectivePaused == true ||
+            (o.backupOn && (o.backup?.pending ?: 0) > 0 && o.backup?.waitReason == WaitReason.Battery) -> AvatarStatus.Paused
 
-        o.activity.uploads.count > 0 || o.activity.downloads.count > 0 || o.activity.summary in setOf(
-            "uploading",
-            "downloading",
-            "syncing"
-        ) ->
+        o.activity.uploads.count > 0 || o.activity.downloads.count > 0 ||
+            (o.backupOn && (o.backup?.pending ?: 0) > 0 && o.backup?.waitReason == null) ||
+            o.activity.summary in setOf(
+                "uploading",
+                "downloading",
+                "syncing"
+            ) ->
             AvatarStatus.Syncing
 
         else -> AvatarStatus.Idle

@@ -9,6 +9,7 @@ import coil3.ImageLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.generated.AssetResponse
 import dev.bento.api.generated.PhotoMemoryResponse
+import dev.bento.data.BackupLiveProgress
 import dev.bento.data.PhoneFoldersRepository
 import dev.bento.data.SessionRepository
 import dev.bento.data.TimelineFilter
@@ -82,7 +83,7 @@ class PhotosViewModel @Inject constructor(
     private val prefs: MediaPreferences,
     private val memoriesPrefs: MemoriesPreferences,
     private val uploads: UploadCoordinator,
-    invalidations: dev.bento.data.Invalidations,
+    private val invalidations: dev.bento.data.Invalidations,
     val actions: MediaActions,
     val imageLoader: ImageLoader,
     val sessions: ViewerSessions
@@ -114,6 +115,22 @@ class PhotosViewModel @Inject constructor(
     private val backupOn = MutableStateFlow<Boolean?>(null)
     private val _account = MutableStateFlow(AccountSummary(null, AvatarStatus.Idle))
     val account: StateFlow<AccountSummary> = _account.asStateFlow()
+    private val rawBackupProgress = MutableStateFlow<BackupLiveProgress?>(null)
+    private var lastObservedDone = -1
+
+    /** Live first-backup / ongoing upload progress shown on Photos (null when completely idle). */
+    val backupProgress: StateFlow<BackupLiveProgress?> = combine(rawBackupProgress, uploads.state) { snap, uploadState ->
+        val manualActive = uploadState.rows.count { it.status == UploadStatus.Queued || it.status == UploadStatus.Copying }
+        when {
+            snap != null && (snap.active || manualActive > 0) -> snap.copy(
+                uploadsActive = snap.uploadsActive + manualActive
+            )
+
+            manualActive > 0 -> BackupLiveProgress(uploadsActive = manualActive)
+
+            else -> null
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val card: StateFlow<PhotosCard?> = combine(signedIn, kitSaved, partial, backupOn, prefs.backupCardDismissedAt) { s, k, p, b, d ->
         PhotosCards.pick(s, k, p, b, d, System.currentTimeMillis())
@@ -147,14 +164,25 @@ class PhotosViewModel @Inject constructor(
         // Debounced: every server event invalidates all topics, and a busy backup sends many.
         @OptIn(kotlinx.coroutines.FlowPreview::class)
         invalidations.topics
-            .filter { topics -> topics.any { it == Topic.ACCOUNT || it == Topic.SETTINGS || it == Topic.DEVICES } }
+            .filter { topics ->
+                topics.any { it == Topic.ACCOUNT || it == Topic.SETTINGS || it == Topic.DEVICES || it == Topic.ACTIVITY || it == Topic.TIMELINE }
+            }
             .debounce(1_500)
             .onEach { refreshStatus() }
             .launchIn(viewModelScope)
+        // While backup or manual uploads are active, poll live progress so counters & bars stay responsive.
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(PROGRESS_POLL_MS)
+                val current = rawBackupProgress.value
+                if (current != null && current.active) refreshBackupProgress()
+            }
+        }
     }
 
     private companion object {
         const val STATUS_SETTLE_MS = 4_000L
+        const val PROGRESS_POLL_MS = 3_000L
     }
 
     fun refreshStatus() {
@@ -173,8 +201,20 @@ class PhotosViewModel @Inject constructor(
                 backupOn.value = folders.any { it.enabled }
                 partial.value = phoneFolders.partialAccessVisible()
             }
+            refreshBackupProgress()
         }
         refreshMemories()
+    }
+
+    private suspend fun refreshBackupProgress() {
+        runCatching { phoneFolders.backupLiveProgress() }.onSuccess { snap ->
+            rawBackupProgress.value = snap
+            val progressMark = snap.filesDone + snap.uploadedToday
+            if (lastObservedDone >= 0 && progressMark > lastObservedDone) {
+                invalidations.invalidate(Topic.TIMELINE)
+            }
+            lastObservedDone = progressMark
+        }
     }
 
     /** Recuerdos are per local day: fetched once per day (on open and on resume after midnight). */
