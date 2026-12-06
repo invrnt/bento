@@ -77,9 +77,19 @@ import type { FileTypeKind } from "./fileType";
 import { getFileTypeKind } from "./fileType";
 import type { UploadProgress, UploadSummary } from "./folderUpload";
 import { selectionFromDataTransfer, selectionFromFiles, uploadSelection } from "./folderUpload";
+import type { MarqueeLayout } from "./marquee";
 import { useDriveItems, useDriveSearch } from "./useDriveQueries";
+import { useMarqueeSelection } from "./useMarqueeSelection";
 
 type LayoutMode = "grid" | "list";
+
+const gridMarqueeLayout = {
+  gap: 12,
+  kind: "grid",
+  minColumnWidth: 168,
+  rowHeight: 204,
+} as const satisfies MarqueeLayout;
+const listMarqueeLayout = { kind: "list", rowHeight: 56 } as const satisfies MarqueeLayout;
 
 type PendingAction =
   | { type: "create-folder" }
@@ -156,6 +166,8 @@ export function DriveBrowser({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepthRef = useRef(0);
+  const entriesAreaRef = useRef<HTMLDivElement | null>(null);
+  const marqueeBaseRef = useRef<{ before: Set<string>; kept: Set<string> }>({ before: new Set(), kept: new Set() });
   const uploading = uploadProgress !== null;
 
   const itemsState = useDriveItems(api, folderId, reloadKey);
@@ -218,6 +230,23 @@ export function DriveBrowser({
   function clearSelection() {
     setSelectedKeys(new Set());
   }
+
+  const marquee = useMarqueeSelection(entriesAreaRef, {
+    count: visibleEntries.length,
+    layout: layout === "grid" ? gridMarqueeLayout : listMarqueeLayout,
+    onBegin: (additive) => {
+      marqueeBaseRef.current = { before: selectedKeys, kept: additive ? selectedKeys : new Set() };
+    },
+    onCancel: () => setSelectedKeys(marqueeBaseRef.current.before),
+    onChange: (indexes) => {
+      const next = new Set(marqueeBaseRef.current.kept);
+      for (const index of indexes) {
+        next.add(entryKey(visibleEntries[index]));
+      }
+      setSelectedKeys(next);
+    },
+    onClickEmpty: clearSelection,
+  });
 
   function submitSearch() {
     clearSelection();
@@ -690,14 +719,19 @@ export function DriveBrowser({
                 someVisibleSelected={someVisibleSelected}
               />
               {layout === "list" ? <ListHeader /> : null}
-              <div className="relative min-h-[26rem] flex-1">
+              <div
+                className={cx("relative min-h-[26rem] flex-1", marquee.box && "select-none")}
+                data-testid="drive-entries"
+                onPointerDown={marquee.onPointerDown}
+                ref={entriesAreaRef}
+              >
                 {layout === "grid" ? (
                   <VirtualGrid
                     fill
-                    gap={12}
+                    gap={gridMarqueeLayout.gap}
                     getKey={(entry) => `${entry.kind}-${entry.id}`}
                     items={visibleEntries}
-                    minColumnWidth={168}
+                    minColumnWidth={gridMarqueeLayout.minColumnWidth}
                     renderItem={(entry) => (
                       <DriveGridCard
                         entry={entry}
@@ -708,11 +742,11 @@ export function DriveBrowser({
                         selectionMode={selectionMode}
                       />
                     )}
-                    rowHeight={204}
+                    rowHeight={gridMarqueeLayout.rowHeight}
                   />
                 ) : (
                   <VirtualList
-                    estimateSize={56}
+                    estimateSize={listMarqueeLayout.rowHeight}
                     fill
                     getKey={(entry) => `${entry.kind}-${entry.id}`}
                     items={visibleEntries}
@@ -728,6 +762,14 @@ export function DriveBrowser({
                     )}
                   />
                 )}
+                {marquee.box ? (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute z-20 rounded-sm border border-accent bg-accent/15"
+                    data-testid="drive-marquee"
+                    style={marquee.box}
+                  />
+                ) : null}
               </div>
             </>
           ) : null}
