@@ -195,3 +195,17 @@ Append-only log written by `scripts/local-ci.sh --record orchestration/execution
 | desktop | npm-ci | PASS | 6s |  |
 | desktop | vitest | PASS | 3s | Tests 346 passed (346) |
 | desktop | tsc-main | PASS | 2s |  |
+
+### Local CI PASS — `3044bb6085` (fix/android-backup-worker)
+
+- Commit `3044bb608560694287d1da36b079130290ab243e` · tree `1ca89013ab48e57c0966908d4c4b0f6d53029000` · Android: ship the model manifest, one Telegram client per event loop, embed Telegram credentials in release APKs
+- Ran 2026-12-05T20:27:40-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 4m08s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/3044bb6085-20261205-202331`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 1s |  |
+| backend | pytest | PASS | 4m04s | 2312 passed, 3 skipped, 13 deselected, 5 warnings in 239.90s (0:03:59) |
+| release | unittest | PASS | 2s | Ran 58 tests in 1.745s |
+| release | version-check | PASS | 0s |  |

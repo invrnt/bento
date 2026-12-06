@@ -122,6 +122,10 @@ else
     die "no release keystore: set BENTO_ANDROID_KEYSTORE (+ _PASSWORD, _KEY_ALIAS, _KEY_PASSWORD) or bentoRelease* in $GRADLE_PROPS"
   fi
   [ -n "${BENTO_UPDATE_PUBLIC_KEY:-}" ] || die "BENTO_UPDATE_PUBLIC_KEY is required (it is embedded in the app and must match the signing key)"
+  # Without these the APK cannot sign in to Telegram (a stored session is ignored and the app opens on Welcome).
+  for name in BENTO_TELEGRAM_API_ID BENTO_TELEGRAM_API_HASH BENTO_RELAY_URL; do
+    [ -n "${!name:-}" ] || die "$name is required (production builds embed it)"
+  done
   [ -n "${BENTO_UPDATE_SIGNING_KEY_FILE:-}${BENTO_UPDATE_SIGNING_KEY:-}" ] || die "set BENTO_UPDATE_SIGNING_KEY_FILE (or BENTO_UPDATE_SIGNING_KEY)"
   [ -z "$(git -C "$REPO_ROOT" status --porcelain)" ] || die "working tree is not clean"
   [ "$(git -C "$REPO_ROOT" rev-parse -q --verify "refs/tags/$TAG^{commit}" || true)" = "$COMMIT" ] || die "tag $TAG must exist and point at HEAD"
@@ -146,7 +150,10 @@ build() {
     "-PbentoBuildPython=$BUILD_PYTHON" "-PbentoUpdatePublicKey=$BENTO_UPDATE_PUBLIC_KEY"
     "-PbentoSiteHost=$BENTO_SITE_HOST" "-PbentoSiteUrl=$BENTO_SITE_URL")
   [ -n "$FEED_URL" ] && args+=("-PbentoUpdateFeedUrl=$FEED_URL")
-  (cd "$ANDROID_DIR" && ./gradlew --quiet "${args[@]}")
+  # Through the environment, not -P, so the API hash never shows up in the process list.
+  (cd "$ANDROID_DIR" && ORG_GRADLE_PROJECT_bentoTelegramApiId="${BENTO_TELEGRAM_API_ID:-}" \
+    ORG_GRADLE_PROJECT_bentoTelegramApiHash="${BENTO_TELEGRAM_API_HASH:-}" ORG_GRADLE_PROJECT_bentoRelayUrl="${BENTO_RELAY_URL:-}" \
+    ./gradlew --quiet "${args[@]}")
   cp "$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk" "$OUT/$name"
   chmod 644 "$OUT/$name"
   cp "$ANDROID_DIR/app/build/outputs/mapping/release/mapping.txt" "$OUT/mapping/${name%.apk}-mapping.txt"
