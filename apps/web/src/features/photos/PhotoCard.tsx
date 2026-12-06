@@ -1,6 +1,6 @@
 import { Check, Heart, Play } from "lucide-react";
 import type { MouseEvent } from "react";
-import { memo, useEffect, useState } from "react";
+import { memo, useState } from "react";
 import type { PhotoAsset } from "../../api/photos";
 import { assetThumbnailUrl } from "../../api/photos";
 import type { MenuItem } from "../../components/Menu";
@@ -53,7 +53,7 @@ export const PhotoCard = memo(function PhotoCard({
   showFavoriteMarker = true,
   size,
 }: PhotoCardProps) {
-  const [loaded, setLoaded] = useState(false);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const isVideo = asset.kind === "video";
   const placeholder = placeholderFor(asset.thumbhash);
   const rotation = asset.rotation % 360;
@@ -62,10 +62,7 @@ export const PhotoCard = memo(function PhotoCard({
   // When the API explicitly reports `thumbnail_etag: null`, no resolvable thumbnail exists yet
   // (e.g. a peer has not uploaded it); keep the ThumbHash blur without firing doomed 404 requests.
   const thumbnailSrc = asset.thumbnail_etag === null ? null : assetThumbnailUrl(asset, 256);
-
-  useEffect(() => {
-    setLoaded(false);
-  }, [thumbnailSrc]);
+  const loaded = Boolean(thumbnailSrc) && loadedSrc === thumbnailSrc;
 
   const tile = (
     // biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only helper (backdrop/propagation guard)
@@ -95,8 +92,8 @@ export const PhotoCard = memo(function PhotoCard({
           decoding="async"
           draggable={false}
           loading="eager"
-          onError={() => setLoaded(false)}
-          onLoad={() => setLoaded(true)}
+          onError={() => setLoadedSrc(null)}
+          onLoad={() => setLoadedSrc(thumbnailSrc)}
           src={thumbnailSrc}
           style={transform ? { transform: selected ? `${transform} scale(0.9)` : transform } : undefined}
         />
