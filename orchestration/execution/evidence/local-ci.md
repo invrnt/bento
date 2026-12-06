@@ -416,3 +416,15 @@ BUILD FAILED in 3m 12s
 |---|---|---|---|---|
 | android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
 | android-fast | gradle | PASS | 3m04s | BUILD SUCCESSFUL in 3m 2s |
+
+### Local CI PASS — `574a80ddb4` (fix/transfer-notification)
+
+- Commit `574a80ddb4d11fc65d29e5476c5291e87df0e273` · tree `eeb51aea0e37d6f84f6c3a4bebc388a54856502e` · Transfer notification follows real upload progress over the whole backup batch
+- Ran 2026-12-05T21:53:30-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 4m06s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/574a80ddb4-20261205-214923`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 1s |  |
+| backend | pytest | PASS | 4m05s | 2324 passed, 3 skipped, 13 deselected, 5 warnings in 241.02s (0:04:01) |
