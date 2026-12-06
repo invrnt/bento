@@ -44,7 +44,9 @@ def test_install_routes_logging_and_stdout_to_a_redacted_file(tmp_path: Path, cl
     original_stdout = sys.stdout
     path = redaction.install(tmp_path / "logs", mirror=False, secrets=("hunter2-token",))
     assert redaction.install(tmp_path / "logs", mirror=False) == path  # idempotent
-    logging.getLogger("bento.test").warning("token is %s", "hunter2-token")
+    logger = logging.getLogger("bento.test")
+    logger.disabled = False  # an earlier Alembic fileConfig in this process disables existing loggers
+    logger.warning("token is %s", "hunter2-token")
     print("printed hunter2-token")
     sys.stdout.flush()
     try:

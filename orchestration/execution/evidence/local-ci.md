@@ -598,3 +598,87 @@ FAILED tests/unit/android/test_engine_logging.py::test_install_routes_logging_an
 1 failed, 2427 passed, 3 skipped, 13 warnings in 98.52s (0:01:38)
 ```
 </details>
+
+### Local CI FAIL — `d2b867919d` (feat/peer-indexing-and-backup-ui)
+
+- Commit `d2b867919d46166a4b9edc27a2f326439d4820f6` · tree `a2aacdac9e926b9c36fa88d51085636d96bd4d8e` · Android: ktlint line length in backup progress
+- Ran 2026-12-05T23:44:19-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 1m50s · parallel lanes · pytest -n 4
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/d2b867919d-20261205-234228`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 0s |  |
+| backend | pytest | FAIL | 1m45s | exit 1; 1 failed, 2427 passed, 3 skipped, 13 warnings in 103.35s (0:01:43) |
+| release | unittest | PASS | 2s | Ran 58 tests in 1.675s |
+| release | version-check | PASS | 1s |  |
+| web | npm-ci | PASS | 3s |  |
+| web | vitest | PASS | 15s | Tests 400 passed (400) |
+| web | build | PASS | 12s |  |
+| desktop | npm-ci | PASS | 5s |  |
+| desktop | vitest | PASS | 4s | Tests 347 passed (347) |
+| desktop | tsc-main | PASS | 2s |  |
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 36s | exit 1; BUILD FAILED in 35s |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':core:data:detekt'.
+> Analysis failed with 1 issues.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 35s
+171 actionable tasks: 14 executed, 157 up-to-date
+```
+`backend--pytest.log`
+```
+tests/conftest.py:14
+  /home/jc/.cache/bento-local-ci/wt/d2b867919d-20261205-234228/apps/api/tests/conftest.py:14: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient
+
+tests/unit/test_desktop_launcher.py::test_desktop_api_startup_failure_announces_nothing_and_fails_the_process
+tests/cli/test_cli_drive_integration.py::test_mkdir_p_is_idempotent_and_reuses_folders
+tests/cli/test_cli_drive_integration.py::test_status_and_human_ls_in_spanish
+  /home/jc/.cache/bento-local-ci/wt/d2b867919d-20261205-234228/apps/api/.venv/lib/python3.13/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+tests/unit/test_desktop_launcher.py::test_desktop_api_startup_failure_announces_nothing_and_fails_the_process
+tests/cli/test_cli_drive_integration.py::test_mkdir_p_is_idempotent_and_reuses_folders
+tests/cli/test_cli_drive_integration.py::test_status_and_human_ls_in_spanish
+  /home/jc/.cache/bento-local-ci/wt/d2b867919d-20261205-234228/apps/api/.venv/lib/python3.13/site-packages/uvicorn/protocols/websockets/websockets_impl.py:17: DeprecationWarning: websockets.server.WebSocketServerProtocol is deprecated
+    from websockets.server import WebSocketServerProtocol
+
+tests/integration/search/test_composite_search.py::test_date_type_folder_filters_and_facets
+tests/integration/search/test_composite_search.py::test_date_type_folder_filters_and_facets
+  /home/jc/.cache/bento-local-ci/wt/d2b867919d-20261205-234228/apps/api/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py:952: DeprecationWarning: The default datetime adapter is deprecated as of Python 3.12; see the sqlite3 documentation for suggested replacement recipes
+    cursor.execute(statement, parameters)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/unit/android/test_engine_logging.py::test_install_routes_logging_and_stdout_to_a_redacted_file - AssertionError: assert 'token is <redacted>' in '2026-12-05 23:43:21,566 INFO stdout printed <redacted>\n'
+1 failed, 2427 passed, 3 skipped, 13 warnings in 103.35s (0:01:43)
+```
+</details>

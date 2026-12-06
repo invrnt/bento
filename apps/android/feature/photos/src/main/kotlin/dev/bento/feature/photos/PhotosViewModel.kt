@@ -164,9 +164,7 @@ class PhotosViewModel @Inject constructor(
         // Debounced: every server event invalidates all topics, and a busy backup sends many.
         @OptIn(kotlinx.coroutines.FlowPreview::class)
         invalidations.topics
-            .filter { topics ->
-                topics.any { it == Topic.ACCOUNT || it == Topic.SETTINGS || it == Topic.DEVICES || it == Topic.ACTIVITY || it == Topic.TIMELINE }
-            }
+            .filter { topics -> topics.any { it in STATUS_TOPICS } }
             .debounce(1_500)
             .onEach { refreshStatus() }
             .launchIn(viewModelScope)
@@ -182,6 +180,7 @@ class PhotosViewModel @Inject constructor(
 
     private companion object {
         const val STATUS_SETTLE_MS = 4_000L
+        val STATUS_TOPICS = setOf(Topic.ACCOUNT, Topic.SETTINGS, Topic.DEVICES, Topic.ACTIVITY, Topic.TIMELINE)
         const val PROGRESS_POLL_MS = 3_000L
     }
 

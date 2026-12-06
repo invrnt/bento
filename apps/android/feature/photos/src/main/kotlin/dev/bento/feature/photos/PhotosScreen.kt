@@ -537,12 +537,15 @@ private fun backupDetail(progress: BackupLiveProgress): String {
     val context = LocalContext.current
     val countPart = when {
         progress.scanning && progress.filesTotal == 0 -> stringResource(StringsR.string.photos_backup_scanning_detail)
+
         progress.filesTotal > 0 -> stringResource(
             StringsR.string.photos_backup_count_of,
             formatCount(progress.filesDone),
             formatCount(progress.filesTotal)
         )
+
         progress.totalPending > 0 -> pluralCountResource(StringsR.plurals.photos_backup_remaining, progress.totalPending)
+
         else -> stringResource(StringsR.string.photos_backup_scanning_detail)
     }
     val bytesPart = if (progress.bytesTotal > 0L) {
