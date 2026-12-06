@@ -1,6 +1,6 @@
 import type { DriveApi } from "../../api/drive";
 import { settleDeletes } from "../trash/undoableDelete";
-import type { DriveEntry } from "./driveModel";
+import type { DriveEntry, DriveEntryKind } from "./driveModel";
 
 /** Moves entries to trash one by one and reports which ids moved (for a partial-failure undo). */
 export function trashDriveEntries(
@@ -14,20 +14,6 @@ export function trashDriveEntries(
   );
 }
 
-export async function moveDriveEntries(
-  api: DriveApi,
-  entries: DriveEntry[],
-  targetFolderId: string | null,
-): Promise<void> {
-  await Promise.all(
-    entries.map((entry) =>
-      entry.kind === "folder"
-        ? api.moveFolder({ folderId: entry.id, parentId: targetFolderId })
-        : api.moveAsset({ assetId: entry.id, folderId: targetFolderId }),
-    ),
-  );
-}
-
 export function downloadableDriveEntries(entries: DriveEntry[]): DriveEntry[] {
   return entries.filter((entry) => entry.kind === "asset");
 }
@@ -36,4 +22,25 @@ export function downloadDriveEntries(api: DriveApi, entries: DriveEntry[], open:
   for (const entry of downloadableDriveEntries(entries)) {
     open(api.downloadUrl(entry.id));
   }
+}
+
+export type MoveTarget = { id: string; kind: DriveEntryKind };
+
+/** Moves each entry on its own so a partial failure still reports what moved. */
+export async function settleMoves<T extends MoveTarget>(
+  api: DriveApi,
+  items: T[],
+  targetFolderId: string | null,
+): Promise<{ errors: unknown[]; moved: T[] }> {
+  const results = await Promise.allSettled(
+    items.map((item) =>
+      item.kind === "folder"
+        ? api.moveFolder({ folderId: item.id, parentId: targetFolderId })
+        : api.moveAsset({ assetId: item.id, folderId: targetFolderId }),
+    ),
+  );
+  return {
+    errors: results.flatMap((result) => (result.status === "rejected" ? [result.reason] : [])),
+    moved: items.filter((_, index) => results[index].status === "fulfilled"),
+  };
 }

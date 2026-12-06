@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "../../api/client";
 import type { DriveApi, DriveAsset, DriveFolder, DriveItemsResponse, DriveSearchResponse } from "../../api/drive";
 import { clearToasts, ToastViewport } from "../../components/Toast";
 import type { DriveBrowserProps } from "../../features/drive/DriveBrowser";
@@ -184,31 +185,180 @@ describe("DriveBrowser", () => {
     folderView.unmount();
   });
 
-  it("moves assets and folders from the action menu", async () => {
+  it("moves a file with the folder picker of the Move dialog", async () => {
     const api = createApi();
-    const assetView = render(<DriveBrowser api={api} />);
+    renderDrive({ api });
     await screen.findByText("factura.pdf");
 
     openMenu("Acciones factura.pdf");
     fireEvent.click(screen.getByRole("menuitem", { name: "Mover" }));
-    fireEvent.change(await screen.findByLabelText("ID de carpeta destino"), { target: { value: "folder_docs" } });
-    submitDialog("Guardar");
+    const picker = await screen.findByRole("tree", { name: "Carpeta de destino" });
+    const moveHere = screen.getByRole("button", { name: "Mover aquí" });
+    expect(moveHere).toBeDisabled();
+
+    fireEvent.click(await within(picker).findByRole("treeitem", { name: "Documentos" }));
+    expect(within(picker).getByRole("treeitem", { name: "Documentos" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(moveHere);
 
     await waitFor(() =>
       expect(api.moveAsset).toHaveBeenCalledWith({ assetId: "asset_invoice", folderId: "folder_docs" }),
     );
-    assetView.unmount();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByText("«factura.pdf» se movió a Documentos")).toBeInTheDocument();
+  });
 
-    const folderView = render(<DriveBrowser api={api} />);
-    await screen.findAllByText("Documentos");
+  it("keeps a folder out of its own subtree and its current place in the picker", async () => {
+    const api = createApi();
+    renderDrive({ api });
+    await screen.findByText("factura.pdf");
 
     openMenu("Acciones Documentos");
     fireEvent.click(screen.getByRole("menuitem", { name: "Mover" }));
-    fireEvent.change(await screen.findByLabelText("ID de carpeta destino"), { target: { value: "" } });
-    submitDialog("Guardar");
+    const picker = await screen.findByRole("tree", { name: "Carpeta de destino" });
+    const self = await within(picker).findByRole("treeitem", { name: "Documentos" });
+    expect(self).toHaveAttribute("aria-disabled", "true");
+    expect(self).not.toHaveAttribute("aria-expanded");
 
-    await waitFor(() => expect(api.moveFolder).toHaveBeenCalledWith({ folderId: "folder_docs", parentId: null }));
-    folderView.unmount();
+    fireEvent.click(self);
+    fireEvent.click(within(picker).getByRole("treeitem", { name: "Raíz" }));
+    // Documentos is already in the root.
+    expect(screen.getByRole("button", { name: "Mover aquí" })).toBeDisabled();
+    expect(api.moveFolder).not.toHaveBeenCalled();
+  });
+
+  it("chooses the destination with the keyboard and confirms with Enter", async () => {
+    const api = createApi();
+    renderDrive({ api });
+    await screen.findByText("factura.pdf");
+
+    openMenu("Acciones factura.pdf");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mover" }));
+    const picker = await screen.findByRole("tree", { name: "Carpeta de destino" });
+    await within(picker).findByRole("treeitem", { name: "Documentos" });
+    const root = within(picker).getByRole("treeitem", { name: "Raíz" });
+    expect(root).toHaveAttribute("tabindex", "0");
+
+    act(() => root.focus());
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+    const docs = within(picker).getByRole("treeitem", { name: "Documentos" });
+    expect(docs).toHaveFocus();
+    fireEvent.keyDown(picker, { key: "Enter" });
+    expect(docs).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(picker, { key: "Enter" });
+
+    await waitFor(() =>
+      expect(api.moveAsset).toHaveBeenCalledWith({ assetId: "asset_invoice", folderId: "folder_docs" }),
+    );
+  });
+
+  it("moves a file into a folder by drag and drop and undoes from the toast", async () => {
+    const api = createApi();
+    renderDrive({ api });
+    await screen.findByText("factura.pdf");
+
+    const dataTransfer = fakeDataTransfer();
+    const file = cardFor("factura.pdf");
+    const folderCard = cardFor("Documentos");
+    fireEvent.dragStart(file, { dataTransfer });
+    fireEvent.dragOver(folderCard, { dataTransfer });
+    expect(folderCard).toHaveAttribute("data-drop-target");
+    expect(screen.queryByText("Suelta para subir y organizar")).not.toBeInTheDocument();
+    fireEvent.drop(folderCard, { dataTransfer });
+    fireEvent.dragEnd(file, { dataTransfer });
+
+    await waitFor(() =>
+      expect(api.moveAsset).toHaveBeenCalledWith({ assetId: "asset_invoice", folderId: "folder_docs" }),
+    );
+    expect(api.uploadFiles).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Deshacer" }));
+
+    await waitFor(() => expect(api.moveAsset).toHaveBeenLastCalledWith({ assetId: "asset_invoice", folderId: null }));
+    expect(await screen.findByText("Movimiento deshecho")).toBeInTheDocument();
+  });
+
+  it("moves a dragged file into a folder of the tree", async () => {
+    const api = createApi();
+    renderDrive({ api });
+    await screen.findByText("factura.pdf");
+
+    const tree = screen.getByRole("complementary", { name: "Árbol de archivos de Drive" });
+    const node = (await within(tree).findByRole("button", { name: "Documentos" })).parentElement as HTMLElement;
+    const dataTransfer = fakeDataTransfer();
+    fireEvent.dragStart(cardFor("factura.pdf"), { dataTransfer });
+    fireEvent.dragOver(node, { dataTransfer });
+    fireEvent.drop(node, { dataTransfer });
+
+    await waitFor(() =>
+      expect(api.moveAsset).toHaveBeenCalledWith({ assetId: "asset_invoice", folderId: "folder_docs" }),
+    );
+    expect(await screen.findByText("«factura.pdf» se movió a Documentos")).toBeInTheDocument();
+  });
+
+  it("refuses to drop a folder onto itself or where it already is", async () => {
+    const api = createApi();
+    renderDrive({ api });
+    await screen.findByText("factura.pdf");
+
+    const dataTransfer = fakeDataTransfer();
+    const folderCard = cardFor("Documentos");
+    fireEvent.dragStart(folderCard, { dataTransfer });
+    fireEvent.dragOver(folderCard, { dataTransfer });
+    expect(folderCard).not.toHaveAttribute("data-drop-target");
+    fireEvent.drop(folderCard, { dataTransfer });
+
+    fireEvent.dragStart(folderCard, { dataTransfer });
+    const tree = screen.getByRole("complementary", { name: "Árbol de archivos de Drive" });
+    const root = within(tree).getByRole("button", { name: "Raíz" }).parentElement as HTMLElement;
+    fireEvent.drop(root, { dataTransfer });
+
+    expect(api.moveFolder).not.toHaveBeenCalled();
+  });
+
+  it("drags the whole selection, skipping the folder it is dropped on", async () => {
+    const api = createApi();
+    renderDrive({ api });
+    await screen.findByText("factura.pdf");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar factura.pdf" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar Documentos" }));
+    const dataTransfer = fakeDataTransfer();
+    fireEvent.dragStart(cardFor("factura.pdf"), { dataTransfer });
+    fireEvent.drop(cardFor("Documentos"), { dataTransfer });
+
+    await waitFor(() =>
+      expect(api.moveAsset).toHaveBeenCalledWith({ assetId: "asset_invoice", folderId: "folder_docs" }),
+    );
+    expect(api.moveFolder).not.toHaveBeenCalled();
+  });
+
+  it("explains a refused folder move", async () => {
+    const archive: DriveFolder = { ...folder, id: "folder_archive", name: "Archivo" };
+    const api = createApi({
+      listItems: vi.fn(async () => ({
+        breadcrumbs: [],
+        items: [
+          { folder, type: "folder" as const },
+          { folder: archive, type: "folder" as const },
+        ],
+        next_cursor: null,
+      })),
+      moveFolder: vi.fn(async () => {
+        throw new ApiError("Conflict", 409, { error: { code: "invalid_folder_move", message: "cycle" } });
+      }),
+    });
+    renderDrive({ api });
+    await screen.findByRole("button", { name: "Abrir Archivo" });
+
+    const dataTransfer = fakeDataTransfer();
+    fireEvent.dragStart(cardFor("Documentos"), { dataTransfer });
+    fireEvent.drop(cardFor("Archivo"), { dataTransfer });
+
+    await waitFor(() =>
+      expect(api.moveFolder).toHaveBeenCalledWith({ folderId: "folder_docs", parentId: "folder_archive" }),
+    );
+    expect(
+      await screen.findByText("Una carpeta no se puede mover dentro de sí misma ni de sus subcarpetas."),
+    ).toBeInTheDocument();
   });
 
   it("moves assets and folders to trash at once and undoes from the toast", async () => {
@@ -256,7 +406,18 @@ describe("DriveBrowser", () => {
   });
 
   it("selects files and folders together and moves them in bulk", async () => {
-    const api = createApi();
+    const archive: DriveFolder = { ...folder, id: "folder_archive", name: "Archivo" };
+    const api = createApi({
+      listItems: vi.fn(async () => ({
+        breadcrumbs: [],
+        items: [
+          { folder, type: "folder" as const },
+          { folder: archive, type: "folder" as const },
+          { asset, type: "asset" as const },
+        ],
+        next_cursor: null,
+      })),
+    });
     render(<DriveBrowser api={api} />);
     await screen.findByText("factura.pdf");
 
@@ -265,8 +426,9 @@ describe("DriveBrowser", () => {
     expect(screen.getByText("2 seleccionados")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Mover seleccionados" }));
-    fireEvent.change(await screen.findByLabelText("ID de carpeta destino"), { target: { value: "folder_archive" } });
-    submitDialog("Guardar");
+    const picker = await screen.findByRole("tree", { name: "Carpeta de destino" });
+    fireEvent.click(await within(picker).findByRole("treeitem", { name: "Archivo" }));
+    submitDialog("Mover aquí");
 
     await waitFor(() => {
       expect(api.moveFolder).toHaveBeenCalledWith({ folderId: "folder_docs", parentId: "folder_archive" });
@@ -545,4 +707,12 @@ function openMenu(name: string) {
 function submitDialog(name: string) {
   const dialog = screen.getByRole("dialog");
   fireEvent.click(within(dialog).getByRole("button", { name }));
+}
+
+function cardFor(name: string): HTMLElement {
+  return screen.getByRole("button", { name: `Abrir ${name}` }).closest("article") as HTMLElement;
+}
+
+function fakeDataTransfer() {
+  return { dropEffect: "none", effectAllowed: "all", files: [], items: [], setData: vi.fn(), types: [] };
 }
