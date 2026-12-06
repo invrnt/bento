@@ -271,20 +271,7 @@ private fun PhoneStep(state: SignInState, actions: SignInActions, modifier: Modi
             )
         }
     ) {
-        ListRow(
-            headline = state.country.name(),
-            supporting = stringResource(StringsR.string.onboarding_phone_country_code, state.country.dialCode),
-            leading = { Text(state.country.flag, style = BentoTheme.typography.sectionTitle) },
-            trailing = {
-                dev.bento.designsystem.component.BentoIcon(
-                    BentoIcons.ChevronDown,
-                    contentDescription = null,
-                    tint = BentoTheme.colors.inkMuted
-                )
-            },
-            onClick = { picking = true },
-            onClickLabel = stringResource(StringsR.string.onboarding_phone_country_change)
-        )
+        CountryRow(state.country) { picking = true }
         Spacer(Modifier.height(12.dp))
         BentoTextField(
             state = number,
@@ -321,6 +308,24 @@ private fun PhoneStep(state: SignInState, actions: SignInActions, modifier: Modi
             onDismiss = { picking = false }
         )
     }
+}
+
+@Composable
+private fun CountryRow(country: Country, onClick: () -> Unit) {
+    ListRow(
+        headline = country.name(),
+        supporting = stringResource(StringsR.string.onboarding_phone_country_code, country.dialCode),
+        leading = { Text(country.flag, style = BentoTheme.typography.sectionTitle) },
+        trailing = {
+            dev.bento.designsystem.component.BentoIcon(
+                BentoIcons.ChevronDown,
+                contentDescription = null,
+                tint = BentoTheme.colors.inkMuted
+            )
+        },
+        onClick = onClick,
+        onClickLabel = stringResource(StringsR.string.onboarding_phone_country_change)
+    )
 }
 
 @Composable
