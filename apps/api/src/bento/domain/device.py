@@ -157,7 +157,10 @@ def wait_reason(
     if job_class in bulk:
         if conditions.hot:
             return WaitReason.THERMAL
-        if conditions.low_battery or conditions.power_save:
+        if conditions.low_battery:
+            return WaitReason.BATTERY
+        # Battery saver only holds back optional indexing: a backup costs ~0.5-1 % battery per GB, so it keeps going.
+        if job_class == JobClass.INDEXING and conditions.power_save and not conditions.charging:
             return WaitReason.BATTERY
     if job_class == JobClass.INDEXING and policy.ocr_requires_charging and not conditions.charging:
         return WaitReason.CHARGING

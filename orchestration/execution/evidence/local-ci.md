@@ -358,3 +358,61 @@ BUILD FAILED in 4m 28s
 |---|---|---|---|---|
 | android-fast | generators | PASS | 1s | node --test: 12 pass, 0 fail |
 | android-fast | gradle | PASS | 3m48s | BUILD SUCCESSFUL in 3m 47s |
+
+### Local CI FAIL — `f93de9ca1e` (fix/battery-saver)
+
+- Commit `f93de9ca1e828e61aac700610976045398f4562d` · tree `33b84bf972cf8ab7893c1d5212e9695c36f67ad7` · Backup keeps going in battery saver; battery saver only defers OCR/embeddings off the charger
+- Ran 2026-12-05T21:43:42-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 7m19s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/f93de9ca1e-20261205-213622`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 0s |  |
+| backend | pytest | PASS | 4m05s | 2322 passed, 3 skipped, 13 deselected, 5 warnings in 240.02s (0:04:00) |
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 3m12s | exit 1; BUILD FAILED in 3m 12s; 72 tests completed, 1 failed |
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+
+> Task :feature:settings:testDebugUnitTest FAILED
+> Task :feature:settings:finalizeTestRoborazziDebug
+> Task :feature:viewer:testDebugUnitTest
+> Task :feature:viewer:finalizeTestRoborazziDebug
+
+[Incubating] Problems report is available at: file:///home/jc/.cache/bento-local-ci/wt/f93de9ca1e-20261205-213622/apps/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':feature:settings:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/jc/.cache/bento-local-ci/wt/f93de9ca1e-20261205-213622/apps/android/feature/settings/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 3m 12s
+1085 actionable tasks: 478 executed, 607 from cache
+```
+</details>
+
+### Local CI PASS — `b022ddcd2b` (fix/battery-saver)
+
+- Commit `b022ddcd2b387ce984a109be46efe962c6f0be40` · tree `a3ed9eb055c3d32f78349955f39617ec217c6113` · Re-record backup-off-denied goldens for the new battery note
+- Ran 2026-12-05T21:48:33-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 3m06s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/b022ddcd2b-20261205-214527`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | PASS | 3m04s | BUILD SUCCESSFUL in 3m 2s |
