@@ -93,21 +93,13 @@ class PhoneFoldersRepository(private val api: BentoEndpoints) {
         val sources = api.listBackupSources().items.filter { it.kind == "media_store" && it.enabled }
         val status = runCatching { api.backupStatus() }.getOrNull()
         val policy = runCatching { api.getBackupPolicy() }.getOrNull()
-        val activity = runCatching { api.getActivity() as? JsonObject }.getOrNull()
-        val uploads = activity?.get("uploads") as? JsonObject
-        val uploadsActive = (uploads?.get("active") as? JsonPrimitive)?.intOrNull ?: 0
-        val uploadsQueued = (uploads?.get("queued") as? JsonPrimitive)?.intOrNull ?: 0
-        val bytesDone = (uploads?.get("bytes_done") as? JsonPrimitive)?.longOrNull ?: 0L
-        val bytesTotal = (uploads?.get("bytes_total") as? JsonPrimitive)?.longOrNull ?: 0L
-        val etaSeconds = (uploads?.get("eta_seconds") as? JsonPrimitive)?.longOrNull
-
-        // Files that reached Telegram out of the current batch (the same numbers as the transfer notification);
-        // older engines without them fall back to the folders' prepared counts.
-        val uploadedFiles = (uploads?.get("files_done") as? JsonPrimitive)?.intOrNull
-        val batchFiles = (uploads?.get("files_total") as? JsonPrimitive)?.intOrNull
-        val counted = batchFiles != null && batchFiles > 0
-        val filesDone = if (counted) uploadedFiles ?: 0 else sources.sumOf { it.filesDone.toInt() }
-        val filesTotal = if (counted) batchFiles ?: 0 else sources.sumOf { it.filesTotal.toInt() }
+        val uploads = runCatching { api.getActivity() as? JsonObject }.getOrNull()?.get("uploads") as? JsonObject
+        val uploadsActive = uploads.int("active") ?: 0
+        val uploadsQueued = uploads.int("queued") ?: 0
+        val bytesDone = uploads.long("bytes_done") ?: 0L
+        val bytesTotal = uploads.long("bytes_total") ?: 0L
+        val etaSeconds = uploads.long("eta_seconds")
+        val (filesDone, filesTotal) = uploadedFiles(uploads, sources)
         val sourcePending = sources.sumOf { it.filesPending.toInt() }
         val statusPending = status?.pending?.toInt() ?: 0
         val idleQueues = sourcePending == 0 && uploadsActive + uploadsQueued == 0
@@ -131,6 +123,23 @@ class PhoneFoldersRepository(private val api: BentoEndpoints) {
             effectivePaused = policy?.effectivePaused == true,
             waitReason = waitReason
         )
+    }
+}
+
+private fun JsonObject?.int(key: String): Int? = (this?.get(key) as? JsonPrimitive)?.intOrNull
+
+private fun JsonObject?.long(key: String): Long? = (this?.get(key) as? JsonPrimitive)?.longOrNull
+
+/**
+ * Files that reached Telegram out of the current batch (the same numbers as the transfer notification); older engines
+ * without them fall back to the folders' prepared counts.
+ */
+private fun uploadedFiles(uploads: JsonObject?, sources: List<BackupSourceResponse>): Pair<Int, Int> {
+    val batch = uploads.int("files_total")
+    return if (batch != null && batch > 0) {
+        (uploads.int("files_done") ?: 0) to batch
+    } else {
+        sources.sumOf { it.filesDone.toInt() } to sources.sumOf { it.filesTotal.toInt() }
     }
 }
 

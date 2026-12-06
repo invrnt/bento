@@ -682,3 +682,59 @@ FAILED tests/unit/android/test_engine_logging.py::test_install_routes_logging_an
 1 failed, 2427 passed, 3 skipped, 13 warnings in 103.35s (0:01:43)
 ```
 </details>
+
+### Local CI FAIL — `928e9b5d7d` (feat/peer-indexing-and-backup-ui)
+
+- Commit `928e9b5d7d8e3daf3294294e73406540154c8a31` · tree `6d24c8331b45acc75e9306f4f3db99f1240a6295` · Fix ktlint in Photos progress; keep the redaction test independent of Alembic's logger config
+- Ran 2026-12-05T23:46:48-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 1m53s · parallel lanes · pytest -n 4
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/928e9b5d7d-20261205-234455`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 1s |  |
+| backend | pytest | PASS | 1m48s | 2428 passed, 3 skipped, 11 warnings in 106.47s (0:01:46) |
+| release | unittest | PASS | 2s | Ran 58 tests in 1.653s |
+| release | version-check | PASS | 0s |  |
+| web | npm-ci | PASS | 3s |  |
+| web | vitest | PASS | 19s | Tests 400 passed (400) |
+| web | build | PASS | 19s |  |
+| desktop | npm-ci | PASS | 8s |  |
+| desktop | vitest | PASS | 9s | Tests 347 passed (347) |
+| desktop | tsc-main | PASS | 3s |  |
+| android-fast | generators | PASS | 4s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 51s | exit 1; BUILD FAILED in 49s |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+> Task :core:designsystem:detekt
+> Task :feature:photos:runKtlintCheckOverMainSourceSet
+
+[Incubating] Problems report is available at: file:///home/jc/.cache/bento-local-ci/android-slot/apps/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':core:data:detekt'.
+> Analysis failed with 1 issues.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 49s
+171 actionable tasks: 6 executed, 165 up-to-date
+```
+</details>
