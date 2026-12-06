@@ -2,7 +2,7 @@
 
 ## Performance
 
-- Use thumbnails/previews in grids and search results; never load originals for listing.
+- Use micro-thumbnails (256 px WebP Q=65, bundled in encrypted `.tpack` packs) in grids and search results, and previews (1600 px / 1024 px WebP) in viewers; never load originals for listing. See [`thumbnails.md`](thumbnails.md).
 - API upload path must respond after blob storage, asset creation, and job enqueue; OCR/embedding work remains background.
 - Worker default concurrency is `1`.
 - Batch OCR and embeddings conservatively.

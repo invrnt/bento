@@ -55,8 +55,8 @@ Ingestion of a MediaStore item: hash while streaming from the fd → `assets/loo
 
 Timeline filters, local-time keyset cursor, selection tokens, date edit, rotate, memories and Motion Photo routes: `api/photo-backup-contract.md` §3.4 (supersedes the timeline lines below where they differ).
 
-- `GET /assets/{id}/thumbnail?size=256|512|1024` (new optional `size`, default current behavior): returns the nearest stored size not smaller than requested (or the largest), with `ETag` and `Cache-Control: private, max-age=31536000, immutable` keyed by thumbnail id. Thumbnail generation produces 256 and 1024 (512 derived on demand and cached locally only).
-- `GET /photos/timeline` adds `?cursor&limit` keyset paging (if not already), plus per-item `{width, height, duration_ms?, favorite, remote_state: "local_only|uploading|remote|failed", thumbnail_etag}` so the grid can render overlays without extra calls.
+- `GET /assets/{id}/thumbnail?size=256|512|1024` (optional `size`, **defaults to `256`**): returns the micro-thumbnail from a cached/remote `.tpack` bundle when available, otherwise the nearest resolvable stored thumbnail not smaller than requested (or the largest), with sniffed `Content-Type` (`image/webp` or `image/jpeg`), `ETag`, and `Cache-Control: private, max-age=31536000, immutable`. New uploads generate `256` WebP (`thumbnail`) + `1600`/`1024` WebP (`preview`); legacy `512`/`1024` JPEG thumbnails remain readable. See [`../architecture/thumbnails.md`](../architecture/thumbnails.md).
+- `GET /photos/timeline` adds `?cursor&limit` keyset paging (if not already), plus per-item `{width, height, duration_ms?, favorite, remote_state: "local_only|uploading|remote|failed", thumbnail_etag}` (`thumbnail_etag` is `null` until a resolvable local, remote, or packed thumbnail exists) so the grid can render overlays without extra calls.
 - `GET /photos/timeline/index` → `{months: [{month: "2024-03", count, first_cursor}]}` for the fast scroller (O(months), cached).
 
 ## 6. Offline pins (cache)
