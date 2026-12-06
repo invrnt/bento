@@ -738,3 +738,49 @@ BUILD FAILED in 49s
 171 actionable tasks: 6 executed, 165 up-to-date
 ```
 </details>
+
+### Local CI FAIL — `ae57a5b6b5` (feat/peer-indexing-and-backup-ui)
+
+- Commit `ae57a5b6b5fd146ccf89b814936211c7ae5238f4` · tree `f79f56e7701adb00a64483aaf56caedc8db41b63` · Android: split backupLiveProgress (detekt complexity)
+- Ran 2026-12-05T23:47:37-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 28s · parallel lanes
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/ae57a5b6b5-20261205-234708`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| android-fast | generators | PASS | 1s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 22s | exit 1; BUILD FAILED in 22s |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+> Task :core:data:ktlintMainSourceSetCheck UP-TO-DATE
+> Task :feature:photos:detekt
+
+[Incubating] Problems report is available at: file:///home/jc/.cache/bento-local-ci/android-slot/apps/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':feature:activity:detekt'.
+> Analysis failed with 1 issues.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 22s
+183 actionable tasks: 8 executed, 175 up-to-date
+```
+</details>

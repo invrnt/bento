@@ -195,18 +195,20 @@ object StatusLines {
 
         o.attention.isNotEmpty() -> AvatarStatus.Attention
 
-        o.paused || o.policy?.effectivePaused == true ||
-            (o.backupOn && (o.backup?.pending ?: 0) > 0 && o.backup?.waitReason == WaitReason.Battery) -> AvatarStatus.Paused
+        o.paused || o.policy?.effectivePaused == true || backupWaiting(o) == WaitReason.Battery -> AvatarStatus.Paused
 
-        o.activity.uploads.count > 0 || o.activity.downloads.count > 0 ||
-            (o.backupOn && (o.backup?.pending ?: 0) > 0 && o.backup?.waitReason == null) ||
-            o.activity.summary in setOf(
-                "uploading",
-                "downloading",
-                "syncing"
-            ) ->
-            AvatarStatus.Syncing
+        o.activity.uploads.count > 0 || o.activity.downloads.count > 0 || backupRunning(o) ||
+            o.activity.summary in BUSY_SUMMARIES -> AvatarStatus.Syncing
 
         else -> AvatarStatus.Idle
     }
+
+    private val BUSY_SUMMARIES = setOf("uploading", "downloading", "syncing")
+
+    private fun backupPending(o: ActivityOverview): Boolean = o.backupOn && (o.backup?.pending ?: 0) > 0
+
+    /** Why the phone backup waits while it has pending files, or null. */
+    private fun backupWaiting(o: ActivityOverview): WaitReason? = if (backupPending(o)) o.backup?.waitReason else null
+
+    private fun backupRunning(o: ActivityOverview): Boolean = backupPending(o) && o.backup?.waitReason == null
 }
