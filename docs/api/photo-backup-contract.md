@@ -191,7 +191,7 @@ New table `asset_sources`: `asset_id VARCHAR(64) FK assets ON DELETE CASCADE`, `
 
 ### 2.2 Models, mappers, sync
 
-- `infrastructure/db/models.py`: columns above + `AssetSourceModel`, `BackupSeenBucketModel`, `MediaStoreCursorModel`.
+- `adapters/db/models.py`: columns above + `AssetSourceModel`, `BackupSeenBucketModel`, `MediaStoreCursorModel`.
 - `adapters/repositories/mappers.py`: `asset_from_model`/`asset_to_model` carry every new field.
 - `adapters/sync/mapping.py`: `ASSET` tracks every new asset column except none are device-local (all synced); `datetimes` unchanged. New `ASSET_SOURCE` TrackedModel (`SyncEntity.ASSET_SOURCE = "asset_source"` added to `domain/sync.py`), identity fields `asset_id, device_id, kind, label`.
 - `adapters/repositories/asset_sources.py` (new): `SqlAssetSourceRepository` implementing `AssetSourceRepositoryPort`.

@@ -9,6 +9,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 
+from bento.adapters.db.clock import SystemClock
 from bento.adapters.security import VaultCrypto
 from bento.adapters.sync.store import SQLiteSyncStateStore
 from bento.adapters.telegram_mtproto.account import MtprotoTelegramAccount
@@ -20,7 +21,6 @@ from bento.application.account import FLOOD_WAIT_REQUEST_KEY, FLOOD_WAIT_UNTIL_K
 from bento.application.devices import telegram_device_model
 from bento.application.vault import DeviceIdentityStore
 from bento.domain.settings import SettingSource
-from bento.infrastructure.db.clock import SystemClock
 from bento.infrastructure.db.engine import create_app_session_factory
 from bento.infrastructure.mtproto.client import TelethonClientFactory
 from bento.infrastructure.mtproto.config import ClientIdentity, load_credentials, system_version

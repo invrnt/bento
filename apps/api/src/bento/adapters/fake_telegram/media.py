@@ -9,7 +9,7 @@ import zlib
 from collections.abc import Sequence
 from pathlib import Path
 
-from bento.infrastructure.child_processes import child_environment, resolve_executable
+from bento.adapters.child_processes import child_environment, resolve_executable
 
 Rgb = tuple[int, int, int]
 

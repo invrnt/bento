@@ -19,8 +19,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from bento.adapters.db.base import Base
 from bento.domain.smart_search import legacy_space_id
-from bento.infrastructure.db.base import Base
 
 
 class FolderModel(Base):

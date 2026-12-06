@@ -294,8 +294,8 @@ async def backup_status(request: Request) -> BackupStatusResponse | JSONResponse
 async def backup_run_now(request: Request) -> BackupRunNowResponse | JSONResponse:
     """ "Respaldar ahora": lifts the Wi-Fi rule for the current backlog (battery and thermal rules still apply)."""
     try:
+        from bento.adapters.db.clock import SystemClock
         from bento.adapters.device_state import SQLiteRunNowState
-        from bento.infrastructure.db.clock import SystemClock
         from bento.infrastructure.db.engine import create_app_session_factory
 
         components = pipeline(request)

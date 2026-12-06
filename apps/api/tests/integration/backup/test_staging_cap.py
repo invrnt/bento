@@ -8,9 +8,9 @@ from pathlib import Path
 from sqlalchemy import select
 from tests.integration.storage_pipeline.support import RemoteSwitch, age, migrated_data_dir, pipeline_for, run
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import JobModel
 from bento.domain.jobs import JobStatus, JobType
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import JobModel
 from bento.infrastructure.storage_pipeline import STAGING_MAX_BYTES, STAGING_MIN_BYTES, staging_budget_bytes
 
 JPEG = b"\xff\xd8\xff\xe0"

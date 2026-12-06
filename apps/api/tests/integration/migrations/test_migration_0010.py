@@ -8,10 +8,10 @@ from pathlib import Path
 from alembic import command
 from tests.integration.db.test_migration_0004 import _config
 
+from bento.adapters.db.clock import SystemClock
+from bento.adapters.db.engine import create_session_factory, sqlite_url
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.domain.jobs import JobStatus, JobType
-from bento.infrastructure.db.clock import SystemClock
-from bento.infrastructure.db.engine import create_session_factory, sqlite_url
 
 BEFORE = "0009_smart_search"
 REVISION = "0010_text_extraction_backfill"

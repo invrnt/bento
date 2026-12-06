@@ -15,6 +15,8 @@ from tests.integration.sync.support import (
     synced_state,
 )
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetModel, FolderModel, SyncPurgedModel
 from bento.application.drive import (
     CreateFolderCommand,
     MoveAssetCommand,
@@ -24,8 +26,6 @@ from bento.application.drive import (
 )
 from bento.application.photos import AddAlbumAssetCommand, CreateAlbumCommand, UpdateAlbumCommand
 from bento.domain.sync import SyncMessageKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetModel, FolderModel, SyncPurgedModel
 
 
 @pytest.fixture

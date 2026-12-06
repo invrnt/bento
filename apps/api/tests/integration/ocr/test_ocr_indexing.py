@@ -7,6 +7,8 @@ from pathlib import Path
 from sqlalchemy import func, select
 from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetTextModel, ManifestEventModel, OCRBlockModel, PDFPageModel
 from bento.adapters.manifest import SQLiteManifestJournal
 from bento.adapters.media import LocalBlobPathResolver, SQLiteBlobRefCatalog
 from bento.adapters.ocr import MockOCRAdapter, SQLitePDFPageTextCatalog
@@ -18,8 +20,6 @@ from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, Proc
 from bento.domain.manifest import ManifestEventType
 from bento.domain.search import SearchQuery, SearchResultType
 from bento.domain.storage import BlobKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetTextModel, ManifestEventModel, OCRBlockModel, PDFPageModel
 
 
 def test_mock_ocr_persists_text_blocks_manifest_and_fts_search(tmp_path: Path) -> None:

@@ -19,6 +19,8 @@ from tests.integration.sync.support import (
     synced_state,
 )
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import DeviceModel, OCRBlockModel
 from bento.adapters.embeddings import MockEmbeddingProvider
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog
 from bento.adapters.ocr import MockOCRAdapter
@@ -34,8 +36,6 @@ from bento.domain.devices import Device, DevicePlatform
 from bento.domain.search import SearchQuery
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
 from bento.domain.sync import SyncMessageKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import DeviceModel, OCRBlockModel
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.routes_pairing import device_session_factory
 

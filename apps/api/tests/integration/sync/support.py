@@ -18,6 +18,16 @@ from sqlalchemy.orm import Session, sessionmaker
 from tests.integration.db.support import migrated_session_factory
 from tests.integration.fake_telegram.support import sign_in
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
+    AlbumAssetModel,
+    AlbumModel,
+    AssetModel,
+    BlobRefModel,
+    DeviceModel,
+    FolderModel,
+    ThumbnailModel,
+)
 from bento.adapters.fake_telegram import FakeTelegramOptions
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog
 from bento.adapters.repositories import SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository
@@ -36,16 +46,6 @@ from bento.domain.security import DeviceIdentity, EncryptionMetadata, Encryption
 from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
 from bento.domain.sync import SyncBatch, SyncEntity, SyncMessageKind, SyncMessageRef, SyncOperation, SyncOpKind
 from bento.domain.vault import VaultHeader, VaultLayout, VaultState, VaultStatus
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
-    AlbumAssetModel,
-    AlbumModel,
-    AssetModel,
-    BlobRefModel,
-    DeviceModel,
-    FolderModel,
-    ThumbnailModel,
-)
 from bento.infrastructure.runtime import TelegramRuntime, create_fake_telegram_runtime
 from bento.ports.vault import VaultContext
 

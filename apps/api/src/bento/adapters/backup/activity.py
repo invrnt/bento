@@ -11,6 +11,19 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from bento.adapters import upload_meter
 from bento.adapters.backup.pipeline import job_payload_value
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
+    BackupFileModel,
+    BackupSourceModel,
+    BlobRefModel,
+    ContentImportItemModel,
+    ContentImportModel,
+    DeviceModel,
+    InboxItemModel,
+    JobModel,
+    SyncStateModel,
+    UploadSessionModel,
+)
 from bento.adapters.repositories.mappers import aware, require_aware
 from bento.application.account import FLOOD_WAIT_UNTIL_KEY
 from bento.application.activity import (
@@ -29,19 +42,6 @@ from bento.domain.backup import BackupFileState
 from bento.domain.imports import IMPORT_INTERRUPTED, UNFINISHED_ITEM_STATUSES, ImportItemStatus
 from bento.domain.jobs import JobStatus, JobType
 from bento.domain.storage import BlobKind, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
-    BackupFileModel,
-    BackupSourceModel,
-    BlobRefModel,
-    ContentImportItemModel,
-    ContentImportModel,
-    DeviceModel,
-    InboxItemModel,
-    JobModel,
-    SyncStateModel,
-    UploadSessionModel,
-)
 
 MAX_BATCH_WIDENING_STEPS = 50
 _WAITING = (JobStatus.QUEUED.value, JobStatus.RETRYING.value)

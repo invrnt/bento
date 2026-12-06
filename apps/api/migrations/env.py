@@ -5,7 +5,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from bento.infrastructure.db.models import Base
+from bento.adapters.db.models import Base
 
 config = context.config
 

@@ -125,9 +125,9 @@ def _dependencies(request: Request) -> TelegramRouteDependencies:
     if cached is not None:
         return cached
 
+    from bento.adapters.db.clock import SystemClock
     from bento.adapters.jobs import SQLiteJobQueue
     from bento.adapters.repositories import SQLiteAssetRepository
-    from bento.infrastructure.db.clock import SystemClock
     from bento.infrastructure.mtproto import wiring
     from bento.infrastructure.services import get_asset_content
 

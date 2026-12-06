@@ -12,14 +12,8 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from bento.adapters.backup.pipeline import ACTIVE_JOB_STATUSES, job_payload_value
-from bento.adapters.repositories.mappers import aware, require_aware
-from bento.adapters.settings import SQLiteSettingsRepository
-from bento.domain.backup import BackupFile, BackupFileState, BackupPolicy, BackupSource, BackupSourceKind
-from bento.domain.errors import SettingsRevisionConflictError, SettingsSourceLockedError
-from bento.domain.jobs import JobStatus, JobType
-from bento.domain.media_buckets import BucketKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
     BackupFileModel,
     BackupSeenBucketModel,
     BackupSourceModel,
@@ -28,6 +22,12 @@ from bento.infrastructure.db.models import (
     MediaStoreCursorModel,
     SyncStateModel,
 )
+from bento.adapters.repositories.mappers import aware, require_aware
+from bento.adapters.settings import SQLiteSettingsRepository
+from bento.domain.backup import BackupFile, BackupFileState, BackupPolicy, BackupSource, BackupSourceKind
+from bento.domain.errors import SettingsRevisionConflictError, SettingsSourceLockedError
+from bento.domain.jobs import JobStatus, JobType
+from bento.domain.media_buckets import BucketKind
 from bento.ports.backup import MediaReconcileState
 from bento.ports.repositories import ClockPort
 

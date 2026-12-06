@@ -8,13 +8,13 @@ from pathlib import Path
 from sqlalchemy import Select, desc, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import BlobRefModel, ThumbnailModel
 from bento.adapters.repositories.ids import new_id
 from bento.adapters.repositories.mappers import blob_ref_from_model, blob_ref_to_model
 from bento.domain.errors import StorageUnavailableError, ValidationFailedError
 from bento.domain.security import EncryptionMode
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import BlobRefModel, ThumbnailModel
 from bento.ports.blob_store import BlobStorePort
 from bento.ports.repositories import ClockPort
 

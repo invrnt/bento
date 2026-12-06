@@ -8,6 +8,15 @@ from typing import Any
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
+    AlbumAssetModel,
+    AssetModel,
+    BlobRefModel,
+    FolderModel,
+    SyncFieldClockModel,
+    SyncPurgedModel,
+)
 from bento.adapters.sync.index_data import AssetIndexData
 from bento.adapters.sync.mapping import (
     ALBUM_ITEM,
@@ -27,15 +36,6 @@ from bento.adapters.sync.mapping import (
 from bento.adapters.sync.records import Now, NowMs, OpWriter, load_capture_config, system_now, system_now_ms
 from bento.domain.storage import BlobKind
 from bento.domain.sync import SyncEntity, SyncOpKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
-    AlbumAssetModel,
-    AssetModel,
-    BlobRefModel,
-    FolderModel,
-    SyncFieldClockModel,
-    SyncPurgedModel,
-)
 from bento.ports.sync import EntityState
 
 _CHUNK = 500

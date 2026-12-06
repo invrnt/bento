@@ -10,12 +10,8 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from bento.adapters.repositories.mappers import aware, blob_ref_from_model
-from bento.domain.backup import BackupFileState
-from bento.domain.jobs import JobStatus, JobType
-from bento.domain.storage import BlobKind, BlobRef, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
     AssetModel,
     AssetSourceModel,
     BackupFileModel,
@@ -25,6 +21,10 @@ from bento.infrastructure.db.models import (
     JobModel,
     ThumbnailModel,
 )
+from bento.adapters.repositories.mappers import aware, blob_ref_from_model
+from bento.domain.backup import BackupFileState
+from bento.domain.jobs import JobStatus, JobType
+from bento.domain.storage import BlobKind, BlobRef, StorageBackend
 
 _ACTIVE = (JobStatus.QUEUED.value, JobStatus.RUNNING.value, JobStatus.RETRYING.value)
 

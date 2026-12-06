@@ -6,16 +6,16 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from bento.adapters.repositories.batching import chunks
-from bento.adapters.repositories.ids import new_id
-from bento.domain.sync import SyncEntity
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
     AssetOCRCheckModel,
     OCRBlockModel,
     PDFPageModel,
     SyncFieldClockModel,
 )
+from bento.adapters.repositories.batching import chunks
+from bento.adapters.repositories.ids import new_id
+from bento.domain.sync import SyncEntity
 from bento.ports.repositories import ClockPort
 
 

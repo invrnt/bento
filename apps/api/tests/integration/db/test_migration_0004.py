@@ -13,14 +13,14 @@ from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, func, select
 from tests.integration.db.support import NOW, FixedClock, make_asset, migrated_session_factory
 
+from bento.adapters.db.engine import create_session_factory, session_scope, sqlite_url
+from bento.adapters.db.models import Base, BlobPartModel
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog, SQLiteThumbnailCatalog
 from bento.adapters.repositories.assets import SQLiteAssetRepository
 from bento.adapters.repositories.devices import SQLiteDeviceRepository
 from bento.domain.devices import Device, DevicePlatform
 from bento.domain.security import EncryptionMetadata, EncryptionMode
 from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
-from bento.infrastructure.db.engine import create_session_factory, session_scope, sqlite_url
-from bento.infrastructure.db.models import Base, BlobPartModel
 
 NEW_TABLES = {
     "blob_parts",

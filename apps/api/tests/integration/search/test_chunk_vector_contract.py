@@ -12,6 +12,7 @@ from sqlalchemy import text
 from tests.integration.db.support import FixedClock, migrated_session_factory
 from tests.integration.search.vector_support import MODES, add_assets, record, space, unit, vector_index
 
+from bento.adapters.db.engine import session_scope
 from bento.adapters.manifest import SQLiteManifestJournal
 from bento.adapters.media import SQLiteBlobRefCatalog
 from bento.adapters.repositories import SQLiteAssetRepository
@@ -19,7 +20,6 @@ from bento.adapters.search.sqlite_vec import CHUNKS_TABLE
 from bento.application.indexing.embedding import ChunkVector, ChunkVectorIndexPort, EmbeddingIndexingService
 from bento.application.smart_search.reembed import EmbeddingSpaceState
 from bento.domain.smart_search import EmbeddingSpace
-from bento.infrastructure.db.engine import session_scope
 
 SPACE = space("model-a", 3)
 OTHER = space("model-b", 3)

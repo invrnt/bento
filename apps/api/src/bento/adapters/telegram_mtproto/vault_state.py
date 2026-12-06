@@ -12,13 +12,13 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetModel, InboxItemModel
 from bento.adapters.repositories.mappers import aware, require_aware
 from bento.adapters.settings import SQLiteSettingsRepository
 from bento.application.inbox import InboxRecord, InboxState
 from bento.domain.errors import SettingsRevisionConflictError
 from bento.domain.vault import VaultUsage
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetModel, InboxItemModel
 
 
 class SQLiteVaultUsage:

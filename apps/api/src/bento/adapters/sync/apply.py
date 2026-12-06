@@ -27,6 +27,29 @@ from typing import Any
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
+    AlbumAssetModel,
+    AlbumModel,
+    AssetEmbeddingChunkModel,
+    AssetEmbeddingModel,
+    AssetModel,
+    AssetOCRCheckModel,
+    AssetSourceModel,
+    AssetTextModel,
+    BlobPartModel,
+    BlobRefModel,
+    DeviceModel,
+    FolderModel,
+    JobModel,
+    OCRBlockModel,
+    PDFPageModel,
+    SyncAppliedBatchModel,
+    SyncFieldClockModel,
+    SyncPurgedModel,
+    SyncStateModel,
+    ThumbnailModel,
+)
 from bento.adapters.sync.capture import SYNC_APPLY
 from bento.adapters.sync.index_data import AssetIndexData
 from bento.adapters.sync.mapping import (
@@ -58,29 +81,6 @@ from bento.domain.assets import AssetKind, AssetMode, ProcessingState
 from bento.domain.devices import DevicePlatform
 from bento.domain.storage import BlobKind
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
-    AlbumAssetModel,
-    AlbumModel,
-    AssetEmbeddingChunkModel,
-    AssetEmbeddingModel,
-    AssetModel,
-    AssetOCRCheckModel,
-    AssetSourceModel,
-    AssetTextModel,
-    BlobPartModel,
-    BlobRefModel,
-    DeviceModel,
-    FolderModel,
-    JobModel,
-    OCRBlockModel,
-    PDFPageModel,
-    SyncAppliedBatchModel,
-    SyncFieldClockModel,
-    SyncPurgedModel,
-    SyncStateModel,
-    ThumbnailModel,
-)
 from bento.ports.indexing import SyncIndexTriggerPort
 from bento.ports.sync import EntityState
 

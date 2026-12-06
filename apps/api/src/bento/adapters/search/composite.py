@@ -9,6 +9,17 @@ from typing import Protocol
 from sqlalchemy import ColumnElement, Select, String, cast, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
+    AlbumAssetModel,
+    AlbumModel,
+    AssetModel,
+    AssetSourceModel,
+    AssetTextModel,
+    FolderModel,
+    OCRBlockModel,
+    ThumbnailModel,
+)
 from bento.adapters.search.sqlite_fts import (
     DOCUMENT_TEXT_SOURCE,
     OCR_TEXT_SOURCE,
@@ -49,17 +60,6 @@ from bento.domain.smart_search import (
     semantic_strength,
     similarity_rule,
     truncate_and_renormalize,
-)
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
-    AlbumAssetModel,
-    AlbumModel,
-    AssetModel,
-    AssetSourceModel,
-    AssetTextModel,
-    FolderModel,
-    OCRBlockModel,
-    ThumbnailModel,
 )
 from bento.ports.repositories import ClockPort
 from bento.ports.search import SearchIndexPort

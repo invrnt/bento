@@ -17,6 +17,8 @@ from tests.fakes.pdf_documents import pdf_with_pages
 from tests.integration.db.support import FixedClock, make_asset, migrated_session_factory
 from tests.integration.storage_pipeline.support import FakeMediaGenerator
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetEmbeddingModel, AssetTextModel, JobModel, OCRBlockModel
 from bento.adapters.embeddings import MockEmbeddingProvider
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.manifest import SQLiteManifestJournal
@@ -42,8 +44,6 @@ from bento.application.upload import UploadAssetCommand, UploadAssetUseCase
 from bento.domain.assets import Asset, AssetOrigin, ProcessingState
 from bento.domain.jobs import JobStatus, JobType
 from bento.domain.search import SearchQuery
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetEmbeddingModel, AssetTextModel, JobModel, OCRBlockModel
 from bento.interfaces.worker.dispatch import WorkerDispatcher
 
 MIME = {"txt": "text/plain", "jpg": "image/jpeg", "pdf": "application/pdf"}

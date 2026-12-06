@@ -16,11 +16,11 @@ from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_da
 from tests.unit.android.bridge_fakes import FakeContentImports, FakeMediaTools, FakeNotifier
 
 from bento.adapters.android.host import AndroidHost
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetModel, BlobRefModel, CacheEntryModel, JobModel
 from bento.domain.photo_time import format_taken_local
 from bento.domain.storage import StorageBackend
 from bento.infrastructure import services
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetModel, BlobRefModel, CacheEntryModel, JobModel
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 
@@ -94,7 +94,7 @@ def test_imports_adopt_fd_handles_sanitize_names_and_dedupe(android, tmp_path: P
 
 
 def test_imports_survive_a_restart_as_interrupted_failures_shown_in_activity(android) -> None:  # type: ignore[no-untyped-def]
-    from bento.infrastructure.db.models import ContentImportItemModel, ContentImportModel
+    from bento.adapters.db.models import ContentImportItemModel, ContentImportModel
 
     client, components, _bridges = android
     at = datetime(2026, 1, 1, tzinfo=UTC)

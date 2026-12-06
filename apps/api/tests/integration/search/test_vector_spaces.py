@@ -8,6 +8,7 @@ from sqlalchemy import text
 from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
 from tests.integration.search.vector_support import MODES, add_assets, record, seeded_unit, space, unit, vector_index
 
+from bento.adapters.db.engine import session_scope
 from bento.adapters.search.sqlite_vec import (
     CHUNKS_TABLE,
     SQLiteVecSearchIndex,
@@ -17,7 +18,6 @@ from bento.adapters.search.sqlite_vec import (
     vec_table_name,
 )
 from bento.application.smart_search.reembed import EmbeddingSpaceState
-from bento.infrastructure.db.engine import session_scope
 
 SPACE_A = space("model-a", 3)
 SPACE_B = space("model-b", 3)

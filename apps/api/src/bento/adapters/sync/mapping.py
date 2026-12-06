@@ -11,9 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from bento.domain.storage import StorageBackend
-from bento.domain.sync import SyncEntity
-from bento.infrastructure.db.models import (
+from bento.adapters.db.models import (
     AlbumAssetModel,
     AlbumModel,
     AssetModel,
@@ -24,6 +22,8 @@ from bento.infrastructure.db.models import (
     FolderModel,
     ThumbnailModel,
 )
+from bento.domain.storage import StorageBackend
+from bento.domain.sync import SyncEntity
 
 REMOVED_FIELD = "removed"
 PARTS_FIELD = "parts"

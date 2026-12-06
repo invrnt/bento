@@ -11,6 +11,7 @@ API_DIR = ROOT / "apps" / "api"
 if str(API_DIR / "src") not in sys.path:
     sys.path.insert(0, str(API_DIR / "src"))
 
+from bento.adapters.db.clock import SystemClock  # noqa: E402
 from bento.adapters.jobs import SQLiteJobQueue  # noqa: E402
 from bento.adapters.manifest import SQLiteManifestJournal  # noqa: E402
 from bento.adapters.media import LocalUploadMetadataExtractor, SQLiteBlobRefCatalog  # noqa: E402
@@ -19,7 +20,6 @@ from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex  # noqa: E402
 from bento.application.ingestion import AssetIngestionService, UploadedAssetFile  # noqa: E402
 from bento.application.upload import UploadAssetUseCase  # noqa: E402
 from bento.domain.assets import AssetMode  # noqa: E402
-from bento.infrastructure.db.clock import SystemClock  # noqa: E402
 from bento.infrastructure.db.engine import create_session_factory, sqlite_url  # noqa: E402
 from bento.infrastructure.settings import Settings  # noqa: E402
 from bento.infrastructure.storage import create_blob_store  # noqa: E402

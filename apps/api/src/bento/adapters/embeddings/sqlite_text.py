@@ -3,10 +3,8 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from bento.adapters.search.sqlite_fts import preferred_text_rows
-from bento.domain.indexing import AssetIndexingMetadata
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
     AlbumAssetModel,
     AlbumModel,
     AssetModel,
@@ -14,6 +12,8 @@ from bento.infrastructure.db.models import (
     AssetTextModel,
     FolderModel,
 )
+from bento.adapters.search.sqlite_fts import preferred_text_rows
+from bento.domain.indexing import AssetIndexingMetadata
 
 
 class SQLiteEmbeddingTextCatalog:

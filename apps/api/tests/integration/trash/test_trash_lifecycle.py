@@ -14,13 +14,13 @@ from tests.integration.storage_pipeline.support import (
     vault_remote_store,
 )
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetModel, BlobRefModel, CacheEntryModel, FolderModel, JobModel
 from bento.application.drive import CreateFolderCommand
 from bento.application.ingestion import UploadedAssetFile
 from bento.domain.errors import TelegramFloodWaitError
 from bento.domain.jobs import JobType
 from bento.domain.storage import BlobKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetModel, BlobRefModel, CacheEntryModel, FolderModel, JobModel
 
 
 async def _uploaded(components, tmp_path: Path, name: str, content: bytes, folder_id: str | None = None):

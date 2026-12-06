@@ -30,6 +30,7 @@ from typing import Any, Protocol
 from sqlalchemy import DateTime, bindparam, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
 from bento.application.smart_search.reembed import EmbeddingSpaceState
 from bento.domain.indexing import EmbeddingRecord
 from bento.domain.smart_search import (
@@ -41,7 +42,6 @@ from bento.domain.smart_search import (
     legacy_space_id,
     parse_space_id,
 )
-from bento.infrastructure.db.engine import session_scope
 from bento.ports.repositories import ClockPort
 
 LOGGER = logging.getLogger("bento.search.vectors")

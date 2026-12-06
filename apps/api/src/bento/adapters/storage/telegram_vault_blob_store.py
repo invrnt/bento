@@ -30,6 +30,8 @@ from typing import Any, Protocol, runtime_checkable
 from sqlalchemy import delete
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import UploadSessionModel
 from bento.adapters.repositories.mappers import aware, require_aware
 from bento.domain.assets import AssetMetadata
 from bento.domain.errors import IntegrityError, StorageUnavailableError, ValidationFailedError
@@ -37,8 +39,6 @@ from bento.domain.security import BlobCipherParams, EncryptionMetadata, Encrypti
 from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
 from bento.domain.telegram import ALBUM_MAX_DOCUMENTS, RemotePart
 from bento.domain.vault import VaultLayout
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import UploadSessionModel
 from bento.ports.blob_store import RemoteBlobUpload
 from bento.ports.repositories import ClockPort
 from bento.ports.security import BlobCipherPort

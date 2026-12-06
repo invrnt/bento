@@ -250,7 +250,7 @@ Raw: `spikes/android-engine/results/raw/importtime_x86_64.txt` (cold starts, mem
 | 20 | `sqlalchemy.sql` | 18.8 | 228.6 |
 
 Largest self times: `fastapi.openapi.models` 124 ms, `telethon.tl.types` 90 ms, `bento.interfaces.http.routes`
-77 ms, `bento.interfaces.http.main` 62 ms, `bento.infrastructure.db.models` 61 ms, `urllib.request` 60 ms.
+77 ms, `bento.interfaces.http.main` 62 ms, `bento.adapters.db.models` 61 ms, `urllib.request` 60 ms.
 By package (self): bento 587 ms (23 %), sqlalchemy 500 (20 %), telethon 224 (9 %), fastapi 160 (6 %), alembic 70,
 urllib 64, pydantic 63, java (Chaquopy) 61.
 

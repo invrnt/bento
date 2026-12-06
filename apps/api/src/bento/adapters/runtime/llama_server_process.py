@@ -28,9 +28,9 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from bento.adapters.child_processes import child_environment, resolve_executable
 from bento.adapters.runtime.local_http import LocalHttpError, request, unix_base_url
 from bento.domain.smart_search import EmbeddingSpace, ModelSpec
-from bento.infrastructure.child_processes import child_environment, resolve_executable
 from bento.ports.models import EndpointInfo
 
 LOGGER = logging.getLogger("bento.embeddings.runtime")

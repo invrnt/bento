@@ -11,9 +11,9 @@ from pathlib import Path
 from tests.integration.db.support import migrated_session_factory
 
 from bento.adapters.backup.activity import SQLiteActivitySource
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import JobModel
 from bento.domain.jobs import JobStatus, JobType
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import JobModel
 
 NOW = datetime(2026, 12, 5, 20, 0, tzinfo=UTC)
 
@@ -77,7 +77,7 @@ def test_a_worker_that_crashes_at_startup_records_it_and_a_clean_run_clears_it(t
         assert snapshot.worker_failed_at == NOW and snapshot.worker_error == "FileNotFoundError"
         asyncio.run(runtime._set_failure(None))
         with session_scope(factory) as session:
-            from bento.infrastructure.db.models import SyncStateModel
+            from bento.adapters.db.models import SyncStateModel
 
             assert session.get(SyncStateModel, WORKER_FAILURE_KEY) is None
     finally:

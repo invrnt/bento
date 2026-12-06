@@ -6,7 +6,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 
-from bento.infrastructure.db.engine import sqlite_url
+from bento.adapters.db.engine import sqlite_url
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 

@@ -8,9 +8,9 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import BlobRefModel
 from bento.domain.storage import StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import BlobRefModel
 from bento.ports.storage_maintenance import CacheReclaimResult, CacheUsage, StorageInventory
 
 

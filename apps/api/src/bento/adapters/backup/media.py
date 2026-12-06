@@ -11,12 +11,12 @@ from typing import BinaryIO
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetModel, BackupFileModel, BlobRefModel
 from bento.adapters.repositories.mappers import aware
 from bento.application.ingestion.metadata import sanitize_filename
 from bento.domain.backup import BackupFile, BackupFileState
 from bento.domain.storage import BlobKind, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetModel, BackupFileModel, BlobRefModel
 
 CHUNK = 1024 * 1024
 

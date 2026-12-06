@@ -8,10 +8,10 @@ from pathlib import Path
 from tests.integration.db.support import FixedClock, migrated_session_factory
 from tests.integration.search.vector_support import add_assets
 
+from bento.adapters.db.engine import session_scope
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
 from bento.adapters.sync.index_data import AssetIndexData
 from bento.domain.indexing import ExtractedPage, OCRBlock
-from bento.infrastructure.db.engine import session_scope
 
 
 def test_snapshot_prefers_document_text_over_ocr(tmp_path: Path) -> None:

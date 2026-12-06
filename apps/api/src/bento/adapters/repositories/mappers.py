@@ -4,6 +4,17 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from bento.adapters.db.models import (
+    AlbumModel,
+    AssetModel,
+    AssetSourceModel,
+    BlobPartModel,
+    BlobRefModel,
+    DeviceModel,
+    FolderModel,
+    JobModel,
+    ManifestEventModel,
+)
 from bento.domain.asset_sources import AssetSource, AssetSourceKind
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin, MediaSubtype, ProcessingState
 from bento.domain.devices import Device, DevicePlatform
@@ -16,17 +27,6 @@ from bento.domain.photo_time import CaptureSource
 from bento.domain.photos import Album
 from bento.domain.security import EncryptionMetadata, EncryptionMode
 from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
-from bento.infrastructure.db.models import (
-    AlbumModel,
-    AssetModel,
-    AssetSourceModel,
-    BlobPartModel,
-    BlobRefModel,
-    DeviceModel,
-    FolderModel,
-    JobModel,
-    ManifestEventModel,
-)
 
 
 def aware(value: datetime | None) -> datetime | None:

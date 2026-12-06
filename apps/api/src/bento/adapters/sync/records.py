@@ -15,6 +15,7 @@ from sqlalchemy import inspect, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from bento.adapters.db.models import SyncFieldClockModel, SyncOutboxModel, SyncPurgedModel, SyncStateModel
 from bento.application.sync.state import CAPTURE, LAST_HLC
 from bento.domain.errors import ValidationFailedError
 from bento.domain.sync import (
@@ -28,7 +29,6 @@ from bento.domain.sync import (
     hlc_within,
 )
 from bento.domain.vault import canonical_json
-from bento.infrastructure.db.models import SyncFieldClockModel, SyncOutboxModel, SyncPurgedModel, SyncStateModel
 
 LOGGER = logging.getLogger("bento.sync.records")
 

@@ -21,6 +21,7 @@ from alembic import command
 from alembic.config import Config
 from tests.integration.fake_telegram.support import make_device, sign_in
 
+from bento.adapters.db.engine import sqlite_url
 from bento.adapters.security import StreamingBlobCipher, VaultCrypto
 from bento.application.media.service import GeneratedMediaFile
 from bento.domain.assets import Asset, AssetMetadata
@@ -29,7 +30,6 @@ from bento.domain.jobs import JobType
 from bento.domain.security import EncryptionMetadata, EncryptionMode
 from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
 from bento.domain.telegram import RemotePart
-from bento.infrastructure.db.engine import sqlite_url
 from bento.infrastructure.settings import Settings
 from bento.infrastructure.storage_pipeline import StoragePipelineComponents, build_storage_pipeline
 from bento.interfaces.worker.storage_pipeline import StoragePipelineJobHandler
@@ -265,9 +265,9 @@ class JobRunner:
 async def _peek(components: StoragePipelineComponents, types: set[str] | None):  # type: ignore[no-untyped-def]
     from sqlalchemy import or_, select
 
+    from bento.adapters.db.engine import session_scope
+    from bento.adapters.db.models import JobModel
     from bento.adapters.repositories.mappers import job_from_model
-    from bento.infrastructure.db.engine import session_scope
-    from bento.infrastructure.db.models import JobModel
 
     now = components.clock.now()
     with session_scope(components.session_factory) as session:

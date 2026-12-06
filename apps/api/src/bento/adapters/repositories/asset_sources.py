@@ -5,11 +5,11 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetSourceModel
 from bento.adapters.repositories.batching import chunks
 from bento.adapters.repositories.mappers import asset_source_from_model, asset_source_to_model
 from bento.domain.asset_sources import AssetSource, AssetSourceKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetSourceModel
 
 
 class SqlAssetSourceRepository:

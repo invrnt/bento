@@ -19,12 +19,12 @@ from typing import Protocol
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import BlobRefModel, CacheEntryModel, JobModel
 from bento.adapters.repositories.mappers import require_aware
 from bento.domain.errors import StorageUnavailableError
 from bento.domain.jobs import JobStatus, JobType
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import BlobRefModel, CacheEntryModel, JobModel
 from bento.ports.repositories import ClockPort
 from bento.ports.storage_maintenance import CacheReclaimResult, CacheUsage
 

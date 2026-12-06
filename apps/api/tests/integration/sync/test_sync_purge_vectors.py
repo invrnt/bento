@@ -11,11 +11,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from tests.integration.db.support import NOW, migrated_session_factory
 from tests.integration.search.vector_support import space, unit
 
+from bento.adapters.db.engine import session_scope, sqlite_url
+from bento.adapters.db.models import SyncStateModel
 from bento.adapters.search.sqlite_vec import pack_vector
 from bento.adapters.sync import SQLiteSyncApplier, install_change_capture
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
-from bento.infrastructure.db.engine import session_scope, sqlite_url
-from bento.infrastructure.db.models import SyncStateModel
 
 PEER = "dev_peer"
 ISO = NOW.isoformat()

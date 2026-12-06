@@ -8,6 +8,7 @@ import logging
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.clock import SystemClock
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.media import SQLiteBlobRefCatalog
 from bento.adapters.ocr import SQLiteOCRCompletionStore
@@ -26,7 +27,6 @@ from bento.application.sync import AssetIndexRecorder, SyncEngine, SyncLoop
 from bento.application.sync.state import SNAPSHOT_REQUESTED_AT, format_timestamp
 from bento.domain.errors import DomainError
 from bento.domain.jobs import Job
-from bento.infrastructure.db.clock import SystemClock
 from bento.infrastructure.db.engine import create_app_session_factory
 from bento.infrastructure.runtime import get_telegram_runtime
 from bento.infrastructure.settings import Settings, live_embeddings_provider, live_index_peer_assets

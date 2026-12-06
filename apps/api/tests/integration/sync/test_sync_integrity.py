@@ -33,6 +33,8 @@ from tests.integration.sync.support import (
 )
 
 from bento.adapters.backup.activity import SQLiteActivitySource
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import OCRBlockModel
 from bento.adapters.fake_telegram import FakeTelegramCloud
 from bento.adapters.fake_telegram.cloud import DocumentUpload
 from bento.application.activity import ActivityInputs, build_activity
@@ -47,8 +49,6 @@ from bento.domain.security import SealPurpose, VaultKeyring
 from bento.domain.sync import SyncEntity, SyncMessageKind
 from bento.domain.telegram import TelegramMediaKind
 from bento.domain.vault import VaultHeader
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import OCRBlockModel
 
 
 def cloud_of(tmp_path: Path) -> FakeTelegramCloud:

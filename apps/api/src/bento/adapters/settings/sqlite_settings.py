@@ -6,13 +6,13 @@ from dataclasses import dataclass, field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import SettingModel, SettingSecretReferenceModel, SettingsMetaModel
 from bento.domain.errors import SettingsRevisionConflictError, ValidationFailedError
 from bento.domain.indexing import IndexProviderState
 from bento.domain.settings import PersistedSettings, PublicSettings, SecretReferenceMutation, WorkerStatus
 from bento.domain.settings_registry import SETTINGS_BY_KEY
 from bento.domain.storage import StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import SettingModel, SettingSecretReferenceModel, SettingsMetaModel
 from bento.ports.repositories import ClockPort
 
 

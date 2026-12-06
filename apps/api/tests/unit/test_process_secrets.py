@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from bento.adapters import process_secrets
+from bento.adapters.child_processes import child_environment, resolve_executable
 from bento.adapters.media import generator
-from bento.infrastructure import process_secrets
-from bento.infrastructure.child_processes import child_environment, resolve_executable
 
 
 @pytest.fixture(autouse=True)

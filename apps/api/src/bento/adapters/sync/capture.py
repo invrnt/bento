@@ -18,6 +18,8 @@ from typing import Any
 from sqlalchemy import event, inspect, select, tuple_
 from sqlalchemy.orm import ORMExecuteState, Session, sessionmaker
 
+from bento.adapters.db.engine import add_session_factory_hook, remove_session_factory_hook
+from bento.adapters.db.models import BlobPartModel, BlobRefModel
 from bento.adapters.sync.mapping import (
     ALBUM_ITEM,
     BLOB,
@@ -48,8 +50,6 @@ from bento.adapters.sync.records import (
     system_now_ms,
 )
 from bento.domain.sync import SyncOpKind
-from bento.infrastructure.db.engine import add_session_factory_hook, remove_session_factory_hook
-from bento.infrastructure.db.models import BlobPartModel, BlobRefModel
 
 LOGGER = logging.getLogger("bento.sync.capture")
 

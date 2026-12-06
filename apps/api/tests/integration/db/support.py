@@ -8,8 +8,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import create_session_factory, create_sqlite_engine, sqlite_url
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, ProcessingState
-from bento.infrastructure.db.engine import create_session_factory, create_sqlite_engine, sqlite_url
 
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 SHA = "a" * 64

@@ -6,11 +6,11 @@ from pathlib import Path
 from sqlalchemy import func, select
 from tests.integration.db.support import FixedClock, make_asset, migrated_session_factory
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import AssetEmbeddingModel
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
 from bento.domain.indexing import EmbeddingRecord
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import AssetEmbeddingModel
 
 
 def test_sqlite_vec_fallback_inserts_metadata_and_searches_nearest_vector(tmp_path: Path) -> None:

@@ -7,10 +7,10 @@ import asyncio
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import JobModel
 from bento.domain.jobs import JobStatus, JobType
 from bento.domain.storage import BlobKind
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import JobModel
 
 _OPEN = (JobStatus.QUEUED.value, JobStatus.RETRYING.value, JobStatus.RUNNING.value)
 

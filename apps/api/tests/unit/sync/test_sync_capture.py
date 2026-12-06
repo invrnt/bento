@@ -13,16 +13,8 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 from tests.integration.db.support import NOW, FixedClock, make_asset, migrated_session_factory
 
-from bento.adapters.media.catalog import SQLiteBlobRefCatalog, SQLiteThumbnailCatalog
-from bento.adapters.repositories import SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository
-from bento.adapters.sync import SYNC_APPLY, install_change_capture
-from bento.domain.assets import ProcessingState
-from bento.domain.drive import Folder
-from bento.domain.photos import Album
-from bento.domain.security import EncryptionMetadata, EncryptionMode
-from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import (
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import (
     AssetModel,
     BlobRefModel,
     FolderModel,
@@ -31,6 +23,14 @@ from bento.infrastructure.db.models import (
     SyncPurgedModel,
     SyncStateModel,
 )
+from bento.adapters.media.catalog import SQLiteBlobRefCatalog, SQLiteThumbnailCatalog
+from bento.adapters.repositories import SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository
+from bento.adapters.sync import SYNC_APPLY, install_change_capture
+from bento.domain.assets import ProcessingState
+from bento.domain.drive import Folder
+from bento.domain.photos import Album
+from bento.domain.security import EncryptionMetadata, EncryptionMode
+from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
 
 DEVICE = "dev_capture"
 

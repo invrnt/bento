@@ -23,13 +23,13 @@ from tests.integration.sync.support import (
     synced_state,
 )
 
+from bento.adapters.db.engine import session_scope
 from bento.application.drive import CreateFolderCommand
 from bento.application.sync.codec import b64url_decode, b64url_encode
 from bento.application.sync.keys import build_keys_message, parse_keys_message
 from bento.domain.security import DeviceIdentity, VaultKeyring
 from bento.domain.sync import SyncEntity, SyncMessageKind
 from bento.domain.vault import canonical_json
-from bento.infrastructure.db.engine import session_scope
 
 Trio = tuple[SyncDevice, SyncDevice, SyncDevice]
 

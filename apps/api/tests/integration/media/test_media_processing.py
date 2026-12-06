@@ -7,6 +7,8 @@ from pathlib import Path
 from sqlalchemy import func, select
 from tests.integration.db.support import NOW, FixedClock, migrated_session_factory
 
+from bento.adapters.db.engine import session_scope
+from bento.adapters.db.models import BlobRefModel, ManifestEventModel, ThumbnailModel
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.manifest import SQLiteManifestJournal
 from bento.adapters.media import (
@@ -22,8 +24,6 @@ from bento.application.media.service import GeneratedMediaFile
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, ProcessingState
 from bento.domain.jobs import JobStatus, JobType
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
-from bento.infrastructure.db.engine import session_scope
-from bento.infrastructure.db.models import BlobRefModel, ManifestEventModel, ThumbnailModel
 from bento.interfaces.worker.dispatch import WorkerDispatcher
 
 
