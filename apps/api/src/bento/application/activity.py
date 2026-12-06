@@ -22,7 +22,7 @@ from bento.domain.backup import BackupPolicy
 from bento.domain.sync import SyncState, SyncStatus
 from bento.domain.vault import DEVICE_REMOVED_REASON, VaultState, VaultStatus
 from bento.ports.backup import BackupPolicyRepositoryPort
-from bento.ports.device import NotifierPort, attention
+from bento.ports.device import NotifierPort, attention, transfer_finished, transfer_progress
 from bento.ports.repositories import ClockPort
 
 LOGGER = logging.getLogger("bento.activity")
@@ -88,6 +88,8 @@ class ActivitySnapshot:
     """Bytes of the uploads in flight (their confirmed parts)."""
     upload_bytes_completed: int = 0
     """Bytes of the uploads that finished in the current batch (`total` and `done` both include them)."""
+    upload_files_completed: int = 0
+    """Original files whose upload finished in the current batch."""
     backup_pending_files: int = 0
     backup_pending_bytes: int = 0
     recent_uploaded_bytes: int = 0
@@ -153,6 +155,7 @@ class ActivityService:
     ) -> None:
         self._notifier = notifier
         self._announced = announced
+        self._reporting = False
         self._source = source
         self._policy = policy
         self._clock = clock
@@ -173,6 +176,31 @@ class ActivityService:
             )
         )
 
+
+    async def report_progress(self) -> None:
+        """Emits `transfer_progress` for the whole backup (files reach Telegram, not just get prepared), and
+        `transfer_finished` once the batch drains. The host's ongoing notification shows these numbers."""
+        if self._notifier is None or not getattr(self._notifier, "delivers", True):
+            return
+        snapshot = await self._source.snapshot(now=self._clock.now())
+        paused = (await self._policy.get()).effective_paused
+        done, total = transfer_files(snapshot)
+        if total > done:
+            stats = _upload_stats(snapshot)
+            self._notifier.emit(
+                transfer_progress(
+                    "backup",
+                    done=done,
+                    total=total,
+                    bytes_done=stats.bytes_done,
+                    bytes_total=stats.bytes_total,
+                    paused=paused,
+                )
+            )
+            self._reporting = True
+        elif self._reporting:
+            self._reporting = False
+            self._notifier.emit(transfer_finished("backup", count=done, failed=0))
 
     async def announce(self) -> int:
         """Emits `attention {code, count}` per kind for attention items not announced before; returns how many
@@ -226,6 +254,12 @@ def build_activity(inputs: ActivityInputs) -> Activity:
     else:
         summary = ActivitySummary.UP_TO_DATE
     return Activity(summary=summary, uploads=uploads, downloads=inputs.downloads, attention=tuple(attention))
+
+
+def transfer_files(snapshot: ActivitySnapshot) -> tuple[int, int]:
+    """(files uploaded, files in the batch): finished uploads plus running, queued and not-yet-prepared ones."""
+    done = max(0, snapshot.upload_files_completed)
+    return done, done + snapshot.uploads_running + snapshot.uploads_queued + snapshot.backup_pending_files
 
 
 def _upload_stats(snapshot: ActivitySnapshot) -> TransferStats:
