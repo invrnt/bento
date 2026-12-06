@@ -71,7 +71,7 @@ After resolving a merge: `git diff --check` (no conflict markers or whitespace),
 
 Every step also has a timeout (`--step-timeout`, default 45 min; 2 h for Android, emulator and desktop-native steps). Under memory pressure vitest/workerd were seen to report errors and then hang instead of exiting, and a hung step must not hold the emulator lock forever.
 
-Presets: `--light` (backend web desktop site relay), `--merge` (light + android-fast), `--full` (light + android-full + journeys). `--auto <base>` picks components from the paths changed in `<base>...<ref>`, using the same path filters as `android.yml`. A backend source change also selects android-fast, because of OpenAPI drift and the embedded engine.
+Presets: `--light` (backend web desktop site relay), `--merge` (light + android-fast), `--full` (light + android-full + journeys). With no component flags the script runs `--auto origin/main`. `--auto <base>` picks components from the paths changed in `<base>...<ref>`, using the same path filters as `android.yml`. A backend source change also selects android-fast, because of OpenAPI drift and the embedded engine.
 
 Toolchain the script pins (CI parity):
 
@@ -89,14 +89,19 @@ Differences from CI that remain, and must be accepted explicitly:
 
 ### Running parts in parallel within the RAM budget
 
-`--parallel` runs three lanes at once: python (backend), TS (web → desktop → desktop-native → site → relay, in that order inside the lane, because desktop reuses `apps/web/node_modules`), and Android (fast/full → journeys → benchmarks, serial). Before starting each lane, the script waits until `MemAvailable` is at least `--min-free-mb` (default 1500 MB), for up to `--mem-wait` seconds (default 600). After that it proceeds and records a warning in the summary.
+Lanes run in parallel by default (`--serial` turns it off): python (backend), TS (web → desktop → desktop-native → site → relay, in that order inside the lane, because desktop reuses `apps/web/node_modules`), and Android (fast/full → journeys → benchmarks, serial). The TS lane starts first; each later lane starts only once `MemAvailable` covers it (python 3000 MB, TS 1500 MB, Android 4500 MB; `--min-free-mb` overrides all three). While earlier lanes are still running, a lane keeps waiting instead of starting into low memory, so on a busy machine the run degrades to serial instead of thrashing. In `--serial` mode the old rule applies: wait up to `--mem-wait` seconds (default 600), then proceed with a warning in the summary.
+
+The backend lane runs pytest under pytest-xdist (`-n min(4, CPUs/2) --dist worksteal`; `--pytest-workers 0` disables it). Measured 2026-12-05: the whole suite went from 4m05s serial to 1m22s with 4 workers, with another agent's Gradle daemon resident and the step at `nice 10`.
+
+The Android lane runs in one reusable worktree, `~/.cache/bento-local-ci/android-slot`, held under a flock (`android-slot.lock`): a second run waits for it rather than sharing it. Each run force-checks-out the commit under test and cleans untracked files except `build/`, `.gradle/`, `.kotlin/`, `node_modules/`, `local.properties` and the wheels link, so unchanged modules stay UP-TO-DATE instead of being rebuilt or re-unpacked from the build cache under a new path. `--fresh-android` uses the throwaway worktree (a cold build) when an incremental result is in doubt; tracked sources always match the commit exactly.
+
+With no component flags, the script behaves as `--auto origin/main`.
 
 Rules of thumb with 2-3 GB free:
 
-- The python and TS lanes together peak at about 2.5 GB. Run them in parallel whenever no Gradle build of another agent is running.
-- Never run more than two Gradle builds at once on the machine, counting other agents'. While another agent is building, run the Android lane alone (without `--parallel`).
+- Never run more than two Gradle builds at once on the machine, counting other agents'. The memory gate keeps the Android lane from starting next to a running backend lane when RAM is short, but it cannot see a Gradle build another agent starts later.
 - Journeys and benchmarks take the emulator lock. If another agent holds it, the step waits for up to `BENTO_EMULATOR_LOCK_WAIT` (3600 s) rather than failing.
-- Disk: each run's worktree (node_modules, `.venv` hardlinked from the uv cache, Android `build/`) costs 1-4 GB and is deleted at exit. Logs stay in `~/.cache/bento-local-ci/runs`. Prune them by hand when they pass ~5 GB.
+- Disk: each run's worktree (node_modules, `.venv` hardlinked from the uv cache) costs 1-2 GB and is deleted at exit; the Android slot keeps its `build/` outputs (several GB) between runs. Delete `~/.cache/bento-local-ci/android-slot` (and `git worktree prune`) to reclaim it. Logs stay in `~/.cache/bento-local-ci/runs`. Prune them by hand when they pass ~5 GB.
 
 ## 4. What runs when
 
