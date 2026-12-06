@@ -404,3 +404,15 @@ BUILD FAILED in 3m 12s
 1085 actionable tasks: 478 executed, 607 from cache
 ```
 </details>
+
+### Local CI PASS — `b022ddcd2b` (fix/battery-saver)
+
+- Commit `b022ddcd2b387ce984a109be46efe962c6f0be40` · tree `a3ed9eb055c3d32f78349955f39617ec217c6113` · Re-record backup-off-denied goldens for the new battery note
+- Ran 2026-12-05T21:48:33-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 3m06s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/b022ddcd2b-20261205-214527`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | PASS | 3m04s | BUILD SUCCESSFUL in 3m 2s |
