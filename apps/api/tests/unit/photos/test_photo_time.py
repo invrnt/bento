@@ -664,7 +664,7 @@ def test_format_taken_local(local: datetime, expected: str) -> None:
 
 
 def test_format_taken_local_rejects_aware() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="naive wall time"):
         format_taken_local(_utc(2024, 1, 1))
 
 

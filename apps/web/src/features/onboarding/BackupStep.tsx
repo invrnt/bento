@@ -245,6 +245,7 @@ function FolderChoice({ choice, onToggle }: { choice: Choice; onToggle: (selecte
   const errorId = useId();
 
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps CheckboxBox, which renders the native input
     <label
       className={cx(
         "focus-ring-within flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-[background-color,border-color] duration-150",

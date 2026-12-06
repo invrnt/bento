@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 import subprocess
@@ -43,10 +44,8 @@ class LocalMediaGenerator:
                 continue
             parents.add(generated.path.parent)
         for parent in parents:
-            try:
+            with contextlib.suppress(OSError):
                 parent.rmdir()
-            except OSError:
-                pass
 
     def _generate_image(self, asset: Asset, source_path: Path) -> tuple[GeneratedMediaFile, ...]:
         try:
@@ -56,8 +55,8 @@ class LocalMediaGenerator:
 
         target_dir = self._asset_cache_dir(asset.id)
         generated: list[GeneratedMediaFile] = []
-        with Image.open(source_path, formats=open_formats()) as image:
-            image = ImageOps.exif_transpose(image)
+        with Image.open(source_path, formats=open_formats()) as opened:
+            image = ImageOps.exif_transpose(opened)
             for label, max_side in (("thumb-sm", 256), ("thumb-md", 512), ("preview", 1600)):
                 copy = image.copy()
                 copy.thumbnail((max_side, max_side))

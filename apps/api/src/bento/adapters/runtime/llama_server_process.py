@@ -12,6 +12,7 @@ The worker owns one server for the active space:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import secrets
@@ -339,7 +340,7 @@ class LlamaServerProcess:
             command_prefix=self._prefix,
         )
         try:
-            proc = subprocess.Popen(
+            proc = subprocess.Popen(  # noqa: ASYNC220  short non-blocking spawn
                 argv,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
@@ -468,10 +469,8 @@ def _write_secret(path: Path, value: str) -> None:
 
 
 def _restrict(path: Path, mode: int) -> None:
-    try:
+    with contextlib.suppress(OSError):
         path.chmod(mode)
-    except OSError:
-        pass
 
 
 def _free_loopback_port() -> int:

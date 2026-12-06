@@ -53,6 +53,6 @@ def test_status_reports_the_steps_while_create_runs_and_after_a_failure(tmp_path
         assert (
             failed is not None and failed.state == VaultCreationState.FAILED and failed.error_code == "telegram_network"
         )
-        assert dict((step.value, state.value) for step, state in failed.steps)["sync"] == "failed"
+        assert {step.value: state.value for step, state in failed.steps}["sync"] == "failed"
 
     asyncio.run(scenario())

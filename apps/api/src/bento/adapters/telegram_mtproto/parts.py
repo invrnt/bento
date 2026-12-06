@@ -140,7 +140,7 @@ class MtprotoRemotePartStore:
         destination = Path(destination)
         destination.parent.mkdir(parents=True, exist_ok=True)
         async with self._session.transfers.download_slot():
-            with destination.open("wb") as handle:
+            with destination.open("wb") as handle:  # noqa: ASYNC230  streamed chunk writes
 
                 async def write(chunk: bytes) -> bool:
                     handle.write(chunk)

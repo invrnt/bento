@@ -54,7 +54,7 @@ export type UpdateState = {
 
 export type DesktopNavigationTarget = "activity" | "drive" | "settings" | "recovery-kit";
 
-/** Telegram-first bridge additions (orchestration/architecture/desktop-bridge-telegram-first.md). */
+/** Telegram-first bridge additions (docs/architecture/desktop-bridge-telegram-first.md). */
 export type BentoDesktopBridge = {
   onDeepLink?(listener: (link: { code: string; kind: "join" }) => void): () => void;
   onNavigate?(listener: (event: { attentionId?: string; target: DesktopNavigationTarget }) => void): () => void;

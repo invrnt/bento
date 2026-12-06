@@ -244,9 +244,12 @@ def _orm_changes(session: Session, pending: _Pending) -> list[_Planned]:
         if tracked is None:
             continue
         key = entity_key(tracked, obj)
-        if tracked.key_fields and pending.deleted.get(tracked.table, {}).pop(key, _UNSET) is not _UNSET:
-            if tracked is ALBUM_ITEM:
-                continue  # deleted and re-added in one transaction: unchanged
+        if (
+            tracked.key_fields
+            and pending.deleted.get(tracked.table, {}).pop(key, _UNSET) is not _UNSET
+            and tracked is ALBUM_ITEM
+        ):
+            continue  # deleted and re-added in one transaction: unchanged
         if tracked is BLOB:
             handled_blobs.add(key)
             if obj.backend != TELEGRAM_BACKEND:

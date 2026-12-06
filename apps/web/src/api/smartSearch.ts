@@ -1,7 +1,7 @@
 import type { ApiClient } from "./client";
 import { absoluteApiPath, apiClient } from "./client";
 
-// `orchestration/api/smart-search-contract.md` (Stage 23) is the source of truth for these shapes.
+// `docs/api/smart-search-contract.md` (Stage 23) is the source of truth for these shapes.
 
 export type SmartSearchState =
   | "off"

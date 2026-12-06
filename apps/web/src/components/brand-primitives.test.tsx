@@ -89,23 +89,7 @@ describe("brand primitives", () => {
   });
 
   it("changes segmented selection with arrow keys", () => {
-    function Harness() {
-      const [value, setValue] = useState<"grid" | "list">("grid");
-      return (
-        <SegmentedControl
-          ariaLabel="Vista"
-          iconOnly
-          onChange={setValue}
-          options={[
-            { label: "Grilla", value: "grid" },
-            { label: "Lista", value: "list" },
-          ]}
-          value={value}
-        />
-      );
-    }
-
-    render(<Harness />);
+    render(<SegmentedHarness />);
     fireEvent.keyDown(screen.getByRole("radiogroup", { name: "Vista" }), { key: "ArrowRight" });
 
     expect(screen.getByRole("radio", { name: "Lista" })).toHaveAttribute("aria-checked", "true");
@@ -124,17 +108,7 @@ describe("brand primitives", () => {
   });
 
   it("keeps focus in the field while the parent re-renders with a new close callback", () => {
-    function Harness() {
-      const [value, setValue] = useState("");
-      return (
-        <Dialog onOpenChange={() => setValue("")} open title="Nueva carpeta">
-          <input aria-label="Nombre" data-autofocus onChange={(event) => setValue(event.target.value)} value={value} />
-          <button type="button">Otro</button>
-        </Dialog>
-      );
-    }
-
-    render(<Harness />);
+    render(<RenameDialogHarness />);
     const field = screen.getByLabelText("Nombre");
     fireEvent.change(field, { target: { value: "Viajes" } });
 
@@ -174,3 +148,29 @@ describe("brand primitives", () => {
     expect(screen.getByRole("button", { name: "Abrir menú" })).toHaveAttribute("aria-expanded", "false");
   });
 });
+
+function SegmentedHarness() {
+  const [value, setValue] = useState<"grid" | "list">("grid");
+  return (
+    <SegmentedControl
+      ariaLabel="Vista"
+      iconOnly
+      onChange={setValue}
+      options={[
+        { label: "Grilla", value: "grid" },
+        { label: "Lista", value: "list" },
+      ]}
+      value={value}
+    />
+  );
+}
+
+function RenameDialogHarness() {
+  const [value, setValue] = useState("");
+  return (
+    <Dialog onOpenChange={() => setValue("")} open title="Nueva carpeta">
+      <input aria-label="Nombre" data-autofocus onChange={(event) => setValue(event.target.value)} value={value} />
+      <button type="button">Otro</button>
+    </Dialog>
+  );
+}

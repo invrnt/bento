@@ -1,4 +1,4 @@
-"""Stage 22 Android security review (`orchestration/execution/android-security-review.md`).
+"""Stage 22 Android security review (`docs/security/android-security-review-2026-11.md`).
 
 Regression tests for the fixed findings (SEC-01 server side, SEC-02, SEC-06, SEC-07, SEC-12), plus guards for
 behavior the review relies on. The engine-level SEC-01 rotation test lives in
@@ -165,7 +165,7 @@ def test_sec01_server_proof_signs_nonced_responses_only() -> None:
     assert "x-bento-proof" not in client.get("/", headers={"X-Bento-Nonce": "bad nonce with spaces!!"}).headers
     # The port is part of the MAC: a proof relayed from another port does not verify.
     assert server_proof(key, 4242, nonce) != server_proof(key, 4243, nonce)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="server_key must contain at least"):
         ServerProofMiddleware(app, key="short", port=1)
 
 
@@ -194,4 +194,4 @@ def test_guard_release_engine_refuses_the_fake_backend() -> None:
 
 def test_guard_engine_settings_overrides_are_allow_listed() -> None:
     with pytest.raises(engine.EngineConfigError):
-        engine._settings_environ({"data_dir": "/x", "settings": {"HOST": "0.0.0.0"}})
+        engine._settings_environ({"data_dir": "/x", "settings": {"HOST": "0.0.0.0"}})  # noqa: S104

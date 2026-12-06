@@ -9,6 +9,13 @@ from typing import Protocol
 from sqlalchemy import ColumnElement, Select, String, cast, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.search.sqlite_fts import (
+    DOCUMENT_TEXT_SOURCE,
+    OCR_TEXT_SOURCE,
+    SQLiteFTSSearchIndex,
+    preferred_text_rows,
+)
+from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex, Vector
 from bento.application.search.parser import ParsedSearchQuery, QueryIntent, parse_search_query
 from bento.application.search.scoring import (
     ScoreParts,
@@ -56,9 +63,6 @@ from bento.infrastructure.db.models import (
 )
 from bento.ports.repositories import ClockPort
 from bento.ports.search import SearchIndexPort
-
-from .sqlite_fts import DOCUMENT_TEXT_SOURCE, OCR_TEXT_SOURCE, SQLiteFTSSearchIndex, preferred_text_rows
-from .sqlite_vec import SQLiteVecSearchIndex, Vector
 
 
 class QueryEmbeddingProviderPort(Protocol):
@@ -474,7 +478,7 @@ class CompositeSearchIndex(SearchIndexPort):
                 return False
             space_id, vector = target
             vector_hits = await self._vector_index.search_vectors(vector, limit=limit, space_id=space_id)
-        except Exception:
+        except Exception:  # noqa: BLE001 - embedding runtime failures degrade to text-only search
             # The embedding runtime is missing, unhealthy or stopped: search keeps working on text alone.
             return False
 

@@ -1,7 +1,7 @@
 """Smart search (search by meaning) domain: model specs, embedding spaces, the
 activation state machine, the chunker and Matryoshka truncation.
 
-Pure: standard library only. Contract: `orchestration/api/smart-search-contract.md`.
+Pure: standard library only. Contract: `docs/api/smart-search-contract.md`.
 """
 
 from __future__ import annotations
@@ -547,7 +547,7 @@ def chunk_pages(
         normalized = unicodedata.normalize("NFC", (page or "")[:limit])
         current: list[str] = []
 
-        def flush() -> None:
+        def flush(page_index: int = page_index) -> None:
             nonlocal current
             if current:
                 text = " ".join(current)

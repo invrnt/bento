@@ -25,7 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Stage 22 security review regressions (orchestration/execution/android-security-review.md), SEC-01: the API
+ * Stage 22 security review regressions (docs/security/android-security-review-2026-11.md), SEC-01: the API
  * token and server key rotate on every API start, and the engine leaves Ready before a port can be freed.
  * Client-side proof checks are in `core/api` (`BentoHttpTest`).
  */

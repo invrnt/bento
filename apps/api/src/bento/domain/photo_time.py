@@ -1,6 +1,6 @@
 """Capture-time resolution for photos and videos (pure, stdlib only).
 
-Priority order follows `execution/photo-backup-program.md` §4; the person's edit
+Priority order follows `docs/design/photo-backup.md` §4; the person's edit
 (priority 1) is `user_capture_time` / `shift_capture_time`.
 """
 
@@ -206,10 +206,10 @@ def parse_filename_datetime(filename: str) -> FilenameDate | None:
         parts = [int(group) for group in match.groups()]
         try:
             if date_only:
-                value = datetime(parts[0], parts[1], parts[2], 12, 0, 0)
+                value = datetime(parts[0], parts[1], parts[2], 12, 0, 0)  # noqa: DTZ001 - naive on purpose; tz applied by is_utc
             else:
                 micro = parts[6] * 1000 if len(parts) > 6 else 0
-                value = datetime(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], micro)
+                value = datetime(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], micro)  # noqa: DTZ001 - local wall-clock time on purpose
         except ValueError:
             return None
         if value.year > _MAX_PARSED_YEAR:
@@ -235,7 +235,7 @@ def _parse_exif_datetime(raw: str | None, subsec: str | None) -> datetime | None
     if match is None:
         return None
     try:
-        value = datetime(*(int(group) for group in match.groups()))
+        value = datetime(*(int(group) for group in match.groups()))  # noqa: DTZ001 - EXIF local wall-clock time on purpose
     except ValueError:
         return None
     if value.year > _MAX_PARSED_YEAR:

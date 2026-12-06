@@ -126,7 +126,7 @@ def test_content_imports_adopt_once_and_hand_over_the_descriptor(tmp_path: Path)
     descriptor = imports.adopt(handle)
     with os.fdopen(descriptor, "rb") as handle_file:
         assert handle_file.read() == b"%PDF-1.7 shared"
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match="Bad file descriptor"):
         os.fstat(descriptor)  # closed with the file object
     with pytest.raises(ContentHandleError):
         imports.adopt(handle)  # one-time
@@ -247,7 +247,7 @@ def test_media_store_watcher_routes_changes_by_bucket() -> None:
 def test_android_host_builds_only_the_bridges_it_got() -> None:
     host = AndroidHost.from_bridges({"conditions": FakeDeviceConditions()})
     assert host.conditions is not None and host.notifier is None and host.media_library is None
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Unknown bridges"):
         AndroidHost.from_bridges({"camera": object()})
     assert PermissiveDeviceConditions().snapshot() == PERMISSIVE_CONDITIONS
     NullNotifier().emit(transfer_finished("backup", count=0, failed=0))

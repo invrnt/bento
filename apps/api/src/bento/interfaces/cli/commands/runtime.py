@@ -204,7 +204,7 @@ def doctor(ctx: Context) -> int:
             )
         except CliError as error:
             checks.append(
-                _check("telegram", "warning" if error.code in {"telegram_not_configured"} else "error", error.code)
+                _check("telegram", "warning" if error.code == "telegram_not_configured" else "error", error.code)
             )
         try:
             vault = api.get("/vault")

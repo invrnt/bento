@@ -76,6 +76,7 @@ class Runner:
                     env=merged,
                     stdout=handle,
                     stderr=subprocess.STDOUT,
+                    check=False,
                     timeout=timeout,
                 )
             except subprocess.TimeoutExpired:
@@ -98,7 +99,7 @@ class Runner:
 def node_version(node: str) -> tuple[int, ...] | None:
     try:
         out = subprocess.run(
-            [node, "--version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30
+            [node, "--version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False, timeout=30
         ).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -129,7 +130,9 @@ def find_node_dir() -> str | None:
 
 def tool_version(command: list[str]) -> str:
     try:
-        out = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60).stdout
+        out = subprocess.run(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=60
+        ).stdout
     except (OSError, subprocess.TimeoutExpired):
         return "unavailable"
     return (out.strip().splitlines() or ["unavailable"])[0]

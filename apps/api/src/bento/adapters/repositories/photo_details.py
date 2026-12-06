@@ -115,7 +115,9 @@ class SQLitePhotoDetails:
                 width=width,
                 height=height,
                 remote_state="remote" if asset_id in remote else states.get(asset_id, "local_only"),
-                thumbnail_etag=hashlib.sha1("|".join(ids).encode()).hexdigest()[:16] if ids else None,
+                thumbnail_etag=hashlib.sha1("|".join(ids).encode(), usedforsecurity=False).hexdigest()[:16]
+                if ids
+                else None,
             )
         return result
 

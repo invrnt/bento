@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from .parser import QueryIntent
+from bento.application.search.parser import QueryIntent
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +38,7 @@ HYBRID_WEIGHTS_BY_INTENT = {
 }
 """With smart search: vector evidence is already floored and spread to [0, 1] (`semantic_strength`), so it can
 weigh as much as text. Tuned with `tests/integration/embeddings/test_real_model_hybrid_ranking.py`
-(`execution/evidence/smart-search-relevance-calibration-2026-11-27.md`)."""
+(`docs/research/measurements/smart-search-relevance-calibration-2026-11-27.md`)."""
 
 NAME_ONLY_TEXT_WEIGHT = 0.5
 """With smart search, text evidence found only in a file, folder or album name counts this much of the same

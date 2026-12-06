@@ -27,6 +27,7 @@ export function TopSearch({ onSubmit }: TopSearchProps) {
   }, []);
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
     <form
       aria-label={t("search.label")}
       className="relative flex w-full min-w-0 max-w-xl flex-1 items-center"

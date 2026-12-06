@@ -307,7 +307,7 @@ class WebSocketPairingRelay:
         return channel
 
     def _health_ok(self, url: str) -> bool:
-        request = urllib.request.Request(url, headers={"User-Agent": "Bento"})
+        request = urllib.request.Request(url, headers={"User-Agent": "Bento"})  # noqa: S310  fixed scheme
         try:
             with urllib.request.urlopen(request, timeout=self._health_timeout) as response:  # noqa: S310 - fixed scheme
                 if response.status != 200:

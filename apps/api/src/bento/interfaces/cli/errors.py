@@ -98,7 +98,7 @@ def exit_code_for(code: str, status: int | None = None) -> int:
         return EXIT_USAGE
     if code in _UNREACHABLE:
         return EXIT_UNREACHABLE
-    if code in _CONFLICT or code.endswith("_conflict") or code.endswith("_ambiguous"):
+    if code in _CONFLICT or code.endswith(("_conflict", "_ambiguous")):
         return EXIT_CONFLICT
     if code.endswith("_not_found"):
         return EXIT_NOT_FOUND

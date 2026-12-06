@@ -30,6 +30,7 @@ export function useDriveItems(
     }
   }, [api, folderId]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     void refetch();
   }, [refetch, reloadKey]);
@@ -38,6 +39,7 @@ export function useDriveItems(
     (item) => item.type === "asset" && isProcessing(item.asset.processing_state),
   );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: state.data is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     if (!processing) {
       return;
@@ -89,6 +91,7 @@ export function useDriveSearch(
     }
   }, [api, folderId, query]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     void refetch();
   }, [refetch, reloadKey]);

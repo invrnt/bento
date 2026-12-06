@@ -34,7 +34,7 @@ def pairing_error(pairing: dict[str, Any]) -> CliError:
 
 def _expires_in(pairing: dict[str, Any]) -> float:
     try:
-        expires = datetime.fromisoformat(str(pairing.get("expires_at")).replace("Z", "+00:00"))
+        expires = datetime.fromisoformat(str(pairing.get("expires_at")))
     except ValueError:
         return 300.0
     return max(5.0, (expires - datetime.now(UTC)).total_seconds() + 5.0)

@@ -151,9 +151,7 @@ export function Menu({
             >
               {items.map((item, index) => (
                 <Fragment key={item.id}>
-                  {item.separatorBefore && index > 0 ? (
-                    <div className="-mx-1.5 my-1.5 h-px bg-line" role="separator" />
-                  ) : null}
+                  {item.separatorBefore && index > 0 ? <hr className="-mx-1.5 my-1.5 h-px border-0 bg-line" /> : null}
                   <button
                     className={cx(
                       "flex h-9 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-base outline-none transition-colors duration-100 disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0",

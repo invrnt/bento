@@ -1,6 +1,6 @@
 """Packaged smart-search model manifest, license texts and the on-disk model layout.
 
-`manifest.json` is version-controlled and reviewed like code (`execution/smart-search-program.md`
+`manifest.json` is version-controlled and reviewed like code (`docs/design/smart-search.md`
 §Distribution). It is read with `importlib.resources`, so it works from a wheel and from the PyInstaller
 bundles (which must list this package's data files).
 """

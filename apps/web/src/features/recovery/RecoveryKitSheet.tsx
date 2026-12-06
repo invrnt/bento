@@ -66,6 +66,7 @@ export function RecoveryKitSheet({ accountName, code, createdAt, qr = null }: Re
               {recoveryGroups(code).map((group, index) => (
                 <span
                   className="text-center font-mono text-2xl font-semibold tracking-[0.16em]"
+                  // biome-ignore lint/suspicious/noArrayIndexKey: static list without a stable id; items are never reordered
                   key={`${group}-${index}`}
                 >
                   {group}

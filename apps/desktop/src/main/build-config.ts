@@ -68,6 +68,7 @@ export function parseBuildConfig(value: unknown, options: ParseOptions): Omit<Bu
 }
 
 export function validBuildValue(key: BuildConfigKey, value: string, options: ParseOptions): boolean {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters on purpose
   if (value.length > MAX_VALUE_LENGTH || /[\u0000- \u007f]/u.test(value)) return false;
   switch (key) {
     case "BENTO_TELEGRAM_API_ID":

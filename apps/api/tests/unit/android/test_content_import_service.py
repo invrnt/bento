@@ -124,7 +124,7 @@ def test_progress_is_persisted_and_failures_raise_attention(tmp_path: Path) -> N
         store, notifier = MemoryStore(), Notifier()
         service = _service(tmp_path, store, notifier, Ingestion(), owner="p1")
         job = await service.start([ContentImportItem(fd_handle=1), ContentImportItem(fd_handle=7)])
-        while not (await service.get(job.id)).done:  # type: ignore[union-attr]
+        while not (await service.get(job.id)).done:  # type: ignore[union-attr]  # noqa: ASYNC110
             await asyncio.sleep(0.01)
         stored = await store.get(job.id)
         assert stored is not None and stored.done
@@ -173,7 +173,7 @@ def test_running_imports_are_not_dismissed_nor_interrupted_by_their_own_process(
         assert await service.dismiss(job.id) is False
         assert await service.recover() == 0
         ingestion.gate.set()
-        while not (await service.get(job.id)).done:  # type: ignore[union-attr]
+        while not (await service.get(job.id)).done:  # type: ignore[union-attr]  # noqa: ASYNC110
             await asyncio.sleep(0.01)
 
     asyncio.run(scenario())

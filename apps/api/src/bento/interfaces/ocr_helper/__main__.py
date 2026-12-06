@@ -17,18 +17,18 @@ from pathlib import Path
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if not args or args[0] in ("-h", "--help"):
-        print("usage: bento-ocr [--check | <image_path>]", file=sys.stderr)
+        print("usage: bento-ocr [--check | <image_path>]", file=sys.stderr)  # noqa: T201 - CLI stderr usage
         return 0
     if args[0] == "--check":
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             from rapidocr import RapidOCR
 
             RapidOCR()
-        print(json.dumps({"status": "ok"}))
+        print(json.dumps({"status": "ok"}))  # noqa: T201 - CLI stdout JSON protocol
         return 0
     image_path = Path(args[0])
     if not image_path.is_file():
-        print(json.dumps({"error": "file_not_found", "lines": []}))
+        print(json.dumps({"error": "file_not_found", "lines": []}))  # noqa: T201 - CLI stdout JSON protocol
         return 2
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         from rapidocr import RapidOCR
@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
             text_str = str(text)
             if text_str.strip():
                 lines.append({"text": text_str, "confidence": score})
-    print(json.dumps({"lines": lines}, ensure_ascii=False))
+    print(json.dumps({"lines": lines}, ensure_ascii=False))  # noqa: T201 - CLI stdout JSON protocol
     return 0
 
 

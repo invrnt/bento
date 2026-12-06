@@ -109,6 +109,7 @@ function OcrRow({
     };
   }, [client]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the poll only reads addon.state; depending on addon would restart the interval on every poll result
   useEffect(() => {
     if (!addon || (addon.state !== "downloading" && addon.state !== "verifying")) return;
     let active = true;

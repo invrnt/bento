@@ -103,9 +103,9 @@ def test_huge_input_is_bounded() -> None:
 
 
 def test_invalid_budgets() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="max_tokens and max_chunks must be positive"):
         chunk_text("x", max_tokens=0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="max_tokens and max_chunks must be positive"):
         chunk_text("x", max_chunks=0)
 
 
@@ -113,5 +113,5 @@ def test_batches_of_eight() -> None:
     items = [str(i) for i in range(19)]
     assert [len(b) for b in batched(items)] == [8, 8, 3]
     assert batched([]) == ()
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="size must be positive"):
         batched(items, 0)

@@ -334,7 +334,7 @@ describe("authenticated sidecar lifecycle", () => {
   });
 
   it("rejects weak launch authentication before starting migrations", async () => {
-    const { launches, supervisor } = setup();
+    const { launches } = setup();
     const weak = new SidecarSupervisor({
       command: { executable: "bento-sidecar", prefixArguments: [] },
       dataDir: "/tmp/bento-test-data",
@@ -406,7 +406,10 @@ describe("authenticated sidecar lifecycle", () => {
     const supervisor = new SidecarSupervisor({
       command: { executable: "bento-sidecar", prefixArguments: [] },
       dataDir: "/tmp/bento-test-data",
-      randomToken: () => `unguessable-per-launch-token-${String((issued += 1)).padStart(12, "0")}`,
+      randomToken: () => {
+        issued += 1;
+        return `unguessable-per-launch-token-${String(issued).padStart(12, "0")}`;
+      },
       fetch: async () => jsonResponse({ status: "ready" }),
       delay: () => new Promise((resolve) => setTimeout(resolve, 5)),
       spawnProcess: (_executable, arguments_, options) => {

@@ -279,7 +279,7 @@ def test_vault_calls_require_a_signed_in_instance(tmp_path: Path) -> None:
             stranger.runtime.parts.read_part_range(RemotePart(layout.files_channel_id, 1, 1), 0, 1),
             stranger.runtime.chats.list_chats(),
         ):
-            with pytest.raises(Exception) as error:
+            with pytest.raises(Exception) as error:  # noqa: PT011 - the test asserts the error code, not its text
                 await call
             assert getattr(error.value, "code", None) == "telegram_not_authorized"
         missing = VaultLayout(vault_id="vlt_x", files_channel_id=-1, sync_channel_id=-2, inbox_channel_id=-3)

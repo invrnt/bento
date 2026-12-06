@@ -88,7 +88,7 @@ def test_normalize_relay_url_accepts_wss_and_loopback_ws(value: str, expected: s
     ],
 )
 def test_normalize_relay_url_rejects_everything_else(value: str) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="relay_url"):
         normalize_relay_url(value)
 
 
@@ -113,7 +113,7 @@ def test_room_and_health_urls() -> None:
         == "wss://r.example/v1/rooms/K7Q2?role=host&mode=join"
     )
     for invalid in ("k7q2", "K7Q", "K7QU", "K7QI", "K7Q2X", "../a"):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="nameplate must be four"):
             room_url("wss://relay.example", invalid, PairingRole.HOST)
     assert health_url("wss://relay.example") == "https://relay.example/v1/health"
     assert health_url("ws://127.0.0.1:8787") == "http://127.0.0.1:8787/v1/health"

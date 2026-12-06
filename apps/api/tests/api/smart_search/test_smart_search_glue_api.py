@@ -1,5 +1,5 @@
 """Smart search glue over HTTP: settings schema flags, `GET /api/settings` folding, "Usar ya", the onboarding
-suggestion and update progress (`orchestration/api/smart-search-contract.md`)."""
+suggestion and update progress (`docs/api/smart-search-contract.md`)."""
 
 from __future__ import annotations
 

@@ -6,7 +6,7 @@ import json
 import logging
 import math
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -134,7 +134,7 @@ class DownloadStatsPort(Protocol):
 class ActivityInputs:
     snapshot: ActivitySnapshot
     policy: BackupPolicy
-    downloads: TransferStats = TransferStats()
+    downloads: TransferStats = field(default_factory=TransferStats)
     sync: SyncStatus | None = None
     vault: VaultStatus | None = None
     now: datetime | None = None
@@ -319,28 +319,28 @@ def _attention(inputs: ActivityInputs) -> list[AttentionItem]:
                 skew_minutes=math.ceil(skew_seconds / 60),
             )
         )
-    for failed in snapshot.failed_uploads[:MAX_ATTENTION_PER_KIND]:
-        items.append(
-            _item(
-                f"upload_failed:{failed.job_id}",
-                AttentionKind.UPLOAD_FAILED,
-                AttentionAction.RETRY,
-                job_id=failed.job_id,
-                asset_id=failed.asset_id,
-            )
+    items.extend(
+        _item(
+            f"upload_failed:{failed.job_id}",
+            AttentionKind.UPLOAD_FAILED,
+            AttentionAction.RETRY,
+            job_id=failed.job_id,
+            asset_id=failed.asset_id,
         )
-    for failed_source in snapshot.failed_backups[:MAX_ATTENTION_PER_KIND]:
-        items.append(
-            _item(
-                f"backup_failed:{failed_source.source_id}",
-                AttentionKind.UPLOAD_FAILED,
-                AttentionAction.RETRY,
-                job_id=failed_source.job_id,
-                source_id=failed_source.source_id,
-                label=failed_source.label,
-                count=failed_source.failed_files,
-            )
+        for failed in snapshot.failed_uploads[:MAX_ATTENTION_PER_KIND]
+    )
+    items.extend(
+        _item(
+            f"backup_failed:{failed_source.source_id}",
+            AttentionKind.UPLOAD_FAILED,
+            AttentionAction.RETRY,
+            job_id=failed_source.job_id,
+            source_id=failed_source.source_id,
+            label=failed_source.label,
+            count=failed_source.failed_files,
         )
+        for failed_source in snapshot.failed_backups[:MAX_ATTENTION_PER_KIND]
+    )
     vault = inputs.vault
     if vault is not None and vault.state == VaultState.READY and not vault.recovery_kit_saved:
         # `stale`: the kit wraps an older key epoch ("genera un nuevo kit").
@@ -350,39 +350,39 @@ def _attention(inputs: ActivityInputs) -> list[AttentionItem]:
         )
     if vault is not None and vault.reason == DEVICE_REMOVED_REASON:
         items.append(_item("device_removed", AttentionKind.DEVICE_REMOVED, AttentionAction.OPEN_SETTINGS))
-    for device in snapshot.new_devices[:MAX_ATTENTION_PER_KIND]:
-        # "Se añadió «name» a tu nube": a device can only appear here through another device's sync data.
-        items.append(
-            _item(
-                f"new_device:{device.device_id}",
-                AttentionKind.NEW_DEVICE,
-                AttentionAction.OPEN_DEVICES,
-                device_id=device.device_id,
-                name=device.name,
-                first_seen_at=device.first_seen_at.isoformat() if device.first_seen_at is not None else None,
-            )
+    # "Se añadió «name» a tu nube": a device can only appear here through another device's sync data.
+    items.extend(
+        _item(
+            f"new_device:{device.device_id}",
+            AttentionKind.NEW_DEVICE,
+            AttentionAction.OPEN_DEVICES,
+            device_id=device.device_id,
+            name=device.name,
+            first_seen_at=device.first_seen_at.isoformat() if device.first_seen_at is not None else None,
         )
-    for inbox in snapshot.failed_inbox[:MAX_ATTENTION_PER_KIND]:
-        items.append(
-            _item(
-                f"inbox_failed:{inbox.message_id}",
-                AttentionKind.INBOX_FAILED,
-                AttentionAction.NONE,
-                message_id=inbox.message_id,
-                code=inbox.error_code,
-            )
+        for device in snapshot.new_devices[:MAX_ATTENTION_PER_KIND]
+    )
+    items.extend(
+        _item(
+            f"inbox_failed:{inbox.message_id}",
+            AttentionKind.INBOX_FAILED,
+            AttentionAction.NONE,
+            message_id=inbox.message_id,
+            code=inbox.error_code,
         )
-    for failed_import in snapshot.failed_imports[:MAX_ATTENTION_PER_KIND]:
-        items.append(
-            _item(
-                f"import_failed:{failed_import.import_id}",
-                AttentionKind.IMPORT_FAILED,
-                AttentionAction.DISMISS,
-                import_id=failed_import.import_id,
-                count=failed_import.failed_items,
-                code=failed_import.error_code,
-            )
+        for inbox in snapshot.failed_inbox[:MAX_ATTENTION_PER_KIND]
+    )
+    items.extend(
+        _item(
+            f"import_failed:{failed_import.import_id}",
+            AttentionKind.IMPORT_FAILED,
+            AttentionAction.DISMISS,
+            import_id=failed_import.import_id,
+            count=failed_import.failed_items,
+            code=failed_import.error_code,
         )
+        for failed_import in snapshot.failed_imports[:MAX_ATTENTION_PER_KIND]
+    )
     return items
 
 
@@ -413,6 +413,6 @@ async def _optional[T](provider: Callable[[], Awaitable[T | None]] | None) -> T 
         return None
     try:
         return await provider()
-    except Exception as exc:  # status providers of other features must never break the activity panel
+    except Exception as exc:  # noqa: BLE001 - status providers of other features must never break the activity panel
         LOGGER.debug("Activity status provider unavailable: %s", exc.__class__.__name__)
         return None

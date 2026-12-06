@@ -88,7 +88,9 @@ globalThis.addEventListener("resize", schedule);
 
 // Reveals: [data-reveal] and [data-stagger] groups get .is-in the first time they show up.
 for (const group of doc.querySelectorAll("[data-stagger]")) {
-  [...group.children].forEach((child, index) => child.style.setProperty("--i", String(index)));
+  [...group.children].forEach((child, index) => {
+    child.style.setProperty("--i", String(index));
+  });
 }
 const revealObserver = new IntersectionObserver(
   (entries) => {

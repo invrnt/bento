@@ -1,5 +1,5 @@
 """Worker-side smart search glue: the runtime's status sink, the re-embed observer, the activation hooks and the
-space janitor. Contract: `orchestration/api/smart-search-contract.md` (§State machine, §Re-indexing).
+space janitor. Contract: `docs/api/smart-search-contract.md` (§State machine, §Re-indexing).
 
 - `RuntimeStatusRelay` is the runtime supervisor's `RuntimeStatusSinkPort`. It forwards `runtime_ready` /
   `fail(runtime)` to the activation service, and when a *managed* space comes up it registers the space and
@@ -14,6 +14,7 @@ space janitor. Contract: `orchestration/api/smart-search-contract.md` (§State m
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
@@ -269,7 +270,5 @@ class SmartSearchSpaceJanitor:
                 await self.sweep()
             except Exception as exc:  # noqa: BLE001 - the loop must survive one bad check
                 LOGGER.debug("Smart search space check skipped: %s", exc.__class__.__name__)
-            try:
+            with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop_event.wait(), timeout=self._interval)
-            except TimeoutError:
-                pass

@@ -1,5 +1,5 @@
 """`UploadMetadataExtractorPort` on the local file: MIME sniffing, EXIF capture evidence and media facts, XMP
-Motion Photo layout, and video tags (`orchestration/api/photo-backup-contract.md` §3.1).
+Motion Photo layout, and video tags (`docs/api/photo-backup-contract.md` §3.1).
 
 Capture time is not decided here: the raw evidence goes to `resolve_capture_time` in the ingestion service.
 """
@@ -241,7 +241,7 @@ def read_image_facts(source_path: Path) -> ImageFacts:
                     serializable = _json_safe_exif_value(value)
                     if serializable is not None:
                         mapped[tag_name] = serializable
-    except Exception:
+    except Exception:  # noqa: BLE001 - best-effort EXIF read: any decoder failure yields empty facts
         return ImageFacts()
 
     orientation = _orientation(mapped.get("Orientation"))
@@ -274,7 +274,7 @@ def gps_datetime_utc(date_stamp: object, time_stamp: object) -> datetime | None:
     if not date_text or not isinstance(time_stamp, list) or len(time_stamp) != 3:
         return None
     try:
-        day = datetime.strptime(date_text.replace("-", ":"), "%Y:%m:%d")
+        day = datetime.strptime(date_text.replace("-", ":"), "%Y:%m:%d")  # noqa: DTZ007 - only y/m/d are read; UTC is applied below
         hours, minutes, seconds = (float(part) for part in time_stamp)
     except (TypeError, ValueError):
         return None

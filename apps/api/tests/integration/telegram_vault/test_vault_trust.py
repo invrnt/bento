@@ -234,7 +234,7 @@ def test_a_removed_device_locks_itself_out_and_rejoins_with_a_fresh_identity(tmp
 
 def test_recovery_unlock_of_a_removed_device_installs_a_fresh_identity(tmp_path: Path) -> None:
     async def scenario() -> None:
-        host, guest, code = await _host_and_guest(tmp_path)
+        _host, guest, code = await _host_and_guest(tmp_path)
         old = await guest.vault.require()
         [own] = [device for device in await guest.devices.list() if device.current]
         # The removal op reached the guest; the person then opens the vault with the kit.

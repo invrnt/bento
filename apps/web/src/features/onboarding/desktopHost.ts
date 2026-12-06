@@ -3,7 +3,7 @@ import { desktopBridge } from "../../api/settingsDesktop";
 
 /**
  * Tiny typed adapter over the Telegram-first additions to `window.bento`
- * (orchestration/architecture/desktop-bridge-telegram-first.md). Every member is
+ * (docs/architecture/desktop-bridge-telegram-first.md). Every member is
  * feature-detected so browser mode and older desktop builds keep working.
  * Notification navigation (`onNavigate`) is handled once by `useDesktopNavigation` in app/status.tsx.
  */

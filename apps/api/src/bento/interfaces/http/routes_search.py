@@ -148,7 +148,7 @@ def _build_search_dependencies(request: Request, *, provider: str) -> SearchRout
     from bento.adapters.repositories.photo_details import SQLitePhotoDetails
 
     details = SQLitePhotoDetails(session_factory)
-    dependencies = SearchRouteDependencies(
+    return SearchRouteDependencies(
         source_devices=lambda: [
             SearchDeviceFacetResponse(id=device.id, name=device.name) for device in details.source_devices()
         ],
@@ -162,7 +162,6 @@ def _build_search_dependencies(request: Request, *, provider: str) -> SearchRout
             )
         ),
     )
-    return dependencies
 
 
 def _settings(request: Request) -> Settings:

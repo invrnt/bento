@@ -1,5 +1,5 @@
 // Pairing-code parsing for the /join page. Pure functions, no DOM and no network.
-// Format (orchestration/architecture/telegram-first.md § Pairing Protocol):
+// Format (docs/architecture/telegram-first.md § Pairing Protocol):
 // three groups of four Crockford Base32 characters, e.g. K7Q2-MXR9-T4WA.
 // Accepted input mirrors the app: case-insensitive, spaces/dashes ignored, O→0 and I/L→1.
 

@@ -32,7 +32,7 @@ class ChecksumTest(TempDirTest):
     def test_sha256sum_tool_accepts_the_format(self) -> None:
         directory = assets(self.tmp / "assets")
         signing.write_sums(directory)
-        if subprocess.run(["sha256sum", "--version"], capture_output=True).returncode == 0:
+        if subprocess.run(["sha256sum", "--version"], capture_output=True, check=False).returncode == 0:
             subprocess.run(
                 ["sha256sum", "--check", "--strict", "SHA256SUMS"], cwd=directory, check=True, capture_output=True
             )

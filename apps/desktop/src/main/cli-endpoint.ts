@@ -3,7 +3,7 @@ import { chmod, mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ApiEndpoint } from "./sidecars";
 
-/** Read by `bento --target auto|desktop`; schema in `orchestration/architecture/cli-runtime.md`. */
+/** Read by `bento --target auto|desktop`; schema in `docs/architecture/cli-runtime.md`. */
 export const CLI_ENDPOINT_FILE = "cli-endpoint.json";
 
 export interface CliEndpointDocument {

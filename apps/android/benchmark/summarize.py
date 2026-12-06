@@ -14,7 +14,9 @@ def pct(values, p):
 
 
 for path in sys.argv[1:]:
-    for bench in json.load(open(path))["benchmarks"]:
+    with open(path) as handle:
+        benchmarks = json.load(handle)["benchmarks"]
+    for bench in benchmarks:
         name = f"{bench['className'].rsplit('.', 1)[-1]}.{bench['name']}"
         for metric, data in sorted(bench.get("metrics", {}).items()):
             runs = data.get("runs", [])

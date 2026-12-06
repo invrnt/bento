@@ -1,6 +1,6 @@
 """Ports for managed smart-search models: catalog, download, storage and runtime.
 
-Contract: `orchestration/api/smart-search-contract.md`. Implemented in Stage 24
+Contract: `docs/api/smart-search-contract.md`. Implemented in Stage 24
 (`adapters/models/**`, `adapters/runtime/**`).
 """
 

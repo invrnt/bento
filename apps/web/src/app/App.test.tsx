@@ -134,7 +134,12 @@ describe("first-run gate", () => {
 
   it("opens desktop join links on the join screen with the code filled in", async () => {
     let emit: (link: unknown) => void = () => undefined;
-    const bridge = installBridge({ onDeepLink: vi.fn((listener) => ((emit = listener), vi.fn())) });
+    const bridge = installBridge({
+      onDeepLink: vi.fn((listener) => {
+        emit = listener;
+        return vi.fn();
+      }),
+    });
     routeApi({ "GET /vault": vault("signed_out") });
     render(<App />);
     await screen.findByRole("button", { name: "Empezar" });

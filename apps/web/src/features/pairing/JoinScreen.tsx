@@ -617,6 +617,7 @@ function ShowCodeStep({
   const secondsLeft = useSecondsLeft(deadline);
   const expired = live !== null && deadline !== null && secondsLeft <= 0;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new code resets the "copied" hint
   useEffect(() => setCopied(false), [live?.code]);
 
   async function copy(value: string) {

@@ -34,6 +34,7 @@ export function useSelection(
 ): SelectionController {
   const [state, setState] = useState<SelectionState>(emptySelection);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: filter is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     setState(emptySelection);
   }, [filter]);

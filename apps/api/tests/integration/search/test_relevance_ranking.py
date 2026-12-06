@@ -1,7 +1,7 @@
 """Semantic floor and hybrid ranking with fakes: controlled cosines, no model (`product/search.md` §Scoring).
 
 Each file's vector sits at a chosen cosine from the query vector, so a test reads like the real-model harness's
-findings (`execution/evidence/smart-search-relevance-calibration-2026-11-27.md`).
+findings (`docs/research/measurements/smart-search-relevance-calibration-2026-11-27.md`).
 """
 
 from __future__ import annotations

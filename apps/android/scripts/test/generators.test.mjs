@@ -8,7 +8,7 @@ import { generate, oklchToSrgb, parseOklch, parseTokens, paths, toHex, writeOrCh
 
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(paths.tokensCss, "utf8");
-const brand = readFileSync(join(here, "../../../../orchestration/design-system/brand.md"), "utf8");
+const brand = readFileSync(join(here, "../../../../docs/design-system/brand.md"), "utf8");
 
 test("oklch conversion hits known anchors", () => {
   assert.equal(toHex(oklchToSrgb(1, 0, 0)), "#ffffff");

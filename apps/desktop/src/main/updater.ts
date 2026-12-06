@@ -911,12 +911,7 @@ function selectArtifact(artifacts: UpdateArtifact[], platform: NodeJS.Platform):
 
 function validateSquirrel(manifest: UpdateManifest, artifact: UpdateArtifact): void {
   const squirrel = manifest.squirrel;
-  if (
-    !squirrel ||
-    !squirrel.nupkg ||
-    typeof squirrel.releasesContent !== "string" ||
-    squirrel.releasesContent.length > 1024
-  ) {
+  if (!squirrel?.nupkg || typeof squirrel.releasesContent !== "string" || squirrel.releasesContent.length > 1024) {
     throw updaterError("updates_manifest_invalid");
   }
   const nupkg = squirrel.nupkg;
@@ -974,6 +969,7 @@ function safeAssetName(value: string): boolean {
     value.length > 0 &&
     value.length <= 160 &&
     value.trim() === value &&
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters on purpose
     !/[\\/\u0000-\u001f\u007f]/u.test(value) &&
     value !== "." &&
     value !== ".."
@@ -1030,7 +1026,10 @@ function validateRemoteUrl(value: string, kind: "api" | "asset", redirected: boo
     if (value !== API_URL) throw updaterError("updates_url_rejected");
     return;
   }
-  if (!redirected) return validateAssetDownloadUrl(value);
+  if (!redirected) {
+    validateAssetDownloadUrl(value);
+    return;
+  }
   const redirectHosts = new Set([
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",
@@ -1078,6 +1077,7 @@ function validDate(value: unknown): boolean {
 }
 
 function boundedText(value: string, maximum: number): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters on purpose
   return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/gu, "").slice(0, maximum);
 }
 

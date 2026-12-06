@@ -1,4 +1,4 @@
-"""Device endpoints (`orchestration/api/telegram-first-endpoints.md` § Devices).
+"""Device endpoints (`docs/api/telegram-first-endpoints.md` § Devices).
 
 `DELETE /devices/{id}` is the only response that carries a secret: the freshly generated recovery
 code of the rotated vault (and its kit QR), returned exactly once. `GET /devices/{id}/removal-preview` lists

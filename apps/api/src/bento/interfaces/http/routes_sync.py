@@ -1,4 +1,4 @@
-"""`/sync/status` and `/sync/now` (contract: `orchestration/api/telegram-first-endpoints.md` § Sync)."""
+"""`/sync/status` and `/sync/now` (contract: `docs/api/telegram-first-endpoints.md` § Sync)."""
 
 from __future__ import annotations
 

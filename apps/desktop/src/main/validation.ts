@@ -28,6 +28,7 @@ function onlyKeys(value: Record<string, unknown>, allowed: readonly string[], la
 
 function optionalTitle(value: unknown): string | undefined {
   if (value === undefined) return undefined;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters on purpose
   if (typeof value !== "string" || value.length < 1 || value.length > 160 || /[\u0000-\u001f]/u.test(value)) {
     throw new TypeError("title is invalid");
   }
@@ -71,7 +72,10 @@ function validateJson(value: unknown, depth = 0): void {
   if (depth > 8) throw new TypeError("settings draft is too deeply nested");
   if (value === null || ["string", "boolean"].includes(typeof value)) return;
   if (typeof value === "number" && Number.isFinite(value)) return;
-  if (Array.isArray(value)) return value.forEach((item) => validateJson(item, depth + 1));
+  if (Array.isArray(value)) {
+    for (const item of value) validateJson(item, depth + 1);
+    return;
+  }
   if (typeof value === "object") {
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
       if (!KEY.test(key)) throw new TypeError("settings key is invalid");
@@ -164,6 +168,7 @@ export function validateSavePdfRequest(value: unknown): SavePdfRequest {
     typeof name !== "string" ||
     name.trim().length < 1 ||
     name.length > 120 ||
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters on purpose
     /[\u0000-\u001f\u007f/\\:*?"<>|]/u.test(name) ||
     name.trim().startsWith(".") ||
     WINDOWS_RESERVED_NAME.test(name.trim())

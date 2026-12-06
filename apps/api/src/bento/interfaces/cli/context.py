@@ -91,7 +91,7 @@ class Context:
         """The target without starting anything (for `version`, `doctor`)."""
         try:
             return resolve_target(self.target_options(no_start=True), environ=self.environ, check=self._health_check)
-        except Exception:
+        except Exception:  # noqa: BLE001 - target resolution failure is reported as no target
             return None
 
     def _health_check(self, url: str, token: str | None) -> bool:

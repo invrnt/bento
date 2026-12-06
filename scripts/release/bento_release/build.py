@@ -26,15 +26,25 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import changelog, inventory, signing, versioning
-from .runner import Runner, StepError, find_node_dir, say, tool_version
+from bento_release import changelog, inventory, signing, versioning
+from bento_release.runner import Runner, StepError, find_node_dir, say, tool_version
 
 COMPONENTS = ("sbom", "backend", "cli", "desktop", "android", "android-sbom")
 LINUX_ONLY = {"android", "android-sbom"}
 CYCLONEDX_NPM = "@cyclonedx/cyclonedx-npm@6.0.1"
 CYCLONEDX_GRADLE_INIT = "scripts/release/sbom/cyclonedx.init.gradle.kts"
 MIN_FREE_GB = {"desktop": 6, "android": 6, "android-sbom": 1, "cli": 2, "backend": 1, "sbom": 1}
-EVIDENCE = "orchestration/execution/evidence/local-ci.md"
+# Machine-local log that `scripts/local-ci.sh --record` appends to; kept out of the repository.
+EVIDENCE_ENV = "BENTO_LOCAL_CI_LOG"
+
+
+def evidence_path() -> Path:
+    if os.environ.get(EVIDENCE_ENV):
+        return Path(os.environ[EVIDENCE_ENV]).expanduser()
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    return state / "bento" / "local-ci.md"
+
+
 # Smart search runtime: downloaded on demand by default; set BENTO_BUNDLE_LLAMA_SERVER=1 to bundle it offline.
 LLAMA_BUILD_SH = "scripts/build-llama-server.sh"
 LLAMA_BUILD_PS1 = "scripts/build-llama-server.ps1"
@@ -86,7 +96,7 @@ class Report:
 
 
 def git(root: Path, *args: str, check: bool = True) -> str:
-    result = subprocess.run(["git", "-C", str(root), *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)
     if check and result.returncode != 0:
         raise ReleaseError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
     return result.stdout.strip()
@@ -159,29 +169,21 @@ def signed_tag_at(root: Path, tag: str, commit: str) -> list[str]:
     return problems
 
 
-def ci_evidence_problems(root: Path, commit: str) -> list[str]:
-    """Release builds need a recorded local-CI PASS for HEAD or for an ancestor that differs only in the evidence log."""
-    path = root / EVIDENCE
+def ci_evidence_problems(root: Path, commit: str, evidence: Path | None = None) -> list[str]:
+    """Release builds need a recorded local-CI PASS for HEAD, or for a commit with the same tree."""
+    path = evidence or evidence_path()
     if not path.is_file():
-        return [f"{EVIDENCE} is missing"]
+        return [f"{path} is missing (run scripts/local-ci.sh --full --record {path})"]
     passed = re.findall(
-        r"^### Local CI PASS — `[0-9a-f]+`.*\n\n- Commit `([0-9a-f]{40})`",
+        r"^### Local CI PASS — `[0-9a-f]+`.*\n\n- Commit `([0-9a-f]{40})` · tree `([0-9a-f]+)`",
         path.read_text(encoding="utf-8"),
         re.MULTILINE,
     )
-    for candidate in reversed(passed):
-        if candidate == commit:
+    tree = git(root, "rev-parse", f"{commit}^{{tree}}")
+    for candidate, candidate_tree in reversed(passed):
+        if candidate == commit or (len(candidate_tree) >= 7 and tree.startswith(candidate_tree)):
             return []
-        if (
-            subprocess.run(
-                ["git", "-C", str(root), "merge-base", "--is-ancestor", candidate, commit], capture_output=True
-            ).returncode
-            == 0
-        ):
-            changed = set(git(root, "diff", "--name-only", candidate, commit).splitlines())
-            if changed <= {EVIDENCE}:
-                return []
-    return [f"no local-CI PASS recorded in {EVIDENCE} for HEAD (run scripts/local-ci.sh --full --record {EVIDENCE})"]
+    return [f"no local-CI PASS recorded in {path} for HEAD (run scripts/local-ci.sh --full --record {path})"]
 
 
 def remove_targets(directory: Path, version: str, target_ids: set[str]) -> None:
@@ -737,9 +739,9 @@ def sign_update_manifests(root: Path, directory: Path, key_text: str, runner_env
     result = subprocess.run(
         ["node", str(root / "apps/desktop/scripts/sign-update-manifest.mjs"), *map(str, manifests)],
         env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         text=True,
+        check=False,
     )
     if result.returncode != 0:
         raise ReleaseError(f"update manifest signing failed: {(result.stderr.strip().splitlines() or [''])[-1]}")

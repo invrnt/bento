@@ -97,7 +97,7 @@ describe("BrowserWindow security", () => {
     const callback = vi.fn();
     requestHandler({}, "media", callback);
     expect(callback).toHaveBeenCalledWith(false);
-    expect((electron.setPermissionCheckHandler.mock.calls.at(-1)?.[0] as () => boolean)()).toBe(false);
+    expect((electron.setPermissionCheckHandler.mock.calls.at(-1)?.[0] as (() => boolean) | undefined)?.()).toBe(false);
   });
 
   it("keeps the window hidden for tray/login starts", () => {

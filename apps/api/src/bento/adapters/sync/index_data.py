@@ -277,10 +277,11 @@ def _embedding_value(stored: StoredEmbedding) -> dict[str, Any]:
 def _pages(value: Any) -> list[tuple[int, str]]:
     if not isinstance(value, list):
         return []
-    pages: list[tuple[int, str]] = []
-    for item in value:
-        if isinstance(item, dict) and isinstance(item.get("page"), int) and isinstance(item.get("text"), str):
-            pages.append((item["page"], item["text"]))
+    pages = [
+        (item["page"], item["text"])
+        for item in value
+        if isinstance(item, dict) and isinstance(item.get("page"), int) and isinstance(item.get("text"), str)
+    ]
     return sorted(pages)
 
 

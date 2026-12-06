@@ -1,4 +1,4 @@
-"""Pairing endpoints (`orchestration/api/telegram-first-endpoints.md` § Pairing) and their composition root.
+"""Pairing endpoints (`docs/api/telegram-first-endpoints.md` § Pairing) and their composition root.
 
 Responses never include login tokens, keys, or the peer's secrets. The only pairing secret ever
 returned is this device's own code (with its link and QR) while its session is live: the code a

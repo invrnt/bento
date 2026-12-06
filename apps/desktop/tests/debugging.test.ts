@@ -61,7 +61,7 @@ describe("packaged debugging lockdown", () => {
 
   it("wires the lockdown into the packaged main process", async () => {
     const source = await readFile(path.resolve(import.meta.dirname, "../src/main/index.ts"), "utf8");
-    expect(source).toMatch(/const refusedSwitches = app\.isPackaged \? debuggingSwitches\(/u);
+    expect(source).toMatch(/const refusedSwitches = app\.isPackaged\s*\? debuggingSwitches\(/u);
     expect(source).toContain("app.exit(1)");
     expect(source).toContain("Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenuTemplate(");
     expect(source).toContain("const devTools = !app.isPackaged;");

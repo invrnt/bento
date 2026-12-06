@@ -111,7 +111,7 @@ class Invalidations(
 /** Topics coalesced by [Invalidations] (timeline pages and the month index). */
 val TIMELINE_TOPICS: Set<Topic> = setOf(Topic.TIMELINE, Topic.TIMELINE_CONTENT)
 
-/** At most one timeline refresh per this window (photo-backup-program.md §5 "Calm refresh"). */
+/** At most one timeline refresh per this window (docs/design/photo-backup.md §5 "Calm refresh"). */
 const val TIMELINE_WINDOW_MS = 2_000L
 
 /**

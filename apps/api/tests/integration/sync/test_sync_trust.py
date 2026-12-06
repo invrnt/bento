@@ -145,7 +145,7 @@ def test_a_key_holder_cannot_rewrite_keys_and_unknown_devices_can_be_left_out(tr
 
         service = desktop.device_service
         preview = await service.removal_preview(phone.device_id)
-        assert [device.id for device in preview][0] == desktop.device_id
+        assert next(device.id for device in preview) == desktop.device_id
         assert {device.id for device in preview} == {desktop.device_id, laptop.device_id, phantom.device_id}
 
         removal = await service.remove(phone.device_id, exclude_device_ids=[phantom.device_id])
@@ -390,7 +390,7 @@ def test_snapshot_device_rows_need_no_review_on_a_bootstrapping_device(tmp_path:
 def test_a_pull_that_introduces_a_device_emits_new_device_once(trio: Trio) -> None:
     from bento.ports.device import NotifierEvent
 
-    laptop, desktop, phone = trio
+    _laptop, desktop, phone = trio
     events: list[NotifierEvent] = []
 
     class Notifier:

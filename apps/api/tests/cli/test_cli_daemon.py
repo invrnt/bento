@@ -75,6 +75,7 @@ def test_daemon_run_writes_the_endpoint_serves_with_token_and_cleans_up(tmp_path
             env=environ,
             capture_output=True,
             text=True,
+            check=False,
             timeout=60,
         )
         assert second.returncode == 4 and "daemon_already_running" in second.stderr

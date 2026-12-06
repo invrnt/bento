@@ -1,4 +1,4 @@
-"""Vector index over embedding spaces (`orchestration/api/smart-search-contract.md` §Embedding spaces).
+"""Vector index over embedding spaces (`docs/api/smart-search-contract.md` §Embedding spaces).
 
 Storage:
 - `asset_embedding_chunks(space_id, asset_id, chunk_no, page, vector, created_at)` holds every vector (float32,

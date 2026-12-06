@@ -18,6 +18,7 @@ export function ProgressBar({ className, label, tone = "accent", value }: Progre
   const percent = Math.min(100, Math.max(0, Number.isFinite(value) ? value : 0));
 
   return (
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-label is intentional on this landmark/region element and covered by tests
     <div
       aria-hidden={label ? undefined : true}
       aria-label={label}

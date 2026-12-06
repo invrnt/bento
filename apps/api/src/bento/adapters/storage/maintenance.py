@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from pathlib import Path
 
@@ -99,10 +100,8 @@ class LocalEphemeralCache:
                 reverse=True,
             )
             for directory in directories:
-                try:
+                with contextlib.suppress(OSError):
                     directory.rmdir()
-                except OSError:
-                    pass
 
 
 def _safe_size(path: Path) -> int:

@@ -138,7 +138,7 @@ class StoragePipelineService:
         cache: PipelineCachePort,
         clock: ClockPort,
         sources: SourceFilesPort | None = None,
-        jitter_seconds: Callable[[], float] = lambda: random.uniform(1.0, 5.0),
+        jitter_seconds: Callable[[], float] = lambda: random.uniform(1.0, 5.0),  # noqa: S311  retry jitter, not cryptographic
     ) -> None:
         self._catalog = catalog
         self._jobs = jobs
@@ -321,11 +321,13 @@ class StoragePipelineService:
         if remote_ref.backend != StorageBackend.TELEGRAM or not remote_ref.parts:
             raise ValidationFailedError("Remote store returned a blob without remote parts")
         remote_ref = replace(remote_ref, asset_id=blob_ref.asset_id, kind=blob_ref.kind)
-        if not await self._catalog.replace_with_remote(blob_ref.id, remote_ref):
-            if await self._catalog.get(remote_ref.id) is None:
-                # Purged while uploading: do not leave unreachable parts behind.
-                await _delete_orphan(store, remote_ref)
-                return RemoteUploadResult(UploadOutcome.MISSING)
+        if (
+            not await self._catalog.replace_with_remote(blob_ref.id, remote_ref)
+            and await self._catalog.get(remote_ref.id) is None
+        ):
+            # Purged while uploading: do not leave unreachable parts behind.
+            await _delete_orphan(store, remote_ref)
+            return RemoteUploadResult(UploadOutcome.MISSING)
 
         dropped = False
         if blob_ref.kind == BlobKind.ORIGINAL and self._sources is not None:

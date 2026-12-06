@@ -1,6 +1,6 @@
 /*
  * Bento site styles. Palette, type, radii and shadows mirror
- * apps/web/src/styles/tokens.css (source of truth: orchestration/design-system/brand.md).
+ * apps/web/src/styles/tokens.css (source of truth: docs/design-system/brand.md).
  * Light/dark follows prefers-color-scheme. At most one shu element per screen: the logo ume
  * (the closing mark’s ume lands while scrolling down, when the header is tucked away).
  *
@@ -1145,6 +1145,7 @@ main {
 
 .th-sunset {
   background-image: url("/assets/photos/sunset.webp");
+  /* biome-ignore lint/suspicious/noDuplicateProperties: format fallback */
   background-image: image-set(
     url("/assets/photos/sunset.avif") type("image/avif"),
     url("/assets/photos/sunset.webp") type("image/webp")
@@ -1153,6 +1154,7 @@ main {
 
 .th-mountain {
   background-image: url("/assets/photos/mountain.webp");
+  /* biome-ignore lint/suspicious/noDuplicateProperties: format fallback */
   background-image: image-set(
     url("/assets/photos/mountain.avif") type("image/avif"),
     url("/assets/photos/mountain.webp") type("image/webp")
@@ -1161,6 +1163,7 @@ main {
 
 .th-beach {
   background-image: url("/assets/photos/beach.webp");
+  /* biome-ignore lint/suspicious/noDuplicateProperties: format fallback */
   background-image: image-set(
     url("/assets/photos/beach.avif") type("image/avif"),
     url("/assets/photos/beach.webp") type("image/webp")
@@ -1169,6 +1172,7 @@ main {
 
 .th-city {
   background-image: url("/assets/photos/city.webp");
+  /* biome-ignore lint/suspicious/noDuplicateProperties: format fallback */
   background-image: image-set(
     url("/assets/photos/city.avif") type("image/avif"),
     url("/assets/photos/city.webp") type("image/webp")
@@ -1177,6 +1181,7 @@ main {
 
 .th-forest {
   background-image: url("/assets/photos/forest.webp");
+  /* biome-ignore lint/suspicious/noDuplicateProperties: format fallback */
   background-image: image-set(
     url("/assets/photos/forest.avif") type("image/avif"),
     url("/assets/photos/forest.webp") type("image/webp")
@@ -1185,6 +1190,7 @@ main {
 
 .th-dog {
   background-image: url("/assets/photos/dog.webp");
+  /* biome-ignore lint/suspicious/noDuplicateProperties: format fallback */
   background-image: image-set(
     url("/assets/photos/dog.avif") type("image/avif"),
     url("/assets/photos/dog.webp") type("image/webp")
@@ -1193,6 +1199,7 @@ main {
 
 .th-cat {
   background-image: url("/assets/photos/cat.webp");
+  /* biome-ignore lint/suspicious/noDuplicateProperties: format fallback */
   background-image: image-set(
     url("/assets/photos/cat.avif") type("image/avif"),
     url("/assets/photos/cat.webp") type("image/webp")
@@ -1201,6 +1208,7 @@ main {
 
 .th-food {
   background-image: url("/assets/photos/food.webp");
+  /* biome-ignore lint/suspicious/noDuplicateProperties: format fallback */
   background-image: image-set(
     url("/assets/photos/food.avif") type("image/avif"),
     url("/assets/photos/food.webp") type("image/webp")
@@ -1209,6 +1217,7 @@ main {
 
 .th-cake {
   background-image: url("/assets/photos/cake.webp");
+  /* biome-ignore lint/suspicious/noDuplicateProperties: format fallback */
   background-image: image-set(
     url("/assets/photos/cake.avif") type("image/avif"),
     url("/assets/photos/cake.webp") type("image/webp")
@@ -1217,6 +1226,7 @@ main {
 
 .th-flowers {
   background-image: url("/assets/photos/flowers.webp");
+  /* biome-ignore lint/suspicious/noDuplicateProperties: format fallback */
   background-image: image-set(
     url("/assets/photos/flowers.avif") type("image/avif"),
     url("/assets/photos/flowers.webp") type("image/webp")
@@ -3172,7 +3182,6 @@ main {
 .kit-thread path {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 0.5;
   stroke-dasharray: 1.4 1.6;
   vector-effect: non-scaling-stroke;
   stroke-width: 1.5px;

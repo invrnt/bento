@@ -360,7 +360,7 @@ class EmbeddingIndexingService:
 
 
 def _space_record(asset_id: str, space: EmbeddingSpace, chunks: int) -> EmbeddingRecord:
-    digest = hashlib.sha1(f"{space.id}:{asset_id}".encode()).hexdigest()
+    digest = hashlib.sha1(f"{space.id}:{asset_id}".encode(), usedforsecurity=False).hexdigest()
     return EmbeddingRecord(
         id=f"emb_{digest[:24]}",
         asset_id=asset_id,

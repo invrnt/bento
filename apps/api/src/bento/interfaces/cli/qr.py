@@ -23,15 +23,16 @@ def matrix_rows(qr: Mapping[str, Any] | None) -> list[str]:
     rows = qr.get("rows")
     if not isinstance(rows, list) or not all(isinstance(row, str) for row in rows):
         return []
-    return [row for row in rows]
+    return list(rows)
 
 
 def _padded(rows: Sequence[str], quiet: int) -> list[list[bool]]:
     width = max((len(row) for row in rows), default=0) + 2 * quiet
     blank = [False] * width
     grid = [list(blank) for _ in range(quiet)]
-    for row in rows:
-        grid.append([False] * quiet + [char == "1" for char in row.ljust(width - 2 * quiet, "0")] + [False] * quiet)
+    grid.extend(
+        [False] * quiet + [char == "1" for char in row.ljust(width - 2 * quiet, "0")] + [False] * quiet for row in rows
+    )
     grid.extend(list(blank) for _ in range(quiet))
     if len(grid) % 2:
         grid.append(list(blank))

@@ -303,6 +303,7 @@ function CustomModelGroup({ controller, fields }: { controller: SettingsControll
     (left, right) => customModelKeys.indexOf(left.key) - customModelKeys.indexOf(right.key),
   );
   return (
+    // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
     <div aria-labelledby="settings-custom-model" className="bg-subtle" role="group">
       <div className="px-5 pb-1 pt-5">
         <h3 className="text-base font-semibold text-ink" id="settings-custom-model">
@@ -514,6 +515,7 @@ export function SettingsDirtyBar({ controller }: { controller: SettingsControlle
   const needsRestart = (restart?.mode ?? predictedMode) !== "live";
   const needsMigrationChoice = changedKeys.has("data_dir") && !controller.dataMigration;
   return (
+    // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
     <div
       aria-label={t("settings.unsaved.label")}
       className="fixed inset-x-3 bottom-4 z-30 mx-auto flex max-w-3xl animate-slide-up flex-col gap-3 rounded-xl border border-line bg-raised/95 p-3 pl-4 shadow-lg backdrop-blur-md sm:flex-row sm:items-center sm:justify-between md:left-[calc(15rem+0.75rem)]"
@@ -588,6 +590,7 @@ function ApplyProgressList({ controller }: { controller: SettingsController }) {
       <h2 className="font-semibold text-ink">{t("settings.progress.title")}</h2>
       <ol className="mt-3 grid gap-2.5">
         {controller.applyProgress.map((event, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: static list without a stable id; items are never reordered
           <li className="flex items-center gap-2.5 text-base text-ink" key={`${event.phase}-${index}`}>
             {event.status === "ok" ? (
               <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-success-ink" />

@@ -123,7 +123,7 @@ def test_reordered_frames_are_rejected() -> None:
 
 
 def test_reflected_and_tampered_frames_are_rejected() -> None:
-    host, guest = _confirmed()
+    host, _guest = _confirmed()
     own = host.encrypt_message({"type": "vault_grant"})
     with pytest.raises(IntegrityError):
         host.decrypt_message(own)

@@ -1,6 +1,6 @@
 """Devices of the vault: listing, renaming, and removal with key rotation.
 
-Removal (`orchestration/architecture/telegram-first.md` § Devices, Removal, Key Rotation):
+Removal (`docs/architecture/telegram-first.md` § Devices, Removal, Key Rotation):
 
 1. mark the device `removed_at` (a synced `device` op);
 2. close its Telegram session, matched by authorization hash or by `device_model = "Bento (<id suffix>)"`;

@@ -273,11 +273,11 @@ def test_vectors_must_match_the_space_dimensions(tmp_path: Path) -> None:
 
     async def scenario() -> None:
         await add_assets(factory, "asset_1")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="dimensions"):
             await index.index_embedding_vector(record("asset_1", 3), unit(1.0, 0.0), space_id=SPACE_A.id)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="record dimensions do not match"):
             await index.index_embedding_vector(record("asset_1", 4), unit(1.0, 0.0, 0.0, 0.0), space_id=SPACE_A.id)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="dimensions"):
             await index.search_vectors(unit(1.0, 0.0), limit=1, space_id=SPACE_A.id)
 
     asyncio.run(scenario())

@@ -115,7 +115,7 @@ def test_send_file_posts_a_document_with_caption(tmp_path: Path) -> None:
 def test_media_generators_produce_well_formed_files() -> None:
     assert_png(png_bytes(8, 4, [(255, 0, 0), (0, 0, 255)]))
     assert_jpeg(jpeg_bytes(16, 8, [(255, 255, 255), (0, 0, 0)]))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="multiples of 8"):
         jpeg_bytes(10, 8, [(0, 0, 0)])
     pdf = pdf_bytes("Total (COP) \\ 12")
     assert b"(Total \\(COP\\) \\\\ 12)" in pdf

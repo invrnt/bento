@@ -421,7 +421,7 @@ def test_bootstrapping_follows_the_sync_engine_and_changes_request_a_sync(tmp_pa
     from bento.domain.sync import SyncState, SyncStatus
 
     async def scenario() -> None:
-        first, code = await _first_device(tmp_path)
+        _first, code = await _first_device(tmp_path)
         laptop = make_vault_device(tmp_path, tmp_path / "cloud", "laptop")
         sync = SyncStub()
         laptop.vault._sync = lambda: sync  # type: ignore[assignment]

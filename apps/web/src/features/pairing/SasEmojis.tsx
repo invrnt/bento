@@ -15,6 +15,7 @@ export function SasEmojis({ className, emojis }: { className?: string; emojis: s
         <span
           aria-hidden="true"
           className="grid size-16 place-items-center rounded-xl border border-line bg-subtle text-[2rem] leading-none shadow-xs sm:size-[4.5rem] sm:text-[2.25rem]"
+          // biome-ignore lint/suspicious/noArrayIndexKey: static list without a stable id; items are never reordered
           key={`${emoji}-${index}`}
         >
           {emoji}

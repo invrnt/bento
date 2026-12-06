@@ -63,6 +63,7 @@ export function SemanticSearchPanel({
 
   // An action can remove its own button (cancel → off, remove → off). Once the answer is on screen,
   // keep keyboard focus on the trigger when it survived, or move it to the switch.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: status is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     if (!focusAfter || actions.pending) return;
     setFocusAfter(null);
@@ -117,6 +118,7 @@ export function SemanticSearchPanel({
 
   return (
     <div className="grid gap-3 px-5 py-4" data-testid="semantic-search">
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the label wraps CheckboxBox, which renders the native input */}
       <label className={cx("flex items-start gap-4", locked || !status ? "cursor-not-allowed" : "cursor-pointer")}>
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className="flex flex-wrap items-center gap-2 text-base font-medium text-ink">

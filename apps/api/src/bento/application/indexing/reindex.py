@@ -163,11 +163,16 @@ class ReindexService:
                             asset, JobType.EMBEDDING, JobPriority.EMBEDDING, embedding_payload(asset.id, target)
                         )
                 else:
-                    if ocr and asset.kind == AssetKind.IMAGE and asset.id not in ocr_done:
-                        if self._blob_refs is None or (
-                            await self._blob_refs.latest_for_asset(asset.id, BlobKind.PREVIEW) is not None
-                        ):
-                            queued += await self._queue(asset, JobType.OCR, JobPriority.OCR, {"asset_id": asset.id})
+                    if (
+                        ocr
+                        and asset.kind == AssetKind.IMAGE
+                        and asset.id not in ocr_done
+                        and (
+                            self._blob_refs is None
+                            or await self._blob_refs.latest_for_asset(asset.id, BlobKind.PREVIEW) is not None
+                        )
+                    ):
+                        queued += await self._queue(asset, JobType.OCR, JobPriority.OCR, {"asset_id": asset.id})
                     if embeddings and asset.id not in embedded:
                         queued += await self._queue(
                             asset, JobType.EMBEDDING, JobPriority.EMBEDDING, embedding_payload(asset.id, target)

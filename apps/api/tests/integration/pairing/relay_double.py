@@ -1,4 +1,4 @@
-"""In-process pairing relay implementing `orchestration/api/pairing-relay-contract.md` with `websockets`.
+"""In-process pairing relay implementing `docs/api/pairing-relay-contract.md` with `websockets`.
 
 Behavior mirrors `apps/relay` (see its README): the opener first (`mode=open`, default for the host),
 `nameplate_taken` while a room lives or is burned, `room_not_found` / `room_full` for joiners (`mode=join`,

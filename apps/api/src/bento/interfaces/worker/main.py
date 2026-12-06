@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 import signal
 from collections.abc import Awaitable, Callable
@@ -308,10 +309,8 @@ def main() -> None:
     for signal_name in ("SIGINT", "SIGTERM"):
         sig = getattr(signal, signal_name, None)
         if sig is not None:
-            try:
+            with contextlib.suppress(NotImplementedError):
                 loop.add_signal_handler(sig, stop_event.set)
-            except NotImplementedError:
-                pass
 
     try:
         loop.run_until_complete(run_worker(stop_event))

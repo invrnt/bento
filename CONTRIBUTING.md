@@ -50,12 +50,21 @@ Details: [docs/dev/architecture.md](docs/dev/architecture.md) and [docs/architec
 
 ## Code style
 
-Python is formatted and linted with Ruff, everything else with Biome; line width is 120.
+Python is formatted and linted with Ruff (`ruff.toml`), TypeScript, JavaScript and CSS with Biome (`biome.json`);
+line width is 120 (Kotlin: 140, ktlint and detekt). The backend's layer rules are enforced by import-linter
+(contracts in `apps/api/pyproject.toml`). `.editorconfig` gives editors the same defaults.
 
 ```sh
 make lint                  # check only
 make format                # fix
 make pre-commit-install    # run both automatically on commit
+```
+
+Large mechanical commits (repository-wide formatting) are listed in `.git-blame-ignore-revs`. Run this once so
+`git blame` skips them:
+
+```sh
+git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
 ## Tests and the local CI gate
@@ -88,7 +97,9 @@ same change. Update user and developer docs when behavior changes.
 - Every commit carries a **Developer Certificate of Origin** sign-off (see below).
 - Add a line to [`CHANGELOG.md`](CHANGELOG.md) under `## [Unreleased]` for any user-visible change.
 - Pull requests are squash-merged into `main` with linear history once the gate is green and a maintainer has
-  approved. The PR body includes the local-CI summary.
+  approved. The PR body includes the local-CI summary. Exception: a PR whose commits are meaningful on their
+  own, such as a mechanical formatting commit that must stay separate for `.git-blame-ignore-revs`, is
+  fast-forwarded (rebased) instead.
 - Do not bump the version or touch `VERSION`; releases are cut by maintainers ([releasing](docs/dev/releasing.md)).
 
 ## License and sign-off

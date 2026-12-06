@@ -14,6 +14,7 @@ export function PairingVaultSummary({ vault }: { vault: PairingVault | null }) {
   if (!created && count === null) return null;
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
     <div aria-labelledby={labelId} className="grid justify-items-center gap-1 text-center" role="group">
       <p className="text-xs font-medium text-ink-subtle" id={labelId}>
         {t("join.pairing.vaultLabel")}

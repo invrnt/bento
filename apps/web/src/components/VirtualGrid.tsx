@@ -57,6 +57,7 @@ export function VirtualGrid<T>({
   const columnWidth = (width - gap * (columns - 1)) / columns;
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
     <div
       aria-label={ariaLabel}
       className={cx("relative overflow-y-auto overscroll-contain", fill && "absolute inset-0", className)}
@@ -72,6 +73,8 @@ export function VirtualGrid<T>({
           const column = index % columns;
 
           return (
+            // biome-ignore lint/a11y/useFocusableInteractive: focus is managed by the grid/tree roving tabindex on a descendant or the container
+            // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
             <div
               className="absolute"
               key={getKey(item, index)}

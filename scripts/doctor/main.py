@@ -160,6 +160,7 @@ def _check_docker_compose(root: Path, settings: Settings) -> Check:
         cwd=root,
         capture_output=True,
         text=True,
+        check=False,
     )
     if result.returncode != 0:
         detail = (result.stderr or result.stdout).strip() or "docker compose config failed"
@@ -218,7 +219,7 @@ def _managed_model_installed(data_dir: Path, settings: Settings) -> bool | None:
 
         catalog = packaged_model_catalog()
         store = model_store(data_dir)
-    except Exception:
+    except Exception:  # noqa: BLE001 - an unreadable model catalog only hides the optional model check
         return None
     chosen = settings.smart_search_model.strip()
     spec = (catalog.get(chosen) if chosen else None) or catalog.default()

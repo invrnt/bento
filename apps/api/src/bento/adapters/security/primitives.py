@@ -1,7 +1,7 @@
 """Shared building blocks for the Telegram-first crypto adapters.
 
 Only compositions of `cryptography` primitives live here; formats are defined in
-`orchestration/architecture/telegram-first.md` § Cryptography.
+`docs/architecture/telegram-first.md` § Cryptography.
 """
 
 from __future__ import annotations

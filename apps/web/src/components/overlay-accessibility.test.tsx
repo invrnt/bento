@@ -31,19 +31,6 @@ describe("overlay accessibility", () => {
   });
 
   it("traps dialog focus and closes with escape", () => {
-    function DialogHarness() {
-      const [open, setOpen] = useState(false);
-
-      return (
-        <div>
-          <Button onClick={() => setOpen(true)}>Abrir</Button>
-          <Dialog actions={<Button>Confirmar</Button>} onOpenChange={setOpen} open={open} title="Confirmacion">
-            Contenido del dialogo
-          </Dialog>
-        </div>
-      );
-    }
-
     render(<DialogHarness />);
 
     const opener = screen.getByRole("button", { name: "Abrir" });
@@ -59,3 +46,16 @@ describe("overlay accessibility", () => {
     expect(opener).toHaveFocus();
   });
 });
+
+function DialogHarness() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div>
+      <Button onClick={() => setOpen(true)}>Abrir</Button>
+      <Dialog actions={<Button>Confirmar</Button>} onOpenChange={setOpen} open={open} title="Confirmacion">
+        Contenido del dialogo
+      </Dialog>
+    </div>
+  );
+}

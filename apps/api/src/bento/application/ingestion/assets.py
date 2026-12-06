@@ -183,9 +183,14 @@ def _facts(metadata: ExtractedUploadMetadata, file: UploadedAssetFile) -> MediaF
     if not metadata.mime_type.startswith(_MEDIA_PREFIXES):
         return None
     facts = metadata.facts()
-    if facts.width is None or facts.height is None:
-        if file.width and file.height and file.width > 0 and file.height > 0:
-            facts = replace(facts, width=file.width, height=file.height)
+    if (
+        (facts.width is None or facts.height is None)
+        and file.width
+        and file.height
+        and file.width > 0
+        and file.height > 0
+    ):
+        facts = replace(facts, width=file.width, height=file.height)
     if facts.duration_ms is None and file.duration_ms is not None and file.duration_ms > 0:
         facts = replace(facts, duration_ms=file.duration_ms)
     bucket_kind = file.source.bucket_kind if file.source is not None else None

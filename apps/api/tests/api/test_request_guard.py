@@ -194,9 +194,11 @@ def test_api_token_on_websockets() -> None:
     client = TestClient(_websocket_app(API_TOKEN), base_url="http://127.0.0.1")
     with pytest.raises(WebSocketDisconnect), client.websocket_connect("ws://127.0.0.1/ws"):
         pass
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect("ws://127.0.0.1/ws", headers={"Authorization": "Bearer wrong"}):
-            pass
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect("ws://127.0.0.1/ws", headers={"Authorization": "Bearer wrong"}),
+    ):
+        pass
     with client.websocket_connect("ws://127.0.0.1/ws", headers={"Authorization": f"Bearer {API_TOKEN}"}) as websocket:
         assert websocket.receive_text() == "ok"
 

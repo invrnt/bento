@@ -122,12 +122,14 @@ class VaultRemoteBlobStore:
         for offset in range(0, len(uploads), 10):
             chunk = uploads[offset : offset + 10]
             self.albums.append([upload.kind for upload in chunk])
-            for upload in chunk:
-                refs.append(
+            refs.extend(
+                [
                     await self.store(
                         upload.source_ref, asset_id=upload.asset_id, kind=upload.kind, metadata=upload.metadata
                     )
-                )
+                    for upload in chunk
+                ]
+            )
         return tuple(refs)
 
     async def get(self, blob_id: str) -> BlobRef | None:

@@ -1,5 +1,5 @@
 """Smart search activation and removal take effect without restarting the API or the worker (bug 1 of the
-2026-11-26 real-model exit check, `orchestration/execution/evidence/smart-search-real-model-2026-11-26.md`).
+2026-11-26 real-model exit check, `docs/research/measurements/smart-search-real-model-2026-11-26.md`).
 
 The API app and the worker are both built while `embeddings_provider` is `disabled`, with the production
 wiring (`create_app`, `_create_dispatcher`, `_worker_embedding`). Only the outside world is faked: the model host

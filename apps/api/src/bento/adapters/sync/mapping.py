@@ -228,7 +228,7 @@ def from_wire(tracked: TrackedModel, field: str, value: Any) -> Any:
         if value is not None and not isinstance(value, Mapping):
             raise TypeError("exif must be an object")
         return dict(value) if value is not None else None
-    if field in {"favorite"}:
+    if field == "favorite":
         if not isinstance(value, bool):
             raise TypeError(f"{field} must be a boolean")
         return value

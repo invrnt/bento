@@ -8,7 +8,7 @@
 For every query of the 200-document spike fixture it records the cosine scores of the relevant documents and of
 the rest, adds off-topic and nonsense queries (es and en) that should match nothing, and sweeps an absolute floor
 and a margin under the best hit. The report is the data behind `min_similarity` in the model manifest
-(`orchestration/execution/evidence/smart-search-relevance-calibration-2026-11-27.md`).
+(`docs/research/measurements/smart-search-relevance-calibration-2026-11-27.md`).
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ def _percentile(values: list[float], p: float) -> float:
     ordered = sorted(values)
     if not ordered:
         return float("nan")
-    index = min(int(round(p / 100 * (len(ordered) - 1))), len(ordered) - 1)
+    index = min(round(p / 100 * (len(ordered) - 1)), len(ordered) - 1)
     return round(ordered[index], 4)
 
 
@@ -150,7 +150,9 @@ def test_similarity_calibration_on_the_pinned_model(tmp_path: Path) -> None:
     for dims in spec.matryoshka_dims:
         docs_at = [(doc_id, truncate_and_renormalize(vector, dims)) for doc_id, vector in chunk_vectors]
 
-        def scores_for(query: str) -> dict[str, float]:
+        def scores_for(
+            query: str, dims: int = dims, docs_at: list[tuple[str, list[float]]] = docs_at
+        ) -> dict[str, float]:
             q = truncate_and_renormalize(query_vectors[query], dims)
             return best_chunk_scores((doc_id, dot(q, vector)) for doc_id, vector in docs_at)
 

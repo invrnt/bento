@@ -17,10 +17,7 @@ class MockOCRAdapter:
 
     async def extract_text(self, asset_id: str, source_ref: str) -> tuple[OCRBlock, ...]:
         values = self._text_by_source.get(source_ref, self._default_text)
-        if isinstance(values, str):
-            texts = (values,) if values else ()
-        else:
-            texts = tuple(text for text in values if text)
+        texts = ((values,) if values else ()) if isinstance(values, str) else tuple(text for text in values if text)
         return tuple(
             OCRBlock(
                 id=_block_id(asset_id, source_ref, index),
@@ -33,5 +30,5 @@ class MockOCRAdapter:
 
 
 def _block_id(asset_id: str, source_ref: str, index: int) -> str:
-    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode()).hexdigest()[:16]
+    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode(), usedforsecurity=False).hexdigest()[:16]
     return f"ocr_{digest}"

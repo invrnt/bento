@@ -8,6 +8,7 @@ or out), so API and worker never share Telethon state.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -210,12 +211,10 @@ class MtprotoSession:
         self._peers.clear()
         if client is None:
             return
-        try:
+        with contextlib.suppress(Exception):  # a dead connection is already disconnected
             result = client.disconnect()
             if inspect.isawaitable(result):
                 await result
-        except Exception:  # noqa: BLE001 - a dead connection is already disconnected
-            pass
 
 
 def account_from_user(user: Any) -> TelegramAccount:

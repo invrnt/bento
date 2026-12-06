@@ -1,4 +1,4 @@
-"""Critical journeys 20-29 (`orchestration/testing/critical-journeys.md`) across real processes.
+"""Critical journeys 20-29 (`docs/testing/critical-journeys.md`) across real processes.
 
 One simulated Telegram account (fake cloud directory) and the relay double are shared by devices A, B and C,
 each running the real API and worker entrypoints with its own data directory. The journeys build on each

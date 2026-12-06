@@ -68,7 +68,7 @@ def test_join_request_is_parsed() -> None:
         _join(device_name=""),
         _join(device_name="   "),
         _join(device_name="x" * 65),
-        _join(device_name="evil‮name"),
+        _join(device_name="evil\u202ename"),
         _join(device_name="bell\x07"),
         _join(device_name=["list"]),
         _join(public_key=b64url_encode(bytes(31))),
@@ -149,40 +149,39 @@ def test_other_messages() -> None:
 def test_fallback_messages_are_parsed_or_ignored() -> None:
     request_id = "r" * 32
     request = parse_fallback_message(
-        '{"bento":"pair_request","v":1,"request_id":"%s","device_id":"dev_%s","device_name":"Nuevo","platform":"macos",'
-        '"public_key":"%s","commitment":"%s"}' % (request_id, "b" * 32, KEY, b64url_encode(bytes(32))),
+        '{{"bento":"pair_request","v":1,"request_id":"{}","device_id":"dev_{}","device_name":"Nuevo","platform":"macos",'
+        '"public_key":"{}","commitment":"{}"}}'.format(request_id, "b" * 32, KEY, b64url_encode(bytes(32))),
         message_id=7,
         created_at=NOW,
     )
     assert request is not None and request.kind is FallbackKind.REQUEST and request.request is not None
     assert request.request.platform is DevicePlatform.MACOS and request.request.message_id == 7
     reveal = parse_fallback_message(
-        '{"bento":"pair_reveal","v":1,"request_id":"%s","eph_pub":"%s","offer":"%s"}' % (request_id, KEY, KEY),
+        f'{{"bento":"pair_reveal","v":1,"request_id":"{request_id}","eph_pub":"{KEY}","offer":"{KEY}"}}',
         message_id=9,
         created_at=NOW,
     )
     assert reveal is not None and reveal.eph_pub == bytes(range(32)) and reveal.offer_eph_pub == bytes(range(32))
     grant = parse_fallback_message(
-        '{"bento":"pair_grant","v":1,"request_id":"%s","grant":"%s"}' % (request_id, b64url_encode(bytes(60))),
+        f'{{"bento":"pair_grant","v":1,"request_id":"{request_id}","grant":"{b64url_encode(bytes(60))}"}}',
         message_id=11,
         created_at=NOW,
     )
     assert grant is not None and grant.kind is FallbackKind.GRANT and grant.grant == bytes(60)
     for junk in (
-        '{"bento":"pair_grant","v":1,"request_id":"%s","sealed_keyring":"%s"}' % (request_id, KEY),
-        '{"bento":"pair_grant","v":1,"request_id":"%s","grant":""}' % request_id,
-        '{"bento":"pair_grant","v":1,"request_id":"%s","grant":"%s"}'
-        % (request_id, b64url_encode(bytes(48 * 1024 + 29))),
+        f'{{"bento":"pair_grant","v":1,"request_id":"{request_id}","sealed_keyring":"{KEY}"}}',
+        f'{{"bento":"pair_grant","v":1,"request_id":"{request_id}","grant":""}}',
+        f'{{"bento":"pair_grant","v":1,"request_id":"{request_id}","grant":"{b64url_encode(bytes(48 * 1024 + 29))}"}}',
         "",
         "plain text",
         "[1]",
-        '{"bento":"pair_request","v":2,"request_id":"%s"}' % request_id,
-        '{"bento":"pair_offer","v":1,"request_id":"short","eph_pub":"%s"}' % KEY,
-        '{"bento":"pair_offer","v":1,"request_id":"%s","eph_pub":"AAAA"}' % request_id,
-        '{"bento":"pair_grant","v":1,"request_id":"%s"}' % request_id,
-        '{"bento":"vault-header","v":1,"request_id":"%s"}' % request_id,
-        '{"bento":"pair_request","v":1,"request_id":"%s","device_id":"dev_x","device_name":"","platform":"linux",'
-        '"public_key":"%s","commitment":"%s"}' % (request_id, KEY, KEY),
+        f'{{"bento":"pair_request","v":2,"request_id":"{request_id}"}}',
+        f'{{"bento":"pair_offer","v":1,"request_id":"short","eph_pub":"{KEY}"}}',
+        f'{{"bento":"pair_offer","v":1,"request_id":"{request_id}","eph_pub":"AAAA"}}',
+        f'{{"bento":"pair_grant","v":1,"request_id":"{request_id}"}}',
+        f'{{"bento":"vault-header","v":1,"request_id":"{request_id}"}}',
+        f'{{"bento":"pair_request","v":1,"request_id":"{request_id}","device_id":"dev_x","device_name":"","platform":"linux",'
+        f'"public_key":"{KEY}","commitment":"{KEY}"}}',
         "x" * (64 * 1024 + 1),
     ):
         assert parse_fallback_message(junk, message_id=1, created_at=NOW) is None

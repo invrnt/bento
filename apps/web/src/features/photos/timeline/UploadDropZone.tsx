@@ -30,6 +30,7 @@ export function UploadDropZone({
   }
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: pointer-only helper (backdrop/propagation guard); keyboard has its own path
     <div
       className="relative flex min-h-0 flex-1 flex-col"
       onDragEnter={(event) => {

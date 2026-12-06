@@ -73,7 +73,7 @@ internal fun formatCount(count: Int): String {
 internal fun formatSize(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
 
 /**
- * "Elige qué respaldar" (execution/photo-backup-program.md §1), shared by the setup step and Ajustes › Respaldo ›
+ * "Elige qué respaldar" (docs/design/photo-backup.md §1), shared by the setup step and Ajustes › Respaldo ›
  * Carpetas: RECOMENDADO (camera, preselected), OTRAS CARPETAS (all off, long tail behind "Ver todas"), Incluir videos
  * and Solo con Wi-Fi, a live summary and the primary `Respaldar N elementos`.
  */

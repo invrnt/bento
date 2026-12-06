@@ -19,7 +19,8 @@ from bento.domain.vault import DEVICE_REMOVED_REASON, VaultState, VaultStatus
 NOW = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 
 
-def _activity(snapshot: ActivitySnapshot = ActivitySnapshot(), **kwargs):  # type: ignore[no-untyped-def]
+def _activity(snapshot: ActivitySnapshot | None = None, **kwargs):  # type: ignore[no-untyped-def]
+    snapshot = ActivitySnapshot() if snapshot is None else snapshot
     policy = kwargs.pop("policy", BackupPolicy())
     return build_activity(ActivityInputs(snapshot=snapshot, policy=policy, now=NOW, **kwargs))
 

@@ -90,5 +90,5 @@ class RateLimitedNotifier:
         for event in events:
             try:
                 self._inner.emit(event)
-            except Exception:  # noqa: BLE001 - a notification failure never affects backend work
+            except Exception:  # noqa: BLE001, S112 - a failing notifier must not block the others or backend work
                 continue

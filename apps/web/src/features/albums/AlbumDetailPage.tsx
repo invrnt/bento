@@ -31,6 +31,7 @@ export function AlbumDetailPage({
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     let active = true;
     setLoadState("loading");

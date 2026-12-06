@@ -38,7 +38,7 @@ describe("api client", () => {
       const headers = init?.headers as Headers;
       expect(headers.get("x-bento-client")).toBe("web");
     }
-    expect((fetcher.mock.calls[3][1]?.headers as Headers).get("accept")).toBe("application/json");
+    expect(new Headers(fetcher.mock.calls[3][1]?.headers).get("accept")).toBe("application/json");
   });
 
   it("serializes query parameters and omits empty values", async () => {

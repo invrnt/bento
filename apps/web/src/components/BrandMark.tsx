@@ -8,10 +8,11 @@ export type BrandMarkProps = {
 
 /**
  * The Bento mark: a lacquer box with three compartments and a single shu (umeboshi) dot.
- * Geometry is documented in orchestration/design-system/brand.md.
+ * Geometry is documented in docs/design-system/brand.md.
  */
 export function BrandMark({ className, title }: BrandMarkProps) {
   return (
+    // biome-ignore lint/a11y/noSvgWithoutTitle: title is rendered conditionally from the title prop
     <svg
       aria-hidden={title ? undefined : true}
       className={cx("size-7 shrink-0", className)}

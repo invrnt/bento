@@ -38,7 +38,7 @@ class SettingsScreenshotTest {
         folder("b_wa", "WhatsApp Images", BucketKind.Messaging, 3012, 2_400_000_000)
     )
 
-    /** The mockup of execution/photo-backup-program.md §1. */
+    /** The mockup of docs/design/photo-backup.md §1. */
     private val chooserFolders = listOf(
         folder("b_cam", "Cámara", BucketKind.Camera, 3412, 18_200_000_000),
         folder("b_shots", "Capturas de pantalla", BucketKind.Screenshots, 880, 1_100_000_000),

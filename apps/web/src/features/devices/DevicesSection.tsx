@@ -301,6 +301,7 @@ function DeviceRow({
               <input
                 aria-invalid={failed || undefined}
                 aria-label={t("devices.rename.label")}
+                // biome-ignore lint/a11y/noAutofocus: the field is revealed by an explicit user action (inline edit) and must take focus
                 autoFocus
                 className="field min-w-0 flex-1 px-3"
                 maxLength={64}

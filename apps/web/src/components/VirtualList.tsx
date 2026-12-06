@@ -45,6 +45,7 @@ export function VirtualList<T>({
   }
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
     <div
       aria-label={ariaLabel}
       className={cx("relative overflow-y-auto overscroll-contain", fill && "absolute inset-0", className)}
@@ -58,6 +59,7 @@ export function VirtualList<T>({
           const index = startIndex + visibleIndex;
 
           return (
+            // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
             <div
               className="absolute left-0 top-0 w-full"
               key={getKey(item, index)}

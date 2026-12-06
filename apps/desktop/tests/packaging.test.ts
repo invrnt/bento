@@ -8,6 +8,7 @@ describe("native packaging scaffold", () => {
   it("packages an asar app with a platform-native sidecar resource and no development sources", async () => {
     const forgeSource = await readFile(path.join(desktopRoot, "forge.config.cjs"), "utf8");
     expect(forgeSource).toContain("asar: true");
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal template placeholder under test
     expect(forgeSource).toContain('resources", "sidecars", `${process.platform}-${process.arch}`');
     for (const excluded of ["src", "tests", "scripts", "resources"]) {
       expect(forgeSource).toMatch(new RegExp(`\\^\\\\/${excluded}\\(\\$\\|`, "u"));
@@ -101,6 +102,7 @@ describe("native packaging scaffold", () => {
     expect(release).toContain("attest-build-provenance");
     expect(release).toContain("generate-update-manifest.mjs");
     expect(release).toContain("collect-release-assets.mjs");
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal template placeholder under test
     expect(release).toContain('gh release upload "$GITHUB_REF_NAME" "${artifacts[@]}" --clobber');
     expect(release).toContain("Published release asset inventory does not match");
     expect(release).toContain("Release digest mismatch");
@@ -158,7 +160,9 @@ describe("native packaging scaffold", () => {
     expect(native).toContain("vars.BENTO_RELAY_URL");
     expect(native).toContain("vars.BENTO_PUBLIC_SITE_URL");
     expect(native).not.toContain("BENTO_TELEGRAM_API");
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal template placeholder under test
     expect(release).toContain("BENTO_TELEGRAM_API_ID: ${{ secrets.BENTO_TELEGRAM_API_ID }}");
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal template placeholder under test
     expect(release).toContain("BENTO_TELEGRAM_API_HASH: ${{ secrets.BENTO_TELEGRAM_API_HASH }}");
     expect(release).toContain("write-build-config.mjs --require-telegram");
     expect(release).toContain("HAS_TELEGRAM_API_ID");
@@ -181,14 +185,17 @@ describe("native packaging scaffold", () => {
     const packageJson = JSON.parse(await readFile(path.join(desktopRoot, "package.json"), "utf8")) as {
       scripts: Record<string, string>;
     };
-    for (const workflow of [release, native])
+    for (const workflow of [release, native]) {
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: literal template placeholder under test
       expect(workflow).toContain("BENTO_UPDATE_PUBLIC_KEY: ${{ vars.BENTO_UPDATE_PUBLIC_KEY }}");
+    }
     expect(native).not.toContain("BENTO_UPDATE_SIGNING_KEY");
     const publish = release.slice(release.indexOf("\n  publish:"));
     const signingKeyUses = [
       ...release.matchAll(/BENTO_UPDATE_SIGNING_KEY: \$\{\{ secrets\.BENTO_UPDATE_SIGNING_KEY \}\}/gu),
     ];
     expect(signingKeyUses).toHaveLength(1);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal template placeholder under test
     expect(publish).toContain("BENTO_UPDATE_SIGNING_KEY: ${{ secrets.BENTO_UPDATE_SIGNING_KEY }}");
     expect(publish).not.toMatch(/npm (?:ci|install)/u);
     expect(publish).toContain("sign-update-manifest.mjs");

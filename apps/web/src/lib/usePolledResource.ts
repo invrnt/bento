@@ -33,6 +33,7 @@ export function usePolledResource<T>(
     }
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: key is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;

@@ -61,6 +61,8 @@ export const PhotoCard = memo(function PhotoCard({
   const label = isVideo ? formatMessage("photos.grid.videoLabel", { name: asset.filename }) : asset.filename;
 
   const tile = (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only helper (backdrop/propagation guard)
+    // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
     <div
       aria-label={label}
       aria-selected={selecting ? selected : undefined}

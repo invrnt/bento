@@ -1,6 +1,6 @@
 """Vault keyring, envelopes, header MAC, recovery code, device identity and sealed boxes.
 
-Formats follow `orchestration/architecture/telegram-first.md` § Cryptography:
+Formats follow `docs/architecture/telegram-first.md` § Cryptography:
 
 ```txt
 keyring  = canonical JSON {"current_epoch": int, "keys": {"<epoch>": b64url(VMK)}, "vault_id": str}

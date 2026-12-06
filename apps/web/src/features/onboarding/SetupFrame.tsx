@@ -42,6 +42,7 @@ export function SetupFrame({
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: stepKey is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     // Each step replaces the card: move focus to its title (screen readers announce the step)
     // unless a field inside it already took focus with autoFocus.
@@ -109,6 +110,7 @@ function StepProgress({ current, total }: { current: number; total: number }) {
                   ? "w-1.5 bg-accent"
                   : "w-1.5 bg-line-strong",
             )}
+            // biome-ignore lint/suspicious/noArrayIndexKey: static list without a stable id; items are never reordered
             key={index}
           />
         ))}

@@ -122,9 +122,9 @@ def sign(directory: Path, key: Path) -> Path:
     # ssh-keygen may prompt for the key passphrase on the terminal; nothing it prints contains key material.
     result = subprocess.run(
         [_ssh_keygen(), "-Y", "sign", "-f", str(key), "-n", NAMESPACE, str(sums)],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         text=True,
+        check=False,
     )
     if result.returncode != 0 or not signature.is_file():
         raise SigningError(
@@ -141,9 +141,7 @@ def public_key_of(key: Path) -> str:
     pub = key.with_name(key.name + ".pub")
     if pub.is_file():
         return pub.read_text(encoding="utf-8").strip()
-    result = subprocess.run(
-        [_ssh_keygen(), "-y", "-f", str(key)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-    )
+    result = subprocess.run([_ssh_keygen(), "-y", "-f", str(key)], capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise SigningError("could not derive the public key (ssh-keygen -y failed)")
     return result.stdout.strip()
@@ -189,9 +187,9 @@ def verify(directory: Path, allowed_signers: Path) -> str:
                 str(signature),
             ],
             stdin=stdin,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             text=True,
+            check=False,
         )
     if result.returncode != 0:
         raise SigningError(f"signature does not verify: {(result.stderr or result.stdout).strip()}")

@@ -14,6 +14,7 @@ are skipped, and the result says so. One job runs at a time (`worker_concurrency
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -200,10 +201,8 @@ class WorkerRuntime:
         """Keeps the host's transfer notification on the real backup progress while the worker runs."""
         while not stop_event.is_set():
             await self._report_progress()
-            try:
+            with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop_event.wait(), timeout=PROGRESS_INTERVAL_SECONDS)
-            except TimeoutError:
-                pass
         await self._report_progress()
 
     async def _report_progress(self) -> None:
@@ -348,10 +347,8 @@ class WorkerRuntime:
                     await asyncio.sleep(LANE_IDLE_SECONDS)
                     continue
                 idle.clear()
-                try:
+                with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(idle.wait(), timeout=LANE_IDLE_SECONDS)
-                except TimeoutError:
-                    pass
         except WorkBudgetExceeded:
             return ran, "deadline"
         except Exception:

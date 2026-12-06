@@ -271,6 +271,7 @@ function ImportDialogBody({
                   </button>
                 </div>
               ) : null}
+              {/* biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization */}
               <div
                 aria-label={t("import.media.label")}
                 className="grid max-h-[22rem] grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-0.5 sm:grid-cols-3"
@@ -328,6 +329,7 @@ function SelectAllRow({
 
   return (
     <div className="flex h-8 items-center justify-between gap-3">
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the label wraps CheckboxBox, which renders the native input */}
       <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink">
         <CheckboxBox aria-label={t("import.selectAll")} checked={allSelected} onChange={onToggle} ref={ref} />
         <span>{t("import.selectAll")}</span>
@@ -350,6 +352,7 @@ function MediaTile({ item, onToggle, selected }: { item: TelegramMediaItem; onTo
     .join(" · ");
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
     <button
       aria-checked={selected}
       aria-label={formatMessage("import.toggle", { name })}

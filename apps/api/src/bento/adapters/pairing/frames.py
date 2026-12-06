@@ -1,4 +1,4 @@
-"""Relay wire format (`orchestration/api/pairing-relay-contract.md` § Frames).
+"""Relay wire format (`docs/api/pairing-relay-contract.md` § Frames).
 
 Server → client control frames are small JSON text frames; everything Bento sends between the
 devices travels as opaque binary frames (`type u8 || payload`, built by the pairing crypto session).
@@ -76,7 +76,7 @@ def parse_control_frame(text: str) -> RelayEvent:
     if frame_type is RelayFrameType.WELCOME:
         try:
             role = PairingRole(payload.get("role"))
-            expires_at = datetime.fromisoformat(str(payload.get("expires_at")).replace("Z", "+00:00"))
+            expires_at = datetime.fromisoformat(str(payload.get("expires_at")))
         except ValueError as exc:
             raise RelayFrameError("invalid welcome frame") from exc
         if expires_at.tzinfo is None:

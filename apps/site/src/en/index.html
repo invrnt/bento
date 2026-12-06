@@ -325,6 +325,7 @@
           </div>
         </div>
 
+        <!-- biome-ignore lint/a11y/useAriaPropsSupportedByRole: labelled terminal demo block -->
         <div class="agent-terminal" aria-label="Example Bento CLI commands for AI agents">
           <div class="term-bar" aria-hidden="true">
             <span class="term-dot"></span><span class="term-dot"></span><span class="term-dot"></span>
@@ -374,6 +375,7 @@
               <span class="lens-title">The same files, as seen by…</span>
               <span class="lens-hint">Telegram stores encrypted chunks in private channels: it sees sizes and times, never what they are.</span>
             </figcaption>
+            <!-- biome-ignore lint/a11y/useSemanticElements: ARIA role is intentional (no matching semantic element fits the layout) -->
             <div class="segmented" role="group" aria-label="Change who is looking" data-lens-controls hidden>
               <button type="button" aria-pressed="true" data-lens-mode="plain">You</button>
               <button type="button" aria-pressed="false" data-lens-mode="cipher">Telegram</button>

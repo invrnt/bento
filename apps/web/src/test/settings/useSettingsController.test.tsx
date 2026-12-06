@@ -81,16 +81,14 @@ describe("settings controller desktop transaction", () => {
       lifecycle: { onStatus: vi.fn(() => vi.fn()), status: vi.fn() },
       pickDirectory: vi.fn(),
       pickFile: vi.fn(),
-      platform: vi
-        .fn()
-        .mockResolvedValue({
-          arch: "x64",
-          desktop: true,
-          platform: "linux",
-          recoveryMode: false,
-          secureStorage: "available",
-          version: "1.0.0",
-        }),
+      platform: vi.fn().mockResolvedValue({
+        arch: "x64",
+        desktop: true,
+        platform: "linux",
+        recoveryMode: false,
+        secureStorage: "available",
+        version: "1.0.0",
+      }),
       settings: {
         apply,
         onProgress: vi.fn((listener) => {
@@ -139,16 +137,14 @@ describe("settings controller desktop transaction", () => {
       lifecycle: { onStatus: vi.fn(() => vi.fn()), status: vi.fn() },
       pickDirectory: vi.fn(),
       pickFile: vi.fn(),
-      platform: vi
-        .fn()
-        .mockResolvedValue({
-          arch: "x64",
-          desktop: true,
-          platform: "linux",
-          recoveryMode: false,
-          secureStorage: "available",
-          version: "1.0.0",
-        }),
+      platform: vi.fn().mockResolvedValue({
+        arch: "x64",
+        desktop: true,
+        platform: "linux",
+        recoveryMode: false,
+        secureStorage: "available",
+        version: "1.0.0",
+      }),
       settings: { apply: vi.fn(), onProgress: vi.fn(() => vi.fn()), probe },
     };
     const client = createApiClient({ baseUrl: "/api", fetcher });

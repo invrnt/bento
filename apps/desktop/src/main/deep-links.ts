@@ -11,6 +11,7 @@ const MAX_ARGUMENT_LENGTH = 32_768;
 /** Accepts only `bento://join?v=1&c=<code>`; everything else is rejected without echoing it. */
 export function parseDeepLink(value: unknown): DeepLink | null {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_DEEP_LINK_LENGTH) return null;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters on purpose
   if (/[\u0000- \u007f-\u009f]/u.test(value)) return null;
   let url: URL;
   try {

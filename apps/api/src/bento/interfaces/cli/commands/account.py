@@ -155,7 +155,7 @@ def _expired(status: dict[str, Any]) -> bool:
     if not isinstance(expires, str):
         return False
     try:
-        return datetime.fromisoformat(expires.replace("Z", "+00:00")) <= datetime.now(UTC)
+        return datetime.fromisoformat(expires) <= datetime.now(UTC)
     except ValueError:
         return False
 

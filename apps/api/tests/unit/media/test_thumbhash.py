@@ -150,7 +150,7 @@ def test_portrait_and_alpha_are_encoded() -> None:
 
 
 def test_rejects_images_larger_than_100_px_or_bad_buffers() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="doesn't fit in"):
         rgba_to_thumbhash(101, 10, bytes(101 * 10 * 4))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="rgba must hold"):
         rgba_to_thumbhash(4, 4, bytes(10))

@@ -14,9 +14,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import inventory, signing
-from .build import ALLOWED_SIGNERS, ReleaseError, Report, channel_dir, finalize, git, signed_tag_at
-from .runner import say
+from bento_release import inventory, signing
+from bento_release.build import ALLOWED_SIGNERS, ReleaseError, Report, channel_dir, finalize, git, signed_tag_at
+from bento_release.runner import say
 
 REPOSITORY = "invrnt/bento"
 
@@ -94,7 +94,7 @@ def create_tags(root: Path, version: str, channels: list[str]) -> list[str]:
             continue
         title = f"Bento {version}" if channel == inventory.PRODUCT else f"Bento para Android {version}"
         # `git tag -s` signs with the configured key (gpg.format=ssh with user.signingkey, or GPG).
-        result = subprocess.run(["git", "-C", str(root), "tag", "-s", tag, "-m", title, commit])
+        result = subprocess.run(["git", "-C", str(root), "tag", "-s", tag, "-m", title, commit], check=False)
         if result.returncode != 0:
             raise ReleaseError(f"git tag -s {tag} failed (configure user.signingkey; see docs/dev/releasing.md)")
         created.append(tag)
@@ -108,7 +108,7 @@ def _gh(*args: str, capture: bool = False) -> str:
     gh = shutil.which("gh")
     if not gh:
         raise ReleaseError("the GitHub CLI (gh) is required to publish")
-    result = subprocess.run([gh, *args], stdout=subprocess.PIPE if capture else None, text=True)
+    result = subprocess.run([gh, *args], stdout=subprocess.PIPE if capture else None, text=True, check=False)
     if result.returncode != 0:
         raise ReleaseError(f"gh {' '.join(args[:3])} failed (exit {result.returncode})")
     return result.stdout or ""
@@ -192,19 +192,20 @@ def publish(
             raise ReleaseError("publishing needs --yes when stdin is not a terminal")
         if input(f"Type the version ({version}) to publish: ").strip() != version:
             raise ReleaseError("not confirmed")
-    for channel, tag, directory, files in plan:
+    for channel, tag, _directory, files in plan:
         if (
             subprocess.run(
                 [shutil.which("gh") or "gh", "release", "view", tag, "--repo", REPOSITORY],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                check=False,
             ).returncode
             == 0
         ):
             raise ReleaseError(
                 f"release {tag} already exists on GitHub; inspect it (a published release is never modified)"
             )
-        result = subprocess.run(["git", "-C", str(root), "push", remote, f"refs/tags/{tag}"])
+        result = subprocess.run(["git", "-C", str(root), "push", remote, f"refs/tags/{tag}"], check=False)
         if result.returncode != 0:
             raise ReleaseError(f"git push {remote} {tag} failed")
         title = f"Bento {version}" if channel == inventory.PRODUCT else f"Bento para Android {version}"

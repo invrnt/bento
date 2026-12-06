@@ -156,7 +156,7 @@ class Server:
             data=json.dumps(body).encode(),
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.key}"},
         )
-        with urllib.request.urlopen(req, timeout=600) as r:
+        with urllib.request.urlopen(req, timeout=600) as r:  # noqa: S310
             return json.loads(r.read())
 
     def embed(self, texts: list[str]) -> list[list[float]]:
@@ -301,7 +301,9 @@ def main() -> None:
     ap.add_argument("--only", default=None)
     args = ap.parse_args()
     work = args.out.parent
-    version = subprocess.run([str(args.server), "--version"], capture_output=True, text=True).stderr.strip()
+    version = subprocess.run(
+        [str(args.server), "--version"], capture_output=True, text=True, check=False
+    ).stderr.strip()
     report: dict[str, Any] = {"llama_server_version": version, "threads": THREADS, "results": []}
     for m in MODELS:
         if args.only and m.key != args.only:

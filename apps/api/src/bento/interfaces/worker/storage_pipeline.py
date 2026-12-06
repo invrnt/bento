@@ -66,7 +66,7 @@ class StoragePipelineJobHandler:
         if not companions:
             try:
                 await pipeline.upload(blob_id)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - any upload failure goes to the retry/exhausted policy
                 await self._exhausted_or_raise(job, blob_id, exc)
             return
         # Thumbnails and previews waiting together go up in one album; each keeps its own job and outcome.
@@ -141,7 +141,7 @@ class StoragePipelineLoop:
             while not stop_event.is_set():
                 try:
                     await self.tick()
-                except Exception as exc:  # housekeeping must never stop the worker
+                except Exception as exc:  # noqa: BLE001 - housekeeping must never stop the worker
                     LOGGER.warning("Storage pipeline housekeeping failed: %s", exc.__class__.__name__)
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=self.tick_seconds)

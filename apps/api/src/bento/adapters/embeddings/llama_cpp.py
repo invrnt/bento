@@ -148,7 +148,7 @@ class LlamaCppEmbeddingProvider:
         """Pre-Stage-24 entry point: embeds `source_ref` as one document text."""
         await self.embed_documents([source_ref])
         spec, space = self._model()
-        digest = hashlib.sha1(f"{space.id}:{asset_id}:{source_ref}".encode()).hexdigest()
+        digest = hashlib.sha1(f"{space.id}:{asset_id}:{source_ref}".encode(), usedforsecurity=False).hexdigest()
         return EmbeddingRecord(
             id=f"emb_{digest[:24]}",
             asset_id=asset_id,

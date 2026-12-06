@@ -76,7 +76,7 @@ class TempDirTest(unittest.TestCase):
 
     def git(self, root: Path, *args: str) -> str:
         return subprocess.run(
-            ["git", "-C", str(root), *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+            ["git", "-C", str(root), *args], check=True, capture_output=True, text=True
         ).stdout.strip()
 
     def git_fixture(self) -> Path:

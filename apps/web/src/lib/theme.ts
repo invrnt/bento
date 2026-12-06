@@ -84,5 +84,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 function notify(): void {
-  listeners.forEach((listener) => listener());
+  for (const listener of listeners) {
+    listener();
+  }
 }

@@ -68,7 +68,7 @@ def test_a_small_file_carries_its_md5_and_survives_a_lost_part(tmp_path: Path, m
     handle = asyncio.run(upload_input_file(client, source))
 
     assert isinstance(handle, types.InputFile) and handle.parts == 1 and handle.name == "small"
-    assert handle.md5_checksum == hashlib.md5(b"s" * 1000).hexdigest()
+    assert handle.md5_checksum == hashlib.md5(b"s" * 1000).hexdigest()  # noqa: S324
     assert client.kinds == {SaveFilePartRequest} and client.parts[0] == b"s" * 1000
 
 

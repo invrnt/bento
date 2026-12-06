@@ -23,9 +23,7 @@ def test_domain_imports_no_forbidden_external_dependencies() -> None:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if _is_forbidden(alias.name):
-                        violations.append((path.name, alias.name))
+                violations.extend((path.name, alias.name) for alias in node.names if _is_forbidden(alias.name))
             elif isinstance(node, ast.ImportFrom) and node.module is not None and _is_forbidden(node.module):
                 violations.append((path.name, node.module))
 

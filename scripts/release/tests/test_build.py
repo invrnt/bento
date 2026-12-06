@@ -122,7 +122,7 @@ class PreflightTest(TempDirTest):
             "no ## [0.1.0] section",
             "not clean",
             "tag v0.1.0 does not exist",
-            "evidence/local-ci.md",
+            "local-ci.md",
             "signing key",
             "allowed_signers",
         ):
@@ -142,20 +142,28 @@ class PreflightTest(TempDirTest):
                 build.Options(root=root, version="0.2.0", out=self.tmp / "out", components=("backend",))
             ).preflight()
 
-    def test_ci_evidence_accepts_an_ancestor_that_only_differs_in_the_log(self) -> None:
+    def test_ci_evidence_accepts_head_or_a_commit_with_the_same_tree(self) -> None:
         root = self.git_fixture()
         tested = self.git(root, "rev-parse", "HEAD")
-        evidence = root / build.EVIDENCE
+        tree = self.git(root, "rev-parse", "HEAD^{tree}")
+        evidence = self.tmp / "state" / "local-ci.md"
         evidence.parent.mkdir(parents=True)
         evidence.write_text(
-            f"# Local CI Evidence\n\n### Local CI PASS — `{tested[:10]}` (HEAD)\n\n- Commit `{tested}` · tree `x`\n"
+            f"# Local CI\n\n### Local CI PASS — `{tested[:10]}` (HEAD)\n\n- Commit `{tested}` · tree `{tree}` · x\n"
         )
-        self.git(root, "add", "-A")
-        self.git(root, "commit", "-q", "-m", "evidence")
-        self.assertEqual(build.ci_evidence_problems(root, self.git(root, "rev-parse", "HEAD")), [])
+        self.assertEqual(build.ci_evidence_problems(root, tested, evidence), [])
+        self.git(root, "commit", "-q", "--allow-empty", "-m", "same tree")
+        self.assertEqual(build.ci_evidence_problems(root, self.git(root, "rev-parse", "HEAD"), evidence), [])
         (root / "VERSION").write_text("0.1.0\n\n")
         self.git(root, "commit", "-qam", "untested change")
-        self.assertTrue(build.ci_evidence_problems(root, self.git(root, "rev-parse", "HEAD")))
+        self.assertTrue(build.ci_evidence_problems(root, self.git(root, "rev-parse", "HEAD"), evidence))
+
+    def test_ci_evidence_path_follows_the_environment(self) -> None:
+        import os
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {build.EVIDENCE_ENV: str(self.tmp / "log.md")}):
+            self.assertEqual(build.evidence_path(), self.tmp / "log.md")
 
 
 class RunnerTest(TempDirTest):

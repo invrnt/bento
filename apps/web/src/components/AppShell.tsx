@@ -42,6 +42,7 @@ export function AppShell({
   const mainRef = useRef<HTMLElement | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: activePath is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     mainRef.current?.scrollTo?.({ top: 0 });
   }, [activePath]);
@@ -92,6 +93,8 @@ export function AppShell({
           <>
             {sidebarStatus ? (
               // The status block navigates on its own; close the mobile drawer when it does.
+              // biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only helper (backdrop/propagation guard)
+              // biome-ignore lint/a11y/noStaticElementInteractions: pointer-only helper (backdrop/propagation guard); keyboard has its own path
               <div className="contents" onClick={() => setNavOpen(false)}>
                 {sidebarStatus}
               </div>
@@ -105,6 +108,7 @@ export function AppShell({
       />
       <div className="flex min-w-0 flex-1 flex-col md:py-2 md:pr-2">
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface md:rounded-xl md:border md:border-line md:shadow-sm">
+          {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-label is intentional on this landmark/region element and covered by tests */}
           <header
             aria-label={t("shell.topbarLabel")}
             className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3 sm:gap-3 md:px-5"

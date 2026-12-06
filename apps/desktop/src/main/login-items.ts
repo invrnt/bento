@@ -33,6 +33,7 @@ export interface LoginItemOptions {
   uid?: number;
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters on purpose
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/u;
 
 /** Registers Bento to start in the tray at login (macOS/Windows login items, Linux XDG autostart). */
@@ -123,6 +124,7 @@ export class LoginItemController {
 }
 
 export function linuxAutostartEntry(executable: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters on purpose
   if (!path.isAbsolute(executable) || /[\u0000-\u001f\u007f]/u.test(executable))
     throw new TypeError("Autostart executable is invalid");
   return [

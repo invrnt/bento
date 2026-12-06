@@ -267,6 +267,7 @@ function SelectAll({
 
   return (
     <div className="-mb-2 flex h-8 items-center justify-between gap-3 px-3">
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the label wraps CheckboxBox, which renders the native input */}
       <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink">
         <CheckboxBox aria-label={t("trash.selectAll")} checked={allSelected} onChange={onToggle} ref={ref} />
         <span>{t("trash.selectAll")}</span>

@@ -124,7 +124,7 @@
     <string name="storage_offline_title">Available offline</string>
     <string name="storage_offline_empty">Mark files as “Available offline” in Files to see them without internet.</string>
     <string name="storage_offline_remove">Remove “%1$s” from offline</string>
-    <!-- Choose what to back up (photo-backup-program §1): setup and Settings › Backup › Folders -->
+    <!-- Choose what to back up (docs/design/photo-backup.md §1): setup and Settings › Backup › Folders -->
     <string name="backup_choose_title">Choose what to back up</string>
     <string name="backup_choose_recommended">Recommended</string>
     <string name="backup_choose_others">Other folders</string>

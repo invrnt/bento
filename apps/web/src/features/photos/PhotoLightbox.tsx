@@ -86,10 +86,12 @@ function PhotoViewer({
       : base;
   const isVideo = asset.kind === "video";
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: assetProp is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     setOverride(null);
   }, [assetProp]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asset.id is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     setMotionOn(false);
     setActionError(false);
@@ -204,6 +206,8 @@ function PhotoViewer({
         tabIndex={-1}
       >
         <div className="relative min-w-0 flex-1">
+          {/* biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only helper (backdrop/propagation guard) */}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only helper (backdrop/propagation guard); keyboard has its own path */}
           <div
             className="absolute inset-0 flex items-center justify-center px-4 pb-16 pt-20 sm:px-20"
             onClick={(event) => {
@@ -213,6 +217,7 @@ function PhotoViewer({
             }}
           >
             {isVideo ? (
+              // biome-ignore lint/a11y/useMediaCaption: user media without an available caption track
               <video
                 aria-label={asset.filename}
                 className="max-h-full max-w-full animate-fade-in rounded-lg bg-black shadow-xl"
@@ -244,7 +249,6 @@ function PhotoViewer({
               </div>
             )}
           </div>
-
           <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-4 bg-linear-to-b from-black/65 to-black/0 px-4 pb-12 pt-4 sm:px-6">
             <div className="pointer-events-auto min-w-0">
               <h2 className="truncate text-md font-semibold text-white" id={titleId}>
@@ -343,7 +347,6 @@ function PhotoViewer({
               />
             </div>
           </div>
-
           {navigable ? (
             <>
               <div className="absolute left-3 top-1/2 z-10 -translate-y-1/2 sm:left-5">
@@ -372,7 +375,6 @@ function PhotoViewer({
               </div>
             </>
           ) : null}
-
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 hidden items-center justify-center gap-4 pb-5 text-xs text-white/60 sm:flex"

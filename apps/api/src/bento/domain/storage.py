@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from bento.domain.errors import ValidationFailedError
@@ -58,7 +58,7 @@ class BlobRef:
     message_id: str | None = None
     file_id: str | None = None
     file_unique_id: str | None = None
-    encryption: EncryptionMetadata = EncryptionMetadata(mode=EncryptionMode.NONE)
+    encryption: EncryptionMetadata = field(default_factory=lambda: EncryptionMetadata(mode=EncryptionMode.NONE))
     parts: tuple[BlobPart, ...] = ()
 
     def __post_init__(self) -> None:

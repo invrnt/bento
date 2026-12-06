@@ -64,8 +64,7 @@ class RapidOCRAdapter:
         completed = subprocess.run(
             [str(helper), str(source_ref)],
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             text=True,
             encoding="utf-8",
             env=child_environment(),
@@ -157,5 +156,5 @@ def _score_at(scores: object, index: int) -> float | None:
 
 
 def _block_id(asset_id: str, source_ref: str, index: int) -> str:
-    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode()).hexdigest()[:16]
+    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode(), usedforsecurity=False).hexdigest()[:16]
     return f"ocr_{digest}"

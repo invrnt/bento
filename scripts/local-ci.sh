@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Local CI gate for Bento (GitHub Actions is unavailable). See orchestration/execution/local-integration.md.
+# Local CI gate for Bento (GitHub Actions is unavailable). See docs/dev/local-ci.md.
 #
 # Checks out <ref> in a throwaway detached worktree, runs the selected components with per-step memory
 # limits, writes one log per step and a markdown summary ready to paste into a PR or append to the
-# versioned evidence log.
+# local evidence log (outside the repository).
 #
 #   scripts/local-ci.sh [--ref <sha|branch>] [components...] [options]
 #
@@ -33,7 +33,7 @@
 #                     MemAvailable covers it, otherwise it waits for the running lanes (never forced into low RAM)
 #   --serial          run the lanes one after another
 #   --fresh-android   build Android in the throwaway worktree instead of the reusable slot (cold Gradle)
-#   --record <file>   append the summary to <file> (e.g. orchestration/execution/evidence/local-ci.md)
+#   --record <file>   append the summary to <file> (e.g. ~/.local/state/bento/local-ci.md; keep it out of the repo)
 #   --log-dir <dir>   default: ~/.cache/bento-local-ci/runs/<short-sha>-<timestamp>
 #   --keep            keep the temporary worktree (default: removed at exit)
 #   --min-free-mb <n> MemAvailable each lane needs before it starts (default: python 3000, ts 1500, android 4500)
@@ -56,6 +56,8 @@ COMPONENT_ORDER=(backend backend-smoke release web desktop desktop-native site r
 
 die() { printf 'local-ci: %s\n' "$*" >&2; exit 2; }
 log() { printf '[local-ci %s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
+# Android screenshot goldens are in Git LFS; a worktree without it would check out pointer files.
+git lfs version >/dev/null 2>&1 || die "git-lfs is required (Android screenshot goldens); install it and run 'git lfs install'"
 
 # ---------------------------------------------------------------- toolchain defaults
 JAVA17="${BENTO_JAVA17:-$HOME/.local/share/mise/installs/java/temurin-17}"

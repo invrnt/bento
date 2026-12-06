@@ -61,11 +61,11 @@ def validate(text: str) -> list[str]:
     for section in found:
         if section.name != "Unreleased" and section.date is None:
             problems.append(f"## [{section.name}] has no release date (`## [{section.name}] - YYYY-MM-DD`)")
-        for line in section.body.splitlines():
-            if line.startswith("### ") and line[4:].strip() not in CATEGORIES:
-                problems.append(
-                    f"## [{section.name}]: unknown category '{line[4:].strip()}' (use {', '.join(CATEGORIES)})"
-                )
+        problems.extend(
+            f"## [{section.name}]: unknown category '{line[4:].strip()}' (use {', '.join(CATEGORIES)})"
+            for line in section.body.splitlines()
+            if line.startswith("### ") and line[4:].strip() not in CATEGORIES
+        )
     return problems
 
 

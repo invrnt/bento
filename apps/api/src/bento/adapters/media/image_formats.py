@@ -1,4 +1,4 @@
-"""The image formats Bento decodes with Pillow (SEC-02, `orchestration/execution/android-security-review.md`).
+"""The image formats Bento decodes with Pillow (SEC-02, `docs/security/android-security-review-2026-11.md`).
 
 Uploads come from the share sheet of any app, so their MIME type and name are attacker-chosen. Every `Image.open`
 passes `formats=IMAGE_FORMATS`: Pillow then never runs the parsers of formats Bento does not show (PSD, EPS, ICNS,

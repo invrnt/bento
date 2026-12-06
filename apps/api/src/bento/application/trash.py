@@ -207,7 +207,7 @@ class TrashService:
             for asset_id in asset_ids:
                 try:
                     await index.remove_asset(asset_id)
-                except Exception as exc:  # search indexes are rebuildable; never block a purge
+                except Exception as exc:  # noqa: BLE001 - search indexes are rebuildable; never block a purge
                     LOGGER.warning("Could not remove %s from a search index: %s", asset_id, exc.__class__.__name__)
 
 

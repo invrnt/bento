@@ -111,6 +111,7 @@ export function RecoveryKit({
         <p className="mb-2 text-sm font-medium text-ink" id={codeLabelId}>
           {t("recovery.code.label")}
         </p>
+        {/* biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization */}
         <div
           aria-labelledby={codeLabelId}
           className="grid grid-cols-3 gap-2 rounded-xl border border-line bg-sunken p-2.5"
@@ -120,6 +121,7 @@ export function RecoveryKit({
           {groups.map((group, index) => (
             <span
               className="rounded-md bg-raised px-2 py-2 text-center font-mono text-md font-medium tracking-[0.14em] text-ink shadow-xs ring-1 ring-line sm:text-lg"
+              // biome-ignore lint/suspicious/noArrayIndexKey: static list without a stable id; items are never reordered
               key={`${group}-${index}`}
             >
               {group}

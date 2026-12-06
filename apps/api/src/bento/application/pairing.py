@@ -1,4 +1,4 @@
-"""Device pairing (`orchestration/architecture/telegram-first.md` § Pairing Protocol).
+"""Device pairing (`docs/architecture/telegram-first.md` § Pairing Protocol).
 
 Two transports share one session model and state machine (`domain.pairing`):
 
@@ -523,7 +523,7 @@ class _Fallback:
 _Event = _Command | _Peer | _Closed | _Fallback
 
 
-class _Abort(Exception):
+class _Abort(Exception):  # noqa: N818 - internal control-flow signal
     def __init__(self, state: PairingState, code: str | None = None) -> None:
         super().__init__(state.value)
         self.state = state
@@ -1783,7 +1783,7 @@ class PairingService:
             await asyncio.wait_for(
                 self._transport.delete_sync_messages(session.cleanup_layout, ids), self._timeouts.cleanup
             )
-        except Exception:
+        except Exception:  # noqa: BLE001 - best-effort cleanup of Sync messages
             logger.warning("pairing %s could not delete its Sync messages", session.id)
 
     def _set(self, session: _Session, state: PairingState, *, sas: tuple[str, ...] | None = None) -> None:

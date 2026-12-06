@@ -961,10 +961,8 @@ class VaultService:
             await self._backend_preference.prefer_telegram()
         sync = self._sync_signal()
         if sync is not None:
-            try:
+            with contextlib.suppress(DomainError):
                 await sync.request_sync()
-            except DomainError:
-                pass
         if self._on_change is not None:
             await self._on_change()
 

@@ -177,6 +177,7 @@ export function useTimelineIndex(
   const [months, setMonths] = useState<TimelineMonth[]>([]);
   const [key, setKey] = useState(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: key is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     let active = true;
     api

@@ -15,6 +15,7 @@ checked again here so nothing outside the root is ever written or deleted.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -193,10 +194,8 @@ def _unlink(path: Path) -> None:
 
 
 def _rmdir(path: Path) -> None:
-    try:
+    with contextlib.suppress(OSError):
         path.rmdir()
-    except OSError:
-        pass
 
 
 def _read_marker(marker: Path) -> dict[str, object] | None:

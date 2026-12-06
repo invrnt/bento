@@ -1,6 +1,6 @@
 """`reembed` job: move indexable files into a new embedding space (blue/green).
 
-Contract: `orchestration/api/smart-search-contract.md` §Re-indexing. Activating a different space (model, revision
+Contract: `docs/api/smart-search-contract.md` §Re-indexing. Activating a different space (model, revision
 or dims) registers it as `building` and queues `reembed`. The job pages through indexable assets (this device's own
 files plus eligible peer files when `index_peer_assets` is enabled; never Telegram-origin assets) and queues one
 `embedding` job per asset that has no vectors in the new space yet. Search keeps the `active` space until the new

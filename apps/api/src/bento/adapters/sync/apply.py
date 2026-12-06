@@ -143,7 +143,7 @@ class SQLiteSyncApplier:
                     text_updated_assets=frozenset(context.text_updated_assets),
                     embedded_assets=frozenset(context.embedded_assets),
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - post-sync indexing trigger must not fail an applied batch
                 LOGGER.warning("Post-sync indexing trigger failed for batch %s: %s", batch_id, exc)
         return applied
 
@@ -170,7 +170,7 @@ class SQLiteSyncApplier:
         if self._on_applied is not None:
             try:
                 await self._on_applied.on_snapshot_applied()
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - post-sync indexing trigger must not fail an applied snapshot
                 LOGGER.warning("Post-sync indexing trigger failed after snapshot: %s", exc)
         return applied
 

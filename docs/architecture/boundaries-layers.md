@@ -18,6 +18,13 @@ Allowed imports:
 - `infrastructure`: adapters, config, DB engine/session, logging.
 - `interfaces`: application services, DTO mappers, dependency wiring.
 
+Enforced by import-linter (`apps/api/pyproject.toml`, run by `make lint`): `domain` imports nothing else from
+`bento`; `ports` import only `domain`; `application` imports only `domain` and `ports`; `adapters` never import
+`interfaces`.
+
+Known debt, not yet enforced: some adapters import application services (18 modules) and infrastructure
+settings (43 modules). New code must not add to it; moving these dependencies behind ports is welcome work.
+
 Forbidden imports:
 
 - `domain` importing FastAPI, SQLAlchemy, Pydantic, Telegram, OCR, embeddings, ffmpeg, filesystem adapters, or React concepts.

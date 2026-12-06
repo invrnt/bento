@@ -113,6 +113,7 @@ export function PhotoGrid({
     onVisibleMonthChange?.(currentMonth);
   }, [currentMonth, onVisibleMonthChange]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: resetKey is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setScrollTop(0);
@@ -282,6 +283,7 @@ export function PhotoGrid({
         ref={scrollRef}
       >
         <div ref={headerRef}>{header}</div>
+        {/* biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization */}
         <div
           aria-label={t("photos.timelineLabel")}
           aria-multiselectable="true"
@@ -294,6 +296,8 @@ export function PhotoGrid({
           {visible.map((row, offset) => {
             const rowIndex = firstRow + offset;
             return (
+              // biome-ignore lint/a11y/useFocusableInteractive: focus is managed by the grid/tree roving tabindex on a descendant or the container
+              // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
               <div
                 aria-rowindex={rowIndex + 1}
                 className="absolute inset-x-0"
@@ -314,6 +318,8 @@ export function PhotoGrid({
     switch (row.kind) {
       case "newer":
         return (
+          // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
+          // biome-ignore lint/a11y/useFocusableInteractive: focus is managed by the grid/tree roving tabindex on a descendant or the container
           <div className="flex h-full items-center justify-center" role="gridcell">
             <Button leadingIcon={<ArrowUp />} onClick={onShowNewer} size="sm" variant="secondary">
               {t("photos.timeline.newest")}
@@ -322,6 +328,8 @@ export function PhotoGrid({
         );
       case "loader":
         return (
+          // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
+          // biome-ignore lint/a11y/useFocusableInteractive: focus is managed by the grid/tree roving tabindex on a descendant or the container
           <div className="flex h-full items-center justify-center text-ink-subtle" role="gridcell">
             <Spinner />
             <span className="sr-only">{t("photos.loading")}</span>
@@ -329,6 +337,8 @@ export function PhotoGrid({
         );
       case "month":
         return (
+          // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
+          // biome-ignore lint/a11y/useFocusableInteractive: focus is managed by the grid/tree roving tabindex on a descendant or the container
           <div className="flex h-full items-end pb-2" role="rowheader">
             <h2 className="text-xl font-semibold tracking-tight text-ink first-letter:uppercase">
               {formatMonthLabel(row.month)}
@@ -340,6 +350,8 @@ export function PhotoGrid({
         const check = dayCheckState(selection.state, dayIds);
         const dayLabel = formatDayLabel(row.date, today);
         return (
+          // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
+          // biome-ignore lint/a11y/useFocusableInteractive: focus is managed by the grid/tree roving tabindex on a descendant or the container
           <div className="group/day flex h-full items-center gap-2" role="rowheader">
             <span
               className={cx(

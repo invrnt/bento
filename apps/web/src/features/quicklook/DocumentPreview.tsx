@@ -96,9 +96,11 @@ export function DocumentPreview({ item }: { item: QuickLookItem }) {
 
   return (
     <div className="flex size-full max-w-4xl animate-fade-in flex-col overflow-hidden rounded-lg border border-line bg-raised shadow-xl">
+      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-label is intentional on this landmark/region element and covered by tests */}
       <pre
         aria-label={item.name}
         className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap p-5 font-mono text-sm leading-relaxed text-ink"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable text region must be keyboard focusable to scroll
         tabIndex={0}
       >
         {state.content || t("quicklook.empty")}

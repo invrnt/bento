@@ -187,7 +187,7 @@ def run_loop(
         )
         task = asyncio.create_task(loop.run(stop))
         deadline = asyncio.get_running_loop().time() + seconds
-        while asyncio.get_running_loop().time() < deadline and not until():
+        while asyncio.get_running_loop().time() < deadline and not until():  # noqa: ASYNC110
             await asyncio.sleep(0.005)
         stop.set()
         await asyncio.wait_for(task, timeout=2)

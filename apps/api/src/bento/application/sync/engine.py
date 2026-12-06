@@ -1,6 +1,6 @@
 """Sync engine: publish local ops, apply peers' batches, keys grants, snapshots, and bootstrap.
 
-Binding protocol: `orchestration/architecture/telegram-first.md` § Sync Protocol and § Integration Rules.
+Binding protocol: `docs/architecture/telegram-first.md` § Sync Protocol and § Integration Rules.
 Application code depends on ports only; every Sync document leaves the device sealed.
 
 Everything read from the Sync channel is untrusted until opened: edited messages are invalid (Bento never edits
@@ -152,7 +152,7 @@ class _Processed:
     """This device was removed: stop before this message (it is processed again after re-joining)."""
 
 
-class _Skip(Exception):
+class _Skip(Exception):  # noqa: N818 - internal control-flow signal
     """A Sync message that can never be processed; the pull counts it and moves on."""
 
     def __init__(self, reason: str) -> None:

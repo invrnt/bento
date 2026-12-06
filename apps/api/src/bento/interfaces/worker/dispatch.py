@@ -62,7 +62,7 @@ class WorkerDispatcher:
         except WorkBudgetExceeded:
             await self.jobs.save(job.release(self.clock.now()))
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - job isolation: any handler failure marks the job failed/retried
             safe_error = _safe_error(exc)
             LOGGER.warning("Job %s failed: %s", job.id, safe_error)
             failed = job.fail(safe_error, self.clock.now())

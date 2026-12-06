@@ -95,7 +95,7 @@ def test_retries_are_bounded_and_other_errors_pass_through() -> None:
     async def boom() -> None:
         raise ValueError("not a flood")
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="not a flood"):
         run(policy.run(boom))
 
 

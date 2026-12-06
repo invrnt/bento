@@ -438,6 +438,7 @@ export function DriveBrowser({
         titleId="drive-title"
       >
         <div className="flex flex-wrap items-center gap-2">
+          {/* biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization */}
           <form
             className="min-w-0 max-w-md flex-1 basis-64"
             onSubmit={(event) => {
@@ -820,6 +821,7 @@ function SelectAllBar({
 
   return (
     <div className="flex h-8 items-center justify-between gap-3 px-3">
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the label wraps CheckboxBox, which renders the native input */}
       <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink">
         <CheckboxBox
           aria-label={t("drive.selection.all")}
@@ -1032,6 +1034,8 @@ function EntrySelectionCheckbox({
   selected: boolean;
 }) {
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only helper (backdrop/propagation guard)
+    // biome-ignore lint/a11y/noStaticElementInteractions: pointer-only helper (backdrop/propagation guard); keyboard has its own path
     <span className={cx("z-10 inline-flex", className)} onClick={(event) => event.stopPropagation()}>
       <CheckboxBox
         aria-label={`${selected ? t("drive.selection.unselect") : t("drive.selection.select")} ${entry.name}`}

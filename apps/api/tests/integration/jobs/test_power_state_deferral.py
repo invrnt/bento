@@ -37,7 +37,7 @@ def write_power(
 
 
 def reader(path: Path, at: datetime = NOW) -> PowerStateFile:
-    return PowerStateFile(path, now=lambda: at.timestamp())
+    return PowerStateFile(path, now=at.timestamp)
 
 
 def test_missing_broken_and_stale_files_mean_on_ac(tmp_path: Path) -> None:

@@ -11,6 +11,7 @@ stay cheap, and the API's imports happen in `start_api`.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import gc
 import hashlib
 import hmac
@@ -340,9 +341,12 @@ def start_api(api_token: str, server_key: str) -> int:
     credentials = _credentials_digest(token, key)
     with _engine.lock:
         settings = _require_settings()
-        if _api_alive() and _engine.api_credentials is not None:
-            if hmac.compare_digest(_engine.api_credentials, credentials):
-                return int(_engine.api_port)  # type: ignore[arg-type]
+        if (
+            _api_alive()
+            and _engine.api_credentials is not None
+            and hmac.compare_digest(_engine.api_credentials, credentials)
+        ):
+            return int(_engine.api_port)  # type: ignore[arg-type]
     if _api_alive():
         _stop_api(API_STOP_TIMEOUT_SECONDS)
     with _engine.lock:
@@ -531,10 +535,8 @@ def _stop_worker(*, timeout: float) -> bool:
         loop, stop_event, thread = _engine.worker_loop, _engine.worker_stop, _engine.worker_thread
         _engine.worker_runtime = None
     if loop is not None and stop_event is not None and not loop.is_closed():
-        try:
+        with contextlib.suppress(RuntimeError):
             loop.call_soon_threadsafe(stop_event.set)
-        except RuntimeError:
-            pass
     if thread is not None:
         thread.join(timeout)
     stopped = thread is None or not thread.is_alive()
@@ -587,10 +589,8 @@ def _wake_worker() -> None:
     with _engine.lock:
         loop, runtime = _engine.worker_loop, _engine.worker_runtime
     if loop is not None and runtime is not None and not loop.is_closed():
-        try:
+        with contextlib.suppress(RuntimeError):
             loop.call_soon_threadsafe(runtime.wake)
-        except RuntimeError:
-            pass
 
 
 def status() -> dict[str, object]:

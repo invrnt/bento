@@ -11,6 +11,7 @@ treats "missing or unusable" as "vector search unavailable". The key itself neve
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -152,10 +153,8 @@ def _key_file_text(path: Path) -> str:
 def write_endpoint_file(path: Path, info: EndpointInfo) -> None:
     """Atomically write the endpoint file with mode 0600."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    try:
+    with contextlib.suppress(OSError):
         path.parent.chmod(0o700)
-    except OSError:
-        pass
     payload = {
         "space_id": info.space_id,
         "base_url": info.base_url,
@@ -203,10 +202,8 @@ def read_endpoint_file(path: Path) -> EndpointInfo | None:
 
 
 def remove_endpoint_file(path: Path) -> None:
-    try:
+    with contextlib.suppress(OSError):
         path.unlink(missing_ok=True)
-    except OSError:
-        pass
 
 
 class EndpointFileReader:
@@ -434,10 +431,8 @@ class SmartSearchRuntimeService:
                     await self.tick()
                 except Exception as exc:  # noqa: BLE001 - the loop must survive one bad check
                     LOGGER.warning("Smart search runtime check failed: %s", exc.__class__.__name__)
-                try:
+                with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(stop_event.wait(), timeout=self._interval)
-                except TimeoutError:
-                    pass
         finally:
             await self.stop()
 

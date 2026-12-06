@@ -314,7 +314,7 @@ def test_composition_root_wires_the_stage_15_factories(tmp_path: Path, monkeypat
     monkeypatch.setattr(services, "get_key_store", lambda _settings: key_store)
     monkeypatch.setattr(services, "get_vault_session", lambda _settings: vault)
     monkeypatch.setattr(services, "get_vault_crypto", lambda: crypto)
-    monkeypatch.setattr(services, "get_pairing_crypto", lambda: PairingCryptoFactory())
+    monkeypatch.setattr(services, "get_pairing_crypto", PairingCryptoFactory)
     try:
         app = create_app(settings)
         with TestClient(app) as client:
@@ -330,7 +330,7 @@ def test_composition_root_wires_the_stage_15_factories(tmp_path: Path, monkeypat
 
 
 def test_fallback_with_several_vaults_is_a_conflict(tmp_path: Path) -> None:
-    host, guest = _setup(tmp_path, "", guest_signed_in=True)
+    _host, guest = _setup(tmp_path, "", guest_signed_in=True)
     other = make_pairing_device(tmp_path, tmp_path / "cloud", "other")
 
     async def second_vault() -> None:

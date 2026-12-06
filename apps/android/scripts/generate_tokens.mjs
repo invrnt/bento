@@ -343,7 +343,7 @@ export function emitKotlin(tokens) {
     lines.push(`        public val ${name}: Pair<Float, Float> = ${kNum(t.size)} to ${kNum(t.lineHeight)}`);
   }
   for (const t of tokens.tracking)
-    lines.push(`        public val tracking${camel("-" + t.name)}: Float = ${kNum(t.em)} // em`);
+    lines.push(`        public val tracking${camel(`-${t.name}`)}: Float = ${kNum(t.em)} // em`);
   lines.push("    }");
   lines.push("");
   lines.push("    public object Duration {");
@@ -354,7 +354,7 @@ export function emitKotlin(tokens) {
   lines.push("    public object Easing {");
   for (const e of tokens.easing) {
     lines.push(
-      `        public val ${camel("ease-" + e.name)}: CubicBezierEasing = CubicBezierEasing(${e.points.map(kNum).join(", ")})`,
+      `        public val ${camel(`ease-${e.name}`)}: CubicBezierEasing = CubicBezierEasing(${e.points.map(kNum).join(", ")})`,
     );
   }
   lines.push("    }");

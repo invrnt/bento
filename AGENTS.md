@@ -50,7 +50,7 @@ version assumption in the PR.
 ## Commands
 
 ```sh
-make lint                       # Ruff + Biome, check only
+make lint                       # Ruff + import-linter + Biome, check only
 make format                     # Ruff + Biome, fix
 make test                       # backend, web and desktop tests
 make pre-commit-install         # commit-time hooks (ruff, biome)
@@ -92,4 +92,5 @@ GitHub Actions does not run for this repository; `scripts/local-ci.sh` is the ga
 
 ## Commits and PRs
 
-Small, focused changes. PRs are squash-merged; the PR body includes the local-CI summary. Do not bump `VERSION`.
+Small, focused changes. PRs are squash-merged (mechanical multi-commit PRs are fast-forwarded); the PR body
+includes the local-CI summary. Commits carry a DCO sign-off (`git commit -s`). Do not bump `VERSION`.

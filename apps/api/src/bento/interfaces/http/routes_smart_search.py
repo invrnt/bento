@@ -1,4 +1,4 @@
-"""Smart search (search by meaning) endpoints: `orchestration/api/smart-search-contract.md` §Endpoints.
+"""Smart search (search by meaning) endpoints: `docs/api/smart-search-contract.md` §Endpoints.
 
 Every endpoint that changes state answers with the `SmartSearchStatus` body. Business rules live in
 `application/smart_search/activation.py`; this module only validates input, maps errors and wires adapters.

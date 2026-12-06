@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -67,13 +68,11 @@ def test_a_worker_that_crashes_at_startup_records_it_and_a_clean_run_clears_it(t
         def dispatcher(self):  # type: ignore[no-untyped-def]
             raise FileNotFoundError("manifest.json")
 
-    runtime = Broken(settings, wall_clock=lambda: NOW.timestamp())
+    runtime = Broken(settings, wall_clock=NOW.timestamp)
     monkey_factory = _patch_session_factory(factory)
     try:
-        try:
+        with contextlib.suppress(FileNotFoundError):
             asyncio.run(runtime.run(asyncio.Event()))
-        except FileNotFoundError:
-            pass
         snapshot = asyncio.run(SQLiteActivitySource(factory).snapshot(now=NOW))
         assert snapshot.worker_failed_at == NOW and snapshot.worker_error == "FileNotFoundError"
         asyncio.run(runtime._set_failure(None))

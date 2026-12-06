@@ -65,6 +65,7 @@
         <p class="hero-note">Android 10 or later. Free, no ads, no analytics. Installed from a signed APK published on GitHub; not on Google Play yet. Bento uses the Telegram API and is not affiliated with Telegram.</p>
       </div>
       <figure class="phone-frame phone-frame-hero">
+        <!-- biome-ignore lint/a11y/noRedundantAlt: alt describes the screenshot content, not the file type -->
         <img src="/assets/android/fotos.webp" width="480" height="1041" alt="Bento’s Photos screen on a phone: a grid of photos from March 2024 with a 42-second video, a photo waiting to be backed up and two favorites.">
       </figure>
     </section>
@@ -75,12 +76,15 @@
         <h2 id="screens-title">Your whole library, fast and in order</h2>
         <p>Everything you save from any of your devices shows up on the phone too. Thumbnails are kept on the phone; originals download when you open them.</p>
       </div>
+      <!-- biome-ignore lint/a11y/useSemanticElements: ARIA role is intentional (no matching semantic element fits the layout) -->
+      <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable region must be keyboard-focusable -->
       <div class="screenshot-row" role="region" tabindex="0" aria-label="Bento for Android screenshots; swipe to see more">
         <figure class="phone-shot">
           <div class="phone-frame"><img src="/assets/android/archivos.webp" width="480" height="1040" loading="lazy" alt="Files screen (in Spanish): folders, a PDF available offline, a spreadsheet uploading and a favorite voice note."></div>
           <figcaption><strong>Files.</strong> Folders, documents and everything you share to Bento from other apps.</figcaption>
         </figure>
         <figure class="phone-shot">
+          <!-- biome-ignore lint/a11y/noRedundantAlt: alt describes the screenshot content, not the file type -->
           <div class="phone-frame"><img src="/assets/android/buscar.webp" width="480" height="1040" loading="lazy" alt="Search for “factura” (invoice): it finds a folder, a photo of a receipt by the text in it and a PDF by the text on its page 2."></div>
           <figcaption><strong>Search.</strong> By name or by the text inside your photos and PDFs, recognized on the phone.</figcaption>
         </figure>

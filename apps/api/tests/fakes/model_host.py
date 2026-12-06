@@ -31,7 +31,7 @@ import struct
 import threading
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -244,10 +244,8 @@ def _drop(handler: BaseHTTPRequestHandler, *, reset: bool = False) -> None:
         except OSError:
             pass
         return
-    try:
+    with suppress(OSError):
         handler.connection.shutdown(socket.SHUT_RDWR)
-    except OSError:
-        pass
 
 
 @contextmanager

@@ -125,7 +125,7 @@
     <string name="storage_offline_title">Disponibles sin conexión</string>
     <string name="storage_offline_empty">Marca archivos como «Disponible sin conexión» en Archivos para verlos sin internet.</string>
     <string name="storage_offline_remove">Quitar «%1$s» sin conexión</string>
-    <!-- Elige qué respaldar (photo-backup-program §1): setup and Ajustes › Respaldo › Carpetas -->
+    <!-- Elige qué respaldar (docs/design/photo-backup.md §1): setup and Ajustes › Respaldo › Carpetas -->
     <string name="backup_choose_title">Elige qué respaldar</string>
     <string name="backup_choose_recommended">Recomendado</string>
     <string name="backup_choose_others">Otras carpetas</string>

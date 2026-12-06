@@ -1,5 +1,5 @@
 // Spanish strings for the photo backup and gallery program (Stages 27-30); merged into `es` in ../dictionary.ts.
-// Source of truth: orchestration/execution/photo-backup-program.md §Spanish copy.
+// Source of truth: docs/design/photo-backup.md §Spanish copy.
 export const esPhotos = {
   "backup.choose.title": "Elige qué respaldar",
   "backup.choose.recommended": "Recomendado",

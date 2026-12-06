@@ -3,7 +3,7 @@
 Revision ID: 0009_smart_search
 Revises: 0008_android_gaps
 
-Contract: `orchestration/api/smart-search-contract.md` §Migration plan. Every stored vector now carries the
+Contract: `docs/api/smart-search-contract.md` §Migration plan. Every stored vector now carries the
 embedding space it belongs to; vectors written before this revision keep their rows and become
 `legacy:<provider>/<dims>` (`legacy_space_id`). `vec0` tables are not created here: their dimension is part of
 the DDL, so the runtime creates `asset_embedding_vec_<sha256(space_id)[:8]>` per space.

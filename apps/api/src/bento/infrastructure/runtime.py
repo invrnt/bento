@@ -50,7 +50,7 @@ _per_loop: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, tuple[tuple[str,
 def get_telegram_runtime(settings: Settings, key_store: KeyStorePort) -> TelegramRuntime | None:
     """`None` for local storage. Cached per process (per event loop for MTProto): the first key store wins until
     `reset_telegram_runtime()`."""
-    global _cached
+    global _cached  # noqa: PLW0603 - process-wide runtime singleton
     if settings.storage_backend == "local":
         return None
     key = _cache_key(settings)
@@ -72,7 +72,7 @@ def get_telegram_runtime(settings: Settings, key_store: KeyStorePort) -> Telegra
 
 def reset_telegram_runtime() -> None:
     """Forget the cached runtimes (tests, account reloads, settings changes)."""
-    global _cached
+    global _cached  # noqa: PLW0603 - process-wide runtime singleton
     with _lock:
         _cached = None
         _per_loop.clear()

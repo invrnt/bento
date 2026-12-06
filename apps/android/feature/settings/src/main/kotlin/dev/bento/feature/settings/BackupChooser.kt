@@ -86,7 +86,7 @@ sealed interface ChooserOp {
     data class CameraAuto(val on: Boolean) : ChooserOp
 }
 
-/** Pure rules of "Elige qué respaldar" (execution/photo-backup-program.md §1); JVM tested. */
+/** Pure rules of "Elige qué respaldar" (docs/design/photo-backup.md §1); JVM tested. */
 object BackupChooser {
     /** Other folders shown before "Ver todas (N)". */
     const val OTHERS_VISIBLE = 5

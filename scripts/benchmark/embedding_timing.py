@@ -133,7 +133,7 @@ async def _time_sqlite(args: argparse.Namespace, vectors: list[Vector]) -> None:
     dimensions = len(vectors[0])
     records = []
     for index, vector in enumerate(vectors):
-        digest = hashlib.sha1(f"bench:{index}".encode()).hexdigest()
+        digest = hashlib.sha1(f"bench:{index}".encode()).hexdigest()  # noqa: S324
         records.append(
             (
                 EmbeddingRecord(
@@ -168,7 +168,7 @@ def _report(name: str, timings: list[float]) -> None:
     if not timings:
         return
     ordered = sorted(timings)
-    p95 = ordered[min(len(ordered) - 1, int(round(0.95 * (len(ordered) - 1))))]
+    p95 = ordered[min(len(ordered) - 1, round(0.95 * (len(ordered) - 1)))]
     print(
         f"{name}_ms_avg={statistics.fmean(timings) * 1000:.2f} {name}_ms_p50={statistics.median(timings) * 1000:.2f} "
         f"{name}_ms_p95={p95 * 1000:.2f} {name}_ms_max={max(timings) * 1000:.2f}"

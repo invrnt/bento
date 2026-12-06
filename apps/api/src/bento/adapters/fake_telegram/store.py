@@ -76,7 +76,7 @@ def _unlock(fd: int) -> None:
         fcntl.flock(fd, fcntl.LOCK_UN)
 
 
-def _with_retries(operation: Callable[[], T]) -> T:
+def _with_retries[T](operation: Callable[[], T]) -> T:
     # Windows refuses to replace or open a file another process is replacing; retry briefly.
     for attempt in range(_RETRY_ATTEMPTS):
         try:

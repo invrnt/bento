@@ -20,6 +20,7 @@ export function FilterChips({
   value: TimelineFilter;
 }) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
     <div aria-label={t("photos.filter.label")} className="flex flex-wrap gap-1.5" role="group">
       {chips.map((chip) => {
         const active = chip.value === value;

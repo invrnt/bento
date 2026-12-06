@@ -27,7 +27,7 @@ def completion_table() -> dict[str, list[str]]:
             for choice in item.options.get("choices", ()) if item.positional else ():
                 words.append(str(choice))
         words.extend(global_flags)
-    table.setdefault("", []).extend(global_flags + ["--version", "--help"])
+    table.setdefault("", []).extend([*global_flags, "--version", "--help"])
     return {key: sorted(dict.fromkeys(words)) for key, words in table.items()}
 
 

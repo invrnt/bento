@@ -99,7 +99,7 @@ def _read(path: Path, *, fallback_time: float) -> tuple[PowerState, float] | Non
 def _timestamp(value: object, fallback: float) -> float:
     if isinstance(value, str) and value:
         try:
-            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(value)
         except ValueError:
             return fallback
         if parsed.tzinfo is not None:

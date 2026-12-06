@@ -1,4 +1,4 @@
-// Wire contract: orchestration/api/pairing-relay-contract.md
+// Wire contract: docs/api/pairing-relay-contract.md
 
 export const NAMEPLATE_PATTERN = /^[0-9A-HJKMNP-TV-Z]{4}$/;
 

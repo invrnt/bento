@@ -228,7 +228,7 @@ def _rebuild_asset_fts(session: Session, asset_id: str) -> None:
 
 def document_text_id(asset_id: str, page: int) -> str:
     """Stable, page-ordered ids, so reading rows by id keeps the document's page order."""
-    digest = hashlib.sha1(asset_id.encode("utf-8")).hexdigest()[:24]
+    digest = hashlib.sha1(asset_id.encode("utf-8"), usedforsecurity=False).hexdigest()[:24]
     return f"doc_{digest}_{max(page, 0):05d}"
 
 

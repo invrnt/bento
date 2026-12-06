@@ -182,12 +182,10 @@ def _run_fake_telegram_serve(arguments: argparse.Namespace) -> int:
     from bento.adapters.fake_telegram.remote import serve
 
     def ready(port: int) -> None:
-        print(f"BENTO_FAKE_TELEGRAM_READY {json.dumps({'port': port}, separators=(',', ':'))}", flush=True)
+        print(f"BENTO_FAKE_TELEGRAM_READY {json.dumps({'port': port}, separators=(',', ':'))}", flush=True)  # noqa: T201 - machine-readable stdout handshake
 
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         serve(Path(arguments.dir).expanduser(), host=arguments.host, port=arguments.port, on_ready=ready)
-    except KeyboardInterrupt:
-        pass
     return 0
 
 
@@ -208,7 +206,7 @@ def _run_probe(arguments: argparse.Namespace) -> int:
         result = _probe_ocr()
     else:
         result = asyncio.run(_probe_telegram(settings))
-    print(json.dumps(result, sort_keys=True, separators=(",", ":")), flush=True)
+    print(json.dumps(result, sort_keys=True, separators=(",", ":")), flush=True)  # noqa: T201 - machine-readable stdout result
     return 0 if result["status"] == "ok" else 1
 
 
@@ -248,7 +246,7 @@ def _probe_ocr() -> dict[str, str]:
 
             RapidOCR()
         return {"probe": "ocr", "status": "ok"}
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 - probe is best-effort; fall through to the binary check
         pass
     from bento.adapters.runtime.addon_manager import resolve_ocr_binary
 
@@ -265,7 +263,7 @@ async def _probe_telegram(settings: Settings) -> dict[str, str]:
         from bento.infrastructure.storage.factory import create_blob_store
 
         connected = await create_blob_store(settings).probe()
-    except Exception:  # External failures are intentionally reduced to a fixed, non-sensitive code.
+    except Exception:  # noqa: BLE001 - External failures are intentionally reduced to a fixed, non-sensitive code.
         connected = False
     return {"probe": "telegram", "status": "ok"} if connected else _failed("telegram", "connection_failed")
 

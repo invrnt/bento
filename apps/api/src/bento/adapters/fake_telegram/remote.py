@@ -341,7 +341,7 @@ class RemoteFakeTelegramCloud:
         staged = target.with_name(f".{target.name}.{uuid.uuid4().hex}.partial")
         url = f"{self.url}/document?chat_id={int(chat_id)}&message_id={int(message_id)}"
         try:
-            with urllib.request.urlopen(url, timeout=self._timeout) as response:
+            with urllib.request.urlopen(url, timeout=self._timeout) as response:  # noqa: S310  url is the configured fake-server base
                 if response.headers.get("Content-Type", "").startswith("application/json"):
                     payload = json.loads(response.read())
                     raise _decode_error(payload["error"])
@@ -378,11 +378,11 @@ class RemoteFakeTelegramCloud:
 
     def _post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         body = json.dumps(payload).encode()
-        request = urllib.request.Request(
+        request = urllib.request.Request(  # noqa: S310  url is the configured fake-server base
             f"{self.url}{path}", data=body, method="POST", headers={"Content-Type": "application/json"}
         )
         try:
-            with urllib.request.urlopen(request, timeout=self._timeout) as response:
+            with urllib.request.urlopen(request, timeout=self._timeout) as response:  # noqa: S310  url is the configured fake-server base
                 result = json.loads(response.read())
         except urllib.error.HTTPError as exc:
             result = json.loads(exc.read() or b"{}")

@@ -92,15 +92,16 @@ def trusted_states(
     """
     kept: list[EntityState] = []
     dropped = 0
-    for state in states:
-        bad = {name for name, clock in state.clocks.items() if not hlc_within(clock, limit_ms)}
+    for original in states:
+        state = original
+        bad = {name for name, clock in original.clocks.items() if not hlc_within(clock, limit_ms)}
         if bad:
             dropped += len(bad)
             state = EntityState(
-                entity=state.entity,
-                entity_id=state.entity_id,
-                fields={name: value for name, value in state.fields.items() if name not in bad},
-                clocks={name: clock for name, clock in state.clocks.items() if name not in bad},
+                entity=original.entity,
+                entity_id=original.entity_id,
+                fields={name: value for name, value in original.fields.items() if name not in bad},
+                clocks={name: clock for name, clock in original.clocks.items() if name not in bad},
             )
         kept.append(state)
     records = tuple(purged)

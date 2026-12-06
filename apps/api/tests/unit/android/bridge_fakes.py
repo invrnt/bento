@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 
-class FakeBridgeException(Exception):
+class FakeBridgeException(Exception):  # noqa: N818 - mirrors the Kotlin exception's name
     """Shape of `dev.bento.engine.bridge.BridgeException` as Chaquopy exposes it (`getCode()`)."""
 
     def __init__(self, code: str, message: str = "") -> None:

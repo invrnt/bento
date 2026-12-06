@@ -7,7 +7,6 @@ the guard itself pass their own `base_url` and `headers`.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -18,7 +17,7 @@ WEB_CLIENT_HEADERS = {"X-Bento-Client": "web"}
 
 
 @pytest.fixture(autouse=True)
-def _web_client_defaults(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def _web_client_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     original = TestClient.__init__
 
     def init(self: TestClient, app: Any, base_url: str = WEB_CLIENT_BASE_URL, *args: Any, **kwargs: Any) -> None:
@@ -26,4 +25,3 @@ def _web_client_defaults(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         original(self, app, base_url, *args, **kwargs)
 
     monkeypatch.setattr(TestClient, "__init__", init)
-    yield

@@ -61,7 +61,7 @@ def _get_with_headers(
     if nonce is not None:
         request.add_header("X-Bento-Nonce", nonce)
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
             return response.status, json.loads(response.read()), {k.lower(): v for k, v in response.headers.items()}
     except urllib.error.HTTPError as exc:
         return exc.code, json.loads(exc.read()), {k.lower(): v for k, v in exc.headers.items()}
@@ -80,7 +80,7 @@ def _upload(port: int, token: str, name: str, content: bytes, mime: str) -> dict
     request = urllib.request.Request(f"http://127.0.0.1:{port}/api/assets/upload", data=body, method="POST")
     request.add_header("Authorization", f"Bearer {token}")
     request.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
-    with urllib.request.urlopen(request, timeout=10) as response:
+    with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
         return json.loads(response.read())
 
 
@@ -200,7 +200,7 @@ def test_start_api_rotates_credentials_and_proves_the_server(android: dict[str, 
     assert second != first
     assert _get(second, "/api/health", first_token)[0] == 401
     assert _get(second, "/api/health", second_token)[0] == 200
-    with pytest.raises(OSError):
+    with pytest.raises(OSError):  # noqa: PT011 - the stopped server's refusal error is platform-specific
         _get(first, "/api/health", first_token)
 
     engine.stop(10_000)

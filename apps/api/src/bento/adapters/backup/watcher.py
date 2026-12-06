@@ -6,6 +6,7 @@ watchdog is imported on first use only: the module stays importable where watchd
 
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 from collections.abc import Callable
@@ -20,7 +21,7 @@ _handler_class: type | None = None
 
 
 def _source_event_handler(source_id: str, on_change: Callable[[str, str], None]) -> Any:
-    global _handler_class
+    global _handler_class  # noqa: PLW0603 - lazy module-level handler class cache
     if _handler_class is None:
         from watchdog.events import FileSystemEventHandler
 
@@ -66,10 +67,8 @@ class WatchdogFolderWatcher:
         with self._lock:
             current = self._watches.pop(source_id, None)
             if current is not None and self._observer is not None:
-                try:
+                with contextlib.suppress(KeyError, OSError):
                     self._observer.unschedule(current[1])
-                except (KeyError, OSError):
-                    pass
 
     def stop(self) -> None:
         with self._lock:

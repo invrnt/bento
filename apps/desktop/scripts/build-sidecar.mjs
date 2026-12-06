@@ -8,7 +8,6 @@ import {
   llamaBuildOutput,
   readLlamaPin,
   repositoryRoot,
-  SKIP_LLAMA_SERVER_ENV,
   skipLlamaServer,
 } from "./llama-server.mjs";
 

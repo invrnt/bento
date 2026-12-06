@@ -9,7 +9,7 @@ Motion Photo length, ThumbHash) and the person's choices (`placement`, `rotation
 The timeline index replaces `ix_assets_taken_at`. `asset_sources` records where each asset came from per device
 (synced). `backup_sources` gains `since_ms`, `bucket_kind`, `one_shot`; `backup_seen_buckets` and
 `media_store_cursor` are device-local backup state. No backfill: existing rows keep NULL capture fields
-(`execution/photo-backup-program.md`, D2).
+(`docs/design/photo-backup.md`, D2).
 """
 
 from __future__ import annotations

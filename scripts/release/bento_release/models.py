@@ -25,9 +25,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import signing
-from .build import ReleaseError, git
-from .runner import say
+from bento_release import signing
+from bento_release.build import ReleaseError, git
+from bento_release.runner import say
 
 REPOSITORY = "invrnt/bento"
 MANIFEST = "apps/api/src/bento/infrastructure/models/manifest.json"
@@ -217,7 +217,7 @@ def _gh(*args: str, capture: bool = False) -> str:
     gh = shutil.which("gh")
     if not gh:
         raise ReleaseError("the GitHub CLI (gh) is required to publish")
-    result = subprocess.run([gh, *args], stdout=subprocess.PIPE if capture else None, text=True)
+    result = subprocess.run([gh, *args], stdout=subprocess.PIPE if capture else None, text=True, check=False)
     if result.returncode != 0:
         raise ReleaseError(f"gh {' '.join(args[:3])} failed (exit {result.returncode})")
     return result.stdout or ""
@@ -287,6 +287,7 @@ def publish(
                 [shutil.which("gh") or "gh", "release", "view", tag, "--repo", REPOSITORY],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                check=False,
             ).returncode
             == 0
         ):

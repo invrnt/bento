@@ -41,7 +41,14 @@ export function EmptyState({ action, body, className, icon, size = "md", title }
 
 function EmptyCompartments() {
   return (
-    <svg fill="none" stroke="currentColor" strokeDasharray="2.5 2.5" strokeWidth="1.5" viewBox="0 0 24 24">
+    <svg
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeDasharray="2.5 2.5"
+      strokeWidth="1.5"
+      viewBox="0 0 24 24"
+    >
       <rect height="16" rx="2.5" width="7" x="3" y="4" />
       <rect height="7" rx="2.5" width="9" x="12" y="4" />
       <rect height="7" rx="2.5" width="9" x="12" y="13" />

@@ -58,7 +58,7 @@ def test_file_and_directory_permissions(tmp_path: Path) -> None:
     asyncio.run(_store(tmp_path).put("vault.keyring", b"secret"))
     assert stat.S_IMODE((tmp_path / "secure").stat().st_mode) == 0o700
     assert stat.S_IMODE((tmp_path / "secure" / "vault.keyring.bin").stat().st_mode) == 0o600
-    os.chmod(tmp_path / "secure", 0o755)
+    os.chmod(tmp_path / "secure", 0o755)  # noqa: S103
     asyncio.run(_store(tmp_path).put("vault.keyring", b"secret 2"))
     assert stat.S_IMODE((tmp_path / "secure").stat().st_mode) == 0o700
     assert stat.S_IMODE((tmp_path / "secure" / "vault.keyring.bin").stat().st_mode) == 0o600
@@ -105,7 +105,7 @@ def test_atomic_overwrite_and_failed_write_keeps_previous_value(
         raise OSError("disk full")
 
     monkeypatch.setattr(key_store_module.os, "replace", broken_replace)
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match="disk full"):
         asyncio.run(store.put("vault.keyring", b"third"))
     monkeypatch.undo()
     assert asyncio.run(store.get("vault.keyring")) == b"second"
@@ -237,7 +237,7 @@ def test_concurrent_first_start_agrees_on_one_key(tmp_path: Path) -> None:
         barrier.wait()
         try:
             results.append(load_wrapping_key({}, tmp_path).key)
-        except BaseException as exc:  # pragma: no cover - surfaced below
+        except BaseException as exc:  # noqa: BLE001 - collected and re-raised by the test  # pragma: no cover
             errors.append(exc)
 
     threads = [threading.Thread(target=worker) for _ in range(8)]

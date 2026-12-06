@@ -92,6 +92,7 @@ export function Dialog({
   }
 
   return createPortal(
+    // biome-ignore lint/a11y/noStaticElementInteractions: pointer-only helper (backdrop/propagation guard); keyboard has its own path
     <div
       className="fixed inset-0 z-50 grid animate-fade-in place-items-center overflow-y-auto bg-scrim p-4 backdrop-blur-[2px] sm:p-6"
       onMouseDown={(event) => {

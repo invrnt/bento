@@ -28,6 +28,7 @@ export function useTelegramMedia(chatId: number | null, kind: MediaFilter, listM
   const [attempt, setAttempt] = useState(0);
   const generation = useRef(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     const current = ++generation.current;
     if (chatId === null) {

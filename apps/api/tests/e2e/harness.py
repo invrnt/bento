@@ -49,7 +49,7 @@ def free_port() -> int:
         return int(probe.getsockname()[1])
 
 
-def wait_until(
+def wait_until[T](
     probe: Callable[[], T | None],
     *,
     timeout: float = 30.0,

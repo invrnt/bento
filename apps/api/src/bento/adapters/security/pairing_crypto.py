@@ -188,7 +188,7 @@ class PairingCryptoSession:
             self._fail("pairing")
         try:
             shared = spake.finish(frame[1:])
-        except Exception:
+        except Exception:  # noqa: BLE001 - any SPAKE2 failure maps to a generic pairing error
             self._fail("pairing")
         peer = PairingRole.GUEST if self._role is PairingRole.HOST else PairingRole.HOST
         self._own_confirmation = hmac_sha256(shared, _CONFIRM_LABELS[self._role])

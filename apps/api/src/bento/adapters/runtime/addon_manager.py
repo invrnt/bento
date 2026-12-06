@@ -112,7 +112,7 @@ def resolve_ocr_binary(
 def _in_process_rapidocr_available() -> bool:
     try:
         return importlib.util.find_spec("rapidocr") is not None
-    except Exception:
+    except Exception:  # noqa: BLE001 - availability probe: any import-machinery failure means unavailable
         return False
 
 
@@ -166,7 +166,7 @@ def _safe_extract_zip(archive: Path, target_dir: Path) -> None:
             destination = (target_resolved / member_path).resolve()
             if destination != target_resolved and not destination.is_relative_to(target_resolved):
                 raise ValueError(f"Unsafe zip destination: {info.filename}")
-        handle.extractall(target_resolved)
+        handle.extractall(target_resolved)  # noqa: S202  every member path validated above
 
 
 def _locate_extracted_root(staging_dir: Path, executable_name: str) -> Path:
@@ -257,7 +257,7 @@ class RuntimeAddonManager:
                         sums_resp = await client.get(sums_url, headers=headers)
                         if sums_resp.status_code == 200:
                             digest_expected = _parse_sha256sums(sums_resp.text).get(archive_name)
-                    except Exception:
+                    except Exception:  # noqa: BLE001 - optional checksum fetch is best-effort and logged
                         LOGGER.debug("Optional SHA256SUMS fetch skipped for %s", addon_id)
 
                 async with client.stream("GET", archive_url, headers=headers) as response:

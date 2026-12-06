@@ -414,7 +414,7 @@ _installed: Settings | None = None
 def install_settings(settings: Settings | None) -> None:
     """Make `get_settings()` return `settings` for the whole process (embedded hosts such as the Android engine
     build `Settings` explicitly: no environment, no `.env`). `None` restores environment-based loading."""
-    global _installed
+    global _installed  # noqa: PLW0603 - process-wide installed settings override
     _installed = settings
     get_settings.cache_clear()
 

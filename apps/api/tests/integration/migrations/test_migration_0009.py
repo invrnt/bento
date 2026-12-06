@@ -250,19 +250,18 @@ def test_0009_new_tables_accept_rows(tmp_path: Path) -> None:
         legacy = session.get(AssetEmbeddingModel, "emb_3")
         assert legacy is not None and legacy.space_id == "legacy:mock/8"
 
-    with pytest.raises(IntegrityError):  # at most one active space
-        with session_scope(factory) as session:
-            session.add(
-                EmbeddingSpaceModel(
-                    id="qwen3-embedding-0.6b-q8_0@370f27d7550e0def9b39c1f16d3fbaa13aa67728/1024",
-                    model_id="qwen3-embedding-0.6b-q8_0",
-                    revision="370f27d7550e0def9b39c1f16d3fbaa13aa67728",
-                    dims=1024,
-                    modalities=["text"],
-                    state="active",
-                    created_at=NOW,
-                )
+    with pytest.raises(IntegrityError), session_scope(factory) as session:  # at most one active space
+        session.add(
+            EmbeddingSpaceModel(
+                id="qwen3-embedding-0.6b-q8_0@370f27d7550e0def9b39c1f16d3fbaa13aa67728/1024",
+                model_id="qwen3-embedding-0.6b-q8_0",
+                revision="370f27d7550e0def9b39c1f16d3fbaa13aa67728",
+                dims=1024,
+                modalities=["text"],
+                state="active",
+                created_at=NOW,
             )
+        )
     with session_scope(factory) as session:  # any number of building/retired spaces
         for dims, state in ((256, "building"), (128, "retired"), (768, "retired")):
             session.add(
@@ -276,13 +275,12 @@ def test_0009_new_tables_accept_rows(tmp_path: Path) -> None:
                     created_at=NOW,
                 )
             )
-    with pytest.raises(IntegrityError):  # chunk primary key
-        with session_scope(factory) as session:
-            session.add(
-                AssetEmbeddingChunkModel(
-                    space_id=SPACE, asset_id="asset_1", chunk_no=0, page=1, vector=b"\x02", created_at=NOW
-                )
+    with pytest.raises(IntegrityError), session_scope(factory) as session:  # chunk primary key
+        session.add(
+            AssetEmbeddingChunkModel(
+                space_id=SPACE, asset_id="asset_1", chunk_no=0, page=1, vector=b"\x02", created_at=NOW
             )
+        )
 
     with sqlite3.connect(db_path) as connection:
         connection.execute("PRAGMA foreign_keys=ON")

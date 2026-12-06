@@ -16,7 +16,7 @@ from contextvars import ContextVar
 _deadline: ContextVar[tuple[float, Callable[[], float]] | None] = ContextVar("bento_work_deadline", default=None)
 
 
-class WorkBudgetExceeded(Exception):
+class WorkBudgetExceeded(Exception):  # noqa: N818 - signal, not an error
     """The run's deadline passed at a safe boundary; the current job must be requeued, not failed."""
 
 

@@ -53,7 +53,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Photo backup journeys P1, P2, P3, P8, P9 and P12 (testing/android-journeys.md, execution/photo-backup-program.md
+ * Photo backup journeys P1, P2, P3, P8, P9 and P12 (testing/android-journeys.md, docs/design/photo-backup.md
  * "New journeys") on the emulator with the real embedded engine and a fresh fake cloud per journey: run them with
  * `CLASS=PhotoBackupJourneysTest feature/settings/e2e/run_journeys.sh p01_… p02_…` (a cleared app per method).
  *

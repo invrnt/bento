@@ -7,8 +7,8 @@ import datetime as _dt
 import sys
 from pathlib import Path
 
-from . import build, changelog, inventory, models, publish, signing, versioning
-from .runner import say
+from bento_release import build, changelog, inventory, models, publish, signing, versioning
+from bento_release.runner import say
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -34,13 +34,14 @@ def cmd_version(args: argparse.Namespace) -> int:
         return 1 if problems else 0
     current = versioning.read_version(ROOT)
     target = versioning.bumped(current, args.kind)
+    today = _dt.date.today()  # noqa: DTZ011 - the release date is the operator's local calendar day
     # The changelog is cut in memory first, so an empty [Unreleased] stops the bump before any file changes.
-    cut = None if args.no_changelog else changelog.cut(changelog.read(ROOT), target, _dt.date.today())
+    cut = None if args.no_changelog else changelog.cut(changelog.read(ROOT), target, today)
     written = versioning.set_version(ROOT, target)
     print(f"{current} -> {target}: {', '.join(written)}")
     if cut is not None:
         (ROOT / "CHANGELOG.md").write_text(cut, encoding="utf-8")
-        print(f"CHANGELOG.md: [Unreleased] -> [{target}] - {_dt.date.today().isoformat()}")
+        print(f"CHANGELOG.md: [Unreleased] -> [{target}] - {today.isoformat()}")
     return 0
 
 
@@ -58,7 +59,8 @@ def cmd_changelog(args: argparse.Namespace) -> int:
             say(f"no [{version}] section yet; printing [Unreleased]")
         print(body, end="")
         return 0
-    date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
+    today = _dt.date.today()  # noqa: DTZ011 - the release date is the operator's local calendar day
+    date = _dt.date.fromisoformat(args.date) if args.date else today
     (ROOT / "CHANGELOG.md").write_text(changelog.cut(text, version, date), encoding="utf-8")
     print(f"CHANGELOG.md: [Unreleased] -> [{version}] - {date.isoformat()}")
     return 0

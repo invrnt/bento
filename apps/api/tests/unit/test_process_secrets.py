@@ -100,7 +100,7 @@ def test_executables_resolve_from_absolute_path_entries_outside_the_working_dire
     assert resolve_executable("ffmpeg", environ={"PATH": "."}, windows=False) is None
     assert resolve_executable("ffmpeg", environ={}, windows=False) is None
     for name in ("", "./ffmpeg", "bin/ffmpeg", str(real)):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="must not contain a directory"):
             resolve_executable(name, environ={"PATH": search})
 
 

@@ -38,7 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Fotos journeys P4, P6 and P11 of the photo backup program (testing/android-journeys.md, execution/photo-backup-program.md
+ * Fotos journeys P4, P6 and P11 of the photo backup program (testing/android-journeys.md, docs/design/photo-backup.md
  * "New journeys") on the real app (embedded engine, fake Telegram cloud), driven from this process like
  * PhotosJourneysTest. Media enters through the real upload API (photo mode, no folder → AUTO placement).
  *

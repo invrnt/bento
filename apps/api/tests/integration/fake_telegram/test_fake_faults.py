@@ -36,7 +36,7 @@ def test_injected_faults_fail_authorized_calls_of_every_instance_until_they_expi
         cloud.clear_fault()
         assert [item.vault_id for item in await first.runtime.transport.find_vaults()] == ["vlt_faults"]
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown fault kind"):
             cloud.inject_fault("meteor", seconds=1)
 
     run(scenario())

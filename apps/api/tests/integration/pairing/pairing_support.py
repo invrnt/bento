@@ -271,7 +271,7 @@ def make_pairing_device(
         local_device=LocalDeviceInfo(name=f"{name} · Linux", platform=DevicePlatform.LINUX, app_version="0.1.0"),
         timeouts=timeouts,
     )
-    device = PairingDevice(
+    return PairingDevice(
         name=name,
         key_store=key_store,
         runtime=runtime,
@@ -285,7 +285,6 @@ def make_pairing_device(
         ),
         identity=identity,
     )
-    return device
 
 
 async def wait_for_state(

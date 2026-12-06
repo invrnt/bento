@@ -151,9 +151,13 @@ class FakeTelegramAccount:
         auto_approve = (
             record is not None and record.approved_authorization_id is None and not self._options.manual_login
         )
-        if auto_approve and record is not None and not self._expired(record):
-            if (self._cloud.now() - record.created_at).total_seconds() >= self._options.auto_approve_seconds:
-                await self._session.run(self._cloud.approve_login_token, token.token, PHONE_AUTHORIZATION_ID)
+        if (
+            auto_approve
+            and record is not None
+            and not self._expired(record)
+            and (self._cloud.now() - record.created_at).total_seconds() >= self._options.auto_approve_seconds
+        ):
+            await self._session.run(self._cloud.approve_login_token, token.token, PHONE_AUTHORIZATION_ID)
         approved_id = await self._session.run(self._cloud.claim_login_token, token.token)
         if approved_id is not None:
             return await self._finish(approved_id)

@@ -19,6 +19,7 @@ export function useSearchResults(filters: SearchFilters, client: SearchApi = sea
   const [isLoading, setIsLoading] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshToken is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     const controller = new AbortController();
 

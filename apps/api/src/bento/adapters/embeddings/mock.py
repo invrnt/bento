@@ -25,14 +25,13 @@ class MockEmbeddingProvider:
         return await self._embed(asset_id, text, "text")
 
     async def embed_image(self, asset_id: str, image_path: Path) -> tuple[EmbeddingRecord, tuple[float, ...]]:
-        if image_path.exists():
-            seed = image_path.read_bytes().hex()
-        else:
-            seed = str(image_path)
+        seed = image_path.read_bytes().hex() if image_path.exists() else str(image_path)
         return await self._embed(asset_id, seed, "image")
 
     async def _embed(self, asset_id: str, value: str, kind: str) -> tuple[EmbeddingRecord, tuple[float, ...]]:
-        digest = hashlib.sha1(f"{self._provider_name}:{asset_id}:{kind}:{value}".encode()).hexdigest()
+        digest = hashlib.sha1(
+            f"{self._provider_name}:{asset_id}:{kind}:{value}".encode(), usedforsecurity=False
+        ).hexdigest()
         vector = _unit_vector(digest, self._dimensions)
         record = EmbeddingRecord(
             id=f"emb_{digest[:24]}",

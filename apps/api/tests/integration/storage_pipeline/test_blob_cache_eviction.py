@@ -175,7 +175,7 @@ def test_liberar_espacio_evicts_cached_originals_with_temp_files(tmp_path: Path)
 
         service = StorageMaintenanceService(
             storage_backend=StorageBackend.TELEGRAM,
-            remote_store=lambda: Connected(),
+            remote_store=Connected,
             inventory=SQLiteStorageInventory(library.factory),
             cache=LocalEphemeralCache(library.data_dir),
             blob_cache=library.cache,

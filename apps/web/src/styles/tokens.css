@@ -1,5 +1,5 @@
 /*
- * Bento design tokens. Source of truth: orchestration/design-system/brand.md.
+ * Bento design tokens. Source of truth: docs/design-system/brand.md.
  * Every color resolves through light-dark(), driven by `color-scheme` on <html>
  * (see lib/theme.ts). Tailwind's default palette is disabled on purpose: only
  * brand tokens can be used in components.

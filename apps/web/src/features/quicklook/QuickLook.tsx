@@ -116,6 +116,8 @@ export function QuickLookViewer({ actions, item, meta, onClose, onNext, onPrevio
         role="dialog"
         tabIndex={-1}
       >
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only helper (backdrop/propagation guard) */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only helper (backdrop/propagation guard); keyboard has its own path */}
         <div
           className="absolute inset-0 flex items-center justify-center px-4 pb-16 pt-20 sm:px-20"
           onClick={(event) => {
@@ -126,7 +128,6 @@ export function QuickLookViewer({ actions, item, meta, onClose, onNext, onPrevio
         >
           <QuickLookContent item={item} key={item.id} />
         </div>
-
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-4 bg-linear-to-b from-black/65 to-black/0 px-4 pb-12 pt-4 sm:px-6">
           <div className="pointer-events-auto min-w-0">
             <h2 className="truncate text-md font-semibold text-white" id={titleId}>
@@ -159,7 +160,6 @@ export function QuickLookViewer({ actions, item, meta, onClose, onNext, onPrevio
             />
           </div>
         </div>
-
         {navigable ? (
           <>
             <div className="absolute left-3 top-1/2 z-10 -translate-y-1/2 sm:left-5">
@@ -188,7 +188,6 @@ export function QuickLookViewer({ actions, item, meta, onClose, onNext, onPrevio
             </div>
           </>
         ) : null}
-
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 hidden items-center justify-center gap-4 pb-5 text-xs text-white/60 sm:flex"
@@ -228,6 +227,7 @@ function QuickLookContent({ item }: { item: QuickLookItem }) {
 
   if (item.kind === "video") {
     return (
+      // biome-ignore lint/a11y/useMediaCaption: user media without an available caption track
       <video
         aria-label={item.name}
         className="max-h-full max-w-full animate-fade-in rounded-lg bg-black shadow-xl"
@@ -250,6 +250,7 @@ function QuickLookContent({ item }: { item: QuickLookItem }) {
           <Music className="size-7" strokeWidth={1.75} />
         </span>
         <p className="max-w-full truncate text-base font-medium text-ink">{item.name}</p>
+        {/* biome-ignore lint/a11y/useMediaCaption: user media without an available caption track */}
         <audio aria-label={item.name} className="w-full" controls preload="metadata" src={contentUrl(item)} />
       </div>
     );

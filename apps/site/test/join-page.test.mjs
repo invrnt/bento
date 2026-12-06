@@ -25,7 +25,8 @@ class FakeElement {
     this.attrs[name] = String(value);
   }
   addEventListener(type, listener) {
-    (this.listeners[type] ??= []).push(listener);
+    this.listeners[type] ??= [];
+    this.listeners[type].push(listener);
   }
   async click() {
     for (const listener of this.listeners.click ?? []) await listener();

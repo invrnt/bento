@@ -21,6 +21,7 @@ export function useTelegramChats(query: string, listChats: ListChats = defaultLi
   const [attempt, setAttempt] = useState(0);
   const trimmed = query.trim();
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     let active = true;
     setState((previous) => ({ ...previous, error: null, status: "loading" }));

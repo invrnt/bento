@@ -982,8 +982,8 @@ class BackupService:
             return None
         names = [BACKUP_ROOT_FOLDER, source.label, *(part for part in relative_dir.parts if part not in {"", "."})]
         parent_id: str | None = None
-        for name in names:
-            name = name.strip()[:255] or "_"
+        for raw_name in names:
+            name = raw_name.strip()[:255] or "_"
             existing = await self._folders.find_child(parent_id, name)
             if existing is None:
                 existing = (

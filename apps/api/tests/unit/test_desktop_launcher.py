@@ -36,7 +36,7 @@ def test_runtime_probe_is_machine_readable_and_secret_free(monkeypatch, capsys, 
 
 
 def test_writable_directory_probe_rejects_filesystem_root(monkeypatch, capsys) -> None:
-    monkeypatch.setattr(launcher, "get_settings", lambda: Settings())
+    monkeypatch.setattr(launcher, "get_settings", Settings)
 
     exit_code = launcher.main(("probe", "writable-directory", "--path", "/"))
 
@@ -58,7 +58,8 @@ def test_migrate_command_upgrades_the_configured_database(monkeypatch, tmp_path)
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() is not None
 
 
-def test_api_migrate_flag_upgrades_the_database_in_process_before_serving(monkeypatch, tmp_path, _clean_holder) -> None:
+@pytest.mark.usefixtures("_clean_holder")
+def test_api_migrate_flag_upgrades_the_database_in_process_before_serving(monkeypatch, tmp_path) -> None:
     data_dir = tmp_path / "data"
     served: list[str] = []
     monkeypatch.setenv("BENTO_DESKTOP_API_TOKEN", "t" * 40)
@@ -78,7 +79,7 @@ def test_desktop_api_command_rejects_non_loopback_bind(monkeypatch) -> None:
     monkeypatch.setattr(
         launcher,
         "get_settings",
-        lambda: Settings(runtime_mode="desktop", host="0.0.0.0"),
+        lambda: Settings(runtime_mode="desktop", host="0.0.0.0"),  # noqa: S104
     )
 
     with pytest.raises(SystemExit, match="loopback"):
@@ -92,9 +93,8 @@ def _clean_holder():
     process_secrets.clear()
 
 
-def test_every_sidecar_command_moves_desktop_secrets_out_of_the_environment(
-    monkeypatch, capsys, tmp_path, _clean_holder
-) -> None:
+@pytest.mark.usefixtures("_clean_holder")
+def test_every_sidecar_command_moves_desktop_secrets_out_of_the_environment(monkeypatch, capsys, tmp_path) -> None:
     monkeypatch.setattr(launcher, "get_settings", lambda: Settings(data_dir=str(tmp_path)))
     monkeypatch.setenv("BENTO_DESKTOP_API_TOKEN", "per-launch-token-with-more-than-32-chars")
     monkeypatch.setenv("BENTO_DEVICE_WRAPPING_KEY", "AAAA")
@@ -126,8 +126,8 @@ def test_loopback_listener_is_bound_by_this_process_on_an_os_assigned_port() -> 
             pass
     finally:
         listener.close()
-    for host in ("0.0.0.0", "localhost", "::"):
-        with pytest.raises(ValueError):
+    for host in ("0.0.0.0", "localhost", "::"):  # noqa: S104
+        with pytest.raises(ValueError, match="Only loopback listeners"):
             launcher.bind_loopback_listener(host)
 
 
@@ -210,9 +210,8 @@ def test_desktop_api_startup_failure_announces_nothing_and_fails_the_process(cap
     assert launcher.READY_PREFIX not in capsys.readouterr().out
 
 
-def test_cli_and_headless_api_tokens_are_adopted_out_of_the_environment(
-    monkeypatch, capsys, tmp_path, _clean_holder
-) -> None:
+@pytest.mark.usefixtures("_clean_holder")
+def test_cli_and_headless_api_tokens_are_adopted_out_of_the_environment(monkeypatch, capsys, tmp_path) -> None:
     monkeypatch.setattr(launcher, "get_settings", lambda: Settings(data_dir=str(tmp_path)))
     monkeypatch.setenv("BENTO_DESKTOP_CLI_TOKEN", "c" * 40)
     monkeypatch.setenv("BENTO_API_TOKEN", "h" * 40)
@@ -229,7 +228,7 @@ def test_cli_and_headless_api_tokens_are_adopted_out_of_the_environment(
     ("settings", "argv", "message"),
     [
         (Settings(host="127.0.0.1"), ("api", "--ephemeral", "--port", "43127"), "--port"),
-        (Settings(host="0.0.0.0"), ("api", "--ephemeral"), "loopback"),
+        (Settings(host="0.0.0.0"), ("api", "--ephemeral"), "loopback"),  # noqa: S104
         (Settings(host="127.0.0.1"), ("api", "--ephemeral", "--host", "localhost"), "loopback"),
     ],
 )

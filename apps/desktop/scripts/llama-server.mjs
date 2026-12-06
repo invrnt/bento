@@ -47,6 +47,7 @@ export async function readLlamaPin(script = buildScript) {
     tag,
     buildNumber: value("LLAMA_CPP_BUILD_NUMBER"),
     commit: value("LLAMA_CPP_COMMIT"),
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal placeholder substituted below
     sourceUrl: value("LLAMA_CPP_SOURCE_URL").replace("${LLAMA_CPP_TAG}", tag),
     sourceSha256: value("LLAMA_CPP_SOURCE_SHA256"),
     components: parseComponents(text),

@@ -20,7 +20,8 @@ Everything a maintainer needs to build, configure and ship the Telegram-first Be
 ## Code style
 
 - Python is linted and formatted with Ruff (`ruff.toml`); TypeScript, JavaScript and CSS with Biome (`biome.json`). Line width is 120 everywhere.
-- `make lint` checks (Ruff + Biome) and `make format` fixes. `make lint` is part of the gate: run it before `scripts/local-ci.sh`.
+- The backend layer rules are enforced by import-linter (contracts in `apps/api/pyproject.toml`). `.editorconfig` mirrors the formatter defaults for editors.
+- `make lint` checks (Ruff + import-linter + Biome) and `make format` fixes. `make lint` is part of the gate: run it before `scripts/local-ci.sh`.
 - `make pre-commit-install` installs the git hooks (ruff-check --fix, ruff-format and Biome on commit, heavier checks on push).
 
 ## Git LFS

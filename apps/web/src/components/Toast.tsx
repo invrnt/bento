@@ -144,6 +144,7 @@ function ToastCard({ toast }: { toast: Toast }) {
   }, [duration, paused, toast.id]);
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: pointer-only helper (backdrop/propagation guard); keyboard has its own path
     <div
       className="pointer-events-auto flex w-full max-w-md animate-slide-up items-center gap-3 rounded-lg border border-line bg-raised py-1.5 pl-3.5 pr-1.5 text-ink shadow-lg sm:w-auto sm:min-w-80"
       onBlur={() => setPaused(false)}

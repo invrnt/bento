@@ -148,7 +148,7 @@ export function moveFocus(
 
   const rowIndex = layout.rowOfAsset[index];
   const row = layout.rows[rowIndex];
-  if (!row || row.kind !== "tiles") {
+  if (row?.kind !== "tiles") {
     return index;
   }
   const column = index - row.start;

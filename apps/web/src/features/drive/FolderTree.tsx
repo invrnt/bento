@@ -41,6 +41,7 @@ export function FolderTree({ api, breadcrumbs, currentFolderId, onNavigate, relo
     }
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: api, breadcrumbs and reloadKey trigger the refresh; loadChildren is recreated each render and must read the current api
   useEffect(() => {
     const ancestorIds = breadcrumbs.map((item) => item.folder_id).filter((id): id is string => id !== null);
     const openKeys = new Set([rootKey, ...ancestorIds.map(folderKey)]);
@@ -143,6 +144,7 @@ function FolderNode(props: FolderNodeProps) {
   const indent = Math.min(depth, 8) * 14;
 
   return (
+    // biome-ignore lint/a11y/useFocusableInteractive: focus is managed by the grid/tree roving tabindex on a descendant or the container
     <div aria-expanded={isExpanded} aria-selected={isCurrent} role="treeitem">
       <div
         className={cx(
@@ -173,6 +175,7 @@ function FolderNode(props: FolderNodeProps) {
         </button>
       </div>
       {isExpanded ? (
+        // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
         <div role="group">
           {failed.has(key) ? (
             <button

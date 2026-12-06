@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * Every navigation destination (Navigation 3 keys, saved across process death). Feature agents add their
- * keys here and register the screen in [BentoNavGraph] — one line each (execution/android-program.md).
+ * keys here and register the screen in [BentoNavGraph] — one line each (docs/design/android.md).
  */
 sealed interface Route : NavKey {
     // Top-level (navigation bar / rail): product/android.md §3.

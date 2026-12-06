@@ -112,7 +112,7 @@ def test_host_rejects_when_the_emojis_do_not_match(cli_env: dict[str, str]) -> N
         "/pairing/pair_1/reject",
         _pairing("rejected", error={"code": "pairing_rejected", "message": "rejected"}),
     )
-    code, stdout, stderr = run_tty(["pair", "--wait"], api, "n\n", cli_env)
+    code, _stdout, stderr = run_tty(["pair", "--wait"], api, "n\n", cli_env)
     assert code == 4
     assert "¿Coinciden los emojis?" in stderr
     assert not api.calls("POST", "/pairing/pair_1/approve")

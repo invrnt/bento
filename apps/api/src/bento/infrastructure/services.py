@@ -1,7 +1,7 @@
 """Process-wide service factories shared by Telegram-first features.
 
 Each factory is implemented by the stage agent that owns the service (see
-`orchestration/execution/telegram-first-program.md`). Callers depend on the returned
+`docs/design/telegram-first.md`). Callers depend on the returned
 ports only, so features can be wired before every implementation lands.
 """
 
@@ -133,7 +133,7 @@ _eligibility: dict[str, JobEligibilitySource] = {}
 
 
 def install_android_host(host: AndroidHost | None) -> None:
-    global _android_host
+    global _android_host  # noqa: PLW0603 - process-wide Android host registration
     with _host_lock:
         _android_host = host
         _eligibility.clear()

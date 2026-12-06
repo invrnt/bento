@@ -26,7 +26,7 @@ def test_noop_encryption_rejects_encrypted_metadata() -> None:
     async def scenario() -> None:
         adapter = NoOpEncryptionAdapter()
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="can only decrypt unencrypted blobs"):
             await adapter.decrypt("tmp/upload.bin", EncryptionMetadata(mode=EncryptionMode.AES_GCM))
 
     asyncio.run(scenario())

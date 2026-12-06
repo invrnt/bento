@@ -58,6 +58,7 @@ export function ToggleRow({ checked, description, disabled, label, onChange, tra
   const descriptionId = useId();
 
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the label wraps CheckboxBox, which renders the native input
     <label
       className={cx(
         "flex items-start gap-4 px-5 py-4",

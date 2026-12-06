@@ -71,6 +71,7 @@ export function SegmentedControl<T extends string>({
       {options.map((option) => {
         const selected = option.value === value;
         const button = (
+          // biome-ignore lint/a11y/useSemanticElements: ARIA role on a styled/virtualized div; the native element would change layout, default styles or virtualization
           <button
             aria-checked={selected}
             aria-label={iconOnly ? option.label : undefined}

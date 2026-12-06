@@ -96,6 +96,7 @@ export function useTelegramLogin({
     [apply, fail],
   );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per mount; client, run and apply are stable for the hook lifetime and later steps are driven by the person
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -132,6 +133,7 @@ export function useTelegramLogin({
   }, [apply, client, pending, pollIntervalMs]);
 
   const expiresAt = status?.qr_expires_at ?? null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: status?.qr is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     if (!pending) return;
     const untilExpiry = expiresAt ? new Date(expiresAt).getTime() - Date.now() - 1500 : qrRefreshMs;

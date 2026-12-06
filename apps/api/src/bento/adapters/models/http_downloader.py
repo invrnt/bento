@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import errno
 import hashlib
 import http.client
@@ -53,7 +54,7 @@ _CONTENT_RANGE_RE = re.compile(r"^\s*bytes\s+(\d+)-(\d+)/(\d+|\*)\s*$", re.IGNOR
 _NO_SPACE_ERRNOS = {errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)}
 
 
-class _Restart(Exception):
+class _Restart(Exception):  # noqa: N818 - internal control-flow signal, not a public error
     """The server's answer means the `.part` must be discarded and the file fetched from zero."""
 
 
@@ -193,7 +194,7 @@ class HttpModelDownloader:
             headers["Range"] = f"bytes={offset}-"
             if etag and not etag.startswith("W/"):
                 headers["If-Range"] = etag
-        request = urllib.request.Request(url, headers=headers, method="GET")
+        request = urllib.request.Request(url, headers=headers, method="GET")  # noqa: S310  model URLs are pinned https
         return self._opener.open(request, timeout=self._timeout)
 
     def _consume(
@@ -373,17 +374,14 @@ def _read_meta(part: Path) -> dict[str, Any]:
 
 def _write_meta(part: Path, etag: str | None, file: ModelFile) -> None:
     payload = {"etag": etag, "sha256": file.sha256, "size_bytes": file.size_bytes}
-    try:
+    # resume metadata is an optimisation; without it a resume just skips `If-Range`
+    with contextlib.suppress(OSError):
         _meta_path(part).write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
-    except OSError:
-        pass  # resume metadata is an optimisation; without it a resume just skips `If-Range`
 
 
 def _flush(handle: BinaryIO) -> None:
-    try:
+    with contextlib.suppress(OSError):
         handle.flush()
-    except OSError:
-        pass
 
 
 def _fsync_dir(directory: Path) -> None:
@@ -409,10 +407,8 @@ def _size(path: Path) -> int:
 
 
 def _unlink(path: Path) -> None:
-    try:
+    with contextlib.suppress(OSError):
         path.unlink()
-    except OSError:
-        pass
 
 
 def _discard(part: Path) -> None:

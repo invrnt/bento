@@ -22,6 +22,7 @@ export function Breadcrumb({ className, items, label }: BreadcrumbProps) {
     <nav aria-label={label} className={cx("min-w-0", className)}>
       <ol className="flex min-w-0 flex-wrap items-center gap-0.5 text-base text-ink-muted">
         {items.map((item, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: static list without a stable id; items are never reordered
           <li className="flex min-w-0 items-center gap-0.5" key={`${item.label}-${index}`}>
             {index > 0 ? <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-ink-subtle" /> : null}
             {item.href && !item.current ? (

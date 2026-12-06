@@ -47,7 +47,7 @@ GROCERIES = "Lista de la compra: tomates, aceite de oliva y pan de pueblo."
 
 def _words(text: str) -> list[str]:
     plain = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode("ascii")
-    return [word for word in re.findall(r"[a-z]{4,}", plain)]
+    return list(re.findall(r"[a-z]{4,}", plain))
 
 
 def bag_of_words(text: str) -> tuple[float, ...]:

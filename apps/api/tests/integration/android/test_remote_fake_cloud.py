@@ -85,6 +85,7 @@ def test_fake_telegram_serve_subcommand_refuses_production(tmp_path: Path) -> No
         [sys.executable, "-m", "bento.interfaces.desktop.launcher", "fake-telegram-serve", "--dir", str(tmp_path)],
         capture_output=True,
         text=True,
+        check=False,
         env=environ,
         timeout=60,
     )

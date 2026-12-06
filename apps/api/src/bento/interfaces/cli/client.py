@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import Any
 
 import httpx
@@ -173,10 +173,8 @@ def api_error(response: httpx.Response) -> CliError:
             raw_details = error.get("details")
             details: dict[str, Any] = dict(raw_details) if isinstance(raw_details, dict) else {}
             if status == 429 and "retry_after_seconds" not in details and response.headers.get("Retry-After"):
-                try:
+                with suppress(ValueError):
                     details = {**details, "retry_after_seconds": int(response.headers["Retry-After"])}
-                except ValueError:
-                    pass
             code = str(error["code"])
             exit_code = EXIT_UNREACHABLE if code in _AUTH_CODES else None
             return CliError(code, str(error.get("message") or code), details, exit_code, status=status)

@@ -54,7 +54,7 @@ def test_service_reclaims_when_the_remote_store_is_connected(tmp_path: Path) -> 
         os.utime(cached, (old_timestamp, old_timestamp))
         service = StorageMaintenanceService(
             storage_backend=StorageBackend.TELEGRAM,
-            remote_store=lambda: ConnectedBlobStore(),
+            remote_store=ConnectedBlobStore,
             inventory=StaticInventory(StorageInventory(total_blobs=4, telegram_blobs=4, local_blobs=0)),
             cache=LocalEphemeralCache(tmp_path, recent_grace_seconds=300),
         )
@@ -74,7 +74,7 @@ def test_service_reclaims_when_the_remote_store_is_connected(tmp_path: Path) -> 
 
 def test_service_blocks_reclaim_only_when_the_remote_store_is_unreachable(tmp_path: Path) -> None:
     async def scenario() -> None:
-        for remote in (lambda: UnavailableBlobStore(), lambda: None):
+        for remote in (UnavailableBlobStore, lambda: None):
             unavailable = StorageMaintenanceService(
                 storage_backend=StorageBackend.TELEGRAM,
                 remote_store=remote,
@@ -88,7 +88,7 @@ def test_service_blocks_reclaim_only_when_the_remote_store_is_unreachable(tmp_pa
         # Local-only blobs are never evicted, so they no longer block reclaiming cached copies.
         mixed = StorageMaintenanceService(
             storage_backend=StorageBackend.TELEGRAM,
-            remote_store=lambda: ConnectedBlobStore(),
+            remote_store=ConnectedBlobStore,
             inventory=StaticInventory(StorageInventory(total_blobs=2, telegram_blobs=1, local_blobs=1)),
             cache=LocalEphemeralCache(tmp_path),
         )

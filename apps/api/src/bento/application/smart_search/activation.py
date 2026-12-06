@@ -4,7 +4,7 @@ download job that the worker runs.
 Every state change goes through `domain.smart_search.transition()`. The API process and the worker share
 the persisted status row; the repository writes state changes compare-and-set, so a pause from the API is
 never overwritten by the worker's progress. The download job polls the row between 4 MiB blocks and stops
-when the state leaves `downloading`. Contract: `orchestration/api/smart-search-contract.md`.
+when the state leaves `downloading`. Contract: `docs/api/smart-search-contract.md`.
 
 After `starting`, the runtime owner (`application/smart_search/runtime.py`) takes over: it reaches this
 service through `advance()` / `runtime_ready()` / `index_progress()` / `indexed()` / `runtime_failed()`.
@@ -99,7 +99,7 @@ class SmartSearchNoSpaceError(DomainError):
         )
 
 
-class ModelDownloadRetryLater(Exception):
+class ModelDownloadRetryLater(Exception):  # noqa: N818 - signal, not an error
     """The network stayed down through the in-job waits; the queue retries the job with backoff."""
 
     def __init__(self) -> None:
