@@ -47,7 +47,8 @@ describe("add device (host)", () => {
     fireEvent.click(within(approve).getByRole("button", { name: "Añadir" }));
     expect(await screen.findByText("Dispositivo añadido")).toBeInTheDocument();
     expect(api.callsTo("POST /pairing/pair_h/approve")).toHaveLength(1);
-    expect(onAdded).toHaveBeenCalledOnce();
+    // onAdded fires from an effect after the "completed" render; under CPU load it can land a tick later.
+    await waitFor(() => expect(onAdded).toHaveBeenCalledOnce());
   });
 
   it("rejects with “No soy yo”", async () => {
