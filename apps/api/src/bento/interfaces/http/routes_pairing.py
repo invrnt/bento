@@ -1,7 +1,9 @@
 """Pairing endpoints (`orchestration/api/telegram-first-endpoints.md` § Pairing) and their composition root.
 
 Responses never include login tokens, keys, or the peer's secrets. The only pairing secret ever
-returned is the host's own code (with its link and QR) while its session is live.
+returned is this device's own code (with its link and QR) while its session is live: the code a
+`/pairing/host` session shows, or the one a `/pairing/show-code` guest shows. A `/pairing/add-device`
+host never echoes the code it scanned.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from bento.application.devices import DeviceService
 from bento.application.pairing import LocalDeviceInfo, PairingRequestView, PairingService, PairingView
 from bento.domain.devices import DevicePlatform
 from bento.domain.errors import DomainError, TelegramNotConfiguredError
+from bento.domain.pairing import PairingRole
 from bento.infrastructure import services
 from bento.infrastructure.db.engine import create_app_session_factory
 from bento.infrastructure.runtime import get_telegram_runtime
@@ -252,6 +255,22 @@ async def join_pairing(
     return await _respond(request, service.join(body.code))
 
 
+@router.post("/pairing/show-code", response_model=PairingResponse)
+async def show_pairing_code(
+    request: Request, service: PairingService = Depends(get_pairing_service)
+) -> PairingResponse | JSONResponse:
+    """New device: open a room and show a code (`bento://add` QR) for an existing device to scan."""
+    return await _respond(request, service.show_code())
+
+
+@router.post("/pairing/add-device", response_model=PairingResponse)
+async def add_device_by_code(
+    body: PairingJoinRequest, request: Request, service: PairingService = Depends(get_pairing_service)
+) -> PairingResponse | JSONResponse:
+    """Existing device: join the room of the code a new device shows. Only from the in-app scanner/field."""
+    return await _respond(request, service.add_device(body.code))
+
+
 @router.post("/pairing/request", response_model=PairingResponse)
 async def request_pairing(request: Request, service: PairingService = Depends(get_pairing_service)) -> PairingResponse | JSONResponse:
     return await _respond(request, service.request_access())
@@ -307,9 +326,15 @@ async def _respond(request: Request, call: Awaitable[PairingView]) -> PairingRes
 def pairing_response(view: PairingView, *, site_url: str = "") -> PairingResponse:
     session = view.session
     code = session.code
-    # With a public site configured, the link (and the QR) is the verified https App Link; else the custom scheme.
-    web_link = code.web_link(site_url) if code is not None and site_url.strip() else None
-    link = web_link or (code.link() if code is not None else None)
+    web_link: str | None = None
+    link: str | None = None
+    if code is not None and session.role is PairingRole.GUEST:
+        # A new device showing its code: `bento://add` only, so a phone's system camera never opens it as a join.
+        link = code.add_link()
+    elif code is not None:
+        # With a public site configured, the link (and the QR) is the verified https App Link; else the custom scheme.
+        web_link = code.web_link(site_url) if site_url.strip() else None
+        link = web_link or code.link()
     return PairingResponse(
         id=session.id,
         role=session.role.value,

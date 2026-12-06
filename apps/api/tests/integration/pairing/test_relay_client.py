@@ -10,7 +10,7 @@ import pytest
 from bento.adapters.pairing import WebSocketPairingRelay
 from bento.adapters.pairing.frames import MAX_FRAME_BYTES, MAX_FRAMES_PER_SIDE
 from bento.domain.errors import ValidationFailedError
-from bento.domain.pairing import PairingError, PairingRole
+from bento.domain.pairing import PairingError, PairingRole, RoomMode
 from tests.integration.pairing.relay_double import RelayDouble
 
 Scenario = Callable[[RelayDouble, WebSocketPairingRelay], Awaitable[None]]
@@ -59,6 +59,35 @@ def test_host_and_guest_exchange_binary_frames_both_ways() -> None:
         await guest.close()
 
     _run(scenario)
+
+
+def test_reverse_mode_guest_opens_and_host_joins() -> None:
+    async def scenario(relay: RelayDouble, client: WebSocketPairingRelay) -> None:
+        with pytest.raises(PairingError) as missing:
+            await client.open_room("RV01", PairingRole.HOST, mode=RoomMode.JOIN)
+        assert missing.value.code == "pairing_room_not_found"
+        guest = await client.open_room("RV01", PairingRole.GUEST, mode=RoomMode.OPEN)
+        assert await guest.wait_for_peer(0.05) is False
+        with pytest.raises(PairingError) as same_role:
+            await client.open_room("RV01", PairingRole.GUEST)
+        assert same_role.value.code == "pairing_room_not_found", "a guest cannot join a guest-opened room"
+        host = await client.open_room("RV01", PairingRole.HOST, mode=RoomMode.JOIN)
+        assert await guest.wait_for_peer(1) is True and await host.wait_for_peer(1) is True
+        await host.send(b"\x01hi")
+        assert await guest.receive(1) == b"\x01hi"
+        await host.close()
+        await guest.close()
+
+    _run(scenario)
+
+
+def test_old_relay_ignores_mode() -> None:
+    async def scenario(relay: RelayDouble, client: WebSocketPairingRelay) -> None:
+        with pytest.raises(PairingError) as outdated:
+            await client.open_room("RV02", PairingRole.GUEST, mode=RoomMode.OPEN)
+        assert outdated.value.code == "pairing_room_not_found"
+
+    _run(scenario, supports_mode=False)
 
 
 def test_room_errors_map_to_pairing_codes() -> None:

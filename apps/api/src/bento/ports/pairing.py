@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from bento.domain.devices import Device
-from bento.domain.pairing import PairingRole
+from bento.domain.pairing import PairingRole, RoomMode
 
 
 class PairingChannelPort(Protocol):
@@ -23,8 +23,12 @@ class PairingChannelPort(Protocol):
 class PairingRelayPort(Protocol):
     async def available(self) -> bool: ...
 
-    async def open_room(self, nameplate: str, role: PairingRole) -> PairingChannelPort:
-        """Raises `PairingError('pairing_nameplate_taken'|'pairing_room_not_found'|'pairing_relay_unavailable', ...)`."""
+    async def open_room(
+        self, nameplate: str, role: PairingRole, *, mode: RoomMode | None = None
+    ) -> PairingChannelPort:
+        """Connect as `role`; `mode=None` is the relay default for the role (host opens, guest joins).
+
+        Raises `PairingError('pairing_nameplate_taken'|'pairing_room_not_found'|'pairing_relay_unavailable', ...)`."""
         ...
 
 

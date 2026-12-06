@@ -6727,6 +6727,48 @@
         "summary": "Retry Job"
       }
     },
+    "/api/pairing/add-device": {
+      "post": {
+        "description": "Existing device: join the room of the code a new device shows. Only from the in-app scanner/field.",
+        "operationId": "add_device_by_code_api_pairing_add_device_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingJoinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Device By Code",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
     "/api/pairing/host": {
       "post": {
         "operationId": "host_pairing_api_pairing_host_post",
@@ -6952,6 +6994,28 @@
           }
         },
         "summary": "Review Pairing Request",
+        "tags": [
+          "pairing"
+        ]
+      }
+    },
+    "/api/pairing/show-code": {
+      "post": {
+        "description": "New device: open a room and show a code (`bento://add` QR) for an existing device to scan.",
+        "operationId": "show_pairing_code_api_pairing_show_code_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Show Pairing Code",
         "tags": [
           "pairing"
         ]

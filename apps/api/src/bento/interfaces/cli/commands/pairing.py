@@ -1,4 +1,7 @@
-"""Stremio-like pairing: `bento pair` on a device that has the vault, `bento join CODE` on the new one."""
+"""Stremio-like pairing: `bento pair` on a device that has the vault, `bento join CODE` on the new one.
+
+Reverse flow: `bento pair show-code` on the new device, `bento pair add CODE` on one that has the vault.
+"""
 
 from __future__ import annotations
 
@@ -61,16 +64,16 @@ def render_pairing(out: Output, pairing: dict[str, Any]) -> None:
     out.fields(pairs)
 
 
-def _announce_code(ctx: Context, pairing: dict[str, Any]) -> None:
+def _announce_code(ctx: Context, pairing: dict[str, Any], *, reverse: bool = False) -> None:
     if ctx.out.json_mode:
         ctx.out.event("pairing_code", {key: pairing.get(key) for key in ("id", "code", "link", "web_link", "expires_at")})
         show_qr(ctx, pairing.get("qr"), title=ctx.t("pair.qr_title"))
         return
-    ctx.out.line(ctx.t("pair.code_title"))
+    ctx.out.line(ctx.t("pair.show_code_title" if reverse else "pair.code_title"))
     ctx.out.line("")
     ctx.out.line(f"    {pairing.get('code')}")
     ctx.out.line("")
-    ctx.out.line(ctx.t("pair.code_how", code=pairing.get("code")))
+    ctx.out.line(ctx.t("pair.show_code_how" if reverse else "pair.code_how", code=pairing.get("code")))
     if pairing.get("web_link"):
         ctx.out.line(ctx.t("pair.web_link", link=pairing["web_link"]))
     if pairing.get("link"):
@@ -134,6 +137,17 @@ def pair_host(ctx: Context) -> int:
         ctx.out.result(pairing, lambda out, data: out.line(out.t("pair.host_done", peer=(data.get("peer") or {}).get("device_name", "?"))))
         return 0
     ctx.out.result(pairing, lambda out, data: out.note(out.t("pair.follow_hint", id=data["id"])))
+    return 0
+
+
+def pair_add(ctx: Context) -> int:
+    """Reverse flow, host side: add the new device that shows this code. Always asks for (or auto-) approval."""
+    pairing = dict(ctx.api.post("/pairing/add-device", {"code": ctx.args.code.strip()}))
+    if ctx.args.no_wait:
+        ctx.out.result(pairing, render_pairing)
+        return 0
+    pairing = follow_host(ctx, pairing, approve=bool(ctx.args.approve))
+    ctx.out.result(pairing, lambda out, data: out.line(out.t("pair.host_done", peer=(data.get("peer") or {}).get("device_name", "?"))))
     return 0
 
 
@@ -213,6 +227,18 @@ def join(ctx: Context) -> int:
         ctx.out.result(pairing, lambda out, _: out.line(out.t("pair.join_done")))
     else:
         ctx.out.result(pairing, render_pairing)
+    return 0
+
+
+def pair_show_code(ctx: Context) -> int:
+    """Reverse flow, guest side: show a code for a device that already has the vault to add."""
+    pairing = dict(ctx.api.post("/pairing/show-code"))
+    _announce_code(ctx, pairing, reverse=True)
+    if ctx.args.no_wait:
+        ctx.out.result(pairing, render_pairing)
+        return 0
+    pairing = follow_guest(ctx, pairing)
+    ctx.out.result(pairing, lambda out, _: out.line(out.t("pair.join_done")))
     return 0
 
 
@@ -320,6 +346,26 @@ COMMANDS = (
         "Dispositivo nuevo: pide acceso a tus otros dispositivos por Telegram (sin código)",
         pair_request,
         (arg("--no-wait", en="Return immediately", es="Vuelve enseguida", action="store_true"),),
+        output="Pairing",
+    ),
+    Command(
+        ("pair", "show-code"),
+        "New device: show a code for a device that has your Bento to add (`bento pair add CODE` there)",
+        "Dispositivo nuevo: muestra un código para que otro dispositivo con tu Bento lo añada (allí: `bento pair add CÓDIGO`)",
+        pair_show_code,
+        (arg("--no-wait", en="Return after showing the code", es="Vuelve tras mostrar el código", action="store_true"),),
+        output="Pairing",
+    ),
+    Command(
+        ("pair", "add"),
+        "Add the new device that shows this code (only a code on your own screen)",
+        "Añade el dispositivo nuevo que muestra este código (solo un código de tu propia pantalla)",
+        pair_add,
+        (
+            arg("code", en="Code shown by the new device (or its bento://add link)", es="Código que muestra el dispositivo nuevo (o su enlace bento://add)", metavar="CODE_OR_LINK"),
+            arg("--approve", en="Approve automatically once it connects (on explicit user instruction)", es="Aprueba automáticamente al conectar (solo si la persona lo pidió)", action="store_true"),
+            arg("--no-wait", en="Return after joining the session", es="Vuelve tras unirte a la sesión", action="store_true"),
+        ),
         output="Pairing",
     ),
     Command(("pair", "requests"), "Access requests from new devices", "Solicitudes de acceso de dispositivos nuevos", pair_requests, output="PairingRequests"),

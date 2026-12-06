@@ -123,6 +123,19 @@
     <string name="pairing_host_new_code">Create another code</string>
     <string name="pairing_host_done">Done</string>
 
+    <string name="pairing_add_scan_action">Scan the other device’s code</string>
+    <string name="pairing_add_scan_title">Scan the other device’s code</string>
+    <string name="pairing_add_scan_body">On the new device, open Bento, choose “Scan from my phone” and point the camera at the QR code.</string>
+    <string name="pairing_add_code_body">Type the code the new device shows below the QR code.</string>
+    <string name="pairing_add_scan_safety">Only scan a code that’s on your own device.</string>
+    <string name="pairing_add_scan_hint">Point at the QR code on the new device.</string>
+    <string name="pairing_add_scan_join_code">That code is for joining from a new device. Scan the one shown by the device you want to add.</string>
+    <string name="pairing_add_code_hint">12 characters. You can also paste the link the new device shows.</string>
+    <string name="pairing_add_submit">Add device</string>
+    <string name="pairing_add_show_my_code">Show my code again</string>
+    <string name="pairing_add_connecting">Connecting to the new device…</string>
+    <string name="pairing_add_problem_not_found">No device is showing that code. Check that it’s still open on the other screen.</string>
+
     <string name="pairing_request_review_title">A new device wants to join</string>
     <string name="pairing_request_review_body">Compare these emojis with the ones the new device shows. If they match, add it.</string>
     <string name="pairing_request_waiting_emojis">Waiting for the new device’s emojis…</string>

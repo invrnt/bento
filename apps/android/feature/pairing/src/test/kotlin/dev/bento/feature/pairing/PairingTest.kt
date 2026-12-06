@@ -69,6 +69,26 @@ class PairingTest {
         assertNull(PairingCodes.fromScanOrPaste("K7Q2MXR9T4WA"))
         assertNull(PairingCodes.fromScanOrPaste("https://evil.example/other#c=K7Q2-MXR9-T4WA"))
         assertNull(PairingCodes.fromScanOrPaste("bento-recovery:${TrustFixtures.RECOVERY_CODE}"))
+        // A new device's code (reverse flow) is never a join code.
+        assertNull(PairingCodes.fromScanOrPaste("bento://add?v=1&c=K7Q2-MXR9-T4WA"))
+    }
+
+    @Test
+    fun addDeviceCodesAreToldApartFromJoinCodes() {
+        assertEquals("K7Q2MXR9T4WA", PairingCodes.forAddDevice("bento://add?v=1&c=K7Q2-MXR9-T4WA"))
+        assertEquals("K7Q2MXR9T4WA", PairingCodes.forAddDevice("BENTO://ADD?v=1&c=k7q2-mxr9-t4wa"))
+        assertEquals("K7Q2MXR9T4WA", PairingCodes.forAddDevice("k7q2-mxr9-t4wa"))
+        assertNull(PairingCodes.forAddDevice("bento://join?v=1&c=K7Q2-MXR9-T4WA"))
+        assertNull(PairingCodes.forAddDevice("https://bento.example/join#v=1&c=K7Q2-MXR9-T4WA"))
+        assertNull(PairingCodes.forAddDevice("bento://address?c=K7Q2-MXR9-T4WA"))
+        assertNull(PairingCodes.forAddDevice("bento://add?v=1&c=K7Q2"))
+        assertEquals(PairingCodes.Kind.Add, PairingCodes.parse("bento://add?v=1&c=K7Q2-MXR9-T4WA")?.kind)
+        assertEquals(PairingCodes.Kind.Join, PairingCodes.parse("bento://join?v=1&c=K7Q2-MXR9-T4WA")?.kind)
+        assertEquals(PairingCodes.Kind.Bare, PairingCodes.parse("K7Q2-MXR9-T4WA")?.kind)
+        assertTrue(PairingCodes.isJoinLink("https://bento.example/join/#v=1&c=K7Q2-MXR9-T4WA"))
+        assertFalse(PairingCodes.isJoinLink("bento://add?v=1&c=K7Q2-MXR9-T4WA"))
+        assertEquals(PairingProblem.NotFound, pairingProblem("pairing_room_not_found"))
+        assertEquals(PairingProblem.WrongCode, pairingProblem("pairing_code_invalid"))
     }
 
     @Test
@@ -262,6 +282,82 @@ class PairingTest {
         vm.close()
         runCurrent()
         assertEquals(1, api.count("DELETE /api/pairing/pair_1"))
+        stop(vm)
+    }
+
+    @Test
+    fun hostScansTheNewDevicesCodeThenApprovesWithEmojis() = runTest(main.dispatcher) {
+        api.on("POST /api/pairing/host") { TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null) }
+        api.on("GET /api/pairing/pair_1") { TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null) }
+        api.on("DELETE /api/pairing/pair_1") { TrustFixtures.pairing("cancelled", role = "host") }
+        api.on("POST /api/pairing/add-device") { TrustFixtures.pairing("connected", role = "host", peer = null, id = "pair_2") }
+        var reverse = TrustFixtures.pairing("connected", role = "host", peer = null, id = "pair_2")
+        api.on("GET /api/pairing/pair_2") { reverse }
+        api.on("POST /api/pairing/pair_2/approve") {
+            TrustFixtures.pairing("approving", role = "host", sas = TrustFixtures.SAS, id = "pair_2")
+        }
+        val vm = HostPairingViewModel(repo, backgroundScope)
+        runCurrent()
+        assertEquals(HostPhase.Code, vm.state.value.phase)
+
+        vm.openScan()
+        runCurrent()
+        assertEquals(HostPhase.Scan, vm.state.value.phase)
+        assertEquals("the shown code ends as soon as the scanner opens", 1, api.count("DELETE /api/pairing/pair_1"))
+        advanceTimeBy(1_100)
+        assertEquals("no polling of the cancelled code", HostPhase.Scan, vm.state.value.phase)
+
+        vm.addDevice("bento://add?v=1&c=k7q2-mxr9-t4wb")
+        runCurrent()
+        assertEquals("""{"code":"K7Q2-MXR9-T4WB"}""", api.calls.first { it.path == "/api/pairing/add-device" }.body)
+        assertTrue(vm.state.value.reverse)
+        assertEquals(HostPhase.Connecting, vm.state.value.phase)
+
+        reverse = TrustFixtures.pairing("awaiting_approval", role = "host", sas = TrustFixtures.SAS, id = "pair_2")
+        advanceTimeBy(1_100)
+        assertEquals(HostPhase.Approve, vm.state.value.phase)
+        assertEquals(TrustFixtures.SAS, vm.state.value.pairing?.sas)
+        vm.decide(true)
+        runCurrent()
+        assertEquals(HostPhase.Approving, vm.state.value.phase)
+        assertEquals(1, api.count("POST /api/pairing/pair_2/approve"))
+        stop(vm)
+    }
+
+    @Test
+    fun hostScanProblemsStayInTheScanModeAndShowMyCodeRestarts() = runTest(main.dispatcher) {
+        api.on("POST /api/pairing/host") { TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null) }
+        api.on("GET /api/pairing/pair_1") { TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null) }
+        api.on("DELETE /api/pairing/pair_1") { TrustFixtures.pairing("cancelled", role = "host") }
+        api.fail("POST /api/pairing/add-device", 404, "pairing_room_not_found")
+        val vm = HostPairingViewModel(repo, backgroundScope)
+        runCurrent()
+        vm.openScan()
+        runCurrent()
+
+        // Another device's host code is never sent.
+        vm.addDevice("bento://join?v=1&c=K7Q2-MXR9-T4WB")
+        assertEquals(PairingProblem.WrongCode, vm.state.value.scan?.problem)
+        assertEquals(0, api.count("POST /api/pairing/add-device"))
+
+        vm.addDevice("K7Q2MXR9T4WB")
+        runCurrent()
+        assertEquals(HostPhase.Scan, vm.state.value.phase)
+        assertEquals(PairingProblem.NotFound, vm.state.value.scan?.problem)
+        assertEquals(EntryMode.Type, vm.state.value.scan?.entryMode)
+        assertEquals("K7Q2MXR9T4WB", vm.state.value.scan?.prefill)
+        assertFalse(vm.state.value.scan!!.adding)
+
+        api.fail("POST /api/pairing/add-device", 400, "pairing_code_invalid")
+        vm.addDevice("K7Q2MXR9T4WB")
+        runCurrent()
+        assertEquals(PairingProblem.WrongCode, vm.state.value.scan?.problem)
+
+        vm.showMyCode()
+        runCurrent()
+        assertNull(vm.state.value.scan)
+        assertEquals(HostPhase.Code, vm.state.value.phase)
+        assertEquals(2, api.count("POST /api/pairing/host"))
         stop(vm)
     }
 

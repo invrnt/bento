@@ -1,7 +1,8 @@
 """In-process pairing relay implementing `orchestration/api/pairing-relay-contract.md` with `websockets`.
 
-Behavior mirrors `apps/relay` (see its README): host first, `nameplate_taken` while a room lives or is
-burned, `room_not_found` / `room_full` for guests, burning on close command or disconnect, error frames
+Behavior mirrors `apps/relay` (see its README): the opener first (`mode=open`, default for the host),
+`nameplate_taken` while a room lives or is burned, `room_not_found` / `room_full` for joiners (`mode=join`,
+default for the guest; a joiner with the opener's role gets `room_not_found`), burning on close command or disconnect, error frames
 followed by close `4001`, expiry with close `4000`, 64 KiB / 128 frame limits, and `429` before upgrade.
 """
 
@@ -27,6 +28,7 @@ from websockets.http11 import Request, Response
 
 NAMEPLATE = re.compile(r"^/v1/rooms/([0-9A-HJKMNP-TV-Z]{4})$")
 ROLES = ("host", "guest")
+MODES = ("open", "join")
 
 
 @dataclass
@@ -35,7 +37,9 @@ class Room:
     expires_at: float
     sockets: dict[str, ServerConnection] = field(default_factory=dict)
     burned: bool = False
+    opener: str = "host"
     guest_joined: bool = False
+    """The joining side (the guest in the original flow) arrived."""
     frames: dict[str, int] = field(default_factory=lambda: {"host": 0, "guest": 0})
     frame_sizes: list[int] = field(default_factory=list)
     alarm: asyncio.TimerHandle | None = None
@@ -49,7 +53,10 @@ class RelayDouble:
         max_frame_bytes: int = 64 * 1024,
         max_frames_per_side: int = 128,
         rate_limit_per_minute: int | None = None,
+        supports_mode: bool = True,
     ) -> None:
+        self.supports_mode = supports_mode
+        """False behaves like a relay older than `mode`: the parameter is ignored."""
         self.ttl_seconds = ttl_seconds
         self.max_frame_bytes = max_frame_bytes
         self.max_frames_per_side = max_frames_per_side
@@ -89,6 +96,9 @@ class RelayDouble:
         roles = parse_qs(parts.query).get("role", [])
         if len(roles) != 1 or roles[0] not in ROLES:
             return _json_response(HTTPStatus.BAD_REQUEST, {"type": "error", "code": "invalid_role"})
+        modes = parse_qs(parts.query).get("mode", [])
+        if self.supports_mode and (len(modes) > 1 or (modes and modes[0] not in MODES)):
+            return _json_response(HTTPStatus.BAD_REQUEST, {"type": "error", "code": "invalid_mode"})
         if self.rate_limit_per_minute is not None:
             now = time.monotonic()
             self._connections = [stamp for stamp in self._connections if now - stamp < 60]
@@ -109,8 +119,11 @@ class RelayDouble:
         match = NAMEPLATE.match(parts.path)
         assert match is not None
         nameplate = match.group(1)
-        role = parse_qs(parts.query)["role"][0]
-        error = await (self._admit_host(nameplate, ws) if role == "host" else self._admit_guest(nameplate, ws))
+        query = parse_qs(parts.query)
+        role = query["role"][0]
+        default_mode = "open" if role == "host" else "join"
+        mode = query.get("mode", [default_mode])[0] if self.supports_mode else default_mode
+        error = await (self._admit_opener(nameplate, ws, role) if mode == "open" else self._admit_joiner(nameplate, ws, role))
         if error is not None:
             self.events.append(("rejected", error))
             await _send(ws, {"type": "error", "code": error})
@@ -127,26 +140,26 @@ class RelayDouble:
             if current is room and not room.burned and room.sockets.get(role) is ws:
                 await self._burn(room, None)
 
-    async def _admit_host(self, nameplate: str, ws: ServerConnection) -> str | None:
+    async def _admit_opener(self, nameplate: str, ws: ServerConnection, role: str) -> str | None:
         now = time.monotonic()
         existing = self.rooms.get(nameplate)
         if existing is not None:
             if now < existing.expires_at:
                 return "nameplate_taken"
             await self._expire(nameplate)
-        room = Room(created_at=now, expires_at=now + self.ttl_seconds)
-        room.sockets["host"] = ws
+        room = Room(created_at=now, expires_at=now + self.ttl_seconds, opener=role)
+        room.sockets[role] = ws
         room.alarm = asyncio.get_running_loop().call_later(
             self.ttl_seconds, lambda: asyncio.ensure_future(self._expire(nameplate))
         )
         self.rooms[nameplate] = room
         self.events.append(("room_opened", nameplate))
-        await _send(ws, _welcome("host", room))
+        await _send(ws, _welcome(role, room))
         return None
 
-    async def _admit_guest(self, nameplate: str, ws: ServerConnection) -> str | None:
+    async def _admit_joiner(self, nameplate: str, ws: ServerConnection, role: str) -> str | None:
         room = self.rooms.get(nameplate)
-        if room is None:
+        if room is None or room.opener == role:
             return "room_not_found"
         if time.monotonic() >= room.expires_at:
             await self._expire(nameplate)
@@ -155,15 +168,15 @@ class RelayDouble:
             return "room_full" if room.guest_joined else "room_not_found"
         if room.guest_joined:
             return "room_full"
-        host = room.sockets.get("host")
-        if host is None:
+        opener = room.sockets.get(room.opener)
+        if opener is None:
             await self._burn(room, None)
             return "room_not_found"
         room.guest_joined = True
-        room.sockets["guest"] = ws
-        await _send(ws, _welcome("guest", room))
+        room.sockets[role] = ws
+        await _send(ws, _welcome(role, room))
         await _send(ws, {"type": "peer_joined"})
-        await _send(host, {"type": "peer_joined"})
+        await _send(opener, {"type": "peer_joined"})
         self.events.append(("peer_joined", nameplate))
         return None
 

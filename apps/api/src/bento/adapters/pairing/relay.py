@@ -37,7 +37,7 @@ from bento.adapters.pairing.frames import (
     room_url,
 )
 from bento.domain.errors import ValidationFailedError
-from bento.domain.pairing import PairingError, PairingRole
+from bento.domain.pairing import PairingError, PairingRole, RoomMode
 
 logger = logging.getLogger("bento.pairing.relay")
 CLOSE_MESSAGE_TOO_BIG = 1009
@@ -272,13 +272,15 @@ class WebSocketPairingRelay:
             return False
         return await asyncio.to_thread(self._health_ok, health_url(self._relay_url))
 
-    async def open_room(self, nameplate: str, role: PairingRole) -> WebSocketPairingChannel:
+    async def open_room(
+        self, nameplate: str, role: PairingRole, *, mode: RoomMode | None = None
+    ) -> WebSocketPairingChannel:
         if self._invalid_reason is not None:
             raise _unavailable(f"The pairing relay is misconfigured: {self._invalid_reason}", "relay_url_invalid")
         if not self._relay_url:
             raise _unavailable("The pairing relay is disabled", "relay_not_configured")
         try:
-            uri = room_url(self._relay_url, nameplate, role)
+            uri = room_url(self._relay_url, nameplate, role, mode)
         except ValueError as exc:
             raise ValidationFailedError("Invalid pairing nameplate") from exc
         try:

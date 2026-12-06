@@ -13,7 +13,7 @@ from bento.application.pairing import LocalDeviceInfo, PairingService, PairingTi
 from bento.domain.account import AcceptedLogin, AccountStatus, LoginStep, TelegramAccount, TelegramAuthorization
 from bento.domain.devices import Device, DevicePlatform
 from bento.domain.errors import TelegramAccountError, VaultLockedError
-from bento.domain.pairing import PairingError, PairingRole
+from bento.domain.pairing import PairingError, PairingRole, RoomMode, default_room_mode
 from bento.domain.security import DeviceIdentity, VaultKeyring
 from bento.domain.sync import SyncMessageKind, SyncMessageRef
 from bento.domain.vault import VaultHeader, VaultLayout, VaultState, VaultStatus
@@ -84,38 +84,56 @@ class MemoryRoom:
     guest: MemoryChannel | None = None
     joined: asyncio.Event = field(default_factory=asyncio.Event)
     burned: bool = False
+    opener: PairingRole = PairingRole.HOST
 
     def peer(self, role: PairingRole) -> MemoryChannel | None:
         return self.guest if role is PairingRole.HOST else self.host
 
+    def channel(self, role: PairingRole) -> MemoryChannel | None:
+        return self.host if role is PairingRole.HOST else self.guest
+
+    def set(self, role: PairingRole, channel: MemoryChannel) -> None:
+        if role is PairingRole.HOST:
+            self.host = channel
+        else:
+            self.guest = channel
+
 
 class MemoryRelay:
-    def __init__(self, *, taken: int = 0) -> None:
+    """Rooms keyed by nameplate. `supports_mode=False` behaves like a relay older than `mode` (ignores it)."""
+
+    def __init__(self, *, taken: int = 0, supports_mode: bool = True) -> None:
         self.rooms: dict[str, MemoryRoom] = {}
         self.taken = taken
+        self.supports_mode = supports_mode
         self.opened: list[tuple[str, PairingRole]] = []
+        self.modes: list[RoomMode | None] = []
 
     async def available(self) -> bool:
         return True
 
-    async def open_room(self, nameplate: str, role: PairingRole) -> MemoryChannel:
+    async def open_room(self, nameplate: str, role: PairingRole, *, mode: RoomMode | None = None) -> MemoryChannel:
         self.opened.append((nameplate, role))
-        if role is PairingRole.HOST:
+        self.modes.append(mode)
+        effective = mode if mode is not None and self.supports_mode else default_room_mode(role)
+        if effective is RoomMode.OPEN:
             if self.taken > 0 or nameplate in self.rooms:
                 self.taken -= 1
                 raise PairingError("pairing_nameplate_taken", "taken")
-            room = MemoryRoom()
-            room.host = MemoryChannel(room, role)
+            room = MemoryRoom(opener=role)
+            channel = MemoryChannel(room, role)
+            room.set(role, channel)
             self.rooms[nameplate] = room
-            return room.host
+            return channel
         room = self.rooms.get(nameplate)
-        if room is None or (room.burned and room.guest is None):
+        if room is None or room.opener is role or (room.burned and room.channel(role) is None):
             raise PairingError("pairing_room_not_found", "missing")
-        if room.guest is not None:
+        if room.channel(role) is not None:
             raise PairingError("pairing_room_full", "full")
-        room.guest = MemoryChannel(room, role)
+        channel = MemoryChannel(room, role)
+        room.set(role, channel)
         room.joined.set()
-        return room.guest
+        return channel
 
 
 class StubAccount:

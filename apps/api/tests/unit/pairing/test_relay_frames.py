@@ -11,7 +11,7 @@ from bento.adapters.pairing.frames import (
     parse_control_frame,
     room_url,
 )
-from bento.domain.pairing import PairingRole
+from bento.domain.pairing import PairingRole, RoomMode
 
 
 def test_parse_control_frames() -> None:
@@ -95,6 +95,17 @@ def test_normalize_relay_url_rejects_everything_else(value: str) -> None:
 def test_room_and_health_urls() -> None:
     assert room_url("wss://relay.example", "K7Q2", PairingRole.HOST) == "wss://relay.example/v1/rooms/K7Q2?role=host"
     assert room_url("ws://127.0.0.1:8787", "0Z9A", PairingRole.GUEST) == "ws://127.0.0.1:8787/v1/rooms/0Z9A?role=guest"
+    # `mode` only when it differs from the role's default, so the original flow works on old relays.
+    assert room_url("wss://r.example", "K7Q2", PairingRole.HOST, RoomMode.OPEN) == "wss://r.example/v1/rooms/K7Q2?role=host"
+    assert room_url("wss://r.example", "K7Q2", PairingRole.GUEST, RoomMode.JOIN) == "wss://r.example/v1/rooms/K7Q2?role=guest"
+    assert (
+        room_url("wss://r.example", "K7Q2", PairingRole.GUEST, RoomMode.OPEN)
+        == "wss://r.example/v1/rooms/K7Q2?role=guest&mode=open"
+    )
+    assert (
+        room_url("wss://r.example", "K7Q2", PairingRole.HOST, RoomMode.JOIN)
+        == "wss://r.example/v1/rooms/K7Q2?role=host&mode=join"
+    )
     for invalid in ("k7q2", "K7Q", "K7QU", "K7QI", "K7Q2X", "../a"):
         with pytest.raises(ValueError):
             room_url("wss://relay.example", invalid, PairingRole.HOST)

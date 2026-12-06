@@ -21,6 +21,12 @@ class PairingRepository @Inject constructor(private val api: BentoEndpoints) {
 
     suspend fun reject(id: String): PairingResponse = api.rejectPairing(id)
 
+    /**
+     * Reverse flow: join the room a new device opened by showing its code (`bento://add…`). Only called from the
+     * in-app scanner/code field, never from a deep link (telegram-first.md § Reverse relay flow).
+     */
+    suspend fun addDevice(codeOrLink: String): PairingResponse = api.addDeviceByCode(PairingJoinRequest(codeOrLink))
+
     // Guest (this phone joins).
     suspend fun join(codeOrLink: String): PairingResponse = api.joinPairing(PairingJoinRequest(codeOrLink))
 

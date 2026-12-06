@@ -127,6 +127,20 @@
     <string name="pairing_host_new_code">Generar otro código</string>
     <string name="pairing_host_done">Listo</string>
 
+    <!-- Reverse flow: the new device shows the code and this phone scans it (telegram-first.md § Reverse relay flow) -->
+    <string name="pairing_add_scan_action">Escanear código del otro equipo</string>
+    <string name="pairing_add_scan_title">Escanear código del otro equipo</string>
+    <string name="pairing_add_scan_body">En el equipo nuevo, abre Bento, elige «Escanear desde mi móvil» y apunta la cámara al código QR.</string>
+    <string name="pairing_add_code_body">Escribe el código que muestra el equipo nuevo debajo del código QR.</string>
+    <string name="pairing_add_scan_safety">Escanea solo un código que esté en tu propio equipo.</string>
+    <string name="pairing_add_scan_hint">Apunta al código QR del equipo nuevo.</string>
+    <string name="pairing_add_scan_join_code">Ese código es para unirse desde un equipo nuevo. Escanea el que muestra el equipo que quieres añadir.</string>
+    <string name="pairing_add_code_hint">12 caracteres. También puedes pegar el enlace que muestra el equipo nuevo.</string>
+    <string name="pairing_add_submit">Añadir equipo</string>
+    <string name="pairing_add_show_my_code">Volver a mostrar mi código</string>
+    <string name="pairing_add_connecting">Conectando con el equipo nuevo…</string>
+    <string name="pairing_add_problem_not_found">Ningún equipo muestra ese código. Revisa que siga abierto en la otra pantalla.</string>
+
     <!-- Fallback request review (host) -->
     <string name="pairing_request_review_title">Un dispositivo nuevo quiere unirse</string>
     <string name="pairing_request_review_body">Compara estos emojis con los que muestra el dispositivo nuevo. Si coinciden, añádelo.</string>

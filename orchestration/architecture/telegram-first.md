@@ -213,6 +213,16 @@ The Sync channel's pinned message is a JSON text message (≤ 4096 chars):
    - Host records the `device` entity (op) for the guest.
 7. Guest stores keyring and layout, sends `done`, both close. Guest bootstraps from the snapshot.
 
+### Reverse relay flow (the new device shows the code)
+
+Same frames, SPAKE2 roles, SAS, and messages as the relay flow; only who creates the code and opens the room changes. It exists so a laptop can show a QR that the phone scans (nothing typed).
+
+1. **Guest** (new device, "Mostrar un código para escanear") creates the nameplate and secret and connects `role=guest&mode=open`; on `nameplate_taken` it regenerates (same budget as the host). It shows a QR of `bento://add?v=1&c=<code>` plus the code as text, and waits up to the room TTL. `bento://add` is deliberately not a join link and has no web form: a paired phone's system camera must not open it, and no deep link may start the host side.
+2. **Host** (existing device, Ajustes › Dispositivos › Añadir › "Escanear código del otro equipo", or typing it) connects `role=host&mode=join`. A host joining a host-opened room, or a guest joining a guest-opened room, gets `room_not_found`.
+3. From here steps 3–7 of the relay flow run unchanged: SPAKE2 (`SPAKE2_A` is still the host), `join_request` from the guest, "¿Añadir «…»?" with the emojis on the host, `vault_grant`, `done`.
+
+Security: SPAKE2 authenticates both ends whoever generated the password, as long as the code travels over a trusted channel (the host's camera pointed at the user's own screen). The new risk is a host scanning an attacker's code ("escanea esto"); the host side is therefore only started from the in-app scanner or code field, the scanner says "Escanea solo un código que esté en tu propio equipo", and the explicit "¿Añadir «…»?" approval with matching emojis on both screens stays mandatory.
+
 ### Sync-channel fallback
 
 Used when the relay is unreachable or disabled. Requires the guest to sign in to Telegram first.

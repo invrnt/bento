@@ -33,6 +33,8 @@ SAMPLES: dict[str, list[str]] = {
     "pair confirm": ["pair", "confirm", "pair_1"],
     "pair request": ["pair", "request", "--no-wait"],
     "pair requests": ["pair", "requests"],
+    "pair show-code": ["pair", "show-code", "--no-wait"],
+    "pair add": ["pair", "add", "K7Q2-MXR9-T4WA", "--approve"],
     "pair review": ["pair", "review", "req_1"],
     "pair accept": ["pair", "accept", "req_1"],
     "pair deny": ["pair", "deny", "req_1"],
