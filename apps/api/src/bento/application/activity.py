@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from bento.domain.activity import (
+    MAX_ATTENTION_PER_KIND,
     Activity,
     ActivitySummary,
     AttentionAction,
@@ -21,91 +22,15 @@ from bento.domain.activity import (
 from bento.domain.backup import BackupPolicy
 from bento.domain.sync import SyncState, SyncStatus
 from bento.domain.vault import DEVICE_REMOVED_REASON, VaultState, VaultStatus
+from bento.ports.activity import ActivitySnapshot
 from bento.ports.backup import BackupPolicyRepositoryPort
 from bento.ports.device import NotifierPort, attention, transfer_finished, transfer_progress
 from bento.ports.repositories import ClockPort
 
 LOGGER = logging.getLogger("bento.activity")
 FLOOD_WAIT_ATTENTION_SECONDS = 60
-WORKER_FAILURE_KEY = "worker.failure"
-"""`sync_state` key: JSON `{"at": iso, "error": exception class}` of the last worker crash; removed once it runs."""
 WORKER_FAILURE_ATTENTION = timedelta(minutes=15)
-MAX_ATTENTION_PER_KIND = 20
-THROUGHPUT_WINDOW_SECONDS = 600
 MIN_THROUGHPUT_WINDOW_SECONDS = 30
-
-
-@dataclass(frozen=True, slots=True)
-class FailedUpload:
-    job_id: str
-    asset_id: str | None
-    error: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class FailedBackupSource:
-    job_id: str
-    source_id: str
-    label: str
-    failed_files: int
-
-
-@dataclass(frozen=True, slots=True)
-class FailedInboxItem:
-    message_id: int
-    error_code: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class FailedImport:
-    """A finished content import (Android share/SAF) with failed items, until dismissed."""
-
-    import_id: str
-    failed_items: int
-    error_code: str | None
-    """The most common item error (`import_interrupted`, `content_unreadable`, …)."""
-
-
-@dataclass(frozen=True, slots=True)
-class NewDevice:
-    """A device this one first learned about through sync, not yet acknowledged by the person."""
-
-    device_id: str
-    name: str
-    first_seen_at: datetime | None
-    introduced_by: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class ActivitySnapshot:
-    """Raw counters read from the local database."""
-
-    uploads_running: int = 0
-    uploads_queued: int = 0
-    derived_pending: int = 0
-    upload_bytes_total: int = 0
-    upload_bytes_done: int = 0
-    """Bytes of the uploads in flight (their confirmed parts)."""
-    upload_bytes_completed: int = 0
-    """Bytes of the uploads that finished in the current batch (`total` and `done` both include them)."""
-    upload_files_completed: int = 0
-    """Original files whose upload finished in the current batch."""
-    backup_pending_files: int = 0
-    backup_pending_bytes: int = 0
-    recent_uploaded_bytes: int = 0
-    recent_window_seconds: float = 0
-    flood_wait_until: datetime | None = None
-    """Latest `run_after` of uploads rescheduled for a Telegram flood wait."""
-    telegram_flood_wait_until: datetime | None = None
-    """`sync_state["telegram.flood_wait_until"]`: any long wait the Telegram client of this device reported."""
-    failed_uploads: tuple[FailedUpload, ...] = ()
-    failed_backups: tuple[FailedBackupSource, ...] = ()
-    failed_inbox: tuple[FailedInboxItem, ...] = ()
-    new_devices: tuple[NewDevice, ...] = ()
-    failed_imports: tuple[FailedImport, ...] = ()
-    worker_failed_at: datetime | None = None
-    """The background worker crashed then and has not run cleanly since (`WORKER_FAILURE_KEY`)."""
-    worker_error: str | None = None
 
 
 class AnnouncedStorePort(Protocol):

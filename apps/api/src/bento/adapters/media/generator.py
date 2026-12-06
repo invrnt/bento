@@ -13,10 +13,10 @@ from bento.adapters.child_processes import child_environment, resolve_executable
 from bento.adapters.media.image_formats import open_formats
 from bento.adapters.media.thumbhash import MAX_SIDE as THUMBHASH_MAX_SIDE
 from bento.adapters.media.thumbhash import rgba_to_thumbhash
-from bento.application.media.service import GeneratedMediaFile
 from bento.domain.assets import Asset, AssetKind
 from bento.domain.errors import UnsupportedMediaTypeError
 from bento.domain.storage import BlobKind
+from bento.ports.media import GeneratedMediaFile
 
 
 class LocalMediaGenerator:

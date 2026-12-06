@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from bento.application.sync.ports import SyncOutboxStorePort, SyncStateStorePort
-from bento.application.sync.state import (
+from bento.application.sync.state import SyncStateValues, parse_timestamp
+from bento.domain.sync import MAX_CLOCK_SKEW_MS, BootstrapProgress, SyncState, SyncStatus
+from bento.domain.sync_state import (
     BOOTSTRAP,
     CAPTURE,
     CLOCK_SKEW,
@@ -12,10 +14,7 @@ from bento.application.sync.state import (
     LAST_PUSH_AT,
     LOOP,
     SYNC_REQUESTED_AT,
-    SyncStateValues,
-    parse_timestamp,
 )
-from bento.domain.sync import MAX_CLOCK_SKEW_MS, BootstrapProgress, SyncState, SyncStatus
 from bento.ports.repositories import ClockPort
 
 _BOOTSTRAP_OVERRIDES = frozenset({SyncState.IDLE, SyncState.SYNCING})

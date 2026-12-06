@@ -247,7 +247,7 @@ def test_flood_wait_reschedules_without_consuming_an_attempt(tmp_path: Path) -> 
 
 def test_long_waits_reported_by_the_telegram_client_reach_activity(tmp_path: Path) -> None:
     from bento.adapters.sync.store import SQLiteSyncStateStore
-    from bento.application.account import FLOOD_WAIT_UNTIL_KEY
+    from bento.domain.account import FLOOD_WAIT_UNTIL_KEY
 
     async def scenario() -> None:
         components = pipeline_for(migrated_data_dir(tmp_path), RemoteSwitch(None))

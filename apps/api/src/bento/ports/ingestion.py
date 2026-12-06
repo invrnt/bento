@@ -1,24 +1,13 @@
+"""What the media metadata extractor returns to the ingestion service."""
+
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import Path, PurePath
 from typing import Any
 
 from bento.domain.assets import MediaSubtype
 from bento.domain.photo_time import CaptureEvidence
-
-_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
-_WINDOWS_RESERVED_NAMES = {
-    "CON",
-    "PRN",
-    "AUX",
-    "NUL",
-    *(f"COM{number}" for number in range(1, 10)),
-    *(f"LPT{number}" for number in range(1, 10)),
-}
-
 
 # Placeholder of `CaptureEvidence.uploaded_at` in extracted evidence; the ingestion service sets the real one.
 UNSET_UPLOADED_AT = datetime(1970, 1, 1, tzinfo=UTC)
@@ -72,19 +61,3 @@ class ExtractedUploadMetadata:
             motion_video_bytes=self.motion_video_bytes,
             orientation=self.orientation,
         )
-
-
-def sanitize_filename(filename: str) -> str:
-    name = PurePath(filename.replace("\\", "/")).name
-    name = _CONTROL_CHARS.sub("", name).strip().strip(".")
-    name = name.replace("/", "_").replace("\\", "_")
-    if not name:
-        name = "upload"
-    stem = name.split(".", maxsplit=1)[0].upper()
-    if stem in _WINDOWS_RESERVED_NAMES:
-        name = f"_{name}"
-    if len(name) > 255:
-        suffix = "".join(Path(name).suffixes)
-        max_stem = max(1, 255 - len(suffix))
-        name = f"{Path(name).stem[:max_stem]}{suffix}"[:255]
-    return name

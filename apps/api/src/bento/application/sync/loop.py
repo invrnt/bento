@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 
 from bento.application.sync.engine import SyncEngine
 from bento.application.sync.ports import SyncStateStorePort
-from bento.application.sync.state import LOOP, SYNC_REQUESTED_AT, SyncStateValues, format_timestamp
+from bento.application.sync.state import SyncStateValues, format_timestamp
 from bento.domain.errors import (
     DomainError,
     StorageUnavailableError,
@@ -22,6 +22,7 @@ from bento.domain.errors import (
     VaultNotFoundError,
 )
 from bento.domain.sync import SyncState
+from bento.domain.sync_state import LOOP, SYNC_REQUESTED_AT
 from bento.domain.vault import VaultState
 from bento.ports.repositories import ClockPort
 from bento.ports.telegram import VaultTransportPort

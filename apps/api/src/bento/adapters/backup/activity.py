@@ -25,11 +25,13 @@ from bento.adapters.db.models import (
     UploadSessionModel,
 )
 from bento.adapters.repositories.mappers import aware, require_aware
-from bento.application.account import FLOOD_WAIT_UNTIL_KEY
-from bento.application.activity import (
-    MAX_ATTENTION_PER_KIND,
-    THROUGHPUT_WINDOW_SECONDS,
-    WORKER_FAILURE_KEY,
+from bento.domain.account import FLOOD_WAIT_UNTIL_KEY
+from bento.domain.activity import MAX_ATTENTION_PER_KIND, THROUGHPUT_WINDOW_SECONDS, WORKER_FAILURE_KEY
+from bento.domain.backup import BackupFileState
+from bento.domain.imports import IMPORT_INTERRUPTED, PROCESS_OWNER, UNFINISHED_ITEM_STATUSES, ImportItemStatus
+from bento.domain.jobs import JobStatus, JobType
+from bento.domain.storage import BlobKind, StorageBackend
+from bento.ports.activity import (
     ActivitySnapshot,
     FailedBackupSource,
     FailedImport,
@@ -37,11 +39,6 @@ from bento.application.activity import (
     FailedUpload,
     NewDevice,
 )
-from bento.application.content_imports import PROCESS_OWNER
-from bento.domain.backup import BackupFileState
-from bento.domain.imports import IMPORT_INTERRUPTED, UNFINISHED_ITEM_STATUSES, ImportItemStatus
-from bento.domain.jobs import JobStatus, JobType
-from bento.domain.storage import BlobKind, StorageBackend
 
 MAX_BATCH_WIDENING_STEPS = 50
 _WAITING = (JobStatus.QUEUED.value, JobStatus.RETRYING.value)

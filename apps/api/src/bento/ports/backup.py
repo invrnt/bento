@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import BinaryIO, Protocol
 
 from bento.domain.backup import (
@@ -129,3 +130,19 @@ class MediaLibraryPort(Protocol):
     def open(self, item: MediaItem, *, require_original: bool) -> BinaryIO:
         """A readable binary file over the item's content (adopted fd; closing it closes the fd)."""
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class ScannedFile:
+    relative_path: str
+    size_bytes: int
+    mtime_ns: int
+
+
+@dataclass(frozen=True, slots=True)
+class PathInfo:
+    path: Path
+    exists: bool
+    is_dir: bool
+    readable: bool
+    is_root: bool

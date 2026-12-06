@@ -55,7 +55,7 @@ def test_nothing_pending_means_no_batch(tmp_path: Path) -> None:
 
 
 def test_a_worker_that_crashes_at_startup_records_it_and_a_clean_run_clears_it(tmp_path: Path) -> None:
-    from bento.application.activity import WORKER_FAILURE_KEY
+    from bento.domain.activity import WORKER_FAILURE_KEY
     from bento.infrastructure.settings import Settings
     from bento.interfaces.worker.runtime import WorkerRuntime
 

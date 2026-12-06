@@ -16,9 +16,9 @@ from bento.adapters.db.engine import session_scope
 from bento.adapters.db.models import AssetModel, InboxItemModel
 from bento.adapters.repositories.mappers import aware, require_aware
 from bento.adapters.settings import SQLiteSettingsRepository
-from bento.application.inbox import InboxRecord, InboxState
 from bento.domain.errors import SettingsRevisionConflictError
 from bento.domain.vault import VaultUsage
+from bento.ports.inbox import InboxRecord, InboxState
 
 
 class SQLiteVaultUsage:

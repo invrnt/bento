@@ -16,10 +16,9 @@ from bento.adapters.repositories.mappers import (
     job_from_model,
     job_to_model,
 )
-from bento.application.storage_pipeline import UPLOADABLE_KINDS
 from bento.domain.assets import AssetMetadata
 from bento.domain.jobs import Job, JobStatus, JobType
-from bento.domain.storage import BlobKind, BlobRef, StorageBackend
+from bento.domain.storage import UPLOADABLE_KINDS, BlobKind, BlobRef, StorageBackend
 
 ACTIVE_JOB_STATUSES = (JobStatus.QUEUED.value, JobStatus.RUNNING.value, JobStatus.RETRYING.value)
 

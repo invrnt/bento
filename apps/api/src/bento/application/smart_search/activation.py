@@ -27,12 +27,12 @@ from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
-from bento.application.smart_search.reembed import EmbeddingSpaceState
 from bento.application.work_budget import check_safe_boundary
 from bento.domain.errors import DomainError, SettingsSourceLockedError
 from bento.domain.jobs import JobPriority, JobType
 from bento.domain.smart_search import (
     EmbeddingSpace,
+    EmbeddingSpaceState,
     IllegalSmartSearchTransitionError,
     InvalidEmbeddingSpaceError,
     InvalidModelSpecError,
@@ -50,8 +50,10 @@ from bento.ports.jobs import JobQueuePort, JobWakePort
 from bento.ports.models import (
     DownloadOutcome,
     DownloadResult,
+    InstallState,
     ModelCatalogPort,
     ModelDownloaderPort,
+    ModelInstallRecord,
     ModelStorePort,
 )
 
@@ -110,15 +112,6 @@ class ModelDownloadRetryLater(Exception):  # noqa: N818 - signal, not an error
 # Records and ports
 
 
-class InstallState(StrEnum):
-    DOWNLOADING = "downloading"
-    PAUSED = "paused"
-    VERIFYING = "verifying"
-    INSTALLED = "installed"
-    ERROR = "error"
-    UPDATE_DOWNLOADING = "update_downloading"
-
-
 # `model_installs.state` as the update progress shows it.
 _UPDATE_PROGRESS_STATES: dict[InstallState, str] = {
     InstallState.DOWNLOADING: "downloading",
@@ -141,20 +134,6 @@ class DownloadJobResult(StrEnum):
     STARTING = "starting"  # verified; the runtime owner takes over
     UPDATE_READY = "update_ready"  # an update revision is verified; re-embedding can start
     FAILED = "failed"  # the status is now `error`
-
-
-@dataclass(frozen=True, slots=True)
-class ModelInstallRecord:
-    """One `model_installs` row. Never carries paths or URLs."""
-
-    model_id: str
-    revision: str
-    file: str
-    bytes_total: int
-    bytes_done: int
-    sha256: str
-    state: InstallState
-    error_code: str | None = None
 
 
 class SmartSearchStatusRepositoryPort(Protocol):

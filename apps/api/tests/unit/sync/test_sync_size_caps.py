@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import json
 
-from bento.application.sync.asset_index import MAX_INDEX_OP_BYTES, MAX_INDEX_TEXT_BYTES, fit_index_fields, ocr_fields
 from bento.application.sync.batching import MAX_BATCH_BYTES, MAX_OP_BYTES, deliverable, plan_flush
-from bento.application.sync.ports import AssetHoldState
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
+from bento.domain.sync_index import MAX_INDEX_OP_BYTES, MAX_INDEX_TEXT_BYTES, fit_index_fields, ocr_fields
 from bento.domain.vault import canonical_json
-from bento.ports.sync import OutboxEntry
+from bento.ports.sync import AssetHoldState, OutboxEntry
 
 
 def encoded(value: object) -> int:

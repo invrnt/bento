@@ -129,10 +129,10 @@ async def _search_dependencies(request: Request) -> SearchRouteDependencies:
 def _build_search_dependencies(request: Request, *, provider: str) -> SearchRouteDependencies:
     from bento.adapters.db.clock import SystemClock
     from bento.adapters.db.engine import create_session_factory, sqlite_url
-    from bento.adapters.runtime.embedding_setup import build_query_provider, default_model_ports
     from bento.adapters.search.composite import CompositeSearchIndex
     from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
     from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
+    from bento.infrastructure.embedding_setup import build_query_provider, default_model_ports
 
     settings = _settings(request)
     data_dir = Path(settings.data_dir)

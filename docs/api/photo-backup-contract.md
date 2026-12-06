@@ -225,7 +225,7 @@ class TimeZonePort(Protocol):  # PY/ports/device.py
 
 ### 3.1 Metadata extraction (`PY/adapters/media/**`, `PY/application/ingestion/**`)
 
-- `ExtractedUploadMetadata` (in `application/ingestion/metadata.py`) gains: `evidence: CaptureEvidence` (without `uploaded_at`/`zone`, filled by the ingestion service), `width`, `height`, `duration_ms`, `orientation`, `gps_lat`, `gps_lon`, `camera_make`, `camera_model`, `media_subtype`, `motion_video_bytes`. `taken_at` is removed from it; the ingestion service calls `resolve_capture_time` and stores `AssetMetadata.with_capture(...)`.
+- `ExtractedUploadMetadata` (in `domain/filenames.py`) gains: `evidence: CaptureEvidence` (without `uploaded_at`/`zone`, filled by the ingestion service), `width`, `height`, `duration_ms`, `orientation`, `gps_lat`, `gps_lon`, `camera_make`, `camera_model`, `media_subtype`, `motion_video_bytes`. `taken_at` is removed from it; the ingestion service calls `resolve_capture_time` and stores `AssetMetadata.with_capture(...)`.
 - `UploadedAssetFile` gains `mediastore_taken_ms: int | None`, `file_mtime: datetime | None`, `width/height/duration_ms: int | None` (phone values win when the file has none), `source: AssetSource | None` (written after ingest), `placement: Placement | None` (`None` = decide by rule: folder given → MANUAL, photo mode without folder → AUTO layout). Remove `taken_at`.
 - Sniffing: `ftyp` brands per `design/photo-backup.md` §4; `image/heic`, `image/heif`, `video/quicktime`.
 - `pillow-heif` registered once (`register_heif_opener()`) when importable; added to the `desktop` and `docker` extras (not `android`).

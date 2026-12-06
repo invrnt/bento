@@ -5,9 +5,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from bento.application.ingestion import AssetIngestionService, IndexingPolicy, UploadedAssetFile
-from bento.application.ingestion.metadata import ExtractedUploadMetadata
 from bento.application.upload import UploadAssetCommand
 from bento.domain.photo_time import CaptureEvidence
+from bento.ports.ingestion import ExtractedUploadMetadata
 
 _NOW = datetime(2026, 1, 1, tzinfo=UTC)
 

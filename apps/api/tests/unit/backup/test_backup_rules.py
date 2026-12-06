@@ -13,7 +13,6 @@ from bento.application.backup import (
     SKIP_BEFORE_SINCE,
     SKIP_VIDEOS,
     ScanDebouncer,
-    ScannedFile,
     decide_file,
     folder_skip_reason,
     media_skip_reason,
@@ -23,7 +22,7 @@ from bento.application.backup import (
 )
 from bento.domain.backup import BackupFile, BackupFileState, BackupPolicy, BackupSource, BackupSuggestionKind, MediaItem
 from bento.domain.errors import BackupSourceInvalidError
-from bento.ports.backup import MediaReconcileState
+from bento.ports.backup import MediaReconcileState, ScannedFile
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 

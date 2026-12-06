@@ -112,7 +112,7 @@ class WorkerRuntime:
 
     async def _set_failure(self, exc: BaseException | None) -> None:
         from bento.adapters.sync.store import SQLiteSyncStateStore
-        from bento.application.activity import WORKER_FAILURE_KEY
+        from bento.domain.activity import WORKER_FAILURE_KEY
         from bento.infrastructure.db.engine import create_app_session_factory
 
         try:

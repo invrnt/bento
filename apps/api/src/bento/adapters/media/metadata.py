@@ -20,10 +20,11 @@ from typing import Any
 from bento.adapters.media.image_formats import open_formats
 from bento.adapters.media.video_tags import FfprobeVideoTagReader, VideoTagReaderPort, VideoTags
 from bento.adapters.media.xmp import XMP_SCAN_BYTES, detect_motion_photo, parse_xmp_facts, read_xmp_packet
-from bento.application.ingestion.metadata import UNSET_UPLOADED_AT, ExtractedUploadMetadata, sanitize_filename
 from bento.domain.assets import MediaSubtype
 from bento.domain.exif import summarize_exif
+from bento.domain.filenames import sanitize_filename
 from bento.domain.photo_time import CaptureEvidence
+from bento.ports.ingestion import UNSET_UPLOADED_AT, ExtractedUploadMetadata
 
 HEADER_BYTES = 512
 _HEIC_BRANDS = frozenset({b"heic", b"heix", b"hevc", b"heim", b"heis", b"hevx"})

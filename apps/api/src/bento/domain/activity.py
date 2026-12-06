@@ -64,3 +64,9 @@ class Activity:
     uploads: TransferStats = TransferStats()
     downloads: TransferStats = TransferStats()
     attention: tuple[AttentionItem, ...] = ()
+
+
+WORKER_FAILURE_KEY = "worker.failure"
+"""`sync_state` key: JSON `{"at": iso, "error": exception class}` of the last worker crash; removed once it runs."""
+MAX_ATTENTION_PER_KIND = 20
+THROUGHPUT_WINDOW_SECONDS = 600

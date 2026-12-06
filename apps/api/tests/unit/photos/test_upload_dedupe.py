@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 
-from bento.application.ingestion.metadata import MediaFacts
 from bento.application.photo_placement import PhotoPlacementService
 from bento.application.upload import LOCAL_DEVICE_ID, UploadAssetCommand, UploadAssetUseCase, source_hint
 from bento.domain.asset_sources import AssetSource, AssetSourceKind
@@ -18,6 +17,7 @@ from bento.domain.manifest import ManifestEventType
 from bento.domain.photo_layout import Placement, photo_folder_ids
 from bento.domain.photo_time import CaptureSource, CaptureTime
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
+from bento.ports.ingestion import MediaFacts
 
 NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
 SHA = "c" * 64

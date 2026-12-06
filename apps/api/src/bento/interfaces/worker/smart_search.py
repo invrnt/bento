@@ -20,11 +20,11 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Protocol
 
-from bento.application.smart_search.reembed import EmbeddingSpaceState
 from bento.application.smart_search.runtime import CUSTOM_MODEL_ID
 from bento.domain.jobs import Job, JobType
 from bento.domain.smart_search import (
     EmbeddingSpace,
+    EmbeddingSpaceState,
     InvalidEmbeddingSpaceError,
     ModelSpec,
     SmartSearchState,

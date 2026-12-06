@@ -17,7 +17,7 @@ from bento.adapters.search.sqlite_vec import (
     similarity_from_distance,
     vec_table_name,
 )
-from bento.application.smart_search.reembed import EmbeddingSpaceState
+from bento.domain.smart_search import EmbeddingSpaceState
 
 SPACE_A = space("model-a", 3)
 SPACE_B = space("model-b", 3)

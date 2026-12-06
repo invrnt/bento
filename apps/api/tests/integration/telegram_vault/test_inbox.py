@@ -11,10 +11,11 @@ from bento.adapters.fake_telegram import DocumentUpload
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.adapters.telegram_mtproto.vault_state import SQLiteInboxItems
-from bento.application.inbox import InboxService, InboxState
+from bento.application.inbox import InboxService
 from bento.domain.assets import AssetOrigin
 from bento.domain.errors import UploadTooLargeError
 from bento.domain.jobs import Job, JobType
+from bento.ports.inbox import InboxState
 
 
 def run(coroutine):  # type: ignore[no-untyped-def]

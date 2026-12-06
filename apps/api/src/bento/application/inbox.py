@@ -13,9 +13,7 @@ from __future__ import annotations
 import logging
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime, timedelta
-from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
@@ -34,6 +32,7 @@ from bento.domain.errors import (
 from bento.domain.jobs import Job, JobPriority, JobType
 from bento.domain.telegram import InboxItem
 from bento.domain.vault import VaultLayout
+from bento.ports.inbox import InboxRecord, InboxState
 from bento.ports.jobs import JobQueuePort
 from bento.ports.pairing import DeviceRepositoryPort
 from bento.ports.repositories import ClockPort
@@ -50,24 +49,6 @@ FOLLOWER_DELAY = timedelta(minutes=2)
 STALE_CLAIM = timedelta(minutes=30)
 SCAN_LIMIT = 50
 CURSOR_KEY_PREFIX = "inbox.cursor."
-
-
-class InboxState(StrEnum):
-    QUEUED = "queued"
-    DONE = "done"
-    FAILED = "failed"
-    SKIPPED = "skipped"
-    DELETED = "deleted"
-
-
-@dataclass(frozen=True, slots=True)
-class InboxRecord:
-    message_id: int
-    state: InboxState
-    created_at: datetime
-    updated_at: datetime
-    asset_id: str | None = None
-    error_code: str | None = None
 
 
 class InboxItemStorePort(Protocol):

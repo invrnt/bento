@@ -8,10 +8,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from bento.application.smart_search.reembed import EmbeddingSpaceState
 from bento.domain.jobs import Job, JobStatus, JobType
 from bento.domain.smart_search import (
     EmbeddingSpace,
+    EmbeddingSpaceState,
     ModelSpec,
     SmartSearchState,
     SmartSearchStatus,

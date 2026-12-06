@@ -24,9 +24,10 @@ from bento.adapters.sync import (
 )
 from bento.application.indexing.peer_sync import SyncPeerIndexingTrigger
 from bento.application.sync import AssetIndexRecorder, SyncEngine, SyncLoop
-from bento.application.sync.state import SNAPSHOT_REQUESTED_AT, format_timestamp
+from bento.application.sync.state import format_timestamp
 from bento.domain.errors import DomainError
 from bento.domain.jobs import Job
+from bento.domain.sync_state import SNAPSHOT_REQUESTED_AT
 from bento.infrastructure.db.engine import create_app_session_factory
 from bento.infrastructure.runtime import get_telegram_runtime
 from bento.infrastructure.settings import Settings, live_embeddings_provider, live_index_peer_assets

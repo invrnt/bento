@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from fnmatch import fnmatch
 from pathlib import Path, PurePosixPath
 
-from bento.application.backup import PathInfo, ScannedFile
+from bento.ports.backup import PathInfo, ScannedFile
 
 IGNORED_NAMES = frozenset(
     {

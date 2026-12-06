@@ -18,12 +18,12 @@ from bento.adapters.db.models import (
     ThumbnailModel,
 )
 from bento.adapters.repositories.mappers import blob_ref_from_model, require_aware
-from bento.application.trash import PurgeBlob, PurgeScope
 from bento.domain.backup import BackupFileState
 from bento.domain.jobs import JobStatus
 from bento.domain.storage import BlobKind
 from bento.domain.trash import DEFAULT_TRASH_RETENTION_DAYS, TrashItem, TrashItemType, purge_at
 from bento.ports.repositories import ClockPort
+from bento.ports.trash import PurgeBlob, PurgeScope
 
 
 class SQLiteTrashRepository:

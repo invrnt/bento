@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 
 from bento.application.indexing.peer_sync import SNAPSHOT_REINDEX_PRIORITY, SyncPeerIndexingTrigger
 from bento.application.indexing.reindex import ReindexService
-from bento.application.smart_search.reembed import EmbeddingSpaceState, ReembedService
+from bento.application.smart_search.reembed import ReembedService
 from bento.domain.asset_sources import AssetSourceKind
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin, ProcessingState
 from bento.domain.jobs import Job, JobPriority, JobStatus, JobType
-from bento.domain.smart_search import space_id_for
+from bento.domain.smart_search import EmbeddingSpaceState, space_id_for
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
 from bento.ports.jobs import JobBacklog
 

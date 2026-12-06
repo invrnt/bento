@@ -6,7 +6,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
-from bento.application.ingestion.metadata import ExtractedUploadMetadata, MediaFacts
 from bento.application.upload import UploadAssetCommand, UploadAssetResult, UploadAssetUseCase
 from bento.domain.asset_sources import AssetSource
 from bento.domain.assets import Asset, AssetMode, AssetOrigin, MediaSubtype
@@ -16,6 +15,7 @@ from bento.domain.media_buckets import BucketKind
 from bento.domain.photo_layout import Placement
 from bento.domain.photo_time import CaptureTime, resolve_capture_time
 from bento.domain.storage import BlobKind, BlobRef
+from bento.ports.ingestion import ExtractedUploadMetadata, MediaFacts
 from bento.ports.manifest import ManifestJournalPort
 from bento.ports.repositories import AssetRepositoryPort, ClockPort
 

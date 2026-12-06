@@ -19,18 +19,25 @@ from tests.unit.models.model_fakes import DEFAULT_MODEL_ID, ServiceKit, files_un
 from bento.adapters.db.clock import SystemClock
 from bento.adapters.settings import SQLiteSettingsRepository
 from bento.application.settings import EditableSettingsService
-from bento.application.smart_search.activation import DownloadJobResult, InstallState, ModelInstallRecord
-from bento.application.smart_search.reembed import EmbeddingSpaceState, ReembedService
+from bento.application.smart_search.activation import DownloadJobResult
+from bento.application.smart_search.reembed import ReembedService
 from bento.application.storage_maintenance import StorageMaintenanceStatus, StorageReclaimResult
 from bento.domain.assets import Asset
 from bento.domain.jobs import JobType
 from bento.domain.settings_registry import EMBEDDINGS_PROVIDER_CHOICES, SMART_SEARCH_MODEL_IDS
-from bento.domain.smart_search import EmbeddingSpace, SmartSearchState, SmartSearchStatus, space_id_for
+from bento.domain.smart_search import (
+    EmbeddingSpace,
+    EmbeddingSpaceState,
+    SmartSearchState,
+    SmartSearchStatus,
+    space_id_for,
+)
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http import host_resources as host_resources_module
 from bento.interfaces.http.host_resources import HostResources, physical_ram_bytes
 from bento.interfaces.http.main import create_app
 from bento.interfaces.http.routes import StorageMaintenanceDependencies
+from bento.ports.models import InstallState, ModelInstallRecord
 
 GIB = 1024**3
 OLD_REVISION = "aaaaaaa1"

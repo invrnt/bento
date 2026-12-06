@@ -23,7 +23,6 @@ from tests.integration.fake_telegram.support import make_device, sign_in
 
 from bento.adapters.db.engine import sqlite_url
 from bento.adapters.security import StreamingBlobCipher, VaultCrypto
-from bento.application.media.service import GeneratedMediaFile
 from bento.domain.assets import Asset, AssetMetadata
 from bento.domain.errors import ValidationFailedError
 from bento.domain.jobs import JobType
@@ -34,6 +33,7 @@ from bento.infrastructure.settings import Settings
 from bento.infrastructure.storage_pipeline import StoragePipelineComponents, build_storage_pipeline
 from bento.interfaces.worker.storage_pipeline import StoragePipelineJobHandler
 from bento.ports.blob_store import RemoteBlobUpload
+from bento.ports.media import GeneratedMediaFile
 
 API_ROOT = Path(__file__).parents[3]
 

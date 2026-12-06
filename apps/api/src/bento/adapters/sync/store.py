@@ -27,11 +27,10 @@ from bento.adapters.sync.records import (
     system_now,
     system_now_ms,
 )
-from bento.application.sync.ports import AssetHoldState, OutboxBacklog
 from bento.domain.errors import ValidationFailedError
 from bento.domain.storage import BlobKind
 from bento.domain.sync import Hlc, SyncEntity, SyncOperation, SyncOpKind
-from bento.ports.sync import OutboxEntry
+from bento.ports.sync import AssetHoldState, OutboxBacklog, OutboxEntry
 
 _CHUNK = 500
 

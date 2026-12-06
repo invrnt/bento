@@ -10,7 +10,6 @@ import pytest
 
 from bento.adapters.security import VaultCrypto
 from bento.application.sync.batching import held_asset_id, plan_flush, split_batches
-from bento.application.sync.codec import b64url_decode, b64url_encode, decode_vector, encode_vector
 from bento.application.sync.envelope import envelope_epoch
 from bento.application.sync.keys import (
     KeysGrant,
@@ -19,13 +18,13 @@ from bento.application.sync.keys import (
     merge_granted_keyring,
     parse_keys_message,
 )
-from bento.application.sync.merge import cycle_breaker, find_folder_cycle
-from bento.application.sync.ports import AssetHoldState
 from bento.application.sync.snapshot import parse_snapshot, snapshot_payload
 from bento.domain.errors import IntegrityError, ValidationFailedError
 from bento.domain.security import VaultKeyring
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
-from bento.ports.sync import EntityState, OutboxEntry
+from bento.domain.sync_codec import b64url_decode, b64url_encode, decode_vector, encode_vector
+from bento.domain.sync_merge import cycle_breaker, find_folder_cycle
+from bento.ports.sync import AssetHoldState, EntityState, OutboxEntry
 
 KEY_A, KEY_B, KEY_C = b"a" * 32, b"b" * 32, b"c" * 32
 

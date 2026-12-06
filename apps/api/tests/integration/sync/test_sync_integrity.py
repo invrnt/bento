@@ -40,13 +40,13 @@ from bento.adapters.fake_telegram.cloud import DocumentUpload
 from bento.application.activity import ActivityInputs, build_activity
 from bento.application.drive import CreateFolderCommand
 from bento.application.sync import AssetIndexRecorder, SyncPolicy
-from bento.application.sync.asset_index import MAX_INDEX_TEXT_BYTES
 from bento.application.sync.keys import build_keys_message
 from bento.application.sync.status import SyncStatusService
 from bento.domain.activity import AttentionKind
 from bento.domain.backup import BackupPolicy
 from bento.domain.security import SealPurpose, VaultKeyring
 from bento.domain.sync import SyncEntity, SyncMessageKind
+from bento.domain.sync_index import MAX_INDEX_TEXT_BYTES
 from bento.domain.telegram import TelegramMediaKind
 from bento.domain.vault import VaultHeader
 

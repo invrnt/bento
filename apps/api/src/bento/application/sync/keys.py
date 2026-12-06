@@ -25,10 +25,11 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from bento.application.pairing import decode_public_key
-from bento.application.sync.codec import b64url_decode, b64url_encode
-from bento.application.sync.state import REMOVED_DEVICES, SyncStateValues
+from bento.application.sync.state import SyncStateValues
 from bento.domain.errors import IntegrityError, ValidationFailedError
 from bento.domain.security import DeviceIdentity, VaultKeyring
+from bento.domain.sync_codec import b64url_decode, b64url_encode
+from bento.domain.sync_state import REMOVED_DEVICES
 from bento.domain.vault import canonical_json
 from bento.ports.pairing import DeviceRepositoryPort
 from bento.ports.repositories import ClockPort

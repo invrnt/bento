@@ -15,12 +15,12 @@ from bento.application.devices import (
     telegram_device_model,
 )
 from bento.application.pairing import b64url_encode
-from bento.application.sync.codec import b64url_decode
 from bento.application.sync.keys import grant_auth_payload, parse_keys_message
 from bento.domain.account import TelegramAuthorization
 from bento.domain.devices import Device, DevicePlatform
 from bento.domain.errors import StorageUnavailableError, TelegramAccountError
 from bento.domain.sync import SyncMessageKind
+from bento.domain.sync_codec import b64url_decode
 from bento.domain.vault import VaultHeader
 
 NOW = datetime(2026, 10, 31, 12, tzinfo=UTC)

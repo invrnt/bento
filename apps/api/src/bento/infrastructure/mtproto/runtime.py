@@ -17,9 +17,9 @@ from bento.adapters.telegram_mtproto.chats import MtprotoTelegramChats
 from bento.adapters.telegram_mtproto.parts import MtprotoRemotePartStore
 from bento.adapters.telegram_mtproto.session import MtprotoSession
 from bento.adapters.telegram_mtproto.transport import MtprotoVaultTransport
-from bento.application.account import FLOOD_WAIT_REQUEST_KEY, FLOOD_WAIT_UNTIL_KEY
 from bento.application.devices import telegram_device_model
 from bento.application.vault import DeviceIdentityStore
+from bento.domain.account import FLOOD_WAIT_REQUEST_KEY, FLOOD_WAIT_UNTIL_KEY
 from bento.domain.settings import SettingSource
 from bento.infrastructure.db.engine import create_app_session_factory
 from bento.infrastructure.mtproto.client import TelethonClientFactory

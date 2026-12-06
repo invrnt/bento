@@ -21,7 +21,7 @@ from bento.adapters.db.models import (
     SyncStateModel,
     ThumbnailModel,
 )
-from bento.application.events import ChangeTopic
+from bento.domain.events import ChangeTopic
 
 
 class SQLiteChangeSignatures:

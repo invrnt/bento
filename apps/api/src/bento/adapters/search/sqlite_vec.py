@@ -31,12 +31,12 @@ from sqlalchemy import DateTime, bindparam, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from bento.adapters.db.engine import session_scope
-from bento.application.smart_search.reembed import EmbeddingSpaceState
 from bento.domain.indexing import EmbeddingRecord
 from bento.domain.smart_search import (
     LEGACY_SPACE_PREFIX,
     MAX_CHUNKS_PER_ASSET,
     EmbeddingSpace,
+    EmbeddingSpaceState,
     InvalidEmbeddingSpaceError,
     best_chunk_scores,
     legacy_space_id,

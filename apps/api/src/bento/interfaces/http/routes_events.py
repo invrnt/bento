@@ -12,8 +12,9 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from bento.application.events import MAX_STREAM_SECONDS, ChangeEvent, ChangeTopic, LibraryEventsService
+from bento.application.events import MAX_STREAM_SECONDS, ChangeEvent, LibraryEventsService
 from bento.domain.errors import DomainError, ValidationFailedError
+from bento.domain.events import ChangeTopic
 from bento.interfaces.http.routes_content import error_response, pipeline
 
 router = APIRouter()

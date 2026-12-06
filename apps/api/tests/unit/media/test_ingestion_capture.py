@@ -5,13 +5,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from bento.application.ingestion import AssetIngestionService, UploadedAssetFile
-from bento.application.ingestion.metadata import UNSET_UPLOADED_AT, ExtractedUploadMetadata
 from bento.application.upload import UploadAssetCommand
 from bento.domain.asset_sources import AssetSource, AssetSourceKind
 from bento.domain.assets import MediaSubtype
 from bento.domain.media_buckets import BucketKind
 from bento.domain.photo_layout import Placement
 from bento.domain.photo_time import CaptureEvidence, CaptureSource
+from bento.ports.ingestion import UNSET_UPLOADED_AT, ExtractedUploadMetadata
 
 NOW = datetime(2024, 6, 1, 12, 0, tzinfo=UTC)
 

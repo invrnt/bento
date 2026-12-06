@@ -27,14 +27,6 @@ from bento.adapters.search.sqlite_fts import (
     preferred_text_rows,
 )
 from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex, Vector
-from bento.application.search.parser import ParsedSearchQuery, QueryIntent, parse_search_query
-from bento.application.search.scoring import (
-    ScoreParts,
-    fuse_scores,
-    hybrid_text_score,
-    recency_score,
-    weights_for_intent,
-)
 from bento.domain.assets import Asset, AssetKind, ProcessingState
 from bento.domain.indexing import EmbeddingRecord, OCRBlock
 from bento.domain.search import (
@@ -48,6 +40,14 @@ from bento.domain.search import (
     SearchResultType,
     SearchSnippet,
     build_snippet,
+)
+from bento.domain.search_parser import ParsedSearchQuery, QueryIntent, parse_search_query
+from bento.domain.search_scoring import (
+    ScoreParts,
+    fuse_scores,
+    hybrid_text_score,
+    recency_score,
+    weights_for_intent,
 )
 from bento.domain.search_terms import LexicalQuery, lexical_query, match_score, sql_needles
 from bento.domain.smart_search import (

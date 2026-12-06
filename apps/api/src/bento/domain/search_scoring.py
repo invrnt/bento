@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from bento.application.search.parser import QueryIntent
+from bento.domain.search_parser import QueryIntent
 
 
 @dataclass(frozen=True, slots=True)

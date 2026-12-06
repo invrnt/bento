@@ -20,11 +20,11 @@ from bento.adapters.media import (
 from bento.adapters.repositories import SQLiteAssetRepository
 from bento.adapters.storage.local_blob_store import LocalBlobStoreAdapter
 from bento.application.media import MediaProcessingService
-from bento.application.media.service import GeneratedMediaFile
 from bento.domain.assets import Asset, AssetKind, AssetMetadata, AssetMode, ProcessingState
 from bento.domain.jobs import JobStatus, JobType
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
 from bento.interfaces.worker.dispatch import WorkerDispatcher
+from bento.ports.media import GeneratedMediaFile
 
 
 def test_thumbnail_job_creates_blob_thumbnail_records_and_files(tmp_path: Path) -> None:

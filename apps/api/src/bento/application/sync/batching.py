@@ -16,12 +16,11 @@ import logging
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from bento.application.sync.asset_index import MAX_INDEX_OP_BYTES, fit_index_fields
-from bento.application.sync.ports import AssetHoldState
 from bento.domain.storage import BlobKind
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
+from bento.domain.sync_index import MAX_INDEX_OP_BYTES, fit_index_fields
 from bento.domain.vault import canonical_json
-from bento.ports.sync import OutboxEntry
+from bento.ports.sync import AssetHoldState, OutboxEntry
 
 LOGGER = logging.getLogger("bento.sync.batching")
 

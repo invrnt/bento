@@ -75,12 +75,12 @@ from bento.adapters.sync.records import (
     system_now_ms,
     trusted_clock,
 )
-from bento.application.sync.merge import cycle_breaker, find_folder_cycle
-from bento.application.sync.state import BOOTSTRAP, LAST_NOTICE, PENDING_INDEX_PREFIX, REMOVED_DEVICES
 from bento.domain.assets import AssetKind, AssetMode, ProcessingState
 from bento.domain.devices import DevicePlatform
 from bento.domain.storage import BlobKind
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
+from bento.domain.sync_merge import cycle_breaker, find_folder_cycle
+from bento.domain.sync_state import BOOTSTRAP, LAST_NOTICE, PENDING_INDEX_PREFIX, REMOVED_DEVICES
 from bento.ports.indexing import SyncIndexTriggerPort
 from bento.ports.sync import EntityState
 

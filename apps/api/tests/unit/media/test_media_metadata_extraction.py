@@ -20,8 +20,8 @@ from tests.fixtures.media.builders import (
 from bento.adapters.media import metadata as metadata_module
 from bento.adapters.media.metadata import LocalUploadMetadataExtractor, gps_datetime_utc, sniff_mime_type
 from bento.adapters.media.video_tags import VideoTags
-from bento.application.ingestion.metadata import ExtractedUploadMetadata
 from bento.domain.assets import MediaSubtype
+from bento.ports.ingestion import ExtractedUploadMetadata
 
 CAMERA = ExifSpec(
     make=" Google ",

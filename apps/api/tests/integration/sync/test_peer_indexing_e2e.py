@@ -51,7 +51,7 @@ from bento.application.indexing.ocr import OCRIndexingService
 from bento.application.indexing.peer_sync import SyncPeerIndexingTrigger
 from bento.application.indexing.reindex import ReindexService
 from bento.application.settings import EditableSettingsService
-from bento.application.sync.asset_index import AssetIndexRecorder, embedding_fields, ocr_fields
+from bento.application.sync.asset_index import AssetIndexRecorder
 from bento.domain.asset_sources import AssetSourceKind
 from bento.domain.assets import AssetKind, AssetMode
 from bento.domain.indexing import OCRBlock
@@ -61,6 +61,7 @@ from bento.domain.security import EncryptionMode
 from bento.domain.smart_search import EmbeddingSpace, Vector
 from bento.domain.storage import BlobKind, BlobRef
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
+from bento.domain.sync_index import embedding_fields, ocr_fields
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 

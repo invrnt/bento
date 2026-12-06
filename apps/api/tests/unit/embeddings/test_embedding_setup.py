@@ -8,7 +8,10 @@ from types import SimpleNamespace
 from typing import Any
 
 from bento.adapters.embeddings import DisabledEmbeddingProvider, LlamaCppEmbeddingProvider, MockEmbeddingProvider
-from bento.adapters.runtime.embedding_setup import (
+from bento.adapters.runtime.llama_server_process import ExternalEmbeddingServer, LlamaServerProcess
+from bento.application.smart_search.runtime import endpoint_file_path, write_endpoint_file
+from bento.domain.smart_search import ModelFile, ModelSpec, parse_manifest
+from bento.infrastructure.embedding_setup import (
     LEGACY_DEFAULT_SERVER_URL,
     SettingsRuntimeTargets,
     build_query_provider,
@@ -17,9 +20,6 @@ from bento.adapters.runtime.embedding_setup import (
     configured_server_url,
     embedding_threads,
 )
-from bento.adapters.runtime.llama_server_process import ExternalEmbeddingServer, LlamaServerProcess
-from bento.application.smart_search.runtime import endpoint_file_path, write_endpoint_file
-from bento.domain.smart_search import ModelFile, ModelSpec, parse_manifest
 from bento.ports.models import EndpointInfo, InstalledModel
 
 MANIFEST = json.loads((Path(__file__).parents[1] / "smart_search" / "manifest_v1.json").read_text(encoding="utf-8"))

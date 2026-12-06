@@ -6,8 +6,9 @@ import asyncio
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from bento.application.activity import ActivityService, ActivitySnapshot, FailedImport, FailedUpload, NewDevice
+from bento.application.activity import ActivityService
 from bento.domain.backup import BackupPolicy
+from bento.ports.activity import ActivitySnapshot, FailedImport, FailedUpload, NewDevice
 from bento.ports.device import NotifierEvent
 
 NOW = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)

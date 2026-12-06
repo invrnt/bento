@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from bento.application.search import QueryIntent
-from bento.application.search.parser import parse_search_query
-from bento.application.search.scoring import ScoreParts, ScoreWeights, fuse_scores, recency_score, weights_for_intent
+from bento.domain.search_parser import QueryIntent, parse_search_query
+from bento.domain.search_scoring import ScoreParts, ScoreWeights, fuse_scores, recency_score, weights_for_intent
 
 
 def test_query_intent_parses_document_scene_and_dates() -> None:

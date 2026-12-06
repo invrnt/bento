@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
 
@@ -11,6 +11,7 @@ from bento.domain.manifest import ManifestEntityType, ManifestEventType
 from bento.domain.storage import BlobKind, BlobRef
 from bento.ports.blob_store import BlobStorePort
 from bento.ports.manifest import ManifestJournalPort
+from bento.ports.media import GeneratedMediaFile
 from bento.ports.repositories import AssetRepositoryPort, ClockPort
 
 
@@ -40,20 +41,6 @@ class MediaGeneratorPort(Protocol):
     async def generate(self, asset: Asset, source_path: Path) -> tuple[GeneratedMediaFile, ...]: ...
 
     async def cleanup(self, generated_files: tuple[GeneratedMediaFile, ...]) -> None: ...
-
-
-@dataclass(frozen=True, slots=True)
-class GeneratedMediaFile:
-    path: Path
-    kind: BlobKind
-    filename: str
-    mime_type: str
-    size_bytes: int
-    sha256: str
-    width: int | None = None
-    height: int | None = None
-    thumbhash: str | None = None
-    """Base64 ThumbHash, set on the 256 px thumbnail only (`adapters/media/thumbhash.py`)."""
 
 
 class MediaProcessingService:
