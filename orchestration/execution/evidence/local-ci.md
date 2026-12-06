@@ -302,3 +302,47 @@ BUILD FAILED in 29s
 183 actionable tasks: 39 executed, 144 from cache
 ```
 </details>
+
+### Local CI FAIL — `903d8ac230` (fix/backup-progress)
+
+- Commit `903d8ac230184a29889c54c5dd2522b91c79fc6f` · tree `cfb2758416ec8b74026fea51a7e61857e593d890` · Android: split PhoneStep country row (detekt LongMethod)
+- Ran 2026-12-05T21:01:02-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 4m31s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/903d8ac230-20261205-205630`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | FAIL | 4m29s | exit 1; BUILD FAILED in 4m 28s; 55 tests completed, 1 failed |
+
+<details><summary>Failure tails</summary>
+
+`android-fast--gradle.log`
+```
+Execution failed for task ':feature:onboarding:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/jc/.cache/bento-local-ci/wt/903d8ac230-20261205-205630/apps/android/feature/onboarding/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Execution failed for task ':feature:pairing:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/jc/.cache/bento-local-ci/wt/903d8ac230-20261205-205630/apps/android/feature/pairing/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+==============================================================================
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 4m 28s
+919 actionable tasks: 473 executed, 446 from cache
+```
+</details>
