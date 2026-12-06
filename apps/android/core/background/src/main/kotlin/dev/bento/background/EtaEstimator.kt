@@ -13,8 +13,13 @@ class EtaEstimator(private val windowMs: Long = WINDOW_MS) {
     @Synchronized
     fun record(nowMs: Long, bytesDone: Long) {
         val last = samples.lastOrNull()
-        // A new transfer (counter went back) or a clock jump backwards starts over.
-        if (last != null && (bytesDone < last.bytes || nowMs < last.atMs)) reset()
+        // A clock jump backwards or a new transfer (counter fell far back) starts over; a small dip (bytes in flight
+        // handed over to the confirmed count) is not progress lost, so that sample is just skipped.
+        if (last != null && (nowMs < last.atMs || bytesDone < last.bytes * (1 - DIP_TOLERANCE))) {
+            reset()
+        } else if (last != null && bytesDone < last.bytes) {
+            return
+        }
         if (firstAtMs == null) firstAtMs = nowMs
         samples.addLast(Sample(nowMs, bytesDone))
         prune(nowMs)
@@ -52,6 +57,7 @@ class EtaEstimator(private val windowMs: Long = WINDOW_MS) {
 
     companion object {
         const val WINDOW_MS = 2 * 60_000L
+        const val DIP_TOLERANCE = 0.25
 
         /** Compact duration: "3 min", "1 h 20 min", "2 h" (minutes rounded up, at least 1 min). */
         fun format(seconds: Long): String {

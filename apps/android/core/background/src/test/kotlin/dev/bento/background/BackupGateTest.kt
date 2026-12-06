@@ -62,6 +62,14 @@ class EtaEstimatorTest {
     }
 
     @Test
+    fun `a small dip keeps the window`() {
+        val eta = EtaEstimator()
+        for (s in 0..120 step 10) eta.record(s * 1000L, s * 1_000_000L)
+        eta.record(125_000, 110_000_000) // in-flight bytes handed over to the confirmed count
+        assertEquals(180L, eta.etaSeconds(180_000_000, 120_000))
+    }
+
+    @Test
     fun `reset clears the window`() {
         val eta = EtaEstimator()
         eta.record(0, 0)

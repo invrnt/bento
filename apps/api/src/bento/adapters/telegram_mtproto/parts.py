@@ -17,6 +17,7 @@ from typing import Any
 
 from telethon import errors, types
 
+from bento.adapters import upload_meter
 from bento.adapters.telegram_mtproto.session import MtprotoSession
 from bento.adapters.telegram_mtproto.upload import upload_input_file
 from bento.domain.errors import IntegrityError, StorageUnavailableError, ValidationFailedError
@@ -38,7 +39,11 @@ class MtprotoRemotePartStore:
 
             async def upload(client: Any) -> Any:
                 channel = await self._session.input_peer(client, layout.files_channel_id)
-                handle = await upload_input_file(client, source, name=filename, progress=self._progress())
+                token = upload_meter.start()
+                try:
+                    handle = await upload_input_file(client, source, name=filename, progress=self._progress(token))
+                finally:
+                    upload_meter.finish(token)
                 return await client.send_file(
                     channel,
                     handle,
@@ -66,9 +71,13 @@ class MtprotoRemotePartStore:
                     async def upload(client: Any, files: list[str] = chunk) -> Any:
                         channel = await self._session.input_peer(client, layout.files_channel_id)
                         # Small blobs side by side (each has its own byte counter for the bandwidth budget).
-                        handles = await asyncio.gather(
-                            *(upload_input_file(client, file, parallel=2, progress=self._progress()) for file in files)
-                        )
+                        token = upload_meter.start()
+                        try:
+                            handles = await asyncio.gather(
+                                *(upload_input_file(client, file, parallel=2, progress=self._progress(token)) for file in files)
+                            )
+                        finally:
+                            upload_meter.finish(token)
                         return await client.send_file(channel, list(handles), force_document=True, silent=True)
 
                     messages = await self._session.call(upload)
@@ -161,7 +170,7 @@ class MtprotoRemotePartStore:
                 return position - offset
         raise StorageUnavailableError(StorageBackend.TELEGRAM.value)
 
-    def _progress(self) -> Any:
+    def _progress(self, token: int | None = None) -> Any:
         sent = 0
 
         async def progress(current: float, total: float) -> None:
@@ -170,6 +179,8 @@ class MtprotoRemotePartStore:
             delta = int(current) - sent
             if delta > 0:
                 sent = int(current)
+                if token is not None:
+                    upload_meter.add(token, delta)
                 await self._session.transfers.consume_upload(delta)
 
         return progress
