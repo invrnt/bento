@@ -1,0 +1,5 @@
+# Mechanical commits that `git blame` should skip.
+# Enable once per clone: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Adopt Ruff, Biome, EditorConfig and import-linter; format the codebase
+06963c1211e985772e9709a5242eeebcf29853be
