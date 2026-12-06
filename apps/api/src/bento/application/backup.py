@@ -42,6 +42,7 @@ from bento.ports.backup import (
     MediaLibraryPort,
     MediaReconcileState,
     MediaStoreCursorPort,
+    StagedUploadsPort,
 )
 from bento.ports.device import NotifierPort
 from bento.ports.jobs import JobQueuePort
@@ -64,6 +65,8 @@ MAX_LABEL_LENGTH = 255
 MAX_PATH_LENGTH = 4096
 SETTLE_SECONDS = 3.0
 """Files modified more recently than this are still being written; they wait for the next batch."""
+STAGING_RETRY_SECONDS = 5
+"""How soon a backup run held back by a full staging area looks again (uploads drain it meanwhile)."""
 RECONCILE_INTERVAL = timedelta(hours=12)
 """Full MediaStore bucket listing at most this often; incremental `media_changes` in between."""
 MAX_CHANGE_PAGES = 200
@@ -458,8 +461,12 @@ class BackupService:
         device_id: DeviceIdResolver | None = None,
         notifier: NotifierPort | None = None,
         reconcile_interval: timedelta = RECONCILE_INTERVAL,
+        staged: StagedUploadsPort | None = None,
+        staging_budget: Callable[[], int] | None = None,
     ) -> None:
         self._notifier = notifier
+        self._staged = staged
+        self._staging_budget = staging_budget
         self._media = media
         self._media_staging = media_staging
         self._media_catalog = media_catalog
@@ -851,11 +858,15 @@ class BackupService:
         failed = 0
         failed_sources: set[str] = set()
         touched: set[str] = set()
+        staging_full = False
         for file in batch:
             source = sources.get(file.source_id)
             if source is None or not source.enabled:
                 continue
             check_safe_boundary()  # bounded runs stop between files; the rest stays pending
+            if await self._staging_full():
+                staging_full = True
+                break
             touched.add(source.id)
             outcome = await self._upload_one(source, file, policy)
             if outcome is None:
@@ -872,8 +883,21 @@ class BackupService:
             if source.one_shot:
                 await self._finish_one_shot(source, await self._files.counts(source_id))
         if batch and await self._files.pending(limit=1):
-            await self.ensure_upload_job(delay_seconds=self._settle_seconds if unsettled and not processed else 0)
+            if staging_full:
+                delay = STAGING_RETRY_SECONDS
+            else:
+                delay = self._settle_seconds if unsettled and not processed else 0
+            await self.ensure_upload_job(delay_seconds=delay)
         return processed
+
+    async def _staging_full(self) -> bool:
+        """Prepared originals wait in the local blob store until they reach Telegram: stop preparing more once they
+        fill the staging budget (a share of free space), so a big first backup never copies the whole library.
+        One file always fits when nothing is staged."""
+        if self._staged is None or self._staging_budget is None:
+            return False
+        staged = await self._staged.staged_bytes()
+        return staged > 0 and staged >= self._staging_budget()
 
     async def _finish_one_shot(self, source: BackupSource, counts: dict[str, int]) -> None:
         """A one-shot import is removed once scanned with nothing left to upload; failures keep it for retry."""

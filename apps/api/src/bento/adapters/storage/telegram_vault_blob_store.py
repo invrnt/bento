@@ -1,9 +1,14 @@
 """Encrypted blobs in the vault Files channel (architecture/telegram-first.md § Blob format v2, § Rate and size).
 
-A blob is one continuous v2 ciphertext stream split into `<random>.bpart` documents of `part_size` bytes, so a
+A blob is one continuous v2 ciphertext stream split into `<opaque>.bpart` documents of `part_size` bytes, so a
 plaintext range maps to ciphertext segments and then to `(part, offset_in_part)`. Uploads are resumable at part
 granularity through `upload_sessions`: the session id is derived from the source content, and its saved
 `file_salt`/`nonce_prefix` are reused only for the very same bytes, which makes the re-encryption identical.
+
+Sends are idempotent across crashes: a part's document name is derived from its session (`_part_filename`), so
+when a resumed session is about to send a part again, a part store that can look documents up (`PartLocator`)
+first checks whether the earlier attempt's message reached the channel (answer lost, or the process died before
+the part was recorded) and adopts it when name and size match, instead of posting a duplicate.
 
 Works with any `RemotePartStorePort` (MTProto or the fake cloud).
 """
@@ -17,7 +22,7 @@ import shutil
 import tempfile
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
@@ -70,6 +75,8 @@ class UploadSession:
     state: str
     created_at: datetime
     updated_at: datetime
+    resumed: bool = field(default=False, compare=False)
+    """Loaded from the store, not created by this attempt: an earlier attempt may have sent the next part."""
 
     @property
     def bytes_done(self) -> int:
@@ -97,6 +104,13 @@ class PartBatchUploader(Protocol):
     """Optional capability of a part store: one album request for up to 10 documents."""
 
     async def upload_parts(self, layout: VaultLayout, items: Sequence[tuple[Path, str]]) -> tuple[RemotePart, ...]: ...
+
+
+@runtime_checkable
+class PartLocator(Protocol):
+    """Optional capability of a part store: find an already sent part document by its unique name and size."""
+
+    async def find_part(self, layout: VaultLayout, filename: str, size_bytes: int) -> RemotePart | None: ...
 
 
 async def upload_part_batch(
@@ -190,17 +204,16 @@ class TelegramVaultBlobStore:
         context = await self._vault.require()
         await self._sessions.purge_completed(before=self._clock.now() - COMPLETED_SESSION_TTL)
         session = await self._session_for(context, Path(source_ref), asset_id, kind, metadata)
-        if session.state != UploadState.COMPLETED:
-            with self._temp_file(".bcipher") as ciphertext:
-                await self._encrypt(context.keyring, Path(source_ref), ciphertext, session, metadata)
-                session = await self._upload_missing_parts(context, session, ciphertext)
-        return self._blob_ref(session, metadata.sha256)
+        return await self._store_session(context, session, Path(source_ref), metadata)
 
     async def store_many(self, uploads: Sequence[RemoteBlobUpload]) -> tuple[BlobRef, ...]:
         """Like `store` for each item, but small single-part blobs (thumbnails, previews) go up in albums of 10."""
         context = await self._vault.require()
+        await self._sessions.purge_completed(before=self._clock.now() - COMPLETED_SESSION_TTL)
         results: dict[int, BlobRef] = {}
         small: list[tuple[int, UploadSession, Path, RemoteBlobUpload]] = []
+        repeats: dict[int, int] = {}
+        queued: dict[str, int] = {}
         limit = min(self._small_blob_bytes, self._effective_part_size(context))
         batch_dir = self._new_temp_dir()
         try:
@@ -208,16 +221,23 @@ class TelegramVaultBlobStore:
                 session = await self._session_for(
                     context, Path(upload.source_ref), upload.asset_id, upload.kind, upload.metadata
                 )
-                if session.state == UploadState.COMPLETED:
+                if session.id in queued:
+                    repeats[index] = queued[session.id]  # the same content twice: one document, one ref
+                elif session.state == UploadState.COMPLETED:
                     results[index] = self._blob_ref(session, upload.metadata.sha256)
                 elif session.ciphertext_size <= limit and not session.completed_parts:
-                    ciphertext = batch_dir / f"{secrets.token_hex(12)}{PART_SUFFIX}"
+                    adopted = await self._adopt_sent_part(context, session, 0, session.ciphertext_size)
+                    if adopted is not None:
+                        completed = self._complete(replace(session, completed_parts=(adopted,)))
+                        await self._sessions.save(completed)
+                        results[index] = self._blob_ref(completed, upload.metadata.sha256)
+                        continue
+                    ciphertext = batch_dir / _part_filename(session, 0)
                     await self._encrypt(context.keyring, Path(upload.source_ref), ciphertext, session, upload.metadata)
                     small.append((index, session, ciphertext, upload))
+                    queued[session.id] = index
                 else:
-                    results[index] = await self.store(
-                        upload.source_ref, asset_id=upload.asset_id, kind=upload.kind, metadata=upload.metadata
-                    )
+                    results[index] = await self._store_session(context, session, Path(upload.source_ref), upload.metadata)
             for offset in range(0, len(small), ALBUM_SIZE):
                 chunk = small[offset : offset + ALBUM_SIZE]
                 remotes = await upload_part_batch(
@@ -228,6 +248,8 @@ class TelegramVaultBlobStore:
                     completed = self._complete(replace(session, completed_parts=(remote,)))
                     await self._sessions.save(completed)
                     results[index] = self._blob_ref(completed, upload.metadata.sha256)
+            for index, first in repeats.items():
+                results[index] = results[first]
         finally:
             await asyncio.to_thread(shutil.rmtree, batch_dir, True)
         return tuple(results[index] for index in range(len(uploads)))
@@ -304,6 +326,15 @@ class TelegramVaultBlobStore:
 
     # Internals
 
+    async def _store_session(
+        self, context: VaultContext, session: UploadSession, source: Path, metadata: AssetMetadata
+    ) -> BlobRef:
+        if session.state != UploadState.COMPLETED:
+            with self._temp_file(".bcipher") as ciphertext:
+                await self._encrypt(context.keyring, source, ciphertext, session, metadata)
+                session = await self._upload_missing_parts(context, session, ciphertext)
+        return self._blob_ref(session, metadata.sha256)
+
     async def _session_for(
         self, context: VaultContext, source: Path, asset_id: str | None, kind: BlobKind, metadata: AssetMetadata
     ) -> UploadSession:
@@ -318,7 +349,7 @@ class TelegramVaultBlobStore:
             if session.state == UploadState.COMPLETED and session.params.epoch in keyring.keys:
                 return session
             if session.plaintext_size == size and session.params.epoch == keyring.current_epoch:
-                return replace(session, source_path=str(source))
+                return replace(session, source_path=str(source), resumed=True)
             # Restart with the current epoch: never leave parts sealed with a superseded key behind.
             if session.completed_parts:
                 await self._parts.delete_parts(session.completed_parts)
@@ -355,13 +386,16 @@ class TelegramVaultBlobStore:
         # Parts are uploaded in order, so a resumed session keeps the split it started with.
         part_size = completed[0].size_bytes if completed else self._effective_part_size(context)
         count = max(1, -(-total // part_size))
-        for index in range(len(completed), count):
+        first_missing = len(completed)
+        for index in range(first_missing, count):
             start = index * part_size
             length = min(part_size, total - start)
-            filename = f"{secrets.token_hex(12)}{PART_SUFFIX}"
-            if count == 1:
+            filename = _part_filename(session, index)
+            # Parts go up one after another, so only the first missing one can have been sent but not recorded.
+            remote = await self._adopt_sent_part(context, session, index, length) if index == first_missing else None
+            if remote is None and count == 1:
                 remote = await self._parts.upload_part(context.layout, ciphertext, filename=filename)
-            else:
+            elif remote is None:
                 with self._temp_file(PART_SUFFIX) as part_file:
                     await asyncio.to_thread(_copy_range, ciphertext, part_file, start, length)
                     remote = await self._parts.upload_part(context.layout, part_file, filename=filename)
@@ -372,6 +406,12 @@ class TelegramVaultBlobStore:
         session = self._complete(session)
         await self._sessions.save(session)
         return session
+
+    async def _adopt_sent_part(self, context: VaultContext, session: UploadSession, index: int, length: int) -> RemotePart | None:
+        """Part `index` of a resumed session already in the channel (sent, never recorded), or `None`."""
+        if not session.resumed or not isinstance(self._parts, PartLocator):
+            return None
+        return await self._parts.find_part(context.layout, _part_filename(session, index), length)
 
     def _blob_ref(self, session: UploadSession, sha256: str) -> BlobRef:
         return _blob_ref(session, sha256, cipher_header_sha256=self._cipher.header_digest(session.params))
@@ -508,6 +548,16 @@ def _require_remote(blob_ref: BlobRef) -> None:
 def _check_part_size(remote: RemotePart, expected: int) -> None:
     if remote.size_bytes != expected:
         raise IntegrityError("blob_part")
+
+
+def _part_filename(session: UploadSession, index: int) -> str:
+    """Opaque, unique name of part `index` of this session, the same on every attempt.
+
+    `blob_ref_id` is random per session (a restarted session gets a new one), so a name never points at a part of
+    another blob or of an abandoned session.
+    """
+    digest = hashlib.sha256(f"bento/v1/part:{session.id}:{session.blob_ref_id}:{index}".encode()).hexdigest()
+    return f"{digest[:24]}{PART_SUFFIX}"
 
 
 def _session_id(asset_id: str | None, kind: BlobKind, sha256: str, size: int) -> str:

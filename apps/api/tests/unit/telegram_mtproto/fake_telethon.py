@@ -159,6 +159,8 @@ class FakeTelethonClient:
             app_version="0.1.0", date_created=NOW, date_active=NOW, ip="", country="", region="",
         )
         self._channel_seq = 1_000_000_000
+        self.unindexed: set[str] = set()
+        """Search queries Telegram's index does not answer yet (a message sent moments ago)."""
 
     # Connection and auth
 
@@ -275,6 +277,11 @@ class FakeTelethonClient:
 
     async def send_file(self, entity: Any, file: Any, **kwargs: Any) -> Any:
         self._fail("send_file")
+        result = await self._send_file(entity, file, **kwargs)
+        self._fail("send_file_answer")  # Telegram posted the message, but its answer never arrived
+        return result
+
+    async def _send_file(self, entity: Any, file: Any, **kwargs: Any) -> Any:
         peer_id = _peer_id(entity)
         self.calls.append(("send_file", {"file": file, **kwargs}))
         callback = kwargs.get("progress_callback")
@@ -325,14 +332,16 @@ class FakeTelethonClient:
         channel = self.channel(_peer_id(entity))
         channel.messages = [item for item in channel.messages if item.id not in set(ids)]
 
-    async def iter_messages(self, entity: Any, *, min_id: int = 0, reverse: bool = False, offset_id: int = 0, filter: Any = None, limit: Any = None) -> AsyncIterator[FakeMessage]:
-        self.calls.append(("iter_messages", {"min_id": min_id, "reverse": reverse, "offset_id": offset_id, "filter": filter, "limit": limit}))
+    async def iter_messages(self, entity: Any, *, min_id: int = 0, reverse: bool = False, offset_id: int = 0, filter: Any = None, limit: Any = None, search: str | None = None) -> AsyncIterator[FakeMessage]:
+        self.calls.append(("iter_messages", {"min_id": min_id, "reverse": reverse, "offset_id": offset_id, "filter": filter, "limit": limit, "search": search}))
         messages = sorted(self.channel(_peer_id(entity)).messages, key=lambda item: item.id, reverse=not reverse)
         yielded = 0
         for message in messages:
             if message.id <= min_id or (offset_id and not reverse and message.id >= offset_id):
                 continue
             if filter is not None and not _matches(message, filter):
+                continue
+            if search is not None and (search in self.unindexed or not _found_by(message, search)):
                 continue
             if limit is not None and yielded >= limit:
                 return
@@ -459,6 +468,12 @@ def _matches(message: FakeMessage, server_filter: Any) -> bool:
     if isinstance(server_filter, types.InputMessagesFilterDocument):
         return message.document is not None
     return True
+
+
+def _found_by(message: FakeMessage, query: str) -> bool:
+    """Telegram's `messages.search` matches the text and a document's file name (case-insensitive)."""
+    needle = query.casefold()
+    return needle in message.message.casefold() or needle in (message.filename or "").casefold()
 
 
 def make_session(client: FakeTelethonClient, *, key_store: InMemoryKeyStore | None = None, **kwargs: Any) -> tuple[MtprotoSession, InMemoryKeyStore]:

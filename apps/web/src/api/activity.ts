@@ -8,6 +8,10 @@ export type TransferStats = {
   bytes_done: number;
   bytes_total: number;
   eta_seconds: number | null;
+  /** Original uploads of the current batch that reached the remote; downloads report 0. */
+  files_done?: number;
+  /** Files in the current batch: uploaded + uploading + queued + not yet prepared; downloads report 0. */
+  files_total?: number;
   queued: number;
 };
 

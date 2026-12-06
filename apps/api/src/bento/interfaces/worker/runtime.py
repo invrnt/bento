@@ -37,6 +37,7 @@ WorkerMode = Literal["full", "drain"]
 StoppedReason = Literal["idle", "deadline", "conditions", "error", "stopped"]
 IDLE_POLL_SECONDS = 1.0
 LANE_IDLE_SECONDS = 0.5
+SHORT_WAIT_SECONDS = 10.0
 UPLOAD_LANE_TYPES = frozenset({JobType.REMOTE_UPLOAD})
 HEALTHY_RUN_SECONDS = 60.0
 """Clean running after which a recorded crash no longer shows in Activity."""
@@ -218,47 +219,91 @@ class WorkerRuntime:
     async def run_until(self, deadline_epoch_ms: int, kinds: list[str] | None = None) -> RunResult:
         """Run eligible jobs (of `kinds`, or all) until `deadline_epoch_ms` or until none is eligible.
 
-        Uploads drain in their own lane beside the other jobs (see `_split_lanes`)."""
+        Uploads drain in their own lane beside the other jobs (see `_split_lanes`). Each lane keeps waiting while the
+        other still works (uploads free staging space that lets backup ingestion continue, ingestion queues uploads),
+        and a job due within `SHORT_WAIT_SECONDS` is waited for instead of ending the run."""
         types = _job_types(kinds)
         main_types, lane_types = _split_lanes(types)
         deadline = self._clock() + max(0.0, deadline_epoch_ms / 1000 - self._wall_clock())
-        main_done = asyncio.Event()
-        queued = asyncio.Event()
-
-        async def main() -> tuple[int, StoppedReason]:
-            try:
-                return await self._drain(main_types, deadline, lambda: True, lock=None, after_job=queued.set)
-            finally:
-                main_done.set()
-                queued.set()
-
-        async def lane() -> tuple[int, StoppedReason]:
-            if not lane_types:
-                return 0, "idle"
-            # Idle uploads wait while the main lane may still create some (backup ingestion queues one per file).
-            return await self._drain(lane_types, deadline, main_done.is_set, lock=asyncio.Lock(), idle=queued)
-
+        ran = 0
         progress_stop = asyncio.Event()
         progress = asyncio.create_task(self._progress_loop(progress_stop), name="bento-transfer-progress")
         try:
-            (main_ran, main_reason), (lane_ran, lane_reason) = await asyncio.gather(main(), lane())
+            while True:
+                lanes_ran, reason = await self._run_lanes(main_types, lane_types, deadline)
+                ran += lanes_ran
+                if reason != "idle":
+                    break
+                backlog = await self.backlog(types)
+                if backlog.runnable:
+                    if lanes_ran:
+                        continue  # one lane stopped just before the other queued work for it
+                    break
+                due = _seconds_until(backlog.next_run_after, self._wall_clock())
+                if due is None or due > SHORT_WAIT_SECONDS or self._clock() + due >= deadline:
+                    break
+                await asyncio.sleep(max(due, 0.05))
         finally:
             progress_stop.set()
             await progress
-        reasons = {main_reason, lane_reason}
-        reason: StoppedReason = "error" if "error" in reasons else "deadline" if "deadline" in reasons else "idle"
         await self._announce_attention(force=True)
         self._flush_notifications()
         backlog = await self.backlog(types)
         if reason == "idle" and backlog.deferred and not backlog.runnable:
             reason = "conditions"
         return RunResult(
-            ran=main_ran + lane_ran,
+            ran=ran,
             remaining=backlog.remaining,
             next_eligible_at=backlog.next_run_after,
             stopped_reason=reason,
             waiting={key.value: value for key, value in backlog.deferred.items()},
         )
+
+    async def _run_lanes(
+        self, main_types: frozenset[JobType] | None, lane_types: frozenset[JobType], deadline: float
+    ) -> tuple[int, StoppedReason]:
+        main_done, lane_done = asyncio.Event(), asyncio.Event()
+        main_idle, lane_idle = asyncio.Event(), asyncio.Event()
+        queued, uploaded = asyncio.Event(), asyncio.Event()  # wake the lane / the main loop
+
+        async def main() -> tuple[int, StoppedReason]:
+            try:
+                return await self._drain(
+                    main_types,
+                    deadline,
+                    lambda: lane_done.is_set() or lane_idle.is_set(),
+                    lock=None,
+                    after_job=queued.set,
+                    idle=uploaded,
+                    idle_flag=main_idle,
+                    on_idle=queued.set,
+                )
+            finally:
+                main_done.set()
+                queued.set()
+
+        async def lane() -> tuple[int, StoppedReason]:
+            try:
+                if not lane_types:
+                    return 0, "idle"
+                return await self._drain(
+                    lane_types,
+                    deadline,
+                    lambda: main_done.is_set() or main_idle.is_set(),
+                    lock=asyncio.Lock(),
+                    after_job=uploaded.set,
+                    idle=queued,
+                    idle_flag=lane_idle,
+                    on_idle=uploaded.set,
+                )
+            finally:
+                lane_done.set()
+                uploaded.set()
+
+        (main_ran, main_reason), (lane_ran, lane_reason) = await asyncio.gather(main(), lane())
+        reasons = {main_reason, lane_reason}
+        reason: StoppedReason = "error" if "error" in reasons else "deadline" if "deadline" in reasons else "idle"
+        return main_ran + lane_ran, reason
 
     async def _drain(
         self,
@@ -269,6 +314,8 @@ class WorkerRuntime:
         lock: asyncio.Lock | None,
         after_job: Callable[[], None] | None = None,
         idle: asyncio.Event | None = None,
+        idle_flag: asyncio.Event | None = None,
+        on_idle: Callable[[], None] | None = None,
     ) -> tuple[int, StoppedReason]:
         """Process `types` until `deadline`, or until none is eligible and `may_stop()` says nothing more will come.
 
@@ -282,9 +329,15 @@ class WorkerRuntime:
                     processed = await self._process_one(types=types, lock=lock)
                 if processed:
                     ran += 1
+                    if idle_flag is not None:
+                        idle_flag.clear()
                     if after_job is not None:
                         after_job()
                     continue
+                if idle_flag is not None and not idle_flag.is_set():
+                    idle_flag.set()
+                    if on_idle is not None:
+                        on_idle()
                 if may_stop():
                     return ran, "idle"
                 if idle is None:
@@ -395,3 +448,10 @@ def _job_types(kinds: list[str] | None) -> frozenset[JobType] | None:
         return frozenset(JobType(kind) for kind in kinds)
     except ValueError as exc:
         raise ValueError(f"Unknown job kind: {exc}") from None
+
+
+def _seconds_until(when: datetime | None, now_epoch: float) -> float | None:
+    if when is None:
+        return None
+    moment = when if when.tzinfo is not None else when.replace(tzinfo=UTC)
+    return moment.timestamp() - now_epoch

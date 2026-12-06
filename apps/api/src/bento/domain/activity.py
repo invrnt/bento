@@ -45,6 +45,8 @@ class TransferStats:
     bytes_total: int = 0
     bytes_done: int = 0
     eta_seconds: int | None = None
+    files_done: int = 0
+    files_total: int = 0
 
 
 @dataclass(frozen=True, slots=True)
