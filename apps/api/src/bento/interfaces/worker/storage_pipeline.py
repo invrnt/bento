@@ -185,8 +185,10 @@ class StoragePipelineLoop:
             queued = await self.components.pipeline.backfill()
             if queued:
                 LOGGER.info("Queued %s local blobs for encrypted upload", queued)
-        if ready and self._due("pack_thumbnails", self.pack_interval) and not await self.components.backup_jobs.has_waiting(
-            JobType.PACK_THUMBNAILS
+        if (
+            ready
+            and self._due("pack_thumbnails", self.pack_interval)
+            and not await self.components.backup_jobs.has_waiting(JobType.PACK_THUMBNAILS)
         ):
             await self.components.jobs.enqueue(type=JobType.PACK_THUMBNAILS, priority=1, payload={})
         if became_ready or (ready and self._due("pack_prefetch", self.prefetch_interval)):

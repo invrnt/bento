@@ -108,9 +108,7 @@ class ThumbnailPackReader:
         data = extract_entry(raw, entry, parsed.payload_offset)
         return PackedThumbnail(data=data, mime_type=entry.fmt.mime_type, etag=etag)
 
-    async def prefetch_newest(
-        self, *, max_packs: int = PREFETCH_MAX_PACKS, max_bytes: int = PREFETCH_MAX_BYTES
-    ) -> int:
+    async def prefetch_newest(self, *, max_packs: int = PREFETCH_MAX_PACKS, max_bytes: int = PREFETCH_MAX_BYTES) -> int:
         """Download and index the newest 1–2 uncached packs so top-of-timeline tiles load with 0 ms network latency."""
         candidates = await self._catalog.newest_packs(limit=max_packs)
         fetched = 0
@@ -189,7 +187,9 @@ class ThumbnailPackBuilder:
             threshold = REGULAR_PACK_THRESHOLD if has_packs else FIRST_PACK_THRESHOLD
             if len(ready) < threshold:
                 newest_created = max(item[5] for item in ready)
-                idle_ready = len(ready) >= IDLE_PACK_THRESHOLD and (self._clock.now() - newest_created) >= IDLE_PACK_WAIT
+                idle_ready = (
+                    len(ready) >= IDLE_PACK_THRESHOLD and (self._clock.now() - newest_created) >= IDLE_PACK_WAIT
+                )
                 if not idle_ready:
                     return 0
 
@@ -271,7 +271,9 @@ class ThumbnailPackBuilder:
             converted = self._transcoder(path)
             if converted is not None:
                 c_bytes, c_w, c_h, c_fmt = converted
-                if 0 < len(c_bytes) <= MAX_PACK_ENTRY_BYTES and (len(c_bytes) < len(raw) or len(raw) > MAX_PACK_ENTRY_BYTES):
+                if 0 < len(c_bytes) <= MAX_PACK_ENTRY_BYTES and (
+                    len(c_bytes) < len(raw) or len(raw) > MAX_PACK_ENTRY_BYTES
+                ):
                     return PackEntryInput(asset_id=asset_id, width=c_w, height=c_h, fmt=c_fmt, data=c_bytes)
         if len(raw) > MAX_PACK_ENTRY_BYTES:
             return None

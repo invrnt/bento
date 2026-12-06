@@ -60,9 +60,7 @@ def test_pack_build_sync_coalesced_single_download_and_slice_serving(tmp_path: P
         media_a = MediaProcessingService(
             assets=components_a.assets,
             blob_refs=components_a.blob_refs,
-            thumbnails=SQLiteThumbnailCatalog(
-                components_a.session_factory, components_a.clock, components_a.blob_refs
-            ),
+            thumbnails=SQLiteThumbnailCatalog(components_a.session_factory, components_a.clock, components_a.blob_refs),
             blob_store=components_a.local_store,
             materializer=components_a.materializer,
             generator=LocalMediaGenerator(data_a / "cache" / "gen"),

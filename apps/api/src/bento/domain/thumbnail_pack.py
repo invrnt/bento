@@ -82,9 +82,7 @@ def encode_pack(entries: Sequence[PackEntryInput]) -> bytes:
     if not entries:
         raise ValidationFailedError("Thumbnail pack requires at least one entry")
     if len(entries) > MAX_PACK_ENTRIES:
-        raise ValidationFailedError(
-            "Too many thumbnail pack entries", {"count": len(entries), "max": MAX_PACK_ENTRIES}
-        )
+        raise ValidationFailedError("Too many thumbnail pack entries", {"count": len(entries), "max": MAX_PACK_ENTRIES})
 
     ordered = sorted(entries, key=lambda item: item.asset_id.encode("utf-8"))
     seen: set[str] = set()

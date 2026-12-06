@@ -56,6 +56,7 @@ class MtprotoRemotePartStore:
         self._doc_cache: OrderedDict[tuple[int, int], tuple[float, Any]] = OrderedDict()
         self._pending_fetches: dict[int, dict[int, list[asyncio.Future[Any]]]] = defaultdict(dict)
         self._flush_tasks: dict[int, asyncio.Task[None]] = {}
+        self._bg_tasks: set[asyncio.Task[None]] = set()
 
     async def upload_part(self, layout: VaultLayout, source: Path, *, filename: str) -> RemotePart:
         async with self._session.transfers.upload_slot():
@@ -169,9 +170,7 @@ class MtprotoRemotePartStore:
                     handle.write(chunk)
                     return True
 
-                written = await self._stream(
-                    part, 0, write, coalesce=fast_lane, initial_document=prefetched
-                )
+                written = await self._stream(part, 0, write, coalesce=fast_lane, initial_document=prefetched)
         if written != part.size_bytes:
             destination.unlink(missing_ok=True)
             raise IntegrityError("blob_part")
@@ -258,9 +257,7 @@ class MtprotoRemotePartStore:
             force_refresh = True
         raise StorageUnavailableError(StorageBackend.TELEGRAM.value)
 
-    async def _resolve_document(
-        self, channel_id: int, message_id: int, *, force_refresh: bool, coalesce: bool
-    ) -> Any:
+    async def _resolve_document(self, channel_id: int, message_id: int, *, force_refresh: bool, coalesce: bool) -> Any:
         key = (channel_id, message_id)
         if not force_refresh:
             cached = self._doc_cache.get(key)
@@ -282,7 +279,9 @@ class MtprotoRemotePartStore:
             task = self._flush_tasks.pop(channel_id, None)
             if task is not None:
                 task.cancel()
-            asyncio.create_task(self._flush_channel_fetches(channel_id))
+            bg = asyncio.create_task(self._flush_channel_fetches(channel_id))
+            self._bg_tasks.add(bg)
+            bg.add_done_callback(self._bg_tasks.discard)
         elif channel_id not in self._flush_tasks:
             self._flush_tasks[channel_id] = asyncio.create_task(self._delayed_flush(channel_id))
         return await future
@@ -306,7 +305,7 @@ class MtprotoRemotePartStore:
                 resolved: dict[int, Any] = {message_ids[0]: message}
             else:
                 resolved = await self._fetch_many_messages(channel_id, message_ids)
-        except BaseException as exc:
+        except BaseException as exc:  # noqa: BLE001 - propagate any transport or cancellation error to waiting callers
             for futures in pending.values():
                 for fut in futures:
                     if not fut.done():

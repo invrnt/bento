@@ -51,9 +51,7 @@ def test_encode_pack_rejects_empty_duplicates_and_bounds() -> None:
     with pytest.raises(ValidationFailedError):
         encode_pack([PackEntryInput("asset_1", 10, 10, PackFormat.WEBP, b"x" * (MAX_PACK_ENTRY_BYTES + 1))])
     with pytest.raises(ValidationFailedError):
-        encode_pack(
-            [PackEntryInput(f"asset_{i}", 10, 10, PackFormat.WEBP, b"x") for i in range(MAX_PACK_ENTRIES + 1)]
-        )
+        encode_pack([PackEntryInput(f"asset_{i}", 10, 10, PackFormat.WEBP, b"x") for i in range(MAX_PACK_ENTRIES + 1)])
 
 
 def test_decode_pack_rejects_corrupt_header_truncation_and_overlapping_slices() -> None:

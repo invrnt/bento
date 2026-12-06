@@ -18,7 +18,6 @@ from bento.domain.errors import UnsupportedMediaTypeError
 from bento.domain.storage import BlobKind
 from bento.ports.media import GeneratedMediaFile
 
-
 MICRO_THUMB_MAX_SIDE = 256
 PREVIEW_IMAGE_MAX_SIDE = 1600
 PREVIEW_VIDEO_MAX_SIDE = 1024
@@ -38,7 +37,9 @@ def _webp_supported() -> bool:
         return False
 
 
-def _save_image(image: Any, target_dir: Path, label: str, *, webp: bool, webp_quality: int, jpeg_quality: int) -> tuple[Path, str, str]:
+def _save_image(
+    image: Any, target_dir: Path, label: str, *, webp: bool, webp_quality: int, jpeg_quality: int
+) -> tuple[Path, str, str]:
     rgb = image.convert("RGB")
     if webp:
         output = target_dir / f"{label}.webp"
