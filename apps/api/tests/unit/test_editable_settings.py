@@ -157,3 +157,35 @@ def test_fake_storage_backend_is_rejected_in_production() -> None:
 
     assert [issue.code for issue in issues] == ["storage_backend_unavailable"]
     assert _cross_validate({**base, "environment": "local"}, {}) == []
+
+
+def test_desktop_build_config_reaches_relay_and_site(monkeypatch, tmp_path) -> None:
+    """Desktop main forwards `build-config.json` as environment; without it the relay is disabled."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BENTO_RUNTIME_MODE", "desktop")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("BENTO_RELAY_URL", "wss://relay.bento.example")
+    monkeypatch.setenv("BENTO_PUBLIC_SITE_URL", "https://bento.example")
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.relay_url == "wss://relay.bento.example"
+        assert settings.public_site_url == "https://bento.example"
+        snapshot = settings.effective_snapshot
+        assert snapshot is not None
+        assert snapshot.values["relay_url"].locked
+    finally:
+        get_settings.cache_clear()
+
+
+def test_desktop_without_build_config_keeps_relay_unset(monkeypatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BENTO_RUNTIME_MODE", "desktop")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("BENTO_RELAY_URL", raising=False)
+    monkeypatch.delenv("BENTO_PUBLIC_SITE_URL", raising=False)
+    get_settings.cache_clear()
+    try:
+        assert get_settings().relay_url == ""
+    finally:
+        get_settings.cache_clear()
