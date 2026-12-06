@@ -3,11 +3,13 @@ import { useEffect, useState } from "react";
 import type { Album, AlbumsApi } from "../../api/albums";
 import { albumsApi } from "../../api/albums";
 import type { PhotosApi } from "../../api/photos";
+import { ActionContextMenu } from "../../components/ActionContextMenu";
 import { Badge } from "../../components/Badge";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import type { PhotosPageProps } from "../photos/PhotosPage";
 import { PhotosPage } from "../photos/PhotosPage";
+import { AlbumActionsMenu, albumMenuLabel, useAlbumActions } from "./AlbumActions";
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 
@@ -30,6 +32,12 @@ export function AlbumDetailPage({
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const albumActions = useAlbumActions({
+    api,
+    onDeleted: () => onBack(),
+    onRenamed: (renamed) =>
+      setAlbum((current) => (current ? { ...current, title: renamed.title, updated_at: renamed.updated_at } : renamed)),
+  });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
@@ -68,38 +76,49 @@ export function AlbumDetailPage({
   }
 
   const count = album.asset_ids.length;
+  const actions = albumActions.actionsFor(album);
 
   return (
-    <PhotosPage
-      {...rest}
-      albumsApi={api}
-      api={photosApi}
-      description={
-        <Badge size="md">
-          {count} {count === 1 ? t("photos.item") : t("photos.items")}
-        </Badge>
-      }
-      eyebrow={
-        <a
-          className="focus-ring -ml-1 inline-flex items-center gap-1 rounded-xs px-1 transition-colors hover:text-ink"
-          href="/albums"
-          onClick={(event) => {
-            event.preventDefault();
-            onBack();
-          }}
-        >
-          <ArrowLeft aria-hidden="true" className="size-3.5" />
-          {t("albums.back")}
-        </a>
-      }
-      fixedFilter={`album:${album.id}`}
-      onRemovedFromAlbum={(ids) =>
-        setAlbum((current) =>
-          current ? { ...current, asset_ids: current.asset_ids.filter((id) => !ids.includes(id)) } : current,
-        )
-      }
-      title={album.title}
-    />
+    <>
+      <PhotosPage
+        {...rest}
+        albumsApi={api}
+        api={photosApi}
+        description={
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge size="md">
+              {count} {count === 1 ? t("photos.item") : t("photos.items")}
+            </Badge>
+            <AlbumActionsMenu album={album} items={actions} />
+          </div>
+        }
+        eyebrow={
+          <a
+            className="focus-ring -ml-1 inline-flex items-center gap-1 rounded-xs px-1 transition-colors hover:text-ink"
+            href="/albums"
+            onClick={(event) => {
+              event.preventDefault();
+              onBack();
+            }}
+          >
+            <ArrowLeft aria-hidden="true" className="size-3.5" />
+            {t("albums.back")}
+          </a>
+        }
+        fixedFilter={`album:${album.id}`}
+        onRemovedFromAlbum={(ids) =>
+          setAlbum((current) =>
+            current ? { ...current, asset_ids: current.asset_ids.filter((id) => !ids.includes(id)) } : current,
+          )
+        }
+        title={
+          <ActionContextMenu items={actions} label={albumMenuLabel(album)}>
+            <span>{album.title}</span>
+          </ActionContextMenu>
+        }
+      />
+      {albumActions.dialogs}
+    </>
   );
 }
 

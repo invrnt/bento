@@ -18,9 +18,12 @@ export type AlbumsResponse = {
 export type AlbumsApi = {
   addAlbumItem(albumId: string, assetId: string): Promise<Album>;
   createAlbum(title: string): Promise<Album>;
+  /** Deletes the album only; its photos stay in the library. */
+  deleteAlbum(albumId: string): Promise<void>;
   getAlbum(albumId: string): Promise<Album>;
   listAlbums(options?: { cursor?: string | null; limit?: number }): Promise<AlbumsResponse>;
   removeAlbumItem(albumId: string, assetId: string): Promise<Album>;
+  renameAlbum(albumId: string, title: string): Promise<Album>;
 };
 
 type ApiRequest = <TResponse>(
@@ -46,6 +49,10 @@ export function createAlbumsApi(request: ApiRequest = apiClient.request): Albums
       return normalizeAlbum(raw);
     },
 
+    async deleteAlbum(albumId) {
+      await request<unknown>(`/photos/albums/${encodeURIComponent(albumId)}`, { method: "DELETE" });
+    },
+
     async getAlbum(albumId) {
       const raw = await request<unknown>(`/photos/albums/${encodeURIComponent(albumId)}`);
       return normalizeAlbum(raw);
@@ -67,6 +74,14 @@ export function createAlbumsApi(request: ApiRequest = apiClient.request): Albums
         `/photos/albums/${encodeURIComponent(albumId)}/items/${encodeURIComponent(assetId)}`,
         { method: "DELETE" },
       );
+      return normalizeAlbum(raw);
+    },
+
+    async renameAlbum(albumId, title) {
+      const raw = await request<unknown>(`/photos/albums/${encodeURIComponent(albumId)}`, {
+        body: { title },
+        method: "PATCH",
+      });
       return normalizeAlbum(raw);
     },
   };

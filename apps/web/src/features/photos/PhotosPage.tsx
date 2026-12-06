@@ -1,27 +1,14 @@
-import {
-  Eye,
-  Heart,
-  Images,
-  Import,
-  Search,
-  Send,
-  Sparkles,
-  SquareLibrary,
-  SquareMinus,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Heart, Images, Import, Search, Sparkles, SquareLibrary, SquareMinus, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Album, AlbumsApi } from "../../api/albums";
 import { albumsApi as defaultAlbumsApi } from "../../api/albums";
 import type { PhotoAsset, PhotosApi, SearchPhotoResult, TimelineFilter } from "../../api/photos";
-import { photosApi } from "../../api/photos";
+import { assetDownloadUrl, photosApi } from "../../api/photos";
 import { restoreTrash } from "../../api/trash";
 import { Button } from "../../components/Button";
 import { IconButton } from "../../components/IconButton";
 import { Input } from "../../components/Input";
-import type { MenuItem } from "../../components/Menu";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { Thumbnail } from "../../components/Thumbnail";
@@ -34,15 +21,19 @@ import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
 import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
 import { deleteWithUndo } from "../trash/undoableDelete";
 import { assetLocalDate, localDateString, monthOf } from "./dateGrouping";
+import type { PhotoContextMenu } from "./PhotoCard";
 import { PhotoLightbox } from "./PhotoLightbox";
 import { PhotoTimeline } from "./PhotoTimeline";
 import { PhotoUploadButton } from "./PhotoUploadButton";
+import { photoMenuItems, selectionMenuItems } from "./photoMenus";
 import { BulkBar } from "./timeline/BulkBar";
 import { FilterChips } from "./timeline/FilterChips";
 import { MemoriesCard, memoriesEnabled } from "./timeline/MemoriesCard";
+import { isSelected } from "./timeline/selection";
 import type { MemoryItem } from "./timeline/types";
 import { UploadDropZone } from "./timeline/UploadDropZone";
 import { UploadTray } from "./timeline/UploadTray";
+import { useAlbumList } from "./timeline/useAlbumList";
 import { useSelection } from "./timeline/useSelection";
 import { useMemories, useTimeline, useTimelineIndex } from "./timeline/useTimeline";
 import { useUploadQueue } from "./timeline/useUploadQueue";
@@ -94,6 +85,7 @@ export function PhotosPage({
   const assets = useMemo(() => timeline.days.flatMap((day) => day.assets), [timeline.days]);
   const orderedIds = useMemo(() => assets.map((asset) => asset.id), [assets]);
   const selection = useSelection(api, filter, orderedIds);
+  const albumList = useAlbumList(albumsApi);
 
   const [selectedAsset, setSelectedAsset] = useState<PhotoAsset | null>(null);
   const [scrollToDate, setScrollToDate] = useState<string | null>(null);
@@ -259,11 +251,13 @@ export function PhotosPage({
     }
   }
 
-  async function bulkAddToAlbum(album: Album) {
+  /** Adds the selection (or, with `assetIds`, just those photos) to an album; the bulk bar and menus share it. */
+  async function addToAlbum(album: Album, assetIds?: string[]) {
+    const target = assetIds ? { asset_ids: assetIds, selection_id: null } : selection.target();
     setBulkBusy(true);
     try {
-      const { count } = await api.bulkAction({ action: "add_to_album", album_id: album.id, ...selection.target() });
-      selection.clear();
+      const { count } = await api.bulkAction({ action: "add_to_album", album_id: album.id, ...target });
+      if (!assetIds) selection.clear();
       showToast({
         icon: <SquareLibrary />,
         message: formatMessage("photos.bulk.addedToAlbum", { album: album.title, count: formatNumber(count) }),
@@ -318,43 +312,74 @@ export function PhotosPage({
     setScrollToDate(day);
   }
 
-  function menuFor(asset: PhotoAsset): MenuItem[] {
-    return [
-      { icon: <Eye />, id: "quicklook", label: t("quicklook.action"), onSelect: () => setSelectedAsset(asset) },
-      {
-        icon: <Send />,
-        id: "share",
-        label: t("share.action"),
-        onSelect: () => setShareTarget({ id: asset.id, name: asset.filename }),
-      },
-      {
+  /** The menu's favorite toggle confirms with the same toast as the bulk action. */
+  async function toggleFavoriteFromMenu(asset: PhotoAsset) {
+    try {
+      await toggleFavorite(asset);
+      showToast({
         icon: <Heart />,
-        id: "favorite",
-        label: asset.favorite ? t("photos.unfavorite") : t("photos.favorite"),
-        onSelect: () => void toggleFavorite(asset),
-      },
-      ...(albumId
-        ? [
-            {
-              icon: <SquareMinus />,
-              id: "remove-from-album",
-              label: t("albums.removeFromAlbum"),
-              onSelect: () => void removeFromAlbum(asset),
-            },
-          ]
-        : []),
-      {
-        icon: <Trash2 />,
-        id: "delete",
-        label: t("photos.delete"),
-        onSelect: () => void trashIds([asset.id]),
-        separatorBefore: true,
-        tone: "danger",
-      },
-    ];
+        message: formatPlural(
+          1,
+          asset.favorite
+            ? { one: "photos.bulk.unfavorited.one", other: "photos.bulk.unfavorited.other" }
+            : { one: "photos.bulk.favorited.one", other: "photos.bulk.favorited.other" },
+        ),
+        tone: "success",
+      });
+    } catch {
+      showToast({ message: t("photos.bulk.failed"), tone: "danger" });
+    }
+  }
+
+  function downloadAsset(asset: PhotoAsset) {
+    window.open(assetDownloadUrl(asset), "_blank", "noopener,noreferrer");
   }
 
   const selectionCount = selection.state.all ? selection.state.all.count : selection.state.ids.size;
+
+  function menuFor(asset: PhotoAsset): PhotoContextMenu {
+    const inSelection = isSelected(selection.state, asset.id);
+    if (inSelection && (selection.state.all !== null || selectionCount > 1)) {
+      return {
+        heading: formatPlural(selectionCount, { one: "photos.bulk.count.one", other: "photos.bulk.count.other" }),
+        items: () =>
+          selectionMenuItems({
+            albums: albumList.albums,
+            busy: bulkBusy,
+            currentAlbumId: albumId,
+            onAddToAlbum: (album) => void addToAlbum(album),
+            onClear: selection.clear,
+            onFavorite: (favorite) => void bulkFavorite(favorite),
+            onTrash: () => void trashSelection(),
+          }),
+        onOpenChange: (open) => {
+          if (open) albumList.load();
+        },
+      };
+    }
+    return {
+      items: () =>
+        photoMenuItems(asset, {
+          albums: albumList.albums,
+          currentAlbumId: albumId,
+          onAddToAlbum: (album) => void addToAlbum(album, [asset.id]),
+          onDownload: () => downloadAsset(asset),
+          onOpen: () => setSelectedAsset(asset),
+          onRemoveFromAlbum: () => void removeFromAlbum(asset),
+          onSelect: inSelection ? undefined : () => selection.toggle(asset.id),
+          onShare: () => setShareTarget({ id: asset.id, name: asset.filename }),
+          onToggleFavorite: () => void toggleFavoriteFromMenu(asset),
+          onTrash: () => void trashIds([asset.id]),
+        }),
+      onOpenChange: (open) => {
+        if (!open) return;
+        albumList.load();
+        // Right-clicking outside the selection drops it; the menu then acts on this photo alone.
+        if (!inSelection && selectionCount > 0) selection.clear();
+      },
+    };
+  }
+
   const ready = timeline.status === "ready";
   const empty = ready && timeline.days.length === 0 && timeline.startCursor === null;
   const emptyTitle = isFavorites
@@ -452,12 +477,14 @@ export function PhotosPage({
         {selectionCount > 0 ? (
           <div className="w-full">
             <BulkBar
-              albumsApi={albumsApi}
+              albums={albumList.albums}
               busy={bulkBusy}
               count={selectionCount}
-              onAddToAlbum={(album) => void bulkAddToAlbum(album)}
+              currentAlbumId={albumId}
+              onAddToAlbum={(album) => void addToAlbum(album)}
               onClear={selection.clear}
               onFavorite={(favorite) => void bulkFavorite(favorite)}
+              onLoadAlbums={albumList.load}
               onTrash={() => void trashSelection()}
             />
           </div>

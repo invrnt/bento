@@ -1,10 +1,13 @@
-import { Download, Eye, MoreHorizontal, Send } from "lucide-react";
+import { MoreHorizontal, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { SearchHit } from "../../api/search";
+import { ActionContextMenu } from "../../components/ActionContextMenu";
 import { IconButton } from "../../components/IconButton";
 import { Menu } from "../../components/Menu";
+import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/dictionary";
+import { copyText } from "../../lib/clipboard";
 import { formatMessage } from "../../lib/format";
 import { QuickLook } from "../quicklook/QuickLook";
 import type { QuickLookItem } from "../quicklook/quickLookModel";
@@ -14,6 +17,8 @@ import { SearchView } from "../search";
 import { SearchResultsList } from "../search/SearchResultsList";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
 import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
+import type { DocumentActionHandlers } from "./documentActions";
+import { documentActions } from "./documentActions";
 
 export type DocumentsViewProps = Omit<SearchViewProps, "renderResults" | "scope"> & {
   shareApi?: ShareApi;
@@ -35,6 +40,13 @@ function DocumentResults({ items, shareApi }: { items: SearchHit[]; shareApi?: S
   const quickLook = useQuickLook(quickLookItems);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
 
+  const handlers: DocumentActionHandlers = {
+    onCopyName: (item) => void copyName(item.name),
+    onDownload: (item) => window.open(downloadUrl(item), "_blank", "noopener,noreferrer"),
+    onQuickLook: (item) => quickLook.open(item.id),
+    onShare: (item) => setShareTarget({ id: item.id, name: item.name }),
+  };
+
   function itemFor(hit: SearchHit): QuickLookItem | undefined {
     return quickLookItems.find((item) => item.id === hit.asset_id);
   }
@@ -52,31 +64,25 @@ function DocumentResults({ items, shareApi }: { items: SearchHit[]; shareApi?: S
           const item = itemFor(hit);
           return item ? (
             <Menu
-              items={[
-                {
-                  icon: <Eye />,
-                  id: "quicklook",
-                  label: t("quicklook.action"),
-                  onSelect: () => quickLook.open(item.id),
-                },
-                {
-                  icon: <Send />,
-                  id: "share",
-                  label: t("share.action"),
-                  onSelect: () => setShareTarget({ id: item.id, name: item.name }),
-                },
-                {
-                  icon: <Download />,
-                  id: "download",
-                  label: t("quicklook.download"),
-                  onSelect: () => window.open(downloadUrl(item), "_blank", "noopener,noreferrer"),
-                },
-              ]}
+              items={documentActions(item, handlers)}
               label={formatMessage("documents.actions", { name: hit.title })}
               trigger={<MoreHorizontal aria-hidden="true" />}
               triggerVariant="ghost"
             />
           ) : null;
+        }}
+        wrapItem={(hit, row) => {
+          const item = itemFor(hit);
+          return item ? (
+            <ActionContextMenu
+              items={() => documentActions(item, handlers)}
+              label={formatMessage("documents.actions", { name: hit.title })}
+            >
+              {row}
+            </ActionContextMenu>
+          ) : (
+            row
+          );
         }}
       />
       <QuickLook
@@ -95,6 +101,14 @@ function DocumentResults({ items, shareApi }: { items: SearchHit[]; shareApi?: S
       <ShareToTelegramDialog api={shareApi} onClose={() => setShareTarget(null)} target={shareTarget} />
     </>
   );
+}
+
+async function copyName(name: string) {
+  if (await copyText(name)) {
+    showToast({ message: t("documents.toast.nameCopied"), tone: "success" });
+  } else {
+    showToast({ message: t("documents.toast.copyFailed"), tone: "danger" });
+  }
 }
 
 /** One Quick Look item per asset (several PDF pages of one file collapse into it). */

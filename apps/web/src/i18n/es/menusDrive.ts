@@ -1,0 +1,22 @@
+// Spanish context-menu copy for drive; merged into `es` in ../dictionary.ts. Keep parity with ../en/menusDrive.ts.
+export const esMenusDrive = {
+  "drive.menu.addedToAlbum": "«{name}» se añadió a «{album}»",
+  "drive.menu.albumFailed": "No se pudo añadir al álbum.",
+  "drive.menu.background": "Acciones de esta carpeta",
+  "drive.menu.copyFailed": "No se pudo copiar al portapapeles.",
+  "drive.menu.copyLink": "Copiar enlace",
+  "drive.menu.copyName": "Copiar nombre",
+  "drive.menu.favorited": "Añadido a favoritos",
+  "drive.menu.linkCopied": "Enlace copiado",
+  "drive.menu.nameCopied": "Nombre copiado",
+  "drive.menu.newAlbum": "Nuevo álbum…",
+  "drive.menu.newSubfolder": "Nueva subcarpeta",
+  "drive.menu.openInNewTab": "Abrir en una pestaña nueva",
+  "drive.menu.refresh": "Actualizar",
+  "drive.menu.selectionHeading": "{count} elementos seleccionados",
+  "drive.menu.shortcutDelete": "Supr",
+  "drive.menu.unfavorited": "Quitado de favoritos",
+  "drive.menu.unselect": "Quitar de la selección",
+  "drive.menu.viewGrid": "Ver como cuadrícula",
+  "drive.menu.viewList": "Ver como lista",
+} as const;

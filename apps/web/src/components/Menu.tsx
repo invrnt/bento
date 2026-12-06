@@ -8,11 +8,33 @@ export type MenuItem = {
   disabled?: boolean;
   icon?: ReactNode;
   id: string;
+  /** Submenu entries. In the context menu they open as a flyout; in the dropdown they list under a heading. */
+  items?: MenuItem[];
   label: string;
-  onSelect: () => void;
+  /** Ignored when `items` is set. */
+  onSelect?: () => void;
   separatorBefore?: boolean;
+  /** Keyboard hint shown at the end of the row (display only, e.g. "F2"). */
+  shortcut?: string;
   tone?: "default" | "danger";
 };
+
+/** Flattens submenus for surfaces that cannot nest (the dropdown `Menu`). */
+function flattenItems(items: MenuItem[]): Array<MenuItem & { heading?: boolean; nested?: boolean }> {
+  return items.flatMap((item) =>
+    item.items
+      ? [
+          { ...item, heading: true },
+          ...item.items.map((child, index) => ({
+            ...child,
+            id: `${item.id}/${child.id}`,
+            nested: true,
+            separatorBefore: index > 0 && child.separatorBefore,
+          })),
+        ]
+      : [item],
+  );
+}
 
 export type MenuProps = {
   align?: "start" | "end";
@@ -49,19 +71,22 @@ export function Menu({
     triggerRef.current?.focus();
   }, []);
 
+  const rows = flattenItems(items);
+  const rowCount = rows.length;
+
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) {
       return;
     }
 
     const rect = triggerRef.current.getBoundingClientRect();
-    const estimatedHeight = items.length * 36 + 12;
+    const estimatedHeight = Math.min(rowCount * 36 + 12, 384);
     const openUp = window.innerHeight - rect.bottom < estimatedHeight + 12 && rect.top > estimatedHeight + 12;
     setPosition({
       ...(openUp ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
       ...(align === "end" ? { right: Math.max(8, window.innerWidth - rect.right) } : { left: Math.max(8, rect.left) }),
     });
-  }, [align, items.length, open]);
+  }, [align, rowCount, open]);
 
   useEffect(() => {
     if (!open) {
@@ -143,38 +168,58 @@ export function Menu({
         ? createPortal(
             <div
               aria-label={label}
-              className="fixed z-50 min-w-52 max-w-72 origin-top animate-pop-in rounded-lg border border-line bg-raised p-1.5 text-ink shadow-lg"
+              className="fixed z-50 max-h-[min(24rem,calc(100vh-1rem))] min-w-52 max-w-72 origin-top animate-pop-in overflow-y-auto rounded-lg border border-line bg-raised p-1.5 text-ink shadow-lg"
               onKeyDown={onMenuKeyDown}
               ref={menuRef}
               role="menu"
               style={position}
             >
-              {items.map((item, index) => (
+              {rows.map((item, index) => (
                 <Fragment key={item.id}>
                   {item.separatorBefore && index > 0 ? <hr className="-mx-1.5 my-1.5 h-px border-0 bg-line" /> : null}
-                  <button
-                    className={cx(
-                      "flex h-9 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-base outline-none transition-colors duration-100 disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0",
-                      item.tone === "danger"
-                        ? "text-danger-ink hover:bg-danger-soft focus-visible:bg-danger-soft"
-                        : "hover:bg-hover focus-visible:bg-hover [&_svg]:text-ink-muted",
-                    )}
-                    disabled={item.disabled}
-                    onClick={() => {
-                      item.onSelect();
-                      closeMenu();
-                    }}
-                    role="menuitem"
-                    tabIndex={-1}
-                    type="button"
-                  >
-                    {item.icon ? (
-                      <span aria-hidden="true" className="contents">
-                        {item.icon}
-                      </span>
-                    ) : null}
-                    <span className="truncate">{item.label}</span>
-                  </button>
+                  {item.heading ? (
+                    <div
+                      className="flex h-8 items-center gap-2.5 px-2.5 text-xs font-medium text-ink-muted [&_svg]:size-4 [&_svg]:shrink-0"
+                      role="presentation"
+                    >
+                      {item.icon ? (
+                        <span aria-hidden="true" className="contents">
+                          {item.icon}
+                        </span>
+                      ) : null}
+                      <span className="truncate">{item.label}</span>
+                    </div>
+                  ) : (
+                    <button
+                      className={cx(
+                        "flex h-9 w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-base outline-none transition-colors duration-100 disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0",
+                        item.nested && "pl-8",
+                        item.tone === "danger"
+                          ? "text-danger-ink hover:bg-danger-soft focus-visible:bg-danger-soft"
+                          : "hover:bg-hover focus-visible:bg-hover [&_svg]:text-ink-muted",
+                      )}
+                      disabled={item.disabled}
+                      onClick={() => {
+                        item.onSelect?.();
+                        closeMenu();
+                      }}
+                      role="menuitem"
+                      tabIndex={-1}
+                      type="button"
+                    >
+                      {item.icon ? (
+                        <span aria-hidden="true" className="contents">
+                          {item.icon}
+                        </span>
+                      ) : null}
+                      <span className="truncate">{item.label}</span>
+                      {item.shortcut ? (
+                        <span aria-hidden="true" className="ml-auto pl-3 font-mono text-2xs text-ink-subtle">
+                          {item.shortcut}
+                        </span>
+                      ) : null}
+                    </button>
+                  )}
                 </Fragment>
               ))}
             </div>,
