@@ -116,7 +116,7 @@ Stop every process and delete `data/dev/` (it is inside the git-ignored `data/` 
 
 ## Automated tests
 
-The fake cloud has its own contract and multi-process tests under `apps/api/tests/integration/fake_telegram`. The critical journeys 20–29 of [critical-journeys.md](../../orchestration/testing/critical-journeys.md) run end to end in `apps/api/tests/e2e`: real API and worker processes per device, one shared fake cloud and the relay double, driven over HTTP only. They take about two minutes, so the default backend run (`cd apps/api && uv run pytest`) skips them; run them with:
+The fake cloud has its own contract and multi-process tests under `apps/api/tests/integration/fake_telegram`. The critical journeys 20–29 of [critical-journeys.md](../testing/critical-journeys.md) run end to end in `apps/api/tests/e2e`: real API and worker processes per device, one shared fake cloud and the relay double, driven over HTTP only. They take about two minutes, so the default backend run (`cd apps/api && uv run pytest`) skips them; run them with:
 
 ```sh
 cd apps/api && uv run pytest -m e2e      # or: make e2e

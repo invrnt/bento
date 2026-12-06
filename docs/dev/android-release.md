@@ -1,6 +1,6 @@
 # Android release (local, signed APK + signed update manifest)
 
-Distribution v1 (`orchestration/product/android.md` §2): signed APKs (arm64-v8a and universal) attached to a GitHub
+Distribution v1 (`docs/product/android.md` §2): signed APKs (arm64-v8a and universal) attached to a GitHub
 release `android-vX.Y.Z`, plus one Ed25519-signed update-manifest entry per APK. The app's updater (`core/update`)
 reads that manifest. **Everything builds, signs and verifies locally**: there is no Android release workflow, and
 `scripts/release.sh` never pushes, tags or publishes; it prints the `gh` command for the owner.
@@ -96,7 +96,7 @@ adb reverse tcp:8799 tcp:8799      # the app's 127.0.0.1:8799 reaches the host f
 ```
 
 Until `feature/settings` places `UpdateRow()`/`UpdateCard()`, the update UI is only reachable in a build that renders
-them; the Stage 22 verification (0.1.1 → 0.1.2 on `bento_spike_api35`) overlaid both on `MainActivity` in an
+them; the update flow was verified (0.1.1 → 0.1.2 on an API 35 emulator) by overlaying both on `MainActivity` in an
 uncommitted patch. The app being updated must be signed by the same key, so uninstall a debug build first.
 
 Never publish dry-run artifacts: they are signed by a test key.
@@ -110,14 +110,31 @@ signatures during a key rotation).
 
 ```json
 {
-  "schemaVersion": 1, "version": "1.2.3", "releaseName": "Bento 1.2.3", "notes": "…",
-  "publishedAt": "…", "commit": "<40 hex>", "repository": "invrnt/bento", "target": "android-arm64",
-  "assets": [{ "platform": "android", "arch": "arm64", "kind": "apk",
-               "filename": "bento-android-1.2.3-arm64-v8a.apk",
-               "url": "https://github.com/invrnt/bento/releases/download/android-v1.2.3/bento-android-1.2.3-arm64-v8a.apk",
-               "sha256": "<64 hex>", "size": 123 }],
-  "android": { "packageName": "dev.bento.app", "versionCode": 1002003, "minSdk": 29,
-               "signingCertificateSha256": ["<64 hex>"] }
+  "schemaVersion": 1,
+  "version": "1.2.3",
+  "releaseName": "Bento 1.2.3",
+  "notes": "…",
+  "publishedAt": "…",
+  "commit": "<40 hex>",
+  "repository": "invrnt/bento",
+  "target": "android-arm64",
+  "assets": [
+    {
+      "platform": "android",
+      "arch": "arm64",
+      "kind": "apk",
+      "filename": "bento-android-1.2.3-arm64-v8a.apk",
+      "url": "https://github.com/invrnt/bento/releases/download/android-v1.2.3/bento-android-1.2.3-arm64-v8a.apk",
+      "sha256": "<64 hex>",
+      "size": 123
+    }
+  ],
+  "android": {
+    "packageName": "dev.bento.app",
+    "versionCode": 1002003,
+    "minSdk": 29,
+    "signingCertificateSha256": ["<64 hex>"]
+  }
 }
 ```
 

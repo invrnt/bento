@@ -22,7 +22,7 @@
 
 ### Home page design
 
-The home page tells Bento’s story as a bento box: the hero box opens (the lid lifts) and its compartments drift apart as you scroll; *Cómo funciona* is a sticky stage that fills the box, wraps it in a *furoshiki* (encryption) and ties the knot (the recovery kit); the privacy “lens” shows the same files as you see them and as Telegram stores them; downloads sit in a lacquered tray. Brand rules from `orchestration/design-system/brand.md` still apply: tokens only, one shu (ume) per screen: the hero and story use no shu, and the closing mark’s ume lands while scrolling down, when the header has tucked itself away.
+The home page tells Bento’s story as a bento box: the hero box opens (the lid lifts) and its compartments drift apart as you scroll; *Cómo funciona* is a sticky stage that fills the box, wraps it in a *furoshiki* (encryption) and ties the knot (the recovery kit); the privacy “lens” shows the same files as you see them and as Telegram stores them; downloads sit in a lacquered tray. Brand rules from `docs/design-system/brand.md` still apply: tokens only, one shu (ume) per screen: the hero and story use no shu, and the closing mark’s ume lands while scrolling down, when the header has tucked itself away.
 
 Header and footer markup is repeated in every page on purpose (no templating). When you change navigation, change every page; the tests catch broken links and missing counterparts.
 

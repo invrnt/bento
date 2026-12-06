@@ -1,12 +1,12 @@
 # Bento CLI (developer guide)
 
-`bento` is an agent-first command-line client and headless daemon for Bento. Binding contracts: [`orchestration/product/cli.md`](../../orchestration/product/cli.md) (commands, JSON, exit codes), [`orchestration/architecture/cli-runtime.md`](../../orchestration/architecture/cli-runtime.md) (profiles, daemon, discovery, packaging) and [`orchestration/api/cli-endpoints.md`](../../orchestration/api/cli-endpoints.md) (HTTP additions and auth). User guide: [es](../user/es/cli.md) · [en](../user/en/cli.md).
+`bento` is an agent-first command-line client and headless daemon for Bento. Contracts: [`docs/product/cli.md`](../product/cli.md) (commands, JSON, exit codes), [`docs/architecture/cli-runtime.md`](../architecture/cli-runtime.md) (profiles, daemon, discovery, packaging) and [`docs/api/cli-endpoints.md`](../api/cli-endpoints.md) (HTTP additions and auth). User guide: [es](../user/es/cli.md) · [en](../user/en/cli.md).
 
 ## Architecture
 
 - `bento.interfaces.cli` is an **interface** like `interfaces/http`: argument parsing (stdlib `argparse`), rendering, an `httpx` client, local file walking/hashing and daemon supervision. It never imports `application/`, `adapters/` or repositories; every rule is reached over the local HTTP API, so the CLI behaves the same against the desktop app and against its own daemon, and a second process never opens the SQLite database or the Telegram session.
 - The only backend imports it may use: `bento.interfaces.desktop.launcher` (the hidden `_sidecar` subcommand runs api/worker/migrations inside the frozen binary), `bento.infrastructure.process_secrets` and IO-free `bento.domain` helpers (`domain/drive_paths.py`).
-- Output contract: `--json` (or `BENTO_JSON=1`) prints exactly one JSON document on stdout; errors are one JSON document on stderr with a stable `error.code` and the exit codes listed in the product doc. `bento commands --json` prints the command catalog; `bento guide` prints the packaged agent guide (`interfaces/cli/guide.md`).
+- Output contract: `--json` (or `BENTO_JSON=1`) prints exactly one JSON document on stdout; errors are one JSON document on stderr with a stable `error.code` and the exit codes listed in the product doc. `bento commands --json` prints the command catalog; `bento guide` prints the packaged guide for automation (`interfaces/cli/guide.md`).
 
 ## Target resolution
 
@@ -21,7 +21,15 @@ The Electron main process (`apps/desktop/src/main/cli-endpoint.ts`, wired in `in
 - `CliEndpointFile` follows those events and writes `<userData>/bento-desktop/cli-endpoint.json` (`0600`, directory `0700`, temp file + rename, writes serialized), or deletes it. It is also deleted at startup (stale file from a crash) and on quit after the sidecars stop.
 
 ```json
-{"version": 1, "kind": "desktop", "url": "http://127.0.0.1:53211", "token": "<cli token>", "pid": 4242, "app_version": "0.3.0", "started_at": "2026-11-23T10:00:00.000Z"}
+{
+  "version": 1,
+  "kind": "desktop",
+  "url": "http://127.0.0.1:53211",
+  "token": "<cli token>",
+  "pid": 4242,
+  "app_version": "0.3.0",
+  "started_at": "2026-11-23T10:00:00.000Z"
+}
 ```
 
 `pid` is the Electron main process; the CLI checks it is alive and that `GET /api/health` succeeds with the token before using the desktop. The backend's `DesktopSecurityMiddleware` accepts the CLI token only on requests **without** an `Origin` header, so a web page cannot use it. `<userData>`: Linux `${XDG_CONFIG_HOME:-~/.config}/Bento`, macOS `~/Library/Application Support/Bento`, Windows `%APPDATA%\Bento`; `BENTO_DESKTOP_USER_DATA` overrides it for the CLI (tests, portable installs).

@@ -2,24 +2,36 @@
 
 Everything a maintainer needs to build, configure and ship the Telegram-first Bento: the desktop app, the Android app, the pairing relay and the public site.
 
-| Guide | What it covers |
-|---|---|
-| [Architecture overview](architecture.md) | Processes, packages, data flow and where the binding contracts live. |
-| [Telegram API credentials](telegram-credentials.md) | Registering Bento’s `api_id`/`api_hash` and storing them as CI secrets. |
-| [Pairing relay](relay.md) | Deploying `apps/relay` to Cloudflare and setting `BENTO_RELAY_URL`. |
-| [Public site](site.md) | Building and deploying `apps/site` to Cloudflare Pages and setting `BENTO_PUBLIC_SITE_URL`. |
-| [Android](android.md) | Building and testing `apps/android` (JDK 17, Python 3.13, emulator e2e with the remote fake cloud), signing fingerprint, local release. |
-| [Multi-device development](multi-device.md) | Running two local Bento instances against the fake Telegram cloud. |
-| [Launch checklist](launch-checklist.md) | Owner actions before the first public release: credentials, relay, signing key, legal review. |
-| [Android release](android-release.md) | Local signed APK builds, the Android update-manifest entry, the dry run and the in-app updater. |
-| [CLI](cli.md) | The `bento` command: profiles, daemon, desktop discovery, packaging and tests. |
-| [Releasing](releasing.md) | Versions and tags, the changelog, the local release tool, signing, SBOMs, Windows/macOS builds, publishing. |
-| [Smart search](smart-search.md) | The pinned embedding model and llama.cpp build, how `llama-server` is built, packaged and found, the model mirror (`bento-release models`) and how to bump either pin. |
+| Guide                                               | What it covers                                                                                                                                                         |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Architecture overview](architecture.md)            | Processes, packages, data flow and where the maintained contracts live.                                                                                                   |
+| [Telegram API credentials](telegram-credentials.md) | Registering Bento’s `api_id`/`api_hash` and storing them as CI secrets.                                                                                                |
+| [Pairing relay](relay.md)                           | Deploying `apps/relay` to Cloudflare and setting `BENTO_RELAY_URL`.                                                                                                    |
+| [Public site](site.md)                              | Building and deploying `apps/site` to Cloudflare Pages and setting `BENTO_PUBLIC_SITE_URL`.                                                                            |
+| [Android](android.md)                               | Building and testing `apps/android` (JDK 17, Python 3.13, emulator e2e with the remote fake cloud), signing fingerprint, local release.                                |
+| [Multi-device development](multi-device.md)         | Running two local Bento instances against the fake Telegram cloud.                                                                                                     |
+| [Launch checklist](launch-checklist.md)             | Owner actions before the first public release: credentials, relay, signing key, legal review.                                                                          |
+| [Android release](android-release.md)               | Local signed APK builds, the Android update-manifest entry, the dry run and the in-app updater.                                                                        |
+| [CLI](cli.md)                                       | The `bento` command: profiles, daemon, desktop discovery, packaging and tests.                                                                                         |
+| [Local CI](local-ci.md)                             | The local gate that replaces GitHub Actions: what `scripts/local-ci.sh` runs, RAM budget, evidence log, reaching `main`.                                               |
+| [Releasing](releasing.md)                           | Versions and tags, the changelog, the local release tool, signing, SBOMs, Windows/macOS builds, publishing.                                                            |
+| [Smart search](smart-search.md)                     | The pinned embedding model and llama.cpp build, how `llama-server` is built, packaged and found, the model mirror (`bento-release models`) and how to bump either pin. |
+
+## Code style
+
+- Python is linted and formatted with Ruff (`ruff.toml`); TypeScript, JavaScript and CSS with Biome (`biome.json`). Line width is 120 everywhere.
+- `make lint` checks (Ruff + Biome) and `make format` fixes. `make lint` is part of the gate: run it before `scripts/local-ci.sh`.
+- `make pre-commit-install` installs the git hooks (ruff-check --fix, ruff-format and Biome on commit, heavier checks on push).
+
+## Git LFS
+
+The Android Roborazzi screenshot goldens (`apps/android/**/screenshots/**/*.png`) are stored in Git LFS. Run `git lfs install` before cloning (or `git lfs pull` afterwards). `make doctor` and `scripts/local-ci.sh` check that it is available.
 
 Related:
 
 - [Desktop release and signing](../desktop/releasing.md) (Spanish).
 - [User guides](../user/README.md) and [legal documents](../legal/README.md).
+- [Contributing guide](../../CONTRIBUTING.md) and the [documentation index](../README.md).
 - [Repository README](../../README.md) for setup commands.
 
 ## Build-time configuration at a glance

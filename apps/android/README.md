@@ -1,7 +1,7 @@
 # Bento for Android
 
 Kotlin + Compose UI over the embedded Python backend (Chaquopy). Binding docs:
-`orchestration/architecture/android-runtime.md`, `orchestration/api/android-endpoints.md`.
+`docs/architecture/android-runtime.md`, `docs/api/android-endpoints.md`.
 
 ## Build
 

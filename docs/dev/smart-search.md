@@ -1,12 +1,12 @@
 # Smart search: pins, packaging and bumps
 
-Smart search (búsqueda por significado) embeds documents and queries on the device with a pinned model run by a bundled `llama-server`. This page is the maintainer procedure: what is pinned where, how it is packaged, and how to move to a new model or a new llama.cpp build. The design and the decisions (D1-D9) are in [the smart search program](../../orchestration/execution/smart-search-program.md); the model research is in [embedding-models-2026.md](../../orchestration/research/embedding-models-2026.md).
+Smart search (búsqueda por significado) embeds documents and queries on the device with a pinned model run by a bundled `llama-server`. This page is the maintainer procedure: what is pinned where, how it is packaged, and how to move to a new model or a new llama.cpp build. The design and the decisions (D1-D9) are in [the smart search program](../design/smart-search.md); the model research is in [embedding-models-2026.md](../research/embedding-models-2026.md).
 
 ## What is pinned, and where
 
 | Pin | Source of truth | Checked by |
 |---|---|---|
-| Model files (repo, commit, file, size, SHA-256, license, dims, prefixes, pooling) | `apps/api/src/bento/infrastructure/models/manifest.json` (schema in [the API contract](../../orchestration/api/smart-search-contract.md)) | the downloader (streamed SHA-256, then atomic rename); `bento-release models plan` |
+| Model files (repo, commit, file, size, SHA-256, license, dims, prefixes, pooling) | `apps/api/src/bento/infrastructure/models/manifest.json` (schema in [the API contract](../api/smart-search-contract.md)) | the downloader (streamed SHA-256, then atomic rename); `bento-release models plan` |
 | Model license text | `apps/api/src/bento/infrastructure/models/licenses/` | `bento-release models stage` (the mirror must carry it) |
 | llama.cpp tag, build number, commit, source tarball SHA-256 | the variables at the top of [`scripts/build-llama-server.sh`](../../scripts/build-llama-server.sh), mirrored in [`scripts/build-llama-server.ps1`](../../scripts/build-llama-server.ps1) | both scripts before extracting; `apps/desktop/tests/llama-packaging.test.ts` (the two scripts agree); `verify-artifacts.mjs` (the packaged build matches the pin) |
 | Components compiled into llama-server, with licenses | `print_licenses()` in the shell script (`component \| license \| text`) | the SBOM (`generate-sbom.mjs` reads it) and the [third-party notices](../legal/en/third-party-notices.md) |

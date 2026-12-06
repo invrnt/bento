@@ -1,6 +1,6 @@
 # Trust journeys on the emulator
 
-Instrumented journeys 1-4 and 13-15 of `orchestration/testing/android-journeys.md`
+Instrumented journeys 1-4 and 13-15 of `docs/testing/android-journeys.md`
 (`app/src/androidTest/.../TrustJourneysTest.kt`), driven through the real UI against the embedded engine and the
 fake Telegram cloud.
 

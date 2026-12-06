@@ -20,7 +20,7 @@ Browser ──► public site (static, /join hands codes to bento://)
 | `apps/relay` | Cloudflare Worker + SQLite-backed Durable Object that relays opaque pairing frames. |
 | `apps/site` | Static public website on Cloudflare Pages, including the `/join` handoff page. |
 | `docs/` | User guides, legal drafts, desktop docs and these developer docs. |
-| `orchestration/` | Binding implementation contracts (architecture, API, product, testing, execution). |
+| `docs/` | Binding implementation contracts (architecture, API, product, testing, execution). |
 
 ## Storage backends
 
@@ -37,15 +37,15 @@ Browser ──► public site (static, /join hands codes to bento://)
 - **Sync** is last-writer-wins per field with hybrid logical clocks, batched to the Sync channel, with periodic encrypted snapshots for bootstrapping new devices.
 - **Pairing** uses SPAKE2 over the relay (or the Sync channel as fallback), a 4-emoji SAS, and seals the keyring to the new device’s X25519 key. Removing a device rotates keys and issues a new recovery code.
 
-## Binding contracts
+## Maintained contracts
 
-- [System overview](../../orchestration/architecture/system-overview.md) and [boundaries and layers](../../orchestration/architecture/boundaries-layers.md)
-- [Telegram-first architecture](../../orchestration/architecture/telegram-first.md): vault layout, cryptography, sync, pairing, devices, inbox
-- [Telegram-first HTTP endpoints](../../orchestration/api/telegram-first-endpoints.md)
-- [Pairing relay contract](../../orchestration/api/pairing-relay-contract.md)
-- [Telegram-first product experience](../../orchestration/product/telegram-first-experience.md)
-- [Desktop runtime and settings](../../orchestration/architecture/desktop-runtime-settings.md)
-- [Performance and security](../../orchestration/architecture/performance-security.md)
-- [Brand and design language](../../orchestration/design-system/brand.md)
-- [Testing layers](../../orchestration/testing/test-layers.md) and [critical journeys](../../orchestration/testing/critical-journeys.md)
-- [Telegram-first program and ownership](../../orchestration/execution/telegram-first-program.md)
+- [System overview](../architecture/system-overview.md) and [boundaries and layers](../architecture/boundaries-layers.md)
+- [Telegram-first architecture](../architecture/telegram-first.md): vault layout, cryptography, sync, pairing, devices, inbox
+- [Telegram-first HTTP endpoints](../api/telegram-first-endpoints.md)
+- [Pairing relay contract](../api/pairing-relay-contract.md)
+- [Telegram-first product experience](../product/telegram-first-experience.md)
+- [Desktop runtime and settings](../architecture/desktop-runtime-settings.md)
+- [Performance and security](../architecture/performance-security.md)
+- [Brand and design language](../design-system/brand.md)
+- [Testing layers](../testing/test-layers.md) and [critical journeys](../testing/critical-journeys.md)
+- [Telegram-first design record](../design/telegram-first.md)

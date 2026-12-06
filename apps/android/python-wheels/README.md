@@ -10,7 +10,7 @@ passes it to Chaquopy pip with `--find-links dist/` (git-ignored). Regenerate af
 | Package | Source |
 |---|---|
 | `pydantic-core` 2.46.4, `cryptg` 0.6.1 | built here: `build_rust_wheel.sh` (maturin + NDK r27b, PyO3 config file against the exact Chaquopy `libpython3.13.so`, `fix_ext_suffix.py` renames the extension to the interpreter's `EXT_SUFFIX` and fixes cryptg's `0.1.0` metadata) |
-| `pillow` 13.0.0 | built here: `build_pillow.sh` (setuptools cross-build with NDK r27b against the Chaquopy headers and `libpython3.13.so`; libjpeg-turbo 3.2.1 linked statically, Android's system `libz`; no freetype/tiff/webp/lcms/avif). The Chaquopy repository stops at 11.0.0, which has the PSD out-of-bounds writes (SEC-02, `orchestration/execution/android-security-review.md`) |
+| `pillow` 13.0.0 | built here: `build_pillow.sh` (setuptools cross-build with NDK r27b against the Chaquopy headers and `libpython3.13.so`; libjpeg-turbo 3.2.1 linked statically, Android's system `libz`; no freetype/tiff/webp/lcms/avif). The Chaquopy repository stops at 11.0.0, which has the PSD out-of-bounds writes (SEC-02, `docs/security/android-security-review-2026-11.md`) |
 | `pyaes` 1.6.1, `hkdf` 0.0.3 | built here: pure wheels from sdist-only PyPI releases (`hkdf` is no longer required: spake2 0.9 uses cryptography's HKDF) |
 | `cryptography` 42.0.8, `cffi`, `greenlet` | Chaquopy package repository |
 | `markupsafe` 3.0.4 | PyPI official `android_24_*` wheels |

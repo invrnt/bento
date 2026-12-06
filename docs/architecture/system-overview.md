@@ -1,0 +1,55 @@
+# System Overview
+
+Bento is a local-first private cloud that uses the user's own Telegram account (MTProto) as end-to-end encrypted storage and as the replication log between devices. Each device keeps product state, metadata, indexes, jobs, previews, thumbnails, folders, and albums in its local SQLite replica. See `architecture/telegram-first.md`.
+
+## Runtime Processes
+
+- `desktop`: Electron main/preload process; owns the native window, lifecycle, secure desktop secrets, file pickers, updates, and supervision of local sidecars.
+- `web`: React + Vite UI served locally.
+- `api`: FastAPI HTTP interface, local settings, upload orchestration, use-case boundary.
+- `worker`: Python background process using the same backend package as `api`.
+- `relay` (hosted, optional): stateless Cloudflare Worker that relays encrypted pairing frames for a few minutes (`apps/relay`).
+
+In packaged desktop builds, Electron loads the compiled React renderer and supervises packaged `api` and `worker` sidecars on loopback-only ephemeral ports. Docker Compose remains a supported development and headless deployment path; it is not a runtime dependency for desktop users. Telegram access is an in-process Telethon client in the API and worker; no extra local server is needed.
+
+See `architecture/desktop-runtime-settings.md` for lifecycle, configuration precedence, IPC, secrets, and packaging rules.
+
+## Storage Model
+
+- SQLite is the source of truth.
+- Local filesystem volumes store DB, cache, uploads, models, journals, and config.
+- `LocalBlobStoreAdapter` must be fully functional without Telegram.
+- `TelegramBlobStoreAdapter` uploads/downloads blobs through the local Telegram Bot API and stores Telegram message/file identifiers in SQLite.
+
+## Core Flow
+
+1. UI uploads file or Telegram webhook receives shared file.
+2. API stores temp file, computes sha256, detects duplicates, extracts basic metadata.
+3. API stores blob through `BlobStorePort`, creates asset, writes manifest events, enqueues jobs.
+4. API responds quickly with asset state.
+5. Worker creates thumbnails/previews first, then metadata enrichment, OCR, embeddings, and indexes.
+6. UI polls/subscribes through API and displays indexing states without blocking.
+
+## Configuration Flow
+
+1. A central typed settings registry defines keys, types, defaults, constraints, sensitivity, source, and restart scope.
+2. Non-secret user choices persist in SQLite; secrets are referenced by opaque IDs and stored by the Electron main process with the operating-system-backed secure store.
+3. Desktop main launches sidecars from one effective settings snapshot and never writes a plaintext `.env` file.
+4. Applying changes validates the full candidate configuration, persists it atomically, and restarts only the affected process group.
+5. Headless/Docker mode continues to accept environment variables and clearly reports UI-locked overrides.
+
+## Replaceable Adapters
+
+- Blob storage: local, Telegram, future stores.
+- OCR: RapidOCR, mock, disabled.
+- Embeddings: managed GGUF model (EmbeddingGemma 2, pinned and SHA-256 verified) on a worker-supervised local llama.cpp server bound to a Unix socket or loopback with a per-launch key, custom GGUF (advanced), mock, disabled. Vectors are tagged by embedding space (`api/smart-search-contract.md`, `design/smart-search.md`).
+- Vector DB: sqlite-vec now, future replacement.
+- Jobs: SQLite queue now, future queue.
+- UI surfaces: Drive and Photos replaceable without changing domain.
+
+## Mandatory Failure Behavior
+
+- App starts and works in local storage mode with no Telegram config.
+- App starts and searches by name/metadata/FTS if embeddings are disabled.
+- OCR and embedding failures move assets to partial failure states, not full UI failure.
+- Worker crashes must leave jobs retryable or failed with visible errors.

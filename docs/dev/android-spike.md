@@ -1,21 +1,20 @@
-# Android engine spike (Stage 19, agent 34)
+# Android engine spike
 
 Question: can the unchanged `apps/api/src/bento` package run embedded in an Android APK through Chaquopy within
-the budgets of `orchestration/product/android.md` §13? Gate: `orchestration/architecture/android-runtime.md` §12.
+the budgets of `docs/product/android.md` §13? Gate: `docs/architecture/android-runtime.md` §12.
 
-Project: `spikes/android-engine/` (throwaway; deleted when Stage 20 merges). One Activity with a button per action
+Project: `spikes/android-engine/` (throwaway; deleted once the Android platform landed). One Activity with a button per action
 and a log view; every action can also be driven with `am start --es action <name>` (`tools/act.sh`). The backend
 source set is `apps/api/src` itself, not a copy. Every Android-specific change lives in
 `app/src/main/python/bento_spike/patches.py` as a monkeypatch and is listed under
-[Required backend changes](#required-backend-changes-for-agent-35).
+[Required backend changes](#required-backend-changes).
 
-> **Paths after Stage 20.** `spikes/android-engine/` was deleted when Stage 20 merged; this report is kept as the
-> historical record and its paths refer to that removed project (see git history before `feature/android` commit
-> "Merge Stage 20 Android platform"). Current homes: wheels → `apps/android/python-wheels/` (`build_all.sh`,
+> **Paths today.** `spikes/android-engine/` was deleted when the Android platform merged; this report is kept as the
+> historical record and its paths refer to that removed project (see git history). Current homes: wheels → `apps/android/python-wheels/` (`build_all.sh`,
 > `build_rust_wheel.sh`, `fix_ext_suffix.py`; requirements generated from the backend's `android` extra by
 > `generate_requirements.py`); the monkeypatches in `bento_spike/patches.py` became real backend code
 > (`bento.interfaces.android.engine`, `bento.adapters.android.*`, `bento.infrastructure.db.migrate`); the
-> engine/app is `apps/android/` (`apps/android/README.md`). compileSdk moved to 37 (minor 2) at Stage 20 for the
+> engine/app is `apps/android/` (`apps/android/README.md`). compileSdk moved to 37 (minor 2) when the platform landed, for the
 > Compose BOM 2026.11.01; targetSdk stays 36. The Reproduce section below no longer runs as written: use
 > `apps/android/README.md`.
 
@@ -37,7 +36,7 @@ overhead, not phone performance. None of these numbers stands in for the floor o
 | 5. Measurements | **Partial: emulator only**. Python PSS misses the budget | Engine ready p90 3.06 s (x86_64 emulator); Python PSS ≈ 152 MB (budget 120, **+27 %**); arm64 APK 29.1 MB per-ABI download (35.9 MB from the AAB); throughput far above 8 MB/s on the fake cloud; real-Wi-Fi throughput and battery pending owner |
 | 6. `tg://login?token=` on the same phone | **Pending owner** (no Telegram app or account on the emulator) | The backend's QR URL scheme is `tg://`. Steps below |
 
-**Recommendation: Go for Stage 20 (Plan A).** Items 1–4 pass with the backend source unchanged. Five small
+**Recommendation: Go (Plan A).** Items 1–4 pass with the backend source unchanged. Five small
 monkeypatches plus wheel and packaging work are enough (list below). No result is a 1–4 miss. Python PSS is the
 only budget miss, at +27 %, below the 50 % Plan B trigger, and it has clear cuts (see
 [Memory](#memory-pss)). Before release the owner should confirm three things on real hardware: engine ready on
@@ -70,7 +69,7 @@ pydantic 2.13.4, pydantic-core 2.46.4, pydantic-settings 2.16.3, sqlalchemy 2.0.
 cryptography **42.0.8**, cffi 1.17.1, spake2 0.9, hkdf 0.0.3, segno 1.6.6, telethon **1.46.0** (uv.lock has
 1.45.0), pyaes 1.6.1, rsa 4.9.1, uvicorn 0.34.3 (no `[standard]`), h11 0.16.0, click 8.5.1, websockets 17.4,
 python-multipart 0.0.34, pillow 11.0.0, greenlet 3.1.1, markupsafe 3.0.4, anyio 4.16.0, cryptg 0.6.1.
-Stage 20 must pin these from `uv.lock`; the spike resolved ranges.
+The platform build must pin these from `uv.lock`; the spike resolved ranges.
 
 ## Wheels
 
@@ -90,7 +89,7 @@ Chaquopy 17 installs with `--only-binary` and does not build sdists from an inde
 
 `wheels/build_all.sh` rebuilds all locally built wheels into `wheels/dist/` (git-ignored), which Gradle passes as
 `--find-links`. The cibuildwheel path was not needed: maturin with a PyO3 config file was simpler and
-reproducible. Stage 20 should run the same script in CI and publish to the internal index.
+reproducible. The same script should run in CI and publish to the internal index.
 
 ## 1. Imports, migrations, FTS5
 
@@ -138,7 +137,7 @@ gives a 200 MB file 4 parts, which makes resume observable.
 The kill is a real `SIGKILL` from inside the process (`upload_then_kill`), fired as soon as `upload_sessions`
 has 2 durable parts. On restart the worker's `release_abandoned` requeues the job. `parts_reuploaded` is empty.
 
-Observation for Stage 20, not a gate item: `TelegramVaultBlobStore` writes the full ciphertext to a temp file
+Observation, not a gate item: `TelegramVaultBlobStore` writes the full ciphertext to a temp file
 plus one part copy. Peak temp disk is therefore about file size + part size, and a resume re-encrypts the whole
 file before it uploads the missing parts. On a phone, a 4 GB video needs about 4.5 GB free. Consider per-part
 streaming encryption, which the v2 format already permits (segments are independent), or check free space
@@ -164,7 +163,7 @@ and a real account.
 ## 4. Relay pairing
 
 Constraint: phone and host must share one fake cloud, and the fake cloud is a directory. The remote fake cloud
-(`fake-telegram-serve`) is an agent 35 deliverable. The spike therefore runs the **host as a second interpreter in a
+(`fake-telegram-serve`) is a separate deliverable. The spike therefore runs the **host as a second interpreter in a
 separate Android process** (`HostService`, `android:process=":host"`, own data directory). It shares the fake
 cloud directory with the guest in the main process. The relay is the backend's Python relay double
 (`apps/api/tests/integration/pairing/relay_double.py`, which mirrors `apps/relay`) running on the Linux host,
@@ -183,7 +182,7 @@ The guest was signed out with manual login, so only the host's forwarded login t
 Seeding the 5,000-asset host took 2,035 s through its HTTP API (5,000 sequential `POST /assets/upload` +
 `remote_upload` jobs). The first 200 uploads ran at ~23 assets/s, the last ones at ~1.7 assets/s. Two
 explanations remain open. During that run the `:host` process was unbound, so Android may have placed it in a
-background CPU group (see the freezer finding below). Or per-upload cost may grow with library size. Agent 35
+background CPU group (see the freezer finding below). Or per-upload cost may grow with library size. The platform work
 should reproduce the 5,000-file seed on desktop to tell them apart before the phone's initial backup
 (thousands of photos) depends on it.
 
@@ -196,7 +195,7 @@ holder simply freezes.
 
 Deviation: the guest path (the one that matters for the phone) runs entirely on Android, and so does the host
 path. A real desktop host on another machine was not exercised. That needs the remote fake cloud
-(Stage 20, agent 35) or a real account. Finding: the host reports the Android guest's platform as `other`
+(platform work) or a real account. Finding: the host reports the Android guest's platform as `other`
 (change 7).
 
 ## 5. Measurements (emulator)
@@ -304,7 +303,7 @@ Budget ≤ 60 MB arm64 download: **pass**. Largest entries: Python requirements 
 telethon 2.1, pydantic-core 1.9, cryptography 1.2), `libpython3.13.so` 5.4 MB, `libcrypto_python.so` 4.5 MB,
 stdlib 5.8 MB, `classes.dex` 3.8 MB (debuggable, no R8). Note: Chaquopy puts per-ABI Python assets
 (`requirements-<abi>.imy`, `stdlib-<abi>.imy`) in the base module's `assets/`. App Bundle ABI splits therefore do
-not separate them, and every device downloads both ABIs' Python native code (~6 MB extra). Stage 22 should use
+not separate them, and every device downloads both ABIs' Python native code (~6 MB extra). The final app should use
 per-ABI flavors / multi-APK or Play asset-pack targeting. Chaquopy also refuses AGP `splits.abi` (it requires
 `ndk.abiFilters`).
 
@@ -322,7 +321,7 @@ uses `cryptography` AES-GCM. Without `cryptg`, Telethon cannot reach the budget 
 - Battery drain over 1 h idle with the engine stopped: needs a physical device (emulator battery is simulated).
 - Unix domain socket transport (step 8, stretch): not attempted.
 
-## Required backend changes (for agent 35)
+## Required backend changes
 
 The spike runs with exactly these monkeypatches and deviations (`bento_spike/patches.py`, `engine.py`,
 `requirements-android.txt`):
@@ -405,7 +404,7 @@ Real Telegram needs a test account and Bento's `api_id`/`api_hash`. Never commit
   pillow, cffi, and greenlet to that list until the Chaquopy repo catches up. Pin Python 3.13 for v1.
 - **cryptography 42 vs 46** drift between desktop and Android until change 5 lands.
 - **Temp disk for large uploads** (full ciphertext copy) on storage-constrained phones.
-- **Process freezing** (for agent 36): an engine process with no holder is frozen by the cached-app freezer and
+- **Process freezing** (for the app work): an engine process with no holder is frozen by the cached-app freezer and
   its loopback API hangs mid-request (seen with the unbound `:host` service). Every engine use must sit inside a
   §3 holder, and the UI client must treat a stalled loopback call as `Degraded`, not wait forever.
 - Chaquopy is a single-vendor dependency (Apache-2.0, actively released; 17.2.0 shipped 2026-10-26).

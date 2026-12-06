@@ -1,6 +1,6 @@
 # Android development
 
-How to build, test and release `apps/android` locally: Kotlin + Jetpack Compose over the same `bento` Python backend embedded with Chaquopy. Binding contracts: [product](../../orchestration/product/android.md), [runtime](../../orchestration/architecture/android-runtime.md), [endpoints](../../orchestration/api/android-endpoints.md), [journeys](../../orchestration/testing/android-journeys.md). Module map: [apps/android/README.md](../../apps/android/README.md). Background on the embedding: [Android spike](android-spike.md).
+How to build, test and release `apps/android` locally: Kotlin + Jetpack Compose over the same `bento` Python backend embedded with Chaquopy. Contracts: [product](../product/android.md), [runtime](../architecture/android-runtime.md), [endpoints](../api/android-endpoints.md), [journeys](../testing/android-journeys.md). Module map: [apps/android/README.md](../../apps/android/README.md). Background on the embedding: [Android spike](android-spike.md).
 
 Everything here runs on a developer machine; no step needs GitHub Actions.
 
@@ -71,7 +71,7 @@ Review the PNG diffs before committing recorded goldens. The public site's Andro
 
 ## Instrumented journeys and e2e harnesses
 
-The journeys of [testing/android-journeys.md](../../orchestration/testing/android-journeys.md) run on the emulator against the embedded engine and a **remote fake Telegram cloud**: `bento-sidecar fake-telegram-serve --dir <dir> --port <p>` serves the fake Telegram directory over HTTP, and the app's debug build reads `fake_telegram_url` from `files/dev-options.json` (host processes use `BENTO_FAKE_TELEGRAM_URL`). The phone (`http://127.0.0.1:<p>` through `adb reverse`) and headless desktops on the host then act as devices of one account. This is debug-only and compiled out of release builds ([endpoints §9](../../orchestration/api/android-endpoints.md)).
+The journeys of [testing/android-journeys.md](../testing/android-journeys.md) run on the emulator against the embedded engine and a **remote fake Telegram cloud**: `bento-sidecar fake-telegram-serve --dir <dir> --port <p>` serves the fake Telegram directory over HTTP, and the app's debug build reads `fake_telegram_url` from `files/dev-options.json` (host processes use `BENTO_FAKE_TELEGRAM_URL`). The phone (`http://127.0.0.1:<p>` through `adb reverse`) and headless desktops on the host then act as devices of one account. This is debug-only and compiled out of release builds ([endpoints §9](../api/android-endpoints.md)).
 
 | Harness | Journeys | Host side |
 |---|---|---|
@@ -99,7 +99,7 @@ A debug build is only *verified* for a real domain whose `assetlinks.json` lists
 
 ## Release (local, signed)
 
-v1 ships as signed APKs attached to GitHub releases and linked from the site ([product §2](../../orchestration/product/android.md)): one `arm64-v8a` APK (recommended) and one universal APK. The local signed-release path is `apps/android/scripts/release.sh`; read its header for the exact arguments. In outline it:
+v1 ships as signed APKs attached to GitHub releases and linked from the site ([product §2](../product/android.md)): one `arm64-v8a` APK (recommended) and one universal APK. The local signed-release path is `apps/android/scripts/release.sh`; read its header for the exact arguments. In outline it:
 
 1. builds the release variant with R8 for both outputs, with `BENTO_ENVIRONMENT=production` (no fake backend, no dev endpoints);
 2. signs them with the release keystore, which lives outside the repository and is passed through the environment (never commit it or its passwords);

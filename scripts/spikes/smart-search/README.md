@@ -1,6 +1,6 @@
 # Smart search spike (Stage 23)
 
-A one-off measurement of the pinned embedding models on a real `llama-server`. Results are in `orchestration/research/embedding-models-2026.md` §Measured, and the raw numbers are in `results-2026-11-26.json`. This is not part of any test suite or local CI.
+A one-off measurement of the pinned embedding models on a real `llama-server`. Results are in `docs/research/embedding-models-2026.md` §Measured, and the raw numbers are in `results-2026-11-26.json`. This is not part of any test suite or local CI.
 
 - `dataset.py`: 200 synthetic Bento-like documents and 42 labelled queries (es, en, es→en, en→es).
 - `bench.py`: cold/warm start, RSS, query p50/p95, chunk throughput, token-estimator check, and recall@5/MRR per model and Matryoshka dims. It imports the pure chunker and truncation from `bento.domain.smart_search`.

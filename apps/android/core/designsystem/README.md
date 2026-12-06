@@ -1,7 +1,7 @@
 # core/designsystem
 
-Bento's Compose design system. Source of truth: `orchestration/design-system/brand.md`, mapped by
-`orchestration/design-system/android.md`. Feature code builds screens only from these primitives, reads colors from
+Bento's Compose design system. Source of truth: `docs/design-system/brand.md`, mapped by
+`docs/design-system/android.md`. Feature code builds screens only from these primitives, reads colors from
 `BentoTheme.colors` and text from `core/strings`.
 
 ## Generated sources (do not edit)

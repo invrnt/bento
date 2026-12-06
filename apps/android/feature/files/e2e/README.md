@@ -1,6 +1,6 @@
 # Archivos, Buscar and Compartir journeys on the emulator
 
-Instrumented journeys 6, 8 and 9 of `orchestration/testing/android-journeys.md`
+Instrumented journeys 6, 8 and 9 of `docs/testing/android-journeys.md`
 (`app/src/androidTest/.../FilesJourneysTest.kt`), driven through the real UI against the embedded engine and the remote
 fake Telegram cloud. Each journey starts from a cleared app and joins the host desktop's cloud with its recovery kit.
 

@@ -1,6 +1,6 @@
 # Pairing relay
 
-`apps/relay` is a tiny Cloudflare Worker with one SQLite-backed Durable Object (`PairingRoom`). It forwards opaque, end-to-end encrypted binary frames between exactly two Bento devices for at most 10 minutes while they pair. It never stores, parses or logs frame contents, and it has no database bindings. The binding contract is [pairing-relay-contract.md](../../orchestration/api/pairing-relay-contract.md).
+`apps/relay` is a tiny Cloudflare Worker with one SQLite-backed Durable Object (`PairingRoom`). It forwards opaque, end-to-end encrypted binary frames between exactly two Bento devices for at most 10 minutes while they pair. It never stores, parses or logs frame contents, and it has no database bindings. The contract is [pairing-relay-contract.md](../api/pairing-relay-contract.md).
 
 The relay is optional infrastructure: when `BENTO_RELAY_URL` is not set or the relay is unreachable, Bento pairs devices through the user’s own Telegram Sync channel instead: the new device must sign in to Telegram first, and its name and platform are briefly visible in that channel.
 

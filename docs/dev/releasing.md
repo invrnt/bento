@@ -5,7 +5,7 @@ used (the repository has no Actions billing; see [GitHub Actions](#github-action
 pushes, tags or publishes unless you run the explicit `publish` step.
 
 Related: [Android release](android-release.md) (APK signing, update manifest, emulator dry run),
-[desktop signing and updater manifests](../desktop/releasing.md) (Spanish), [local CI](../../orchestration/execution/local-integration.md),
+[desktop signing and updater manifests](../desktop/releasing.md) (Spanish), [local CI](../dev/local-ci.md),
 [how users verify downloads](../user/en/verify-downloads.md).
 
 ## Versions and tags
@@ -157,11 +157,11 @@ tool and imported (below).
 
    ```sh
    git switch main && git pull --ff-only
-   scripts/local-ci.sh --full --record orchestration/execution/evidence/local-ci.md
+   scripts/local-ci.sh --full --record ~/.local/state/bento/local-ci.md
    ```
 
-   Commit the evidence entry alone (it may be the commit you release; the release check accepts a PASS for an
-   ancestor that differs only in that file).
+   The evidence log lives outside the repository (override with `BENTO_LOCAL_CI_LOG`); the release check
+   accepts a PASS for `HEAD` or for another commit with the same tree.
 3. **Dry run** (default; needs no tag, no clean tree, no production credentials):
 
    ```sh
@@ -270,7 +270,6 @@ it is wrong, and run `publish` again; the tag stays.
    `Bento-linux-x64-X.Y.Z.zip`) and `android.release` to the APK names, their SHA-256 values and
    `SHA256SUMS-android-X.Y.Z.txt` ([site](site.md#download-links)). Run `npm test` in `apps/site`, commit and
    deploy. Without this the buttons open the latest release page, which always works.
-4. Update `orchestration/execution/status.md` if the program tracks the release.
 
 ### Smart search model mirror
 
@@ -298,7 +297,7 @@ they bumped fewer files than `bento-release version bump` and would leave the ma
 released locally.
 
 Branch protection on `main` was removed on 2026-11-24 while Actions is off: changes land as squash-merged pull
-requests with the local-CI summary as the gate; see `orchestration/execution/local-integration.md` §6.
+requests with the local-CI summary as the gate; see [local CI](local-ci.md#5-reaching-main).
 
 ## Verifying a release (maintainer)
 

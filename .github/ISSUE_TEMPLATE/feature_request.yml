@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks! Puedes escribir en español o en inglés. Some things are out of scope on purpose (public links,
-        an iOS app, shared family vaults, cloud AI, GPU-only features); see `orchestration/README.md` › Non-Goals.
+        an iOS app, shared family vaults, cloud AI, GPU-only features); see `docs/README.md` › Non-Goals.
   - type: dropdown
     id: component
     attributes:

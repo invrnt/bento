@@ -2,7 +2,7 @@
 
 A small, stateless Cloudflare Worker plus one SQLite-backed Durable Object (`PairingRoom`). It forwards opaque binary frames between exactly two Bento devices for at most 10 minutes while they pair. It runs on the Workers Free plan.
 
-The binding contract is [`orchestration/api/pairing-relay-contract.md`](../../orchestration/api/pairing-relay-contract.md). The pairing protocol that runs inside the relay is described in [`orchestration/architecture/telegram-first.md` § Pairing Protocol](../../orchestration/architecture/telegram-first.md).
+The binding contract is [`docs/api/pairing-relay-contract.md`](../../docs/api/pairing-relay-contract.md). The pairing protocol that runs inside the relay is described in [`docs/architecture/telegram-first.md` § Pairing Protocol](../../docs/architecture/telegram-first.md).
 
 ## What the relay sees
 

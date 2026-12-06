@@ -97,16 +97,15 @@ Bento is a local-first modular monolith: a FastAPI API and a background worker s
 
 ### Repository layout
 
-| Path | Purpose |
-| --- | --- |
-| `apps/api` | Python package `bento` for the API and the worker (domain, application, ports, adapters, infrastructure, interfaces). |
-| `apps/web` | React + Vite + TypeScript renderer. |
-| `apps/desktop` | Electron host with API/worker sidecars, tray, deep links and signed updates. |
-| `apps/android` | Android app: Kotlin + Compose over the same `bento` package embedded with Chaquopy ([docs](docs/dev/android.md)). |
-| `apps/relay` | Cloudflare Worker + Durable Object for device pairing ([docs](docs/dev/relay.md)). |
-| `apps/site` | Static public website, `/join` page, Android download page and `assetlinks.json` on Cloudflare Pages ([docs](docs/dev/site.md)). |
-| `docs` | User guides, legal drafts, desktop and developer docs. |
-| `orchestration` | Binding implementation contracts. |
+| Path            | Purpose                                                                                                                          |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api`      | Python package `bento` for the API and the worker (domain, application, ports, adapters, infrastructure, interfaces).            |
+| `apps/web`      | React + Vite + TypeScript renderer.                                                                                              |
+| `apps/desktop`  | Electron host with API/worker sidecars, tray, deep links and signed updates.                                                     |
+| `apps/android`  | Android app: Kotlin + Compose over the same `bento` package embedded with Chaquopy ([docs](docs/dev/android.md)).                |
+| `apps/relay`    | Cloudflare Worker + Durable Object for device pairing ([docs](docs/dev/relay.md)).                                               |
+| `apps/site`     | Static public website, `/join` page, Android download page and `assetlinks.json` on Cloudflare Pages ([docs](docs/dev/site.md)). |
+| `docs`          | User guides, legal drafts, desktop and developer docs, plus architecture, API and design contracts ([index](docs/README.md)).    |
 
 ### Runtime processes
 
@@ -128,6 +127,8 @@ make up
 
 Open the app at `http://127.0.0.1:5173`. The API is available at `http://127.0.0.1:8000/api`.
 
+Install [Git LFS](https://git-lfs.com) and run `git lfs install` before cloning: the Android screenshot goldens are stored in LFS.
+
 Backend dependency management uses `uv >=0.11,<0.13`; install or update it before running `make setup`.
 
 ```sh
@@ -142,8 +143,10 @@ If `uv` is not installed yet, use the official standalone installer or your pack
 make setup          # install local deps, create data dirs, run Alembic migrations
 make doctor         # validate local mode, DB, writable volumes, compose config, tools
 make seed           # add deterministic demo Drive and Photos assets
+make lint           # Ruff (Python) and Biome (everything else), check only
+make format         # Ruff and Biome, apply fixes
 make test           # backend pytest, frontend Vitest and desktop tests
-make pre-commit     # run commit-time hooks against all files
+make pre-commit     # run commit-time hooks (Ruff, Biome) against all files
 make pre-push       # run push-time project checks against all files
 make smoke          # backend release smoke journey
 make desktop-make   # native installer/archive makers for the current OS
@@ -234,7 +237,9 @@ Releases are built locally with `scripts/release/bento-release` (GitHub Actions 
 
 ### Release checks
 
-The full local gate is `scripts/local-ci.sh --full` ([local integration](orchestration/execution/local-integration.md)); the release runbook is [docs/dev/releasing.md](docs/dev/releasing.md). Individually:
+GitHub Actions does not run for this repository. The local gate is `scripts/local-ci.sh` (`--light`, `--merge`, `--full`; see [local CI](docs/dev/local-ci.md)); run `make lint` first. The PR body carries its summary.
+
+The full gate is `scripts/local-ci.sh --full`; the release runbook is [docs/dev/releasing.md](docs/dev/releasing.md). Individually:
 
 - `make test`
 - `npm --prefix apps/relay test`
@@ -246,7 +251,7 @@ The full local gate is `scripts/local-ci.sh --full` ([local integration](orchest
 
 ### Brand and design language
 
-Bento’s identity (“Todo en su lugar”), palette, typography, shapes, motion, voice and per-screen patterns are defined in the [brand book](orchestration/design-system/brand.md). The app supports light, dark and system themes; tokens live in `apps/web/src/styles/tokens.css`, and the site mirrors them.
+Bento’s identity (“Todo en su lugar”), palette, typography, shapes, motion, voice and per-screen patterns are defined in the [brand book](docs/design-system/brand.md). The app supports light, dark and system themes; tokens live in `apps/web/src/styles/tokens.css`, and the site mirrors them.
 
 ### Known limitations
 
@@ -254,7 +259,7 @@ Bento’s identity (“Todo en su lugar”), palette, typography, shapes, motion
 - The worker is conservative by default (`WORKER_CONCURRENCY=1`), and Telegram transfers use one upload and one download stream per device unless configured otherwise (maximum 4).
 - Telegram may throttle accounts (`FLOOD_WAIT`); Bento waits as instructed. Automated tests never touch real Telegram; they use the `fake` backend.
 - Thumbnails and previews depend on worker/media tooling and may be pending until jobs run.
-- Not included yet: mobile app, public share links, OS files-on-demand, shared family vaults (specified as deferred in [the product contract](orchestration/product/telegram-first-experience.md)), cloud AI, PostgreSQL or an external vector database.
+- Not included yet: mobile app, public share links, OS files-on-demand, shared family vaults (specified as deferred in [the product contract](docs/product/telegram-first-experience.md)), cloud AI, PostgreSQL or an external vector database.
 
 ### Version assumptions
 
