@@ -16,7 +16,7 @@ from bento.adapters.telegram_mtproto.chats import MtprotoTelegramChats
 from bento.adapters.telegram_mtproto.parts import MtprotoRemotePartStore
 from bento.adapters.telegram_mtproto.session import MtprotoSession
 from bento.adapters.telegram_mtproto.transport import MtprotoVaultTransport
-from bento.application.account import FLOOD_WAIT_UNTIL_KEY
+from bento.application.account import FLOOD_WAIT_REQUEST_KEY, FLOOD_WAIT_UNTIL_KEY
 from bento.application.devices import telegram_device_model
 from bento.application.vault import DeviceIdentityStore
 from bento.domain.settings import SettingSource
@@ -50,8 +50,10 @@ def create_mtproto_runtime(settings: Settings, key_store: KeyStorePort) -> Teleg
     clock = SystemClock()
     state = SQLiteSyncStateStore(create_app_session_factory(settings), now=clock.now)
 
-    async def record_long_wait(seconds: int) -> None:
+    async def record_long_wait(seconds: int, request: str | None = None) -> None:
         await state.set_value(FLOOD_WAIT_UNTIL_KEY, (clock.now() + timedelta(seconds=seconds)).isoformat())
+        # Which request Telegram throttled, for diagnostics (a TL type name, no payload).
+        await state.set_value(FLOOD_WAIT_REQUEST_KEY, f"{request or 'unknown'} {seconds}s {clock.now().isoformat()}")
 
     session = MtprotoSession(
         factory=TelethonClientFactory(credentials, identity),

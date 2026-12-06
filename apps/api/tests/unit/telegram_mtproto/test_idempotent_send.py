@@ -177,7 +177,7 @@ def test_a_resumed_upload_whose_part_never_arrived_sends_it(tmp_path: Path) -> N
     assert w.documents() == []
     ref = w.store_once(path, metadata)
 
-    assert len(w.client.calls_of("iter_messages")) == 2  # search, then the recent documents: nothing
+    assert len(w.client.calls_of("iter_messages")) == 1  # one read of the recent history: nothing
     assert len(w.documents()) == len(ref.parts) == 3
     assert w.restored(ref) == path.read_bytes()
 
@@ -199,20 +199,17 @@ def test_a_name_match_of_another_size_or_an_edited_message_is_not_adopted(tmp_pa
     assert w.restored(ref) == path.read_bytes()
 
 
-def test_find_part_falls_back_to_recent_documents_when_search_is_behind(tmp_path: Path) -> None:
+def test_find_part_reads_recent_history_once_and_never_searches(tmp_path: Path) -> None:
     w = World(tmp_path)
     w.client.post(w.layout.files_channel_id, data=b"a" * 10, filename="abc.bpart")
     w.client.post(w.layout.files_channel_id, data=b"b" * 10, filename="other.bpart")
     w.client.post(w.layout.files_channel_id, message="abc.bpart")  # text only: never a part
 
     assert asyncio.run(w.parts.find_part(w.layout, "abc.bpart", 10)) == RemotePart(w.layout.files_channel_id, 1, 10)
-    [search] = w.client.calls_of("iter_messages")
-    assert search["search"] == "abc.bpart" and isinstance(search["filter"], types.InputMessagesFilterDocument)
-
-    w.client.unindexed.add("abc.bpart")
-    assert asyncio.run(w.parts.find_part(w.layout, "abc.bpart", 10)) == RemotePart(w.layout.files_channel_id, 1, 10)
     assert asyncio.run(w.parts.find_part(w.layout, "abc.bpart", 11)) is None
     assert asyncio.run(w.parts.find_part(w.layout, "missing.bpart", 10)) is None
+    [read] = w.client.calls_of("iter_messages")  # cached: `messages.search` is throttled hard
+    assert read["search"] is None and read["filter"] is None and read["limit"] == 100
 
 
 def test_an_album_answer_lost_is_adopted_item_by_item(tmp_path: Path) -> None:
