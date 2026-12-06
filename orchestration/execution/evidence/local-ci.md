@@ -346,3 +346,15 @@ BUILD FAILED in 4m 28s
 919 actionable tasks: 473 executed, 446 from cache
 ```
 </details>
+
+### Local CI PASS — `ce154ba767` (fix/backup-progress)
+
+- Commit `ce154ba76761a062f7b8f409ded4f65ac53a3e2a` · tree `d425a4e410fe1c258880dda8e635670161b86d1d` · Android: re-record onboarding/pairing goldens for the phone-first sign-in
+- Ran 2026-12-05T21:07:37-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 3m49s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/ce154ba767-20261205-210347`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| android-fast | generators | PASS | 1s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | PASS | 3m48s | BUILD SUCCESSFUL in 3m 47s |
