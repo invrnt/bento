@@ -107,11 +107,25 @@ tasks.configureEach {
 val checkPythonRequirements by tasks.registering(Exec::class) {
     group = "verification"
     description = "Fails when python-wheels/requirements-android.txt is stale versus apps/api/uv.lock."
+    val marker = layout.buildDirectory.file("python-requirements-checked.ok")
+    inputs.files(
+        backendRoot.file("uv.lock"),
+        backendRoot.file("pyproject.toml"),
+        wheelsDir.file("requirements-android.txt"),
+        wheelsDir.file("generate_requirements.py")
+    ).withPathSensitivity(PathSensitivity.NONE)
+    outputs.file(marker)
     workingDir = rootProject.layout.projectDirectory.asFile
     commandLine(
         "uv", "run", "--quiet", "--project", backendRoot.asFile.absolutePath, "--extra", "dev",
         "python", "python-wheels/generate_requirements.py", "--check"
     )
+    doLast {
+        marker.get().asFile.apply {
+            parentFile.mkdirs()
+            writeText("ok\n")
+        }
+    }
 }
 tasks.named("check") { dependsOn(checkPythonRequirements) }
 

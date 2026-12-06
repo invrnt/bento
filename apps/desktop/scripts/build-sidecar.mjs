@@ -15,7 +15,9 @@ const output = resolve(import.meta.dirname, `../resources/sidecars/${process.pla
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 
-await run("uv", [
+// Optional persistent PyInstaller cache for local CI/iteration; releases leave this unset for a clean build.
+const sharedWorkDir = process.env.BENTO_PYINSTALLER_WORK_DIR?.trim();
+const sidecarArgs = [
   "run",
   "--project",
   resolve(import.meta.dirname, "../../api"),
@@ -25,8 +27,16 @@ await run("uv", [
   resolve(import.meta.dirname, "../../api/scripts/build_desktop_sidecar.py"),
   "--output",
   output,
-]);
-await rm(resolve(output, ".pyinstaller-work"), { recursive: true, force: true });
+];
+if (sharedWorkDir) {
+  await mkdir(resolve(sharedWorkDir), { recursive: true });
+  sidecarArgs.push("--workpath", resolve(sharedWorkDir), "--no-clean");
+}
+
+await run("uv", sidecarArgs);
+if (!sharedWorkDir) {
+  await rm(resolve(output, ".pyinstaller-work"), { recursive: true, force: true });
+}
 
 // llama-server is downloaded on demand when the user enables smart search; set BENTO_BUNDLE_LLAMA_SERVER=1 to bundle it.
 if (skipLlamaServer()) {

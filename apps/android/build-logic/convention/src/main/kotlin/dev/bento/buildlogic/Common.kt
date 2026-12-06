@@ -33,8 +33,12 @@ internal fun Project.configureAndroidCommon(extension: CommonExtension) {
     }
     extension.testOptions.unitTests.isIncludeAndroidResources = true
     extension.testOptions.unitTests.isReturnDefaultValues = true
+    val testParallelForks = providers.gradleProperty("bentoTestParallelForks").orNull?.toIntOrNull()?.coerceAtLeast(1)
     tasks.withType<Test>().configureEach {
         maxHeapSize = "1g"
+        if (testParallelForks != null) {
+            maxParallelForks = testParallelForks
+        }
         systemProperty("robolectric.logging.enabled", "false")
     }
     applyQuality()
