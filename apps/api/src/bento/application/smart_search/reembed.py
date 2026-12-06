@@ -1,12 +1,12 @@
-"""`reembed` job: move this device's own files into a new embedding space (blue/green).
+"""`reembed` job: move indexable files into a new embedding space (blue/green).
 
 Contract: `orchestration/api/smart-search-contract.md` §Re-indexing. Activating a different space (model, revision
-or dims) registers it as `building` and queues `reembed`. The job pages through this device's own assets
-(`ai_indexing_allowed`: never Telegram-origin or peer assets) and queues one `embedding` job per asset that has no
-vectors in the new space yet. Search keeps the `active` space until the new one reaches 100 % (every own asset has
-vectors in it, or its embedding job finished without them), or until the person chooses "Usar ya". Then one
-transaction flips the active pointer, retires the old space and drops its rows and search table; only after that
-are the old model files deleted.
+or dims) registers it as `building` and queues `reembed`. The job pages through indexable assets (this device's own
+files plus eligible peer files when `index_peer_assets` is enabled; never Telegram-origin assets) and queues one
+`embedding` job per asset that has no vectors in the new space yet. Search keeps the `active` space until the new
+one reaches 100 % (every indexable asset has vectors in it, or its embedding job finished without them), or until
+the person chooses "Usar ya". Then one transaction flips the active pointer, retires the old space and drops its
+rows and search table; only after that are the old model files deleted.
 
 Progress is live: each scan remembers which assets are still waiting for their embedding job, and the worker
 calls `embedding_finished(asset_id)` when an embedding job ends for good (done, or failed on its last attempt).
@@ -18,7 +18,7 @@ check at once (flip, `ready`). While embedding jobs are still pending the job al
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from enum import StrEnum
@@ -29,10 +29,11 @@ from bento.application.indexing.reindex import (
     IndexableAssetsPort,
     SpaceVectorsPort,
     embedding_payload,
-    own_indexable_pages,
+    indexable_asset_pages,
 )
 from bento.domain.jobs import Job, JobPriority, JobStatus, JobType
 from bento.domain.smart_search import InvalidEmbeddingSpaceError, parse_space_id
+from bento.ports.indexing import AssetSourceKindsPort
 from bento.ports.jobs import ActiveJobsPort, JobQueuePort
 from bento.ports.models import ModelCatalogPort, ModelStorePort
 from bento.ports.repositories import ClockPort
@@ -110,6 +111,8 @@ class ReembedService:
         catalog: ModelCatalogPort | None = None,
         store: ModelStorePort | None = None,
         observer: ReembedObserverPort | None = None,
+        source_kinds: AssetSourceKindsPort | None = None,
+        allow_peer_assets: Callable[[], bool] | bool = False,
         page_size: int = REINDEX_PAGE_SIZE,
         poll_seconds: int = REEMBED_POLL_SECONDS,
     ) -> None:
@@ -122,6 +125,12 @@ class ReembedService:
         self._catalog = catalog
         self._store = store
         self._observer = observer
+        self._source_kinds = source_kinds
+        if callable(allow_peer_assets):
+            self._peer_indexing_enabled: Callable[[], bool] = allow_peer_assets
+        else:
+            peer_flag = bool(allow_peer_assets)
+            self._peer_indexing_enabled = lambda: peer_flag
         self._page_size = max(page_size, 1)
         self._poll_seconds = max(poll_seconds, 1)
         self._tracked: dict[str, _Tracked] = {}
@@ -212,10 +221,15 @@ class ReembedService:
         return await self._activate(space_id)
 
     async def _scan(self, space_id: str, *, queue: bool) -> tuple[int, set[str], int]:
-        """(own assets, the ids of those still waiting for an embedding job, jobs queued now)."""
+        """(indexable assets, the ids of those still waiting for an embedding job, jobs queued now)."""
         total = queued = 0
         pending: set[str] = set()
-        async for page in own_indexable_pages(self._assets, page_size=self._page_size):
+        async for page in indexable_asset_pages(
+            self._assets,
+            source_kinds=self._source_kinds,
+            allow_peer_assets=self._peer_indexing_enabled(),
+            page_size=self._page_size,
+        ):
             total += len(page)
             embedded = await self._vectors.assets_with_vectors(space_id, [asset.id for asset in page])
             for asset in page:

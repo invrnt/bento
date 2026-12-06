@@ -549,6 +549,8 @@ const esBase = {
   "settings.dataMigration.required": "Elige cómo tratar los datos actuales para continuar.",
   "settings.ocr_provider.label": "Reconocimiento de texto",
   "settings.ocr_provider.help": "Extrae texto de imágenes localmente para poder buscarlo.",
+  "settings.index_peer_assets.label": "Indexar archivos de otros dispositivos",
+  "settings.index_peer_assets.help": "Permite que este equipo indexe con OCR y búsqueda por significado las copias de otros dispositivos usando solo vistas previas.",
   "settings.embeddings_provider.label": "Búsqueda semántica",
   "settings.embeddings_provider.help": "Crea representaciones locales para encontrar contenido por significado.",
   "settings.jina_model_path.label": "Archivo del modelo Jina",

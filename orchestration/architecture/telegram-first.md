@@ -17,7 +17,7 @@ Status: binding contract for Stages 14-18. It supersedes the Bot API storage des
 
 - Product name never contains "Telegram". UI copy says "conecta tu cuenta de Telegram" and the about/legal pages state that Bento uses the Telegram API.
 - Each build uses Bento's own `api_id`. Never use data from Telegram to train or fine-tune models; local OCR/embeddings index the user's own files only.
-- Enforcement: `assets.origin` (device-local, never synced; migration `0005`) is `device`, `telegram_inbox`, or `telegram_import`, and NULL for assets received from other devices. Only `device` assets get OCR/embedding jobs (upload, reindex) and the OCR/embedding services refuse any other origin when a job runs. Filename, type, and date search keep working for every asset.
+- Enforcement: `assets.origin` (device-local, never synced; migration `0005`) is `device`, `telegram_inbox`, or `telegram_import`, and NULL for assets received from other devices. Local `telegram_inbox` and `telegram_import` assets never get OCR/embedding jobs and are rejected by the indexing services. Peer assets (`origin` is NULL) may be indexed on desktop when `index_peer_assets` is enabled **only** if synced `asset_sources` proves a non-Telegram device source (`phone_folder`, `folder_backup`, `upload`, `share`)—fail-closed: assets with no sources or only `telegram` are always skipped—and peer OCR uses `BlobKind.PREVIEW` only (never downloading originals). Filename, type, and date search keep working for every asset.
 - Respect `FLOOD_WAIT_X` and slow mode; never parallelize beyond the policy below; never automate actions on chats the user did not choose.
 
 ## Process Topology
@@ -290,7 +290,7 @@ These rules bind the parallel Stage 15 agents. Shared seams are `ports/vault.py`
 - Hold rule: the flush withholds `asset`, `thumbnail`, `album_item`, `asset_source`, and `asset_index` ops whose asset has no remote original yet, and releases them right after that asset's `blob` op, so peers never see assets they cannot download.
 - Deleting an `AssetModel`/`FolderModel` row (trash purge) produces a `purge` op.
 - `asset_source` rows are add-only: a local delete is a `purge` of the source key, an asset purge removes its sources on every device, and a purged key cannot be re-added.
-- Applying `asset_index` updates `asset_text`/FTS and the vector index through the existing search adapters. Receiving devices never run OCR/embeddings for remote assets.
+- Applying `asset_index` updates `asset_text`/FTS and the vector index through the existing search adapters. Receiving desktops with `index_peer_assets` enabled may trigger preview-only OCR (for peer images without completed OCR) and embeddings (for eligible peer assets missing vectors or receiving updated OCR text), then publish the resulting `asset_index` back to peers; Android and devices with `index_peer_assets=false` never index remote assets.
 
 ### Keys messages
 

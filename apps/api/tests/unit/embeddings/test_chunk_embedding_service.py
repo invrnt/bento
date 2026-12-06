@@ -233,7 +233,7 @@ def test_document_without_indexed_text_embeds_its_metadata(tmp_path: Path) -> No
         await service.process_asset_embedding(asset.id)
 
         ((batch, _),) = provider.calls
-        assert batch == ("contrato_alquiler.pdf contrato_alquiler.pdf application/pdf",)
+        assert batch == ("contrato_alquiler.pdf application/pdf",)
 
     asyncio.run(scenario())
 

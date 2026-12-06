@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
+
+from bento.domain.asset_sources import AssetSourceKind
+from bento.domain.assets import Asset, AssetOrigin
 
 
 class IndexProviderState(StrEnum):
@@ -117,3 +122,110 @@ def cap_extracted_pages(pages: list[ExtractedPage], *, max_chars: int = MAX_DOCU
         kept.append(page)
         budget -= len(page.text)
     return tuple(kept), False
+
+
+# Peer-device indexing eligibility & enriched asset metadata text ---------------------------------------------
+
+PEER_INDEXABLE_SOURCE_KINDS: frozenset[AssetSourceKind] = frozenset(
+    {
+        AssetSourceKind.PHONE_FOLDER,
+        AssetSourceKind.FOLDER_BACKUP,
+        AssetSourceKind.UPLOAD,
+        AssetSourceKind.SHARE,
+    }
+)
+"""Synced `asset_sources.kind` values proving a peer asset is the person's own device file (never Telegram)."""
+
+
+def can_index_asset(
+    asset: Asset,
+    source_kinds: Iterable[AssetSourceKind] = (),
+    *,
+    allow_peer_assets: bool = False,
+) -> bool:
+    """Whether this device may run OCR or embeddings on `asset` (fail-closed Telegram ToS guard).
+
+    - Local assets (`origin is not None`) keep the strict `origin is AssetOrigin.DEVICE` rule: `telegram_inbox`
+      and `telegram_import` are always rejected.
+    - Peer assets (`origin is None`) are allowed only when `allow_peer_assets` is True AND `source_kinds` proves
+      at least one non-Telegram device source. Assets with no sources or only `telegram` are rejected.
+    """
+    if asset.origin is not None:
+        return asset.origin is AssetOrigin.DEVICE
+    if not allow_peer_assets:
+        return False
+    return any(kind in PEER_INDEXABLE_SOURCE_KINDS for kind in source_kinds)
+
+
+@dataclass(frozen=True, slots=True)
+class AssetIndexingMetadata:
+    """Supplemental catalog context embedded alongside an asset's own metadata and OCR text."""
+
+    folder_name: str | None = None
+    album_titles: tuple[str, ...] = ()
+    source_labels: tuple[str, ...] = ()
+    source_bucket_kinds: tuple[str, ...] = ()
+
+
+_BUCKET_LABELS: dict[str, str] = {
+    "camera": "Cámara",
+    "screenshots": "Capturas de pantalla",
+    "messaging": "Mensajes",
+    "social": "Redes sociales",
+    "downloads": "Descargas",
+}
+
+_SUBTYPE_LABELS: dict[str, str] = {
+    "screenshot": "Captura de pantalla",
+    "screen_recording": "Grabación de pantalla",
+    "panorama": "Panorámica",
+    "motion_photo": "Foto en movimiento",
+    "burst": "Ráfaga",
+}
+
+
+def format_asset_metadata_text(asset: Asset, context: AssetIndexingMetadata | None = None) -> str:
+    """Readable metadata summary for semantic embeddings (especially photos with little or no OCR text)."""
+    parts: list[str] = []
+    seen: set[str] = set()
+
+    def add(value: str | None) -> None:
+        if not value:
+            return
+        cleaned = " ".join(value.split()).strip()
+        if not cleaned:
+            return
+        key = cleaned.casefold()
+        if key not in seen:
+            seen.add(key)
+            parts.append(cleaned)
+
+    add(asset.filename)
+    add(asset.metadata.original_filename)
+
+    if asset.metadata.taken_local:
+        add(asset.metadata.taken_local[:10])
+    elif asset.metadata.taken_at is not None:
+        add(asset.metadata.taken_at.date().isoformat())
+
+    if asset.metadata.media_subtype is not None:
+        subtype = asset.metadata.media_subtype.value
+        add(_SUBTYPE_LABELS.get(subtype, subtype))
+
+    if context is not None:
+        add(context.folder_name)
+        for title in context.album_titles:
+            add(title)
+        for label in context.source_labels:
+            add(label)
+        for bucket in context.source_bucket_kinds:
+            add(_BUCKET_LABELS.get(bucket, bucket))
+
+    camera = " ".join(p for p in (asset.metadata.camera_make, asset.metadata.camera_model) if p)
+    add(camera)
+
+    add(asset.metadata.mime_type)
+    if asset.metadata.exif:
+        add(json.dumps(dict(asset.metadata.exif), ensure_ascii=False, sort_keys=True))
+
+    return " ".join(parts)

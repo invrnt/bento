@@ -12,6 +12,7 @@ from bento.adapters.sync.index_data import ActiveSpaceResolver, AssetIndexData
 from bento.adapters.sync.records import Now, NowMs, system_now, system_now_ms
 from bento.adapters.sync.snapshot_source import SQLiteFullStatePublisher, SQLiteSnapshotSource
 from bento.adapters.sync.store import SQLiteHlcSource, SQLiteHoldState, SQLiteSyncOutbox, SQLiteSyncStateStore
+from bento.ports.indexing import SyncIndexTriggerPort
 from bento.ports.repositories import ClockPort
 
 
@@ -37,6 +38,7 @@ class SQLiteSyncAdapters:
         vector_dimensions: int | None = None,
         legacy_provider: str | None = None,
         active_space: ActiveSpaceResolver | None = None,
+        on_applied: SyncIndexTriggerPort | None = None,
         now_ms: NowMs = system_now_ms,
         now: Now = system_now,
     ) -> SQLiteSyncAdapters:
@@ -54,7 +56,7 @@ class SQLiteSyncAdapters:
             outbox=SQLiteSyncOutbox(session_factory, now_ms=now_ms, now=now),
             hlc=SQLiteHlcSource(session_factory, now_ms=now_ms, now=now),
             holds=SQLiteHoldState(session_factory),
-            applier=SQLiteSyncApplier(session_factory, index=index, now_ms=now_ms, now=now),
+            applier=SQLiteSyncApplier(session_factory, index=index, on_applied=on_applied, now_ms=now_ms, now=now),
             snapshots=SQLiteSnapshotSource(session_factory, index=index),
             publisher=SQLiteFullStatePublisher(session_factory, index=index, now_ms=now_ms, now=now),
             index=index,

@@ -56,6 +56,7 @@ from bento.application.sync.merge import cycle_breaker, find_folder_cycle
 from bento.application.sync.state import BOOTSTRAP, LAST_NOTICE, PENDING_INDEX_PREFIX, REMOVED_DEVICES
 from bento.domain.assets import AssetKind, AssetMode, ProcessingState
 from bento.domain.devices import DevicePlatform
+from bento.domain.storage import BlobKind
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
 from bento.infrastructure.db.engine import session_scope
 from bento.infrastructure.db.models import (
@@ -64,6 +65,7 @@ from bento.infrastructure.db.models import (
     AssetEmbeddingChunkModel,
     AssetEmbeddingModel,
     AssetModel,
+    AssetOCRCheckModel,
     AssetSourceModel,
     AssetTextModel,
     BlobPartModel,
@@ -79,6 +81,7 @@ from bento.infrastructure.db.models import (
     SyncStateModel,
     ThumbnailModel,
 )
+from bento.ports.indexing import SyncIndexTriggerPort
 from bento.ports.sync import EntityState
 
 LOGGER = logging.getLogger("bento.sync.apply")
@@ -96,11 +99,13 @@ class SQLiteSyncApplier:
         session_factory: sessionmaker[Session],
         *,
         index: AssetIndexData | None = None,
+        on_applied: SyncIndexTriggerPort | None = None,
         now_ms: NowMs = system_now_ms,
         now: Now = system_now,
     ) -> None:
         self._session_factory = session_factory
         self._index = index
+        self._on_applied = on_applied
         self._now_ms = now_ms
         self._now = now
 
@@ -126,6 +131,21 @@ class SQLiteSyncApplier:
             context.finish(journal_key=f"{PENDING_INDEX_PREFIX}{batch_id}")
             session.add(SyncAppliedBatchModel(batch_id=batch_id, message_id=message_id, applied_at=self._now()))
         await self._write_index(f"{PENDING_INDEX_PREFIX}{batch_id}", context.index_work, context.purged_assets)
+        if self._on_applied is not None and (
+            context.touched_assets
+            or context.preview_assets
+            or context.text_updated_assets
+            or context.embedded_assets
+        ):
+            try:
+                await self._on_applied.on_batch_applied(
+                    touched_assets=frozenset(context.touched_assets),
+                    preview_assets=frozenset(context.preview_assets),
+                    text_updated_assets=frozenset(context.text_updated_assets),
+                    embedded_assets=frozenset(context.embedded_assets),
+                )
+            except Exception as exc:
+                LOGGER.warning("Post-sync indexing trigger failed for batch %s: %s", batch_id, exc)
         return applied
 
     async def apply_snapshot(
@@ -148,6 +168,11 @@ class SQLiteSyncApplier:
                 chunk = []
         if chunk:
             applied += await self._apply_states(chunk, source)
+        if self._on_applied is not None:
+            try:
+                await self._on_applied.on_snapshot_applied()
+            except Exception as exc:
+                LOGGER.warning("Post-sync indexing trigger failed after snapshot: %s", exc)
         return applied
 
     async def _apply_states(self, states: list[EntityState], source: str | None) -> int:
@@ -225,6 +250,10 @@ class _ApplyContext:
         self._purged: dict[tuple[str, str], bool] = {}
         self._max_hlc = ""
         self.touched_folders: set[str] = set()
+        self.touched_assets: set[str] = set()
+        self.preview_assets: set[str] = set()
+        self.text_updated_assets: set[str] = set()
+        self.embedded_assets: set[str] = set()
         self.index_work: dict[str, dict[str, Any]] = {}
         self.purged_assets: list[str] = []
         self.notices: list[dict[str, Any]] = []
@@ -354,6 +383,7 @@ class _ApplyContext:
             AlbumAssetModel,
             AssetSourceModel,
             AssetTextModel,
+            AssetOCRCheckModel,
             OCRBlockModel,
             PDFPageModel,
             AssetEmbeddingChunkModel,
@@ -365,6 +395,10 @@ class _ApplyContext:
         self.session.execute(delete(AssetModel).where(AssetModel.id == asset_id))
         self.purged_assets.append(asset_id)
         self.index_work.pop(asset_id, None)
+        self.touched_assets.discard(asset_id)
+        self.preview_assets.discard(asset_id)
+        self.text_updated_assets.discard(asset_id)
+        self.embedded_assets.discard(asset_id)
 
     def _purge_album(self, album_id: str) -> None:
         self.session.execute(delete(AlbumAssetModel).where(AlbumAssetModel.album_id == album_id))
@@ -413,6 +447,10 @@ class _ApplyContext:
     def _write(self, entity: SyncEntity, entity_id: str, fields: dict[str, Any]) -> set[str]:
         if entity == SyncEntity.ASSET_INDEX:
             self.index_work.setdefault(entity_id, {}).update(fields)
+            if "ocr_text" in fields or "pdf_pages" in fields:
+                self.text_updated_assets.add(entity_id)
+            if "embedding" in fields:
+                self.embedded_assets.add(entity_id)
             return set(fields)
         if entity == SyncEntity.ALBUM_ITEM:
             return self._write_album_item(entity_id, fields)
@@ -472,6 +510,19 @@ class _ApplyContext:
             self.session.flush()  # later ops of this batch find the row through `Session.get`
         if entity == SyncEntity.FOLDER and "parent_id" in values:
             self.touched_folders.add(entity_id)
+        if entity == SyncEntity.ASSET:
+            self.touched_assets.add(entity_id)
+        elif entity == SyncEntity.ASSET_SOURCE:
+            asset_id = key_values.get("asset_id") or values.get("asset_id")
+            if isinstance(asset_id, str) and asset_id:
+                self.touched_assets.add(asset_id)
+        elif (
+            entity == SyncEntity.BLOB
+            and isinstance(row, BlobRefModel)
+            and row.kind == BlobKind.PREVIEW.value
+            and row.asset_id
+        ):
+            self.preview_assets.add(row.asset_id)
         return set(values) | ({PARTS_FIELD} if parts is not None else set())
 
     def _write_album_item(self, key: str, fields: dict[str, Any]) -> set[str]:

@@ -136,7 +136,10 @@ class WorkerDispatcher:
             await self.model_download.handle(job)
             return
         if job.type == JobType.REINDEX and self.reindex is not None:
-            queued = await self.reindex.run(text_only=job.payload.get("text_only") is True)
+            queued = await self.reindex.run(
+                missing_only=job.payload.get("missing_only") is True,
+                text_only=job.payload.get("text_only") is True,
+            )
             LOGGER.info("Reindex queued %s indexing jobs", queued)
             return
         if job.type == JobType.REEMBED and self.reembed is not None:

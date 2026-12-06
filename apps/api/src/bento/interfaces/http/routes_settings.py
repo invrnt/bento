@@ -11,8 +11,10 @@ from pydantic import BaseModel, Field
 from bento.adapters.settings import SQLiteSettingsRepository
 from bento.application.settings import EditableSettingsService
 from bento.domain.errors import DomainError
-from bento.domain.settings import SecretReferenceMutation, SettingSource
+from bento.domain.jobs import JobPriority, JobType
+from bento.domain.settings import EffectiveSettingsSnapshot, SecretReferenceMutation, SettingSource
 from bento.domain.settings_registry import SETTINGS_BY_KEY, SETTINGS_REGISTRY, choices_for, is_advanced, is_hidden
+from bento.domain.smart_search import LEGACY_SPACE_PREFIX
 from bento.infrastructure.db.clock import SystemClock
 from bento.infrastructure.db.engine import create_session_factory, sqlite_url
 from bento.ports.models import ModelCatalogPort
@@ -95,11 +97,18 @@ async def validate_settings(request: Request, body: SettingsDraftRequest) -> dic
 @router.patch("/settings/values", response_model=None)
 async def patch_settings(request: Request, body: SettingsPatchRequest) -> dict[str, Any] | JSONResponse:
     try:
-        snapshot, restart_plan = await _service(request).apply(
+        service = _service(request)
+        before = await service.snapshot()
+        snapshot, restart_plan = await service.apply(
             expected_revision=body.revision,
             values=body.values,
             secret_references=_secret_references(body.secret_references),
         )
+        if _should_trigger_peer_backfill(before, snapshot):
+            try:
+                await _trigger_peer_backfill(request, snapshot)
+            except Exception as exc:  # noqa: BLE001 - backfill queueing must never fail saving settings
+                LOGGER.warning("Could not enqueue peer indexing backfill: %s", exc.__class__.__name__)
         response = _snapshot_response(snapshot)
         response["restart_plan"] = _restart_plan_response(restart_plan)
         return response
@@ -158,6 +167,47 @@ def _model_catalog() -> ModelCatalogPort | None:
     except (OSError, ValueError, DomainError) as exc:  # a broken manifest falls back to the registry mirror
         LOGGER.warning("Could not read the packaged model manifest: %s", exc.__class__.__name__)
         return None
+
+
+def _should_trigger_peer_backfill(before: EffectiveSettingsSnapshot, after: EffectiveSettingsSnapshot) -> bool:
+    if str(after.values["platform"].value or "auto") == "android":
+        return False
+    peer_before = bool(before.values["index_peer_assets"].value)
+    peer_after = bool(after.values["index_peer_assets"].value)
+    ocr_before = str(before.values["ocr_provider"].value or "disabled")
+    ocr_after = str(after.values["ocr_provider"].value or "disabled")
+    embeddings_after = str(after.values["embeddings_provider"].value or "disabled")
+
+    peer_just_enabled = not peer_before and peer_after
+    ocr_just_enabled_with_peer = ocr_before == "disabled" and ocr_after != "disabled" and peer_after
+    if not (peer_just_enabled or ocr_just_enabled_with_peer):
+        return False
+    return ocr_after != "disabled" or embeddings_after != "disabled"
+
+
+async def _trigger_peer_backfill(request: Request, snapshot: EffectiveSettingsSnapshot) -> None:
+    from bento.adapters.jobs.sqlite_queue import SQLiteJobQueue
+    from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
+
+    clock = SystemClock()
+    session_factory = create_session_factory(sqlite_url(request.app.state.settings_database_path))
+    jobs = SQLiteJobQueue(session_factory, clock)
+    priority = int(JobPriority.EMBEDDING) + 1
+
+    reindex_backlog = await jobs.backlog(types=frozenset({JobType.REINDEX}))
+    if reindex_backlog.remaining == 0:
+        await jobs.enqueue(type=JobType.REINDEX, priority=priority, payload={"missing_only": True})
+
+    if str(snapshot.values["embeddings_provider"].value or "disabled") == "managed":
+        active_space = await SQLiteVecSearchIndex(session_factory, clock).active_space_id()
+        if active_space is not None and not active_space.startswith(LEGACY_SPACE_PREFIX):
+            reembed_backlog = await jobs.backlog(types=frozenset({JobType.REEMBED}))
+            if reembed_backlog.remaining == 0:
+                await jobs.enqueue(
+                    type=JobType.REEMBED,
+                    priority=priority,
+                    payload={"space_id": active_space, "phase": "queue"},
+                )
 
 
 def _secret_references(values: dict[str, SecretReferenceRequest]) -> dict[str, SecretReferenceMutation]:

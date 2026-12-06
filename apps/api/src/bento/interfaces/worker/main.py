@@ -6,12 +6,12 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from bento.adapters.embeddings import SQLiteEmbeddingTextCatalog
+from bento.adapters.embeddings import SQLiteEmbeddingMetadataContext, SQLiteEmbeddingTextCatalog
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.manifest import SQLiteManifestJournal
 from bento.adapters.media import SQLiteBlobRefCatalog, SQLiteThumbnailCatalog
-from bento.adapters.ocr import SQLitePDFPageTextCatalog
-from bento.adapters.repositories import SQLiteAssetRepository
+from bento.adapters.ocr import SQLiteOCRCompletionStore, SQLitePDFPageTextCatalog
+from bento.adapters.repositories import SQLiteAssetRepository, SqlAssetSourceRepository
 from bento.adapters.runtime.embedding_setup import WorkerEmbedding, build_worker_embedding, default_model_ports
 from bento.adapters.search.sqlite_fts import SQLiteFTSSearchIndex
 from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
@@ -23,11 +23,16 @@ from bento.application.smart_search.reembed import ReembedService
 from bento.domain.settings_registry import embeddings_provider_choices
 from bento.domain.smart_search import SmartSearchStatus, follows_smart_search_status, legacy_space_id
 from bento.application.indexing import OCRIndexingService
-from bento.application.ingestion import IndexingPolicy
 from bento.infrastructure import services
 from bento.infrastructure.db.clock import SystemClock
 from bento.infrastructure.db.engine import create_app_session_factory
-from bento.infrastructure.settings import Settings, get_settings, live_embeddings_provider, setting_locked
+from bento.infrastructure.settings import (
+    Settings,
+    get_settings,
+    live_embeddings_provider,
+    live_index_peer_assets,
+    setting_locked,
+)
 from bento.infrastructure.storage_pipeline import get_storage_pipeline
 from bento.interfaces.worker.dispatch import WorkerDispatcher
 from bento.interfaces.worker.handlers_models import build_model_download_handler
@@ -101,6 +106,16 @@ def _create_dispatcher(worker_id: str, settings: Settings | None = None) -> Work
     provider = services.get_ocr_provider(settings)
     text_index = SQLiteFTSSearchIndex(session_factory, clock)
     pdf_pages = SQLitePDFPageTextCatalog(session_factory, clock)
+    source_kinds = SqlAssetSourceRepository(session_factory)
+    ocr_status = SQLiteOCRCompletionStore(session_factory)
+    metadata_context = SQLiteEmbeddingMetadataContext(session_factory)
+    allow_peer_assets = live_index_peer_assets(settings)
+    ocr_on = str(settings.ocr_provider) != "disabled"
+    embeddings_provider = live_embeddings_provider(settings)
+
+    def embeddings_on() -> bool:
+        return embeddings_provider() != "disabled"
+
     ocr = OCRIndexingService(
         assets=assets,
         blob_refs=blob_refs,
@@ -113,9 +128,14 @@ def _create_dispatcher(worker_id: str, settings: Settings | None = None) -> Work
         pdf_pages=pdf_pages,
         index_recorder=create_asset_index_recorder(settings, session_factory),
         document_text=text_index,
+        materializer=pipeline.materializer,
+        source_kinds=source_kinds,
+        ocr_status=ocr_status,
+        allow_peer_assets=allow_peer_assets,
+        embeddings_enabled=embeddings_on,
+        jobs=jobs,
+        active=jobs,
     )
-    ocr_on = str(settings.ocr_provider) != "disabled"
-    embeddings_provider = live_embeddings_provider(settings)
     text = TextExtractionService(
         assets=assets,
         blob_refs=blob_refs,
@@ -123,7 +143,7 @@ def _create_dispatcher(worker_id: str, settings: Settings | None = None) -> Work
         extractor=services.get_text_extractor(settings),
         store=text_index,
         ocr_enabled=lambda: ocr_on,
-        embeddings_enabled=lambda: embeddings_provider() != "disabled",
+        embeddings_enabled=embeddings_on,
         jobs=jobs,
         active=jobs,
         pdf_pages=pdf_pages,
@@ -142,6 +162,9 @@ def _create_dispatcher(worker_id: str, settings: Settings | None = None) -> Work
         text_catalog=SQLiteEmbeddingTextCatalog(session_factory),
         index_recorder=create_asset_index_recorder(settings, session_factory),
         chunk_tokens=worker_embedding.chunk_tokens,
+        source_kinds=source_kinds,
+        allow_peer_assets=allow_peer_assets,
+        metadata_context=metadata_context,
     )
     model_download = build_model_download_handler(
         data_dir=data_dir,
@@ -163,6 +186,8 @@ def _create_dispatcher(worker_id: str, settings: Settings | None = None) -> Work
         catalog=catalog,
         store=store,
         observer=ReembedStatusObserver(activation),
+        source_kinds=source_kinds,
+        allow_peer_assets=allow_peer_assets,
     )
     if worker_embedding.runtime is not None:
         runtime = worker_embedding.runtime
@@ -176,9 +201,6 @@ def _create_dispatcher(worker_id: str, settings: Settings | None = None) -> Work
                 jobs=jobs,
             )
         )
-    indexing = IndexingPolicy.from_providers(
-        ocr_provider=settings.ocr_provider, embeddings_provider=settings.embeddings_provider
-    )
     return WorkerDispatcher(
         jobs=jobs,
         media=media,
@@ -195,10 +217,14 @@ def _create_dispatcher(worker_id: str, settings: Settings | None = None) -> Work
             assets=assets,
             jobs=jobs,
             active=jobs,
-            ocr_enabled=indexing.ocr,
-            embeddings_enabled=indexing.embeddings,
+            ocr_enabled=lambda: ocr_on,
+            embeddings_enabled=embeddings_on,
             spaces=vec_index,
             vectors=vec_index,
+            source_kinds=source_kinds,
+            ocr_status=ocr_status,
+            blob_refs=blob_refs,
+            allow_peer_assets=allow_peer_assets,
         ),
         reembed=reembed,
         text=text,

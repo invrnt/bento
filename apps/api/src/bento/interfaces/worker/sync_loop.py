@@ -8,7 +8,12 @@ import logging
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters.jobs import SQLiteJobQueue
+from bento.adapters.media import SQLiteBlobRefCatalog
+from bento.adapters.ocr import SQLiteOCRCompletionStore
+from bento.adapters.repositories import SQLiteAssetRepository, SqlAssetSourceRepository
 from bento.adapters.repositories.devices import SQLiteDeviceRepository
+from bento.adapters.search.sqlite_vec import SQLiteVecSearchIndex
 from bento.adapters.sync import (
     ActiveSpaceResolver,
     SQLiteHlcSource,
@@ -16,6 +21,7 @@ from bento.adapters.sync import (
     SQLiteSyncOutbox,
     SQLiteSyncStateStore,
 )
+from bento.application.indexing.peer_sync import SyncPeerIndexingTrigger
 from bento.application.sync import AssetIndexRecorder, SyncEngine, SyncLoop
 from bento.application.sync.state import SNAPSHOT_REQUESTED_AT, format_timestamp
 from bento.domain.errors import DomainError
@@ -23,7 +29,7 @@ from bento.domain.jobs import Job
 from bento.infrastructure.db.clock import SystemClock
 from bento.infrastructure.db.engine import create_app_session_factory
 from bento.infrastructure.runtime import get_telegram_runtime
-from bento.infrastructure.settings import Settings
+from bento.infrastructure.settings import Settings, live_embeddings_provider, live_index_peer_assets
 
 LOGGER = logging.getLogger("bento.worker.sync")
 
@@ -46,12 +52,32 @@ def create_sync_loop(settings: Settings) -> SyncLoop | None:
         return None
     clock = SystemClock()
     session_factory = create_app_session_factory(settings)
+    active_space = _worker_active_space(settings)
+    jobs = SQLiteJobQueue(session_factory, clock)
+    vec_index = SQLiteVecSearchIndex(session_factory, clock, dimensions=settings.embedding_dimensions)
+    embeddings_provider = live_embeddings_provider(settings)
+    trigger = SyncPeerIndexingTrigger(
+        assets=SQLiteAssetRepository(session_factory),
+        source_kinds=SqlAssetSourceRepository(session_factory),
+        ocr_status=SQLiteOCRCompletionStore(session_factory),
+        blob_refs=SQLiteBlobRefCatalog(session_factory, clock),
+        jobs=jobs,
+        active=jobs,
+        allow_peer_assets=live_index_peer_assets(settings),
+        ocr_enabled=lambda: str(settings.ocr_provider) != "disabled",
+        embeddings_provider=embeddings_provider,
+        embeddings_enabled=lambda: embeddings_provider() != "disabled",
+        spaces=vec_index,
+        vectors=vec_index,
+        active_space_fallback=active_space,
+    )
     adapters = SQLiteSyncAdapters.create(
         session_factory,
         clock,
         vector_dimensions=settings.embedding_dimensions,
         legacy_provider=legacy_embedding_provider(settings),
-        active_space=_worker_active_space(settings),
+        active_space=active_space,
+        on_applied=trigger,
     )
     engine = SyncEngine(
         vault=vault,

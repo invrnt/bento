@@ -80,6 +80,7 @@ PLATFORM_DEFAULTS: dict[str, dict[str, object]] = {
         "ocr_requires_charging": True,
         "ocr_provider": "mlkit",
         "embeddings_provider": "disabled",
+        "index_peer_assets": False,
         "cache_max_gb": 2,
     },
 }
@@ -131,6 +132,7 @@ SETTINGS_REGISTRY: tuple[SettingDefinition, ...] = (
     _field("backup_videos_on_metered", ("BENTO_BACKUP_VIDEOS_ON_METERED",), "backup", Type.BOOLEAN, False),
     _field("backup_only_charging", ("BENTO_BACKUP_ONLY_CHARGING",), "backup", Type.BOOLEAN, False),
     _field("ocr_requires_charging", ("BENTO_OCR_REQUIRES_CHARGING",), "ai", Type.BOOLEAN, False),
+    _field("index_peer_assets", ("BENTO_INDEX_PEER_ASSETS",), "ai", Type.BOOLEAN, True),
     _field("fake_telegram_dir", ("BENTO_FAKE_TELEGRAM_DIR",), "advanced", Type.PATH, "", apply=Apply.RESTART_SERVICES),
     # Debug only: a `fake-telegram-serve` URL shared by emulator and host processes (never in production).
     _field("fake_telegram_url", ("BENTO_FAKE_TELEGRAM_URL",), "advanced", Type.STRING, "", apply=Apply.RESTART_SERVICES, editable=False),
@@ -158,9 +160,12 @@ def smart_search_model_choices(platform: str) -> tuple[str, ...]:
 
 
 def is_hidden(key: str, platform: str = "auto") -> bool:
-    """`smart_search_model` stays hidden unless the platform is offered more than one managed model."""
+    """`smart_search_model` stays hidden unless the platform is offered more than one managed model.
+    `index_peer_assets` stays hidden on Android (phones never index peers' libraries)."""
     if key == "smart_search_model":
         return len(smart_search_model_choices(platform)) <= 1
+    if key == "index_peer_assets":
+        return platform == "android"
     return False
 
 

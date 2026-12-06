@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast, runtime_checkable
@@ -13,7 +12,7 @@ from bento.application.media.service import BlobPathResolverPort, BlobRefCatalog
 from bento.application.work_budget import WorkBudgetExceeded, check_safe_boundary
 from bento.domain.assets import Asset, AssetKind, ProcessingState
 from bento.domain.errors import AssetNotFoundError, ValidationFailedError
-from bento.domain.indexing import EmbeddingRecord
+from bento.domain.indexing import EmbeddingRecord, can_index_asset, format_asset_metadata_text
 from bento.domain.manifest import ManifestEntityType, ManifestEventType
 from bento.domain.smart_search import (
     DEFAULT_CHUNK_TOKENS,
@@ -28,6 +27,7 @@ from bento.domain.smart_search import (
     truncate_and_renormalize,
 )
 from bento.domain.storage import BlobKind
+from bento.ports.indexing import AssetSourceKindsPort, EmbeddingMetadataContextPort
 from bento.ports.manifest import ManifestJournalPort
 from bento.ports.repositories import AssetRepositoryPort, ClockPort
 
@@ -116,6 +116,9 @@ class EmbeddingIndexingService:
         chunk_tokens: int = DEFAULT_CHUNK_TOKENS,
         max_chunks: int = MAX_CHUNKS_PER_ASSET,
         batch_size: int = EMBEDDING_BATCH_SIZE,
+        source_kinds: AssetSourceKindsPort | None = None,
+        allow_peer_assets: Callable[[], bool] | bool = False,
+        metadata_context: EmbeddingMetadataContextPort | None = None,
     ) -> None:
         self._assets = assets
         self._blob_refs = blob_refs
@@ -129,15 +132,15 @@ class EmbeddingIndexingService:
         self._chunk_tokens = chunk_tokens
         self._max_chunks = max_chunks
         self._batch_size = batch_size
+        self._source_kinds = source_kinds
+        self._allow_peer_assets = allow_peer_assets
+        self._metadata_context = metadata_context
 
     async def process_asset_embedding(self, asset_id: str) -> EmbeddingRecord | None:
         asset = await self._assets.get(asset_id)
         if asset is None:
             raise AssetNotFoundError(asset_id)
-        if not asset.ai_indexing_allowed:
-            LOGGER.info(
-                "Skipped embedding of asset %s (origin %s): only this device's own files are indexed", asset.id, asset.origin
-            )
+        if not await self._can_index(asset):
             return None
 
         pending_asset = await self._mark_embedding_pending(asset)
@@ -150,6 +153,9 @@ class EmbeddingIndexingService:
 
             if isinstance(self._provider, SpaceEmbeddingProviderPort):
                 record, vector, chunk_vectors, space = await self._embed_chunks(self._provider, pending_asset)
+            elif pending_asset.origin is None:
+                record, vector = await self._embed_text(self._provider, pending_asset)
+                await self._write_vector(record, vector)
             else:
                 original_ref = await self._blob_refs.latest_for_asset(asset.id, BlobKind.ORIGINAL)
                 if original_ref is None:
@@ -176,10 +182,41 @@ class EmbeddingIndexingService:
         except WorkBudgetExceeded:
             raise  # requeued by the worker; the asset stays pending, not failed
         except Exception:
-            await self._mark_partial_failure(pending_asset)
+            if pending_asset.origin is not None:
+                await self._mark_partial_failure(pending_asset)
             raise
         await self._record_index(record, vector, space, chunk_vectors)
         return record
+
+    def _peer_indexing_enabled(self) -> bool:
+        if callable(self._allow_peer_assets):
+            return bool(self._allow_peer_assets())
+        return bool(self._allow_peer_assets)
+
+    async def _can_index(self, asset: Asset) -> bool:
+        if asset.origin is not None:
+            if not asset.ai_indexing_allowed:
+                LOGGER.info(
+                    "Skipped embedding of asset %s (origin %s): only this device's own files are indexed",
+                    asset.id,
+                    asset.origin,
+                )
+                return False
+            return True
+        if not self._peer_indexing_enabled() or self._source_kinds is None:
+            LOGGER.info(
+                "Skipped embedding of peer asset %s: peer indexing is disabled",
+                asset.id,
+            )
+            return False
+        kinds = (await self._source_kinds.kinds_for_assets((asset.id,))).get(asset.id, frozenset())
+        if not can_index_asset(asset, kinds, allow_peer_assets=True):
+            LOGGER.info(
+                "Skipped embedding of peer asset %s: no eligible non-Telegram device source",
+                asset.id,
+            )
+            return False
+        return True
 
     # Smart search spaces: chunks + document prefix + batches of 8 ---------------------
 
@@ -208,12 +245,7 @@ class EmbeddingIndexingService:
 
     async def _chunks_for_asset(self, asset: Asset) -> tuple[TextChunk, ...]:
         """Images in v1: OCR text plus metadata as text (pixels only for multimodal spaces, Stage 26)."""
-        indexed = await self._indexed_text(asset)
-        metadata = _asset_metadata_text(asset)
-        if asset.kind == AssetKind.IMAGE:
-            text = "\n".join(part for part in (indexed, metadata) if part)
-        else:
-            text = indexed or metadata
+        text = await self._text_for_asset(asset)
         chunks = chunk_text(text, max_tokens=self._chunk_tokens, max_chunks=self._max_chunks) if text.strip() else ()
         if not chunks:
             raise ValidationFailedError("No text is available for embedding", {"asset_id": asset.id})
@@ -223,6 +255,14 @@ class EmbeddingIndexingService:
         if self._text_catalog is None:
             return ""
         return (await self._text_catalog.text_for_asset(asset.id) or "").strip()
+
+    async def _metadata_text(self, asset: Asset) -> str:
+        context = (
+            await self._metadata_context.metadata_context_for_asset(asset.id)
+            if self._metadata_context is not None
+            else None
+        )
+        return format_asset_metadata_text(asset, context)
 
     # Pre-Stage-24 providers ------------------------------------------------------------
 
@@ -241,18 +281,24 @@ class EmbeddingIndexingService:
     ) -> tuple[EmbeddingRecord, Vector]:
         if asset.kind == AssetKind.IMAGE:
             return await provider.embed_image(asset.id, source_path)
+        return await self._embed_text(provider, asset)
 
+    async def _embed_text(
+        self, provider: EmbeddingVectorProviderPort, asset: Asset
+    ) -> tuple[EmbeddingRecord, Vector]:
         text = await self._text_for_asset(asset)
         if not text.strip():
             raise ValidationFailedError("No text is available for embedding", {"asset_id": asset.id})
         return await provider.embed_text(asset.id, text)
 
     async def _text_for_asset(self, asset: Asset) -> str:
-        if self._text_catalog is not None:
-            indexed_text = await self._text_catalog.text_for_asset(asset.id)
-            if indexed_text:
-                return indexed_text
-        return _asset_metadata_text(asset)
+        indexed = await self._indexed_text(asset)
+        if asset.kind == AssetKind.IMAGE:
+            metadata = await self._metadata_text(asset)
+            return "\n".join(part for part in (indexed, metadata) if part)
+        if indexed:
+            return indexed
+        return await self._metadata_text(asset)
 
     # Shared ------------------------------------------------------------------------------
 
@@ -333,10 +379,3 @@ def _asset_vector(vectors: Sequence[Vector], dims: int) -> Vector:
         return truncate_and_renormalize(mean, dims)
     except InvalidEmbeddingSpaceError:
         return vectors[0]
-
-
-def _asset_metadata_text(asset: Asset) -> str:
-    parts = [asset.filename, asset.metadata.original_filename, asset.metadata.mime_type]
-    if asset.metadata.exif:
-        parts.append(json.dumps(dict(asset.metadata.exif), ensure_ascii=False, sort_keys=True))
-    return " ".join(part for part in parts if part)

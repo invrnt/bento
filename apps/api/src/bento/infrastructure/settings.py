@@ -155,6 +155,9 @@ class Settings(BaseSettings):
     ocr_requires_charging: bool = Field(
         default=False, validation_alias=AliasChoices("BENTO_OCR_REQUIRES_CHARGING", "ocr_requires_charging")
     )
+    index_peer_assets: bool = Field(
+        default=True, validation_alias=AliasChoices("BENTO_INDEX_PEER_ASSETS", "index_peer_assets")
+    )
     fake_telegram_dir: str = Field(
         default="", validation_alias=AliasChoices("BENTO_FAKE_TELEGRAM_DIR", "fake_telegram_dir")
     )
@@ -315,6 +318,26 @@ def live_embeddings_provider(settings: Settings) -> Callable[[], str]:
             return startup
         value = deserialize_setting_value("embeddings_provider", raw)
         return value if isinstance(value, str) and value in EMBEDDINGS_PROVIDER_CHOICES else startup
+
+    return read
+
+
+def live_index_peer_assets(settings: Settings) -> Callable[[], bool]:
+    """`index_peer_assets` as in effect now (Apply.LIVE): always False on Android; otherwise reads the saved
+    row when unlocked so flipping the toggle in Settings takes effect without restarting the worker."""
+    if str(settings.platform) == "android":
+        return lambda: False
+    startup = bool(settings.index_peer_assets)
+    if setting_locked(settings, "index_peer_assets"):
+        return lambda: startup
+    database_path = settings_database_path(settings)
+
+    def read() -> bool:
+        raw = load_persisted_setting(database_path, "index_peer_assets")
+        if raw is None:
+            return startup
+        value = deserialize_setting_value("index_peer_assets", raw)
+        return value if isinstance(value, bool) else startup
 
     return read
 

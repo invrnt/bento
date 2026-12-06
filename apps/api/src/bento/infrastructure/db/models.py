@@ -191,6 +191,15 @@ class AssetTextModel(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class AssetOCRCheckModel(Base):
+    """Device-local marker recording that OCR completed on this device (even with 0 blocks); never synced."""
+
+    __tablename__ = "asset_ocr_checks"
+
+    asset_id: Mapped[str] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), primary_key=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 def _legacy_space_default(context: Any) -> str:
     """`space_id` for writers that predate embedding spaces and only pass `provider`/`dimensions`."""
     parameters = context.get_current_parameters()

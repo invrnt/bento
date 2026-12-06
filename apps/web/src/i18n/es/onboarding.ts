@@ -448,6 +448,8 @@ export const esOnboarding = {
   "smartSearch.ocr.retry": "Reintentar instalación",
   "smartSearch.semantic.label": "Buscar por significado",
   "smartSearch.semantic.body": "Encuentra cosas aunque no recuerdes las palabras exactas, como «cumpleaños en la playa». Funciona en este equipo, sin internet.",
+  "smartSearch.peerIndexing.label": "Indexar archivos de otros dispositivos",
+  "smartSearch.peerIndexing.body": "Usa las vistas previas de tu bóveda (nunca descarga los archivos originales). Los archivos traídos desde Telegram no se indexan.",
   "smartSearch.locked": "Esta opción la controla la configuración de este equipo.",
   "smartSearch.badge.working": "En curso",
   "smartSearch.badge.paused": "En pausa",
