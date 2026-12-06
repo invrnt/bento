@@ -155,7 +155,10 @@ def wait_reason(
         return WaitReason.OFFLINE
     bulk = {JobClass.ORIGINAL_UPLOAD, JobClass.VIDEO_UPLOAD, JobClass.INDEXING, JobClass.BULK_LOCAL}
     if job_class in bulk:
-        if conditions.hot:
+        # Backup (ingest + upload) is mostly network and I/O: it only yields to severe heat. A phone that is
+        # charging with the screen on sits at "moderate" for hours, which used to stop the backup outright.
+        # OCR/embeddings are CPU-bound and still wait from "moderate" on.
+        if conditions.thermal == Thermal.SEVERE or (job_class == JobClass.INDEXING and conditions.hot):
             return WaitReason.THERMAL
         if conditions.low_battery:
             return WaitReason.BATTERY

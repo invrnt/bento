@@ -119,6 +119,17 @@ object TransferScheduler {
         }
     }
 
+    /**
+     * App back on screen: restart an unfinished transfer that is neither running nor scheduled (it ended on an
+     * older build, or the system dropped it). `Pausar` clears the pending flag, so a paused backup stays paused.
+     */
+    fun resumeIfPending(context: Context) {
+        if (!BackupPrefsMirror.isTransferPending(context) || TransferState.active || isScheduled(context)) return
+        val snapshot = BackupPrefsMirror.read(context)
+        if (!snapshot.known || !BackupGate.shouldRun(snapshot)) return
+        start(context)
+    }
+
     fun isScheduled(context: Context): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             context.getSystemService(JobScheduler::class.java).getPendingJob(JOB_ID) != null
