@@ -428,3 +428,17 @@ BUILD FAILED in 3m 12s
 |---|---|---|---|---|
 | backend | uv-sync | PASS | 1s |  |
 | backend | pytest | PASS | 4m05s | 2324 passed, 3 skipped, 13 deselected, 5 warnings in 241.02s (0:04:01) |
+
+### Local CI PASS — `340c9dc964` (fix/live-upload-bytes)
+
+- Commit `340c9dc9646471cf62077be0766bf18a2f7269be` · tree `6d7dcfe8169397a2965a0fea9cb2f50f7c0c6da1` · Live in-flight upload bytes for activity/notification; ETA tolerates small dips
+- Ran 2026-12-05T22:11:51-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 8m30s
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `dac376919d`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/340c9dc964-20261205-220320`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 1s |  |
+| backend | pytest | PASS | 4m01s | 2325 passed, 3 skipped, 13 deselected, 5 warnings in 237.12s (0:03:57) |
+| android-fast | generators | PASS | 2s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | PASS | 4m26s | BUILD SUCCESSFUL in 4m 25s |

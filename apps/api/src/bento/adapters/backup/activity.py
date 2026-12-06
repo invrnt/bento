@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from bento.adapters import upload_meter
 from bento.adapters.backup.pipeline import job_payload_value
 from bento.adapters.repositories.mappers import aware, require_aware
 from bento.application.account import FLOOD_WAIT_UNTIL_KEY
@@ -66,7 +67,7 @@ class SQLiteActivitySource:
             waiting = [job for job in uploads if job.status != JobStatus.RUNNING.value]
             original = BlobKind.ORIGINAL.value
             bytes_total = sum(_size(job) for job in uploads)
-            bytes_done = sum(self._progress(session, job) for job in running)
+            bytes_done = sum(self._progress(session, job) for job in running) + upload_meter.sending_bytes()
             completed_bytes, completed_files = self._batch_completed(session, uploads)
             flood_until = max(
                 (until for until in (_flood_until(job) for job in waiting) if until is not None and until > now),
