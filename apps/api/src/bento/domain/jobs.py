@@ -29,6 +29,7 @@ class JobType(StrEnum):
     MODEL_DOWNLOAD = "model_download"
     REEMBED = "reembed"
     TEXT_EXTRACT = "text_extract"
+    PACK_THUMBNAILS = "pack_thumbnails"
 
 
 class JobStatus(StrEnum):

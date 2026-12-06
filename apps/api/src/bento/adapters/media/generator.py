@@ -351,6 +351,29 @@ def thumbhash_of_file(path: Path) -> str | None:
         return None
 
 
+def transcode_micro_webp(path: Path) -> tuple[bytes, int, int, Any] | None:
+    """Re-encode an existing thumbnail file to a compact 256 px WebP Q=65 payload for `.tpack` packing."""
+    if not _webp_supported():
+        return None
+    try:
+        import io
+
+        from PIL import Image, ImageOps
+
+        from bento.domain.thumbnail_pack import PackFormat
+
+        with Image.open(path, formats=("JPEG", "PNG", "WEBP")) as opened:
+            image = ImageOps.exif_transpose(opened)
+            image.thumbnail((MICRO_THUMB_MAX_SIDE, MICRO_THUMB_MAX_SIDE))
+            rgb = image.convert("RGB")
+            buf = io.BytesIO()
+            rgb.save(buf, format="WEBP", quality=WEBP_MICRO_QUALITY, method=4)
+            width, height = rgb.size
+            return buf.getvalue(), width, height, PackFormat.WEBP
+    except Exception:  # noqa: BLE001 - transcoding is an optimization; fall back to original bytes
+        return None
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:

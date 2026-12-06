@@ -18,7 +18,14 @@ from bento.ports.backup import FolderWatcherPort
 LOGGER = logging.getLogger("bento.worker.storage_pipeline")
 
 PIPELINE_JOB_TYPES = frozenset(
-    {JobType.REMOTE_UPLOAD, JobType.BACKUP_SCAN, JobType.BACKUP_UPLOAD, JobType.TRASH_PURGE, JobType.CACHE_EVICT}
+    {
+        JobType.REMOTE_UPLOAD,
+        JobType.BACKUP_SCAN,
+        JobType.BACKUP_UPLOAD,
+        JobType.TRASH_PURGE,
+        JobType.CACHE_EVICT,
+        JobType.PACK_THUMBNAILS,
+    }
 )
 
 
@@ -56,6 +63,8 @@ class StoragePipelineJobHandler:
         elif job.type == JobType.CACHE_EVICT:
             low_storage = bool(job.payload.get("low_storage"))
             await self.components.cache.evict(max_bytes=0 if low_storage else self.components.cache_max_bytes)
+        elif job.type == JobType.PACK_THUMBNAILS:
+            await self.components.pack_builder.pack_pending(force=bool(job.payload.get("force")))
         else:
             raise RuntimeError(f"No storage pipeline handler for {job.type.value}")
 
@@ -128,6 +137,8 @@ class StoragePipelineLoop:
     full_scan_interval: float = 12 * 3600.0
     retention_interval: float = 3600.0
     cache_interval: float = 600.0
+    pack_interval: float = 30.0
+    prefetch_interval: float = 300.0
     ready_interval: float = 5.0
     errored_rescan_interval: float = 300.0
     _last: dict[str, float] = field(default_factory=dict)
@@ -174,6 +185,16 @@ class StoragePipelineLoop:
             queued = await self.components.pipeline.backfill()
             if queued:
                 LOGGER.info("Queued %s local blobs for encrypted upload", queued)
+        if ready and self._due("pack_thumbnails", self.pack_interval) and not await self.components.backup_jobs.has_waiting(
+            JobType.PACK_THUMBNAILS
+        ):
+            await self.components.jobs.enqueue(type=JobType.PACK_THUMBNAILS, priority=1, payload={})
+        if became_ready or (ready and self._due("pack_prefetch", self.prefetch_interval)):
+            if became_ready:
+                self._last["pack_prefetch"] = self.clock()
+            prefetched = await self.components.pack_reader.prefetch_newest()
+            if prefetched:
+                LOGGER.info("Prefetched %s newest thumbnail packs", prefetched)
 
         if self._due("full_scan", self.full_scan_interval):
             await backup.enqueue_scans_for_all()

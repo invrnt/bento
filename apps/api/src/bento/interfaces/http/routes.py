@@ -923,22 +923,35 @@ async def download_asset(asset_id: str, request: Request) -> FileResponse | JSON
 async def asset_thumbnail(asset_id: str, request: Request, size: int | None = None) -> Response | JSONResponse:
     """Also serves thumbnails of trashed assets (the trash lists them).
 
-    `size` (256, 512, 1024; defaults to 256): the nearest resolvable thumbnail not smaller than requested (else the
-    largest), with an `ETag` keyed by the thumbnail blob id and an immutable cache lifetime."""
+    `size` (256, 512, 1024; defaults to 256): serves from an encrypted `.tpack` bundle when available for 256 px,
+    otherwise the nearest resolvable thumbnail not smaller than requested (else the largest), with an `ETag` and
+    an immutable cache lifetime."""
     try:
         effective_size = DEFAULT_THUMBNAIL_SIZE if size is None else size
         if effective_size not in THUMBNAIL_SIZES:
             raise ValidationFailedError(
                 "Unsupported thumbnail size", {"size": effective_size, "allowed": list(THUMBNAIL_SIZES)}
             )
+        cache_control = "private, max-age=31536000, immutable"
+        if_none_match = [value.strip() for value in request.headers.get("if-none-match", "").split(",")]
+        if effective_size == DEFAULT_THUMBNAIL_SIZE:
+            packed = await storage_pipeline(request).pack_reader.read_thumbnail(asset_id)
+            if packed is not None:
+                etag = f'"{packed.etag}"'
+                if etag in if_none_match:
+                    return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache_control})
+                return Response(
+                    content=packed.data,
+                    media_type=packed.mime_type,
+                    headers={"ETag": etag, "Cache-Control": cache_control},
+                )
         blob_ref = _photo_details(request).thumbnail_for_size(asset_id, effective_size)
         if blob_ref is None:
             blob_ref = await storage_pipeline(request).blob_refs.latest_for_asset(asset_id, BlobKind.THUMBNAIL)
         if blob_ref is None:
             raise AssetNotFoundError(asset_id)
         etag = f'"{blob_ref.id}"'
-        cache_control = "private, max-age=31536000, immutable"
-        if etag in [value.strip() for value in request.headers.get("if-none-match", "").split(",")]:
+        if etag in if_none_match:
             return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache_control})
         response = await _file_response(request, blob_ref, media_type=_blob_media_type(blob_ref))
         response.headers["ETag"] = etag

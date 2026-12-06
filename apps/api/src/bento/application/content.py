@@ -23,7 +23,7 @@ from bento.ports.blob_store import RemoteBlobStorePort
 
 FULL_FETCH_THRESHOLD_BYTES = 32 * 1024 * 1024
 """Remote originals up to this size are downloaded whole on first open; larger ones stream by range."""
-_BACKGROUND_DOWNLOAD_KINDS = frozenset({BlobKind.THUMBNAIL})
+_BACKGROUND_DOWNLOAD_KINDS = frozenset({BlobKind.THUMBNAIL, BlobKind.THUMBNAIL_PACK})
 """Background grid fetches that must not inflate the user-visible 'Downloading N files' counter."""
 
 

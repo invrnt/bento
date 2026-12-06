@@ -27,6 +27,7 @@ from bento.adapters.sync.mapping import (
     REMOVED_FIELD,
     TELEGRAM_BACKEND,
     THUMBNAIL,
+    THUMBNAIL_PACK,
     TRACKED_MODELS,
     TrackedModel,
     entity_key,
@@ -150,7 +151,7 @@ class SQLiteFullStatePublisher:
                     for row in rows:
                         if tracked is BLOB and row.backend != TELEGRAM_BACKEND:
                             continue
-                        if tracked is THUMBNAIL and row.blob_ref_id not in remote_blobs:
+                        if tracked in (THUMBNAIL, THUMBNAIL_PACK) and row.blob_ref_id not in remote_blobs:
                             continue
                         writer.emit(
                             tracked.entity, entity_key(tracked, row), SyncOpKind.UPSERT, row_fields(tracked, row)
@@ -191,6 +192,8 @@ def _publishable(tracked: TrackedModel, row: Any, remote: set[str], remote_blobs
         return bool(row.id in remote)
     if tracked is THUMBNAIL:
         return bool(row.asset_id in remote and row.blob_ref_id in remote_blobs)
+    if tracked is THUMBNAIL_PACK:
+        return bool(row.blob_ref_id in remote_blobs)
     if tracked in (ALBUM_ITEM, ASSET_SOURCE):
         return bool(row.asset_id in remote)
     if tracked is BLOB:
@@ -220,6 +223,9 @@ def _row_chunks(session_factory: sessionmaker[Session], tracked: TrackedModel) -
             if tracked is BLOB:
                 for row in rows:
                     _ = row.parts
+            elif tracked is THUMBNAIL_PACK:
+                for row in rows:
+                    _ = row.entries
         if not rows:
             return
         yield rows

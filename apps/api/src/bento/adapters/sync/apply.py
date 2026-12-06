@@ -49,17 +49,21 @@ from bento.adapters.db.models import (
     SyncPurgedModel,
     SyncStateModel,
     ThumbnailModel,
+    ThumbnailPackEntryModel,
+    ThumbnailPackModel,
 )
 from bento.adapters.sync.capture import SYNC_APPLY
 from bento.adapters.sync.index_data import AssetIndexData
 from bento.adapters.sync.mapping import (
     ALBUM_ITEM,
+    ASSET_IDS_FIELD,
     BY_ENTITY,
     PARTS_FIELD,
     REMOTE_OBJECT_KEY_PREFIX,
     REMOVED_FIELD,
     TELEGRAM_BACKEND,
     TrackedModel,
+    asset_ids_from_wire,
     from_wire,
     parts_from_wire,
     split_album_item_key,
@@ -438,6 +442,10 @@ class _ApplyContext:
     def _purge_thumbnail(self, thumbnail_id: str) -> None:
         self.session.execute(delete(ThumbnailModel).where(ThumbnailModel.id == thumbnail_id))
 
+    def _purge_thumbnail_pack(self, pack_id: str) -> None:
+        self.session.execute(delete(ThumbnailPackEntryModel).where(ThumbnailPackEntryModel.pack_id == pack_id))
+        self.session.execute(delete(ThumbnailPackModel).where(ThumbnailPackModel.id == pack_id))
+
     def _purge_asset_index(self, asset_id: str) -> None:
         self.index_work.pop(asset_id, None)
         self.purged_assets.append(asset_id)
@@ -486,9 +494,15 @@ class _ApplyContext:
                 parts = parts_from_wire(entity_id, fields[PARTS_FIELD])
             except (KeyError, TypeError, ValueError):
                 LOGGER.warning("Skipped malformed blob parts")
+        pack_entries = None
+        if entity == SyncEntity.THUMBNAIL_PACK and ASSET_IDS_FIELD in fields:
+            try:
+                pack_entries = asset_ids_from_wire(entity_id, fields[ASSET_IDS_FIELD])
+            except (KeyError, TypeError, ValueError):
+                LOGGER.warning("Skipped malformed thumbnail_pack asset_ids")
         if entity == SyncEntity.DEVICE:
             values = self._device_values(entity_id, values)
-        if not values and parts is None:
+        if not values and parts is None and pack_entries is None:
             return set()
         scoped_asset = key_values.get("asset_id") or values.get("asset_id")
         if entity in _ASSET_SCOPED and self.is_purged(SyncEntity.ASSET, str(scoped_asset or "")):
@@ -509,6 +523,8 @@ class _ApplyContext:
             row.updated_at = self.now
         if parts is not None:
             _replace_parts(row, parts)
+        if pack_entries is not None:
+            _replace_pack_entries(row, pack_entries)
         if created:
             self.session.flush()  # later ops of this batch find the row through `Session.get`
         if entity == SyncEntity.FOLDER and "parent_id" in values:
@@ -526,7 +542,11 @@ class _ApplyContext:
             and row.asset_id
         ):
             self.preview_assets.add(row.asset_id)
-        return set(values) | ({PARTS_FIELD} if parts is not None else set())
+        return (
+            set(values)
+            | ({PARTS_FIELD} if parts is not None else set())
+            | ({ASSET_IDS_FIELD} if pack_entries is not None else set())
+        )
 
     def _write_album_item(self, key: str, fields: dict[str, Any]) -> set[str]:
         try:
@@ -710,6 +730,7 @@ _REQUIRED: Mapping[SyncEntity, frozenset[str]] = {
     SyncEntity.ALBUM: frozenset({"title", "created_at"}),
     SyncEntity.BLOB: frozenset({"kind", "size_bytes", "encryption_mode", "format_version"}),
     SyncEntity.THUMBNAIL: frozenset({"asset_id"}),
+    SyncEntity.THUMBNAIL_PACK: frozenset({"entry_count", "created_at"}),
     SyncEntity.DEVICE: frozenset({"name", "platform", "public_key", "added_at"}),
     SyncEntity.ASSET_SOURCE: frozenset({"asset_id", "device_id", "kind", "label", "added_at"}),
 }
@@ -736,6 +757,17 @@ def _replace_parts(row: BlobRefModel, parts: list[BlobPartModel]) -> None:
             current.channel_id = part.channel_id
             current.message_id = part.message_id
             current.size_bytes = part.size_bytes
+
+
+def _replace_pack_entries(row: ThumbnailPackModel, entries: list[ThumbnailPackEntryModel]) -> None:
+    existing = {entry.asset_id: entry for entry in row.entries}
+    wanted = {entry.asset_id: entry for entry in entries}
+    for asset_id, entry in list(existing.items()):
+        if asset_id not in wanted:
+            row.entries.remove(entry)
+    for asset_id, entry in sorted(wanted.items()):
+        if asset_id not in existing:
+            row.entries.append(entry)
 
 
 def _new_folder(entity_id: str, now: datetime) -> FolderModel:
@@ -782,6 +814,10 @@ def _new_thumbnail(entity_id: str, now: datetime) -> ThumbnailModel:
     return ThumbnailModel(id=entity_id, asset_id="", blob_ref_id=None, created_at=now)
 
 
+def _new_thumbnail_pack(entity_id: str, now: datetime) -> ThumbnailPackModel:
+    return ThumbnailPackModel(id=entity_id, blob_ref_id=None, entry_count=0, created_at=now)
+
+
 def _new_asset_source(entity_id: str, now: datetime) -> AssetSourceModel:
     asset_id, device_id, kind, label = split_composite_key(BY_ENTITY[SyncEntity.ASSET_SOURCE], entity_id)
     return AssetSourceModel(
@@ -801,6 +837,7 @@ _CREATORS = {
     SyncEntity.ALBUM: _new_album,
     SyncEntity.BLOB: _new_blob,
     SyncEntity.THUMBNAIL: _new_thumbnail,
+    SyncEntity.THUMBNAIL_PACK: _new_thumbnail_pack,
     SyncEntity.DEVICE: _new_device,
     SyncEntity.ASSET_SOURCE: _new_asset_source,
 }
@@ -812,6 +849,7 @@ _CASCADES = {
     SyncEntity.ALBUM_ITEM: _ApplyContext._purge_album_item,
     SyncEntity.BLOB: _ApplyContext._purge_blob,
     SyncEntity.THUMBNAIL: _ApplyContext._purge_thumbnail,
+    SyncEntity.THUMBNAIL_PACK: _ApplyContext._purge_thumbnail_pack,
     SyncEntity.ASSET_INDEX: _ApplyContext._purge_asset_index,
     SyncEntity.DEVICE: _ApplyContext._purge_device,
     SyncEntity.ASSET_SOURCE: _ApplyContext._purge_asset_source,

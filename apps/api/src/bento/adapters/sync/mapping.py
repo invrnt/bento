@@ -21,12 +21,15 @@ from bento.adapters.db.models import (
     DeviceModel,
     FolderModel,
     ThumbnailModel,
+    ThumbnailPackEntryModel,
+    ThumbnailPackModel,
 )
 from bento.domain.storage import StorageBackend
 from bento.domain.sync import SyncEntity
 
 REMOVED_FIELD = "removed"
 PARTS_FIELD = "parts"
+ASSET_IDS_FIELD = "asset_ids"
 TELEGRAM_BACKEND = StorageBackend.TELEGRAM.value
 REMOTE_OBJECT_KEY_PREFIX = "vault/"
 """`object_key` of blob refs created from peers' ops (remote refs are self-describing through their parts)."""
@@ -118,6 +121,19 @@ THUMBNAIL = TrackedModel(
     {"asset_id": "asset_id", "blob_id": "blob_ref_id", "width": "width", "height": "height"},
     identity_fields=frozenset({"asset_id"}),
 )
+THUMBNAIL_PACK = TrackedModel(
+    SyncEntity.THUMBNAIL_PACK,
+    ThumbnailPackModel,
+    {
+        "blob_id": "blob_ref_id",
+        "min_taken_local": "min_taken_local",
+        "max_taken_local": "max_taken_local",
+        "entry_count": "entry_count",
+        "created_at": "created_at",
+        "deleted_at": "deleted_at",
+    },
+    datetimes=frozenset({"created_at", "deleted_at"}),
+)
 ALBUM_ITEM = TrackedModel(
     SyncEntity.ALBUM_ITEM,
     AlbumAssetModel,
@@ -158,7 +174,17 @@ ASSET_SOURCE = TrackedModel(
 """Asset-scoped like album items (held until the asset's remote original exists). Rows are add-only: a local
 delete is a `purge` of the source key, and an asset purge removes its sources on every device."""
 
-TRACKED_MODELS: tuple[TrackedModel, ...] = (FOLDER, ALBUM, ASSET, BLOB, THUMBNAIL, ALBUM_ITEM, ASSET_SOURCE, DEVICE)
+TRACKED_MODELS: tuple[TrackedModel, ...] = (
+    FOLDER,
+    ALBUM,
+    ASSET,
+    BLOB,
+    THUMBNAIL,
+    THUMBNAIL_PACK,
+    ALBUM_ITEM,
+    ASSET_SOURCE,
+    DEVICE,
+)
 """Emission order within one flush: parents before children."""
 BY_MODEL: Mapping[type[Any], TrackedModel] = {tracked.model: tracked for tracked in TRACKED_MODELS}
 BY_ENTITY: Mapping[SyncEntity, TrackedModel] = {tracked.entity: tracked for tracked in TRACKED_MODELS}
@@ -232,7 +258,7 @@ def from_wire(tracked: TrackedModel, field: str, value: Any) -> Any:
         if not isinstance(value, bool):
             raise TypeError(f"{field} must be a boolean")
         return value
-    if field in {"size_bytes", "format_version", "rotation"}:
+    if field in {"size_bytes", "format_version", "rotation", "entry_count"}:
         return _int(value)
     if field in _NULLABLE_INTS:
         return None if value is None else _int(value)
@@ -259,7 +285,30 @@ def row_fields(tracked: TrackedModel, model: Any) -> dict[str, Any]:
         fields[REMOVED_FIELD] = False
     if tracked.entity == SyncEntity.BLOB:
         fields[PARTS_FIELD] = parts_to_wire(model.parts)
+    if tracked.entity == SyncEntity.THUMBNAIL_PACK:
+        fields[ASSET_IDS_FIELD] = asset_ids_to_wire(model.entries)
     return fields
+
+
+def asset_ids_to_wire(entries: Any) -> list[str]:
+    return sorted({str(entry.asset_id) for entry in entries if getattr(entry, "asset_id", None)})
+
+
+def asset_ids_from_wire(pack_id: str, value: Any) -> list[ThumbnailPackEntryModel]:
+    if not isinstance(value, list):
+        raise TypeError("asset_ids must be a list")
+    if len(value) > 512:
+        raise ValueError("too many asset_ids in thumbnail_pack")
+    seen: set[str] = set()
+    rows: list[ThumbnailPackEntryModel] = []
+    for item in value:
+        if not isinstance(item, str) or not item or len(item) > 64:
+            raise ValueError("invalid asset_id in thumbnail_pack")
+        if item in seen:
+            continue
+        seen.add(item)
+        rows.append(ThumbnailPackEntryModel(pack_id=pack_id, asset_id=item))
+    return rows
 
 
 def parts_to_wire(parts: Any) -> list[dict[str, Any]]:

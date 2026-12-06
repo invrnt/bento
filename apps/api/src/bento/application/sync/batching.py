@@ -134,7 +134,7 @@ def plan_flush(
     held: list[int] = []
     for entry in entries:
         if (
-            entry.operation.entity == SyncEntity.THUMBNAIL
+            entry.operation.entity in {SyncEntity.THUMBNAIL, SyncEntity.THUMBNAIL_PACK}
             and entry.operation.kind == SyncOpKind.UPSERT
             and isinstance(entry.operation.fields.get("blob_id"), str)
             and entry.operation.fields["blob_id"].startswith("local_")

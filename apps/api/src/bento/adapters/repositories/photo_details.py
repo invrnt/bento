@@ -20,6 +20,8 @@ from bento.adapters.db.models import (
     DeviceModel,
     JobModel,
     ThumbnailModel,
+    ThumbnailPackEntryModel,
+    ThumbnailPackModel,
 )
 from bento.adapters.repositories.mappers import aware, blob_ref_from_model
 from bento.domain.backup import BackupFileState
@@ -82,6 +84,20 @@ class SQLitePhotoDetails:
                 .outerjoin(BlobRefModel, BlobRefModel.id == ThumbnailModel.blob_ref_id)
                 .where(ThumbnailModel.asset_id.in_(asset_ids))
             ).all()
+            packed = session.execute(
+                select(
+                    ThumbnailPackEntryModel.asset_id,
+                    ThumbnailPackModel.id,
+                    ThumbnailPackEntryModel.width,
+                    ThumbnailPackEntryModel.height,
+                )
+                .join(ThumbnailPackModel, ThumbnailPackModel.id == ThumbnailPackEntryModel.pack_id)
+                .join(BlobRefModel, BlobRefModel.id == ThumbnailPackModel.blob_ref_id)
+                .where(
+                    ThumbnailPackEntryModel.asset_id.in_(asset_ids),
+                    ThumbnailPackModel.deleted_at.is_(None),
+                )
+            ).all()
             remote = set(
                 session.scalars(
                     select(BlobRefModel.asset_id).where(
@@ -107,6 +123,11 @@ class SQLitePhotoDetails:
                 largest[asset_id] = (side, width, height)
             if blob_id and resolved_blob_id is not None:
                 thumb_ids.setdefault(asset_id, []).append(blob_id)
+        for asset_id, pack_id, width, height in packed:
+            side = max(width or 0, height or 0)
+            if side >= largest.get(asset_id, (-1, None, None))[0]:
+                largest[asset_id] = (side, width, height)
+            thumb_ids.setdefault(asset_id, []).append(f"pack:{pack_id}")
         states: dict[str, str] = {}
         for asset_id, status in uploads:
             if status in _ACTIVE:
@@ -182,7 +203,9 @@ class SQLitePhotoDetails:
             return int(
                 session.scalar(
                     select(func.coalesce(func.sum(BlobRefModel.size_bytes), 0)).where(
-                        BlobRefModel.kind.in_((BlobKind.THUMBNAIL.value, BlobKind.PREVIEW.value)),
+                        BlobRefModel.kind.in_(
+                            (BlobKind.THUMBNAIL.value, BlobKind.THUMBNAIL_PACK.value, BlobKind.PREVIEW.value)
+                        ),
                         BlobRefModel.backend == StorageBackend.LOCAL.value,
                     )
                 )

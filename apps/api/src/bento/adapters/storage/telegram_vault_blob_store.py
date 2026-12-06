@@ -273,7 +273,7 @@ class TelegramVaultBlobStore:
         context = await self._vault.require()
         destination = Path(destination_path)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        fast_lane = blob_ref.kind == BlobKind.THUMBNAIL
+        fast_lane = blob_ref.kind in {BlobKind.THUMBNAIL, BlobKind.THUMBNAIL_PACK}
         with self._temp_file(".bcipher") as ciphertext:
             if len(blob_ref.parts) == 1:
                 await self._download_part(blob_ref.parts[0].remote(), ciphertext, fast_lane=fast_lane)
