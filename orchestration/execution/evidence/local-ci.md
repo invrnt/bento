@@ -470,3 +470,27 @@ BUILD FAILED in 3m 12s
 | android-fast | gradle | PASS | 48s | BUILD SUCCESSFUL in 47s |
 
 > android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)
+
+### Local CI PASS — `0e79642ca8` (HEAD)
+
+- Commit `0e79642ca80bfe2cd3f94b03dda239ff89e049a8` · tree `59956e52821639b8855bbec390ae922f6dc38181` · Cap staged backup copies by free space; one uploaded/total counter; idempotent Telegram part sends
+- Ran 2026-12-05T22:58:58-05:00 on Linux 7.3.6-11-omarchy (16 CPU, 15 GB RAM) · total 3m22s · parallel lanes · pytest -n 4
+- Toolchain: uv 0.12.5 · node v24.22.3 · java 17.0.20.1 · script `2784bd633f`
+- Logs: `/home/jc/.cache/bento-local-ci/runs/0e79642ca8-20261205-225536`
+
+| Component | Step | Result | Time | Detail |
+|---|---|---|---|---|
+| backend | uv-sync | PASS | 1s |  |
+| backend | pytest | PASS | 2m26s | 2335 passed, 3 skipped, 11 warnings in 144.17s (0:02:24) |
+| release | unittest | PASS | 3s | Ran 58 tests in 3.065s |
+| release | version-check | PASS | 1s |  |
+| web | npm-ci | PASS | 3s |  |
+| web | vitest | PASS | 16s | Tests 396 passed (396) |
+| web | build | PASS | 17s |  |
+| desktop | npm-ci | PASS | 8s |  |
+| desktop | vitest | PASS | 7s | Tests 347 passed (347) |
+| desktop | tsc-main | PASS | 4s |  |
+| android-fast | generators | PASS | 5s | node --test: 12 pass, 0 fail |
+| android-fast | gradle | PASS | 3m12s | BUILD SUCCESSFUL in 3m 11s |
+
+> android: reusable slot /home/jc/.cache/bento-local-ci/android-slot (incremental Gradle; --fresh-android for a cold build)

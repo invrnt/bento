@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy.orm import Session, sessionmaker
 
 from bento.adapters.backup.activity import SQLiteActivitySource
+from bento.adapters.backup.staging import SQLiteStagedUploads
 from bento.adapters.backup.pipeline import SQLitePipelineCatalog
 from bento.adapters.backup.repositories import (
     BANDWIDTH_SETTING,
@@ -239,6 +240,8 @@ def build_storage_pipeline(
         folder_creator=drive,
         media=services.get_media_library(settings),
         media_staging=LocalMediaStaging(data_dir / "uploads" / "phone"),
+        staged=None if settings.storage_backend == StorageBackend.LOCAL.value else SQLiteStagedUploads(factory),
+        staging_budget=lambda: staging_budget_bytes(services.get_device_conditions(settings).snapshot().storage_free_bytes),
         media_catalog=SQLiteMediaBackupCatalog(factory),
         media_cursor=SQLiteMediaStoreCursor(factory),
         seen_buckets=SQLiteBackupSeenBuckets(factory),
@@ -366,3 +369,16 @@ def _vault_status(settings: Settings) -> Callable[[], Any]:
         return await session.status()
 
     return status
+
+
+STAGING_SHARE_OF_FREE = 0.10
+STAGING_MIN_BYTES = 200 * 1024 * 1024
+STAGING_MAX_BYTES = 2 * 1024 * 1024 * 1024
+
+
+def staging_budget_bytes(free_bytes: int | None) -> int:
+    """Local copies waiting to upload may take 10 % of free space, between 200 MiB and 2 GiB (2 GiB when the
+    platform does not report free space)."""
+    if free_bytes is None:
+        return STAGING_MAX_BYTES
+    return max(STAGING_MIN_BYTES, min(STAGING_MAX_BYTES, int(free_bytes * STAGING_SHARE_OF_FREE)))

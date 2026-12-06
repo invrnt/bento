@@ -17,7 +17,7 @@ def test_activity_snapshot_for_an_idle_and_a_busy_library(tmp_path: Path) -> Non
     app.state.storage_pipeline = components
     client = TestClient(app)
 
-    idle = {"active": 0, "queued": 0, "bytes_total": 0, "bytes_done": 0, "eta_seconds": None}
+    idle = {"active": 0, "queued": 0, "bytes_total": 0, "bytes_done": 0, "eta_seconds": None, "files_done": 0, "files_total": 0}
     assert client.get("/api/activity").json() == {
         "summary": "up_to_date",
         "uploads": idle,
@@ -33,6 +33,7 @@ def test_activity_snapshot_for_an_idle_and_a_busy_library(tmp_path: Path) -> Non
     busy = client.get("/api/activity").json()
     assert busy["summary"] == "uploading"
     assert busy["uploads"]["queued"] == 1 and busy["uploads"]["bytes_total"] == 3
+    assert (busy["uploads"]["files_done"], busy["uploads"]["files_total"]) == (0, 1)
 
     client.patch("/api/backup/policy", json={"paused": True})
     assert client.get("/api/activity").json()["summary"] == "paused"

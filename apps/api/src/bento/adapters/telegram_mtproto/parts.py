@@ -28,6 +28,10 @@ from bento.domain.vault import VaultLayout
 REQUEST_SIZE = 512 * 1024
 ALBUM_SIZE = ALBUM_MAX_DOCUMENTS
 FILE_REFERENCE_RETRIES = 3
+FIND_SEARCH_LIMIT = 20
+"""Documents returned by the filename search (part names are unique, so one hit is the norm)."""
+FIND_RECENT_LIMIT = 100
+"""Most recent documents scanned when the search has nothing (Telegram can index a fresh message late)."""
 
 
 class MtprotoRemotePartStore:
@@ -87,6 +91,28 @@ class MtprotoRemotePartStore:
             return tuple(parts)
         finally:
             await asyncio.to_thread(shutil.rmtree, staging, True)
+
+    async def find_part(self, layout: VaultLayout, filename: str, size_bytes: int) -> RemotePart | None:
+        """An already sent, unedited part document named `filename` of exactly `size_bytes`, or `None`.
+
+        A send whose answer was lost (crash, dropped connection) still leaves the message in the channel; the blob
+        store asks this before sending that part again, so a retry adopts it instead of posting a duplicate.
+        """
+
+        async def find(client: Any) -> Any:
+            channel = await self._session.input_peer(client, layout.files_channel_id)
+            documents = types.InputMessagesFilterDocument()
+            found = await _first_match(
+                client.iter_messages(channel, search=filename, filter=documents, limit=FIND_SEARCH_LIMIT), filename, size_bytes
+            )
+            if found is None:
+                found = await _first_match(
+                    client.iter_messages(channel, filter=documents, limit=FIND_RECENT_LIMIT), filename, size_bytes
+                )
+            return found
+
+        message = await self._session.call(find)
+        return None if message is None else _part(layout.files_channel_id, message)
 
     async def download_part(self, part: RemotePart, destination: Path) -> Path:
         destination = Path(destination)
@@ -191,6 +217,16 @@ def _part(channel_id: int, message: Any) -> RemotePart:
     if size is None:
         raise StorageUnavailableError(StorageBackend.TELEGRAM.value)
     return RemotePart(channel_id=channel_id, message_id=int(message.id), size_bytes=int(size))
+
+
+async def _first_match(messages: Any, filename: str, size_bytes: int) -> Any:
+    async for message in messages:
+        file = getattr(message, "file", None)
+        if file is None or getattr(message, "document", None) is None or getattr(message, "edit_date", None) is not None:
+            continue
+        if file.name == filename and file.size == size_bytes:
+            return message
+    return None
 
 
 def _named(staging: Path, index: int, source: Path, filename: str) -> Path:

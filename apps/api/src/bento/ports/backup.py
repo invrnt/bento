@@ -26,6 +26,12 @@ class BackupSourceRepositoryPort(Protocol):
     async def delete(self, source_id: str) -> None: ...
 
 
+class StagedUploadsPort(Protocol):
+    async def staged_bytes(self) -> int:
+        """Bytes of prepared originals still waiting to reach the remote store (local copies on this device)."""
+        ...
+
+
 class BackupFileRepositoryPort(Protocol):
     async def get(self, source_id: str, relative_path: str) -> BackupFile | None: ...
 

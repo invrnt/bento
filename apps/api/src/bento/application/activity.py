@@ -184,14 +184,13 @@ class ActivityService:
             return
         snapshot = await self._source.snapshot(now=self._clock.now())
         paused = (await self._policy.get()).effective_paused
-        done, total = transfer_files(snapshot)
-        if total > done:
-            stats = _upload_stats(snapshot)
+        stats = _upload_stats(snapshot)
+        if stats.files_total > stats.files_done:
             self._notifier.emit(
                 transfer_progress(
                     "backup",
-                    done=done,
-                    total=total,
+                    done=stats.files_done,
+                    total=stats.files_total,
                     bytes_done=stats.bytes_done,
                     bytes_total=stats.bytes_total,
                     paused=paused,
@@ -200,7 +199,7 @@ class ActivityService:
             self._reporting = True
         elif self._reporting:
             self._reporting = False
-            self._notifier.emit(transfer_finished("backup", count=done, failed=0))
+            self._notifier.emit(transfer_finished("backup", count=stats.files_done, failed=0))
 
     async def announce(self) -> int:
         """Emits `attention {code, count}` per kind for attention items not announced before; returns how many
@@ -273,12 +272,15 @@ def _upload_stats(snapshot: ActivitySnapshot) -> TransferStats:
         window = max(snapshot.recent_window_seconds, MIN_THROUGHPUT_WINDOW_SECONDS)
         rate = snapshot.recent_uploaded_bytes / window
         eta = math.ceil(remaining / rate) if rate > 0 else None
+    files_done, files_total = transfer_files(snapshot)
     return TransferStats(
         active=snapshot.uploads_running,
         queued=snapshot.uploads_queued + snapshot.backup_pending_files,
         bytes_total=bytes_total,
         bytes_done=bytes_done,
         eta_seconds=eta,
+        files_done=files_done,
+        files_total=files_total,
     )
 
 

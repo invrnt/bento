@@ -43,7 +43,9 @@ def test_uploads_report_progress_and_eta_from_recent_throughput() -> None:
     )
     activity = _activity(snapshot)
     assert activity.summary.value == "uploading"
-    assert activity.uploads == TransferStats(active=1, queued=14, bytes_total=1200, bytes_done=400, eta_seconds=80)
+    assert activity.uploads == TransferStats(
+        active=1, queued=14, bytes_total=1200, bytes_done=400, eta_seconds=80, files_done=0, files_total=15
+    )
 
 
 def test_pause_only_stops_folder_backup() -> None:
@@ -179,6 +181,19 @@ def test_finished_uploads_of_the_batch_count_toward_done_and_total() -> None:
     )
     uploads = _activity(snapshot).uploads
     assert (uploads.bytes_done, uploads.bytes_total) == (2_540, 27_000)
+
+
+def test_uploads_expose_files_uploaded_out_of_the_batch() -> None:
+    # 120 originals already on Telegram, 1 uploading, 30 queued, 49 still being prepared locally.
+    snapshot = ActivitySnapshot(
+        uploads_running=1,
+        uploads_queued=30,
+        upload_files_completed=120,
+        backup_pending_files=49,
+    )
+    activity = _activity(snapshot)
+    assert (activity.uploads.files_done, activity.uploads.files_total) == (120, 200)
+    assert (activity.downloads.files_done, activity.downloads.files_total) == (0, 0)
 
 
 def test_a_crashing_worker_is_attention_not_uploading() -> None:

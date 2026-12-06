@@ -45,4 +45,6 @@ def _stats(stats: TransferStats) -> dict[str, Any]:
         "bytes_total": stats.bytes_total,
         "bytes_done": stats.bytes_done,
         "eta_seconds": stats.eta_seconds,
+        "files_done": stats.files_done,
+        "files_total": stats.files_total,
     }
