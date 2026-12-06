@@ -131,7 +131,7 @@ def test_engine_configure_migrate_serve_work_and_stop(android: dict[str, object]
     result = engine.run_worker_until(int(time.time() * 1000) + 20_000, ["thumbnail"])
     assert result["stopped_reason"] == "idle" and result["ran"] >= 1
     media_tools = android["bridges"]["media_tools"]  # type: ignore[index]
-    assert [call[1][2] for call in media_tools.calls if call[0] == "thumbnail"] == [256, 1024, 1600]
+    assert [call[1][2] for call in media_tools.calls if call[0] == "thumbnail"] == [256, 1600]
     assert _get(port, f"/api/assets/{asset['id']}", token)[1]["processing_state"] in {
         "thumbnail_ready",
         "indexed",

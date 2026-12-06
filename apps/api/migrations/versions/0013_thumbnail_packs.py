@@ -20,7 +20,7 @@ def upgrade() -> None:
     op.create_table(
         "thumbnail_packs",
         sa.Column("id", sa.String(64), primary_key=True),
-        sa.Column("blob_ref_id", sa.String(128), sa.ForeignKey("blob_refs.id", ondelete="SET NULL"), nullable=True),
+        sa.Column("blob_ref_id", sa.String(64), sa.ForeignKey("blob_refs.id", ondelete="SET NULL"), nullable=True),
         sa.Column("min_taken_local", sa.String(32), nullable=True),
         sa.Column("max_taken_local", sa.String(32), nullable=True),
         sa.Column("entry_count", sa.Integer(), nullable=False, server_default=sa.text("0")),

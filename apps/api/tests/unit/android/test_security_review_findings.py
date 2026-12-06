@@ -70,7 +70,7 @@ def test_sec02_psd_is_never_parsed_by_metadata_or_thumbnails(tmp_path: Path) -> 
         generator._generate_image(_Asset(), psd)  # type: ignore[arg-type]
     png = tmp_path / "ok.png"
     Image.new("RGB", (8, 8)).save(png)
-    assert len(generator._generate_image(_Asset(), png)) == 3  # type: ignore[arg-type]
+    assert len(generator._generate_image(_Asset(), png)) == 2  # type: ignore[arg-type]
 
 
 def test_sec06_redaction_removes_pairing_codes(tmp_path: Path, clean_redaction: None) -> None:
