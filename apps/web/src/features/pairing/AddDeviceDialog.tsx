@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, CircleCheck, Copy, Link2, MonitorSmartphone, RotateCw, Timer, TriangleAlert, Unplug } from "lucide-react";
+import type { FormEvent } from "react";
+import { ArrowLeft, Check, CircleCheck, Copy, Keyboard, Link2, MonitorSmartphone, RotateCw, Timer, TriangleAlert, Unplug } from "lucide-react";
 
 import { apiClient } from "../../api/client";
 import type { ApiClient } from "../../api/client";
-import { approvePairing, cancelPairing, hostPairing, rejectPairing, terminalPairingStates } from "../../api/pairing";
+import { addDeviceByCode, approvePairing, cancelPairing, hostPairing, rejectPairing, terminalPairingStates } from "../../api/pairing";
 import type { Pairing } from "../../api/pairing";
 import { StatusDot } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { Dialog } from "../../components/Dialog";
 import { IconButton } from "../../components/IconButton";
+import { Input } from "../../components/Input";
 import { QrCode } from "../../components/QrCode";
 import { Spinner } from "../../components/Spinner";
 import { LoadingState } from "../../components/States";
@@ -19,7 +21,9 @@ import { copyText } from "../onboarding/clipboard";
 import { formatClock, tf } from "../onboarding/format";
 import { useSecondsLeft } from "../onboarding/useNow";
 import { deviceDisplayName } from "../devices/deviceLabels";
+import { formatPairingInput, isCompletePairingCode } from "./pairingCode";
 import { pairingProblem, pairingProblemKeys } from "./pairingErrors";
+import type { PairingProblem } from "./pairingErrors";
 import { SasEmojis, SasHint } from "./SasEmojis";
 import { usePairingSession } from "./usePairingSession";
 
@@ -36,6 +40,8 @@ type Phase =
   | "relay-unavailable"
   | "start-failed"
   | "code"
+  | "enter-code"
+  | "connecting"
   | "approve"
   | "approving"
   | "guest-login"
@@ -44,7 +50,13 @@ type Phase =
   | "expired"
   | "failed";
 
-/** Ajustes › Dispositivos › Añadir dispositivo: big QR + code, then "¿Añadir «…»?" with the emojis. */
+/** How this device pairs: it shows its own code (default), or types the code the new device shows. */
+type Mode = "show" | "enter";
+
+/**
+ * Ajustes › Dispositivos › Añadir dispositivo: big QR + code, then "¿Añadir «…»?" with the emojis.
+ * "¿El otro equipo muestra un código?" switches to typing the code a new device shows (`/pairing/add-device`).
+ */
 export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, open, pollIntervalMs = 1000 }: AddDeviceDialogProps) {
   const [initial, setInitial] = useState<Pairing | null>(null);
   const [starting, setStarting] = useState(false);
@@ -52,6 +64,12 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
   const [actionError, setActionError] = useState(false);
   const [acting, setActing] = useState<"approve" | "reject" | null>(null);
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  const [mode, setMode] = useState<Mode>("show");
+  const [enteredCode, setEnteredCode] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [addProblem, setAddProblem] = useState<PairingProblem | null>(null);
+  // Bumped whenever a pending start/add must be abandoned (mode switch, close): its late answer is cancelled.
+  const generation = useRef(0);
   const session = usePairingSession(initial, { client, pollIntervalMs });
   const pairing = session.pairing;
   const latest = useRef<Pairing | null>(null);
@@ -59,28 +77,94 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
   const notifiedAdded = useRef(false);
 
   const deadline = pairing?.expires_at ? new Date(pairing.expires_at).getTime() : null;
-  const secondsLeft = useSecondsLeft(pairing && (pairing.state === "waiting" || pairing.state === "connected") ? deadline : null);
+  const secondsLeft = useSecondsLeft(
+    mode === "show" && pairing && (pairing.state === "waiting" || pairing.state === "connected") ? deadline : null,
+  );
 
   const start = useCallback(async () => {
+    const current = ++generation.current;
+    setMode("show");
     setStarting(true);
     setStartError(null);
     setActionError(false);
     setInitial(null);
     notifiedAdded.current = false;
     try {
-      setInitial(await hostPairing(client));
+      const hosted = await hostPairing(client);
+      if (current !== generation.current) {
+        void cancelPairing(hosted.id, client).catch(() => undefined);
+        return;
+      }
+      setInitial(hosted);
     } catch (caught) {
-      setStartError(errorCode(caught) ?? "generic");
+      if (current === generation.current) setStartError(errorCode(caught) ?? "generic");
     } finally {
-      setStarting(false);
+      if (current === generation.current) setStarting(false);
     }
   }, [client]);
+
+  /** "¿El otro equipo muestra un código?": drop the code this device shows and ask for the other one's. */
+  function enterOtherCode() {
+    generation.current += 1;
+    const current = latest.current;
+    if (current && !terminalPairingStates.has(current.state)) void cancelPairing(current.id, client).catch(() => undefined);
+    setInitial(null);
+    session.setPairing(null);
+    setStarting(false);
+    setStartError(null);
+    setActionError(false);
+    setAddProblem(null);
+    setAdding(false);
+    notifiedAdded.current = false;
+    setMode("enter");
+  }
+
+  async function addByCode(event: FormEvent) {
+    event.preventDefault();
+    if (!isCompletePairingCode(enteredCode) || adding) return;
+    const current = ++generation.current;
+    setAdding(true);
+    setAddProblem(null);
+    setActionError(false);
+    notifiedAdded.current = false;
+    try {
+      const added = await addDeviceByCode(enteredCode, client);
+      if (current !== generation.current) {
+        void cancelPairing(added.id, client).catch(() => undefined);
+        return;
+      }
+      setInitial(added);
+    } catch (caught) {
+      if (current === generation.current) setAddProblem(pairingProblem(errorCode(caught)));
+    } finally {
+      if (current === generation.current) setAdding(false);
+    }
+  }
+
+  function retry() {
+    if (mode === "show") {
+      void start();
+      return;
+    }
+    // Typed-code sessions cannot be regenerated here: the new device shows a fresh code, so ask for it again.
+    generation.current += 1;
+    setInitial(null);
+    session.setPairing(null);
+    setActionError(false);
+    setAddProblem(null);
+    setEnteredCode("");
+  }
 
   const startedForOpen = useRef(false);
   useEffect(() => {
     if (!open) {
       startedForOpen.current = false;
+      generation.current += 1;
       setInitial(null);
+      setMode("show");
+      setEnteredCode("");
+      setAddProblem(null);
+      setAdding(false);
       return;
     }
     if (startedForOpen.current) return;
@@ -118,7 +202,9 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
     if (await copyText(value)) setCopied(kind);
   }
 
-  const phase = resolvePhase(starting, startError, pairing, secondsLeft);
+  const phase = resolvePhase(mode, starting, startError, pairing, secondsLeft);
+  const fieldError =
+    addProblem === "wrongCode" ? t("hostPair.enter.wrongCode") : addProblem === "notFound" ? t("hostPair.enter.notFound") : undefined;
   const peerName = pairing?.peer ? deviceDisplayName(pairing.peer.device_name, pairing.peer.platform) : "";
   const problem = pairingProblem(pairing?.error?.code);
   const link = pairing?.web_link ?? pairing?.link ?? null;
@@ -131,8 +217,10 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
           onApprove={() => void decide(true)}
           onClose={close}
           onReject={() => void decide(false)}
-          onRetry={() => void start()}
+          onRetry={retry}
+          onShowOwnCode={() => void start()}
           phase={phase}
+          typed={mode === "enter"}
         />
       }
       icon={<MonitorSmartphone />}
@@ -199,11 +287,62 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
               </div>
             </div>
             <Callout tone="neutral">{t("hostPair.instructions")}</Callout>
-            <p className="flex items-center gap-2.5 text-base text-ink" role="status">
-              <StatusDot className="size-2" pulse tone="accent" />
-              {pairing.state === "connected" ? t("hostPair.connecting") : t("hostPair.waiting")}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="flex items-center gap-2.5 text-base text-ink" role="status">
+                <StatusDot className="size-2" pulse tone="accent" />
+                {pairing.state === "connected" ? t("hostPair.connecting") : t("hostPair.waiting")}
+              </p>
+              {pairing.state === "waiting" ? (
+                <Button leadingIcon={<Keyboard />} onClick={enterOtherCode} size="sm" variant="ghost">
+                  {t("hostPair.enter.switch")}
+                </Button>
+              ) : null}
+            </div>
           </>
+        ) : null}
+
+        {phase === "enter-code" ? (
+          <form className="grid gap-4" onSubmit={(event) => void addByCode(event)}>
+            <p className="text-base text-ink-muted">{t("hostPair.enter.body")}</p>
+            <Input
+              autoCapitalize="characters"
+              autoComplete="off"
+              autoFocus
+              className="h-11 font-mono text-lg tracking-[0.12em]"
+              error={fieldError}
+              hint={t("hostPair.enter.hint")}
+              label={t("hostPair.enter.label")}
+              onChange={(event) => {
+                setEnteredCode(formatPairingInput(event.target.value));
+                setAddProblem(null);
+              }}
+              placeholder={t("join.code.placeholder")}
+              spellCheck={false}
+              value={enteredCode}
+              wrapperClassName="max-w-sm"
+            />
+            <div>
+              <Button disabled={!isCompletePairingCode(enteredCode)} loading={adding} type="submit" variant="primary">
+                {t("hostPair.enter.submit")}
+              </Button>
+            </div>
+            {addProblem === "relayUnavailable" ? (
+              <Callout icon={<Unplug />} role="alert" title={t("hostPair.relay.title")} tone="warning">
+                {t("hostPair.relay.body")}
+              </Callout>
+            ) : addProblem && !fieldError ? (
+              <Callout role="alert" tone="danger">
+                {t(pairingProblemKeys[addProblem])}
+              </Callout>
+            ) : null}
+          </form>
+        ) : null}
+
+        {phase === "connecting" ? (
+          <p className="flex items-center justify-center gap-2.5 py-8 text-base text-ink" role="status">
+            <Spinner className="text-accent-ink" />
+            {t("hostPair.enter.connecting")}
+          </p>
         ) : null}
 
         {phase === "approve" && pairing?.sas ? (
@@ -242,7 +381,7 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
 
         {phase === "expired" ? (
           <Callout icon={<Timer />} role="status" title={t("hostPair.expired.title")} tone="warning">
-            {t("hostPair.expired.body")}
+            {mode === "enter" ? t("hostPair.enter.expiredBody") : t("hostPair.expired.body")}
           </Callout>
         ) : null}
 
@@ -262,7 +401,11 @@ export function AddDeviceDialog({ client = apiClient, onAdded, onOpenChange, ope
   );
 }
 
-function resolvePhase(starting: boolean, startError: string | null, pairing: Pairing | null, secondsLeft: number): Phase {
+function resolvePhase(mode: Mode, starting: boolean, startError: string | null, pairing: Pairing | null, secondsLeft: number): Phase {
+  if (mode === "enter") {
+    if (!pairing) return "enter-code";
+    if (pairing.state === "waiting" || pairing.state === "connected") return "connecting";
+  }
   if (starting) return "loading";
   if (startError) return pairingProblem(startError) === "relayUnavailable" ? "relay-unavailable" : "start-failed";
   if (!pairing) return "loading";
@@ -295,16 +438,32 @@ function DialogActions({
   onClose,
   onReject,
   onRetry,
+  onShowOwnCode,
   phase,
+  typed,
 }: {
   acting: "approve" | "reject" | null;
   onApprove: () => void;
   onClose: () => void;
   onReject: () => void;
   onRetry: () => void;
+  onShowOwnCode: () => void;
   phase: Phase;
+  /** The code came from the other device: retrying asks for it again instead of generating one. */
+  typed: boolean;
 }) {
   switch (phase) {
+    case "enter-code":
+      return (
+        <>
+          <Button leadingIcon={<ArrowLeft />} onClick={onShowOwnCode} variant="ghost">
+            {t("hostPair.enter.back")}
+          </Button>
+          <Button onClick={onClose} variant="ghost">
+            {t("hostPair.cancel")}
+          </Button>
+        </>
+      );
     case "approve":
       return (
         <>
@@ -333,7 +492,7 @@ function DialogActions({
             {t("common.close")}
           </Button>
           <Button data-autofocus leadingIcon={<RotateCw />} onClick={onRetry} variant="primary">
-            {phase === "expired" ? t("hostPair.newCode") : t("common.retry")}
+            {phase === "expired" && !typed ? t("hostPair.newCode") : t("common.retry")}
           </Button>
         </>
       );

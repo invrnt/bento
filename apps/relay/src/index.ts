@@ -1,7 +1,7 @@
 import { version } from "../package.json";
 import { rateLimitSubject } from "./client-address";
 import { logEvent } from "./log";
-import { NAMEPLATE_PATTERN, isRole } from "./protocol";
+import { type Mode, NAMEPLATE_PATTERN, type Role, defaultMode, isMode, isRole } from "./protocol";
 
 export { PairingRoom } from "./room";
 
@@ -34,6 +34,10 @@ export default {
     if (!isRole(role)) {
       return jsonResponse(400, { type: "error", code: "invalid_role" });
     }
+    const mode = parseMode(url.searchParams.getAll("mode"), role);
+    if (mode === null) {
+      return jsonResponse(400, { type: "error", code: "invalid_mode" });
+    }
 
     const { success } = await env.ROOM_CONNECT_LIMITER.limit({ key: await clientKey(request) });
     if (!success) {
@@ -41,13 +45,22 @@ export default {
       return jsonResponse(429, { type: "error", code: "rate_limited" }, { "Retry-After": "60" });
     }
 
-    // Only the role crosses into the Durable Object: no client headers or IP.
+    // Only the role and mode cross into the Durable Object: no client headers or IP.
     const room = env.PAIRING_ROOM.get(env.PAIRING_ROOM.idFromName(`room:${nameplate}`));
-    return room.fetch(`https://pairing-room/connect?role=${role}`, {
+    return room.fetch(`https://pairing-room/connect?role=${role}&mode=${mode}`, {
       headers: { Upgrade: "websocket" },
     });
   },
 } satisfies ExportedHandler<Env>;
+
+/** Absent → the role's default mode; exactly one valid value → that mode; anything else → null. */
+function parseMode(values: string[], role: Role): Mode | null {
+  if (values.length === 0) {
+    return defaultMode(role);
+  }
+  const value = values.length === 1 ? (values[0] ?? null) : null;
+  return isMode(value) ? value : null;
+}
 
 /**
  * Salted SHA-256 of the client's rate-limit subject (IPv4 address or IPv6 /64). Used only as the

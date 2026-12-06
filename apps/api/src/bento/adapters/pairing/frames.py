@@ -13,7 +13,7 @@ from datetime import datetime
 from enum import StrEnum
 from urllib.parse import urlsplit, urlunsplit
 
-from bento.domain.pairing import PairingRole
+from bento.domain.pairing import PairingRole, RoomMode, default_room_mode
 
 MAX_FRAME_BYTES = 64 * 1024
 """Largest binary frame the relay forwards."""
@@ -126,10 +126,15 @@ def normalize_relay_url(relay_url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/"), "", ""))
 
 
-def room_url(relay_url: str, nameplate: str, role: PairingRole) -> str:
+def room_url(relay_url: str, nameplate: str, role: PairingRole, mode: RoomMode | None = None) -> str:
+    """`mode` is sent only when it differs from the role's default, so old relays keep working for the usual flow."""
     if NAMEPLATE_PATTERN.match(nameplate) is None:
         raise ValueError("nameplate must be four upper-case Crockford Base32 characters")
-    return f"{relay_url}/v1/rooms/{nameplate}?role={PairingRole(role).value}"
+    role = PairingRole(role)
+    url = f"{relay_url}/v1/rooms/{nameplate}?role={role.value}"
+    if mode is not None and RoomMode(mode) is not default_room_mode(role):
+        url += f"&mode={RoomMode(mode).value}"
+    return url
 
 
 def health_url(relay_url: str) -> str:

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,27 +40,38 @@ import dev.bento.designsystem.component.BentoButtonSize
 import dev.bento.designsystem.component.BentoButtonVariant
 import dev.bento.designsystem.component.Callout
 import dev.bento.designsystem.component.CalloutTone
+import dev.bento.designsystem.component.CodeField
 import dev.bento.designsystem.component.QrView
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoHaptic
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.designsystem.theme.bentoHaptics
+import dev.bento.feature.recovery.CameraSlot
+import dev.bento.feature.recovery.CameraXSlot
 import dev.bento.feature.recovery.Hero
 import dev.bento.feature.recovery.HeroTone
 import dev.bento.feature.recovery.ObscuredTouchGuard
+import dev.bento.feature.recovery.QrScannerPanel
 import dev.bento.feature.recovery.SecureWindow
 import dev.bento.feature.recovery.SensitiveClipboard
 import dev.bento.feature.recovery.SetupScaffold
+import dev.bento.feature.recovery.rememberCameraPermission
 import dev.bento.feature.recovery.toMatrix
 import dev.bento.strings.R as StringsR
+import kotlinx.coroutines.flow.drop
 
 /**
  * Ajustes › Dispositivos › Añadir dispositivo with this phone as host (product/android.md §9): large QR, the code,
  * countdown and `Compartir enlace` (FLAG_SECURE), then "¿Añadir «…»?" with the emojis, then the outcome.
  */
 @Composable
-fun HostPairingScreen(onClose: () -> Unit, modifier: Modifier = Modifier, viewModel: HostPairingViewModel = hiltViewModel()) {
+fun HostPairingScreen(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    camera: CameraSlot = CameraXSlot,
+    viewModel: HostPairingViewModel = hiltViewModel()
+) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val haptics = bentoHaptics()
@@ -66,6 +80,8 @@ fun HostPairingScreen(onClose: () -> Unit, modifier: Modifier = Modifier, viewMo
         onClose()
     }
     BackHandler(onBack = close)
+    // Registered later, so it wins while the scan mode is open: back returns to this phone's code.
+    BackHandler(enabled = state.phase == HostPhase.Scan, onBack = viewModel::showMyCode)
     LaunchedEffect(state.phase) { if (state.phase == HostPhase.Completed) haptics.perform(BentoHaptic.Confirm) }
     val shareTitle = stringResource(StringsR.string.pairing_host_share_title)
     HostPairingContent(
@@ -79,9 +95,52 @@ fun HostPairingScreen(onClose: () -> Unit, modifier: Modifier = Modifier, viewMo
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
             runCatching { context.startActivity(Intent.createChooser(send, shareTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         },
-        modifier = modifier
+        modifier = modifier,
+        scanActions = HostScanActions(
+            onScan = viewModel::openScan,
+            onShowMyCode = viewModel::showMyCode,
+            onMode = viewModel::setScanMode,
+            onAdd = viewModel::addDevice,
+            onEdited = viewModel::clearScanProblem
+        ),
+        scanner = { onScanned -> HostScanner(camera, onScanned) }
     )
 }
+
+/**
+ * The in-app scanner for the reverse flow. Accepts `bento://add` links (and bare codes); a `bento://join` or web
+ * join link is another device's *host* code, so it is rejected with its own explanation.
+ */
+@Composable
+private fun HostScanner(camera: CameraSlot, onScanned: (String) -> Unit) {
+    val permission = rememberCameraPermission()
+    var joinCodeSeen by remember { mutableStateOf(false) }
+    QrScannerPanel(
+        onCode = { payload -> PairingCodes.forAddDevice(payload)?.let(onScanned) },
+        accept = { payload ->
+            val scanned = PairingCodes.parse(payload)
+            joinCodeSeen = scanned?.kind == PairingCodes.Kind.Join
+            scanned != null && scanned.kind != PairingCodes.Kind.Join
+        },
+        camera = camera,
+        access = permission.access,
+        onRequestAccess = permission.request,
+        onOpenSettings = permission.openSettings,
+        hint = stringResource(StringsR.string.pairing_add_scan_hint),
+        rejectedMessage = stringResource(
+            if (joinCodeSeen) StringsR.string.pairing_add_scan_join_code else StringsR.string.pairing_scan_wrong
+        )
+    )
+}
+
+/** Actions of the scan mode ("Escanear código del otro equipo"). */
+data class HostScanActions(
+    val onScan: () -> Unit = {},
+    val onShowMyCode: () -> Unit = {},
+    val onMode: (EntryMode) -> Unit = {},
+    val onAdd: (String) -> Unit = {},
+    val onEdited: () -> Unit = {}
+)
 
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -93,7 +152,9 @@ fun HostPairingContent(
     onReject: () -> Unit,
     onCopyCode: (String) -> Boolean,
     onShareLink: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scanActions: HostScanActions = HostScanActions(),
+    scanner: @Composable (onScanned: (String) -> Unit) -> Unit = {}
 ) {
     val pairing = state.pairing
     val peer = pairing?.peer?.let { deviceDisplayName(it.deviceName, it.platform) }.orEmpty()
@@ -133,7 +194,26 @@ fun HostPairingContent(
 
         HostPhase.Code -> {
             SecureWindow()
-            CodeView(state, onClose, onCopyCode, onShareLink, modifier)
+            CodeView(state, onClose, onCopyCode, onShareLink, scanActions.onScan, modifier)
+        }
+
+        HostPhase.Scan -> state.scan?.let { ScanView(it, scanActions, scanner, modifier) }
+
+        HostPhase.Connecting -> SetupScaffold(
+            title = stringResource(StringsR.string.pairing_host_title),
+            hero = Hero.Loader,
+            onBack = onClose,
+            modifier = modifier,
+            actions = {
+                BentoButton(
+                    stringResource(StringsR.string.common_action_cancel),
+                    onClose,
+                    Modifier.fillMaxWidth(),
+                    variant = BentoButtonVariant.Ghost
+                )
+            }
+        ) {
+            StatusLine(stringResource(StringsR.string.pairing_add_connecting))
         }
 
         HostPhase.Approve -> SetupScaffold(
@@ -262,6 +342,7 @@ private fun CodeView(
     onClose: () -> Unit,
     onCopyCode: (String) -> Boolean,
     onShareLink: (String) -> Unit,
+    onScan: () -> Unit,
     modifier: Modifier
 ) {
     val pairing = state.pairing ?: return
@@ -286,6 +367,14 @@ private fun CodeView(
                     leadingIcon = BentoIcons.Share2
                 )
             }
+            // Reverse flow: the new device shows the code and this phone scans it (nothing typed on the computer).
+            BentoButton(
+                stringResource(StringsR.string.pairing_add_scan_action),
+                onScan,
+                Modifier.fillMaxWidth(),
+                size = BentoButtonSize.Large,
+                leadingIcon = BentoIcons.ScanLine
+            )
             BentoButton(
                 stringResource(StringsR.string.common_action_cancel),
                 onClose,
@@ -343,6 +432,98 @@ private fun CodeView(
                         StringsR.string.pairing_host_waiting
                     }
                 )
+            )
+        }
+    }
+}
+
+@Suppress("LongMethod")
+@Composable
+private fun ScanView(
+    scan: HostScan,
+    actions: HostScanActions,
+    scanner: @Composable (onScanned: (String) -> Unit) -> Unit,
+    modifier: Modifier,
+    code: TextFieldState = remember(scan.prefill) { TextFieldState(scan.prefill.orEmpty()) }
+) {
+    SecureWindow() // the typed or scanned pairing code (SEC-08)
+    LaunchedEffect(code) { snapshotFlow { code.text.toString() }.drop(1).collect { actions.onEdited() } }
+    val scanning = scan.entryMode == EntryMode.Scan
+    val fieldError = when (scan.problem) {
+        PairingProblem.WrongCode -> stringResource(StringsR.string.pairing_problem_wrong_code)
+        PairingProblem.NotFound -> stringResource(StringsR.string.pairing_add_problem_not_found)
+        else -> null
+    }
+    SetupScaffold(
+        title = stringResource(StringsR.string.pairing_add_scan_title),
+        body = stringResource(if (scanning) StringsR.string.pairing_add_scan_body else StringsR.string.pairing_add_code_body),
+        onBack = actions.onShowMyCode,
+        modifier = modifier,
+        actions = {
+            if (!scanning) {
+                BentoButton(
+                    stringResource(StringsR.string.pairing_add_submit),
+                    { actions.onAdd(code.text.toString()) },
+                    Modifier.fillMaxWidth(),
+                    variant = BentoButtonVariant.Primary,
+                    size = BentoButtonSize.Large,
+                    enabled = code.text.length == PairingCodes.LENGTH,
+                    loading = scan.adding,
+                    loadingLabel = stringResource(StringsR.string.pairing_host_connecting)
+                )
+            }
+            BentoButton(
+                stringResource(StringsR.string.pairing_add_show_my_code),
+                actions.onShowMyCode,
+                Modifier.fillMaxWidth(),
+                variant = BentoButtonVariant.Ghost,
+                leadingIcon = BentoIcons.QrCode
+            )
+        }
+    ) {
+        Callout(
+            tone = CalloutTone.Warning,
+            icon = BentoIcons.ShieldCheck,
+            body = stringResource(StringsR.string.pairing_add_scan_safety)
+        )
+        Spacer(Modifier.height(16.dp))
+        if (scanning) {
+            scanner { scanned ->
+                code.setTextAndPlaceCursorAtEnd(scanned)
+                actions.onAdd(scanned)
+            }
+            Spacer(Modifier.height(12.dp))
+            BentoButton(
+                stringResource(StringsR.string.pairing_join_type_code),
+                { actions.onMode(EntryMode.Type) },
+                Modifier.fillMaxWidth(),
+                leadingIcon = BentoIcons.Keyboard
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CodeField(
+                    state = code,
+                    label = stringResource(StringsR.string.pairing_code_label),
+                    length = PairingCodes.LENGTH,
+                    hint = stringResource(StringsR.string.pairing_add_code_hint),
+                    error = fieldError,
+                    enabled = !scan.adding
+                )
+                BentoButton(
+                    stringResource(StringsR.string.pairing_join_scan_instead),
+                    { actions.onMode(EntryMode.Scan) },
+                    leadingIcon = BentoIcons.ScanLine,
+                    variant = BentoButtonVariant.Secondary
+                )
+            }
+        }
+        val problem = scan.problem
+        if (problem != null && fieldError == null) {
+            Spacer(Modifier.height(16.dp))
+            Callout(
+                tone = if (problem == PairingProblem.RelayUnavailable) CalloutTone.Warning else CalloutTone.Danger,
+                body = stringResource(pairingProblemText(problem)),
+                announce = BentoAnnounce.Assertive
             )
         }
     }

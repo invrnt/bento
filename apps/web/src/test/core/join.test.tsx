@@ -286,6 +286,76 @@ describe("joining from a new device", () => {
   });
 });
 
+describe("showing a code for the phone to scan", () => {
+  const shown = (overrides: Partial<Pairing> = {}) =>
+    pairing({ code: "K7Q2-MXR9-T4WA", link: "bento://add?v=1&c=K7Q2-MXR9-T4WA", qr: qrMatrix, ...overrides });
+
+  it("shows the QR, the code and the steps, then the emojis once the phone joins", async () => {
+    const { api } = renderJoin({
+      "GET /pairing/pair_1": shown(),
+      "POST /pairing/show-code": shown(),
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Escanear desde mi móvil/ }));
+
+    expect(await screen.findByRole("heading", { name: "Escanea este código con tu móvil" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "Código QR para añadir este equipo desde tu móvil" })).toBeInTheDocument();
+    expect(screen.getByTestId("show-code")).toHaveTextContent("K7Q2-MXR9-T4WA");
+    expect(screen.getByText("Abre Bento en tu móvil.")).toBeInTheDocument();
+    expect(screen.getByText("Ve a Ajustes › Dispositivos › Añadir dispositivo.")).toBeInTheDocument();
+    expect(screen.getByText("Toca «Escanear código del otro equipo» y apunta a esta pantalla.")).toBeInTheDocument();
+    expect(screen.getByText(/Caduca en (10:00|9:\d\d)/)).toBeInTheDocument();
+
+    api.on("GET /pairing/pair_1", pairing({ sas, state: "awaiting_approval" }));
+    expect(await screen.findByRole("heading", { name: "Confirma en tu otro dispositivo" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Emojis de verificación: 🐙 🌵 🎈 🚀" })).toBeInTheDocument();
+    expect(screen.queryByTestId("show-code")).not.toBeInTheDocument();
+    expect(api.callsTo("POST /pairing/show-code")).toHaveLength(1);
+  });
+
+  it("cancels the shown code and goes back to typing one", async () => {
+    const { api } = renderJoin({
+      "DELETE /pairing/pair_1": pairing({ state: "cancelled" }),
+      "GET /pairing/pair_1": shown(),
+      "POST /pairing/show-code": shown(),
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Escanear desde mi móvil/ }));
+    await screen.findByTestId("show-code");
+    fireEvent.click(screen.getByRole("button", { name: "Escribir un código" }));
+
+    await waitFor(() => expect(api.callsTo("DELETE /pairing/pair_1")).toHaveLength(1));
+    expect(await screen.findByLabelText("Código de emparejamiento")).toBeInTheDocument();
+  });
+
+  it("generates a new code when retrying after a failure", async () => {
+    const { api } = renderJoin({
+      "GET /pairing/pair_1": pairing({ error: { code: "pairing_confirm_failed", message: "" }, state: "failed" }),
+      "GET /pairing/pair_2": shown({ id: "pair_2" }),
+      "POST /pairing/show-code": sequence(shown(), shown({ id: "pair_2" })),
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Escanear desde mi móvil/ }));
+    expect(await screen.findByRole("heading", { name: "No se pudo conectar" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Probar otra vez" }));
+
+    expect(await screen.findByRole("heading", { name: "Escanea este código con tu móvil" })).toBeInTheDocument();
+    await waitFor(() => expect(api.callsTo("POST /pairing/show-code")).toHaveLength(2));
+    expect(await screen.findByTestId("show-code")).toHaveTextContent("K7Q2-MXR9-T4WA");
+  });
+
+  it("offers the Telegram fallback when the relay cannot show codes", async () => {
+    renderJoin({
+      "GET /account": authorized,
+      "GET /vault": vault("locked"),
+      "POST /pairing/show-code": () => {
+        throw new FakeHttpError(503, "pairing_relay_unavailable", { reason: "relay_outdated" });
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Escanear desde mi móvil/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos usar el servicio de emparejamiento");
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar sesión en Telegram" }));
+    expect(await screen.findByRole("heading", { name: "Tu nube ya existe en esta cuenta" })).toBeInTheDocument();
+  });
+});
+
 describe("join route", () => {
   it("prefills the code from /join?c=… and #v=1&c=… links", () => {
     const onDone = vi.fn();

@@ -3,7 +3,8 @@
 Two transports share one session model and state machine (`domain.pairing`):
 
 - **relay** — SPAKE2 + key confirmation + AES-GCM application messages through the pairing relay.
-  The host shows a code; the guest types or scans it.
+  The host shows a code and the guest types or scans it (`host`/`join`), or the reverse: the new device
+  shows a code and an existing device scans it (`show_code`/`add_device`). SPAKE2 roles never change.
 - **telegram** — the Sync-channel fallback with commit-then-reveal ephemeral X25519 keys. The guest must
   already be signed in to Telegram; hosts list pending requests and review them.
 
@@ -48,6 +49,7 @@ from bento.domain.pairing import (
     PairingState,
     PairingTransport,
     PairingVaultInfo,
+    RoomMode,
     can_transition,
 )
 from bento.domain.security import DeviceIdentity, VaultKeyring
@@ -109,6 +111,8 @@ _ERROR_MESSAGES: dict[str, str] = {
     "pairing_request_expired": "The pairing request expired",
     "pairing_internal": "Pairing failed unexpectedly",
 }
+_RELAY_OUTDATED_MESSAGE = "The pairing relay does not support showing the code on the new device yet"
+"""`pairing_relay_unavailable` with `details.reason = "relay_outdated"`: the relay ignores `mode=open` for guests."""
 
 
 def pairing_error(code: str) -> PairingError:
@@ -546,6 +550,8 @@ class _Session:
     request_id: str | None = None
     vault: PairingVaultInfo | None = None
     confirmed: bool = False
+    shows_code: bool = False
+    """This device displays `code` (it generated it); a host that scanned the code never echoes it."""
     events: asyncio.Queue[_Event] = field(default_factory=asyncio.Queue)
     changed: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task[None] | None = None
@@ -641,22 +647,42 @@ class PairingService:
         self._prune()
         context = await self._vault.require()
         self._cancel_active(PairingRole.HOST, PairingTransport.RELAY)
-        channel: PairingChannelPort | None = None
-        code = generate_pairing_code()
+        code, channel = await self._open_new_room(PairingRole.HOST)
+        session = self._new_session(
+            PairingRole.HOST, PairingTransport.RELAY, self._timeouts.session_ttl, code=code, shows_code=True
+        )
+        session.channel = channel
+        self._start(session, self._host_relay(session, channel, context, opened=True))
+        return self._view(session)
+
+    async def add_device(self, code_text: str) -> PairingView:
+        """Reverse flow, host side: join the room a new device opened and shows the code of.
+
+        Only started from the in-app scanner or code field (never from a deep link). The code is kept for
+        SPAKE2 but never shown; the explicit approval with matching emojis stays mandatory.
+        """
+        self._prune()
+        code = PairingCode.parse(code_text)
+        context = await self._vault.require()
+        self._cancel_active(PairingRole.HOST, PairingTransport.RELAY)
+        channel = await self._relay.open_room(code.nameplate, PairingRole.HOST, mode=RoomMode.JOIN)
+        session = self._new_session(PairingRole.HOST, PairingTransport.RELAY, self._timeouts.session_ttl, code=code)
+        session.channel = channel
+        self._start(session, self._host_relay(session, channel, context, opened=False))
+        return self._view(session)
+
+    async def _open_new_room(
+        self, role: PairingRole, mode: RoomMode | None = None
+    ) -> tuple[PairingCode, PairingChannelPort]:
+        """Generate a code and open its room, regenerating while the nameplate is taken."""
         for _ in range(max(1, self._timeouts.nameplate_attempts)):
             code = generate_pairing_code()
             try:
-                channel = await self._relay.open_room(code.nameplate, PairingRole.HOST)
-                break
+                return code, await self._relay.open_room(code.nameplate, role, mode=mode)
             except PairingError as exc:
                 if exc.code != "pairing_nameplate_taken":
                     raise
-        if channel is None:
-            raise pairing_error("pairing_relay_unavailable")
-        session = self._new_session(PairingRole.HOST, PairingTransport.RELAY, self._timeouts.session_ttl, code=code)
-        session.channel = channel
-        self._start(session, self._host_relay(session, channel, context))
-        return self._view(session)
+        raise pairing_error("pairing_relay_unavailable")
 
     async def approve(self, pairing_id: str) -> PairingView:
         session = self._require_session(pairing_id)
@@ -721,7 +747,28 @@ class PairingService:
         channel = await self._relay.open_room(code.nameplate, PairingRole.GUEST)
         session = self._new_session(PairingRole.GUEST, PairingTransport.RELAY, self._timeouts.session_ttl)
         session.channel = channel
-        self._start(session, self._guest_relay(session, channel, code))
+        self._start(session, self._guest_relay(session, channel, code, opened=False))
+        return self._view(session)
+
+    async def show_code(self) -> PairingView:
+        """Reverse flow, guest side: open a room and show its code for an existing device to scan."""
+        self._prune()
+        await self._require_not_paired()
+        self._cancel_active(PairingRole.GUEST, None)
+        try:
+            code, channel = await self._open_new_room(PairingRole.GUEST, RoomMode.OPEN)
+        except PairingError as exc:
+            if exc.code != "pairing_room_not_found":
+                raise
+            # A relay without `mode` support treats this as a guest joining a room nobody opened.
+            outdated = PairingError("pairing_relay_unavailable", _RELAY_OUTDATED_MESSAGE)
+            outdated.details = {"reason": "relay_outdated"}
+            raise outdated from None
+        session = self._new_session(
+            PairingRole.GUEST, PairingTransport.RELAY, self._timeouts.session_ttl, code=code, shows_code=True
+        )
+        session.channel = channel
+        self._start(session, self._guest_relay(session, channel, code, opened=True))
         return self._view(session)
 
     # Fallback through the Sync channel ---------------------------------------------------------
@@ -869,9 +916,19 @@ class PairingService:
 
     # Relay flows ------------------------------------------------------------------------------
 
-    async def _host_relay(self, session: _Session, channel: PairingChannelPort, context: VaultContext) -> None:
-        if not await channel.wait_for_peer(self._remaining(session)):
-            raise _Abort(PairingState.EXPIRED, "pairing_expired")
+    async def _await_peer(self, session: _Session, channel: PairingChannelPort, *, opened: bool) -> None:
+        """The side that opened the room (and shows the code) waits the whole session for someone to use it;
+        the side that joined expects the opener to be there already."""
+        if opened:
+            if not await channel.wait_for_peer(self._remaining(session)):
+                raise _Abort(PairingState.EXPIRED, "pairing_expired")
+        elif not await channel.wait_for_peer(self._step_remaining(session)):
+            raise _Abort(PairingState.FAILED, "pairing_room_not_found")
+
+    async def _host_relay(
+        self, session: _Session, channel: PairingChannelPort, context: VaultContext, *, opened: bool
+    ) -> None:
+        await self._await_peer(session, channel, opened=opened)
         self._set(session, PairingState.CONNECTED)
         assert session.code is not None
         crypto = self._crypto.host_session(session.code.password)
@@ -990,9 +1047,10 @@ class PairingService:
                 return None, True
             raise _Abort(PairingState.FAILED, "pairing_protocol")
 
-    async def _guest_relay(self, session: _Session, channel: PairingChannelPort, code: PairingCode) -> None:
-        if not await channel.wait_for_peer(min(self._timeouts.step, self._remaining(session))):
-            raise _Abort(PairingState.FAILED, "pairing_room_not_found")
+    async def _guest_relay(
+        self, session: _Session, channel: PairingChannelPort, code: PairingCode, *, opened: bool
+    ) -> None:
+        await self._await_peer(session, channel, opened=opened)
         self._set(session, PairingState.CONNECTED)
         crypto = self._crypto.guest_session(code.password)
         await self._handshake(session, channel, crypto)
@@ -1627,6 +1685,7 @@ class PairingService:
         *,
         code: PairingCode | None = None,
         request_id: str | None = None,
+        shows_code: bool = False,
     ) -> _Session:
         session = _Session(
             id=f"pair_{uuid.uuid4().hex}",
@@ -1637,6 +1696,7 @@ class PairingService:
             deadline=self._now() + ttl_seconds,
             code=code,
             request_id=request_id,
+            shows_code=shows_code,
         )
         self._sessions[session.id] = session
         return session
@@ -1747,9 +1807,7 @@ class PairingService:
             return None
 
     def _view(self, session: _Session) -> PairingView:
-        show_code = (
-            session.role is PairingRole.HOST and session.transport is PairingTransport.RELAY and not session.state.terminal
-        )
+        show_code = session.shows_code and not session.state.terminal
         login_url = session.telegram_login_url if session.state is PairingState.NEEDS_TELEGRAM_LOGIN else None
         return PairingView(
             session=PairingSession(

@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { expect } from "vitest";
 
-import type { Role } from "../src/protocol";
+import type { Mode, Role } from "../src/protocol";
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const BASE_URL = "https://relay.test";
@@ -126,8 +126,16 @@ export function roomRequest(
   nameplate: string,
   role: string | null,
   headers: Record<string, string> = {},
+  mode?: string,
 ): Promise<Response> {
-  const query = role === null ? "" : `?role=${role}`;
+  const params: string[] = [];
+  if (role !== null) {
+    params.push(`role=${role}`);
+  }
+  if (mode !== undefined) {
+    params.push(`mode=${mode}`);
+  }
+  const query = params.length === 0 ? "" : `?${params.join("&")}`;
   return exports.default.fetch(`${BASE_URL}/v1/rooms/${nameplate}${query}`, {
     headers: { Upgrade: "websocket", "CF-Connecting-IP": randomIp(), ...headers },
   });
@@ -137,9 +145,9 @@ export function relayFetch(path: string, init?: RequestInit): Promise<Response> 
   return exports.default.fetch(`${BASE_URL}${path}`, init);
 }
 
-/** Opens a room WebSocket through the Worker router. */
-export async function connect(nameplate: string, role: Role, ip?: string): Promise<TestSocket> {
-  const response = await roomRequest(nameplate, role, ip === undefined ? {} : { "CF-Connecting-IP": ip });
+/** Opens a room WebSocket through the Worker router (no `mode` → the role's default). */
+export async function connect(nameplate: string, role: Role, ip?: string, mode?: Mode): Promise<TestSocket> {
+  const response = await roomRequest(nameplate, role, ip === undefined ? {} : { "CF-Connecting-IP": ip }, mode);
   expect(response.status).toBe(101);
   const ws = response.webSocket;
   if (!ws) {

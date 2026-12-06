@@ -93,6 +93,57 @@ describe("add device (host)", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
     await waitFor(() => expect(api.callsTo("DELETE /pairing/pair_h")).toHaveLength(1));
   });
+
+  it("adds a device by typing the code that the other device shows", async () => {
+    const added = (overrides: Partial<Pairing> = {}) =>
+      hosted({ code: null, id: "pair_a", link: null, qr: null, state: "connected", web_link: null, ...overrides });
+    const { api, onAdded } = renderDialog({
+      "DELETE /pairing/pair_h": hosted({ state: "cancelled" }),
+      "GET /pairing/pair_a": added({ peer, sas, state: "awaiting_approval" }),
+      "GET /pairing/pair_h": hosted(),
+      "POST /pairing/add-device": sequence(new FakeHttpError(404, "pairing_room_not_found"), added()),
+      "POST /pairing/host": hosted(),
+      "POST /pairing/pair_a/approve": added({ peer, state: "approving" }),
+    });
+
+    await screen.findByTestId("host-code");
+    fireEvent.click(screen.getByRole("button", { name: "¿El otro equipo muestra un código?" }));
+    await waitFor(() => expect(api.callsTo("DELETE /pairing/pair_h")).toHaveLength(1));
+    expect(screen.queryByTestId("host-code")).not.toBeInTheDocument();
+
+    const field = screen.getByLabelText("Código del otro equipo");
+    const submit = screen.getByRole("button", { name: "Conectar" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(field, { target: { value: "ab12cd34ef56" } });
+    expect(field).toHaveValue("AB12-CD34-EF56");
+    fireEvent.click(submit);
+    expect(await screen.findByText(/Ningún equipo está mostrando ese código/)).toBeInTheDocument();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Conectar" }));
+    const approve = await screen.findByRole("dialog", { name: "¿Añadir «Portátil de Ana · Linux»?" });
+    expect(within(approve).getByRole("img", { name: "Emojis de verificación: 🐙 🌵 🎈 🚀" })).toBeInTheDocument();
+    expect(api.callsTo("POST /pairing/add-device")[1].body).toEqual({ code: "AB12-CD34-EF56" });
+
+    api.on("GET /pairing/pair_a", added({ peer, state: "completed" }));
+    fireEvent.click(within(approve).getByRole("button", { name: "Añadir" }));
+    expect(await screen.findByText("Dispositivo añadido")).toBeInTheDocument();
+    expect(api.callsTo("POST /pairing/pair_a/approve")).toHaveLength(1);
+    await waitFor(() => expect(onAdded).toHaveBeenCalledOnce());
+  });
+
+  it("goes back to showing its own code from the typed-code form", async () => {
+    const { api } = renderDialog({
+      "DELETE /pairing/pair_h": hosted({ state: "cancelled" }),
+      "GET /pairing/pair_h": hosted(),
+      "POST /pairing/host": hosted(),
+    });
+    await screen.findByTestId("host-code");
+    fireEvent.click(screen.getByRole("button", { name: "¿El otro equipo muestra un código?" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mostrar mi código" }));
+    expect(await screen.findByTestId("host-code")).toBeInTheDocument();
+    expect(api.callsTo("POST /pairing/host")).toHaveLength(2);
+  });
 });
 
 describe("fallback join requests", () => {

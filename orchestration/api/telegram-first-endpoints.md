@@ -94,12 +94,14 @@ Host (existing device):
 | POST | `/pairing/{id}/approve` | `Pairing` |
 | POST | `/pairing/{id}/reject` | `Pairing` |
 | DELETE | `/pairing/{id}` | `Pairing` (`cancelled`) |
+| POST | `/pairing/add-device` | body `{code}` (the code the new device shows, typed or scanned; also accepts its `bento://add` link). Joins the room the guest opened (`mode=join`) and continues like `/pairing/host` from `connected`. `Pairing` with `code`, `link`, `qr` null. `pairing_code_invalid` (400); `pairing_room_not_found` (404) when no new device shows that code; requires an unlocked vault (`409 vault_locked`). Only reachable from the in-app "Escanear código del otro equipo" action: no deep link starts it. |
 
 Guest (new device):
 
 | Method | Path | Body | Response |
 |---|---|---|---|
 | POST | `/pairing/join` | `{code}` (code or full `bento://`/`https` link) | `Pairing` |
+| POST | `/pairing/show-code` | – | `Pairing` (`role: guest`, `transport: relay`, `state: waiting`) with `code`, `link` = `bento://add?v=1&c=…`, `web_link` null, `qr` (of `link`), `expires_at`. The guest opens the room (`mode=open`) and waits up to the room TTL for a host that scans it; then the flow is the same as `/pairing/join` from `connected`. `409 pairing_already_paired`; a relay without `mode` support answers `room_not_found` to the open, reported as `503 pairing_relay_unavailable` with `details.reason = "relay_outdated"`. |
 | POST | `/pairing/request` | – | `Pairing` (Sync-channel fallback; requires Telegram sign-in; `409 pairing_vault_ambiguous` when the account has several vaults) |
 | POST | `/pairing/{id}/confirm` | – | `Pairing` (`approving`). Fallback guests only, in `awaiting_approval` with `sas`: the user saw the same emojis on the reviewing device. Until then the guest opens no grant; afterwards it accepts only the grant bound to the offer behind those emojis. Relay guests and hosts get `409 pairing_state_conflict`. "No coinciden" is `DELETE /pairing/{id}`. |
 
@@ -118,11 +120,13 @@ A host session that sees another device's answer (a reveal for another offer, or
 ```json
 {"id": "pair_…", "role": "host|guest", "transport": "relay|telegram",
  "state": "waiting|connected|awaiting_approval|approving|needs_telegram_login|bootstrapping|completed|rejected|failed|expired|cancelled",
- "code": "K7Q2-MXR9-T4WA" | null, "link": "bento://join?v=1&c=…" | null, "web_link": "…" | null, "qr": QR | null,
+ "code": "K7Q2-MXR9-T4WA" | null, "link": "bento://join?v=1&c=…" | "bento://add?v=1&c=…" | null, "web_link": "…" | null, "qr": QR | null,
  "expires_at": "ISO", "peer": {"device_name": "…", "platform": "linux|macos|windows"} | null,
  "sas": ["🐙", "🌵", "🎈", "🚀"] | null, "telegram_qr": QR | null, "error": Error | null,
  "vault": {"created_at": "ISO" | null, "devices_count": 3 | null} | null}
 ```
+
+`code`/`link`/`qr` are set while a session that *shows* a code is live: a `/pairing/host` session (link `bento://join…` or `web_link`) or a `/pairing/show-code` guest (link `bento://add…`, never a web link, so a phone's system camera does not open it as a join). A `/pairing/add-device` host never echoes the code it scanned.
 
 `vault` is set only for fallback guests: `created_at` comes from the pinned header the guest discovered (checked again against the granted keyring before installing) and `devices_count` from the host's offer (an unverified hint). Pairing error codes: `pairing_request_taken`, `pairing_vault_ambiguous` (409), `pairing_device_removed` (409; the guest must join with a new identity), plus the relay codes in `pairing-relay-contract.md`.
 

@@ -18,6 +18,21 @@ class PairingRole(StrEnum):
     GUEST = "guest"
 
 
+class RoomMode(StrEnum):
+    """Whether a relay connection opens the room or joins one the other side opened.
+
+    The relay defaults to `open` for the host and `join` for the guest (the host shows the code); the
+    reverse flow (the new device shows the code) uses guest/`open` and host/`join`.
+    """
+
+    OPEN = "open"
+    JOIN = "join"
+
+
+def default_room_mode(role: PairingRole) -> RoomMode:
+    return RoomMode.OPEN if PairingRole(role) is PairingRole.HOST else RoomMode.JOIN
+
+
 class PairingTransport(StrEnum):
     RELAY = "relay"
     TELEGRAM = "telegram"
@@ -74,6 +89,10 @@ class PairingCode:
     def link(self) -> str:
         return f"bento://join?v=1&c={self.format()}"
 
+    def add_link(self) -> str:
+        """What a new device shows for an existing device to scan (reverse flow). Never a join link."""
+        return f"bento://add?v=1&c={self.format()}"
+
     def web_link(self, site_url: str) -> str:
         return f"{site_url.rstrip('/')}/join#v=1&c={self.format()}"
 
@@ -83,7 +102,7 @@ class PairingCode:
 
     @classmethod
     def parse(cls, value: str) -> PairingCode:
-        """Accept a typed code, a `bento://join` link, or an https join link with the code in the fragment."""
+        """Accept a typed code, a `bento://join` or `bento://add` link, or an https join link (code in the fragment)."""
         raw = value.strip()
         if "://" in raw:
             parts = urlsplit(raw)

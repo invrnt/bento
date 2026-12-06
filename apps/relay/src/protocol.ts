@@ -38,6 +38,19 @@ export function isRole(value: string | null): value is Role {
   return value === "host" || value === "guest";
 }
 
+/** Whether a connection opens the room or joins one already open. */
+export const MODES = ["open", "join"] as const;
+export type Mode = (typeof MODES)[number];
+
+export function isMode(value: string | null): value is Mode {
+  return value === "open" || value === "join";
+}
+
+/** The original flow: the host opens (shows the code), the guest joins. */
+export function defaultMode(role: Role): Mode {
+  return role === "host" ? "open" : "join";
+}
+
 export function peerOf(role: Role): Role {
   return role === "host" ? "guest" : "host";
 }

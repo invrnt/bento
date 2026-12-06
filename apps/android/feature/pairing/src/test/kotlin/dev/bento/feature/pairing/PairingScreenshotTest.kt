@@ -125,7 +125,10 @@ class PairingScreenshotTest {
     @Test fun already() = shot("join-already") { join(JoinState(step = JoinStep.Already)) }
 
     @Composable
-    private fun host(state: HostState) = HostPairingContent(state, {}, {}, {}, {}, { true }, {})
+    private fun host(state: HostState, access: CameraAccess = CameraAccess.Unknown) =
+        HostPairingContent(state, {}, {}, {}, {}, { true }, {}, scanner = {
+            QrScannerPanel({}, { true }, camera = {}, access = access)
+        })
 
     private val hostCode = TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null)
 
@@ -155,6 +158,25 @@ class PairingScreenshotTest {
     }
 
     @Test fun hostExpired() = shot("host-expired") { host(HostState(pairing = p(hostCode), starting = false, secondsLeft = 0)) }
+
+    @Test fun hostScanRationale() = shot("host-scan-rationale") { host(HostState(starting = false, scan = HostScan())) }
+
+    @Test fun hostScanning() = shot("host-scanning") {
+        host(HostState(starting = false, scan = HostScan()), access = CameraAccess.Granted)
+    }
+
+    @Test fun hostScanNotFound() = shot("host-scan-not-found") {
+        host(
+            HostState(
+                starting = false,
+                scan = HostScan(entryMode = EntryMode.Type, prefill = "K7Q2MXR9T4WB", problem = PairingProblem.NotFound)
+            )
+        )
+    }
+
+    @Test fun hostScanConnecting() = shot("host-scan-connecting") {
+        host(HostState(pairing = p(TrustFixtures.pairing("connected", role = "host", peer = null)), starting = false, reverse = true))
+    }
 
     @Test fun hostRelay() = shot("host-relay-unavailable") {
         host(HostState(starting = false, startProblem = PairingProblem.RelayUnavailable))

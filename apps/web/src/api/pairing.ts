@@ -55,6 +55,16 @@ export function joinPairing(code: string, client: ApiClient = apiClient): Promis
   return client.request<Pairing>("/pairing/join", { body: { code }, method: "POST" });
 }
 
+/** New device shows a code (`bento://add…` QR) that an existing device scans from its in-app scanner. */
+export function showPairingCode(client: ApiClient = apiClient): Promise<Pairing> {
+  return client.request<Pairing>("/pairing/show-code", { method: "POST" });
+}
+
+/** Existing device joins the room a new device opened, with the code (or `bento://add` link) that it shows. */
+export function addDeviceByCode(code: string, client: ApiClient = apiClient): Promise<Pairing> {
+  return client.request<Pairing>("/pairing/add-device", { body: { code }, method: "POST" });
+}
+
 export function requestPairingViaTelegram(client: ApiClient = apiClient): Promise<Pairing> {
   return client.request<Pairing>("/pairing/request", { method: "POST" });
 }

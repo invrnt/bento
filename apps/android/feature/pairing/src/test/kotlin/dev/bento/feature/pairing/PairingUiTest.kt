@@ -114,6 +114,82 @@ class PairingUiTest {
     }
 
     @Test
+    fun hostCodeOffersToScanTheOtherDevicesCode() {
+        var scans = 0
+        compose.setContent {
+            BentoTheme {
+                HostPairingContent(
+                    HostState(
+                        pairing = p(TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null)),
+                        starting = false
+                    ),
+                    {},
+                    {},
+                    {},
+                    {},
+                    { true },
+                    {},
+                    scanActions = HostScanActions(onScan = { scans++ })
+                )
+            }
+        }
+        compose.onNodeWithText("Escanear código del otro equipo").performClick()
+        assertEquals(1, scans)
+    }
+
+    @Test
+    fun hostScanModeWarnsAndGoesBackToMyCode() {
+        val taps = mutableListOf<String>()
+        compose.setContent {
+            BentoTheme {
+                HostPairingContent(
+                    HostState(starting = false, scan = HostScan(entryMode = EntryMode.Type, prefill = "K7Q2MXR9T4WB")),
+                    {},
+                    {},
+                    {},
+                    {},
+                    { true },
+                    {},
+                    scanActions = HostScanActions(
+                        onShowMyCode = { taps += "show" },
+                        onAdd = { taps += "add:$it" },
+                        onMode = { taps += "mode:$it" }
+                    )
+                )
+            }
+        }
+        compose.waitForIdle()
+        assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+        compose.onNodeWithText("Escanea solo un código que esté en tu propio equipo.").assertExists()
+        compose.onNodeWithText("Añadir equipo").performClick()
+        compose.onNodeWithText("Escanear el código QR").performClick()
+        compose.onNodeWithText("Volver a mostrar mi código").performClick()
+        assertEquals(listOf("add:K7Q2MXR9T4WB", "mode:Scan", "show"), taps)
+    }
+
+    @Test
+    fun hostScanNotFoundIsExplained() {
+        compose.setContent {
+            BentoTheme {
+                HostPairingContent(
+                    HostState(
+                        starting = false,
+                        scan = HostScan(entryMode = EntryMode.Type, prefill = "K7Q2MXR9T4WB", problem = PairingProblem.NotFound)
+                    ),
+                    {},
+                    {},
+                    {},
+                    {},
+                    { true },
+                    {}
+                )
+            }
+        }
+        compose.onNodeWithText("Ningún equipo muestra ese código. Revisa que siga abierto en la otra pantalla.", substring = true)
+            .assertExists()
+    }
+
+    @Test
     fun requestTakenIsExplained() {
         compose.setContent {
             BentoTheme { PairingRequestContent(RequestReviewState(loading = false, problem = PairingProblem.RequestTaken), {}, {}, {}) }

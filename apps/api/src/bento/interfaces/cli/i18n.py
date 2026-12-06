@@ -234,6 +234,8 @@ ES: dict[str, str] = {
     # Pairing
     "pair.code_title": "Código para añadir otro dispositivo:",
     "pair.code_how": "En el otro equipo ejecuta:  bento join {code}",
+    "pair.show_code_title": "Código para añadir este dispositivo a tu Bento:",
+    "pair.show_code_how": "En un equipo que ya tiene tu Bento ejecuta:  bento pair add {code}  (o escanéalo en Ajustes → Dispositivos → Añadir)",
     "pair.web_link": "O abre en el otro equipo: {link}",
     "pair.link": "Enlace: {link}",
     "pair.qr_title": "O escanea este QR con el otro dispositivo:",
@@ -555,6 +557,8 @@ EN: dict[str, str] = {
     "recovery.confirmed": "Recovery kit confirmed.",
     "pair.code_title": "Code to add another device:",
     "pair.code_how": "On the other computer run:  bento join {code}",
+    "pair.show_code_title": "Code to add this device to your Bento:",
+    "pair.show_code_how": "On a device that already has your Bento run:  bento pair add {code}  (or scan it in Settings → Devices → Add)",
     "pair.web_link": "Or open on the other device: {link}",
     "pair.link": "Link: {link}",
     "pair.qr_title": "Or scan this QR with the other device:",

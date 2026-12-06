@@ -6,6 +6,7 @@ import {
   CLOSE_EXPIRED,
   CLOSE_NORMAL,
   type ErrorCode,
+  type Mode,
   MAX_FRAME_BYTES,
   MAX_FRAMES_PER_SIDE,
   NAMEPLATE_ATTEMPT_LIMIT,
@@ -16,6 +17,8 @@ import {
   type ServerFrame,
   encodeFrame,
   isCloseCommand,
+  defaultMode,
+  isMode,
   isRole,
   peerOf,
   utf8Length,
@@ -31,6 +34,12 @@ export interface RoomState {
   created_at: number;
   expires_at: number;
   burned: boolean;
+  /**
+   * Role of the side that opened the room. Absent in rooms created before the reverse flow
+   * existed, which were always opened by the host (see `openerOf`).
+   */
+  opener?: Role;
+  /** The joiner (the peer of `opener`) has connected; named after the original host-opens flow. */
   guest_joined: boolean;
   host_frames: number;
   guest_frames: number;
@@ -69,18 +78,24 @@ export class PairingRoom extends DurableObject<Env> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response(null, { status: 426, headers: { Upgrade: "websocket" } });
     }
-    const role = new URL(request.url).searchParams.get("role");
+    const params = new URL(request.url).searchParams;
+    const role = params.get("role");
     if (!isRole(role)) {
+      return new Response(null, { status: 400 });
+    }
+    const modeParam = params.get("mode");
+    const mode: Mode | null = modeParam === null ? defaultMode(role) : isMode(modeParam) ? modeParam : null;
+    if (mode === null) {
       return new Response(null, { status: 400 });
     }
 
     const { 0: client, 1: server } = new WebSocketPair();
     let rejection: ErrorCode | null;
     if (!this.countAttempt(Date.now())) {
-      // A host simply picks another nameplate; a guest has to wait.
-      rejection = role === "host" ? "nameplate_taken" : "rate_limited";
+      // An opener simply picks another nameplate; a joiner has to wait.
+      rejection = mode === "open" ? "nameplate_taken" : "rate_limited";
     } else {
-      rejection = role === "host" ? await this.admitHost(server) : await this.admitGuest(server);
+      rejection = mode === "open" ? await this.admitOpener(server, role) : await this.admitJoiner(server, role);
     }
     if (this.readState() === undefined) {
       // No room alarm is pending; make sure the attempt counter is still cleaned up.
@@ -167,7 +182,7 @@ export class PairingRoom extends DurableObject<Env> {
     await this.expire(state);
   }
 
-  private async admitHost(server: WebSocket): Promise<ErrorCode | null> {
+  private async admitOpener(server: WebSocket, role: Role): Promise<ErrorCode | null> {
     const now = Date.now();
     const existing = this.readState();
     if (existing !== undefined) {
@@ -183,6 +198,7 @@ export class PairingRoom extends DurableObject<Env> {
       created_at: now,
       expires_at: now + ROOM_TTL_MS,
       burned: false,
+      opener: role,
       guest_joined: false,
       host_frames: 0,
       guest_frames: 0,
@@ -190,13 +206,13 @@ export class PairingRoom extends DurableObject<Env> {
     this.writeState(state);
     await this.ctx.storage.setAlarm(state.expires_at);
 
-    this.accept(server, state, "host");
-    sendFrame(server, welcome("host", state));
-    logEvent("room_opened", { role: "host" });
+    this.accept(server, state, role);
+    sendFrame(server, welcome(role, state));
+    logEvent("room_opened", { role });
     return null;
   }
 
-  private async admitGuest(server: WebSocket): Promise<ErrorCode | null> {
+  private async admitJoiner(server: WebSocket, role: Role): Promise<ErrorCode | null> {
     const state = this.readState();
     if (state === undefined) {
       return "room_not_found";
@@ -205,15 +221,20 @@ export class PairingRoom extends DurableObject<Env> {
       await this.expire(state);
       return "expired";
     }
+    const opener = openerOf(state);
+    if (opener === role) {
+      // Same role as the opener (e.g. a host joining a host's room): look like no room at all.
+      return "room_not_found";
+    }
     if (state.burned) {
       return state.guest_joined ? "room_full" : "room_not_found";
     }
     if (state.guest_joined) {
       return "room_full";
     }
-    const host = this.socketFor(state, "host");
-    if (host === null) {
-      // Host vanished without a close event reaching us; treat as burned.
+    const openerSocket = this.socketFor(state, opener);
+    if (openerSocket === null) {
+      // Opener vanished without a close event reaching us; treat as burned.
       this.burn(state, null);
       return "room_not_found";
     }
@@ -221,11 +242,11 @@ export class PairingRoom extends DurableObject<Env> {
     state.guest_joined = true;
     this.writeState(state);
 
-    this.accept(server, state, "guest");
-    sendFrame(server, welcome("guest", state));
+    this.accept(server, state, role);
+    sendFrame(server, welcome(role, state));
     sendFrame(server, { type: "peer_joined" });
-    sendFrame(host, { type: "peer_joined" });
-    logEvent("peer_joined", { role: "guest", room_age_ms: Date.now() - state.created_at });
+    sendFrame(openerSocket, { type: "peer_joined" });
+    logEvent("peer_joined", { role, room_age_ms: Date.now() - state.created_at });
     return null;
   }
 
@@ -348,6 +369,12 @@ export class PairingRoom extends DurableObject<Env> {
   private writeState(state: RoomState): void {
     this.ctx.storage.kv.put(ROOM_STATE_KEY, state);
   }
+}
+
+/** Rooms stored before `opener` existed were opened by the host. */
+function openerOf(state: RoomState): Role {
+  const opener = state.opener ?? null;
+  return isRole(opener) ? opener : "host";
 }
 
 function welcome(role: Role, state: RoomState): ServerFrame {

@@ -90,6 +90,21 @@ describe("routing", () => {
     expect(await response.json()).toEqual({ type: "error", code: "invalid_role" });
   });
 
+  it.each([
+    ["unknown", "create"],
+    ["upper case", "OPEN"],
+    ["empty", ""],
+    ["duplicated", "open&mode=join"],
+    ["duplicated same value", "open&mode=open"],
+  ])("returns 400 for an invalid mode (%s)", async (_label, mode) => {
+    for (const role of ["host", "guest"]) {
+      const response = await roomRequest(freshNameplate(), role, {}, mode);
+      expect(response.status).toBe(400);
+      expect(response.webSocket).toBeNull();
+      expect(await response.json()).toEqual({ type: "error", code: "invalid_mode" });
+    }
+  });
+
   it("routes a nameplate to the Durable Object named room:<nameplate>", async () => {
     const nameplate = freshNameplate();
     const host = await openHost(nameplate);

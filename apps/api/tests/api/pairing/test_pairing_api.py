@@ -138,6 +138,51 @@ def test_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble) -> None:
     assert host.account.accepted_tokens, "the guest was signed in by the host"
 
 
+def test_reverse_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble) -> None:
+    host, guest = _setup(tmp_path, relay.url)
+    with TestClient(_app(host, tmp_path / "host-app")) as host_client, TestClient(_app(guest, tmp_path / "guest-app")) as guest_client:
+        hosting, showing = Recorder(host_client), Recorder(guest_client)
+        shown = showing.call("POST", "/api/pairing/show-code")
+        assert shown["role"] == "guest" and shown["transport"] == "relay" and shown["state"] == "waiting"
+        code = shown["code"]
+        assert re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}", code)
+        # Never a join link, even with a public site configured: a phone's camera must not open it as a join.
+        assert shown["link"] == f"bento://add?v=1&c={code}" and shown["web_link"] is None
+        assert shown["qr"]["size"] == len(shown["qr"]["rows"]) > 20 and shown["expires_at"]
+
+        added = hosting.call("POST", "/api/pairing/add-device", json={"code": shown["link"]})
+        assert added["role"] == "host" and added["code"] is None and added["link"] is None and added["qr"] is None
+
+        host_waiting = hosting.until(added["id"], "awaiting_approval")
+        guest_waiting = showing.until(shown["id"], "awaiting_approval")
+        assert host_waiting["sas"] == guest_waiting["sas"] and len(host_waiting["sas"]) == 4
+        assert host_waiting["code"] is None and guest_waiting["code"] == code
+        hosting.call("POST", f"/api/pairing/{added['id']}/approve")
+        assert hosting.until(added["id"], "completed")["error"] is None
+        done = showing.until(shown["id"], "completed")
+        assert done["code"] is None and done["link"] is None and done["qr"] is None
+        devices = hosting.call("GET", "/api/devices")["items"]
+        assert {item["name"] for item in devices} == {"host · Linux", "guest · Linux"}
+        _assert_no_secrets(hosting.bodies + showing.bodies, _secrets(host, guest))
+
+        invalid = host_client.post("/api/pairing/add-device", json={"code": "not-a-code"})
+        assert invalid.status_code == 400 and invalid.json()["error"]["code"] == "pairing_code_invalid"
+        missing = host_client.post("/api/pairing/add-device", json={"code": "ZZZZ-ZZZZ-ZZZZ"})
+        assert missing.status_code == 404 and missing.json()["error"]["code"] == "pairing_room_not_found"
+        paired = host_client.post("/api/pairing/show-code")
+        assert paired.status_code == 409 and paired.json()["error"]["code"] == "pairing_already_paired"
+
+
+def test_show_code_on_an_outdated_relay_answers_503(tmp_path: Path) -> None:
+    with relay_in_thread(supports_mode=False) as old_relay:
+        _host, guest = _setup(tmp_path, old_relay.url)
+        with TestClient(_app(guest, tmp_path / "guest-app")) as client:
+            response = client.post("/api/pairing/show-code")
+            assert response.status_code == 503
+            error = response.json()["error"]
+            assert error["code"] == "pairing_relay_unavailable" and error["details"] == {"reason": "relay_outdated"}
+
+
 def test_fallback_pairing_over_http(tmp_path: Path) -> None:
     host, guest = _setup(tmp_path, "", guest_signed_in=True)
     with TestClient(_app(host, tmp_path / "host-app")) as host_client, TestClient(_app(guest, tmp_path / "guest-app")) as guest_client:

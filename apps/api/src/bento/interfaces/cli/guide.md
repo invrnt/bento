@@ -51,7 +51,8 @@ bento status --json
   with the person's phone, approving on another device, or typing a recovery code, so **ask the person to
   run `bento setup` in their own terminal** (or, to add this machine to an existing Bento,
   `bento join CODE` with the code shown by another device under Settings → Devices → Add, or by
-  `bento pair` there). Do not try to complete it for them. Re-run `bento status --json` afterwards.
+  `bento pair` there; or the reverse: `bento pair show-code` here and `bento pair add CODE` on a device
+  that already has the vault). Do not try to complete it for them. Re-run `bento status --json` afterwards.
 - Other commands can also exit `6` with `error.details.next`; handle them the same way.
 
 ## 4. Discover before you organize
