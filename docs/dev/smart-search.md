@@ -20,7 +20,7 @@ Bento builds `llama-server` itself (D4) and never downloads executables at runti
 ```sh
 scripts/build-llama-server.sh                 # Linux, macOS → dist/llama-server/<platform>-<arch>/
 scripts/build-llama-server.sh --print-licenses
-pwsh scripts/build-llama-server.ps1           # Windows, from a Developer PowerShell (clang on arm64)
+pwsh scripts/build-llama-server.ps1           # Windows: MSVC on x64, clang on arm64 (BENTO_LLAMA_TOOLSET overrides)
 ```
 
 - It downloads `https://github.com/ggml-org/llama.cpp/archive/refs/tags/<tag>.tar.gz` into `~/.cache/bento/llama.cpp/` (`%LOCALAPPDATA%\bento\cache\llama.cpp` on Windows; override with `BENTO_LLAMA_CACHE` or `--source-tarball`) and refuses to extract it unless its SHA-256 matches the pin.
