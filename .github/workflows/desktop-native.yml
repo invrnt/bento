@@ -1,7 +1,7 @@
-# Unsigned desktop packages on every desktop platform: backend, web and desktop tests on that OS, the PyInstaller
-# sidecar and Electron Forge makers, a packaged smoke test and an artifact check. Nothing here is signed: release
-# packages are built with scripts/release/bento-release (release-build.yml for Windows and macOS) and every
-# signature is made on a maintainer's machine. See docs/dev/ci.md.
+# Unsigned desktop packages on every desktop platform: OS-sensitive backend tests (full suite weekly/manual), desktop
+# tests, the PyInstaller sidecar and Electron Forge makers, a packaged smoke test and an artifact check. Nothing here
+# is signed: release packages are built with scripts/release/bento-release (release-build.yml for Windows and macOS)
+# and every signature is made on a maintainer's machine. See docs/dev/ci.md.
 name: Desktop native
 
 on:
@@ -16,8 +16,13 @@ on:
     branches: [main]
     paths:
       - apps/desktop/**
-      - apps/api/**
-      - apps/web/**
+      - apps/api/packaging/**
+      - apps/api/scripts/**
+      - apps/api/src/bento/adapters/runtime/**
+      - apps/api/src/bento/interfaces/cli/**
+      - apps/api/src/bento/interfaces/desktop/**
+      - apps/api/pyproject.toml
+      - apps/api/uv.lock
       - .github/workflows/desktop-native.yml
   schedule:
     - cron: "41 6 * * 1"
@@ -81,15 +86,35 @@ jobs:
           uv sync --project apps/api --frozen --extra dev --extra desktop
           npm --prefix apps/web ci --no-audit --no-fund
           npm --prefix apps/desktop ci --no-audit --no-fund
-      - name: Backend tests
+      - name: Backend tests (full cross-OS sweep)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         shell: bash
         working-directory: apps/api
         run: uv run --frozen pytest -p no:cacheprovider -n 4 --dist worksteal
-      - name: Web and desktop tests
+      - name: Backend tests (OS-sensitive, CLI, runtime and packaging)
+        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
         shell: bash
-        run: |
-          npm --prefix apps/web test
-          npm --prefix apps/desktop test
+        working-directory: apps/api
+        run: >-
+          uv run --frozen pytest -p no:cacheprovider -n 4 --dist worksteal
+          tests/cli
+          tests/smoke
+          tests/api/test_desktop_security.py
+          tests/unit/test_addon_manager.py
+          tests/unit/test_desktop_launcher.py
+          tests/unit/test_parent_watch.py
+          tests/unit/test_process_secrets.py
+          tests/unit/embeddings/test_llama_cpp_provider.py
+          tests/unit/models/test_model_filesystem_store.py
+          tests/unit/security/test_wrapped_key_store.py
+          tests/integration/backup/test_folder_backup.py
+          tests/integration/embeddings/test_llama_server_process.py
+          tests/integration/embeddings/test_sqlite_vec.py
+          tests/integration/ocr/test_text_extractors.py
+          tests/integration/storage/test_local_blob_store.py
+      - name: Desktop tests
+        shell: bash
+        run: npm --prefix apps/desktop test
       - name: Desktop build configuration (public values only)
         # Validation builds never receive Telegram API credentials; Telegram sign-in reports it is unavailable.
         shell: bash

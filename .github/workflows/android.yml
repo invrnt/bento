@@ -31,10 +31,10 @@ env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
 
 jobs:
-  full:
-    name: Lint, tests, debug and release builds
+  checks:
+    name: Lint, tests and screenshots
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,19 +43,50 @@ jobs:
         uses: ./.github/actions/android-setup
         with:
           uv-version: ${{ env.UV_VERSION }}
+          lfs: "true"
       - name: Generator tests
         run: npm test --prefix apps/android/scripts
       - name: Build-logic tests
         working-directory: apps/android
         run: ./gradlew --console=plain -p build-logic :convention:test
-      # Release packaging needs a non-placeholder site host; CI uses a reserved .test host that never ships.
-      - name: check, design-system lint tests, debug/release/androidTest builds (both ABIs, unsigned)
+      - name: check and design-system lint tests
         working-directory: apps/android
         env:
           BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
         run: >-
           ./gradlew --console=plain
           check :core:designsystem-lint:test
+          -PbentoBuildPython="$BUILD_PYTHON"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-checks-reports
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            apps/android/**/build/reports
+            apps/android/**/build/outputs/roborazzi
+
+  assemble:
+    name: Debug, release and androidTest APKs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/android-setup
+        with:
+          uv-version: ${{ env.UV_VERSION }}
+          lfs: "false"
+      # Release packaging needs a non-placeholder site host; CI uses a reserved .test host that never ships.
+      - name: Debug, release and androidTest builds (both ABIs, unsigned)
+        working-directory: apps/android
+        env:
+          BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
+        run: >-
+          ./gradlew --console=plain
           :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
           -PbentoAbis=arm64-v8a,x86_64
           -PbentoSiteHost=ci.bento.test -PbentoSiteUrl=https://ci.bento.test
@@ -63,8 +94,8 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-reports
+          name: android-assemble-reports
           retention-days: 7
+          if-no-files-found: ignore
           path: |
             apps/android/**/build/reports
-            apps/android/**/build/outputs/roborazzi
