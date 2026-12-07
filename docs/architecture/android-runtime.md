@@ -103,7 +103,7 @@ Every Android capability enters the backend through an existing or new **port**,
 - Kotlin passes bridge **instances** in `configure(config)["bridges"]` (keys below); Python never looks classes up by name, so tests inject plain Python fakes with the same methods.
 - Arguments are primitives/strings; structured results are **JSON strings** (snake_case keys). Failures throw `dev.bento.engine.bridge.BridgeException(code: String, message: String)`; adapters map `code` to typed Python errors (`unsupported`, `not_found`, `permission_denied`, `io`, `cancelled`).
 - `source` arguments are an absolute path or `fd:<n>` (a file descriptor owned by the caller).
-- Kotlin → Python notifications go through `bento.interfaces.android.engine.on_event(kind: str, payload_json: str)` (thread-safe, non-blocking; kinds `media_changed`, `conditions`, `access_changed`, `low_memory`).
+- Kotlin → Python notifications go through `bento.interfaces.android.engine.on_event(kind: str, payload_json: str)` (thread-safe, non-blocking; kinds `media_changed`, `conditions`, `access_changed`, `low_memory`). A `media_changed` event reaches the watched sources' scan debouncer (0.5 s for MediaStore paths) and wakes the worker; the housekeeping loop then sleeps only until the debounced scan is due and wakes the job loop once it is queued, so a new camera photo is scanned about 0.5 s after MediaStore reports it (photo-backup P2).
 
 | Key | Kotlin interface | Methods |
 |---|---|---|

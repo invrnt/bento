@@ -146,26 +146,48 @@ class StoragePipelineLoop:
     _watch_failures: set[str] = field(default_factory=set)
     _remote_ready: bool = False
     _paused: bool | None = None
+    # Called after debounced scans are queued, so the job loop starts them now instead of at its next idle poll.
+    on_scans_queued: Callable[[], None] | None = None
+    _poke: asyncio.Event | None = None
+
+    def poke(self) -> None:
+        """Tick now (a watcher event arrived); call on the loop that runs [run]."""
+        if self._poke is not None:
+            self._poke.set()
 
     async def run(self, stop_event: asyncio.Event) -> None:
+        self._poke = asyncio.Event()
         try:
             while not stop_event.is_set():
+                self._poke.clear()
                 try:
                     await self.tick()
                 except Exception as exc:  # noqa: BLE001 - housekeeping must never stop the worker
                     LOGGER.warning("Storage pipeline housekeeping failed: %s", exc.__class__.__name__)
-                try:
-                    await asyncio.wait_for(stop_event.wait(), timeout=self.tick_seconds)
-                except TimeoutError:
-                    continue
+                await self._wait(stop_event)
         finally:
             if self.watcher is not None:
                 await asyncio.to_thread(self.watcher.stop)
 
+    async def _wait(self, stop_event: asyncio.Event) -> None:
+        """Sleep one tick, less when a debounced source falls due sooner; a [poke] or the stop ends it early."""
+        due_in = self.debouncer.next_due_in()
+        timeout = self.tick_seconds if due_in is None else min(self.tick_seconds, due_in)
+        poke = self._poke or asyncio.Event()
+        waiters = [asyncio.ensure_future(stop_event.wait()), asyncio.ensure_future(poke.wait())]
+        try:
+            await asyncio.wait(waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for waiter in waiters:
+                waiter.cancel()
+
     async def tick(self) -> None:
         backup = self.components.backup
-        for source_id, paths in self.debouncer.due():
+        due = self.debouncer.due()
+        for source_id, paths in due:
             await backup.enqueue_scan(source_id, paths=paths)
+        if due and self.on_scans_queued is not None:
+            self.on_scans_queued()
 
         if self._due("sources", self.sources_interval):
             await self._sync_watches()

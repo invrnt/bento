@@ -22,7 +22,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from bento.application.work_budget import WorkBudgetExceeded, work_deadline
 from bento.domain.device import DeviceConditions, JobClass, JobDeferral, WaitReason
@@ -31,6 +31,9 @@ from bento.infrastructure import services
 from bento.infrastructure.settings import Settings
 from bento.interfaces.worker.dispatch import WorkerDispatcher
 from bento.ports.jobs import JobBacklog
+
+if TYPE_CHECKING:
+    from bento.interfaces.worker.storage_pipeline import StoragePipelineLoop
 
 LOGGER = logging.getLogger("bento.worker")
 
@@ -84,6 +87,7 @@ class WorkerRuntime:
         self._eligibility = with_power_state(services.get_job_eligibility(settings))
         self._job_lock: asyncio.Lock | None = None
         self._wake: asyncio.Event | None = None
+        self._pipeline: StoragePipelineLoop | None = None
         self._announced_at = float("-inf")
 
     @property
@@ -95,7 +99,12 @@ class WorkerRuntime:
         return self._dispatcher
 
     def wake(self) -> None:
-        """Re-check the queue now (new conditions, new media); call on the runtime's loop."""
+        """Re-check the queue and the watched folders now (new conditions, new media); call on the runtime's loop."""
+        self._wake_jobs()
+        if self._pipeline is not None:
+            self._pipeline.poke()
+
+    def _wake_jobs(self) -> None:
         if self._wake is not None:
             self._wake.set()
 
@@ -151,10 +160,10 @@ class WorkerRuntime:
         if self.mode == "full":
             tasks.append(asyncio.create_task(run_inbox_loop(settings, stop_event), name="bento-inbox-loop"))
         watcher = services.get_folder_watcher(settings) if self.mode == "full" else None
-        pipeline_loop = asyncio.create_task(
-            StoragePipelineLoop(get_storage_pipeline(settings), watcher=watcher).run(stop_event),
-            name="bento-pipeline-loop",
+        self._pipeline = StoragePipelineLoop(
+            get_storage_pipeline(settings), watcher=watcher, on_scans_queued=self._wake_jobs
         )
+        pipeline_loop = asyncio.create_task(self._pipeline.run(stop_event), name="bento-pipeline-loop")
         sync_task = start_sync_loop(settings, stop_event)
         main_types, lane_types = _split_lanes(None)
         if self.mode == "full":
