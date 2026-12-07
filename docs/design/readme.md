@@ -27,7 +27,7 @@ complete, legible state.
 | --- | --- | --- |
 | 1 | `hero` | A plain README tidies itself into the tray. |
 | 2 | `nav-brand`, `nav-install`, `nav-how`, `nav-privacy`, `nav-agents`, `nav-lang` | A navigation bar made of real links sharing one line. |
-| 3 | `install` | Section header with a switcher that cycles through each platform's command. It looks like tabs, so it links to the website, whose download section picks the right file. |
+| 3 | `install`, `pick-linux`, `pick-macos`, `pick-windows`, `pick-android`, `pick-terminal` | Section header with a hint, then five platform buttons on one line. Each one opens its platform's drawer. |
 | 4 | `drawer-linux`, `drawer-macos`, `drawer-windows`, `drawer-android`, `drawer-terminal` | Fronts of five native `<details name="platform">` drawers: opening one closes the others. |
 | 5 | `panel-linux`, `panel-macos`, `panel-windows`, `panel-android`, `panel-terminal` | Inside each drawer, above the copyable command. |
 | 6 | `how`, `privacy`, `features`, `agents`, `limits`, `contribute` | Sections. |
@@ -73,6 +73,11 @@ Measured on the live repository page with the README rendered by GitHub's Markdo
 - **Drawers.** `<details name="…">` survives sanitizing, so drawers that share a name are an exclusive
   accordion. The front is a `<picture>` at `width="94%"` with `align="middle"`, which leaves room for the native
   disclosure triangle on the same line down to a 283 px column.
+- **Links that open a drawer.** A `<details>` that holds the target of a navigation opens itself (Chrome checked;
+  other browsers at least scroll there). GitHub catches same-page `#links` and only scrolls, so the platform
+  buttons link to the page's own absolute URL (`…/bento#user-content-macos`, or `…/blob/main/README.es.md#…`)
+  and each drawer body starts with `<a id="…">`. The target sits under GitHub's sticky header, so the drawer
+  front is scrolled just out of view and its first panel is what shows.
 - **Several links in one line.** Images whose widths add up to 100% share a line; this is how the navigation
   bar and the key rows get separate targets.
 - **Reduced motion** is handled inside each SVG with a media query, so there are no separate still files.

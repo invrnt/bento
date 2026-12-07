@@ -7,12 +7,14 @@
 </p>
 
 <p id="install">
-<a href="https://bentocloud.app/en/#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-en-light-m.svg"><img src="docs/assets/readme/install-en-light.svg" width="100%" align="top" alt="Install Bento on your computer, your phone or a server. Linux: one line. macOS: a .dmg for your processor. Windows: Setup.exe. Android: signed APK. Terminal: the bento CLI."></picture></a>
-<a href="https://bentocloud.app/en/#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-en-dark-m.svg"><img src="docs/assets/readme/install-en-dark.svg" width="100%" align="top" alt="Install Bento on your computer, your phone or a server. Linux: one line. macOS: a .dmg for your processor. Windows: Setup.exe. Android: signed APK. Terminal: the bento CLI."></picture></a>
+<a href="https://bentocloud.app/en/#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-en-light-m.svg"><img src="docs/assets/readme/install-en-light.svg" width="100%" align="top" alt="Install Bento on your computer, your phone or a server. Choose your platform; its steps open below."></picture></a>
+<a href="https://bentocloud.app/en/#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-en-dark-m.svg"><img src="docs/assets/readme/install-en-dark.svg" width="100%" align="top" alt="Install Bento on your computer, your phone or a server. Choose your platform; its steps open below."></picture></a>
+<a href="https://github.com/invrnt/bento#user-content-linux"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pick-linux-en-m.svg"><img src="docs/assets/readme/pick-linux-en.svg" width="20%" align="top" alt="Linux"></picture></a><a href="https://github.com/invrnt/bento#user-content-macos"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pick-macos-en-m.svg"><img src="docs/assets/readme/pick-macos-en.svg" width="20%" align="top" alt="macOS"></picture></a><a href="https://github.com/invrnt/bento#user-content-windows"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pick-windows-en-m.svg"><img src="docs/assets/readme/pick-windows-en.svg" width="20%" align="top" alt="Windows"></picture></a><a href="https://github.com/invrnt/bento#user-content-android"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pick-android-en-m.svg"><img src="docs/assets/readme/pick-android-en.svg" width="20%" align="top" alt="Android"></picture></a><a href="https://github.com/invrnt/bento#user-content-terminal"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pick-terminal-en-m.svg"><img src="docs/assets/readme/pick-terminal-en.svg" width="20%" align="top" alt="Terminal and AI agents"></picture></a>
 </p>
 
 <details name="platform" open>
 <summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-linux-en-m.svg"><img src="docs/assets/readme/drawer-linux-en.svg" width="94%" align="middle" alt="Linux: desktop app for any distro, no sudo"></picture></summary>
+<a id="linux"></a>
 
 <p>
 <a href="docs/assets/readme/panel-linux-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-linux-en-light-m.svg"><img src="docs/assets/readme/panel-linux-en-light.svg" width="100%" align="top" alt="Paste the line in a terminal, open Bento from your app menu and connect your Telegram."></picture></a>
@@ -33,6 +35,7 @@ same line ending in `| sh -s -- --uninstall`; your library stays untouched.
 
 <details name="platform">
 <summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-macos-en-m.svg"><img src="docs/assets/readme/drawer-macos-en.svg" width="94%" align="middle" alt="macOS 13 or later, Apple silicon or Intel"></picture></summary>
+<a id="macos"></a>
 
 <p>
 <a href="docs/assets/readme/panel-macos-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-macos-en-light-m.svg"><img src="docs/assets/readme/panel-macos-en-light.svg" width="100%" align="top" alt="Download the .dmg for your chip, drag Bento to Applications and connect your Telegram."></picture></a>
@@ -63,6 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/i
 
 <details name="platform">
 <summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-windows-en-m.svg"><img src="docs/assets/readme/drawer-windows-en.svg" width="94%" align="middle" alt="Windows x64 installer"></picture></summary>
+<a id="windows"></a>
 
 <p>
 <a href="docs/assets/readme/panel-windows-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-en-light-m.svg"><img src="docs/assets/readme/panel-windows-en-light.svg" width="100%" align="top" alt="Download the installer, run it and connect your Telegram."></picture></a>
@@ -87,6 +91,7 @@ irm https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install.
 
 <details name="platform">
 <summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-android-en-m.svg"><img src="docs/assets/readme/drawer-android-en.svg" width="94%" align="middle" alt="Android 10 or later, signed APK"></picture></summary>
+<a id="android"></a>
 
 <p>
 <a href="docs/assets/readme/panel-android-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-android-en-light-m.svg"><img src="docs/assets/readme/panel-android-en-light.svg" width="100%" align="top" alt="Install the signed APK, scan the QR from your computer and your photos back up encrypted."></picture></a>
@@ -105,6 +110,7 @@ SHA-256 and certificate checked) and you always confirm them in Android's instal
 
 <details name="platform">
 <summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-terminal-en-m.svg"><img src="docs/assets/readme/drawer-terminal-en.svg" width="94%" align="middle" alt="Terminal and AI agents: the bento CLI"></picture></summary>
+<a id="terminal"></a>
 
 <p>
 <a href="docs/assets/readme/panel-terminal-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-terminal-en-light-m.svg"><img src="docs/assets/readme/panel-terminal-en-light.svg" width="100%" align="top" alt="Install the CLI with one line, run bento setup and let your assistant file things for you."></picture></a>
