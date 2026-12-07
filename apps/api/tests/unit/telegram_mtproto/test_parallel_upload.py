@@ -15,21 +15,33 @@ from bento.adapters.telegram_mtproto.upload import PART_SIZE, upload_input_file
 
 
 class Recorder:
-    """Answers part requests after a delay and tracks how many were in flight at once."""
+    """Answers part requests and tracks how many were in flight at once.
 
-    def __init__(self, fail_first: int = 0) -> None:
+    With `release_at`, every request waits until that many are in flight together (then all proceed), so the
+    parallelism check does not depend on timer resolution (about 15 ms on Windows). Otherwise it answers after a
+    short delay.
+    """
+
+    def __init__(self, fail_first: int = 0, release_at: int = 0) -> None:
         self.parts: dict[int, bytes] = {}
         self.in_flight = 0
         self.max_in_flight = 0
         self.kinds: set[type] = set()
         self._fail = fail_first
+        self._release_at = release_at
+        self._released = asyncio.Event()
 
     async def __call__(self, request: Any) -> bool:
         self.kinds.add(type(request))
         self.in_flight += 1
         self.max_in_flight = max(self.max_in_flight, self.in_flight)
         try:
-            await asyncio.sleep(0.01)
+            if self._release_at:
+                if self.in_flight >= self._release_at:
+                    self._released.set()
+                await asyncio.wait_for(self._released.wait(), timeout=5)
+            else:
+                await asyncio.sleep(0.01)
             if self._fail:
                 self._fail -= 1
                 raise ConnectionError("lost")
@@ -44,7 +56,7 @@ def test_a_big_file_uploads_its_parts_in_parallel_and_in_order(tmp_path: Path, m
     data = bytes(range(256)) * (PART_SIZE * 5 // 256) + b"tail"
     source = tmp_path / "blob"
     source.write_bytes(data)
-    client = Recorder()
+    client = Recorder(release_at=4)
     progress: list[float] = []
 
     async def report(sent: float, total: float) -> None:
