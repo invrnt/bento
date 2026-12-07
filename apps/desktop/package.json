@@ -55,7 +55,7 @@
     "@types/node": "22.15.30",
     "electron": "43.8.13",
     "electron-winstaller": "5.4.4",
-    "typescript": "5.9.2",
+    "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
   "allowScripts": {
