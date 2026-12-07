@@ -1,8 +1,9 @@
 # Releasing Bento
 
-Releases are made on the maintainer's machines with `scripts/release/bento-release`. GitHub Actions is not
-used (the repository has no Actions billing; see [GitHub Actions](#github-actions)). Nothing in this process
-pushes, tags or publishes unless you run the explicit `publish` step.
+Releases are made and signed on the maintainer's machines with `scripts/release/bento-release`. GitHub Actions
+checks every change ([continuous integration](ci.md)) and can build the unsigned Windows, macOS and Linux arm64
+packages for import, but it never signs or publishes (see [GitHub Actions](#github-actions)). Nothing in this
+process pushes, tags or publishes unless you run the explicit `publish` step.
 
 Related: [Android release](android-release.md) (APK signing, update manifest, emulator dry run),
 [desktop signing and updater manifests](../desktop/releasing.md) (Spanish), [local CI](../dev/local-ci.md),
@@ -67,10 +68,11 @@ that section plus a "Verify your download" block.
 | Release SSH key (Ed25519) | `SHA256SUMS` of each release (`SHA256SUMS.sig`) and, if you want, the git tags | your machine or a hardware token; never in the repository | `--signing-key <path>` or `BENTO_RELEASE_SIGNING_KEY=<path>`; a `.pub` path signs through ssh-agent |
 | Update-manifest key (Ed25519 PEM) | `bento-update-*.json.sig` checked by the desktop and Android updaters | outside the repository, mode 600 | `BENTO_UPDATE_SIGNING_KEY_FILE=<path>`; public half in `BENTO_UPDATE_PUBLIC_KEY` |
 | Android keystore | the APKs (v2/v3) | outside the repository | `BENTO_ANDROID_KEYSTORE*` ([Android release](android-release.md#one-time-owner-setup)) |
-| Apple Developer ID, Windows Authenticode | macOS / Windows packages | the macOS / Windows build machine | [desktop signing](../desktop/releasing.md) (`BENTO_MAC_SIGNING=1`, `BENTO_WINDOWS_SIGNING=1`) |
+| Apple Developer ID, Windows Authenticode | macOS / Windows packages | not bought yet; if they are, a maintainer's macOS / Windows machine | [desktop signing](../desktop/releasing.md) (`BENTO_MAC_SIGNING=1`, `BENTO_WINDOWS_SIGNING=1`) |
 
 The tool never generates, prints or copies a private key; it passes paths to `ssh-keygen`, and the update key
-reaches only the child process that signs manifests. Tests use throwaway keys in temporary directories.
+reaches only the child process that signs manifests. Tests use throwaway keys in temporary directories. None of
+these keys is ever stored as a GitHub Actions secret of this public repository.
 
 **Why `ssh-keygen -Y sign` and not minisign or GPG:** OpenSSH is already on Linux, macOS and Windows 10+, so
 neither you nor a user verifying a download installs anything; the key can stay in ssh-agent or on a hardware
@@ -184,14 +186,16 @@ that machine): check them on the first real build.
 **Windows and macOS are not cross-built.** The desktop app embeds a PyInstaller sidecar, and PyInstaller
 only builds for the system it runs on; Squirrel.Windows also needs Windows (or Wine and Mono), and macOS
 signing and notarization need macOS. The packaging uses Electron Forge, not electron-builder, and switching
-would not remove the PyInstaller limit. So Windows and macOS artifacts are built on those machines with the same
-tool and imported (below).
+would not remove the PyInstaller limit. So Windows and macOS artifacts are built on those systems with the same
+tool, either on GitHub-hosted runners (`release-build.yml`) or on your own machines, and imported (below).
 
 ## Releasing, step by step
 
 1. **Changelog and version.** On a branch: `bento-release version bump <kind>` (or `changelog cut` for the
    first release), review `CHANGELOG.md`, open the pull request and merge it.
-2. **Local CI on the merged commit** of `main` (Actions does not run):
+2. **CI and local CI on the merged commit** of `main`. The CI workflow must be green on that commit
+   (`gh run list --workflow ci.yml --branch main`). Then record the local run, which adds the emulator journeys
+   and is the evidence the release build checks:
 
    ```sh
    git switch main && git pull --ff-only
@@ -227,7 +231,8 @@ tool and imported (below).
    It refuses unless the tree is clean, both tags are signed and point at HEAD, a local-CI PASS is recorded,
    `allowed_signers` lists a key, the Telegram/relay/site build values and both signing keys are set, and
    `dpkg-deb`/`fakeroot` exist. It stops at the first failing component.
-6. **Windows and macOS** (each machine, same commit, see below), then `import` their folders.
+6. **Windows, macOS and Linux arm64** (the `release-build.yml` workflow or each machine, same commit, see
+   below), then `import` their folders.
 7. **Check** `dist/release/X.Y.Z/REPORT.md`: every target present, `SHA256SUMS signed: yes`, no unsigned update
    manifest. Verify as a user would: `bento-release verify dist/release/X.Y.Z/vX.Y.Z`.
 8. **Publish** (explicit; see [Publishing](#publishing)).
@@ -235,9 +240,34 @@ tool and imported (below).
 
 ### Building on Windows and macOS
 
-On each machine, with the repository at the release commit (`git fetch --tags && git checkout vX.Y.Z`),
-Python 3.11+, uv, Node 24, CMake and a C/C++ toolchain (the `llama-server` addon; Visual Studio Build Tools
-on Windows), and the signing environment of [desktop signing](../desktop/releasing.md):
+There are two routes. Either way the result is one `dist/release/X.Y.Z/` folder per system, merged on the Linux
+release machine with `bento-release import`, which is where the release is signed.
+
+**With GitHub Actions (`release-build.yml`).** The manual workflow builds the Windows x64, macOS (Apple silicon
+and Intel) and Linux arm64 desktop app, CLI and addons with `bento-release build --release --for-import` on
+GitHub-hosted runners, attaches build-provenance attestations and uploads each runner's `dist/release/X.Y.Z`
+folder as a workflow artifact (kept 14 days). It never publishes. It is dispatched on the tag itself, so the signed
+tag must already be on GitHub (`publish` pushes it again later without effect):
+
+```sh
+git push origin refs/tags/vX.Y.Z
+gh workflow run release-build.yml --ref vX.Y.Z
+gh run list --workflow release-build.yml          # note the run id; wait until it succeeds
+gh run download <run-id> -D ~/incoming/<run-id>
+scripts/release/bento-release import ~/incoming/<run-id>/release-*
+```
+
+The artifacts are `release-windows-x64`, `release-macos-x64`, `release-macos-arm64` and `release-linux-arm64`, one
+folder each, and `import` takes them all. The workflow receives only the public build values and the Telegram
+`api_id`/`api_hash`, which ship inside every binary anyway. Those two are secrets of the GitHub environment
+`release-build`, which only `v*` tags may use; the repository has no repository-level Actions secrets. No signing
+key or certificate is ever given to Actions. **These packages are unsigned**: there are no Apple Developer ID or Windows Authenticode
+certificates yet, so macOS Gatekeeper and Windows SmartScreen will warn. If certificates are bought, they will be
+used on a maintainer's macOS or Windows machine (the route below), not in Actions.
+
+**On your own machines.** On each machine, with the repository at the release commit
+(`git fetch --tags && git checkout vX.Y.Z`), Python 3.11+, uv, Node 24, CMake and a C/C++ toolchain (the
+`llama-server` addon; Visual Studio Build Tools on Windows), and the signing environment of [desktop signing](../desktop/releasing.md):
 
 ```sh
 # macOS (once on Apple silicon and once on Intel, or the Intel row on an Intel Mac)
@@ -327,16 +357,25 @@ full procedure, including bumping the model, is in [smart search](smart-search.m
 
 ## GitHub Actions
 
-The workflows in `.github/workflows` are kept but **dormant**: their only trigger is `workflow_dispatch`, so
-nothing runs on pushes, pull requests, tags or schedules. They were not deleted because they encode the native
-matrix, signing checks and provenance steps that are useful again if billing returns; restore their `on:` blocks
-from git history then. `desktop-version-bump.yml` and `apps/desktop/scripts/bump-version.mjs` were removed:
-they bumped fewer files than `bento-release version bump` and would leave the manifests inconsistent.
-`cli-release.yml` is superseded (`cli-v*` tags are retired). Never dispatch `desktop-release.yml` for a version
-released locally.
+The repository is public, so GitHub Actions runs; every workflow is described in
+[continuous integration](ci.md). What matters for releases:
 
-Branch protection on `main` was removed on 2026-11-24 while Actions is off: changes land as squash-merged pull
-requests with the local-CI summary as the gate; see [local CI](local-ci.md#5-reaching-main).
+- `ci.yml` must be green on the release commit of `main`. The local `--full` run is still required, because it
+  adds the emulator journeys and records the evidence `build --release` checks.
+- `release-build.yml` (manual, dispatched on a `v*` tag) builds the unsigned Windows, macOS and Linux arm64 folders for
+  `import` (see [Building on Windows and macOS](#building-on-windows-and-macos)). `desktop-native.yml` builds and
+  smoke-tests unsigned packages on every platform, but its output is never released.
+- **Signing keys never go into GitHub Actions of this public repository.** The release SSH key, the
+  update-manifest key, the Android keystore and any future Apple or Windows certificate stay on the maintainer's
+  machine; `bento-release sign`, `import` and `build --release` on Linux, and Android APK signing, run there.
+- Nothing in Actions creates tags or releases. `cli-release.yml` and `desktop-release.yml` were deleted
+  (`cli-v*` tags are retired, and releases are published only with `bento-release publish`), as were
+  `desktop-version-bump.yml` and `apps/desktop/scripts/bump-version.mjs`, which bumped fewer files than
+  `bento-release version bump`.
+
+A repository ruleset on `main` requires the `CI result` check and linear history: pull requests are
+squash-merged, and maintainers may fast-forward a mechanical multi-commit pull request (admins can bypass the
+ruleset for that push). See [local CI](local-ci.md#5-reaching-main).
 
 ## Verifying a release (maintainer)
 

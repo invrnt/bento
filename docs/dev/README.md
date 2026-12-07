@@ -13,7 +13,8 @@ Everything a maintainer needs to build, configure and ship the Telegram-first Be
 | [Launch checklist](launch-checklist.md)             | Owner actions before the first public release: credentials, relay, signing key, legal review.                                                                          |
 | [Android release](android-release.md)               | Local signed APK builds, the Android update-manifest entry, the dry run and the in-app updater.                                                                        |
 | [CLI](cli.md)                                       | The `bento` command: profiles, daemon, desktop discovery, packaging and tests.                                                                                         |
-| [Local CI](local-ci.md)                             | The local gate that replaces GitHub Actions: what `scripts/local-ci.sh` runs, RAM budget, evidence log, reaching `main`.                                               |
+| [Continuous integration](ci.md)                     | The GitHub Actions workflows, the required `CI result` check, caching, security posture and how to re-run or reproduce a job.                                          |
+| [Local CI](local-ci.md)                             | `scripts/local-ci.sh`: reproducing CI locally, emulator journeys, RAM budget, the evidence log for releases, reaching `main`.                                            |
 | [Releasing](releasing.md)                           | Versions and tags, the changelog, the local release tool, signing, SBOMs, Windows/macOS builds, publishing.                                                            |
 | [Smart search](smart-search.md)                     | The pinned embedding model and llama.cpp build, how `llama-server` is built, packaged and found, the model mirror (`bento-release models`) and how to bump either pin. |
 
@@ -21,7 +22,7 @@ Everything a maintainer needs to build, configure and ship the Telegram-first Be
 
 - Python is linted and formatted with Ruff (`ruff.toml`); TypeScript, JavaScript and CSS with Biome (`biome.json`). Line width is 120 everywhere.
 - The backend layer rules are enforced by import-linter (contracts in `apps/api/pyproject.toml`). `.editorconfig` mirrors the formatter defaults for editors.
-- `make lint` checks (Ruff + import-linter + Biome) and `make format` fixes. `make lint` is part of the gate: run it before `scripts/local-ci.sh`.
+- `make lint` checks (Ruff + import-linter + Biome) and `make format` fixes. `make lint` is part of CI (the `Lint` job): run it before pushing.
 - `make pre-commit-install` installs the git hooks (ruff-check --fix, ruff-format and Biome on commit, heavier checks on push).
 
 ## Git LFS

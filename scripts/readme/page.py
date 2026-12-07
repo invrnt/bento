@@ -14,6 +14,16 @@ SITE = "https://bentocloud.app"
 RAW = "https://raw.githubusercontent.com/invrnt/bento/main/scripts/install"
 RELEASES = f"{REPO}/releases/latest"
 ISSUES = f"{REPO}/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22"
+CI = f"{REPO}/actions/workflows/ci.yml"
+SCORECARD = "github.com/invrnt/bento"
+# Status badges (image, link). The release badge reads releases/latest, which is always the vX.Y.Z release:
+# Android and model-mirror releases are published with --latest=false.
+BADGES = [
+    (f"{CI}/badge.svg?branch=main", f"{CI}?query=branch%3Amain"),
+    (f"https://api.scorecard.dev/projects/{SCORECARD}/badge", f"https://scorecard.dev/viewer/?uri={SCORECARD}"),
+    ("https://img.shields.io/github/v/release/invrnt/bento", RELEASES),
+    ("https://img.shields.io/badge/license-AGPL--3.0-blue", "LICENSE"),
+]
 
 
 def themed(name: str, lang: str, alt: str, href: str | None = None) -> str:
@@ -42,6 +52,15 @@ def neutral(name: str, lang: str, alt: str, width: str = "100%", align: str = "t
 def keys(lang: str, items: list[tuple[str, str, str]], width: str) -> str:
     """Several keys on one line: no whitespace between them, or the line would wrap."""
     return "".join(f'<a href="{href}">{neutral(name, lang, alt, width)}</a>' for name, alt, href in items)
+
+
+def badges(alts: list[str]) -> str:
+    """Live status badges, one centred line of plain linked images (they come from outside, unlike the scenes)."""
+    links = "\n".join(
+        f'<a href="{href}"><img src="{src}" alt="{escape(alt)}"></a>'
+        for (src, href), alt in zip(BADGES, alts, strict=True)
+    )
+    return f'<p align="center">\n{links}\n</p>'
 
 
 def drawer(name: str, lang: str, alt: str, body: str, group: str | None = None, is_open: bool = False) -> str:
@@ -90,6 +109,7 @@ EN = {
     "guides": "User guides",
     "source": "Build from source",
     "text": "Text edition: this whole page as plain text",
+    "badges": ["CI status", "OpenSSF Scorecard", "Latest release", "License: AGPL-3.0"],
 }
 
 ES = {
@@ -130,6 +150,7 @@ ES = {
     "guides": "Guías de uso",
     "source": "Compilar desde el código",
     "text": "Edición en texto: toda esta página en texto plano",
+    "badges": ["Estado de CI", "OpenSSF Scorecard", "Última versión", "Licencia: AGPL-3.0"],
 }
 
 LINUX = {
@@ -306,13 +327,14 @@ Open the app at `http://127.0.0.1:5173`; the API is at `http://127.0.0.1:8000/ap
 make lint                       # Ruff + import-linter + Biome, check only
 make format                     # Ruff + Biome, fix
 make test                       # backend, web and desktop tests
-scripts/local-ci.sh --light     # the gate for every non-Android component
+scripts/local-ci.sh --light     # what CI runs for every non-Android component
 scripts/local-ci.sh --merge     # light + fast Android checks
 uv run scripts/readme/build.py  # rebuild this README (docs/design/readme.md)
 ```
 
-GitHub Actions does not run for this repository; `scripts/local-ci.sh` is the gate
-([local CI](docs/dev/local-ci.md)) and the pull request body carries its summary.
+GitHub Actions runs the checks on every pull request, and the `CI result` check must be green to merge
+([continuous integration](docs/dev/ci.md)). `scripts/local-ci.sh` reproduces them locally and also runs the Android
+emulator journeys ([local CI](docs/dev/local-ci.md)).
 
 | `STORAGE_BACKEND` | What it does | Needs |
 | --- | --- | --- |
@@ -591,6 +613,7 @@ def render_readme(lang: str) -> str:
             f"<p>\n{themed('limits', lang, t['limits'])}\n{themed('contribute', lang, t['contribute'])}\n"
             f"{contribute_keys}\n{closing_keys}\n</p>"
         ),
+        badges(t["badges"]),
         drawer("drawer-source", lang, t["source"], SOURCE),
         drawer("drawer-text", lang, t["text"], TEXT[lang]),
     ]

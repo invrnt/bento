@@ -67,13 +67,19 @@ Large mechanical commits (repository-wide formatting) are listed in `.git-blame-
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
-## Tests and the local CI gate
+## Tests and CI
 
 Write tests in the same change as the code. Domain and application tests must not need SQLite, Telegram, OCR,
 embeddings, ffmpeg or Docker.
 
-GitHub Actions does not run for this repository. The gate is [`scripts/local-ci.sh`](scripts/local-ci.sh)
-([how it works](docs/dev/local-ci.md)); run it on your branch before asking for review:
+Push your branch and open the pull request: GitHub Actions runs the checks automatically (lint, backend, web,
+desktop, relay, site and docs, release tooling, README, Android when it is affected, and the DCO sign-off). The
+pull request can be merged only when the aggregate `CI result` check is green. If this is your first contribution,
+a maintainer has to approve the workflow run before it starts; that is a GitHub safeguard for new contributors,
+not a judgment of your change. What each job does: [continuous integration](docs/dev/ci.md).
+
+To reproduce the checks on your machine before pushing, use [`scripts/local-ci.sh`](scripts/local-ci.sh)
+([how it works](docs/dev/local-ci.md)):
 
 ```sh
 scripts/local-ci.sh --light                    # backend, web, desktop, site, relay, release tooling
@@ -81,8 +87,8 @@ scripts/local-ci.sh --auto main                # only the components your branch
 scripts/local-ci.sh --merge                    # light + fast Android checks (JDK 17, Android SDK)
 ```
 
-Paste the printed summary into the pull request. Maintainers run the full gate (`--full`, with Android journeys on
-the emulator) before merging.
+You do not need to paste its summary into the pull request. It is still useful for Android changes that CI cannot
+cover: the emulator journeys (`--journeys`) run only locally, and maintainers run them before merging such changes.
 
 ## Internationalization
 
@@ -96,10 +102,9 @@ same change. Update user and developer docs when behavior changes.
   `Android: keep the viewer position after rotation`, and a body explaining why when it is not obvious.
 - Every commit carries a **Developer Certificate of Origin** sign-off (see below).
 - Add a line to [`CHANGELOG.md`](CHANGELOG.md) under `## [Unreleased]` for any user-visible change.
-- Pull requests are squash-merged into `main` with linear history once the gate is green and a maintainer has
-  approved. The PR body includes the local-CI summary. Exception: a PR whose commits are meaningful on their
-  own, such as a mechanical formatting commit that must stay separate for `.git-blame-ignore-revs`, is
-  fast-forwarded (rebased) instead.
+- Pull requests are squash-merged into `main` with linear history once the CI checks are green and a maintainer
+  has approved. Exception: a PR whose commits are meaningful on their own, such as a mechanical formatting commit
+  that must stay separate for `.git-blame-ignore-revs`, is fast-forwarded (rebased) by a maintainer instead.
 - Do not bump the version or touch `VERSION`; releases are cut by maintainers ([releasing](docs/dev/releasing.md)).
 
 ## License and sign-off

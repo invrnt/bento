@@ -146,6 +146,13 @@ en cada sitio.
 <a href="https://bentocloud.app"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/key-site-es-m.svg"><img src="docs/assets/readme/key-site-es.svg" width="50%" align="top" alt="bentocloud.app"></picture></a><a href="docs/user/es/README.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/key-guides-es-m.svg"><img src="docs/assets/readme/key-guides-es.svg" width="50%" align="top" alt="Guías de uso"></picture></a>
 </p>
 
+<p align="center">
+<a href="https://github.com/invrnt/bento/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/invrnt/bento/actions/workflows/ci.yml/badge.svg?branch=main" alt="Estado de CI"></a>
+<a href="https://scorecard.dev/viewer/?uri=github.com/invrnt/bento"><img src="https://api.scorecard.dev/projects/github.com/invrnt/bento/badge" alt="OpenSSF Scorecard"></a>
+<a href="https://github.com/invrnt/bento/releases/latest"><img src="https://img.shields.io/github/v/release/invrnt/bento" alt="Última versión"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="Licencia: AGPL-3.0"></a>
+</p>
+
 <details>
 <summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-source-es-m.svg"><img src="docs/assets/readme/drawer-source-es.svg" width="94%" align="middle" alt="Compilar desde el código"></picture></summary>
 
@@ -180,13 +187,14 @@ Open the app at `http://127.0.0.1:5173`; the API is at `http://127.0.0.1:8000/ap
 make lint                       # Ruff + import-linter + Biome, check only
 make format                     # Ruff + Biome, fix
 make test                       # backend, web and desktop tests
-scripts/local-ci.sh --light     # the gate for every non-Android component
+scripts/local-ci.sh --light     # what CI runs for every non-Android component
 scripts/local-ci.sh --merge     # light + fast Android checks
 uv run scripts/readme/build.py  # rebuild this README (docs/design/readme.md)
 ```
 
-GitHub Actions does not run for this repository; `scripts/local-ci.sh` is the gate
-([local CI](docs/dev/local-ci.md)) and the pull request body carries its summary.
+GitHub Actions runs the checks on every pull request, and the `CI result` check must be green to merge
+([continuous integration](docs/dev/ci.md)). `scripts/local-ci.sh` reproduces them locally and also runs the Android
+emulator journeys ([local CI](docs/dev/local-ci.md)).
 
 | `STORAGE_BACKEND` | What it does | Needs |
 | --- | --- | --- |

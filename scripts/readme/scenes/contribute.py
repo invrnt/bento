@@ -31,7 +31,8 @@ T = {
         "telegram": "your Telegram",
         "telegram_sub": "encrypted blobs and sync log",
         "start": "Start here",
-        "start_body": "Small, focused pull requests. Tests in the same change. One local gate, about two minutes.",
+        "start_body": "Small, focused pull requests. Tests in the same change. Every pull request gets automatic "
+        "checks.",
         "closing": "Everything in its place.",
     },
     "es": {
@@ -56,8 +57,8 @@ T = {
         "telegram": "tu Telegram",
         "telegram_sub": "blobs cifrados y registro de sync",
         "start": "Empieza aquí",
-        "start_body": "Pull requests pequeños y enfocados. Pruebas en el mismo cambio. Una sola puerta local, unos "
-        "dos minutos.",
+        "start_body": "Pull requests pequeños y enfocados. Pruebas en el mismo cambio. Cada pull request recibe "
+        "revisiones automáticas.",
         "closing": "Todo en su lugar.",
     },
 }

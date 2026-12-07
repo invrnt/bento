@@ -77,12 +77,12 @@ describe("native packaging scaffold", () => {
     expect(smoke).toContain("--user-data-dir=");
   });
 
-  it("pins native CI actions and keeps PR builds secret-free", async () => {
+  it("pins native CI actions, keeps PR builds secret-free and never gives Actions a signing key", async () => {
     const repositoryRoot = path.resolve(desktopRoot, "../..");
-    const native = await readFile(path.join(repositoryRoot, ".github", "workflows", "desktop-native.yml"), "utf8");
-    const release = await readFile(path.join(repositoryRoot, ".github", "workflows", "desktop-release.yml"), "utf8");
+    const workflows = path.join(repositoryRoot, ".github", "workflows");
+    const native = await readFile(path.join(workflows, "desktop-native.yml"), "utf8");
+    const release = await readFile(path.join(workflows, "release-build.yml"), "utf8");
     for (const workflow of [native, release]) {
-      expect(workflow).toContain("ubuntu-22.04");
       expect(workflow).toContain("windows-2025");
       expect(workflow).toContain("macos-15-intel");
       expect(workflow).toContain("macos-15");
@@ -92,27 +92,20 @@ describe("native packaging scaffold", () => {
         expect(match[1]).toMatch(/^[a-f0-9]{40}$/u);
       }
     }
+    expect(native).toContain("ubuntu-22.04");
     expect(native).not.toContain("secrets.");
     expect(native).toContain("unsigned");
-    expect(release).toContain("Production release blocked");
-    expect(release).toContain("validate-release-tag.mjs");
-    expect(release).toContain("stage-artifacts.mjs");
-    expect(release).toContain("codesign --verify --deep --strict");
-    expect(release).toContain("Get-AuthenticodeSignature");
+    // Release builds on GitHub runners are unsigned and only uploaded; every signature is made on a maintainer's
+    // machine (docs/dev/releasing.md). The only secrets are the Telegram app values every binary embeds.
+    expect(release).toContain("bento-release build --release --for-import");
+    expect(release).toContain("environment: release-build");
     expect(release).toContain("attest-build-provenance");
-    expect(release).toContain("generate-update-manifest.mjs");
-    expect(release).toContain("collect-release-assets.mjs");
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal template placeholder under test
-    expect(release).toContain('gh release upload "$GITHUB_REF_NAME" "${artifacts[@]}" --clobber');
-    expect(release).toContain("Published release asset inventory does not match");
-    expect(release).toContain("Release digest mismatch");
-    expect(release).toContain('git rev-list -n 1 "$GITHUB_REF"');
-    expect(release).toContain("desktop-production-release");
-    // Actions has no billing: the workflows are dormant and must not trigger on their own (docs/dev/releasing.md).
-    for (const workflow of [native, release]) {
-      expect(workflow).toMatch(/^on:\n {2}workflow_dispatch:\n\n/mu);
-      expect(workflow).toContain("DORMANT, manual-only");
-    }
+    expect([...release.matchAll(/secrets\.([A-Z_]+)/gu)].map((match) => match[1]).sort()).toEqual([
+      "BENTO_TELEGRAM_API_HASH",
+      "BENTO_TELEGRAM_API_ID",
+    ]);
+    expect(release).not.toMatch(/gh release|git push|contents: write/u);
+    await expect(readFile(path.join(workflows, "desktop-release.yml"), "utf8")).rejects.toThrow();
   });
 
   it("registers bento:// deep links and Send-to file handling in every package format", async () => {

@@ -19,7 +19,9 @@ The contracts in [`architecture/`](architecture/) and [`api/`](api/) are authori
 
 - [`../CONTRIBUTING.md`](../CONTRIBUTING.md): how to propose and submit changes.
 - [`dev/README.md`](dev/README.md): developer guide index, build-time configuration, code style (Ruff and Biome) and Git LFS.
-- [`dev/local-ci.md`](dev/local-ci.md): the local CI gate that replaces GitHub Actions.
+- [`dev/ci.md`](dev/ci.md): continuous integration on GitHub Actions: workflows, the required check and security.
+- [`dev/local-ci.md`](dev/local-ci.md): `scripts/local-ci.sh`, which reproduces CI locally and runs the emulator
+  journeys and release evidence.
 - [`dev/releasing.md`](dev/releasing.md): versions, signing and publishing with the local release tool (see also [`dev/android-release.md`](dev/android-release.md)).
 - [`dev/architecture.md`](dev/architecture.md): processes, packages and data flow at a glance.
 

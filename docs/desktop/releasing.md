@@ -1,11 +1,14 @@
 # Release de escritorio
 
 > **Proceso vigente:** los releases se construyen y publican en local con `scripts/release/bento-release`
-> ([docs/dev/releasing.md](../dev/releasing.md)). GitHub Actions no tiene facturación: los workflows citados abajo
-> quedaron en modo manual (`workflow_dispatch`) y sin uso; `desktop-version-bump.yml` y `bump-version.mjs` se
-> eliminaron (la versión se sube con `bento-release version bump`). Siguen vigentes en este documento la matriz de
-> destinos, la firma de código de macOS/Windows, la configuración de compilación y la firma de los manifiestos
-> del updater, que el proceso local reutiliza.
+> ([docs/dev/releasing.md](../dev/releasing.md)). GitHub Actions corre la CI ([docs/dev/ci.md](../dev/ci.md)) y,
+> a mano, `release-build.yml` construye paquetes sin firma para `bento-release import`, pero nunca firma ni
+> publica. `desktop-release.yml`, `desktop-version-bump.yml` y `bump-version.mjs` se eliminaron (la versión se sube
+> con `bento-release version bump`); lo que este documento cuenta de ellos es histórico. **Las claves de firma
+> nunca van a GitHub Actions de este repositorio público:** la clave del updater y cualquier certificado de Apple o
+> Windows se usan solo en la máquina del mantenedor. Siguen vigentes la matriz de destinos, la firma de código de
+> macOS/Windows con `BENTO_MAC_SIGNING`/`BENTO_WINDOWS_SIGNING`, la configuración de compilación y el formato de
+> los manifiestos del updater, que el proceso local reutiliza.
 
 ## Flujo de ramas y versiones
 
@@ -17,7 +20,7 @@ Bento usa GitHub Flow: `main` es la única rama permanente; cada cambio nace en 
 
 Mientras Bento permanezca en `0.y.z`, un cambio incompatible puede avanzar `minor`, pero debe documentar migración y recuperación. Se favorecen releases pequeños y frecuentes; nunca se reutiliza ni mueve un tag publicado.
 
-(Histórico, sin uso mientras Actions esté apagado.) Desde Actions se ejecutaba **Desktop version bump PR** sobre `main` eligiendo `patch`, `minor` o `major`. El workflow sincroniza la versión del host Electron y del sidecar Python, abre `release/vX.Y.Z` y despacha la validación nativa requerida sobre ese commit. El dispatch es explícito porque GitHub no vuelve a disparar workflows a partir de un pull request creado con `GITHUB_TOKEN`; la concurrencia por rama evita trabajo duplicado en reintentos. Un reintento reutiliza la rama solo si contiene exactamente los archivos de versión esperados con metadata idéntica y reutiliza su PR abierto. Si la rama difiere o contiene archivos adicionales, falla sin forzar ni sobrescribir historia.
+(Histórico: el workflow se eliminó.) Desde Actions se ejecutaba **Desktop version bump PR** sobre `main` eligiendo `patch`, `minor` o `major`. El workflow sincroniza la versión del host Electron y del sidecar Python, abre `release/vX.Y.Z` y despacha la validación nativa requerida sobre ese commit. El dispatch es explícito porque GitHub no vuelve a disparar workflows a partir de un pull request creado con `GITHUB_TOKEN`; la concurrencia por rama evita trabajo duplicado en reintentos. Un reintento reutiliza la rama solo si contiene exactamente los archivos de versión esperados con metadata idéntica y reutiliza su PR abierto. Si la rama difiere o contiene archivos adicionales, falla sin forzar ni sobrescribir historia.
 
 Después de que el PR pase revisión, la matriz nativa y se integre en `main`:
 
@@ -42,11 +45,11 @@ Los sidecars PyInstaller se construyen en su sistema nativo; no se cruzan arquit
 
 Cada fila usa Node 24 y Python 3.12, instala dependencias bloqueadas, ejecuta tests backend/web/desktop, construye el renderer y sidecar, ejecuta Forge `make`, abre dos veces el paquete nativo y verifica makers, ausencia de `.env` y URLs de desarrollo. Después lleva makers y SBOM a un staging plano, rechaza nombres colisionados y genera `SHA256SUMS` con los basenames finales descargables. El job de publicación vuelve a aplanar las cuatro matrices y rechaza también colisiones globales antes de crear el GitHub Release.
 
-`desktop-native.yml` corre en PR/main sin secretos y publica artefactos marcados `unsigned` durante 14 días. No representan soporte de distribución ni deben renombrarse como release.
+`desktop-native.yml` corre en los PR y pushes que tocan el empaquetado de escritorio o el backend, cada semana y a mano, sin secretos, y sube artefactos sin firma. No representan soporte de distribución ni deben renombrarse como release.
 
 ## Release firmado
 
-Un tag `v*` activa `desktop-release.yml`. Antes de instalar o construir, el gate exige que el tag sea exactamente `v` seguido de `apps/desktop/package.json#version`; por ejemplo, la versión `0.1.0` solo admite `v0.1.0`. También resuelve el commit real de un tag anotado y exige que sea ancestro de `origin/main`. El gate bloquea el release completo si falta cualquier credencial obligatoria; no existe fallback silencioso a artefactos de producción sin firma.
+(Histórico: `desktop-release.yml` se eliminó y nada de esta sección corre ya en GitHub Actions; el release vigente está en [docs/dev/releasing.md](../dev/releasing.md).) Un tag `v*` activaba `desktop-release.yml`. Antes de instalar o construir, el gate exige que el tag sea exactamente `v` seguido de `apps/desktop/package.json#version`; por ejemplo, la versión `0.1.0` solo admite `v0.1.0`. También resuelve el commit real de un tag anotado y exige que sea ancestro de `origin/main`. El gate bloquea el release completo si falta cualquier credencial obligatoria; no existe fallback silencioso a artefactos de producción sin firma.
 
 Secrets requeridos:
 
@@ -60,7 +63,7 @@ Secrets requeridos:
 
 Los certificados se decodifican únicamente en el directorio temporal efímero del runner, nunca se suben como artefacto. macOS verifica `codesign`, Gatekeeper y el ticket grapado; Windows exige estado Authenticode `Valid`. La publicación recibe permisos de escritura solo después de que todas las filas terminen, adjunta procedencia de GitHub y crea primero un draft desde el tag ya existente. Los reintentos reutilizan únicamente ese draft, vuelven a subir los assets y comparan inventario y SHA-256 remoto antes de publicarlo; un release ya publicado solo se acepta si coincide exactamente y nunca se muta silenciosamente.
 
-Actualmente no hay certificados ni cuentas de desarrollador en el repositorio. Hasta configurarlos como GitHub Actions secrets, los tags de producción quedan intencionalmente bloqueados. No se debe afirmar que un build local/PR está firmado o notarizado.
+Actualmente no hay certificados de Apple ni de Windows. Si se compran, se usarán en una máquina macOS o Windows del mantenedor, nunca como secrets de GitHub Actions. Los paquetes de `release-build.yml` y `desktop-native.yml` salen sin firma: no se debe afirmar que un build de Actions, local o de PR está firmado o notarizado.
 
 ### Configuración de compilación de Bento
 
@@ -105,7 +108,7 @@ Los hashes publicados por GitHub solo prueban que un archivo no cambió dentro d
 - Firma: `bento-update-<destino>.json.sig`, JSON `{"schemaVersion":1,"algorithm":"ed25519","signatures":[{"keyId","signature"}]}` sobre `"bento-update-manifest:v1" || 0x00 || bytes exactos del manifiesto`. `keyId` son los primeros 16 hex de SHA-256 de la clave pública. Admite hasta cuatro firmas para rotar claves.
 - Con clave pública embebida, falta de `.sig`, firma inválida, firma de otra clave o clave embebida inválida fallan cerrado (`updates_signature_missing`, `updates_signature_invalid`, `updates_signature_key_invalid`); no se descarga nada.
 - Sin clave embebida se conserva la verificación por hash y el log registra una advertencia una sola vez.
-- El workflow firma en el job `publish`, que no instala dependencias, justo antes de la atestación; la clave privada nunca llega a los runners que compilan. `npm --prefix apps/desktop run release:manifest` también firma si `BENTO_UPDATE_SIGNING_KEY` está en el entorno. El script nunca imprime material privado y se niega a firmar si `BENTO_UPDATE_PUBLIC_KEY` no corresponde a ninguna de las claves.
+- `bento-release build --release` (Linux) e `import` (Windows y macOS) firman los manifiestos en la máquina del mantenedor con `BENTO_UPDATE_SIGNING_KEY_FILE`; la clave privada nunca llega a GitHub Actions. `npm --prefix apps/desktop run release:manifest` también firma si `BENTO_UPDATE_SIGNING_KEY` está en el entorno. El script nunca imprime material privado y se niega a firmar si `BENTO_UPDATE_PUBLIC_KEY` no corresponde a ninguna de las claves.
 
 ### Generar la clave (una vez)
 
@@ -123,20 +126,20 @@ openssl genpkey -algorithm ed25519 -out bento-update-signing.pem
 openssl pkey -in bento-update-signing.pem -pubout -outform DER | tail -c 32 | base64
 ```
 
-1. Guarda el contenido completo del PEM (PKCS#8) como secret `BENTO_UPDATE_SIGNING_KEY` del repositorio (o del entorno de releases) y la clave pública como variable `BENTO_UPDATE_PUBLIC_KEY`.
+1. Deja el PEM (PKCS#8) fuera del repositorio con permisos 600, apunta a él `BENTO_UPDATE_SIGNING_KEY_FILE` en el [entorno de release](../dev/releasing.md#release-environment) y pon la clave pública en `BENTO_UPDATE_PUBLIC_KEY`. Nunca lo guardes como secret de GitHub Actions.
 2. Guarda una copia cifrada del PEM fuera de GitHub (gestor de contraseñas o almacenamiento offline). Perderla obliga a rotar con reinstalación manual (ver abajo).
 3. Comprueba localmente sin exponerla: `BENTO_UPDATE_SIGNING_KEY="$(cat ~/bento-update-signing.pem)" npm --prefix apps/desktop run release:sign-manifest -- --public-key` debe imprimir el mismo valor que la variable.
 
-El primer release con la variable firma ya sus manifiestos; las versiones anteriores, sin clave embebida, lo aceptan por hash. A partir de ahí todo release debe ir firmado: el gate bloquea el tag si existe la variable y falta el secret.
+El primer release con la variable firma ya sus manifiestos; las versiones anteriores, sin clave embebida, lo aceptan por hash. A partir de ahí todo release debe ir firmado: `bento-release build --release` se niega si falta la clave.
 
 ### Rotación
 
 1. Genera la clave nueva como arriba.
 2. Pon en `BENTO_UPDATE_SIGNING_KEY` los dos PEM seguidos (la antigua y la nueva) y cambia `BENTO_UPDATE_PUBLIC_KEY` a la clave pública nueva. Los manifiestos salen con dos firmas: los builds antiguos validan la suya y el nuevo build embebe la clave nueva.
-3. Mantén la doble firma mientras haya versiones con la clave antigua en uso (como mínimo varios releases o seis meses). Después quita el PEM antiguo del secret y destruye sus copias.
+3. Mantén la doble firma mientras haya versiones con la clave antigua en uso (como mínimo varios releases o seis meses). Después quita el PEM antiguo y destruye sus copias.
 4. Un build que solo conoce una clave retirada falla cerrado con `updates_signature_invalid`; esos usuarios deben reinstalar desde el sitio o la página del release.
 
-Si la clave privada se filtra: publica en cuanto sea posible un release con doble firma que embeba una clave nueva, retira la filtrada del secret en el siguiente release y avisa a los usuarios. Mientras un build confíe en la clave filtrada, un atacante que además controle los releases podría ofrecerle un manifiesto; la firma de código de macOS/Windows sigue siendo una barrera adicional.
+Si la clave privada se filtra: publica en cuanto sea posible un release con doble firma que embeba una clave nueva, retira la filtrada en el siguiente release y avisa a los usuarios. Mientras un build confíe en la clave filtrada, un atacante que además controle los releases podría ofrecerle un manifiesto; la firma de código de macOS/Windows sigue siendo una barrera adicional.
 
 ## Ejecución local
 
