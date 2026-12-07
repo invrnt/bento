@@ -14,5 +14,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: "./vitest.setup.ts",
+    // Whole-app renders take several seconds on slow CI runners (macOS Intel); 5 s (the default) timed out there.
+    testTimeout: 20_000,
   },
 });
