@@ -66,8 +66,8 @@ Out of scope:
 - Attacks that need an already compromised or rooted device, malware running as the same user, or physical
   access to an unlocked device (Bento's own threat model is described in
   [privacy and security](docs/user/en/privacy-and-security.md)).
-- Builds you made yourself with modified code, dry-run or unsigned packages, and unreleased branches beyond
-  best effort.
+- Builds you made yourself with modified code, dry-run packages or files not listed in a release's signed
+  `SHA256SUMS`, and unreleased branches beyond best effort.
 - Rate limiting, missing security headers or TLS settings without a demonstrated impact, automated scanner
   output without a proof of concept, and social engineering of maintainers or users.
 
@@ -93,7 +93,10 @@ cmd /c "ssh-keygen -Y verify -f allowed_signers -I bento-release -n bento-releas
 (Get-FileHash .\Bento-X.Y.Z-Setup.exe -Algorithm SHA256).Hash.ToLower()   # compare with its line in SHA256SUMS
 ```
 
-Beyond the checksums, installers are signed by the platform: Windows Authenticode, Apple Developer ID with
-notarization, and Android APK signature v2/v3 with the certificate fingerprint published on the site. Bento's
-own updaters additionally check an Ed25519 signature on their update manifests before downloading anything.
+Beyond the checksums, the Android APK is signed by the platform (APK signature v2/v3, with the certificate
+fingerprint published on the site). The Windows and macOS packages are not code-signed yet: there is no Windows
+Authenticode or Apple Developer ID certificate, so SmartScreen and Gatekeeper warn on first launch. They are built
+on GitHub-hosted runners with build-provenance attestations, and the signed `SHA256SUMS` is how to check them.
+Bento's own updaters additionally check an Ed25519 signature on their update manifests before downloading anything;
+automatic updates on macOS need a signed app, so macOS users update by hand until then.
 Step-by-step guides: [English](docs/user/en/verify-downloads.md), [español](docs/user/es/verificar-descargas.md).

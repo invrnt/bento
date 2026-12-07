@@ -4,24 +4,7 @@ Small, well-scoped starter tasks found by reading the code and docs (checked on 
 each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md](../../CONTRIBUTING.md) first, and run
 `scripts/local-ci.sh --auto main` before asking for review ([local CI](local-ci.md)).
 
-## 1. Update the guides that still say there is no Bento mobile app
-
-- **Labels:** `documentation`, `i18n`, `area: android`
-- **Why:** Bento for Android 10+ ships in 0.1.0, but a few user guides still say there is no mobile app or that Bento
-  stores nothing on your phone. New users reading the FAQ get the wrong picture.
-- **Files:**
-  - `docs/user/en/faq.md`: "What if I lose my phone?" and "Is there a mobile app?"
-  - `docs/user/en/getting-started.md` ("Before you start": "There is no Bento mobile app yet.")
-  - `docs/user/en/troubleshooting.md` ("The link doesn't open Bento", last bullet)
-  - The Spanish twins: `docs/user/es/preguntas-frecuentes.md`, `docs/user/es/primeros-pasos.md`,
-    `docs/user/es/solucion-de-problemas.md`
-  - For the facts: `docs/user/en/android.md` and `docs/user/es/android.md`
-- **Done when:** the six places describe the Android app (Android 10+, signed APK, not on Google Play yet, joins by
-  scanning the QR or opening the join link) and link the Android guide; losing a phone that runs Bento points to
-  removing it from another device; English and Spanish say the same thing; no other FAQ entries change.
-- **Difficulty:** easy (docs only, about an hour).
-
-## 2. Remove the unused first-run wizard strings from the web dictionary
+## 1. Remove the unused first-run wizard strings from the web dictionary
 
 - **Labels:** `area: web`, `i18n`
 - **Why:** The web dictionary still carries 38 `onboarding.*` keys from an old four-step setup wizard ("Prepara tu
@@ -34,7 +17,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
   (`npm --prefix apps/web run build`, `npm --prefix apps/web test`).
 - **Difficulty:** easy.
 
-## 3. Document shell completion in the CLI guides
+## 2. Document shell completion in the CLI guides
 
 - **Labels:** `documentation`, `area: cli`
 - **Why:** `bento completion bash|zsh|fish|powershell` exists and is specified in `docs/product/cli.md`, but the user
@@ -46,7 +29,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
   with `#compdef bento`); English and Spanish match.
 - **Difficulty:** easy.
 
-## 4. Add the Android performance and spike reports to the developer index
+## 3. Add the Android performance and spike reports to the developer index
 
 - **Labels:** `documentation`, `area: android`
 - **Why:** `docs/dev/README.md` is the index of developer guides, but two of the files in `docs/dev/` are missing
@@ -56,7 +39,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
   the links work.
 - **Difficulty:** very easy.
 
-## 5. List the Android download pages in the site's `llms.txt`
+## 4. List the Android download pages in the site's `llms.txt`
 
 - **Labels:** `area: site`
 - **Why:** `llms.txt` tells AI assistants and search tools which pages are canonical. Its "Canonical Pages" list has
@@ -67,7 +50,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
   indexable page in the sitemap is also listed in `llms.txt`; `npm --prefix apps/site test` passes.
 - **Difficulty:** very easy (the optional test makes it easy).
 
-## 6. Support Home and End keys in the Tabs primitive
+## 5. Support Home and End keys in the Tabs primitive
 
 - **Labels:** `area: web`
 - **Why:** `Tabs` moves between tabs with the left and right arrows but ignores Home and End, which the WAI-ARIA tabs
@@ -79,7 +62,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
   `aria-selected` and the roving `tabIndex`; `npm --prefix apps/web test` passes.
 - **Difficulty:** easy.
 
-## 7. Add unit tests for the Breadcrumb primitive
+## 6. Add unit tests for the Breadcrumb primitive
 
 - **Labels:** `area: web`
 - **Why:** `Breadcrumb` drives navigation in Drive, but it is only exercised indirectly through the Drive tests. Its
@@ -92,7 +75,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
   `aria-hidden`, and that `wrapItem` wraps each crumb; `npm --prefix apps/web test` passes.
 - **Difficulty:** easy.
 
-## 8. Add unit tests for `sanitize_filename` edge cases
+## 7. Add unit tests for `sanitize_filename` edge cases
 
 - **Labels:** `area: backend`
 - **Why:** `sanitize_filename` cleans every uploaded, backed-up and imported file name (path traversal, control
@@ -106,7 +89,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
   behaviour; if a result looks wrong, open a separate issue instead of changing it here.
 - **Difficulty:** easy.
 
-## 9. Add direct unit tests for the desktop IPC sender check
+## 8. Add direct unit tests for the desktop IPC sender check
 
 - **Labels:** `area: desktop`
 - **Why:** `assertMainWindowFrame` is the guard that keeps IPC commands available only to the main window's top-level
@@ -118,7 +101,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
   different `processId` or `routingId`; `npm --prefix apps/desktop test` passes.
 - **Difficulty:** easy.
 
-## 10. Keep "Bento" on one line in the Android brand specimen
+## 9. Keep "Bento" on one line in the Android brand specimen
 
 - **Labels:** `area: android`
 - **Why:** In the design-system specimens at 200 % font size, the larger `BrandLogo` wraps its word mark into
@@ -135,7 +118,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
 - **Difficulty:** easy code, but needs the Android toolchain (JDK 17, Android SDK, Git LFS; see
   [Android](android.md)).
 
-## 11. Add an English version of the desktop settings and recovery guide
+## 10. Add an English version of the desktop settings and recovery guide
 
 - **Labels:** `documentation`, `i18n`, `area: desktop`
 - **Why:** `docs/desktop/settings-recovery.md` explains settings, data backups, updating and what to do when Bento

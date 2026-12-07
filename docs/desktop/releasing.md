@@ -63,7 +63,7 @@ Secrets requeridos:
 
 Los certificados se decodifican únicamente en el directorio temporal efímero del runner, nunca se suben como artefacto. macOS verifica `codesign`, Gatekeeper y el ticket grapado; Windows exige estado Authenticode `Valid`. La publicación recibe permisos de escritura solo después de que todas las filas terminen, adjunta procedencia de GitHub y crea primero un draft desde el tag ya existente. Los reintentos reutilizan únicamente ese draft, vuelven a subir los assets y comparan inventario y SHA-256 remoto antes de publicarlo; un release ya publicado solo se acepta si coincide exactamente y nunca se muta silenciosamente.
 
-Actualmente no hay certificados de Apple ni de Windows. Si se compran, se usarán en una máquina macOS o Windows del mantenedor, nunca como secrets de GitHub Actions. Los paquetes de `release-build.yml` y `desktop-native.yml` salen sin firma: no se debe afirmar que un build de Actions, local o de PR está firmado o notarizado.
+Actualmente no hay certificados de Apple ni de Windows, así que 0.1.x se publica sin firma de código en Windows y macOS (solo `SHA256SUMS` y los manifiestos del updater van firmados; en macOS la actualización es manual). Si se compran, se usarán en una máquina macOS o Windows del mantenedor, nunca como secrets de GitHub Actions. Los paquetes de `release-build.yml` y `desktop-native.yml` salen sin firma: no se debe afirmar que un build de Actions, local o de PR está firmado o notarizado.
 
 ### Configuración de compilación de Bento
 

@@ -51,7 +51,7 @@ Si cerraste la sesión porque no reconocías ese equipo, quítalo desde otro equ
 - Comprueba que Bento está instalado en ese equipo y ábrelo una vez.
 - Si el navegador pregunta si quieres abrir Bento, acepta.
 - Si aun así no se abre, abre Bento, elige **Ya uso Bento en otro dispositivo** y escribe el código que aparece en la página.
-- Bento todavía no tiene app para móvil: abre el enlace en el ordenador que quieres añadir.
+- Para añadir un teléfono, instala [Bento para Android](android.md) (Android 10 o posterior; un APK firmado, todavía no está en Google Play) y escanea el QR con la cámara del teléfono o abre el enlace en él. Para añadir un ordenador, abre el enlace en ese ordenador.
 
 ## El respaldo no avanza
 

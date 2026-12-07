@@ -30,7 +30,9 @@ Sí. En la bienvenida elige **Usar solo en este equipo**: tu biblioteca se queda
 
 ## ¿Qué pasa si pierdo el móvil?
 
-Bento no guarda nada en tu móvil: solo lo usas para iniciar sesión en Telegram. Tus equipos con Bento siguen funcionando. Recupera tu cuenta de Telegram como harías normalmente y revisa en Telegram › Ajustes › Dispositivos qué sesiones están abiertas.
+Si tenía Bento para Android, quita el teléfono desde otro de tus dispositivos: Ajustes › Dispositivos, elige el teléfono y quítalo. Bento cierra su sesión de Telegram, cambia las llaves de tu nube y te da un kit de recuperación nuevo (guárdalo: el anterior deja de funcionar). Lo que el teléfono ya había descargado no se puede borrar a distancia; si activaste el [bloqueo de la app](android.md#bloqueo-de-la-app), para abrir Bento en él hace falta tu huella, tu rostro o el PIN del teléfono. Más en [Añadir un dispositivo](anadir-dispositivo.md#quitar-un-dispositivo).
+
+Si solo usabas el móvil para Telegram, Bento no guardaba nada en él. En los dos casos tus otros dispositivos siguen funcionando: recupera tu cuenta de Telegram como harías normalmente y revisa en Telegram › Ajustes › Dispositivos qué sesiones están abiertas.
 
 ## ¿Qué pasa si pierdo un equipo?
 
@@ -46,7 +48,9 @@ No. Bento funciona con cuentas gratuitas de Telegram.
 
 ## ¿Hay app para móvil?
 
-Todavía no. En el móvil usas Telegram para conectar tu cuenta y para mandar cosas a la [Bandeja](bandeja-de-telegram.md).
+Sí, para Android. Bento para Android (Android 10 o posterior, 64 bits) es un dispositivo más de tu nube: respalda el carrete cifrado y tiene Fotos, Archivos, Buscar, compartir a Bento y bloqueo de la app. Todavía no está en Google Play: se instala desde el APK firmado de las [versiones de Bento en GitHub](https://github.com/invrnt/bento/releases). Para unirlo a tu nube, en tu computador abre Ajustes › Dispositivos › Añadir dispositivo y escanea el QR con el teléfono, o abre en él el enlace para unirte. Más en [Bento para Android](android.md).
+
+Todavía no hay app para iPhone. En cualquier móvil puedes usar Telegram para mandar cosas a la [Bandeja](bandeja-de-telegram.md).
 
 ## ¿Puedo compartir con alguien que no usa Telegram?
 

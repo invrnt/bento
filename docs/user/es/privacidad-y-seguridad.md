@@ -103,7 +103,7 @@ Bento no pide contraseña al abrirse. En cada equipo, tu biblioteca (nombres, mi
 
 ## Actualizaciones
 
-Bento consulta GitHub para saber si hay versiones nuevas. Las descarga en segundo plano, comprueba su tamaño y su huella SHA-256 antes de ofrecerlas y nunca se instala sin que pulses «Reiniciar para actualizar». Las versiones publicadas están firmadas en Windows y firmadas y notarizadas en macOS.
+Bento consulta GitHub para saber si hay versiones nuevas. Las descarga en segundo plano, comprueba su tamaño y su huella SHA-256 antes de ofrecerlas y nunca se instala sin que pulses «Reiniciar para actualizar». La lista de versiones está firmada, y Bento la ignora si la firma no es válida. Los paquetes de Windows y macOS aún no tienen firma de código: compruébalos con el `SHA256SUMS` firmado ([Verificar tus descargas](verificar-descargas.md)). Las actualizaciones automáticas en macOS necesitan una app firmada, así que mientras tanto instalas tú las versiones nuevas desde la página de versiones.
 
 ## Búsqueda inteligente
 

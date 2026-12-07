@@ -6,15 +6,15 @@ Bento keeps your photos and files on your computer and, if you connect your Tele
 
 - A computer with Windows (x64), macOS 13 or later (Apple silicon or Intel) or Ubuntu 22.04 (x64).
 - Your Telegram account and the phone you use it on, to scan a QR code. If you’d rather not use Telegram, you can use Bento on a single computer.
-- There is no Bento mobile app yet.
+- For your phone there is [Bento for Android](android.md) (Android 10 or later); this guide covers the computer.
 
 ## Install Bento
 
-- **Windows:** download the installer (`.exe`) and open it. Bento installs for your user and appears in Start.
-- **macOS:** download the `.dmg` for your processor (Apple silicon or Intel), drag Bento to Applications and open it.
+- **Windows:** download the installer (`Bento-<version>-Setup.exe`) and open it. It is not code-signed yet, so SmartScreen may show “Windows protected your PC”: choose **More info** › **Run anyway**. Bento installs for your user and appears in Start.
+- **macOS:** download the `.dmg` for your processor (Apple silicon or Intel) and drag Bento to Applications. It is not signed or notarized by Apple yet, so macOS blocks the first launch: run `xattr -dr com.apple.quarantine /Applications/Bento.app` in Terminal (or use System Settings › Privacy & Security › **Open Anyway** when macOS offers it) and open Bento. Until the app is signed, you update it on macOS by downloading the new `.dmg`.
 - **Linux:** install the `.deb` package with your software manager or with `sudo apt install ./bento_*.deb`. A portable version (`.zip`) is also available.
 
-Downloads are on the [releases page](https://github.com/invrnt/bento/releases/latest). To check that a file is authentic, follow [Install Bento Desktop](../../desktop/install-first-run.md) (in Spanish).
+Downloads are on the [releases page](https://github.com/invrnt/bento/releases/latest). Before opening a Windows or macOS download, check that it is authentic: [Verify your downloads](verify-downloads.md).
 
 ## First run
 

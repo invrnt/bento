@@ -7,8 +7,8 @@
 </p>
 
 <p id="install">
-<a href="docs/assets/readme/install-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-en-light-m.svg"><img src="docs/assets/readme/install-en-light.svg" width="100%" align="top" alt="Install Bento on your computer, your phone or a server. Linux: one line. macOS: signed and notarized .dmg. Windows: signed Setup.exe. Android: signed APK. Terminal: the bento CLI."></picture></a>
-<a href="docs/assets/readme/install-en-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-en-dark-m.svg"><img src="docs/assets/readme/install-en-dark.svg" width="100%" align="top" alt="Install Bento on your computer, your phone or a server. Linux: one line. macOS: signed and notarized .dmg. Windows: signed Setup.exe. Android: signed APK. Terminal: the bento CLI."></picture></a>
+<a href="docs/assets/readme/install-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-en-light-m.svg"><img src="docs/assets/readme/install-en-light.svg" width="100%" align="top" alt="Install Bento on your computer, your phone or a server. Linux: one line. macOS: a .dmg for your processor. Windows: Setup.exe. Android: signed APK. Terminal: the bento CLI."></picture></a>
+<a href="docs/assets/readme/install-en-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-en-dark-m.svg"><img src="docs/assets/readme/install-en-dark.svg" width="100%" align="top" alt="Install Bento on your computer, your phone or a server. Linux: one line. macOS: a .dmg for your processor. Windows: Setup.exe. Android: signed APK. Terminal: the bento CLI."></picture></a>
 </p>
 
 <details name="platform" open>
@@ -41,9 +41,16 @@ same line ending in `| sh -s -- --uninstall`; your library stays untouched.
 
 <p><a href="https://github.com/invrnt/bento/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/key-download-macos-en-m.svg"><img src="docs/assets/readme/key-download-macos-en.svg" width="50%" align="top" alt="Download for macOS"></picture></a></p>
 
-From the [latest release](https://github.com/invrnt/bento/releases/latest), pick the `.dmg` for your processor (Apple silicon or Intel), drag Bento to
-Applications and open it. It is signed with Developer ID and notarized, so Gatekeeper opens it without workarounds.
-macOS 13 or later. [Verify your download](docs/user/en/verify-downloads.md) ·
+From the [latest release](https://github.com/invrnt/bento/releases/latest), pick the `.dmg` for your processor (Apple silicon or Intel) and drag Bento
+to Applications. macOS 13 or later. Bento is not signed or notarized by Apple yet, so Gatekeeper blocks the first
+launch: [verify your download](docs/user/en/verify-downloads.md), then run this once in Terminal (or use System
+Settings › Privacy & Security › Open Anyway when macOS offers it):
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Bento.app
+```
+
+Until the app is signed, updates on macOS are manual: download the new `.dmg` from the releases page.
 [Getting started](docs/user/en/getting-started.md)
 
 Only want the terminal? This installs the `bento` CLI:
@@ -55,18 +62,20 @@ curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/i
 </details>
 
 <details name="platform">
-<summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-windows-en-m.svg"><img src="docs/assets/readme/drawer-windows-en.svg" width="94%" align="middle" alt="Windows x64, signed installer"></picture></summary>
+<summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-windows-en-m.svg"><img src="docs/assets/readme/drawer-windows-en.svg" width="94%" align="middle" alt="Windows x64 installer"></picture></summary>
 
 <p>
-<a href="docs/assets/readme/panel-windows-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-en-light-m.svg"><img src="docs/assets/readme/panel-windows-en-light.svg" width="100%" align="top" alt="Download the signed installer, run it and connect your Telegram."></picture></a>
-<a href="docs/assets/readme/panel-windows-en-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-en-dark-m.svg"><img src="docs/assets/readme/panel-windows-en-dark.svg" width="100%" align="top" alt="Download the signed installer, run it and connect your Telegram."></picture></a>
+<a href="docs/assets/readme/panel-windows-en-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-en-light-m.svg"><img src="docs/assets/readme/panel-windows-en-light.svg" width="100%" align="top" alt="Download the installer, run it and connect your Telegram."></picture></a>
+<a href="docs/assets/readme/panel-windows-en-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-en-dark-m.svg"><img src="docs/assets/readme/panel-windows-en-dark.svg" width="100%" align="top" alt="Download the installer, run it and connect your Telegram."></picture></a>
 </p>
 
 <p><a href="https://github.com/invrnt/bento/releases/latest"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/key-download-windows-en-m.svg"><img src="docs/assets/readme/key-download-windows-en.svg" width="50%" align="top" alt="Download for Windows"></picture></a></p>
 
-From the [latest release](https://github.com/invrnt/bento/releases/latest), download `Bento-<version>-Setup.exe` and run it. Windows shows a valid
-publisher in the digital signature; Bento installs for your user and adds itself to Start and to “Send to”.
-[Verify your download](docs/user/en/verify-downloads.md) · [Getting started](docs/user/en/getting-started.md)
+From the [latest release](https://github.com/invrnt/bento/releases/latest), download `Bento-<version>-Setup.exe` and run it. The installer is not
+code-signed yet, so SmartScreen may show “Windows protected your PC”:
+[verify your download](docs/user/en/verify-downloads.md), then choose **More info** › **Run anyway**. Bento
+installs for your user, adds itself to Start and to “Send to” and updates itself from inside the app.
+[Getting started](docs/user/en/getting-started.md)
 
 Only want the terminal? In PowerShell, this installs the `bento` CLI:
 
@@ -228,13 +237,15 @@ Get the [latest release](https://github.com/invrnt/bento/releases/latest):
 
 | System | File |
 | --- | --- |
-| Windows x64 | Signed installer `Bento-<version>-Setup.exe` |
-| macOS 13 or later (Apple silicon or Intel) | Signed and notarized `.dmg` for your processor |
+| Windows x64 | Installer `Bento-<version>-Setup.exe` (not code-signed yet) |
+| macOS 13 or later (Apple silicon or Intel) | `.dmg` for your processor (not signed or notarized yet) |
 | Linux x64 and arm64 | `curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install-desktop.sh \| sh`, or the `.deb` for Ubuntu 22.04 and Debian-based systems |
 | Android 10 or later | Signed APK, `arm64-v8a` (recommended) or universal |
 
 Check your download against the signed `SHA256SUMS` of each release:
-[how to do it](docs/user/en/verify-downloads.md). Changes per version are in the [changelog](CHANGELOG.md).
+[how to do it](docs/user/en/verify-downloads.md). The Windows and macOS packages are not code-signed yet, so the
+system warns before the first launch: [Getting started](docs/user/en/getting-started.md#install-bento) shows how to
+open them. Changes per version are in the [changelog](CHANGELOG.md).
 
 ## Bento for Android
 

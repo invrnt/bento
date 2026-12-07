@@ -6,15 +6,15 @@ Bento guarda tus fotos y archivos en tu equipo y, si conectas tu cuenta de Teleg
 
 - Un ordenador con Windows (x64), macOS 13 o posterior (Apple silicon o Intel) o Ubuntu 22.04 (x64).
 - Tu cuenta de Telegram y el móvil donde la usas, para escanear un código QR. Si prefieres no usar Telegram, puedes usar Bento solo en un equipo.
-- Bento todavía no tiene app para móvil.
+- Para el teléfono está [Bento para Android](android.md) (Android 10 o posterior); esta guía es para el equipo.
 
 ## Instalar Bento
 
-- **Windows:** descarga el instalador (`.exe`) y ábrelo. Bento se instala para tu usuario y aparece en Inicio.
-- **macOS:** descarga el `.dmg` de tu procesador (Apple silicon o Intel), arrastra Bento a Aplicaciones y ábrelo.
+- **Windows:** descarga el instalador (`Bento-<versión>-Setup.exe`) y ábrelo. Aún no tiene firma de código, así que SmartScreen puede mostrar «Windows protegió su PC»: elige **Más información** › **Ejecutar de todas formas**. Bento se instala para tu usuario y aparece en Inicio.
+- **macOS:** descarga el `.dmg` de tu procesador (Apple silicon o Intel) y arrastra Bento a Aplicaciones. Aún no está firmado ni notarizado por Apple, así que macOS bloquea la primera apertura: ejecuta `xattr -dr com.apple.quarantine /Applications/Bento.app` en Terminal (o usa Ajustes del Sistema › Privacidad y seguridad › **Abrir igualmente** cuando macOS lo ofrezca) y abre Bento. Mientras la app no esté firmada, en macOS se actualiza descargando el nuevo `.dmg`.
 - **Linux:** instala el paquete `.deb` con tu gestor de software o con `sudo apt install ./bento_*.deb`. También hay una versión portátil (`.zip`).
 
-Las descargas están en la [página de versiones](https://github.com/invrnt/bento/releases/latest). Para comprobar que el archivo es auténtico, sigue [Instalar Bento Desktop](../../desktop/install-first-run.md).
+Las descargas están en la [página de versiones](https://github.com/invrnt/bento/releases/latest). Antes de abrir una descarga de Windows o macOS, comprueba que es auténtica: [Verificar tus descargas](verificar-descargas.md).
 
 ## Primer inicio
 

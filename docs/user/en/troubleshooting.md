@@ -51,7 +51,7 @@ If you ended the session because you didn’t recognize that computer, remove it
 - Check that Bento is installed on that computer and open it once.
 - If your browser asks whether to open Bento, accept.
 - If it still doesn’t open, open Bento, choose **I already use Bento on another device** and type the code shown on the page.
-- There is no Bento mobile app yet: open the link on the computer you want to add.
+- To add a phone, install [Bento for Android](android.md) (Android 10 or later; a signed APK, not on Google Play yet), then scan the QR code with the phone’s camera or open the link on the phone. To add a computer, open the link on that computer.
 
 ## Backup isn’t moving
 

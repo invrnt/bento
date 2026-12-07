@@ -103,7 +103,7 @@ Bento does not ask for a password when it opens. On each computer your library (
 
 ## Updates
 
-Bento checks GitHub for new versions. It downloads them in the background, verifies their size and SHA-256 fingerprint before offering them and never installs without you pressing “Restart to update”. Published versions are signed on Windows and signed and notarized on macOS.
+Bento checks GitHub for new versions. It downloads them in the background, verifies their size and SHA-256 fingerprint before offering them and never installs without you pressing “Restart to update”. The list of versions is signed, and Bento ignores it if the signature isn’t valid. The Windows and macOS packages are not code-signed yet: check them against the signed `SHA256SUMS` ([Verify your downloads](verify-downloads.md)). Automatic updates on macOS need a signed app, so until then you install new versions yourself from the releases page.
 
 ## Smart search
 

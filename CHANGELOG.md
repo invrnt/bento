@@ -46,6 +46,8 @@ No version has been published yet; the entries under `[Unreleased]` are the firs
 - **Site:** public site with downloads, the `/join` pairing page, Android App Links and the legal pages.
 - **Releases:** local release tool (`scripts/release/bento-release`) with a single `VERSION`, signed
   `SHA256SUMS`, CycloneDX SBOMs for the Python, npm and Gradle dependencies, and this changelog.
+- **Releases:** Windows and macOS packages are built on GitHub-hosted runners with build-provenance attestations
+  and are not code-signed yet (their checksums are signed), so macOS updates are manual until they are.
 
 ### Security
 

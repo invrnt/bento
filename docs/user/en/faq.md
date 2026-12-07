@@ -30,7 +30,9 @@ Yes. On the welcome screen choose **Use only on this computer**: your library st
 
 ## What if I lose my phone?
 
-Bento stores nothing on your phone: you only use it to sign in to Telegram. Your computers with Bento keep working. Recover your Telegram account as you normally would and check which sessions are open in Telegram › Settings › Devices.
+If Bento for Android was on it, remove the phone from another of your devices: Settings › Devices, pick the phone and remove it. Bento ends its Telegram session, changes your cloud’s keys and gives you a new recovery kit (save it: the old one stops working). Whatever the phone had already downloaded cannot be erased remotely; if you turned on the [app lock](android.md#app-lock), opening Bento on it needs your fingerprint, your face or the phone’s PIN. More in [Add a device](add-a-device.md#remove-a-device).
+
+If you only used the phone for Telegram, Bento kept nothing on it. Either way, your other devices keep working: recover your Telegram account as you normally would and check which sessions are open in Telegram › Settings › Devices.
 
 ## What if I lose a computer?
 
@@ -46,7 +48,9 @@ No. Bento works with free Telegram accounts.
 
 ## Is there a mobile app?
 
-Not yet. On your phone you use Telegram to connect your account and to send things to the [inbox](telegram-inbox.md).
+Yes, for Android. Bento for Android (Android 10 or later, 64-bit) is a full device of your cloud: it backs up your camera roll, encrypted, and has Photos, Files, Search, share to Bento and an app lock. It is not on Google Play yet: you install it from the signed APK in [Bento’s GitHub releases](https://github.com/invrnt/bento/releases). To join it to your cloud, on your computer open Settings › Devices › Add device and scan the QR code with the phone, or open the join link on it. More in [Bento for Android](android.md).
+
+There is no iPhone app yet. On any phone you can use Telegram to send things to the [inbox](telegram-inbox.md).
 
 ## Can I share with someone who doesn’t use Telegram?
 
