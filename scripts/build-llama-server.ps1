@@ -143,7 +143,11 @@ $Src = Join-Path $Work "src"
 $Build = Join-Path $Work "build"
 if (Test-Path $Src) { Remove-Item -Recurse -Force $Src }
 New-Item -ItemType Directory -Force -Path $Src, $Build | Out-Null
-& tar.exe -xzf $SourceTarball -C $Src --strip-components=1
+# Windows' own bsdtar: when Git's usr\bin comes first on PATH (Git Bash, GitHub runners), its GNU tar reads "C:" as
+# a remote host.
+$Tar = Join-Path $env:SystemRoot "System32\tar.exe"
+if (-not (Test-Path $Tar)) { $Tar = "tar.exe" }
+& $Tar -xzf $SourceTarball -C $Src --strip-components=1
 if ($LASTEXITCODE -ne 0) { Fail "could not extract $SourceTarball" }
 if (-not (Test-Path (Join-Path $Src "CMakeLists.txt"))) { Fail "unexpected source layout in $SourceTarball" }
 

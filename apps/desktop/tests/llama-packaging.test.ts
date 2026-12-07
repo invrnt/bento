@@ -302,7 +302,9 @@ describe("llama-server build scripts", () => {
     }
     // The digest check comes before tar ever sees the archive.
     expect(shell.indexOf("source digest mismatch")).toBeLessThan(shell.indexOf("tar -xzf"));
-    expect(powershell.indexOf("source digest mismatch")).toBeLessThan(powershell.indexOf("tar.exe -xzf"));
+    expect(powershell.indexOf("source digest mismatch")).toBeLessThan(powershell.indexOf("& $Tar -xzf"));
+    // Windows' bsdtar, not Git's GNU tar (which reads "C:" as a remote host).
+    expect(powershell).toContain('Join-Path $env:SystemRoot "System32\\tar.exe"');
     expect(shell).toContain("dist/llama-server/$TARGET");
     expect(shell).toContain("-DCMAKE_INSTALL_RPATH='$ORIGIN'");
     expect(shell).toContain("-DCMAKE_INSTALL_RPATH='@loader_path'");

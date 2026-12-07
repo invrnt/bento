@@ -19,7 +19,7 @@ Run times are not documented here: look at a recent run on the
 | CodeQL | `codeql.yml` | pull requests, pushes to `main`, weekly | no |
 | Scorecard | `scorecard.yml` | weekly and on pushes to `main` | no |
 | Dependency review | `dependency-review.yml` | pull requests | no |
-| Labeler | `labeler.yml` | pull requests (`pull_request_target`) | no |
+| Labeler | `labeler.yml` | pull requests from this repository; hourly for forks and Dependabot | no |
 
 - **CodeQL** scans Python, JavaScript/TypeScript and the workflows themselves (Actions); findings appear under the
   repository's Security tab.
@@ -104,8 +104,9 @@ A cache miss only makes a run slower; no job depends on a cache being present.
   it needs (for example `security-events` for CodeQL, `id-token` and `attestations` for provenance).
 - Third-party actions are pinned to full commit SHAs with the version in a comment, and Dependabot keeps them
   current.
-- No workflow runs untrusted code with `pull_request_target`. The labeler uses `pull_request_target` to label
-  pull requests from forks, but it never checks out or runs their code.
+- No workflow uses `pull_request_target`, which GitHub turns off by default on public repositories. Pull requests
+  from forks and Dependabot get a read-only token, so the labeler labels them from an hourly run on `main` that
+  never checks out or runs their code.
 - The repository has no repository-level Actions secrets. The only secrets, the Telegram `api_id`/`api_hash`,
   belong to the GitHub environment `release-build`, which only `v*` tags may use. Pull requests, including those
   from forks, get no secrets. First-time contributors' workflow runs wait for a maintainer's approval.

@@ -133,6 +133,10 @@ case "$TARGET" in
     ;;
   *) die "no build recipe for $TARGET" ;;
 esac
+# The Armv9 CPU variants (-march=armv9.2-a+...+sme) need GCC 14+ or Clang 15+; Ubuntu 22.04's GCC 11 rejects them.
+# BENTO_LLAMA_CC/BENTO_LLAMA_CXX choose the compiler for llama.cpp alone (release-build.yml: clang-15 on arm64).
+if [ -n "${BENTO_LLAMA_CC:-}" ]; then CMAKE_ARGS+=(-DCMAKE_C_COMPILER="$BENTO_LLAMA_CC"); fi
+if [ -n "${BENTO_LLAMA_CXX:-}" ]; then CMAKE_ARGS+=(-DCMAKE_CXX_COMPILER="$BENTO_LLAMA_CXX"); fi
 if [ -n "${BENTO_LLAMA_EXTRA_CMAKE_ARGS:-}" ]; then
   # shellcheck disable=SC2206 # intentional word splitting of extra flags
   CMAKE_ARGS+=(${BENTO_LLAMA_EXTRA_CMAKE_ARGS})

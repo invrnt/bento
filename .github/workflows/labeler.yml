@@ -1,23 +1,49 @@
-# Labels pull requests by the area they touch (.github/labeler.yml). pull_request_target gives the token write
-# access to labels on fork PRs; this job never checks out or runs the pull request's code.
+# Labels pull requests by the area they touch (.github/labeler.yml). Never checks out or runs pull-request code.
+# A pull_request run from a fork or Dependabot only gets a read-only token, and pull_request_target is off on this
+# public repository (GitHub's default), so those pull requests are labeled by the hourly pass instead, which runs
+# on main with the repository's own token.
 name: Labeler
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: labeler-${{ github.event.pull_request.number || 'open' }}
+  cancel-in-progress: true
+
 jobs:
   label:
     name: Label by area
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+      - name: Open pull requests
+        id: prs
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "numbers<<EOF"
+            gh pr list --state open --limit 100 --json number --jq '.[].number'
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request' || steps.prs.outputs.numbers != ''
+        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
           sync-labels: false
+          pr-number: ${{ steps.prs.outputs.numbers }}
