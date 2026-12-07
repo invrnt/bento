@@ -62,6 +62,38 @@ COMPONENT_ORDER=(backend backend-smoke release web desktop desktop-native site r
 die() { printf 'local-ci: %s\n' "$*" >&2; exit 2; }
 log() { printf '[local-ci %s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
 
+# Identify PIDs holding a lock file open (excluding this process and its caller) so stale lock holders are obvious.
+lock_holder_info() {
+  local lockfile=$1 real_lock pids="" pid cmd out="" caller_pid=""
+  real_lock="$(readlink -f "$lockfile" 2>/dev/null || printf '%s' "$lockfile")"
+  caller_pid="$(awk -F') ' '{split($2,a," "); print a[2]}' "/proc/$BASHPID/stat" 2>/dev/null || true)"
+  if command -v fuser >/dev/null 2>&1; then
+    pids="$({ fuser "$real_lock" 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$' || true; } 6>&- 7>&- 8>&- 9>&-)"
+  fi
+  if [[ -z "$pids" && -d /proc ]]; then
+    local fd_link
+    for fd_link in /proc/[0-9]*/fd/*; do
+      [[ "$(readlink -f "$fd_link" 2>/dev/null || true)" == "$real_lock" ]] || continue
+      pid="${fd_link#/proc/}"; pid="${pid%%/*}"
+      pids+="${pids:+$'\n'}$pid"
+    done
+  fi
+  if [[ -n "$pids" ]]; then
+    while IFS= read -r pid; do
+      [[ -z "$pid" || "$pid" == "$$" || "$pid" == "$BASHPID" || "$pid" == "$caller_pid" ]] && continue
+      kill -0 "$pid" 2>/dev/null || continue
+      if [[ -r "/proc/$pid/cmdline" ]]; then
+        cmd="$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | sed 's/[[:space:]]*$//' || true)"
+      else
+        cmd=""
+      fi
+      [[ -z "$cmd" ]] && cmd="$(ps -p "$pid" -o args= 2>/dev/null || echo 'unknown')"
+      out+="${out:+, }pid $pid (${cmd:0:120})"
+    done < <(printf '%s\n' "$pids" | sort -u)
+  fi
+  if [[ -n "$out" ]]; then printf 'held by %s' "$out"; else printf 'holder unknown'; fi
+}
+
 # Pre-scan for --no-local-env before sourcing machine-local overrides.
 NO_LOCAL_ENV=0
 for arg in "$@"; do [[ "$arg" == "--no-local-env" ]] && NO_LOCAL_ENV=1; done
@@ -126,37 +158,43 @@ node_dir() {
 # ---------------------------------------------------------------- internal: run a command holding the emulator
 emulator_run() {
   local adb="$SDK/platform-tools/adb" emu="$SDK/emulator/emulator"
-  # Start the adb server without our lock fds (6: node_modules cache, 7: heavy lane, 8: Android slot, 9: emulator): a
-  # server forked while one is open keeps that lock until it exits, which blocks every later run.
-  "$adb" start-server >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&-
+  # Run adb without our lock fds (6: node_modules cache, 7: heavy lane, 8: Android slot, 9: emulator): a server
+  # forked while one is open keeps that lock until it exits, which blocks every later run.
+  _adb() { "$adb" "$@" 6>&- 7>&- 8>&- 9>&-; }
+  _adb start-server >/dev/null 2>&1
   mkdir -p "$(dirname "$EMU_LOCK")"
   exec 9>"$EMU_LOCK"
-  log "waiting for emulator lock $EMU_LOCK (max ${EMU_LOCK_WAIT}s)"
-  flock -w "$EMU_LOCK_WAIT" 9 || { echo "emulator lock not acquired within ${EMU_LOCK_WAIT}s"; return 75; }
+  if ! flock -n 9; then
+    log "waiting for emulator lock $EMU_LOCK (max ${EMU_LOCK_WAIT}s; $(lock_holder_info "$EMU_LOCK"))"
+    flock -w "$EMU_LOCK_WAIT" 9 || {
+      echo "emulator lock not acquired within ${EMU_LOCK_WAIT}s ($(lock_holder_info "$EMU_LOCK"))"
+      return 75
+    }
+  fi
   local serial started=0
-  serial="$("$adb" devices | awk '/^emulator-[0-9]+\tdevice$/ {print $1; exit}')"
+  serial="$(_adb devices | awk '/^emulator-[0-9]+\tdevice$/ {print $1; exit}')"
   if [[ -z "$serial" ]]; then
     local emu_args=(-avd "$AVD" -no-window -no-audio -no-snapshot-save -no-boot-anim -gpu "$EMU_GPU")
     [[ -n "$EMU_SNAPSHOT" ]] && emu_args+=(-snapshot "$EMU_SNAPSHOT")
     log "booting AVD $AVD (gpu=$EMU_GPU${EMU_SNAPSHOT:+, snapshot=$EMU_SNAPSHOT})"
     "$emu" "${emu_args[@]}" \
-      >"${LOCAL_CI_STEP_LOG:-${TMPDIR:-/tmp}/bento-local-ci-emulator}.emulator" 2>&1 &
+      >"${LOCAL_CI_STEP_LOG:-${TMPDIR:-/tmp}/bento-local-ci-emulator}.emulator" 2>&1 6>&- 7>&- 8>&- 9>&- &
     started=1
     local t=0
-    until [[ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; do
+    until [[ "$(_adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; do
       sleep 2; t=$((t + 2))
       (( t > 420 )) && { echo "AVD did not boot in 420s"; kill %1 2>/dev/null; return 1; }
     done
-    serial="$("$adb" devices | awk '/^emulator-[0-9]+\tdevice$/ {print $1; exit}')"
+    serial="$(_adb devices | awk '/^emulator-[0-9]+\tdevice$/ {print $1; exit}')"
   fi
   log "using $serial"
   export ANDROID_SERIAL="$serial"
-  "$adb" shell settings put global window_animation_scale 0 >/dev/null 2>&1
-  "$adb" shell settings put global transition_animation_scale 0 >/dev/null 2>&1
-  "$adb" shell settings put global animator_duration_scale 0 >/dev/null 2>&1
-  "$@"
+  _adb shell settings put global window_animation_scale 0 >/dev/null 2>&1
+  _adb shell settings put global transition_animation_scale 0 >/dev/null 2>&1
+  _adb shell settings put global animator_duration_scale 0 >/dev/null 2>&1
+  "$@" 6>&- 7>&- 8>&- 9>&-
   local rc=$?
-  if (( started )); then "$adb" -s "$serial" emu kill >/dev/null 2>&1; wait 2>/dev/null; fi
+  if (( started )); then _adb -s "$serial" emu kill >/dev/null 2>&1; wait 2>/dev/null; fi
   return "$rc"
 }
 if [[ "${1:-}" == "__emulator-run" ]]; then shift; emulator_run "$@"; exit $?; fi
@@ -166,16 +204,22 @@ if [[ "${1:-}" == "__emulator-run" ]]; then shift; emulator_run "$@"; exit $?; f
 # they run through their feature scripts (one `am instrument` per journey), which boot and stop their own AVD.
 journey_script() {
   local adb="$SDK/platform-tools/adb"
-  "$adb" start-server >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- # see emulator_run
+  _adb() { "$adb" "$@" 6>&- 7>&- 8>&- 9>&-; }
+  _adb start-server >/dev/null 2>&1 # see emulator_run
   mkdir -p "$(dirname "$EMU_LOCK")"
   exec 9>"$EMU_LOCK"
-  log "waiting for emulator lock $EMU_LOCK (max ${EMU_LOCK_WAIT}s)"
-  flock -w "$EMU_LOCK_WAIT" 9 || { echo "emulator lock not acquired within ${EMU_LOCK_WAIT}s"; return 75; }
-  if "$adb" devices | grep -qE '^emulator-[0-9]+[[:space:]]+device$'; then
+  if ! flock -n 9; then
+    log "waiting for emulator lock $EMU_LOCK (max ${EMU_LOCK_WAIT}s; $(lock_holder_info "$EMU_LOCK"))"
+    flock -w "$EMU_LOCK_WAIT" 9 || {
+      echo "emulator lock not acquired within ${EMU_LOCK_WAIT}s ($(lock_holder_info "$EMU_LOCK"))"
+      return 75
+    }
+  fi
+  if _adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device$'; then
     echo "an emulator is already running: the journey scripts boot their own AVD ($AVD); stop it and rerun"
     return 1
   fi
-  ANDROID_HOME="$SDK" AVD="$AVD" "$@"
+  ANDROID_HOME="$SDK" AVD="$AVD" BENTO_EMULATOR_GPU="$EMU_GPU" "$@" 6>&- 7>&- 8>&- 9>&-
 }
 if [[ "${1:-}" == "__journey-script" ]]; then shift; journey_script "$@"; exit $?; fi
 
@@ -312,10 +356,12 @@ HAVE_SCOPE=0
 systemd-run --user --scope -q --collect true >/dev/null 2>&1 && HAVE_SCOPE=1
 limited() {   # limited <mem> <cmd...>
   local mem=$1; shift
+  # Close lock fds (6: nm cache, 7: heavy lane, 8: Android slot, 9: emulator) so child daemons never inherit locks.
   if (( HAVE_SCOPE )); then
-    systemd-run --user --scope -q --collect -p "MemoryMax=$mem" -p MemorySwapMax=1G -p CPUWeight=50 -- nice -n 10 "$@"
+    systemd-run --user --scope -q --collect -p "MemoryMax=$mem" -p MemorySwapMax=1G -p CPUWeight=50 -- \
+      nice -n 10 "$@" 6>&- 7>&- 8>&- 9>&-
   else
-    nice -n 10 "$@"
+    nice -n 10 "$@" 6>&- 7>&- 8>&- 9>&-
   fi
 }
 
@@ -325,10 +371,10 @@ with_heavy_lock() {
   (
     exec 7>"$HEAVY_LOCK"
     if ! flock -n 7; then
-      log "waiting for heavy-lane lock $HEAVY_LOCK (another local-ci run is active)"
+      log "waiting for heavy-lane lock $HEAVY_LOCK ($(lock_holder_info "$HEAVY_LOCK"))"
       flock 7
     fi
-    "$@"
+    "$@" 6>&- 7>&- 8>&- 9>&-
   )
 }
 
@@ -362,7 +408,7 @@ step() {
   local t0=$SECONDS rc
   local tmo=$STEP_TIMEOUT
   case "$comp" in android-*|journeys|benchmarks|desktop-native) tmo=$STEP_TIMEOUT_LONG ;; esac
-  LOCAL_CI_STEP_LOG="$logf" limited "$mem" timeout -k 30 "$tmo" bash -c "cd \"$cwd\" && $cmd" </dev/null >>"$logf" 2>&1
+  LOCAL_CI_STEP_LOG="$logf" limited "$mem" timeout -k 30 "$tmo" bash -c "cd \"$cwd\" && $cmd" </dev/null >>"$logf" 2>&1 6>&- 7>&- 8>&- 9>&-
   rc=$?
   local dt=$((SECONDS - t0)) detail
   detail="$(detail_from_log "$logf")"
@@ -411,7 +457,10 @@ install_node_modules() {
   # Populate cache under per-key flock so parallel runs never race.
   (
     exec 6>"$NM_CACHE_DIR/$key.lock"
-    flock 6
+    if ! flock -n 6; then
+      log "waiting for node_modules cache lock $NM_CACHE_DIR/$key.lock ($(lock_holder_info "$NM_CACHE_DIR/$key.lock"))"
+      flock 6
+    fi
     if [[ ! -f "$entry/.ready" ]]; then
       step "$comp" "$step_name" "$MEM_TS" "$rel" "$NPM_CI" || exit 1
       local staging="$NM_CACHE_DIR/.staging-$key-$$"
@@ -715,17 +764,17 @@ android_slot() {
   mkdir -p "$(dirname "$SLOT")"
   exec 8>"$SLOT.lock"
   if ! flock -n 8; then
-    log "android: waiting for the Android slot (another local-ci run holds $SLOT.lock)"
+    log "android: waiting for the Android slot $SLOT.lock ($(lock_holder_info "$SLOT.lock"))"
     flock 8
   fi
-  if ! git -C "$SLOT" rev-parse --git-dir >/dev/null 2>&1; then
-    rm -rf "$SLOT"; git -C "$REPO" worktree prune
-    git -C "$REPO" worktree add --detach --quiet "$SLOT" "$SHA" || return 1
+  if ! git -C "$SLOT" rev-parse --git-dir >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&-; then
+    rm -rf "$SLOT"; git -C "$REPO" worktree prune 6>&- 7>&- 8>&- 9>&-
+    git -C "$REPO" worktree add --detach --quiet "$SLOT" "$SHA" 6>&- 7>&- 8>&- 9>&- || return 1
   else
-    git -C "$SLOT" checkout --detach --quiet --force "$SHA" || return 1
+    git -C "$SLOT" checkout --detach --quiet --force "$SHA" 6>&- 7>&- 8>&- 9>&- || return 1
   fi
   # Tracked files now match $SHA; drop untracked leftovers but keep Gradle/Kotlin outputs and caches.
-  git -C "$SLOT" clean -ffdxq -e build/ -e .gradle/ -e .kotlin/ -e node_modules/ -e local.properties -e python-wheels/dist
+  git -C "$SLOT" clean -ffdxq -e build/ -e .gradle/ -e .kotlin/ -e node_modules/ -e local.properties -e python-wheels/dist 6>&- 7>&- 8>&- 9>&-
   return 0
 }
 
@@ -824,7 +873,7 @@ run_wave2_android() {
       mkdir -p "$(dirname "$HEAVY_LOCK")"
       exec 7>"$HEAVY_LOCK"
       if ! flock -n 7; then
-        log "android: waiting for heavy-lane lock $HEAVY_LOCK"
+        log "android: waiting for heavy-lane lock $HEAVY_LOCK ($(lock_holder_info "$HEAVY_LOCK"))"
         flock 7
       fi
     fi
@@ -843,7 +892,10 @@ run_wave2_heavy() {
     if (( ! DRY_RUN )); then
       mkdir -p "$(dirname "$HEAVY_LOCK")"
       exec 7>"$HEAVY_LOCK"
-      flock 7
+      if ! flock -n 7; then
+        log "heavy: waiting for heavy-lane lock $HEAVY_LOCK ($(lock_holder_info "$HEAVY_LOCK"))"
+        flock 7
+      fi
     fi
     local c; for c in "${WAVE2_HEAVY[@]}"; do run_component "$c" || true; done
   )

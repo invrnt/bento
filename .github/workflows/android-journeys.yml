@@ -1,0 +1,253 @@
+# Android emulator journeys: builds the x86_64 debug, androidTest and :smoke APKs once, then runs all 6 journey lanes
+# in parallel on ubuntu-24.04 KVM runners (mirroring `scripts/local-ci.sh --journeys`). See docs/dev/ci.md.
+name: Android Journeys
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/android/**
+      - apps/api/src/**
+      - apps/api/pyproject.toml
+      - apps/api/uv.lock
+      - .github/actions/android-setup/**
+      - .github/workflows/android-journeys.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-journeys-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.12.5" # apps/api/pyproject.toml: required-version = ">=0.11,<0.13"
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+jobs:
+  build-apks:
+    name: Build x86_64 APKs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/android-setup
+        with:
+          uv-version: ${{ env.UV_VERSION }}
+          lfs: "false"
+      - name: Assemble debug, androidTest and smoke APKs (x86_64)
+        working-directory: apps/android
+        env:
+          BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
+        run: >-
+          ./gradlew --console=plain
+          :app:assembleDebug :app:assembleDebugAndroidTest :smoke:assembleDebug
+          -PbentoAbis=x86_64
+          -PbentoBuildPython="$BUILD_PYTHON"
+      - name: Upload journey APKs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-journey-apks
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            apps/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            apps/android/smoke/build/outputs/apk/debug/smoke-debug.apk
+
+  journeys:
+    name: Journey (${{ matrix.id }})
+    needs: build-apks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: connected
+            needs_host: false
+          - id: smoke
+            needs_host: false
+          - id: backup
+            needs_host: true
+          - id: photo-backup
+            needs_host: true
+          - id: trust
+            needs_host: true
+          - id: files
+            needs_host: true
+    env:
+      AVD: bento_spike_api35
+      BENTO_EMULATOR_GPU: swiftshader_indirect
+      EMU_MEMORY: "3072"
+      OUT: ${{ runner.temp }}/journeys-${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Locate Android SDK
+        id: sdk
+        run: |
+          test -n "${ANDROID_HOME:-}" || { echo "ANDROID_HOME is not set" >&2; exit 1; }
+          echo "sysimg_dir=$ANDROID_HOME/system-images/android-35/google_apis/x86_64" >> "$GITHUB_OUTPUT"
+
+      - name: Cache API 35 system image
+        id: sysimg
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.sdk.outputs.sysimg_dir }}
+          key: android-sysimg-api35-google-apis-x86_64-v1
+
+      - name: Install API 35 system image (cache miss)
+        if: steps.sysimg.outputs.cache-hit != 'true'
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
+          (yes || true) | "$sdkmanager" "system-images;android-35;google_apis;x86_64" > /dev/null
+
+      - name: Create AVD
+        run: |
+          echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --force \
+            --name "$AVD" \
+            --package "system-images;android-35;google_apis;x86_64" \
+            --device pixel_7
+          cfg="$HOME/.android/avd/$AVD.avd/config.ini"
+          (grep -vE '^(hw\.cpu\.ncore|hw\.ramSize|disk\.dataPartition\.size|sdcard\.size)=' "$cfg" || true) > "$cfg.tmp"
+          {
+            cat "$cfg.tmp"
+            echo "hw.cpu.ncore=4"
+            echo "hw.ramSize=3072M"
+            echo "disk.dataPartition.size=6G"
+            echo "sdcard.size=512M"
+          } > "$cfg"
+          rm -f "$cfg.tmp"
+
+      - name: Install uv
+        if: matrix.needs_host
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+
+      - name: Sync backend host environment
+        if: matrix.needs_host
+        run: uv sync --project apps/api --frozen --extra dev --extra desktop
+
+      - name: Download journey APKs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-journey-apks
+          path: apps/android
+
+      - name: Run ${{ matrix.id }}
+        env:
+          LANE: ${{ matrix.id }}
+          UV_NO_SYNC: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT"
+          adb="$ANDROID_HOME/platform-tools/adb"
+          app_apk="apps/android/app/build/outputs/apk/debug/app-debug.apk"
+          test_apk="apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+          smoke_apk="apps/android/smoke/build/outputs/apk/debug/smoke-debug.apk"
+
+          emu_pid=""
+          cleanup_emu() {
+            if [[ -n "${emu_pid:-}" ]]; then
+              "$adb" emu kill >/dev/null 2>&1 || kill "$emu_pid" 2>/dev/null || true
+              wait "$emu_pid" 2>/dev/null || true
+              emu_pid=""
+            fi
+          }
+          trap cleanup_emu EXIT
+
+          run_direct_instrument() {
+            local extra_apk="$1"
+            shift
+            "$ANDROID_HOME/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-snapshot-save -no-boot-anim \
+              -gpu "$BENTO_EMULATOR_GPU" -memory "$EMU_MEMORY" >"$OUT/emulator.log" 2>&1 &
+            emu_pid=$!
+            local t=0
+            until "$adb" get-state >/dev/null 2>&1; do
+              sleep 2; t=$((t + 2))
+              kill -0 "$emu_pid" 2>/dev/null || { tail -40 "$OUT/emulator.log"; exit 1; }
+              (( t <= 420 )) || { echo "emulator did not attach in 420s" >&2; tail -40 "$OUT/emulator.log"; exit 1; }
+            done
+            until [[ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; do
+              sleep 2; t=$((t + 2))
+              kill -0 "$emu_pid" 2>/dev/null || { tail -40 "$OUT/emulator.log"; exit 1; }
+              (( t <= 420 )) || { echo "AVD did not boot in 420s" >&2; tail -40 "$OUT/emulator.log"; exit 1; }
+            done
+            for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+              "$adb" shell settings put global "$scale" 0
+            done
+            "$adb" install -r -t "$app_apk"
+            "$adb" install -r -t "$extra_apk"
+            "$adb" shell pm clear dev.bento.app >/dev/null
+            "$adb" logcat -c || true
+            local status=0
+            "$adb" shell am instrument -w -r "$@" | tee "$OUT/$LANE.txt" || status=1
+            "$adb" logcat -d > "$OUT/$LANE.logcat" 2>/dev/null || true
+            "$adb" logcat -d -b crash,main "*:E" > "$OUT/$LANE.errors.logcat" 2>/dev/null || true
+            grep -qE 'OK \([1-9][0-9]* tests?\)' "$OUT/$LANE.txt" || status=1
+            ! grep -q 'FAILURES!!!' "$OUT/$LANE.txt" || status=1
+            return "$status"
+          }
+
+          case "$LANE" in
+            connected)
+              skip="dev.bento.smoke.StartupBenchmark,dev.bento.app.BackupJourneysTest"
+              skip+=",dev.bento.app.PhotoBackupJourneysTest,dev.bento.app.TrustJourneysTest"
+              skip+=",dev.bento.app.FilesJourneysTest"
+              run_direct_instrument "$test_apk" -e notClass "$skip" \
+                dev.bento.app.test/androidx.test.runner.AndroidJUnitRunner
+              ;;
+            smoke)
+              run_direct_instrument "$smoke_apk" \
+                -e notClass dev.bento.smoke.StartupBenchmark \
+                -e androidx.benchmark.suppressErrors EMULATOR,DEBUGGABLE,LOW-BATTERY,NOT-PROFILEABLE \
+                dev.bento.smoke/androidx.test.runner.AndroidJUnitRunner
+              ;;
+            backup)
+              apps/android/feature/settings/e2e/run_journeys.sh
+              ;;
+            photo-backup)
+              CLASS=PhotoBackupJourneysTest apps/android/feature/settings/e2e/run_journeys.sh \
+                p01_onlyCameraPreselected p02_firstPhotoOnEmptyRoll p03_whatsappOnlyNew \
+                p08_trashedStaysTrashed p09_pick40AndLeave p12_editedOnPhone
+              ;;
+            trust)
+              apps/android/feature/pairing/e2e/run_journeys.sh
+              ;;
+            files)
+              apps/android/feature/files/e2e/run_journeys.sh
+              ;;
+            *)
+              echo "unknown journey lane: $LANE" >&2
+              exit 2
+              ;;
+          esac
+
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-journeys-${{ matrix.id }}-logs
+          retention-days: 7
+          if-no-files-found: ignore
+          path: ${{ env.OUT }}
