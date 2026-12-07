@@ -75,7 +75,7 @@ Desktop main writes `<userData>/bento-desktop/cli-endpoint.json` (`0600`, atomic
 
 `bento daemon run` (foreground, used by services and by `start`):
 
-1. Ensure profile dirs; set `DATA_DIR=<profile>/data`, `BENTO_RUNTIME_MODE=headless`, `HOST=127.0.0.1`, `STORAGE_BACKEND=telegram` unless already set (env `STORAGE_BACKEND=fake` is honored for tests/demos), Telegram build credentials from the bundled build config or env.
+1. Ensure profile dirs; set `DATA_DIR=<profile>/data`, `BENTO_RUNTIME_MODE=headless`, `HOST=127.0.0.1`, `STORAGE_BACKEND=telegram` unless already set (env `STORAGE_BACKEND=fake` is honored for tests/demos), Telegram build credentials from the bundled build config or env. The detached daemon and both sidecars run with the profile folder as their working directory, so the `.env` of the folder `bento` was called from is never read.
 2. Run migrations (`_sidecar migrate`).
 3. Generate a per-run `BENTO_API_TOKEN` (32 bytes, urlsafe base64), spawn `_sidecar api --ephemeral` and `_sidecar worker` as children with stdout/stderr to the log files (token only via child env, never logged), wait for the READY line, verify `/api/health` with the token.
 4. Write `endpoint.json` `{"version":1,"kind":"daemon","url","token","pid":<supervisor pid>,"app_version","started_at","profile"}` and `daemon.pid`.

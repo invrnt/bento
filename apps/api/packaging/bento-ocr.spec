@@ -13,7 +13,9 @@ hiddenimports = [
     "rapidocr.inference_engine.onnxruntime.main",
     "rapidocr.inference_engine.onnxruntime.provider_config",
 ]
-_strip = sys.platform != "win32"
+# Never strip: numpy's bundled OpenBLAS (libscipy_openblas*.so) breaks with "ELF load command address/offset
+# not page-aligned" when stripped, which made every OCR job fail in 0.1.0.
+_strip = False
 
 analysis = Analysis(
     [str(source_root / "bento" / "interfaces" / "ocr_helper" / "__main__.py")],

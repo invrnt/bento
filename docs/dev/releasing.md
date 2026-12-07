@@ -164,9 +164,10 @@ The names use Node's platform names (`linux`, `darwin`, `win32`), unlike the CLI
 because the addon manager builds them that way. What goes in each archive:
 
 - **`bento-ocr`**: the PyInstaller onedir of [`apps/api/packaging/bento-ocr.spec`](../../apps/api/packaging/bento-ocr.spec)
-  (`uv run --frozen --extra ocr --extra desktop pyinstaller …`), smoke-tested with `bento-ocr --help` before it is
-  archived. `--help` only proves the frozen interpreter starts; `--check` would load RapidOCR, which may download
-  models, so the release does not run it.
+  (`uv run --frozen --extra ocr --extra desktop pyinstaller …`). Before it is archived, the smoke test runs real OCR
+  on [`scripts/fixtures/ocr-smoke.png`](../../scripts/fixtures/ocr-smoke.png) and requires the text `BENTO OCR` in the
+  output; the RapidOCR models ship inside the bundle, so this needs no network. The spec never strips binaries:
+  stripping corrupted numpy's OpenBLAS and broke every OCR job in 0.1.0.
 - **`llama-server`**: the pinned build of [`scripts/build-llama-server.sh`](../../scripts/build-llama-server.sh)
   (`.ps1` on Windows) with its libraries and licenses, smoke-tested with `llama-server --version`. It reuses
   `dist/llama-server/<platform>-<arch>/` when it already matches the pin.
