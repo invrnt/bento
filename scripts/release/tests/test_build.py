@@ -4,7 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
-from helpers import HAVE_SSH_KEYGEN, REPO, TempDirTest
+from helpers import HAVE_SSH_KEYGEN, REPO, REPO_VERSION, TempDirTest
 
 from bento_release import build, cli, inventory, signing
 
@@ -114,14 +114,16 @@ class PreflightTest(TempDirTest):
     def test_release_mode_is_strict(self) -> None:
         root = self.git_fixture()
         (root / "untracked.txt").write_text("x")
-        options = build.Options(root=root, version=V, out=self.tmp / "out", release=True, components=("backend",))
+        options = build.Options(
+            root=root, version=REPO_VERSION, out=self.tmp / "out", release=True, components=("backend",)
+        )
         with self.assertRaises(build.ReleaseError) as raised:
             build.Build(options).preflight()
         message = str(raised.exception)
         for expected in (
-            "no ## [0.1.0] section",
+            f"no ## [{REPO_VERSION}] section",
             "not clean",
-            "tag v0.1.0 does not exist",
+            f"tag v{REPO_VERSION} does not exist",
             "local-ci.md",
             "signing key",
             "allowed_signers",
@@ -131,7 +133,7 @@ class PreflightTest(TempDirTest):
     def test_dry_run_tolerates_what_a_release_refuses(self) -> None:
         root = self.git_fixture()
         (root / "untracked.txt").write_text("x")
-        b = build.Build(build.Options(root=root, version=V, out=self.tmp / "out", components=("backend",)))
+        b = build.Build(build.Options(root=root, version=REPO_VERSION, out=self.tmp / "out", components=("backend",)))
         b.preflight()
         self.assertIn("built from a working tree with uncommitted changes", b.report.notes)
 
@@ -139,7 +141,7 @@ class PreflightTest(TempDirTest):
         root = self.git_fixture()
         with self.assertRaises(build.ReleaseError):
             build.Build(
-                build.Options(root=root, version="0.2.0", out=self.tmp / "out", components=("backend",))
+                build.Options(root=root, version="99.0.0", out=self.tmp / "out", components=("backend",))
             ).preflight()
 
     def test_ci_evidence_accepts_head_or_a_commit_with_the_same_tree(self) -> None:

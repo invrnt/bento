@@ -13,6 +13,10 @@ import {
 
 const run = promisify(execFile);
 const desktopRoot = path.resolve(import.meta.dirname, "..");
+// The scripts read the real package version, which changes with every release.
+const packageVersion = (
+  JSON.parse(await readFile(path.join(desktopRoot, "package.json"), "utf8")) as { version: string }
+).version;
 
 describe("release metadata scripts", () => {
   it("creates checksums only for distributables and SBOM files", async () => {
@@ -52,7 +56,7 @@ describe("release metadata scripts", () => {
       };
       expect(bom.bomFormat).toBe("CycloneDX");
       expect(bom.specVersion).toBe("1.5");
-      expect(bom.metadata.component.version).toBe("0.1.0");
+      expect(bom.metadata.component.version).toBe(packageVersion);
       expect(bom.components.length).toBeGreaterThan(100);
       const components = bom.components as Array<{ name: string; purl: string }>;
       const scoped = components.find((component) => component.name === "@electron-forge/cli");
@@ -110,11 +114,12 @@ describe("release metadata scripts", () => {
 
   it("accepts only a tag exactly matching the desktop package version", async () => {
     const script = path.join(desktopRoot, "scripts", "validate-release-tag.mjs");
-    await expect(run(process.execPath, [script, "v0.1.0"])).resolves.toMatchObject({
-      stdout: expect.stringContaining("v0.1.0"),
+    const [major, minor, patch] = packageVersion.split(".").map(Number);
+    await expect(run(process.execPath, [script, `v${packageVersion}`])).resolves.toMatchObject({
+      stdout: expect.stringContaining(`v${packageVersion}`),
     });
-    await expect(run(process.execPath, [script, "v0.1.1"])).rejects.toThrow();
-    await expect(run(process.execPath, [script, "v0.1.0-rc.1"])).rejects.toThrow();
+    await expect(run(process.execPath, [script, `v${major}.${minor}.${patch + 1}`])).rejects.toThrow();
+    await expect(run(process.execPath, [script, `v${packageVersion}-rc.1`])).rejects.toThrow();
   });
 
   // Version bumps moved to scripts/release (bento-release version bump); tested in scripts/release/tests.

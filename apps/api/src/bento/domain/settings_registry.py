@@ -93,7 +93,7 @@ PLATFORM_DEFAULTS: dict[str, dict[str, object]] = {
 
 SETTINGS_REGISTRY: tuple[SettingDefinition, ...] = (
     _field("app_name", ("APP_NAME",), "advanced", Type.STRING, "Bento", editable=False),
-    _field("app_version", ("APP_VERSION",), "advanced", Type.STRING, "0.1.0", editable=False),
+    _field("app_version", ("APP_VERSION",), "advanced", Type.STRING, "0.1.1", editable=False),
     _field("environment", ("ENVIRONMENT",), "advanced", Type.STRING, "local", editable=False),
     _field(
         "runtime_mode",

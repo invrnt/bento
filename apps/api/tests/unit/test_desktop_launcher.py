@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from bento import __version__
 from bento.adapters import process_secrets
 from bento.infrastructure.settings import Settings
 from bento.interfaces.desktop import launcher
@@ -30,7 +31,7 @@ def test_runtime_probe_is_machine_readable_and_secret_free(monkeypatch, capsys, 
 
     output = capsys.readouterr().out
     assert exit_code == 0
-    assert json.loads(output) == {"probe": "runtime", "status": "ok", "version": "0.1.0"}
+    assert json.loads(output) == {"probe": "runtime", "status": "ok", "version": __version__}
     assert secret not in output
     assert str(tmp_path) not in output
 

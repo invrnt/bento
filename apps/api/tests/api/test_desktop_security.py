@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from tests.integration.db.support import migrated_session_factory
 
+from bento import __version__
 from bento.adapters import process_secrets
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
@@ -85,7 +86,7 @@ def test_authenticated_readiness_reports_only_fixed_runtime_metadata(tmp_path) -
     )
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ready", "version": "0.1.0"}
+    assert response.json() == {"status": "ready", "version": __version__}
     assert str(tmp_path) not in response.text
     assert TOKEN not in response.text
 
