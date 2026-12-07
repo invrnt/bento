@@ -107,6 +107,19 @@ Bueno saber:
 - Los archivos se cifran en tu equipo antes de ir a tu Telegram; la subida a Telegram sigue en segundo plano después de que la orden termine.
 - Los mensajes salen en español. Para verlos en inglés: `bento --lang en …`.
 
+### Completado con Tab
+
+`bento completion` imprime un script de completado para tu shell. Instálalo una vez y pulsa Tab para completar órdenes y opciones:
+
+| Shell | Instalar |
+|---|---|
+| bash | `bento completion bash > ~/.local/share/bash-completion/completions/bento` |
+| zsh | añade `source <(bento completion zsh)` a `~/.zshrc`, después de `compinit` |
+| fish | `bento completion fish > ~/.config/fish/completions/bento.fish` |
+| PowerShell | `bento completion powershell \| Out-String \| Invoke-Expression` (añádelo a tu `$PROFILE` para conservarlo) |
+
+Abre una terminal nueva después.
+
 ## Pedirle a un asistente de IA que ordene tus archivos
 
 Abre tu asistente (Claude Code, Codex u otro que pueda usar la terminal) en el equipo donde instalaste `bento` y pídeselo con tus palabras. Por ejemplo:
