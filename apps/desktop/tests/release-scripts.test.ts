@@ -150,6 +150,7 @@ describe("release metadata scripts", () => {
     }
   });
 
+  // Spawns several node processes that generate keys; the Intel macOS runner needs more than the 5 s default.
   it("generates a signing key and signs manifests without printing private key material", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "bento-sign-manifest-"));
     const script = path.join(desktopRoot, "scripts", "sign-update-manifest.mjs");
@@ -237,7 +238,7 @@ describe("release metadata scripts", () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("embeds verified Squirrel metadata in the Windows updater manifest", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "bento-windows-manifest-"));
