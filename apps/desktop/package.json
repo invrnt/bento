@@ -56,7 +56,7 @@
     "electron": "43.8.1",
     "electron-winstaller": "5.4.4",
     "typescript": "5.9.2",
-    "vitest": "3.2.6"
+    "vitest": "5.1.2"
   },
   "allowScripts": {
     "esbuild": true,
