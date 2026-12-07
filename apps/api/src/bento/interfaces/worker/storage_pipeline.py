@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from bento.application.backup import ScanDebouncer
+from bento.application.backup import MEDIA_SYNC_SOURCE_ID, ScanDebouncer
 from bento.domain.errors import StorageUnavailableError
 from bento.domain.jobs import Job, JobType
 from bento.domain.storage import StorageBackend
@@ -214,30 +214,31 @@ class StoragePipelineLoop:
     async def _sync_watches(self) -> None:
         if self.watcher is None:
             return
+        backup = self.components.backup
         # One-shot imports are scanned once and never watched.
         sources = {
-            source.id: source
-            for source in await self.components.backup.list_sources()
-            if source.enabled and not source.one_shot
+            source.id: source.path for source in await backup.list_sources() if source.enabled and not source.one_shot
         }
+        if await backup.media_sync_watch_needed():
+            sources[MEDIA_SYNC_SOURCE_ID] = MEDIA_SYNC_SOURCE_ID  # the media-store watcher matches it to any bucket
         for source_id in set(self._watched) - set(sources):
             await asyncio.to_thread(self.watcher.unwatch, source_id)
             self._watched.pop(source_id, None)
             self.debouncer.discard(source_id)
-        for source in sources.values():
-            if self._watched.get(source.id) == source.path:
+        for source_id, path in sources.items():
+            if self._watched.get(source_id) == path:
                 continue
             try:
-                await asyncio.to_thread(self.watcher.watch, source.id, source.path, self.debouncer.add)
+                await asyncio.to_thread(self.watcher.watch, source_id, path, self.debouncer.add)
             except OSError as exc:
-                if source.id not in self._watch_failures:
-                    LOGGER.warning("Cannot watch backup folder %s: %s", source.id, exc.__class__.__name__)
-                self._watch_failures.add(source.id)
+                if source_id not in self._watch_failures:
+                    LOGGER.warning("Cannot watch backup folder %s: %s", source_id, exc.__class__.__name__)
+                self._watch_failures.add(source_id)
                 continue
-            self._watch_failures.discard(source.id)
-            self._watched[source.id] = source.path
+            self._watch_failures.discard(source_id)
+            self._watched[source_id] = path
             # Files created between the source's first scan and this watch would otherwise wait for the full scan.
-            await self.components.backup.enqueue_scan(source.id)
+            await backup.enqueue_scan(source_id)
 
     def _due(self, name: str, interval: float) -> bool:
         now = self.clock()

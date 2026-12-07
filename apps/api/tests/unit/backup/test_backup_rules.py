@@ -142,6 +142,17 @@ def test_debouncer_waits_two_seconds_after_the_last_event() -> None:
     assert debouncer.due() == []
 
 
+def test_debouncer_waits_less_for_phone_library_changes() -> None:
+    clock = FakeClock()
+    debouncer = ScanDebouncer(delay=2.0, media_delay=0.5, max_delay=30.0, max_paths=3, clock=clock)
+    debouncer.add("cam", "media_store:cam")
+    debouncer.add("folder", "/data/a.jpg")
+    clock.now += 0.6
+    assert debouncer.due() == [("cam", ("media_store:cam",))]
+    clock.now += 1.5
+    assert debouncer.due() == [("folder", ("/data/a.jpg",))]
+
+
 def test_debouncer_flushes_busy_sources_and_overflows_to_a_full_scan() -> None:
     clock = FakeClock()
     debouncer = ScanDebouncer(delay=2.0, max_delay=10.0, max_paths=3, clock=clock)

@@ -55,9 +55,10 @@ internal class Journey(val compose: ComposeTestRule) {
         timeoutMs
     )
 
-    fun waitFor(matcher: SemanticsMatcher, timeoutMs: Long = 60_000) {
+    /** [merged]: match merged nodes (a button's text and its click action live on one node only after merging). */
+    fun waitFor(matcher: SemanticsMatcher, timeoutMs: Long = 60_000, merged: Boolean = false) {
         try {
-            compose.waitUntil(timeoutMs) { compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(timeoutMs) { compose.onAllNodes(matcher, useUnmergedTree = !merged).fetchSemanticsNodes().isNotEmpty() }
         } catch (timeout: ComposeTimeoutException) {
             dumpScreen("timeout")
             throw AssertionError("Timed out waiting for ${matcher.description}", timeout)
@@ -118,9 +119,16 @@ internal class Journey(val compose: ComposeTestRule) {
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("test", text))
     }
 
+    /** Sign-in opens on the phone step; screens that offer other ways in (pairing fallback) still have the button. */
+    fun phoneStep(useLabel: String, fieldLabel: String) {
+        val field = hasContentDescription(fieldLabel, substring = true)
+        waitFor(field or hasText(useLabel))
+        if (compose.onAllNodes(field, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) tap(useLabel)
+    }
+
     /** First-run sign-in on this phone with the fake cloud's code. */
     fun signInWithPhone() {
-        tap("Usar mi número de teléfono")
+        phoneStep("Usar mi número de teléfono", "Número de teléfono")
         type("Número de teléfono", "3001234567")
         tap("Enviar código")
         // An account that is still (or again) authorized skips the code: the flow simply moves on.

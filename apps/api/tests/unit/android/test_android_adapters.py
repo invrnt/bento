@@ -250,6 +250,16 @@ def test_media_store_watcher_routes_changes_by_bucket() -> None:
     ]
 
 
+def test_media_store_watcher_sync_watch_hears_every_bucket() -> None:
+    """Empty camera roll: the source-less sync scan is watched and a photo in a brand-new bucket reaches it."""
+    watcher = MediaStoreWatcher()
+    changes: list[str] = []
+    watcher.watch("media_store:sync", "media_store:sync", lambda source, path: changes.append(source))
+    assert watcher.notify(frozenset({"new-camera-bucket"})) == 1
+    assert watcher.notify(None) == 1
+    assert changes == ["media_store:sync", "media_store:sync"]
+
+
 def test_android_host_builds_only_the_bridges_it_got() -> None:
     host = AndroidHost.from_bridges({"conditions": FakeDeviceConditions()})
     assert host.conditions is not None and host.notifier is None and host.media_library is None

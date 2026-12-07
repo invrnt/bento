@@ -59,7 +59,9 @@ class PhotoVersionService:
             favorite=old.favorite,
             folder_id=old.folder_id,
             placement=old.placement,
-            filename=unique_filename(new.filename, taken),
+            # The edit is the same item: it keeps the old name (ingestion renamed it "… (2)" while the old one
+            # still held it), including a rename made in Bento.
+            filename=unique_filename(old.filename, taken),
             metadata=metadata,
             updated_at=now,
         )

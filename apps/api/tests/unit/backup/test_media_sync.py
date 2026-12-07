@@ -377,6 +377,21 @@ def test_camera_auto_creates_the_camera_source_and_backs_it_up_into_the_photo_la
     assert not list(tmp_path.glob("staged-*"))
 
 
+def test_sync_scan_is_watched_only_while_camera_auto_has_no_phone_source(tmp_path: Path) -> None:
+    w = _world(tmp_path)
+
+    async def run() -> None:
+        assert await w.service.media_sync_watch_needed()  # empty roll: watch for the first camera photo
+        w.library.add("cam", "PXL_1.jpg", b"one")
+        await w.service.scan_source(MEDIA_SYNC_SOURCE_ID)
+        assert not await w.service.media_sync_watch_needed()  # the camera source is watched from now on
+
+    asyncio.run(run())
+    other = _world(tmp_path / "off")
+    other.policy.value = BackupPolicy(camera_auto=False, include_videos=False)
+    assert not asyncio.run(other.service.media_sync_watch_needed())
+
+
 def test_incremental_scans_use_the_generation_cursor_and_full_reconcile_every_12_hours(tmp_path: Path) -> None:
     w = _world(tmp_path)
     w.library.add("cam", "a.jpg", b"a")
