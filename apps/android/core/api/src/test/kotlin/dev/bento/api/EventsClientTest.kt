@@ -41,7 +41,12 @@ class EventsClientTest {
 
     private fun stream(vararg events: Pair<String, String>) = MockResponse.Builder()
         .addHeader("Content-Type", "text/event-stream")
-        .body("retry: 5\n" + events.joinToString("") { (event, data) -> ": ping\nevent: $event\ndata: $data\n\n" })
+        .body(
+            "retry: 5\n" +
+                events.joinToString("") { (event, data) ->
+                    listOf(": ping", "event: $event", "data: $data").joinToString("\n", postfix = "\n\n")
+                },
+        )
         .build()
 
     private fun events(client: EventsClient, count: Int): List<ServerEvent> =

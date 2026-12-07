@@ -192,7 +192,7 @@ class ShortcutsTest {
     fun debugEntriesAreIdenticalToRelease() {
         val main = File("src/main/res/xml/bento_shortcuts.xml").readText()
         val debug = File("../../app/src/debug/res/xml/bento_shortcuts.xml").readText()
-        val body = Regex("<shortcut\\b[\\s\\S]*?</shortcut>")
+        val body = Regex("""<shortcut\b[\s\S]*?</shortcut>""")
         assertEquals(body.findAll(main).map { it.value }.toList(), body.findAll(debug).map { it.value }.toList().dropLast(1))
     }
 }

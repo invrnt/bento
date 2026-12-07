@@ -83,11 +83,11 @@ object LibrarySeeder {
         val root = BentoDevice.call(endpoint, "GET", "/api/drive/items?limit=200")["items"]!!.jsonArray.map { it.jsonObject }
         val folderId = root.firstOrNull { it["type"]?.jsonPrimitive?.content == "folder" && it["name"]?.jsonPrimitive?.content == FOLDER }
             ?.get("id")?.jsonPrimitive?.content
-            ?: BentoDevice.call(endpoint, "POST", "/api/drive/folders", "{\"name\":\"$FOLDER\"}")["id"]!!.jsonPrimitive.content
+            ?: BentoDevice.call(endpoint, "POST", "/api/drive/folders", """{"name":"$FOLDER"}""")["id"]!!.jsonPrimitive.content
         val existing = countItems(endpoint, folderId)
         for (i in existing until FILES) {
             val name = "$FILE_PREFIX%04d.txt".format(i)
-            val text = "Factura $i\nCliente Bento\nTotal ${(i * 37) % 1000},00\n"
+            val text = listOf("Factura $i", "Cliente Bento", "Total ${(i * 37) % 1000},00").joinToString("\n", postfix = "\n")
             BentoDevice.upload(endpoint, name, "text/plain", text.toByteArray(), mode = "drive", folderId = folderId)
         }
     }
