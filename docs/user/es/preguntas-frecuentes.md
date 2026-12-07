@@ -16,6 +16,14 @@ Sí ve lo que tú decides enviar sin cifrar: las copias que compartes en un chat
 
 No. Bento usa la API de Telegram con su propio identificador de aplicación y **no está afiliado a Telegram** ni respaldado por Telegram.
 
+## ¿Lo permiten las condiciones de Telegram?
+
+Bento es una app de Telegram de terceros. Usa la API oficial de Telegram (MTProto), la misma que usan todas las apps de Telegram, con el identificador de aplicación registrado de Bento (si compilas Bento tú mismo, registras el tuyo). Inicias sesión con tu propia cuenta, y Bento solo guarda tus propios archivos, cifrados, en canales privados que crea en esa cuenta. Solo actúa sobre otros chats cuando tú se lo pides: al compartir una copia o al importar de un chat que eliges.
+
+Tu cuenta sigue sujeta a las [Condiciones de servicio de Telegram](https://telegram.org/tos), y Bento debe cumplir las [Condiciones de la API de Telegram](https://core.telegram.org/api/terms). Hicimos Bento para respetarlas, pero **no podemos garantizar cómo las aplica Telegram**: es decisión de Telegram, y las condiciones pueden cambiar. Telegram puede limitar o bloquear las cuentas que abusan de su API, por ejemplo con demasiadas peticiones («flood»).
+
+Para quedarse lejos de esos límites, Bento limita cuántas transferencias hace a la vez, espera lo que Telegram pida cada vez que le dice que vaya más despacio (Actividad muestra entonces «Telegram pidió esperar un poco») y luego sigue solo. Como exigen las condiciones de la API, nunca usa lo que llega desde Telegram (tu Bandeja o los chats que importas) para el reconocimiento de texto ni para la búsqueda inteligente. Como con cualquier servicio que no controlas, conserva otra copia de lo que no puedes perder.
+
 ## ¿Puedo usar Bento sin Telegram?
 
 Sí. En la bienvenida elige **Usar solo en este equipo**: tu biblioteca se queda en ese equipo, sin nube, sin sincronización con otros dispositivos y sin kit de recuperación.

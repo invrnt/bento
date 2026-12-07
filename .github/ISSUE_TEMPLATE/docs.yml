@@ -1,0 +1,56 @@
+name: Documentation or translation · Documentación o traducción
+description: A mistake, gap or missing translation in the docs or app text. Un error o una traducción que falta.
+labels: ["documentation", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Puedes escribir en español o en inglés. Spanish is Bento's default language and every user-facing
+        text also exists in English. For a small fix, a pull request is just as welcome as an issue.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem? · ¿Qué tipo de problema?
+      options:
+        - Wrong or outdated information
+        - Missing documentation
+        - Unclear or confusing wording
+        - Missing or wrong translation (Spanish / English)
+        - Broken link or image
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language · Idioma
+      options:
+        - English
+        - Español
+        - Both · Ambos
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Where? · ¿Dónde?
+      description: A link, a file path (e.g. docs/user/en/faq.md) or the screen in the app (e.g. Settings › Devices).
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing? · ¿Qué está mal o qué falta?
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested text · Texto sugerido
+      description: Optional. Your wording, in one or both languages.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to send a pull request for this (see CONTRIBUTING.md).

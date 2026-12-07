@@ -16,6 +16,14 @@ It does see what you choose to send unencrypted: copies you share to a chat and 
 
 No. Bento uses the Telegram API with its own application ID and **is not affiliated with Telegram** or endorsed by Telegram.
 
+## Is this allowed by Telegram’s terms?
+
+Bento is a third-party Telegram app. It uses Telegram’s official API (MTProto), the one every Telegram app uses, with Bento’s own registered application ID (if you build Bento from source, you register your own). You sign in with your own account, and Bento keeps only your own files, encrypted, in private channels it creates in that account. It only acts on other chats when you ask it to: sharing a copy or importing from a chat you choose.
+
+Your account remains subject to Telegram’s [Terms of Service](https://telegram.org/tos), and Bento must follow the [Telegram API Terms of Service](https://core.telegram.org/api/terms). We built Bento to respect them, but **we cannot promise how Telegram applies its terms**: that is Telegram’s decision, and the terms can change. Telegram may limit or ban accounts that abuse its API, for example by sending too many requests (“flood”).
+
+To stay well within the limits, Bento limits how many transfers run at once, waits as long as Telegram asks whenever it says to slow down (Activity then shows “Telegram asked to wait a little”) and carries on by itself afterwards. As the API terms require, it never uses what comes from Telegram (your inbox or imported chats) for text recognition or smart search. As with any service you don’t control, keep another copy of anything you cannot afford to lose.
+
 ## Can I use Bento without Telegram?
 
 Yes. On the welcome screen choose **Use only on this computer**: your library stays on that computer, with no cloud, no sync with other devices and no recovery kit.

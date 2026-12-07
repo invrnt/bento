@@ -5,8 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks! Puedes escribir en español o en inglés. Some things are out of scope on purpose (public links,
-        an iOS app, shared family vaults, cloud AI, GPU-only features); see `docs/README.md` › Non-Goals.
+        Thanks! Puedes escribir en español o en inglés.
+
+        New ideas start in [Discussions › Ideas](https://github.com/invrnt/bento/discussions/categories/ideas); use
+        this form for a change that was already discussed and agreed, or that a maintainer asked you to file.
+        Check the [roadmap](https://github.com/invrnt/bento/blob/main/ROADMAP.md) first: some things are planned
+        later (an iPhone app, public links, shared family clouds) and some are not planned on purpose (cloud AI,
+        face recognition, GPU-only features).
   - type: dropdown
     id: component
     attributes:

@@ -1,0 +1,37 @@
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Puedes escribir en español o en inglés. The [user guides](https://github.com/invrnt/bento/blob/main/docs/user/README.md)
+        and the FAQ ([English](https://github.com/invrnt/bento/blob/main/docs/user/en/faq.md),
+        [español](https://github.com/invrnt/bento/blob/main/docs/user/es/preguntas-frecuentes.md)) answer many questions.
+
+        This discussion is public: never paste Telegram login codes, sessions, your recovery kit, join codes or keys.
+        Security problems go to a [private report](https://github.com/invrnt/bento/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: Bento version · Versión
+      description: "Settings › About (Ajustes › Acerca de) or `bento --version`."
+      placeholder: 0.1.0
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform · Plataforma
+      options:
+        - Windows
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Linux
+        - Android
+        - CLI (bento command)
+        - Docker / self-hosted
+        - Other / not relevant
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question · Tu pregunta
+      description: What you are trying to do, what you tried, and what happened.
+    validations:
+      required: true
