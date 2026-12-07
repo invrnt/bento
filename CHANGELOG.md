@@ -15,6 +15,14 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop**, **CLI**: the downloadable OCR add-on for Linux failed on every image, so photos and documents got no
+  OCR text. Its build no longer damages a numerical library it ships, and every release now checks it reads a test
+  image.
+- **CLI**: the background daemon no longer picks up a `.env` file from the folder where `bento` was run, which could
+  lock settings such as OCR so that `bento settings set` refused to change them.
+
 ## [0.1.0] - 2026-12-07
 
 ### Added
