@@ -15,6 +15,8 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-07
+
 ### Fixed
 
 - **Desktop**, **CLI**: the downloadable OCR add-on for Linux failed on every image, so photos and documents got no
@@ -77,5 +79,6 @@ turns `[Unreleased]` into the dated release section.
 - Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
   without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/compare/v0.1.0...HEAD
+[unreleased]: https://github.com/invrnt/bento/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/invrnt/bento/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/invrnt/bento/releases/tag/v0.1.0

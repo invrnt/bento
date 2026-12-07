@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Bento"
-    app_version: str = "0.1.0"
+    app_version: str = "0.1.1"
     environment: str = "local"
     runtime_mode: Literal["headless", "desktop"] = Field(
         default="headless", validation_alias=AliasChoices("BENTO_RUNTIME_MODE", "runtime_mode")
