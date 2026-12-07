@@ -22,6 +22,8 @@ turns `[Unreleased]` into the dated release section.
   image.
 - **CLI**: the background daemon no longer picks up a `.env` file from the folder where `bento` was run, which could
   lock settings such as OCR so that `bento settings set` refused to change them.
+- **Backend**: long file names with accents or emoji are now shortened to 255 bytes instead of 255 characters, keeping
+  the extension, so exporting or downloading them no longer fails with "file name too long".
 
 ## [0.1.0] - 2026-12-07
 
