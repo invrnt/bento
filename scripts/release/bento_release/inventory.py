@@ -2,7 +2,8 @@
 
 Two GitHub releases share one product version:
 
-* `vX.Y.Z`: desktop (four targets), CLI (five targets), backend wheel/sdist, SBOMs, installers.
+* `vX.Y.Z`: desktop (four targets), CLI (five targets), runtime addons (five targets), backend wheel/sdist,
+  SBOMs, installers.
 * `android-vX.Y.Z`: the APKs and their update manifests (`--latest=false`, so the desktop updater,
   which reads `releases/latest`, never sees them).
 
@@ -93,6 +94,24 @@ TARGETS: tuple[Target, ...] = (
     Target("cli-macos-arm64", PRODUCT, "macOS Apple silicon", (r"bento-cli-{v}-macos-arm64\.tar\.gz",)),
     Target("cli-windows-x64", PRODUCT, "Windows x64", (r"bento-cli-{v}-windows-x64\.zip",)),
     Target("cli-installers", PRODUCT, "any", (r"install\.sh", r"install\.ps1")),
+    # Optional runtime addons the slim desktop and CLI download from releases/latest/download/ and verify
+    # against SHA256SUMS (apps/api/src/bento/adapters/runtime/addon_manager.py): unversioned names, Node's
+    # platform names (linux|darwin|win32), zip on Windows.
+    *(
+        Target(
+            f"addons-{host}",
+            PRODUCT,
+            built_on,
+            (rf"bento-ocr-{node}\.{ext}", rf"bento-llama-server-{node}\.{ext}"),
+        )
+        for host, node, ext, built_on in (
+            ("linux-x64", "linux-x64", r"tar\.gz", "Linux x64"),
+            ("linux-arm64", "linux-arm64", r"tar\.gz", "Linux arm64"),
+            ("macos-x64", "darwin-x64", r"tar\.gz", "macOS Intel"),
+            ("macos-arm64", "darwin-arm64", r"tar\.gz", "macOS Apple silicon"),
+            ("windows-x64", "win32-x64", "zip", "Windows x64"),
+        )
+    ),
     Target("backend", PRODUCT, "any", (r"bento_api-{v}-py3-none-any\.whl", r"bento_api-{v}\.tar\.gz")),
     Target(
         "sbom",

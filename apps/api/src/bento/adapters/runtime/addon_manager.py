@@ -2,8 +2,8 @@
 
 Base Bento packages ship slim (without RapidOCR/OpenCV or llama-server). When a user enables OCR or
 Smart Search, this module downloads the platform-matched addon archive, verifies its SHA-256 digest
-against the release `SHA256SUMS` (when present) or an explicit digest, safely extracts it into
-`<data_dir>/runtimes/<addon_id>/`, and marks it executable.
+against an explicit digest or the release `SHA256SUMS` (mandatory: no published checksum means no install),
+safely extracts it into `<data_dir>/runtimes/<addon_id>/`, and marks it executable.
 """
 
 from __future__ import annotations
@@ -24,7 +24,10 @@ import zipfile
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    import httpx
 
 LOGGER = logging.getLogger("bento.runtime.addons")
 
@@ -35,6 +38,19 @@ VALID_ADDONS: frozenset[str] = frozenset({"ocr", "llama-server"})
 ADDONS_BASE_URL_ENV = "BENTO_ADDONS_BASE_URL"
 DEFAULT_RELEASE_BASE_URL = "https://github.com/invrnt/bento/releases/latest/download"
 _CHUNK_BYTES = 256 * 1024
+MAX_ADDON_ARCHIVE_BYTES = 1024 * 1024 * 1024  # 1 GiB: refuse anything larger to avoid filling the disk
+_MAX_SHA256SUMS_BYTES = 1024 * 1024
+
+
+class AddonChecksumUnavailableError(RuntimeError):
+    """No SHA-256 digest could be obtained for an addon archive; installing it unverified is refused."""
+
+
+def _normalize_sha256(value: str) -> str | None:
+    digest = value.strip().lower()
+    if len(digest) == 64 and all(c in "0123456789abcdef" for c in digest):
+        return digest
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,8 +141,8 @@ def _parse_sha256sums(text: str) -> dict[str, str]:
         parts = line.split(None, 1)
         if len(parts) != 2:
             continue
-        digest, name = parts[0].lower(), parts[1].strip().lstrip("*")
-        if len(digest) == 64 and all(c in "0123456789abcdef" for c in digest):
+        digest, name = _normalize_sha256(parts[0]), parts[1].strip().lstrip("*")
+        if digest is not None:
             result[name] = digest
     return result
 
@@ -191,6 +207,7 @@ class RuntimeAddonManager:
         base_url: str | None = None,
         app_version: str | None = None,
         bundled_llama_path: Path | None = None,
+        max_archive_bytes: int = MAX_ADDON_ARCHIVE_BYTES,
     ) -> None:
         self._data_dir = data_dir.expanduser().resolve()
         self._base_url = (
@@ -198,6 +215,7 @@ class RuntimeAddonManager:
         ).rstrip("/")
         self._app_version = app_version or "0.1.0"
         self._bundled_llama_path = bundled_llama_path
+        self._max_archive_bytes = max_archive_bytes
         self._live: dict[str, AddonStatus] = {}
         self._tasks: dict[str, asyncio.Task[AddonStatus]] = {}
 
@@ -247,23 +265,29 @@ class RuntimeAddonManager:
         tmp_root = Path(tempfile.mkdtemp(prefix=f".tmp-{addon_id}-", dir=runtimes_root))
         try:
             archive_path = tmp_root / archive_name
-            digest_expected = expected_sha256.lower() if expected_sha256 else None
+            digest_expected: str | None = None
+            if expected_sha256:
+                digest_expected = _normalize_sha256(expected_sha256)
+                if digest_expected is None:
+                    raise ValueError("Invalid expected SHA-256 digest")
             headers = {"User-Agent": f"bento/{self._app_version}"}
             import httpx
 
             async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(30.0, read=120.0)) as client:
                 if digest_expected is None:
-                    try:
-                        sums_resp = await client.get(sums_url, headers=headers)
-                        if sums_resp.status_code == 200:
-                            digest_expected = _parse_sha256sums(sums_resp.text).get(archive_name)
-                    except Exception:  # noqa: BLE001 - optional checksum fetch is best-effort and logged
-                        LOGGER.debug("Optional SHA256SUMS fetch skipped for %s", addon_id)
+                    digest_expected = await self._fetch_published_digest(client, sums_url, archive_name, headers)
 
                 async with client.stream("GET", archive_url, headers=headers) as response:
                     if response.status_code != 200:
                         raise RuntimeError(f"Download failed with HTTP {response.status_code}")
-                    total = int(response.headers.get("content-length", "0") or "0")
+                    try:
+                        total = int(response.headers.get("content-length", "0") or "0")
+                    except ValueError:
+                        total = 0
+                    if total > self._max_archive_bytes:
+                        raise RuntimeError(
+                            f"Addon archive is too large ({total} bytes; limit {self._max_archive_bytes})"
+                        )
                     done = 0
                     self._live[addon_id] = AddonStatus(
                         id=addon_id,
@@ -275,15 +299,19 @@ class RuntimeAddonManager:
                     )
                     with archive_path.open("wb") as handle:
                         async for chunk in response.aiter_bytes(_CHUNK_BYTES):
-                            handle.write(chunk)
                             done += len(chunk)
+                            if done > self._max_archive_bytes:
+                                raise RuntimeError(
+                                    f"Addon archive exceeds the size limit of {self._max_archive_bytes} bytes"
+                                )
+                            handle.write(chunk)
                             self._live[addon_id] = replace(
                                 self._live[addon_id], bytes_done=done, bytes_total=max(total, done)
                             )
 
             self._live[addon_id] = replace(self._live[addon_id], state="verifying")
             actual_sha256 = await asyncio.to_thread(_sha256_file, archive_path)
-            if digest_expected and actual_sha256 != digest_expected:
+            if actual_sha256.lower() != digest_expected:
                 raise RuntimeError("Downloaded addon failed SHA-256 verification")
 
             extract_dir = tmp_root / "extract"
@@ -344,6 +372,26 @@ class RuntimeAddonManager:
             return failed
         finally:
             shutil.rmtree(tmp_root, ignore_errors=True)
+
+    async def _fetch_published_digest(
+        self, client: httpx.AsyncClient, sums_url: str, archive_name: str, headers: dict[str, str]
+    ) -> str:
+        """Return the archive digest from the release `SHA256SUMS`, or raise before anything is downloaded."""
+        refusal = f"No SHA-256 checksum published for {archive_name}; refusing to install"
+        try:
+            sums_resp = await client.get(sums_url, headers=headers)
+        except Exception as exc:
+            LOGGER.warning("Could not fetch SHA256SUMS for %s: %s", archive_name, type(exc).__name__)
+            raise AddonChecksumUnavailableError(refusal) from exc
+        if sums_resp.status_code != 200:
+            LOGGER.warning("SHA256SUMS for %s returned HTTP %s", archive_name, sums_resp.status_code)
+            raise AddonChecksumUnavailableError(refusal)
+        body = sums_resp.content[:_MAX_SHA256SUMS_BYTES].decode("utf-8", errors="replace")
+        digest = _parse_sha256sums(body).get(archive_name)
+        if digest is None:
+            LOGGER.warning("SHA256SUMS has no entry for %s", archive_name)
+            raise AddonChecksumUnavailableError(refusal)
+        return digest
 
     def remove(self, addon_id: str) -> AddonStatus:
         if addon_id not in VALID_ADDONS:

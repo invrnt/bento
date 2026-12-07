@@ -121,8 +121,9 @@ export BENTO_ANDROID_CERT_SHA256=…  BENTO_SITE_HOST=…
 
 Python 3.11+, uv, Node.js 24 (`mise install node@24`; desktop packaging refuses Node 26), `ssh-keygen`, `gh`,
 JDK 17 and the Android SDK for Android, and `dpkg-deb` + `fakeroot` for the `.deb` packages (Arch:
-`sudo pacman -S dpkg fakeroot`). The desktop and CLI builds compile `llama-server` for smart search, so they
-also need CMake and a C/C++ toolchain ([smart search](smart-search.md#llama-server)). `npx` downloads `@cyclonedx/cyclonedx-npm@6.0.1` on first use; Gradle
+`sudo pacman -S dpkg fakeroot`). The `addons` component (and a desktop or CLI build with
+`BENTO_BUNDLE_LLAMA_SERVER=1`) compiles `llama-server` for smart search, so it also needs CMake and a C/C++
+toolchain ([smart search](smart-search.md#llama-server)). `npx` downloads `@cyclonedx/cyclonedx-npm@6.0.1` on first use; Gradle
 downloads the CycloneDX plugin 3.6.1.
 
 ## What this Linux machine builds
@@ -132,11 +133,48 @@ downloads the CycloneDX plugin 3.6.1.
 | CycloneDX SBOMs: Python (`uv export --format cyclonedx1.5`, desktop extra), npm (`@cyclonedx/cyclonedx-npm` 6.0.1 on the web and desktop lock files) | `sbom` | `bento-X.Y.Z-python.cdx.json`, `bento-X.Y.Z-npm-{web,desktop}.cdx.json` |
 | Backend wheel and sdist (`uv build`) | `backend` | `bento_api-X.Y.Z-py3-none-any.whl`, `bento_api-X.Y.Z.tar.gz` |
 | CLI (PyInstaller), smoke-tested (`--version`, daemon start/status/stop), `.deb`, installers | `cli` | `bento-cli-X.Y.Z-linux-x64.tar.gz`, `bento-cli_X.Y.Z_amd64.deb`, `install.sh`, `install.ps1` |
+| Runtime addons the slim desktop and CLI download on demand (see [Runtime addons](#runtime-addons)) | `addons` | `bento-ocr-linux-x64.tar.gz`, `bento-llama-server-linux-x64.tar.gz` |
 | Desktop Linux x64 (Electron Forge), smoke-tested, verified | `desktop` | `bento-desktop_X.Y.Z_amd64.deb` (Forge names it after the npm package; not yet built on this machine, see below), `Bento-linux-x64-X.Y.Z.zip`, `bento-update-linux-x64.json`, `SHA256SUMS-linux-x64` |
 | Android APKs via [`apps/android/scripts/release.sh`](android-release.md) | `android` | `bento-android-X.Y.Z-{arm64-v8a,universal}.apk`, `bento-update-android-*.json(.sig)`, `SHA256SUMS-android-X.Y.Z.txt` |
 | Android SBOMs: Gradle (CycloneDX plugin 3.6.1 through an init script, `releaseRuntimeClasspath`) and the Android Python profile | `android-sbom` | `bento-X.Y.Z-android-{gradle,python}.cdx.json` |
 
-On macOS and Windows the default is `desktop,cli`; on Linux arm64 it is `cli`.
+On macOS and Windows the default is `desktop,cli,addons`; on Linux arm64 it is `cli,addons`.
+
+### Runtime addons
+
+The base desktop app and CLI ship without RapidOCR and without `llama-server`. When a user turns on OCR or smart
+search, the app downloads `https://github.com/invrnt/bento/releases/latest/download/<archive>` and refuses to
+install it unless the release's `SHA256SUMS` lists that exact file name
+([`addon_manager.py`](../../apps/api/src/bento/adapters/runtime/addon_manager.py)). So every host that builds the
+desktop app or the CLI also builds `addons`, and **a release without them is incomplete**: `REPORT.md` lists the
+`addons-<host>` targets as missing and `publish` refuses until they are present (or knowingly allowed with
+`--allow-missing addons-<host>`, which leaves OCR and smart search uninstallable on that platform).
+
+| Target | Built on | Archives (unversioned; `releases/latest` serves them) |
+|---|---|---|
+| `addons-linux-x64` | Linux x64 | `bento-ocr-linux-x64.tar.gz`, `bento-llama-server-linux-x64.tar.gz` |
+| `addons-linux-arm64` | Linux arm64 | `bento-ocr-linux-arm64.tar.gz`, `bento-llama-server-linux-arm64.tar.gz` |
+| `addons-macos-x64` | macOS Intel | `bento-ocr-darwin-x64.tar.gz`, `bento-llama-server-darwin-x64.tar.gz` |
+| `addons-macos-arm64` | macOS Apple silicon | `bento-ocr-darwin-arm64.tar.gz`, `bento-llama-server-darwin-arm64.tar.gz` |
+| `addons-windows-x64` | Windows x64 | `bento-ocr-win32-x64.zip`, `bento-llama-server-win32-x64.zip` |
+
+The names use Node's platform names (`linux`, `darwin`, `win32`), unlike the CLI archives (`macos`, `windows`),
+because the addon manager builds them that way. What goes in each archive:
+
+- **`bento-ocr`**: the PyInstaller onedir of [`apps/api/packaging/bento-ocr.spec`](../../apps/api/packaging/bento-ocr.spec)
+  (`uv run --frozen --extra ocr --extra desktop pyinstaller …`), smoke-tested with `bento-ocr --help` before it is
+  archived. `--help` only proves the frozen interpreter starts; `--check` would load RapidOCR, which may download
+  models, so the release does not run it.
+- **`llama-server`**: the pinned build of [`scripts/build-llama-server.sh`](../../scripts/build-llama-server.sh)
+  (`.ps1` on Windows) with its libraries and licenses, smoke-tested with `llama-server --version`. It reuses
+  `dist/llama-server/<platform>-<arch>/` when it already matches the pin.
+
+On Linux and macOS the component runs [`scripts/build-addons.sh`](../../scripts/build-addons.sh) `--out <work dir>`
+(also usable by hand; it writes its own `SHA256SUMS` with `sha256sum` or `shasum -a 256`). On Windows the tool
+does the same steps in Python and writes `.zip` files. Afterwards it checks that each archive contains its
+executable (`bento-ocr`/`llama-server`, `.exe` on Windows; the installer picks the shallowest match) and copies
+the archives into `vX.Y.Z/`, where they are listed in the signed `SHA256SUMS` like every other asset.
+`BENTO_SKIP_LLAMA_SERVER=1` builds only the OCR addon in a dry run; a release build refuses it.
 
 Without `dpkg-deb` and `fakeroot` a dry run builds the desktop `.zip` only (no `.deb`, so no Linux update
 manifest) and skips the CLI `.deb`, and says so in `REPORT.md`; a release build refuses. The `.deb` file names
@@ -198,7 +236,8 @@ tool and imported (below).
 ### Building on Windows and macOS
 
 On each machine, with the repository at the release commit (`git fetch --tags && git checkout vX.Y.Z`),
-Python 3.11+, uv, Node 24, and the signing environment of [desktop signing](../desktop/releasing.md):
+Python 3.11+, uv, Node 24, CMake and a C/C++ toolchain (the `llama-server` addon; Visual Studio Build Tools
+on Windows), and the signing environment of [desktop signing](../desktop/releasing.md):
 
 ```sh
 # macOS (once on Apple silicon and once on Intel, or the Intel row on an Intel Mac)
@@ -214,12 +253,12 @@ $env:BENTO_TELEGRAM_API_ID = "…"; $env:BENTO_TELEGRAM_API_HASH = "…"; $env:B
 py scripts\release\bento-release build --release --for-import
 ```
 
-On those machines the tool builds `desktop,cli`, checks the clean tree and the signed tag at HEAD and the
+On those machines the tool builds `desktop,cli,addons`, checks the clean tree and the signed tag at HEAD and the
 production build values, and writes the per-target `SHA256SUMS-<target>` and update manifest. `--for-import`
 drops only what belongs to the Linux release machine: the release signing key, the update-manifest key and the
 local-CI evidence (local CI ran on Linux for the same commit). Their `SHA256SUMS` stays unsigned; the update
 manifests and the final `SHA256SUMS` are signed after `import`. A Linux arm64 machine (for example a Raspberry
-Pi) builds `cli-linux-arm64` the same way (`--only cli`).
+Pi) builds `cli-linux-arm64` and `addons-linux-arm64` the same way (the default there is `cli,addons`).
 
 Before building there, check the signing: macOS `codesign --verify --deep --strict` and
 `spctl -a -t exec -vv` on the `.app`, `xcrun stapler validate` on the `.dmg`; Windows

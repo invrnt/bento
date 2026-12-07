@@ -109,6 +109,21 @@ Global flags: `--json`, `--profile NAME`, `--target auto|desktop|daemon` (defaul
 
 `bento settings [ls]` · `settings get KEY` · `settings set KEY=VALUE…` (validated with the server's `validate` endpoint first) · `settings schema` · `bento doctor` (connectivity, versions, data dir, Telegram, relay, disk) · `bento version`.
 
+### Optional add-ons
+
+Optional runtime add-ons over `GET /api/addons`, `POST /api/addons/{id}/install` and `DELETE /api/addons/{id}`
+(`ADDON` is `ocr` or `llama-server`; other values are a usage error, exit `2`).
+
+| Command | Behavior |
+|---|---|
+| `bento addons [list]` | `{"items": [AddonStatus]}`; human table with id, state, source and download progress. |
+| `bento addons install ADDON [--no-wait]` | Starts the download and polls `GET /api/addons` every second until `ready` or `error`. Waits up to the global `--timeout` (default 1800 s). Progress goes to stderr only: a TTY bar for humans, `{"event": "addon_progress", id, state, bytes_done, bytes_total}` NDJSON lines with `--json`. Prints the final `AddonStatus`. `--no-wait` prints the status returned by the POST (`downloading`, or `ready` when already installed). |
+| `bento addons remove ADDON [--yes]` | Deletes a downloaded add-on and prints its new `AddonStatus`. Needs `--yes` off a TTY (`confirmation_required`, exit `2`). |
+
+`AddonStatus`: `{id, installed, state: "not_installed|downloading|verifying|ready|error", source: "none|builtin|bundled|downloaded", bytes_done, bytes_total, error: string|null}`.
+
+Errors: `addon_install_failed` (exit `1`; `details: {addon, state, error, status}` where `error` is the backend message, e.g. the release `SHA256SUMS` has no digest for the archive), `addon_install_timeout` (exit `1`; `details: {addon, state, status}`; the download continues in the background), `addon_not_found` (exit `3`).
+
 ### Runtime
 
 `bento daemon start|stop|restart|status|logs [-f]|run` · `bento daemon install-service` / `uninstall-service` (systemd user unit on Linux, launchd agent on macOS; Windows: not supported, `start` on demand works) · `bento completion bash|zsh|fish|powershell`.

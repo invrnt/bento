@@ -58,6 +58,12 @@ Path semantics, limits, and the headless `BENTO_API_TOKEN` / desktop `BENTO_DESK
 - `POST /api/jobs/{job_id}/retry`: retry failed job.
 - `POST /api/admin/reindex`: enqueue reindex jobs.
 
+## Runtime Addons
+
+- `GET /api/addons`: `{items}` status of the optional `ocr` and `llama-server` runtimes.
+- `POST /api/addons/{addon_id}/install`: starts a background download (mandatory SHA-256 check); returns the status.
+- `DELETE /api/addons/{addon_id}`: removes a downloaded addon. Details: `addons-contract.md`.
+
 ## Storage And Backup
 
 - `GET /api/storage/local`: `{cache_bytes, cache_files, pinned_bytes, pinned_count, cache_limit_bytes, thumbs_bytes}`.

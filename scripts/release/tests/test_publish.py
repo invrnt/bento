@@ -102,6 +102,11 @@ class PublishTest(TempDirTest):
             "cli-macos-x64",
             "cli-macos-arm64",
             "cli-windows-x64",
+            "addons-linux-x64",
+            "addons-linux-arm64",
+            "addons-macos-x64",
+            "addons-macos-arm64",
+            "addons-windows-x64",
             "sbom",
         }
 

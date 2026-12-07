@@ -2,7 +2,8 @@
 
 Layout of the output directory:
 
-    v<version>/           assets of the GitHub release vX.Y.Z (desktop, CLI, backend, SBOMs, installers)
+    v<version>/           assets of the GitHub release vX.Y.Z (desktop, CLI, runtime addons, backend, SBOMs,
+                          installers)
     android-v<version>/   assets of the GitHub release android-vX.Y.Z (APKs, update manifests, Gradle SBOM)
     notes/<tag>.md        release notes from CHANGELOG.md
     private/              never published (R8 mappings)
@@ -23,17 +24,19 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from bento_release import changelog, inventory, signing, versioning
 from bento_release.runner import Runner, StepError, find_node_dir, say, tool_version
 
-COMPONENTS = ("sbom", "backend", "cli", "desktop", "android", "android-sbom")
+COMPONENTS = ("sbom", "backend", "cli", "desktop", "addons", "android", "android-sbom")
 LINUX_ONLY = {"android", "android-sbom"}
 CYCLONEDX_NPM = "@cyclonedx/cyclonedx-npm@6.0.1"
 CYCLONEDX_GRADLE_INIT = "scripts/release/sbom/cyclonedx.init.gradle.kts"
-MIN_FREE_GB = {"desktop": 6, "android": 6, "android-sbom": 1, "cli": 2, "backend": 1, "sbom": 1}
+MIN_FREE_GB = {"desktop": 6, "android": 6, "android-sbom": 1, "cli": 2, "addons": 3, "backend": 1, "sbom": 1}
 # Machine-local log that `scripts/local-ci.sh --record` appends to; kept out of the repository.
 EVIDENCE_ENV = "BENTO_LOCAL_CI_LOG"
 
@@ -51,6 +54,9 @@ LLAMA_BUILD_PS1 = "scripts/build-llama-server.ps1"
 SKIP_LLAMA_SERVER_ENV = "BENTO_SKIP_LLAMA_SERVER"
 BUNDLE_LLAMA_SERVER_ENV = "BENTO_BUNDLE_LLAMA_SERVER"
 ALLOWED_SIGNERS = "scripts/release/allowed_signers"
+# Optional runtime addons (OCR helper, llama-server) the base desktop and CLI download on demand.
+BUILD_ADDONS_SH = "scripts/build-addons.sh"
+OCR_ADDON_SPEC = "apps/api/packaging/bento-ocr.spec"
 
 
 class ReleaseError(Exception):
@@ -110,17 +116,56 @@ def host_id() -> str:
 
 
 def default_components() -> tuple[str, ...]:
+    """Every host that builds the desktop app or the CLI also builds the runtime addons they download."""
     if sys.platform.startswith("linux") and host_id() == "linux-x64":
         return COMPONENTS
     if sys.platform.startswith("linux"):
-        return ("cli",)  # Linux arm64: the CLI is the only artifact built there
-    return ("desktop", "cli")
+        return ("cli", "addons")  # Linux arm64: no desktop build there
+    return ("desktop", "cli", "addons")
+
+
+def node_target(host: str | None = None) -> str:
+    """<platform>-<arch> with Node's names (linux|darwin|win32): llama-server folders and addon archives."""
+    system, arch = (host or host_id()).split("-", 1)
+    node_system = {"linux": "linux", "macos": "darwin", "windows": "win32"}[system]
+    return f"{node_system}-{arch}"
 
 
 def llama_server_dir(root: Path) -> Path:
     """dist/llama-server/<platform>-<arch> (Node names), the build scripts' output folder."""
-    platform_name = {"linux": "linux", "macos": "darwin", "windows": "win32"}[host_id().split("-")[0]]
-    return root / "dist" / "llama-server" / f"{platform_name}-{host_id().split('-')[1]}"
+    return root / "dist" / "llama-server" / node_target()
+
+
+def addon_archive_names(host: str | None = None) -> dict[str, str]:
+    """Addon id -> archive file name, exactly as the addon manager's `addon_archive_name` builds it."""
+    target = node_target(host)
+    ext = "zip" if target.startswith("win32-") else "tar.gz"
+    return {"ocr": f"bento-ocr-{target}.{ext}", "llama-server": f"bento-llama-server-{target}.{ext}"}
+
+
+def addon_executable(addon_id: str, *, windows: bool | None = None) -> str:
+    base = "bento-ocr" if addon_id == "ocr" else "llama-server"
+    return f"{base}.exe" if (sys.platform == "win32" if windows is None else windows) else base
+
+
+def archive_has_executable(archive: Path, executable: str) -> bool:
+    """True when a regular file named `executable` is inside the archive (the installer finds it by name)."""
+    if archive.name.endswith(".zip"):
+        with zipfile.ZipFile(archive) as handle:
+            return any(not info.is_dir() and Path(info.filename).name == executable for info in handle.infolist())
+    with tarfile.open(archive, "r:*") as handle:
+        return any(member.isfile() and Path(member.name).name == executable for member in handle.getmembers())
+
+
+def zip_directory(source: Path, archive: Path) -> Path:
+    """Zips `source` with its folder name as the top-level entry (like `tar -C parent name`)."""
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    archive.unlink(missing_ok=True)
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as handle:
+        for path in sorted(source.rglob("*")):
+            if path.is_file():
+                handle.write(path, Path(source.name) / path.relative_to(source))
+    return archive
 
 
 def llama_build_command(root: Path) -> list[str]:
@@ -267,6 +312,8 @@ class Build:
                 problems.append(
                     "cmake not found: BENTO_BUNDLE_LLAMA_SERVER=1 compiles llama-server (scripts/build-llama-server.sh)"
                 )
+        if "addons" in o.components and os.environ.get(SKIP_LLAMA_SERVER_ENV) != "1" and not shutil.which("cmake"):
+            problems.append(f"cmake not found: the addons component compiles llama-server ({LLAMA_BUILD_SH})")
         needs_node = {"sbom", "cli", "desktop", "android"} & set(o.components)
         if needs_node and not self.node_dir:
             problems.append(
@@ -553,6 +600,70 @@ class Build:
         shutil.rmtree(self.root / "dist/desktop", ignore_errors=True)
         return names
 
+    def c_addons(self) -> list[str]:
+        """bento-ocr and llama-server archives for this host, downloaded on demand by the slim desktop and CLI."""
+        out = self.work / "addons"
+        shutil.rmtree(out, ignore_errors=True)
+        names = addon_archive_names()
+        addons = ["ocr", "llama-server"]
+        if os.environ.get(SKIP_LLAMA_SERVER_ENV) == "1":
+            if self.o.release:
+                raise StepError("addons", f"{SKIP_LLAMA_SERVER_ENV}=1: a release needs the llama-server addon")
+            addons = ["ocr"]
+            self.report.notes.append(f"llama-server addon skipped ({SKIP_LLAMA_SERVER_ENV}=1)")
+        if sys.platform == "win32":
+            self._addons_windows(out, addons, names)
+        else:
+            only = "all" if len(addons) == 2 else addons[0]
+            self.runner.run("addons-build", ["bash", BUILD_ADDONS_SH, "--out", str(out), "--only", only], timeout=10800)
+        files = []
+        for addon in addons:
+            archive = out / names[addon]
+            if not archive.is_file():
+                raise StepError("addons", f"{archive.name} was not produced")
+            if not archive_has_executable(archive, addon_executable(addon)):
+                raise StepError("addons", f"{archive.name} does not contain {addon_executable(addon)}")
+            files.append(archive)
+        return copy_into(files, self.product)
+
+    def _addons_windows(self, out: Path, addons: list[str], names: dict[str, str]) -> None:
+        """Windows counterpart of scripts/build-addons.sh: same inputs, zip archives, smoke before archiving."""
+        if "ocr" in addons:
+            work = out / ".work-ocr"
+            self.runner.run(
+                "addons-ocr-build",
+                [
+                    "uv",
+                    "run",
+                    "--project",
+                    "apps/api",
+                    "--frozen",
+                    "--extra",
+                    "ocr",
+                    "--extra",
+                    "desktop",
+                    "pyinstaller",
+                    str(self.root / OCR_ADDON_SPEC),
+                    "--noconfirm",
+                    "--clean",
+                    "--distpath",
+                    str(work / "dist"),
+                    "--workpath",
+                    str(work / "build"),
+                ],
+            )
+            bundle = work / "dist" / "bento-ocr"
+            # `--help` starts the frozen interpreter without loading RapidOCR (`--check` may download models).
+            self.runner.run("addons-ocr-smoke", [str(bundle / addon_executable("ocr")), "--help"])
+            zip_directory(bundle, out / names["ocr"])
+            shutil.rmtree(work, ignore_errors=True)
+        if "llama-server" in addons:
+            # A no-op when dist/llama-server/<target> already matches the pin.
+            self.runner.run("llama-server-build", llama_build_command(self.root), timeout=10800)
+            llama = llama_server_dir(self.root)
+            self.runner.run("addons-llama-server-smoke", [str(llama / addon_executable("llama-server")), "--version"])
+            zip_directory(llama, out / names["llama-server"])
+
     def _android_wheels(self) -> None:
         dist = self.root / "apps/android/python-wheels/dist"
         if dist.exists():
@@ -720,6 +831,8 @@ class Build:
             return target_id in {f"cli-{host}", "cli-installers"}
         if component == "desktop":
             return target_id == f"desktop-{host}"
+        if component == "addons":
+            return target_id == f"addons-{host}"
         return False
 
 
