@@ -126,9 +126,9 @@ node_dir() {
 # ---------------------------------------------------------------- internal: run a command holding the emulator
 emulator_run() {
   local adb="$SDK/platform-tools/adb" emu="$SDK/emulator/emulator"
-  # Start the adb server without our lock fds (7: heavy lane, 9: emulator): a server forked while one is open keeps
-  # that lock until it exits, which blocks every later run.
-  "$adb" start-server >/dev/null 2>&1 7>&- 9>&-
+  # Start the adb server without our lock fds (6: node_modules cache, 7: heavy lane, 8: Android slot, 9: emulator): a
+  # server forked while one is open keeps that lock until it exits, which blocks every later run.
+  "$adb" start-server >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&-
   mkdir -p "$(dirname "$EMU_LOCK")"
   exec 9>"$EMU_LOCK"
   log "waiting for emulator lock $EMU_LOCK (max ${EMU_LOCK_WAIT}s)"
@@ -166,7 +166,7 @@ if [[ "${1:-}" == "__emulator-run" ]]; then shift; emulator_run "$@"; exit $?; f
 # they run through their feature scripts (one `am instrument` per journey), which boot and stop their own AVD.
 journey_script() {
   local adb="$SDK/platform-tools/adb"
-  "$adb" start-server >/dev/null 2>&1 7>&- 9>&- # see emulator_run
+  "$adb" start-server >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- # see emulator_run
   mkdir -p "$(dirname "$EMU_LOCK")"
   exec 9>"$EMU_LOCK"
   log "waiting for emulator lock $EMU_LOCK (max ${EMU_LOCK_WAIT}s)"
