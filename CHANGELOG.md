@@ -13,9 +13,9 @@ who use Bento, start it with the component in bold (**Desktop**, **Android**, **
 how Bento is built or verified. At release time `bento-release version bump` (or `changelog cut`)
 turns `[Unreleased]` into the dated release section.
 
-No version has been published yet; the entries under `[Unreleased]` are the first release, `0.1.0`.
-
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-07
 
 ### Added
 
@@ -40,9 +40,15 @@ No version has been published yet; the entries under `[Unreleased]` are the firs
 - **Relay:** pairing relay on Cloudflare Workers and Durable Objects that only sees ciphertext.
 - **Desktop:** one-click search by meaning in Settings › Smart search. Only when you turn it on, Bento
   downloads a pinned EmbeddingGemma 2 model (about 310 MB, Apache-2.0) from Hugging Face, or from its
-  GitHub mirror, checks its SHA-256 and runs it on the device with a bundled, signed `llama-server`
-  (llama.cpp `b12777`, built from verified source) and the sqlite-vec index; the CLI bundle and the Docker
-  image include the same server. Nothing about your files leaves the device.
+  GitHub mirror, checks its SHA-256 and runs it on the device with `llama-server` (llama.cpp `b12777`, built
+  from verified source) and the sqlite-vec index. Nothing about your files leaves the device.
+- **Desktop:** slim installers: on-device OCR and the smart-search server are optional add-ons, downloaded
+  on demand from the release and checked against its `SHA256SUMS`.
+- **Desktop:** a file-explorer Drive: drag and drop to move (also onto breadcrumbs), rectangle selection,
+  right-click menus in Drive, Photos, Albums, Trash and Documents, and keyboard shortcuts with a help dialog.
+- **Desktop:** photo backup and gallery: choose camera folders, capture times placed in their own time zone,
+  a date-grouped timeline, fast WebP thumbnails and encrypted thumbnail bundles shared between devices.
+- **Desktop:** Linux installer script (`install-desktop.sh`) next to the `.deb` and `.zip`.
 - **Site:** public site with downloads, the `/join` pairing page, Android App Links and the legal pages.
 - **Releases:** local release tool (`scripts/release/bento-release`) with a single `VERSION`, signed
   `SHA256SUMS`, CycloneDX SBOMs for the Python, npm and Gradle dependencies, and this changelog.
@@ -58,5 +64,8 @@ No version has been published yet; the entries under `[Unreleased]` are the firs
   release host.
 - Pillow 13.0.0 (also built for Android) and Starlette 1.10 to close known image-parsing and
   request-handling advisories; image decoding limited to the formats Bento uses.
+- Electron 43.8.1, cryptography 50 (48.0.1 on Intel Macs), anyio, certifi and urllib3 updated to releases
+  without known advisories.
 
-[unreleased]: https://github.com/invrnt/bento/commits/main
+[unreleased]: https://github.com/invrnt/bento/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/invrnt/bento/releases/tag/v0.1.0

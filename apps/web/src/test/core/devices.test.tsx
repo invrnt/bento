@@ -263,10 +263,22 @@ describe("devices", () => {
   });
 
   it("shows when each device was added when two share a name", async () => {
+    // Fixed seen times (twin first): two `Date.now()` calls can differ by a millisecond and flip the order.
+    const seen = Date.now() - 5 * 60_000;
     const twins = [
       device({ current: true, id: "dev_me", last_seen_at: null, name: "laptop · Linux" }),
-      device({ added_at: "2026-09-12T10:00:00Z", id: "dev_twin", name: "Laptop · Linux " }),
-      device({ id: "dev_mac", name: "Portátil de Ana", platform: "macos" }),
+      device({
+        added_at: "2026-09-12T10:00:00Z",
+        id: "dev_twin",
+        last_seen_at: new Date(seen).toISOString(),
+        name: "Laptop · Linux ",
+      }),
+      device({
+        id: "dev_mac",
+        last_seen_at: new Date(seen - 10_000).toISOString(),
+        name: "Portátil de Ana",
+        platform: "macos",
+      }),
     ];
     const api = fakeApi({
       "GET /devices": { items: twins },

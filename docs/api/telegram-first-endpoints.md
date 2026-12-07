@@ -154,7 +154,7 @@ Pairing sessions live in API memory; restarting the API cancels them.
 ```json
 {
   "summary": "up_to_date|uploading|downloading|syncing|paused|offline|attention",
-  "uploads": { "active": 1, "queued": 11, "bytes_total": 1000, "bytes_done": 400, "eta_seconds": 180 },
+  "uploads": { "active": 1, "queued": 11, "bytes_total": 1000, "bytes_done": 400, "eta_seconds": 180, "bytes_per_second": 2400000 },
   "downloads": { "active": 0, "queued": 0, "bytes_total": 0, "bytes_done": 0, "eta_seconds": null },
   "attention": [
     {
@@ -167,6 +167,12 @@ Pairing sessions live in API memory; restarting the API cancels them.
   ]
 }
 ```
+
+`uploads.bytes_per_second` is the live upload speed over the last 10 s, measured as bytes are handed to Telegram in
+the process that serves the request (`adapters/upload_meter.py`): Android, where API and worker share one process.
+It is `null` when that process never uploaded (the desktop API, whose worker is another process) and for downloads,
+and `0` when uploads exist but nothing moved lately. Android polls only this endpoint every 2 s while Actividad or the
+account sheet is on screen and something is moving.
 
 Security attention items:
 

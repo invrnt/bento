@@ -65,6 +65,9 @@
         <item quantity="other">Descargando %d archivos</item>
     </plurals>
     <string name="activity_status_with_eta">%1$s · %2$s</string>
+    <!-- Live upload speed next to "13 GB de 28 GB", e.g. "2,4 MB/s". -->
+    <string name="activity_transfer_speed">%1$s/s</string>
+    <string name="activity_transfer_not_moving">Sin avance ahora</string>
     <plurals name="activity_status_attention">
         <item quantity="one">%d cosa necesita tu atención</item>
         <item quantity="many">%d cosas necesitan tu atención</item>

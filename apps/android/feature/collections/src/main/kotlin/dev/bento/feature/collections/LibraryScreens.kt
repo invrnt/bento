@@ -361,10 +361,12 @@ fun TrashRoute(navigation: CollectionsNavigation) {
     val context = LocalContext.current
     val undoLabel = stringResource(StringsR.string.common_action_undo)
     val scope = rememberCoroutineScope()
+    // Shown from a scope that outlives the effect: clearing the message restarts it and would cancel the snackbar.
+    val messageScope = rememberCoroutineScope()
     LaunchedEffect(message) {
         message?.let {
             vm.messageShown()
-            snackbar.show(it.resolve(context))
+            messageScope.launch { snackbar.show(it.resolve(context)) }
         }
     }
     LaunchedEffect(undo) {

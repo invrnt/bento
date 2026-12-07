@@ -6,6 +6,7 @@ import json
 import math
 import os
 import shutil
+import socket
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -294,8 +295,11 @@ def test_endpoint_serving_other_dims_of_the_same_model_is_used(tmp_path: Path) -
 
 def test_connection_failure_asks_the_runtime_to_ensure_and_retries(tmp_path: Path) -> None:
     async def scenario() -> None:
-        with FakeLlamaServer(api_key=KEY, dims=768) as dead:
-            dead_url = dead.base_url
+        # A bound socket that never listens: connections are refused, and the port cannot be handed to the live
+        # server (a closed fake server's port could be reused by it under parallel load).
+        reserved = socket.socket()
+        reserved.bind(("127.0.0.1", 0))
+        dead_url = f"http://127.0.0.1:{reserved.getsockname()[1]}"
         key = key_file(tmp_path)
         space = EG2.space()
         current = {"info": endpoint(dead_url, space.id, key)}
@@ -314,6 +318,7 @@ def test_connection_failure_asks_the_runtime_to_ensure_and_retries(tmp_path: Pat
             assert calls == ["ensure"]
             assert len(vectors) == 2
             assert [len(batch) for batch in live.state.embedding_inputs()] == [2]
+        reserved.close()
 
     asyncio.run(scenario())
 

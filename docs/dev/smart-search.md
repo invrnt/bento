@@ -20,13 +20,14 @@ Bento builds `llama-server` itself (D4) and never downloads executables at runti
 ```sh
 scripts/build-llama-server.sh                 # Linux, macOS → dist/llama-server/<platform>-<arch>/
 scripts/build-llama-server.sh --print-licenses
-pwsh scripts/build-llama-server.ps1           # Windows, from a Developer PowerShell (clang on arm64)
+pwsh scripts/build-llama-server.ps1           # Windows: MSVC on x64, clang on arm64 (BENTO_LLAMA_TOOLSET overrides)
 ```
 
 - It downloads `https://github.com/ggml-org/llama.cpp/archive/refs/tags/<tag>.tar.gz` into `~/.cache/bento/llama.cpp/` (`%LOCALAPPDATA%\bento\cache\llama.cpp` on Windows; override with `BENTO_LLAMA_CACHE` or `--source-tarball`) and refuses to extract it unless its SHA-256 matches the pin.
 - Flags: `GGML_BACKEND_DL=ON`, `GGML_NATIVE=OFF` and `GGML_CPU_ALL_VARIANTS=ON` on Linux and Windows x64, so one binary picks its CPU backend at runtime (no AVX2 requirement). Windows arm64 has no variants upstream. macOS arm64 uses Metal (embedded library) and Accelerate; macOS x64 is a portable `GGML_NATIVE=OFF` build without Metal. OpenMP, OpenSSL, the web UI and `llama-connect` are off: the server runs `--offline` on loopback.
 - Output: `llama-server`, its shared libraries and CPU variants (rpath `$ORIGIN` / `@loader_path`), `licenses/`, `bento-llama-server.json` (pin, flags, target) and `SHA256SUMS`. A second run with the same pin and flags is a no-op.
 - `BENTO_LLAMA_EXTRA_CMAKE_ARGS` adds flags for experiments; never for releases.
+- `BENTO_LLAMA_CC` and `BENTO_LLAMA_CXX` pick the compiler for llama.cpp alone. The Linux arm64 CPU variants up to Armv9.2 with SME need GCC 14+ or Clang 15+, so `release-build.yml` uses `clang-15` on Ubuntu 22.04, whose GCC 11 rejects them.
 
 Where it ships:
 

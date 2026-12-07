@@ -62,6 +62,7 @@ for j in "${journeys[@]}"; do
   if ! "$adb" shell am instrument -w -r -e class "dev.bento.app.${CLASS:-BackupJourneysTest}#$j" dev.bento.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$OUT/$j.txt" | grep -E "OK \(|FAILURES|Tests run|AssertionError|Exception" ; then status=1; fi
   grep -q "OK (1 test)" "$OUT/$j.txt" || status=1
   "$adb" logcat -d -s BentoJourney:I > "$OUT/$j.logcat" 2>/dev/null || true
+  "$adb" logcat -d > "$OUT/$j.full.logcat" 2>/dev/null || true
   "$adb" logcat -d -b crash,main "*:E" > "$OUT/$j.errors.logcat" 2>/dev/null || true
   mkdir -p "$OUT/screens-${APP_LOCALE:-es-ES}"
   "$adb" pull /sdcard/Android/data/dev.bento.app/files/journeys/. "$OUT/screens-${APP_LOCALE:-es-ES}" >/dev/null 2>&1 || true

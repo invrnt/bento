@@ -1,8 +1,8 @@
 # Releasing Bento
 
 Releases are made and signed on the maintainer's machines with `scripts/release/bento-release`. GitHub Actions
-checks every change ([continuous integration](ci.md)) and can build the unsigned Windows, macOS and Linux arm64
-packages for import, but it never signs or publishes (see [GitHub Actions](#github-actions)). Nothing in this
+checks every change ([continuous integration](ci.md)) and builds the unsigned Windows, macOS and Linux (x64 and
+arm64) packages for import, but it never signs or publishes (see [GitHub Actions](#github-actions)). Nothing in this
 process pushes, tags or publishes unless you run the explicit `publish` step.
 
 Related: [Android release](android-release.md) (APK signing, update manifest, emulator dry run),
@@ -225,14 +225,18 @@ tool, either on GitHub-hosted runners (`release-build.yml`) or on your own machi
 
    ```sh
    source ~/secure/release.env
-   scripts/release/bento-release build --release
+   scripts/release/bento-release build --release --only sbom,backend,android,android-sbom
    ```
+
+   With `release-build.yml` (step 6) the Linux x64 desktop app, CLI and addons come from an Ubuntu 22.04 runner,
+   so they need glibc 2.35 rather than whatever a rolling-release workstation has; build only the rest here. Drop
+   `--only` to build everything this machine can instead.
 
    It refuses unless the tree is clean, both tags are signed and point at HEAD, a local-CI PASS is recorded,
    `allowed_signers` lists a key, the Telegram/relay/site build values and both signing keys are set, and
    `dpkg-deb`/`fakeroot` exist. It stops at the first failing component.
-6. **Windows, macOS and Linux arm64** (the `release-build.yml` workflow or each machine, same commit, see
-   below), then `import` their folders.
+6. **Windows, macOS and Linux** (the `release-build.yml` workflow or each machine, same commit, see below), then
+   `import` their folders.
 7. **Check** `dist/release/X.Y.Z/REPORT.md`: every target present, `SHA256SUMS signed: yes`, no unsigned update
    manifest. Verify as a user would: `bento-release verify dist/release/X.Y.Z/vX.Y.Z`.
 8. **Publish** (explicit; see [Publishing](#publishing)).
@@ -244,7 +248,7 @@ There are two routes. Either way the result is one `dist/release/X.Y.Z/` folder 
 release machine with `bento-release import`, which is where the release is signed.
 
 **With GitHub Actions (`release-build.yml`).** The manual workflow builds the Windows x64, macOS (Apple silicon
-and Intel) and Linux arm64 desktop app, CLI and addons with `bento-release build --release --for-import` on
+and Intel) and Linux x64 desktop app, CLI and addons, and the Linux arm64 CLI and addons, with `bento-release build --release --for-import` on
 GitHub-hosted runners, attaches build-provenance attestations and uploads each runner's `dist/release/X.Y.Z`
 folder as a workflow artifact (kept 14 days). It never publishes. It is dispatched on the tag itself, so the signed
 tag must already be on GitHub (`publish` pushes it again later without effect):
@@ -257,13 +261,17 @@ gh run download <run-id> -D ~/incoming/<run-id>
 scripts/release/bento-release import ~/incoming/<run-id>/release-*
 ```
 
-The artifacts are `release-windows-x64`, `release-macos-x64`, `release-macos-arm64` and `release-linux-arm64`, one
-folder each, and `import` takes them all. The workflow receives only the public build values and the Telegram
+The artifacts are `release-windows-x64`, `release-macos-x64`, `release-macos-arm64`, `release-linux-x64` and
+`release-linux-arm64`, one folder each, and `import` takes them all. The workflow receives only the public build values and the Telegram
 `api_id`/`api_hash`, which ship inside every binary anyway. Those two are secrets of the GitHub environment
 `release-build`, which only `v*` tags may use; the repository has no repository-level Actions secrets. No signing
 key or certificate is ever given to Actions. **These packages are unsigned**: there are no Apple Developer ID or Windows Authenticode
 certificates yet, so macOS Gatekeeper and Windows SmartScreen will warn. If certificates are bought, they will be
 used on a maintainer's macOS or Windows machine (the route below), not in Actions.
+
+To try the workflow before tagging, dispatch a dry run on any branch:
+`gh workflow run release-build.yml --ref main -f release=false`. It uses the empty `release-build-dry-run`
+environment (no Telegram values, no attestations), and its folders can only be imported into a dry run.
 
 **On your own machines.** On each machine, with the repository at the release commit
 (`git fetch --tags && git checkout vX.Y.Z`), Python 3.11+, uv, Node 24, CMake and a C/C++ toolchain (the
@@ -362,7 +370,7 @@ The repository is public, so GitHub Actions runs; every workflow is described in
 
 - `ci.yml` must be green on the release commit of `main`. The local `--full` run is still required, because it
   adds the emulator journeys and records the evidence `build --release` checks.
-- `release-build.yml` (manual, dispatched on a `v*` tag) builds the unsigned Windows, macOS and Linux arm64 folders for
+- `release-build.yml` (manual, dispatched on a `v*` tag) builds the unsigned Windows, macOS and Linux folders for
   `import` (see [Building on Windows and macOS](#building-on-windows-and-macos)). `desktop-native.yml` builds and
   smoke-tests unsigned packages on every platform, but its output is never released.
 - **Signing keys never go into GitHub Actions of this public repository.** The release SSH key, the

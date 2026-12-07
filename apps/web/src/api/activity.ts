@@ -15,6 +15,8 @@ export type TransferStats = {
   bytes_done: number;
   bytes_total: number;
   eta_seconds: number | null;
+  /** Live upload speed (bytes/s) when the API process is the uploader (Android); null on desktop and for downloads. */
+  bytes_per_second?: number | null;
   /** Original uploads of the current batch that reached the remote; downloads report 0. */
   files_done?: number;
   /** Files in the current batch: uploaded + uploading + queued + not yet prepared; downloads report 0. */

@@ -126,6 +126,9 @@ node_dir() {
 # ---------------------------------------------------------------- internal: run a command holding the emulator
 emulator_run() {
   local adb="$SDK/platform-tools/adb" emu="$SDK/emulator/emulator"
+  # Start the adb server without our lock fds (6: node_modules cache, 7: heavy lane, 8: Android slot, 9: emulator): a
+  # server forked while one is open keeps that lock until it exits, which blocks every later run.
+  "$adb" start-server >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&-
   mkdir -p "$(dirname "$EMU_LOCK")"
   exec 9>"$EMU_LOCK"
   log "waiting for emulator lock $EMU_LOCK (max ${EMU_LOCK_WAIT}s)"
@@ -157,6 +160,24 @@ emulator_run() {
   return "$rc"
 }
 if [[ "${1:-}" == "__emulator-run" ]]; then shift; emulator_run "$@"; exit $?; fi
+
+# ---------------------------------------------------------------- internal: a feature's e2e/run_journeys.sh
+# The journey classes need a cleared app, a host harness (fake cloud, relay, desktops) and an app locale per test, so
+# they run through their feature scripts (one `am instrument` per journey), which boot and stop their own AVD.
+journey_script() {
+  local adb="$SDK/platform-tools/adb"
+  "$adb" start-server >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- # see emulator_run
+  mkdir -p "$(dirname "$EMU_LOCK")"
+  exec 9>"$EMU_LOCK"
+  log "waiting for emulator lock $EMU_LOCK (max ${EMU_LOCK_WAIT}s)"
+  flock -w "$EMU_LOCK_WAIT" 9 || { echo "emulator lock not acquired within ${EMU_LOCK_WAIT}s"; return 75; }
+  if "$adb" devices | grep -qE '^emulator-[0-9]+[[:space:]]+device$'; then
+    echo "an emulator is already running: the journey scripts boot their own AVD ($AVD); stop it and rerun"
+    return 1
+  fi
+  ANDROID_HOME="$SDK" AVD="$AVD" "$@"
+}
+if [[ "${1:-}" == "__journey-script" ]]; then shift; journey_script "$@"; exit $?; fi
 
 # ---------------------------------------------------------------- arguments
 STEP_TIMEOUT="${BENTO_CI_STEP_TIMEOUT:-2700}" STEP_TIMEOUT_LONG="${BENTO_CI_STEP_TIMEOUT_LONG:-7200}"
@@ -666,7 +687,19 @@ c_journeys() {
   [[ -n "${WANT[android-affected]:-}${WANT[android-fast]:-}${WANT[android-full]:-}" ]] || android_prepare journeys || return 1
   local gw
   gw="$(build_gradlew "$ACTIVE_GRADLE_WORKERS")"
-  step journeys connected "$MEM_EMULATOR" apps/android "\"$SELF\" __emulator-run $gw :app:connectedDebugAndroidTest :smoke:connectedCheck -Pandroid.testInstrumentationRunnerArguments.notClass=dev.bento.smoke.StartupBenchmark"
+  # In-process instrumented tests (engine smoke, keystore) and :smoke; the journey classes run per feature below.
+  local skip="dev.bento.smoke.StartupBenchmark,dev.bento.app.BackupJourneysTest,dev.bento.app.PhotoBackupJourneysTest"
+  skip+=",dev.bento.app.TrustJourneysTest,dev.bento.app.FilesJourneysTest"
+  # Separate Gradle runs: in one run the two tasks share the emulator in parallel, and :app reinstalling
+  # dev.bento.app kills the app :smoke is driving.
+  step journeys connected "$MEM_EMULATOR" apps/android "\"$SELF\" __emulator-run $gw :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=$skip" || return 1
+  step journeys smoke "$MEM_EMULATOR" apps/android "\"$SELF\" __emulator-run $gw :smoke:connectedCheck -Pandroid.testInstrumentationRunnerArguments.notClass=dev.bento.smoke.StartupBenchmark" || return 1
+  local photo="p01_onlyCameraPreselected p02_firstPhotoOnEmptyRoll p03_whatsappOnlyNew p08_trashedStaysTrashed"
+  photo+=" p09_pick40AndLeave p12_editedOnPhone"
+  step journeys backup "$MEM_EMULATOR" apps/android "OUT=\"$LOG_DIR/journeys-backup\" \"$SELF\" __journey-script feature/settings/e2e/run_journeys.sh" || return 1
+  step journeys photo-backup "$MEM_EMULATOR" apps/android "CLASS=PhotoBackupJourneysTest OUT=\"$LOG_DIR/journeys-photo-backup\" \"$SELF\" __journey-script feature/settings/e2e/run_journeys.sh $photo" || return 1
+  step journeys trust "$MEM_EMULATOR" apps/android "OUT=\"$LOG_DIR/journeys-trust\" \"$SELF\" __journey-script feature/pairing/e2e/run_journeys.sh" || return 1
+  step journeys files "$MEM_EMULATOR" apps/android "OUT=\"$LOG_DIR/journeys-files\" \"$SELF\" __journey-script feature/files/e2e/run_journeys.sh"
 }
 c_benchmarks() {
   [[ -n "${WANT[android-affected]:-}${WANT[android-fast]:-}${WANT[android-full]:-}${WANT[journeys]:-}" ]] || android_prepare benchmarks || return 1

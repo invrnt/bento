@@ -25,7 +25,9 @@ data class TransferStatsDto(
     val queued: Int = 0,
     @SerialName("bytes_total") val bytesTotal: Long = 0,
     @SerialName("bytes_done") val bytesDone: Long = 0,
-    @SerialName("eta_seconds") val etaSeconds: Long? = null
+    @SerialName("eta_seconds") val etaSeconds: Long? = null,
+    /** Live upload speed (embedded backend `upload_meter`); null when unknown, 0 when nothing moved lately. */
+    @SerialName("bytes_per_second") val bytesPerSecond: Long? = null
 ) {
     val count: Int get() = active + queued
     val fraction: Float? get() = if (bytesTotal > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else null
@@ -136,6 +138,10 @@ data class ActivityOverview(
             importFailures.sortedByDescending { it.atMs }.map { AttentionEntry.ImportFailed(it) }
 
     val paused: Boolean get() = policy?.paused == true
+
+    /** Something is (or should be) moving: worth following live while a screen shows it. */
+    val transferring: Boolean
+        get() = activity.uploads.count > 0 || activity.downloads.count > 0 || (backupOn && (backup?.pending ?: 0) > 0)
 
     val offline: Boolean get() = activity.summary == "offline" || engine is EngineState.Degraded
 

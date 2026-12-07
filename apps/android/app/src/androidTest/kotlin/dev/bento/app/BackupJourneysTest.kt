@@ -288,6 +288,11 @@ class BackupJourneysTest {
             journey.capture("backup-setup")
             beforeBackup()
             journey.tap("Respaldar fotos")
+            // Media access is granted, so it opens "Elige qué respaldar" with Camera preselected.
+            journey.waitText("Elige qué respaldar", 60_000)
+            val start = hasText("Respaldar ", substring = true) and hasText("elemento", substring = true) and hasClickAction()
+            journey.waitFor(start, 30_000, merged = true)
+            compose.onNode(start).performClick()
         } else {
             journey.tap(notNow, 90_000)
         }
@@ -297,7 +302,7 @@ class BackupJourneysTest {
     }
 
     private fun signInEnglish() {
-        journey.tap("Use my phone number")
+        journey.phoneStep("Use my phone number", "Phone number")
         journey.type("Phone number", "3001234567")
         journey.tap("Send code")
         if (runCatching { journey.waitText("Enter the code", 20_000) }.isSuccess) journey.type("Telegram code", Journey.FAKE_CODE)

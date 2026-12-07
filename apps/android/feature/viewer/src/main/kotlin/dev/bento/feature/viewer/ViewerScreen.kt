@@ -121,10 +121,12 @@ fun ViewerRoute(args: ViewerArgs, navigation: ViewerNavigation, animatedScope: A
     val locale = LocalConfiguration.current.locales[0]
     val snackbar = remember { BentoSnackbarHostState() }
     val context = LocalContext.current
+    // Shown from a scope that outlives the effect: clearing the message restarts it and would cancel the snackbar.
+    val messageScope = rememberCoroutineScope()
     LaunchedEffect(message) {
         message?.let {
             vm.messageShown()
-            snackbar.show(it.resolve(context))
+            messageScope.launch { snackbar.show(it.resolve(context)) }
         }
     }
     val undoLabel = stringResource(StringsR.string.common_action_undo)

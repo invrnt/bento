@@ -242,7 +242,7 @@ class FilesJourneysTest {
         if (english) {
             journey.tap("I already use Bento on another device", 90_000)
             journey.tap("I don’t have the other device")
-            journey.tap("Use my phone number")
+            journey.phoneStep("Use my phone number", "Phone number")
         } else {
             journey.tap("Ya uso Bento en otro dispositivo", 90_000)
             journey.tap("No tengo el otro dispositivo")

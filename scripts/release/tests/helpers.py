@@ -23,6 +23,17 @@ FIXTURE_FILES = sorted(
 
 HAVE_SSH_KEYGEN = shutil.which("ssh-keygen") is not None
 
+FIXTURE_CHANGELOG = """# Changelog
+
+## [Unreleased]
+
+### Added
+
+- **Desktop:** something worth releasing.
+
+[unreleased]: https://github.com/invrnt/bento/commits/main
+"""
+
 
 class TempDirTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -72,6 +83,8 @@ class TempDirTest(unittest.TestCase):
             target = root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO / relative, target)
+        # The real CHANGELOG changes with every release; the fixture is always "about to release".
+        (root / "CHANGELOG.md").write_text(FIXTURE_CHANGELOG)
         return root
 
     def git(self, root: Path, *args: str) -> str:

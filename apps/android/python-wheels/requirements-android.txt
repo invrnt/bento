@@ -3,7 +3,7 @@
 alembic==1.18.5
 annotated-doc==0.0.7
 annotated-types==0.7.0
-anyio==4.14.1
+anyio==4.14.2
 cffi==1.17.1  # DEVIATION (uv.lock 2.1.1): dependency of the Chaquopy cryptography 42 build
 click==8.4.2
 cryptg==0.6.1  # built locally by build_all.sh (python-wheels/dist)
@@ -12,7 +12,7 @@ fastapi==0.165.0
 greenlet==3.1.1  # DEVIATION (uv.lock 3.5.3): newest Chaquopy-repo cp313 build
 h11==0.16.0
 idna==3.18
-mako==1.3.12
+mako==1.4.3
 markupsafe==3.0.4  # DEVIATION (uv.lock 3.0.3): first release with official android_24 wheels on PyPI
 opentelemetry-api==1.45.2
 pillow==13.0.0  # built locally by build_all.sh (python-wheels/dist)

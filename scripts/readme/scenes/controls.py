@@ -26,6 +26,7 @@ T = {
         "windows": ("Windows", "Windows x64 installer."),
         "android": ("Android", "Android 10 or later, signed APK."),
         "terminal": ("Terminal and AI agents", "CLI for servers, Raspberry Pi and coding agents."),
+        "pick-terminal": "Terminal",
         "source": ("Build from source", "For contributors: API, worker and web on your machine."),
         "text": ("Text edition", "This whole page as plain text."),
         "download-macos": ("Download for macOS", "Download"),
@@ -50,6 +51,7 @@ T = {
         "windows": ("Windows", "Windows x64, instalador."),
         "android": ("Android", "Android 10 o posterior, APK firmado."),
         "terminal": ("Terminal y agentes de IA", "CLI para servidores, Raspberry Pi y agentes de código."),
+        "pick-terminal": "Terminal",
         "source": ("Compilar desde el código", "Para quien contribuye: API, worker y web en tu equipo."),
         "text": ("Edición en texto", "Toda esta página en texto plano."),
         "download-macos": ("Descargar para macOS", "Descargar"),
@@ -86,10 +88,13 @@ KEYS = {  # key -> (icon, primary, quarter width)
     "docs": ("book-open", False, True),
 }
 
+PICKS = ("linux", "macos", "windows", "android", "terminal")  # platform buttons above the drawers, same icons
+
 NAV_SIZE = ((139.667, 48), (54, 40))  # (desktop, mobile): one sixth of the column
 DRAWER_SIZE = ((787.72, 56), (304.56, 60))  # 94% of the column, next to the native disclosure triangle
 HALF_KEY = ((419, 52), (162, 48))
 QUARTER_KEY = ((209.5, 52), (81, 48))
+PICK_SIZE = ((167.6, 56), (64.8, 60))  # one fifth of the column
 
 
 def _plate(s: Scene, x: float, y: float, w: float, h: float, r: float, fill: str, stroke: str | None = None) -> str:
@@ -213,8 +218,34 @@ def _key(key: str) -> Callable[[Ctx], Scene]:
     return build
 
 
+def _pick(key: str) -> Callable[[Ctx], Scene]:
+    """A platform button: a link that opens that platform's drawer. Icon beside the name, or above it on a phone."""
+
+    def build(ctx: Ctx) -> Scene:
+        t = T[ctx.lang]
+        label = t["pick-terminal"] if key == "terminal" else t[key][0]
+        icon = DRAWERS[key][0]
+        m = ctx.mobile
+        w, h = PICK_SIZE[m]
+        s = Scene(ctx, h, w=w, title=label)
+        c = s.c
+        inset = 2 if m else 3
+        s.add(_plate(s, inset, 4, w - inset * 2, h - 8, 12 if m else 14, c.lacquer, c.lacquer_line))
+        if m:
+            s.add(
+                s.icon(icon, (w - 18) / 2, 12, 18, c.lacquer_fg, sw=1.6),
+                s.text(w / 2, 45, s.fit(label, 11, w - inset * 2 - 6, 500), 11, 500, c.lacquer_fg, anchor="middle"),
+            )
+        else:
+            s.add(_label(s, w / 2, h / 2, label, 14, 500, c.lacquer_fg, icon, 17, 8))
+        return s
+
+    return build
+
+
 SCENES = {
     **{f"nav-{key}": _nav(key) for key in NAV},
     **{f"drawer-{key}": _drawer(key) for key in DRAWERS},
     **{f"key-{key}": _key(key) for key in KEYS},
+    **{f"pick-{key}": _pick(key) for key in PICKS},
 }

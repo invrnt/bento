@@ -63,10 +63,14 @@ def badges(alts: list[str]) -> str:
     return f'<p align="center">\n{links}\n</p>'
 
 
-def drawer(name: str, lang: str, alt: str, body: str, group: str | None = None, is_open: bool = False) -> str:
+def drawer(name: str, lang: str, alt: str, body: str, group: str | None = None, is_open: bool = False,
+           anchor: str | None = None) -> str:  # fmt: skip
+    """A native drawer. An `anchor` inside the body lets a link open it: browsers reveal a closed <details> that
+    holds the target of a page load or of a link to another URL (GitHub handles same-page #links itself)."""
     attrs = (f' name="{group}"' if group else "") + (" open" if is_open else "")
     front = neutral(name, lang, alt, "94%", "middle")
-    return f"<details{attrs}>\n<summary>{front}</summary>\n\n{body.strip()}\n\n</details>"
+    target = f'<a id="{anchor}"></a>\n' if anchor else ""
+    return f"<details{attrs}>\n<summary>{front}</summary>\n{target}\n{body.strip()}\n\n</details>"
 
 
 # --- copy ----------------------------------------------------------------------------------
@@ -76,8 +80,8 @@ EN = {
     "files to your own Telegram account, encrypted before they leave your device, and keeps them in order on all "
     "your devices. Free and open source. No bots. No Bento servers.",
     "nav": ["Bento website", "Install", "How it works", "Privacy", "For AI agents", "Leer en español"],
-    "install": "Install Bento on your computer, your phone or a server. Linux: one line. macOS: a .dmg for your "
-    "processor. Windows: Setup.exe. Android: signed APK. Terminal: the bento CLI.",
+    "install": "Install Bento on your computer, your phone or a server. Choose your platform; its steps open below.",
+    "pick": ["Linux", "macOS", "Windows", "Android", "Terminal and AI agents"],
     "linux": "Linux: desktop app for any distro, no sudo",
     "macos": "macOS 13 or later, Apple silicon or Intel",
     "windows": "Windows x64 installer",
@@ -117,8 +121,9 @@ ES = {
     "archivos en tu propia cuenta de Telegram, cifrados antes de salir de tu equipo, y los mantiene en orden en todos "
     "tus dispositivos. Libre y de código abierto. Sin bots. Sin servidores de Bento.",
     "nav": ["Sitio de Bento", "Instalar", "Cómo funciona", "Privacidad", "Para agentes de IA", "Read in English"],
-    "install": "Instala Bento en tu computador, tu teléfono o un servidor. Linux: una línea. macOS: un .dmg para tu "
-    "procesador. Windows: Setup.exe. Android: APK firmado. Terminal: el CLI bento.",
+    "install": "Instala Bento en tu computador, tu teléfono o un servidor. Elige tu plataforma; sus pasos se abren "
+    "abajo.",
+    "pick": ["Linux", "macOS", "Windows", "Android", "Terminal y agentes de IA"],
     "linux": "Linux: app de escritorio para cualquier distro, sin sudo",
     "macos": "macOS 13 o posterior, Apple silicon o Intel",
     "windows": "Windows x64, instalador",
@@ -163,7 +168,7 @@ Installs the desktop app for your user on x64 and arm64: Ubuntu, Debian, Mint, P
 Manjaro, openSUSE and others. The download's SHA-256 is checked before anything is installed. Prefer a package?
 The [latest release]({RELEASES}) has a `.deb` for Ubuntu 22.04 and Debian-based systems. To remove it, run the
 same line ending in `| sh -s -- --uninstall`; your library stays untouched.
-[Verify your download](docs/user/en/verify-downloads.md) · [Getting started](docs/user/en/getting-started.md)
+[Verify your download](docs/user/en/verify-downloads.md) · [Getting started](docs/user/en/getting-started.md) · [Code signing policy](CODE_SIGNING.md)
 """,
     "es": f"""
 ```sh
@@ -174,7 +179,7 @@ Instala la app de escritorio para tu usuario en x64 y arm64: Ubuntu, Debian, Min
 Manjaro, openSUSE y otras. Se comprueba el SHA-256 de la descarga antes de instalar nada. ¿Prefieres un paquete?
 La [última versión]({RELEASES}) trae un `.deb` para Ubuntu 22.04 y sistemas basados en Debian. Para quitarla,
 ejecuta la misma línea terminada en `| sh -s -- --uninstall`; tu biblioteca queda intacta.
-[Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md)
+[Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md) · [Política de firma de código](CODE_SIGNING.md)
 """,
 }
 
@@ -581,6 +586,17 @@ def render_readme(lang: str) -> str:
     nav_names = ["nav-brand", "nav-install", "nav-how", "nav-privacy", "nav-agents", "nav-lang"]
     nav = keys(lang, list(zip(nav_names, t["nav"], nav_targets, strict=True)), "16.666%")
 
+    # Absolute URLs on purpose: GitHub scrolls to same-page #links itself without opening the drawer, while a link
+    # to the page's own URL lets the browser reveal the <details> around the anchor. GitHub prefixes ids with
+    # user-content-.
+    page = REPO if lang == "en" else f"{REPO}/blob/main/README.es.md"
+    platforms = ["linux", "macos", "windows", "android", "terminal"]
+    picks = keys(
+        lang,
+        [(f"pick-{p}", alt, f"{page}#user-content-{p}") for p, alt in zip(platforms, t["pick"], strict=True)],
+        "20%",
+    )
+
     def download(platform: str, label: str, href: str) -> str:
         key = keys(lang, [(f"key-download-{platform}", t["download"].format(label), href)], "50%")
         return f"<p>{key}</p>"
@@ -589,21 +605,27 @@ def render_readme(lang: str) -> str:
         return f"<p>\n{themed(f'panel-{platform}', lang, t[f'panel_{platform}'])}\n</p>"
 
     drawers = [
-        drawer("drawer-linux", lang, t["linux"], panel("linux") + "\n" + LINUX[lang], "platform", is_open=True),
+        drawer("drawer-linux", lang, t["linux"], panel("linux") + "\n" + LINUX[lang], "platform", is_open=True,
+               anchor="linux"),
         drawer(
             "drawer-macos", lang, t["macos"],
             panel("macos") + "\n\n" + download("macos", "macOS", RELEASES) + "\n" + MACOS[lang], "platform",
+            anchor="macos",
         ),
         drawer(
             "drawer-windows", lang, t["windows"],
             panel("windows") + "\n\n" + download("windows", "Windows", RELEASES) + "\n" + WINDOWS[lang], "platform",
+            anchor="windows",
         ),
         drawer(
             "drawer-android", lang, t["android"],
             panel("android") + "\n\n" + download("android", "Android", f"{REPO}/releases") + "\n" + ANDROID[lang],
-            "platform",
+            "platform", anchor="android",
         ),
-        drawer("drawer-terminal", lang, t["terminal"], panel("terminal") + "\n" + TERMINAL[lang], "platform"),
+        drawer(
+            "drawer-terminal", lang, t["terminal"], panel("terminal") + "\n" + TERMINAL[lang], "platform",
+            anchor="terminal",
+        ),
     ]  # fmt: skip
 
     contribute_keys = keys(
@@ -623,7 +645,7 @@ def render_readme(lang: str) -> str:
     parts = [
         "<!-- Generated by scripts/readme/build.py. Edit the builder, not this file: docs/design/readme.md -->",
         f"<p>\n{themed('hero', lang, t['hero'], site)}\n{nav}\n</p>",
-        f'<p id="install">\n{themed("install", lang, t["install"])}\n</p>',
+        f'<p id="install">\n{themed("install", lang, t["install"], site)}\n{picks}\n</p>',
         "\n\n".join(drawers),
         (
             f'<p id="how-it-works">\n{themed("how", lang, t["how"])}\n<a id="privacy"></a>'

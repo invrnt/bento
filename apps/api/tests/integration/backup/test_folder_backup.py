@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -290,6 +292,27 @@ class FakeWatcher:
         self.stopped = True
 
 
+def test_housekeeping_loop_sleeps_only_until_a_debounced_source_is_due() -> None:
+    async def scenario() -> None:
+        debouncer = ScanDebouncer(delay=5.0, media_delay=0.05)
+        loop = StoragePipelineLoop(components=None, debouncer=debouncer, tick_seconds=5.0)  # type: ignore[arg-type]
+        stop = asyncio.Event()
+        loop._poke = asyncio.Event()
+
+        debouncer.add("cam", "media_store:cam")
+        started = time.monotonic()
+        await loop._wait(stop)
+        assert time.monotonic() - started < 2.0  # the media debounce, not the 5 s tick
+
+        debouncer.due()
+        waiting = asyncio.create_task(loop._wait(stop))
+        await asyncio.sleep(0.01)
+        loop.poke()  # a watcher event: tick at once
+        await asyncio.wait_for(waiting, timeout=2.0)
+
+    run(scenario())
+
+
 def test_housekeeping_loop_watches_sources_and_debounces_events_into_scans(tmp_path: Path) -> None:
     async def scenario() -> None:
         components = _components(tmp_path)
@@ -299,11 +322,13 @@ def test_housekeeping_loop_watches_sources_and_debounces_events_into_scans(tmp_p
         await JobRunner(components).run_all()
         now = [100.0]
         watcher = FakeWatcher()
+        woken: list[int] = []
         loop = StoragePipelineLoop(
             components,
             watcher=watcher,
             debouncer=ScanDebouncer(clock=lambda: now[0]),
             clock=lambda: now[0],
+            on_scans_queued=lambda: woken.append(1),
         )
 
         await loop.tick()
@@ -316,8 +341,10 @@ def test_housekeeping_loop_watches_sources_and_debounces_events_into_scans(tmp_p
         now[0] += 1.5
         await loop.tick()
         assert _job_count(components, JobType.BACKUP_SCAN) == scans_before
+        assert woken == []
         now[0] += 1
         await loop.tick()
+        assert woken == [1]  # the job loop is woken for the debounced scan
         with session_scope(components.session_factory) as session:
             scan = session.scalars(
                 select(JobModel).where(JobModel.type == "backup_scan").order_by(JobModel.created_at.desc())

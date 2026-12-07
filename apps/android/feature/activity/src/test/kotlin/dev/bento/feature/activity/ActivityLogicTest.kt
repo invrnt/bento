@@ -7,7 +7,9 @@ import dev.bento.feature.settings.BackupPolicy
 import dev.bento.feature.settings.BackupStatus
 import dev.bento.feature.settings.WaitReason
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Status line and avatar ring for every state of product/android.md §7 (pure). */
@@ -28,6 +30,16 @@ class ActivityLogicTest {
         assertEquals(AvatarStatus.Syncing, o.avatar)
         assertEquals(0.3f, o.progress!!, 0.001f)
         assertEquals(StatusLine.Uploading(12, 170), o.status)
+    }
+
+    @Test
+    fun liveSpeedIsReadAndTransfersAreFollowedOnlyWhileSomethingMoves() {
+        val o = f.overview(ActivityFixtures.UPLOADING.replace("\"eta_seconds\":170", "\"bytes_per_second\":2400000"))
+        assertEquals(2_400_000L, o.activity.uploads.bytesPerSecond)
+        assertNull(f.overview(ActivityFixtures.UPLOADING).activity.uploads.bytesPerSecond)
+        assertTrue(o.transferring)
+        assertFalse(f.overview().transferring)
+        assertTrue(f.overview(backup = BackupStatus(pending = 3)).transferring)
     }
 
     @Test

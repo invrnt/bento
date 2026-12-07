@@ -72,7 +72,8 @@ class ActivityStore @Inject constructor(
                 refreshRequests.update { it + 1 }
             }
         }
-        refreshRequests.debounce(DEBOUNCE_MS).collect { send(load()) }
+        launch { refreshRequests.debounce(DEBOUNCE_MS).collect { load() } }
+        snapshot.collect { send(it) }
     }
 
     val overview: StateFlow<ActivityOverview> = combine(polling, engine.state, failures.entries) { loaded, state, imports ->
@@ -80,6 +81,20 @@ class ActivityStore @Inject constructor(
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_MS), ActivityOverview())
 
     fun refresh() = refreshRequests.update { it + 1 }
+
+    /**
+     * While a screen showing transfers is visible, re-reads only `GET /api/activity` every [LIVE_MS] so the bytes and
+     * the speed move in real time (the full [load] stays on the slow tick). Runs until the caller is cancelled.
+     */
+    suspend fun followTransfers() {
+        while (true) {
+            if (snapshot.value.transferring) {
+                val dto = (attempt { activity.activity() } as? Outcome.Ok)?.value?.let(ActivityDto::parse)
+                if (dto != null) snapshot.update { it.copy(loaded = true, activity = dto) }
+            }
+            delay(LIVE_MS)
+        }
+    }
 
     private suspend fun load(): ActivityOverview {
         val previous = snapshot.value
@@ -150,6 +165,7 @@ class ActivityStore @Inject constructor(
 
     private companion object {
         const val TICK_MS = 15_000L
+        const val LIVE_MS = 2_000L
         const val DEBOUNCE_MS = 300L
         const val STOP_MS = 5_000L
         const val AUTO_START_COOLDOWN_MS = 2 * 60_000L
@@ -176,6 +192,8 @@ class ActivityViewModel @Inject constructor(
     fun retrySync() = run { store.retrySync() }
 
     fun dismiss(failure: ImportFailure) = store.dismiss(failure)
+
+    suspend fun followTransfers() = store.followTransfers()
 
     fun dismissStall() = run {
         store.dismissStall()

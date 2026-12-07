@@ -49,8 +49,11 @@ jobs:
           - id: linux-x64
             runner: ubuntu-22.04
             only: --only desktop,cli,addons
+          # GCC 11 on 22.04 cannot compile llama.cpp's Armv9 CPU variants; Clang 15 can (same glibc).
           - id: linux-arm64
             runner: ubuntu-22.04-arm
+            llama-cc: clang-15
+            llama-cxx: clang++-15
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     permissions:
@@ -87,7 +90,11 @@ jobs:
           version: ${{ env.UV_VERSION }}
       - name: Linux packaging tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q fakeroot dpkg-dev cmake build-essential xvfb
+        env:
+          LLAMA_CC: ${{ matrix.llama-cc }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q fakeroot dpkg-dev cmake build-essential xvfb ${LLAMA_CC:+"$LLAMA_CC"}
       - name: bento-release build --for-import
         shell: bash
         env:
@@ -98,6 +105,8 @@ jobs:
           BENTO_UPDATE_PUBLIC_KEY: ${{ vars.BENTO_UPDATE_PUBLIC_KEY }}
           MODE: ${{ inputs.release && '--release' || '' }}
           ONLY: ${{ matrix.only }}
+          BENTO_LLAMA_CC: ${{ matrix.llama-cc }}
+          BENTO_LLAMA_CXX: ${{ matrix.llama-cxx }}
         run: python scripts/release/bento-release build $MODE --for-import $ONLY
       - name: Locate the release folder
         if: always()
