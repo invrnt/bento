@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local CI gate for Bento (GitHub Actions is unavailable). See docs/dev/local-ci.md.
+# Local CI for Bento: the GitHub Actions checks plus emulator journeys and release evidence. See docs/dev/local-ci.md.
 #
 # Checks out <ref> in a throwaway detached worktree, runs the selected components with per-step memory
 # limits, writes one log per step and a markdown summary ready to paste into a PR or append to the

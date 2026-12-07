@@ -25,11 +25,11 @@ Get-FileHash '.\Bento-<version>-Setup.exe' -Algorithm SHA256
 
 ## Windows x64
 
-Ejecuta el `Setup.exe` de Squirrel. Windows debe mostrar un editor válido en la firma digital. Bento se instala por usuario, puede abrirse desde Inicio y añade **Bento** al menú **Enviar a** del Explorador. Desinstalar la aplicación elimina sus binarios, pero no borra automáticamente el directorio de datos.
+Ejecuta el `Setup.exe` de Squirrel. En 0.1.x el instalador no tiene firma Authenticode (aún no hay certificado), así que SmartScreen puede mostrar «Windows protegió su PC»: comprueba antes el SHA-256 y elige **Más información** › **Ejecutar de todas formas**. Bento se instala por usuario, puede abrirse desde Inicio y añade **Bento** al menú **Enviar a** del Explorador. Desinstalar la aplicación elimina sus binarios, pero no borra automáticamente el directorio de datos.
 
 ## macOS 13+ Intel y Apple silicon
 
-Elige el `.dmg` que coincida con el procesador, arrastra Bento a Aplicaciones y ábrelo. El release de producción debe superar Gatekeeper sin instrucciones para eludirlo: se firma con Developer ID y se notariza. No instales un DMG de otra arquitectura bajo la expectativa de soporte nativo.
+Elige el `.dmg` que coincida con el procesador y arrastra Bento a Aplicaciones. En 0.1.x la app no está firmada con Developer ID ni notarizada (aún no hay certificado), así que Gatekeeper bloquea la primera apertura: comprueba antes el SHA-256 y ejecuta `xattr -dr com.apple.quarantine /Applications/Bento.app` (o usa Ajustes del Sistema › Privacidad y seguridad › **Abrir igualmente** cuando macOS lo ofrezca). Sin firma no hay actualización automática en macOS: las versiones nuevas se instalan a mano desde la página de versiones. No instales un DMG de otra arquitectura bajo la expectativa de soporte nativo.
 
 ## Ubuntu 22.04 x64
 

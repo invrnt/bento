@@ -74,18 +74,30 @@ Select-String -Path SHA256SUMS -Pattern "Bento-0.1.0-Setup.exe"
 
 Las dos líneas deben mostrar la misma huella de 64 caracteres.
 
-## La firma del sistema
+## Firmas de la plataforma y primera apertura
 
-Además, cada instalador lleva la firma de su plataforma:
+El APK de Android lleva además la firma de su plataforma. Los paquetes de Windows y macOS todavía no: se
+construyen en runners alojados por GitHub con atestaciones de procedencia, pero Bento aún no tiene certificado de
+firma de código de Windows ni de Apple. Por eso el `SHA256SUMS` firmado de arriba es la forma de comprobarlos; no te
+lo saltes.
 
-- **Windows:** en Propiedades › Firmas digitales del instalador aparece un editor válido.
-- **macOS:** Bento está firmado y notarizado por Apple; se abre sin avisos de «desarrollador no identificado».
+- **Windows:** el instalador no tiene firma digital, así que SmartScreen puede mostrar «Windows protegió su PC».
+  Después de comprobar el SHA-256, elige **Más información** › **Ejecutar de todas formas**.
+- **macOS:** Bento no está firmado ni notarizado por Apple, así que Gatekeeper bloquea la primera apertura.
+  Después de comprobar el SHA-256 y mover Bento a Aplicaciones, ejecuta
+  `xattr -dr com.apple.quarantine /Applications/Bento.app` en Terminal, o usa Ajustes del Sistema › Privacidad y
+  seguridad › **Abrir igualmente** cuando macOS lo ofrezca. Mientras la app no esté firmada, en macOS las
+  actualizaciones son manuales: descarga el nuevo `.dmg` de la página de versiones.
 - **Android:** el APK está firmado; la huella de su certificado es la que publica el sitio de Bento en
   `/.well-known/assetlinks.json`. Bento solo se actualiza desde dentro de la app si la nueva versión está
   firmada con el mismo certificado.
 
-Las actualizaciones automáticas de Bento hacen estas comprobaciones por ti: verifican una firma propia antes
-de descargar nada.
+En macOS, la herramienta de línea de comandos `bento` instalada con `curl … | sh` no la detiene Gatekeeper. Si en
+cambio la descargas con el navegador, quita el atributo de cuarentena de la misma forma
+(`xattr -d com.apple.quarantine` sobre el archivo) antes de ejecutarla.
+
+Donde Bento se actualiza solo, hace estas comprobaciones por ti: verifica una firma propia antes de descargar
+nada.
 
 ## Si algo no coincide
 

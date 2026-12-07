@@ -14,6 +14,16 @@ SITE = "https://bentocloud.app"
 RAW = "https://raw.githubusercontent.com/invrnt/bento/main/scripts/install"
 RELEASES = f"{REPO}/releases/latest"
 ISSUES = f"{REPO}/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22"
+CI = f"{REPO}/actions/workflows/ci.yml"
+SCORECARD = "github.com/invrnt/bento"
+# Status badges (image, link). The release badge reads releases/latest, which is always the vX.Y.Z release:
+# Android and model-mirror releases are published with --latest=false.
+BADGES = [
+    (f"{CI}/badge.svg?branch=main", f"{CI}?query=branch%3Amain"),
+    (f"https://api.scorecard.dev/projects/{SCORECARD}/badge", f"https://scorecard.dev/viewer/?uri={SCORECARD}"),
+    ("https://img.shields.io/github/v/release/invrnt/bento", RELEASES),
+    ("https://img.shields.io/badge/license-AGPL--3.0-blue", "LICENSE"),
+]
 
 
 def themed(name: str, lang: str, alt: str, href: str | None = None) -> str:
@@ -44,6 +54,15 @@ def keys(lang: str, items: list[tuple[str, str, str]], width: str) -> str:
     return "".join(f'<a href="{href}">{neutral(name, lang, alt, width)}</a>' for name, alt, href in items)
 
 
+def badges(alts: list[str]) -> str:
+    """Live status badges, one centred line of plain linked images (they come from outside, unlike the scenes)."""
+    links = "\n".join(
+        f'<a href="{href}"><img src="{src}" alt="{escape(alt)}"></a>'
+        for (src, href), alt in zip(BADGES, alts, strict=True)
+    )
+    return f'<p align="center">\n{links}\n</p>'
+
+
 def drawer(name: str, lang: str, alt: str, body: str, group: str | None = None, is_open: bool = False) -> str:
     attrs = (f' name="{group}"' if group else "") + (" open" if is_open else "")
     front = neutral(name, lang, alt, "94%", "middle")
@@ -57,16 +76,16 @@ EN = {
     "files to your own Telegram account, encrypted before they leave your device, and keeps them in order on all "
     "your devices. Free and open source. No bots. No Bento servers.",
     "nav": ["Bento website", "Install", "How it works", "Privacy", "For AI agents", "Leer en español"],
-    "install": "Install Bento on your computer, your phone or a server. Linux: one line. macOS: signed and notarized "
-    ".dmg. Windows: signed Setup.exe. Android: signed APK. Terminal: the bento CLI.",
+    "install": "Install Bento on your computer, your phone or a server. Linux: one line. macOS: a .dmg for your "
+    "processor. Windows: Setup.exe. Android: signed APK. Terminal: the bento CLI.",
     "linux": "Linux: desktop app for any distro, no sudo",
     "macos": "macOS 13 or later, Apple silicon or Intel",
-    "windows": "Windows x64, signed installer",
+    "windows": "Windows x64 installer",
     "android": "Android 10 or later, signed APK",
     "terminal": "Terminal and AI agents: the bento CLI",
     "panel_linux": "Paste the line in a terminal, open Bento from your app menu and connect your Telegram.",
     "panel_macos": "Download the .dmg for your chip, drag Bento to Applications and connect your Telegram.",
-    "panel_windows": "Download the signed installer, run it and connect your Telegram.",
+    "panel_windows": "Download the installer, run it and connect your Telegram.",
     "panel_android": "Install the signed APK, scan the QR from your computer and your photos back up encrypted.",
     "panel_terminal": "Install the CLI with one line, run bento setup and let your assistant file things for you.",
     "download": "Download for {}",
@@ -90,6 +109,7 @@ EN = {
     "guides": "User guides",
     "source": "Build from source",
     "text": "Text edition: this whole page as plain text",
+    "badges": ["CI status", "OpenSSF Scorecard", "Latest release", "License: AGPL-3.0"],
 }
 
 ES = {
@@ -97,16 +117,16 @@ ES = {
     "archivos en tu propia cuenta de Telegram, cifrados antes de salir de tu equipo, y los mantiene en orden en todos "
     "tus dispositivos. Libre y de código abierto. Sin bots. Sin servidores de Bento.",
     "nav": ["Sitio de Bento", "Instalar", "Cómo funciona", "Privacidad", "Para agentes de IA", "Read in English"],
-    "install": "Instala Bento en tu computador, tu teléfono o un servidor. Linux: una línea. macOS: .dmg firmado y "
-    "notarizado. Windows: Setup.exe firmado. Android: APK firmado. Terminal: el CLI bento.",
+    "install": "Instala Bento en tu computador, tu teléfono o un servidor. Linux: una línea. macOS: un .dmg para tu "
+    "procesador. Windows: Setup.exe. Android: APK firmado. Terminal: el CLI bento.",
     "linux": "Linux: app de escritorio para cualquier distro, sin sudo",
     "macos": "macOS 13 o posterior, Apple silicon o Intel",
-    "windows": "Windows x64, instalador firmado",
+    "windows": "Windows x64, instalador",
     "android": "Android 10 o posterior, APK firmado",
     "terminal": "Terminal y agentes de IA: el CLI bento",
     "panel_linux": "Pega la línea en una terminal, abre Bento desde tu menú de aplicaciones y conecta tu Telegram.",
     "panel_macos": "Descarga el .dmg de tu procesador, arrastra Bento a Aplicaciones y conecta tu Telegram.",
-    "panel_windows": "Descarga el instalador firmado, ejecútalo y conecta tu Telegram.",
+    "panel_windows": "Descarga el instalador, ejecútalo y conecta tu Telegram.",
     "panel_android": "Instala el APK firmado, escanea el QR desde tu computador y tus fotos se respaldan cifradas.",
     "panel_terminal": "Instala el CLI con una línea, ejecuta bento setup y deja que tu asistente ordene por ti.",
     "download": "Descargar para {}",
@@ -130,6 +150,7 @@ ES = {
     "guides": "Guías de uso",
     "source": "Compilar desde el código",
     "text": "Edición en texto: toda esta página en texto plano",
+    "badges": ["Estado de CI", "OpenSSF Scorecard", "Última versión", "Licencia: AGPL-3.0"],
 }
 
 LINUX = {
@@ -159,9 +180,16 @@ ejecuta la misma línea terminada en `| sh -s -- --uninstall`; tu biblioteca que
 
 MACOS = {
     "en": f"""
-From the [latest release]({RELEASES}), pick the `.dmg` for your processor (Apple silicon or Intel), drag Bento to
-Applications and open it. It is signed with Developer ID and notarized, so Gatekeeper opens it without workarounds.
-macOS 13 or later. [Verify your download](docs/user/en/verify-downloads.md) ·
+From the [latest release]({RELEASES}), pick the `.dmg` for your processor (Apple silicon or Intel) and drag Bento
+to Applications. macOS 13 or later. Bento is not signed or notarized by Apple yet, so Gatekeeper blocks the first
+launch: [verify your download](docs/user/en/verify-downloads.md), then run this once in Terminal (or use System
+Settings › Privacy & Security › Open Anyway when macOS offers it):
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Bento.app
+```
+
+Until the app is signed, updates on macOS are manual: download the new `.dmg` from the releases page.
 [Getting started](docs/user/en/getting-started.md)
 
 Only want the terminal? This installs the `bento` CLI:
@@ -171,10 +199,17 @@ curl -fsSL {RAW}/install.sh | sh
 ```
 """,
     "es": f"""
-En la [última versión]({RELEASES}), elige el `.dmg` de tu procesador (Apple silicon o Intel), arrastra Bento a
-Aplicaciones y ábrelo. Está firmado con Developer ID y notarizado: Gatekeeper lo abre sin trucos. macOS 13 o
-posterior. [Verifica tu descarga](docs/user/es/verificar-descargas.md) ·
-[Primeros pasos](docs/user/es/primeros-pasos.md)
+En la [última versión]({RELEASES}), elige el `.dmg` de tu procesador (Apple silicon o Intel) y arrastra Bento a
+Aplicaciones. macOS 13 o posterior. Bento aún no está firmado ni notarizado por Apple, así que Gatekeeper bloquea
+la primera apertura: [verifica tu descarga](docs/user/es/verificar-descargas.md) y luego ejecuta esto una vez en
+Terminal (o usa Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente cuando macOS lo ofrezca):
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Bento.app
+```
+
+Mientras la app no esté firmada, en macOS las actualizaciones son manuales: descarga el nuevo `.dmg` de la página
+de versiones. [Primeros pasos](docs/user/es/primeros-pasos.md)
 
 ¿Solo quieres la terminal? Esto instala el CLI `bento`:
 
@@ -186,9 +221,11 @@ curl -fsSL {RAW}/install.sh | sh
 
 WINDOWS = {
     "en": f"""
-From the [latest release]({RELEASES}), download `Bento-<version>-Setup.exe` and run it. Windows shows a valid
-publisher in the digital signature; Bento installs for your user and adds itself to Start and to “Send to”.
-[Verify your download](docs/user/en/verify-downloads.md) · [Getting started](docs/user/en/getting-started.md)
+From the [latest release]({RELEASES}), download `Bento-<version>-Setup.exe` and run it. The installer is not
+code-signed yet, so SmartScreen may show “Windows protected your PC”:
+[verify your download](docs/user/en/verify-downloads.md), then choose **More info** › **Run anyway**. Bento
+installs for your user, adds itself to Start and to “Send to” and updates itself from inside the app.
+[Getting started](docs/user/en/getting-started.md)
 
 Only want the terminal? In PowerShell, this installs the `bento` CLI:
 
@@ -197,9 +234,11 @@ irm {RAW}/install.ps1 | iex
 ```
 """,
     "es": f"""
-En la [última versión]({RELEASES}), descarga `Bento-<versión>-Setup.exe` y ejecútalo. Windows muestra un editor
-válido en la firma digital; Bento se instala para tu usuario y se añade a Inicio y a «Enviar a».
-[Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md)
+En la [última versión]({RELEASES}), descarga `Bento-<versión>-Setup.exe` y ejecútalo. El instalador aún no tiene
+firma de código, así que SmartScreen puede mostrar «Windows protegió su PC»:
+[verifica tu descarga](docs/user/es/verificar-descargas.md) y luego elige **Más información** › **Ejecutar de todas
+formas**. Bento se instala para tu usuario, se añade a Inicio y a «Enviar a» y se actualiza desde la propia app.
+[Primeros pasos](docs/user/es/primeros-pasos.md)
 
 ¿Solo quieres la terminal? En PowerShell, esto instala el CLI `bento`:
 
@@ -306,13 +345,14 @@ Open the app at `http://127.0.0.1:5173`; the API is at `http://127.0.0.1:8000/ap
 make lint                       # Ruff + import-linter + Biome, check only
 make format                     # Ruff + Biome, fix
 make test                       # backend, web and desktop tests
-scripts/local-ci.sh --light     # the gate for every non-Android component
+scripts/local-ci.sh --light     # what CI runs for every non-Android component
 scripts/local-ci.sh --merge     # light + fast Android checks
 uv run scripts/readme/build.py  # rebuild this README (docs/design/readme.md)
 ```
 
-GitHub Actions does not run for this repository; `scripts/local-ci.sh` is the gate
-([local CI](docs/dev/local-ci.md)) and the pull request body carries its summary.
+GitHub Actions runs the checks on every pull request, and the `CI result` check must be green to merge
+([continuous integration](docs/dev/ci.md)). `scripts/local-ci.sh` reproduces them locally and also runs the Android
+emulator journeys ([local CI](docs/dev/local-ci.md)).
 
 | `STORAGE_BACKEND` | What it does | Needs |
 | --- | --- | --- |
@@ -344,13 +384,15 @@ Get the [latest release]({RELEASES}):
 
 | System | File |
 | --- | --- |
-| Windows x64 | Signed installer `Bento-<version>-Setup.exe` |
-| macOS 13 or later (Apple silicon or Intel) | Signed and notarized `.dmg` for your processor |
+| Windows x64 | Installer `Bento-<version>-Setup.exe` (not code-signed yet) |
+| macOS 13 or later (Apple silicon or Intel) | `.dmg` for your processor (not signed or notarized yet) |
 | Linux x64 and arm64 | `curl -fsSL {RAW}/install-desktop.sh \\| sh`, or the `.deb` for Ubuntu 22.04 and Debian-based systems |
 | Android 10 or later | Signed APK, `arm64-v8a` (recommended) or universal |
 
 Check your download against the signed `SHA256SUMS` of each release:
-[how to do it](docs/user/en/verify-downloads.md). Changes per version are in the [changelog](CHANGELOG.md).
+[how to do it](docs/user/en/verify-downloads.md). The Windows and macOS packages are not code-signed yet, so the
+system warns before the first launch: [Getting started](docs/user/en/getting-started.md#install-bento) shows how to
+open them. Changes per version are in the [changelog](CHANGELOG.md).
 
 ## Bento for Android
 
@@ -442,14 +484,16 @@ Descarga la [última versión]({RELEASES}):
 
 | Sistema | Archivo |
 | --- | --- |
-| Windows x64 | Instalador firmado `Bento-<versión>-Setup.exe` |
-| macOS 13 o posterior (Apple silicon o Intel) | `.dmg` firmado y notarizado de tu procesador |
+| Windows x64 | Instalador `Bento-<versión>-Setup.exe` (aún sin firma de código) |
+| macOS 13 o posterior (Apple silicon o Intel) | `.dmg` de tu procesador (aún sin firmar ni notarizar) |
 | Linux x64 y arm64 | `curl -fsSL {RAW}/install-desktop.sh \\| sh`, o el `.deb` para Ubuntu 22.04 y sistemas basados en Debian |
 | Android 10 o posterior | APK firmado, `arm64-v8a` (recomendado) o universal |
 
 Comprueba la descarga con el `SHA256SUMS` firmado de cada versión:
-[cómo hacerlo](docs/user/es/verificar-descargas.md). Los cambios de cada versión están en el
-[registro de cambios](CHANGELOG.md).
+[cómo hacerlo](docs/user/es/verificar-descargas.md). Los paquetes de Windows y macOS aún no tienen firma de
+código, así que el sistema avisa antes de la primera apertura:
+[Primeros pasos](docs/user/es/primeros-pasos.md#instalar-bento) explica cómo abrirlos. Los cambios de cada versión
+están en el [registro de cambios](CHANGELOG.md).
 
 ## Bento para Android
 
@@ -591,6 +635,7 @@ def render_readme(lang: str) -> str:
             f"<p>\n{themed('limits', lang, t['limits'])}\n{themed('contribute', lang, t['contribute'])}\n"
             f"{contribute_keys}\n{closing_keys}\n</p>"
         ),
+        badges(t["badges"]),
         drawer("drawer-source", lang, t["source"], SOURCE),
         drawer("drawer-text", lang, t["text"], TEXT[lang]),
     ]

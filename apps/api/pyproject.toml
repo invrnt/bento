@@ -21,6 +21,8 @@ dependencies = [
   "spake2>=0.9,<0.10",
   "sqlalchemy>=2.0,<3",
   "telethon>=1.45,<2",
+  # Windows has no IANA zone database; zoneinfo needs it to place photo times in their zone.
+  "tzdata>=2025.2; sys_platform == 'win32'",
   "uvicorn[standard]>=0.34,<0.35; sys_platform != 'android'",
   "watchdog>=6,<7; sys_platform != 'android'",
   "websockets>=15,<18",

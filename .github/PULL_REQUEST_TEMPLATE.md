@@ -4,15 +4,16 @@
 
 ## How it was tested
 
-<!-- Paste the summary printed by scripts/local-ci.sh (GitHub Actions does not run here):
-     scripts/local-ci.sh --auto main     or     scripts/local-ci.sh --light
-     Add manual checks (platforms, devices, screenshots for UI changes). -->
+<!-- The CI checks run automatically on this pull request (docs/dev/ci.md).
+     Describe the tests you added and any manual checks (platforms, devices, screenshots for UI changes).
+     Optional: for Android changes the emulator journeys cover, paste the summary of
+     scripts/local-ci.sh --android-fast --journeys (Actions has no emulator). -->
 
 ## Checklist
 
 - [ ] Tests added or updated for the change.
 - [ ] `make lint` is clean.
-- [ ] Local CI summary pasted above (`scripts/local-ci.sh`) and green for the components touched.
+- [ ] CI checks are green (`CI result`).
 - [ ] Docs and contracts (`docs/architecture`, `docs/api`) updated if behavior changed; `CHANGELOG.md` line under `## [Unreleased]` if user-visible.
 - [ ] User-facing strings go through i18n, in Spanish and English.
 - [ ] Nothing new leaves the device unencrypted, and no secret, code, session or key is logged.

@@ -1,0 +1,23 @@
+# Categories for GitHub's automatically generated release notes. A pull request lands in the first category whose
+# labels it carries; "Other" catches the rest. The curated, user-facing history is CHANGELOG.md.
+changelog:
+  categories:
+    - title: Breaking changes
+      labels:
+        - breaking
+    - title: Features
+      labels:
+        - enhancement
+    - title: Fixes
+      labels:
+        - bug
+    - title: Docs and translations
+      labels:
+        - documentation
+        - i18n
+    - title: Dependencies
+      labels:
+        - dependencies
+    - title: Other
+      labels:
+        - "*"

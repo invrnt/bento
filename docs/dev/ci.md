@@ -1,0 +1,141 @@
+# Continuous integration
+
+The repository is public, so GitHub Actions runs for free. Every pull request and every push to `main` gets the
+merge checks automatically; heavier and scheduled checks run in separate workflows. `scripts/local-ci.sh` remains
+for reproducing the checks locally and for what Actions does not do, such as the Android emulator journeys and the
+evidence a signed release needs ([local CI](local-ci.md)).
+
+Run times are not documented here: look at a recent run on the
+[Actions tab](https://github.com/invrnt/bento/actions).
+
+## Workflows
+
+| Workflow | File | Trigger | Required on `main` |
+| --- | --- | --- | --- |
+| CI | `ci.yml` | every pull request, every push to `main`, manual | yes, through `CI result` |
+| Android | `android.yml` | pushes to `main` that touch Android or the backend, weekly, manual | no |
+| Desktop native | `desktop-native.yml` | pull requests and pushes that touch desktop packaging or the backend, weekly, manual | no |
+| Release build | `release-build.yml` | manual only, dispatched on a `v*` tag | no |
+| CodeQL | `codeql.yml` | pull requests, pushes to `main`, weekly | no |
+| Scorecard | `scorecard.yml` | weekly and on pushes to `main` | no |
+| Dependency review | `dependency-review.yml` | pull requests | no |
+| Labeler | `labeler.yml` | pull requests (`pull_request_target`) | no |
+
+- **CodeQL** scans Python, JavaScript/TypeScript and the workflows themselves (Actions); findings appear under the
+  repository's Security tab.
+- **Scorecard** is the [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/invrnt/bento) of the
+  repository's supply-chain practices; its badge is in the README.
+- **Dependency review** flags pull requests that add dependencies with known vulnerabilities.
+- **Labeler** labels pull requests by the area they touch.
+- `.github/dependabot.yml` opens grouped monthly updates for GitHub Actions, npm, uv and Gradle.
+
+`cli-release.yml` and `desktop-release.yml` were removed: releases are built and signed with the local release
+tool ([releasing](releasing.md)).
+
+### CI (`ci.yml`)
+
+It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
+
+| Job | What it runs | Local equivalent |
+| --- | --- | --- |
+| `Lint` | Ruff, Ruff format check, import-linter, Biome | `make lint` |
+| `Backend` | pytest for `apps/api` | `scripts/local-ci.sh --backend` |
+| `Web` | vitest and the production build of `apps/web` | `scripts/local-ci.sh --web` |
+| `Desktop` | vitest and the main-process `tsc` of `apps/desktop` | `scripts/local-ci.sh --desktop` |
+| `Relay` | typecheck and vitest of `apps/relay` | `scripts/local-ci.sh --relay` |
+| `Site and docs` | site build and tests, including the docs link checker | `scripts/local-ci.sh --site` |
+| `Release tool` | release tool unittests, `bento-release version check`, `bento-release changelog check` | `scripts/local-ci.sh --release` |
+| `README` | `uv run scripts/readme/build.py --check` (the generated README is current) | the same command |
+| `Android` | generators, design token, icon and OpenAPI drift checks, ktlint, detekt, unit and Roborazzi screenshot tests, `assembleDebug`; no emulator | `scripts/local-ci.sh --android-fast` |
+| `DCO` | pull requests only: every commit has a `Signed-off-by` line (bot commits are exempt) | `git rebase --signoff main` adds missing lines |
+| `CI result` | aggregates the jobs above | none |
+
+`Android` runs only when the change touches Android, the backend or the design tokens, and always on `main`. A job
+that is skipped because nothing it covers changed counts as passing in `CI result`.
+
+### Android (`android.yml`)
+
+The fuller Android check, still without an emulator: the build-logic tests, `check` (Android lint included), and
+debug, unsigned release and instrumented-test builds for both ABIs. Local equivalent:
+`scripts/local-ci.sh --android-full`. The emulator journeys and benchmarks (`--journeys`, `--benchmarks`) run only
+locally.
+
+### Desktop native (`desktop-native.yml`)
+
+Unsigned desktop packages on linux-x64, windows-x64, macos-x64 and macos-arm64, each with the backend, web and
+desktop tests and a smoke test of the packaged app. It catches PyInstaller hidden imports and Windows or macOS path
+problems that a Linux machine cannot. Local equivalent for linux-x64: `scripts/local-ci.sh --desktop-native`.
+
+### Release build (`release-build.yml`)
+
+Manual only, dispatched on a signed `v*` tag that is already on GitHub
+(`gh workflow run release-build.yml --ref vX.Y.Z`). It builds the Windows, macOS (both architectures) and
+Linux arm64 desktop app, CLI and addons with `scripts/release/bento-release build --release --for-import` on
+GitHub-hosted runners, attaches build-provenance attestations, and uploads each runner's `dist/release/X.Y.Z`
+folder as a workflow artifact (kept 14 days). The packages are unsigned. It receives only public build values plus
+the Telegram `api_id`/`api_hash`, which ship inside every binary anyway; those two are secrets of the GitHub
+environment `release-build`, which only `v*` tags may use. It never tags, pushes or publishes: the
+maintainer downloads the artifacts and merges them with `bento-release import` on the Linux release machine, where
+signing happens ([releasing](releasing.md#building-on-windows-and-macos)).
+
+## The required check
+
+A repository ruleset on `main` requires the `CI result` check and linear history. Pull requests are squash-merged;
+maintainers may fast-forward a mechanical multi-commit pull request, and admins can bypass the ruleset for that
+push. The other workflows report status but do not block merging.
+
+## Caching
+
+- Gradle: `gradle/actions/setup-gradle` caches the Gradle user home (dependencies, wrapper, build cache).
+- uv: `astral-sh/setup-uv` caches downloads, keyed by `apps/api/uv.lock`.
+- npm: `actions/setup-node` caches the npm cache, keyed by the `package-lock.json` of each app.
+- Android Python wheels: the cp313 wheels that Chaquopy embeds are not in git. They are cached, keyed by the wheel
+  build scripts, and built with the NDK only on a cache miss.
+- Git LFS: the Roborazzi goldens are cached, keyed by the list of LFS objects, so screenshot tests do not download
+  them on every run.
+
+The Android setup shared by `ci.yml` and `android.yml` lives in `.github/actions/android-setup`.
+
+A cache miss only makes a run slower; no job depends on a cache being present.
+
+## Security
+
+- Every workflow declares least-privilege `permissions`, read-only by default; a job gets write access only to what
+  it needs (for example `security-events` for CodeQL, `id-token` and `attestations` for provenance).
+- Third-party actions are pinned to full commit SHAs with the version in a comment, and Dependabot keeps them
+  current.
+- No workflow runs untrusted code with `pull_request_target`. The labeler uses `pull_request_target` to label
+  pull requests from forks, but it never checks out or runs their code.
+- The repository has no repository-level Actions secrets. The only secrets, the Telegram `api_id`/`api_hash`,
+  belong to the GitHub environment `release-build`, which only `v*` tags may use. Pull requests, including those
+  from forks, get no secrets. First-time contributors' workflow runs wait for a maintainer's approval.
+- **Signing keys never go into GitHub Actions of this public repository.** The release SSH key (signs
+  `SHA256SUMS`), the update-manifest Ed25519 key, the Android keystore and any future Apple or Windows
+  certificates stay on the maintainer's machine. All signing (`bento-release sign`, `import` and
+  `build --release` on Linux, Android APK signing) happens there. Everything Actions builds is unsigned.
+
+## Re-running
+
+From the run page on GitHub: **Re-run failed jobs** or **Re-run all jobs**. With the GitHub CLI:
+
+```sh
+gh run list --workflow ci.yml --branch <branch>
+gh run rerun <run-id> --failed
+gh workflow run android.yml --ref main        # any workflow with a manual trigger
+```
+
+Pushing a new commit to the pull request also starts a fresh run.
+
+## Reproducing a job locally
+
+Use the local equivalent in the job tables above. `scripts/local-ci.sh` runs each component in a throwaway
+worktree of the commit under test, so it reproduces what CI sees rather than your working tree:
+
+```sh
+scripts/local-ci.sh --auto origin/main        # only the components your branch touches
+scripts/local-ci.sh --merge                   # what ci.yml runs, Android included
+scripts/local-ci.sh --ref <sha> --backend     # one component at a specific commit
+```
+
+Toolchain differences between a runner and your machine (Node, uv, JDK versions) are listed in
+[local CI](local-ci.md#1-what-the-script-does).

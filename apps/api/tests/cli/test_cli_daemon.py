@@ -58,7 +58,9 @@ def test_daemon_run_writes_the_endpoint_serves_with_token_and_cleans_up(tmp_path
     )
     try:
         endpoint = wait_for(lambda: read_endpoint(profile.endpoint_file))
-        assert endpoint.kind == "daemon" and endpoint.pid == supervisor.pid and endpoint.token
+        assert endpoint.kind == "daemon" and endpoint.token
+        # On Windows a virtualenv's python.exe is a launcher that runs the interpreter as a child process.
+        assert endpoint.pid == supervisor.pid or sys.platform == "win32"
         assert len(endpoint.token) >= 32
         if os.name == "posix":
             assert (profile.endpoint_file.stat().st_mode & 0o777) == 0o600

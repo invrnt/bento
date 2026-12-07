@@ -1,15 +1,15 @@
 # Merge Gates
 
-GitHub Actions is not used. The gate is `scripts/local-ci.sh` plus `make lint` (Ruff and Biome), and changes land as squash-merged pull requests whose description carries the local-CI summary (see `dev/local-ci.md`).
+The gate is GitHub Actions: every pull request runs `ci.yml`, and its `CI result` check must pass before a squash merge (see `dev/ci.md`). `scripts/local-ci.sh` reproduces those checks locally and adds what Actions does not run: the Android emulator journeys, benchmarks and the evidence a signed release needs (see `dev/local-ci.md`).
 
 ## Per Change
 
 - Tests for the touched area pass.
-- `make lint` is clean.
+- `make lint` is clean (CI's Lint job).
 - No forbidden layer imports.
 - No duplicate shared helpers, clients, stores, DTOs, or primitives.
 - The pull request notes mention the docs consulted and any assumptions.
-- `scripts/local-ci.sh` passes and its summary is pasted in the pull request.
+- The `CI result` check passes (for Android changes that affect the emulator journeys, also `scripts/local-ci.sh --journeys`).
 - API contracts and the frontend client stay aligned where both exist.
 - Docker/dev commands remain usable.
 

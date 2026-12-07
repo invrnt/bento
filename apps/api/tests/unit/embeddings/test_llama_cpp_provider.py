@@ -13,6 +13,10 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+
+if sys.platform == "win32":  # the fake llama-server listens on a Unix socket
+    pytest.skip("needs Unix domain sockets", allow_module_level=True)
+
 from tests.fakes.llama_server import FakeLlamaServer, fake_vector
 
 from bento.adapters.embeddings import (

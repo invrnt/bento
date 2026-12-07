@@ -1,0 +1,3 @@
+# Code owners are requested for review automatically on every pull request.
+# Bento has a single maintainer for now; add more specific paths here as the team grows.
+* @invrnt

@@ -23,11 +23,11 @@ Read and follow the [Telegram API terms of service](https://core.telegram.org/ap
 
 ## Store them as CI secrets
 
-The desktop build reads them from the environment at package time (`resources/build-config.json`). Store them as GitHub Actions **secrets** (repository Settings › Secrets and variables › Actions), or with the GitHub CLI:
+The desktop build reads them from the environment at package time (`resources/build-config.json`). Locally they live in the [release environment](releasing.md#release-environment). For the `release-build.yml` workflow ([continuous integration](ci.md)), store them as secrets of the GitHub **environment** `release-build` (repository Settings › Environments), which only `v*` tags may use; never as repository-level secrets. With the GitHub CLI:
 
 ```sh
-gh secret set BENTO_TELEGRAM_API_ID     # paste the number when prompted
-gh secret set BENTO_TELEGRAM_API_HASH   # paste the hash when prompted
+gh secret set BENTO_TELEGRAM_API_ID --env release-build     # paste the number when prompted
+gh secret set BENTO_TELEGRAM_API_HASH --env release-build   # paste the hash when prompted
 ```
 
 Typing the values at the prompt keeps them out of your shell history. Never commit them, paste them into issues, or print them in workflow logs.

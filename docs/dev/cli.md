@@ -113,20 +113,11 @@ CLI archives, the `.deb` packages and both installers are assets of the product 
 start/status/stop) and listed in its signed `SHA256SUMS`. The installers read `releases/latest`, which is
 always the product release. `cli-v*` tags are retired (none was ever published). See [releasing](releasing.md).
 
-The dormant `.github/workflows/cli-release.yml` (manual-only since Actions has no billing) documents the former
-matrix:
+The former `.github/workflows/cli-release.yml` was deleted. Windows, macOS and Linux arm64 CLI archives now come
+from the manual `release-build.yml` workflow (unsigned, imported with `bento-release import`) or from those
+machines; see [releasing](releasing.md#building-on-windows-and-macos) and [continuous integration](ci.md).
 
-| Matrix id | Runner | Notes |
-|---|---|---|
-| `linux-x64` | `ubuntu-22.04` | Also builds and installs the `.deb` (`amd64`). |
-| `linux-arm64` | `ubuntu-22.04-arm` | Also builds the `.deb` (`arm64`). |
-| `macos-x64` | `macos-15-intel` | |
-| `macos-arm64` | `macos-15` | |
-| `windows-x64` | `windows-2025` | `.zip` |
-
-Each job runs `pytest tests/cli`, writes the build configuration (Telegram credentials from secrets only on tags, with `--require-telegram`), builds the archive, and smoke-tests the frozen binary: `bento --version`, `bento commands --json`, `bento daemon start/status/stop` with `STORAGE_BACKEND=local` in a throwaway `BENTO_HOME`. Dispatch runs only upload workflow artifacts (version `<x.y.z>+<sha>`).
-
-Linux builds use Ubuntu 22.04 runners (glibc 2.35) so the bundle runs on Debian 12, Ubuntu 22.04+ and Raspberry Pi OS bookworm. macOS binaries are not yet signed or notarized: when downloaded through a browser, Gatekeeper may block them (`xattr -d com.apple.quarantine`); the `curl | sh` installer is not affected.
+Linux builds (x64 and arm64) are made on Ubuntu 22.04 runners by `release-build.yml` (glibc 2.35), so the bundle runs on Debian 12, Ubuntu 22.04+ and Raspberry Pi OS bookworm. macOS binaries are not yet signed or notarized: when downloaded through a browser, Gatekeeper may block them (`xattr -d com.apple.quarantine`); the `curl | sh` installer is not affected.
 
 ## Testing
 

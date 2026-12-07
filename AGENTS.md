@@ -59,7 +59,10 @@ scripts/local-ci.sh --merge     # light + fast Android checks
 scripts/local-ci.sh --full      # merge + emulator journeys (maintainers)
 ```
 
-GitHub Actions does not run for this repository; `scripts/local-ci.sh` is the gate ([docs/dev/local-ci.md](docs/dev/local-ci.md)).
+GitHub Actions runs CI on every pull request and push to `main`; the aggregate `CI result` check is required to merge
+([docs/dev/ci.md](docs/dev/ci.md)). `scripts/local-ci.sh` reproduces those checks locally and runs what Actions does
+not: Android emulator journeys, benchmarks and the PASS evidence a signed release needs
+([docs/dev/local-ci.md](docs/dev/local-ci.md)).
 
 ## Style
 
@@ -85,6 +88,8 @@ GitHub Actions does not run for this repository; `scripts/local-ci.sh` is the ga
 - UI must be keyboard navigable, screen-reader labeled, with visible focus.
 - Bind local services to localhost by default. Never log secrets, Telegram sessions, login tokens, recovery codes,
   pairing codes or keys.
+- Signing keys (release SSH key, update-manifest key, Android keystore, any Apple/Windows certificate) never go into
+  GitHub Actions. Signing happens on a maintainer's machine; Actions builds are unsigned.
 - Everything that leaves the device (Telegram, relay) is end-to-end encrypted ([docs/architecture/telegram-first.md](docs/architecture/telegram-first.md)).
 - Validate upload paths, file names, MIME handling, and archive/path traversal cases.
 - Lists and search results use thumbnails or previews, never original blobs.
@@ -92,5 +97,5 @@ GitHub Actions does not run for this repository; `scripts/local-ci.sh` is the ga
 
 ## Commits and PRs
 
-Small, focused changes. PRs are squash-merged (mechanical multi-commit PRs are fast-forwarded); the PR body
-includes the local-CI summary. Commits carry a DCO sign-off (`git commit -s`). Do not bump `VERSION`.
+Small, focused changes. PRs are squash-merged (mechanical multi-commit PRs are fast-forwarded) once the CI checks
+are green. Commits carry a DCO sign-off (`git commit -s`), which CI checks. Do not bump `VERSION`.

@@ -7,9 +7,57 @@ body:
       value: |
         Thanks for reporting. Puedes escribir en español o en inglés.
 
-        **Security problems go to a [private report](https://github.com/invrnt/bento/security/advisories/new), never here.**
-        Do not paste Telegram login codes, sessions, recovery kits, join codes or API keys, and remove personal
-        file names or paths from logs and screenshots.
+        Not sure it is a bug? Ask first in
+        [Discussions › Q&A](https://github.com/invrnt/bento/discussions/categories/q-a).
+
+        **Security problems go to a
+        [private report](https://github.com/invrnt/bento/security/advisories/new), never here.**
+        This issue is public: never paste Telegram login codes, sessions, your recovery kit, join codes, keys or API
+        tokens, and remove personal file names and paths from logs and screenshots.
+  - type: input
+    id: version
+    attributes:
+      label: Bento version · Versión
+      description: "Settings › About (Ajustes › Acerca de), `bento --version`, or the release tag. For source builds, the commit."
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform · Plataforma
+      options:
+        - Windows
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Linux
+        - Android
+        - CLI (bento command)
+        - Docker / self-hosted
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: System version and device · Versión del sistema y dispositivo
+      placeholder: Windows 11 x64 / macOS 15 / Ubuntu 24.04 arm64 / Android 15 Pixel 8
+    validations:
+      required: true
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: How did you install Bento? · ¿Cómo lo instalaste?
+      options:
+        - Installer or APK from GitHub Releases or bentocloud.app
+        - Desktop install script (install-desktop.sh)
+        - CLI install script (install.sh / install.ps1) or .deb
+        - In-app update from an earlier version
+        - Docker / docker compose
+        - Built from source
+        - Other / not sure
+    validations:
+      required: true
   - type: dropdown
     id: component
     attributes:
@@ -19,31 +67,10 @@ body:
         - Android app
         - bento CLI
         - Sync, pairing or Telegram connection
+        - Search, text recognition or smart search
         - Public site or /join page
         - Self-hosted or developer setup (Docker, local API)
         - Other / not sure
-    validations:
-      required: true
-  - type: input
-    id: version
-    attributes:
-      label: Bento version · Versión
-      description: "Ajustes › Acerca de, `bento --version`, or the release tag (e.g. v0.1.0, android-v0.1.0). For source builds, the commit."
-      placeholder: v0.1.0
-    validations:
-      required: true
-  - type: input
-    id: platform
-    attributes:
-      label: Operating system and device · Sistema y dispositivo
-      placeholder: Windows 11 x64 / macOS 15 Apple silicon / Ubuntu 24.04 / Android 15 Pixel 8
-    validations:
-      required: true
-  - type: textarea
-    id: what-happened
-    attributes:
-      label: What happened? · ¿Qué pasó?
-      description: What you did, what you expected, and what happened instead.
     validations:
       required: true
   - type: textarea
@@ -57,19 +84,35 @@ body:
     validations:
       required: true
   - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior · Lo que esperabas
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior · Lo que pasó
+      description: Include the exact error message if there was one. Screenshots help (redact them first).
+    validations:
+      required: true
+  - type: textarea
     id: logs
     attributes:
-      label: Logs or screenshots · Registros o capturas
-      description: Optional. Bento redacts secrets in its logs, but check before pasting.
+      label: Logs · Registros
+      description: |
+        Optional but very helpful. Desktop: the end of `desktop.jsonl` in Bento's logs folder. Android: Settings ›
+        Advanced › Export diagnostics. CLI: `bento daemon logs`. Bento redacts known secrets, but **read the text
+        before pasting** and remove anything personal. Never include Telegram codes, sessions, your recovery kit or keys.
       render: text
   - type: checkboxes
     id: checks
     attributes:
-      label: Before submitting
+      label: Before submitting · Antes de enviar
       options:
-        - label: I searched existing issues and this is not a duplicate.
+        - label: I searched existing issues and discussions, and this is not a duplicate.
           required: true
         - label: This is not a security vulnerability (those go to a private report).
           required: true
-        - label: I removed codes, keys, sessions and personal data from this report.
+        - label: I removed codes, keys, sessions, the recovery kit and personal data from this report.
           required: true

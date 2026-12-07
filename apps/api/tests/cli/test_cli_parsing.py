@@ -239,7 +239,8 @@ def test_guide_is_packaged(mock_cli: Callable[..., CliResult]) -> None:
     for topic in ("bento status --json", "mkdir -p", "upload", "path_ambiguous", "id:", "Never purge", "exit `6`"):
         assert topic in result.stdout
     as_json = mock_cli(["guide", "--json"], lambda request: httpx.Response(500)).json
-    assert as_json["format"] == "markdown" and as_json["guide"] == result.stdout
+    # Windows' text-mode stdout writes \r\n; the guide itself uses \n.
+    assert as_json["format"] == "markdown" and as_json["guide"] == result.stdout.replace("\r\n", "\n")
 
 
 def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:

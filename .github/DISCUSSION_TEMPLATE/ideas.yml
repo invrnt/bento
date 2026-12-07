@@ -1,0 +1,32 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Puedes escribir en español o en inglés.
+
+        Please check the [roadmap](https://github.com/invrnt/bento/blob/main/ROADMAP.md) first: it lists what is
+        planned and what is not planned on purpose. Ideas that get agreement here become issues.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem · El problema
+      description: What are you trying to do, and what makes it hard today? Start with the problem, not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea · La idea
+      description: How it could work for you. Mockups, examples or links to other apps are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds · Alternativas
+      description: Other ways to solve it, or what you do today instead.
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy impact · Impacto en privacidad
+      description: Would this send anything new off the device, or change what Telegram, the relay or the site can see?

@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
+import pytest
+
 from bento.adapters.device_zone import SystemTimeZone
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="TZ and /etc/localtime are POSIX; Windows reads as unknown"
+)
 
 
 def _link(tmp_path: Path, target: str) -> Path:

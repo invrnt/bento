@@ -75,17 +75,27 @@ Select-String -Path SHA256SUMS -Pattern "Bento-0.1.0-Setup.exe"
 
 Both lines must show the same 64-character fingerprint.
 
-## The system's signature
+## Platform signatures and the first launch
 
-Each installer also carries its platform's signature:
+The Android APK also carries its platform's signature. The Windows and macOS packages don't yet: they are built
+on GitHub-hosted runners with build-provenance attestations, but Bento has no Windows or Apple code-signing
+certificate yet. That makes the signed `SHA256SUMS` above the way to check them, so don't skip it.
 
-- **Windows:** the installer's Properties › Digital Signatures shows a valid publisher.
-- **macOS:** Bento is signed and notarized by Apple; it opens without "unidentified developer" warnings.
+- **Windows:** the installer has no digital signature, so SmartScreen may show "Windows protected your PC".
+  After checking the SHA-256, choose **More info** › **Run anyway**.
+- **macOS:** Bento is not signed or notarized by Apple, so Gatekeeper blocks the first launch. After checking the
+  SHA-256 and moving Bento to Applications, run `xattr -dr com.apple.quarantine /Applications/Bento.app` in
+  Terminal, or use System Settings › Privacy & Security › **Open Anyway** when macOS offers it. Until the app is
+  signed, updates on macOS are manual: download the new `.dmg` from the releases page.
 - **Android:** the APK is signed; its certificate fingerprint is the one Bento's site publishes in
   `/.well-known/assetlinks.json`. Bento only updates itself from inside the app if the new version is signed
   with the same certificate.
 
-Bento's automatic updates do these checks for you: they verify a signature of their own before downloading
+On macOS, the `bento` command-line tool installed with `curl … | sh` is not stopped by Gatekeeper. If you download
+it with a browser instead, remove the quarantine attribute the same way (`xattr -d com.apple.quarantine` on the
+file) before running it.
+
+Where Bento updates itself, it does these checks for you: it verifies a signature of its own before downloading
 anything.
 
 ## If something doesn't match

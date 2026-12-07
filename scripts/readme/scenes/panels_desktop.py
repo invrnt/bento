@@ -43,48 +43,49 @@ T_MACOS = {
     "en": {
         "title": "Install Bento on macOS: drag it to Applications.",
         "desc": "A disk image window shows the Bento icon being dragged into the Applications folder. Download the "
-        ".dmg for your chip, Apple silicon or Intel, drag Bento to Applications, open it and connect your Telegram "
-        "with a QR code. The app is signed and notarized.",
+        ".dmg for your chip, Apple silicon or Intel, drag Bento to Applications, allow it once because it is not "
+        "notarized yet, open it and connect your Telegram with a QR code.",
         "apps": "Applications",
         "s1": "Download the .dmg for your chip: Apple silicon or Intel.",
-        "s2": "Drag Bento to Applications and open it. It is signed and notarized.",
+        "s2": "Drag Bento to Applications. It is not notarized yet: allow it once, as shown below.",
         "s3": "Connect your Telegram with a QR code.",
     },
     "es": {
         "title": "Instala Bento en macOS: arrástralo a Aplicaciones.",
         "desc": "Una ventana de imagen de disco muestra el icono de Bento arrastrándose a la carpeta Aplicaciones. "
-        "Descarga el .dmg de tu procesador, Apple silicon o Intel, arrastra Bento a Aplicaciones, ábrelo y conecta "
-        "tu Telegram con un código QR. La aplicación está firmada y notarizada.",
+        "Descarga el .dmg de tu procesador, Apple silicon o Intel, arrastra Bento a Aplicaciones, permítelo una vez "
+        "porque aún no está notarizado, ábrelo y conecta tu Telegram con un código QR.",
         "apps": "Aplicaciones",
         "s1": "Descarga el .dmg de tu procesador: Apple silicon o Intel.",
-        "s2": "Arrastra Bento a Aplicaciones y ábrelo. Está firmado y notarizado.",
+        "s2": "Arrastra Bento a Aplicaciones. Aún no está notarizado: permítelo una vez, como se explica abajo.",
         "s3": "Conecta tu Telegram con un código QR.",
     },
 }
 
 T_WINDOWS = {
     "en": {
-        "title": "Install Bento on Windows: run the signed installer.",
+        "title": "Install Bento on Windows: run the installer.",
         "desc": "The Bento setup window fills a progress bar and ends with Bento in your Start menu. Download "
-        "Bento-<version>-Setup.exe, the signed installer, and run it: it installs for your user and adds Bento to "
-        "Start and to “Send to”. Then connect your Telegram with a QR code.",
+        "Bento-<version>-Setup.exe and run it; if SmartScreen warns you, choose More info, then Run anyway. It "
+        "installs for your user and adds Bento to Start and to “Send to”. Then connect your Telegram with a QR code.",
         "window": "Bento Setup",
         "installing": "Installing Bento…",
         "done": "Bento is in your Start menu",
-        "s1": "Download Bento-<version>-Setup.exe, the signed installer.",
-        "s2": "Run it. It installs for your user and adds Bento to Start and “Send to”.",
+        "s1": "Download and run Bento-<version>-Setup.exe. It installs for your user.",
+        "s2": "If SmartScreen warns you, click More info, then Run anyway.",
         "s3": "Connect your Telegram with a QR code.",
     },
     "es": {
-        "title": "Instala Bento en Windows: ejecuta el instalador firmado.",
+        "title": "Instala Bento en Windows: ejecuta el instalador.",
         "desc": "La ventana del instalador de Bento llena una barra de progreso y termina con Bento en tu menú "
-        "Inicio. Descarga Bento-<versión>-Setup.exe, el instalador firmado, y ejecútalo: se instala para tu usuario "
-        "y añade Bento a Inicio y a «Enviar a». Después conecta tu Telegram con un código QR.",
+        "Inicio. Descarga Bento-<versión>-Setup.exe y ejecútalo; si SmartScreen te avisa, elige Más información y "
+        "luego Ejecutar de todas formas. Se instala para tu usuario y añade Bento a Inicio y a «Enviar a». Después "
+        "conecta tu Telegram con un código QR.",
         "window": "Instalador de Bento",
         "installing": "Instalando Bento…",
         "done": "Bento está en tu menú Inicio",
-        "s1": "Descarga Bento-<versión>-Setup.exe, el instalador firmado.",
-        "s2": "Ejecútalo. Se instala para tu usuario y añade Bento a Inicio y a «Enviar a».",
+        "s1": "Descarga y ejecuta Bento-<versión>-Setup.exe. Se instala para tu usuario.",
+        "s2": "Si SmartScreen avisa, pulsa Más información y Ejecutar de todas formas.",
         "s3": "Conecta tu Telegram con un código QR.",
     },
 }

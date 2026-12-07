@@ -16,13 +16,23 @@ It does see what you choose to send unencrypted: copies you share to a chat and 
 
 No. Bento uses the Telegram API with its own application ID and **is not affiliated with Telegram** or endorsed by Telegram.
 
+## Is this allowed by Telegram’s terms?
+
+Bento is a third-party Telegram app. It uses Telegram’s official API (MTProto), the one every Telegram app uses, with Bento’s own registered application ID (if you build Bento from source, you register your own). You sign in with your own account, and Bento keeps only your own files, encrypted, in private channels it creates in that account. It only acts on other chats when you ask it to: sharing a copy or importing from a chat you choose.
+
+Your account remains subject to Telegram’s [Terms of Service](https://telegram.org/tos), and Bento must follow the [Telegram API Terms of Service](https://core.telegram.org/api/terms). We built Bento to respect them, but **we cannot promise how Telegram applies its terms**: that is Telegram’s decision, and the terms can change. Telegram may limit or ban accounts that abuse its API, for example by sending too many requests (“flood”).
+
+To stay well within the limits, Bento limits how many transfers run at once, waits as long as Telegram asks whenever it says to slow down (Activity then shows “Telegram asked to wait a little”) and carries on by itself afterwards. As the API terms require, it never uses what comes from Telegram (your inbox or imported chats) for text recognition or smart search. As with any service you don’t control, keep another copy of anything you cannot afford to lose.
+
 ## Can I use Bento without Telegram?
 
 Yes. On the welcome screen choose **Use only on this computer**: your library stays on that computer, with no cloud, no sync with other devices and no recovery kit.
 
 ## What if I lose my phone?
 
-Bento stores nothing on your phone: you only use it to sign in to Telegram. Your computers with Bento keep working. Recover your Telegram account as you normally would and check which sessions are open in Telegram › Settings › Devices.
+If Bento for Android was on it, remove the phone from another of your devices: Settings › Devices, pick the phone and remove it. Bento ends its Telegram session, changes your cloud’s keys and gives you a new recovery kit (save it: the old one stops working). Whatever the phone had already downloaded cannot be erased remotely; if you turned on the [app lock](android.md#app-lock), opening Bento on it needs your fingerprint, your face or the phone’s PIN. More in [Add a device](add-a-device.md#remove-a-device).
+
+If you only used the phone for Telegram, Bento kept nothing on it. Either way, your other devices keep working: recover your Telegram account as you normally would and check which sessions are open in Telegram › Settings › Devices.
 
 ## What if I lose a computer?
 
@@ -38,7 +48,9 @@ No. Bento works with free Telegram accounts.
 
 ## Is there a mobile app?
 
-Not yet. On your phone you use Telegram to connect your account and to send things to the [inbox](telegram-inbox.md).
+Yes, for Android. Bento for Android (Android 10 or later, 64-bit) is a full device of your cloud: it backs up your camera roll, encrypted, and has Photos, Files, Search, share to Bento and an app lock. It is not on Google Play yet: you install it from the signed APK in [Bento’s GitHub releases](https://github.com/invrnt/bento/releases). To join it to your cloud, on your computer open Settings › Devices › Add device and scan the QR code with the phone, or open the join link on it. More in [Bento for Android](android.md).
+
+There is no iPhone app yet. On any phone you can use Telegram to send things to the [inbox](telegram-inbox.md).
 
 ## Can I share with someone who doesn’t use Telegram?
 

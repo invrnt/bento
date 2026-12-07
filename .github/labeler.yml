@@ -1,0 +1,31 @@
+"area: backend":
+  - changed-files:
+      - any-glob-to-any-file: ["apps/api/**", "!apps/api/src/bento/interfaces/cli/**"]
+"area: cli":
+  - changed-files:
+      - any-glob-to-any-file:
+          ["apps/api/src/bento/interfaces/cli/**", "apps/api/packaging/bento-cli.spec", "scripts/install/**"]
+"area: web":
+  - changed-files:
+      - any-glob-to-any-file: ["apps/web/**"]
+"area: desktop":
+  - changed-files:
+      - any-glob-to-any-file: ["apps/desktop/**"]
+"area: android":
+  - changed-files:
+      - any-glob-to-any-file: ["apps/android/**"]
+"area: relay":
+  - changed-files:
+      - any-glob-to-any-file: ["apps/relay/**"]
+"area: site":
+  - changed-files:
+      - any-glob-to-any-file: ["apps/site/**"]
+"area: ci":
+  - changed-files:
+      - any-glob-to-any-file: [".github/**", "scripts/local-ci.sh"]
+"area: release":
+  - changed-files:
+      - any-glob-to-any-file: ["scripts/release/**", "VERSION", "CHANGELOG.md", "packaging/**"]
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "*.md", "scripts/readme/**"]

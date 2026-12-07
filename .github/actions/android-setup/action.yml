@@ -1,0 +1,79 @@
+name: Android build setup
+description: >-
+  JDK 17, uv and its CPython 3.13 (Chaquopy's build Python), Gradle caching, Node for the design-system generators,
+  the Roborazzi goldens from Git LFS (cached) and the Android cp313 wheels (cached; built with the NDK on a miss).
+  Outputs build-python. Expects the repository checked out without LFS objects.
+
+inputs:
+  uv-version:
+    description: uv version (apps/api/pyproject.toml pins `required-version`).
+    required: true
+  lfs:
+    description: Pull the Git LFS screenshot goldens.
+    default: "true"
+
+outputs:
+  build-python:
+    description: CPython 3.13 for -PbentoBuildPython.
+    value: ${{ steps.python.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "17"
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: ${{ inputs.uv-version }}
+        enable-cache: true
+        cache-dependency-glob: apps/api/uv.lock
+    - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: apps/android/scripts/package-lock.json
+
+    - name: Build Python for Chaquopy
+      id: python
+      shell: bash
+      run: |
+        uv python install 3.13
+        echo "path=$(uv python find --managed-python 3.13)" >> "$GITHUB_OUTPUT"
+
+    - name: List Git LFS objects
+      if: inputs.lfs == 'true'
+      shell: bash
+      run: git lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-assets-id
+    - name: Cache Git LFS objects
+      if: inputs.lfs == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .git/lfs
+        key: lfs-${{ hashFiles('.lfs-assets-id') }}
+        restore-keys: lfs-
+    - name: Check out Git LFS objects
+      if: inputs.lfs == 'true'
+      shell: bash
+      run: git lfs install --local && git lfs pull
+
+    - name: Cache Android Python wheels
+      id: wheels
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: apps/android/python-wheels/dist
+        key: android-wheels-${{ hashFiles('apps/android/python-wheels/*.sh', 'apps/android/python-wheels/*.py', 'apps/android/python-wheels/*.txt') }}
+    - name: Build Android Python wheels (cache miss)
+      if: steps.wheels.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ANDROID_NDK_VERSION: 27.1.12297006
+      run: |
+        (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ANDROID_NDK_VERSION" > /dev/null
+        ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" apps/android/python-wheels/build_all.sh
+
+    - name: Design-system generator dependencies
+      shell: bash
+      run: npm ci --prefix apps/android/scripts

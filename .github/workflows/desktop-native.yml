@@ -1,19 +1,37 @@
-# DORMANT, manual-only. GitHub Actions has no billing for this repository, so this workflow no longer runs
-# on pushes, pull requests, tags or schedules (it was a required check; see docs/dev/releasing.md#github-actions).
-# The local gate scripts/local-ci.sh and the local release tool scripts/release/bento-release replace it.
-# It is kept, unchanged apart from its triggers, so it can be re-enabled when billing returns: restore the
-# `on:` block from git history (commit before "Local release process").
-name: Desktop native validation
+# Unsigned desktop packages on every desktop platform: backend, web and desktop tests on that OS, the PyInstaller
+# sidecar and Electron Forge makers, a packaged smoke test and an artifact check. Nothing here is signed: release
+# packages are built with scripts/release/bento-release (release-build.yml for Windows and macOS) and every
+# signature is made on a maintainer's machine. See docs/dev/ci.md.
+name: Desktop native
 
 on:
+  pull_request:
+    paths:
+      - apps/desktop/**
+      - apps/api/packaging/**
+      - apps/api/pyproject.toml
+      - apps/api/uv.lock
+      - .github/workflows/desktop-native.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/desktop/**
+      - apps/api/**
+      - apps/web/**
+      - .github/workflows/desktop-native.yml
+  schedule:
+    - cron: "41 6 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-native-${{ github.ref }}
+  group: desktop-native-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.12.5"
 
 jobs:
   native:
@@ -31,76 +49,67 @@ jobs:
           - id: macos-arm64
             runner: macos-15
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
-      - name: Check out source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Set up Node.js 24
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: Keep LF line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: |
             apps/web/package-lock.json
             apps/desktop/package-lock.json
-      - name: Set up Python 3.12
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Cache native sidecar build inputs
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          path: |
-            ~/.cache/uv
-            ~/Library/Caches/uv
-            ~/.cache/pyinstaller
-            ~/Library/Application Support/pyinstaller
-            ~/AppData/Local/uv/cache
-            ~/AppData/Local/pyinstaller
-          key: sidecar-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/api/uv.lock', 'apps/api/packaging/**', 'apps/api/src/**') }}
-      - name: Install uv
-        run: python -m pip install --disable-pip-version-check uv==0.12.5
-      - name: Install Linux packaging and smoke dependencies
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+      - name: Linux packaging and smoke dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --yes fakeroot xvfb
+        run: sudo apt-get update -q && sudo apt-get install -y -q fakeroot xvfb
       - name: Install locked dependencies
         shell: bash
         run: |
           uv sync --project apps/api --frozen --extra dev --extra desktop
-          npm --prefix apps/web ci
-          npm --prefix apps/desktop ci
-      - name: Test backend, web, and desktop
+          npm --prefix apps/web ci --no-audit --no-fund
+          npm --prefix apps/desktop ci --no-audit --no-fund
+      - name: Backend tests
+        shell: bash
+        working-directory: apps/api
+        run: uv run --frozen pytest -p no:cacheprovider -n 4 --dist worksteal
+      - name: Web and desktop tests
         shell: bash
         run: |
-          (cd apps/api && uv run pytest)
           npm --prefix apps/web test
           npm --prefix apps/desktop test
-      - name: Write desktop build configuration (public values only)
-        # Unsigned validation builds never receive Telegram API credentials; Telegram sign-in reports it is unavailable.
+      - name: Desktop build configuration (public values only)
+        # Validation builds never receive Telegram API credentials; Telegram sign-in reports it is unavailable.
         shell: bash
         env:
           BENTO_RELAY_URL: ${{ vars.BENTO_RELAY_URL }}
-          BENTO_PUBLIC_SITE_URL: ${{ vars.BENTO_PUBLIC_SITE_URL }}
+          BENTO_PUBLIC_SITE_URL: https://bentocloud.app
           BENTO_UPDATE_PUBLIC_KEY: ${{ vars.BENTO_UPDATE_PUBLIC_KEY }}
         run: node apps/desktop/scripts/write-build-config.mjs
-      - name: Build native sidecar and makers
+      - name: Native sidecar and makers
         run: npm --prefix apps/desktop run make
-      - name: Smoke packaged application twice
+      - name: Smoke the packaged app twice
         run: npm --prefix apps/desktop run smoke:packaged
-      - name: Verify native maker outputs
+      - name: Verify maker outputs
         run: npm --prefix apps/desktop run verify:artifacts
-      - name: Generate SBOM and checksums
-        shell: bash
-        env:
-          BENTO_RELEASE_VERSION: ${{ github.sha }}
-        run: |
-          node apps/desktop/scripts/generate-sbom.mjs "dist/desktop/bento-${{ matrix.id }}.cdx.json"
-          node apps/desktop/scripts/stage-artifacts.mjs "dist/desktop" "dist/release-${{ matrix.id }}"
-          node apps/desktop/scripts/checksums.mjs "dist/release-${{ matrix.id }}" "SHA256SUMS-${{ matrix.id }}"
-      - name: Upload unsigned native artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bento-${{ matrix.id }}-unsigned
-          if-no-files-found: error
-          retention-days: 14
-          path: dist/release-${{ matrix.id }}/**
+          name: desktop-${{ matrix.id }}-logs
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            apps/desktop/out/**/*.log
+            dist/**/*.log
