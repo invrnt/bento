@@ -3,6 +3,9 @@ const path = require("node:path");
 const { FusesPlugin } = require("@electron-forge/plugin-fuses");
 const { FuseV1Options, FuseVersion } = require("@electron/fuses");
 
+// The DMG maker detaches its temporary image by mount point and can fail when the eject is busy (#146).
+if (process.platform === "darwin") require("./scripts/appdmg-detach.cjs").patchAppdmgHdiutil();
+
 const sidecarBundle = path.join(__dirname, "resources", "sidecars", `${process.platform}-${process.arch}`);
 const iconRoot = path.join(__dirname, "resources", "icons", "bento");
 // Written by scripts/write-build-config.mjs (npm run build:config) before packaging.

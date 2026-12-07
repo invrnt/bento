@@ -159,7 +159,7 @@ npm --prefix apps/desktop test -- tests/release-scripts.test.ts tests/packaging.
 
 ## Versiones y fuentes consultadas
 
-- Electron `43.8.1`, Electron Forge `8.0.1` (ESM-only, Node 22.17+; `@electron/fuses` 2.x; DMGs land in `make/dmg/<arch>/`), PyInstaller `6.22.2`, uv `0.12.5`.
+- Electron `43.8.1`, Electron Forge `8.0.1` (ESM-only, Node 22.17+; `@electron/fuses` 2.x; DMGs land in `make/dmg/<arch>/`; `scripts/appdmg-detach.cjs` makes appdmg `0.6.6` detach its temporary image by device node, #146), PyInstaller `6.22.2`, uv `0.12.5`.
 - ONNX Runtime `1.23.2` on macOS Intel (the final release with an x64 wheel) and the current locked release on other targets.
 - Documentación oficial de Electron sobre distribución, firma, notarización y updates.
 - Documentación oficial de Electron Forge de Packager/makers y firma.
