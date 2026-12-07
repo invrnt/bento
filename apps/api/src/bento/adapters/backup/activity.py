@@ -98,6 +98,7 @@ class SQLiteActivitySource:
                 derived_pending=sum(1 for job in uploads if _kind(job) != original),
                 upload_bytes_total=bytes_total,
                 upload_bytes_done=bytes_done,
+                upload_bytes_per_second=upload_meter.bytes_per_second(),
                 upload_bytes_completed=completed_bytes,
                 upload_files_completed=completed_files,
                 backup_pending_files=int(backup_row[0]),

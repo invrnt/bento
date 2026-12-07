@@ -3,6 +3,9 @@ package dev.bento.feature.activity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -94,6 +97,17 @@ class ActivityUiTest {
         compose.onNodeWithText("12 MB de 40 MB").assertExists()
         compose.onNodeWithText("Reanudar").performClick()
         assertEquals(listOf(false), taps)
+    }
+
+    @Test
+    fun uploadsShowTheLiveSpeedOrThatNothingMoves() {
+        var json by mutableStateOf(ActivityFixtures.UPLOADING.replace("\"eta_seconds\":170", "\"bytes_per_second\":2400000"))
+        compose.setContent {
+            BentoTheme { Column { AccountSheetBody(ActivityFixtures.overview(json), ActivityActions(), ActivityNavigation()) } }
+        }
+        compose.onNodeWithText("12 MB de 40 MB · 2,4 MB/s").assertExists()
+        json = ActivityFixtures.UPLOADING.replace("\"eta_seconds\":170", "\"bytes_per_second\":0")
+        compose.onNodeWithText("12 MB de 40 MB · Sin avance ahora").assertExists()
     }
 
     @Test

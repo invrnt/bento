@@ -65,6 +65,8 @@ class ActivitySnapshot:
     backup_pending_bytes: int = 0
     recent_uploaded_bytes: int = 0
     recent_window_seconds: float = 0
+    upload_bytes_per_second: int | None = None
+    """Live speed of the uploads this process is sending (`upload_meter.bytes_per_second`)."""
     flood_wait_until: datetime | None = None
     """Latest `run_after` of uploads rescheduled for a Telegram flood wait."""
     telegram_flood_wait_until: datetime | None = None

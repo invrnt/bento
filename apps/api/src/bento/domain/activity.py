@@ -47,6 +47,8 @@ class TransferStats:
     eta_seconds: int | None = None
     files_done: int = 0
     files_total: int = 0
+    bytes_per_second: int | None = None
+    """Live upload speed in this process (`upload_meter`); `None` when unknown (desktop API, downloads)."""
 
 
 @dataclass(frozen=True, slots=True)
