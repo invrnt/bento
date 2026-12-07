@@ -98,7 +98,8 @@ describe("native packaging scaffold", () => {
     // Release builds on GitHub runners are unsigned and only uploaded; every signature is made on a maintainer's
     // machine (docs/dev/releasing.md). The only secrets are the Telegram app values every binary embeds.
     expect(release).toContain("bento-release build --release --for-import");
-    expect(release).toContain("environment: release-build");
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression, not a template
+    expect(release).toContain("environment: ${{ inputs.release && 'release-build' || 'release-build-dry-run' }}");
     expect(release).toContain("attest-build-provenance");
     expect([...release.matchAll(/secrets\.([A-Z_]+)/gu)].map((match) => match[1]).sort()).toEqual([
       "BENTO_TELEGRAM_API_HASH",
