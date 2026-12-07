@@ -15,10 +15,6 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
-### Fixed
-
-- **Sync**: an upload or edit made while the worker attached sync to a new vault could fail with an internal error after the file was already stored (the CLI then reported it as a duplicate); the API and the worker no longer race on the device's sync clock.
-
 ## [0.1.1] - 2026-12-07
 
 ### Fixed
@@ -30,6 +26,9 @@ turns `[Unreleased]` into the dated release section.
   lock settings such as OCR so that `bento settings set` refused to change them.
 - **Backend**: long file names with accents or emoji are now shortened to 255 bytes instead of 255 characters, keeping
   the extension, so exporting or downloading them no longer fails with "file name too long".
+- **Sync**: an upload or edit made while the worker attached sync to a new vault could fail with an internal error after
+  the file was already stored (the CLI then reported it as a duplicate); the API and the worker no longer race on the
+  device's sync clock.
 
 ## [0.1.0] - 2026-12-07
 
