@@ -35,6 +35,10 @@ updates:
       # An Electron major changes the packaged runtime: update it by hand with a desktop-native run.
       - dependency-name: electron
         update-types: [version-update:semver-major]
+      # @types/node must match the Node runtime major (CI and the toolchain check use Node 24); newer typings would allow
+      # APIs the runtime lacks. Move it by hand together with NODE_VERSION.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: gradle
     directory: /apps/android
