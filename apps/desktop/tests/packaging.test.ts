@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -146,23 +146,19 @@ describe("native packaging scaffold", () => {
     expect(verify).toContain("tray icon is missing");
   });
 
-  it("writes build configuration from repository secrets/vars without echoing values", async () => {
+  it("writes build configuration from public values and Telegram app secrets without echoing them", async () => {
     const repositoryRoot = path.resolve(desktopRoot, "../..");
-    const native = await readFile(path.join(repositoryRoot, ".github", "workflows", "desktop-native.yml"), "utf8");
-    const release = await readFile(path.join(repositoryRoot, ".github", "workflows", "desktop-release.yml"), "utf8");
+    const workflows = path.join(repositoryRoot, ".github", "workflows");
+    const native = await readFile(path.join(workflows, "desktop-native.yml"), "utf8");
+    const release = await readFile(path.join(workflows, "release-build.yml"), "utf8");
     const writer = await readFile(path.join(desktopRoot, "scripts", "write-build-config.mjs"), "utf8");
     expect(native).toContain("vars.BENTO_RELAY_URL");
-    expect(native).toContain("vars.BENTO_PUBLIC_SITE_URL");
+    expect(native).toContain("BENTO_PUBLIC_SITE_URL: https://bentocloud.app");
     expect(native).not.toContain("BENTO_TELEGRAM_API");
     // biome-ignore lint/suspicious/noTemplateCurlyInString: literal template placeholder under test
     expect(release).toContain("BENTO_TELEGRAM_API_ID: ${{ secrets.BENTO_TELEGRAM_API_ID }}");
     // biome-ignore lint/suspicious/noTemplateCurlyInString: literal template placeholder under test
     expect(release).toContain("BENTO_TELEGRAM_API_HASH: ${{ secrets.BENTO_TELEGRAM_API_HASH }}");
-    expect(release).toContain("write-build-config.mjs --require-telegram");
-    expect(release).toContain("HAS_TELEGRAM_API_ID");
-    expect(release.indexOf("Write desktop build configuration")).toBeLessThan(
-      release.indexOf("Build signed and notarized macOS makers"),
-    );
     for (const workflow of [native, release]) {
       expect(workflow).not.toMatch(/echo[^\n]*\$\{?\{?\s*(?:secrets|env)\.?BENTO_TELEGRAM/u);
       expect(workflow).not.toMatch(/echo[^\n]*\$BENTO_TELEGRAM/u);
@@ -172,29 +168,22 @@ describe("native packaging scaffold", () => {
     expect(writer).not.toMatch(/console\.(?:log|error)\([^)]*config\[/u);
     expect(writer).not.toMatch(/console\.(?:log|error)\([^)]*JSON\.stringify/u);
   });
-  it("signs updater manifests only in the dependency-free publish job and embeds the public key", async () => {
+  it("embeds the update public key and never signs update manifests in GitHub Actions", async () => {
     const repositoryRoot = path.resolve(desktopRoot, "../..");
-    const release = await readFile(path.join(repositoryRoot, ".github", "workflows", "desktop-release.yml"), "utf8");
-    const native = await readFile(path.join(repositoryRoot, ".github", "workflows", "desktop-native.yml"), "utf8");
+    const workflows = path.join(repositoryRoot, ".github", "workflows");
     const packageJson = JSON.parse(await readFile(path.join(desktopRoot, "package.json"), "utf8")) as {
       scripts: Record<string, string>;
     };
-    for (const workflow of [release, native]) {
+    for (const name of ["desktop-native.yml", "release-build.yml"]) {
+      const workflow = await readFile(path.join(workflows, name), "utf8");
       // biome-ignore lint/suspicious/noTemplateCurlyInString: literal template placeholder under test
       expect(workflow).toContain("BENTO_UPDATE_PUBLIC_KEY: ${{ vars.BENTO_UPDATE_PUBLIC_KEY }}");
     }
-    expect(native).not.toContain("BENTO_UPDATE_SIGNING_KEY");
-    const publish = release.slice(release.indexOf("\n  publish:"));
-    const signingKeyUses = [
-      ...release.matchAll(/BENTO_UPDATE_SIGNING_KEY: \$\{\{ secrets\.BENTO_UPDATE_SIGNING_KEY \}\}/gu),
-    ];
-    expect(signingKeyUses).toHaveLength(1);
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal template placeholder under test
-    expect(publish).toContain("BENTO_UPDATE_SIGNING_KEY: ${{ secrets.BENTO_UPDATE_SIGNING_KEY }}");
-    expect(publish).not.toMatch(/npm (?:ci|install)/u);
-    expect(publish).toContain("sign-update-manifest.mjs");
-    expect(publish.indexOf("Sign updater manifests")).toBeLessThan(publish.indexOf("Attest release provenance"));
-    expect(release).toContain("BENTO_UPDATE_PUBLIC_KEY is set but the BENTO_UPDATE_SIGNING_KEY secret is missing");
+    // Manifests are signed by `bento-release import`/`sign` on a maintainer's machine (docs/dev/releasing.md).
+    for (const name of await readdir(workflows)) {
+      const workflow = await readFile(path.join(workflows, name), "utf8");
+      expect(workflow).not.toMatch(/SIGNING_KEY|KEYSTORE|CERTIFICATE|sign-update-manifest/u);
+    }
     expect(packageJson.scripts["release:sign-manifest"]).toBe("node scripts/sign-update-manifest.mjs");
   });
 });
