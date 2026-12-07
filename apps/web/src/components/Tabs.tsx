@@ -22,15 +22,22 @@ export function Tabs<T extends string>({ ariaLabel, onChange, tabs, value }: Tab
   const selectedTab = tabs.find((tab) => tab.value === value) ?? tabs[0];
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    const index = tabs.findIndex((tab) => tab.value === selectedTab.value);
+    let nextIndex: number;
 
-    if (!step) {
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % tabs.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + tabs.length) % tabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = tabs.length - 1;
+    } else {
       return;
     }
 
     event.preventDefault();
-    const index = tabs.findIndex((tab) => tab.value === selectedTab.value);
-    const nextIndex = (index + step + tabs.length) % tabs.length;
     onChange(tabs[nextIndex].value);
     listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]?.focus();
   }
