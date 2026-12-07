@@ -19,7 +19,7 @@ hilt = "2.60.1"
 roborazzi = "1.79.0"
 ktlint-gradle = "14.2.0"
 ktlint-cli = "1.8.0"
-detekt = "2.0.0-alpha.6"
+detekt = "2.0.0-alpha.7"
 # Lint API for the design-system rules: AGP version + 23.
 lint = "32.5.2"
 
