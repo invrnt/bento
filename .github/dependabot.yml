@@ -48,14 +48,17 @@ updates:
         update-types: [minor, patch]
 
   # requirements-android.txt is generated from apps/api (see python-wheels/README.md); the uv entry above owns updates.
+  # This entry only exists so the ignore rule below also applies to security updates; it opens no version-update PRs.
   - package-ecosystem: pip
     directory: /apps/android/python-wheels
     schedule: { interval: monthly }
+    open-pull-requests-limit: 0
     cooldown: { default-days: 7 }
     labels: [dependencies, "area: android"]
     commit-message: { prefix: "Android" }
     ignore:
       # Chaquopy installs --only-binary and its package repository stops at cryptography 42.0.8 (cp313); PyPI has no
       # Android wheels, and a newer one would need an in-repo Rust + OpenSSL cross-build. Bumping it also needs cffi
-      # and generate_requirements.py overrides to change. Desktop already uses cryptography 50.
+      # and generate_requirements.py overrides to change. Desktop already uses cryptography 50. The app does not use
+      # PKCS#7 decryption (CVE-2026-69247, fixed in 50.0.0).
       - dependency-name: cryptography
