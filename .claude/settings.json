@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(gh api repos/invrnt/bento/issues/*/comments *)",
+      "Bash(gh api repos/invrnt/bento/issues/comments/* *)",
+      "Bash(gh api repos/invrnt/bento/issues/*/labels *)",
+      "Bash(gh api -X PATCH repos/invrnt/bento/issues/* *)",
+      "Bash(gh api repos/invrnt/bento/pulls/*/comments *)",
+      "Bash(gh api repos/invrnt/bento/pulls/*/reviews *)",
+      "Bash(gh api -X PUT repos/invrnt/bento/pulls/*/merge *)"
+    ]
+  }
+}
