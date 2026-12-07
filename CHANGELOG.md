@@ -64,6 +64,8 @@ turns `[Unreleased]` into the dated release section.
   release host.
 - Pillow 13.0.0 (also built for Android) and Starlette 1.10 to close known image-parsing and
   request-handling advisories; image decoding limited to the formats Bento uses.
+- Electron 43.8.1, cryptography 50 (desktop and CLI), anyio, certifi and urllib3 updated to releases
+  without known advisories.
 
 [unreleased]: https://github.com/invrnt/bento/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/invrnt/bento/releases/tag/v0.1.0

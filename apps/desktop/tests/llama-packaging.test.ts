@@ -305,6 +305,8 @@ describe("llama-server build scripts", () => {
     expect(powershell.indexOf("source digest mismatch")).toBeLessThan(powershell.indexOf("& $Tar -xzf"));
     // Windows' bsdtar, not Git's GNU tar (which reads "C:" as a remote host).
     expect(powershell).toContain('Join-Path $env:SystemRoot "System32\\tar.exe"');
+    // x64 builds with MSVC: clang-cl cannot build every CPU variant, and a PATH clang can be older than the STL.
+    expect(powershell).toContain('if (-not $Toolset -and $Target -eq "win32-x64") { $Toolset = "msvc" }');
     expect(shell).toContain("dist/llama-server/$TARGET");
     expect(shell).toContain("-DCMAKE_INSTALL_RPATH='$ORIGIN'");
     expect(shell).toContain("-DCMAKE_INSTALL_RPATH='@loader_path'");

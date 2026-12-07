@@ -1,7 +1,7 @@
 # Builds llama-server (smart search embedding runtime, decision D4) from the pinned llama.cpp source on
 # Windows. Same pin, flags and output layout as scripts/build-llama-server.sh; keep both in step
-# (docs/dev/smart-search.md). Run it from a "Developer PowerShell for VS" (MSVC on PATH); on arm64 it
-# needs LLVM clang on PATH, like the official release.
+# (docs/dev/smart-search.md). Needs Visual Studio (Build Tools) with the C++ workload; x64 builds with MSVC,
+# arm64 needs clang (the "C++ Clang tools" component or LLVM on PATH), like the official release.
 #
 #   scripts/build-llama-server.ps1 [-Out DIR] [-SourceTarball FILE] [-Cache DIR] [-Jobs N] [-Force]
 #   scripts/build-llama-server.ps1 -PrintTarget      prints win32-x64 or win32-arm64 and exits
@@ -153,17 +153,37 @@ if (-not (Test-Path (Join-Path $Src "CMakeLists.txt"))) { Fail "unexpected sourc
 
 # ------------------------------------------------------------------------------------------ build
 
-$Generator = @()
-if (Get-Command ninja -ErrorAction SilentlyContinue) { $Generator = @("-G", "Ninja") }
-elseif ($Target -eq "win32-arm64") { $Generator = @("-A", "ARM64") }
-else { $Generator = @("-A", "x64") }
-$Toolchain = @()
+# Toolset. x64 uses MSVC: it builds every CPU variant. clang-cl trips over ggml's MSVC-style variant flags
+# (the alderlake variant needs AVX-VNNI), and a standalone LLVM on PATH can be older than Visual Studio's STL
+# accepts ("STL1000: Unexpected compiler version", GitHub's windows-2025 image). arm64 needs clang, like the
+# official release: Visual Studio's clang-cl when installed, else LLVM clang on PATH.
+# BENTO_LLAMA_TOOLSET=clangcl|llvm|msvc overrides the choice.
+$Platform = if ($Target -eq "win32-arm64") { "ARM64" } else { "x64" }
 $Arch = $Target.Substring(6)
-if (Get-Command clang -ErrorAction SilentlyContinue) {
-  $Toolchain = @("-DCMAKE_TOOLCHAIN_FILE=$(Join-Path $Src "cmake\$Arch-windows-llvm.cmake")")
-} elseif ($Target -eq "win32-arm64") {
-  Fail "win32-arm64 needs LLVM clang on PATH (cmake/arm64-windows-llvm.cmake), as in the official release"
+$Toolset = $env:BENTO_LLAMA_TOOLSET
+if (-not $Toolset -and $Target -eq "win32-x64") { $Toolset = "msvc" }
+if (-not $Toolset) {
+  $Vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+  $VsClang = $null
+  if (Test-Path $Vswhere) {
+    $VsClang = & $Vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath
+  }
+  if ($VsClang) { $Toolset = "clangcl" } else { $Toolset = "llvm" }
 }
+switch ($Toolset) {
+  "clangcl" { $Generator = @("-A", $Platform, "-T", "ClangCL"); $Toolchain = @() }
+  "llvm" {
+    $Generator = if (Get-Command ninja -ErrorAction SilentlyContinue) { @("-G", "Ninja") } else { @("-A", $Platform) }
+    $Toolchain = @("-DCMAKE_TOOLCHAIN_FILE=$(Join-Path $Src "cmake\$Arch-windows-llvm.cmake")")
+  }
+  "msvc" {
+    if ($Target -eq "win32-arm64") { Fail "win32-arm64 needs clang (Visual Studio's clang-cl or LLVM on PATH), as in the official release" }
+    $Generator = @("-A", $Platform)
+    $Toolchain = @()
+  }
+  default { Fail "BENTO_LLAMA_TOOLSET must be clangcl, llvm or msvc, not $Toolset" }
+}
+Say "toolset: $Toolset"
 
 Say "configuring llama.cpp $LlamaCppTag for $Target"
 & cmake -S $Src -B $Build @Generator @Toolchain @CmakeArgs
