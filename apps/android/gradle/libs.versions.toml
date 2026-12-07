@@ -16,7 +16,7 @@ minSdk = "29"
 # Build plugins
 ksp = "2.3.14"
 hilt = "2.60.1"
-roborazzi = "1.79.0"
+roborazzi = "1.80.0"
 ktlint-gradle = "14.2.0"
 ktlint-cli = "1.8.0"
 detekt = "2.0.0-alpha.7"
