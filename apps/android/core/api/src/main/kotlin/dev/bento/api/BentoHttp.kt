@@ -155,7 +155,7 @@ class BentoHttp(
         return withContext(Dispatchers.IO) {
             response.use {
                 try {
-                    read(it)
+                    read(it.response)
                 } catch (timeout: InterruptedIOException) {
                     endpoints.reportStall()
                     throw ApiException.Stalled(timeout)
