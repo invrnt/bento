@@ -484,7 +484,13 @@ class Build:
             "BENTO_DESKTOP_USER_DATA": str(self.work / "no-desktop"),
         }
         self.runner.run("cli-smoke-version", [str(executable), "--version"], env=smoke_env)
-        self.runner.run("cli-smoke-daemon-start", [str(executable), "--json", "daemon", "start"], env=smoke_env)
+        try:
+            self.runner.run("cli-smoke-daemon-start", [str(executable), "--json", "daemon", "start"], env=smoke_env)
+        except StepError:
+            # The daemon writes its own startup errors under BENTO_HOME, which is deleted with work/: keep them.
+            for daemon_log in sorted(home.rglob("*.log")):
+                shutil.copyfile(daemon_log, self.runner.log_dir / f"cli-smoke-{daemon_log.name}")
+            raise
         try:
             self.runner.run("cli-smoke-daemon-status", [str(executable), "--json", "daemon", "status"], env=smoke_env)
         finally:

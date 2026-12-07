@@ -169,10 +169,12 @@ fun PhotosRoute(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.upload(it) }
     val snackbar = remember { BentoSnackbarHostState() }
     val context = LocalContext.current
+    // Shown from a scope that outlives the effect: clearing the message restarts it and would cancel the snackbar.
+    val messageScope = rememberCoroutineScope()
     LaunchedEffect(message) {
         message?.let {
             vm.messageShown()
-            snackbar.show(it.resolve(context))
+            messageScope.launch { snackbar.show(it.resolve(context)) }
         }
     }
 

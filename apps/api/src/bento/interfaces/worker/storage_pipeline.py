@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from bento.application.backup import ScanDebouncer
+from bento.application.backup import MEDIA_SYNC_SOURCE_ID, ScanDebouncer
 from bento.domain.errors import StorageUnavailableError
 from bento.domain.jobs import Job, JobType
 from bento.domain.storage import StorageBackend
@@ -146,26 +146,48 @@ class StoragePipelineLoop:
     _watch_failures: set[str] = field(default_factory=set)
     _remote_ready: bool = False
     _paused: bool | None = None
+    # Called after debounced scans are queued, so the job loop starts them now instead of at its next idle poll.
+    on_scans_queued: Callable[[], None] | None = None
+    _poke: asyncio.Event | None = None
+
+    def poke(self) -> None:
+        """Tick now (a watcher event arrived); call on the loop that runs [run]."""
+        if self._poke is not None:
+            self._poke.set()
 
     async def run(self, stop_event: asyncio.Event) -> None:
+        self._poke = asyncio.Event()
         try:
             while not stop_event.is_set():
+                self._poke.clear()
                 try:
                     await self.tick()
                 except Exception as exc:  # noqa: BLE001 - housekeeping must never stop the worker
                     LOGGER.warning("Storage pipeline housekeeping failed: %s", exc.__class__.__name__)
-                try:
-                    await asyncio.wait_for(stop_event.wait(), timeout=self.tick_seconds)
-                except TimeoutError:
-                    continue
+                await self._wait(stop_event)
         finally:
             if self.watcher is not None:
                 await asyncio.to_thread(self.watcher.stop)
 
+    async def _wait(self, stop_event: asyncio.Event) -> None:
+        """Sleep one tick, less when a debounced source falls due sooner; a [poke] or the stop ends it early."""
+        due_in = self.debouncer.next_due_in()
+        timeout = self.tick_seconds if due_in is None else min(self.tick_seconds, due_in)
+        poke = self._poke or asyncio.Event()
+        waiters = [asyncio.ensure_future(stop_event.wait()), asyncio.ensure_future(poke.wait())]
+        try:
+            await asyncio.wait(waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for waiter in waiters:
+                waiter.cancel()
+
     async def tick(self) -> None:
         backup = self.components.backup
-        for source_id, paths in self.debouncer.due():
+        due = self.debouncer.due()
+        for source_id, paths in due:
             await backup.enqueue_scan(source_id, paths=paths)
+        if due and self.on_scans_queued is not None:
+            self.on_scans_queued()
 
         if self._due("sources", self.sources_interval):
             await self._sync_watches()
@@ -214,30 +236,31 @@ class StoragePipelineLoop:
     async def _sync_watches(self) -> None:
         if self.watcher is None:
             return
+        backup = self.components.backup
         # One-shot imports are scanned once and never watched.
         sources = {
-            source.id: source
-            for source in await self.components.backup.list_sources()
-            if source.enabled and not source.one_shot
+            source.id: source.path for source in await backup.list_sources() if source.enabled and not source.one_shot
         }
+        if await backup.media_sync_watch_needed():
+            sources[MEDIA_SYNC_SOURCE_ID] = MEDIA_SYNC_SOURCE_ID  # the media-store watcher matches it to any bucket
         for source_id in set(self._watched) - set(sources):
             await asyncio.to_thread(self.watcher.unwatch, source_id)
             self._watched.pop(source_id, None)
             self.debouncer.discard(source_id)
-        for source in sources.values():
-            if self._watched.get(source.id) == source.path:
+        for source_id, path in sources.items():
+            if self._watched.get(source_id) == path:
                 continue
             try:
-                await asyncio.to_thread(self.watcher.watch, source.id, source.path, self.debouncer.add)
+                await asyncio.to_thread(self.watcher.watch, source_id, path, self.debouncer.add)
             except OSError as exc:
-                if source.id not in self._watch_failures:
-                    LOGGER.warning("Cannot watch backup folder %s: %s", source.id, exc.__class__.__name__)
-                self._watch_failures.add(source.id)
+                if source_id not in self._watch_failures:
+                    LOGGER.warning("Cannot watch backup folder %s: %s", source_id, exc.__class__.__name__)
+                self._watch_failures.add(source_id)
                 continue
-            self._watch_failures.discard(source.id)
-            self._watched[source.id] = source.path
+            self._watch_failures.discard(source_id)
+            self._watched[source_id] = path
             # Files created between the source's first scan and this watch would otherwise wait for the full scan.
-            await self.components.backup.enqueue_scan(source.id)
+            await backup.enqueue_scan(source_id)
 
     def _due(self, name: str, interval: float) -> bool:
         now = self.clock()

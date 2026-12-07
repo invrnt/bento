@@ -60,6 +60,9 @@ BACKUP_SCAN_PRIORITY = 5
 BACKUP_UPLOAD_PRIORITY = 6
 BACKUP_UPLOAD_BATCH = 20
 WATCH_DEBOUNCE_SECONDS = 2.0
+# Phone library changes: MediaStore already sends one notification per write, and a new camera photo should be in
+# Fotos within about 2 s (photo-backup P2), so these wait much less than filesystem bursts.
+MEDIA_WATCH_DEBOUNCE_SECONDS = 0.5
 WATCH_MAX_DELAY_SECONDS = 30.0
 WATCH_MAX_PATHS = 200
 MAX_BANDWIDTH_KBPS = 1_000_000
@@ -365,17 +368,20 @@ def needs_full_reconcile(
 
 class ScanDebouncer:
     """Coalesces watcher events per source; a source is due `delay` seconds after its last event
-    (or `max_delay` after its first one while events keep arriving). Thread-safe."""
+    (`media_delay` for phone library paths, `media_store:…`) or `max_delay` after its first one while events keep
+    arriving. Thread-safe."""
 
     def __init__(
         self,
         *,
         delay: float = WATCH_DEBOUNCE_SECONDS,
+        media_delay: float = MEDIA_WATCH_DEBOUNCE_SECONDS,
         max_delay: float = WATCH_MAX_DELAY_SECONDS,
         max_paths: int = WATCH_MAX_PATHS,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._delay = delay
+        self._media_delay = media_delay
         self._max_delay = max_delay
         self._max_paths = max_paths
         self._clock = clock
@@ -387,7 +393,8 @@ class ScanDebouncer:
         with self._lock:
             pending = self._pending.get(source_id)
             if pending is None:
-                pending = self._pending[source_id] = _PendingEvents(first_at=now, last_at=now)
+                delay = self._media_delay if absolute_path.startswith(MEDIA_STORE_PREFIX) else self._delay
+                pending = self._pending[source_id] = _PendingEvents(first_at=now, last_at=now, delay=delay)
             pending.last_at = now
             if pending.paths is not None:
                 pending.paths.add(absolute_path)
@@ -400,10 +407,20 @@ class ScanDebouncer:
         ready: list[tuple[str, tuple[str, ...] | None]] = []
         with self._lock:
             for source_id, pending in list(self._pending.items()):
-                if now - pending.last_at >= self._delay or now - pending.first_at >= self._max_delay:
+                if now - pending.last_at >= pending.delay or now - pending.first_at >= self._max_delay:
                     del self._pending[source_id]
                     ready.append((source_id, None if pending.paths is None else tuple(sorted(pending.paths))))
         return ready
+
+    def next_due_in(self) -> float | None:
+        """Seconds until the earliest pending source is due (0 when one already is); None when nothing is pending."""
+        now = self._clock()
+        with self._lock:
+            waits = [
+                min(pending.last_at + pending.delay, pending.first_at + self._max_delay) - now
+                for pending in self._pending.values()
+            ]
+        return max(0.0, min(waits)) if waits else None
 
     def discard(self, source_id: str) -> None:
         with self._lock:
@@ -414,6 +431,7 @@ class ScanDebouncer:
 class _PendingEvents:
     first_at: float
     last_at: float
+    delay: float
     paths: set[str] | None = field(default_factory=set)
 
 
@@ -711,6 +729,13 @@ class BackupService:
         if kind in (None, BackupSourceKind.MEDIA_STORE) and not await self._has_media_source():
             count += int(await self._enqueue_media_sync())
         return count
+
+    async def media_sync_watch_needed(self) -> bool:
+        """Empty camera roll with `camera_auto`: there is no phone source to watch yet, so the source-less sync scan
+        (`MEDIA_SYNC_SOURCE_ID`) is watched instead and the first camera photo is picked up as it is taken."""
+        if self._media is None or not (await self._policy.get()).camera_auto:
+            return False
+        return not await self._has_media_source()
 
     async def _has_media_source(self) -> bool:
         return any(source.kind == BackupSourceKind.MEDIA_STORE for source in await self._sources.list())

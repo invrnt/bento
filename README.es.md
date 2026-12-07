@@ -7,12 +7,14 @@
 </p>
 
 <p id="install">
-<a href="docs/assets/readme/install-es-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-es-light-m.svg"><img src="docs/assets/readme/install-es-light.svg" width="100%" align="top" alt="Instala Bento en tu computador, tu teléfono o un servidor. Linux: una línea. macOS: un .dmg para tu procesador. Windows: Setup.exe. Android: APK firmado. Terminal: el CLI bento."></picture></a>
-<a href="docs/assets/readme/install-es-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-es-dark-m.svg"><img src="docs/assets/readme/install-es-dark.svg" width="100%" align="top" alt="Instala Bento en tu computador, tu teléfono o un servidor. Linux: una línea. macOS: un .dmg para tu procesador. Windows: Setup.exe. Android: APK firmado. Terminal: el CLI bento."></picture></a>
+<a href="https://bentocloud.app#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-es-light-m.svg"><img src="docs/assets/readme/install-es-light.svg" width="100%" align="top" alt="Instala Bento en tu computador, tu teléfono o un servidor. Elige tu plataforma; sus pasos se abren abajo."></picture></a>
+<a href="https://bentocloud.app#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-es-dark-m.svg"><img src="docs/assets/readme/install-es-dark.svg" width="100%" align="top" alt="Instala Bento en tu computador, tu teléfono o un servidor. Elige tu plataforma; sus pasos se abren abajo."></picture></a>
+<a href="https://github.com/invrnt/bento/blob/main/README.es.md#user-content-linux"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pick-linux-es-m.svg"><img src="docs/assets/readme/pick-linux-es.svg" width="20%" align="top" alt="Linux"></picture></a><a href="https://github.com/invrnt/bento/blob/main/README.es.md#user-content-macos"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pick-macos-es-m.svg"><img src="docs/assets/readme/pick-macos-es.svg" width="20%" align="top" alt="macOS"></picture></a><a href="https://github.com/invrnt/bento/blob/main/README.es.md#user-content-windows"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pick-windows-es-m.svg"><img src="docs/assets/readme/pick-windows-es.svg" width="20%" align="top" alt="Windows"></picture></a><a href="https://github.com/invrnt/bento/blob/main/README.es.md#user-content-android"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pick-android-es-m.svg"><img src="docs/assets/readme/pick-android-es.svg" width="20%" align="top" alt="Android"></picture></a><a href="https://github.com/invrnt/bento/blob/main/README.es.md#user-content-terminal"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/pick-terminal-es-m.svg"><img src="docs/assets/readme/pick-terminal-es.svg" width="20%" align="top" alt="Terminal y agentes de IA"></picture></a>
 </p>
 
 <details name="platform" open>
 <summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-linux-es-m.svg"><img src="docs/assets/readme/drawer-linux-es.svg" width="94%" align="middle" alt="Linux: app de escritorio para cualquier distro, sin sudo"></picture></summary>
+<a id="linux"></a>
 
 <p>
 <a href="docs/assets/readme/panel-linux-es-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-linux-es-light-m.svg"><img src="docs/assets/readme/panel-linux-es-light.svg" width="100%" align="top" alt="Pega la línea en una terminal, abre Bento desde tu menú de aplicaciones y conecta tu Telegram."></picture></a>
@@ -27,12 +29,13 @@ Instala la app de escritorio para tu usuario en x64 y arm64: Ubuntu, Debian, Min
 Manjaro, openSUSE y otras. Se comprueba el SHA-256 de la descarga antes de instalar nada. ¿Prefieres un paquete?
 La [última versión](https://github.com/invrnt/bento/releases/latest) trae un `.deb` para Ubuntu 22.04 y sistemas basados en Debian. Para quitarla,
 ejecuta la misma línea terminada en `| sh -s -- --uninstall`; tu biblioteca queda intacta.
-[Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md)
+[Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md) · [Política de firma de código](CODE_SIGNING.md)
 
 </details>
 
 <details name="platform">
 <summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-macos-es-m.svg"><img src="docs/assets/readme/drawer-macos-es.svg" width="94%" align="middle" alt="macOS 13 o posterior, Apple silicon o Intel"></picture></summary>
+<a id="macos"></a>
 
 <p>
 <a href="docs/assets/readme/panel-macos-es-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-macos-es-light-m.svg"><img src="docs/assets/readme/panel-macos-es-light.svg" width="100%" align="top" alt="Descarga el .dmg de tu procesador, arrastra Bento a Aplicaciones y conecta tu Telegram."></picture></a>
@@ -63,6 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/i
 
 <details name="platform">
 <summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-windows-es-m.svg"><img src="docs/assets/readme/drawer-windows-es.svg" width="94%" align="middle" alt="Windows x64, instalador"></picture></summary>
+<a id="windows"></a>
 
 <p>
 <a href="docs/assets/readme/panel-windows-es-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-windows-es-light-m.svg"><img src="docs/assets/readme/panel-windows-es-light.svg" width="100%" align="top" alt="Descarga el instalador, ejecútalo y conecta tu Telegram."></picture></a>
@@ -87,6 +91,7 @@ irm https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install.
 
 <details name="platform">
 <summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-android-es-m.svg"><img src="docs/assets/readme/drawer-android-es.svg" width="94%" align="middle" alt="Android 10 o posterior, APK firmado"></picture></summary>
+<a id="android"></a>
 
 <p>
 <a href="docs/assets/readme/panel-android-es-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-android-es-light-m.svg"><img src="docs/assets/readme/panel-android-es-light.svg" width="100%" align="top" alt="Instala el APK firmado, escanea el QR desde tu computador y tus fotos se respaldan cifradas."></picture></a>
@@ -105,6 +110,7 @@ confirmas tú en el instalador de Android. [Bento para Android](docs/user/es/and
 
 <details name="platform">
 <summary><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/drawer-terminal-es-m.svg"><img src="docs/assets/readme/drawer-terminal-es.svg" width="94%" align="middle" alt="Terminal y agentes de IA: el CLI bento"></picture></summary>
+<a id="terminal"></a>
 
 <p>
 <a href="docs/assets/readme/panel-terminal-es-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/panel-terminal-es-light-m.svg"><img src="docs/assets/readme/panel-terminal-es-light.svg" width="100%" align="top" alt="Instala el CLI con una línea, ejecuta bento setup y deja que tu asistente ordene por ti."></picture></a>

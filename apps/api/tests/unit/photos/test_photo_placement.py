@@ -208,6 +208,19 @@ def test_replace_after_date_edit_moves_auto_only() -> None:
     assert asyncio.run(placement.replace_after_date_edit(manual)) is manual
 
 
+def test_replace_with_edit_keeps_the_old_name_instead_of_the_collision_suffix() -> None:
+    old = replace(photo("old", folder_id="folder_mine"), filename="IMG_1.jpg")
+    new = replace(photo("new", folder_id="folder_mine", sha="b"), filename="IMG_1 (2).jpg")
+    assets = Assets({"old": old, "new": new})
+    versions = PhotoVersionService(
+        assets=assets, albums=Albums({}), sources=Sources(), manifest=Manifest(), clock=Clock()
+    )
+
+    result = asyncio.run(versions.replace_with_edit(old, new))
+
+    assert result.filename == "IMG_1.jpg"
+
+
 def test_replace_with_edit_inherits_and_trashes_old() -> None:
     old = replace(photo("old", folder_id="folder_mine", placement=Placement.MANUAL), favorite=True)
     new = replace(
