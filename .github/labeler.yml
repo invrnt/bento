@@ -3,7 +3,8 @@
       - any-glob-to-any-file: ["apps/api/**", "!apps/api/src/bento/interfaces/cli/**"]
 "area: cli":
   - changed-files:
-      - any-glob-to-any-file: ["apps/api/src/bento/interfaces/cli/**", "apps/api/packaging/bento-cli.spec", "scripts/install/**"]
+      - any-glob-to-any-file:
+          ["apps/api/src/bento/interfaces/cli/**", "apps/api/packaging/bento-cli.spec", "scripts/install/**"]
 "area: web":
   - changed-files:
       - any-glob-to-any-file: ["apps/web/**"]
