@@ -71,7 +71,7 @@ runs:
       env:
         ANDROID_NDK_VERSION: 27.1.12297006
       run: |
-        yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ANDROID_NDK_VERSION" > /dev/null
+        (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ANDROID_NDK_VERSION" > /dev/null
         ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" apps/android/python-wheels/build_all.sh
 
     - name: Design-system generator dependencies
