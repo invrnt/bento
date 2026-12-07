@@ -15,6 +15,10 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sync**: an upload or edit made while the worker attached sync to a new vault could fail with an internal error after the file was already stored (the CLI then reported it as a duplicate); the API and the worker no longer race on the device's sync clock.
+
 ## [0.1.1] - 2026-12-07
 
 ### Fixed

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import inspect, select
+from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -73,7 +73,23 @@ def load_capture_config(session: Session) -> CaptureConfig | None:
     return CaptureConfig.parse(row.value if row is not None else None)
 
 
+_TAKE_WRITE_LOCK = text("UPDATE sync_state SET key = key WHERE 0 = 1")
+
+
+def begin_write(session: Session) -> None:
+    """Take the database write lock now, before reading rows this transaction rewrites from what it read.
+
+    The API and the worker are separate processes on one SQLite file, and the sqlite3 driver only opens a
+    transaction at the first INSERT/UPDATE/DELETE, so plain reads see whatever the other process commits
+    meanwhile. Sync bookkeeping is read-modify-write (`last_hlc`, field clocks, other `sync_state` keys): read
+    unlocked, two processes both insert the first `last_hlc` row (IntegrityError) or tick the same HLC. This
+    no-op UPDATE starts the transaction and holds the lock until commit; the other writer waits its busy timeout.
+    """
+    session.execute(_TAKE_WRITE_LOCK)
+
+
 def put_state(session: Session, key: str, value: str, now: datetime) -> SyncStateModel:
+    begin_write(session)
     row = session.get(SyncStateModel, key)
     if row is None:
         row = SyncStateModel(key=key, value=value, updated_at=now)
@@ -115,6 +131,7 @@ class HlcCursor:
     def current(self, now_ms: int | None = None) -> Hlc:
         if self._last is None:
             with self._session.no_autoflush:
+                begin_write(self._session)
                 row = self._session.get(SyncStateModel, LAST_HLC)
             self._row = row
             stored = _parse_hlc(row.value) if row is not None else None
@@ -239,6 +256,8 @@ class OpWriter:
         cached = self._clocks.get(key)
         if cached is None:
             with self._session.no_autoflush:
+                if not self._clocks:
+                    begin_write(self._session)
                 cached = {
                     row.field: row
                     for row in self._session.scalars(

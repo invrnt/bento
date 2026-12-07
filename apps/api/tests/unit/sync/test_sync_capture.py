@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 from tests.integration.db.support import NOW, FixedClock, make_asset, migrated_session_factory
 
-from bento.adapters.db.engine import session_scope
+from bento.adapters.db.engine import create_sqlite_engine, session_scope, sqlite_url
 from bento.adapters.db.models import (
     AssetModel,
     BlobRefModel,
@@ -26,11 +27,13 @@ from bento.adapters.db.models import (
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog, SQLiteThumbnailCatalog
 from bento.adapters.repositories import SQLiteAlbumRepository, SQLiteAssetRepository, SQLiteFolderRepository
 from bento.adapters.sync import SYNC_APPLY, install_change_capture
+from bento.adapters.sync.records import CaptureConfig, OpWriter
 from bento.domain.assets import ProcessingState
 from bento.domain.drive import Folder
 from bento.domain.photos import Album
 from bento.domain.security import EncryptionMetadata, EncryptionMode
 from bento.domain.storage import BlobKind, BlobPart, BlobRef, StorageBackend
+from bento.domain.sync import SyncEntity, SyncOpKind
 
 DEVICE = "dev_capture"
 
@@ -326,3 +329,41 @@ def test_asset_origin_stays_on_this_device(factory: sessionmaker[Session]) -> No
     captured = ops(factory)
     assert [entity for entity, entity_id, _, _ in captured if entity_id == "asset_imported"] == ["asset"]
     assert all("origin" not in fields for _, _, _, fields in captured)
+
+
+def test_api_and_worker_capturing_at_once_serialize_the_device_hlc(
+    tmp_path: Path, factory: sessionmaker[Session]
+) -> None:
+    """API and worker are two processes on one database. The first ops after the vault attaches used to read
+    `last_hlc` unlocked: both inserted it and one transaction failed (an upload answered 500 after its asset was
+    stored, so the CLI's retry saw a duplicate)."""
+    api = sessionmaker(
+        bind=create_sqlite_engine(sqlite_url(tmp_path / "bento.sqlite3")), autoflush=False, expire_on_commit=False
+    )
+    install_change_capture(api)
+    worker = factory()
+    publish = OpWriter(worker, CaptureConfig(vault_id="vlt_t", device_id=DEVICE))
+    publish.emit(SyncEntity.DEVICE, DEVICE, SyncOpKind.UPSERT, {"name": "Laptop"})
+    stored = threading.Event()
+
+    def api_upload() -> None:
+        folder = Folder(id="folder_api", name="Documentos", parent_id=None, created_at=NOW, updated_at=NOW)
+        asyncio.run(SQLiteFolderRepository(api).add(folder))
+        stored.set()
+
+    thread = threading.Thread(target=api_upload)
+    thread.start()
+    # The worker's transaction holds the write lock: the API's captured write waits for it instead of
+    # reading bookkeeping the worker is about to rewrite.
+    assert not stored.wait(0.3)
+    worker.commit()
+    worker.close()
+    thread.join(timeout=10)
+    assert stored.is_set()
+
+    with session_scope(factory) as session:
+        outbox = list(session.scalars(select(SyncOutboxModel).order_by(SyncOutboxModel.seq)))
+        last_hlc = session.get(SyncStateModel, "last_hlc")
+    assert [(row.entity, row.entity_id) for row in outbox] == [("device", DEVICE), ("folder", "folder_api")]
+    assert outbox[0].hlc < outbox[1].hlc
+    assert last_hlc is not None and last_hlc.value == outbox[1].hlc
