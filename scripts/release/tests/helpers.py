@@ -21,6 +21,10 @@ FIXTURE_FILES = sorted(
     {site.path for site in versioning.SITES} | {"VERSION", "CHANGELOG.md", versioning.ANDROID_GRADLE}
 )
 
+# The repository's current product version: fixtures copy the real manifests, so tests that build or bump them
+# must use it instead of a literal that goes stale with every release.
+REPO_VERSION = versioning.read_version(REPO)
+
 HAVE_SSH_KEYGEN = shutil.which("ssh-keygen") is not None
 
 FIXTURE_CHANGELOG = """# Changelog

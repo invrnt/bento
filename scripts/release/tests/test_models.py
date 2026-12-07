@@ -11,7 +11,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from helpers import HAVE_SSH_KEYGEN, TempDirTest
+from helpers import HAVE_SSH_KEYGEN, REPO_VERSION, TempDirTest
 from test_publish import FAKE_GH
 
 from bento_release import build, cli, models, signing
@@ -297,7 +297,9 @@ class LlamaServerPreflightTest(TempDirTest):
     def test_slim_release_does_not_require_bundled_llama_server(self) -> None:
         root = self.git_fixture()
         os.environ.pop(build.BUNDLE_LLAMA_SERVER_ENV, None)
-        options = build.Options(root=root, version="0.1.0", out=self.tmp / "out", release=False, components=("cli",))
+        options = build.Options(
+            root=root, version=REPO_VERSION, out=self.tmp / "out", release=False, components=("cli",)
+        )
         build.Build(options).preflight()
 
 
