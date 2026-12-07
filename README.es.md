@@ -27,7 +27,7 @@ Instala la app de escritorio para tu usuario en x64 y arm64: Ubuntu, Debian, Min
 Manjaro, openSUSE y otras. Se comprueba el SHA-256 de la descarga antes de instalar nada. ¿Prefieres un paquete?
 La [última versión](https://github.com/invrnt/bento/releases/latest) trae un `.deb` para Ubuntu 22.04 y sistemas basados en Debian. Para quitarla,
 ejecuta la misma línea terminada en `| sh -s -- --uninstall`; tu biblioteca queda intacta.
-[Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md)
+[Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md) · [Política de firma de código](CODE_SIGNING.md)
 
 </details>
 
