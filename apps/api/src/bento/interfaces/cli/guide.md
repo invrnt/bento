@@ -10,8 +10,8 @@ organization, and tell them what you did.
 - Always pass `--json`. Each command prints exactly one JSON document on stdout; errors are one JSON
   document on stderr: `{"error": {"code", "message", "details", "exit_code"}}`. Branch on `error.code`
   and the exit code, never on human text.
-- Long-running commands (`login`, `pair --wait`, `join`) also write progress events to stderr as one JSON
-  object per line, e.g. `{"event": "pairing_code", "code": "K7Q2-MXR9-T4WA", ...}`,
+- Long-running commands (`login`, `pair --wait`, `join`, `addons install`) also write progress events to
+  stderr as one JSON object per line, e.g. `{"event": "pairing_code", "code": "K7Q2-MXR9-T4WA", ...}`,
   `{"event": "pairing_sas", "sas": [...]}`, `{"event": "login_qr", "qr_url": "tg://login?token=..."}`.
   Read them to relay the code, emojis or QR link to the person while the command keeps waiting.
 - Discover the CLI with `bento commands --json` (every command, argument, flag and output shape).
@@ -167,3 +167,23 @@ Restoring an already restored item is harmless. Items stay in the trash for the 
 - `bento doctor --json` when something does not work; include its result in your report.
 - `bento api GET /drive/items --query folder_id=… --json` is a raw escape hatch to the local API; prefer
   the dedicated commands.
+
+## 10. Optional add-ons (headless servers)
+
+OCR (text inside photos and PDFs) and smart search (`llama-server`) are optional add-ons. A desktop install
+may already have them; a headless server usually has to download them once:
+
+```sh
+bento addons --json                          # {"items": [{id, installed, state, source, bytes_done, …}]}
+bento addons install ocr --json              # waits until ready (default 1800 s; --timeout SECONDS)
+bento addons install llama-server --no-wait --json   # returns at once; poll `bento addons --json`
+```
+
+- `state` is `not_installed`, `downloading`, `verifying`, `ready` or `error`; `source` is `none`, `builtin`,
+  `bundled` or `downloaded`.
+- While waiting, `install` writes `{"event": "addon_progress", "id", "state", "bytes_done", "bytes_total"}`
+  lines on stderr; stdout gets only the final status.
+- `addon_install_failed` (exit `1`): `error.details.error` says why (e.g. the release has no checksum for
+  the archive). Report it; do not retry in a loop. `addon_install_timeout` (exit `1`): the download goes
+  on in the background; check `bento addons --json` later.
+- `bento addons remove ID` needs `--yes`; only on explicit request.

@@ -37,25 +37,32 @@ def _make_tar_gz(files: dict[str, bytes]) -> bytes:
 
 
 class _StaticServer:
-    def __init__(self, payloads: dict[str, bytes]) -> None:
+    def __init__(self, payloads: dict[str, bytes], *, send_length: bool = True) -> None:
         self._payloads = payloads
+        self._send_length = send_length
+        self.requested: list[str] = []
         self._server = HTTPServer(("127.0.0.1", 0), self._handler())
         self.base_url = f"http://127.0.0.1:{self._server.server_port}"
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
     def _handler(self):
         payloads = self._payloads
+        send_length = self._send_length
+        requested = self.requested
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 key = self.path.lstrip("/")
+                requested.append(key)
                 data = payloads.get(key)
                 if data is None:
                     self.send_response(404)
+                    self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
                 self.send_response(200)
-                self.send_header("Content-Length", str(len(data)))
+                if send_length:
+                    self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
 
@@ -71,6 +78,11 @@ class _StaticServer:
     def __exit__(self, *args: object) -> None:
         self._server.shutdown()
         self._server.server_close()
+
+
+def _llama_archive() -> tuple[str, bytes]:
+    exec_name = addon_executable_name("llama-server")
+    return addon_archive_name("llama-server"), _make_tar_gz({f"llama-server/{exec_name}": b"#!/bin/sh\necho ok\n"})
 
 
 def test_addon_manager_downloads_verifies_extracts_and_removes(tmp_path: Path) -> None:
@@ -110,6 +122,100 @@ def test_addon_manager_rejects_checksum_mismatch(tmp_path: Path) -> None:
     assert status.state == "error"
     assert "SHA-256" in (status.error or "")
     assert downloaded_addon_binary(tmp_path, "llama-server") is None
+
+
+def test_addon_manager_refuses_install_when_sha256sums_missing(tmp_path: Path) -> None:
+    archive_name, archive_bytes = _llama_archive()
+
+    with _StaticServer({archive_name: archive_bytes}) as server:
+        manager = RuntimeAddonManager(tmp_path, base_url=server.base_url)
+        status = asyncio.run(manager.install("llama-server"))
+
+    assert status.installed is False
+    assert status.state == "error"
+    assert f"No SHA-256 checksum published for {archive_name}" in (status.error or "")
+    assert server.requested == ["SHA256SUMS"]
+    assert archive_name not in server.requested
+    assert downloaded_addon_binary(tmp_path, "llama-server") is None
+    assert manager.status("llama-server").state == "error"
+
+
+def test_addon_manager_refuses_install_when_sha256sums_has_no_entry(tmp_path: Path) -> None:
+    archive_name, archive_bytes = _llama_archive()
+    sums = f"{'a' * 64}  some-other-archive.tar.gz\n".encode()
+
+    with _StaticServer({archive_name: archive_bytes, "SHA256SUMS": sums}) as server:
+        manager = RuntimeAddonManager(tmp_path, base_url=server.base_url)
+        status = asyncio.run(manager.install("llama-server"))
+
+    assert status.state == "error"
+    assert "refusing to install" in (status.error or "")
+    assert archive_name not in server.requested
+    assert downloaded_addon_binary(tmp_path, "llama-server") is None
+
+
+def test_addon_manager_accepts_uppercase_published_digest(tmp_path: Path) -> None:
+    archive_name, archive_bytes = _llama_archive()
+    sums = f"{hashlib.sha256(archive_bytes).hexdigest().upper()} *{archive_name}\n".encode()
+
+    with _StaticServer({archive_name: archive_bytes, "SHA256SUMS": sums}) as server:
+        manager = RuntimeAddonManager(tmp_path, base_url=server.base_url)
+        status = asyncio.run(manager.install("llama-server"))
+
+    assert status.state == "ready"
+    assert status.installed is True
+
+
+def test_addon_manager_explicit_digest_skips_sha256sums(tmp_path: Path) -> None:
+    archive_name, archive_bytes = _llama_archive()
+    digest = hashlib.sha256(archive_bytes).hexdigest().upper()
+
+    with _StaticServer({archive_name: archive_bytes}) as server:
+        manager = RuntimeAddonManager(tmp_path, base_url=server.base_url)
+        status = asyncio.run(manager.install("llama-server", expected_sha256=digest))
+
+    assert status.state == "ready"
+    assert "SHA256SUMS" not in server.requested
+    assert downloaded_addon_binary(tmp_path, "llama-server") is not None
+
+
+def test_addon_manager_explicit_digest_mismatch_is_rejected(tmp_path: Path) -> None:
+    archive_name, archive_bytes = _llama_archive()
+
+    with _StaticServer({archive_name: archive_bytes}) as server:
+        manager = RuntimeAddonManager(tmp_path, base_url=server.base_url)
+        status = asyncio.run(manager.install("llama-server", expected_sha256="f" * 64))
+
+    assert status.state == "error"
+    assert "SHA-256" in (status.error or "")
+    assert downloaded_addon_binary(tmp_path, "llama-server") is None
+
+
+def test_addon_manager_rejects_oversize_content_length(tmp_path: Path) -> None:
+    archive_name, archive_bytes = _llama_archive()
+    sums = f"{hashlib.sha256(archive_bytes).hexdigest()}  {archive_name}\n".encode()
+
+    with _StaticServer({archive_name: archive_bytes, "SHA256SUMS": sums}) as server:
+        manager = RuntimeAddonManager(tmp_path, base_url=server.base_url, max_archive_bytes=16)
+        status = asyncio.run(manager.install("llama-server"))
+
+    assert status.state == "error"
+    assert "too large" in (status.error or "")
+    assert downloaded_addon_binary(tmp_path, "llama-server") is None
+
+
+def test_addon_manager_rejects_oversize_stream_without_content_length(tmp_path: Path) -> None:
+    archive_name, archive_bytes = _llama_archive()
+    sums = f"{hashlib.sha256(archive_bytes).hexdigest()}  {archive_name}\n".encode()
+
+    with _StaticServer({archive_name: archive_bytes, "SHA256SUMS": sums}, send_length=False) as server:
+        manager = RuntimeAddonManager(tmp_path, base_url=server.base_url, max_archive_bytes=16)
+        status = asyncio.run(manager.install("llama-server"))
+
+    assert status.state == "error"
+    assert "size limit" in (status.error or "")
+    assert downloaded_addon_binary(tmp_path, "llama-server") is None
+    assert not any(p.name.startswith(".tmp-") for p in (tmp_path / "runtimes").iterdir())
 
 
 def test_rapid_ocr_adapter_delegates_to_downloaded_helper(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

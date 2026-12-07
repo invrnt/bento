@@ -152,6 +152,20 @@ Para pararlo o arrancarlo a mano: `bento daemon stop` y `bento daemon start`. `b
 
 > En un equipo sin pantalla, la llave que protege tu sesión de Telegram en ese equipo se guarda en un archivo de tu carpeta de usuario que solo tú puedes leer. Protege ese equipo como protegerías tu móvil: quien entre con tu usuario puede usar tu Bento. Si lo pierdes o lo vendes, [quítalo desde otro dispositivo](anadir-dispositivo.md#quitar-un-dispositivo).
 
+## Complementos opcionales: OCR y búsqueda inteligente
+
+Leer el texto de fotos y PDF (OCR) y la búsqueda inteligente necesitan complementos opcionales. La app de
+escritorio puede traerlos incluidos; en un servidor sin pantalla se descargan una vez:
+
+```sh
+bento addons                       # qué hay instalado
+bento addons install ocr           # descarga, verifica y espera a que esté listo
+bento addons install llama-server  # para la búsqueda inteligente
+```
+
+Si la descarga tarda, `--timeout SEGUNDOS` cambia la espera (por defecto 30 minutos) y `--no-wait` vuelve
+enseguida; la descarga sigue en segundo plano. `bento addons remove ocr` lo quita.
+
 ## Si algo no va
 
 - `bento status`: resumen de una pantalla y, si falta algo, qué orden escribir.

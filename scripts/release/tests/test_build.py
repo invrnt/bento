@@ -195,10 +195,198 @@ class RunnerTest(TempDirTest):
         self.assertTrue(runner.run("ok", [sys.executable, "-c", "pass"]).is_file())
 
 
+def load_addon_manager():
+    """The backend's addon manager (stdlib only), loaded by path so the backend package is not imported."""
+    import importlib.util
+
+    path = REPO / "apps/api/src/bento/adapters/runtime/addon_manager.py"
+    spec = importlib.util.spec_from_file_location("bento_addon_manager_under_test", path)
+    module = importlib.util.module_from_spec(spec)
+    import sys
+
+    sys.modules[spec.name] = module  # dataclasses resolve annotations through sys.modules
+    spec.loader.exec_module(module)
+    return module
+
+
+HOSTS = {
+    "linux-x64": ("linux", "x86_64"),
+    "linux-arm64": ("linux", "aarch64"),
+    "macos-x64": ("darwin", "x86_64"),
+    "macos-arm64": ("darwin", "arm64"),
+    "windows-x64": ("win32", "AMD64"),
+}
+
+
+class AddonsInventoryTest(unittest.TestCase):
+    def test_archive_names_match_the_addon_manager(self) -> None:
+        manager = load_addon_manager()
+        node = {"linux": "linux", "macos": "darwin", "windows": "win32"}
+        for host in HOSTS:
+            system, arch = host.split("-")
+            names = build.addon_archive_names(host)
+            for addon in ("ocr", "llama-server"):
+                with self.subTest(host=host, addon=addon):
+                    expected = manager.addon_archive_name(addon, system=node[system], arch=arch)
+                    self.assertEqual(names[addon], expected)
+                    self.assertEqual(inventory.classify(expected, V).id, f"addons-{host}")
+                    windows = system == "windows"
+                    self.assertEqual(
+                        build.addon_executable(addon, windows=windows),
+                        manager.addon_executable_name(addon, windows=windows),
+                    )
+
+    def test_every_addon_host_is_a_target_and_missing_until_built(self) -> None:
+        ids = {t.id for t in inventory.targets(inventory.PRODUCT)}
+        for host in HOSTS:
+            self.assertIn(f"addons-{host}", ids)
+        missing = inventory.missing({"bento-ocr-linux-x64.tar.gz"}, inventory.PRODUCT, V)
+        self.assertEqual(missing["addons-linux-x64"], [r"^bento-llama-server-linux-x64\.tar\.gz$"])
+        self.assertEqual(
+            missing["addons-windows-x64"], [r"^bento-ocr-win32-x64\.zip$", r"^bento-llama-server-win32-x64\.zip$"]
+        )
+        for name in ("bento-ocr-macos-arm64.tar.gz", "bento-ocr-win32-x64.tar.gz", "bento-ocr-linux-x64.zip"):
+            with self.subTest(name=name):
+                self.assertIsNone(inventory.classify(name, V))
+
+    def test_hosts_that_build_desktop_or_cli_build_the_addons(self) -> None:
+        from unittest import mock
+
+        for host, (plat, machine) in HOSTS.items():
+            with (
+                self.subTest(host=host),
+                mock.patch.object(build.sys, "platform", plat),
+                mock.patch.object(build.platform, "machine", return_value=machine),
+            ):
+                self.assertEqual(build.host_id(), host)
+                components = build.default_components()
+                self.assertIn("addons", components)
+                self.assertTrue({"desktop", "cli"} & set(components))
+                self.assertTrue(build.Build._owns("addons", f"addons-{host}"))
+                self.assertFalse(build.Build._owns("addons", "addons-linux-x64" if host != "linux-x64" else "cli"))
+                self.assertFalse(build.Build._owns("cli", f"addons-{host}"))
+        self.assertIn("addons", build.MIN_FREE_GB)
+        self.assertIn("addons", build.COMPONENTS)
+
+
+class AddonsArchiveTest(TempDirTest):
+    def test_archive_has_executable_in_tar_and_zip(self) -> None:
+        import tarfile
+
+        bundle = self.tmp / "linux-x64"
+        write(bundle, ["llama-server", "libllama.so"])
+        write(bundle / "licenses", ["LICENSE-llama.cpp"])
+        archive = self.tmp / "bento-llama-server-linux-x64.tar.gz"
+        with tarfile.open(archive, "w:gz") as handle:
+            handle.add(bundle, arcname=bundle.name)
+        self.assertTrue(build.archive_has_executable(archive, "llama-server"))
+        self.assertFalse(build.archive_has_executable(archive, "bento-ocr"))
+        zipped = build.zip_directory(bundle, self.tmp / "bento-llama-server-win32-x64.zip")
+        self.assertTrue(build.archive_has_executable(zipped, "llama-server"))
+        self.assertFalse(build.archive_has_executable(zipped, "llama-server.exe"))
+        import zipfile
+
+        with zipfile.ZipFile(zipped) as handle:
+            self.assertIn("linux-x64/licenses/LICENSE-llama.cpp", handle.namelist())
+
+
+class FakeAddonsRunner:
+    """Stands in for build-addons.sh: writes the archives it would produce into its --out directory."""
+
+    def __init__(self, names: dict[str, str], *, with_executables: bool = True) -> None:
+        self.names = names
+        self.with_executables = with_executables
+        self.calls: list[tuple[str, list[str]]] = []
+
+    def run(self, step: str, command: list[str], **_: object) -> Path:
+        import tarfile
+
+        self.calls.append((step, command))
+        out = Path(command[command.index("--out") + 1])
+        only = command[command.index("--only") + 1]
+        out.mkdir(parents=True, exist_ok=True)
+        for addon, name in self.names.items():
+            if only not in ("all", addon):
+                continue
+            staging = out / f"stage-{addon}"
+            exe = ("bento-ocr" if addon == "ocr" else "llama-server") if self.with_executables else "README"
+            write(staging / "bundle", [exe])
+            with tarfile.open(out / name, "w:gz") as handle:
+                handle.add(staging / "bundle", arcname="bundle")
+        return out
+
+
+@unittest.skipIf(__import__("sys").platform == "win32", "the POSIX path runs scripts/build-addons.sh")
+class AddonsComponentTest(TempDirTest):
+    def build_object(self, runner: FakeAddonsRunner, *, release: bool = False) -> build.Build:
+        b = object.__new__(build.Build)
+        out = self.tmp / "out"
+        b.o = build.Options(root=self.tmp, version=V, out=out, release=release, components=("addons",))
+        b.root = self.tmp
+        b.version = V
+        b.work = out / "work"
+        b.product = build.channel_dir(out, inventory.PRODUCT, V)
+        b.runner = runner
+        b.report = build.Report(
+            version=V,
+            mode="dry-run",
+            commit="0" * 40,
+            dirty=False,
+            host="linux-x64",
+            created="2026-12-06T00:00:00+00:00",
+        )
+        return b
+
+    def test_archives_land_in_the_product_channel_and_its_sha256sums(self) -> None:
+        import os
+        from unittest import mock
+
+        names = build.addon_archive_names()
+        runner = FakeAddonsRunner(names)
+        b = self.build_object(runner)
+        with mock.patch.dict(os.environ, {build.SKIP_LLAMA_SERVER_ENV: ""}):
+            produced = b.c_addons()
+        self.assertEqual(sorted(produced), sorted(names.values()))
+        _step, command = runner.calls[0]
+        self.assertEqual(command[:2], ["bash", build.BUILD_ADDONS_SH])
+        self.assertEqual(command[command.index("--only") + 1], "all")
+        build.finalize(REPO, b.o.out, V, b.report, None, release=False)
+        sums = signing.parse_sums((b.product / signing.SUMS).read_text(encoding="utf-8"))
+        for name in names.values():
+            self.assertIn(name, sums)
+        info = json.loads((b.o.out / "report.json").read_text())["channels"]["v0.1.0"]
+        self.assertNotIn(f"addons-{build.host_id()}", info["missing"])
+        self.assertEqual(info["unknown"], [])
+
+    def test_an_archive_without_its_executable_fails(self) -> None:
+        import os
+        from unittest import mock
+
+        b = self.build_object(FakeAddonsRunner(build.addon_archive_names(), with_executables=False))
+        with mock.patch.dict(os.environ, {build.SKIP_LLAMA_SERVER_ENV: ""}), self.assertRaises(build.StepError):
+            b.c_addons()
+
+    def test_skipping_llama_server_is_a_dry_run_only_shortcut(self) -> None:
+        import os
+        from unittest import mock
+
+        names = build.addon_archive_names()
+        runner = FakeAddonsRunner(names)
+        b = self.build_object(runner)
+        with mock.patch.dict(os.environ, {build.SKIP_LLAMA_SERVER_ENV: "1"}):
+            self.assertEqual(b.c_addons(), [names["ocr"]])
+            self.assertEqual(runner.calls[0][1][-1], "ocr")
+            self.assertTrue(any("llama-server addon skipped" in note for note in b.report.notes))
+            with self.assertRaises(build.StepError):
+                self.build_object(runner, release=True).c_addons()
+
+
 class CliTest(unittest.TestCase):
     def test_components_and_aliases(self) -> None:
         args = cli.parser().parse_args(["build", "--only", "backend,cli", "--skip", "cli"])
         self.assertEqual(cli._components(args), ("backend",))
+        args = cli.parser().parse_args(["build", "--only", "addons,cli"])
+        self.assertEqual(cli._components(args), ("cli", "addons"))
         with self.assertRaises(build.ReleaseError):
             cli._components(cli.parser().parse_args(["build", "--only", "ios"]))
         self.assertEqual(cli.main(["version", "check"]), 0)

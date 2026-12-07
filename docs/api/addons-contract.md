@@ -1,0 +1,79 @@
+# Runtime Addons Contract
+
+Contract for the optional runtime addons that slim desktop and CLI packages download on demand: the OCR helper (`ocr`)
+and the `llama-server` binary used by Smart Search (`llama-server`).
+
+The code lives in `apps/api/src/bento/adapters/runtime/addon_manager.py` (`RuntimeAddonManager`) and the routes in
+`apps/api/src/bento/interfaces/http/routes_addons.py`. Tests: `apps/api/tests/unit/test_addon_manager.py`. The code is
+the source of truth when this page and the code disagree.
+
+## Endpoints
+
+All endpoints are loopback-only like the rest of the API.
+
+| Method and path | Effect | Errors |
+|---|---|---|
+| `GET /api/addons` | `{items: [AddonStatus]}` for `ocr` and `llama-server`, in that order | — |
+| `POST /api/addons/{id}/install` | Starts a background install and returns the current status at once (`downloading`, or the existing status when already installed or already installing). Poll `GET /api/addons` for progress | `404 addon_not_found` |
+| `DELETE /api/addons/{id}` | Deletes `<data_dir>/runtimes/<id>/` and returns the resulting status. Builtin and bundled runtimes are not touched, so the status may stay `ready` | `404 addon_not_found` |
+
+`404` body: `{"error": {"code": "addon_not_found", "message": "Unknown addon: <id>"}}`.
+
+The CLI exposes the same operations as `bento addons list|install|remove`.
+
+### `AddonStatus` body
+
+```json
+{
+  "id": "llama-server",
+  "installed": false,
+  "state": "downloading",
+  "source": "none",
+  "bytes_done": 1048576,
+  "bytes_total": 52428800,
+  "error": null
+}
+```
+
+- `state`: `not_installed`, `downloading`, `verifying`, `ready`, `error`. `error` carries a short message (at most
+  240 characters) in `error`; it is kept until a later install succeeds or the addon is removed.
+- `source`: `none` (not installed), `builtin` (OCR runs in-process because `rapidocr` is importable), `bundled`
+  (`llama-server` shipped with the app or found on the system), `downloaded` (installed by this manager).
+- `bytes_total` is the `Content-Length` when the server sends one, else the bytes received so far.
+
+## Archives
+
+`addon_archive_name(id)` picks the platform archive; `<os>` is `linux`, `darwin` or `win32` and `<arch>` is `x64` or
+`arm64`. Windows uses `.zip`, every other platform `.tar.gz`.
+
+| Addon | Archive | Executable inside |
+|---|---|---|
+| `ocr` | `bento-ocr-<os>-<arch>.<ext>` | `bento-ocr` (`bento-ocr.exe` on Windows) |
+| `llama-server` | `bento-llama-server-<os>-<arch>.<ext>` | `llama-server` (`llama-server.exe` on Windows) |
+
+Archives are built by `scripts/build-addons.sh` and published as release assets next to a `SHA256SUMS` file.
+
+## Download and verification
+
+- Base URL: `https://github.com/invrnt/bento/releases/latest/download`, overridden by `BENTO_ADDONS_BASE_URL`. The
+  manager fetches `<base>/SHA256SUMS` and `<base>/<archive>`.
+- The checksum is mandatory. With no explicit digest (the `expected_sha256` argument of `RuntimeAddonManager.install`;
+  the HTTP route never passes one), the manager reads the digest from `SHA256SUMS` **before** requesting the archive.
+  When `SHA256SUMS` cannot be fetched, answers non-`200`, or has no entry for the archive, the install ends in `error`
+  with `No SHA-256 checksum published for <archive>; refusing to install` and the archive is never downloaded.
+- `SHA256SUMS` uses the `sha256sum` format (`<hex>  <name>`, optional `*` before the name). Digests compare
+  case-insensitively. A mismatch ends in `error` with `Downloaded addon failed SHA-256 verification`.
+- Size cap: `MAX_ADDON_ARCHIVE_BYTES` (1 GiB). A larger `Content-Length`, or more streamed bytes than the cap, ends in
+  `error` before the rest is written.
+- Failures are logged at warning level with the addon id and archive name only.
+
+## Install location
+
+- Staging happens in `<data_dir>/runtimes/.tmp-<id>-*`, always deleted afterwards.
+- Extraction rejects absolute paths, `..` components and links that escape the staging directory (tar uses the
+  `data` filter).
+- The executable is marked executable (not on Windows) and an `addon.json` (`id`, `archive`, `sha256`, `installed_at`)
+  is written next to it.
+- The result is swapped into `<data_dir>/runtimes/<id>/` atomically: an existing directory moves to
+  `<data_dir>/runtimes/.old-<id>` and is deleted after the move.
+- `BENTO_OCR_BINARY_PATH` still takes precedence over a downloaded OCR helper.

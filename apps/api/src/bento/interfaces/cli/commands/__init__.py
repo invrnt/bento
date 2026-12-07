@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 def registry() -> tuple[Command, ...]:
     from bento.interfaces.cli.commands import (
         account,
+        addons,
         agent,
         backup,
         devices,
@@ -45,6 +46,7 @@ def registry() -> tuple[Command, ...]:
         sync,
         telegram,
         settings,
+        addons,
         runtime,
         agent,
     )

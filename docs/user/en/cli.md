@@ -153,6 +153,20 @@ To stop or start it by hand: `bento daemon stop` and `bento daemon start`. `bent
 
 > On a computer without a screen, the key that protects your Telegram session on that computer is kept in a file in your user folder that only you can read. Protect that computer as you would your phone: anyone who logs in as you can use your Bento. If you lose it or sell it, [remove it from another device](add-a-device.md#remove-a-device).
 
+## Optional add-ons: OCR and smart search
+
+Reading the text in photos and PDFs (OCR) and smart search need optional add-ons. The desktop app may
+include them; on a headless server you download them once:
+
+```sh
+bento addons                       # what is installed
+bento addons install ocr           # downloads, verifies and waits until it is ready
+bento addons install llama-server  # for smart search
+```
+
+If the download is slow, `--timeout SECONDS` changes the wait (30 minutes by default) and `--no-wait`
+returns at once; the download keeps going in the background. `bento addons remove ocr` removes it.
+
 ## If something isn’t working
 
 - `bento status`: a one-screen summary and, if something is missing, which command to type.
