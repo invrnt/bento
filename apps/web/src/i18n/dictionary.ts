@@ -640,50 +640,6 @@ export const esBase = {
   "settings.bento_encryption_key.help": "Clave secreta para AES-GCM; nunca se muestra después de guardarla.",
   "settings.bento_encryption_key_id.label": "Identificador de clave",
   "settings.bento_encryption_key_id.help": "Nombre estable usado para identificar la clave activa.",
-  "onboarding.eyebrow": "Primer inicio",
-  "onboarding.title": "Prepara tu Bento",
-  "onboarding.subtitle":
-    "Cuatro pasos breves para elegir opciones seguras. Podrás cambiar todo más tarde desde Ajustes.",
-  "onboarding.progress.label": "Progreso de configuración inicial",
-  "onboarding.progress.complete": "Paso completado",
-  "onboarding.progress.current": "Paso actual",
-  "onboarding.progress.pending": "Paso pendiente",
-  "onboarding.step.data": "Datos",
-  "onboarding.step.storage": "Almacenamiento",
-  "onboarding.step.ai": "IA local",
-  "onboarding.step.review": "Revisión",
-  "onboarding.step.counter": "Paso {current} de {total}",
-  "onboarding.data.title": "Elige dónde vivirán tus datos",
-  "onboarding.data.body":
-    "Bento conserva aquí la base de datos, índices, miniaturas y archivos que decidas mantener locales.",
-  "onboarding.data.safe":
-    "La carpeta debe ser escribible y no puede ser la raíz del disco. Bento la comprobará antes de aplicar.",
-  "onboarding.storage.title": "Elige el almacenamiento",
-  "onboarding.storage.body": "Puedes empezar completamente local y conectar Telegram cuando quieras.",
-  "onboarding.storage.local.title": "Solo este equipo",
-  "onboarding.storage.local.body": "Empieza sin cuentas ni conexión. Es la opción más sencilla y segura.",
-  "onboarding.storage.telegram.title": "Telegram privado",
-  "onboarding.storage.telegram.body": "Usa chats privados como almacén remoto después de completar la conexión.",
-  "onboarding.telegram.title": "Conecta Telegram de forma segura",
-  "onboarding.telegram.body":
-    "Estos valores pasan directamente al almacén seguro del sistema. Bento no los mostrará de nuevo ni los incluirá en exportaciones.",
-  "onboarding.ai.title": "Activa IA local si la necesitas",
-  "onboarding.ai.body": "OCR y búsqueda semántica se ejecutan en tu equipo y aumentan el uso de CPU y disco.",
-  "onboarding.ai.ocr.title": "OCR en imágenes",
-  "onboarding.ai.ocr.body": "Permite buscar texto fotografiado o escaneado.",
-  "onboarding.ai.embeddings.title": "Búsqueda semántica",
-  "onboarding.ai.embeddings.body": "Encuentra contenido relacionado aunque no use las mismas palabras.",
-  "onboarding.ai.optional":
-    "Puedes dejar ambas opciones apagadas: la búsqueda por nombre, metadatos y texto seguirá disponible.",
-  "onboarding.review.title": "Todo listo para revisar",
-  "onboarding.review.body":
-    "Bento validará estas opciones, guardará los cambios y arrancará solo los servicios necesarios.",
-  "onboarding.review.aiEnabled": "Alguna capacidad local activada",
-  "onboarding.review.aiDisabled": "Capacidades opcionales desactivadas",
-  "onboarding.recommended": "Recomendado",
-  "onboarding.back": "Atrás",
-  "onboarding.next": "Continuar",
-  "onboarding.finish": "Terminar configuración",
 } as const;
 
 export const es = {
