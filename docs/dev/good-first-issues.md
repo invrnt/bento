@@ -84,7 +84,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
   existing case is in `apps/api/tests/unit/ingestion/test_metadata.py`.
 - **Done when:** parametrized pure-domain tests cover Windows paths (`C:\Users\ana\foto.jpg` → `foto.jpg`),
   lower-case and multi-suffix reserved names (`con.txt`, `CON.tar.gz`, `LPT1`, but not `COM10.txt`), leading and
-  trailing dots and spaces, `DEL` (`\x7f`), the empty name, and names over 255 characters keeping their suffix
+  trailing dots and spaces, `DEL` (`\x7f`), the empty name, and names over 255 UTF-8 bytes keeping their suffix
   (`.tar.gz`); `uv run --project apps/api pytest apps/api/tests/unit/domain/test_filenames.py` passes. Test the current
   behaviour; if a result looks wrong, open a separate issue instead of changing it here.
 - **Difficulty:** easy.

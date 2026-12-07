@@ -49,7 +49,7 @@ Ingestion of a MediaStore item: hash while streaming from the fd → `assets/loo
 
 ## 4. Imports from content URIs
 
-`POST /api/android/imports` `{items: [{fd_handle, display_name, mime_type, size_bytes?}], folder_id?, album_id?}` → `202 {import_id, items: [{client_index, asset_id?, status}]}`. `fd_handle` is an integer registered by Kotlin through the `ContentImports` bridge (Kotlin opens the URI, detaches the fd, registers it with a one-time handle; Python adopts and closes it). Used for share-to-Bento and SAF uploads above 50 MB so bytes are not copied through HTTP. Small items may use the existing multipart upload. `GET /api/android/imports/{id}` reports progress; events are published on the jobs stream. Display names are sanitized with the existing upload rules (path traversal, control chars, length).
+`POST /api/android/imports` `{items: [{fd_handle, display_name, mime_type, size_bytes?}], folder_id?, album_id?}` → `202 {import_id, items: [{client_index, asset_id?, status}]}`. `fd_handle` is an integer registered by Kotlin through the `ContentImports` bridge (Kotlin opens the URI, detaches the fd, registers it with a one-time handle; Python adopts and closes it). Used for share-to-Bento and SAF uploads above 50 MB so bytes are not copied through HTTP. Small items may use the existing multipart upload. `GET /api/android/imports/{id}` reports progress; events are published on the jobs stream. Display names are sanitized with the existing upload rules (path traversal, control chars, at most 255 UTF-8 bytes keeping the extension).
 
 ## 5. Thumbnails and previews
 

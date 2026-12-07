@@ -3,8 +3,10 @@ from __future__ import annotations
 import asyncio
 import hashlib
 
+import pytest
+
 from bento.adapters.media.metadata import LocalUploadMetadataExtractor
-from bento.domain.filenames import sanitize_filename
+from bento.domain.filenames import MAX_FILENAME_BYTES, sanitize_filename
 
 
 def test_sanitize_filename_removes_paths_controls_and_reserved_names() -> None:
@@ -12,6 +14,81 @@ def test_sanitize_filename_removes_paths_controls_and_reserved_names() -> None:
     assert sanitize_filename("bad\x00name.pdf") == "badname.pdf"
     assert sanitize_filename("CON.txt") == "_CON.txt"
     assert sanitize_filename("...") == "upload"
+
+
+def _utf8(name: str) -> int:
+    return len(name.encode("utf-8"))
+
+
+@pytest.mark.parametrize(
+    ("stem_char", "suffix"),
+    [
+        ("a", ".pdf"),
+        ("é", ".pdf"),
+        ("ñ", ".tar.gz"),
+        ("😀", ".jpg"),
+        ("😀", ".tar.gz"),
+        ("中", ".backup.tar.zst"),
+    ],
+)
+def test_sanitize_filename_caps_long_names_at_255_utf8_bytes_keeping_the_suffix(stem_char: str, suffix: str) -> None:
+    result = sanitize_filename(stem_char * 300 + suffix)
+
+    assert result.endswith(suffix)
+    assert set(result.removesuffix(suffix)) == {stem_char}
+    assert _utf8(result) <= MAX_FILENAME_BYTES
+    assert _utf8(result) > MAX_FILENAME_BYTES - _utf8(stem_char)
+
+
+@pytest.mark.parametrize(
+    "name", ["a" * 251 + ".pdf", "é" * 125 + "a.pdf", "😀" * 62 + "aaa.jpg", "ñ" * 124 + ".tar.gz"]
+)
+def test_sanitize_filename_keeps_names_at_the_byte_limit_unchanged(name: str) -> None:
+    assert _utf8(name) == MAX_FILENAME_BYTES
+    assert sanitize_filename(name) == name
+
+
+def test_sanitize_filename_cuts_one_byte_over_the_limit_at_a_character_boundary() -> None:
+    assert sanitize_filename("é" * 126 + ".pdf") == "é" * 125 + ".pdf"
+    assert sanitize_filename("a" * 252 + ".pdf") == "a" * 251 + ".pdf"
+    assert sanitize_filename("a" + "😀" * 63 + ".jpg") == "a" + "😀" * 62 + ".jpg"
+
+
+def test_sanitize_filename_cuts_names_without_a_suffix() -> None:
+    assert sanitize_filename("a" * 300) == "a" * 255
+    assert sanitize_filename("😀" * 100) == "😀" * 63
+
+
+def test_sanitize_filename_drops_leading_suffixes_that_leave_no_room_for_the_stem() -> None:
+    long_part = "x" * 260
+    assert sanitize_filename(f"photo.{long_part}.jpg") == "photo." + "x" * 245 + ".jpg"
+    result = sanitize_filename(f"photo.{long_part}")
+    assert result == f"photo.{long_part}"[:255]
+
+
+def test_sanitize_filename_does_not_split_combining_marks_or_emoji_sequences() -> None:
+    accented = "e\u0301" * 200 + ".txt"
+    result = sanitize_filename(accented)
+    assert result.endswith(".txt")
+    assert result.removesuffix(".txt") == "e\u0301" * (len(result.removesuffix(".txt")) // 2)
+    assert _utf8(result) <= MAX_FILENAME_BYTES
+
+    family = "\U0001f468\u200d\U0001f469\u200d\U0001f467"
+    result = sanitize_filename(family * 20 + ".png")
+    assert result.endswith(".png")
+    stem = result.removesuffix(".png")
+    assert stem == family * (len(stem) // len(family))
+    assert _utf8(result) <= MAX_FILENAME_BYTES
+
+
+def test_sanitize_filename_keeps_the_reserved_name_prefix_within_the_limit() -> None:
+    result = sanitize_filename("CON." + "a" * 300 + ".txt")
+    assert result.startswith("_CON.")
+    assert result.endswith(".txt")
+    assert _utf8(result) == MAX_FILENAME_BYTES
+
+    # Cutting the stem would turn it into a reserved name, so it gets the prefix too.
+    assert sanitize_filename("CONxyz." + "a" * 251) == "_CO." + "a" * 251
 
 
 def test_extract_upload_metadata_sniffs_pdf_and_computes_sha(tmp_path) -> None:
