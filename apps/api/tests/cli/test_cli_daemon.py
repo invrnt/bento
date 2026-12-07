@@ -12,7 +12,13 @@ import httpx
 import pytest
 from tests.cli.conftest import invoke
 
-from bento.interfaces.cli.daemon import daemon_environment, is_desktop_data_dir, service_file, stop_daemon
+from bento.interfaces.cli.daemon import (
+    Supervisor,
+    daemon_environment,
+    is_desktop_data_dir,
+    service_file,
+    stop_daemon,
+)
 from bento.interfaces.cli.errors import CliError
 from bento.interfaces.cli.profiles import Profile, read_endpoint
 
@@ -143,6 +149,29 @@ def test_daemon_environment_is_headless_and_strips_foreign_secrets(tmp_path: Pat
     assert env["STORAGE_BACKEND"] == "telegram"
     assert not {"BENTO_DESKTOP_CLI_TOKEN", "BENTO_API_TOKEN", "BENTO_DEVICE_WRAPPING_KEY"} & set(env)
     assert daemon_environment(profile, {"STORAGE_BACKEND": "fake"})["STORAGE_BACKEND"] == "fake"
+
+
+def test_daemon_children_run_in_the_profile_folder(tmp_path: Path) -> None:
+    profile = Profile.load("default", tmp_path)
+    supervisor = Supervisor(profile, {"PATH": "/bin"})
+    assert supervisor.api.cwd == profile.root
+    assert supervisor.worker.cwd == profile.root
+
+
+def test_daemon_ignores_the_callers_dotenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Headless settings read `.env` from the working directory; the caller's project folder must not leak in.
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / ".env").write_text("WORKER_CONCURRENCY=3\n", encoding="utf-8")
+    monkeypatch.chdir(project)
+    environ = base_environ(tmp_path)
+    try:
+        assert invoke(["daemon", "start", "--json"], environ=environ).code == 0
+        setting = invoke(["settings", "get", "worker_concurrency", "--json"], environ=environ)
+        assert setting.code == 0, setting.stderr
+        assert setting.json["value"] == 1 and setting.json["locked"] is False
+    finally:
+        invoke(["daemon", "stop", "--json"], environ=environ)
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="systemd unit on Linux")
