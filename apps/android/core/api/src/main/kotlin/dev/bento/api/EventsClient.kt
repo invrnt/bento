@@ -136,20 +136,21 @@ class EventsClient(
 
     /** One stream connection; true once the server said `ready`. */
     private suspend fun ProducerScope<ServerEvent>.connect(path: String, parser: SseParser, replayAll: Boolean): Boolean {
-        val response = http.open("GET", path, client = streamClient)
+        val stream = http.open("GET", path, client = streamClient)
         var ready = false
         coroutineScope {
-            // Blocking reads do not see cancellation: closing the response ends them.
-            val closer = launch {
+            // Blocking reads do not see cancellation: cancelling the call fails them with an IOException. Only the
+            // reader closes the body; closing it from here could land between two reads, and the next one would throw.
+            val canceller = launch {
                 try {
                     awaitCancellation()
                 } finally {
-                    response.close()
+                    stream.cancel()
                 }
             }
             try {
                 withContext(Dispatchers.IO) {
-                    val source = response.body.source()
+                    val source = stream.response.body.source()
                     var line = source.readUtf8Line()
                     while (isActive && line != null) {
                         parser.line(line)?.let { event ->
@@ -165,8 +166,8 @@ class EventsClient(
             } catch (io: IOException) {
                 if (!ready) throw io
             } finally {
-                closer.cancel()
-                response.close()
+                stream.close()
+                canceller.cancel()
             }
         }
         return ready

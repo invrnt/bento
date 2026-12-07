@@ -4,6 +4,8 @@ import dev.bento.engine.EngineState
 import dev.bento.engine.WorkerMode
 import dev.bento.testing.ServerProofSigner
 import dev.bento.testing.TEST_SERVER_KEY
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -11,11 +13,20 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
+import mockwebserver3.MockResponseBody
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
+import okio.BufferedSink
+import okio.ForwardingSource
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -23,13 +34,15 @@ import org.junit.Test
 /** `/api/events` (api/android-endpoints.md §11 Events): stream, reconnect with replay, polling fallback. */
 class EventsClientTest {
     private val server = MockWebServer()
+    private lateinit var ready: EngineState.Ready
+    private lateinit var client: OkHttpClient
     private lateinit var http: BentoHttp
 
     @Before
     fun setUp() {
         server.start()
-        val ready = EngineState.Ready(server.port, "secret-token", TEST_SERVER_KEY, WorkerMode.FULL)
-        val client = OkHttpClient.Builder()
+        ready = EngineState.Ready(server.port, "secret-token", TEST_SERVER_KEY, WorkerMode.FULL)
+        client = OkHttpClient.Builder()
             .addInterceptor(LoopbackAuthInterceptor { ready })
             .addNetworkInterceptor(ServerProofSigner(TEST_SERVER_KEY))
             .build()
@@ -75,6 +88,30 @@ class EventsClientTest {
     }
 
     @Test
+    fun `stopping a stream cancels the call and leaves closing the body to the reader`() {
+        // The server sends `ready`, then holds the stream open: the reader is blocked in a socket read when the
+        // collector stops. Closing the body under that read (instead of cancelling the call) is the race that made a
+        // later read throw IllegalStateException("closed") from okio.
+        val release = CountDownLatch(1)
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("Content-Type", "text/event-stream")
+                .body(HeldOpenBody("event: ready\ndata: {\"topics\":[]}\n\n", release))
+                .build()
+        )
+        val probe = BodyProbe()
+        val probed = BentoHttp(client.newBuilder().addInterceptor(probe).build(), { ready })
+        try {
+            val got = events(EventsClient(probed, streamReadTimeoutMs = 5_000), 1)
+            assertEquals(listOf("ready"), got.map { it.event })
+        } finally {
+            release.countDown()
+        }
+        assertTrue("the reader closes the body", probe.closed)
+        assertFalse("the body was closed under a read in progress", probe.closedWhileReading)
+    }
+
+    @Test
     fun `failing streams back off, then fall back to polling`() {
         val jobs = AtomicInteger()
         server.dispatcher = object : Dispatcher() {
@@ -105,5 +142,52 @@ class EventsClientTest {
         parser.line("retry: 3000")
         parser.line("retry: nope")
         assertEquals(3_000L, parser.retryMs)
+    }
+
+    /** Writes [head], then keeps the connection open (the declared length is never reached) until [release]. */
+    private class HeldOpenBody(private val head: String, private val release: CountDownLatch) : MockResponseBody {
+        override val contentLength: Long = head.length + HELD_BYTES
+
+        override fun writeTo(sink: BufferedSink) {
+            sink.writeUtf8(head).flush()
+            release.await(HOLD_SECONDS, TimeUnit.SECONDS)
+        }
+    }
+
+    /** Records whether the response body was closed, and whether that happened while another thread was reading it. */
+    private class BodyProbe : Interceptor {
+        private val reads = AtomicInteger()
+
+        @Volatile var closed = false
+
+        @Volatile var closedWhileReading = false
+
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val response = chain.proceed(chain.request())
+            val body = response.body
+            val source = object : ForwardingSource(body.source()) {
+                override fun read(sink: Buffer, byteCount: Long): Long {
+                    reads.incrementAndGet()
+                    try {
+                        return super.read(sink, byteCount)
+                    } finally {
+                        reads.decrementAndGet()
+                    }
+                }
+
+                override fun close() {
+                    if (reads.get() > 0) closedWhileReading = true
+                    closed = true
+                    super.close()
+                }
+            }
+            val probed = source.buffer().asResponseBody(body.contentType(), body.contentLength())
+            return response.newBuilder().body(probed).build()
+        }
+    }
+
+    private companion object {
+        const val HELD_BYTES = 1_000L
+        const val HOLD_SECONDS = 10L
     }
 }
