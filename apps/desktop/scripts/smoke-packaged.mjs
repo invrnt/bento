@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:fs";
-import { access, mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { LLAMA_RESOURCE_DIR, llamaServerExecutable, readLlamaPin, skipLlamaServer } from "./llama-server.mjs";
+import { apiStartupMs, findLogFiles, formatLogDiagnostics } from "./smoke-diagnostics.mjs";
 
 const roots = [resolve(import.meta.dirname, "../out"), resolve(import.meta.dirname, "../../../dist/desktop")];
 let executable;
@@ -28,12 +29,33 @@ if (!executable) throw new Error("No native packaged Bento executable was found;
 
 const profile = join(tmpdir(), `bento-desktop-smoke-${process.pid}`);
 await smokeLlamaServer();
-await runPackaged();
+// Run 1 is the cold first start (new profile, fresh database migrations); run 2 reuses the profile.
+await runWithDiagnostics(1);
 await mkdir(join(profile, "retention"), { recursive: true });
 await writeFile(join(profile, "retention", "sentinel"), "retain desktop data across upgrades and uninstall", "utf8");
-await runPackaged();
+await runWithDiagnostics(2);
 await access(join(profile, "retention", "sentinel"), constants.R_OK);
 await rm(profile, { recursive: true, force: true });
+
+/** Reports each run's timing; on failure prints which run failed and the redacted tail of the profile's logs. */
+async function runWithDiagnostics(run) {
+  const started = Date.now();
+  const seconds = () => ((Date.now() - started) / 1000).toFixed(1);
+  try {
+    await runPackaged();
+  } catch (error) {
+    console.error(`Packaged smoke run ${run} of 2 failed after ${seconds()} s`);
+    const files = await findLogFiles(profile, { home: homedir() });
+    console.error(await formatLogDiagnostics(files));
+    throw error;
+  }
+  const desktopLog = (await findLogFiles(profile, { home: homedir() })).find(
+    (file) => basename(file) === "desktop.jsonl",
+  );
+  const startup = desktopLog ? apiStartupMs(await readFile(desktopLog, "utf8").catch(() => "")) : null;
+  const api = startup === null ? "" : `; the API reported its port ${(startup / 1000).toFixed(1)} s after spawn`;
+  console.log(`Packaged smoke run ${run} of 2 passed in ${seconds()} s${api}`);
+}
 
 async function runPackaged() {
   const command = process.platform === "linux" && process.env.DISPLAY === undefined ? "xvfb-run" : executable;

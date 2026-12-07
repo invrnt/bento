@@ -380,11 +380,13 @@ describe("authenticated sidecar lifecycle", () => {
   it("fails startup when the API exits or never reports its port", async () => {
     for (const behaviour of ["exit", "silent"] as const) {
       const fetch = vi.fn(async () => jsonResponse({ status: "ready" }));
+      const lines: string[] = [];
       const supervisor = new SidecarSupervisor({
         command: { executable: "bento-sidecar", prefixArguments: [] },
         dataDir: "/tmp/bento-test-data",
         randomToken: () => "unguessable-per-launch-token-1234567890",
         fetch,
+        log: new RedactingLog((line) => lines.push(line)),
         readinessTimeoutMs: 50,
         shutdownTimeoutMs: 10,
         spawnProcess: (_executable, arguments_) => {
@@ -397,7 +399,36 @@ describe("authenticated sidecar lifecycle", () => {
       });
       await expect(supervisor.start()).rejects.toThrow(behaviour === "exit" ? /exited/u : /report its port/u);
       expect(fetch).not.toHaveBeenCalled();
+      // The log (printed by the packaged smoke on failure) says when the API started and how the wait ended.
+      const entries = lines.map((line) => JSON.parse(line) as { message: string; context: Record<string, unknown> });
+      expect(entries[0]).toMatchObject({ message: "sidecar started", context: { command: "api", pid: 42 } });
+      const failure = entries.find((entry) => entry.message === "desktop api startup failed");
+      expect(failure?.context).toMatchObject({ readinessTimeoutMs: 50, running: behaviour === "silent" });
+      expect(failure?.context.error).toMatch(behaviour === "exit" ? /exited/u : /report its port/u);
+      expect(failure?.context.elapsedMs).toEqual(expect.any(Number));
     }
+  });
+
+  it("logs how long the API took to report its port", async () => {
+    const lines: string[] = [];
+    const supervisor = new SidecarSupervisor({
+      command: { executable: "bento-sidecar", prefixArguments: [] },
+      dataDir: "/tmp/bento-test-data",
+      randomToken: () => "unguessable-per-launch-token-1234567890",
+      fetch: async () => jsonResponse({ status: "ready" }),
+      log: new RedactingLog((line) => lines.push(line)),
+      spawnProcess: (_executable, arguments_) => {
+        const child = new FakeChild();
+        sidecarBehaviour(arguments_[0] ?? "", child);
+        return child;
+      },
+    });
+    await supervisor.start();
+    const entries = lines.map((line) => JSON.parse(line) as { message: string; context: Record<string, unknown> });
+    const reported = entries.find((entry) => entry.message === "desktop api reported its port");
+    expect(reported?.context.elapsedMs).toEqual(expect.any(Number));
+    const started = entries.filter((entry) => entry.message === "sidecar started");
+    expect(started.map((entry) => entry.context.command)).toEqual(["api", "worker"]);
   });
 
   it("stops sending the token to a port as soon as its API exits and rotates the token per launch", async () => {

@@ -90,6 +90,8 @@ let cliEndpoint: CliEndpointFile | null = null;
 let windowLifecycle: WindowLifecycle | null = null;
 let quitting = false;
 let startHidden = false;
+/** Resolves once every log line written so far is on disk; `app.exit` does not wait for pending writes. */
+let flushLog: () => Promise<void> = () => Promise.resolve();
 
 if (refusedSwitches.length) {
   for (const name of refusedSwitches) app.commandLine.removeSwitch(name);
@@ -167,12 +169,17 @@ async function startDesktop(): Promise<void> {
   await prepareLog(logPath);
   const knownSecrets: string[] = [];
   // The per-launch API tokens are redacted too, even though only main and the API ever hold them.
+  // One append at a time keeps lines in order and lets a failing startup wait for them before exiting.
+  let logWrites: Promise<void> = Promise.resolve();
   const log = new RedactingLog(
     (line) => {
-      void appendFile(logPath, `${line}\n`, { encoding: "utf8", mode: 0o600 });
+      logWrites = logWrites
+        .then(() => appendFile(logPath, `${line}\n`, { encoding: "utf8", mode: 0o600 }))
+        .catch(() => undefined);
     },
     () => [...knownSecrets, ...(supervisor?.redactionValues() ?? [])],
   );
+  flushLog = () => logWrites;
   const state = new DesktopStateStore(path.join(desktopData, "preferences.json"));
   if ((await state.load()).recovered) log.write("warn", "desktop preferences were reset to defaults");
   const bootstrapStore = new BootstrapStore(
@@ -467,7 +474,13 @@ async function smokeAwaitFirstRun(window: BrowserWindow): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   console.error(`Bento packaged smoke: a new profile did not reach setup (gate: ${gate || "none"})`);
-  app.exit(1);
+  await smokeExit(1);
+}
+
+/** Smoke failures exit at once, but only after the log the smoke script prints on failure is complete. */
+async function smokeExit(code: number): Promise<void> {
+  await Promise.race([flushLog(), new Promise((resolve) => setTimeout(resolve, 5_000))]);
+  app.exit(code);
 }
 
 function attachMainWindow(window: BrowserWindow): void {
@@ -533,7 +546,7 @@ async function showRecovery(error: unknown): Promise<void> {
   const message = error instanceof Error ? error.message : "Desktop startup failed";
   if (smoke) {
     console.error(`Bento packaged smoke startup failed: ${safeDiagnostic(message)}`);
-    app.exit(1);
+    await smokeExit(1);
     return;
   }
   try {

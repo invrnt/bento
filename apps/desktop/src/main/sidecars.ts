@@ -383,14 +383,23 @@ export class SidecarSupervisor extends EventEmitter {
     );
     this.api = api;
     this.monitor("api", api);
-    const deadline = Date.now() + this.readinessTimeoutMs;
+    const startedAt = Date.now();
+    const deadline = startedAt + this.readinessTimeoutMs;
     let port: number;
     try {
       port = await waitForAnnouncement(api, announced, deadline);
     } catch (error) {
+      // Logged before the API is stopped, so the log shows whether it was still running when time ran out.
+      this.log.write("error", "desktop api startup failed", {
+        error: String(error),
+        elapsedMs: Date.now() - startedAt,
+        readinessTimeoutMs: this.readinessTimeoutMs,
+        running: api.exitCode === null,
+      });
       await this.terminate(api);
       throw error;
     }
+    this.log.write("info", "desktop api reported its port", { elapsedMs: Date.now() - startedAt });
     if (this.api !== api || api.exitCode !== null) throw new Error("Desktop API exited during startup");
     this.apiPort = port;
     while (Date.now() < deadline) {
@@ -403,6 +412,12 @@ export class SidecarSupervisor extends EventEmitter {
         await this.delay(100);
       }
     }
+    this.log.write("error", "desktop api startup failed", {
+      error: "authenticated readiness timed out",
+      elapsedMs: Date.now() - startedAt,
+      readinessTimeoutMs: this.readinessTimeoutMs,
+      running: api.exitCode === null,
+    });
     await this.terminate(api);
     throw new Error("Timed out waiting for authenticated desktop API readiness");
   }
@@ -452,6 +467,8 @@ export class SidecarSupervisor extends EventEmitter {
       [...this.options.command.prefixArguments, command, ...args],
       { env: this.environment(extraEnvironment), stdio: ["ignore", "pipe", "pipe"] },
     );
+    // Start of the sidecar's timeline in the log (its output lines follow, timestamped as they arrive).
+    this.log.write("info", "sidecar started", { command, pid: child.pid ?? null });
     // Redaction runs per complete line, never per chunk.
     const stdout = new LineSplitter((line) => {
       onStdoutLine?.(line);
