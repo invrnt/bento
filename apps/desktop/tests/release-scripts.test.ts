@@ -14,8 +14,9 @@ import {
 const run = promisify(execFile);
 const desktopRoot = path.resolve(import.meta.dirname, "..");
 // The scripts read the real package version, which changes with every release.
-const packageVersion = (JSON.parse(await readFile(path.join(desktopRoot, "package.json"), "utf8")) as { version: string })
-  .version;
+const packageVersion = (
+  JSON.parse(await readFile(path.join(desktopRoot, "package.json"), "utf8")) as { version: string }
+).version;
 
 describe("release metadata scripts", () => {
   it("creates checksums only for distributables and SBOM files", async () => {
