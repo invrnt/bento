@@ -105,7 +105,11 @@ class EngineSmokeTest {
             }
             result
         }
-        assertTrue("JPEG magic", bytes.size > 100 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte())
+        // Android thumbnails are WebP (RIFF....WEBP); JPEG stays valid for hosts without a WebP encoder.
+        val isWebp = bytes.size > 100 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+            String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
+        val isJpeg = bytes.size > 100 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()
+        assertTrue("WebP or JPEG magic", isWebp || isJpeg)
         assertTrue("bridge used", platform.mediaTools().calls.get() > before)
     }
 

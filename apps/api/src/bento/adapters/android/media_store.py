@@ -199,12 +199,13 @@ class MediaStoreWatcher:
             self._watches.clear()
 
     def notify(self, bucket_ids: frozenset[str] | None) -> int:
-        """Report a change to every watched source of `bucket_ids` (None = all); returns how many were told."""
+        """Report a change to every watched source of `bucket_ids` (None = all); returns how many were told.
+        The source-less sync scan (`MEDIA_SYNC_PATH`, watched while the camera roll is empty) hears every bucket."""
         with self._lock:
             targets = [
                 (source_id, path, callback)
                 for source_id, (path, callback) in self._watches.items()
-                if bucket_ids is None or path.removeprefix(MEDIA_STORE_PREFIX) in bucket_ids
+                if bucket_ids is None or path == MEDIA_SYNC_PATH or path.removeprefix(MEDIA_STORE_PREFIX) in bucket_ids
             ]
         for source_id, path, callback in targets:
             callback(source_id, path)
@@ -212,3 +213,4 @@ class MediaStoreWatcher:
 
 
 MEDIA_STORE_PREFIX = "media_store:"
+MEDIA_SYNC_PATH = "media_store:sync"  # `application.backup.MEDIA_SYNC_SOURCE_ID`

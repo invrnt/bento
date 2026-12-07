@@ -166,9 +166,11 @@ class PhotoBackupJourneysTest {
         journey.capture("p02-first-photo")
         val budget = InstrumentationRegistry.getArguments().getString("bento.p2.budgetMs")?.toLong() ?: 2_000L
         assertTrue("photo in Fotos within $budget ms (was $visibleAfter ms)", visibleAfter <= budget)
+        // The localhost fake cloud can finish the upload (~150 ms) before the tile is read: then no glyph is right.
+        val stateNow = journey.timelineAssets(200).firstOrNull { it.id == asset.id }?.remoteState
         assertTrue(
-            "pending glyph on the new tile: $firstLook",
-            firstLook.contains("pendiente de respaldo") || firstLook.contains("subiendo")
+            "pending glyph on the new tile: $firstLook (now $stateNow)",
+            stateNow == "remote" || firstLook.contains("pendiente de respaldo") || firstLook.contains("subiendo")
         )
         awaitValue("camera folder auto-enabled", 120_000) {
             runBlocking { backup.sources() }.any { it.kind == BackupRepository.MEDIA_STORE && it.bucketKind == "camera" && it.enabled }
@@ -320,8 +322,10 @@ class PhotoBackupJourneysTest {
             created
         }
 
+        Log.i(TAG, "p12: original ${original.id} backed up; editing $uri")
         media.overwrite(uri, media.jpeg("$name edited", exif, width = 360, height = 270))
         runBlocking { backup.runNow() }
+        Log.i(TAG, "p12: edited and asked for a backup run")
         val edited = awaitValue("one item with the new bytes", 300_000) {
             journey.timelineAssets().filter { it.filename == name }.singleOrNull()?.takeIf { it.id != original.id }
         }
@@ -354,7 +358,7 @@ class PhotoBackupJourneysTest {
     }
 
     private fun applyChooser(label: String) {
-        journey.waitFor(hasText(label) and hasClickAction(), 30_000)
+        journey.waitFor(hasText(label) and hasClickAction(), 30_000, merged = true)
         compose.onNode(hasText(label) and hasClickAction()).performClick()
     }
 
