@@ -24,3 +24,6 @@ jobs:
           fail-on-severity: high
           deny-licenses: SSPL-1.0, BUSL-1.1, CC-BY-NC-4.0, CC-BY-NC-SA-4.0
           comment-summary-in-pr: on-failure
+          # cryptography 48.0.1, pinned for Intel macOS only (apps/api/pyproject.toml): PKCS#7 EnvelopedData and X.509
+          # path building, neither of which Bento calls. Drop these when that pin goes.
+          allow-ghsas: GHSA-g6cj-pr64-35w5, GHSA-jwv3-5hgf-82ww

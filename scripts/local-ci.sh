@@ -126,6 +126,8 @@ node_dir() {
 # ---------------------------------------------------------------- internal: run a command holding the emulator
 emulator_run() {
   local adb="$SDK/platform-tools/adb" emu="$SDK/emulator/emulator"
+  # Start the adb server before taking the lock: a server forked while fd 9 is open keeps the lock forever.
+  "$adb" start-server >/dev/null 2>&1
   mkdir -p "$(dirname "$EMU_LOCK")"
   exec 9>"$EMU_LOCK"
   log "waiting for emulator lock $EMU_LOCK (max ${EMU_LOCK_WAIT}s)"
