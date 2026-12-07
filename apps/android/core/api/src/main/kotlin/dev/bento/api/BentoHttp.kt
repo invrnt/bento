@@ -5,6 +5,7 @@ import dev.bento.engine.ApiTokens
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.EngineState
 import dev.bento.engine.EngineUnavailableException
+import java.io.Closeable
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
@@ -173,12 +174,13 @@ class BentoHttp(
         query: List<Pair<String, String?>> = emptyList(),
         body: RequestBody? = null,
         client: OkHttpClient = this.client
-    ): Response {
+    ): OpenResponse {
         val ready = endpoints.ready()
         val request = Request.Builder().url(buildUrl(ready, path, query)).method(method, body).build()
         return withContext(Dispatchers.IO) {
+            val call = client.newCall(request)
             val response = try {
-                client.newCall(request).await()
+                call.await()
             } catch (timeout: InterruptedIOException) {
                 endpoints.reportStall()
                 throw ApiException.Stalled(timeout)
@@ -190,7 +192,7 @@ class BentoHttp(
                 val error = response.use { ApiErrors.from(it.code, it.body.string(), it.header("Retry-After")) }
                 throw error
             }
-            response
+            OpenResponse(response, call)
         }
     }
 
@@ -207,6 +209,19 @@ class BentoHttp(
         val JSON = "application/json".toMediaType()
         val BODY_METHODS = setOf("POST", "PUT", "PATCH")
     }
+}
+
+/**
+ * A response from [BentoHttp.open], still being read. Its body belongs to the thread that reads it: okio sources are
+ * not thread-safe, and a body closed under a reader makes its next read throw `IllegalStateException("closed")`. To
+ * stop a blocked read from another thread, [cancel] the call (the read fails with an [IOException]) and let the reader
+ * [close] the body.
+ */
+class OpenResponse(val response: Response, private val call: Call) : Closeable {
+    /** Safe from any thread. */
+    fun cancel() = call.cancel()
+
+    override fun close() = response.close()
 }
 
 internal suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
