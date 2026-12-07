@@ -126,8 +126,9 @@ node_dir() {
 # ---------------------------------------------------------------- internal: run a command holding the emulator
 emulator_run() {
   local adb="$SDK/platform-tools/adb" emu="$SDK/emulator/emulator"
-  # Start the adb server before taking the lock: a server forked while fd 9 is open keeps the lock forever.
-  "$adb" start-server >/dev/null 2>&1
+  # Start the adb server without our lock fds (7: heavy lane, 9: emulator): a server forked while one is open keeps
+  # that lock until it exits, which blocks every later run.
+  "$adb" start-server >/dev/null 2>&1 7>&- 9>&-
   mkdir -p "$(dirname "$EMU_LOCK")"
   exec 9>"$EMU_LOCK"
   log "waiting for emulator lock $EMU_LOCK (max ${EMU_LOCK_WAIT}s)"
@@ -165,7 +166,7 @@ if [[ "${1:-}" == "__emulator-run" ]]; then shift; emulator_run "$@"; exit $?; f
 # they run through their feature scripts (one `am instrument` per journey), which boot and stop their own AVD.
 journey_script() {
   local adb="$SDK/platform-tools/adb"
-  "$adb" start-server >/dev/null 2>&1
+  "$adb" start-server >/dev/null 2>&1 7>&- 9>&- # see emulator_run
   mkdir -p "$(dirname "$EMU_LOCK")"
   exec 9>"$EMU_LOCK"
   log "waiting for emulator lock $EMU_LOCK (max ${EMU_LOCK_WAIT}s)"
@@ -689,7 +690,10 @@ c_journeys() {
   # In-process instrumented tests (engine smoke, keystore) and :smoke; the journey classes run per feature below.
   local skip="dev.bento.smoke.StartupBenchmark,dev.bento.app.BackupJourneysTest,dev.bento.app.PhotoBackupJourneysTest"
   skip+=",dev.bento.app.TrustJourneysTest,dev.bento.app.FilesJourneysTest"
-  step journeys connected "$MEM_EMULATOR" apps/android "\"$SELF\" __emulator-run $gw :app:connectedDebugAndroidTest :smoke:connectedCheck -Pandroid.testInstrumentationRunnerArguments.notClass=$skip" || return 1
+  # Separate Gradle runs: in one run the two tasks share the emulator in parallel, and :app reinstalling
+  # dev.bento.app kills the app :smoke is driving.
+  step journeys connected "$MEM_EMULATOR" apps/android "\"$SELF\" __emulator-run $gw :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=$skip" || return 1
+  step journeys smoke "$MEM_EMULATOR" apps/android "\"$SELF\" __emulator-run $gw :smoke:connectedCheck -Pandroid.testInstrumentationRunnerArguments.notClass=dev.bento.smoke.StartupBenchmark" || return 1
   local photo="p01_onlyCameraPreselected p02_firstPhotoOnEmptyRoll p03_whatsappOnlyNew p08_trashedStaysTrashed"
   photo+=" p09_pick40AndLeave p12_editedOnPhone"
   step journeys backup "$MEM_EMULATOR" apps/android "OUT=\"$LOG_DIR/journeys-backup\" \"$SELF\" __journey-script feature/settings/e2e/run_journeys.sh" || return 1
