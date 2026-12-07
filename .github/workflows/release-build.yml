@@ -1,14 +1,23 @@
 # Builds the desktop, CLI and addon targets on clean GitHub-hosted machines (Windows x64, macOS Intel and Apple
-# silicon, Linux x64 and arm64 on Ubuntu 22.04 for an old enough glibc) with the same tool a maintainer runs locally: `bento-release build --release --for-import`. The
-# packages are unsigned (no Apple Developer ID or Authenticode certificate exists), carry build-provenance
-# attestations, and are uploaded as workflow artifacts only. A maintainer downloads them, runs
-# `bento-release import`, and signs the update manifests and SHA256SUMS on their own machine: no signing key ever
-# reaches GitHub Actions. Nothing here tags, pushes or publishes. See docs/dev/releasing.md.
+# silicon, and Linux x64 and arm64 on Ubuntu 22.04 for an old enough glibc) with the tool a maintainer runs locally:
+# `bento-release build --release --for-import`. The packages are unsigned (no Apple Developer ID or Authenticode
+# certificate exists yet), carry build-provenance attestations, and are uploaded as workflow artifacts only. A
+# maintainer downloads them, runs `bento-release import`, and signs the update manifests and SHA256SUMS on their
+# own machine: no signing key ever reaches GitHub Actions. Nothing here tags, pushes or publishes.
+#
+#   gh workflow run release-build.yml --ref vX.Y.Z                    # release build, on the signed tag
+#   gh workflow run release-build.yml --ref main -f release=false     # dry run on any branch, no secrets
+#
+# See docs/dev/releasing.md.
 name: Release build
 
-# Run it on the signed tag, which must already be on GitHub: gh workflow run release-build.yml --ref vX.Y.Z
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Release build (run on a vX.Y.Z tag). Off = dry run on any branch, without secrets.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -22,9 +31,10 @@ env:
 
 jobs:
   build:
-    name: ${{ matrix.id }}
-    # Holds the Telegram app api_id/api_hash that every Bento binary embeds; only v* tags may deploy to it.
-    environment: release-build
+    name: ${{ matrix.id }}${{ !inputs.release && ' (dry run)' || '' }}
+    # release-build holds the Telegram app api_id/api_hash that every Bento binary embeds; only v* tags may use it.
+    # release-build-dry-run holds nothing.
+    environment: ${{ inputs.release && 'release-build' || 'release-build-dry-run' }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,6 +59,7 @@ jobs:
       attestations: write
     steps:
       - name: Check the tag name
+        if: inputs.release
         shell: bash
         env:
           REF: ${{ github.ref }}
@@ -60,6 +71,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch the annotated tag object
+        if: inputs.release
         shell: bash
         env:
           REF: ${{ github.ref }}
@@ -76,7 +88,7 @@ jobs:
       - name: Linux packaging tools
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q fakeroot dpkg-dev cmake build-essential xvfb
-      - name: bento-release build --release --for-import
+      - name: bento-release build --for-import
         shell: bash
         env:
           BENTO_TELEGRAM_API_ID: ${{ secrets.BENTO_TELEGRAM_API_ID }}
@@ -84,14 +96,16 @@ jobs:
           BENTO_RELAY_URL: ${{ vars.BENTO_RELAY_URL }}
           BENTO_PUBLIC_SITE_URL: https://bentocloud.app
           BENTO_UPDATE_PUBLIC_KEY: ${{ vars.BENTO_UPDATE_PUBLIC_KEY }}
+          MODE: ${{ inputs.release && '--release' || '' }}
           ONLY: ${{ matrix.only }}
-        run: python scripts/release/bento-release build --release --for-import $ONLY
+        run: python scripts/release/bento-release build $MODE --for-import $ONLY
       - name: Locate the release folder
         if: always()
         id: out
         shell: bash
         run: echo "dir=dist/release/$(cat VERSION)" >> "$GITHUB_OUTPUT"
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - if: inputs.release
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             ${{ steps.out.outputs.dir }}/v*/*
@@ -100,6 +114,6 @@ jobs:
         with:
           name: release-${{ matrix.id }}
           retention-days: 14
-          if-no-files-found: error
+          if-no-files-found: warn
           include-hidden-files: true
           path: ${{ steps.out.outputs.dir }}
