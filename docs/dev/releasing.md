@@ -1,9 +1,11 @@
 # Releasing Bento
 
-Releases are made and signed on the maintainer's machines with `scripts/release/bento-release`. GitHub Actions
-checks every change ([continuous integration](ci.md)) and builds the unsigned Windows, macOS and Linux (x64 and
-arm64) packages for import, but it never signs or publishes (see [GitHub Actions](#github-actions)). Nothing in this
-process pushes, tags or publishes unless you run the explicit `publish` step.
+Releases are signed and published on the maintainer's machines with `scripts/release/bento-release`. GitHub Actions
+checks every change ([continuous integration](ci.md)) and builds every unsigned release component in parallel
+(desktop, CLI, runtime addons, SBOMs, backend and unsigned Android APKs), stages the product assets onto a **Draft**
+GitHub Release `vX.Y.Z`, and uploads `release-metadata` and `android-unsigned-apks` (see
+[GitHub Actions](#github-actions)). It never holds signing keys and never publishes: signing and publishing happen
+only when you run them explicitly on your machine.
 
 Related: [Android release](android-release.md) (APK signing, update manifest, emulator dry run),
 [desktop signing and updater manifests](../desktop/releasing.md) (Spanish), [local CI](../dev/local-ci.md),
@@ -248,22 +250,51 @@ tool, either on GitHub-hosted runners (`release-build.yml`) or on your own machi
 There are two routes. Either way the result is one `dist/release/X.Y.Z/` folder per system, merged on the Linux
 release machine with `bento-release import`, which is where the release is signed.
 
-**With GitHub Actions (`release-build.yml`).** The manual workflow builds the Windows x64, macOS (Apple silicon
-and Intel) and Linux x64 desktop app, CLI and addons, and the Linux arm64 CLI and addons, with `bento-release build --release --for-import` on
-GitHub-hosted runners, attaches build-provenance attestations and uploads each runner's `dist/release/X.Y.Z`
-folder as a workflow artifact (kept 14 days). It never publishes. It is dispatched on the tag itself, so the signed
-tag must already be on GitHub (`publish` pushes it again later without effect):
+**With GitHub Actions (`release-build.yml`).** The manual workflow builds every unsigned release component in
+parallel on GitHub-hosted runners:
+
+- `desktop-cli`: desktop + CLI on Windows x64, macOS Intel, macOS Apple silicon and Linux x64 (Ubuntu 22.04), plus
+  CLI on Linux arm64 (`--only desktop,cli` / `--only cli`, artifact `release-desktop-cli-<id>`).
+- `addons`: `bento-ocr` and `llama-server` on all five platforms (`--only addons`, artifact `release-addons-<id>`),
+  caching `dist/llama-server` per target and pinned build script.
+- `sbom-backend`: Python/npm CycloneDX SBOMs and the `bento-api` wheel/sdist (`--only sbom,backend`, artifact
+  `release-sbom-backend`).
+- `android`: unsigned, zipaligned release APKs (`arm64-v8a` + `universal`) and R8 mappings via
+  `apps/android/scripts/release.sh --unsigned`, plus Android SBOMs via `bento-release build --for-import --only android-sbom`,
+  uploaded together as `android-unsigned-apks`.
+- `stage-draft` (release mode only): downloads the product artifacts at datacenter speed, runs
+  `bento-release stage-ci` to verify every per-runner `report.json` and `SHA256SUMS` and check the full product
+  inventory, attaches build-provenance attestations to `staged/vX.Y.Z/*`, creates (or replaces an existing) **Draft**
+  GitHub Release `vX.Y.Z` (refusing to touch any already-published release), and uploads only the small
+  `release-metadata` artifact (`SHA256SUMS-staged`, per-platform `SHA256SUMS-*`, unsigned `bento-update-*.json`,
+  per-runner `reports/*.json`, generated `notes/*.md` and `manifest.json`).
+
+It is dispatched on the signed `vX.Y.Z` tag once pushed to GitHub:
 
 ```sh
 git push origin refs/tags/vX.Y.Z
 gh workflow run release-build.yml --ref vX.Y.Z
 gh run list --workflow release-build.yml          # note the run id; wait until it succeeds
-gh run download <run-id> -D ~/incoming/<run-id>
-scripts/release/bento-release import ~/incoming/<run-id>/release-*
 ```
 
-The artifacts are `release-windows-x64`, `release-macos-x64`, `release-macos-arm64`, `release-linux-x64` and
-`release-linux-arm64`, one folder each, and `import` takes them all. The workflow receives only the public build values and the Telegram
+From there, you only need the small `release-metadata` artifact (and `android-unsigned-apks` for Android) rather than
+downloading the full ~2.3 GB product build to sign locally; for local Android APK signing against the cloud-built
+unsigned APKs, run:
+
+```sh
+gh run download <run-id> -n android-unsigned-apks -D ~/incoming/android
+apps/android/scripts/release.sh --sign-only --version X.Y.Z --out ~/incoming/android
+```
+
+You can also still download all `release-*` artifacts and merge them locally with `bento-release import`:
+
+```sh
+gh run download <run-id> -p 'release-*' -D ~/incoming/<run-id>
+scripts/release/bento-release import ~/incoming/<run-id>/release-desktop-cli-* \
+  ~/incoming/<run-id>/release-addons-* ~/incoming/<run-id>/release-sbom-backend
+```
+
+The workflow receives only the public build values and the Telegram
 `api_id`/`api_hash`, which ship inside every binary anyway. Those two are secrets of the GitHub environment
 `release-build`, which only `v*` tags may use; the repository has no repository-level Actions secrets. No signing
 key or certificate is ever given to Actions. **These packages are unsigned**: there are no Apple Developer ID or Windows Authenticode
@@ -272,7 +303,8 @@ used on a maintainer's macOS or Windows machine (the route below), not in Action
 
 To try the workflow before tagging, dispatch a dry run on any branch:
 `gh workflow run release-build.yml --ref main -f release=false`. It uses the empty `release-build-dry-run`
-environment (no Telegram values, no attestations), and its folders can only be imported into a dry run.
+environment (no Telegram values, no attestations, no `stage-draft` job), and its folders can only be imported into a
+dry run.
 
 **On your own machines.** On each machine, with the repository at the release commit
 (`git fetch --tags && git checkout vX.Y.Z`), Python 3.11+, uv, Node 24, CMake and a C/C++ toolchain (the
@@ -371,14 +403,17 @@ The repository is public, so GitHub Actions runs; every workflow is described in
 
 - `ci.yml` must be green on the release commit of `main`. The local `--full` run is still required, because it
   adds the emulator journeys and records the evidence `build --release` checks.
-- `release-build.yml` (manual, dispatched on a `v*` tag) builds the unsigned Windows, macOS and Linux folders for
-  `import` (see [Building on Windows and macOS](#building-on-windows-and-macos)). `desktop-native.yml` builds and
+- `release-build.yml` (manual, dispatched on a `v*` tag) builds every unsigned release component in parallel
+  (`desktop-cli`, `addons`, `sbom-backend`, `android`) and stages the product assets to a Draft GitHub Release via
+  `stage-draft` (see [Building on Windows and macOS](#building-on-windows-and-macos)). `desktop-native.yml` builds and
   smoke-tests unsigned packages on every platform, but its output is never released.
 - **Signing keys never go into GitHub Actions of this public repository.** The release SSH key, the
   update-manifest key, the Android keystore and any future Apple or Windows certificate stay on the maintainer's
-  machine; `bento-release sign`, `import` and `build --release` on Linux, and Android APK signing, run there.
-- Nothing in Actions creates tags or releases. `cli-release.yml` and `desktop-release.yml` were deleted
-  (`cli-v*` tags are retired, and releases are published only with `bento-release publish`), as were
+  machine; `bento-release sign`, `import`, local `build --release`, and Android APK signing (`release.sh --sign-only`)
+  run there.
+- Nothing in Actions creates tags or publishes a release (`stage-draft` creates or replaces only a **Draft** release,
+  and refuses to touch any published release). `cli-release.yml` and `desktop-release.yml` were deleted
+  (`cli-v*` tags are retired, and releases are published only explicitly by a maintainer), as were
   `desktop-version-bump.yml` and `apps/desktop/scripts/bump-version.mjs`, which bumped fewer files than
   `bento-release version bump`.
 

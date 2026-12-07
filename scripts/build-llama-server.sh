@@ -197,8 +197,22 @@ tar -xzf "$TARBALL" -C "$SRC" --strip-components=1
 
 # ---------------------------------------------------------------------------------------- build
 
+CMAKE_GENERATOR_ARGS=()
+if command -v ninja >/dev/null 2>&1; then
+  CMAKE_GENERATOR_ARGS=(-G Ninja)
+fi
+if [ -f "$BUILD/CMakeCache.txt" ]; then
+  if [ "${#CMAKE_GENERATOR_ARGS[@]}" -gt 0 ] && ! grep -q '^CMAKE_GENERATOR:INTERNAL=Ninja$' "$BUILD/CMakeCache.txt"; then
+    rm -rf "$BUILD"
+    mkdir -p "$BUILD"
+  elif [ "${#CMAKE_GENERATOR_ARGS[@]}" -eq 0 ] && grep -q '^CMAKE_GENERATOR:INTERNAL=Ninja$' "$BUILD/CMakeCache.txt"; then
+    rm -rf "$BUILD"
+    mkdir -p "$BUILD"
+  fi
+fi
+
 say "configuring llama.cpp $LLAMA_CPP_TAG for $TARGET"
-cmake -S "$SRC" -B "$BUILD" "${CMAKE_ARGS[@]}"
+cmake -S "$SRC" -B "$BUILD" "${CMAKE_GENERATOR_ARGS[@]}" "${CMAKE_ARGS[@]}"
 cmake --build "$BUILD" --config Release --target llama-server -j "$JOBS"
 BIN="$BUILD/bin"
 [ -x "$BIN/llama-server" ] || die "the build did not produce $BIN/llama-server"

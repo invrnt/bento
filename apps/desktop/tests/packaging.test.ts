@@ -95,17 +95,22 @@ describe("native packaging scaffold", () => {
     expect(native).toContain("ubuntu-22.04");
     expect(native).not.toMatch(/\$\{\{[^}]*\bsecrets\./u);
     expect(native).toContain("unsigned");
-    // Release builds on GitHub runners are unsigned and only uploaded; every signature is made on a maintainer's
-    // machine (docs/dev/releasing.md). The only secrets are the Telegram app values every binary embeds.
-    expect(release).toContain("bento-release build --release --for-import");
+    // Release builds on GitHub runners are unsigned and staged only to a draft release; every signature and publish
+    // happens on a maintainer's machine (docs/dev/releasing.md). The only secrets are the Telegram app values every
+    // binary embeds.
+    expect(release).toContain("bento-release build $MODE --for-import");
+    expect(release).toContain("bento-release stage-ci");
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression, not a template
     expect(release).toContain("environment: ${{ inputs.release && 'release-build' || 'release-build-dry-run' }}");
     expect(release).toContain("attest-build-provenance");
-    expect([...release.matchAll(/secrets\.([A-Z_]+)/gu)].map((match) => match[1]).sort()).toEqual([
+    expect([...new Set([...release.matchAll(/secrets\.([A-Z_]+)/gu)].map((match) => match[1]))].sort()).toEqual([
       "BENTO_TELEGRAM_API_HASH",
       "BENTO_TELEGRAM_API_ID",
     ]);
-    expect(release).not.toMatch(/gh release|git push|contents: write/u);
+    expect(release).toMatch(/^permissions:\n {2}contents: read$/mu);
+    expect([...release.matchAll(/contents: write/gu)]).toHaveLength(1);
+    expect(release).toContain("--draft");
+    expect(release).not.toMatch(/git push|--draft=false|gh release edit/u);
     await expect(readFile(path.join(workflows, "desktop-release.yml"), "utf8")).rejects.toThrow();
   });
 

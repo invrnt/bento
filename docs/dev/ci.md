@@ -99,14 +99,28 @@ imports and Windows or macOS path problems that a Linux machine cannot. Local eq
 ### Release build (`release-build.yml`)
 
 Manual only, dispatched on a signed `v*` tag that is already on GitHub
-(`gh workflow run release-build.yml --ref vX.Y.Z`). It builds the Windows, macOS (both architectures) and
-Linux arm64 desktop app, CLI and addons with `scripts/release/bento-release build --release --for-import` on
-GitHub-hosted runners, attaches build-provenance attestations, and uploads each runner's `dist/release/X.Y.Z`
-folder as a workflow artifact (kept 14 days). The packages are unsigned. It receives only public build values plus
-the Telegram `api_id`/`api_hash`, which ship inside every binary anyway; those two are secrets of the GitHub
-environment `release-build`, which only `v*` tags may use. It never tags, pushes or publishes: the
-maintainer downloads the artifacts and merges them with `bento-release import` on the Linux release machine, where
-signing happens ([releasing](releasing.md#building-on-windows-and-macos)).
+(`gh workflow run release-build.yml --ref vX.Y.Z`, or `-f release=false` for a dry run on any branch). It builds every
+unsigned release component in parallel across five jobs:
+
+- `desktop-cli`: desktop + CLI on Windows x64, macOS Intel/Apple silicon and Linux x64 (Ubuntu 22.04), plus CLI on
+  Linux arm64 (`--only desktop,cli` / `--only cli`, artifacts `release-desktop-cli-<id>`).
+- `addons`: `bento-ocr` and `llama-server` on all five platforms (`--only addons`, artifacts `release-addons-<id>`),
+  with `dist/llama-server` cached per target and pinned build script (using Ninja when available on cache misses).
+- `sbom-backend`: Python/npm CycloneDX SBOMs and the `bento-api` wheel/sdist (`--only sbom,backend`, artifact
+  `release-sbom-backend`).
+- `android`: unsigned, zipaligned APKs (`arm64-v8a` + `universal`) and R8 mappings via
+  `apps/android/scripts/release.sh --unsigned`, plus Android SBOMs via `bento-release build --for-import --only android-sbom`
+  (artifact `android-unsigned-apks`).
+- `stage-draft` (release mode only): runs `bento-release stage-ci` to verify every per-runner `report.json` and
+  `SHA256SUMS` and merge all product assets, attaches build-provenance attestations to `staged/vX.Y.Z/*`, creates or
+  replaces a **Draft** GitHub Release `vX.Y.Z` at datacenter speed (refusing to touch any already-published release),
+  and uploads only the small `release-metadata` artifact (~50 KB).
+
+Everything built here is unsigned and retained for 14 days. It receives only public build values plus the Telegram
+`api_id`/`api_hash`, which ship inside every binary anyway; those two are secrets of the GitHub environment
+`release-build`, which only `v*` tags may use. It never holds signing keys, never creates tags, and never publishes:
+signing (`SHA256SUMS.sig`, update manifests, and Android APKs via `release.sh --sign-only`) and publishing happen on
+the maintainer's machine ([releasing](releasing.md#building-on-windows-and-macos)).
 
 ## The required check
 
@@ -125,6 +139,8 @@ push. The other workflows report status but do not block merging.
   them on every run.
 - Android emulator system image: `android-journeys.yml` caches `system-images;android-35;google_apis;x86_64` across
   runs.
+- `llama-server`: `release-build.yml`'s `addons` job caches `dist/llama-server` per platform and mode, keyed strictly
+  by `scripts/build-llama-server.sh` and `scripts/build-llama-server.ps1` (no fallback restore key).
 
 The Android setup shared by `ci.yml`, `android.yml` and `android-journeys.yml` lives in
 `.github/actions/android-setup`.
@@ -134,7 +150,8 @@ A cache miss only makes a run slower; no job depends on a cache being present.
 ## Security
 
 - Every workflow declares least-privilege `permissions`, read-only by default; a job gets write access only to what
-  it needs (for example `security-events` for CodeQL, `id-token` and `attestations` for provenance).
+  it needs (for example `security-events` for CodeQL, or `contents: write`, `id-token: write` and `attestations: write`
+  on `release-build.yml`'s `stage-draft` job to attest and stage a Draft GitHub Release on `v*` tags).
 - Third-party actions are pinned to full commit SHAs with the version in a comment, and Dependabot keeps them
   current.
 - No workflow uses `pull_request_target`, which GitHub turns off by default on public repositories. Pull requests
