@@ -7,8 +7,8 @@
 </p>
 
 <p id="install">
-<a href="docs/assets/readme/install-es-light.svg#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-es-light-m.svg"><img src="docs/assets/readme/install-es-light.svg" width="100%" align="top" alt="Instala Bento en tu computador, tu teléfono o un servidor. Linux: una línea. macOS: un .dmg para tu procesador. Windows: Setup.exe. Android: APK firmado. Terminal: el CLI bento."></picture></a>
-<a href="docs/assets/readme/install-es-dark.svg#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-es-dark-m.svg"><img src="docs/assets/readme/install-es-dark.svg" width="100%" align="top" alt="Instala Bento en tu computador, tu teléfono o un servidor. Linux: una línea. macOS: un .dmg para tu procesador. Windows: Setup.exe. Android: APK firmado. Terminal: el CLI bento."></picture></a>
+<a href="https://bentocloud.app#gh-light-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-es-light-m.svg"><img src="docs/assets/readme/install-es-light.svg" width="100%" align="top" alt="Instala Bento en tu computador, tu teléfono o un servidor. Linux: una línea. macOS: un .dmg para tu procesador. Windows: Setup.exe. Android: APK firmado. Terminal: el CLI bento."></picture></a>
+<a href="https://bentocloud.app#gh-dark-mode-only"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/install-es-dark-m.svg"><img src="docs/assets/readme/install-es-dark.svg" width="100%" align="top" alt="Instala Bento en tu computador, tu teléfono o un servidor. Linux: una línea. macOS: un .dmg para tu procesador. Windows: Setup.exe. Android: APK firmado. Terminal: el CLI bento."></picture></a>
 </p>
 
 <details name="platform" open>

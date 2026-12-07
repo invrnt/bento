@@ -27,7 +27,7 @@ complete, legible state.
 | --- | --- | --- |
 | 1 | `hero` | A plain README tidies itself into the tray. |
 | 2 | `nav-brand`, `nav-install`, `nav-how`, `nav-privacy`, `nav-agents`, `nav-lang` | A navigation bar made of real links sharing one line. |
-| 3 | `install` | Section header with a switcher that cycles through each platform's command. |
+| 3 | `install` | Section header with a switcher that cycles through each platform's command. It looks like tabs, so it links to the website, whose download section picks the right file. |
 | 4 | `drawer-linux`, `drawer-macos`, `drawer-windows`, `drawer-android`, `drawer-terminal` | Fronts of five native `<details name="platform">` drawers: opening one closes the others. |
 | 5 | `panel-linux`, `panel-macos`, `panel-windows`, `panel-android`, `panel-terminal` | Inside each drawer, above the copyable command. |
 | 6 | `how`, `privacy`, `features`, `agents`, `limits`, `contribute` | Sections. |
