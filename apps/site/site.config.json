@@ -2,12 +2,32 @@
   "repository": "invrnt/bento",
   "origin": "https://bentocloud.app",
   "indexNowKey": "3d2b6ea6bf2651a866154a330d75944c",
-  "release": null,
+  "release": {
+    "tag": "v0.1.0",
+    "assets": {
+      "windows-x64": "Bento-0.1.0-Setup.exe",
+      "macos-arm64": "Bento-0.1.0-arm64.dmg",
+      "macos-x64": "Bento-0.1.0-x64.dmg",
+      "linux-x64-deb": "bento-desktop_0.1.0_amd64.deb",
+      "linux-x64-zip": "Bento-linux-x64-0.1.0.zip"
+    }
+  },
   "android": {
     "package": "dev.bento.app",
     "sha256CertFingerprints": [
       "CA:14:88:B6:D1:66:64:D0:5F:4B:83:F5:1D:5A:72:DA:31:9B:21:C3:7E:99:F1:E7:73:03:A2:DF:9B:B1:7D:9E"
     ],
-    "release": null
+    "release": {
+      "tag": "android-v0.1.0",
+      "assets": {
+        "android-arm64": "bento-android-0.1.0-arm64-v8a.apk",
+        "android-universal": "bento-android-0.1.0-universal.apk"
+      },
+      "sha256": {
+        "android-arm64": "3dc5986f8da7ace800f732ac29e2bad25fd8385c714f63866cdcbe426fa7f3c4",
+        "android-universal": "b320856bc54c53c83110d6e3706b454c5ec3e05f37ac30077e10a897433e5542"
+      },
+      "checksums": "SHA256SUMS-android-0.1.0.txt"
+    }
   }
 }
