@@ -139,6 +139,10 @@ def test_argv_flags_key_file_and_environment(tmp_path: Path, run_dir: Path) -> N
     asyncio.run(scenario())
 
 
+@pytest.mark.skipif(
+    sys.platform == "darwin",
+    reason="macOS uses the Unix socket; the loopback fake fails to start on GitHub macOS runners (issue #77)",
+)
 def test_loopback_with_a_random_port(tmp_path: Path, run_dir: Path) -> None:
     async def scenario() -> None:
         weights = weights_with(tmp_path)
