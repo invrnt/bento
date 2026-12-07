@@ -1,0 +1,48 @@
+# Monthly, grouped updates so the queue stays reviewable. Security updates are separate and immediate.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    labels: [dependencies, "area: ci"]
+    commit-message: { prefix: "CI" }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: uv
+    directory: /apps/api
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    labels: [dependencies, "area: backend"]
+    commit-message: { prefix: "Backend" }
+    open-pull-requests-limit: 5
+    groups:
+      python-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directories: ["/", "/apps/web", "/apps/desktop", "/apps/relay", "/apps/android/scripts"]
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    labels: [dependencies]
+    commit-message: { prefix: "Deps" }
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor:
+        update-types: [minor, patch]
+    ignore:
+      # An Electron major changes the packaged runtime: update it by hand with a desktop-native run.
+      - dependency-name: electron
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: gradle
+    directory: /apps/android
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    labels: [dependencies, "area: android"]
+    commit-message: { prefix: "Android" }
+    open-pull-requests-limit: 5
+    groups:
+      gradle-minor:
+        update-types: [minor, patch]

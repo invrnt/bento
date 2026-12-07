@@ -296,6 +296,14 @@ class Device:
 def _terminate(process: subprocess.Popen[bytes] | None, timeout: float = 15.0) -> None:
     if process is None or process.poll() is not None:
         return
+    if sys.platform == "win32":  # no process groups: stop the process itself
+        process.terminate()
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=timeout)
+        return
     with contextlib.suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGTERM)
     try:
