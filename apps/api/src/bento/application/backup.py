@@ -412,6 +412,16 @@ class ScanDebouncer:
                     ready.append((source_id, None if pending.paths is None else tuple(sorted(pending.paths))))
         return ready
 
+    def next_due_in(self) -> float | None:
+        """Seconds until the earliest pending source is due (0 when one already is); None when nothing is pending."""
+        now = self._clock()
+        with self._lock:
+            waits = [
+                min(pending.last_at + pending.delay, pending.first_at + self._max_delay) - now
+                for pending in self._pending.values()
+            ]
+        return max(0.0, min(waits)) if waits else None
+
     def discard(self, source_id: str) -> None:
         with self._lock:
             self._pending.pop(source_id, None)

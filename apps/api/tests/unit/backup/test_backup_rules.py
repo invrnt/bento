@@ -153,6 +153,21 @@ def test_debouncer_waits_less_for_phone_library_changes() -> None:
     assert debouncer.due() == [("folder", ("/data/a.jpg",))]
 
 
+def test_debouncer_says_when_the_next_source_is_due() -> None:
+    clock = FakeClock()
+    debouncer = ScanDebouncer(delay=2.0, media_delay=0.5, max_delay=2.5, max_paths=3, clock=clock)
+    assert debouncer.next_due_in() is None
+    debouncer.add("folder", "/data/a.jpg")
+    debouncer.add("cam", "media_store:cam")
+    assert debouncer.next_due_in() == 0.5
+    clock.now += 0.7
+    assert debouncer.next_due_in() == 0.0
+    debouncer.due()
+    clock.now += 0.3
+    debouncer.add("folder", "/data/b.jpg")  # a busy folder is still due max_delay after its first event
+    assert debouncer.next_due_in() == pytest.approx(1.5)
+
+
 def test_debouncer_flushes_busy_sources_and_overflows_to_a_full_scan() -> None:
     clock = FakeClock()
     debouncer = ScanDebouncer(delay=2.0, max_delay=10.0, max_paths=3, clock=clock)
