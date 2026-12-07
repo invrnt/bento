@@ -57,6 +57,7 @@ ALLOWED_SIGNERS = "scripts/release/allowed_signers"
 # Optional runtime addons (OCR helper, llama-server) the base desktop and CLI download on demand.
 BUILD_ADDONS_SH = "scripts/build-addons.sh"
 OCR_ADDON_SPEC = "apps/api/packaging/bento-ocr.spec"
+OCR_SMOKE_IMAGE = "scripts/fixtures/ocr-smoke.png"
 
 
 class ReleaseError(Exception):
@@ -659,8 +660,12 @@ class Build:
                 ],
             )
             bundle = work / "dist" / "bento-ocr"
-            # `--help` starts the frozen interpreter without loading RapidOCR (`--check` may download models).
-            self.runner.run("addons-ocr-smoke", [str(bundle / addon_executable("ocr")), "--help"])
+            # Real OCR on a known image: `--help` alone missed a stripped, unloadable OpenBLAS in 0.1.0.
+            log = self.runner.run(
+                "addons-ocr-smoke", [str(bundle / addon_executable("ocr")), str(self.root / OCR_SMOKE_IMAGE)]
+            )
+            if "BENTO OCR" not in log.read_text(encoding="utf-8", errors="replace"):
+                raise StepError("addons-ocr-smoke", f"bento-ocr did not read {OCR_SMOKE_IMAGE}")
             zip_directory(bundle, out / names["ocr"])
             shutil.rmtree(work, ignore_errors=True)
         if "llama-server" in addons:

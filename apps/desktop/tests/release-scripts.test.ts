@@ -55,8 +55,8 @@ describe("release metadata scripts", () => {
       expect(bom.metadata.component.version).toBe("0.1.0");
       expect(bom.components.length).toBeGreaterThan(100);
       const components = bom.components as Array<{ name: string; purl: string }>;
-      const scoped = components.find((component) => component.name === "@babel/core");
-      expect(scoped?.purl).toMatch(/^pkg:npm\/%40babel\/core@[^/]+$/u);
+      const scoped = components.find((component) => component.name === "@electron-forge/cli");
+      expect(scoped?.purl).toMatch(/^pkg:npm\/%40electron-forge\/cli@[^/]+$/u);
       expect(components.every((component) => !component.name.includes("node_modules/"))).toBe(true);
       expect(
         components

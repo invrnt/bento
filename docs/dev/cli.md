@@ -38,7 +38,7 @@ The Electron main process (`apps/desktop/src/main/cli-endpoint.ts`, wired in `in
 
 `BENTO_HOME` overrides the CLI home (Linux `${XDG_DATA_HOME:-~/.local/share}/bento-cli`, macOS `~/Library/Application Support/Bento CLI`, Windows `%LOCALAPPDATA%\Bento CLI`). Each profile (`--profile NAME`, `BENTO_PROFILE`, default `default`) is a separate Bento **device** with its own `data/` (the instance `DATA_DIR`), `endpoint.json`, `daemon.pid`, logs and `config.json`.
 
-`bento daemon run` migrates, spawns `_sidecar api --ephemeral` and `_sidecar worker` with a per-run `BENTO_API_TOKEN` (child environment only), writes `endpoint.json` once `/api/health` answers, restarts crashed children with backoff and cleans up on SIGTERM/SIGINT. `daemon start` runs it detached; `daemon install-service` writes a systemd user unit (Linux) or a launchd agent (macOS) and prints the enable commands without running `sudo`. A daemon refuses a data directory that belongs to the desktop app.
+`bento daemon run` migrates, spawns `_sidecar api --ephemeral` and `_sidecar worker` with a per-run `BENTO_API_TOKEN` (child environment only), writes `endpoint.json` once `/api/health` answers, restarts crashed children with backoff and cleans up on SIGTERM/SIGINT. `daemon start` runs it detached; `daemon install-service` writes a systemd user unit (Linux) or a launchd agent (macOS) and prints the enable commands without running `sudo`. A daemon refuses a data directory that belongs to the desktop app. Its processes run in the profile folder, so a `.env` in the caller's directory never reaches the headless settings.
 
 Headless devices keep the device wrapping key in `data/secure/wrapping.key` (`0600`) because there is no OS keychain the backend can use; `bento doctor` reports it as a warning.
 

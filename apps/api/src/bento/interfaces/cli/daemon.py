@@ -187,6 +187,9 @@ class Child:
     name: str
     log_path: Path
     env: dict[str, str]
+    # The profile folder, never the caller's: in headless mode the backend reads `.env` from its working directory,
+    # so a daemon started from a project folder used to pick up (and lock) that project's settings.
+    cwd: Path | None = None
     process: subprocess.Popen[bytes] | None = None
     started_at: float = 0.0
     backoff: float = BACKOFF_START
@@ -240,6 +243,7 @@ class ApiChild(Child):
             stdout=subprocess.PIPE,
             stderr=log,
             env=self.env,
+            cwd=self.cwd,
             close_fds=True,
             **_popen_kwargs(),
         )
@@ -299,6 +303,7 @@ class WorkerChild(Child):
             stdout=log,
             stderr=log,
             env=self.env,
+            cwd=self.cwd,
             close_fds=True,
             **_popen_kwargs(),
         )
@@ -318,8 +323,10 @@ class Supervisor:
         self._log = profile.log_file("daemon")
         api_env = dict(self.env)
         api_env[API_TOKEN_ENV] = self.token
-        self.api = ApiChild(name="api", log_path=profile.log_file("api"), env=api_env)
-        self.worker = WorkerChild(name="worker", log_path=profile.log_file("worker"), env=dict(self.env))
+        self.api = ApiChild(name="api", log_path=profile.log_file("api"), env=api_env, cwd=profile.root)
+        self.worker = WorkerChild(
+            name="worker", log_path=profile.log_file("worker"), env=dict(self.env), cwd=profile.root
+        )
 
     def log(self, message: str) -> None:
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
@@ -494,6 +501,7 @@ def start_daemon(
             stdout=log,
             stderr=log,
             env=env,
+            cwd=profile.root,
             close_fds=True,
             **kwargs,
         )

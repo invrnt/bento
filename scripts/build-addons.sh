@@ -46,8 +46,13 @@ build_ocr() {
     --noconfirm --clean --distpath "$work/dist" --workpath "$work/build"
   local exe="$work/dist/bento-ocr/bento-ocr"
   [ -x "$exe" ] || die "PyInstaller did not produce $exe"
-  # `--help` starts the frozen interpreter without loading RapidOCR (`--check` may download models).
-  "$exe" --help >/dev/null 2>&1 || die "smoke test failed: bento-ocr --help"
+  # Real OCR on a known image: `--help` alone missed a stripped, unloadable OpenBLAS in 0.1.0.
+  local smoke
+  smoke="$("$exe" "$REPO_ROOT/scripts/fixtures/ocr-smoke.png" 2>/dev/null)" || die "smoke test failed: bento-ocr exited non-zero"
+  case "$smoke" in
+    *"BENTO OCR"*) ;;
+    *) die "smoke test failed: bento-ocr did not read scripts/fixtures/ocr-smoke.png" ;;
+  esac
   local archive="$OUT/bento-ocr-${TARGET}.tar.gz"
   rm -f "$archive"
   tar -czf "$archive" -C "$work/dist" bento-ocr
