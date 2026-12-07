@@ -19,6 +19,8 @@
 - Privacy Policy (EN): https://bentocloud.app/en/privacy/
 - Terms of Use (ES): https://bentocloud.app/terms/
 - Terms of Use (EN): https://bentocloud.app/en/terms/
+- Android download (ES): https://bentocloud.app/android/
+- Android download (EN): https://bentocloud.app/en/android/
 
 ## Source & Documentation
 - GitHub Repository: https://github.com/invrnt/bento
