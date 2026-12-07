@@ -17,10 +17,10 @@
     "cf-typegen": "wrangler types src/worker-configuration.d.ts"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.4.11",
+    "@cloudflare/vitest-plugin": "1.10.1",
     "typescript": "6.0.3",
-    "vitest": "5.0.5",
-    "wrangler": "4.156.0"
+    "vitest": "5.1.2",
+    "wrangler": "4.169.1"
   },
   "allowScripts": {
     "esbuild": true,
