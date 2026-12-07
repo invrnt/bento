@@ -30,6 +30,6 @@
     "@types/react": "^19.0.7",
     "@types/react-dom": "^19.0.3",
     "jsdom": "^26.0.0",
-    "vitest": "^3.0.4"
+    "vitest": "^4.1.11"
   }
 }
