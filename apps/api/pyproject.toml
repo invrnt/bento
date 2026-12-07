@@ -8,7 +8,11 @@ requires-python = ">=3.12"
 # desktop-only parts of this list (`docs/architecture/android-runtime.md` §4/§4.1).
 dependencies = [
   "alembic>=1.14,<2",
-  "cryptography>=50,<51; sys_platform != 'android'",
+  "cryptography>=50,<51; sys_platform != 'android' and (sys_platform != 'darwin' or platform_machine != 'x86_64')",
+  # cryptography 49+ ships no Intel macOS wheel; a source build links Homebrew's libssl, which clashes with
+  # Python's in the PyInstaller bundles. 48.0.1 is the last universal2 wheel (its open advisories cover X.509
+  # verification and PKCS#7, which Bento does not call).
+  "cryptography==48.0.1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   # The newest Android build in the Chaquopy repository; every API Bento uses exists in 42.
   "cryptography==42.0.8; sys_platform == 'android'",
   "fastapi>=0.165,<0.166",
