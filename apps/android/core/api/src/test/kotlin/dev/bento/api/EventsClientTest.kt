@@ -45,7 +45,7 @@ class EventsClientTest {
             "retry: 5\n" +
                 events.joinToString("") { (event, data) ->
                     listOf(": ping", "event: $event", "data: $data").joinToString("\n", postfix = "\n\n")
-                },
+                }
         )
         .build()
 
