@@ -6,19 +6,15 @@
 # reaches GitHub Actions. Nothing here tags, pushes or publishes. See docs/dev/releasing.md.
 name: Release build
 
+# Run it on the signed tag, which must already be on GitHub: gh workflow run release-build.yml --ref vX.Y.Z
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Signed release tag that already exists on GitHub (vX.Y.Z)
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-build-${{ inputs.tag }}
+  group: release-build-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -27,7 +23,7 @@ env:
 jobs:
   build:
     name: ${{ matrix.id }}
-    # Holds the Telegram app api_id/api_hash that every Bento binary embeds; restricted to release tags.
+    # Holds the Telegram app api_id/api_hash that every Bento binary embeds; only v* tags may deploy to it.
     environment: release-build
     strategy:
       fail-fast: false
@@ -51,20 +47,19 @@ jobs:
       - name: Check the tag name
         shell: bash
         env:
-          TAG: ${{ inputs.tag }}
-        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must look like vX.Y.Z"; exit 1; }'
+          REF: ${{ github.ref }}
+        run: '[[ "$REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::run this on a vX.Y.Z tag"; exit 1; }'
       - name: Keep LF line endings on Windows
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
       - name: Fetch the annotated tag object
         shell: bash
         env:
-          TAG: ${{ inputs.tag }}
-        run: git fetch --force --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+          REF: ${{ github.ref }}
+        run: git fetch --force --no-tags origin "$REF:$REF"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
