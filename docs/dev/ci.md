@@ -59,7 +59,9 @@ fuller superset):
 - Pull requests touching only `apps/api/src/**`, `pyproject.toml` or `uv.lock` skip Git LFS and run only the
   API-coupled Android checks (`:core:api:checkOpenApiDrift`, `:core:api:testDebugUnitTest`,
   `:core:engine:testDebugUnitTest` and `:app:assembleDebug`).
-- All other pull requests and pushes to `main` skip `Android`; a skipped job counts as passing in `CI result`.
+- All other pull requests, draft pull requests (until marked ready for review) and pushes to `main` skip `Android`; a
+  skipped job counts as passing in `CI result` (GitHub blocks merging drafts natively, and `ready_for_review` re-runs
+  CI with `Android` enabled).
 
 ### Android (`android.yml`)
 
@@ -86,7 +88,8 @@ directly through `adb install` and `am instrument` without Gradle; the four feat
 ### Desktop native (`desktop-native.yml`)
 
 Unsigned desktop packages on `linux-x64`, `windows-x64`, `macos-x64` and `macos-arm64`, each with the desktop tests,
-PyInstaller sidecar, Electron Forge makers, a smoke test of the packaged app and artifact verification. On pull
+PyInstaller sidecar, Electron Forge makers, a smoke test of the packaged app and artifact verification. Draft pull
+requests skip this workflow until marked ready for review (`ready_for_review`). On ready pull
 requests and pushes to `main` (scoped to `apps/desktop`, packaging, scripts, CLI, desktop sidecar and runtime backend
 paths), it runs the OS-sensitive, CLI, runtime and packaging backend tests; the weekly schedule and manual dispatches
 run the full cross-OS backend test suite. OS-independent web tests stay in `ci.yml`. It catches PyInstaller hidden

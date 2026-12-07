@@ -93,7 +93,7 @@ describe("native packaging scaffold", () => {
       }
     }
     expect(native).toContain("ubuntu-22.04");
-    expect(native).not.toContain("secrets.");
+    expect(native).not.toMatch(/\$\{\{[^}]*\bsecrets\./u);
     expect(native).toContain("unsigned");
     // Release builds on GitHub runners are unsigned and only uploaded; every signature is made on a maintainer's
     // machine (docs/dev/releasing.md). The only secrets are the Telegram app values every binary embeds.
