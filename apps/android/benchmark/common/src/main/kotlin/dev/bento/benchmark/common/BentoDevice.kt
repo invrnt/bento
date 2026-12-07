@@ -117,7 +117,7 @@ object BentoDevice {
         }
         if (state() == "no_vault") {
             val code = call(endpoint, "POST", "/api/vault")["recovery_code"]!!.jsonPrimitive.content
-            call(endpoint, "POST", "/api/vault/recovery-code/confirm", "{\"last_group\":\"${code.substringAfterLast('-')}\"}")
+            call(endpoint, "POST", "/api/vault/recovery-code/confirm", """{"last_group":"${code.substringAfterLast('-')}"}""")
         }
     }
 
@@ -133,7 +133,7 @@ object BentoDevice {
     fun totalPssKb(): Long? {
         val out = shell("dumpsys meminfo $PACKAGE")
         return Regex("TOTAL PSS:\\s+(\\d+)").find(out)?.groupValues?.get(1)?.toLong()
-            ?: Regex("(?m)^\\s+TOTAL\\s+(\\d+)").find(out)?.groupValues?.get(1)?.toLong()
+            ?: Regex("""(?m)^\s+TOTAL\s+(\d+)""").find(out)?.groupValues?.get(1)?.toLong()
     }
 
     /** Instrumentation argument (`-e name value`) or [default]. */

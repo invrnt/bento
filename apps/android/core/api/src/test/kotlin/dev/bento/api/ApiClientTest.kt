@@ -222,7 +222,8 @@ class SseParserTest {
         val lines = listOf(": keepalive", "event: job", "data: {\"a\":1}", "data: {\"b\":2}", "id: 7", "", "data: plain", "")
         val events = lines.mapNotNull(parser::line)
         assertEquals(
-            listOf(ServerEvent("job", "{\"a\":1}\n{\"b\":2}", "7"), ServerEvent("message", "plain", "7")), // last event id persists
+            // last event id persists
+            listOf(ServerEvent("job", """{"a":1}""" + "\n" + """{"b":2}""", "7"), ServerEvent("message", "plain", "7")),
             events
         )
     }
