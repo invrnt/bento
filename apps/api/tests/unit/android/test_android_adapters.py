@@ -126,7 +126,7 @@ def test_content_imports_adopt_once_and_hand_over_the_descriptor(tmp_path: Path)
     descriptor = imports.adopt(handle)
     with os.fdopen(descriptor, "rb") as handle_file:
         assert handle_file.read() == b"%PDF-1.7 shared"
-    with pytest.raises(OSError, match="Bad file descriptor"):
+    with pytest.raises(OSError, match=r"Bad file descriptor|handle is invalid"):
         os.fstat(descriptor)  # closed with the file object
     with pytest.raises(ContentHandleError):
         imports.adopt(handle)  # one-time

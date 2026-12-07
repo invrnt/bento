@@ -85,6 +85,7 @@ def _llama_archive() -> tuple[str, bytes]:
     return addon_archive_name("llama-server"), _make_tar_gz({f"llama-server/{exec_name}": b"#!/bin/sh\necho ok\n"})
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX tar.gz addon with a shell-script helper; Windows ships zips")
 def test_addon_manager_downloads_verifies_extracts_and_removes(tmp_path: Path) -> None:
     archive_name = addon_archive_name("llama-server")
     exec_name = addon_executable_name("llama-server")
@@ -154,6 +155,7 @@ def test_addon_manager_refuses_install_when_sha256sums_has_no_entry(tmp_path: Pa
     assert downloaded_addon_binary(tmp_path, "llama-server") is None
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX tar.gz addon with a shell-script helper; Windows ships zips")
 def test_addon_manager_accepts_uppercase_published_digest(tmp_path: Path) -> None:
     archive_name, archive_bytes = _llama_archive()
     sums = f"{hashlib.sha256(archive_bytes).hexdigest().upper()} *{archive_name}\n".encode()
@@ -166,6 +168,7 @@ def test_addon_manager_accepts_uppercase_published_digest(tmp_path: Path) -> Non
     assert status.installed is True
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX tar.gz addon with a shell-script helper; Windows ships zips")
 def test_addon_manager_explicit_digest_skips_sha256sums(tmp_path: Path) -> None:
     archive_name, archive_bytes = _llama_archive()
     digest = hashlib.sha256(archive_bytes).hexdigest().upper()
@@ -218,6 +221,7 @@ def test_addon_manager_rejects_oversize_stream_without_content_length(tmp_path: 
     assert not any(p.name.startswith(".tmp-") for p in (tmp_path / "runtimes").iterdir())
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX tar.gz addon with a shell-script helper; Windows ships zips")
 def test_rapid_ocr_adapter_delegates_to_downloaded_helper(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     helper = tmp_path / "bento-ocr"
     helper.write_text(

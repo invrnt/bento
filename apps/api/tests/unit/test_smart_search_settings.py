@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -459,6 +460,7 @@ def test_custom_model_probes(tmp_path: Path) -> None:
     assert relative.valid is True
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no executable bit")
 def test_llama_server_path_probe_requires_an_executable(tmp_path: Path) -> None:
     program = tmp_path / "llama-server"
     program.write_text("#!/bin/sh\n", encoding="utf-8")

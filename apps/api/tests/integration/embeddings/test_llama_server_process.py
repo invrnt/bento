@@ -15,6 +15,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+if sys.platform == "win32":  # the fake llama-server listens on a Unix socket
+    pytest.skip("needs Unix domain sockets", allow_module_level=True)
+
 from tests.fakes.llama_server import FakeLlamaServer
 
 from bento.adapters.embeddings import LlamaCppEmbeddingProvider

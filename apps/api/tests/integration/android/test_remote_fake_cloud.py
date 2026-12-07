@@ -92,6 +92,7 @@ def test_fake_telegram_serve_subcommand_refuses_production(tmp_path: Path) -> No
     assert result.returncode != 0 and "production" in result.stderr
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Android engines run on Linux; process handling is POSIX")
 def test_two_backend_processes_on_one_remote_cloud_converge(tmp_path: Path) -> None:
     served = subprocess.Popen(
         [
