@@ -85,6 +85,7 @@ fun AccountAvatar(navigation: ActivityNavigation, modifier: Modifier = Modifier,
         val close = { open = false }
         val closing = navigation.closingWith(close)
         BentoSheet(onDismissRequest = close, title = stringResource(StringsR.string.activity_sheet_title)) {
+            FollowTransfers(viewModel)
             // Many attention items can exceed the full-height sheet: the body scrolls (nested with the sheet drag).
             Column(Modifier.verticalScroll(rememberScrollState())) { AccountSheetBody(overview, actions(viewModel), closing, busy) }
         }
@@ -241,15 +242,7 @@ private fun Transfers(overview: ActivityOverview) {
     ) {
         rows.forEach { (icon, stats, plural) ->
             val title = pluralStringResource(plural, stats.count, stats.count)
-            val bytes = if (stats.bytesTotal > 0) {
-                stringResource(
-                    StringsR.string.common_unit_progress_of,
-                    Formatter.formatShortFileSize(context, stats.bytesDone),
-                    Formatter.formatShortFileSize(context, stats.bytesTotal)
-                )
-            } else {
-                null
-            }
+            val bytes = transferBytes(stats)
             ListRow(
                 headline = title,
                 supporting = bytes,
@@ -282,6 +275,29 @@ private fun Transfers(overview: ActivityOverview) {
             }
         }
     }
+}
+
+/** "13 GB de 28 GB · 2,4 MB/s": progress and, where the backend measures it, the live speed. */
+@Composable
+private fun transferBytes(stats: TransferStatsDto): String? {
+    val context = LocalContext.current
+    val progress = if (stats.bytesTotal > 0) {
+        stringResource(
+            StringsR.string.common_unit_progress_of,
+            Formatter.formatShortFileSize(context, stats.bytesDone),
+            Formatter.formatShortFileSize(context, stats.bytesTotal)
+        )
+    } else {
+        null
+    }
+    val speed = stats.bytesPerSecond?.let { rate ->
+        if (rate > 0) {
+            stringResource(StringsR.string.activity_transfer_speed, Formatter.formatShortFileSize(context, rate))
+        } else {
+            stringResource(StringsR.string.activity_transfer_not_moving)
+        }
+    }
+    return listOfNotNull(progress, speed).joinToString(" · ").ifEmpty { null }
 }
 
 @Composable

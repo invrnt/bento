@@ -205,6 +205,7 @@ def _upload_stats(snapshot: ActivitySnapshot) -> TransferStats:
         eta_seconds=eta,
         files_done=files_done,
         files_total=files_total,
+        bytes_per_second=snapshot.upload_bytes_per_second,
     )
 
 
