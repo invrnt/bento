@@ -296,7 +296,7 @@ A signed-in device with the recovery code unwraps the keyring from the header. T
 
 - `domain/`: `account.py`, `vault.py`, `sync.py`, `pairing.py`, `devices.py`, `backup.py`, `trash.py` (contracts); `security.py` (crypto).
 - `ports/`: `telegram.py` (account, vault transport, chats), `sync.py`, `pairing.py`, `backup.py`, `trash.py` (contracts); `security.py`, `key_store.py` (crypto); `blob_store.py` (contracts extends).
-- `adapters/security/` (crypto), `adapters/fake_telegram/` (platform), `adapters/telegram_mtproto/` + `infrastructure/mtproto/` (mtproto), `adapters/sync/` + `application/sync/` (sync), `adapters/pairing/` + `application/pairing.py` + `application/devices.py` + `application/recovery.py` (pairing), `adapters/backup/` + `application/backup.py` + `application/trash.py` (backup), `application/account.py` + `application/vault.py` + `application/sharing.py` + `application/telegram_import.py` + `application/inbox.py` (mtproto).
+- `adapters/security/` (crypto), `adapters/fake_telegram/` (platform), `adapters/telegram_mtproto/` + `infrastructure/mtproto/` (mtproto), `adapters/sync/` + `application/sync/` (sync), `adapters/pairing/` + `application/pairing/` + `application/devices.py` + `application/recovery.py` (pairing), `adapters/backup/` + `application/backup.py` + `application/trash.py` (backup), `application/account.py` + `application/vault.py` + `application/sharing.py` + `application/telegram_import.py` + `application/inbox.py` (mtproto).
 - See `design/telegram-first.md` for the feature design.
 
 ## Integration Rules
