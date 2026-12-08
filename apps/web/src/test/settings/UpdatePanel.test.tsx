@@ -139,6 +139,27 @@ describe("desktop update experience", () => {
     await waitFor(() => expect(check).toHaveBeenCalledOnce());
     expect(screen.getByText("Bento está actualizado.")).toBeInTheDocument();
   });
+
+  it("explains that a build without an update key has no built-in updates", async () => {
+    installBridge({
+      check: vi.fn(),
+      download: vi.fn(),
+      getState: vi.fn(
+        async (): Promise<UpdateState> => ({
+          currentVersion: "0.4.0",
+          error: { code: "updates_signature_key_missing" },
+          installMode: "automatic",
+          status: "error",
+        }),
+      ),
+      install: vi.fn(),
+      onState: () => vi.fn(),
+    });
+    render(<UpdatePanel desktop={platform} />);
+
+    expect(await screen.findByText(/Esta compilación no admite actualizaciones integradas/)).toBeInTheDocument();
+    expect(screen.queryByText(/no superó la verificación de seguridad/)).not.toBeInTheDocument();
+  });
 });
 
 function installBridge(updates: NonNullable<BentoDesktopBridge["updates"]>) {

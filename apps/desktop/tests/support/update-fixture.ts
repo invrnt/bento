@@ -1,10 +1,10 @@
-import { createHash, type KeyObject } from "node:crypto";
+import { createHash, generateKeyPairSync, type KeyObject } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { vi } from "vitest";
-import { encodeUpdateSignature, signUpdateManifest } from "../../src/main/update-signature";
+import { encodeUpdatePublicKey, encodeUpdateSignature, signUpdateManifest } from "../../src/main/update-signature";
 import { UpdateController } from "../../src/main/updater";
 
 // Shared release/manifest fixture for the controlled updater and its background scheduler.
@@ -45,7 +45,10 @@ export interface FixtureOptions {
   /** Replaces the published signature bytes (its GitHub digest still matches). */
   signatureBytes?: Buffer;
   corruptSignatureDigest?: boolean;
+  /** Embedded key. Omitted: a fresh key is embedded and signs the manifest, like a release build. */
   updatePublicKey?: string | null;
+  /** Builds the controller without any update public key (and publishes no signature). */
+  withoutUpdateKey?: boolean;
 }
 
 export async function setup(options: FixtureOptions = {}) {
@@ -103,11 +106,15 @@ export async function setup(options: FixtureOptions = {}) {
       : {}),
   };
   const manifestBytes = Buffer.from(JSON.stringify(manifest));
+  const defaultSigner =
+    options.updatePublicKey === undefined && !options.withoutUpdateKey ? generateKeyPairSync("ed25519") : null;
+  const signWith = options.signWith ?? (defaultSigner ? [defaultSigner.privateKey] : undefined);
+  const updatePublicKey = defaultSigner ? encodeUpdatePublicKey(defaultSigner.publicKey) : options.updatePublicKey;
   const targetManifestName = `bento-update-${platform}-x64.json`;
   const targetManifestUrl = `https://github.com/invrnt/bento/releases/download/v${version}/${targetManifestName}`;
   const signatureBytes =
     options.signatureBytes ??
-    (options.signWith ? Buffer.from(encodeUpdateSignature(signUpdateManifest(manifestBytes, options.signWith))) : null);
+    (signWith ? Buffer.from(encodeUpdateSignature(signUpdateManifest(manifestBytes, signWith))) : null);
   const signatureUrl = `${targetManifestUrl}.sig`;
   const signatureAssets = signatureBytes
     ? [
@@ -178,7 +185,7 @@ export async function setup(options: FixtureOptions = {}) {
     networkTimeoutMs: options.networkTimeoutMs,
     inactivityTimeoutMs: options.inactivityTimeoutMs,
     scheduleInstallWatchdog,
-    updatePublicKey: options.updatePublicKey,
+    updatePublicKey,
     warn,
   };
   const createController = () => new UpdateController(controllerOptions);

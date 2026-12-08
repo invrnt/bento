@@ -8,7 +8,8 @@ import path from "node:path";
 // only key names are reported.
 //
 //   --keep-existing     keep a file written by an earlier step (CI writes it from secrets before `make`)
-//   --require-telegram  fail unless the Telegram API credentials are present (production releases)
+//   --require-telegram  fail unless the Telegram API credentials and the update public key are present (production
+//                       releases). Without the key a packaged build refuses every update check.
 
 const desktopRoot = path.resolve(import.meta.dirname, "..");
 const target = path.join(desktopRoot, "resources", "build-config.json");
@@ -49,6 +50,13 @@ if (rejected.length) {
 if (requireTelegram && (!config.BENTO_TELEGRAM_API_ID || !config.BENTO_TELEGRAM_API_HASH)) {
   console.error("Production release blocked: BENTO_TELEGRAM_API_ID and BENTO_TELEGRAM_API_HASH are required.");
   process.exit(1);
+}
+if (!config[UPDATE_PUBLIC_KEY_FIELD]) {
+  if (requireTelegram) {
+    console.error(`Production release blocked: ${UPDATE_PUBLIC_KEY_ENV} is required.`);
+    process.exit(1);
+  }
+  console.warn(`build-config: no ${UPDATE_PUBLIC_KEY_ENV}; packaged builds will refuse update checks`);
 }
 
 await mkdir(path.dirname(target), { recursive: true });

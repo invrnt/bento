@@ -125,11 +125,24 @@ describe("updater signature enforcement", () => {
     }
   });
 
-  it("keeps hash-only verification without an embedded key and warns once", async () => {
-    const fixture = await setup();
-    expect((await fixture.controller.check()).status).toBe("available");
-    expect((await fixture.controller.check()).status).toBe("available");
+  it("refuses update checks in a packaged build without an embedded key, logging once", async () => {
+    const fixture = await setup({ withoutUpdateKey: true });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      expect(await fixture.controller.check()).toMatchObject({
+        status: "error",
+        error: { code: "updates_signature_key_missing" },
+      });
+    }
+    expect(fixture.fetch).not.toHaveBeenCalled();
     expect(fixture.warn).toHaveBeenCalledOnce();
-    expect(fixture.warn.mock.calls[0]?.[0]).toMatch(/not verified/u);
+    expect(fixture.warn.mock.calls[0]?.[0]).toMatch(/no update public key/u);
+    await expect(fixture.controller.download()).resolves.toMatchObject({ status: "error" });
+    expect(fixture.fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps development builds on the existing refusal without warning about the key", async () => {
+    const fixture = await setup({ withoutUpdateKey: true, isPackaged: false });
+    expect((await fixture.controller.check()).error?.code).toBe("updates_development_build");
+    expect(fixture.warn).not.toHaveBeenCalled();
   });
 });

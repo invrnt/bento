@@ -3,6 +3,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Dialog } from "../../components/Dialog";
+import { DocumentPreview } from "../../features/quicklook/DocumentPreview";
 import { QuickLook } from "../../features/quicklook/QuickLook";
 import type { QuickLookItem } from "../../features/quicklook/quickLookModel";
 import { quickLookKeyHandlers, quickLookKind, useQuickLook } from "../../features/quicklook/quickLookModel";
@@ -151,6 +152,39 @@ describe("Quick Look", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Compartir" })).not.toBeInTheDocument());
     expect(screen.getByRole("dialog", { name: "playa.jpg" })).toBeInTheDocument();
+  });
+
+  it("pins PDF blobs to application/pdf whatever the server Content-Type", async () => {
+    const pdfBytes = new TextEncoder().encode("%PDF-1.7");
+    const fetchMock = vi.fn(async () => ({
+      arrayBuffer: async () => pdfBytes.buffer,
+      blob: async () => new Blob([pdfBytes], { type: "text/html" }),
+      headers: new Headers({ "Content-Type": "text/html" }),
+      ok: true,
+      status: 200,
+    }));
+    const blobs: Blob[] = [];
+    vi.stubGlobal("fetch", fetchMock);
+    // jsdom has no object URLs.
+    Object.assign(URL, {
+      createObjectURL: (blob: Blob) => {
+        blobs.push(blob);
+        return "blob:bento://app/pdf";
+      },
+      revokeObjectURL: () => undefined,
+    });
+    try {
+      const { container } = render(<DocumentPreview item={{ id: "asset_pdf", kind: "pdf", name: "informe.pdf" }} />);
+      await waitFor(() => expect(container.querySelector("iframe")).toHaveAttribute("src", "blob:bento://app/pdf"));
+      expect(fetchMock).toHaveBeenCalledWith("/api/assets/asset_pdf/content", expect.anything());
+      expect(blobs).toHaveLength(1);
+      expect(blobs[0].type).toBe("application/pdf");
+      expect(blobs[0].size).toBe(pdfBytes.byteLength);
+    } finally {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(URL, "createObjectURL");
+      Reflect.deleteProperty(URL, "revokeObjectURL");
+    }
   });
 
   it("resolves the viewer kind from names and MIME types", () => {

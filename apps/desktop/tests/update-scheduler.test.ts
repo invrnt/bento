@@ -41,7 +41,7 @@ describe("background update scheduling", () => {
       availableVersion: "0.2.0",
       progress: { percent: 100 },
     });
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(4);
     expect(timers).toEqual([{ callback: expect.any(Function), delay: UPDATE_CHECK_INTERVAL_MS }]);
     expect(UPDATE_CHECK_INTERVAL_MS).toBe(6 * 60 * 60 * 1000);
     // Installation stays an explicit user action.
@@ -53,7 +53,7 @@ describe("background update scheduling", () => {
     const { controller, fetch, scheduler, setAuto } = await scheduled({}, false);
     await scheduler.start();
     expect(controller.state.status).toBe("available");
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
     setAuto(true);
     await scheduler.autoDownloadChanged();
     expect(controller.state.status).toBe("downloaded");
@@ -84,7 +84,7 @@ describe("background update scheduling", () => {
     await vi.waitFor(() => expect(timers).toHaveLength(2));
     expect(controller.state.status).toBe("downloaded");
     // Metadata only: the staged package is not downloaded again.
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it("never throws when the controller rejects or is busy", async () => {

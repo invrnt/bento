@@ -90,6 +90,10 @@ Browser/headless UI may edit non-secret settings through the API. Secret editing
 - At sidecar start the backend moves `BENTO_DESKTOP_API_TOKEN` and `BENTO_DEVICE_WRAPPING_KEY` out of `os.environ` into a process-private holder (`bento/adapters/process_secrets.py`); every external tool (ffmpeg, ffprobe) runs with an allowlisted environment (`PATH`, `HOME`, `LANG`, `LC_*`, `TMPDIR`/`TEMP`/`TMP`, plus `SYSTEMROOT`/`WINDIR` on Windows), from an absolute path resolved outside the current directory, in a Bento-owned working directory.
 - Main redacts the per-launch tokens from its log and redacts sidecar output per complete line (overlong lines are dropped, never truncated).
 - Packaged builds ignore `BENTO_SIDECAR_PATH`, reject `--remote-debugging-port`/`--remote-debugging-pipe`/`--inspect*` switches, disable DevTools, and install an application menu without reload or developer tools.
+- App pages get a CSP whose `script-src` is only `bento://app/assets/` (the Vite bundle) and `worker-src 'none'`: the
+  same origin proxies `/api`, which serves vault files with their stored MIME type, so `'self'` would let a stored `.js`
+  run. Packaged builds set the `GrantFileProtocolExtraPrivileges` fuse to `false`; no page is ever loaded from `file://`.
+- Quick Look builds PDF blobs with the type `application/pdf`, never with the type the server sent.
 - `/api` proxy responses carry `X-Content-Type-Options: nosniff` and a `default-src 'none'; sandbox` CSP; redirects are never followed or handed to the renderer.
 - Validate selected paths, prevent traversal, and never allow the data directory to be a filesystem root. A data-directory migration target must be owned by the current user and not world-writable.
 

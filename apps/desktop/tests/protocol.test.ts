@@ -129,6 +129,15 @@ describe("bento protocol", () => {
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
   });
 
+  it("only runs scripts from the bundle directory, never from the /api proxy on the same origin", () => {
+    const directives = CSP.split("; ");
+    expect(directives).toContain("script-src bento://app/assets/");
+    expect(directives).toContain("worker-src 'none'");
+    expect(directives.filter((directive) => directive.startsWith("script-src"))).toHaveLength(1);
+    expect(CSP).not.toMatch(/script-src[^;]*'self'/);
+    expect(CSP).not.toContain("unsafe-eval");
+  });
+
   it("waits for sidecars that are still starting before failing early API requests", async () => {
     let handler: ((request: Request) => Promise<Response>) | undefined;
     const protocol = {
