@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 from typing import Any
 
 from bento.adapters.android.bridge import BridgeError, call, call_json
-from bento.domain.indexing import OCRBlock
+from bento.domain.indexing import OCRBlock, ocr_block_id
 
 OCR_MAX_SIDE = 2048
 
@@ -44,7 +43,7 @@ class MLKitOCRAdapter:
             confidence = line.get("confidence")
             blocks.append(
                 OCRBlock(
-                    id=_block_id(asset_id, source_ref, index),
+                    id=ocr_block_id(asset_id, source_ref, index),
                     asset_id=asset_id,
                     text=text,
                     confidence=float(confidence)
@@ -53,8 +52,3 @@ class MLKitOCRAdapter:
                 )
             )
         return tuple(blocks)
-
-
-def _block_id(asset_id: str, source_ref: str, index: int) -> str:
-    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode(), usedforsecurity=False).hexdigest()[:16]
-    return f"ocr_{digest}"

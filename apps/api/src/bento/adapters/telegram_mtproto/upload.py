@@ -19,6 +19,8 @@ from typing import Any
 from telethon import helpers, types
 from telethon.tl.functions.upload import SaveBigFilePartRequest, SaveFilePartRequest
 
+from bento.domain.file_io import IO_CHUNK_BYTES
+
 PART_SIZE = 512 * 1024
 """The largest part Telegram accepts (`524288 % part_size == 0`, divisible by 1024)."""
 BIG_FILE_BYTES = 10 * 1024 * 1024
@@ -112,6 +114,6 @@ def _read_part(handle: Any, index: int) -> bytes:
 def _md5(path: Path) -> str:
     digest = hashlib.md5(usedforsecurity=False)
     with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+        for chunk in iter(lambda: handle.read(IO_CHUNK_BYTES), b""):
             digest.update(chunk)
     return digest.hexdigest()

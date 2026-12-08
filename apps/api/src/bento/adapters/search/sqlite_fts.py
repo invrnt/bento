@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from bento.adapters.db.engine import session_scope
 from bento.adapters.db.models import AssetEmbeddingModel, AssetModel, AssetTextModel, OCRBlockModel
 from bento.adapters.repositories.ids import new_id
+from bento.adapters.repositories.pagination import decode_offset_cursor
 from bento.domain.assets import Asset, AssetKind, ProcessingState
 from bento.domain.indexing import EmbeddingRecord, ExtractedPage, OCRBlock
 from bento.domain.search import SearchFacet, SearchHit, SearchQuery, SearchResults, SearchResultType
@@ -145,7 +146,7 @@ class SQLiteFTSSearchIndex:
         if fts_query is None or query.result_type in {SearchResultType.FOLDER, SearchResultType.ALBUM}:
             return SearchResults(items=(), facets=(), next_cursor=None)
 
-        offset = _decode_cursor(query.cursor)
+        offset = decode_offset_cursor(query.cursor)
         limit = max(min(query.limit, 100), 1)
         params: dict[str, object] = {
             "query": fts_query,
@@ -300,13 +301,3 @@ def _result_type_for_kind(kind: str) -> SearchResultType:
     if kind == AssetKind.PDF.value:
         return SearchResultType.PDF_PAGE
     return SearchResultType.ASSET
-
-
-def _decode_cursor(cursor: str | None) -> int:
-    if cursor is None:
-        return 0
-    try:
-        value = int(cursor)
-    except ValueError:
-        return 0
-    return max(value, 0)

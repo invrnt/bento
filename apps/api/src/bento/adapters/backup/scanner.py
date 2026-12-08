@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import stat as stat_module
 import sys
@@ -10,6 +9,7 @@ from collections.abc import Iterator
 from fnmatch import fnmatch
 from pathlib import Path, PurePosixPath
 
+from bento.domain.file_io import sha256_file
 from bento.ports.backup import PathInfo, ScannedFile
 
 IGNORED_NAMES = frozenset(
@@ -36,7 +36,6 @@ IGNORED_PATTERNS = (
     "*~",
     ".~lock.*#",
 )
-HASH_CHUNK = 1024 * 1024
 _WINDOWS_SKIP_ATTRIBUTES = 0x2 | 0x4  # FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
 
 
@@ -139,11 +138,7 @@ class LocalFolderScanner:
         path = _join(root, relative_path)
         if path is None or _has_symlink_component(root, path):
             raise FileNotFoundError(relative_path)
-        digest = hashlib.sha256()
-        with open(path, "rb") as stream:
-            while chunk := stream.read(HASH_CHUNK):
-                digest.update(chunk)
-        return digest.hexdigest()
+        return sha256_file(path)
 
     def relative(self, root: Path, absolute_path: str) -> str | None:
         path = Path(os.path.abspath(absolute_path))

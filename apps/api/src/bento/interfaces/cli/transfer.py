@@ -18,9 +18,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from bento.domain.file_io import sha256_file
 from bento.interfaces.cli.client import BentoClient
 from bento.interfaces.cli.errors import CliError
-from bento.interfaces.cli.local_files import LocalFile, WalkOptions, collect, safe_local_name, sha256_file
+from bento.interfaces.cli.local_files import LocalFile, WalkOptions, collect, safe_local_name
 from bento.interfaces.cli.paths import BentoRef, join_path, join_segments, parse_ref
 
 LOOKUP_BATCH = 500

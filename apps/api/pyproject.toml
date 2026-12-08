@@ -102,7 +102,8 @@ pythonpath = ["src", "."]
 addopts = "-q"
 
 # Architecture contracts (docs/architecture/boundaries-layers.md), checked by `make lint` (lint-imports).
-# Known debt, not yet enforced: some adapters import application services and infrastructure settings.
+# interfaces may reach adapters only through infrastructure wiring; the direct imports that predate that contract are
+# listed in its ignore_imports and should shrink, never grow.
 [tool.importlinter]
 root_package = "bento"
 
@@ -129,3 +130,69 @@ name = "adapters depend only on domain and ports"
 type = "forbidden"
 source_modules = ["bento.adapters"]
 forbidden_modules = ["bento.application", "bento.infrastructure", "bento.interfaces"]
+
+[[tool.importlinter.contracts]]
+name = "interfaces do not import adapters directly"
+type = "forbidden"
+source_modules = ["bento.interfaces"]
+forbidden_modules = ["bento.adapters"]
+allow_indirect_imports = true
+# Existing wiring debt, frozen: new direct interface -> adapter imports fail. Wire through bento.infrastructure.
+ignore_imports = [
+  "bento.interfaces.android.engine -> bento.adapters.android.host",
+  "bento.interfaces.android.engine -> bento.adapters.process_secrets",
+  "bento.interfaces.android.engine -> bento.adapters.security.key_store",
+  "bento.interfaces.android.engine -> bento.adapters.security.primitives",
+  "bento.interfaces.desktop.launcher -> bento.adapters.child_processes",
+  "bento.interfaces.desktop.launcher -> bento.adapters.fake_telegram.remote",
+  "bento.interfaces.desktop.launcher -> bento.adapters.process_secrets",
+  "bento.interfaces.desktop.launcher -> bento.adapters.runtime.addon_manager",
+  "bento.interfaces.desktop.launcher -> bento.adapters.security.key_store",
+  "bento.interfaces.desktop.security -> bento.adapters.process_secrets",
+  "bento.interfaces.http.main -> bento.adapters.sync",
+  "bento.interfaces.http.request_guard -> bento.adapters.process_secrets",
+  "bento.interfaces.http.routes_addons -> bento.adapters.runtime.addon_manager",
+  "bento.interfaces.http.routes_android -> bento.adapters.backup.media",
+  "bento.interfaces.http.routes_android -> bento.adapters.repositories.content_imports",
+  "bento.interfaces.http.routes_backup -> bento.adapters.device_state",
+  "bento.interfaces.http.routes -> bento.adapters.jobs",
+  "bento.interfaces.http.routes -> bento.adapters.jobs.sqlite_queue",
+  "bento.interfaces.http.routes -> bento.adapters.manifest",
+  "bento.interfaces.http.routes -> bento.adapters.repositories",
+  "bento.interfaces.http.routes -> bento.adapters.repositories.photo_details",
+  "bento.interfaces.http.routes_events -> bento.adapters.repositories.change_signatures",
+  "bento.interfaces.http.routes_pairing -> bento.adapters.pairing",
+  "bento.interfaces.http.routes_pairing -> bento.adapters.repositories.devices",
+  "bento.interfaces.http.routes_pairing -> bento.adapters.security",
+  "bento.interfaces.http.routes_pairing -> bento.adapters.sync",
+  "bento.interfaces.http.routes_search -> bento.adapters.repositories.photo_details",
+  "bento.interfaces.http.routes_settings -> bento.adapters.jobs.sqlite_queue",
+  "bento.interfaces.http.routes_settings -> bento.adapters.settings",
+  "bento.interfaces.http.routes_smart_search -> bento.adapters.jobs.sqlite_queue",
+  "bento.interfaces.http.routes_smart_search -> bento.adapters.models.sqlite_status",
+  "bento.interfaces.http.routes_smart_search -> bento.adapters.repositories",
+  "bento.interfaces.http.routes_telegram -> bento.adapters.jobs",
+  "bento.interfaces.http.routes_telegram -> bento.adapters.repositories",
+  "bento.interfaces.worker.handlers_models -> bento.adapters.models.http_downloader",
+  "bento.interfaces.worker.handlers_models -> bento.adapters.models.sqlite_status",
+  "bento.interfaces.worker.main -> bento.adapters.embeddings",
+  "bento.interfaces.worker.main -> bento.adapters.jobs",
+  "bento.interfaces.worker.main -> bento.adapters.manifest",
+  "bento.interfaces.worker.main -> bento.adapters.media",
+  "bento.interfaces.worker.main -> bento.adapters.models.sqlite_status",
+  "bento.interfaces.worker.main -> bento.adapters.ocr",
+  "bento.interfaces.worker.main -> bento.adapters.repositories",
+  "bento.interfaces.worker.runtime -> bento.adapters.runtime.power_state",
+  "bento.interfaces.worker.runtime -> bento.adapters.sync",
+  "bento.interfaces.worker.runtime -> bento.adapters.sync.store",
+  "bento.interfaces.worker.sync_loop -> bento.adapters.jobs",
+  "bento.interfaces.worker.sync_loop -> bento.adapters.media",
+  "bento.interfaces.worker.sync_loop -> bento.adapters.ocr",
+  "bento.interfaces.worker.sync_loop -> bento.adapters.repositories",
+  "bento.interfaces.worker.sync_loop -> bento.adapters.repositories.devices",
+  "bento.interfaces.worker.sync_loop -> bento.adapters.sync",
+  "bento.interfaces.worker.telegram -> bento.adapters.jobs",
+  "bento.interfaces.worker.telegram -> bento.adapters.repositories.devices",
+  "bento.interfaces.worker.telegram -> bento.adapters.sync.store",
+  "bento.interfaces.worker.telegram -> bento.adapters.telegram_mtproto.vault_state",
+]

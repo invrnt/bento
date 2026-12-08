@@ -18,6 +18,7 @@ from bento.application.storage_pipeline import LocalBlobFilesPort, RemoteStorePr
 from bento.domain.activity import TransferStats
 from bento.domain.assets import Asset
 from bento.domain.errors import AssetNotFoundError, IntegrityError, StorageUnavailableError
+from bento.domain.file_io import IO_CHUNK_BYTES
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
 from bento.ports.blob_store import RemoteBlobStorePort
 
@@ -234,7 +235,7 @@ def _size_and_sha256(path: Path) -> tuple[int, str]:
     digest = hashlib.sha256()
     size = 0
     with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+        for chunk in iter(lambda: handle.read(IO_CHUNK_BYTES), b""):
             size += len(chunk)
             digest.update(chunk)
     return size, digest.hexdigest()

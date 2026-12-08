@@ -1,16 +1,14 @@
-"""Local tree walking for `bento upload`: filters, hidden/junk policy, symlinks, and hashing."""
+"""Local tree walking for `bento upload`: filters, hidden/junk policy, and symlinks."""
 
 from __future__ import annotations
 
 import fnmatch
-import hashlib
 import os
 import stat
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-CHUNK_SIZE = 1024 * 1024
 JUNK_NAMES = frozenset(
     {
         ".DS_Store",
@@ -152,14 +150,6 @@ def _walk_directory(
             result.files.append(LocalFile(path=entry_path, relative_dir=relative, size=info.st_size))
         else:
             result.skipped.append(SkippedEntry(path=entry_path, reason="special"))
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(CHUNK_SIZE):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 _WINDOWS_RESERVED = frozenset(

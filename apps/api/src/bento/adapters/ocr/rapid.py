@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import subprocess
 from collections.abc import Iterable
@@ -17,7 +16,7 @@ from bento.adapters.ocr.image_input import (
 )
 from bento.adapters.runtime.addon_manager import resolve_ocr_binary
 from bento.domain.errors import UnsupportedMediaTypeError
-from bento.domain.indexing import OCRBlock
+from bento.domain.indexing import OCRBlock, ocr_block_id
 
 
 class RapidOCRAdapter:
@@ -54,7 +53,7 @@ class RapidOCRAdapter:
         result = await asyncio.to_thread(_recognize, engine, source_ref)
         return tuple(
             OCRBlock(
-                id=_block_id(asset_id, source_ref, index),
+                id=ocr_block_id(asset_id, source_ref, index),
                 asset_id=asset_id,
                 text=text,
                 confidence=confidence,
@@ -97,7 +96,7 @@ class RapidOCRAdapter:
                 confidence = float(conf) if isinstance(conf, (int, float)) else None
                 blocks.append(
                     OCRBlock(
-                        id=_block_id(asset_id, source_ref, index),
+                        id=ocr_block_id(asset_id, source_ref, index),
                         asset_id=asset_id,
                         text=text,
                         confidence=confidence,
@@ -168,8 +167,3 @@ def _score_at(scores: object, index: int) -> float | None:
     except (IndexError, TypeError, KeyError):
         return None
     return float(value) if isinstance(value, int | float) else None
-
-
-def _block_id(asset_id: str, source_ref: str, index: int) -> str:
-    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode(), usedforsecurity=False).hexdigest()[:16]
-    return f"ocr_{digest}"

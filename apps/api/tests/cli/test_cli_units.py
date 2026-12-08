@@ -10,10 +10,11 @@ from pathlib import Path
 import httpx
 import pytest
 
+from bento.domain.file_io import sha256_file
 from bento.interfaces.cli.client import api_error
 from bento.interfaces.cli.errors import CliError, exit_code_for
 from bento.interfaces.cli.i18n import EN, ERRORS, ES, Translator, detect_lang
-from bento.interfaces.cli.local_files import WalkOptions, collect, safe_local_name, sha256_file
+from bento.interfaces.cli.local_files import WalkOptions, collect, safe_local_name
 from bento.interfaces.cli.output import Output, display_width, human_size
 from bento.interfaces.cli.paths import escape_name, join_path, join_segments, parse_ref
 from bento.interfaces.cli.profiles import (

@@ -13,10 +13,11 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from bento.domain.file_io import IO_CHUNK_BYTES
+
 XMP_SCAN_BYTES = 512 * 1024
 SAMSUNG_MARKER = b"MotionPhoto_Data"
 SAMSUNG_SCAN_MAX_BYTES = 256 * 1024 * 1024
-_CHUNK = 1024 * 1024
 
 _XMP_START = b"<x:xmpmeta"
 _XMP_END = b"</x:xmpmeta>"
@@ -88,7 +89,7 @@ def samsung_motion_video_bytes(path: Path, *, file_size: int) -> int | None:
     candidates: list[int] = []
     try:
         with path.open("rb") as handle:
-            while (chunk := handle.read(_CHUNK)) and len(candidates) < 8:
+            while (chunk := handle.read(IO_CHUNK_BYTES)) and len(candidates) < 8:
                 window = tail + chunk
                 index = window.find(SAMSUNG_MARKER)
                 while index >= 0 and len(candidates) < 8:

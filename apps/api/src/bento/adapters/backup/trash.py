@@ -18,6 +18,7 @@ from bento.adapters.db.models import (
     ThumbnailModel,
 )
 from bento.adapters.repositories.mappers import blob_ref_from_model, require_aware
+from bento.adapters.repositories.pagination import decode_offset_cursor
 from bento.domain.backup import BackupFileState
 from bento.domain.jobs import JobStatus
 from bento.domain.storage import BlobKind
@@ -39,7 +40,7 @@ class SQLiteTrashRepository:
         self._retention_days = retention_days
 
     async def list(self, *, cursor: str | None = None, limit: int = 50) -> tuple[tuple[TrashItem, ...], str | None]:
-        offset = _decode_cursor(cursor)
+        offset = decode_offset_cursor(cursor)
         limit = max(1, min(limit, 200))
         with session_scope(self._session_factory) as session:
             rows = list(session.execute(self._listing().offset(offset).limit(limit + 1)))
@@ -254,10 +255,3 @@ def _as_datetime(value: object) -> datetime:
     if isinstance(value, datetime):
         return value
     return datetime.fromisoformat(str(value))
-
-
-def _decode_cursor(cursor: str | None) -> int:
-    try:
-        return max(int(cursor), 0) if cursor is not None else 0
-    except ValueError:
-        return 0

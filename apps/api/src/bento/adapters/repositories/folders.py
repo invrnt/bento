@@ -10,6 +10,7 @@ from bento.adapters.db.models import AssetModel, FolderModel
 from bento.adapters.repositories.batching import chunks, parent_conditions
 from bento.adapters.repositories.ids import new_id
 from bento.adapters.repositories.mappers import asset_from_model, folder_from_model, folder_to_model
+from bento.adapters.repositories.pagination import decode_offset_cursor
 from bento.domain.drive import DriveItem, DriveItemType, DriveSort, Folder, SortOrder, sort_drive_items
 
 
@@ -109,7 +110,7 @@ class SQLiteFolderRepository:
         sort: DriveSort | None = None,
         order: SortOrder | None = None,
     ) -> tuple[tuple[DriveItem, ...], str | None]:
-        offset = _decode_cursor(cursor)
+        offset = decode_offset_cursor(cursor)
         with session_scope(self._session_factory) as session:
             folder_models = list(
                 session.scalars(
@@ -166,13 +167,3 @@ def _child_counts(session: Session, folder_ids: Sequence[str]) -> dict[str, int]
             for parent_id, count in rows:
                 counts[parent_id] = counts.get(parent_id, 0) + int(count)
     return counts
-
-
-def _decode_cursor(cursor: str | None) -> int:
-    if cursor is None:
-        return 0
-    try:
-        value = int(cursor)
-    except ValueError:
-        return 0
-    return max(value, 0)

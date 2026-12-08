@@ -17,6 +17,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from bento.domain.errors import ValidationFailedError
 from bento.domain.security import VaultKeyring
+from bento.domain.sync_codec import b64url_encode as b64url_encode  # re-export: adapters import it from here
 
 KEY_BYTES = 32
 NONCE_BYTES = 12
@@ -46,11 +47,6 @@ def vault_subkey(keyring: VaultKeyring, label: str, epoch: int | None = None) ->
         salt=keyring.vault_id.encode("utf-8"),
         info=b"bento/v1/" + label.encode("ascii"),
     )
-
-
-def b64url_encode(data: bytes) -> str:
-    """URL-safe base64 without padding (RFC 4648 §5)."""
-    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
 
 
 def b64url_decode(text: str) -> bytes:

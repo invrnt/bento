@@ -20,7 +20,9 @@ Allowed imports:
 
 Enforced by import-linter (`apps/api/pyproject.toml`, run by `make lint`): `domain` imports nothing else from
 `bento`; `ports` import only `domain`; `application` imports only `domain` and `ports`; `adapters` depend only
-on `domain` and `ports` (never `application`, `infrastructure` or `interfaces`). Contracts shared by a use case and
+on `domain` and `ports` (never `application`, `infrastructure` or `interfaces`); `interfaces` reach adapters only
+through `infrastructure` wiring (the direct imports that predate this rule are frozen in the contract's
+`ignore_imports` and may only shrink). Contracts shared by a use case and
 an adapter (records, enums, sync state keys, pure helpers) live in `ports` or `domain`; wiring that builds use
 cases from settings and adapters lives in `infrastructure`.
 

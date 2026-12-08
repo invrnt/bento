@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import hashlib
-
-from bento.domain.indexing import OCRBlock
+from bento.domain.indexing import OCRBlock, ocr_block_id
 
 
 class MockOCRAdapter:
@@ -20,15 +18,10 @@ class MockOCRAdapter:
         texts = ((values,) if values else ()) if isinstance(values, str) else tuple(text for text in values if text)
         return tuple(
             OCRBlock(
-                id=_block_id(asset_id, source_ref, index),
+                id=ocr_block_id(asset_id, source_ref, index),
                 asset_id=asset_id,
                 text=text,
                 confidence=1.0,
             )
             for index, text in enumerate(texts)
         )
-
-
-def _block_id(asset_id: str, source_ref: str, index: int) -> str:
-    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode(), usedforsecurity=False).hexdigest()[:16]
-    return f"ocr_{digest}"
