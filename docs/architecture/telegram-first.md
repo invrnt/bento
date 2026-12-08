@@ -303,7 +303,7 @@ A signed-in device with the recovery code unwraps the keyring from the header. T
 - Sync: `adapters/sync/`, `application/sync/`.
 - Pairing and devices: `adapters/pairing/`, `application/pairing/`, `application/devices.py` (recovery unlock lives in
   `application/vault.py`).
-- Backup and trash: `adapters/backup/`, `application/backup.py`, `application/trash.py`.
+- Backup and trash: `adapters/backup/`, `application/backup/`, `application/trash.py`.
 - Development fake cloud: `adapters/fake_telegram/`.
 - See `design/telegram-first.md` for the feature design.
 
