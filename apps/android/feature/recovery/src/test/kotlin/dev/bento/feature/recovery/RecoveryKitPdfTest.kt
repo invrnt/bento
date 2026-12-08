@@ -35,7 +35,15 @@ class RecoveryKitPdfTest {
             )
         RecoveryKitPdf.draw(context, Canvas(bitmap), document)
         var inked = 0
-        for (y in 0 until bitmap.height step 4) for (x in 0 until bitmap.width step 4) if (bitmap.getPixel(x, y) != Color.WHITE) inked++
+        for (y in 0 until bitmap.height step 4) {
+            for (x in 0 until bitmap.width step 4) {
+                if (bitmap.getPixel(x, y) !=
+                    Color.WHITE
+                ) {
+                    inked++
+                }
+            }
+        }
         assertTrue("the page has the header, code box, QR and copy ($inked inked samples)", inked > 500)
     }
 }

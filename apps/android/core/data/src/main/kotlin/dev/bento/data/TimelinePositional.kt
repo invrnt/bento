@@ -92,7 +92,8 @@ class TimelinePositionalSource(
     private var layout: TimelineLayout? = null
     private val cursors = TreeMap<Int, String?>()
 
-    override fun getRefreshKey(state: PagingState<Int, TimelineEntry.Photo>): Int? = jumps.getAndSet(null) ?: state.anchorPosition
+    override fun getRefreshKey(state: PagingState<Int, TimelineEntry.Photo>): Int? =
+        jumps.getAndSet(null) ?: state.anchorPosition
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, TimelineEntry.Photo> = try {
         val layout = layout ?: TimelineLayout(fetchIndex()).also { built ->
@@ -107,7 +108,13 @@ class TimelinePositionalSource(
                     }
                 }
                 // Exact cursors learned outside the source (a Recuerdos day start): a jump there is one request.
-                seeds(built).forEach { (position, cursor) -> if (position in 1 until built.total) cursors.putIfAbsent(position, cursor) }
+                seeds(built).forEach { (position, cursor) ->
+                    if (position in
+                        1 until built.total
+                    ) {
+                        cursors.putIfAbsent(position, cursor)
+                    }
+                }
             }
             onLayout(built)
         }

@@ -78,7 +78,8 @@ class MediaExporter @Inject constructor(@ApplicationContext private val context:
 
     fun shareIntent(uris: List<Uri>, mimeTypes: List<String>): Intent {
         val type =
-            mimeTypes.distinct().singleOrNull() ?: mimeTypes.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" }
+            mimeTypes.distinct().singleOrNull()
+                ?: mimeTypes.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" }
                 ?: "*/*"
         val intent = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.single())
@@ -88,11 +89,15 @@ class MediaExporter @Inject constructor(@ApplicationContext private val context:
         return intent.setType(type).withGrants(uris)
     }
 
-    fun viewIntent(uri: Uri, mimeType: String): Intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType).withGrants(listOf(uri))
+    fun viewIntent(uri: Uri, mimeType: String): Intent = Intent(
+        Intent.ACTION_VIEW
+    ).setDataAndType(uri, mimeType).withGrants(listOf(uri))
 
     /** `Usar como…` (wallpaper, contact photo) through the system chooser. */
     fun attachIntent(uri: Uri, mimeType: String): Intent =
-        Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(uri, mimeType).putExtra("mimeType", mimeType).withGrants(listOf(uri))
+        Intent(
+            Intent.ACTION_ATTACH_DATA
+        ).setDataAndType(uri, mimeType).putExtra("mimeType", mimeType).withGrants(listOf(uri))
 
     private fun Intent.withGrants(uris: List<Uri>): Intent = apply {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -120,7 +125,9 @@ class MediaExporter @Inject constructor(@ApplicationContext private val context:
 
         /** Upload-safe display name: no separators, control characters, or leading dots; bounded length. */
         fun safeName(name: String): String {
-            val cleaned = name.substringAfterLast('/').substringAfterLast('\\').filter { it >= ' ' && it != '\u007f' }.trim().trimStart('.')
+            val cleaned = name.substringAfterLast('/').substringAfterLast('\\').filter {
+                it >= ' ' && it != '\u007f'
+            }.trim().trimStart('.')
             return cleaned.take(120).ifEmpty { "bento" }
         }
     }

@@ -65,8 +65,18 @@ fun NewSheetBody(
     onNewFolder: () -> Unit
 ) {
     SheetBody(stringResource(StringsR.string.files_new_title, folderName)) {
-        SettingsRow(stringResource(StringsR.string.files_new_upload_files), onUploadFiles, icon = BentoIcons.Upload, showChevron = false)
-        SettingsRow(stringResource(StringsR.string.files_new_upload_media), onUploadMedia, icon = BentoIcons.ImagePlus, showChevron = false)
+        SettingsRow(
+            stringResource(StringsR.string.files_new_upload_files),
+            onUploadFiles,
+            icon = BentoIcons.Upload,
+            showChevron = false
+        )
+        SettingsRow(
+            stringResource(StringsR.string.files_new_upload_media),
+            onUploadMedia,
+            icon = BentoIcons.ImagePlus,
+            showChevron = false
+        )
         SettingsRow(
             stringResource(StringsR.string.files_new_upload_folder),
             onUploadFolder,
@@ -83,7 +93,12 @@ fun NewSheetBody(
                 showChevron = false
             )
         }
-        SettingsRow(stringResource(StringsR.string.files_new_folder), onNewFolder, icon = BentoIcons.FolderPlus, showChevron = false)
+        SettingsRow(
+            stringResource(StringsR.string.files_new_folder),
+            onNewFolder,
+            icon = BentoIcons.FolderPlus,
+            showChevron = false
+        )
     }
 }
 
@@ -195,7 +210,9 @@ fun ItemMenuBody(item: DriveItemResponse, pinned: Boolean, onAction: (MenuAction
             val danger = action == MenuAction.Delete
             ListRow(
                 headline = label,
-                leading = { BentoIcon(icon, null, tint = if (danger) BentoTheme.colors.danger else BentoTheme.colors.inkMuted) },
+                leading = {
+                    BentoIcon(icon, null, tint = if (danger) BentoTheme.colors.danger else BentoTheme.colors.inkMuted)
+                },
                 onClick = { onAction(action) }
             )
         }
@@ -205,7 +222,11 @@ fun ItemMenuBody(item: DriveItemResponse, pinned: Boolean, onAction: (MenuAction
 /** Label and icon of one menu entry (exhaustive table). */
 @Suppress("CyclomaticComplexMethod")
 @Composable
-private fun menuEntry(action: MenuAction, item: DriveItemResponse, pinned: Boolean): Pair<String, ImageVector> = when (action) {
+private fun menuEntry(
+    action: MenuAction,
+    item: DriveItemResponse,
+    pinned: Boolean
+): Pair<String, ImageVector> = when (action) {
     MenuAction.Open -> stringResource(StringsR.string.files_open_folder) to BentoIcons.FolderClosed
 
     MenuAction.Share -> stringResource(StringsR.string.common_action_share) to BentoIcons.Share2
@@ -255,7 +276,15 @@ fun FolderPickerBody(
     val query = rememberTextFieldState(state.query)
     val newName = rememberTextFieldState()
     var creating by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(query) { snapshotFlow { query.text.toString() }.debounce(0).collect { if (it != state.query) onSearch(it) } }
+    LaunchedEffect(query) {
+        snapshotFlow { query.text.toString() }.debounce(0).collect {
+            if (it !=
+                state.query
+            ) {
+                onSearch(it)
+            }
+        }
+    }
     SheetBody(title, modifier) {
         BentoTextField(
             query,
@@ -299,7 +328,11 @@ private fun FolderPickerList(state: FolderBrowserState, root: String, onOpen: (S
             if (recent.isNotEmpty() && state.crumbs.isEmpty()) {
                 item { SectionHeader(stringResource(StringsR.string.files_move_recent)) }
                 items(recent, key = { "recent:${it.id}" }) { destination ->
-                    FolderPickRow(destination.name, blocked = destination.id in state.blocked, icon = BentoIcons.History) {
+                    FolderPickRow(
+                        destination.name,
+                        blocked = destination.id in state.blocked,
+                        icon = BentoIcons.History
+                    ) {
                         onOpen(destination.id)
                     }
                 }
@@ -320,7 +353,11 @@ private fun FolderPickerList(state: FolderBrowserState, root: String, onOpen: (S
                 state.loading -> item { LoadingState(Modifier.padding(16.dp)) }
 
                 state.failed -> item {
-                    Text(stringResource(StringsR.string.files_load_failed), color = c.inkMuted, style = BentoTheme.typography.metadata)
+                    Text(
+                        stringResource(StringsR.string.files_load_failed),
+                        color = c.inkMuted,
+                        style = BentoTheme.typography.metadata
+                    )
                 }
 
                 state.folders.isEmpty() -> item {
@@ -370,7 +407,15 @@ private fun FolderPickRow(
 ) {
     ListRow(
         headline = name,
-        leading = { if (icon != null) BentoIcon(icon, null, tint = BentoTheme.colors.inkSubtle) else KindIcon(FileKind.Folder) },
+        leading = {
+            if (icon !=
+                null
+            ) {
+                BentoIcon(icon, null, tint = BentoTheme.colors.inkSubtle)
+            } else {
+                KindIcon(FileKind.Folder)
+            }
+        },
         trailing = { BentoIcon(BentoIcons.ChevronRight, null, tint = BentoTheme.colors.inkSubtle) },
         onClick = onOpen,
         onClickLabel = stringResource(StringsR.string.files_move_open, name),
@@ -385,10 +430,17 @@ fun DetailsSheetBody(item: DriveItemResponse, location: String?, pinned: Boolean
     SheetBody(stringResource(StringsR.string.files_details_title)) {
         ListRow(headline = item.name, leading = { KindIcon(FileKinds.fileKind(item)) })
         val kindLabel = stringResource(kindLabel(FileKinds.fileKind(item)))
-        Detail(stringResource(StringsR.string.files_details_kind), asset?.mimeType?.let { "$kindLabel · $it" } ?: kindLabel)
-        asset?.let { Detail(stringResource(StringsR.string.files_details_size), BentoFormat.bytes(resources, it.sizeBytes)) }
+        Detail(
+            stringResource(StringsR.string.files_details_kind),
+            asset?.mimeType?.let { "$kindLabel · $it" } ?: kindLabel
+        )
+        asset?.let {
+            Detail(stringResource(StringsR.string.files_details_size), BentoFormat.bytes(resources, it.sizeBytes))
+        }
         FileDates.medium(item.updatedAt)?.let { Detail(stringResource(StringsR.string.files_details_modified), it) }
-        asset?.takenAt?.let { FileDates.medium(it) }?.let { Detail(stringResource(StringsR.string.files_details_taken), it) }
+        asset?.takenAt?.let {
+            FileDates.medium(it)
+        }?.let { Detail(stringResource(StringsR.string.files_details_taken), it) }
         location?.let { Detail(stringResource(StringsR.string.files_details_location), it) }
         if (asset != null) {
             val state = when (asset.remoteState) {
@@ -400,7 +452,9 @@ fun DetailsSheetBody(item: DriveItemResponse, location: String?, pinned: Boolean
             Detail(stringResource(StringsR.string.files_details_state), stringResource(state))
             Detail(
                 stringResource(StringsR.string.files_details_offline),
-                stringResource(if (pinned) StringsR.string.files_state_offline_on else StringsR.string.files_state_offline_off)
+                stringResource(
+                    if (pinned) StringsR.string.files_state_offline_on else StringsR.string.files_state_offline_off
+                )
             )
         }
     }
@@ -433,7 +487,11 @@ fun TelegramSheetBody(picker: TelegramPicker, onQuery: (String) -> Unit, onPick:
     val query = rememberTextFieldState()
     LaunchedEffect(query) { snapshotFlow { query.text.toString() }.debounce(250).collect { onQuery(it) } }
     SheetBody(stringResource(StringsR.string.files_telegram_title)) {
-        Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.common_plaintext_telegram), icon = BentoIcons.Send)
+        Callout(
+            tone = CalloutTone.Warning,
+            body = stringResource(StringsR.string.common_plaintext_telegram),
+            icon = BentoIcons.Send
+        )
         BentoTextField(
             query,
             stringResource(StringsR.string.files_telegram_search),
@@ -461,7 +519,9 @@ fun TelegramSheetBody(picker: TelegramPicker, onQuery: (String) -> Unit, onPick:
 
             else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 items(picker.chats, key = { it.id }) { chat ->
-                    ListRow(headline = chat.title, leading = { BentoIcon(BentoIcons.User, null) }, onClick = { onPick(chat) })
+                    ListRow(headline = chat.title, leading = {
+                        BentoIcon(BentoIcons.User, null)
+                    }, onClick = { onPick(chat) })
                 }
             }
         }
@@ -478,7 +538,12 @@ fun DisclosureSheetBody(kind: Disclosure, onContinue: (dontShowAgain: Boolean) -
         Disclosure.SaveToPhone -> StringsR.string.common_plaintext_save_to_phone
     }
     SheetBody(stringResource(StringsR.string.files_disclosure_title)) {
-        Callout(tone = CalloutTone.Warning, body = stringResource(body), icon = BentoIcons.Lock, announce = BentoAnnounce.Polite)
+        Callout(
+            tone = CalloutTone.Warning,
+            body = stringResource(body),
+            icon = BentoIcons.Lock,
+            announce = BentoAnnounce.Polite
+        )
         SwitchRow(stringResource(StringsR.string.common_plaintext_dont_show_again), dontShow, {
             dontShow = it
         }, Modifier.padding(top = 8.dp))
@@ -507,6 +572,10 @@ fun OfflineSheetBody(item: DriveItemResponse, onClose: () -> Unit) {
             icon = BentoIcons.CloudOff,
             announce = BentoAnnounce.Polite
         )
-        BentoButton(stringResource(StringsR.string.common_action_close), onClose, Modifier.fillMaxWidth().padding(top = 16.dp))
+        BentoButton(
+            stringResource(StringsR.string.common_action_close),
+            onClose,
+            Modifier.fillMaxWidth().padding(top = 16.dp)
+        )
     }
 }

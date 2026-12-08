@@ -69,7 +69,8 @@ fun manifestJson(
     """.trimIndent().toByteArray()
 }
 
-val installed120 = InstalledApp(PACKAGE, ManifestParser.versionCode("1.2.0")!!, sdkInt = 35, arch = UpdateArch.Universal)
+val installed120 =
+    InstalledApp(PACKAGE, ManifestParser.versionCode("1.2.0")!!, sdkInt = 35, arch = UpdateArch.Universal)
 
 fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).toHex()
 

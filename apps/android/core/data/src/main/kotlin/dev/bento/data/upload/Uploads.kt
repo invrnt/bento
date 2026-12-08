@@ -24,7 +24,12 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
 /** A content URI handed to Bento (SAF, photo picker, share sheet, document tree, `ACTION_VIEW`). */
-data class PickedContent(val uri: String, val displayName: String? = null, val mimeType: String? = null, val sizeBytes: Long? = null)
+data class PickedContent(
+    val uri: String,
+    val displayName: String? = null,
+    val mimeType: String? = null,
+    val sizeBytes: Long? = null
+)
 
 /** Where a batch lands: a Drive folder (null = Archivos root) and, for media, an album. */
 data class UploadTarget(val folderId: String?, val albumId: String? = null)
@@ -64,7 +69,9 @@ data class UploadsState(val rows: List<UploadRow> = emptyList(), val paused: Boo
     val pendingCount: Int get() = rows.count { it.status == UploadStatus.Queued || it.status == UploadStatus.Copying }
     val failedCount: Int get() = rows.count { it.status == UploadStatus.Failed }
     val totalBytes: Long get() = rows.filter { it.status != UploadStatus.Failed }.sumOf { it.sizeBytes ?: 0L }
-    val doneBytes: Long get() = rows.filter { it.status == UploadStatus.Done || it.status == UploadStatus.Duplicate }.sumOf {
+    val doneBytes: Long get() = rows.filter {
+        it.status == UploadStatus.Done || it.status == UploadStatus.Duplicate
+    }.sumOf {
         it.sizeBytes
             ?: 0L
     }
@@ -109,10 +116,18 @@ class UploadCoordinator(
             try {
                 val handle = handles.register(item.uri)
                 val name = SafeNames.file(item.displayName ?: handle.displayName)
-                Triple(UploadRow(key, name, item.sizeBytes ?: handle.sizeBytes), handle, item.mimeType ?: handle.mimeType)
+                Triple(
+                    UploadRow(key, name, item.sizeBytes ?: handle.sizeBytes),
+                    handle,
+                    item.mimeType ?: handle.mimeType
+                )
             } catch (error: RuntimeException) {
                 failures.record(fallbackName, UploadFailures.REASON_UNREADABLE)
-                Triple(UploadRow(key, fallbackName, item.sizeBytes, UploadStatus.Failed, UploadFailures.REASON_UNREADABLE), null, null)
+                Triple(
+                    UploadRow(key, fallbackName, item.sizeBytes, UploadStatus.Failed, UploadFailures.REASON_UNREADABLE),
+                    null,
+                    null
+                )
             }
         }
         val rows = registered.map { it.first }
@@ -120,7 +135,9 @@ class UploadCoordinator(
         val ready = registered.filter { it.second != null }
         if (ready.isNotEmpty()) {
             transfers.start(ready.sumOf { it.first.sizeBytes ?: 0L })
-            scope.launch { mutex.withLock { runBatches(ready.map { Triple(it.first, it.second!!, it.third!!) }, target) } }
+            scope.launch {
+                mutex.withLock { runBatches(ready.map { Triple(it.first, it.second!!, it.third!!) }, target) }
+            }
         } else {
             scheduleClear()
         }
@@ -131,7 +148,12 @@ class UploadCoordinator(
      * Uploads picked URIs (Fotos' photo picker, Archivos). In [MODE_PHOTOS] no folder is ever sent, so the backend applies
      * AUTO placement (`Fotos/<YYYY>/<YYYY-MM mes>`); in [MODE_FILES] the batch lands in [folderId] (null = Archivos root).
      */
-    fun enqueue(uris: List<String>, folderId: String? = null, mode: String = MODE_PHOTOS, albumId: String? = null): List<UploadRow> {
+    fun enqueue(
+        uris: List<String>,
+        folderId: String? = null,
+        mode: String = MODE_PHOTOS,
+        albumId: String? = null
+    ): List<UploadRow> {
         require(mode == MODE_PHOTOS || mode == MODE_FILES) { "unknown upload mode" }
         val target = UploadTarget(folderId = if (mode == MODE_PHOTOS) null else folderId, albumId = albumId)
         return submit(uris.map { PickedContent(it) }, target)
@@ -165,7 +187,12 @@ class UploadCoordinator(
                 albumId = target.albumId,
                 folderId = target.folderId,
                 items = chunk.map { (row, handle, mime) ->
-                    ImportItemRequest(displayName = row.name, fdHandle = handle.handle, mimeType = mime, sizeBytes = row.sizeBytes)
+                    ImportItemRequest(
+                        displayName = row.name,
+                        fdHandle = handle.handle,
+                        mimeType = mime,
+                        sizeBytes = row.sizeBytes
+                    )
                 }
             )
             val importId = try {
@@ -242,12 +269,32 @@ class UploadCoordinator(
     private fun fail(row: UploadRow, reason: String) {
         failures.record(row.name, reason)
         _state.update { state ->
-            state.copy(rows = state.rows.map { if (it.key == row.key) it.copy(status = UploadStatus.Failed, error = reason) else it })
+            state.copy(
+                rows = state.rows.map {
+                    if (it.key ==
+                        row.key
+                    ) {
+                        it.copy(status = UploadStatus.Failed, error = reason)
+                    } else {
+                        it
+                    }
+                }
+            )
         }
     }
 
     private fun mark(keys: List<Long>, status: UploadStatus) = _state.update { state ->
-        state.copy(rows = state.rows.map { if (it.key in keys && it.status == UploadStatus.Queued) it.copy(status = status) else it })
+        state.copy(
+            rows = state.rows.map {
+                if (it.key in keys &&
+                    it.status == UploadStatus.Queued
+                ) {
+                    it.copy(status = status)
+                } else {
+                    it
+                }
+            }
+        )
     }
 
     private fun scheduleClear() {

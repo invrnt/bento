@@ -13,7 +13,10 @@ import org.robolectric.RobolectricTestRunner
 
 class SelectionStateTest {
     private val cells = ListMediaCells(cellsOf(MediaSamples.library))
-    private fun mediaIndex(id: String) = (0 until cells.count).first { (cells.peek(it) as? GridCell.Media)?.asset?.id == id }
+    private fun mediaIndex(id: String) = (0 until cells.count).first {
+        (cells.peek(it) as? GridCell.Media)?.asset?.id ==
+            id
+    }
 
     @Test
     fun `long-press then drag selects the range and shrinks back when the finger returns`() {
@@ -77,7 +80,13 @@ class GridModelTest {
         val month = cellsOf(MediaSamples.library, dayHeaders = false)
         assertTrue("the month view has no day headers", month.none { it is GridCell.Day })
         val year = cellsOf(MediaSamples.library, level = HeaderLevel.Year)
-        assertEquals("one year header, no month or day headers", listOf(GridCell.Year("2024")), year.filter { it !is GridCell.Media })
+        assertEquals(
+            "one year header, no month or day headers",
+            listOf(GridCell.Year("2024")),
+            year.filter {
+                it !is GridCell.Media
+            }
+        )
         assertEquals(MediaSamples.library.size + 1, year.size)
     }
 
@@ -171,7 +180,10 @@ class GridModelTest {
 
     @Test
     fun `upload badges follow remote_state`() {
-        assertEquals(UploadBadge.Pending, uploadBadge(MediaSamples.asset("a", "2024-01-01", remoteState = "local_only")))
+        assertEquals(
+            UploadBadge.Pending,
+            uploadBadge(MediaSamples.asset("a", "2024-01-01", remoteState = "local_only"))
+        )
         assertEquals(UploadBadge.Pending, uploadBadge(MediaSamples.asset("a", "2024-01-01", remoteState = "uploading")))
         assertEquals(UploadBadge.Failed, uploadBadge(MediaSamples.asset("a", "2024-01-01", remoteState = "failed")))
         assertEquals(UploadBadge.None, uploadBadge(MediaSamples.asset("a", "2024-01-01", remoteState = null)))
@@ -197,13 +209,20 @@ class MediaFormatTest {
     @Test
     fun `timeline day is the local day of taken_local, never the UTC day`() {
         // 23:30 in Bogotá is already the next day in UTC: the day lived wins.
-        val asset = MediaSamples.asset("a", "2024-03-12").copy(takenAt = "2024-03-13T04:30:00Z", takenLocal = "2024-03-12T23:30:00.000000")
+        val asset = MediaSamples.asset(
+            "a",
+            "2024-03-12"
+        ).copy(takenAt = "2024-03-13T04:30:00Z", takenLocal = "2024-03-12T23:30:00.000000")
         assertEquals("2024-03-12", MediaFormat.dayOf(asset))
         val zone = java.util.TimeZone.getDefault()
         try {
             java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Bogota"))
             val legacy = asset.copy(takenLocal = null, takenAt = null, createdAt = "2024-01-02T03:00:00Z")
-            assertEquals("without taken_local the instant is read in the phone's zone", "2024-01-01", MediaFormat.dayOf(legacy))
+            assertEquals(
+                "without taken_local the instant is read in the phone's zone",
+                "2024-01-01",
+                MediaFormat.dayOf(legacy)
+            )
         } finally {
             java.util.TimeZone.setDefault(zone)
         }

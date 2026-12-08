@@ -48,7 +48,11 @@ class ApiErrorsTest {
         assertEquals("validation_failed", validation.code)
         val empty = ApiErrors.from(401, "")
         assertEquals("api_token_required", empty.code)
-        val limited = ApiErrors.from(429, """{"error":{"code":"telegram_flood_wait","message":"wait"}}""", retryAfter = "240")
+        val limited = ApiErrors.from(
+            429,
+            """{"error":{"code":"telegram_flood_wait","message":"wait"}}""",
+            retryAfter = "240"
+        )
         assertEquals(240L, limited.retryAfterSeconds)
         assertTrue(limited.isRetryable)
         assertTrue(!ApiErrors.from(404, null).isRetryable)
@@ -89,7 +93,9 @@ class BentoHttpTest {
     @Test
     fun `generated endpoints call the loopback port with the bearer token`() = runTest {
         server.enqueue(
-            MockResponse.Builder().body("""{"status":"ok","storage_backend":"fake","telegram_configured":false,"extra":1}""").build()
+            MockResponse.Builder().body(
+                """{"status":"ok","storage_backend":"fake","telegram_configured":false,"extra":1}"""
+            ).build()
         )
         val health = BentoEndpoints(http).health()
         assertEquals("ok", health.status)
@@ -107,11 +113,17 @@ class BentoHttpTest {
         squatter.enqueue(MockResponse.Builder().addHeader(ServerProof.PROOF_HEADER, "forged").body("{}").build())
         val current = EngineState.Ready(squatter.port, "secret-token", TEST_SERVER_KEY, WorkerMode.FULL)
         val reported = mutableListOf<Int>()
-        val client = OkHttpClient.Builder().addInterceptor(LoopbackAuthInterceptor(onUnverified = { reported += it }) { current })
+        val client = OkHttpClient.Builder().addInterceptor(
+            LoopbackAuthInterceptor(onUnverified = {
+                reported += it
+            }) { current }
+        )
             .addNetworkInterceptor(ServerProofSigner("some-other-key-0123456789abcdef0123")).build()
         repeat(2) {
             try {
-                client.newCall(Request.Builder().url("http://127.0.0.1:${squatter.port}/api/health").build()).execute().close()
+                client.newCall(
+                    Request.Builder().url("http://127.0.0.1:${squatter.port}/api/health").build()
+                ).execute().close()
                 fail("expected UnverifiedServerException")
             } catch (expected: UnverifiedServerException) {
                 assertEquals(squatter.port, expected.port)
@@ -156,7 +168,11 @@ class BentoHttpTest {
 
     @Test
     fun `error responses throw ApiException Http`() = runTest {
-        server.enqueue(MockResponse.Builder().code(409).body("""{"error":{"code":"invalid_folder_move","message":"cycle"}}""").build())
+        server.enqueue(
+            MockResponse.Builder().code(
+                409
+            ).body("""{"error":{"code":"invalid_folder_move","message":"cycle"}}""").build()
+        )
         try {
             BentoEndpoints(http).health()
             fail("expected ApiException")
@@ -219,7 +235,8 @@ class SseParserTest {
     @Test
     fun `parses events, multi-line data, comments and ids`() {
         val parser = SseParser()
-        val lines = listOf(": keepalive", "event: job", "data: {\"a\":1}", "data: {\"b\":2}", "id: 7", "", "data: plain", "")
+        val lines =
+            listOf(": keepalive", "event: job", "data: {\"a\":1}", "data: {\"b\":2}", "id: 7", "", "data: plain", "")
         val events = lines.mapNotNull(parser::line)
         assertEquals(
             // last event id persists

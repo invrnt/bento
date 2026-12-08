@@ -32,7 +32,13 @@ object UpdateModule {
     fun updateConfig(): UpdateConfig {
         val feed = BuildConfig.UPDATE_FEED_URL.toHttpUrlOrNull()
         return UpdateConfig(
-            publicKeys = if (feed == null) emptyList() else UpdateSignature.parsePublicKeys(BuildConfig.UPDATE_PUBLIC_KEYS),
+            publicKeys = if (feed ==
+                null
+            ) {
+                emptyList()
+            } else {
+                UpdateSignature.parsePublicKeys(BuildConfig.UPDATE_PUBLIC_KEYS)
+            },
             repository = BuildConfig.UPDATE_REPOSITORY,
             // Only a local dry-run build points the feed at 127.0.0.1 (apps/android/scripts/release.sh --dry-run).
             allowLoopbackHttp = feed?.host == "127.0.0.1"

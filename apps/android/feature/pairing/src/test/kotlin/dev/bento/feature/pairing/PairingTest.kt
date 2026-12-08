@@ -47,7 +47,12 @@ class PairingTest {
     /** Sessions that never end on their own keep polling; stop them so runTest can finish. */
     private fun stop(vararg vms: androidx.lifecycle.ViewModel) = vms.forEach { it.viewModelScope.cancel() }
 
-    private fun join() = JoinViewModel(repo, vault, LoginRepository(api.endpoints(), http), AppGateResolver(vault, store))
+    private fun join() = JoinViewModel(
+        repo,
+        vault,
+        LoginRepository(api.endpoints(), http),
+        AppGateResolver(vault, store)
+    )
 
     @Test
     fun problemMapping() {
@@ -176,7 +181,13 @@ class PairingTest {
         api.on("POST /api/pairing/request") { awaiting }
         api.on("GET /api/pairing/pair_1") { awaiting }
         api.on("POST /api/pairing/pair_1/confirm") {
-            TrustFixtures.pairing("approving", transport = "telegram", sas = TrustFixtures.SAS, vault = true, peer = null)
+            TrustFixtures.pairing(
+                "approving",
+                transport = "telegram",
+                sas = TrustFixtures.SAS,
+                vault = true,
+                peer = null
+            )
         }
         api.on("DELETE /api/pairing/pair_1") { TrustFixtures.pairing("cancelled", transport = "telegram") }
         val vm = join()
@@ -267,9 +278,15 @@ class PairingTest {
 
     @Test
     fun hostShowsCodeThenApprovesAndCancelsWhenLeaving() = runTest(main.dispatcher) {
-        api.on("POST /api/pairing/host") { TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null) }
-        api.on("GET /api/pairing/pair_1") { TrustFixtures.pairing("awaiting_approval", role = "host", sas = TrustFixtures.SAS) }
-        api.on("POST /api/pairing/pair_1/approve") { TrustFixtures.pairing("approving", role = "host", sas = TrustFixtures.SAS) }
+        api.on("POST /api/pairing/host") {
+            TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null)
+        }
+        api.on("GET /api/pairing/pair_1") {
+            TrustFixtures.pairing("awaiting_approval", role = "host", sas = TrustFixtures.SAS)
+        }
+        api.on("POST /api/pairing/pair_1/approve") {
+            TrustFixtures.pairing("approving", role = "host", sas = TrustFixtures.SAS)
+        }
         val vm = HostPairingViewModel(repo, backgroundScope)
         runCurrent()
         assertEquals("scanning is the default", HostPhase.Scan, vm.state.value.phase)
@@ -293,10 +310,16 @@ class PairingTest {
 
     @Test
     fun hostScansTheNewDevicesCodeThenApprovesWithEmojis() = runTest(main.dispatcher) {
-        api.on("POST /api/pairing/host") { TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null) }
-        api.on("GET /api/pairing/pair_1") { TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null) }
+        api.on("POST /api/pairing/host") {
+            TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null)
+        }
+        api.on("GET /api/pairing/pair_1") {
+            TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null)
+        }
         api.on("DELETE /api/pairing/pair_1") { TrustFixtures.pairing("cancelled", role = "host") }
-        api.on("POST /api/pairing/add-device") { TrustFixtures.pairing("connected", role = "host", peer = null, id = "pair_2") }
+        api.on("POST /api/pairing/add-device") {
+            TrustFixtures.pairing("connected", role = "host", peer = null, id = "pair_2")
+        }
         var reverse = TrustFixtures.pairing("connected", role = "host", peer = null, id = "pair_2")
         api.on("GET /api/pairing/pair_2") { reverse }
         api.on("POST /api/pairing/pair_2/approve") {
@@ -335,8 +358,12 @@ class PairingTest {
 
     @Test
     fun hostScanProblemsStayInTheScanModeAndShowMyCodeRestarts() = runTest(main.dispatcher) {
-        api.on("POST /api/pairing/host") { TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null) }
-        api.on("GET /api/pairing/pair_1") { TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null) }
+        api.on("POST /api/pairing/host") {
+            TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null)
+        }
+        api.on("GET /api/pairing/pair_1") {
+            TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null)
+        }
         api.on("DELETE /api/pairing/pair_1") { TrustFixtures.pairing("cancelled", role = "host") }
         api.fail("POST /api/pairing/add-device", 404, "pairing_room_not_found")
         val vm = HostPairingViewModel(repo, backgroundScope)
@@ -380,8 +407,12 @@ class PairingTest {
 
     @Test
     fun retryAfterAScannedCodeFailsScansAgain() = runTest(main.dispatcher) {
-        api.on("POST /api/pairing/add-device") { TrustFixtures.pairing("connected", role = "host", peer = null, id = "pair_2") }
-        api.on("GET /api/pairing/pair_2") { TrustFixtures.pairing("rejected", role = "host", peer = null, id = "pair_2") }
+        api.on("POST /api/pairing/add-device") {
+            TrustFixtures.pairing("connected", role = "host", peer = null, id = "pair_2")
+        }
+        api.on("GET /api/pairing/pair_2") {
+            TrustFixtures.pairing("rejected", role = "host", peer = null, id = "pair_2")
+        }
         val vm = HostPairingViewModel(repo, backgroundScope)
         runCurrent()
         vm.addDevice("K7Q2MXR9T4WB")

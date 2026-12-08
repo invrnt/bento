@@ -56,7 +56,9 @@ class PrimitiveScreenshotTest(private val specimen: Specimen) {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, variant.fontScale)) {
                 BentoTheme(darkTheme = variant.dark, reducedMotion = false) {
-                    Box(Modifier.testTag(TAG).width(variant.width.dp).background(BentoTheme.colors.surface)) { specimen.content() }
+                    Box(Modifier.testTag(TAG).width(variant.width.dp).background(BentoTheme.colors.surface)) {
+                        specimen.content()
+                    }
                 }
             }
         }

@@ -27,7 +27,12 @@ import dev.bento.strings.R as StringsR
 
 /** ≥ 840 dp: folder tree pane (list-detail with the content pane). */
 @Composable
-internal fun FolderTreePane(state: FilesState, actions: FilesActions, onLoadTree: (String?) -> Unit, modifier: Modifier) {
+internal fun FolderTreePane(
+    state: FilesState,
+    actions: FilesActions,
+    onLoadTree: (String?) -> Unit,
+    modifier: Modifier
+) {
     val c = BentoTheme.colors
     LaunchedEffect(Unit) { if (null !in state.tree) onLoadTree(null) }
     val rows = remember(state.tree, state.expanded) { flattenTree(state.tree, state.expanded) }
@@ -48,14 +53,26 @@ internal fun FolderTreePane(state: FilesState, actions: FilesActions, onLoadTree
                 )
             }
             items(rows, key = { it.first.id }) { (folder, depth) ->
-                FolderTreeRow(folder, depth, open = folder.id in state.expanded, selected = state.folderId == folder.id, actions = actions)
+                FolderTreeRow(
+                    folder,
+                    depth,
+                    open = folder.id in state.expanded,
+                    selected = state.folderId == folder.id,
+                    actions = actions
+                )
             }
         }
     }
 }
 
 @Composable
-private fun FolderTreeRow(folder: DriveItemResponse, depth: Int, open: Boolean, selected: Boolean, actions: FilesActions) {
+private fun FolderTreeRow(
+    folder: DriveItemResponse,
+    depth: Int,
+    open: Boolean,
+    selected: Boolean,
+    actions: FilesActions
+) {
     Row(Modifier.padding(start = (depth * 16).dp), verticalAlignment = Alignment.CenterVertically) {
         BentoIconButton(
             if (open) BentoIcons.ChevronDown else BentoIcons.ChevronRight,

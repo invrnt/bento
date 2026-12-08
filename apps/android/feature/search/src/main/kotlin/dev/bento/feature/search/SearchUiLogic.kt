@@ -7,7 +7,8 @@ import dev.bento.feature.files.OpenKind
 import dev.bento.strings.R as StringsR
 
 /** Kinds offered as suggestion chips before typing. */
-internal val SUGGESTED_KINDS = listOf(SearchKind.Photos, SearchKind.Videos, SearchKind.Pdf, SearchKind.Documents, SearchKind.Sheets)
+internal val SUGGESTED_KINDS =
+    listOf(SearchKind.Photos, SearchKind.Videos, SearchKind.Pdf, SearchKind.Documents, SearchKind.Sheets)
 
 internal fun kindLabelRes(kind: SearchKind): Int = when (kind) {
     SearchKind.Photos -> StringsR.string.search_kind_photos
@@ -50,7 +51,9 @@ internal fun resultTypeLabelRes(item: SearchItemResponse): Int? = when (item.typ
 }
 
 /** The backend subtitle, minus page numbers (shown as the reason) and the bare "OCR" marker. */
-internal fun resultSubtitle(item: SearchItemResponse): String? = item.subtitle?.takeUnless { isPage(item) || it == "OCR" }
+internal fun resultSubtitle(
+    item: SearchItemResponse
+): String? = item.subtitle?.takeUnless { isPage(item) || it == "OCR" }
 
 /** The no-results state offers "search everywhere" only for a scoped search still narrowed to its folder. */
 internal fun canSearchEverywhere(state: SearchState): Boolean = state.scope != null && state.filters.folder != null
@@ -65,15 +68,26 @@ internal data class ReasonCopy(val res: Int, val page: Int? = null, val quotesQu
 // Exhaustive reason → copy table.
 internal fun reasonCopy(reason: MatchReason, item: SearchItemResponse): ReasonCopy = when (reason) {
     MatchReason.ImageText -> imageTextCopy(item)
-    MatchReason.DocumentText -> pageCopy(item) ?: ReasonCopy(StringsR.string.search_reason_document_text, quotesQuery = true)
+
+    MatchReason.DocumentText -> pageCopy(item)
+        ?: ReasonCopy(StringsR.string.search_reason_document_text, quotesQuery = true)
+
     MatchReason.Name -> ReasonCopy(StringsR.string.search_reason_name)
+
     MatchReason.Folder -> ReasonCopy(StringsR.string.search_reason_folder_plain)
+
     MatchReason.DocumentType -> ReasonCopy(StringsR.string.search_reason_document_type)
+
     MatchReason.Date -> ReasonCopy(StringsR.string.search_reason_date)
+
     MatchReason.CaptureDate -> ReasonCopy(StringsR.string.search_reason_capture_date)
+
     MatchReason.Album -> ReasonCopy(StringsR.string.search_reason_album)
+
     MatchReason.Details -> ReasonCopy(StringsR.string.search_reason_details)
+
     MatchReason.Recent -> ReasonCopy(StringsR.string.search_reason_recent)
+
     MatchReason.Meaning, MatchReason.Generic -> ReasonCopy(StringsR.string.search_reason_generic)
 }
 

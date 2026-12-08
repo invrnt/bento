@@ -23,13 +23,21 @@ class UploadsTest {
     private val dir = Files.createTempDirectory("imports").toFile()
 
     /** Registers content URIs like the engine's registry; `revoked` ones throw like a dead grant. */
-    private class FakeHandles(private val names: Map<String, String>, private val revoked: Set<String> = emptySet()) : ContentHandles {
+    private class FakeHandles(
+        private val names: Map<String, String>,
+        private val revoked: Set<String> = emptySet()
+    ) : ContentHandles {
         val registered = mutableListOf<String>()
 
         override fun register(uri: String): ContentHandles.Registered {
             if (uri in revoked) throw SecurityException("Permission Denial: grant revoked")
             registered += uri
-            return ContentHandles.Registered(registered.size.toLong(), names[uri] ?: "x", "application/octet-stream", 1_000)
+            return ContentHandles.Registered(
+                registered.size.toLong(),
+                names[uri] ?: "x",
+                "application/octet-stream",
+                1_000
+            )
         }
     }
 
@@ -95,7 +103,12 @@ class UploadsTest {
         assertEquals(listOf("x.db", "Factura.pdf", "boot.ini"), body.items.map { it.displayName })
         assertEquals("f_1", body.folderId)
         assertEquals(listOf(1L, 2L, 3L), body.items.map { it.fdHandle })
-        assertEquals(listOf(UploadStatus.Done, UploadStatus.Done, UploadStatus.Duplicate), uploads.state.value.rows.map { it.status })
+        assertEquals(
+            listOf(UploadStatus.Done, UploadStatus.Done, UploadStatus.Duplicate),
+            uploads.state.value.rows.map {
+                it.status
+            }
+        )
     }
 
     @Test
@@ -104,7 +117,10 @@ class UploadsTest {
         val log = ImportFailureLog(dir)
         val transfers = FakeTransfers()
         val handles =
-            FakeHandles(mapOf("content://a/ok" to "ok.jpg", "content://a/late" to "tarde.jpg"), revoked = setOf("content://a/gone"))
+            FakeHandles(
+                mapOf("content://a/ok" to "ok.jpg", "content://a/late" to "tarde.jpg"),
+                revoked = setOf("content://a/gone")
+            )
         val uploads = coordinator(api, handles, log, transfers)
         val rows = uploads.submit(
             listOf(
@@ -125,7 +141,12 @@ class UploadsTest {
         )
         assertEquals(2, body.items.size)
         assertEquals(listOf("Recibo.pdf", "tarde.jpg"), log.entries.value.map { it.name })
-        assertEquals(listOf(ImportFailureLog.REASON_UNREADABLE, "content_unreadable"), log.entries.value.map { it.reason })
+        assertEquals(
+            listOf(ImportFailureLog.REASON_UNREADABLE, "content_unreadable"),
+            log.entries.value.map {
+                it.reason
+            }
+        )
         assertEquals(1, transfers.started)
         assertEquals(2, uploads.state.value.failedCount)
     }

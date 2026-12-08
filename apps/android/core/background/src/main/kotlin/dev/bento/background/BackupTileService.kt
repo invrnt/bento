@@ -62,8 +62,9 @@ class BackupTileService : TileService() {
         super.onDestroy()
     }
 
-    private suspend fun load(): BackupTileState? = runCatching { withContext(Dispatchers.IO) { control.tileState() } }.getOrNull()
-        ?: last
+    private suspend fun load(): BackupTileState? =
+        runCatching { withContext(Dispatchers.IO) { control.tileState() } }.getOrNull()
+            ?: last
 
     private fun render(state: BackupTileState?) {
         last = state

@@ -98,11 +98,17 @@ object EngineModule {
 
     @Provides
     @Singleton
-    fun deviceReset(@ApplicationContext context: Context, keyWrapping: KeyWrapping): DeviceReset = DeviceReset(context, keyWrapping)
+    fun deviceReset(
+        @ApplicationContext context: Context,
+        keyWrapping: KeyWrapping
+    ): DeviceReset = DeviceReset(context, keyWrapping)
 
     @Provides
     @Singleton
-    fun runtime(@ApplicationContext context: Context, bridges: BridgeSet): EngineRuntime = ChaquopyEngineRuntime(context, bridges)
+    fun runtime(
+        @ApplicationContext context: Context,
+        bridges: BridgeSet
+    ): EngineRuntime = ChaquopyEngineRuntime(context, bridges)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Provides
@@ -125,7 +131,9 @@ object EngineModule {
 
             override fun onEngineStopping() = contentImports.clear()
         }
-        val dispatcher = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "bento-engine") }.asCoroutineDispatcher()
+        val dispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "bento-engine")
+        }.asCoroutineDispatcher()
         engine = BentoEngine(
             runtime = runtime,
             config = EngineConfigFactory(context, buildInfo)::create,
@@ -138,7 +146,14 @@ object EngineModule {
         )
         if (buildInfo.debugTools || BuildConfig.ENGINE_BENCHMARK_TOOLS) {
             engine.state.onEach { state ->
-                if (state is EngineState.Ready) DebugOptions.publishEndpoint(context, state) else DebugOptions.clearEndpoint(context)
+                if (state is EngineState.Ready) {
+                    DebugOptions.publishEndpoint(
+                        context,
+                        state
+                    )
+                } else {
+                    DebugOptions.clearEndpoint(context)
+                }
             }.launchIn(scope)
         }
         return engine

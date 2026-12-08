@@ -29,12 +29,16 @@ import dev.bento.strings.R as StringsR
 internal fun KeyLostScreen(onReset: () -> Unit, failed: Boolean = false) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     Box(
-        Modifier.fillMaxSize().background(BentoTheme.colors.tray).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+        Modifier.fillMaxSize().background(
+            BentoTheme.colors.tray
+        ).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
         ErrorState(
             title = stringResource(StringsR.string.shell_key_lost_title),
-            body = stringResource(if (failed) StringsR.string.shell_key_lost_failed else StringsR.string.shell_key_lost_body),
+            body = stringResource(
+                if (failed) StringsR.string.shell_key_lost_failed else StringsR.string.shell_key_lost_body
+            ),
             onRetry = { confirming = true },
             retryLabel = stringResource(StringsR.string.shell_key_lost_action)
         )

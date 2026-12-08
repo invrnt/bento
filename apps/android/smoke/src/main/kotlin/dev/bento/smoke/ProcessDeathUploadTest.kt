@@ -1,6 +1,8 @@
 package dev.bento.smoke
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -18,8 +20,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
 
 /**
  * Journey "process killed mid-upload resumes" (product/android.md §11): upload 160 MB (3 parts of 64 MB on
@@ -28,24 +28,34 @@ import java.util.concurrent.TimeUnit
  */
 @RunWith(AndroidJUnit4::class)
 class ProcessDeathUploadTest {
-    private val client = OkHttpClient.Builder().readTimeout(10, TimeUnit.MINUTES).writeTimeout(10, TimeUnit.MINUTES).build()
+    private val client = OkHttpClient.Builder().readTimeout(
+        10,
+        TimeUnit.MINUTES
+    ).writeTimeout(10, TimeUnit.MINUTES).build()
     private val size = 160L * 1024 * 1024
 
     private fun byteAt(i: Long): Int = ((i * 31 + i / 4096) % 251).toInt()
 
     private fun request(endpoint: AppDriver.Endpoint, path: String): Request.Builder =
-        Request.Builder().url("http://127.0.0.1:${endpoint.port}$path").header("Authorization", "Bearer ${endpoint.token}")
+        Request.Builder().url(
+            "http://127.0.0.1:${endpoint.port}$path"
+        ).header("Authorization", "Bearer ${endpoint.token}")
 
     private fun jobsFor(endpoint: AppDriver.Endpoint, assetId: String): List<JsonObject> {
         client.newCall(request(endpoint, "/api/jobs?limit=200").build()).execute().use { response ->
             val root = Json.parseToJsonElement(response.body.string()).jsonObject
             return root["items"]!!.jsonArray.map { it.jsonObject }
-                .filter { it["asset_id"]?.jsonPrimitive?.contentOrNull == assetId && it["type"]!!.jsonPrimitive.content == "remote_upload" }
+                .filter {
+                    it["asset_id"]?.jsonPrimitive?.contentOrNull == assetId &&
+                        it["type"]!!.jsonPrimitive.content == "remote_upload"
+                }
         }
     }
 
     private fun call(endpoint: AppDriver.Endpoint, method: String, path: String, json: String? = null): JsonObject {
-        val body = json?.toRequestBody("application/json".toMediaType()) ?: if (method == "POST") ByteArray(0).toRequestBody(null) else null
+        val body =
+            json?.toRequestBody("application/json".toMediaType())
+                ?: if (method == "POST") ByteArray(0).toRequestBody(null) else null
         client.newCall(request(endpoint, path).method(method, body).build()).execute().use { response ->
             check(response.isSuccessful) { "$method $path -> ${response.code}" }
             return Json.parseToJsonElement(response.body.string()).jsonObject
@@ -66,7 +76,12 @@ class ProcessDeathUploadTest {
         }
         if (state() == "no_vault") {
             val code = call(endpoint, "POST", "/api/vault")["recovery_code"]!!.jsonPrimitive.content
-            call(endpoint, "POST", "/api/vault/recovery-code/confirm", "{\"last_group\":\"${code.substringAfterLast('-')}\"}")
+            call(
+                endpoint,
+                "POST",
+                "/api/vault/recovery-code/confirm",
+                "{\"last_group\":\"${code.substringAfterLast('-')}\"}"
+            )
         }
     }
 
@@ -100,7 +115,9 @@ class ProcessDeathUploadTest {
         }
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", "kill-${System.nanoTime()}.bin", body).build()
-        val assetId = client.newCall(request(first, "/api/assets/upload").post(multipart).build()).execute().use { response ->
+        val assetId = client.newCall(
+            request(first, "/api/assets/upload").post(multipart).build()
+        ).execute().use { response ->
             assertEquals(200, response.code)
             Json.parseToJsonElement(response.body.string()).jsonObject["id"]!!.jsonPrimitive.content
         }

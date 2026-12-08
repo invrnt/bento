@@ -27,9 +27,13 @@ class UpdateScreenshotTest {
     private fun shot(name: String, content: @Composable () -> Unit) =
         BentoScreenshots.capture(compose, "screenshots", name) { Column(Modifier.padding(16.dp)) { content() } }
 
-    private fun card(name: String, state: UpdateState) = shot("card-$name") { UpdateCardContent(state, UpdateActions()) }
+    private fun card(name: String, state: UpdateState) = shot("card-$name") {
+        UpdateCardContent(state, UpdateActions())
+    }
 
-    private fun row(name: String, state: UpdateState) = shot("row-$name") { UpdateRowContent(state, "1.2.0", UpdateActions()) }
+    private fun row(name: String, state: UpdateState) = shot("row-$name") {
+        UpdateRowContent(state, "1.2.0", UpdateActions())
+    }
 
     @Test fun cardAvailable() = card("available", UpdateState.Available(release130))
 

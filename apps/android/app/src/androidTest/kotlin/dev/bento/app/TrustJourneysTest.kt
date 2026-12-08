@@ -155,7 +155,11 @@ class TrustJourneysTest {
         assertTrue("FLAG_SECURE on recovery entry", journey.secure())
         journey.tap("Pegar el código copiado")
         journey.inLibrary(120_000)
-        assertEquals("bootstrapping or ready", true, runBlocking { journey.phone.vaultStatus().state } in setOf("ready", "bootstrapping"))
+        assertEquals(
+            "bootstrapping or ready",
+            true,
+            runBlocking { journey.phone.vaultStatus().state } in setOf("ready", "bootstrapping")
+        )
     }
 
     /** 13. Phone as host: Dispositivos › Añadir dispositivo, a second desktop joins with the code shown. */
@@ -187,7 +191,9 @@ class TrustJourneysTest {
         requireHost()
         joinPhoneByRecovery()
         val before =
-            eventually("this phone's device record") { runBlocking { journey.phone.listDevices().items.firstOrNull { it.current }?.id } }
+            eventually("this phone's device record") {
+                runBlocking { journey.phone.listDevices().items.firstOrNull { it.current }?.id }
+            }
         val desktop = HostDevice.desktop
         // The desktop learns about the phone through the Sync channel.
         val phoneId = eventually("the desktop sees the phone") {
@@ -225,7 +231,10 @@ class TrustJourneysTest {
         desktop.waitPairing(pairing.getString("id"), "awaiting_approval")
         desktop.call("POST", "/pairing/${pairing.getString("id")}/approve")
         journey.inLibrary(120_000)
-        val after = eventually("the new identity") { runBlocking { journey.phone.listDevices().items.firstOrNull { it.current }?.id } }
+        val after =
+            eventually("the new identity") {
+                runBlocking { journey.phone.listDevices().items.firstOrNull { it.current }?.id }
+            }
         assertNotEquals("joined again with a new identity", before, after)
     }
 

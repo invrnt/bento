@@ -33,20 +33,29 @@ internal fun layoutToggleLabel(layout: FilesLayout): Int =
     if (layout == FilesLayout.List) StringsR.string.files_layout_grid else StringsR.string.files_layout_list
 
 @StringRes
-internal fun emptyTitleRes(root: Boolean): Int = if (root) StringsR.string.files_root_empty_title else StringsR.string.files_empty_title
+internal fun emptyTitleRes(
+    root: Boolean
+): Int = if (root) StringsR.string.files_root_empty_title else StringsR.string.files_empty_title
 
 @StringRes
-internal fun emptyBodyRes(root: Boolean): Int = if (root) StringsR.string.files_root_empty_body else StringsR.string.files_empty_body
+internal fun emptyBodyRes(
+    root: Boolean
+): Int = if (root) StringsR.string.files_root_empty_body else StringsR.string.files_empty_body
 
 @StringRes
-internal fun treeToggleLabel(open: Boolean): Int = if (open) StringsR.string.files_tree_collapse else StringsR.string.files_tree_expand
+internal fun treeToggleLabel(
+    open: Boolean
+): Int = if (open) StringsR.string.files_tree_collapse else StringsR.string.files_tree_expand
 
 /** Determinate progress of a decrypting download, or null (indeterminate) while its size is unknown. */
 internal fun preparingProgress(preparing: Preparing): Float? =
     if (preparing.total > 0) preparing.done.toFloat() / preparing.total else null
 
 /** Details sheet location: the root name followed by the breadcrumb names. */
-internal fun detailsLocation(root: String, breadcrumbNames: List<String>): String = (listOf(root) + breadcrumbNames).joinToString(" › ")
+internal fun detailsLocation(
+    root: String,
+    breadcrumbNames: List<String>
+): String = (listOf(root) + breadcrumbNames).joinToString(" › ")
 
 internal fun String.lowercaseFirst(): String = replaceFirstChar { it.lowercase() }
 

@@ -22,7 +22,12 @@ class OnboardingScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(compose, "screenshots", name, content)
+    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(
+        compose,
+        "screenshots",
+        name,
+        content
+    )
 
     private fun landscape(name: String, content: @Composable () -> Unit) =
         BentoScreenshots.captureLandscape(compose, "screenshots", name, content)
@@ -53,7 +58,9 @@ class OnboardingScreenshotTest {
 
     @Test fun signInNoTelegramApp() = shot("signin-no-telegram-app") { signIn(SignInState(), app = false) }
 
-    @Test fun signInWaitingTelegram() = shot("signin-waiting-telegram") { signIn(SignInState(awaitingTelegramApp = true)) }
+    @Test fun signInWaitingTelegram() = shot("signin-waiting-telegram") {
+        signIn(SignInState(awaitingTelegramApp = true))
+    }
 
     @Test fun phone() = shot("signin-phone") { signIn(SignInState(view = SignInView.Phone, national = "3001234567")) }
 
@@ -62,7 +69,14 @@ class OnboardingScreenshotTest {
     }
 
     @Test fun phoneFloodWait() = shot("signin-phone-flood-wait") {
-        signIn(SignInState(view = SignInView.Phone, national = "3001234567", problem = SignInProblem.FloodWait, floodWaitSeconds = 180))
+        signIn(
+            SignInState(
+                view = SignInView.Phone,
+                national = "3001234567",
+                problem = SignInProblem.FloodWait,
+                floodWaitSeconds = 180
+            )
+        )
     }
 
     @Test fun phoneNetwork() = shot("signin-phone-network") {
@@ -88,7 +102,12 @@ class OnboardingScreenshotTest {
     }
 
     @Test fun password() = shot("signin-password") {
-        signIn(SignInState(view = SignInView.Password, status = status(TrustFixtures.account("password_required", hint = "el perro"))))
+        signIn(
+            SignInState(
+                view = SignInView.Password,
+                status = status(TrustFixtures.account("password_required", hint = "el perro"))
+            )
+        )
     }
 
     @Test fun passwordInvalid() = shot("signin-password-invalid") {
@@ -102,7 +121,9 @@ class OnboardingScreenshotTest {
     }
 
     @Test fun qr() = shot("signin-qr") {
-        signIn(SignInState(view = SignInView.Qr, status = status(TrustFixtures.account("qr_pending", qrUrl = "tg://x"))))
+        signIn(
+            SignInState(view = SignInView.Qr, status = status(TrustFixtures.account("qr_pending", qrUrl = "tg://x")))
+        )
     }
 
     @Test fun creating() = shot("creating") { CreatingContent(ana, null, CreatingState(), {}) }
@@ -130,7 +151,9 @@ class OnboardingScreenshotTest {
 
     @Test fun creatingDone() = shot("creating-done") { CreatingContent(ana, null, CreatingState(done = true), {}) }
 
-    @Test fun creatingFailed() = shot("creating-failed") { CreatingContent(ana, null, CreatingState(failed = true), {}) }
+    @Test fun creatingFailed() = shot("creating-failed") {
+        CreatingContent(ana, null, CreatingState(failed = true), {})
+    }
 
     @Test fun notifications() = shot("notifications") { NotificationsContent({}, {}) }
 

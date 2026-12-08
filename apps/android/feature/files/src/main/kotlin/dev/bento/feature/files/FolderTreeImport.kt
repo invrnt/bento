@@ -8,7 +8,13 @@ import dev.bento.data.upload.UploadCoordinator
 import dev.bento.data.upload.UploadTarget
 
 /** One entry of a SAF document tree. */
-data class TreeNode(val uri: String, val name: String, val mimeType: String?, val sizeBytes: Long?, val directory: Boolean)
+data class TreeNode(
+    val uri: String,
+    val name: String,
+    val mimeType: String?,
+    val sizeBytes: Long?,
+    val directory: Boolean
+)
 
 /** Lists a document tree (SAF `ACTION_OPEN_DOCUMENT_TREE`); faked on the JVM. */
 interface TreeReader {
@@ -44,9 +50,20 @@ class FolderTreeImport(
             val (document, segments) = queue.removeFirst()
             for (child in reader.children(treeUri, document)) {
                 if (child.directory) {
-                    if (segments.size < maxDepth) queue.add(child.uri to segments + DisplayNames.folder(child.name)) else truncated = true
+                    if (segments.size <
+                        maxDepth
+                    ) {
+                        queue.add(child.uri to segments + DisplayNames.folder(child.name))
+                    } else {
+                        truncated =
+                            true
+                    }
                 } else if (files.size < maxFiles) {
-                    files += TreeFile(segments, PickedContent(child.uri, DisplayNames.file(child.name), child.mimeType, child.sizeBytes))
+                    files +=
+                        TreeFile(
+                            segments,
+                            PickedContent(child.uri, DisplayNames.file(child.name), child.mimeType, child.sizeBytes)
+                        )
                 } else {
                     truncated = true
                 }
@@ -83,14 +100,22 @@ class DocumentTreeReader(private val resolver: ContentResolver) : TreeReader {
     override fun rootName(treeUri: String): String {
         val tree = treeUri.toUri()
         val document = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        return resolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { cursor ->
+        return resolver.query(
+            document,
+            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null,
+            null,
+            null
+        )?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         } ?: tree.lastPathSegment.orEmpty().substringAfterLast(':')
     }
 
     override fun children(treeUri: String, documentUri: String?): List<TreeNode> {
         val tree = treeUri.toUri()
-        val parentId = documentUri?.let { DocumentsContract.getDocumentId(it.toUri()) } ?: DocumentsContract.getTreeDocumentId(tree)
+        val parentId =
+            documentUri?.let { DocumentsContract.getDocumentId(it.toUri()) }
+                ?: DocumentsContract.getTreeDocumentId(tree)
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
         val columns = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,

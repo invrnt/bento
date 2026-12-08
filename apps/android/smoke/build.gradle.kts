@@ -12,7 +12,8 @@ android {
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR,DEBUGGABLE,LOW-BATTERY,NOT-PROFILEABLE"
+        testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] =
+            "EMULATOR,DEBUGGABLE,LOW-BATTERY,NOT-PROFILEABLE"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

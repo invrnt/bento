@@ -104,8 +104,14 @@ class OpenApiConventionPlugin : Plugin<Project> {
             }
             doLast { standardOutput.close() }
             commandLine(
-                "uv", "run", "--quiet", "--project", extension.backendProject.get().asFile.absolutePath,
-                "python", "-m", extension.exportModule.get(),
+                "uv",
+                "run",
+                "--quiet",
+                "--project",
+                extension.backendProject.get().asFile.absolutePath,
+                "python",
+                "-m",
+                extension.exportModule.get()
             )
             workingDir(extension.backendProject)
         }
@@ -124,7 +130,7 @@ class OpenApiConventionPlugin : Plugin<Project> {
                 if (current != checkedIn) {
                     throw GradleException(
                         "core/api/openapi.json is stale versus apps/api. Run ./gradlew :core:api:updateOpenApiSnapshot " +
-                            "and commit the result.",
+                            "and commit the result."
                     )
                 }
                 driftMarker.get().asFile.apply {

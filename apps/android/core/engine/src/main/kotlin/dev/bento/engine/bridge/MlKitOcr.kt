@@ -36,7 +36,12 @@ object OcrMapping {
             lines = lines.map { line ->
                 OcrLine(
                     text = line.text,
-                    box = listOf(line.left, line.top, (line.right - line.left).coerceAtLeast(0), (line.bottom - line.top).coerceAtLeast(0)),
+                    box = listOf(
+                        line.left,
+                        line.top,
+                        (line.right - line.left).coerceAtLeast(0),
+                        (line.bottom - line.top).coerceAtLeast(0)
+                    ),
                     confidence = line.confidence?.toDouble()?.takeIf { it in 0.0..1.0 }
                 )
             }
@@ -67,7 +72,11 @@ class MlKitOcr : Ocr {
             }
         }
         try {
-            val text: Text = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)), TIMEOUT_S, TimeUnit.SECONDS)
+            val text: Text = Tasks.await(
+                recognizer.process(InputImage.fromBitmap(bitmap, 0)),
+                TIMEOUT_S,
+                TimeUnit.SECONDS
+            )
             val lines = text.textBlocks.flatMap { block ->
                 block.lines.map { line ->
                     val box = line.boundingBox

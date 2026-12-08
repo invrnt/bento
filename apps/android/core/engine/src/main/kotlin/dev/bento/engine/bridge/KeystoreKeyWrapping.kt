@@ -38,7 +38,8 @@ class KeystoreKeyWrapping(
     @Synchronized
     override fun deviceWrappingKey(): ByteArray {
         if (file.exists()) {
-            val key = keySource.existingKey() ?: throw DeviceKeyLostException("the Keystore key for wrapping.bin is gone")
+            val key =
+                keySource.existingKey() ?: throw DeviceKeyLostException("the Keystore key for wrapping.bin is gone")
             return unwrap(file.readBytes(), key)
         }
         val raw = ByteArray(KEY_BYTES).also(random::nextBytes)

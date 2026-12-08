@@ -14,7 +14,10 @@ import org.junit.Test
 
 class OnboardingLogicTest {
     private fun vault(state: String, reason: String? = null) =
-        BentoJson.decodeFromString(VaultStatusResponse.serializer(), TrustFixtures.vault(state = state, reason = reason))
+        BentoJson.decodeFromString(
+            VaultStatusResponse.serializer(),
+            TrustFixtures.vault(state = state, reason = reason)
+        )
 
     @Test
     fun gateDecisions() {
@@ -94,12 +97,26 @@ class OnboardingLogicTest {
     @Test
     fun creationRowsFollowTheBackendSteps() {
         assertEquals(CreationRow.entries.map { RowState.Running }, CreationRow.entries.map { CreatingState().row(it) })
-        val midway = CreatingState(steps = mapOf("files" to "done", "sync" to "running", "inbox" to "pending", "header" to "pending"))
+        val midway = CreatingState(
+            steps = mapOf(
+                "files" to "done",
+                "sync" to "running",
+                "inbox" to "pending",
+                "header" to "pending"
+            )
+        )
         assertEquals(RowState.Running, midway.row(CreationRow.Channels))
         assertEquals(1, midway.channelsDone)
         assertEquals(RowState.Pending, midway.row(CreationRow.Keys))
         assertEquals(RowState.Pending, midway.row(CreationRow.Device))
-        val header = CreatingState(steps = mapOf("files" to "done", "sync" to "done", "inbox" to "done", "header" to "failed"))
+        val header = CreatingState(
+            steps = mapOf(
+                "files" to "done",
+                "sync" to "done",
+                "inbox" to "done",
+                "header" to "failed"
+            )
+        )
         assertEquals(RowState.Done, header.row(CreationRow.Channels))
         assertEquals(RowState.Failed, header.row(CreationRow.Keys))
         assertEquals(RowState.Failed, header.copy(failed = true).row(CreationRow.Device))

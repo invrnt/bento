@@ -81,7 +81,12 @@ sealed interface SheetData<out T> {
 fun PlaintextDisclosureSheet(kind: Disclosure, onContinue: (hideNextTime: Boolean) -> Unit, onDismiss: () -> Unit) {
     var hide by rememberSaveable { mutableStateOf(false) }
     BentoSheet(onDismissRequest = onDismiss, title = stringResource(StringsR.string.photos_disclosure_title)) {
-        Callout(tone = CalloutTone.Info, body = stringResource(kind.body), icon = BentoIcons.EyeOff, modifier = Modifier.fillMaxWidth())
+        Callout(
+            tone = CalloutTone.Info,
+            body = stringResource(kind.body),
+            icon = BentoIcons.EyeOff,
+            modifier = Modifier.fillMaxWidth()
+        )
         SwitchRow(
             title = stringResource(StringsR.string.common_plaintext_dont_show_again),
             checked = hide,
@@ -179,7 +184,10 @@ fun AddToAlbumSheetContent(
         when (data) {
             SheetData.Loading -> LoadingState(Modifier.fillMaxWidth().padding(24.dp))
 
-            SheetData.Failed -> Callout(tone = CalloutTone.Danger, body = stringResource(StringsR.string.common_error_generic))
+            SheetData.Failed -> Callout(
+                tone = CalloutTone.Danger,
+                body = stringResource(StringsR.string.common_error_generic)
+            )
 
             is SheetData.Ready -> if (data.items.isEmpty()) {
                 Text(
@@ -325,7 +333,10 @@ fun MoveToFolderSheetContent(
             when (folders) {
                 SheetData.Loading -> LoadingState(Modifier.fillMaxWidth().padding(24.dp))
 
-                SheetData.Failed -> Callout(tone = CalloutTone.Danger, body = stringResource(StringsR.string.common_error_generic))
+                SheetData.Failed -> Callout(
+                    tone = CalloutTone.Danger,
+                    body = stringResource(StringsR.string.common_error_generic)
+                )
 
                 is SheetData.Ready -> if (folders.items.isEmpty()) {
                     Text(
@@ -340,7 +351,9 @@ fun MoveToFolderSheetContent(
                             ListRow(
                                 headline = folder.name,
                                 leading = { KindIcon(dev.bento.designsystem.component.FileKind.Folder) },
-                                trailing = { BentoIcon(BentoIcons.ChevronRight, null, tint = BentoTheme.colors.inkSubtle) },
+                                trailing = {
+                                    BentoIcon(BentoIcons.ChevronRight, null, tint = BentoTheme.colors.inkSubtle)
+                                },
                                 onClick = { onOpen(folder) },
                                 onClickLabel = stringResource(StringsR.string.photos_move_open_folder, folder.name)
                             )
@@ -402,7 +415,11 @@ fun TelegramChatSheetContent(
 ) {
     BentoSheet(onDismissRequest = onDismiss, title = title) {
         if (showDisclosure) {
-            Callout(tone = CalloutTone.Info, body = stringResource(StringsR.string.common_plaintext_telegram), icon = BentoIcons.EyeOff)
+            Callout(
+                tone = CalloutTone.Info,
+                body = stringResource(StringsR.string.common_plaintext_telegram),
+                icon = BentoIcons.EyeOff
+            )
         }
         BentoTextField(
             state = search,

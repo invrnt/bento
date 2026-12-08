@@ -78,14 +78,18 @@ internal fun rememberFilesLaunchers(viewModel: FilesViewModel, contentFiles: Con
         val item = pending[0]
         pending[0] = null
         if (uri != null && item != null && contentFiles != null) {
-            viewModel.saveTo(item) { assetId, progress -> contentFiles.saveTo(context.contentResolver, uri, assetId, progress) }
+            viewModel.saveTo(item) { assetId, progress ->
+                contentFiles.saveTo(context.contentResolver, uri, assetId, progress)
+            }
         }
     }
     return remember(viewModel, contentFiles, activity) {
         FilesLaunchers(
             launchFiles = { runCatching { pickFiles.launch(arrayOf("*/*")) } },
             launchMedia = {
-                runCatching { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+                runCatching {
+                    pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                }
             },
             launchTree = { runCatching { pickTree.launch(null) } },
             launchScan = {
@@ -118,7 +122,9 @@ internal fun FilesEffects(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val contentFiles =
-        remember(context) { runCatching { dev.bento.feature.files.di.FilesEntryPoint.get(context).contentFiles() }.getOrNull() }
+        remember(context) {
+            runCatching { dev.bento.feature.files.di.FilesEntryPoint.get(context).contentFiles() }.getOrNull()
+        }
     LaunchedEffect(viewModel) {
         viewModel.effect.collect { effect ->
             when (effect) {
@@ -128,7 +134,11 @@ internal fun FilesEffects(
 
                 is FilesEffect.OpenDocument -> navigation.onOpenDocument(effect.assetId)
 
-                is FilesEffect.OpenWith -> if (!startExternal(context, viewIntent(context, effect.file, effect.mimeType))) {
+                is FilesEffect.OpenWith -> if (!startExternal(
+                        context,
+                        viewIntent(context, effect.file, effect.mimeType)
+                    )
+                ) {
                     viewModel.message(UiText.of(StringsR.string.files_open_with_none))
                 }
 
@@ -158,7 +168,9 @@ private fun saveToDownloads(context: Context, viewModel: FilesViewModel, content
     if (contentFiles == null) return
     items.forEach { item ->
         val target = downloadsTarget(context, item) ?: return@forEach
-        viewModel.saveTo(item) { assetId, progress -> contentFiles.saveTo(context.contentResolver, target, assetId, progress) }
+        viewModel.saveTo(item) { assetId, progress ->
+            contentFiles.saveTo(context.contentResolver, target, assetId, progress)
+        }
     }
 }
 

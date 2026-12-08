@@ -19,7 +19,8 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
  * asks where to save it). Invisible; finishes as soon as the picker closes.
  */
 class ShortcutActivity : ComponentActivity() {
-    private val pickMedia = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> forward(uris) }
+    private val pickMedia =
+        registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> forward(uris) }
 
     private val scan = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val pdf = GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.pdf?.uri
@@ -30,8 +31,12 @@ class ShortcutActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) return
         when (intent?.action) {
-            ACTION_UPLOAD_PHOTOS -> pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+            ACTION_UPLOAD_PHOTOS -> pickMedia.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+            )
+
             ACTION_SCAN_DOCUMENT -> startScanner()
+
             else -> finish()
         }
     }

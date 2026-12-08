@@ -25,7 +25,11 @@ import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
 
 /** Drag and drop in: content URIs dropped on Archivos become uploads; [setDropping] drives the drop overlay. */
-internal fun filesDropTarget(activity: Activity?, onDrop: (List<PickedContent>) -> Unit, setDropping: (Boolean) -> Unit) =
+internal fun filesDropTarget(
+    activity: Activity?,
+    onDrop: (List<PickedContent>) -> Unit,
+    setDropping: (Boolean) -> Unit
+) =
     object : DragAndDropTarget {
         override fun onEntered(event: DragAndDropEvent) {
             setDropping(true)
@@ -44,7 +48,9 @@ internal fun filesDropTarget(activity: Activity?, onDrop: (List<PickedContent>) 
             val drag = event.toAndroidDragEvent()
             activity?.requestDragAndDropPermissions(drag)
             val clip = drag.clipData ?: return false
-            val items = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri?.toString() }.map { PickedContent(it) }
+            val items = (0 until clip.itemCount).mapNotNull {
+                clip.getItemAt(it).uri?.toString()
+            }.map { PickedContent(it) }
             onDrop(items)
             return items.isNotEmpty()
         }

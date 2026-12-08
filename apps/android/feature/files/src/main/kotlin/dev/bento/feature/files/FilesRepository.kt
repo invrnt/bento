@@ -52,7 +52,8 @@ class FilesRepository(
     private val uiCache: UiCache
 ) {
     private val memory = object : LinkedHashMap<String, FolderListing>(MEMORY_FOLDERS, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FolderListing>?): Boolean = size > MEMORY_FOLDERS
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FolderListing>?): Boolean =
+            size > MEMORY_FOLDERS
     }
 
     private val openFolders = HashMap<String?, String?>()
@@ -61,27 +62,45 @@ class FilesRepository(
      * The folder Archivos showed last for a start folder, kept for this process: a screen recreated after a full-screen
      * destination (reader, viewer) reopens where the person was.
      */
-    fun lastOpen(startFolderId: String?): String? = synchronized(openFolders) { openFolders[startFolderId] ?: startFolderId }
+    fun lastOpen(startFolderId: String?): String? = synchronized(openFolders) {
+        openFolders[startFolderId]
+            ?: startFolderId
+    }
 
-    fun rememberOpen(startFolderId: String?, folderId: String?) = synchronized(openFolders) { openFolders[startFolderId] = folderId }
+    fun rememberOpen(startFolderId: String?, folderId: String?) = synchronized(openFolders) {
+        openFolders[startFolderId] =
+            folderId
+    }
 
     /** The last listing of [folderId] seen in this process (instant back navigation). */
     fun cached(folderId: String?): FolderListing? = synchronized(memory) { memory[folderId ?: ROOT] }
 
     /** The root's first screen from the instant-start cache (cold start, before the engine answers). */
-    fun cachedRoot(): FolderListing? = drive.cachedRoot()?.let { FolderListing(null, it, emptyList(), sort = ROOT_CACHE_SORT) }
+    fun cachedRoot(): FolderListing? = drive.cachedRoot()?.let {
+        FolderListing(null, it, emptyList(), sort = ROOT_CACHE_SORT)
+    }
 
     suspend fun listing(folderId: String?, sort: FolderSort = FolderSort()): FolderListing {
         val items = ArrayList<DriveItemResponse>()
         var cursor: String? = null
         var breadcrumbs: List<DriveBreadcrumbResponse> = emptyList()
         do {
-            val page = api.driveItems(folderId = folderId, cursor = cursor, limit = PAGE, sort = sort.wireSort, order = sort.wireOrder)
+            val page = api.driveItems(
+                folderId = folderId,
+                cursor = cursor,
+                limit = PAGE,
+                sort = sort.wireSort,
+                order = sort.wireOrder
+            )
             if (cursor == null) breadcrumbs = page.breadcrumbs.orEmpty()
             items += page.items
             cursor = page.nextCursor?.takeIf { it != cursor }
         } while (cursor != null && items.size < MAX_LISTING)
-        if (folderId == null && sort == ROOT_CACHE_SORT) uiCache.write(DriveRepository.CACHE_KEY, items, DriveItemResponse.serializer())
+        if (folderId == null &&
+            sort == ROOT_CACHE_SORT
+        ) {
+            uiCache.write(DriveRepository.CACHE_KEY, items, DriveItemResponse.serializer())
+        }
         return FolderListing(folderId, items, breadcrumbs, truncated = cursor != null, sort = sort).also {
             synchronized(memory) {
                 memory[folderId ?: ROOT] =
@@ -91,14 +110,23 @@ class FilesRepository(
     }
 
     /** Sub-folders of [parentId] (move sheet, folder pickers, the tree pane). */
-    suspend fun folders(parentId: String?): List<DriveItemResponse> = listing(parentId).items.filter { it.folder != null }
+    suspend fun folders(
+        parentId: String?
+    ): List<DriveItemResponse> = listing(parentId).items.filter { it.folder != null }
 
     /** Folders whose name matches [query] anywhere in Archivos (move sheet search). */
     suspend fun findFolders(query: String): List<DriveItemResponse> {
         if (query.isBlank()) return emptyList()
         val hits = api.search(q = query, type = SearchResultType.FOLDER, limit = 30L).items
         return hits.map { hit ->
-            DriveItemResponse(asset = null, folder = null, id = hit.id, name = hit.title, type = "folder", updatedAt = "")
+            DriveItemResponse(
+                asset = null,
+                folder = null,
+                id = hit.id,
+                name = hit.title,
+                type = "folder",
+                updatedAt = ""
+            )
         }
     }
 
@@ -136,9 +164,16 @@ class FilesRepository(
             invalidations.invalidate(Topic.DRIVE, Topic.TIMELINE, Topic.ALBUMS)
         }
 
-    suspend fun telegramChats(query: String? = null): List<TelegramChatResponse> = api.listChats(query = query?.ifBlank { null }).items
+    suspend fun telegramChats(query: String? = null): List<TelegramChatResponse> = api.listChats(
+        query = query?.ifBlank {
+            null
+        }
+    ).items
 
-    suspend fun sendToTelegram(assetId: String, chatId: Long): Boolean = api.shareAsset(assetId, ShareRequest(chatId = chatId)).sent
+    suspend fun sendToTelegram(assetId: String, chatId: Long): Boolean = api.shareAsset(
+        assetId,
+        ShareRequest(chatId = chatId)
+    ).sent
 
     /** Drive path of a folder ("/Trabajo/2024"); the root is "/". */
     suspend fun pathOf(folderId: String?): String {

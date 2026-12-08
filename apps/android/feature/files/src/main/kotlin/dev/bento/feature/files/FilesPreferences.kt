@@ -70,7 +70,8 @@ open class InMemoryFilesPreferences(
     override val recentDestinations: StateFlow<List<Destination>> = _recent.asStateFlow()
     override val pinned: StateFlow<Set<String>> = _pinned.asStateFlow()
 
-    override fun sort(folderId: String?): FolderSort = synchronized(sorts) { sorts[folderId ?: FilesPreferences.ROOT_KEY] } ?: FolderSort()
+    override fun sort(folderId: String?): FolderSort =
+        synchronized(sorts) { sorts[folderId ?: FilesPreferences.ROOT_KEY] } ?: FolderSort()
 
     override fun setSort(folderId: String?, sort: FolderSort) {
         synchronized(sorts) { sorts[folderId ?: FilesPreferences.ROOT_KEY] = sort }
@@ -83,7 +84,9 @@ open class InMemoryFilesPreferences(
     }
 
     override fun rememberDestination(destination: Destination) {
-        _recent.update { list -> (listOf(destination) + list.filterNot { it.id == destination.id }).take(FilesPreferences.MAX_RECENT) }
+        _recent.update { list ->
+            (listOf(destination) + list.filterNot { it.id == destination.id }).take(FilesPreferences.MAX_RECENT)
+        }
         persist()
     }
 
@@ -105,7 +108,9 @@ open class InMemoryFilesPreferences(
 class SharedFilesPreferences(private val prefs: SharedPreferences) :
     InMemoryFilesPreferences(
         sorts = prefs.decode(KEY_SORTS, MapSerializer(String.serializer(), FolderSort.serializer())).orEmpty(),
-        layout = prefs.getString(KEY_LAYOUT, null)?.let { runCatching { FilesLayout.valueOf(it) }.getOrNull() } ?: FilesLayout.List,
+        layout =
+            prefs.getString(KEY_LAYOUT, null)?.let { runCatching { FilesLayout.valueOf(it) }.getOrNull() }
+                ?: FilesLayout.List,
         recent = prefs.decode(KEY_RECENT, ListSerializer(Destination.serializer())).orEmpty(),
         pinned = prefs.decode(KEY_PINNED, SetSerializer(String.serializer())).orEmpty(),
         skipped = prefs.getStringSet(KEY_SKIPPED, emptySet()).orEmpty().mapNotNull {
@@ -113,11 +118,20 @@ class SharedFilesPreferences(private val prefs: SharedPreferences) :
         }.toSet()
     ) {
     override fun persist() {
-        val sortsSnapshot = synchronized(sorts) { sorts.toMap() }.entries.toList().takeLast(MAX_SORTS).associate { it.key to it.value }
+        val sortsSnapshot = synchronized(sorts) { sorts.toMap() }.entries.toList().takeLast(MAX_SORTS).associate {
+            it.key to
+                it.value
+        }
         prefs.edit {
-            putString(KEY_SORTS, json.encodeToString(MapSerializer(String.serializer(), FolderSort.serializer()), sortsSnapshot))
+            putString(
+                KEY_SORTS,
+                json.encodeToString(MapSerializer(String.serializer(), FolderSort.serializer()), sortsSnapshot)
+            )
             putString(KEY_LAYOUT, layout.value.name)
-            putString(KEY_RECENT, json.encodeToString(ListSerializer(Destination.serializer()), recentDestinations.value))
+            putString(
+                KEY_RECENT,
+                json.encodeToString(ListSerializer(Destination.serializer()), recentDestinations.value)
+            )
             putString(KEY_PINNED, json.encodeToString(SetSerializer(String.serializer()), pinned.value))
             putStringSet(KEY_SKIPPED, synchronized(skipped) { skipped.map { it.name }.toSet() })
         }

@@ -100,15 +100,25 @@ class PhotosViewModel @Inject constructor(
     val cached: StateFlow<List<AssetResponse>?> = _cached.asStateFlow()
 
     private val pages = timeline.sharedPositional(filter)
-    val cells: Flow<PagingData<GridCell>> = pages.map { it.toGridCells(level = HeaderLevel.Day) }.cachedIn(viewModelScope)
-    val monthCells: Flow<PagingData<GridCell>> = pages.map { it.toGridCells(level = HeaderLevel.Month) }.cachedIn(viewModelScope)
-    val yearCells: Flow<PagingData<GridCell>> = pages.map { it.toGridCells(level = HeaderLevel.Year) }.cachedIn(viewModelScope)
+    val cells: Flow<PagingData<GridCell>> = pages.map {
+        it.toGridCells(level = HeaderLevel.Day)
+    }.cachedIn(viewModelScope)
+    val monthCells: Flow<PagingData<GridCell>> = pages.map {
+        it.toGridCells(level = HeaderLevel.Month)
+    }.cachedIn(viewModelScope)
+    val yearCells: Flow<PagingData<GridCell>> = pages.map {
+        it.toGridCells(level = HeaderLevel.Year)
+    }.cachedIn(viewModelScope)
     val layout: StateFlow<TimelineLayout> = timeline.layoutOf(filter)
 
     /** Day / month / everything that is not loaded becomes a server selection token (`POST /photos/selection`). */
     val resolver = SelectionResolver { span -> timeline.select(filter, span.fromLocal, span.toLocal) }
 
-    val density: StateFlow<GridDensity> = prefs.density.stateIn(viewModelScope, SharingStarted.Eagerly, GridDensity.Comfortable)
+    val density: StateFlow<GridDensity> = prefs.density.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        GridDensity.Comfortable
+    )
 
     private val signedIn = MutableStateFlow<Boolean?>(null)
     private val kitSaved = MutableStateFlow<Boolean?>(null)
@@ -120,8 +130,14 @@ class PhotosViewModel @Inject constructor(
     private var lastObservedDone = -1
 
     /** Live first-backup / ongoing upload progress shown on Photos (null when completely idle). */
-    val backupProgress: StateFlow<BackupLiveProgress?> = combine(rawBackupProgress, uploads.state) { snap, uploadState ->
-        val manualActive = uploadState.rows.count { it.status == UploadStatus.Queued || it.status == UploadStatus.Copying }
+    val backupProgress: StateFlow<BackupLiveProgress?> = combine(rawBackupProgress, uploads.state) {
+            snap,
+            uploadState
+        ->
+        val manualActive = uploadState.rows.count {
+            it.status == UploadStatus.Queued ||
+                it.status == UploadStatus.Copying
+        }
         when {
             snap != null && (snap.active || manualActive > 0) -> snap.copy(
                 uploadsActive = snap.uploadsActive + manualActive
@@ -133,7 +149,13 @@ class PhotosViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val card: StateFlow<PhotosCard?> = combine(signedIn, kitSaved, partial, backupOn, prefs.backupCardDismissedAt) { s, k, p, b, d ->
+    val card: StateFlow<PhotosCard?> = combine(signedIn, kitSaved, partial, backupOn, prefs.backupCardDismissedAt) {
+            s,
+            k,
+            p,
+            b,
+            d
+        ->
         PhotosCards.pick(s, k, p, b, d, System.currentTimeMillis())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -262,17 +284,34 @@ class PhotosViewModel @Inject constructor(
         if (uris.isEmpty()) return
         val rows = uploads.submit(uris.map { PickedContent(it.toString()) }, UploadTarget(folderId = null))
         val failed = rows.count { it.status == UploadStatus.Failed }
-        _messages.value = UiText(if (failed == rows.size) StringsR.string.common_error_generic else StringsR.string.photos_upload_started)
+        _messages.value =
+            UiText(
+                if (failed ==
+                    rows.size
+                ) {
+                    StringsR.string.common_error_generic
+                } else {
+                    StringsR.string.photos_upload_started
+                }
+            )
         val keys = rows.filter { it.status != UploadStatus.Failed }.map { it.key }.toSet()
         if (keys.isEmpty()) return
         viewModelScope.launch {
             val done = uploads.state.first { state ->
-                state.rows.none { it.key in keys && (it.status == UploadStatus.Queued || it.status == UploadStatus.Copying) }
+                state.rows.none {
+                    it.key in keys &&
+                        (it.status == UploadStatus.Queued || it.status == UploadStatus.Copying)
+                }
             }
             val duplicates = done.rows.count { it.key in keys && it.status == UploadStatus.Duplicate }
             if (duplicates > 0) {
                 _messages.value =
-                    UiText(StringsR.plurals.photos_upload_duplicates, listOf(duplicates), plural = true, quantity = duplicates)
+                    UiText(
+                        StringsR.plurals.photos_upload_duplicates,
+                        listOf(duplicates),
+                        plural = true,
+                        quantity = duplicates
+                    )
             }
         }
     }

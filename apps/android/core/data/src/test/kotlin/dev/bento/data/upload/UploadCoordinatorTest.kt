@@ -31,7 +31,12 @@ class UploadCoordinatorTest {
     private val handles = object : ContentHandles {
         var next = 1L
 
-        override fun register(uri: String) = ContentHandles.Registered(next++, uri.substringAfterLast('/') + ".jpg", "image/jpeg", 10)
+        override fun register(uri: String) = ContentHandles.Registered(
+            next++,
+            uri.substringAfterLast('/') + ".jpg",
+            "image/jpeg",
+            10
+        )
     }
 
     private val transfers = object : TransferControl {
@@ -48,7 +53,15 @@ class UploadCoordinatorTest {
     }
 
     private fun TestScope.coordinator() =
-        UploadCoordinator(api.endpoints(), handles, transfers, MemoryFailures(), Invalidations(), backgroundScope, pollMs = 10)
+        UploadCoordinator(
+            api.endpoints(),
+            handles,
+            transfers,
+            MemoryFailures(),
+            Invalidations(),
+            backgroundScope,
+            pollMs = 10
+        )
 
     private fun sent(): BentoInterfacesHttpRoutesAndroidImportRequest = BentoJson.decodeFromString(
         BentoInterfacesHttpRoutesAndroidImportRequest.serializer(),

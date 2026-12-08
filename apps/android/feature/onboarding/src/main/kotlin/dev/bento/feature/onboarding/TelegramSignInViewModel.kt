@@ -91,7 +91,10 @@ class TelegramSignInViewModel @Inject constructor(private val login: LoginReposi
         if (started) return
         started = true
         _state.update {
-            it.copy(country = PhoneNumbers.preselect(simIso, networkIso), view = if (phoneFirst) SignInView.Phone else it.view)
+            it.copy(
+                country = PhoneNumbers.preselect(simIso, networkIso),
+                view = if (phoneFirst) SignInView.Phone else it.view
+            )
         }
         val viewAtStart = _state.value.view
         viewModelScope.launch {
@@ -137,7 +140,9 @@ class TelegramSignInViewModel @Inject constructor(private val login: LoginReposi
 
     fun selectCountry(country: Country) = _state.update { it.copy(country = country, problem = null) }
 
-    fun editNational(value: String) = _state.update { it.copy(national = PhoneNumbers.nationalDigits(value, it.country), problem = null) }
+    fun editNational(value: String) = _state.update {
+        it.copy(national = PhoneNumbers.nationalDigits(value, it.country), problem = null)
+    }
 
     fun submitPhone() {
         val current = _state.value
@@ -208,12 +213,21 @@ class TelegramSignInViewModel @Inject constructor(private val login: LoginReposi
         val account = status.account
         if (status.step == STEP_AUTHORIZED && account != null) {
             stopPolling()
-            _state.update { it.copy(loading = false, status = status, authorized = account, awaitingTelegramApp = false) }
+            _state.update {
+                it.copy(loading = false, status = status, authorized = account, awaitingTelegramApp = false)
+            }
             return
         }
         _state.update { current ->
             val keepQr = status.step == STEP_QR && status.qr == null && current.status?.qr != null
-            val merged = if (keepQr) status.copy(qr = current.status?.qr, qrExpiresAt = current.status?.qrExpiresAt) else status
+            val merged = if (keepQr) {
+                status.copy(
+                    qr = current.status?.qr,
+                    qrExpiresAt = current.status?.qrExpiresAt
+                )
+            } else {
+                status
+            }
             current.copy(
                 loading = false,
                 status = merged,
@@ -300,7 +314,9 @@ class TelegramSignInViewModel @Inject constructor(private val login: LoginReposi
 
     private fun expiresSoon(status: AccountStatusResponse): Boolean {
         val expires =
-            status.qrExpiresAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
+            status.qrExpiresAt?.let {
+                runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull()
+            }
                 ?: return false
         return expires - System.currentTimeMillis() < REFRESH_BEFORE_MS
     }

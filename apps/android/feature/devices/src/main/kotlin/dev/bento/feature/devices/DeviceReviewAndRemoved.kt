@@ -67,7 +67,10 @@ fun DeviceReviewScreen(
         when {
             state.loading -> LoadingState()
 
-            state.loadFailed -> ErrorState(body = stringResource(StringsR.string.devices_load_failed), onRetry = viewModel::load)
+            state.loadFailed -> ErrorState(
+                body = stringResource(StringsR.string.devices_load_failed),
+                onRetry = viewModel::load
+            )
 
             device != null -> ReviewCard(
                 device,
@@ -94,7 +97,12 @@ fun DeviceReviewScreen(
  * joins again with a new identity (pairing or recovery kit); the backend generates it.
  */
 @Composable
-fun DeviceRemovedScreen(onRejoin: () -> Unit, onUseRecovery: () -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) {
+fun DeviceRemovedScreen(
+    onRejoin: () -> Unit,
+    onUseRecovery: () -> Unit,
+    onLater: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     SetupScaffold(
         title = stringResource(StringsR.string.devices_removed_self_title),
         body = stringResource(StringsR.string.devices_removed_self_body),

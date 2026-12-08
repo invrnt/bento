@@ -9,7 +9,13 @@ import org.junit.Test
 
 /** Pure rules of "Elige qué respaldar": order, sections, defaults, summary, plan and the worker mirror. */
 class BackupChooserTest {
-    private fun s(id: String?, label: String, kind: String, count: Long, isNew: Boolean = false) = BackupSuggestionResponse(
+    private fun s(
+        id: String?,
+        label: String,
+        kind: String,
+        count: Long,
+        isNew: Boolean = false
+    ) = BackupSuggestionResponse(
         bucketId = id,
         bucketKind = kind,
         count = count,
@@ -59,7 +65,12 @@ class BackupChooserTest {
 
     @Test
     fun `only the camera is preselected until backup is set up`() {
-        val rows = listOf(row("cam", BucketKind.Camera, 10), row("shots", BucketKind.Screenshots, 5), row("wa", BucketKind.Messaging, 9))
+        val rows =
+            listOf(
+                row("cam", BucketKind.Camera, 10),
+                row("shots", BucketKind.Screenshots, 5),
+                row("wa", BucketKind.Messaging, 9)
+            )
         val draft = BackupChooser.initial(rows, BackupPolicy())
         assertEquals(listOf("cam"), rows.filter { draft.on(it) }.map { it.key })
         val configured = rows.map { if (it.key == "wa") it.copy(sourceId = "s", enabled = true) else it }
@@ -128,11 +139,23 @@ class BackupChooserTest {
     @Test
     fun `mirror counts active folders and the waiting camera intent`() {
         val placeholder = BucketRow(BucketRow.CAMERA_KEY, null, "Cámara", BucketKind.Camera, 0, recommended = true)
-        assertEquals(true to 1, BackupChooser.mirror(listOf(placeholder), BackupPolicy(cameraAuto = true), MediaAccess.Full))
-        assertEquals(false to 0, BackupChooser.mirror(listOf(placeholder), BackupPolicy(cameraAuto = false), MediaAccess.Full))
-        assertEquals(false to 0, BackupChooser.mirror(listOf(placeholder), BackupPolicy(cameraAuto = true), MediaAccess.Denied))
+        assertEquals(
+            true to 1,
+            BackupChooser.mirror(listOf(placeholder), BackupPolicy(cameraAuto = true), MediaAccess.Full)
+        )
+        assertEquals(
+            false to 0,
+            BackupChooser.mirror(listOf(placeholder), BackupPolicy(cameraAuto = false), MediaAccess.Full)
+        )
+        assertEquals(
+            false to 0,
+            BackupChooser.mirror(listOf(placeholder), BackupPolicy(cameraAuto = true), MediaAccess.Denied)
+        )
         val active = row("wa", BucketKind.Messaging, 3, sourceId = "s", enabled = true)
-        assertEquals(true to 1, BackupChooser.mirror(listOf(active), BackupPolicy(cameraAuto = false), MediaAccess.Denied))
+        assertEquals(
+            true to 1,
+            BackupChooser.mirror(listOf(active), BackupPolicy(cameraAuto = false), MediaAccess.Denied)
+        )
     }
 
     @Test

@@ -76,7 +76,13 @@ class SettingsUiTest {
     fun partialAccessCardOffersAllowAllAndChooseMore() {
         val taps = mutableListOf<String>()
         backup(
-            BackupUiState(loading = false, access = MediaAccess.Partial, visibleCount = 12, buckets = buckets, settings = settings),
+            BackupUiState(
+                loading = false,
+                access = MediaAccess.Partial,
+                visibleCount = 12,
+                buckets = buckets,
+                settings = settings
+            ),
             BackupActions(onAllowAll = { taps += "all" }, onChooseMore = { taps += "more" })
         )
         compose.onNodeWithText("Bento solo ve 12 fotos").assertExists()
@@ -194,7 +200,9 @@ class SettingsUiTest {
         compose.onNodeWithText("Se respaldarán 120 elementos · 240 MB").assertExists()
         compose.onNodeWithText("Empezará cuando haya Wi-Fi").assertExists()
         // TalkBack: name, count and size, then the hint; the switch state comes from the row.
-        compose.onNode(hasContentDescription("WhatsApp Images, 300 elementos, 600 MB", substring = true)).assertIsOff().performClick()
+        compose.onNode(
+            hasContentDescription("WhatsApp Images, 300 elementos, 600 MB", substring = true)
+        ).assertIsOff().performClick()
         compose.onNode(hasContentDescription("Más opciones de WhatsApp Images")).performClick()
         compose.onNodeWithText("Solo lo nuevo desde hoy").performClick()
         compose.onNodeWithText("Respaldar 120 elementos").performClick()
@@ -224,7 +232,13 @@ class SettingsUiTest {
         var state by mutableStateOf(SettingsUiState(loading = false, lockAvailable = false))
         compose.setContent {
             BentoTheme {
-                GeneralPage(state, SettingsActions(onLock = { taps += "lock:$it" }, onLockTimeout = { taps += it.name }), onBack = {})
+                GeneralPage(
+                    state,
+                    SettingsActions(onLock = {
+                        taps += "lock:$it"
+                    }, onLockTimeout = { taps += it.name }),
+                    onBack = {}
+                )
             }
         }
         compose.onNodeWithText("Configura un bloqueo de pantalla en el teléfono para usarlo.").assertExists()
@@ -238,7 +252,9 @@ class SettingsUiTest {
     fun resetNeedsTheTypedWord() {
         var reset = 0
         compose.setContent {
-            BentoTheme { ResetSheetBody("RESTABLECER", rememberTextFieldState(), SettingsActions(onReset = { reset++ })) }
+            BentoTheme {
+                ResetSheetBody("RESTABLECER", rememberTextFieldState(), SettingsActions(onReset = { reset++ }))
+            }
         }
         compose.onNodeWithText("Restablecer este teléfono").assertIsNotEnabled()
         compose.onNode(

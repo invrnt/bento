@@ -153,7 +153,12 @@ private fun SearchSheet(sheet: FilterSheet, state: SearchState, actions: SearchA
 }
 
 @Composable
-fun SearchContent(state: SearchState, actions: SearchActions, modifier: Modifier = Modifier, autoFocus: Boolean = true) {
+fun SearchContent(
+    state: SearchState,
+    actions: SearchActions,
+    modifier: Modifier = Modifier,
+    autoFocus: Boolean = true
+) {
     BoxWithConstraints(modifier.fillMaxSize().background(BentoTheme.colors.tray)) {
         val expanded = maxWidth >= 840.dp
         Column(Modifier.fillMaxSize()) {
@@ -177,7 +182,11 @@ private fun SearchBody(state: SearchState, actions: SearchActions) {
             label = stringResource(StringsR.string.search_searching)
         )
 
-        state.failed -> ErrorState(stringResource(StringsR.string.search_failed), Modifier.padding(16.dp), onRetry = actions.onRetry)
+        state.failed -> ErrorState(
+            stringResource(StringsR.string.search_failed),
+            Modifier.padding(16.dp),
+            onRetry = actions.onRetry
+        )
 
         state.noResults -> NoResults(state, actions)
 

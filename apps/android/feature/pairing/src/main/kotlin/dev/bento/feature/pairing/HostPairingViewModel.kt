@@ -137,7 +137,9 @@ class HostPairingViewModel @Inject constructor(
                     follow()
                 }
 
-                is Outcome.Err -> _state.update { it.copy(starting = false, startProblem = pairingProblem(result.problem.code)) }
+                is Outcome.Err -> _state.update {
+                    it.copy(starting = false, startProblem = pairingProblem(result.problem.code))
+                }
             }
         }
     }
@@ -162,7 +164,9 @@ class HostPairingViewModel @Inject constructor(
         if (_state.value.phase != HostPhase.Code) return
         val current = _state.value.pairing
         stop()
-        _state.update { it.copy(pairing = null, secondsLeft = null, acting = false, actionFailed = false, scan = HostScan()) }
+        _state.update {
+            it.copy(pairing = null, secondsLeft = null, acting = false, actionFailed = false, scan = HostScan())
+        }
         cancelInEngine(current)
     }
 
@@ -208,7 +212,10 @@ class HostPairingViewModel @Inject constructor(
     /** "Volver a mostrar mi código": back to the normal host flow with a fresh code. */
     fun showMyCode() = start()
 
-    private fun updateScan(change: (HostScan) -> HostScan) = _state.update { s -> s.scan?.let { s.copy(scan = change(it)) } ?: s }
+    private fun updateScan(change: (HostScan) -> HostScan) = _state.update { s ->
+        s.scan?.let { s.copy(scan = change(it)) }
+            ?: s
+    }
 
     private fun cancelInEngine(pairing: PairingResponse?) {
         if (pairing != null && !PairingRepository.isTerminal(pairing)) {
@@ -230,7 +237,9 @@ class HostPairingViewModel @Inject constructor(
         startCountdown()
         val id = _state.value.pairing?.id ?: return
         polling = viewModelScope.launch {
-            repo.follow(id, current = { _state.value.pairing }, onUpdate = { next -> _state.update { it.copy(pairing = next) } })
+            repo.follow(id, current = {
+                _state.value.pairing
+            }, onUpdate = { next -> _state.update { it.copy(pairing = next) } })
         }
     }
 

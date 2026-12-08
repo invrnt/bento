@@ -34,7 +34,10 @@ object ApiModule {
 
     @Provides
     @Singleton
-    fun bentoHttp(@LoopbackClient client: OkHttpClient, engine: BentoEngine): BentoHttp = BentoHttp(client, EngineEndpointProvider(engine))
+    fun bentoHttp(
+        @LoopbackClient client: OkHttpClient,
+        engine: BentoEngine
+    ): BentoHttp = BentoHttp(client, EngineEndpointProvider(engine))
 
     @Provides
     @Singleton
@@ -50,6 +53,10 @@ object ApiModule {
 
     @Provides
     @Singleton
-    fun imageLoader(@ApplicationContext context: Context, http: BentoHttp, @LoopbackClient client: OkHttpClient): ImageLoader =
+    fun imageLoader(
+        @ApplicationContext context: Context,
+        http: BentoHttp,
+        @LoopbackClient client: OkHttpClient
+    ): ImageLoader =
         bentoImageLoader(context, http, client)
 }

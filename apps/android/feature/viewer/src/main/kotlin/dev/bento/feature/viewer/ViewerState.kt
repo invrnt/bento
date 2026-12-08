@@ -43,13 +43,29 @@ object ViewerReducer {
     const val DISMISS_THRESHOLD = 0.18f
 
     fun reduce(state: ViewerChrome, intent: ViewerIntent): ViewerChrome = when (intent) {
-        ViewerIntent.Tap -> if (state.infoOpen) state.copy(infoOpen = false) else state.copy(chromeVisible = !state.chromeVisible)
+        ViewerIntent.Tap -> if (state.infoOpen) {
+            state.copy(
+                infoOpen = false
+            )
+        } else {
+            state.copy(chromeVisible = !state.chromeVisible)
+        }
 
-        ViewerIntent.SwipeUp -> if (state.verticalGesturesEnabled) state.copy(infoOpen = true, chromeVisible = true) else state
+        ViewerIntent.SwipeUp -> if (state.verticalGesturesEnabled) {
+            state.copy(
+                infoOpen = true,
+                chromeVisible = true
+            )
+        } else {
+            state
+        }
 
         ViewerIntent.CloseInfo -> state.copy(infoOpen = false)
 
-        is ViewerIntent.Zoom -> state.copy(zoomed = intent.zoomed, chromeVisible = if (intent.zoomed) false else state.chromeVisible)
+        is ViewerIntent.Zoom -> state.copy(
+            zoomed = intent.zoomed,
+            chromeVisible = if (intent.zoomed) false else state.chromeVisible
+        )
 
         is ViewerIntent.DismissDrag -> if (state.verticalGesturesEnabled) {
             state.copy(
@@ -59,7 +75,13 @@ object ViewerReducer {
             state
         }
 
-        is ViewerIntent.DismissRelease -> if (intent.commit) state.copy(dismissed = true) else state.copy(dismissProgress = 0f)
+        is ViewerIntent.DismissRelease -> if (intent.commit) {
+            state.copy(
+                dismissed = true
+            )
+        } else {
+            state.copy(dismissProgress = 0f)
+        }
 
         ViewerIntent.PageChanged -> state.copy(zoomed = false, dismissProgress = 0f)
     }
@@ -111,7 +133,13 @@ data class ExifSummary(
             val summary = ExifSummary(
                 camera = cameraLine(exif.cameraMake, exif.cameraModel),
                 lens = exif.lensModel?.trim()?.ifEmpty { null },
-                exposure = exposureLine(exif.exposureTimeS, exif.fNumber, exif.iso?.toInt(), exif.focalLengthMm, locale),
+                exposure = exposureLine(
+                    exif.exposureTimeS,
+                    exif.fNumber,
+                    exif.iso?.toInt(),
+                    exif.focalLengthMm,
+                    locale
+                ),
                 latitude = exif.latitude?.takeIf { exif.longitude != null },
                 longitude = exif.longitude?.takeIf { exif.latitude != null }
             )
@@ -119,7 +147,13 @@ data class ExifSummary(
         }
 
         /** "1/120 s · ƒ/1.8 · ISO 100 · 4,2 mm" from raw EXIF values (each part optional). */
-        fun exposureLine(exposureSeconds: Double?, fNumber: Double?, iso: Int?, focalMm: Double?, locale: java.util.Locale): String? {
+        fun exposureLine(
+            exposureSeconds: Double?,
+            fNumber: Double?,
+            iso: Int?,
+            focalMm: Double?,
+            locale: java.util.Locale
+        ): String? {
             val parts = buildList {
                 exposureSeconds?.takeIf { it > 0 }?.let { add(shutter(it, locale)) }
                 fNumber?.takeIf { it > 0 }?.let { add("ƒ/" + decimal(it, locale)) }
@@ -187,13 +221,18 @@ object CaptureLine {
         return zone(offsetMin)?.let { "$text · $it" } ?: text
     }
 
-    fun parseLocal(takenLocal: String): java.time.LocalDateTime? = runCatching { java.time.LocalDateTime.parse(takenLocal) }.getOrNull()
+    fun parseLocal(takenLocal: String): java.time.LocalDateTime? = runCatching {
+        java.time.LocalDateTime.parse(takenLocal)
+    }.getOrNull()
 
     /** Fixed-width wire form of a local wall time ("YYYY-MM-DDTHH:MM:SS.ffffff"). */
     fun wire(local: java.time.LocalDateTime): String = WIRE.format(local)
 
     /** A relative edit ("3 h antes") applied to one photo's wall time. */
-    fun shift(takenLocal: String, deltaMinutes: Int): String? = parseLocal(takenLocal)?.plusMinutes(deltaMinutes.toLong())?.let(::wire)
+    fun shift(
+        takenLocal: String,
+        deltaMinutes: Int
+    ): String? = parseLocal(takenLocal)?.plusMinutes(deltaMinutes.toLong())?.let(::wire)
 
     private val WIRE = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSS")
 }
@@ -220,7 +259,17 @@ object Rotation {
 }
 
 /** Aspect ratio as displayed, after the rotation override. */
-fun displayAspect(asset: AssetResponse, rotation: Int): Float = aspectOf(asset).let { if (Rotation.swapsAxes(rotation)) 1f / it else it }
+fun displayAspect(
+    asset: AssetResponse,
+    rotation: Int
+): Float = aspectOf(asset).let {
+    if (Rotation.swapsAxes(rotation)) {
+        1f /
+            it
+    } else {
+        it
+    }
+}
 
 /** "Pixel de Ana" / "Pixel de Ana, Portátil": the devices that added the asset, first one first (info sheet only). */
 fun addedFrom(sources: List<dev.bento.api.generated.AssetSourceResponse>?): String? = sources.orEmpty()

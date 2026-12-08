@@ -39,7 +39,12 @@ class EngineConfigWireTest {
     @Test
     fun `debug options become engine keys and allowed setting overrides`() {
         val wire = config(
-            mapOf("fake_cloud_dir" to "/data/files/fake-cloud", "part_size_mb" to "64", "manual_login" to "true", "other" to "x")
+            mapOf(
+                "fake_cloud_dir" to "/data/files/fake-cloud",
+                "part_size_mb" to "64",
+                "manual_login" to "true",
+                "other" to "x"
+            )
         )
         assertEquals("/data/files/fake-cloud", EngineConfigWire.values(wire)["fake_telegram_dir"])
         assertEquals(
@@ -51,7 +56,10 @@ class EngineConfigWireTest {
 
     @Test
     fun `a debug relay_url option overrides the built relay`() {
-        assertEquals("ws://127.0.0.1:8788", DebugOptions.relayUrl(mapOf("relay_url" to "ws://127.0.0.1:8788"), "wss://relay.example"))
+        assertEquals(
+            "ws://127.0.0.1:8788",
+            DebugOptions.relayUrl(mapOf("relay_url" to "ws://127.0.0.1:8788"), "wss://relay.example")
+        )
         assertEquals("wss://relay.example", DebugOptions.relayUrl(mapOf("relay_url" to " "), "wss://relay.example"))
         assertNull(DebugOptions.relayUrl(emptyMap(), ""))
     }

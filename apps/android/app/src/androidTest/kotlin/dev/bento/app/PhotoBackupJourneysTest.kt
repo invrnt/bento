@@ -102,7 +102,9 @@ class PhotoBackupJourneysTest {
     @Test
     fun p01_onlyCameraPreselected() {
         val camera = (1..3).map { "IMG_P1_${run}_$it.jpg" }.onEach { media.photo(MediaSeeder.CAMERA, it) }
-        val screenshots = (1..2).map { "Screenshot_P1_${run}_$it.jpg" }.onEach { media.photo(MediaSeeder.SCREENSHOTS, it) }
+        val screenshots = (1..2).map {
+            "Screenshot_P1_${run}_$it.jpg"
+        }.onEach { media.photo(MediaSeeder.SCREENSHOTS, it) }
         val whatsapp = (1..2).map { "IMG-P1-$run-WA000$it.jpg" }.onEach { media.photo(MediaSeeder.WHATSAPP, it) }
         val (cameraCount, cameraBytes) = media.bucketTotals(MediaSeeder.CAMERA)
 
@@ -130,7 +132,10 @@ class PhotoBackupJourneysTest {
         val names = journey.timelineAssets().map { it.filename }.toSet()
         (screenshots + whatsapp).forEach { assertFalse("$it (not Cámara) is not backed up", it in names) }
         val enabled = runBlocking { backup.sources() }.filter { it.kind == BackupRepository.MEDIA_STORE && it.enabled }
-        assertTrue("only camera folders are on: $enabled", enabled.isNotEmpty() && enabled.all { it.bucketKind == "camera" })
+        assertTrue(
+            "only camera folders are on: $enabled",
+            enabled.isNotEmpty() && enabled.all { it.bucketKind == "camera" }
+        )
     }
 
     /**
@@ -173,9 +178,15 @@ class PhotoBackupJourneysTest {
             stateNow == "remote" || firstLook.contains("pendiente de respaldo") || firstLook.contains("subiendo")
         )
         awaitValue("camera folder auto-enabled", 120_000) {
-            runBlocking { backup.sources() }.any { it.kind == BackupRepository.MEDIA_STORE && it.bucketKind == "camera" && it.enabled }
+            runBlocking { backup.sources() }.any {
+                it.kind == BackupRepository.MEDIA_STORE && it.bucketKind == "camera" &&
+                    it.enabled
+            }
         }
-        awaitValue("uploaded on Wi-Fi", 180_000) { journey.timelineAssets(200).firstOrNull { it.id == asset.id }?.remoteState == "remote" }
+        awaitValue("uploaded on Wi-Fi", 180_000) {
+            journey.timelineAssets(200).firstOrNull { it.id == asset.id }?.remoteState ==
+                "remote"
+        }
     }
 
     /** P3. WhatsApp turned on with "Solo lo nuevo desde hoy": what was there is skipped, a new received image backs up. */
@@ -188,11 +199,16 @@ class PhotoBackupJourneysTest {
         }
         toChooser()
         reveal("WhatsApp Images")
-        compose.onNode(hasContentDescription("Más opciones de WhatsApp Images") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(
+            hasContentDescription("Más opciones de WhatsApp Images") and hasClickAction()
+        ).performScrollTo().performClick()
         journey.tap("Solo lo nuevo desde hoy", 10_000)
         chooserRowNode("WhatsApp Images").performScrollTo().performClick()
         chooserRow("WhatsApp Images").assertIsOn()
-        assertTrue("row says it starts from today", rowDescription("WhatsApp Images").contains("Solo lo nuevo desde hoy"))
+        assertTrue(
+            "row says it starts from today",
+            rowDescription("WhatsApp Images").contains("Solo lo nuevo desde hoy")
+        )
         journey.capture("p03-whatsapp-only-new")
         // A folder that starts from today adds nothing to the summary: only the camera folder counts.
         val cameraCount = media.bucketTotals(MediaSeeder.CAMERA).first
@@ -257,7 +273,9 @@ class PhotoBackupJourneysTest {
 
         runBlocking { journey.phone.restoreTrash(TrashIdsRequest(ids = listOf(asset.id))) }
         val back =
-            awaitValue("restored", 30_000) { journey.timelineAssets().filter { it.sha256 == asset.sha256 }.takeIf { it.isNotEmpty() } }
+            awaitValue("restored", 30_000) {
+                journey.timelineAssets().filter { it.sha256 == asset.sha256 }.takeIf { it.isNotEmpty() }
+            }
         assertEquals("one asset after restoring", listOf(asset.id), back.map { it.id })
     }
 
@@ -290,7 +308,10 @@ class PhotoBackupJourneysTest {
         }
         journey.captureNotifications("p09-transfer")
         val done = awaitValue("40 photos uploaded in background", 600_000, stepMs = 2_000) {
-            journey.timelineAssets().filter { it.filename in names && it.remoteState == "remote" }.takeIf { it.size == PICKED }
+            journey.timelineAssets().filter { it.filename in names && it.remoteState == "remote" }.takeIf {
+                it.size ==
+                    PICKED
+            }
         }
         assertEquals(PICKED, done.map { it.filename }.toSet().size)
         assertTrue("manual uploads use AUTO placement", done.all { it.placement == "auto" })
@@ -363,11 +384,25 @@ class PhotoBackupJourneysTest {
     }
 
     /** `backup.choose.summary` / `.primary` in Spanish ("many" is only for millions). */
-    private fun summaryPrefix(count: Int) = if (count == 1) "Se respaldará 1 elemento" else "Se respaldarán ${count.es()} elementos"
+    private fun summaryPrefix(count: Int) = if (count ==
+        1
+    ) {
+        "Se respaldará 1 elemento"
+    } else {
+        "Se respaldarán ${count.es()} elementos"
+    }
 
-    private fun primaryLabel(count: Int) = if (count == 1) "Respaldar 1 elemento" else "Respaldar ${count.es()} elementos"
+    private fun primaryLabel(count: Int) = if (count ==
+        1
+    ) {
+        "Respaldar 1 elemento"
+    } else {
+        "Respaldar ${count.es()} elementos"
+    }
 
-    private fun Int.es(): String = java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("es-ES")).format(this)
+    private fun Int.es(): String = java.text.NumberFormat.getIntegerInstance(
+        java.util.Locale.forLanguageTag("es-ES")
+    ).format(this)
 
     private fun firstRunWithoutBackup() {
         journey.launch()
@@ -386,12 +421,16 @@ class PhotoBackupJourneysTest {
     }
 
     /** The folder row (toggleable, labelled "name, N elementos, size…"). */
-    private fun chooserRowNode(name: String) = compose.onNode(hasContentDescription("$name,", substring = true) and isToggleable())
+    private fun chooserRowNode(name: String) = compose.onNode(
+        hasContentDescription("$name,", substring = true) and isToggleable()
+    )
 
     private fun chooserRow(name: String) = chooserRowNode(name).performScrollTo()
 
     private fun rowDescription(name: String): String =
-        chooserRowNode(name).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+        chooserRowNode(
+            name
+        ).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
 
     /** Other folders beyond the first five sit behind "Ver todas (N)". */
     private fun reveal(name: String) {
@@ -410,7 +449,9 @@ class PhotoBackupJourneysTest {
     private fun tileNodes(id: String) = compose.onAllNodes(hasTestTag("photos:tile:$id")).fetchSemanticsNodes()
 
     private fun tileDescription(id: String): String =
-        tileNodes(id).firstOrNull()?.config?.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+        tileNodes(
+            id
+        ).firstOrNull()?.config?.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
 
     /** Detalles from the viewer's overflow (the chrome shows on a tap when hidden). */
     private fun openViewerInfo() {
@@ -443,7 +484,10 @@ class PhotoBackupJourneysTest {
         private val result = Instrumentation.ActivityResult(
             Activity.RESULT_OK,
             Intent().apply {
-                clipData = ClipData.newRawUri(null, uris.first()).also { clip -> uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) } }
+                clipData =
+                    ClipData.newRawUri(null, uris.first()).also { clip ->
+                        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+                    }
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         )

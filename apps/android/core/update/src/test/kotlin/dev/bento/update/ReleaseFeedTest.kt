@@ -24,11 +24,17 @@ class ReleaseFeedTest {
     private fun release(tag: String, draft: Boolean = false, prerelease: Boolean = false, arch: String = "universal") = """
         {"tag_name":"$tag","draft":$draft,"prerelease":$prerelease,"assets":[
           {"name":"bento-update-android-$arch.json","state":"uploaded","browser_download_url":"${url("/$tag/m.json")}"},
-          {"name":"bento-update-android-$arch.json.sig","state":"uploaded","browser_download_url":"${url("/$tag/m.sig")}"}
+          {"name":"bento-update-android-$arch.json.sig","state":"uploaded","browser_download_url":"${url(
+        "/$tag/m.sig"
+    )}"}
         ]}
     """.trimIndent()
 
-    private fun feed() = GitHubReleaseFeed(OkHttpClient(), url("/repos/invrnt/bento/releases"), allowLoopbackHttp = true)
+    private fun feed() = GitHubReleaseFeed(
+        OkHttpClient(),
+        url("/repos/invrnt/bento/releases"),
+        allowLoopbackHttp = true
+    )
 
     @Test
     fun picksTheHighestStableAndroidRelease() = runTest {

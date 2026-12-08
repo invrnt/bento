@@ -51,7 +51,7 @@ Details: [docs/dev/architecture.md](docs/dev/architecture.md) and [docs/architec
 ## Code style
 
 Python is formatted and linted with Ruff (`ruff.toml`), TypeScript, JavaScript and CSS with Biome (`biome.json`);
-line width is 120 (Kotlin: 140, ktlint and detekt). The backend's layer rules are enforced by import-linter
+line width is 120 (Kotlin too: ktlint and detekt). The backend's layer rules are enforced by import-linter
 (contracts in `apps/api/pyproject.toml`). `.editorconfig` gives editors the same defaults.
 
 ```sh

@@ -111,7 +111,9 @@ fun itemSupporting(item: DriveItemResponse): String {
     val date = FileDates.medium(item.updatedAt).orEmpty()
     val count = item.itemCount
     val first = item.asset?.let { BentoFormat.bytes(resources, it.sizeBytes) }
-        ?: count?.let { pluralCountResource(StringsR.plurals.files_folder_items, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) }
+        ?: count?.let {
+            pluralCountResource(StringsR.plurals.files_folder_items, it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        }
         ?: stringResource(StringsR.string.files_folder)
     return if (date.isEmpty()) first else stringResource(StringsR.string.files_item_supporting, first, date)
 }
@@ -181,8 +183,20 @@ data class ItemCallbacks(
 )
 
 @Composable
-private fun Modifier.itemSemantics(item: DriveItemResponse, callbacks: ItemCallbacks, badges: List<ItemBadge>): Modifier {
-    val open = stringResource(if (item.folder != null) StringsR.string.files_open_folder else StringsR.string.files_open_file)
+private fun Modifier.itemSemantics(
+    item: DriveItemResponse,
+    callbacks: ItemCallbacks,
+    badges: List<ItemBadge>
+): Modifier {
+    val open = stringResource(
+        if (item.folder !=
+            null
+        ) {
+            StringsR.string.files_open_folder
+        } else {
+            StringsR.string.files_open_file
+        }
+    )
     val select = stringResource(StringsR.string.common_action_select)
     val share = stringResource(StringsR.string.common_action_share)
     val favorite = stringResource(StringsR.string.common_action_favorite)
@@ -239,13 +253,29 @@ fun FileRow(
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 BadgeIcons(badges)
-                if (item.asset?.favorite == true) dev.bento.designsystem.component.BentoFavorite(true, size = BentoIconSize.Dense)
-                if (!selecting) BentoIconButton(BentoIcons.EllipsisVertical, options, { callbacks.onMenu(item) }, dense = true)
+                if (item.asset?.favorite ==
+                    true
+                ) {
+                    dev.bento.designsystem.component.BentoFavorite(true, size = BentoIconSize.Dense)
+                }
+                if (!selecting) {
+                    BentoIconButton(BentoIcons.EllipsisVertical, options, {
+                        callbacks.onMenu(item)
+                    }, dense = true)
+                }
             }
         },
         onClick = { callbacks.onOpen(item) },
         onLongClick = { callbacks.onSelect(item) },
-        onClickLabel = stringResource(if (item.folder != null) StringsR.string.files_open_folder else StringsR.string.files_open_file),
+        onClickLabel = stringResource(
+            if (item.folder !=
+                null
+            ) {
+                StringsR.string.files_open_folder
+            } else {
+                StringsR.string.files_open_file
+            }
+        ),
         selected = selected
     )
 }
@@ -263,7 +293,8 @@ fun FileTile(
     val badges = badgesOf(item, pinned)
     val asset = item.asset
     val showThumb =
-        asset?.thumbnailUrl != null && FileKinds.fileKind(item).let { it == FileKind.Image || it == FileKind.Video || it == FileKind.Pdf }
+        asset?.thumbnailUrl != null &&
+            FileKinds.fileKind(item).let { it == FileKind.Image || it == FileKind.Video || it == FileKind.Pdf }
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier
@@ -285,7 +316,10 @@ fun FileTile(
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(BentoShapes.md).background(c.subtle), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(BentoShapes.md).background(c.subtle),
+            contentAlignment = Alignment.Center
+        ) {
             val loader = LocalBentoImageLoader.current
             if (showThumb && asset != null && loader != null) {
                 Thumbnail(
@@ -365,7 +399,13 @@ fun Breadcrumbs(
         shown.forEachIndexed { index, crumb ->
             if (index > 0) BentoIcon(BentoIcons.ChevronRight, null, tint = c.inkSubtle, size = BentoIconSize.Dense)
             if (crumb == null) {
-                Text(ELLIPSIS, color = c.inkMuted, style = BentoTheme.typography.label, modifier = Modifier.clearAndSetSemantics {})
+                Text(
+                    ELLIPSIS,
+                    color = c.inkMuted,
+                    style = BentoTheme.typography.label,
+                    modifier = Modifier.clearAndSetSemantics {
+                    }
+                )
             } else if (index == shown.lastIndex) {
                 Text(
                     crumb.name,
@@ -422,7 +462,13 @@ fun UploadCard(
             BentoIcon(if (state.paused) BentoIcons.CirclePause else BentoIcons.CloudUpload, null, tint = c.accent)
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (state.totalBytes > 0 && state.active) stringResource(StringsR.string.files_upload_summary, title, bytes) else title,
+                    if (state.totalBytes > 0 &&
+                        state.active
+                    ) {
+                        stringResource(StringsR.string.files_upload_summary, title, bytes)
+                    } else {
+                        title
+                    },
                     color = c.ink,
                     style = BentoTheme.typography.labelStrong
                 )
@@ -436,7 +482,9 @@ fun UploadCard(
             }
             BentoIconButton(
                 BentoIcons.ChevronDown,
-                stringResource(if (expanded) StringsR.string.files_upload_collapse else StringsR.string.files_upload_expand),
+                stringResource(
+                    if (expanded) StringsR.string.files_upload_collapse else StringsR.string.files_upload_expand
+                ),
                 { expanded = !expanded },
                 dense = true,
                 selected = expanded
@@ -446,8 +494,13 @@ fun UploadCard(
         if (expanded) UploadRows(state.rows)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             when {
-                state.active && state.paused -> BentoTextAction(stringResource(StringsR.string.files_upload_resume), onResume)
+                state.active && state.paused -> BentoTextAction(
+                    stringResource(StringsR.string.files_upload_resume),
+                    onResume
+                )
+
                 state.active -> BentoTextAction(stringResource(StringsR.string.files_upload_pause), onPause)
+
                 else -> BentoTextAction(stringResource(StringsR.string.files_upload_dismiss), onDismiss)
             }
         }
@@ -464,14 +517,22 @@ private fun UploadRows(rows: List<UploadRow>) {
         rows.takeLast(MAX_ROWS).forEach { row ->
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(row.name, color = c.ink, style = BentoTheme.typography.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        row.name,
+                        color = c.ink,
+                        style = BentoTheme.typography.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(
                         stringResource(rowStatus(row.status)),
                         color = if (row.status == UploadStatus.Failed) c.dangerInk else c.inkMuted,
                         style = BentoTheme.typography.metadata
                     )
                 }
-                row.sizeBytes?.let { Text(BentoFormat.bytes(resources, it), color = c.inkSubtle, style = BentoTheme.typography.metadata) }
+                row.sizeBytes?.let {
+                    Text(BentoFormat.bytes(resources, it), color = c.inkSubtle, style = BentoTheme.typography.metadata)
+                }
             }
         }
     }
@@ -480,8 +541,12 @@ private fun UploadRows(rows: List<UploadRow>) {
 @Composable
 private fun uploadTitle(state: UploadsState): String = when {
     state.active -> pluralCountResource(StringsR.plurals.files_upload_title, state.pendingCount)
+
     state.failedCount > 0 -> pluralCountResource(StringsR.plurals.files_upload_failed, state.failedCount)
-    else -> state.rows.count { it.status != UploadStatus.Failed }.let { pluralCountResource(StringsR.plurals.files_upload_done, it) }
+
+    else -> state.rows.count {
+        it.status != UploadStatus.Failed
+    }.let { pluralCountResource(StringsR.plurals.files_upload_done, it) }
 }
 
 private fun rowStatus(status: UploadStatus): Int = when (status) {
@@ -510,15 +575,30 @@ fun AudioMiniPlayer(state: AudioState, onToggle: () -> Unit, onClose: () -> Unit
     ) {
         KindIcon(FileKind.Audio)
         Column(Modifier.weight(1f)) {
-            Text(state.title, color = c.ink, style = BentoTheme.typography.labelStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                state.title,
+                color = c.ink,
+                style = BentoTheme.typography.labelStrong,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             val line = if (state.failed) {
                 stringResource(StringsR.string.files_audio_failed, state.title)
             } else {
                 stringResource(StringsR.string.files_audio_position, clock(state.positionMs), clock(state.durationMs))
             }
-            Text(line, color = if (state.failed) c.dangerInk else c.inkMuted, style = BentoTheme.typography.metadata, maxLines = 1)
+            Text(
+                line,
+                color = if (state.failed) c.dangerInk else c.inkMuted,
+                style = BentoTheme.typography.metadata,
+                maxLines = 1
+            )
             if (state.durationMs > 0) {
-                ProgressBar(state.positionMs.toFloat() / state.durationMs, Modifier.fillMaxWidth().padding(top = 4.dp), height = 3.dp)
+                ProgressBar(
+                    state.positionMs.toFloat() / state.durationMs,
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    height = 3.dp
+                )
             }
         }
         BentoIconButton(

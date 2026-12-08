@@ -77,7 +77,11 @@ class BentoEngine(
     }
 
     /** Run [block] while holding [holder], with the engine ready. */
-    suspend fun <T> withHolder(holder: EngineHolder, timeoutMs: Long = READY_TIMEOUT_MS, block: suspend (EngineState.Ready) -> T): T =
+    suspend fun <T> withHolder(
+        holder: EngineHolder,
+        timeoutMs: Long = READY_TIMEOUT_MS,
+        block: suspend (EngineState.Ready) -> T
+    ): T =
         acquire(holder).use { block(awaitReady(timeoutMs)) }
 
     /** Suspends until [EngineState.Ready]; throws [EngineUnavailableException] after [timeoutMs]. */
@@ -134,8 +138,9 @@ class BentoEngine(
 
     private fun restartApi(ready: EngineState.Ready): EngineState {
         val credentials = newCredentials()
-        val port = runCatching { runtime.startApi(credentials) }.onFailure { log.warn("API restart failed", it) }.getOrNull()
-            ?: return EngineState.Degraded(DegradedReason.STALLED)
+        val port =
+            runCatching { runtime.startApi(credentials) }.onFailure { log.warn("API restart failed", it) }.getOrNull()
+                ?: return EngineState.Degraded(DegradedReason.STALLED)
         return EngineState.Ready(port, credentials.token, credentials.serverKey, ready.mode)
     }
 

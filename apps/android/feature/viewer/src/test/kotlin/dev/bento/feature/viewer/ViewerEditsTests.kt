@@ -50,10 +50,18 @@ class CaptureLineTest {
 
     @Test
     fun `the date line is the lived wall time plus its zone, never converted`() {
-        val line = CaptureLine.format("2024-03-12T21:30:00.000000", -300, "d MMM y, H:mm", Locale.forLanguageTag("es"))!!
+        val line = CaptureLine.format(
+            "2024-03-12T21:30:00.000000",
+            -300,
+            "d MMM y, H:mm",
+            Locale.forLanguageTag("es")
+        )!!
         assertTrue(line, line.startsWith("12 mar"))
         assertTrue(line, line.endsWith("2024, 21:30 · GMT-5"))
-        assertEquals("12 Mar 2024, 21:30", CaptureLine.format("2024-03-12T21:30:00.000000", null, "d MMM y, H:mm", Locale.ENGLISH))
+        assertEquals(
+            "12 Mar 2024, 21:30",
+            CaptureLine.format("2024-03-12T21:30:00.000000", null, "d MMM y, H:mm", Locale.ENGLISH)
+        )
         assertNull(CaptureLine.format("not a date", 0, "d MMM y", Locale.ENGLISH))
     }
 
@@ -87,9 +95,24 @@ class CaptureLineTest {
     @Test
     fun `added-from lists device names, first adder first, once each`() {
         val sources = listOf(
-            AssetSourceResponse(addedAt = "2024-03-13T00:00:00Z", deviceId = "d2", deviceName = "Portátil", kind = "upload"),
-            AssetSourceResponse(addedAt = "2024-03-12T00:00:00Z", deviceId = "d1", deviceName = "Pixel de Ana", kind = "backup"),
-            AssetSourceResponse(addedAt = "2024-03-14T00:00:00Z", deviceId = "d1", deviceName = "Pixel de Ana", kind = "share"),
+            AssetSourceResponse(
+                addedAt = "2024-03-13T00:00:00Z",
+                deviceId = "d2",
+                deviceName = "Portátil",
+                kind = "upload"
+            ),
+            AssetSourceResponse(
+                addedAt = "2024-03-12T00:00:00Z",
+                deviceId = "d1",
+                deviceName = "Pixel de Ana",
+                kind = "backup"
+            ),
+            AssetSourceResponse(
+                addedAt = "2024-03-14T00:00:00Z",
+                deviceId = "d1",
+                deviceName = "Pixel de Ana",
+                kind = "share"
+            ),
             AssetSourceResponse(addedAt = "2024-03-15T00:00:00Z", deviceId = "d3", deviceName = null, kind = "upload")
         )
         assertEquals("Pixel de Ana, Portátil", addedFrom(sources))
@@ -124,7 +147,12 @@ class ViewerEditsTest {
 
     private val detail = motionPhoto.copy(
         sources = listOf(
-            AssetSourceResponse(addedAt = "2024-03-12T21:31:00Z", deviceId = "d1", deviceName = "Pixel de Ana", kind = "backup")
+            AssetSourceResponse(
+                addedAt = "2024-03-12T21:31:00Z",
+                deviceId = "d1",
+                deviceName = "Pixel de Ana",
+                kind = "backup"
+            )
         ),
         previousVersionId = "m0"
     )
@@ -141,7 +169,11 @@ class ViewerEditsTest {
 
     @Composable
     private fun Viewer(harness: MediaTestHarness, infoOpen: Boolean = false) {
-        CompositionLocalProvider(LocalBentoImageLoader provides remember { fakeImageLoader(ApplicationProvider.getApplicationContext()) }) {
+        CompositionLocalProvider(
+            LocalBentoImageLoader provides remember {
+                fakeImageLoader(ApplicationProvider.getApplicationContext())
+            }
+        ) {
             BentoMediaTheme(reducedMotion = true) {
                 ViewerContent(
                     items = ViewerItems.Fixed(listOf(motionPhoto)),

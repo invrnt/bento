@@ -38,7 +38,13 @@ data class BentoImage(val assetId: String, val kind: Kind, val etag: String? = n
 internal fun sizeHint(@Suppress("UNUSED_PARAMETER") options: Options): ThumbnailSize = ThumbnailSize.SMALL
 
 internal fun cacheKey(image: BentoImage, size: ThumbnailSize?): String =
-    listOfNotNull("bento", image.kind.name.lowercase(), image.assetId, size?.px?.toString(), image.etag).joinToString(":")
+    listOfNotNull(
+        "bento",
+        image.kind.name.lowercase(),
+        image.assetId,
+        size?.px?.toString(),
+        image.etag
+    ).joinToString(":")
 
 class BentoImageKeyer : Keyer<BentoImage> {
     override fun key(data: BentoImage, options: Options): String =
@@ -78,7 +84,12 @@ class BentoImageFetcher(
         val cache = loader.diskCache ?: return null
         val snapshot = cache.openSnapshot(key) ?: return null
         return SourceFetchResult(
-            source = ImageSource(file = snapshot.data, fileSystem = cache.fileSystem, diskCacheKey = key, closeable = snapshot),
+            source = ImageSource(
+                file = snapshot.data,
+                fileSystem = cache.fileSystem,
+                diskCacheKey = key,
+                closeable = snapshot
+            ),
             mimeType = null,
             dataSource = DataSource.DISK
         )

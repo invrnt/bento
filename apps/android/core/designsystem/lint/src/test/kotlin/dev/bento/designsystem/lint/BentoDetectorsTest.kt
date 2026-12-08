@@ -15,7 +15,7 @@ class BentoDetectorsTest : LintDetectorTest() {
             """
             package androidx.compose.runtime
             annotation class Composable
-            """,
+            """
         ).indented(),
         kotlin(
             """
@@ -28,7 +28,7 @@ class BentoDetectorsTest : LintDetectorTest() {
                 }
             }
             fun Color(color: Long): Color = Color(color.toULong())
-            """,
+            """
         ).indented(),
         kotlin(
             """
@@ -38,21 +38,21 @@ class BentoDetectorsTest : LintDetectorTest() {
             class ColorScheme(val primary: Color)
             object MaterialTheme { val colorScheme: ColorScheme get() = ColorScheme(Color.Transparent) }
             @Composable fun Text(text: String, color: Color = Color.Transparent) {}
-            """,
+            """
         ).indented(),
         kotlin(
             """
             package androidx.compose.animation.core
             import androidx.compose.runtime.Composable
             @Composable fun animateFloatAsState(targetValue: Float, label: String = ""): Float = targetValue
-            """,
+            """
         ).indented(),
         kotlin(
             """
             package androidx.compose.ui.tooling.preview
             annotation class Preview
-            """,
-        ).indented(),
+            """
+        ).indented()
     )
 
     fun testRawColorsAreFlaggedInFeatureCode() {
@@ -65,8 +65,8 @@ class BentoDetectorsTest : LintDetectorTest() {
                 val accent = Color(0xFF3857D8)
                 val alarm = Color.Red
                 val none = Color.Transparent
-                """,
-            ).indented(),
+                """
+            ).indented()
         ).allowMissingSdk().run().expectErrorCount(2).expectContains("BentoNoRawColor")
     }
 
@@ -79,8 +79,8 @@ class BentoDetectorsTest : LintDetectorTest() {
                 import androidx.compose.ui.graphics.Color
                 val tray = Color(0xFFF5F2EE)
                 val paint = Color.Black
-                """,
-            ).indented(),
+                """
+            ).indented()
         ).allowMissingSdk().run().expectClean()
     }
 
@@ -92,8 +92,8 @@ class BentoDetectorsTest : LintDetectorTest() {
                 package dev.bento.feature.files
                 import androidx.compose.material3.MaterialTheme
                 val primary = MaterialTheme.colorScheme.primary
-                """,
-            ).indented(),
+                """
+            ).indented()
         ).allowMissingSdk().run().expectErrorCount(1).expectContains("BentoMaterialColorScheme")
     }
 
@@ -114,8 +114,8 @@ class BentoDetectorsTest : LintDetectorTest() {
                     Text("·")
                 }
                 @Preview @Composable fun ScreenPreview() { Text("Vista previa") }
-                """,
-            ).indented(),
+                """
+            ).indented()
         ).allowMissingSdk().run().expectErrorCount(2).expectContains("BentoHardcodedText")
     }
 }

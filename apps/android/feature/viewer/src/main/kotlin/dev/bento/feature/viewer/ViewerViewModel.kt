@@ -135,7 +135,13 @@ class ViewerViewModel @AssistedInject constructor(
             },
             timeline.overlayChanges
         ) { asset, changes ->
-            PagingData.from(listOfNotNull(asset?.takeIf { changes[it.id] !is OverlayStore.Change.Hide }?.let(timeline::current)))
+            PagingData.from(
+                listOfNotNull(
+                    asset?.takeIf {
+                        changes[it.id] !is OverlayStore.Change.Hide
+                    }?.let(timeline::current)
+                )
+            )
         }
     }.cachedIn(viewModelScope)
 
@@ -148,7 +154,8 @@ class ViewerViewModel @AssistedInject constructor(
 
     /** The tapped asset (first frame before pages arrive), when the grid handed it over. */
     val opening: AssetResponse? =
-        sessions.opening(args.assetId) ?: (source as? ViewerSource.Snapshot)?.assets?.firstOrNull { it.id == args.assetId }
+        sessions.opening(args.assetId)
+            ?: (source as? ViewerSource.Snapshot)?.assets?.firstOrNull { it.id == args.assetId }
 
     /** Page count known up front (the pager exists at the right page on the first frame). */
     val expectedCount: Int = when (val s = source) {
@@ -182,7 +189,8 @@ class ViewerViewModel @AssistedInject constructor(
             coroutineScope {
                 // The backend's summary first; the original's header is read here only when it is already on the phone.
                 val exifJob = async {
-                    asset.exif?.let { ExifSummary.from(it, locale) } ?: if (asset.locallyAvailable) exif.read(asset, locale) else null
+                    asset.exif?.let { ExifSummary.from(it, locale) }
+                        ?: if (asset.locallyAvailable) exif.read(asset, locale) else null
                 }
                 val pathJob = async { runCatching { drive.pathOf(asset.id) }.getOrNull() }
                 val albumsJob = async { runCatching { albums.albumsContaining(asset.id) }.getOrDefault(emptyList()) }
@@ -209,7 +217,8 @@ class ViewerViewModel @AssistedInject constructor(
         viewModelScope.launch {
             try {
                 val now = timeline.setOffline(asset.id, pinned)
-                _info.value = (_info.value?.takeIf { it.assetId == asset.id } ?: ViewerInfo(asset.id)).copy(pinned = now)
+                _info.value =
+                    (_info.value?.takeIf { it.assetId == asset.id } ?: ViewerInfo(asset.id)).copy(pinned = now)
                 if (now) _message.value = UiText(StringsR.string.viewer_offline_saved)
             } catch (error: ApiException) {
                 _message.value = UiText(StringsR.string.common_error_generic)
@@ -242,7 +251,11 @@ class ViewerViewModel @AssistedInject constructor(
         val (takenLocal, offset) = when (result) {
             is EditDateResult.Set -> result.takenLocal to result.offsetMin
 
-            is EditDateResult.Shift -> (asset.takenLocal?.let { CaptureLine.shift(it, result.deltaMinutes) } ?: return) to
+            is EditDateResult.Shift -> (
+                asset.takenLocal?.let {
+                    CaptureLine.shift(it, result.deltaMinutes)
+                } ?: return
+                ) to
                 asset.takenOffsetMin?.toInt()
         }
         viewModelScope.launch {
@@ -291,12 +304,19 @@ class ViewerViewModel @AssistedInject constructor(
     /** A second, silent player for Motion Photo clips (looped; never takes audio focus). */
     val motionPlayer: ExoPlayer
         get() = motionExo ?: ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(bentoDataSourceFactory(client) { engine.state.value as? EngineState.Ready }))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    bentoDataSourceFactory(client) {
+                        engine.state.value as? EngineState.Ready
+                    }
+                )
+            )
             .build()
             .apply {
                 volume = 0f
                 repeatMode = Player.REPEAT_MODE_ALL
-                trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+                trackSelectionParameters =
+                    trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
             }
             .also { motionExo = it }
 
@@ -329,8 +349,17 @@ class ViewerViewModel @AssistedInject constructor(
     /** One player for the viewer (survives rotation and PiP), streaming `/content` with Range through the loopback. */
     val player: ExoPlayer
         get() = exo ?: ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(bentoDataSourceFactory(client) { engine.state.value as? EngineState.Ready }))
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    bentoDataSourceFactory(client) {
+                        engine.state.value as? EngineState.Ready
+                    }
+                )
+            )
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                true
+            )
             .setHandleAudioBecomingNoisy(true)
             .build()
             .also { exo = it }
@@ -341,7 +370,9 @@ class ViewerViewModel @AssistedInject constructor(
         if (playingId == asset.id) return
         playingId = asset.id
         player.setMediaItem(
-            MediaItem.Builder().setUri(BentoMediaUris.asset(asset.id)).setMimeType(asset.mimeType).setMediaId(asset.id).build()
+            MediaItem.Builder().setUri(
+                BentoMediaUris.asset(asset.id)
+            ).setMimeType(asset.mimeType).setMediaId(asset.id).build()
         )
         player.prepare()
         player.playWhenReady = autoplay
@@ -379,7 +410,10 @@ internal class IdsPagingSource(
             is LoadParams.Prepend -> params.key
             else -> (start + params.loadSize).coerceAtMost(ids.size)
         }
-        val assets = coroutineScope { ids.subList(start, end).map { id -> async { runCatching { fetch(id) }.getOrNull() } }.awaitAll() }
+        val assets =
+            coroutineScope {
+                ids.subList(start, end).map { id -> async { runCatching { fetch(id) }.getOrNull() } }.awaitAll()
+            }
         LoadResult.Page(
             data = assets.filterNotNull(),
             prevKey = start.takeIf { it > 0 },

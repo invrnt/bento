@@ -125,7 +125,11 @@ class StorageViewModel @Inject constructor(
         viewModelScope.launch {
             val result = attempt { api.reclaimStorage() }
             _state.update {
-                it.copy(clearing = false, clearedBytes = (result as? Outcome.Ok)?.value?.freedBytes, failed = result is Outcome.Err)
+                it.copy(
+                    clearing = false,
+                    clearedBytes = (result as? Outcome.Ok)?.value?.freedBytes,
+                    failed = result is Outcome.Err
+                )
             }
             load()
         }
@@ -137,7 +141,9 @@ class StorageViewModel @Inject constructor(
             if (attempt { pins.unpin(item.assetId) } is Outcome.Ok) {
                 load()
             } else {
-                _state.update { s -> s.copy(offline = (s.offline + item).sortedBy { it.name.lowercase() }, failed = true) }
+                _state.update { s ->
+                    s.copy(offline = (s.offline + item).sortedBy { it.name.lowercase() }, failed = true)
+                }
             }
         }
     }
@@ -157,14 +163,25 @@ fun StorageScreen(onBack: (() -> Unit)?, modifier: Modifier = Modifier, viewMode
     LaunchedEffect(viewModel) { viewModel.load() }
     StorageContent(
         state,
-        StorageActions(viewModel::setCacheLimit, viewModel::askClear, viewModel::clearCache, viewModel::unpin, viewModel::load),
+        StorageActions(
+            viewModel::setCacheLimit,
+            viewModel::askClear,
+            viewModel::clearCache,
+            viewModel::unpin,
+            viewModel::load
+        ),
         onBack,
         modifier
     )
 }
 
 @Composable
-fun StorageContent(state: StorageUiState, actions: StorageActions, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun StorageContent(
+    state: StorageUiState,
+    actions: StorageActions,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
     SettingsPage(stringResource(StringsR.string.settings_section_storage), onBack, modifier) {
         when {
             state.loading -> LoadingState(Modifier.padding(32.dp))
@@ -247,12 +264,23 @@ private fun StorageBody(state: StorageUiState, actions: StorageActions) {
             ListRow(
                 headline = item.name,
                 leading = {
-                    dev.bento.designsystem.component.BentoIcon(BentoIcons.Pin, contentDescription = null, tint = BentoTheme.colors.inkMuted)
+                    dev.bento.designsystem.component.BentoIcon(
+                        BentoIcons.Pin,
+                        contentDescription = null,
+                        tint = BentoTheme.colors.inkMuted
+                    )
                 },
                 trailing = {
-                    BentoIconButton(BentoIcons.PinOff, stringResource(StringsR.string.storage_offline_remove, item.name), {
-                        actions.onUnpin(item)
-                    })
+                    BentoIconButton(
+                        BentoIcons.PinOff,
+                        stringResource(
+                            StringsR.string.storage_offline_remove,
+                            item.name
+                        ),
+                        {
+                            actions.onUnpin(item)
+                        }
+                    )
                 }
             )
         }
@@ -294,9 +322,15 @@ private fun UsageBar(usage: LocalStorageResponse) {
                 x += w
             }
         }
-        parts.forEach { (label, bytes, color) -> LegendRow(stringResource(label), Formatter.formatShortFileSize(context, bytes), color) }
+        parts.forEach { (label, bytes, color) ->
+            LegendRow(stringResource(label), Formatter.formatShortFileSize(context, bytes), color)
+        }
         Text(
-            pluralStringResource(StringsR.plurals.storage_offline_count, usage.pinnedCount.toInt(), usage.pinnedCount.toInt()),
+            pluralStringResource(
+                StringsR.plurals.storage_offline_count,
+                usage.pinnedCount.toInt(),
+                usage.pinnedCount.toInt()
+            ),
             color = c.inkMuted,
             style = BentoTheme.typography.metadata
         )

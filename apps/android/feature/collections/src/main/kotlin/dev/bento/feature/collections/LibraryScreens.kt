@@ -142,7 +142,9 @@ fun DocumentsContent(
                             )
                         }
                     }
-                    items(state.value.items, key = { it.id }) { doc -> DocumentRow(doc, context, locale) { onOpen(doc.id) } }
+                    items(state.value.items, key = {
+                        it.id
+                    }) { doc -> DocumentRow(doc, context, locale) { onOpen(doc.id) } }
                 }
             }
         }
@@ -150,7 +152,12 @@ fun DocumentsContent(
 }
 
 @Composable
-private fun DocumentRow(doc: DocumentEntry, context: android.content.Context, locale: java.util.Locale, onClick: () -> Unit) {
+private fun DocumentRow(
+    doc: DocumentEntry,
+    context: android.content.Context,
+    locale: java.util.Locale,
+    onClick: () -> Unit
+) {
     ListRow(
         headline = doc.name,
         supporting = metadataPair(
@@ -210,7 +217,10 @@ fun TelegramChatsRoute(navigation: CollectionsNavigation) {
             when (val data = chats) {
                 SheetData.Loading -> LoadingState(Modifier.fillMaxSize())
 
-                SheetData.Failed -> ErrorState(stringResource(StringsR.string.collections_telegram_chats_error), Modifier.fillMaxSize())
+                SheetData.Failed -> ErrorState(
+                    stringResource(StringsR.string.collections_telegram_chats_error),
+                    Modifier.fillMaxSize()
+                )
 
                 is SheetData.Ready -> LazyColumn(Modifier.fillMaxSize()) {
                     items(data.items, key = { it.id }) { chat ->
@@ -232,7 +242,10 @@ fun TelegramChatsRoute(navigation: CollectionsNavigation) {
 @Suppress("LongMethod")
 @Composable
 fun TelegramMediaRoute(chatId: Long, title: String, navigation: CollectionsNavigation, onImported: () -> Unit) {
-    val vm = hiltViewModel<TelegramMediaViewModel, TelegramMediaViewModel.Factory>(key = "tg-media:$chatId") { it.create(chatId) }
+    val vm =
+        hiltViewModel<TelegramMediaViewModel, TelegramMediaViewModel.Factory>(key = "tg-media:$chatId") {
+            it.create(chatId)
+        }
     val state by vm.state.collectAsStateWithLifecycle()
     val kind by vm.kind.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
@@ -260,12 +273,18 @@ fun TelegramMediaContent(
     Box(Modifier.fillMaxSize()) {
         SubPage(title, onBack, actions = {
             if (state is Loadable.Ready && state.value.items.isNotEmpty()) {
-                BentoTextAction(stringResource(StringsR.string.collections_select_all), onSelectAll, Modifier.padding(end = 8.dp))
+                BentoTextAction(
+                    stringResource(StringsR.string.collections_select_all),
+                    onSelectAll,
+                    Modifier.padding(end = 8.dp)
+                )
             }
         }) {
             Column(Modifier.fillMaxSize()) {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().horizontalScroll(
+                        rememberScrollState()
+                    ).padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
@@ -274,7 +293,9 @@ fun TelegramMediaContent(
                         "video" to StringsR.string.collections_telegram_kind_video,
                         "document" to StringsR.string.collections_telegram_kind_document
                     ).forEach { (value, label) ->
-                        BentoFilterChip(stringResource(label), selected = kind == value, onSelectedChange = { onKind(value) })
+                        BentoFilterChip(stringResource(label), selected = kind == value, onSelectedChange = {
+                            onKind(value)
+                        })
                     }
                 }
                 when (state) {
@@ -295,7 +316,9 @@ fun TelegramMediaContent(
                     } else {
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
                             items(state.value.items, key = { it.messageId }) { media ->
-                                TelegramMediaRow(media, media.messageId in selected, context, locale) { onToggle(media.messageId) }
+                                TelegramMediaRow(media, media.messageId in selected, context, locale) {
+                                    onToggle(media.messageId)
+                                }
                             }
                             if (state.value.nextCursor != null) {
                                 item(key = "more") {
@@ -458,9 +481,15 @@ fun TrashContent(
                         supporting = metadataPair(left, BentoFormat.bytes(context.resources, item.sizeBytes, locale)),
                         leading = { TrashThumb(item) },
                         trailing = {
-                            BentoIconButton(BentoIcons.RotateCcw, stringResource(StringsR.string.collections_trash_restore), {
-                                onRestore(item.id)
-                            })
+                            BentoIconButton(
+                                BentoIcons.RotateCcw,
+                                stringResource(
+                                    StringsR.string.collections_trash_restore
+                                ),
+                                {
+                                    onRestore(item.id)
+                                }
+                            )
                         },
                         onClick = { acting = item }
                     )
@@ -527,7 +556,9 @@ private fun TrashThumb(item: TrashItem) {
     val painter = if (item.hasThumbnail && loader != null) {
         val context = LocalContext.current
         val request =
-            remember(item.id) { coil3.request.ImageRequest.Builder(context).data(BentoImage.thumbnail(item.id)).size(256).build() }
+            remember(item.id) {
+                coil3.request.ImageRequest.Builder(context).data(BentoImage.thumbnail(item.id)).size(256).build()
+            }
         val p = coil3.compose.rememberAsyncImagePainter(request, loader)
         val s by p.state.collectAsStateWithLifecycle()
         p.takeIf { s is coil3.compose.AsyncImagePainter.State.Success }

@@ -41,7 +41,9 @@ data class AttentionDto(
     val params: JsonObject = JsonObject(emptyMap()),
     val action: String = "none"
 ) {
-    fun string(key: String): String? = (params[key] as? JsonPrimitive)?.takeIf { it.isString || it.content != "null" }?.content
+    fun string(
+        key: String
+    ): String? = (params[key] as? JsonPrimitive)?.takeIf { it.isString || it.content != "null" }?.content
 
     fun int(key: String): Int? = (params[key] as? JsonPrimitive)?.intOrNull
 
@@ -81,7 +83,13 @@ enum class AttentionAction { Retry, RetrySync, Reconnect, SaveKit, ReviewDevice,
 
 object AttentionActions {
     private val SIGNED_OUT =
-        setOf("telegram_session_revoked", "session_revoked", "telegram_signed_out", "signed_out", "telegram_auth_required")
+        setOf(
+            "telegram_session_revoked",
+            "session_revoked",
+            "telegram_signed_out",
+            "signed_out",
+            "telegram_auth_required"
+        )
 
     fun of(item: AttentionDto): AttentionAction = when (item.kind) {
         "upload_failed" -> if (item.string("job_id") != null) AttentionAction.Retry else AttentionAction.None
@@ -150,7 +158,13 @@ data class ActivityOverview(
     val avatar: AvatarStatus get() = StatusLines.avatar(this)
 
     /** Determinate ring while uploading with known bytes. */
-    val progress: Float? get() = if (avatar == AvatarStatus.Syncing) activity.uploads.fraction ?: activity.downloads.fraction else null
+    val progress: Float? get() = if (avatar ==
+        AvatarStatus.Syncing
+    ) {
+        activity.uploads.fraction ?: activity.downloads.fraction
+    } else {
+        null
+    }
 }
 
 object StatusLines {

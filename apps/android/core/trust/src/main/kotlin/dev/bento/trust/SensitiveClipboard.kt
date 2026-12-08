@@ -25,7 +25,16 @@ object SensitiveClipboard {
         val token = "$LABEL:${System.nanoTime()}"
         val clip = ClipData.newPlainText(token, text).apply {
             description.extras = PersistableBundle().apply {
-                putBoolean(if (Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else EXTRA_IS_SENSITIVE, true)
+                putBoolean(
+                    if (Build.VERSION.SDK_INT >=
+                        33
+                    ) {
+                        ClipDescription.EXTRA_IS_SENSITIVE
+                    } else {
+                        EXTRA_IS_SENSITIVE
+                    },
+                    true
+                )
             }
         }
         return runCatching {
@@ -44,7 +53,10 @@ object SensitiveClipboard {
         val manager = context.getSystemService(ClipboardManager::class.java)
         val description = manager?.takeIf { it.hasPrimaryClip() }?.primaryClipDescription
         val isText = description != null &&
-            (description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) || description.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML))
+            (
+                description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) ||
+                    description.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+                )
         if (!isText) return null
         return runCatching { manager?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
             ?.takeIf { it.length <= MAX_READ }

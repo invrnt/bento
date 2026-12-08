@@ -28,7 +28,10 @@ object BentoDevice {
     data class Endpoint(val port: Int, val token: String, val pid: Int)
 
     private val json = Json { ignoreUnknownKeys = true }
-    val client: OkHttpClient = OkHttpClient.Builder().readTimeout(2, TimeUnit.MINUTES).writeTimeout(2, TimeUnit.MINUTES).build()
+    val client: OkHttpClient = OkHttpClient.Builder().readTimeout(
+        2,
+        TimeUnit.MINUTES
+    ).writeTimeout(2, TimeUnit.MINUTES).build()
 
     fun shell(command: String): String {
         val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
@@ -61,7 +64,12 @@ object BentoDevice {
             val text = readEndpoint()
             if (text.startsWith("{")) {
                 val o = json.parseToJsonElement(text).jsonObject
-                val endpoint = Endpoint(o["port"]!!.jsonPrimitive.int, o["token"]!!.jsonPrimitive.content, o["pid"]!!.jsonPrimitive.int)
+                val endpoint =
+                    Endpoint(
+                        o["port"]!!.jsonPrimitive.int,
+                        o["token"]!!.jsonPrimitive.content,
+                        o["pid"]!!.jsonPrimitive.int
+                    )
                 // A stale file from a killed process names a dead pid.
                 if (endpoint.pid != previousPid && isAlive(endpoint.pid)) return endpoint
             }
@@ -73,7 +81,9 @@ object BentoDevice {
     private fun isAlive(pid: Int): Boolean = shell("pidof $PACKAGE").trim().split(" ").contains(pid.toString())
 
     private fun request(endpoint: Endpoint, path: String): Request.Builder =
-        Request.Builder().url("http://127.0.0.1:${endpoint.port}$path").header("Authorization", "Bearer ${endpoint.token}")
+        Request.Builder().url(
+            "http://127.0.0.1:${endpoint.port}$path"
+        ).header("Authorization", "Bearer ${endpoint.token}")
 
     fun call(endpoint: Endpoint, method: String, path: String, body: String? = null): JsonObject {
         val empty = if (method == "POST") ByteArray(0).toRequestBody(null) else null
@@ -117,7 +127,12 @@ object BentoDevice {
         }
         if (state() == "no_vault") {
             val code = call(endpoint, "POST", "/api/vault")["recovery_code"]!!.jsonPrimitive.content
-            call(endpoint, "POST", "/api/vault/recovery-code/confirm", """{"last_group":"${code.substringAfterLast('-')}"}""")
+            call(
+                endpoint,
+                "POST",
+                "/api/vault/recovery-code/confirm",
+                """{"last_group":"${code.substringAfterLast('-')}"}"""
+            )
         }
     }
 

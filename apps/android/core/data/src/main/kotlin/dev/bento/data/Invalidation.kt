@@ -39,7 +39,8 @@ class Invalidations(
     private val timelineWindowMs: Long = TIMELINE_WINDOW_MS,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
 ) {
-    private val _topics = MutableSharedFlow<Set<Topic>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _topics =
+        MutableSharedFlow<Set<Topic>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val topics: SharedFlow<Set<Topic>> = _topics.asSharedFlow()
 
     private val lock = Any()

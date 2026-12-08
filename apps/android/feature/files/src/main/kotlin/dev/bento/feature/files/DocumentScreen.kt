@@ -73,7 +73,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** Full-screen in-app opener for PDFs and text (product/android.md §4.5). */
 @Composable
-fun DocumentScreen(assetId: String, onBack: () -> Unit, modifier: Modifier = Modifier, viewModel: DocumentViewModel = hiltViewModel()) {
+fun DocumentScreen(
+    assetId: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: DocumentViewModel = hiltViewModel()
+) {
     LaunchedEffect(assetId) { viewModel.open(assetId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     DocumentContent(
@@ -102,7 +107,10 @@ fun DocumentContent(
     val c = BentoTheme.colors
     val title = state.asset?.filename.orEmpty()
     Column(modifier.fillMaxSize().background(c.tray)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             BentoIconButton(BentoIcons.ArrowLeft, stringResource(StringsR.string.common_action_back), onBack)
             Text(
                 title,
@@ -131,11 +139,30 @@ fun DocumentContent(
             }
         }
         when (val body = state.body) {
-            DocumentBody.Loading -> LoadingState(Modifier.fillMaxSize(), label = stringResource(StringsR.string.files_text_loading))
+            DocumentBody.Loading -> LoadingState(
+                Modifier.fillMaxSize(),
+                label = stringResource(StringsR.string.files_text_loading)
+            )
 
-            is DocumentBody.Downloading -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-                Text(stringResource(StringsR.string.files_preparing, title), color = c.ink, style = BentoTheme.typography.body)
-                ProgressBar(if (body.total > 0) body.done.toFloat() / body.total else null, Modifier.fillMaxWidth().padding(top = 12.dp))
+            is DocumentBody.Downloading -> Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    stringResource(StringsR.string.files_preparing, title),
+                    color = c.ink,
+                    style = BentoTheme.typography.body
+                )
+                ProgressBar(
+                    if (body.total >
+                        0
+                    ) {
+                        body.done.toFloat() / body.total
+                    } else {
+                        null
+                    },
+                    Modifier.fillMaxWidth().padding(top = 12.dp)
+                )
             }
 
             is DocumentBody.Pdf -> PdfReader(body.source, state, onPage, onSearchOpen, onQuery, onStep)
@@ -168,7 +195,9 @@ private fun TextBody(text: String, monospace: Boolean) {
     SelectionContainer(Modifier.fillMaxSize()) {
         Text(
             text,
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState(), enabled = monospace)
+            Modifier.fillMaxSize().verticalScroll(
+                rememberScrollState()
+            ).horizontalScroll(rememberScrollState(), enabled = monospace)
                 .padding(16.dp),
             color = BentoTheme.colors.ink,
             style = style,
@@ -248,7 +277,10 @@ private fun PdfReader(
 private fun PdfSearchBar(search: PdfSearch, onQuery: (String) -> Unit, onStep: (Int) -> Unit, onClose: () -> Unit) {
     val field = rememberTextFieldState(search.query)
     LaunchedEffect(field) { snapshotFlow { field.text.toString() }.collect { if (it != search.query) onQuery(it) } }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         BentoTextField(
             field,
             stringResource(StringsR.string.files_pdf_search),
@@ -281,7 +313,10 @@ private fun PdfSearchBar(search: PdfSearch, onQuery: (String) -> Unit, onStep: (
 @Composable
 private fun PdfPage(source: PdfSource, page: Int, widthPx: Int, highlights: List<PdfMatch>, current: PdfMatch?) {
     val c = BentoTheme.colors
-    val bitmap by produceState<Bitmap?>(null, source, page, widthPx) { value = runCatching { source.render(page, widthPx) }.getOrNull() }
+    val bitmap by produceState<Bitmap?>(null, source, page, widthPx) {
+        value =
+            runCatching { source.render(page, widthPx) }.getOrNull()
+    }
     val label = stringResource(StringsR.string.files_pdf_page_counter, page + 1, source.pageCount)
     Box(
         Modifier.fillMaxWidth().aspectRatio(source.aspect(page)).background(c.white).border(1.dp, c.line)
@@ -318,9 +353,16 @@ private fun PageRail(source: PdfSource, current: Int, onPick: (Int) -> Unit) {
             style = BentoTheme.typography.metadata,
             modifier = Modifier.padding(start = 16.dp, top = 8.dp).semantics { heading() }
         )
-        LazyRow(state = rail, contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(
+            state = rail,
+            contentPadding = PaddingValues(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             items(source.pageCount) { page ->
-                val thumb by produceState<Bitmap?>(null, source, page) { value = runCatching { source.render(page, RAIL_PX) }.getOrNull() }
+                val thumb by produceState<Bitmap?>(null, source, page) {
+                    value =
+                        runCatching { source.render(page, RAIL_PX) }.getOrNull()
+                }
                 val label = stringResource(StringsR.string.files_pdf_go_to_page, page + 1)
                 Box(
                     Modifier.height(72.dp).aspectRatio(source.aspect(page)).background(c.white)
@@ -328,7 +370,9 @@ private fun PageRail(source: PdfSource, current: Int, onPick: (Int) -> Unit) {
                         .clickable(onClickLabel = label, role = Role.Button) { onPick(page) }
                         .semantics { contentDescription = label }
                 ) {
-                    thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+                    thumb?.let {
+                        Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                    }
                 }
             }
         }

@@ -16,11 +16,19 @@ android {
     namespace = "dev.bento.update"
     buildFeatures.buildConfig = true
     defaultConfig {
-        buildConfigField("String", "UPDATE_PUBLIC_KEYS", "\"${setting("bentoUpdatePublicKey", "BENTO_UPDATE_PUBLIC_KEY")}\"")
+        buildConfigField(
+            "String",
+            "UPDATE_PUBLIC_KEYS",
+            "\"${setting("bentoUpdatePublicKey", "BENTO_UPDATE_PUBLIC_KEY")}\""
+        )
         buildConfigField(
             "String",
             "UPDATE_FEED_URL",
-            "\"${setting("bentoUpdateFeedUrl", "BENTO_UPDATE_FEED_URL", "https://api.github.com/repos/invrnt/bento/releases")}\""
+            "\"${setting(
+                "bentoUpdateFeedUrl",
+                "BENTO_UPDATE_FEED_URL",
+                "https://api.github.com/repos/invrnt/bento/releases"
+            )}\""
         )
         buildConfigField("String", "UPDATE_REPOSITORY", "\"invrnt/bento\"")
     }

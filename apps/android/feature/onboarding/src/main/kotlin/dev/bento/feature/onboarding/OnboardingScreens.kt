@@ -103,10 +103,18 @@ fun OnboardingScreen(
             WelcomeContent(onStart = viewModel::start, onJoin = onJoin, onLocalOnly = {
                 viewModel.showLocalSheet(true)
             }, modifier = modifier)
-            if (state.localSheet) LocalModeSheet(onConfirm = viewModel::confirmLocalMode, onDismiss = { viewModel.showLocalSheet(false) })
+            if (state.localSheet) {
+                LocalModeSheet(onConfirm = viewModel::confirmLocalMode, onDismiss = {
+                    viewModel.showLocalSheet(false)
+                })
+            }
         }
 
-        OnboardingStep.Reconnect -> ReconnectContent(onReconnect = viewModel::start, onLater = onExit, modifier = modifier)
+        OnboardingStep.Reconnect -> ReconnectContent(
+            onReconnect = viewModel::start,
+            onLater = onExit,
+            modifier = modifier
+        )
 
         OnboardingStep.SignIn -> TelegramSignInScreen(
             onAuthorized = { account -> if (reconnect) viewModel.reconnected() else viewModel.authorized(account) },
@@ -126,7 +134,13 @@ fun OnboardingScreen(
 
         OnboardingStep.Creating -> {
             BackHandler {} // the vault is being created; leaving would not stop it
-            CreatingContent(state.account, state.avatar, state.creating, onRetry = viewModel::create, modifier = modifier)
+            CreatingContent(
+                state.account,
+                state.avatar,
+                state.creating,
+                onRetry = viewModel::create,
+                modifier = modifier
+            )
         }
 
         OnboardingStep.Notifications -> NotificationsStep(onDone = viewModel::notificationsDone, modifier = modifier)
@@ -214,14 +228,25 @@ fun LocalModeSheet(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 
 @Composable
 fun LocalModeSheetBody(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Text(
             stringResource(StringsR.string.onboarding_local_title),
             color = BentoTheme.colors.ink,
             style = BentoTheme.typography.sectionTitle
         )
-        Text(stringResource(StringsR.string.onboarding_local_body), color = BentoTheme.colors.inkMuted, style = BentoTheme.typography.body)
-        Text(stringResource(StringsR.string.onboarding_local_later), color = BentoTheme.colors.inkMuted, style = BentoTheme.typography.body)
+        Text(
+            stringResource(StringsR.string.onboarding_local_body),
+            color = BentoTheme.colors.inkMuted,
+            style = BentoTheme.typography.body
+        )
+        Text(
+            stringResource(StringsR.string.onboarding_local_later),
+            color = BentoTheme.colors.inkMuted,
+            style = BentoTheme.typography.body
+        )
         Spacer(Modifier.height(4.dp))
         BentoButton(
             stringResource(StringsR.string.onboarding_local_confirm),
@@ -261,7 +286,9 @@ fun CreatingContent(
 ) {
     SetupScaffold(
         title = stringResource(StringsR.string.onboarding_creating_title),
-        body = stringResource(if (state.failed) StringsR.string.onboarding_creating_failed else StringsR.string.onboarding_creating_body),
+        body = stringResource(
+            if (state.failed) StringsR.string.onboarding_creating_failed else StringsR.string.onboarding_creating_body
+        ),
         hero = if (state.failed) Hero.Icon(BentoIcons.TriangleAlert, HeroTone.Danger) else Hero.Loader,
         modifier = modifier,
         actions = if (state.failed) {
@@ -335,7 +362,17 @@ private fun Compartment(label: String, state: RowState, channelsDone: Int? = nul
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(label, color = if (state == RowState.Pending) c.inkMuted else c.ink, style = BentoTheme.typography.body)
+            Text(
+                label,
+                color = if (state ==
+                    RowState.Pending
+                ) {
+                    c.inkMuted
+                } else {
+                    c.ink
+                },
+                style = BentoTheme.typography.body
+            )
             if (counted) {
                 Text(status, color = c.inkMuted, style = BentoTheme.typography.metadata)
             }
@@ -374,9 +411,18 @@ fun AccountRow(account: TelegramAccountResponse, avatar: ImageBitmap?, modifier:
     ) {
         Box(Modifier.size(44.dp).clip(BentoShapes.full).background(c.accentSoft), contentAlignment = Alignment.Center) {
             if (avatar != null) {
-                Image(avatar, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(44.dp))
+                Image(
+                    avatar,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(44.dp)
+                )
             } else {
-                Text(account.displayName.take(1).uppercase(), color = c.accentInk, style = BentoTheme.typography.sectionTitle)
+                Text(
+                    account.displayName.take(1).uppercase(),
+                    color = c.accentInk,
+                    style = BentoTheme.typography.sectionTitle
+                )
             }
         }
         Column(Modifier.weight(1f)) {
@@ -400,13 +446,16 @@ fun AccountRow(account: TelegramAccountResponse, avatar: ImageBitmap?, modifier:
 fun NotificationsStep(onDone: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val needed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onDone() }
     if (!needed) {
         LaunchedEffect(Unit) { onDone() }
         return
     }
-    NotificationsContent(onAllow = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }, onSkip = onDone, modifier = modifier)
+    NotificationsContent(onAllow = {
+        launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }, onSkip = onDone, modifier = modifier)
 }
 
 @Composable
@@ -443,9 +492,21 @@ fun NotificationsContent(onAllow: () -> Unit, onSkip: () -> Unit, modifier: Modi
 private data class Tip(val icon: ImageVector, val title: Int, val body: Int)
 
 private val tips = listOf(
-    Tip(BentoIcons.Share2, StringsR.string.onboarding_done_tip_share_title, StringsR.string.onboarding_done_tip_share_body),
-    Tip(BentoIcons.Inbox, StringsR.string.onboarding_done_tip_inbox_title, StringsR.string.onboarding_done_tip_inbox_body),
-    Tip(BentoIcons.Search, StringsR.string.onboarding_done_tip_search_title, StringsR.string.onboarding_done_tip_search_body)
+    Tip(
+        BentoIcons.Share2,
+        StringsR.string.onboarding_done_tip_share_title,
+        StringsR.string.onboarding_done_tip_share_body
+    ),
+    Tip(
+        BentoIcons.Inbox,
+        StringsR.string.onboarding_done_tip_inbox_title,
+        StringsR.string.onboarding_done_tip_inbox_body
+    ),
+    Tip(
+        BentoIcons.Search,
+        StringsR.string.onboarding_done_tip_search_title,
+        StringsR.string.onboarding_done_tip_search_body
+    )
 )
 
 /** Listo: three swipeable tips and `Ir a mis fotos`. */
@@ -482,7 +543,10 @@ fun DoneContent(onFinish: () -> Unit, modifier: Modifier = Modifier, initialTip:
                     .semantics(mergeDescendants = true) { contentDescription = position },
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(Modifier.size(40.dp).clip(BentoShapes.md).background(c.raised), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(40.dp).clip(BentoShapes.md).background(c.raised),
+                    contentAlignment = Alignment.Center
+                ) {
                     BentoIcon(tip.icon, contentDescription = null, tint = c.accentInk)
                 }
                 Text(stringResource(tip.title), color = c.ink, style = BentoTheme.typography.sectionTitle)

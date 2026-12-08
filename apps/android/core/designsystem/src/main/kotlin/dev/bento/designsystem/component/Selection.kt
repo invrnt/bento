@@ -105,7 +105,11 @@ public fun <T> SegmentedButtons(
         ) {
             options.forEachIndexed { i, option ->
                 val isSelected = i == index
-                val content by animateColorAsState(if (isSelected) c.ink else c.inkMuted, motion.color(), label = "segment-content")
+                val content by animateColorAsState(
+                    if (isSelected) c.ink else c.inkMuted,
+                    motion.color(),
+                    label = "segment-content"
+                )
                 val segmentModifier = Modifier
                     .width(segment)
                     .heightIn(min = 40.dp)
@@ -130,7 +134,11 @@ public fun <T> SegmentedButtons(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (option.icon != null) {
-                            BentoIcon(option.icon, contentDescription = null, tint = if (isSelected) c.accentInk else content)
+                            BentoIcon(
+                                option.icon,
+                                contentDescription = null,
+                                tint = if (isSelected) c.accentInk else content
+                            )
                         }
                         if (!iconOnly) {
                             // One line that shrinks (down to 12 sp) rather than breaking a word at large font scales.
@@ -139,7 +147,10 @@ public fun <T> SegmentedButtons(
                                 style = BentoTheme.typography.label.copy(color = content, textAlign = TextAlign.Center),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = BentoTheme.typography.label.fontSize)
+                                autoSize = TextAutoSize.StepBased(
+                                    minFontSize = 12.sp,
+                                    maxFontSize = BentoTheme.typography.label.fontSize
+                                )
                             )
                         }
                     }
@@ -167,7 +178,11 @@ private fun ChipFrame(
     val c = BentoTheme.colors
     val motion = BentoTheme.motion
     val container by animateColorAsState(if (selected) c.accentSoft else c.raised, motion.color(), label = "chip")
-    val border by animateColorAsState(if (selected) c.accent.copy(alpha = 0.35f) else c.line, motion.color(), label = "chip-border")
+    val border by animateColorAsState(
+        if (selected) c.accent.copy(alpha = 0.35f) else c.line,
+        motion.color(),
+        label = "chip-border"
+    )
     val content = if (selected) c.accentInk else c.ink
     Box(
         modifier
@@ -247,7 +262,12 @@ public fun BentoFilterChip(
 
 /** Bento-colored switch: `accent` track when on, `line-strong` outline when off. Use inside [SwitchRow]. */
 @Composable
-public fun BentoSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+public fun BentoSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
     val c = BentoTheme.colors
     Switch(
         checked = checked,

@@ -24,7 +24,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 class RunPlannerTest {
-    private fun result(reason: StopReason, remaining: Int, next: Long? = null) = WorkerRunResult(1, remaining, next, reason)
+    private fun result(
+        reason: StopReason,
+        remaining: Int,
+        next: Long? = null
+    ) = WorkerRunResult(1, remaining, next, reason)
 
     @Test
     fun `deadline with work left runs again immediately`() {
@@ -35,8 +39,14 @@ class RunPlannerTest {
     @Test
     fun `idle with future eligible jobs waits until then, clamped`() {
         assertEquals(NextRun.Again(60_000), RunPlanner.next(result(StopReason.IDLE, 2, next = 160_000), 100_000))
-        assertEquals(NextRun.Again(RunPlanner.MIN_DELAY_MS), RunPlanner.next(result(StopReason.IDLE, 2, next = 100_001), 100_000))
-        assertEquals(NextRun.Again(RunPlanner.MAX_DELAY_MS), RunPlanner.next(result(StopReason.IDLE, 2, next = Long.MAX_VALUE), 0))
+        assertEquals(
+            NextRun.Again(RunPlanner.MIN_DELAY_MS),
+            RunPlanner.next(result(StopReason.IDLE, 2, next = 100_001), 100_000)
+        )
+        assertEquals(
+            NextRun.Again(RunPlanner.MAX_DELAY_MS),
+            RunPlanner.next(result(StopReason.IDLE, 2, next = Long.MAX_VALUE), 0)
+        )
         assertEquals(NextRun.Done, RunPlanner.next(result(StopReason.IDLE, 0), 0))
     }
 
@@ -51,17 +61,26 @@ class RunPlannerTest {
         assertEquals(TransferStep.Continue, RunPlanner.transferStep(result(StopReason.DEADLINE, 3), 0, 0))
         assertEquals(TransferStep.Drained, RunPlanner.transferStep(result(StopReason.DEADLINE, 0), 0, 0))
         assertEquals(TransferStep.Drained, RunPlanner.transferStep(result(StopReason.IDLE, 0), 0, 0))
-        assertEquals(TransferStep.Wait(60_000), RunPlanner.transferStep(result(StopReason.IDLE, 3, next = 160_000), 100_000, 0))
+        assertEquals(
+            TransferStep.Wait(60_000),
+            RunPlanner.transferStep(result(StopReason.IDLE, 3, next = 160_000), 100_000, 0)
+        )
         assertEquals(
             TransferStep.Wait(RunPlanner.TRANSFER_MAX_WAIT_MS),
             RunPlanner.transferStep(result(StopReason.IDLE, 3, next = Long.MAX_VALUE), 0, 0)
         )
-        assertEquals(TransferStep.Wait(RunPlanner.TRANSFER_RETRY_MS), RunPlanner.transferStep(result(StopReason.IDLE, 3), 0, 0))
+        assertEquals(
+            TransferStep.Wait(RunPlanner.TRANSFER_RETRY_MS),
+            RunPlanner.transferStep(result(StopReason.IDLE, 3), 0, 0)
+        )
         assertEquals(
             TransferStep.Wait(RunPlanner.TRANSFER_CONDITIONS_MS),
             RunPlanner.transferStep(result(StopReason.CONDITIONS, 3), 0, 0)
         )
-        assertEquals(TransferStep.Wait(RunPlanner.TRANSFER_RETRY_MS), RunPlanner.transferStep(result(StopReason.ERROR, 0), 0, 0))
+        assertEquals(
+            TransferStep.Wait(RunPlanner.TRANSFER_RETRY_MS),
+            RunPlanner.transferStep(result(StopReason.ERROR, 0), 0, 0)
+        )
     }
 
     @Test
@@ -104,12 +123,21 @@ class NotificationPolicyTest {
 
     @Test
     fun `attention at most once per day per code`() {
-        assertEquals(NotificationDecision.Attention("kit_pending"), policy.decide(EngineEvent.Attention("kit_pending", 1)))
+        assertEquals(
+            NotificationDecision.Attention("kit_pending"),
+            policy.decide(EngineEvent.Attention("kit_pending", 1))
+        )
         now = 60_000
         assertEquals(NotificationDecision.Ignore, policy.decide(EngineEvent.Attention("kit_pending", 2)))
-        assertEquals(NotificationDecision.Attention("session_revoked"), policy.decide(EngineEvent.Attention("session_revoked", 1)))
+        assertEquals(
+            NotificationDecision.Attention("session_revoked"),
+            policy.decide(EngineEvent.Attention("session_revoked", 1))
+        )
         now = NotificationPolicy.ATTENTION_INTERVAL_MS + 1
-        assertEquals(NotificationDecision.Attention("kit_pending"), policy.decide(EngineEvent.Attention("kit_pending", 1)))
+        assertEquals(
+            NotificationDecision.Attention("kit_pending"),
+            policy.decide(EngineEvent.Attention("kit_pending", 1))
+        )
     }
 
     @Test
@@ -118,7 +146,10 @@ class NotificationPolicyTest {
             NotificationDecision.DeviceRequest("r1", "Portátil"),
             policy.decide(EngineEvent.PairingRequest("r1", "Portátil", "desktop"))
         )
-        assertEquals(NotificationDecision.DeviceAdded("d1", "Tablet"), policy.decide(EngineEvent.NewDevice("d1", "Tablet")))
+        assertEquals(
+            NotificationDecision.DeviceAdded("d1", "Tablet"),
+            policy.decide(EngineEvent.NewDevice("d1", "Tablet"))
+        )
         assertEquals(NotificationDecision.Ignore, policy.decide(EngineEvent.Unknown("x")))
     }
 }
@@ -228,9 +259,15 @@ class NotificationCopyTest {
     @Test
     fun `backup progress and summary group counts for the locale`() {
         val progress = EngineEvent.TransferProgress(EngineEvent.TransferKind.BACKUP, 12_400, 18_000, 1, 2, false)
-        val text = BentoNotifications.transfer(context, progress).extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString()
+        val text = BentoNotifications.transfer(
+            context,
+            progress
+        ).extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString()
         assertEquals("12.400 de 18.000 archivos", text)
-        val summary = BentoNotifications.backupSummary(context, 18_000).extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString()
+        val summary = BentoNotifications.backupSummary(
+            context,
+            18_000
+        ).extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString()
         assertEquals("Listo: 18.000 fotos respaldadas", summary)
     }
 }

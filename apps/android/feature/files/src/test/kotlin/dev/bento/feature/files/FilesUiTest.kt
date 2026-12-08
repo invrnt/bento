@@ -97,7 +97,13 @@ class FilesUiTest {
     @Test
     fun customAccessibilityActionsCoverEveryGesture() {
         val log = mutableListOf<String>()
-        content(state(), FilesActions(onTrash = { log += "trash:${it.single().id}" }, onShare = { log += "share:${it.single().id}" }))
+        content(
+            state(),
+            FilesActions(onTrash = { log += "trash:${it.single().id}" }, onShare = {
+                log +=
+                    "share:${it.single().id}"
+            })
+        )
         val row = compose.onNode(hasText("Declaración de renta 2025.pdf"))
         val actions = row.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
         assertEquals(listOf("Abrir", "Seleccionar", "Compartir", "Favorito", "Eliminar"), actions)
@@ -111,7 +117,9 @@ class FilesUiTest {
         val selected = state({ it.copy(selection = setOf("a_tax", "a_zip")) })
         content(
             selected,
-            FilesActions(onMove = { log += "move:${it.size}" }, onTrash = { log += "trash:${it.size}" }, onClearSelection = {
+            FilesActions(onMove = {
+                log += "move:${it.size}"
+            }, onTrash = { log += "trash:${it.size}" }, onClearSelection = {
                 log +=
                     "clear"
             })
@@ -149,11 +157,21 @@ class FilesUiTest {
         var retried = 0
         var current by androidx.compose.runtime.mutableStateOf(FilesState(loading = false))
         compose.setContent {
-            BentoTheme { FilesContent(current, UploadsState(), AudioState(), FilesActions(onNew = { created++ }, onRetry = { retried++ })) }
+            BentoTheme {
+                FilesContent(
+                    current,
+                    UploadsState(),
+                    AudioState(),
+                    FilesActions(onNew = {
+                        created++
+                    }, onRetry = { retried++ })
+                )
+            }
         }
         compose.onNodeWithText("Tu nube está lista").assertExists()
         compose.onAllNodes(hasText("Nuevo"))[0].performClick()
-        current = FilesState(loading = false, folderId = "f", breadcrumbs = listOf(DriveBreadcrumbResponse("f", "Trabajo")))
+        current =
+            FilesState(loading = false, folderId = "f", breadcrumbs = listOf(DriveBreadcrumbResponse("f", "Trabajo")))
         compose.onNodeWithText("Esta carpeta está vacía").assertExists()
         current = FilesState(loading = false, loadFailed = true)
         compose.onNodeWithText("Reintentar").performClick()
@@ -170,7 +188,10 @@ class FilesUiTest {
             state({
                 it.copy(
                     folderId = "f2",
-                    breadcrumbs = listOf(DriveBreadcrumbResponse("f1", "Trabajo"), DriveBreadcrumbResponse("f2", "2024"))
+                    breadcrumbs = listOf(
+                        DriveBreadcrumbResponse("f1", "Trabajo"),
+                        DriveBreadcrumbResponse("f2", "2024")
+                    )
                 )
             }),
             FilesActions(onNavigate = { nav += it })
@@ -207,7 +228,10 @@ class FilesUiTest {
         compose.setContent {
             BentoTheme {
                 androidx.compose.foundation.layout.Column {
-                    NewSheetBody("Trabajo", scanAvailable = false, { log += "files" }, { log += "media" }, { log += "tree" }, {
+                    NewSheetBody("Trabajo", scanAvailable = false, { log += "files" }, { log += "media" }, {
+                        log +=
+                            "tree"
+                    }, {
                         log +=
                             "scan"
                     }, { log += "folder" })
@@ -238,7 +262,16 @@ class FilesUiTest {
         val picked = mutableListOf<Destination>()
         val work = items.first { it.id == "f_work" }
         val browser =
-            FolderBrowserState(loading = false, folders = listOf(work, items.first { it.id == "f_trips" }), blocked = setOf("f_work"))
+            FolderBrowserState(
+                loading = false,
+                folders = listOf(
+                    work,
+                    items.first {
+                        it.id == "f_trips"
+                    }
+                ),
+                blocked = setOf("f_work")
+            )
         compose.setContent {
             BentoTheme { FolderPickerBody("Mover a…", "Mover aquí", browser, {}, {}, {}, {}, { picked += it }) }
         }
@@ -286,7 +319,11 @@ class FilesUiTest {
         val state = DocumentState(
             asset = FilesFixtures.d(FilesFixtures.file("a", "Contrato.pdf")).asset,
             body = DocumentBody.Pdf(pdf),
-            search = PdfSearch(open = true, query = "factura", matches = listOf(PdfMatch(1, emptyList()), PdfMatch(3, emptyList())))
+            search = PdfSearch(
+                open = true,
+                query = "factura",
+                matches = listOf(PdfMatch(1, emptyList()), PdfMatch(3, emptyList()))
+            )
         )
         compose.setContent { BentoTheme { DocumentContent(state, onBack = {}, onQuery = { queries += it }) } }
         compose.onNodeWithText("1 de 2").assertExists()
@@ -300,7 +337,9 @@ class FilesUiTest {
         var toggled = 0
         compose.setContent {
             BentoTheme {
-                AudioMiniPlayer(AudioState("a", "Voz.m4a", playing = true, positionMs = 65_000, durationMs = 180_000), { toggled++ }, {})
+                AudioMiniPlayer(AudioState("a", "Voz.m4a", playing = true, positionMs = 65_000, durationMs = 180_000), {
+                    toggled++
+                }, {})
             }
         }
         compose.onNodeWithText("1:05 de 3:00").assertExists()

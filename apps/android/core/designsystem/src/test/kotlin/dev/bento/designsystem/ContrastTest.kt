@@ -19,7 +19,13 @@ class ContrastTest {
     private data class Pair3(val fg: String, val bg: String, val fgColor: Color, val bgColor: Color)
 
     private fun textPairs(c: BentoColors, light: Boolean): List<Pair3> = buildList {
-        val surfaces = listOf("tray" to c.tray, "surface" to c.surface, "raised" to c.raised, "subtle" to c.subtle, "sunken" to c.sunken)
+        val surfaces = listOf(
+            "tray" to c.tray,
+            "surface" to c.surface,
+            "raised" to c.raised,
+            "subtle" to c.subtle,
+            "sunken" to c.sunken
+        )
         for ((fg, color) in listOf("ink" to c.ink, "ink-muted" to c.inkMuted)) {
             for ((bg, bgColor) in surfaces) add(Pair3(fg, bg, color, bgColor))
             add(Pair3(fg, "accent-soft", color, c.accentSoft))
@@ -57,7 +63,8 @@ class ContrastTest {
         add(Pair3("ink-subtle (icons)", "sunken", c.inkSubtle, c.sunken))
         add(Pair3("accent-ink (nav icon)", "accent-soft", c.accentInk, c.accentSoft))
         val kinds = listOf(
-            "folder" to (c.kindFolder to c.kindFolderSoft), "pdf" to (c.kindPdf to c.kindPdfSoft), "doc" to (c.kindDoc to c.kindDocSoft),
+            "folder" to (c.kindFolder to c.kindFolderSoft), "pdf" to (c.kindPdf to c.kindPdfSoft),
+            "doc" to (c.kindDoc to c.kindDocSoft),
             "sheet" to (c.kindSheet to c.kindSheetSoft), "slides" to (c.kindSlides to c.kindSlidesSoft),
             "image" to (c.kindImage to c.kindImageSoft),
             "video" to (c.kindVideo to c.kindVideoSoft), "audio" to (c.kindAudio to c.kindAudioSoft),
@@ -85,8 +92,13 @@ class ContrastTest {
 
     @Test
     fun uiPairsMeetThreeToOne() {
-        val results = (uiPairs(BentoTokens.LightColors).map { "light" to it } + uiPairs(BentoTokens.DarkColors).map { "dark" to it })
-        val failing = results.filter { (_, p) -> ratio(p.fgColor, p.bgColor) < 3.0 }.map { (t, p) -> "$t:${p.fg}/${p.bg}" }.toSet()
+        val results = (
+            uiPairs(BentoTokens.LightColors).map { "light" to it } +
+                uiPairs(BentoTokens.DarkColors).map { "dark" to it }
+            )
+        val failing = results.filter { (_, p) ->
+            ratio(p.fgColor, p.bgColor) < 3.0
+        }.map { (t, p) -> "$t:${p.fg}/${p.bg}" }.toSet()
         assertEquals("UI pairs below 3:1 (besides the reported brand issues)", knownUiFailures, failing)
     }
 

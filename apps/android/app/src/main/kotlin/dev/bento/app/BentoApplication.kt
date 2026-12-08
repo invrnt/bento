@@ -38,7 +38,9 @@ class BentoApplication : Application(), Configuration.Provider {
     @Inject lateinit var updates: dev.bento.update.UpdateScheduler
 
     override val workManagerConfiguration: Configuration
-        get() = Configuration.Builder().setWorkerFactory(workerFactory).setMinimumLoggingLevel(android.util.Log.WARN).build()
+        get() = Configuration.Builder().setWorkerFactory(
+            workerFactory
+        ).setMinimumLoggingLevel(android.util.Log.WARN).build()
 
     override fun onCreate() {
         super.onCreate()

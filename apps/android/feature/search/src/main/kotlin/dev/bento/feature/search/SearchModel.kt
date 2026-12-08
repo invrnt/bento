@@ -23,7 +23,8 @@ enum class SearchKind(val type: SearchResultType?, val extensions: Set<String> =
     Albums(SearchResultType.ALBUM);
 
     /** The backend has no PDF/spreadsheet type: those are `document` hits narrowed by extension here. */
-    fun accepts(item: SearchItemResponse): Boolean = extensions.isEmpty() || FileKinds.extension(item.title) in extensions
+    fun accepts(item: SearchItemResponse): Boolean =
+        extensions.isEmpty() || FileKinds.extension(item.title) in extensions
 }
 
 /** Date filter: a preset ("Este mes", "El año pasado", a detected year) or a custom range from the picker. */
@@ -67,7 +68,11 @@ fun mergeDevices(facet: List<SearchDevice>, known: List<SearchDevice>): List<Sea
     val byId = LinkedHashMap<String, SearchDevice>()
     (facet + known).forEach { device ->
         val previous = byId[device.id]
-        if (previous == null || previous.name == null) byId[device.id] = device.copy(name = device.name ?: previous?.name)
+        if (previous == null ||
+            previous.name == null
+        ) {
+            byId[device.id] = device.copy(name = device.name ?: previous?.name)
+        }
     }
     return byId.values.toList()
 }
@@ -103,7 +108,9 @@ fun isPage(item: SearchItemResponse): Boolean =
     item.type == "pdf_page" || item.subtitle.orEmpty().let { MatchReasons.fold(it).startsWith("pagina") }
 
 /** Page number of a PDF hit ("Pagina 3" → 3), if any. */
-fun pageOf(item: SearchItemResponse): Int? = item.subtitle?.filter { it.isDigit() }?.toIntOrNull()?.takeIf { isPage(item) }
+fun pageOf(
+    item: SearchItemResponse
+): Int? = item.subtitle?.filter { it.isDigit() }?.toIntOrNull()?.takeIf { isPage(item) }
 
 /** Why it matched (`api/search-contract.md` `match_reasons`), strongest first. */
 enum class MatchReason {
@@ -168,7 +175,10 @@ object MatchReasons {
     private fun visible(found: List<MatchReason>): List<MatchReason> =
         found.filterNot { it == MatchReason.Meaning }.ifEmpty { listOf(MatchReason.Generic) }
 
-    fun fold(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase(Locale.ROOT)
+    fun fold(value: String): String = Normalizer.normalize(
+        value,
+        Normalizer.Form.NFD
+    ).replace(Regex("\\p{M}"), "").lowercase(Locale.ROOT)
 }
 
 /** A snippet of matched text with its `[start, end)` highlight ranges (UTF-16 offsets, clamped to the text). */
@@ -219,4 +229,6 @@ private const val MIN_TOKEN = 2
 
 /** Years to suggest ("2024", "2023") from the timeline's month index, newest first. */
 fun detectedYears(months: List<String>, today: LocalDate, max: Int = 3): List<Int> =
-    months.mapNotNull { it.take(4).toIntOrNull() }.distinct().filter { it < today.year - 1 }.sortedDescending().take(max)
+    months.mapNotNull {
+        it.take(4).toIntOrNull()
+    }.distinct().filter { it < today.year - 1 }.sortedDescending().take(max)

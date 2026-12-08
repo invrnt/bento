@@ -46,7 +46,12 @@ class ContentFiles(
     }
 
     /** `Descargar al teléfono` into a SAF document the person created. */
-    suspend fun saveTo(resolver: ContentResolver, target: Uri, assetId: String, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
+    suspend fun saveTo(
+        resolver: ContentResolver,
+        target: Uri,
+        assetId: String,
+        onProgress: (Long, Long) -> Unit = { _, _ -> }
+    ) {
         withContext(Dispatchers.IO) {
             val out = resolver.openOutputStream(target, "wt") ?: error("cannot open target")
             out.use { stream(assetId, it, onProgress) }
@@ -54,7 +59,10 @@ class ContentFiles(
     }
 
     /** Text for the in-app viewer; null when larger than [limit]. */
-    suspend fun text(assetId: String, limit: Long = TEXT_LIMIT): String? = http.execute("GET", AssetPaths.content(assetId)) { response ->
+    suspend fun text(
+        assetId: String,
+        limit: Long = TEXT_LIMIT
+    ): String? = http.execute("GET", AssetPaths.content(assetId)) { response ->
         val length = response.body.contentLength()
         if (length > limit) return@execute null
         val out = java.io.ByteArrayOutputStream()

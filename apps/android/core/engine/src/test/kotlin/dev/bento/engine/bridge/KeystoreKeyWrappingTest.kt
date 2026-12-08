@@ -79,10 +79,11 @@ class KeystoreKeyWrappingTest {
         var created = 0
         var deleted = 0
 
-        override fun key(): SecretKey = current ?: KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also {
-            created += 1
-            current = it
-        }
+        override fun key(): SecretKey =
+            current ?: KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also {
+                created += 1
+                current = it
+            }
 
         override fun existingKey(): SecretKey? = current
 

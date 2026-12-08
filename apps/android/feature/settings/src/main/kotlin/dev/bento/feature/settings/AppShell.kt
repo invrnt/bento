@@ -94,7 +94,10 @@ private fun unlock(activity: Activity, lock: AppLockState) {
 
 @Composable
 fun LockScreen(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().background(BentoTheme.colors.tray).safeDrawingPadding(), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.fillMaxSize().background(BentoTheme.colors.tray).safeDrawingPadding(),
+        contentAlignment = Alignment.Center
+    ) {
         Column(
             Modifier.padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

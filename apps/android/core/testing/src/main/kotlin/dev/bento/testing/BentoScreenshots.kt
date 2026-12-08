@@ -53,7 +53,12 @@ object BentoScreenshots {
         capture(rule, directory, name, variants, content)
 
     /** Captures only [landscape] to `<directory>/<name>/landscape.png`; the test must run under [LANDSCAPE_QUALIFIERS]. */
-    fun captureLandscape(rule: ComposeContentTestRule, directory: String, name: String, content: @Composable () -> Unit) =
+    fun captureLandscape(
+        rule: ComposeContentTestRule,
+        directory: String,
+        name: String,
+        content: @Composable () -> Unit
+    ) =
         capture(rule, directory, name, listOf(landscape), content)
 
     private fun capture(
@@ -69,7 +74,11 @@ object BentoScreenshots {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, variant.fontScale)) {
                 BentoTheme(darkTheme = variant.dark, reducedMotion = true) {
-                    Box(Modifier.testTag(TAG).size(variant.width.dp, variant.height.dp).background(BentoTheme.colors.tray)) {
+                    Box(
+                        Modifier.testTag(
+                            TAG
+                        ).size(variant.width.dp, variant.height.dp).background(BentoTheme.colors.tray)
+                    ) {
                         content()
                     }
                 }

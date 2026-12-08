@@ -40,7 +40,8 @@ internal class Journey(val compose: ComposeTestRule) {
     var scenario: ActivityScenario<MainActivity>? = null
 
     fun launch(intent: Intent? = null) {
-        scenario = if (intent == null) ActivityScenario.launch(MainActivity::class.java) else ActivityScenario.launch(intent)
+        scenario =
+            if (intent == null) ActivityScenario.launch(MainActivity::class.java) else ActivityScenario.launch(intent)
     }
 
     fun relaunch() {
@@ -48,7 +49,10 @@ internal class Journey(val compose: ComposeTestRule) {
         launch()
     }
 
-    fun appLink(link: String): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setClass(context, MainActivity::class.java)
+    fun appLink(link: String): Intent = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse(link)
+    ).setClass(context, MainActivity::class.java)
 
     fun waitText(text: String, timeoutMs: Long = 60_000, substring: Boolean = false) = waitFor(
         hasText(text, substring = substring),
@@ -58,7 +62,9 @@ internal class Journey(val compose: ComposeTestRule) {
     /** [merged]: match merged nodes (a button's text and its click action live on one node only after merging). */
     fun waitFor(matcher: SemanticsMatcher, timeoutMs: Long = 60_000, merged: Boolean = false) {
         try {
-            compose.waitUntil(timeoutMs) { compose.onAllNodes(matcher, useUnmergedTree = !merged).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(timeoutMs) {
+                compose.onAllNodes(matcher, useUnmergedTree = !merged).fetchSemanticsNodes().isNotEmpty()
+            }
         } catch (timeout: ComposeTimeoutException) {
             dumpScreen("timeout")
             throw AssertionError("Timed out waiting for ${matcher.description}", timeout)
@@ -112,7 +118,9 @@ internal class Journey(val compose: ComposeTestRule) {
         Thread.sleep(400)
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: return
         val dir = java.io.File(context.getExternalFilesDir(null), "journeys").apply { mkdirs() }
-        java.io.File(dir, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        java.io.File(dir, "$name.png").outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
     }
 
     fun clipboard(text: String) = InstrumentationRegistry.getInstrumentation().runOnMainSync {
@@ -161,7 +169,15 @@ internal class HostDevice(port: Int) {
             connection.outputStream.use { it.write(body.toByteArray()) }
         }
         val code = connection.responseCode
-        val text = (if (code < 400) connection.inputStream else connection.errorStream)?.bufferedReader()?.readText().orEmpty()
+        val text = (
+            if (code <
+                400
+            ) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
+            )?.bufferedReader()?.readText().orEmpty()
         check(code < 400) { "$method $path → $code $text" }
         return if (text.isBlank()) JSONObject() else JSONObject(text)
     }
@@ -170,7 +186,10 @@ internal class HostDevice(port: Int) {
     fun ensureVault(): String? {
         if (call("GET", "/account").getString("step") != "authorized") {
             call("POST", "/account/login/phone", """{"phone":"+573001234567"}""")
-            check(call("POST", "/account/login/code", """{"code":"${Journey.FAKE_CODE}"}""").getString("step") == "authorized")
+            check(
+                call("POST", "/account/login/code", """{"code":"${Journey.FAKE_CODE}"}""").getString("step") ==
+                    "authorized"
+            )
         }
         return when (call("GET", "/vault").getString("state")) {
             "no_vault" -> call("POST", "/vault").getString("recovery_code")
@@ -183,7 +202,9 @@ internal class HostDevice(port: Int) {
         while (System.currentTimeMillis() < deadline) {
             val pairing = call("GET", "/pairing/$id")
             if (pairing.getString("state") == state) return pairing
-            check(pairing.getString("state") !in setOf("failed", "expired", "cancelled", "rejected")) { "pairing ended: $pairing" }
+            check(pairing.getString("state") !in setOf("failed", "expired", "cancelled", "rejected")) {
+                "pairing ended: $pairing"
+            }
             Thread.sleep(250)
         }
         error("pairing $id never reached $state")

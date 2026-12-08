@@ -13,15 +13,17 @@ package dev.bento.buildlogic
 class OpenApiKotlinGenerator(
     spec: Map<String, Any?>,
     private val packageName: String,
-    private val excludedOperations: Set<String> = emptySet(),
+    private val excludedOperations: Set<String> = emptySet()
 ) {
-    private val schemas: Map<String, Map<String, Any?>> = spec.obj("components").obj("schemas").mapValues { it.value.asObj() }
+    private val schemas: Map<String, Map<String, Any?>> = spec.obj("components").obj("schemas").mapValues {
+        it.value.asObj()
+    }
     private val paths: Map<String, Any?> = spec.obj("paths")
 
     /** File name -> content, deterministic. */
     fun generate(): Map<String, String> = linkedMapOf(
         "Dtos.kt" to models(),
-        "BentoEndpoints.kt" to endpoints(),
+        "BentoEndpoints.kt" to endpoints()
     )
 
     // region models
@@ -91,7 +93,13 @@ class OpenApiKotlinGenerator(
     // endregion
 
     // region endpoints
-    private data class Param(val wire: String, val name: String, val type: String, val default: String?, val location: String)
+    private data class Param(
+        val wire: String,
+        val name: String,
+        val type: String,
+        val default: String?,
+        val location: String
+    )
 
     private fun endpoints(): String = buildString {
         header()
@@ -153,7 +161,10 @@ class OpenApiKotlinGenerator(
             appendLine("    ): $responseType =")
         }
         var kotlinPath = path
-        for (param in pathParams) kotlinPath = kotlinPath.replace("{${param.wire}}", "\${transport.encodePath(${param.name})}")
+        for (param in pathParams) {
+            kotlinPath =
+                kotlinPath.replace("{${param.wire}}", "\${transport.encodePath(${param.name})}")
+        }
         appendLine("        transport.call(")
         appendLine("            method = ${literal(method.uppercase())},")
         appendLine("            path = \"$kotlinPath\",")
@@ -174,7 +185,13 @@ class OpenApiKotlinGenerator(
         val schema = raw.obj("schema")
         val required = raw["required"] == true
         val (type, default) = propertyType(schema, required)
-        return Param(raw["name"].toString(), identifier(camel(raw["name"].toString())), type, default, raw["in"].toString())
+        return Param(
+            raw["name"].toString(),
+            identifier(camel(raw["name"].toString())),
+            type,
+            default,
+            raw["in"].toString()
+        )
     }
 
     private fun queryValue(param: Param): String {
@@ -191,11 +208,24 @@ class OpenApiKotlinGenerator(
     private fun serializerOf(type: String): String {
         val base = type.removeSuffix("?")
         val core = when {
-            base.startsWith("List<") -> "kotlinx.serialization.builtins.ListSerializer(${serializerOf(base.removePrefix("List<").removeSuffix(">"))})"
-            base.startsWith("Map<String, ") -> "kotlinx.serialization.builtins.MapSerializer(String.serializer(), ${serializerOf(base.removePrefix("Map<String, ").removeSuffix(">"))})"
+            base.startsWith(
+                "List<"
+            ) -> "kotlinx.serialization.builtins.ListSerializer(${serializerOf(
+                base.removePrefix("List<").removeSuffix(">")
+            )})"
+
+            base.startsWith(
+                "Map<String, "
+            ) -> "kotlinx.serialization.builtins.MapSerializer(String.serializer(), ${serializerOf(
+                base.removePrefix("Map<String, ").removeSuffix(">")
+            )})"
+
             base == "JsonElement" -> "JsonElement.serializer()"
+
             base == "JsonObject" -> "JsonObject.serializer()"
+
             base in setOf("String", "Long", "Double", "Boolean") -> "$base.serializer()"
+
             else -> "$base.serializer()"
         }
         return if (type.endsWith("?")) "$core.nullable" else core
@@ -212,18 +242,29 @@ class OpenApiKotlinGenerator(
         if (schema.containsKey("oneOf") || schema.containsKey("allOf")) return "JsonElement"
         return when (schema["type"]) {
             "string" -> "String"
+
             "integer" -> "Long"
+
             "number" -> "Double"
+
             "boolean" -> "Boolean"
+
             "array" -> "List<${schema["items"]?.asObj()?.let { typeOf(it, true) } ?: "JsonElement"}>"
+
             "object" -> {
                 val additional = schema["additionalProperties"]
                 when {
                     schema.obj("properties").isNotEmpty() -> "JsonObject"
-                    additional is Map<*, *> && additional.isNotEmpty() -> "Map<String, ${typeOf(additional.asObj(), true)}>"
+
+                    additional is Map<*, *> && additional.isNotEmpty() -> "Map<String, ${typeOf(
+                        additional.asObj(),
+                        true
+                    )}>"
+
                     else -> "JsonObject"
                 }
             }
+
             else -> "JsonElement"
         }
     }
@@ -292,7 +333,7 @@ class OpenApiKotlinGenerator(
         val KEYWORDS = setOf(
             "as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface",
             "is", "null", "object", "package", "return", "super", "this", "throw", "true", "try", "typealias",
-            "typeof", "val", "var", "when", "while",
+            "typeof", "val", "var", "when", "while"
         )
     }
 }

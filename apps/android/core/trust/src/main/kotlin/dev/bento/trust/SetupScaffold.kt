@@ -76,7 +76,10 @@ fun SetupScaffold(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding()
     ) {
-        Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+        Box(
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
             if (onBack != null) BentoIconButton(BentoIcons.ArrowLeft, backLabel, onBack)
         }
         Column(
@@ -120,7 +123,12 @@ fun SetupScaffold(
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+                Column(
+                    Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    actions()
+                }
             }
         }
     }

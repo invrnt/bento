@@ -81,7 +81,9 @@ class ChaquopyEngineRuntime(
             remaining = result["remaining"]?.jsonPrimitive?.intOrNull ?: 0,
             nextEligibleAtEpochMs = result["next_eligible_at"]?.jsonPrimitive?.longOrNull,
             stoppedReason = runCatching {
-                WorkerRunResult.StopReason.valueOf(result["stopped_reason"]?.jsonPrimitive?.content.orEmpty().uppercase())
+                WorkerRunResult.StopReason.valueOf(
+                    result["stopped_reason"]?.jsonPrimitive?.content.orEmpty().uppercase()
+                )
             }.getOrDefault(WorkerRunResult.StopReason.ERROR)
         )
     }

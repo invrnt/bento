@@ -26,15 +26,32 @@ class SettingsScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(compose, "screenshots", name, content)
+    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(
+        compose,
+        "screenshots",
+        name,
+        content
+    )
 
     private val now = java.time.Instant.parse("2026-11-24T10:00:00Z").toEpochMilli()
     private fun folder(id: String, name: String, kind: BucketKind, count: Int, bytes: Long) =
         BucketRow(id, id, name, kind, count, sizeBytes = bytes, recommended = kind == BucketKind.Camera)
 
     private val buckets = listOf(
-        folder("b_cam", "Cámara", BucketKind.Camera, 1240, 6_400_000_000).copy(sourceId = "s1", enabled = true, pending = 340),
-        folder("b_shots", "Capturas de pantalla", BucketKind.Screenshots, 96, 120_000_000).copy(sourceId = "s2", enabled = true),
+        folder(
+            "b_cam",
+            "Cámara",
+            BucketKind.Camera,
+            1240,
+            6_400_000_000
+        ).copy(sourceId = "s1", enabled = true, pending = 340),
+        folder(
+            "b_shots",
+            "Capturas de pantalla",
+            BucketKind.Screenshots,
+            96,
+            120_000_000
+        ).copy(sourceId = "s2", enabled = true),
         folder("b_wa", "WhatsApp Images", BucketKind.Messaging, 3012, 2_400_000_000)
     )
 
@@ -67,10 +84,15 @@ class SettingsScreenshotTest {
         location = true,
         buckets = buckets,
         settings = PhoneSettings(revision = 1),
-        status = BackupStatus(pending = 340, waiting = mapOf("wifi" to 340), lastBackupAt = "2026-11-24T09:57:00+00:00"),
+        status = BackupStatus(
+            pending = 340,
+            waiting = mapOf("wifi" to 340),
+            lastBackupAt = "2026-11-24T09:57:00+00:00"
+        ),
         policy = BackupPolicy()
     )
-    private val account = TelegramAccountResponse("Ana García", "+57 •••• 4567", premium = false, userId = 1, username = "ana")
+    private val account =
+        TelegramAccountResponse("Ana García", "+57 •••• 4567", premium = false, userId = 1, username = "ana")
     private val vault = BentoJson.decodeFromString(
         VaultStatusResponse.serializer(),
         """{"created_at":"2026-01-01T00:00:00+00:00","devices_count":3,"other_vaults":0,"recovery_kit_saved":true,"state":"ready",
@@ -87,11 +109,20 @@ class SettingsScreenshotTest {
         appVersion = "0.1.0"
     )
 
-    @Test fun backupWaitingWifi() = shot("backup-waiting-wifi") { BackupSettingsContent(base, BackupActions(), now, onBack = {}) }
+    @Test fun backupWaitingWifi() = shot("backup-waiting-wifi") {
+        BackupSettingsContent(base, BackupActions(), now, onBack = {})
+    }
 
     @Test fun backupDone() = shot("backup-done") {
-        BackupSettingsContent(base.copy(status = BackupStatus(lastBackupAt = "2026-11-24T09:57:00+00:00")), BackupActions(), now, onBack = {
-        })
+        BackupSettingsContent(
+            base.copy(
+                status = BackupStatus(lastBackupAt = "2026-11-24T09:57:00+00:00")
+            ),
+            BackupActions(),
+            now,
+            onBack = {
+            }
+        )
     }
 
     @Test fun backupPartial() = shot("backup-partial") {
@@ -113,19 +144,36 @@ class SettingsScreenshotTest {
     }
 
     @Test fun backupPausedLowBatteryStalled() = shot("backup-paused-stalled") {
-        BackupSettingsContent(base.copy(policy = BackupPolicy(effectivePaused = true), stalled = true), BackupActions(), now, onBack = {})
+        BackupSettingsContent(
+            base.copy(
+                policy = BackupPolicy(effectivePaused = true),
+                stalled = true
+            ),
+            BackupActions(),
+            now,
+            onBack = {
+            }
+        )
     }
 
     @Test fun backupOffDenied() = shot("backup-off-denied") {
         BackupSettingsContent(
-            base.copy(access = MediaAccess.Denied, deniedThisSession = true, buckets = buckets.map { it.copy(enabled = false) }),
+            base.copy(
+                access = MediaAccess.Denied,
+                deniedThisSession = true,
+                buckets = buckets.map {
+                    it.copy(enabled = false)
+                }
+            ),
             BackupActions(),
             now,
             onBack = {}
         )
     }
 
-    @Test fun backupLoading() = shot("backup-loading") { BackupSettingsContent(BackupUiState(), BackupActions(), now, onBack = {}) }
+    @Test fun backupLoading() = shot("backup-loading") {
+        BackupSettingsContent(BackupUiState(), BackupActions(), now, onBack = {})
+    }
 
     @Test fun backupError() = shot("backup-error") {
         BackupSettingsContent(BackupUiState(loading = false, loadFailed = true), BackupActions(), now, onBack = {})
@@ -178,7 +226,9 @@ class SettingsScreenshotTest {
         )
     }
 
-    @Test fun freeUpDone() = shot("free-up-done") { FreeUpSheetBody(FreeUpState.Done(860, 3_200_000_000), BackupActions()) }
+    @Test fun freeUpDone() = shot("free-up-done") {
+        FreeUpSheetBody(FreeUpState.Done(860, 3_200_000_000), BackupActions())
+    }
 
     @Test fun storage() = shot("storage") {
         StorageContent(
@@ -207,7 +257,9 @@ class SettingsScreenshotTest {
         )
     }
 
-    @Test fun account() = shot("account") { AccountPage(settings, SettingsActions(), SettingsNavigation(), onBack = {}) }
+    @Test fun account() = shot("account") {
+        AccountPage(settings, SettingsActions(), SettingsNavigation(), onBack = {})
+    }
 
     @Test fun search() = shot("search") { SearchPage(settings, SettingsActions(), onBack = {}) }
 
@@ -217,11 +269,15 @@ class SettingsScreenshotTest {
         AdvancedPage(settings.copy(diagnostic = DiagnosticResult.Saved), SettingsActions(), onBack = {})
     }
 
-    @Test fun about() = shot("about") { AboutPage(settings, SettingsActions(), "https://bento.example", onBack = {}) {} }
+    @Test fun about() = shot("about") {
+        AboutPage(settings, SettingsActions(), "https://bento.example", onBack = {}) {}
+    }
 
     @Test fun licenses() = shot("licenses") { LicensesPage(onBack = {}) }
 
-    @Test fun resetSheet() = shot("reset") { Column { ResetSheetBody("RESTABLECER", rememberTextFieldState(), SettingsActions()) } }
+    @Test fun resetSheet() = shot("reset") {
+        Column { ResetSheetBody("RESTABLECER", rememberTextFieldState(), SettingsActions()) }
+    }
 
     @Test fun locked() = shot("locked") { LockScreen(onUnlock = {}) }
 }

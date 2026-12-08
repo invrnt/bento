@@ -11,30 +11,72 @@ class OpenApiKotlinGeneratorTest {
                 "get" to mapOf(
                     "operationId" to "photos_timeline_api_photos_timeline_get",
                     "parameters" to listOf(
-                        mapOf("in" to "query", "name" to "cursor", "required" to false,
-                            "schema" to mapOf("anyOf" to listOf(mapOf("type" to "string"), mapOf("type" to "null")))),
-                        mapOf("in" to "query", "name" to "limit", "required" to false,
-                            "schema" to mapOf("type" to "integer", "default" to 50)),
-                        mapOf("in" to "query", "name" to "type", "required" to false,
-                            "schema" to mapOf("anyOf" to listOf(mapOf("\$ref" to "#/components/schemas/Kind"), mapOf("type" to "null")))),
+                        mapOf(
+                            "in" to "query",
+                            "name" to "cursor",
+                            "required" to false,
+                            "schema" to mapOf("anyOf" to listOf(mapOf("type" to "string"), mapOf("type" to "null")))
+                        ),
+                        mapOf(
+                            "in" to "query",
+                            "name" to "limit",
+                            "required" to false,
+                            "schema" to mapOf("type" to "integer", "default" to 50)
+                        ),
+                        mapOf(
+                            "in" to "query",
+                            "name" to "type",
+                            "required" to false,
+                            "schema" to
+                                mapOf(
+                                    "anyOf" to
+                                        listOf(mapOf("\$ref" to "#/components/schemas/Kind"), mapOf("type" to "null"))
+                                )
+                        )
                     ),
-                    "responses" to mapOf("200" to mapOf("content" to mapOf("application/json" to mapOf(
-                        "schema" to mapOf("\$ref" to "#/components/schemas/Page"),
-                    )))),
-                ),
+                    "responses" to mapOf(
+                        "200" to mapOf(
+                            "content" to mapOf(
+                                "application/json" to mapOf(
+                                    "schema" to mapOf("\$ref" to "#/components/schemas/Page")
+                                )
+                            )
+                        )
+                    )
+                )
             ),
             "/api/assets/{asset_id}" to mapOf(
                 "patch" to mapOf(
                     "operationId" to "rename_asset_api_assets__asset_id__patch",
-                    "parameters" to listOf(mapOf("in" to "path", "name" to "asset_id", "required" to true,
-                        "schema" to mapOf("type" to "string"))),
-                    "requestBody" to mapOf("content" to mapOf("application/json" to mapOf(
-                        "schema" to mapOf("\$ref" to "#/components/schemas/Page"),
-                    ))),
-                    "responses" to mapOf("200" to mapOf("content" to mapOf("application/json" to mapOf("schema" to emptyMap<String, Any>())))),
+                    "parameters" to listOf(
+                        mapOf(
+                            "in" to "path",
+                            "name" to "asset_id",
+                            "required" to true,
+                            "schema" to mapOf("type" to "string")
+                        )
+                    ),
+                    "requestBody" to mapOf(
+                        "content" to mapOf(
+                            "application/json" to mapOf(
+                                "schema" to mapOf("\$ref" to "#/components/schemas/Page")
+                            )
+                        )
+                    ),
+                    "responses" to
+                        mapOf(
+                            "200" to
+                                mapOf(
+                                    "content" to mapOf("application/json" to mapOf("schema" to emptyMap<String, Any>()))
+                                )
+                        )
                 ),
-                "get" to mapOf("operationId" to "asset_thumbnail_api_assets__asset_id__get", "responses" to emptyMap<String, Any>()),
-            ),
+                "get" to
+                    mapOf(
+                        "operationId" to "asset_thumbnail_api_assets__asset_id__get",
+                        "responses" to emptyMap<String, Any>()
+                    )
+            )
         ),
         "components" to mapOf(
             "schemas" to mapOf(
@@ -49,11 +91,11 @@ class OpenApiKotlinGeneratorTest {
                         "taken_at" to mapOf("anyOf" to listOf(mapOf("type" to "string"), mapOf("type" to "null"))),
                         "details" to mapOf("type" to "object", "additionalProperties" to true),
                         "paths" to mapOf("type" to "object", "additionalProperties" to mapOf("type" to "string")),
-                        "in" to mapOf("type" to "integer"),
-                    ),
-                ),
-            ),
-        ),
+                        "in" to mapOf("type" to "integer")
+                    )
+                )
+            )
+        )
     )
 
     private val files = OpenApiKotlinGenerator(spec, "dev.bento.api.generated", setOf("assetThumbnail")).generate()

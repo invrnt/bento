@@ -42,7 +42,9 @@ fun AlbumMenu(onRename: () -> Unit, onDelete: () -> Unit) {
             { open = true },
             modifier = Modifier.testTag(CollectionsTestTags.AlbumMenu)
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = BentoShapes.lg, containerColor = c.raised) {
+        DropdownMenu(expanded = open, onDismissRequest = {
+            open = false
+        }, shape = BentoShapes.lg, containerColor = c.raised) {
             @Composable
             fun item(icon: ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) = DropdownMenuItem(
                 text = { Text(label, color = if (danger) c.dangerInk else c.ink, style = BentoTheme.typography.body) },
@@ -54,7 +56,12 @@ fun AlbumMenu(onRename: () -> Unit, onDelete: () -> Unit) {
                 modifier = Modifier.heightIn(min = 48.dp)
             )
             item(BentoIcons.PencilLine, stringResource(StringsR.string.collections_album_rename), onClick = onRename)
-            item(BentoIcons.Trash2, stringResource(StringsR.string.collections_album_delete), danger = true, onClick = onDelete)
+            item(
+                BentoIcons.Trash2,
+                stringResource(StringsR.string.collections_album_delete),
+                danger = true,
+                onClick = onDelete
+            )
         }
     }
 }

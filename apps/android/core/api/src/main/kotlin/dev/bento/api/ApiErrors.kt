@@ -48,8 +48,12 @@ sealed class ApiException(message: String, cause: Throwable? = null) : Exception
 
     val isRetryable: Boolean
         get() = when (this) {
-            is Http -> kind == ApiErrorKind.RATE_LIMITED || kind == ApiErrorKind.UNAVAILABLE || kind == ApiErrorKind.SERVER
+            is Http ->
+                kind == ApiErrorKind.RATE_LIMITED || kind == ApiErrorKind.UNAVAILABLE ||
+                    kind == ApiErrorKind.SERVER
+
             is EngineUnavailable, is Stalled, is Network -> true
+
             is Decoding -> false
         }
 }
@@ -72,12 +76,17 @@ object ApiErrors {
     }
 
     fun from(status: Int, body: String?, retryAfter: String? = null): ApiException.Http {
-        val root = body?.takeIf { it.isNotBlank() }?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        val root = body?.takeIf {
+            it.isNotBlank()
+        }?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
         val error = root?.get("error") as? JsonObject
         val detail = root?.get("detail")
         val code = error?.string("code")
             ?: if (status == 422 && detail is JsonArray) "validation_failed" else defaultCode(status)
-        val message = error?.string("message") ?: (detail?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }) ?: code
+        val message =
+            error?.string("message")
+                ?: (detail?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull })
+                ?: code
         return ApiException.Http(
             status = status,
             kind = kindFor(status),

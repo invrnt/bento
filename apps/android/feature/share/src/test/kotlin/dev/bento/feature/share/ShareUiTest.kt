@@ -42,7 +42,9 @@ class ShareUiTest {
     fun unreadableItemsAreNamed() {
         body(ShareFixtures.mixed, ShareActions())
         compose.onNodeWithText("No se puede leer").assertExists()
-        compose.onNodeWithText("1 archivo ya no está disponible en la otra app. Lo verás en Actividad.\nRecibo.pdf").assertExists()
+        compose.onNodeWithText(
+            "1 archivo ya no está disponible en la otra app. Lo verás en Actividad.\nRecibo.pdf"
+        ).assertExists()
         compose.onNodeWithText("Añadir a álbum").assertDoesNotExist()
     }
 
@@ -51,7 +53,9 @@ class ShareUiTest {
         var closed = 0
         var state by mutableStateOf(ShareFixtures.note)
         compose.setContent {
-            BentoTheme { ShareSheetBody(state, FolderBrowserState(loading = false), ShareActions(onClose = { closed++ })) }
+            BentoTheme {
+                ShareSheetBody(state, FolderBrowserState(loading = false), ShareActions(onClose = { closed++ }))
+            }
         }
         compose.onNodeWithText("Se guardará como la nota «Lista de compras.txt».").assertExists()
         state = ShareState(loading = false)

@@ -77,13 +77,23 @@ internal fun FilterRow(state: SearchState, actions: SearchActions) {
             onRemove = { actions.onDevice(null) }
         )
         if (filters.active) {
-            BentoChip(stringResource(StringsR.string.search_empty_remove_filters), actions.onClearFilters, trailingIcon = BentoIcons.X)
+            BentoChip(
+                stringResource(StringsR.string.search_empty_remove_filters),
+                actions.onClearFilters,
+                trailingIcon = BentoIcons.X
+            )
         }
     }
 }
 
 @Composable
-private fun SearchFilterChip(name: String, value: String?, icon: ImageVector, onOpen: () -> Unit, onRemove: () -> Unit) {
+private fun SearchFilterChip(
+    name: String,
+    value: String?,
+    icon: ImageVector,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit
+) {
     val description = value?.let { stringResource(StringsR.string.common_label_value, name, it) } ?: name
     val removeLabel = value?.let { stringResource(StringsR.string.search_filter_remove, name) }
     BentoChip(
@@ -94,7 +104,11 @@ private fun SearchFilterChip(name: String, value: String?, icon: ImageVector, on
         role = Role.DropdownList,
         modifier = Modifier.semantics {
             contentDescription = description
-            if (removeLabel != null) customActions = listOf(CustomAccessibilityAction(removeLabel) { onRemove().let { true } })
+            if (removeLabel !=
+                null
+            ) {
+                customActions = listOf(CustomAccessibilityAction(removeLabel) { onRemove().let { true } })
+            }
         }
     )
 }
@@ -108,7 +122,10 @@ internal fun FilterPane(state: SearchState, actions: SearchActions, modifier: Mo
         item { SectionHeader(stringResource(StringsR.string.search_filters_title)) }
         item { SectionHeader(stringResource(StringsR.string.search_filter_kind)) }
         item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 SearchKind.entries.forEach { kind ->
                     BentoFilterChip(kindLabel(kind), selected = filters.kind == kind, onSelectedChange = {
                         actions.onKind(if (it) kind else null)
@@ -130,7 +147,10 @@ internal fun FilterPane(state: SearchState, actions: SearchActions, modifier: Mo
         }
         item { SectionHeader(stringResource(StringsR.string.search_filter_origin)) }
         item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OriginFilter.entries.forEach { origin ->
                     BentoFilterChip(originLabel(origin), selected = filters.origin == origin, onSelectedChange = {
                         actions.onOrigin(if (it) origin else null)

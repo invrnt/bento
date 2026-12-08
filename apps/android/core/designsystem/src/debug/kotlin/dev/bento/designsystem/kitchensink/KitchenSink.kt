@@ -103,7 +103,9 @@ public fun KitchenSinkScreen() {
                 }
                 items(BentoSpecimens, key = { it.name }) { specimen ->
                     SectionHeader(specimen.name)
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).background(BentoTheme.colors.surface)) { specimen.content() }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).background(BentoTheme.colors.surface)) {
+                        specimen.content()
+                    }
                 }
                 item { Box(Modifier.padding(64.dp)) }
             }

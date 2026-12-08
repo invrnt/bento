@@ -99,7 +99,9 @@ object BackupChooser {
         sources: List<BackupSourceResponse>,
         thumbnails: (String) -> List<Uri> = { emptyList() }
     ): List<BucketRow> {
-        val bySource = sources.filter { it.kind == BackupRepository.MEDIA_STORE && it.bucketId != null }.associateBy { it.bucketId }
+        val bySource = sources.filter {
+            it.kind == BackupRepository.MEDIA_STORE && it.bucketId != null
+        }.associateBy { it.bucketId }
         val rows = suggestions.map { s ->
             val source = s.bucketId?.let(bySource::get)
             BucketRow(

@@ -186,7 +186,12 @@ class CollectionsUiTest {
         val log = mutableListOf<String>()
         compose.setContent {
             BentoTheme(reducedMotion = true) {
-                CollectionsContent(MediaSamples.albums, false, AccountSummary("Ana", AvatarStatus.Idle), navigation(log))
+                CollectionsContent(
+                    MediaSamples.albums,
+                    false,
+                    AccountSummary("Ana", AvatarStatus.Idle),
+                    navigation(log)
+                )
             }
         }
         compose.onNodeWithText("Favoritos").performClick()
@@ -216,16 +221,24 @@ class CollectionsUiTest {
         val emptied = mutableListOf<Unit>()
         compose.setContent {
             BentoTheme(reducedMotion = true) {
-                TrashContent(sampleTrash, false, false, 3 to 2_580_000L, remember { BentoSnackbarHostState() }, {}, {}, {}, {}, {
-                    emptied +=
-                        Unit
-                }, {}, nowMs = NOW)
+                TrashContent(
+                    sampleTrash, false, false, 3 to 2_580_000L,
+                    remember {
+                        BentoSnackbarHostState()
+                    },
+                    {}, {}, {}, {}, {
+                        emptied +=
+                            Unit
+                    }, {}, nowMs = NOW
+                )
             }
         }
         compose.onNodeWithText("Se eliminará en 12 días · 2,4\u00A0MB").assertExists()
         compose.onNodeWithText("Se eliminará hoy · 0\u00A0B").assertExists()
         compose.onNodeWithText("Vaciar papelera").performClick()
-        compose.onNodeWithText("Se eliminarán para siempre 3 elementos (2,6\u00A0MB). No se puede deshacer.").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Se eliminarán para siempre 3 elementos (2,6\u00A0MB). No se puede deshacer."
+        ).assertIsDisplayed()
         compose.onAllNodesWithText("Vaciar papelera").assertCountEquals(2)
         compose.onNodeWithText("Cancelar").performClick()
         assertEquals(0, emptied.size)
@@ -248,17 +261,23 @@ class CollectionsUiTest {
         }
         compose.onNodeWithText("Factura de luz.pdf").performClick()
         compose.onNodeWithText("Eliminar para siempre").performClick()
-        compose.onNodeWithText("Se borrará de tu nube y de todos tus dispositivos. No se puede deshacer.").assertIsDisplayed()
+        compose.onNodeWithText(
+            "Se borrará de tu nube y de todos tus dispositivos. No se puede deshacer."
+        ).assertIsDisplayed()
         compose.onNodeWithText("Eliminar para siempre").performClick()
         assertEquals(listOf("t2"), purged)
-        compose.onAllNodesWithContentDescription("Restaurar", useUnmergedTree = true).assertCountEquals(sampleTrash.size)
+        compose.onAllNodesWithContentDescription(
+            "Restaurar",
+            useUnmergedTree = true
+        ).assertCountEquals(sampleTrash.size)
     }
 
     @Test
     fun `telegram import counts the selection`() {
         compose.setContent {
             BentoTheme(reducedMotion = true) {
-                TelegramMediaContent("Mensajes guardados", Loadable.Ready(sampleTelegram), "all", setOf(11L, 13L), {}, {}, {}, {}, {}, {})
+                TelegramMediaContent("Mensajes guardados", Loadable.Ready(sampleTelegram), "all", setOf(11L, 13L), {
+                }, {}, {}, {}, {}, {})
             }
         }
         compose.onNodeWithText("Importar 2").assertIsEnabled()
@@ -272,7 +291,12 @@ class CollectionsUiTest {
         compose.setContent {
             BentoTheme(reducedMotion = true) {
                 AlbumGrid(onRename = { log += "rename" }, onDelete = { confirm = true })
-                if (confirm) AlbumDeleteDialog("Viaje a Cartagena", onConfirm = { log += "delete" }, onDismiss = { confirm = false })
+                if (confirm) {
+                    AlbumDeleteDialog("Viaje a Cartagena", onConfirm = { log += "delete" }, onDismiss = {
+                        confirm =
+                            false
+                    })
+                }
             }
         }
         compose.onNodeWithContentDescription("Opciones del álbum").assertHasClickAction().performClick()
@@ -280,7 +304,9 @@ class CollectionsUiTest {
         compose.onNodeWithContentDescription("Opciones del álbum").performClick()
         compose.onNodeWithText("Eliminar álbum").performClick()
         compose.onNodeWithText("¿Eliminar «Viaje a Cartagena»?").assertIsDisplayed()
-        compose.onNodeWithText("El álbum desaparece en todos tus dispositivos. Las fotos siguen en Fotos.").assertIsDisplayed()
+        compose.onNodeWithText(
+            "El álbum desaparece en todos tus dispositivos. Las fotos siguen en Fotos."
+        ).assertIsDisplayed()
         compose.onNodeWithText("Eliminar álbum").performClick()
         assertEquals(listOf("rename", "delete"), log)
     }
@@ -306,7 +332,8 @@ class CollectionsUiTest {
     fun `telegram import is disabled without a selection`() {
         compose.setContent {
             BentoTheme(reducedMotion = true) {
-                TelegramMediaContent("Mamá", Loadable.Ready(sampleTelegram), "photo", emptySet(), {}, {}, {}, {}, {}, {})
+                TelegramMediaContent("Mamá", Loadable.Ready(sampleTelegram), "photo", emptySet(), {
+                }, {}, {}, {}, {}, {})
             }
         }
         compose.onNodeWithText("Importar 0").assertIsNotEnabled()
@@ -331,7 +358,9 @@ private fun AlbumGrid(empty: Boolean = false, onRename: () -> Unit = {}, onDelet
         onRetry = {},
         empty = {
             dev.bento.designsystem.component.EmptyState(
-                title = androidx.compose.ui.res.stringResource(dev.bento.strings.R.string.collections_album_empty_title),
+                title = androidx.compose.ui.res.stringResource(
+                    dev.bento.strings.R.string.collections_album_empty_title
+                ),
                 body = androidx.compose.ui.res.stringResource(dev.bento.strings.R.string.collections_album_empty_body),
                 icon = dev.bento.designsystem.generated.BentoIcons.SquareLibrary
             )
@@ -375,10 +404,22 @@ class CollectionsScreenshotTest(private val state: ScreenState) {
             ScreenState("collections-album") { AlbumGrid() },
             ScreenState("collections-album-empty") { AlbumGrid(empty = true) },
             ScreenState("collections-trash") {
-                TrashContent(sampleTrash, false, false, null, remember { BentoSnackbarHostState() }, {}, {}, {}, {}, {}, {}, nowMs = NOW)
+                TrashContent(
+                    sampleTrash, false, false, null,
+                    remember {
+                        BentoSnackbarHostState()
+                    },
+                    {}, {}, {}, {}, {}, {}, nowMs = NOW
+                )
             },
             ScreenState("collections-trash-empty") {
-                TrashContent(emptyList(), false, false, null, remember { BentoSnackbarHostState() }, {}, {}, {}, {}, {}, {}, nowMs = NOW)
+                TrashContent(
+                    emptyList(), false, false, null,
+                    remember {
+                        BentoSnackbarHostState()
+                    },
+                    {}, {}, {}, {}, {}, {}, nowMs = NOW
+                )
             },
             ScreenState("collections-documents") { DocumentsContent(Loadable.Ready(sampleDocs), {}, {}, {}) },
             ScreenState("collections-documents-empty") {
@@ -387,7 +428,8 @@ class CollectionsScreenshotTest(private val state: ScreenState) {
             ScreenState("collections-documents-error") { DocumentsContent(Loadable.Failed, {}, {}, {}) },
             ScreenState("collections-telegram") { TelegramImportsContent({}, {}) },
             ScreenState("collections-telegram-media") {
-                TelegramMediaContent("Mensajes guardados", Loadable.Ready(sampleTelegram), "all", setOf(11L), {}, {}, {}, {}, {}, {})
+                TelegramMediaContent("Mensajes guardados", Loadable.Ready(sampleTelegram), "all", setOf(11L), {
+                }, {}, {}, {}, {}, {})
             },
             ScreenState("collections-telegram-media-loading") {
                 Box { TelegramMediaContent("Mamá", Loadable.Loading, "all", emptySet(), {}, {}, {}, {}, {}, {}) }

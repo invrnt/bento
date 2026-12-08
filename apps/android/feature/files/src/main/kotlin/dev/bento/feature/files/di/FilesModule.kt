@@ -62,7 +62,10 @@ object FilesModule {
 
     /** Ajustes › Espacio lists and releases offline pins through this port. */
     @Provides
-    fun offlinePins(files: FilesRepository, preferences: FilesPreferences): OfflinePins = FilesOfflinePins(files, preferences)
+    fun offlinePins(
+        files: FilesRepository,
+        preferences: FilesPreferences
+    ): OfflinePins = FilesOfflinePins(files, preferences)
 
     @Provides
     fun pdfOpener(): PdfOpener = PdfOpener { file, onClose -> AndroidPdfSource(file, onClose) }
@@ -72,6 +75,10 @@ object FilesModule {
 
     @Provides
     @Singleton
-    fun audio(@ApplicationContext context: Context, @LoopbackClient client: OkHttpClient, engine: BentoEngine): AudioControls =
+    fun audio(
+        @ApplicationContext context: Context,
+        @LoopbackClient client: OkHttpClient,
+        engine: BentoEngine
+    ): AudioControls =
         AudioPlayer(context, client, engine)
 }

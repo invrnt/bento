@@ -101,14 +101,21 @@ private fun Group(content: @Composable () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Flow(content: @Composable () -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        content()
+    }
 }
 
 /** A photo-like painter from kind tokens, so screenshots need no image files. */
 @Composable
 internal fun samplePhotoBrush(seed: Int = 0): Brush {
     val c = BentoTheme.colors
-    val pairs = listOf(c.kindVideo to c.kindSheet, c.kindFolder to c.kindSlides, c.kindImage to c.kindDoc, c.kindSheet to c.kindFolder)
+    val pairs = listOf(
+        c.kindVideo to c.kindSheet,
+        c.kindFolder to c.kindSlides,
+        c.kindImage to c.kindDoc,
+        c.kindSheet to c.kindFolder
+    )
     val (a, b) = pairs[seed % pairs.size]
     return Brush.linearGradient(listOf(a, b))
 }
@@ -243,12 +250,15 @@ public val BentoSpecimens: List<Specimen> = listOf(
     Specimen("button-states") {
         Group {
             Flow {
-                BentoButtonSize.entries.forEach { BentoButton("Guardar", {}, variant = BentoButtonVariant.Primary, size = it) }
+                BentoButtonSize.entries.forEach {
+                    BentoButton("Guardar", {}, variant = BentoButtonVariant.Primary, size = it)
+                }
             }
             Flow {
                 BentoButton("Subiendo…", {}, variant = BentoButtonVariant.Primary, loading = true)
                 BentoButton("Reintentar", {}, leadingIcon = BentoIcons.RotateCw)
-                BentoButton("Continuar", {}, trailingIcon = BentoIcons.ChevronRight, variant = BentoButtonVariant.Primary, enabled = false)
+                BentoButton("Continuar", {
+                }, trailingIcon = BentoIcons.ChevronRight, variant = BentoButtonVariant.Primary, enabled = false)
             }
             BentoButton("Liberar espacio en el teléfono", {
             }, Modifier.fillMaxWidth(), variant = BentoButtonVariant.Primary, size = BentoButtonSize.Large)
@@ -258,7 +268,8 @@ public val BentoSpecimens: List<Specimen> = listOf(
         Group {
             Flow {
                 BentoIconButton(BentoIcons.Share2, "Compartir", {})
-                BentoIconButton(BentoIcons.Download, "Descargar al teléfono", {}, variant = BentoIconButtonVariant.Secondary)
+                BentoIconButton(BentoIcons.Download, "Descargar al teléfono", {
+                }, variant = BentoIconButtonVariant.Secondary)
                 BentoIconButton(BentoIcons.Plus, "Nuevo", {}, variant = BentoIconButtonVariant.Accent)
                 BentoIconButton(BentoIcons.LayoutGrid, "Vista de cuadrícula", {}, selected = true)
                 BentoIconButton(BentoIcons.EllipsisVertical, "Más opciones", {}, dense = true)
@@ -283,8 +294,17 @@ public val BentoSpecimens: List<Specimen> = listOf(
     Specimen("text-field") {
         Group {
             BentoTextField(rememberTextFieldState(), "Nombre del álbum", placeholder = "Viaje a Cartagena")
-            BentoTextField(rememberTextFieldState("Vacaciones 2024"), "Nombre del álbum", hint = "Puedes cambiarlo después.")
-            BentoTextField(rememberTextFieldState("ana@"), "Correo", error = "Escribe un correo completo.", leadingIcon = BentoIcons.User)
+            BentoTextField(
+                rememberTextFieldState("Vacaciones 2024"),
+                "Nombre del álbum",
+                hint = "Puedes cambiarlo después."
+            )
+            BentoTextField(
+                rememberTextFieldState("ana@"),
+                "Correo",
+                error = "Escribe un correo completo.",
+                leadingIcon = BentoIcons.User
+            )
             BentoTextField(
                 rememberTextFieldState("contraseña"),
                 "Contraseña de Telegram",
@@ -296,7 +316,11 @@ public val BentoSpecimens: List<Specimen> = listOf(
     },
     Specimen("code-field") {
         Group {
-            CodeField(rememberTextFieldState(), "Código de vinculación", hint = "Lo ves en el computador, en Añadir dispositivo.")
+            CodeField(
+                rememberTextFieldState(),
+                "Código de vinculación",
+                hint = "Lo ves en el computador, en Añadir dispositivo."
+            )
             CodeField(rememberTextFieldState("7KQ2M9"), "Código de vinculación")
             CodeField(rememberTextFieldState("7KQ2M9XWD4PH"), "Código de vinculación")
             CodeField(
@@ -314,13 +338,20 @@ public val BentoSpecimens: List<Specimen> = listOf(
     Specimen("segmented") {
         Group {
             SegmentedButtons(
-                listOf(SegmentOption("auto", "Automático"), SegmentOption("light", "Claro"), SegmentOption("dark", "Oscuro")),
+                listOf(
+                    SegmentOption("auto", "Automático"),
+                    SegmentOption("light", "Claro"),
+                    SegmentOption("dark", "Oscuro")
+                ),
                 selected = "light",
                 onSelect = {},
                 modifier = Modifier.fillMaxWidth()
             )
             SegmentedButtons(
-                listOf(SegmentOption("grid", "Cuadrícula", BentoIcons.LayoutGrid), SegmentOption("list", "Lista", BentoIcons.List)),
+                listOf(
+                    SegmentOption("grid", "Cuadrícula", BentoIcons.LayoutGrid),
+                    SegmentOption("list", "Lista", BentoIcons.List)
+                ),
                 selected = "grid",
                 onSelect = {},
                 iconOnly = true,
@@ -334,7 +365,8 @@ public val BentoSpecimens: List<Specimen> = listOf(
                 BentoChip("Tipo", {}, trailingIcon = BentoIcons.ChevronDown)
                 BentoFilterChip("Fotos", selected = true, onSelectedChange = {})
                 BentoFilterChip("Videos", selected = false, onSelectedChange = {})
-                BentoFilterChip("Documentos", selected = false, onSelectedChange = {}, leadingIcon = BentoIcons.FileText)
+                BentoFilterChip("Documentos", selected = false, onSelectedChange = {
+                }, leadingIcon = BentoIcons.FileText)
                 BentoChip("Este teléfono", {}, leadingIcon = BentoIcons.Smartphone, enabled = false)
             }
         }
@@ -354,7 +386,10 @@ public val BentoSpecimens: List<Specimen> = listOf(
         }
     },
     Specimen("dialog") {
-        Box(Modifier.fillMaxWidth().background(BentoTheme.colors.scrim).padding(24.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth().background(BentoTheme.colors.scrim).padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
             BentoDialogCard(
                 title = "¿Eliminar para siempre 3 archivos?",
                 consequence = "Se borrarán de tu nube y de todos tus dispositivos. No se puede deshacer.",
@@ -369,7 +404,11 @@ public val BentoSpecimens: List<Specimen> = listOf(
     Specimen("callout") {
         Group {
             Callout(tone = CalloutTone.Neutral, body = "Las miniaturas se crean en segundo plano.")
-            Callout(tone = CalloutTone.Info, title = "Respaldo activado", body = "Bento guarda tus fotos nuevas en tu nube.")
+            Callout(
+                tone = CalloutTone.Info,
+                title = "Respaldo activado",
+                body = "Bento guarda tus fotos nuevas en tu nube."
+            )
             Callout(tone = CalloutTone.Success, title = "Todo al día", body = "Tus 3 dispositivos están sincronizados.")
             Callout(
                 tone = CalloutTone.Warning,
@@ -454,7 +493,13 @@ public val BentoSpecimens: List<Specimen> = listOf(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Thumbnail(samplePhoto(2), "Foto, seleccionada", Modifier.size(96.dp), selected = true, selectionMode = true)
+                Thumbnail(
+                    samplePhoto(2),
+                    "Foto, seleccionada",
+                    Modifier.size(96.dp),
+                    selected = true,
+                    selectionMode = true
+                )
                 Thumbnail(samplePhoto(3), "Foto", Modifier.size(96.dp), selectionMode = true)
                 Thumbnail(samplePhoto(0), "Panorámica", Modifier.width(194.dp), aspectRatio = 2f)
             }
@@ -478,7 +523,9 @@ public val BentoSpecimens: List<Specimen> = listOf(
     },
     Specimen("snackbar") {
         Group {
-            BentoSnackbar(bentoSnackbarPreviewData("Se movió a la Papelera", stringResource(StringsR.string.common_action_undo)))
+            BentoSnackbar(
+                bentoSnackbarPreviewData("Se movió a la Papelera", stringResource(StringsR.string.common_action_undo))
+            )
             BentoSnackbar(bentoSnackbarPreviewData("Álbum creado", null, BentoSnackbarTone.Success))
             BentoSnackbar(
                 bentoSnackbarPreviewData(
@@ -498,17 +545,25 @@ public val BentoSpecimens: List<Specimen> = listOf(
     Specimen("kind-icon") {
         Group {
             Flow { FileKind.entries.forEach { KindIcon(it) } }
-            Flow { FileKind.entries.take(5).forEach { KindIcon(it, large = true, contentDescription = fileKindLabel(it)) } }
+            Flow {
+                FileKind.entries.take(5).forEach { KindIcon(it, large = true, contentDescription = fileKindLabel(it)) }
+            }
         }
     },
     Specimen("list-row") {
         Column(Modifier.fillMaxWidth().background(BentoTheme.colors.surface)) {
-            ListRow("Facturas", supporting = "12 archivos · hace 2 días", leading = { KindIcon(FileKind.Folder) }, onClick = {})
+            ListRow("Facturas", supporting = "12 archivos · hace 2 días", leading = {
+                KindIcon(FileKind.Folder)
+            }, onClick = {})
             ListRow("contrato-arriendo.pdf", supporting = "1,5 MB", leading = { KindIcon(FileKind.Pdf) }, trailing = {
                 BentoIconButton(BentoIcons.EllipsisVertical, "Más opciones", {}, dense = true)
             }, onClick = {})
-            ListRow("presupuesto.xlsx", supporting = "Seleccionado", leading = { KindIcon(FileKind.Sheet) }, selected = true, onClick = {})
-            ListRow("Sin conexión", leading = { BentoIcon(BentoIcons.CloudOff, null, tint = BentoTheme.colors.inkMuted) }, enabled = false)
+            ListRow("presupuesto.xlsx", supporting = "Seleccionado", leading = {
+                KindIcon(FileKind.Sheet)
+            }, selected = true, onClick = {})
+            ListRow("Sin conexión", leading = {
+                BentoIcon(BentoIcons.CloudOff, null, tint = BentoTheme.colors.inkMuted)
+            }, enabled = false)
         }
     },
     Specimen("section-header") {
@@ -530,7 +585,9 @@ public val BentoSpecimens: List<Specimen> = listOf(
     Specimen("icons") {
         Group {
             Flow {
-                BentoIconCatalog.forEach { (name, icon) -> BentoIcon(icon, name, tint = BentoTheme.colors.ink, size = 24.dp) }
+                BentoIconCatalog.forEach { (name, icon) ->
+                    BentoIcon(icon, name, tint = BentoTheme.colors.ink, size = 24.dp)
+                }
             }
         }
     },
@@ -551,8 +608,10 @@ public val BentoSpecimens: List<Specimen> = listOf(
         val c = BentoTheme.colors
         val swatches = listOf(
             "tray" to c.tray, "surface" to c.surface, "raised" to c.raised, "subtle" to c.subtle, "sunken" to c.sunken,
-            "ink" to c.ink, "ink-muted" to c.inkMuted, "ink-subtle" to c.inkSubtle, "accent" to c.accent, "accent-soft" to c.accentSoft,
-            "accent-ink" to c.accentInk, "shu" to c.shu, "success" to c.success, "warning" to c.warning, "danger" to c.danger
+            "ink" to c.ink, "ink-muted" to c.inkMuted, "ink-subtle" to c.inkSubtle, "accent" to c.accent,
+            "accent-soft" to c.accentSoft,
+            "accent-ink" to c.accentInk, "shu" to c.shu, "success" to c.success, "warning" to c.warning,
+            "danger" to c.danger
         )
         Group {
             Flow {

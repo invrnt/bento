@@ -47,7 +47,12 @@ data class RemovalResult(
 )
 
 /** A calm one-line outcome shown at the top of the list after a removal. */
-data class RemovalNotice(val name: String, val alsoRemoved: Int, val sessionOpen: Boolean, val excludedSessionsOpen: Boolean)
+data class RemovalNotice(
+    val name: String,
+    val alsoRemoved: Int,
+    val sessionOpen: Boolean,
+    val excludedSessionsOpen: Boolean
+)
 
 data class DevicesState(
     val loading: Boolean = true,
@@ -67,7 +72,10 @@ data class DevicesState(
     val vaultCreatedAt: String? = null
 ) {
     /** Devices first seen through sync that the person has not reviewed (shown at the top). */
-    val pendingReviews: List<DeviceResponse> get() = devices.filter { it.needsReview && it.removedAt == null && !it.current }
+    val pendingReviews: List<DeviceResponse> get() = devices.filter {
+        it.needsReview && it.removedAt == null &&
+            !it.current
+    }
 }
 
 @HiltViewModel
@@ -94,7 +102,12 @@ class DevicesViewModel @Inject constructor(
             }
             when (val result = attempt { devicesRepo.devices() }) {
                 is Outcome.Ok -> _state.update {
-                    it.copy(loading = false, localOnly = false, devices = sortDevices(result.value), vaultCreatedAt = status?.createdAt)
+                    it.copy(
+                        loading = false,
+                        localOnly = false,
+                        devices = sortDevices(result.value),
+                        vaultCreatedAt = status?.createdAt
+                    )
                 }
 
                 is Outcome.Err -> _state.update { it.copy(loading = false, loadFailed = it.devices.isEmpty()) }
@@ -108,7 +121,11 @@ class DevicesViewModel @Inject constructor(
         if (!visible) return
         requestsJob = viewModelScope.launch {
             while (isActive) {
-                (attempt { pairing.requests() } as? Outcome.Ok)?.let { ok -> _state.update { it.copy(requests = ok.value) } }
+                (
+                    attempt {
+                        pairing.requests()
+                    } as? Outcome.Ok
+                    )?.let { ok -> _state.update { it.copy(requests = ok.value) } }
                 delay(REQUESTS_POLL_MS)
             }
         }
@@ -131,7 +148,19 @@ class DevicesViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = attempt { devicesRepo.rename(device.id, trimmed) }) {
                 is Outcome.Ok -> _state.update { s ->
-                    s.copy(renameBusy = false, renaming = null, devices = s.devices.map { if (it.id == device.id) result.value else it })
+                    s.copy(
+                        renameBusy = false,
+                        renaming = null,
+                        devices = s.devices.map {
+                            if (it.id ==
+                                device.id
+                            ) {
+                                result.value
+                            } else {
+                                it
+                            }
+                        }
+                    )
                 }
 
                 is Outcome.Err -> _state.update { it.copy(renameBusy = false, renameFailed = true) }
@@ -185,14 +214,21 @@ class DevicesViewModel @Inject constructor(
                     )
                 }
 
-                is Outcome.Err -> _state.update { s -> s.copy(removal = s.removal?.copy(loadingPreview = false, previewFailed = true)) }
+                is Outcome.Err -> _state.update { s ->
+                    s.copy(removal = s.removal?.copy(loadingPreview = false, previewFailed = true))
+                }
             }
         }
     }
 
     fun toggleKeep(deviceId: String, keep: Boolean) = _state.update { s ->
         val removal = s.removal ?: return@update s
-        s.copy(removal = removal.copy(excluded = if (keep) removal.excluded - deviceId else removal.excluded + deviceId, failed = null))
+        s.copy(
+            removal = removal.copy(
+                excluded = if (keep) removal.excluded - deviceId else removal.excluded + deviceId,
+                failed = null
+            )
+        )
     }
 
     fun cancelRemoval() = _state.update { if (it.removal?.removing == true) it else it.copy(removal = null) }
@@ -202,7 +238,12 @@ class DevicesViewModel @Inject constructor(
         if (removal.removing) return
         _state.update { it.copy(removal = removal.copy(removing = true, failed = null)) }
         viewModelScope.launch {
-            when (val result = attempt { devicesRepo.remove(removal.device.id, removal.excluded.toList().takeIf { it.isNotEmpty() }) }) {
+            when (
+                val result =
+                    attempt {
+                        devicesRepo.remove(removal.device.id, removal.excluded.toList().takeIf { it.isNotEmpty() })
+                    }
+            ) {
                 is Outcome.Ok -> onRemoved(removal, result.value)
 
                 is Outcome.Err -> {
@@ -243,7 +284,12 @@ class DevicesViewModel @Inject constructor(
         val result = s.result ?: return@update s
         s.copy(
             result = null,
-            notice = RemovalNotice(result.removedName, result.alsoRemoved, result.sessionOpen, result.excludedSessionsOpen)
+            notice = RemovalNotice(
+                result.removedName,
+                result.alsoRemoved,
+                result.sessionOpen,
+                result.excludedSessionsOpen
+            )
         )
     }
 
@@ -253,7 +299,9 @@ class DevicesViewModel @Inject constructor(
         private const val REQUESTS_POLL_MS = 5_000L
 
         /** This phone first, then pending reviews, then most recently seen. */
-        fun sortDevices(items: List<DeviceResponse>): List<DeviceResponse> = items.filter { it.removedAt == null }.sortedWith(
+        fun sortDevices(
+            items: List<DeviceResponse>
+        ): List<DeviceResponse> = items.filter { it.removedAt == null }.sortedWith(
             compareByDescending<DeviceResponse> { it.current }.thenByDescending { it.needsReview }.thenByDescending {
                 it.lastSeenAt
                     ?: it.addedAt

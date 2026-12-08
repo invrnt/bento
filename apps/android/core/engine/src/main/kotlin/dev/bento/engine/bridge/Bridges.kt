@@ -6,7 +6,11 @@ package dev.bento.engine.bridge
  * structured results are JSON strings with snake_case keys, failures throw [BridgeException].
  * `source` arguments are an absolute path or `fd:<n>` (a descriptor owned by the caller).
  */
-open class BridgeException(val code: String, message: String, cause: Throwable? = null) : RuntimeException(message, cause) {
+open class BridgeException(
+    val code: String,
+    message: String,
+    cause: Throwable? = null
+) : RuntimeException(message, cause) {
     companion object {
         const val UNSUPPORTED = "unsupported"
         const val NOT_FOUND = "not_found"

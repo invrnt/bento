@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.onEach
 object BackgroundModule {
     @Provides
     @Singleton
-    fun scheduler(@ApplicationContext context: Context): BackgroundScheduler = BackgroundScheduler { WorkManager.getInstance(context) }
+    fun scheduler(
+        @ApplicationContext context: Context
+    ): BackgroundScheduler = BackgroundScheduler { WorkManager.getInstance(context) }
 
     /** Collects backend Notifier events for the app's lifetime. */
     @Provides

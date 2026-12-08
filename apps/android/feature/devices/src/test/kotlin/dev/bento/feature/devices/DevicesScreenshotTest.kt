@@ -21,7 +21,12 @@ class DevicesScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(compose, "screenshots", name, content)
+    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(
+        compose,
+        "screenshots",
+        name,
+        content
+    )
     private fun d(json: String) = BentoJson.decodeFromString(DeviceResponse.serializer(), json)
     private val now = java.time.Instant.parse("2026-11-24T10:00:00Z").toEpochMilli()
     private val devices = listOf(
@@ -31,7 +36,9 @@ class DevicesScreenshotTest {
         d(TrustFixtures.device("d_mac", "MacBook", platform = "macos", lastSeen = "2026-11-20T09:00:00+00:00"))
     )
 
-    @Test fun list() = shot("list") { DevicesContent(DevicesState(loading = false, devices = devices), DevicesActions(), now = now) }
+    @Test fun list() = shot("list") {
+        DevicesContent(DevicesState(loading = false, devices = devices), DevicesActions(), now = now)
+    }
 
     @Test fun listWithRequestAndNotice() = shot("list-request-notice") {
         DevicesContent(
@@ -39,7 +46,12 @@ class DevicesScreenshotTest {
                 loading = false,
                 devices = devices.filterNot { it.needsReview },
                 requests = listOf(PairingRequestItem("2026-11-24T10:00:00+00:00", "Pixel 9", "req_1", "android")),
-                notice = RemovalNotice("Portátil viejo", alsoRemoved = 1, sessionOpen = true, excludedSessionsOpen = true)
+                notice = RemovalNotice(
+                    "Portátil viejo",
+                    alsoRemoved = 1,
+                    sessionOpen = true,
+                    excludedSessionsOpen = true
+                )
             ),
             DevicesActions(),
             now = now
@@ -48,11 +60,17 @@ class DevicesScreenshotTest {
 
     @Test fun loading() = shot("loading") { DevicesContent(DevicesState(), DevicesActions(), now = now) }
 
-    @Test fun error() = shot("error") { DevicesContent(DevicesState(loading = false, loadFailed = true), DevicesActions(), now = now) }
+    @Test fun error() = shot("error") {
+        DevicesContent(DevicesState(loading = false, loadFailed = true), DevicesActions(), now = now)
+    }
 
-    @Test fun local() = shot("local") { DevicesContent(DevicesState(loading = false, localOnly = true), DevicesActions(), now = now) }
+    @Test fun local() = shot("local") {
+        DevicesContent(DevicesState(loading = false, localOnly = true), DevicesActions(), now = now)
+    }
 
-    @Test fun removalLoading() = shot("removal-loading") { RemovalSheetBody(RemovalState(devices[2]), DevicesActions()) }
+    @Test fun removalLoading() = shot("removal-loading") {
+        RemovalSheetBody(RemovalState(devices[2]), DevicesActions())
+    }
 
     @Test fun removalExclusions() = shot("removal-exclusions") {
         RemovalSheetBody(

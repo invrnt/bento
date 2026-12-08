@@ -47,7 +47,8 @@ class FakeApiTransport : ApiTransport {
             body = if (body != null && bodySerializer != null) BentoJson.encodeToString(bodySerializer, body) else null
         )
         calls += call
-        val handler = routes["$method $path"] ?: throw ApiErrors.from(404, """{"error":{"code":"not_found","message":"$path"}}""")
+        val handler =
+            routes["$method $path"] ?: throw ApiErrors.from(404, """{"error":{"code":"not_found","message":"$path"}}""")
         return BentoJson.decodeFromString(responseSerializer, handler(call))
     }
 

@@ -90,7 +90,9 @@ class ContentImportRegistry(
 
 class ContentResolverDescriptorOpener(private val resolver: ContentResolver) : DescriptorOpener {
     override fun open(uri: String): Int = bridgeCall {
-        val pfd = resolver.openFileDescriptor(Uri.parse(uri), "r") ?: throw BridgeException(BridgeException.NOT_FOUND, "content not found")
+        val pfd =
+            resolver.openFileDescriptor(Uri.parse(uri), "r")
+                ?: throw BridgeException(BridgeException.NOT_FOUND, "content not found")
         pfd.detachFd()
     }
 
@@ -98,13 +100,22 @@ class ContentResolverDescriptorOpener(private val resolver: ContentResolver) : D
         val parsed = Uri.parse(uri)
         var name: String? = null
         var size: Long? = null
-        resolver.query(parsed, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        resolver.query(
+            parsed,
+            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+            null,
+            null,
+            null
+        )?.use { cursor ->
             if (cursor.moveToFirst()) {
                 cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 && !cursor.isNull(it) }?.let {
                     name =
                         cursor.getString(it)
                 }
-                cursor.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !cursor.isNull(it) }?.let { size = cursor.getLong(it) }
+                cursor.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !cursor.isNull(it) }?.let {
+                    size =
+                        cursor.getLong(it)
+                }
             }
         }
         ContentDescription(

@@ -66,7 +66,9 @@ class PairingRequestViewModel @Inject constructor(private val repo: PairingRepos
                     follow(result.value.id)
                 }
 
-                is Outcome.Err -> _state.update { it.copy(loading = false, problem = pairingProblem(result.problem.code)) }
+                is Outcome.Err -> _state.update {
+                    it.copy(loading = false, problem = pairingProblem(result.problem.code))
+                }
             }
         }
     }
@@ -78,14 +80,19 @@ class PairingRequestViewModel @Inject constructor(private val repo: PairingRepos
         viewModelScope.launch {
             when (val result = attempt { if (approve) repo.approveRequest(id) else repo.rejectRequest(id) }) {
                 is Outcome.Ok -> _state.update { it.copy(acting = false, pairing = result.value, rejected = !approve) }
-                is Outcome.Err -> _state.update { it.copy(acting = false, problem = pairingProblem(result.problem.code)) }
+
+                is Outcome.Err -> _state.update {
+                    it.copy(acting = false, problem = pairingProblem(result.problem.code))
+                }
             }
         }
     }
 
     private fun follow(pairingId: String) {
         viewModelScope.launch {
-            repo.follow(pairingId, current = { _state.value.pairing }, onUpdate = { next -> _state.update { it.copy(pairing = next) } })
+            repo.follow(pairingId, current = {
+                _state.value.pairing
+            }, onUpdate = { next -> _state.update { it.copy(pairing = next) } })
         }
     }
 }
@@ -163,7 +170,9 @@ fun PairingRequestContent(
         pairing?.state == "failed" || pairing?.state == "expired" -> SetupScaffold(
             title = stringResource(StringsR.string.pairing_request_failed_title),
             body = stringResource(
-                pairingProblemText(pairingProblem(pairing.error?.code ?: if (pairing.state == "expired") "expired" else null))
+                pairingProblemText(
+                    pairingProblem(pairing.error?.code ?: if (pairing.state == "expired") "expired" else null)
+                )
             ),
             hero = Hero.Icon(BentoIcons.TriangleAlert, HeroTone.Warning),
             modifier = modifier,
@@ -202,7 +211,13 @@ fun PairingRequestContent(
             }
         ) {
             val sas = pairing?.sas
-            if (sas != null) PairingSas(sas) else StatusLine(stringResource(StringsR.string.pairing_request_waiting_emojis))
+            if (sas !=
+                null
+            ) {
+                PairingSas(sas)
+            } else {
+                StatusLine(stringResource(StringsR.string.pairing_request_waiting_emojis))
+            }
             Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(StringsR.string.pairing_host_sas_hint),

@@ -21,7 +21,10 @@ fun LazyGridState.itemIndexAt(offset: Offset): Int? = layoutInfo.visibleItemsInf
  * Two-finger pinch → density steps. Runs in the Initial pass and consumes moves only while two fingers are down, so a
  * one-finger scroll is never affected and the grid does not scroll during a pinch.
  */
-fun Modifier.pinchToDensity(enabled: Boolean, onStep: (direction: Int, centroid: Offset) -> Unit): Modifier = if (!enabled) {
+fun Modifier.pinchToDensity(
+    enabled: Boolean,
+    onStep: (direction: Int, centroid: Offset) -> Unit
+): Modifier = if (!enabled) {
     this
 } else {
     pointerInput(Unit) {

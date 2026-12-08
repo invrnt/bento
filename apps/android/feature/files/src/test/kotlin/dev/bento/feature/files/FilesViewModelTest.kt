@@ -59,7 +59,9 @@ class FilesViewModelTest {
     private val api = FakeApiTransport().apply {
         on("GET /api/drive/items") { call ->
             when (call.query["folder_id"]) {
-                null -> FilesFixtures.items(*backendSorted(FilesFixtureJson.root, call.query["sort"], call.query["order"]).toTypedArray())
+                null -> FilesFixtures.items(
+                    *backendSorted(FilesFixtureJson.root, call.query["sort"], call.query["order"]).toTypedArray()
+                )
 
                 "f_work" -> FilesFixtures.items(
                     FilesFixtures.file("a_in", "Contrato.pdf", folderId = "f_work"),
@@ -80,7 +82,9 @@ class FilesViewModelTest {
             else -> SortField.Name
         }
         val byId = items.associateBy { FilesFixtures.d(it).id }
-        return FolderSort(field, order == "desc").apply(items.map(FilesFixtures::d), java.util.Locale("es")).map { byId.getValue(it.id) }
+        return FolderSort(field, order == "desc").apply(items.map(FilesFixtures::d), java.util.Locale("es")).map {
+            byId.getValue(it.id)
+        }
     }
 
     private object FilesFixtureJson {
@@ -100,7 +104,13 @@ class FilesViewModelTest {
         val cache = UiCache(tmp, "1")
         val repo =
             shared
-                ?: FilesRepository(endpoints, null, DriveRepository(endpoints, invalidations, cache, backgroundScope), invalidations, cache)
+                ?: FilesRepository(
+                    endpoints,
+                    null,
+                    DriveRepository(endpoints, invalidations, cache, backgroundScope),
+                    invalidations,
+                    cache
+                )
         val uploads = UploadCoordinator(
             endpoints,
             object : ContentHandles {
@@ -116,7 +126,12 @@ class FilesViewModelTest {
             backgroundScope
         )
         val content =
-            ContentFiles(dev.bento.api.BentoHttp(okhttp3.OkHttpClient(), { throw dev.bento.api.ApiException.EngineUnavailable() }), tmp)
+            ContentFiles(
+                dev.bento.api.BentoHttp(okhttp3.OkHttpClient(), {
+                    throw dev.bento.api.ApiException.EngineUnavailable()
+                }),
+                tmp
+            )
         return FilesViewModel(
             repo,
             preferences,
@@ -176,7 +191,13 @@ class FilesViewModelTest {
         val endpoints = api.endpoints()
         val cache = UiCache(tmp, "1")
         val repo =
-            FilesRepository(endpoints, null, DriveRepository(endpoints, Invalidations(), cache, backgroundScope), Invalidations(), cache)
+            FilesRepository(
+                endpoints,
+                null,
+                DriveRepository(endpoints, Invalidations(), cache, backgroundScope),
+                Invalidations(),
+                cache
+            )
         val first = vm(repo)
         first.start(null)
         settle()

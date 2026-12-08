@@ -84,7 +84,10 @@ class SettingsSectionsLogicTest {
         assertEquals(StringsR.string.common_error_generic, diagnosticMessage(DiagnosticResult.Failed))
         assertNull(customRelayUrl(null))
         assertNull(customRelayUrl(PhoneSettings(revision = 1, relayUrl = " ")))
-        assertEquals("wss://relay.bento.example", customRelayUrl(PhoneSettings(revision = 1, relayUrl = "wss://relay.bento.example")))
+        assertEquals(
+            "wss://relay.bento.example",
+            customRelayUrl(PhoneSettings(revision = 1, relayUrl = "wss://relay.bento.example"))
+        )
         assertEquals(StringsR.string.settings_storage_mode_local, storageModeText("local"))
         assertEquals(StringsR.string.settings_storage_mode_fake, storageModeText("fake"))
         assertEquals(StringsR.string.common_state_loading, storageModeText(null))

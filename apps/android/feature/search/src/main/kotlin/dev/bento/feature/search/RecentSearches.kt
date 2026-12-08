@@ -40,7 +40,9 @@ open class RecentSearches(initial: List<String> = emptyList()) {
     }
 }
 
-class SharedRecentSearches private constructor(private val prefs: SharedPreferences, initial: List<String>) : RecentSearches(initial) {
+class SharedRecentSearches private constructor(private val prefs: SharedPreferences, initial: List<String>) : RecentSearches(
+    initial
+) {
     override fun persist(items: List<String>) {
         prefs.edit { putString(KEY, json.encodeToString(ListSerializer(String.serializer()), items)) }
     }

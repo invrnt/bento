@@ -111,7 +111,13 @@ object MediaStoreMapping {
 
     /** Groups rows into buckets (sorted by name, then id) with total and video counts and summed sizes. */
     fun buckets(rows: Sequence<MediaRow>): List<MediaBucket> {
-        data class Acc(val name: String, val path: String?, var count: Int = 0, var videos: Int = 0, var bytes: Long = 0)
+        data class Acc(
+            val name: String,
+            val path: String?,
+            var count: Int = 0,
+            var videos: Int = 0,
+            var bytes: Long = 0
+        )
         val byId = LinkedHashMap<String, Acc>()
         for (row in rows) {
             val id = row.bucketId ?: continue
@@ -178,8 +184,17 @@ class AndroidMediaStoreSource(private val context: Context) : MediaStoreSource {
     }
 
     override fun buckets(): String = bridgeCall {
-        val rows = query(selection = BASE_SELECTION, args = emptyArray(), sort = "${MediaStore.MediaColumns._ID} ASC", limit = null)
-        BridgeJson.encodeToString(ListSerializer(MediaBucket.serializer()), MediaStoreMapping.buckets(rows.asSequence()))
+        val rows =
+            query(
+                selection = BASE_SELECTION,
+                args = emptyArray(),
+                sort = "${MediaStore.MediaColumns._ID} ASC",
+                limit = null
+            )
+        BridgeJson.encodeToString(
+            ListSerializer(MediaBucket.serializer()),
+            MediaStoreMapping.buckets(rows.asSequence())
+        )
     }
 
     override fun scan(bucketId: String, afterMediaId: Long, limit: Int): String = bridgeCall {
@@ -240,8 +255,14 @@ class AndroidMediaStoreSource(private val context: Context) : MediaStoreSource {
         if (target.scheme != ContentResolver.SCHEME_CONTENT || target.authority != MediaStore.AUTHORITY) {
             throw BridgeException(BridgeException.UNSUPPORTED, "only MediaStore content URIs")
         }
-        if (requireOriginal && granted(Manifest.permission.ACCESS_MEDIA_LOCATION)) target = MediaStore.setRequireOriginal(target)
-        val pfd = resolver.openFileDescriptor(target, "r") ?: throw BridgeException(BridgeException.NOT_FOUND, "media item not found")
+        if (requireOriginal &&
+            granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
+        ) {
+            target = MediaStore.setRequireOriginal(target)
+        }
+        val pfd =
+            resolver.openFileDescriptor(target, "r")
+                ?: throw BridgeException(BridgeException.NOT_FOUND, "media item not found")
         pfd.detachFd()
     }
 
@@ -318,9 +339,15 @@ class AndroidMediaStoreSource(private val context: Context) : MediaStoreSource {
 
     private fun readRows(cursor: Cursor, limit: Int?): List<MediaRow> {
         val rows = ArrayList<MediaRow>()
-        fun long(name: String): Long? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getLong)
-        fun int(name: String): Int? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getInt)
-        fun string(name: String): String? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getString)
+        fun long(
+            name: String
+        ): Long? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getLong)
+        fun int(
+            name: String
+        ): Int? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getInt)
+        fun string(
+            name: String
+        ): String? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getString)
         while (cursor.moveToNext() && (limit == null || rows.size < limit)) {
             rows += MediaRow(
                 id = long(MediaStore.MediaColumns._ID) ?: continue,

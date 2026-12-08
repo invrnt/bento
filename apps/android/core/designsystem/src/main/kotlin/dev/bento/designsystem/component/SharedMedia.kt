@@ -30,12 +30,22 @@ public fun bentoMediaKey(id: String): String = "bento-media:$id"
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-public fun Modifier.bentoSharedMedia(key: String, animatedScope: AnimatedVisibilityScope?, visible: Boolean = true): Modifier {
+public fun Modifier.bentoSharedMedia(
+    key: String,
+    animatedScope: AnimatedVisibilityScope?,
+    visible: Boolean = true
+): Modifier {
     val shared = LocalBentoSharedTransitionScope.current ?: return this
     if (animatedScope == null || !visible) return this
     val reduced = BentoTheme.motion.reduced
     val transform = BoundsTransform { _: Rect, _: Rect ->
-        if (reduced) tween(0) else spring(dampingRatio = 0.9f, stiffness = 600f, visibilityThreshold = Rect.VisibilityThreshold)
+        if (reduced) {
+            tween(
+                0
+            )
+        } else {
+            spring(dampingRatio = 0.9f, stiffness = 600f, visibilityThreshold = Rect.VisibilityThreshold)
+        }
     }
     return with(shared) {
         this@bentoSharedMedia.sharedElement(

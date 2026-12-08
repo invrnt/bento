@@ -62,9 +62,15 @@ object CameraRoll {
     /** The newest visible items of [bucketId] (the folder row's thumbnail strip), newest first; empty when unreadable. */
     fun newestIn(context: Context, bucketId: String, limit: Int = STRIP): List<Uri> {
         val args = Bundle().apply {
-            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "$MEDIA_TYPES AND ${MediaStore.MediaColumns.BUCKET_ID}=?")
+            putString(
+                android.content.ContentResolver.QUERY_ARG_SQL_SELECTION,
+                "$MEDIA_TYPES AND ${MediaStore.MediaColumns.BUCKET_ID}=?"
+            )
             putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(bucketId))
-            putStringArray(android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.MediaColumns.DATE_MODIFIED))
+            putStringArray(
+                android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                arrayOf(MediaStore.MediaColumns.DATE_MODIFIED)
+            )
             putInt(
                 android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION,
                 android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
@@ -72,7 +78,12 @@ object CameraRoll {
             putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, limit)
         }
         return runCatching {
-            context.contentResolver.query(files, arrayOf(MediaStore.MediaColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE), args, null)
+            context.contentResolver.query(
+                files,
+                arrayOf(MediaStore.MediaColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE),
+                args,
+                null
+            )
                 ?.use { cursor ->
                     buildList {
                         while (cursor.moveToNext() && size < limit) {
@@ -89,7 +100,10 @@ object CameraRoll {
 
     /** How many items the app can see (partial access: "Bento solo ve 12 fotos"). */
     fun visibleCount(context: Context): Int = runCatching {
-        context.contentResolver.query(files, arrayOf(MediaStore.MediaColumns._ID), MEDIA_TYPES, null, null)?.use { it.count } ?: 0
+        context.contentResolver.query(files, arrayOf(MediaStore.MediaColumns._ID), MEDIA_TYPES, null, null)?.use {
+            it.count
+        }
+            ?: 0
     }.getOrDefault(0)
 
     fun thumbnail(context: Context, uri: Uri, sizePx: Int): Bitmap? =

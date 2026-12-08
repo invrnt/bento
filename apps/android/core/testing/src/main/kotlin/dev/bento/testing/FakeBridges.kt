@@ -83,7 +83,10 @@ class FakeMediaStoreSource(
     override fun media_changes(sinceGeneration: Long): String =
         """{"generation":$sinceGeneration,"volume_version":"fake","items":[],"deleted_ids":[]}"""
 
-    override fun openFd(uri: String, requireOriginal: Boolean): Int = throw BridgeException(BridgeException.UNSUPPORTED, "fake")
+    override fun openFd(uri: String, requireOriginal: Boolean): Int = throw BridgeException(
+        BridgeException.UNSUPPORTED,
+        "fake"
+    )
 }
 
 class FakeDeviceConditions(var json: String = PERMISSIVE) : DeviceConditions {
@@ -92,8 +95,9 @@ class FakeDeviceConditions(var json: String = PERMISSIVE) : DeviceConditions {
     override fun time_zone_id(): String = "UTC"
 
     companion object {
-        const val PERMISSIVE = """{"online":true,"metered":false,"unmetered":true,"charging":true,"battery_pct":100,""" +
-            """"power_save":false,"data_saver":false,"storage_free_bytes":10000000000,"thermal":"none"}"""
+        const val PERMISSIVE =
+            """{"online":true,"metered":false,"unmetered":true,"charging":true,"battery_pct":100,""" +
+                """"power_save":false,"data_saver":false,"storage_free_bytes":10000000000,"thermal":"none"}"""
     }
 }
 
@@ -119,7 +123,8 @@ class FakeContentImports : ContentImports {
             throw BridgeException(BridgeException.NOT_FOUND, "unknown handle")
         }
 
-    override fun adopt(handle: Long): Int = handles.remove(handle) ?: throw BridgeException(BridgeException.NOT_FOUND, "unknown handle")
+    override fun adopt(handle: Long): Int =
+        handles.remove(handle) ?: throw BridgeException(BridgeException.NOT_FOUND, "unknown handle")
 }
 
 class FakeProcessKeeper : ProcessKeeper {

@@ -18,7 +18,12 @@ sealed interface BackupHeader {
     data class Running(val pending: Int) : BackupHeader
 
     companion object {
-        fun of(backupOn: Boolean, access: MediaAccess, status: BackupStatus?, policy: BackupPolicy?): BackupHeader = when {
+        fun of(
+            backupOn: Boolean,
+            access: MediaAccess,
+            status: BackupStatus?,
+            policy: BackupPolicy?
+        ): BackupHeader = when {
             !backupOn -> Off
             access == MediaAccess.Denied -> NoAccess
             policy?.paused == true -> Paused(lowBattery = false)

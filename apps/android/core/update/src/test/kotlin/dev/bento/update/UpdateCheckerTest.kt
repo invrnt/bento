@@ -119,7 +119,8 @@ class UpdateCheckerTest {
 
     @Test
     fun badSignatureFailsWithoutDownloading() = runTest {
-        feedResult = { signedRelease().let { SignedManifest(it.tagVersion, it.manifest, TestKey().document(it.manifest)) } }
+        feedResult =
+            { signedRelease().let { SignedManifest(it.tagVersion, it.manifest, TestKey().document(it.manifest)) } }
         assertEquals(UpdateState.Failed(UpdateFailure.Signature), checker().check())
         assertEquals(0, server.requestCount)
     }

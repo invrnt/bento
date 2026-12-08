@@ -167,7 +167,9 @@ class OnboardingViewModel @Inject constructor(
                 while (true) {
                     delay(PROGRESS_POLL_MS)
                     val steps = (attempt { vault.status() } as? Outcome.Ok)?.value?.creation?.steps ?: continue
-                    _state.update { it.copy(creating = it.creating.copy(steps = steps.associate { s -> s.step to s.state })) }
+                    _state.update {
+                        it.copy(creating = it.creating.copy(steps = steps.associate { s -> s.step to s.state }))
+                    }
                 }
             }
             val created = attempt { vault.create() }

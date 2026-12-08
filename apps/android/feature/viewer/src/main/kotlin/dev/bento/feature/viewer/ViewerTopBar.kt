@@ -63,8 +63,17 @@ private fun TopChrome(asset: AssetResponse?, onBack: () -> Unit, motion: Boolean
         BentoIconButton(BentoIcons.ArrowLeft, stringResource(StringsR.string.viewer_close), onBack, tint = c.white)
         if (asset != null) {
             Column(Modifier.padding(start = 4.dp).weight(1f)) {
-                Text(MediaFormat.longDate(MediaFormat.dayOf(asset), locale), color = c.white, style = BentoTheme.typography.labelStrong)
-                Text(asset.filename, color = c.white.copy(alpha = 0.8f), style = BentoTheme.typography.metadata, maxLines = 1)
+                Text(
+                    MediaFormat.longDate(MediaFormat.dayOf(asset), locale),
+                    color = c.white,
+                    style = BentoTheme.typography.labelStrong
+                )
+                Text(
+                    asset.filename,
+                    color = c.white.copy(alpha = 0.8f),
+                    style = BentoTheme.typography.metadata,
+                    maxLines = 1
+                )
             }
         }
         if (motion != null) {

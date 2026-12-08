@@ -63,11 +63,24 @@ internal data class ButtonColors(val container: Color, val content: Color, val b
  * Pressed fills use the `-hover` tokens only in light mode, where they darken. In dark mode they lighten and white text
  * would drop below 4.5:1 (accent-hover 4.1:1, danger-hover 3.8:1), so the ripple alone marks the press.
  */
-internal fun buttonColors(variant: BentoButtonVariant, c: BentoColors, pressed: Boolean, dark: Boolean): ButtonColors = when (variant) {
+internal fun buttonColors(
+    variant: BentoButtonVariant,
+    c: BentoColors,
+    pressed: Boolean,
+    dark: Boolean
+): ButtonColors = when (variant) {
     BentoButtonVariant.Primary -> ButtonColors(if (pressed && !dark) c.accentHover else c.accent, c.onAccent, null)
-    BentoButtonVariant.Secondary -> ButtonColors(if (pressed) c.subtle else c.raised, c.ink, if (pressed) c.lineStrong else c.line)
+
+    BentoButtonVariant.Secondary -> ButtonColors(
+        if (pressed) c.subtle else c.raised,
+        c.ink,
+        if (pressed) c.lineStrong else c.line
+    )
+
     BentoButtonVariant.Ghost -> ButtonColors(Color.Transparent, if (pressed) c.ink else c.inkMuted, null)
+
     BentoButtonVariant.Danger -> ButtonColors(if (pressed && !dark) c.dangerHover else c.danger, c.onDanger, null)
+
     BentoButtonVariant.DangerGhost -> ButtonColors(if (pressed) c.dangerSoft else Color.Transparent, c.dangerInk, null)
 }
 
@@ -96,7 +109,17 @@ public fun BentoButton(
     val target = buttonColors(variant, BentoTheme.colors, pressed, BentoTheme.isDark)
     val container by animateColorAsState(target.container, motion.color(), label = "button-container")
     val content by animateColorAsState(target.content, motion.color(), label = "button-content")
-    val pressScale by animateFloatAsState(if (pressed && !motion.reduced) 0.98f else 1f, motion.color(), label = "button-press")
+    val pressScale by animateFloatAsState(
+        if (pressed &&
+            !motion.reduced
+        ) {
+            0.98f
+        } else {
+            1f
+        },
+        motion.color(),
+        label = "button-press"
+    )
     val shape = if (size == BentoButtonSize.Small) BentoShapes.md else BentoShapes.control
     val active = enabled && !loading
     val elevation = when (variant) {
@@ -134,12 +157,25 @@ public fun BentoButton(
         CompositionLocalProvider(LocalContentColor provides content) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 when {
-                    loading -> ProgressRing(progress = null, size = size.icon, strokeWidth = 2.dp, color = content, label = null)
+                    loading -> ProgressRing(
+                        progress = null,
+                        size = size.icon,
+                        strokeWidth = 2.dp,
+                        color = content,
+                        label = null
+                    )
+
                     leadingIcon != null -> BentoIcon(leadingIcon, contentDescription = null, size = size.icon)
                 }
                 Text(
                     text,
-                    style = if (size == BentoButtonSize.Large) BentoTheme.typography.bodyStrong else BentoTheme.typography.label,
+                    style = if (size ==
+                        BentoButtonSize.Large
+                    ) {
+                        BentoTheme.typography.bodyStrong
+                    } else {
+                        BentoTheme.typography.label
+                    },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(vertical = 4.dp)
@@ -209,8 +245,23 @@ public fun BentoIconButton(
                 .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .clip(BentoShapes.full)
                 .background(animatedContainer)
-                .then(if (variant == BentoIconButtonVariant.Secondary) Modifier.border(1.dp, c.line, BentoShapes.full) else Modifier)
-                .clickable(interaction, ripple(), enabled = enabled, role = Role.Button, onClickLabel = null, onClick = onClick)
+                .then(
+                    if (variant ==
+                        BentoIconButtonVariant.Secondary
+                    ) {
+                        Modifier.border(1.dp, c.line, BentoShapes.full)
+                    } else {
+                        Modifier
+                    }
+                )
+                .clickable(
+                    interaction,
+                    ripple(),
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClickLabel = null,
+                    onClick = onClick
+                )
                 .semantics { if (selected) this.selected = true }
                 .bentoFocusRing(interaction, BentoShapes.full),
             contentAlignment = Alignment.Center

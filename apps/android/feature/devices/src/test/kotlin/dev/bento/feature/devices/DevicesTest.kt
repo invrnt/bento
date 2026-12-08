@@ -55,7 +55,9 @@ class DevicesTest {
     @Test
     fun renameAndAcknowledge() = runTest(main.dispatcher) {
         api.on("PATCH /api/devices/d_lap") { TrustFixtures.device("d_lap", "Portátil de Ana") }
-        api.on("POST /api/devices/d_new/acknowledge") { TrustFixtures.device("d_new", "Equipo raro", platform = "windows") }
+        api.on("POST /api/devices/d_new/acknowledge") {
+            TrustFixtures.device("d_new", "Equipo raro", platform = "windows")
+        }
         val vm = vm()
         advanceUntilIdle()
         vm.startRename(vm.state.value.devices.first { it.id == "d_lap" })

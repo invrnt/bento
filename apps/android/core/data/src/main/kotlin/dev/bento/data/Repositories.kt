@@ -51,11 +51,18 @@ class DriveRepository(
         val factory = invalidations.pagingFactory(scope, Topic.DRIVE) {
             CursorPagingSource { cursor, limit ->
                 val page = api.driveItems(folderId = folderId, cursor = cursor, limit = limit.toLong())
-                if (cursor == null && folderId == null) uiCache.write(CACHE_KEY, page.items, DriveItemResponse.serializer())
+                if (cursor == null &&
+                    folderId == null
+                ) {
+                    uiCache.write(CACHE_KEY, page.items, DriveItemResponse.serializer())
+                }
                 CursorPage(page.items, page.nextCursor)
             }
         }
-        val pages = Pager(PagingConfig(pageSize = pageSize, enablePlaceholders = false), pagingSourceFactory = factory).flow
+        val pages = Pager(
+            PagingConfig(pageSize = pageSize, enablePlaceholders = false),
+            pagingSourceFactory = factory
+        ).flow
         return combine(pages, overlay.changes) { data, changes ->
             data.filter { !overlay.isHidden(it.id, changes) }.map { overlay.apply(it.id, it, changes) }
         }
@@ -63,7 +70,8 @@ class DriveRepository(
 
     /** Drive path of an asset or folder ("/Fotos/2024"), or null when unknown. */
     suspend fun pathOf(id: String): String? {
-        val root = api.drivePaths(dev.bento.api.generated.DrivePathsRequest(ids = listOf(id))) as? JsonObject ?: return null
+        val root =
+            api.drivePaths(dev.bento.api.generated.DrivePathsRequest(ids = listOf(id))) as? JsonObject ?: return null
         return ((root["paths"] as? JsonObject)?.get(id) as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
     }
 
@@ -80,7 +88,9 @@ class DriveRepository(
     }
 
     suspend fun createFolder(name: String, parentId: String?): FolderResponse =
-        api.createFolder(FolderCreateRequest(name = name, parentId = parentId)).also { invalidations.invalidate(Topic.DRIVE) }
+        api.createFolder(FolderCreateRequest(name = name, parentId = parentId)).also {
+            invalidations.invalidate(Topic.DRIVE)
+        }
 
     suspend fun rename(item: DriveItemResponse, name: String): Undoable {
         val previous = item.name
@@ -196,13 +206,18 @@ class AlbumsRepository(private val api: BentoEndpoints, private val invalidation
     }
 
     /** Renames the album on every device (the title syncs, last writer wins). */
-    suspend fun rename(albumId: String, title: String): AlbumResponse = api.updateAlbum(albumId, AlbumPatchRequest(title = title)).also {
+    suspend fun rename(
+        albumId: String,
+        title: String
+    ): AlbumResponse = api.updateAlbum(albumId, AlbumPatchRequest(title = title)).also {
         invalidations.invalidate(Topic.ALBUMS, Topic.SEARCH)
     }
 
     /** Picks the album's cover; it is kept on this phone only (`cover_asset_id` does not sync). */
     suspend fun setCover(albumId: String, assetId: String): AlbumResponse =
-        api.updateAlbum(albumId, AlbumPatchRequest(coverAssetId = assetId)).also { invalidations.invalidate(Topic.ALBUMS) }
+        api.updateAlbum(albumId, AlbumPatchRequest(coverAssetId = assetId)).also {
+            invalidations.invalidate(Topic.ALBUMS)
+        }
 
     /** Deletes the album everywhere; its photos stay in the library. */
     suspend fun delete(albumId: String) {
@@ -227,7 +242,9 @@ class AlbumsRepository(private val api: BentoEndpoints, private val invalidation
             rollbackLocal = {},
             remote = {
                 if (added.isNotEmpty()) {
-                    api.bulkPhotoAction(PhotoBulkRequest(action = PhotoBulkActions.ADD_TO_ALBUM, albumId = albumId, assetIds = added))
+                    api.bulkPhotoAction(
+                        PhotoBulkRequest(action = PhotoBulkActions.ADD_TO_ALBUM, albumId = albumId, assetIds = added)
+                    )
                 }
             },
             inverse = { added.forEach { api.removeAlbumItem(albumId, it) } },
@@ -262,7 +279,11 @@ class AlbumsRepository(private val api: BentoEndpoints, private val invalidation
  * Papelera. `/api/trash` has no response model in the OpenAPI schema yet, so items are [JsonObject]s with
  * the backend's keys (`id`, …); a typed DTO appears automatically once the route declares one.
  */
-class TrashRepository(private val api: BentoEndpoints, private val invalidations: Invalidations, private val scope: CoroutineScope) {
+class TrashRepository(
+    private val api: BentoEndpoints,
+    private val invalidations: Invalidations,
+    private val scope: CoroutineScope
+) {
     fun items(pageSize: Int = PageSizes.LIST): Flow<PagingData<JsonObject>> {
         val factory = invalidations.pagingFactory(scope, Topic.TRASH) {
             CursorPagingSource { cursor, limit -> untypedPage(api.listTrash(cursor = cursor, limit = limit.toLong())) }
@@ -279,7 +300,10 @@ class TrashRepository(private val api: BentoEndpoints, private val invalidations
             val page = untypedPage(api.listTrash(cursor = cursor, limit = 200))
             count += page.items.size
             bytes +=
-                page.items.sumOf { (it["size_bytes"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L }
+                page.items.sumOf {
+                    (it["size_bytes"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.toLongOrNull()
+                        ?: 0L
+                }
             cursor = page.nextCursor ?: return count to bytes
         }
         return count to bytes
@@ -324,7 +348,9 @@ class ActivityRepository(private val api: BentoEndpoints) {
 }
 
 class DevicesRepository(private val api: BentoEndpoints, private val invalidations: Invalidations) {
-    suspend fun devices(includeRemoved: Boolean = false): List<DeviceResponse> = api.listDevices(includeRemoved = includeRemoved).items
+    suspend fun devices(
+        includeRemoved: Boolean = false
+    ): List<DeviceResponse> = api.listDevices(includeRemoved = includeRemoved).items
 
     suspend fun rename(deviceId: String, name: String): DeviceResponse =
         api.renameDevice(deviceId, DeviceRenameRequest(name)).also { invalidations.invalidate(Topic.DEVICES) }
@@ -332,7 +358,9 @@ class DevicesRepository(private val api: BentoEndpoints, private val invalidatio
     suspend fun removalPreview(deviceId: String): DeviceRemovalPreviewResponse = api.previewDeviceRemoval(deviceId)
 
     suspend fun remove(deviceId: String, excludeDeviceIds: List<String>? = null): DeviceRemovalResponse =
-        api.removeDevice(deviceId, DeviceRemovalRequest(excludeDeviceIds)).also { invalidations.invalidate(Topic.DEVICES) }
+        api.removeDevice(deviceId, DeviceRemovalRequest(excludeDeviceIds)).also {
+            invalidations.invalidate(Topic.DEVICES)
+        }
 
     suspend fun acknowledge(deviceId: String): DeviceResponse =
         api.acknowledgeDevice(deviceId).also { invalidations.invalidate(Topic.DEVICES) }
@@ -349,7 +377,11 @@ class SettingsRepository(private val api: BentoEndpoints, private val invalidati
 }
 
 /** Account + vault state; binds the UI cache to the active vault. */
-class SessionRepository(private val api: BentoEndpoints, private val uiCache: UiCache, private val invalidations: Invalidations) {
+class SessionRepository(
+    private val api: BentoEndpoints,
+    private val uiCache: UiCache,
+    private val invalidations: Invalidations
+) {
     private val _vaultId = MutableStateFlow(uiCache.currentVault())
     val vaultId: StateFlow<String?> = _vaultId.asStateFlow()
 

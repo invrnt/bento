@@ -369,7 +369,9 @@ fun PhotosContent(
                                 navigation.openViewer(cell.asset.id, position)
                             },
                             onFavorite = actions?.let { a -> { asset -> a.favorite(listOf(asset), !asset.favorite) } },
-                            onShare = actions?.let { a -> { asset -> a.export(Disclosure.Share) { a.share(listOf(asset)) } } },
+                            onShare = actions?.let { a ->
+                                { asset -> a.export(Disclosure.Share) { a.share(listOf(asset)) } }
+                            },
                             onDelete = actions?.let { a -> { asset -> a.trash(listOf(asset.id)) } },
                             onJump = onJump.takeIf { load == PhotosLoad.Live },
                             onDeleteSelection = actions?.let { a ->
@@ -420,7 +422,16 @@ fun PhotosContent(
                             actions.trash(snapshot)
                             selection.clear()
                         },
-                        move = { sheet = if (snapshot.hasUnloaded) MediaSheet.MoveSelection(snapshot) else MediaSheet.Move(selected) },
+                        move = {
+                            sheet =
+                                if (snapshot.hasUnloaded) {
+                                    MediaSheet.MoveSelection(
+                                        snapshot
+                                    )
+                                } else {
+                                    MediaSheet.Move(selected)
+                                }
+                        },
                         saveToPhone = { actions.export(Disclosure.SaveToPhone) { actions.saveToPhone(selected) } },
                         sendTelegram = { sheet = MediaSheet.Telegram(selected) },
                         editDate = { sheet = MediaSheet.EditDates(snapshot) }
@@ -532,12 +543,21 @@ fun PhotosCardView(card: PhotosCard, navigation: PhotosNavigation, onDismissBack
 @Composable
 private fun backupTitle(progress: BackupLiveProgress): String = when {
     progress.paused -> stringResource(StringsR.string.photos_backup_paused_title)
-    progress.effectivePaused || progress.waitReason == "battery" -> stringResource(StringsR.string.photos_backup_waiting_battery_title)
+
+    progress.effectivePaused || progress.waitReason == "battery" -> stringResource(
+        StringsR.string.photos_backup_waiting_battery_title
+    )
+
     progress.waitReason == "wifi" -> stringResource(StringsR.string.photos_backup_waiting_wifi_title)
+
     progress.waitReason == "charging" -> stringResource(StringsR.string.photos_backup_waiting_charging_title)
+
     progress.waitReason == "offline" -> stringResource(StringsR.string.photos_backup_waiting_offline_title)
+
     progress.waitReason == "thermal" -> stringResource(StringsR.string.photos_backup_waiting_thermal_title)
+
     progress.scanning -> stringResource(StringsR.string.photos_backup_preparing_title)
+
     else -> stringResource(StringsR.string.photos_backup_uploading_title)
 }
 
@@ -553,7 +573,10 @@ private fun backupDetail(progress: BackupLiveProgress): String {
             formatCount(progress.filesTotal)
         )
 
-        progress.totalPending > 0 -> pluralCountResource(StringsR.plurals.photos_backup_remaining, progress.totalPending)
+        progress.totalPending > 0 -> pluralCountResource(
+            StringsR.plurals.photos_backup_remaining,
+            progress.totalPending
+        )
 
         else -> stringResource(StringsR.string.photos_backup_scanning_detail)
     }

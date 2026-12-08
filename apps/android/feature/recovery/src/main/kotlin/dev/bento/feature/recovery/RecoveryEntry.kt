@@ -109,7 +109,10 @@ fun RecoveryEntryScreen(
     var clipboardCode by rememberSaveable { mutableStateOf<String?>(null) }
     LifecycleResumeEffect(Unit) {
         clipboardCode =
-            SensitiveClipboard.readText(context)?.let { CrockfordCode.normalize(it) }?.takeIf { it.length == RecoveryCodes.LENGTH }
+            SensitiveClipboard.readText(context)?.let { CrockfordCode.normalize(it) }?.takeIf {
+                it.length ==
+                    RecoveryCodes.LENGTH
+            }
         onPauseOrDispose {}
     }
     LaunchedEffect(state.unlocked) { if (state.unlocked) onUnlocked() }

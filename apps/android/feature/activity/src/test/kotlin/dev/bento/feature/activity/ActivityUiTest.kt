@@ -51,7 +51,10 @@ class ActivityUiTest {
             BentoTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     AccountSheetBody(
-                        ActivityFixtures.overview(ActivityFixtures.ATTENTION, imports = listOf(ActivityFixtures.failure)),
+                        ActivityFixtures.overview(
+                            ActivityFixtures.ATTENTION,
+                            imports = listOf(ActivityFixtures.failure)
+                        ),
                         actions,
                         navigation
                     )
@@ -101,9 +104,13 @@ class ActivityUiTest {
 
     @Test
     fun uploadsShowTheLiveSpeedOrThatNothingMoves() {
-        var json by mutableStateOf(ActivityFixtures.UPLOADING.replace("\"eta_seconds\":170", "\"bytes_per_second\":2400000"))
+        var json by mutableStateOf(
+            ActivityFixtures.UPLOADING.replace("\"eta_seconds\":170", "\"bytes_per_second\":2400000")
+        )
         compose.setContent {
-            BentoTheme { Column { AccountSheetBody(ActivityFixtures.overview(json), ActivityActions(), ActivityNavigation()) } }
+            BentoTheme {
+                Column { AccountSheetBody(ActivityFixtures.overview(json), ActivityActions(), ActivityNavigation()) }
+            }
         }
         compose.onNodeWithText("12 MB de 40 MB · 2,4 MB/s").assertExists()
         json = ActivityFixtures.UPLOADING.replace("\"eta_seconds\":170", "\"bytes_per_second\":0")
@@ -112,7 +119,9 @@ class ActivityUiTest {
 
     @Test
     fun avatarReadsNameAndStatus() {
-        compose.setContent { BentoTheme { StatusAvatar(name = "Ana García", status = AvatarStatus.Attention, onClick = {}) } }
+        compose.setContent {
+            BentoTheme { StatusAvatar(name = "Ana García", status = AvatarStatus.Attention, onClick = {}) }
+        }
         compose.onNode(hasContentDescription("Ana García", substring = true)).assertExists()
     }
 }

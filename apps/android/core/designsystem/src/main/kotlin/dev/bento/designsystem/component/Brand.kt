@@ -97,7 +97,11 @@ public fun BrandMark(modifier: Modifier = Modifier, size: Dp = 28.dp, contentDes
 
 /** Mark + "Bento" in Geist 600, tracking −0.03 em. Below 24 dp the mark is shown alone (brand.md §3). */
 @Composable
-public fun BrandLogo(modifier: Modifier = Modifier, markSize: Dp = 28.dp, label: String = stringResource(StringsR.string.ds_brand_name)) {
+public fun BrandLogo(
+    modifier: Modifier = Modifier,
+    markSize: Dp = 28.dp,
+    label: String = stringResource(StringsR.string.ds_brand_name)
+) {
     if (markSize < 24.dp) {
         BrandMark(modifier, size = markSize, contentDescription = label)
         return
@@ -191,4 +195,6 @@ private val StaticAlpha: State<Float> = object : State<Float> {
 /** The loader as an AnimatedImageVector (`R.drawable.avd_bento_loader`), also used as the splash icon animation. */
 @OptIn(ExperimentalAnimationGraphicsApi::class)
 @Composable
-public fun bentoLoaderAnimatedVector(): AnimatedImageVector = AnimatedImageVector.animatedVectorResource(R.drawable.avd_bento_loader)
+public fun bentoLoaderAnimatedVector(): AnimatedImageVector = AnimatedImageVector.animatedVectorResource(
+    R.drawable.avd_bento_loader
+)

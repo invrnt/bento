@@ -126,7 +126,14 @@ public fun QrView(
                 for (x in 0 until matrix.size) {
                     if (matrix[x, y]) {
                         // Slight overdraw avoids hairline seams between modules at fractional scales.
-                        drawRect(dark, Offset((x + QUIET_ZONE) * cell, (y + QUIET_ZONE) * cell), Size(cell + 0.5f, cell + 0.5f))
+                        drawRect(
+                            dark,
+                            Offset((x + QUIET_ZONE) * cell, (y + QUIET_ZONE) * cell),
+                            Size(
+                                cell + 0.5f,
+                                cell + 0.5f
+                            )
+                        )
                     }
                 }
             }
@@ -143,7 +150,12 @@ public enum class FileKind { Folder, Pdf, Doc, Sheet, Slides, Image, Video, Audi
 // Exhaustive FileKind -> token/icon table.
 @Suppress("CyclomaticComplexMethod")
 @Composable
-public fun KindIcon(kind: FileKind, modifier: Modifier = Modifier, large: Boolean = false, contentDescription: String? = null) {
+public fun KindIcon(
+    kind: FileKind,
+    modifier: Modifier = Modifier,
+    large: Boolean = false,
+    contentDescription: String? = null
+) {
     val c = BentoTheme.colors
     val (tint, soft) = when (kind) {
         FileKind.Folder -> c.kindFolder to c.kindFolderSoft
@@ -186,7 +198,12 @@ public fun KindIcon(kind: FileKind, modifier: Modifier = Modifier, large: Boolea
             ),
         contentAlignment = Alignment.Center
     ) {
-        BentoIcon(icon, contentDescription = null, tint = tint, size = if (large) BentoIconSize.Large else BentoIconSize.Standard)
+        BentoIcon(
+            icon,
+            contentDescription = null,
+            tint = tint,
+            size = if (large) BentoIconSize.Large else BentoIconSize.Standard
+        )
     }
 }
 

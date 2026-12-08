@@ -21,7 +21,10 @@ internal fun scanner() = GmsDocumentScanning.getClient(
 )
 
 /** FileProvider URI (authority `<applicationId>.files`, `cacheDir/share/` only) with a per-URI read grant. */
-fun providerUri(context: Context, file: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+fun providerUri(
+    context: Context,
+    file: File
+): Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 
 /** Revokes every app's read grant on [file]'s content URI (before the copy is deleted, SEC-04). */
 fun revokeSharedFile(context: Context, file: File) {

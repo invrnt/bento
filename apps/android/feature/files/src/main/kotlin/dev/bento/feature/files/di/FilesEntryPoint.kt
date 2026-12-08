@@ -25,6 +25,9 @@ interface FilesEntryPoint {
     companion object {
         fun get(
             context: Context
-        ): FilesEntryPoint = EntryPointAccessors.fromApplication(context.applicationContext, FilesEntryPoint::class.java)
+        ): FilesEntryPoint = EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            FilesEntryPoint::class.java
+        )
     }
 }

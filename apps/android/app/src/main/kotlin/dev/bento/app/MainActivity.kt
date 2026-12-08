@@ -98,7 +98,9 @@ class MainActivity : ComponentActivity() {
 
     /** In-app language on Android 12 and older (13+ uses the system per-app language). */
     override fun attachBaseContext(newBase: Context) {
-        val language = runCatching { SettingsEntryPoint.get(newBase).localSettings().current().language }.getOrDefault("")
+        val language = runCatching {
+            SettingsEntryPoint.get(newBase).localSettings().current().language
+        }.getOrDefault("")
         super.attachBaseContext(AppLanguage.wrap(newBase, language))
     }
 
@@ -128,7 +130,9 @@ class MainActivity : ComponentActivity() {
     private fun handleLink(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         // The manifest's App Link host (release builds check it matches -PbentoSiteUrl, SEC-10).
-        val route = runCatching { DeepLinks.parse(intent.dataString, BuildConfig.SITE_HOST.ifEmpty { null }) }.getOrNull() ?: return
+        val route =
+            runCatching { DeepLinks.parse(intent.dataString, BuildConfig.SITE_HOST.ifEmpty { null }) }.getOrNull()
+                ?: return
         navigator.navigate(route)
     }
 }

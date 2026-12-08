@@ -53,7 +53,8 @@ class AppLockState(initiallyLocked: Boolean = false, private val clock: () -> Lo
 
 /** Platform BiometricPrompt with the device credential (PIN/pattern/password) as fallback; minSdk 29 needs no AndroidX. */
 object DeviceAuth {
-    fun available(context: Context): Boolean = context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+    fun available(context: Context): Boolean =
+        context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
 
     @Suppress("DEPRECATION")
     fun prompt(activity: Activity, title: String, subtitle: String, onResult: (Boolean) -> Unit) {
@@ -70,7 +71,9 @@ object DeviceAuth {
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = onResult(false)
         }
-        runCatching { builder.build().authenticate(CancellationSignal(), activity.mainExecutor, callback) }.onFailure { onResult(false) }
+        runCatching {
+            builder.build().authenticate(CancellationSignal(), activity.mainExecutor, callback)
+        }.onFailure { onResult(false) }
     }
 }
 

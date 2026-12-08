@@ -18,11 +18,20 @@ class SettingsLogicTest {
         assertEquals(MediaAccess.Full, MediaPermissions.access(29, granted(Manifest.permission.READ_EXTERNAL_STORAGE)))
         assertEquals(MediaAccess.Denied, MediaPermissions.access(29, granted()))
         assertEquals(MediaAccess.Full, MediaPermissions.access(33, granted(Manifest.permission.READ_MEDIA_IMAGES)))
-        assertEquals(MediaAccess.Denied, MediaPermissions.access(33, granted(Manifest.permission.READ_EXTERNAL_STORAGE)))
-        assertEquals(MediaAccess.Partial, MediaPermissions.access(34, granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)))
+        assertEquals(
+            MediaAccess.Denied,
+            MediaPermissions.access(33, granted(Manifest.permission.READ_EXTERNAL_STORAGE))
+        )
+        assertEquals(
+            MediaAccess.Partial,
+            MediaPermissions.access(34, granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+        )
         assertEquals(
             MediaAccess.Full,
-            MediaPermissions.access(35, granted(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+            MediaPermissions.access(
+                35,
+                granted(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            )
         )
         assertEquals(listOf(Manifest.permission.READ_EXTERNAL_STORAGE), MediaPermissions.media(29))
         assertEquals(3, MediaPermissions.media(34).size)
@@ -33,18 +42,43 @@ class SettingsLogicTest {
         val waiting = BackupStatus(pending = 340, waiting = mapOf("wifi" to 340))
         assertEquals(BackupHeader.Off, BackupHeader.of(false, MediaAccess.Full, waiting, null))
         assertEquals(BackupHeader.NoAccess, BackupHeader.of(true, MediaAccess.Denied, waiting, null))
-        assertEquals(BackupHeader.Waiting(340, WaitReason.Wifi), BackupHeader.of(true, MediaAccess.Full, waiting, BackupPolicy()))
-        assertEquals(BackupHeader.Paused(false), BackupHeader.of(true, MediaAccess.Full, waiting, BackupPolicy(paused = true)))
-        assertEquals(BackupHeader.Paused(true), BackupHeader.of(true, MediaAccess.Full, waiting, BackupPolicy(effectivePaused = true)))
+        assertEquals(
+            BackupHeader.Waiting(340, WaitReason.Wifi),
+            BackupHeader.of(true, MediaAccess.Full, waiting, BackupPolicy())
+        )
+        assertEquals(
+            BackupHeader.Paused(false),
+            BackupHeader.of(true, MediaAccess.Full, waiting, BackupPolicy(paused = true))
+        )
         assertEquals(
             BackupHeader.Paused(true),
-            BackupHeader.of(true, MediaAccess.Full, BackupStatus(pending = 5, waiting = mapOf("battery" to 5)), BackupPolicy())
+            BackupHeader.of(true, MediaAccess.Full, waiting, BackupPolicy(effectivePaused = true))
         )
-        assertEquals(BackupHeader.Running(7), BackupHeader.of(true, MediaAccess.Partial, BackupStatus(pending = 7), BackupPolicy()))
-        val done = BackupHeader.of(true, MediaAccess.Full, BackupStatus(lastBackupAt = "2026-11-24T09:57:00+00:00"), BackupPolicy())
+        assertEquals(
+            BackupHeader.Paused(true),
+            BackupHeader.of(
+                true,
+                MediaAccess.Full,
+                BackupStatus(pending = 5, waiting = mapOf("battery" to 5)),
+                BackupPolicy()
+            )
+        )
+        assertEquals(
+            BackupHeader.Running(7),
+            BackupHeader.of(true, MediaAccess.Partial, BackupStatus(pending = 7), BackupPolicy())
+        )
+        val done = BackupHeader.of(
+            true,
+            MediaAccess.Full,
+            BackupStatus(lastBackupAt = "2026-11-24T09:57:00+00:00"),
+            BackupPolicy()
+        )
         assertEquals(BackupHeader.Done(java.time.Instant.parse("2026-11-24T09:57:00Z").toEpochMilli()), done)
         // Offline is the most actionable wait, then Wi-Fi.
-        assertEquals(WaitReason.Offline, BackupStatus(pending = 1, waiting = mapOf("wifi" to 1, "offline" to 1)).waitReason)
+        assertEquals(
+            WaitReason.Offline,
+            BackupStatus(pending = 1, waiting = mapOf("wifi" to 1, "offline" to 1)).waitReason
+        )
         assertNull(BackupStatus(pending = 1, waiting = mapOf("wifi" to 0)).waitReason)
     }
 
@@ -57,11 +91,27 @@ class SettingsLogicTest {
         assertFalse(StallDetector.stalled(stuck, BackupPolicy(), true, prefs, since + day - 1))
         assertTrue(StallDetector.stalled(stuck, BackupPolicy(), true, prefs, since + day + 1))
         // Waiting for Wi-Fi/charging or paused is not a stall; neither is backup off.
-        assertFalse(StallDetector.stalled(stuck.copy(waiting = mapOf("wifi" to 30)), BackupPolicy(), true, prefs, since + 2 * day))
+        assertFalse(
+            StallDetector.stalled(
+                stuck.copy(waiting = mapOf("wifi" to 30)),
+                BackupPolicy(),
+                true,
+                prefs,
+                since + 2 * day
+            )
+        )
         assertFalse(StallDetector.stalled(stuck, BackupPolicy(paused = true), true, prefs, since + 2 * day))
         assertFalse(StallDetector.stalled(stuck, BackupPolicy(), false, prefs, since + 2 * day))
         // Dismissed for this backlog → hidden; a new backlog brings it back.
-        assertFalse(StallDetector.stalled(stuck, BackupPolicy(), true, prefs.copy(stallDismissedAt = since + 1), since + 2 * day))
+        assertFalse(
+            StallDetector.stalled(
+                stuck,
+                BackupPolicy(),
+                true,
+                prefs.copy(stallDismissedAt = since + 1),
+                since + 2 * day
+            )
+        )
         val tracked = StallDetector.track(LocalPrefs(), pending = 3, now = 42)
         assertEquals(42L, tracked.pendingSinceAt)
         assertNull(StallDetector.track(tracked, pending = 0, now = 50).pendingSinceAt)
@@ -126,7 +176,10 @@ class SettingsLogicTest {
         assertTrue(parsed.onlyCharging)
         assertTrue(parsed.ocrEnabled)
         assertEquals(2, parsed.cacheMaxGb)
-        assertEquals(PhoneSettings(revision = 0), PhoneSettings.parse(kotlinx.serialization.json.JsonObject(emptyMap())))
+        assertEquals(
+            PhoneSettings(revision = 0),
+            PhoneSettings.parse(kotlinx.serialization.json.JsonObject(emptyMap()))
+        )
     }
 
     @Test
@@ -146,7 +199,9 @@ class SettingsLogicTest {
         val lines = Diagnostics.settingsLines(values)
         assertTrue("telegram_api_hash: (hidden)" in lines)
         assertTrue(lines.any { it.startsWith("backup_wifi_only: true") })
-        val scrubbed = Diagnostics.scrub("token=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_- phone +57 300 123 4567 mail ana@example.com ok")
+        val scrubbed = Diagnostics.scrub(
+            "token=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_- phone +57 300 123 4567 mail ana@example.com ok"
+        )
         assertFalse("AbCdEf" in scrubbed)
         assertFalse("300 123" in scrubbed)
         assertFalse("ana@" in scrubbed)

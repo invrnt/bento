@@ -24,7 +24,8 @@ class SearchViewModelTest {
 
     private val tmp = Files.createTempDirectory("search").toFile()
     private val recents = RecentSearches()
-    private val preferences = InMemoryFilesPreferences(recent = listOf(Destination("f_work", "Trabajo"), Destination(null, "Archivos")))
+    private val preferences =
+        InMemoryFilesPreferences(recent = listOf(Destination("f_work", "Trabajo"), Destination(null, "Archivos")))
 
     private val api = FakeApiTransport().apply {
         on("GET /api/photos/timeline/index") {
@@ -37,7 +38,13 @@ class SearchViewModelTest {
 
                 else -> SearchFixtures.page(
                     SearchFixtures.hit("d1", "document", "Factura.pdf", "Coincidio por OCR"),
-                    SearchFixtures.hit("d2", "document", "Factura.xlsx", "Coincidio por nombre de archivo", state = "ocr_pending"),
+                    SearchFixtures.hit(
+                        "d2",
+                        "document",
+                        "Factura.xlsx",
+                        "Coincidio por nombre de archivo",
+                        state = "ocr_pending"
+                    ),
                     next = "c2"
                 )
             }
@@ -48,7 +55,13 @@ class SearchViewModelTest {
         val endpoints = api.endpoints()
         val cache = UiCache(tmp, "1")
         val files =
-            FilesRepository(endpoints, null, DriveRepository(endpoints, Invalidations(), cache, backgroundScope), Invalidations(), cache)
+            FilesRepository(
+                endpoints,
+                null,
+                DriveRepository(endpoints, Invalidations(), cache, backgroundScope),
+                Invalidations(),
+                cache
+            )
         return SearchViewModel(endpoints, recents, files, preferences).also {
             it.today = { LocalDate.of(2026, 11, 24) }
         }
@@ -100,7 +113,12 @@ class SearchViewModelTest {
         assertEquals(listOf("d1"), vm.state.value.results.map { it.id })
         vm.clearFilters()
         settle()
-        assertTrue(api.calls.last { it.path == "/api/search" }.query.keys.none { it in setOf("type", "date_from", "folder_id") })
+        assertTrue(
+            api.calls.last { it.path == "/api/search" }.query.keys.none {
+                it in
+                    setOf("type", "date_from", "folder_id")
+            }
+        )
     }
 
     @Test
@@ -136,7 +154,11 @@ class SearchViewModelTest {
         vm.open(SearchFixtures.d(SearchFixtures.hit("p1", "photo", "a.jpg", "r")))
         settle()
         assertEquals(
-            listOf(SearchEffect.OpenFolder("f1"), SearchEffect.OpenViewer("p1"), SearchEffect.OpenDocument("d1")).toSet(),
+            listOf(
+                SearchEffect.OpenFolder("f1"),
+                SearchEffect.OpenViewer("p1"),
+                SearchEffect.OpenDocument("d1")
+            ).toSet(),
             effects.toSet()
         )
         vm.pickRecent("factura")
@@ -184,7 +206,10 @@ class SearchViewModelTest {
         val vm = vm()
         vm.start("playa", null)
         settle()
-        assertEquals(listOf(SearchDevice("dev_pixel", "Pixel de Ana"), SearchDevice("dev_mac", null)), vm.state.value.devices)
+        assertEquals(
+            listOf(SearchDevice("dev_pixel", "Pixel de Ana"), SearchDevice("dev_mac", null)),
+            vm.state.value.devices
+        )
         vm.showSheet(FilterSheet.Device)
         settle()
         assertEquals(0, api.count("GET /api/devices"))

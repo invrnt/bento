@@ -41,7 +41,11 @@ class ApkDownloader(
 
     suspend fun download(asset: UpdateAsset, onProgress: (Float) -> Unit): File = withContext(io) {
         existing(asset)?.let { return@withContext it }
-        if (!directory.isDirectory && !directory.mkdirs()) throw UpdateDownloadException(UpdateFailure.Storage, "No update directory")
+        if (!directory.isDirectory &&
+            !directory.mkdirs()
+        ) {
+            throw UpdateDownloadException(UpdateFailure.Storage, "No update directory")
+        }
         pruneOthers(asset)
         val part = partFile(asset)
         val id = idFile(asset)
@@ -51,7 +55,11 @@ class ApkDownloader(
         }
         if (part.length() > asset.size) part.delete()
         val needed = asset.size - part.length()
-        if (directory.usableSpace < needed + FREE_SPACE_MARGIN) throw UpdateDownloadException(UpdateFailure.Storage, "Not enough space")
+        if (directory.usableSpace <
+            needed + FREE_SPACE_MARGIN
+        ) {
+            throw UpdateDownloadException(UpdateFailure.Storage, "Not enough space")
+        }
         if (part.length() < asset.size) fetchInto(asset, part, onProgress)
         if (part.length() != asset.size) {
             part.delete()
@@ -87,7 +95,11 @@ class ApkDownloader(
                 while (read != -1) {
                     kotlin.coroutines.coroutineContext.ensureActive()
                     written += read
-                    if (written > asset.size) throw UpdateDownloadException(UpdateFailure.Checksum, "Larger than signed size")
+                    if (written >
+                        asset.size
+                    ) {
+                        throw UpdateDownloadException(UpdateFailure.Checksum, "Larger than signed size")
+                    }
                     out.write(buffer, 0, read)
                     onProgress(written.toFloat() / asset.size)
                     read = source.read(buffer)

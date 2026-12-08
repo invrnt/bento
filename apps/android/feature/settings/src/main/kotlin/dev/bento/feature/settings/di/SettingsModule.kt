@@ -54,6 +54,9 @@ interface SettingsEntryPoint {
 
     companion object {
         fun get(context: Context): SettingsEntryPoint =
-            dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, SettingsEntryPoint::class.java)
+            dagger.hilt.android.EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                SettingsEntryPoint::class.java
+            )
     }
 }

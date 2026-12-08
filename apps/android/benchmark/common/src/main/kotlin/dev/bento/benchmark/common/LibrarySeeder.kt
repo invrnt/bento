@@ -42,7 +42,10 @@ object LibrarySeeder {
         val started = System.currentTimeMillis()
         val count = ensurePhotos(endpoint, photoTarget)
         ensureFiles(endpoint)
-        android.util.Log.i(TAG, "library: $count photos, $FILES files (${(System.currentTimeMillis() - started) / 1000} s)")
+        android.util.Log.i(
+            TAG,
+            "library: $count photos, $FILES files (${(System.currentTimeMillis() - started) / 1000} s)"
+        )
         return count
     }
 
@@ -61,7 +64,9 @@ object LibrarySeeder {
                     // Concurrent uploads occasionally get a 500 (SQLite contention): retry with backoff, and never let
                     // a pool thread die (an uncaught exception kills the instrumentation process).
                     val ok = (1..4).any { attempt ->
-                        runCatching { BentoDevice.upload(endpoint, "seed_%05d.jpg".format(i), "image/jpeg", jpeg(i, dir)) }
+                        runCatching {
+                            BentoDevice.upload(endpoint, "seed_%05d.jpg".format(i), "image/jpeg", jpeg(i, dir))
+                        }
                             .onFailure { Thread.sleep(250L * attempt) }
                             .isSuccess
                     }
@@ -80,14 +85,29 @@ object LibrarySeeder {
     }
 
     fun ensureFiles(endpoint: BentoDevice.Endpoint) {
-        val root = BentoDevice.call(endpoint, "GET", "/api/drive/items?limit=200")["items"]!!.jsonArray.map { it.jsonObject }
-        val folderId = root.firstOrNull { it["type"]?.jsonPrimitive?.content == "folder" && it["name"]?.jsonPrimitive?.content == FOLDER }
-            ?.get("id")?.jsonPrimitive?.content
-            ?: BentoDevice.call(endpoint, "POST", "/api/drive/folders", """{"name":"$FOLDER"}""")["id"]!!.jsonPrimitive.content
+        val root = BentoDevice.call(endpoint, "GET", "/api/drive/items?limit=200")["items"]!!.jsonArray.map {
+            it.jsonObject
+        }
+        val folderId =
+            root.firstOrNull {
+                it["type"]?.jsonPrimitive?.content == "folder" &&
+                    it["name"]?.jsonPrimitive?.content == FOLDER
+            }
+                ?.get("id")?.jsonPrimitive?.content
+                ?: BentoDevice.call(
+                    endpoint,
+                    "POST",
+                    "/api/drive/folders",
+                    """{"name":"$FOLDER"}"""
+                )["id"]!!.jsonPrimitive.content
         val existing = countItems(endpoint, folderId)
         for (i in existing until FILES) {
             val name = "$FILE_PREFIX%04d.txt".format(i)
-            val text = listOf("Factura $i", "Cliente Bento", "Total ${(i * 37) % 1000},00").joinToString("\n", postfix = "\n")
+            val text = listOf(
+                "Factura $i",
+                "Cliente Bento",
+                "Total ${(i * 37) % 1000},00"
+            ).joinToString("\n", postfix = "\n")
             BentoDevice.upload(endpoint, name, "text/plain", text.toByteArray(), mode = "drive", folderId = folderId)
         }
     }
@@ -99,7 +119,10 @@ object LibrarySeeder {
             val after = cursor?.let { "&cursor=$it" }.orEmpty()
             val page = BentoDevice.call(endpoint, "GET", "/api/drive/items?folder_id=$folderId&limit=200$after")
             count += page["items"]!!.jsonArray.size
-            cursor = page["next_cursor"]?.takeIf { it is kotlinx.serialization.json.JsonPrimitive && it.isString }?.jsonPrimitive?.content
+            cursor =
+                page["next_cursor"]?.takeIf {
+                    it is kotlinx.serialization.json.JsonPrimitive && it.isString
+                }?.jsonPrimitive?.content
         } while (cursor != null)
         return count
     }
@@ -110,7 +133,10 @@ object LibrarySeeder {
         val canvas = Canvas(bitmap)
         val hue = (i * 37) % 360
         canvas.drawColor(android.graphics.Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.35f, 0.75f)))
-        val paint = Paint().apply { color = android.graphics.Color.HSVToColor(floatArrayOf(((hue + 140) % 360).toFloat(), 0.5f, 0.55f)) }
+        val paint = Paint().apply {
+            color =
+                android.graphics.Color.HSVToColor(floatArrayOf(((hue + 140) % 360).toFloat(), 0.5f, 0.55f))
+        }
         canvas.drawRect((i % 7) * 10f, (i % 5) * 12f, 40f + (i % 11) * 4f, 50f + (i % 13) * 3f, paint)
         val file = File(dir, "seed-$i-${android.os.Process.myTid()}.jpg")
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }

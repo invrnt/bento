@@ -33,7 +33,9 @@ val ScreenVariants = listOf(
 )
 
 /** The shared landscape frame (`BentoScreenshots.landscape`); run under `BentoScreenshots.LANDSCAPE_QUALIFIERS`. */
-val LandscapeVariant: ScreenVariant = BentoScreenshots.landscape.let { ScreenVariant(it.name, it.dark, it.fontScale, it.width, it.height) }
+val LandscapeVariant: ScreenVariant = BentoScreenshots.landscape.let {
+    ScreenVariant(it.name, it.dark, it.fontScale, it.width, it.height)
+}
 
 /** One screen state rendered under every variant into `screenshots/<state>/<variant>.png`. */
 class ScreenState(val name: String, val content: @Composable () -> Unit) {
@@ -57,7 +59,11 @@ fun androidx.compose.ui.test.junit4.ComposeContentTestRule.captureVariants(
             LocalBentoImageLoader provides remember { fakeImageLoader(ApplicationProvider.getApplicationContext()) }
         ) {
             BentoTheme(darkTheme = variant.dark, reducedMotion = true) {
-                Box(Modifier.testTag("screen").size(variant.width.dp, variant.height.dp).background(BentoTheme.colors.tray)) {
+                Box(
+                    Modifier.testTag(
+                        "screen"
+                    ).size(variant.width.dp, variant.height.dp).background(BentoTheme.colors.tray)
+                ) {
                     state.content()
                 }
             }

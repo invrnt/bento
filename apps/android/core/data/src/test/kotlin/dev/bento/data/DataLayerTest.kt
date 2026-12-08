@@ -22,7 +22,10 @@ import org.junit.rules.TemporaryFolder
 
 private fun asset(id: String, favorite: Boolean = false) = """{"id":"$id","filename":"$id.jpg","kind":"photo","mime_type":"image/jpeg",
     "mode":"photos","processing_state":"ready","sha256":"x","size_bytes":10,"created_at":"2024-03-01T00:00:00Z","favorite":$favorite,
-    "folder_id":null,"preview_url":null,"thumbnail_url":null,"taken_at":null,"updated_at":"2024-03-01T00:00:00Z"}""".replace("\n", "")
+    "folder_id":null,"preview_url":null,"thumbnail_url":null,"taken_at":null,"updated_at":"2024-03-01T00:00:00Z"}""".replace(
+    "\n",
+    ""
+)
 
 private fun timelinePage(groups: List<Pair<String, List<String>>>, next: String?) =
     """{"groups":[${groups.joinToString(",") { (date, ids) ->
@@ -96,7 +99,12 @@ class TimelineRepositoryTest {
         transport.on("POST /api/trash/restore") { "{}" }
         val repo = repository(backgroundScope)
         val undo = repo.trash("a")
-        assertEquals("""{"action":"trash","asset_ids":["a"]}""", transport.calls.last { it.path == "/api/photos/bulk" }.body)
+        assertEquals(
+            """{"action":"trash","asset_ids":["a"]}""",
+            transport.calls.last {
+                it.path == "/api/photos/bulk"
+            }.body
+        )
         assertEquals(listOf("day:2024-03-02", "asset:b"), repo.timeline().asSnapshot().map { it.key })
         undo.undo()
         undo.undo()
@@ -187,7 +195,17 @@ class OptimisticTest {
     fun `untyped pages parse items and cursor`() {
         val page = untypedPage(
             buildJsonObject {
-                put("items", kotlinx.serialization.json.JsonArray(listOf(buildJsonObject { put("id", "t1") }, JsonPrimitive(3))))
+                put(
+                    "items",
+                    kotlinx.serialization.json.JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("id", "t1")
+                            },
+                            JsonPrimitive(3)
+                        )
+                    )
+                )
                 put("next_cursor", "n")
             }
         )
@@ -225,7 +243,9 @@ class AlbumsRepositoryTest {
     private val transport = FakeApiTransport()
 
     private fun album(title: String, cover: String? = null) =
-        """{"id":"al1","title":"$title","asset_ids":["a","b"],"cover_asset_id":${cover?.let { "\"$it\"" } ?: "null"},""" +
+        """{"id":"al1","title":"$title","asset_ids":["a","b"],"cover_asset_id":${cover?.let {
+            "\"$it\""
+        } ?: "null"},""" +
             """"created_at":"2026-01-01T00:00:00+00:00","updated_at":"2026-01-01T00:00:00+00:00"}"""
 
     @Test

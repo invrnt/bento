@@ -99,7 +99,13 @@ fun TelegramSignInScreen(
     LaunchedEffect(viewModel) {
         viewModel.effect.collect { effect ->
             when (effect) {
-                is SignInEffect.OpenTelegramLogin -> if (!TelegramApp.openLogin(context, effect.url)) viewModel.telegramAppMissing()
+                is SignInEffect.OpenTelegramLogin -> if (!TelegramApp.openLogin(
+                        context,
+                        effect.url
+                    )
+                ) {
+                    viewModel.telegramAppMissing()
+                }
             }
         }
     }
@@ -107,7 +113,13 @@ fun TelegramSignInScreen(
     LifecycleResumeEffect(state.view) {
         viewModel.onResume()
         clipboardCode =
-            if (state.view == SignInView.Code) SensitiveClipboard.readText(context)?.let { telegramCodeIn(it, state.codeLength) } else null
+            if (state.view ==
+                SignInView.Code
+            ) {
+                SensitiveClipboard.readText(context)?.let { telegramCodeIn(it, state.codeLength) }
+            } else {
+                null
+            }
         onPauseOrDispose {}
     }
     BackHandler { if (!viewModel.back()) onBack() }
@@ -174,7 +186,13 @@ fun TelegramSignInContent(
 }
 
 @Composable
-private fun OptionsStep(state: SignInState, telegramApp: Boolean, copy: SignInCopy, actions: SignInActions, modifier: Modifier) {
+private fun OptionsStep(
+    state: SignInState,
+    telegramApp: Boolean,
+    copy: SignInCopy,
+    actions: SignInActions,
+    modifier: Modifier
+) {
     SetupScaffold(
         title = stringResource(copy.title),
         body = stringResource(copy.body),
@@ -222,7 +240,10 @@ private fun OptionsStep(state: SignInState, telegramApp: Boolean, copy: SignInCo
                 style = BentoTheme.typography.body
             )
         } else {
-            Callout(tone = CalloutTone.Neutral, body = stringResource(StringsR.string.onboarding_signin_no_telegram_app))
+            Callout(
+                tone = CalloutTone.Neutral,
+                body = stringResource(StringsR.string.onboarding_signin_no_telegram_app)
+            )
         }
         ProblemCallout(state)
         Spacer(Modifier.height(24.dp))
@@ -235,7 +256,12 @@ private fun OptionsStep(state: SignInState, telegramApp: Boolean, copy: SignInCo
 }
 
 @Composable
-private fun PhoneStep(state: SignInState, actions: SignInActions, modifier: Modifier, number: TextFieldState = rememberTextFieldState()) {
+private fun PhoneStep(
+    state: SignInState,
+    actions: SignInActions,
+    modifier: Modifier,
+    number: TextFieldState = rememberTextFieldState()
+) {
     var picking by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(number) { snapshotFlow { number.text.toString() }.collect(actions.onNationalChange) }
     LaunchedEffect(state.national) {
@@ -324,7 +350,11 @@ private fun CountryRow(country: Country, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CountrySheet(onPick: (Country) -> Unit, onDismiss: () -> Unit, query: TextFieldState = rememberTextFieldState()) {
+private fun CountrySheet(
+    onPick: (Country) -> Unit,
+    onDismiss: () -> Unit,
+    query: TextFieldState = rememberTextFieldState()
+) {
     BentoSheet(onDismissRequest = onDismiss, title = stringResource(StringsR.string.onboarding_phone_country_title)) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             BentoTextField(
@@ -367,7 +397,13 @@ private fun CodeStep(
             if (it.length == state.expectedCodeLength) actions.onSubmitCode(it)
         }
     }
-    LaunchedEffect(state.problem) { if (state.problem == SignInProblem.CodeInvalid) code.setTextAndPlaceCursorAtEnd("") }
+    LaunchedEffect(state.problem) {
+        if (state.problem ==
+            SignInProblem.CodeInvalid
+        ) {
+            code.setTextAndPlaceCursorAtEnd("")
+        }
+    }
     val phone = "+${state.country.dialCode} ${PhoneNumbers.formatNational(state.national)}"
     SetupScaffold(
         title = stringResource(StringsR.string.onboarding_code_title),
@@ -393,7 +429,10 @@ private fun CodeStep(
                 )
                 BentoButton(
                     text = if (state.resendSeconds > 0) {
-                        stringResource(StringsR.string.onboarding_code_resend_in, formatSeconds(state.resendSeconds.toLong()))
+                        stringResource(
+                            StringsR.string.onboarding_code_resend_in,
+                            formatSeconds(state.resendSeconds.toLong())
+                        )
                     } else {
                         stringResource(StringsR.string.onboarding_code_resend)
                     },
@@ -411,7 +450,13 @@ private fun CodeStep(
                 .focusRequester(codeFocus)
                 .semantics { contentType = ContentType.SmsOtpCode },
             hint = stringResource(StringsR.string.onboarding_code_hint),
-            error = if (state.problem == SignInProblem.CodeInvalid) stringResource(StringsR.string.onboarding_error_code_invalid) else null,
+            error = if (state.problem ==
+                SignInProblem.CodeInvalid
+            ) {
+                stringResource(StringsR.string.onboarding_error_code_invalid)
+            } else {
+                null
+            },
             enabled = !state.busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             onKeyboardAction = { actions.onSubmitCode(code.text.toString()) },
@@ -516,7 +561,11 @@ private fun QrStep(state: SignInState, actions: SignInActions, modifier: Modifie
     ) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (qr != null) {
-                QrView(qr.toMatrix(), Modifier.fillMaxWidth(0.8f), contentDescription = stringResource(StringsR.string.onboarding_qr_label))
+                QrView(
+                    qr.toMatrix(),
+                    Modifier.fillMaxWidth(0.8f),
+                    contentDescription = stringResource(StringsR.string.onboarding_qr_label)
+                )
             } else {
                 BentoLoader(size = 48.dp, contentDescription = stringResource(StringsR.string.onboarding_qr_loading))
             }

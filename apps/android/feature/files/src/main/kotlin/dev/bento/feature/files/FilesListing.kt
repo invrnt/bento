@@ -39,13 +39,21 @@ internal fun FilesToolbar(state: FilesState, actions: FilesActions) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         BentoChip(
-            stringResource(StringsR.string.files_sort_current, stringResource(sortLabel(state.sort.field)).lowercaseFirst()),
+            stringResource(
+                StringsR.string.files_sort_current,
+                stringResource(sortLabel(state.sort.field)).lowercaseFirst()
+            ),
             onClick = actions.onSort,
             leadingIcon = BentoIcons.ArrowUpDown
         )
         Spacer(Modifier.weight(1f))
         if (state.folderId != null) {
-            BentoIconButton(BentoIcons.Search, stringResource(StringsR.string.files_search_here), actions.onSearchHere, dense = true)
+            BentoIconButton(
+                BentoIcons.Search,
+                stringResource(StringsR.string.files_search_here),
+                actions.onSearchHere,
+                dense = true
+            )
         }
     }
     if (state.truncated) {
@@ -88,9 +96,19 @@ private fun callbacks(actions: FilesActions) = ItemCallbacks(
 @Composable
 internal fun FilesList(state: FilesState, actions: FilesActions, listState: LazyListState) {
     val callbacks = remember(actions) { callbacks(actions) }
-    LazyColumn(Modifier.fillMaxSize().testTag("files-list"), state = listState, contentPadding = PaddingValues(bottom = 160.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize().testTag("files-list"),
+        state = listState,
+        contentPadding = PaddingValues(bottom = 160.dp)
+    ) {
         items(state.items, key = { it.id }) { item ->
-            FileRow(item, selected = item.id in state.selection, selecting = state.selecting, pinned = state.pinned, callbacks = callbacks)
+            FileRow(
+                item,
+                selected = item.id in state.selection,
+                selecting = state.selecting,
+                pinned = state.pinned,
+                callbacks = callbacks
+            )
         }
     }
 }
@@ -106,7 +124,13 @@ internal fun FilesGrid(state: FilesState, actions: FilesActions, minDp: Int) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(state.items, key = { it.id }) { item ->
-            FileTile(item, selected = item.id in state.selection, selecting = state.selecting, pinned = state.pinned, callbacks = callbacks)
+            FileTile(
+                item,
+                selected = item.id in state.selection,
+                selecting = state.selecting,
+                pinned = state.pinned,
+                callbacks = callbacks
+            )
         }
     }
 }

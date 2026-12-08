@@ -54,8 +54,15 @@ object ConditionsMapping {
     fun map(raw: RawConditions): DeviceConditionsSnapshot {
         val online = raw.hasInternet && raw.validated
         val unmetered = online && (raw.notMetered || raw.temporarilyNotMetered)
-        val charging = raw.plugged != 0 || raw.batteryStatus == BATTERY_STATUS_CHARGING || raw.batteryStatus == BATTERY_STATUS_FULL
-        val pct = if (raw.batteryLevel >= 0 && raw.batteryScale > 0) (raw.batteryLevel * 100 / raw.batteryScale).coerceIn(0, 100) else 100
+        val charging =
+            raw.plugged != 0 || raw.batteryStatus == BATTERY_STATUS_CHARGING || raw.batteryStatus == BATTERY_STATUS_FULL
+        val pct = if (raw.batteryLevel >= 0 &&
+            raw.batteryScale > 0
+        ) {
+            (raw.batteryLevel * 100 / raw.batteryScale).coerceIn(0, 100)
+        } else {
+            100
+        }
         return DeviceConditionsSnapshot(
             online = online,
             metered = online && !unmetered,
@@ -123,7 +130,10 @@ class AndroidDeviceConditions(private val context: Context) : DeviceConditions {
     fun observe(onChange: (String) -> Unit) {
         stopObserving()
         val network = object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) = onChange(snapshot())
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) = onChange(snapshot())
 
             override fun onLost(network: Network) = onChange(snapshot())
         }

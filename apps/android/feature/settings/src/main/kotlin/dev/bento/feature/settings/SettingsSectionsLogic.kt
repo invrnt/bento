@@ -16,7 +16,13 @@ internal fun pageOf(section: SettingsSection): SettingsPageKey = when (section) 
 }
 
 /** Where back goes from a compact page: Licencias returns to Acerca de, every other page to the home list (null). */
-internal fun parentPageOf(page: SettingsPageKey): SettingsPageKey? = if (page == SettingsPageKey.Licenses) SettingsPageKey.About else null
+internal fun parentPageOf(page: SettingsPageKey): SettingsPageKey? = if (page ==
+    SettingsPageKey.Licenses
+) {
+    SettingsPageKey.About
+} else {
+    null
+}
 
 /** The list-detail highlight: the row of the open page, never Dispositivos (it leaves Ajustes). */
 internal fun isSectionSelected(section: SettingsSection, selected: SettingsPageKey?): Boolean =
@@ -27,14 +33,34 @@ internal fun devicesBadge(devices: Int?): Int? = devices?.takeIf { it > 0 }
 
 /** Title and summary string resources of a home section row. */
 internal fun sectionTexts(section: SettingsSection): Pair<Int, Int> = when (section) {
-    SettingsSection.General -> StringsR.string.settings_section_general to StringsR.string.settings_section_general_summary
+    SettingsSection.General ->
+        StringsR.string.settings_section_general to
+            StringsR.string.settings_section_general_summary
+
     SettingsSection.Backup -> StringsR.string.settings_section_backup to StringsR.string.settings_section_backup_summary
-    SettingsSection.Storage -> StringsR.string.settings_section_storage to StringsR.string.settings_section_storage_summary
-    SettingsSection.Account -> StringsR.string.settings_section_account to StringsR.string.settings_section_account_summary
-    SettingsSection.Devices -> StringsR.string.settings_section_devices to StringsR.string.settings_section_devices_summary
+
+    SettingsSection.Storage ->
+        StringsR.string.settings_section_storage to
+            StringsR.string.settings_section_storage_summary
+
+    SettingsSection.Account ->
+        StringsR.string.settings_section_account to
+            StringsR.string.settings_section_account_summary
+
+    SettingsSection.Devices ->
+        StringsR.string.settings_section_devices to
+            StringsR.string.settings_section_devices_summary
+
     SettingsSection.Search -> StringsR.string.settings_section_search to StringsR.string.settings_section_search_summary
-    SettingsSection.Telegram -> StringsR.string.settings_section_telegram to StringsR.string.settings_section_telegram_summary
-    SettingsSection.Advanced -> StringsR.string.settings_section_advanced to StringsR.string.settings_section_advanced_summary
+
+    SettingsSection.Telegram ->
+        StringsR.string.settings_section_telegram to
+            StringsR.string.settings_section_telegram_summary
+
+    SettingsSection.Advanced ->
+        StringsR.string.settings_section_advanced to
+            StringsR.string.settings_section_advanced_summary
+
     SettingsSection.About -> StringsR.string.settings_section_about to StringsR.string.settings_section_about_summary
 }
 
@@ -67,7 +93,13 @@ internal fun diagnosticTone(result: DiagnosticResult): CalloutTone =
     if (result == DiagnosticResult.Saved) CalloutTone.Success else CalloutTone.Danger
 
 internal fun diagnosticMessage(result: DiagnosticResult): Int =
-    if (result == DiagnosticResult.Saved) StringsR.string.settings_diagnostic_saved else StringsR.string.common_error_generic
+    if (result ==
+        DiagnosticResult.Saved
+    ) {
+        StringsR.string.settings_diagnostic_saved
+    } else {
+        StringsR.string.common_error_generic
+    }
 
 /** The relay URL the user set, or null for the default relay. */
 internal fun customRelayUrl(phone: PhoneSettings?): String? = phone?.relayUrl?.ifBlank { null }

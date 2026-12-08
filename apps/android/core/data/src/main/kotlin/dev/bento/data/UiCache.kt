@@ -43,7 +43,9 @@ class UiCache(
         directory.mkdirs()
         val target = file(key)
         val tmp = File(directory, ".${target.name}.tmp")
-        tmp.writeText(json.encodeToString(Envelope.serializer(), Envelope(schemaVersion, currentVault(), nowMs, payload)))
+        tmp.writeText(
+            json.encodeToString(Envelope.serializer(), Envelope(schemaVersion, currentVault(), nowMs, payload))
+        )
         tmp.renameTo(target)
     }
 

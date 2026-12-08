@@ -22,7 +22,12 @@ class PairingScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(compose, "screenshots", name, content)
+    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(
+        compose,
+        "screenshots",
+        name,
+        content
+    )
     private fun p(json: String) = BentoJson.decodeFromString(PairingResponse.serializer(), json)
     private val sas = TrustFixtures.SAS
 
@@ -33,13 +38,20 @@ class PairingScreenshotTest {
         })
 
     @Composable
-    private fun guest(pairing: String, state: JoinState = JoinState()) = join(state.copy(step = JoinStep.Pairing, pairing = p(pairing)))
+    private fun guest(
+        pairing: String,
+        state: JoinState = JoinState()
+    ) = join(state.copy(step = JoinStep.Pairing, pairing = p(pairing)))
 
     @Test fun entryScanRationale() = shot("join-scan-rationale") { join(JoinState(step = JoinStep.Entry)) }
 
-    @Test fun entryScanning() = shot("join-scanning") { join(JoinState(step = JoinStep.Entry), access = CameraAccess.Granted) }
+    @Test fun entryScanning() = shot("join-scanning") {
+        join(JoinState(step = JoinStep.Entry), access = CameraAccess.Granted)
+    }
 
-    @Test fun entryScanDenied() = shot("join-scan-denied") { join(JoinState(step = JoinStep.Entry), access = CameraAccess.Denied) }
+    @Test fun entryScanDenied() = shot("join-scan-denied") {
+        join(JoinState(step = JoinStep.Entry), access = CameraAccess.Denied)
+    }
 
     @Test fun entryType() = shot("join-code") {
         join(JoinState(step = JoinStep.Entry, entryMode = EntryMode.Type), clipboard = "K7Q2MXR9T4WA")
@@ -50,7 +62,14 @@ class PairingScreenshotTest {
     }
 
     @Test fun entryWrongCode() = shot("join-code-wrong") {
-        join(JoinState(step = JoinStep.Entry, entryMode = EntryMode.Type, prefill = "K7Q2MXR9T4WX", joinProblem = PairingProblem.WrongCode))
+        join(
+            JoinState(
+                step = JoinStep.Entry,
+                entryMode = EntryMode.Type,
+                prefill = "K7Q2MXR9T4WX",
+                joinProblem = PairingProblem.WrongCode
+            )
+        )
     }
 
     @Test fun entryRelay() = shot("join-relay-unavailable") {
@@ -66,7 +85,9 @@ class PairingScreenshotTest {
 
     @Test fun connecting() = shot("join-connecting") { guest(TrustFixtures.pairing("connected")) }
 
-    @Test fun confirmComputer() = shot("join-confirm-computer") { guest(TrustFixtures.pairing("awaiting_approval", sas = sas)) }
+    @Test fun confirmComputer() = shot("join-confirm-computer") {
+        guest(TrustFixtures.pairing("awaiting_approval", sas = sas))
+    }
 
     @Test fun receiving() = shot("join-receiving") { guest(TrustFixtures.pairing("approving", sas = sas)) }
 
@@ -96,7 +117,9 @@ class PairingScreenshotTest {
     @Test fun telegramPassword() = shot("join-needs-telegram-password") {
         guest(
             TrustFixtures.pairing("needs_telegram_login"),
-            JoinState(guestLogin = GuestLogin(passwordRequired = true, passwordHint = "el perro", passwordInvalid = true))
+            JoinState(
+                guestLogin = GuestLogin(passwordRequired = true, passwordHint = "el perro", passwordInvalid = true)
+            )
         )
     }
 
@@ -116,7 +139,9 @@ class PairingScreenshotTest {
 
     @Test fun noVault() = shot("join-no-vault") { join(JoinState(step = JoinStep.NoVault)) }
 
-    @Test fun bootstrap() = shot("join-bootstrap") { join(JoinState(step = JoinStep.Bootstrap, bootstrap = BootstrapProgress(1240, 3000))) }
+    @Test fun bootstrap() = shot("join-bootstrap") {
+        join(JoinState(step = JoinStep.Bootstrap, bootstrap = BootstrapProgress(1240, 3000)))
+    }
 
     @Test fun bootstrapDone() = shot("join-bootstrap-done") {
         join(JoinState(step = JoinStep.Bootstrap, bootstrap = BootstrapProgress(3000, 3000, finished = true)))
@@ -134,12 +159,22 @@ class PairingScreenshotTest {
 
     @Test fun hostLoading() = shot("host-loading") { host(HostState()) }
 
-    @Test fun hostCode() = shot("host-code") { host(HostState(pairing = p(hostCode), starting = false, secondsLeft = 287)) }
+    @Test fun hostCode() = shot("host-code") {
+        host(HostState(pairing = p(hostCode), starting = false, secondsLeft = 287))
+    }
 
     @Test fun hostApprove() = shot("host-approve") {
         host(
             HostState(
-                pairing = p(TrustFixtures.pairing("awaiting_approval", role = "host", sas = sas, peer = "Pixel 8", platform = "android")),
+                pairing = p(
+                    TrustFixtures.pairing(
+                        "awaiting_approval",
+                        role = "host",
+                        sas = sas,
+                        peer = "Pixel 8",
+                        platform = "android"
+                    )
+                ),
                 starting = false
             )
         )
@@ -157,7 +192,9 @@ class PairingScreenshotTest {
         host(HostState(pairing = p(TrustFixtures.pairing("rejected", role = "host")), starting = false))
     }
 
-    @Test fun hostExpired() = shot("host-expired") { host(HostState(pairing = p(hostCode), starting = false, secondsLeft = 0)) }
+    @Test fun hostExpired() = shot("host-expired") {
+        host(HostState(pairing = p(hostCode), starting = false, secondsLeft = 0))
+    }
 
     @Test fun hostScanRationale() = shot("host-scan-rationale") { host(HostState(starting = false, scan = HostScan())) }
 
@@ -175,14 +212,22 @@ class PairingScreenshotTest {
     }
 
     @Test fun hostScanConnecting() = shot("host-scan-connecting") {
-        host(HostState(pairing = p(TrustFixtures.pairing("connected", role = "host", peer = null)), starting = false, reverse = true))
+        host(
+            HostState(
+                pairing = p(TrustFixtures.pairing("connected", role = "host", peer = null)),
+                starting = false,
+                reverse = true
+            )
+        )
     }
 
     @Test fun hostRelay() = shot("host-relay-unavailable") {
         host(HostState(starting = false, startProblem = PairingProblem.RelayUnavailable))
     }
 
-    @Test fun hostFailed() = shot("host-start-failed") { host(HostState(starting = false, startProblem = PairingProblem.Generic)) }
+    @Test fun hostFailed() = shot("host-start-failed") {
+        host(HostState(starting = false, startProblem = PairingProblem.Generic))
+    }
 
     @Test fun requestReview() = shot("request-review") {
         PairingRequestContent(

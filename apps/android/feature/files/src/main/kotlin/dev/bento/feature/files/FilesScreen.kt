@@ -105,7 +105,9 @@ fun FilesScreen(
     val launchers = rememberFilesLaunchers(viewModel, entry?.contentFiles())
 
     LaunchedEffect(folderId) { viewModel.start(folderId) }
-    BackHandler(enabled = state.selecting || state.canGoUp) { if (state.selecting) viewModel.clearSelection() else viewModel.up() }
+    BackHandler(enabled = state.selecting || state.canGoUp) {
+        if (state.selecting) viewModel.clearSelection() else viewModel.up()
+    }
     FilesEffects(viewModel, snackbar, launchers, FilesNavigation(onOpenViewer, onOpenDocument, onSearch))
     LaunchedEffect(audio.playing) {
         while (audio.playing) {
@@ -125,7 +127,8 @@ fun FilesScreen(
             snackbar = snackbar,
             modifier = modifier,
             onLoadTree = viewModel::loadTree,
-            avatar = avatar ?: { BentoIconButton(BentoIcons.User, stringResource(StringsR.string.files_account), onAccount) }
+            avatar =
+                avatar ?: { BentoIconButton(BentoIcons.User, stringResource(StringsR.string.files_account), onAccount) }
         )
         FilesSheetHost(state, viewModel, scanAvailable, launchers)
     }

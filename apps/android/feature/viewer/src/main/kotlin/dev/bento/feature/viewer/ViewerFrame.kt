@@ -79,7 +79,11 @@ internal fun ViewerFrame(
             ) {
                 ViewerPager(pager, pages, state)
             }
-            if (paneAsset != null) ViewerInfoPane(paneAsset, info, infoCallbacks, onClose = { state.viewerSheet = null })
+            if (paneAsset !=
+                null
+            ) {
+                ViewerInfoPane(paneAsset, info, infoCallbacks, onClose = { state.viewerSheet = null })
+            }
         }
 
         val showChrome = state.chrome.chromeVisible && state.chrome.dismissProgress == 0f
@@ -93,6 +97,13 @@ internal fun ViewerFrame(
             onMotion = { state.motionOn = it },
             modifier = Modifier.align(Alignment.TopStart).padding(end = paneWidth)
         )
-        ViewerBottomBar(showChrome, current, info, state, bars, Modifier.align(Alignment.BottomStart).padding(end = paneWidth))
+        ViewerBottomBar(
+            showChrome,
+            current,
+            info,
+            state,
+            bars,
+            Modifier.align(Alignment.BottomStart).padding(end = paneWidth)
+        )
     }
 }

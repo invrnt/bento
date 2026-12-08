@@ -78,8 +78,16 @@ class DocumentViewModelTest {
         val endpoints = api.endpoints()
         val cache = UiCache(tmp, "1")
         val repo =
-            FilesRepository(endpoints, null, DriveRepository(endpoints, Invalidations(), cache, backgroundScope), Invalidations(), cache)
-        return DocumentViewModel(repo, ContentFiles(http, File(tmp, "share")), preferences, { online }) { file, onClose ->
+            FilesRepository(
+                endpoints,
+                null,
+                DriveRepository(endpoints, Invalidations(), cache, backgroundScope),
+                Invalidations(),
+                cache
+            )
+        return DocumentViewModel(repo, ContentFiles(http, File(tmp, "share")), preferences, {
+            online
+        }) { file, onClose ->
             opened = file
             pdf.also { onClose(file) }
         }

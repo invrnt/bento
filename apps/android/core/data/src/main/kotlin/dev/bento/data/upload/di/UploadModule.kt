@@ -34,7 +34,12 @@ object UploadModule {
         override fun register(uri: String): ContentHandles.Registered {
             val handle = registry.register(uri)
             val description = json.decodeFromString(ContentDescription.serializer(), registry.describe(handle))
-            return ContentHandles.Registered(handle, description.displayName, description.mimeType, description.sizeBytes)
+            return ContentHandles.Registered(
+                handle,
+                description.displayName,
+                description.mimeType,
+                description.sizeBytes
+            )
         }
     }
 
@@ -50,7 +55,9 @@ object UploadModule {
 
     @Provides
     @Singleton
-    fun failures(@ApplicationContext context: Context): ImportFailureLog = ImportFailureLog(File(context.filesDir, "bento/imports"))
+    fun failures(
+        @ApplicationContext context: Context
+    ): ImportFailureLog = ImportFailureLog(File(context.filesDir, "bento/imports"))
 
     @Provides
     @Singleton

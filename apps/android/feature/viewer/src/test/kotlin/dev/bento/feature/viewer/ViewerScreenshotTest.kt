@@ -118,7 +118,9 @@ class ViewerScreenshotTest(private val state: ScreenState) {
             ScreenState("viewer-info-content") {
                 BentoTheme(darkTheme = false, reducedMotion = true) {
                     Column(
-                        Modifier.fillMaxSize().background(BentoTheme.colors.raised).verticalScroll(rememberScrollState()).padding(16.dp)
+                        Modifier.fillMaxSize().background(
+                            BentoTheme.colors.raised
+                        ).verticalScroll(rememberScrollState()).padding(16.dp)
                     ) {
                         ViewerInfoContent(MediaSamples.library[3], sampleInfo, InfoCallbacks({}, {}, { _, _ -> }, {}))
                     }
@@ -127,7 +129,9 @@ class ViewerScreenshotTest(private val state: ScreenState) {
             ScreenState("viewer-info-offline") {
                 BentoTheme(darkTheme = false, reducedMotion = true) {
                     Column(
-                        Modifier.fillMaxSize().background(BentoTheme.colors.raised).verticalScroll(rememberScrollState()).padding(16.dp)
+                        Modifier.fillMaxSize().background(
+                            BentoTheme.colors.raised
+                        ).verticalScroll(rememberScrollState()).padding(16.dp)
                     ) {
                         ViewerInfoContent(
                             MediaSamples.library[3].copy(offlinePinned = true, locallyAvailable = true),
@@ -146,7 +150,8 @@ class ViewerScreenshotTest(private val state: ScreenState) {
 private fun VideoControlsSample() {
     val context = LocalContext.current
     val player = remember { ExoPlayer.Builder(context).build() }
-    val playback = PlaybackUi(playing = true, positionMs = 12_000, durationMs = 42_000, muted = false, buffering = false)
+    val playback =
+        PlaybackUi(playing = true, positionMs = 12_000, durationMs = 42_000, muted = false, buffering = false)
     BentoMediaTheme(reducedMotion = true) {
         Box(Modifier.fillMaxSize().background(BentoTheme.colors.black)) {
             TransportButtons(player, playback, Modifier.align(Alignment.Center))
@@ -177,5 +182,10 @@ class ViewerLandscapeScreenshotTest {
     fun photo() = compose.captureVariants(ScreenState("viewer-photo") { Viewer(page = 0) }, listOf(LandscapeVariant))
 
     @Test
-    fun videoControls() = compose.captureVariants(ScreenState("viewer-video-controls") { VideoControlsSample() }, listOf(LandscapeVariant))
+    fun videoControls() = compose.captureVariants(
+        ScreenState("viewer-video-controls") {
+            VideoControlsSample()
+        },
+        listOf(LandscapeVariant)
+    )
 }

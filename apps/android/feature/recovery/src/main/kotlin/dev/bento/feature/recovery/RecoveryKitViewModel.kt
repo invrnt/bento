@@ -14,7 +14,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Confirmation of a freshly shown kit by typing its last group (`POST /vault/recovery-code/confirm`). */
-data class KitConfirmState(val confirming: Boolean = false, val error: KitConfirmError? = null, val confirmed: Boolean = false)
+data class KitConfirmState(
+    val confirming: Boolean = false,
+    val error: KitConfirmError? = null,
+    val confirmed: Boolean = false
+)
 
 enum class KitConfirmError { Mismatch, Failed }
 
@@ -37,8 +41,13 @@ class RecoveryKitViewModel @Inject constructor(private val vault: VaultRepositor
                 is Outcome.Ok -> _state.update { KitConfirmState(confirmed = true) }
 
                 is Outcome.Err -> _state.update {
-                    val mismatch = result.problem.code in setOf("recovery_code_invalid", "recovery_group_mismatch", "validation_failed")
-                    it.copy(confirming = false, error = if (mismatch) KitConfirmError.Mismatch else KitConfirmError.Failed)
+                    val mismatch =
+                        result.problem.code in
+                            setOf("recovery_code_invalid", "recovery_group_mismatch", "validation_failed")
+                    it.copy(
+                        confirming = false,
+                        error = if (mismatch) KitConfirmError.Mismatch else KitConfirmError.Failed
+                    )
                 }
             }
         }

@@ -120,7 +120,9 @@ public fun BentoSheet(
         tonalElevation = 0.dp,
         scrimColor = c.scrim,
         dragHandle = { BentoSheetHandle() },
-        properties = ModalBottomSheetProperties(securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)
+        properties = ModalBottomSheetProperties(
+            securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
+        )
     ) {
         BentoSheetBody(title, content)
     }
@@ -158,7 +160,12 @@ internal fun BentoDialogCard(
                 heading()
             }
         )
-        Text(consequence, color = c.inkMuted, style = BentoTheme.typography.body, modifier = Modifier.padding(top = 6.dp))
+        Text(
+            consequence,
+            color = c.inkMuted,
+            style = BentoTheme.typography.body,
+            modifier = Modifier.padding(top = 6.dp)
+        )
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 24.dp)) {
             if (maxWidth < 340.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -190,7 +197,10 @@ public fun BentoDialog(
     dismissLabel: String = stringResource(StringsR.string.common_action_cancel),
     icon: ImageVector = BentoIcons.Trash2
 ) {
-    BasicAlertDialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    BasicAlertDialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Box(Modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
             BentoDialogCard(title, consequence, confirmLabel, onConfirm, dismissLabel, onDismissRequest, icon)
         }

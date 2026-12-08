@@ -36,7 +36,10 @@ class ViewerNavigation(val back: () -> Unit, val openFolder: (String) -> Unit, v
 
 @Composable
 fun ViewerRoute(args: ViewerArgs, navigation: ViewerNavigation, animatedScope: AnimatedVisibilityScope? = null) {
-    val vm = hiltViewModel<ViewerViewModel, ViewerViewModel.Factory>(key = "viewer:${args.assetId}:${args.session}") { it.create(args) }
+    val vm =
+        hiltViewModel<ViewerViewModel, ViewerViewModel.Factory>(key = "viewer:${args.assetId}:${args.session}") {
+            it.create(args)
+        }
     val items = vm.pages.collectAsLazyPagingItems()
     val info by vm.info.collectAsStateWithLifecycle()
     val busy by vm.actions.busy.collectAsStateWithLifecycle()
@@ -165,13 +168,25 @@ fun ViewerContent(
     val current = assetAt(pager.currentPage)
     val motionAsset = motionAssetOf(current, hasMotionHooks = motion != null)
     val motionPlaying =
-        motionShouldPlay(motionAsset != null, state.motionOn, state.motionHeld, state.chrome, animatedScope.isTransitioning())
+        motionShouldPlay(
+            motionAsset != null,
+            state.motionOn,
+            state.motionHeld,
+            state.chrome,
+            animatedScope.isTransitioning()
+        )
     LaunchedEffect(motionAsset?.id, motionPlaying) {
         if (motionPlaying && motionAsset != null) motion?.play(motionAsset) else motion?.stop()
     }
 
     if (actions != null) {
-        MediaEventsEffect(actions, snackbar, onSheet = { state.mediaSheet = it }, onTrashed = { if (items.count <= 1) navigation.back() })
+        MediaEventsEffect(actions, snackbar, onSheet = { state.mediaSheet = it }, onTrashed = {
+            if (items.count <=
+                1
+            ) {
+                navigation.back()
+            }
+        })
     }
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect { page ->
@@ -183,11 +198,20 @@ fun ViewerContent(
         }
     }
     LaunchedEffect(state.chrome.dismissed) { if (state.chrome.dismissed) navigation.back() }
-    LaunchedEffect(state.viewerSheet, current?.id) { if (state.viewerSheet == ViewerSheet.Info && current != null) onLoadInfo(current) }
+    LaunchedEffect(state.viewerSheet, current?.id) {
+        if (state.viewerSheet == ViewerSheet.Info &&
+            current != null
+        ) {
+            onLoadInfo(current)
+        }
+    }
     SystemBarsForViewer(visible = state.chrome.chromeVisible)
     TrackJank("Visor", pager.isScrollInProgress)
 
-    val callbacks = infoCallbacks(navigation, { state.viewerSheet = ViewerSheet.Rename }, { state.viewerSheet = ViewerSheet.EditDate })
+    val callbacks = infoCallbacks(navigation, { state.viewerSheet = ViewerSheet.Rename }, {
+        state.viewerSheet =
+            ViewerSheet.EditDate
+    })
     ViewerFrame(
         state = state,
         pager = pager,

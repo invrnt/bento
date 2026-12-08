@@ -163,7 +163,14 @@ class EtaNotificationTest {
     @Test
     fun `running backup shows the eta`() {
         BentoNotifications.launchIntent = { Intent(Intent.ACTION_MAIN).setPackage(it.packageName) }
-        val progress = EngineEvent.TransferProgress(EngineEvent.TransferKind.BACKUP, 1240, 18000, 12_000_000, 40_000_000, false)
+        val progress = EngineEvent.TransferProgress(
+            EngineEvent.TransferKind.BACKUP,
+            1240,
+            18000,
+            12_000_000,
+            40_000_000,
+            false
+        )
         val n = BentoNotifications.transfer(context, progress, etaSeconds = 80 * 60L)
         assertEquals(
             "Respaldando 1.240 de 18.000 · faltan unos 1 h 20 min",
@@ -173,7 +180,14 @@ class EtaNotificationTest {
 
     @Test
     fun `no eta keeps the plain progress text`() {
-        val progress = EngineEvent.TransferProgress(EngineEvent.TransferKind.BACKUP, 1240, 18000, 12_000_000, 40_000_000, false)
+        val progress = EngineEvent.TransferProgress(
+            EngineEvent.TransferKind.BACKUP,
+            1240,
+            18000,
+            12_000_000,
+            40_000_000,
+            false
+        )
         assertEquals("1.240 de 18.000 archivos", NotificationContent.transfer(context, progress).text)
     }
 }

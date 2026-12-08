@@ -13,7 +13,10 @@ object DisplayNames {
     fun file(raw: String?, fallback: String = "archivo"): String = SafeNames.file(raw, fallback)
 
     /** One folder segment of a Drive path (a `/` inside a name never creates a level). */
-    fun folder(raw: String?, fallback: String = "carpeta"): String = clean(raw.orEmpty().replace('/', '_').replace('\\', '_'), fallback)
+    fun folder(
+        raw: String?,
+        fallback: String = "carpeta"
+    ): String = clean(raw.orEmpty().replace('/', '_').replace('\\', '_'), fallback)
 
     private fun clean(value: String, fallback: String): String = SafeNames.clean(value, fallback)
 

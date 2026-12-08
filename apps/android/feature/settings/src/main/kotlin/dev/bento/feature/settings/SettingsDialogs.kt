@@ -41,8 +41,13 @@ internal fun SettingsDialogs(state: SettingsUiState, actions: SettingsActions) {
 @Composable
 private fun RelaySheet(state: SettingsUiState, actions: SettingsActions) {
     val field = rememberTextFieldState(state.phone?.relayUrl.orEmpty())
-    BentoSheet(onDismissRequest = { actions.onEditRelay(false) }, title = stringResource(StringsR.string.settings_relay)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    BentoSheet(onDismissRequest = {
+        actions.onEditRelay(false)
+    }, title = stringResource(StringsR.string.settings_relay)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             Text(
                 stringResource(StringsR.string.settings_relay_help),
                 color = BentoTheme.colors.inkMuted,
@@ -77,16 +82,29 @@ private fun RelaySheet(state: SettingsUiState, actions: SettingsActions) {
 fun ResetSheet(actions: SettingsActions) {
     val word = stringResource(StringsR.string.settings_reset_word)
     val field = rememberTextFieldState()
-    BentoSheet(onDismissRequest = { actions.onAskReset(false) }, title = stringResource(StringsR.string.settings_reset)) {
+    BentoSheet(onDismissRequest = {
+        actions.onAskReset(false)
+    }, title = stringResource(StringsR.string.settings_reset)) {
         ResetSheetBody(word, field, actions)
     }
 }
 
 @Composable
 fun ResetSheetBody(word: String, field: TextFieldState, actions: SettingsActions) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(StringsR.string.settings_reset_consequence), color = BentoTheme.colors.ink, style = BentoTheme.typography.body)
-        Text(stringResource(StringsR.string.settings_reset_stays), color = BentoTheme.colors.inkMuted, style = BentoTheme.typography.body)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            stringResource(StringsR.string.settings_reset_consequence),
+            color = BentoTheme.colors.ink,
+            style = BentoTheme.typography.body
+        )
+        Text(
+            stringResource(StringsR.string.settings_reset_stays),
+            color = BentoTheme.colors.inkMuted,
+            style = BentoTheme.typography.body
+        )
         BentoTextField(field, label = stringResource(StringsR.string.settings_reset_type, word))
         BentoButton(
             stringResource(StringsR.string.settings_reset_confirm),

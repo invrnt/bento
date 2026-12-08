@@ -38,7 +38,12 @@ object AppDriver {
             val text = shell("run-as $PACKAGE cat no_backup/dev-endpoint.json").trim()
             if (text.startsWith("{")) {
                 val json = Json.parseToJsonElement(text).jsonObject
-                val endpoint = Endpoint(json["port"]!!.jsonPrimitive.int, json["token"]!!.jsonPrimitive.content, json["pid"]!!.jsonPrimitive.int)
+                val endpoint =
+                    Endpoint(
+                        json["port"]!!.jsonPrimitive.int,
+                        json["token"]!!.jsonPrimitive.content,
+                        json["pid"]!!.jsonPrimitive.int
+                    )
                 if (endpoint.pid != previousPid) return endpoint
             }
             Thread.sleep(200)
@@ -50,7 +55,11 @@ object AppDriver {
     fun kill(pid: Int) {
         shell("run-as $PACKAGE kill -9 $pid")
         val deadline = System.currentTimeMillis() + 10_000
-        while (shell("pidof $PACKAGE").trim().split(" ").contains(pid.toString()) && System.currentTimeMillis() < deadline) Thread.sleep(100)
+        while (shell("pidof $PACKAGE").trim().split(" ").contains(pid.toString()) &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Thread.sleep(100)
+        }
         Thread.sleep(500)
     }
 }

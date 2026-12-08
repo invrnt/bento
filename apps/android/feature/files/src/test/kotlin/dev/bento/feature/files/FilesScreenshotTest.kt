@@ -27,7 +27,12 @@ class FilesScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(compose, "screenshots", name, content)
+    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(
+        compose,
+        "screenshots",
+        name,
+        content
+    )
 
     private val items = FolderSort().apply(FilesFixtures.sample)
     private val live = FilesState(loading = false, items = items, pinned = setOf("a_tax"))
@@ -42,7 +47,9 @@ class FilesScreenshotTest {
         FilesContent(state, uploads, audio, FilesActions())
 
     @Composable
-    private fun Sheet(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+    private fun Sheet(
+        content: @Composable () -> Unit
+    ) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         SheetFrame { content() }
     }
 
@@ -66,7 +73,9 @@ class FilesScreenshotTest {
 
     @Test fun emptyRoot() = shot("empty-root") { Files(FilesState(loading = false)) }
 
-    @Test fun emptyFolder() = shot("empty-folder") { Files(FilesState(loading = false, folderId = "f", breadcrumbs = crumbs.take(1))) }
+    @Test fun emptyFolder() = shot("empty-folder") {
+        Files(FilesState(loading = false, folderId = "f", breadcrumbs = crumbs.take(1)))
+    }
 
     @Test fun selection() = shot("selection") { Files(live.copy(selection = setOf("a_tax", "a_sheet"))) }
 
@@ -112,7 +121,13 @@ class FilesScreenshotTest {
     @Test fun audioAndPreparing() = shot("audio-preparing") {
         Files(
             live.copy(preparing = Preparing("Copia del proyecto.zip", 300_000_000, 812_000_000)),
-            audio = AudioState("a_song", "Voz de la abuela.m4a", playing = true, positionMs = 42_000, durationMs = 185_000)
+            audio = AudioState(
+                "a_song",
+                "Voz de la abuela.m4a",
+                playing = true,
+                positionMs = 42_000,
+                durationMs = 185_000
+            )
         )
     }
 
@@ -124,14 +139,29 @@ class FilesScreenshotTest {
 
     @Test fun newFolderSheet() = shot("sheet-new-folder") {
         Sheet {
-            NameSheetBody("Nueva carpeta", "Nombre de la carpeta", "Crear", rememberTextFieldState("Facturas 2026"), null, false, {
-            }, autoFocus = false)
+            NameSheetBody(
+                "Nueva carpeta",
+                "Nombre de la carpeta",
+                "Crear",
+                rememberTextFieldState(
+                    "Facturas 2026"
+                ),
+                null,
+                false,
+                {
+                },
+                autoFocus = false
+            )
         }
     }
 
-    @Test fun sortSheet() = shot("sheet-sort") { Sheet { SortSheetBody(FolderSort(SortField.Modified, descending = true)) {} } }
+    @Test fun sortSheet() = shot("sheet-sort") {
+        Sheet { SortSheetBody(FolderSort(SortField.Modified, descending = true)) {} }
+    }
 
-    @Test fun itemMenu() = shot("sheet-item-menu") { Sheet { ItemMenuBody(items.first { it.id == "a_tax" }, pinned = false) {} } }
+    @Test fun itemMenu() = shot("sheet-item-menu") {
+        Sheet { ItemMenuBody(items.first { it.id == "a_tax" }, pinned = false) {} }
+    }
 
     @Test fun moveSheet() = shot("sheet-move") {
         Sheet {
@@ -162,7 +192,10 @@ class FilesScreenshotTest {
             TelegramSheetBody(
                 TelegramPicker(
                     loading = false,
-                    chats = listOf(TelegramChatResponse(1, "user", "Mensajes guardados"), TelegramChatResponse(2, "user", "Mamá"))
+                    chats = listOf(
+                        TelegramChatResponse(1, "user", "Mensajes guardados"),
+                        TelegramChatResponse(2, "user", "Mamá")
+                    )
                 ),
                 {
                 },
@@ -194,7 +227,9 @@ class FilesScreenshotTest {
     @Test fun textViewer() = shot("text-viewer") {
         DocumentContent(
             DocumentState(
-                asset = FilesFixtures.d(FilesFixtures.file("a", "Notas de la reunión.md", mime = "text/markdown")).asset,
+                asset = FilesFixtures.d(
+                    FilesFixtures.file("a", "Notas de la reunión.md", mime = "text/markdown")
+                ).asset,
                 body = DocumentBody.Text(
                     "# Reunión 24 de noviembre\n\n- Revisar el presupuesto\n- Enviar el contrato firmado\n\nfun main() = println(\"Hola\")"
                 ),

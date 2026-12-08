@@ -40,7 +40,11 @@ class ShareScreenshotTest {
     )
 
     /** The sheet over the sending app: the translucent window shows the scrim, then the sheet. */
-    private fun shot(name: String, state: ShareState, picker: FolderBrowserState = FolderBrowserState(loading = false)) =
+    private fun shot(
+        name: String,
+        state: ShareState,
+        picker: FolderBrowserState = FolderBrowserState(loading = false)
+    ) =
         BentoScreenshots.capture(compose, "screenshots", name) {
             Box(Modifier.fillMaxSize().background(BentoTheme.colors.scrim), contentAlignment = Alignment.BottomCenter) {
                 SheetFrame { ShareSheetBody(state, picker, ShareActions()) }

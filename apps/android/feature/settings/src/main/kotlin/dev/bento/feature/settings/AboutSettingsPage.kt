@@ -39,7 +39,11 @@ fun AboutPage(
         }
         SettingsNote(stringResource(StringsR.string.common_telegram_api_notice))
         SettingsGroup {
-            SettingsRow(stringResource(StringsR.string.settings_licenses), onClick = onLicenses, icon = BentoIcons.Scale)
+            SettingsRow(
+                stringResource(StringsR.string.settings_licenses),
+                onClick = onLicenses,
+                icon = BentoIcons.Scale
+            )
             val terms = termsUrl(siteUrl)
             if (terms != null) {
                 SettingsRow(
@@ -57,6 +61,12 @@ fun AboutPage(
 private fun PrivacyLine(icon: ImageVector, text: Int) {
     ListRow(
         headline = stringResource(text),
-        leading = { dev.bento.designsystem.component.BentoIcon(icon, contentDescription = null, tint = BentoTheme.colors.inkMuted) }
+        leading = {
+            dev.bento.designsystem.component.BentoIcon(
+                icon,
+                contentDescription = null,
+                tint = BentoTheme.colors.inkMuted
+            )
+        }
     )
 }

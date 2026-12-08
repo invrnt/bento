@@ -66,8 +66,9 @@ object Diagnostics {
     /** Paths and device names can identify a person; they are summarized, not copied. */
     private val SKIPPED = setOf("data_dir", "device_name", "fake_telegram_dir", "fake_telegram_url", "jina_model_path")
 
-    fun deviceLine(): String = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), " +
-        Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+    fun deviceLine(): String =
+        "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), " +
+            Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
 
     /** The tail of the backend's redacted rotating log (`noBackupFilesDir/logs`). */
     fun logTail(context: Context): List<String> {
@@ -104,5 +105,6 @@ object PhoneReset {
     /** Typed confirmation: the localized word, case-insensitive, surrounding spaces ignored. */
     fun confirmed(typed: String, expected: String): Boolean = typed.trim().equals(expected, ignoreCase = true)
 
-    fun wipe(context: Context): Boolean = context.getSystemService(ActivityManager::class.java)?.clearApplicationUserData() == true
+    fun wipe(context: Context): Boolean =
+        context.getSystemService(ActivityManager::class.java)?.clearApplicationUserData() == true
 }

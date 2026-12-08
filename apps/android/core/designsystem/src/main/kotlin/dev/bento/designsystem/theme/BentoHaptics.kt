@@ -34,10 +34,22 @@ internal class ViewHaptics(private val view: View) : BentoHaptics {
             BentoHaptic.LongPress -> HapticFeedbackConstants.LONG_PRESS
 
             BentoHaptic.SegmentTick ->
-                if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+                if (Build.VERSION.SDK_INT >=
+                    34
+                ) {
+                    HapticFeedbackConstants.SEGMENT_TICK
+                } else {
+                    HapticFeedbackConstants.CLOCK_TICK
+                }
 
             BentoHaptic.Confirm ->
-                if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+                if (Build.VERSION.SDK_INT >=
+                    30
+                ) {
+                    HapticFeedbackConstants.CONFIRM
+                } else {
+                    HapticFeedbackConstants.VIRTUAL_KEY
+                }
 
             BentoHaptic.Reject ->
                 if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS

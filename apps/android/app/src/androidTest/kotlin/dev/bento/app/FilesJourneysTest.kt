@@ -95,7 +95,8 @@ class FilesJourneysTest {
             .setType("*/*")
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        intent.clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+        intent.clipData =
+            ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         shareScenario = ActivityScenario.launch(intent)
         journey.waitText("4 archivos", 60_000, substring = true)
         journey.capture("j06-1-sheet")
@@ -109,18 +110,26 @@ class FilesJourneysTest {
         // The sheet is gone when finish() pauses the activity (no exit animation, product/android.md §4.9).
         val stages = java.util.concurrent.ConcurrentHashMap<Stage, Long>()
         val monitor =
-            ActivityLifecycleCallback { activity, stage -> if (activity is ShareActivity) stages.putIfAbsent(stage, System.nanoTime()) }
+            ActivityLifecycleCallback { activity, stage ->
+                if (activity is ShareActivity) stages.putIfAbsent(stage, System.nanoTime())
+            }
         ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(monitor)
         val started = System.nanoTime()
         save.performClick()
         waitFor("share activity paused", 5_000) { stages[Stage.PAUSED] }
         val paused = (stages.getValue(Stage.PAUSED) - started) / 1_000_000
-        val destroyed = waitFor("share activity destroyed", 10_000) { stages[Stage.DESTROYED] }.let { (it - started) / 1_000_000 }
+        val destroyed = waitFor("share activity destroyed", 10_000) { stages[Stage.DESTROYED] }.let {
+            (it - started) /
+                1_000_000
+        }
         ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(monitor)
         android.util.Log.i("BentoJourney", "j06 share sheet: paused after $paused ms, destroyed after $destroyed ms")
         journey.capture("j06-3-back-to-sender")
         val names = waitFor("4 shared items in Compartidos", 120_000) {
-            runBlocking { journey.phone.driveItems(folderId = folder.id).items }.map { it.name }.toSet().takeIf { it.size == 4 }
+            runBlocking { journey.phone.driveItems(folderId = folder.id).items }.map { it.name }.toSet().takeIf {
+                it.size ==
+                    4
+            }
         }
         assertEquals(setOf("Playa 1 $run.jpg", "Playa 2 $run.jpg", "Playa 3 $run.jpg", "Contrato $run.pdf"), names)
         assertTrue("sheet gone after $paused ms", paused <= SHEET_BUDGET_MS)
@@ -163,7 +172,9 @@ class FilesJourneysTest {
         // Rename and pin the PDF.
         openMenu("Guia.pdf")
         journey.tap("Renombrar")
-        compose.onNode(hasContentDescription("Nuevo nombre", substring = true)).performTextReplacement("Guía de viaje.pdf")
+        compose.onNode(
+            hasContentDescription("Nuevo nombre", substring = true)
+        ).performTextReplacement("Guía de viaje.pdf")
         journey.tap("Guardar")
         journey.waitText("Guía de viaje.pdf")
         openMenu("Guía de viaje.pdf")
@@ -198,7 +209,9 @@ class FilesJourneysTest {
         }
         journey.tap("Archivos")
         journey.tap(SEARCH_PILL)
-        compose.onNode(hasContentDescription(SEARCH_PILL, substring = true) and hasSetTextAction()).performTextReplacement("luz")
+        compose.onNode(
+            hasContentDescription(SEARCH_PILL, substring = true) and hasSetTextAction()
+        ).performTextReplacement("luz")
         journey.waitText("Texto en la imagen: «luz»", 30_000)
         journey.waitText("recibo-noviembre.png")
         journey.capture("j09-1-ocr-result")
@@ -206,7 +219,9 @@ class FilesJourneysTest {
         journey.tap("Este mes", 10_000)
         journey.waitText("recibo-noviembre.png", 30_000)
         journey.capture("j09-2-filtered")
-        compose.onNode(hasContentDescription(SEARCH_PILL, substring = true) and hasSetTextAction()).performTextReplacement("zzqxwv")
+        compose.onNode(
+            hasContentDescription(SEARCH_PILL, substring = true) and hasSetTextAction()
+        ).performTextReplacement("zzqxwv")
         journey.waitText("No encontramos «zzqxwv»", 30_000)
         journey.capture("j09-3-no-results")
         compose.onAllNodes(hasText("Quitar filtros") and hasClickAction())[0].performClick()
@@ -251,7 +266,12 @@ class FilesJourneysTest {
         if (english) {
             journey.type("Phone number", "3001234567")
             journey.tap("Send code")
-            if (runCatching { journey.waitText("Enter the code", 20_000) }.isSuccess) journey.type("Telegram code", Journey.FAKE_CODE)
+            if (runCatching {
+                    journey.waitText("Enter the code", 20_000)
+                }.isSuccess
+            ) {
+                journey.type("Telegram code", Journey.FAKE_CODE)
+            }
             journey.tap("Use my recovery kit", 60_000)
             journey.tap("Paste the copied code")
             journey.waitText("Files", 120_000)
@@ -289,12 +309,17 @@ class FilesJourneysTest {
             Until.findObject(By.text(Pattern.compile("Use this folder|Usar esta carpeta", Pattern.CASE_INSENSITIVE))),
             timeout
         )!!.click()
-        device.wait(Until.findObject(By.text(Pattern.compile("Allow|Permitir", Pattern.CASE_INSENSITIVE))), timeout)!!.click()
+        device.wait(
+            Until.findObject(By.text(Pattern.compile("Allow|Permitir", Pattern.CASE_INSENSITIVE))),
+            timeout
+        )!!.click()
     }
 
     private fun airplane(on: Boolean) {
         val state = if (on) "enable" else "disable"
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cmd connectivity airplane-mode $state").close()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+            "cmd connectivity airplane-mode $state"
+        ).close()
         val connectivity = journey.context.getSystemService(ConnectivityManager::class.java)
         waitFor("airplane mode $state", 20_000) {
             val online =

@@ -45,7 +45,11 @@ private class FakeTimeline(val total: Int) {
 
 class TimelineLayoutTest {
     private val layout = TimelineLayout(
-        listOf(MonthIndexEntry("2024-03", 10, "c0"), MonthIndexEntry("2024-02", 0, "c10"), MonthIndexEntry("2023-12", 5, "c10"))
+        listOf(
+            MonthIndexEntry("2024-03", 10, "c0"),
+            MonthIndexEntry("2024-02", 0, "c10"),
+            MonthIndexEntry("2023-12", 5, "c10")
+        )
     )
 
     @Test
@@ -105,8 +109,14 @@ class TimelinePositionalSourceTest {
     @Test
     fun `the refresh key prefers an explicit jump`() = runTest {
         jumps.set(777)
-        assertEquals(777, source.getRefreshKey(androidx.paging.PagingState(emptyList(), 12, androidx.paging.PagingConfig(10), 0)))
-        assertEquals(12, source.getRefreshKey(androidx.paging.PagingState(emptyList(), 12, androidx.paging.PagingConfig(10), 0)))
+        assertEquals(
+            777,
+            source.getRefreshKey(androidx.paging.PagingState(emptyList(), 12, androidx.paging.PagingConfig(10), 0))
+        )
+        assertEquals(
+            12,
+            source.getRefreshKey(androidx.paging.PagingState(emptyList(), 12, androidx.paging.PagingConfig(10), 0))
+        )
     }
 
     @Test
@@ -152,7 +162,12 @@ class CollectionsParsingTest {
                                 buildJsonObject {
                                     put("kind", "folder")
                                     put("id", "f1")
-                                    put("children", buildJsonArray { add(asset("a3", "notas.txt", "text/plain", "2024-03-04")) })
+                                    put(
+                                        "children",
+                                        buildJsonArray {
+                                            add(asset("a3", "notas.txt", "text/plain", "2024-03-04"))
+                                        }
+                                    )
                                 }
                             )
                         }

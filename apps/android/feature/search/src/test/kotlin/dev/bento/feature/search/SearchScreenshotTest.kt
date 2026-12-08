@@ -25,7 +25,12 @@ class SearchScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(compose, "screenshots", name, content)
+    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(
+        compose,
+        "screenshots",
+        name,
+        content
+    )
 
     private val album = BentoJson.decodeFromString(
         AlbumResponse.serializer(),
@@ -43,7 +48,9 @@ class SearchScreenshotTest {
     private fun Search(state: SearchState) = SearchContent(state, SearchActions(), autoFocus = false)
 
     @Test fun idle() = shot("idle") {
-        Search(SearchState(recents = listOf("factura de luz", "pasaporte", "contrato arriendo"), suggestions = suggestions))
+        Search(
+            SearchState(recents = listOf("factura de luz", "pasaporte", "contrato arriendo"), suggestions = suggestions)
+        )
     }
 
     @Test fun idleFirstTime() = shot("idle-empty-history") { Search(SearchState(suggestions = SearchSuggestions())) }
@@ -74,11 +81,15 @@ class SearchScreenshotTest {
     @Test fun failed() = shot("failed") { Search(SearchState(query = "factura", failed = true)) }
 
     @Test fun kindSheet() = shot("sheet-kind") {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { SheetFrame { KindSheetBody(SearchKind.Pdf) {} } }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            SheetFrame { KindSheetBody(SearchKind.Pdf) {} }
+        }
     }
 
     @Test fun originSheet() = shot("sheet-origin") {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { SheetFrame { OriginSheetBody(OriginFilter.Telegram) {} } }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            SheetFrame { OriginSheetBody(OriginFilter.Telegram) {} }
+        }
     }
 
     @Test fun deviceSheet() = shot("sheet-device") {

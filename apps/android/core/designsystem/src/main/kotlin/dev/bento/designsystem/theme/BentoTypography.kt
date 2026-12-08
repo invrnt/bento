@@ -20,14 +20,22 @@ import dev.bento.designsystem.generated.BentoTokens
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 public val GeistFamily: FontFamily = FontFamily(
     listOf(400, 500, 600).map { weight ->
-        Font(R.font.geist_variable, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+        Font(
+            R.font.geist_variable,
+            FontWeight(weight),
+            variationSettings = FontVariation.Settings(FontVariation.weight(weight))
+        )
     }
 )
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 public val GeistMonoFamily: FontFamily = FontFamily(
     listOf(400, 500, 600).map { weight ->
-        Font(R.font.geist_mono_variable, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+        Font(
+            R.font.geist_mono_variable,
+            FontWeight(weight),
+            variationSettings = FontVariation.Settings(FontVariation.weight(weight))
+        )
     }
 )
 

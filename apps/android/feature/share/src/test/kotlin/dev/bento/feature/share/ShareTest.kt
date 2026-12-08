@@ -45,15 +45,24 @@ class ShareTest {
 
     @Test
     fun singleStream() {
-        val intent = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, Uri.parse("content://photos/1"))
+        val intent = Intent(
+            Intent.ACTION_SEND
+        ).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, Uri.parse("content://photos/1"))
         assertEquals(listOf(SharedItem("content://photos/1", "image/jpeg")), ShareIntents.parse(intent).items)
     }
 
     @Test
     fun multipleStreamsWithMixedMime() {
         val uris =
-            arrayListOf(Uri.parse("content://p/1"), Uri.parse("content://p/2"), Uri.parse("content://p/3"), Uri.parse("content://docs/9"))
-        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            arrayListOf(
+                Uri.parse("content://p/1"),
+                Uri.parse("content://p/2"),
+                Uri.parse("content://p/3"),
+                Uri.parse("content://docs/9")
+            )
+        val intent = Intent(
+            Intent.ACTION_SEND_MULTIPLE
+        ).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
         val payload = ShareIntents.parse(intent)
         assertEquals(4, payload.items.size)
         // A wildcard type says nothing per item: each item's type comes from its provider.
@@ -72,7 +81,9 @@ class ShareTest {
 
     @Test
     fun textAloneIsANoteAndDirectShareFolder() {
-        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://bento.example/blog\nleer luego")
+        val intent = Intent(
+            Intent.ACTION_SEND
+        ).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://bento.example/blog\nleer luego")
             .putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, "folder:f_work")
         val payload = ShareIntents.parse(intent)
         assertTrue(payload.noteOnly)
@@ -81,7 +92,9 @@ class ShareTest {
 
     @Test
     fun viewIntentImports() {
-        val payload = ShareIntents.parse(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://dl/7"), "application/pdf"))
+        val payload = ShareIntents.parse(
+            Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://dl/7"), "application/pdf")
+        )
         assertEquals(listOf(SharedItem("content://dl/7", "application/pdf")), payload.items)
         assertTrue(ShareIntents.parse(Intent(Intent.ACTION_VIEW).setData(Uri.parse("https://x"))).empty)
         assertTrue(ShareIntents.parse(null).empty)
@@ -111,7 +124,13 @@ class ShareTest {
         if (entry == null) {
             SharedDescription(item.uri, "gone", "application/octet-stream", null, readable = false)
         } else {
-            SharedDescription(item.uri, dev.bento.feature.files.DisplayNames.file(entry.first), entry.second, 6_000_000, readable = true)
+            SharedDescription(
+                item.uri,
+                dev.bento.feature.files.DisplayNames.file(entry.first),
+                entry.second,
+                6_000_000,
+                readable = true
+            )
         }
     }
 
@@ -133,13 +152,20 @@ class ShareTest {
         val endpoints = api.endpoints()
         val cache = UiCache(tmp, "1")
         val files =
-            FilesRepository(endpoints, null, DriveRepository(endpoints, Invalidations(), cache, backgroundScope), Invalidations(), cache)
+            FilesRepository(
+                endpoints,
+                null,
+                DriveRepository(endpoints, Invalidations(), cache, backgroundScope),
+                Invalidations(),
+                cache
+            )
         val transfers = object : TransferControl {
             override fun start(estimatedBytes: Long) = Unit
 
             override fun stop() = Unit
         }
-        val uploads = UploadCoordinator(endpoints, handles, transfers, failures, Invalidations(), backgroundScope, pollMs = 10)
+        val uploads =
+            UploadCoordinator(endpoints, handles, transfers, failures, Invalidations(), backgroundScope, pollMs = 10)
         return ShareViewModel(
             describer,
             uploads,
@@ -184,7 +210,12 @@ class ShareTest {
             }.body!!
         )
         assertEquals("f_last", body.folderId)
-        assertEquals(listOf("bento.xml", "IMGgpj.exe", "Foto 3.heic", "Contrato.pdf"), body.items.map { it.displayName })
+        assertEquals(
+            listOf("bento.xml", "IMGgpj.exe", "Foto 3.heic", "Contrato.pdf"),
+            body.items.map {
+                it.displayName
+            }
+        )
         assertTrue(body.items.none { it.displayName!!.contains('/') || it.displayName!!.contains('‮') })
         assertEquals(listOf(listOf(Destination("f_last", "Recibos"))), published)
         assertFalse(vm.save())
@@ -259,7 +290,9 @@ class ShareTest {
 
     @Test
     fun directShareTargetPicksItsFolder() = runTest(main.dispatcher) {
-        api.on("GET /api/drive/items") { """{"items":[],"breadcrumbs":[{"folder_id":"f_work","name":"Trabajo"}],"next_cursor":null}""" }
+        api.on("GET /api/drive/items") {
+            """{"items":[],"breadcrumbs":[{"folder_id":"f_work","name":"Trabajo"}],"next_cursor":null}"""
+        }
         val vm = vm()
         vm.start(SharePayload(listOf(SharedItem("content://p/1")), shortcutFolderId = "f_work"), "Archivos", "Nota")
         await { vm.state.value.destination.name == "Trabajo" }

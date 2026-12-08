@@ -139,7 +139,11 @@ class PagingMediaCells(private val items: LazyPagingItems<GridCell>) : MediaCell
  * Maps between grid indices and photo positions for one Paging snapshot: placeholders stand for photos only
  * (headers exist only inside the loaded block), so the mapping is exact. O(loaded) to build, O(log n) per lookup.
  */
-class PositionMap(private val placeholdersBefore: Int, private val loaded: List<GridCell>, private val placeholdersAfter: Int) {
+class PositionMap(
+    private val placeholdersBefore: Int,
+    private val loaded: List<GridCell>,
+    private val placeholdersAfter: Int
+) {
     /** Grid index (in [loaded]) of each loaded photo, in order. */
     private val photoIndices: IntArray = loaded.indices.filter { loaded[it] is GridCell.Media }.toIntArray()
 

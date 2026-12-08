@@ -104,7 +104,10 @@ class RecoveryManageViewModel @Inject constructor(private val vault: VaultReposi
         viewModelScope.launch {
             when (val result = attempt { vault.rotate() }) {
                 is Outcome.Ok -> _state.update {
-                    it.copy(rotating = false, fresh = FreshKit(result.value.recoveryCode, result.value.recoveryQr.toMatrix(), createdAt))
+                    it.copy(
+                        rotating = false,
+                        fresh = FreshKit(result.value.recoveryCode, result.value.recoveryQr.toMatrix(), createdAt)
+                    )
                 }
 
                 is Outcome.Err -> _state.update { it.copy(rotating = false, rotateFailed = true) }
@@ -156,7 +159,11 @@ class RecoveryManageViewModel @Inject constructor(private val vault: VaultReposi
 
 /** Kit de recuperación (Ajustes › Cuenta y nube): status, `Generar nuevo código`, `Verificar código`. */
 @Composable
-fun RecoveryManageScreen(onBack: () -> Unit, modifier: Modifier = Modifier, viewModel: RecoveryManageViewModel = hiltViewModel()) {
+fun RecoveryManageScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: RecoveryManageViewModel = hiltViewModel()
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val fresh = state.fresh
     if (fresh != null) {
@@ -209,7 +216,13 @@ fun RecoveryManageContent(
                     stringResource(StringsR.string.recovery_manage_rotate),
                     { confirmRotate = true },
                     Modifier.fillMaxWidth(),
-                    variant = if (state.status == KitStatus.Saved) BentoButtonVariant.Secondary else BentoButtonVariant.Primary,
+                    variant = if (state.status ==
+                        KitStatus.Saved
+                    ) {
+                        BentoButtonVariant.Secondary
+                    } else {
+                        BentoButtonVariant.Primary
+                    },
                     size = BentoButtonSize.Large,
                     loading = state.rotating
                 )
@@ -225,7 +238,12 @@ fun RecoveryManageContent(
     ) {
         when {
             state.loading -> LoadingState()
-            state.loadFailed -> ErrorState(body = stringResource(StringsR.string.recovery_manage_load_failed), onRetry = onRetry)
+
+            state.loadFailed -> ErrorState(
+                body = stringResource(StringsR.string.recovery_manage_load_failed),
+                onRetry = onRetry
+            )
+
             else -> KitStatusBlock(state.status!!)
         }
         if (state.rotateFailed) {
@@ -307,7 +325,10 @@ private fun KitStatusBlock(status: KitStatus) {
                 body = stringResource(StringsR.string.recovery_stale_body)
             )
 
-            KitStatus.NotSaved -> Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.recovery_not_saved_body))
+            KitStatus.NotSaved -> Callout(
+                tone = CalloutTone.Warning,
+                body = stringResource(StringsR.string.recovery_not_saved_body)
+            )
 
             KitStatus.Saved -> Unit
         }
@@ -327,14 +348,25 @@ private fun VerifySheet(
     onDismiss: () -> Unit,
     code: TextFieldState = rememberTextFieldState()
 ) {
-    BentoSheet(onDismissRequest = onDismiss, title = stringResource(StringsR.string.recovery_verify_title), secure = true) {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    BentoSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(StringsR.string.recovery_verify_title),
+        secure = true
+    ) {
+        Column(
+            Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             Text(
                 stringResource(StringsR.string.recovery_verify_body),
                 color = BentoTheme.colors.inkMuted,
                 style = BentoTheme.typography.body
             )
-            CodeField(state = code, label = stringResource(StringsR.string.recovery_code_label), length = RecoveryCodes.LENGTH)
+            CodeField(
+                state = code,
+                label = stringResource(StringsR.string.recovery_code_label),
+                length = RecoveryCodes.LENGTH
+            )
             when (result) {
                 VerifyResult.Valid -> Callout(
                     tone = CalloutTone.Success,

@@ -14,7 +14,14 @@ internal fun OnboardingDestination(navigator: Navigator, reconnect: Boolean) {
         onJoin = { navigator.navigate(Route.Join()) },
         // The account already has a cloud: join it (ask other devices or the recovery kit).
         onExistingVault = {
-            if (reconnect) navigator.reset(Route.Photos, Route.Join(choose = true)) else navigator.reset(Route.Join(choose = true))
+            if (reconnect) {
+                navigator.reset(
+                    Route.Photos,
+                    Route.Join(choose = true)
+                )
+            } else {
+                navigator.reset(Route.Join(choose = true))
+            }
         },
         onBackupSetup = { navigator.navigate(Route.BackupSetup) },
         onFinished = { navigator.reset(Route.Photos) },

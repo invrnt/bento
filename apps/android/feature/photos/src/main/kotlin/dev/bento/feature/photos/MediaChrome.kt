@@ -102,25 +102,60 @@ fun selectionActions(
 ): Pair<List<FloatingAction>, List<FloatingAction>> {
     val allFavorite = !hasUnloaded && selected.isNotEmpty() && selected.all { it.favorite }
     val primary = listOfNotNull(
-        FloatingAction(BentoIcons.Share2, stringResource(StringsR.string.common_action_share), handlers.share).takeIf { !hasUnloaded },
-        FloatingAction(BentoIcons.SquareLibrary, stringResource(StringsR.string.common_action_add_to_album), handlers.addToAlbum),
+        FloatingAction(BentoIcons.Share2, stringResource(StringsR.string.common_action_share), handlers.share).takeIf {
+            !hasUnloaded
+        },
+        FloatingAction(
+            BentoIcons.SquareLibrary,
+            stringResource(StringsR.string.common_action_add_to_album),
+            handlers.addToAlbum
+        ),
         FloatingAction(
             if (allFavorite) BentoIcons.HeartFilled else BentoIcons.Heart,
-            stringResource(if (allFavorite) StringsR.string.photos_action_favorite_remove else StringsR.string.photos_action_favorite_add),
+            stringResource(
+                if (allFavorite) StringsR.string.photos_action_favorite_remove else StringsR.string.photos_action_favorite_add
+            ),
             handlers.favorite
         ),
-        FloatingAction(BentoIcons.Trash2, stringResource(StringsR.string.common_action_delete), handlers.delete, destructive = true)
+        FloatingAction(
+            BentoIcons.Trash2,
+            stringResource(StringsR.string.common_action_delete),
+            handlers.delete,
+            destructive = true
+        )
     )
     val overflow = buildList {
-        handlers.removeFromAlbum?.let { add(FloatingAction(BentoIcons.X, stringResource(StringsR.string.collections_album_remove), it)) }
+        handlers.removeFromAlbum?.let {
+            add(FloatingAction(BentoIcons.X, stringResource(StringsR.string.collections_album_remove), it))
+        }
         handlers.setCover?.takeIf { selected.size == 1 }?.let {
             add(FloatingAction(BentoIcons.ImageUp, stringResource(StringsR.string.collections_album_set_cover), it))
         }
-        handlers.editDate?.let { add(FloatingAction(BentoIcons.Calendar, stringResource(StringsR.string.photos_action_edit_date), it)) }
-        add(FloatingAction(BentoIcons.FolderInput, stringResource(StringsR.string.photos_action_move_to_folder), handlers.move))
+        handlers.editDate?.let {
+            add(FloatingAction(BentoIcons.Calendar, stringResource(StringsR.string.photos_action_edit_date), it))
+        }
+        add(
+            FloatingAction(
+                BentoIcons.FolderInput,
+                stringResource(StringsR.string.photos_action_move_to_folder),
+                handlers.move
+            )
+        )
         if (!hasUnloaded) {
-            add(FloatingAction(BentoIcons.Download, stringResource(StringsR.string.common_action_save_to_phone), handlers.saveToPhone))
-            add(FloatingAction(BentoIcons.Send, stringResource(StringsR.string.common_action_send_telegram), handlers.sendTelegram))
+            add(
+                FloatingAction(
+                    BentoIcons.Download,
+                    stringResource(StringsR.string.common_action_save_to_phone),
+                    handlers.saveToPhone
+                )
+            )
+            add(
+                FloatingAction(
+                    BentoIcons.Send,
+                    stringResource(StringsR.string.common_action_send_telegram),
+                    handlers.sendTelegram
+                )
+            )
         }
     }
     return primary to overflow
@@ -161,10 +196,16 @@ fun MediaEventsEffect(
     LaunchedEffect(actions) {
         actions.events.collect { event ->
             when (event) {
-                is MediaEvent.Undo -> scope.launch { if (snackbar.showUndo(event.message.resolve(context), undoLabel)) event.undo.undo() }
+                is MediaEvent.Undo -> scope.launch {
+                    if (snackbar.showUndo(event.message.resolve(context), undoLabel)) event.undo.undo()
+                }
+
                 is MediaEvent.Message -> scope.launch { snackbar.show(event.message.resolve(context)) }
+
                 is MediaEvent.Launch -> launch(event)
+
                 is MediaEvent.Trashed -> trashed(event.ids)
+
                 is MediaEvent.Disclose -> onSheet(MediaSheet.Disclose(event.kind))
             }
         }
@@ -301,4 +342,6 @@ fun TrackJank(screen: String, scrolling: Boolean) {
 
 /** Simple remembered nullable state helper for sheets. */
 @Composable
-fun rememberSheetState(): androidx.compose.runtime.MutableState<MediaSheet?> = remember { mutableStateOf<MediaSheet?>(null) }
+fun rememberSheetState(): androidx.compose.runtime.MutableState<MediaSheet?> = remember {
+    mutableStateOf<MediaSheet?>(null)
+}

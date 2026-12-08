@@ -68,7 +68,9 @@ class PhoneSettingsRepository @Inject constructor(private val settings: Settings
         var current = load()
         repeat(2) { attempt ->
             try {
-                settings.patch(SettingsPatchRequest(revision = current.revision, values = JsonObject(mapOf(key to value))))
+                settings.patch(
+                    SettingsPatchRequest(revision = current.revision, values = JsonObject(mapOf(key to value)))
+                )
                 return load()
             } catch (error: ApiException.Http) {
                 if (error.kind != ApiErrorKind.CONFLICT || attempt == 1) throw error

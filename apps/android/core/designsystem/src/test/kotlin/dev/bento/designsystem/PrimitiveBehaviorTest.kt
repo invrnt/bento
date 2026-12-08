@@ -158,12 +158,16 @@ class PrimitiveBehaviorTest {
     @Test
     fun fieldErrorIsAnAssertiveLiveRegionSoAutoSubmittedCodesAnnounceIt() {
         var error by mutableStateOf<String?>(null)
-        setBento { CodeField(TextFieldState("7KQ2M9XWD4PA"), "Código", hint = "Lo ves en tu computador", error = error) }
+        setBento {
+            CodeField(TextFieldState("7KQ2M9XWD4PA"), "Código", hint = "Lo ves en tu computador", error = error)
+        }
         val message = compose.onNodeWithTag(BentoTestTags.FieldMessage)
         message.assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
         message.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
         update { error = "El código no coincide." }
-        message.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("El código no coincide.")))
+        message.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("El código no coincide."))
+        )
         message.assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
     }
 
@@ -286,7 +290,9 @@ class PrimitiveBehaviorTest {
             scale = 2f
             actions = 4
         }
-        compose.onNodeWithText("2").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("2 seleccionados")))
+        compose.onNodeWithText(
+            "2"
+        ).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("2 seleccionados")))
         compose.onAllNodesWithText("2 seleccionados").assertCountEquals(0)
     }
 
@@ -385,7 +391,9 @@ class PrimitiveBehaviorTest {
         setBento { BentoIconButton(BentoIcons.Share2, "Compartir", {}) }
         // Exactly one actionable node: the tooltip anchor must not add an unlabeled one for TalkBack / Switch Access.
         compose.onAllNodes(
-            SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick).or(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
+            SemanticsMatcher.keyIsDefined(
+                SemanticsActions.OnClick
+            ).or(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
         )
             .assertCountEquals(1)
         compose.onNodeWithContentDescription("Compartir")
@@ -426,7 +434,9 @@ class PrimitiveBehaviorTest {
             }
         }
         compose.onNodeWithTag(BentoTestTags.NavigationBar).assertExists()
-        compose.onNodeWithText("Fotos").assertIsSelected().assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+        compose.onNodeWithText(
+            "Fotos"
+        ).assertIsSelected().assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
         compose.onNodeWithText("Archivos").performClick()
         compose.onNodeWithText("Fotos").performClick()
         compose.runOnIdle { assertEquals(listOf("select:files", "reselect:photos"), events) }

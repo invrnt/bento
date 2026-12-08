@@ -54,13 +54,22 @@ class SearchUiTest {
         compose.onNodeWithText("Hojas de cálculo").performClick()
         compose.onNodeWithText("2024").performClick()
         compose.onNodeWithText("Trabajo").performClick()
-        assertEquals(listOf("recent:factura luz", "remove:factura luz", "clear", "kind:Sheets", "year:2024", "folder:f"), log)
+        assertEquals(
+            listOf("recent:factura luz", "remove:factura luz", "clear", "kind:Sheets", "year:2024", "folder:f"),
+            log
+        )
     }
 
     @Test
     fun resultsAreGroupedWithReasons() {
         val opened = mutableListOf<String>()
-        content(SearchState(query = "factura", results = SearchFixtures.results), SearchActions(onOpen = { opened += it.id }))
+        content(
+            SearchState(query = "factura", results = SearchFixtures.results),
+            SearchActions(onOpen = {
+                opened +=
+                    it.id
+            })
+        )
         compose.onNodeWithText("Fotos y videos").assertExists()
         compose.onNodeWithText("Carpetas y álbumes").assertExists()
         compose.onNodeWithText("Texto en la imagen: «factura» · Fecha de la foto").assertExists()
@@ -76,7 +85,11 @@ class SearchUiTest {
         val log = mutableListOf<String>()
         val scope = Destination("f", "Trabajo")
         content(
-            SearchState(query = "factura", scope = scope, filters = SearchFilters(kind = SearchKind.Pdf, folder = scope)),
+            SearchState(
+                query = "factura",
+                scope = scope,
+                filters = SearchFilters(kind = SearchKind.Pdf, folder = scope)
+            ),
             SearchActions(onEverywhere = { log += "everywhere" }, onClearFilters = { log += "clear" })
         )
         compose.onNodeWithText("No encontramos «factura»").assertExists()
@@ -99,12 +112,19 @@ class SearchUiTest {
     fun activeFilterChipNamesItsFilterIsADropdownAndCanBeRemoved() {
         val kinds = mutableListOf<SearchKind?>()
         content(
-            SearchState(query = "x", filters = SearchFilters(kind = SearchKind.Photos), results = SearchFixtures.results),
+            SearchState(
+                query = "x",
+                filters = SearchFilters(kind = SearchKind.Photos),
+                results = SearchFixtures.results
+            ),
             SearchActions(onKind = { kinds += it })
         )
         val chip = compose.onNodeWithContentDescription("Tipo: Fotos")
         chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
-        val remove = chip.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Quitar el filtro «Tipo»" }
+        val remove = chip.fetchSemanticsNode().config[SemanticsActions.CustomActions].single {
+            it.label ==
+                "Quitar el filtro «Tipo»"
+        }
         compose.runOnIdle { remove.action() }
         assertEquals(listOf<SearchKind?>(null), kinds)
     }
@@ -114,14 +134,21 @@ class SearchUiTest {
         val origins = mutableListOf<OriginFilter?>()
         val sheets = mutableListOf<FilterSheet?>()
         content(
-            SearchState(query = "x", filters = SearchFilters(origin = OriginFilter.ThisPhone), results = SearchFixtures.results),
+            SearchState(
+                query = "x",
+                filters = SearchFilters(origin = OriginFilter.ThisPhone),
+                results = SearchFixtures.results
+            ),
             SearchActions(onOrigin = { origins += it }, onSheet = { sheets += it })
         )
         val chip = compose.onNodeWithContentDescription("Origen: Este teléfono")
         chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
         chip.performScrollTo().performClick()
         assertEquals(listOf<FilterSheet?>(FilterSheet.Origin), sheets)
-        val remove = chip.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Quitar el filtro «Origen»" }
+        val remove = chip.fetchSemanticsNode().config[SemanticsActions.CustomActions].single {
+            it.label ==
+                "Quitar el filtro «Origen»"
+        }
         compose.runOnIdle { remove.action() }
         assertEquals(listOf<OriginFilter?>(null), origins)
     }
@@ -143,7 +170,10 @@ class SearchUiTest {
         chip.performScrollTo().performClick()
         assertEquals(listOf<FilterSheet?>(FilterSheet.Device), sheets)
         val remove =
-            chip.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Quitar el filtro «Dispositivo»" }
+            chip.fetchSemanticsNode().config[SemanticsActions.CustomActions].single {
+                it.label ==
+                    "Quitar el filtro «Dispositivo»"
+            }
         compose.runOnIdle { remove.action() }
         assertEquals(listOf<SearchDevice?>(null), devices)
     }
@@ -152,7 +182,9 @@ class SearchUiTest {
     fun deviceSheetListsDevicesAndPicks() {
         val picked = mutableListOf<SearchDevice?>()
         val pixel = SearchDevice("d1", "Pixel de Ana")
-        compose.setContent { BentoTheme { DeviceSheetBody(listOf(pixel, SearchDevice("d2", null)), null) { picked += it } } }
+        compose.setContent {
+            BentoTheme { DeviceSheetBody(listOf(pixel, SearchDevice("d2", null)), null) { picked += it } }
+        }
         compose.onNodeWithText("Dispositivo sin nombre").assertExists()
         compose.onNodeWithText("Pixel de Ana").performClick()
         compose.onNodeWithText("Cualquiera").performClick()
