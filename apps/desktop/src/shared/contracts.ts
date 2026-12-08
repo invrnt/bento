@@ -1,5 +1,8 @@
 export const BENTO_ORIGIN = "bento://app" as const;
 
+/** The only external page the renderer may ask the host to open (the one-time GitHub star invitation). */
+export const BENTO_REPOSITORY_URL = "https://github.com/invrnt/bento" as const;
+
 export const IPC_CHANNELS = {
   platform: "bento:platform",
   pickDirectory: "bento:pick-directory",
@@ -23,6 +26,7 @@ export const IPC_CHANNELS = {
   navigateUnsubscribe: "bento:navigate-unsubscribe",
   navigateRequested: "bento:navigate",
   savePageAsPdf: "bento:save-page-as-pdf",
+  openRepository: "bento:open-repository",
 } as const;
 
 export type ApplyPhase =
@@ -206,4 +210,6 @@ export interface BentoDesktopBridge {
   onDeepLink(listener: (link: DeepLink) => void): () => void;
   onNavigate(listener: (request: NavigateRequest) => void): () => void;
   savePageAsPdf(request?: SavePdfRequest): Promise<SavePdfResult>;
+  /** Opens the fixed project repository in the default browser; takes no URL. */
+  openRepository(): Promise<void>;
 }

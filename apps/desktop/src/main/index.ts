@@ -20,6 +20,7 @@ import {
 } from "electron";
 import {
   BENTO_ORIGIN,
+  BENTO_REPOSITORY_URL,
   type DeepLink,
   type DesktopPreferences,
   type DesktopPreferencesPatch,
@@ -411,6 +412,7 @@ async function startDesktop(): Promise<void> {
     deepLinks,
     navigation,
     savePageAsPdf: (event, request) => pdf.save(event, request),
+    openRepository: () => shell.openExternal(BENTO_REPOSITORY_URL),
   });
 
   mainWindow = createMainWindow({ showOnReady: !startHidden, devTools });

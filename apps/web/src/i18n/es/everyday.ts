@@ -230,4 +230,6 @@ export const esEveryday = {
   "documents.actions": "Acciones para {name}",
   "photos.actions": "Acciones para {name}",
   "photos.delete": "Eliminar",
+  "starPrompt.message": "¿Te gusta Bento? Una estrella en GitHub nos ayuda a crecer.",
+  "starPrompt.action": "Dar una estrella",
 } as const;

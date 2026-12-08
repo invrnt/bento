@@ -49,6 +49,7 @@ export interface IpcDependencies {
   deepLinks: RendererSubscription;
   navigation: RendererSubscription;
   savePageAsPdf(event: IpcMainInvokeEvent, request: SavePdfRequest): Promise<SavePdfResult>;
+  openRepository(): Promise<void>;
 }
 
 export interface RendererSubscription {
@@ -74,6 +75,7 @@ const COMMAND_CHANNELS = [
   IPC_CHANNELS.navigateSubscribe,
   IPC_CHANNELS.navigateUnsubscribe,
   IPC_CHANNELS.savePageAsPdf,
+  IPC_CHANNELS.openRepository,
 ] as const;
 
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
@@ -160,6 +162,10 @@ export function registerIpcHandlers(dependencies: IpcDependencies): () => void {
   handle(IPC_CHANNELS.savePageAsPdf, (event, payload) =>
     dependencies.savePageAsPdf(event, validateSavePdfRequest(payload)),
   );
+  handle(IPC_CHANNELS.openRepository, (_event, payload) => {
+    assertNoPayload(payload);
+    return dependencies.openRepository();
+  });
 
   return () => {
     for (const channel of COMMAND_CHANNELS) dependencies.ipcMain.removeHandler(channel);

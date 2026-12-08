@@ -230,4 +230,6 @@ export const enEveryday: Record<keyof typeof esEveryday, string> = {
   "documents.actions": "Actions for {name}",
   "photos.actions": "Actions for {name}",
   "photos.delete": "Delete",
+  "starPrompt.message": "Enjoying Bento? A star on GitHub helps us grow.",
+  "starPrompt.action": "Star on GitHub",
 };

@@ -57,6 +57,7 @@ function setup() {
     deepLinks: { subscribe: vi.fn(), unsubscribe: vi.fn() },
     navigation: { subscribe: vi.fn(), unsubscribe: vi.fn() },
     savePageAsPdf: vi.fn(async () => ({ saved: true, fileName: "kit.pdf" })),
+    openRepository: vi.fn(async () => undefined),
   };
   const dispose = registerIpcHandlers(dependencies);
   const trustedEvent = {
@@ -91,10 +92,11 @@ describe("main IPC handlers", () => {
         IPC_CHANNELS.navigateSubscribe,
         IPC_CHANNELS.navigateUnsubscribe,
         IPC_CHANNELS.savePageAsPdf,
+        IPC_CHANNELS.openRepository,
       ].sort(),
     );
     dispose();
-    expect(ipcMain.removeHandler).toHaveBeenCalledTimes(17);
+    expect(ipcMain.removeHandler).toHaveBeenCalledTimes(18);
     expect(handlers.size).toBe(0);
   });
 
@@ -226,5 +228,14 @@ describe("main IPC handlers", () => {
     ).rejects.toThrow(/Untrusted/u);
     expect(dependencies.savePageAsPdf).toHaveBeenCalledTimes(1);
     expect(dependencies.savePageAsPdf.mock.calls[0]?.[1]).toEqual({ suggestedName: "Kit.pdf" });
+  });
+
+  it("opens only the fixed repository and accepts no URL from the renderer", async () => {
+    const { dependencies, handlers, trustedEvent } = setup();
+    const open = handlers.get(IPC_CHANNELS.openRepository)!;
+    await expect(open(trustedEvent, "https://attacker.example")).rejects.toThrow();
+    expect(dependencies.openRepository).not.toHaveBeenCalled();
+    await open(trustedEvent);
+    expect(dependencies.openRepository).toHaveBeenCalledTimes(1);
   });
 });

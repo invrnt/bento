@@ -25,6 +25,7 @@ type TelegramFirstBridge = {
     set(patch: Partial<DesktopPreferences>): Promise<DesktopPreferences>;
   };
   savePageAsPdf?: (request?: { suggestedName?: string }) => Promise<SavePdfResult>;
+  openRepository?: () => Promise<void>;
 };
 
 const pairingCodePattern = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
@@ -57,6 +58,15 @@ export async function setDesktopPreferences(patch: Partial<DesktopPreferences>):
 /** The OS refused the login item (`preferences_launch_at_login_failed`, wrapped by Electron IPC). */
 export function isLaunchAtLoginError(error: unknown): boolean {
   return String(error instanceof Error ? error.message : error).includes("preferences_launch_at_login_failed");
+}
+
+export function canOpenRepository(): boolean {
+  return typeof bridge()?.openRepository === "function";
+}
+
+/** Opens the project's GitHub repository in the default browser (desktop only; the host owns the URL). */
+export async function openRepository(): Promise<void> {
+  if (canOpenRepository()) await bridge()!.openRepository!();
 }
 
 export function canSavePdf(): boolean {
