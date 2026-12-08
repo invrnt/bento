@@ -363,6 +363,7 @@ class JobModel(Base):
     payload_json: Mapped[dict[str, Any]] = mapped_column("payload", JSON, nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    abandoned: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     asset_id: Mapped[str | None] = mapped_column(ForeignKey("assets.id", ondelete="SET NULL"))
     locked_by: Mapped[str | None] = mapped_column(String(128))
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

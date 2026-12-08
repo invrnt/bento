@@ -109,8 +109,9 @@ class SQLiteJobQueue:
             session.merge(job_to_model(claimed))
             return claimed
 
-    async def release_abandoned(self, worker_id: str) -> int:
-        """Requeue jobs left running by workers other than `worker_id` (one worker runs at a time)."""
+    async def release_abandoned(self, worker_id: str) -> tuple[Job, ...]:
+        """Recover jobs left running by workers other than `worker_id` (one worker runs at a time): each counts as
+        abandoned once, and fails instead of requeueing at `MAX_ABANDONED_RUNS` (see `Job.abandon`)."""
         now = self._clock.now()
         with session_scope(self._session_factory) as session:
             models = session.scalars(
@@ -119,9 +120,10 @@ class SQLiteJobQueue:
                     or_(JobModel.locked_by.is_(None), JobModel.locked_by != worker_id),
                 )
             ).all()
-            for model in models:
-                session.merge(job_to_model(job_from_model(model).release(now)))
-            return len(models)
+            recovered = tuple(job_from_model(model).abandon(now) for model in models)
+            for job in recovered:
+                session.merge(job_to_model(job))
+            return recovered
 
     async def backlog(
         self, *, types: frozenset[JobType] | None = None, deferral: JobDeferral | None = None

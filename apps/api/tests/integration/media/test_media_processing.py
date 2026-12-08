@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import os
+import stat
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -139,9 +141,14 @@ def test_remote_source_materializer_downloads_and_cleans_plaintext(tmp_path: Pat
         async with materializer.materialize(blob_ref) as source_path:
             assert source_path.read_bytes() == b"remote image"
             materialized_path = source_path
+            # The plaintext lands in a fresh private directory, never at a guessable reused name.
+            assert source_path.parent.parent == tmp_path / "worker-sources"
+            if os.name == "posix":
+                assert stat.S_IMODE(source_path.parent.stat().st_mode) == 0o700
 
         assert storage.downloaded_blob == blob_ref
         assert not materialized_path.exists()
+        assert not materialized_path.parent.exists()
 
     asyncio.run(scenario())
 

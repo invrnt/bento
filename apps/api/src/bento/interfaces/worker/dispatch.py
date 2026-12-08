@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -62,6 +63,11 @@ class WorkerDispatcher:
         except WorkBudgetExceeded:
             await self.jobs.save(job.release(self.clock.now()))
             raise
+        except asyncio.CancelledError:
+            # A clean stop (Android cancelling a bounded run, task cancellation on shutdown): hand the job back
+            # now so the next start does not count it as abandoned by a dead worker.
+            await self._release_cancelled(job)
+            raise
         except Exception as exc:  # noqa: BLE001 - job isolation: any handler failure marks the job failed/retried
             safe_error = _safe_error(exc)
             LOGGER.warning("Job %s failed: %s", job.id, safe_error)
@@ -75,6 +81,23 @@ class WorkerDispatcher:
             await self._settle(job, failed=False)
             await self._embedding_finished(job)
         return True
+
+    async def recover_abandoned(self) -> tuple[Job, ...]:
+        """At start: recover the jobs a dead worker left running. A job abandoned too often (it keeps killing the
+        worker) comes back failed; settle it like any other final failure so its asset leaves `processing`."""
+        recovered = await self.jobs.release_abandoned(self.worker_id)
+        for job in recovered:
+            if job.status is JobStatus.FAILED:
+                LOGGER.warning("Job %s failed: the worker stopped during it %s times", job.id, job.abandoned)
+                await self._settle(job, failed=True)
+                await self._embedding_finished(job)
+        return recovered
+
+    async def _release_cancelled(self, job: Job) -> None:
+        try:
+            await self.jobs.save(job.release(self.clock.now()))
+        except Exception as exc:  # noqa: BLE001 - the cancellation must still propagate
+            LOGGER.warning("Could not release cancelled job %s: %s", job.id, exc.__class__.__name__)
 
     async def _embedding_finished(self, job: Job) -> None:
         """Live re-embed progress: count an embedding job once it ended for good (not on a retried attempt)."""

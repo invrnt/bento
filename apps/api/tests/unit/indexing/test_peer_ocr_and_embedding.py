@@ -1085,9 +1085,9 @@ class FakeJobs:
         del worker_id
         return None
 
-    async def release_abandoned(self, worker_id: str) -> int:
+    async def release_abandoned(self, worker_id: str) -> tuple[Job, ...]:
         del worker_id
-        return 0
+        return ()
 
 
 @dataclass

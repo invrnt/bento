@@ -23,7 +23,12 @@
 }
 ```
 
-`POST /api/jobs/{job_id}/retry` requeues retryable failed jobs.
+`error` is a safe free-text summary, except `job_abandoned_repeatedly`: the job was running each of the last 5 times
+the worker died, so it was failed instead of requeued. Clients show a localized message for that code
+(`jobs.error.abandonedRepeatedly`).
+
+`POST /api/jobs/{job_id}/retry` requeues retryable failed jobs (a job failed as `job_abandoned_repeatedly` spent no
+attempt, so it stays retryable).
 
 `POST /api/admin/reindex` enqueues indexing work for existing assets.
 

@@ -166,8 +166,8 @@ class FakeJobs:
     async def claim_next(self, worker_id: str) -> Job | None:
         return None
 
-    async def release_abandoned(self, worker_id: str) -> int:
-        return 0
+    async def release_abandoned(self, worker_id: str) -> tuple[Job, ...]:
+        return ()
 
     async def has_active(self, asset_id: str, *, types: frozenset[JobType], exclude_job_id: str | None = None) -> bool:
         if any((asset_id, job_type) in self.busy for job_type in types):
