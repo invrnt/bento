@@ -6,7 +6,8 @@
 - Tries `file.urls` in order (pinned Hugging Face first, then the Bento mirror). A `4xx` moves on to the next
   URL; a connection that cannot be opened or a `5xx`/`429` also moves on, and makes the final result `network`
   (retryable) instead of `failed`. A connection that drops mid-body, or ends before its `Content-Length`, returns
-  `network` right away: the `.part` keeps every byte received. `timeout_seconds` (30 s) bounds the connect and
+  `network` right away: the `.part` keeps every byte received (the body is read with `read1`, so a reset never
+  discards bytes already taken off the socket). `timeout_seconds` (30 s) bounds the connect and
   every read, so a connection that stays open but sends nothing also ends as `network` instead of hanging.
 - Honors the standard proxy variables (`HTTPS_PROXY`, `NO_PROXY`) through `urllib`'s default `ProxyHandler`.
 - Hashes while streaming (re-reading the existing `.part` first on resume). On a match the file is fsynced
@@ -241,7 +242,9 @@ class HttpModelDownloader:
             while True:
                 want = min(self._read_bytes, self._block_bytes - in_block)
                 try:
-                    chunk = response.read(want)
+                    # `read1`, not `read`: `read(n)` loops over socket reads and drops the bytes it already got
+                    # when a later one fails (a reset), so they would never reach the `.part`.
+                    chunk = response.read1(want)
                 except (http.client.HTTPException, OSError) as exc:
                     _flush(handle)
                     LOGGER.info("Model download interrupted at %s bytes (%s)", done, type(exc).__name__)
