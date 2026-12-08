@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { t } from "../i18n/dictionary";
@@ -52,17 +52,25 @@ export function Dialog({
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const returnFocusRef = useRef<HTMLElement | null>(null);
   // Callers often pass an inline callback; keep the latest one without re-running the focus effect.
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
+
+  // Give focus back in the same commit that removes the panel. A passive cleanup runs later, possibly in another
+  // task, and until then focus sits on <body> because the focused control inside the panel is gone.
+  useLayoutEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const returnFocus = document.activeElement as HTMLElement | null;
+    return () => returnFocus?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) {
       return;
     }
-
-    returnFocusRef.current = document.activeElement as HTMLElement | null;
 
     const preferred = panelRef.current?.querySelector<HTMLElement>("[data-autofocus]");
     const focusable = getFocusable(panelRef.current);
@@ -83,7 +91,6 @@ export function Dialog({
 
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      returnFocusRef.current?.focus();
     };
   }, [open]);
 
