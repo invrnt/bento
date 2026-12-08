@@ -26,4 +26,4 @@ The Telegram-first program is implemented and tested end to end against the simu
 
 ## Deferred features (specified, not built)
 
-An iPhone app, files on demand in the OS file manager, public links for non-Telegram recipients, and shared family vaults are specified in `docs/product/telegram-first-experience.md` § Deferred and need their own programs.
+An iPhone app, files on demand in the OS file manager and public links for non-Telegram recipients are specified in `docs/product/telegram-first-experience.md` § Deferred and need their own programs. Shared spaces (the family cloud) have their program in `docs/design/shared-spaces.md`.

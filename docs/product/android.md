@@ -244,4 +244,4 @@ Same voice as `design-system/brand.md` §2. Mobile-specific: "teléfono" (not "d
 
 ## 14. Out of scope for v1 (specified so nobody builds them by accident)
 
-Search by meaning on the phone (embeddings), widgets beyond the Quick Settings tile, Wear OS, Android Auto, editing photos, face grouping, shared family vaults, public links, files-on-demand provider (`DocumentsProvider` exposing Bento in the system Files app — v2 candidate), iOS.
+Search by meaning on the phone (embeddings), widgets beyond the Quick Settings tile, Wear OS, Android Auto, editing photos, face grouping, shared spaces (planned separately in `design/shared-spaces.md`), public links, files-on-demand provider (`DocumentsProvider` exposing Bento in the system Files app — v2 candidate), iOS.

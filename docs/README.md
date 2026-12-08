@@ -38,6 +38,7 @@ The contracts in [`architecture/`](architecture/) and [`api/`](api/) are authori
   - [`smart-search.md`](design/smart-search.md): on-device OCR and semantic search.
   - [`photo-backup.md`](design/photo-backup.md): automatic photo and video backup.
   - [`telegram-first.md`](design/telegram-first.md): Telegram as the encrypted store and replication log.
+  - [`shared-spaces.md`](design/shared-spaces.md): shared spaces (the family cloud): design, decisions and program plan. Planned, not built; contracts in [`architecture/shared-spaces.md`](architecture/shared-spaces.md) and [`api/shared-spaces-contract.md`](api/shared-spaces-contract.md), screens in [`product/shared-spaces.md`](product/shared-spaces.md).
   - [`android.md`](design/android.md): the Android app and its embedded backend.
   - [`cli.md`](design/cli.md): the `bento` command line client and daemon.
   - [`readme.md`](design/readme.md): the generated README, its scenes and GitHub constraints.

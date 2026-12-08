@@ -1,0 +1,158 @@
+# Shared Spaces
+
+Status: planned (2026-12-07). Design document and program plan for shared spaces, the "family cloud" that was deferred in [`product/telegram-first-experience.md`](../product/telegram-first-experience.md). Nothing here is built yet.
+
+Binding docs: [`architecture/shared-spaces.md`](../architecture/shared-spaces.md) (Telegram layout, keys, signatures, membership, invitations), [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md) (storage, HTTP, ports, CLI, error codes), [`product/shared-spaces.md`](../product/shared-spaces.md) (screens and copy).
+
+## Goal
+
+Several people, each with their own Telegram account and their own private Bento, share one library that all of them see and add to from any device, end-to-end encrypted, with no server of ours holding anything. It must be as easy as sending a link and tapping "Admitir".
+
+## The design in ten lines
+
+1. A device mounts its **personal space** plus up to four **shared spaces**. Each space has its own Telegram channels, keys, sync log and trash; the catalog tables gain a local `space_id`.
+2. A shared space is two private broadcast channels owned by the **organizer**. Members are channel admins that can only post.
+3. Trust is per **person**: one signing key and one encryption key per member and space, shared by that person's devices.
+4. A person's memberships and keys live, encrypted, **in their personal vault**. New devices and the recovery kit bring the shared spaces along. There is no second kit.
+5. Every change in a shared space is **signed** by its author inside the encryption. Devices enforce who may do what: only the organizer manages people; only the organizer or whoever added an item can delete it for good; everyone can add, organize, trash and restore.
+6. **Invitations** are a link or QR. Telegram asks the organizer to admit the account; the keys then travel sealed to the new member over the space's own channel. Neither the link nor Telegram ever carries a usable key.
+7. **Removing** a member removes the account from the channels (they can no longer download anything) and rotates the keys.
+8. Only the organizer's devices write snapshots, so a new device never has to trust another member's summary of the library.
+9. Copy and move between spaces re-encrypt and upload again in v1.
+10. Everything ships behind `spaces_enabled` until the final gate, so `main` stays releasable for 0.1.x fixes.
+
+## Decisions for the maintainer
+
+These are product choices the contracts already assume. Each has the recommended answer; changing one before Stage 34 is cheap, after Stage 36 it is not.
+
+| # | Decision | Recommended (assumed in the contracts) | Alternative |
+|---|---|---|---|
+| D1 | What the feature is called and how many | "Espacios compartidos", first one suggested as "Familia"; up to 4 per person, 10 people each | A single fixed "Familia" space |
+| D2 | Roles | Organizador and Miembro only; no transfer of the organizer role in v1 | Co-organizers (Telegram does not let a second admin remove people the creator promoted, so this needs its own design) |
+| D3 | History for newcomers | A new member sees everything already in the space | Only what is added after joining (needs keys per period and hides old photos, which defeats a family library) |
+| D4 | Deleting for good | Anyone trashes and restores; only whoever added an item, or the organizer, deletes it forever; 30-day trash | Any member can delete forever |
+| D5 | Favorites in a shared space | Shared by the group ("Favoritos de Familia") | Private per person (a new personal entity; a later addition that does not break the contract) |
+| D6 | Moving between spaces | Uploads again in v1; instant copy is the optional Stage 41 | Block the release on instant copy |
+| D7 | Invitations | One link/QR, valid 7 days, one person, organizer admits the Telegram account; emoji verification optional | Mandatory emoji comparison before access (safer against an active Telegram, much worse for relatives who are not together) |
+| D8 | Release | Behind a flag until Stage 40 passes; first shown in 0.2.0 | Ship pieces as they land |
+| D9 | Notifications | "Carlos añadió 24 fotos a Familia", at most one per person per day, on by default, switch per space | Off by default |
+| D10 | Phone backup into a space | Per backup folder, chosen explicitly, new photos only | A single "share all my camera photos" switch |
+
+## Why this shape (alternatives considered)
+
+- **Per-person keys instead of a device registry per space.** A device registry shared by several accounts needs every member's device list, certificates and removals replicated to everybody, and makes "add my new phone" a group event. Keeping devices inside each person's vault makes joining a device free and makes the recovery kit cover everything. Cost: a person's shared-space keys are as safe as their personal vault, which is already the trust root of that person.
+- **Signatures inside the envelope.** A shared symmetric key cannot tell members apart, so without signatures any member device (or a stolen one) could delete the whole library for everyone or rewrite the member list. Signing is what makes the roles real. It costs 64 bytes per batch.
+- **Broadcast channels, not a group.** Members with only `post_messages` cannot edit, delete or pin what others posted: Telegram itself protects everyone's uploads. A supergroup would let anyone post without being promoted, but it adds a chat type the vault has never used, exposes read state and typing, and its defaults differ.
+- **Telegram join requests instead of the pairing relay.** The relay needs both people online in the same 10 minutes, which is wrong for relatives in another city. A join request waits for days, shows the organizer the real Telegram identity, and adds no hosted component.
+- **No key in the link.** A link that could decrypt the space would hand the library to anyone who carries it, and people will send it through Telegram. The link only authenticates public keys; the keys themselves are sealed to the invitee.
+- **One database, `space_id` column.** A database per space would duplicate search indexes and make "search all my spaces" and a single upload queue hard. Android has one catalog and a tight memory budget.
+- **Organizer-only snapshots.** A snapshot is a claim about the whole library. Letting any member write it would let one compromised device rewrite history for every device that joins later.
+
+## Residual risks (to be recorded in the threat model at Stage 40)
+
+- A member can leak everything they can read, trash (not destroy) everything, and rename or move things. The trash, the bulk-deletion alert and attribution are the mitigations.
+- An attacker who reads the invitation link **and** can rewrite Sync messages (Telegram, for a link sent through Telegram) can substitute the invitee's keys unless the two people compare the safety emojis.
+- The organizer admits a Telegram account by its name and photo, which can be imitated. The card says whether the account is a contact.
+- A device that a person is removing from their personal vault, if it is hostile and still has its Telegram session, can race that person's re-key in a shared space and take over their membership there. The organizer's remedy is to remove and invite that person again. (The personal vault has the same class of race between a removed device and a rotation.)
+- A removed member keeps what their devices downloaded. Old ciphertext is not re-encrypted, but they can no longer fetch it.
+- A person's personal recovery kit plus their Telegram account opens the shared spaces they belong to.
+- If the organizer loses every device **and** the kit, nobody can invite or remove; if the organizer's Telegram account is deleted or banned, the space is gone for everyone. Members keep what is cached. (No ownership transfer in v1.)
+- Telegram learns which accounts share a space and, as today, sizes and timing.
+- Until an organizer device comes online, a re-key by a member is not reflected in the header; new devices then replay the log instead of using the snapshot (slower, not unsafe).
+
+## Program
+
+Stages 31–41. `main` stays green and releasable after each one; the contracts are amended in the same pull request when a stage has to deviate. Each stage follows the repo's parallel method: contracts and stubs first, then one wide wave of writers with exclusive files, then the orchestrator runs lint, types and tests once and hands the failures out.
+
+### Stage 31. Real-Telegram spike (gate)
+
+Two real accounts (the maintainer's secondary plus one more), a throwaway script in `scripts/spikes/spaces_telegram.py`, and a dated report in `docs/research/measurements/`. Nothing else starts on Telegram-facing code until these are answered:
+
+| # | Assumption | If false |
+|---|---|---|
+| T1 | A non-creator admin with only `post_messages` can upload documents of the same sizes as the creator and receives realtime updates for the channel | Add the missing right; revisit the "members cannot touch others' messages" claim |
+| T2 | That admin can delete its **own** posts and cannot edit or delete others' | If it cannot delete its own: only the organizer removes remote data; adjust the purge rule text, not the protocol |
+| T3 | An admitted admin reads the whole channel history from before joining, and can download those documents | Fall back to a supergroup with visible history |
+| T4 | `ExportChatInvite(request_needed, expire_date)` on a private broadcast channel; `ImportChatInvite` answers `INVITE_REQUEST_SENT`; `CheckChatInvite` works before joining | Use single-use links without approval and move the organizer's confirmation to after the key exchange |
+| T5 | The creator gets `UpdatePendingJoinRequests` and can list requesters with name, username and contact flag; `HideChatJoinRequest` then `EditAdmin` works immediately | Poll only |
+| T6 | Removing: demote + `EditBanned(view_messages)` makes the channel and its documents unreachable for that account at once; old file references stop working | Document the gap; rotation still protects new data |
+| T7 | A member can mute, archive and add to its `Bento` folder channels it does not own; `LeaveChannel` works; `DeleteChannel` by the creator makes members get a clean error | Adjust tidy-up and detection |
+| T8 | Flood limits when four accounts post to one channel resemble the single-account ones | Per-space budgets |
+| T9 | A user with post rights can re-send an existing document by reference into another channel without uploading (only needed for Stage 41) | Drop Stage 41 |
+
+Exit: a go/no-go note in this document's Status, and contract edits for every "if false" taken.
+
+### Stage 32. Space-scoped foundations
+
+A refactor with no new behaviour: the personal space becomes "a space".
+
+- Migration `0015_spaces` (contract § 2), tested on a copy of a real 0.1.0 library and on empty, local-only and removed-device states.
+- `SpaceContext`, `SpaceSessionPort` (personal only), per-space outbox, clocks, purge list, applied batches and state; change capture routed by `space_id`; one sync loop per space in the worker; blob store and upload sessions resolve keys by space; job payloads carry `space_id`.
+- `space` parameter accepted everywhere with the single value `personal`.
+- Gate: the whole existing suite, `make e2e`, `scripts/local-ci.sh --merge`, and an upgrade journey (0.1.0 data → this build → two devices still converge).
+
+This is the riskiest stage for existing users and goes in alone.
+
+### Stage 33. Fake Telegram with several accounts
+
+In parallel with Stage 32 (different files): accounts, membership and rights, senders, permission checks, invite links, join requests, leave/remove/delete (architecture § Fake Telegram cloud). Test harness: `World` gains people (`world.person("ana").device("laptop")`), `make two-people` smoke script. Gate: the simulator's own suite plus every existing suite unchanged.
+
+### Stage 34. Keys, signatures and rules
+
+Pure and adapter-level, no HTTP: member keys and signed payloads, safety emojis, the authorization table in `apply`, attribution columns, space keys messages, owner-only snapshots and header, the two secret personal entities and their merge. Property tests for the authorization rules and for keys-message validity; integration tests on the fake cloud with three people, including forged and reordered messages. Gate: an internal security read of this stage before any client work depends on it.
+
+### Stage 35. Lifecycle and API
+
+Create, mount, unmount; invitations and joins end to end; member removal, leave, delete, repair; re-key after a device removal; MTProto adapter for `SpaceTransportPort`; `routes_spaces.py`, the flag, Activity kinds, the `spaces` event topic, OpenAPI snapshot for Android. Gate: API tests plus multi-process e2e on the fake cloud for journeys S1–S8 below.
+
+### Stage 36. The library inside a space
+
+Scoping of every listing, search and creating route; `space_mismatch`; photo placement ids per space; thumbnails and packs per space; trash rules and `kept` counts; copy/move transfers; backup destination; `space_events`; usage per space. Gate: journeys S9–S12, and the search and timeline benchmarks do not regress in the personal space.
+
+### Stages 37–39. Clients (one wide wave once Stage 36 freezes the OpenAPI)
+
+- **37 Web and desktop**: switcher, `/spaces/<id>/…` routes, create, invite and admit, join screen, Personas, transfer menus, trash rows, attribution, Novedades, Ajustes › Espacios, `bento://invite`, Send-to destination, `space-*` tokens in `docs/design-system/tokens.md`.
+- **38 Android**: space chip and sheet, the same flows in Compose, backup destination, share-sheet destination, notifications, App Link `/invite`, Roborazzi goldens, emulator journeys.
+- **39 CLI, site, user docs**: `bento spaces …` and `--space`, `/invite` page, guides in `docs/user/{es,en}/`.
+
+Suggested split for the wave (each writer owns its files, nobody else edits them): web shell and routing · web spaces feature (create, Personas, invites) · web join and deep link · web library surfaces (menus, trash, info panel, uploads) · web i18n and tests · desktop main and Send-to · Android navigation and data · Android spaces feature · Android library surfaces and backup · Android strings and screenshots · CLI · site. Shared files (`routeConfig.ts`, `dictionary.ts`, `Routes.kt`, `commands/__init__.py`) get stubs from the orchestrator beforehand.
+
+### Stage 40. Integration gate
+
+- The journeys below on the fake cloud (multi-process) and, for the Android ones, on the emulator.
+- An independent security review of Stages 34–35, findings fixed.
+- `docs/security/threat-model.md` and the user privacy pages updated; `docs/testing/critical-journeys.md` and `android-journeys.md` gain the journeys.
+- A real-Telegram pass with two people and three devices: S1, S2, S4, S10.
+- Then `spaces_enabled` defaults to `true`, the changelog and roadmap are updated, and the deferred lists drop the item.
+
+### Stage 41. Instant copy (optional)
+
+Copy between spaces without uploading: re-send the uploaded documents by reference into the target channel and store the file key wrapped under the target space's keys (a new blob `encryption_mode`, specified when the stage starts, only if T9 holds). It changes nothing a user can see except speed, so it can follow the release.
+
+## Journeys the program must pass
+
+| # | Journey |
+|---|---|
+| S1 | Ana creates "Familia", invites Carlos, admits him; Carlos uploads a photo; Ana sees it with "Añadido por Carlos" |
+| S2 | Carlos pairs a second device; "Familia" appears and fills in without any action |
+| S3 | Carlos loses everything, signs in on a new device with his recovery kit; "Familia" is back |
+| S4 | Ana removes Carlos; his devices show the notice and lose the space; Ana and a third member keep working; a batch Carlos posts with old keys is ignored |
+| S5 | Carlos removes his lost phone from his personal vault; his laptop keeps working in "Familia"; the phone's keys no longer open new data |
+| S6 | Carlos cannot delete Ana's photo forever (UI and a forged purge op); he can trash it and Ana restores it |
+| S7 | Carlos leaves; his uploads stay; the organizer's next sync rotates the keys |
+| S8 | Ana deletes the space; members get the notice; nothing of it remains on their devices |
+| S9 | Copy and move between Mi espacio and Familia in both directions, with undo for the move |
+| S10 | Asynchronous invitation: Ana's device is offline between admitting and granting; it completes when she returns |
+| S11 | A hello with substituted keys: the safety emojis differ on both sides; a hello without the link secret gets no grant |
+| S12 | An Android backup folder pointed at "Familia" uploads new photos there and nowhere else |
+| S13 | Upgrade: a 0.1.0 library migrates, and with the flag off nothing about shared spaces is visible |
+
+## What the maintainer needs to do
+
+- Decide D1–D10 (or accept the recommendations).
+- Stage 31: a second and third real Telegram account for the spike.
+- Stage 40: the real-Telegram pass, and the go-ahead to flip the flag.
+
+## Non-goals
+
+Transferring or sharing the organizer role, read-only members, permissions per folder, a shared Inbox, comments and reactions, sharing one album without a space, automatic sharing rules, public links, and iOS.

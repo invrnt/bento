@@ -1,0 +1,140 @@
+# Product: Shared Spaces
+
+Audience: a family or a small group where each person already has (or is about to have) their own Bento on their own Telegram account, and wants one place that everybody sees and adds to. Nobody here should need to know what a channel, a key or an admin is. Contracts: [`architecture/shared-spaces.md`](../architecture/shared-spaces.md), [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md). Plan: [`design/shared-spaces.md`](../design/shared-spaces.md).
+
+## The idea in one screen
+
+- Everyone keeps **Mi espacio**: private, exactly as today.
+- A **shared space** ("Familia", "Viaje a Cartagena") is a second library next to it. Everyone in it sees the same photos, folders, albums and trash, and can add to it from any of their devices.
+- One switch at the top of the app chooses which space you are looking at. Whatever you upload goes to the space you are in.
+- Spanish is the source of truth for copy; English goes through the dictionaries in the same change.
+
+## Principles
+
+- **A space feels like the app you already know.** Fotos, Álbumes, Drive, Papelera and search work the same inside a shared space; only the content changes. No new navigation model.
+- **Always show where you are and who can see it.** The switcher names the space and shows its people; every upload surface says "Se guardará en Familia".
+- **Nothing private moves by accident.** Bento never puts anything into a shared space unless the person chose it: by being in that space, by "Copiar a…", or by pointing a backup folder at it.
+- **People, not devices.** A shared space lists people with their Telegram name and photo. Each person's devices are their own business, managed in Ajustes › Dispositivos as today.
+- **One kit per person.** A shared space comes back with the personal recovery kit and appears by itself on every device the person adds. It has no code of its own.
+- **Honest about limits**: joining shows everything already in the space; removing someone does not erase what they already downloaded; the organizer is the only one who can invite, remove and delete the space.
+
+## Vocabulary
+
+| Concept | Spanish | English |
+|---|---|---|
+| personal space | Mi espacio | My space |
+| shared space | Espacio compartido | Shared space |
+| owner | Organizador / Organizadora | Organizer |
+| member | Miembro | Member |
+| people of a space | Personas | People |
+| invite | Invitar | Invite |
+| admit a request | Admitir | Let in |
+
+The first shared space is suggested as "Familia". The word "bóveda", "canal" or "clave" never appears outside Avanzado.
+
+## Switching spaces
+
+- **Desktop/web**: a switcher at the top of the sidebar, under the logo: a tile with the space's initial in its color, its name, and a chevron. The menu lists `Mi espacio`, each shared space (stacked faces of up to three members, a dot when something needs attention), and `Crear un espacio compartido…`. Keyboard: `Ctrl/⌘ + 1…5`.
+- **Android**: the top app bar title becomes a chip with the space name; tapping opens a bottom sheet with the same list.
+- The choice persists per device. URLs of a shared space are `/spaces/<id>/…` with the same sub-paths as today; personal URLs are unchanged.
+- **Search** looks in the current space; a chip `Todos mis espacios` widens it, and results then carry a small space label.
+- A space that is still downloading shows the existing bootstrap banner inside it ("Descargando Familia… 1.240 de 3.000").
+
+## Creating a space
+
+Switcher › `Crear un espacio compartido…` → one dialog:
+
+- Title "Un espacio para compartir". Body: "Todos los que invites verán y podrán añadir fotos y archivos aquí. Tu espacio personal sigue siendo solo tuyo."
+- Field `Nombre` (prefilled "Familia"), four color dots, primary `Crear espacio`.
+- Progress "Creando Familia…" (≤ 10 s), then the app switches to the new space and opens **Invitar** directly.
+- Limit reached: "Puedes tener hasta 4 espacios compartidos."
+
+## Inviting someone
+
+Personas › `Invitar` (organizer only) opens a dialog:
+
+- Title "Invita a alguien a Familia". A large QR, `Copiar enlace`, `Compartir…` (system share sheet on Android, desktop copies), and "Válida hasta el 14 de diciembre · sirve para una persona".
+- Three plain steps: "1. Envíale el enlace o muéstrale el código. 2. Te avisaremos cuando pida entrar. 3. Tú decides si lo admites."
+- A quiet line: "Verá todo lo que ya hay en Familia."
+- While the dialog is open and a request arrives, it turns into the admit card below without the person doing anything.
+
+**Admitting.** A request shows as a card in Personas, as an Activity item and as a notification ("Carlos Ruiz quiere entrar a Familia"):
+
+- Telegram photo, name, `@usuario`, and one of: "Está en tus contactos de Telegram" (success tone) or "No está en tus contactos de Telegram. Admítelo solo si sabes quién es." (warning tone).
+- Buttons `Admitir` (primary) and `No lo conozco`.
+- After admitting: "Dando acceso a Carlos…" then "Carlos ya está en Familia". If the other person's device is offline: "Carlos entrará en cuanto abra Bento."
+- Open invitations are listed under Personas › Invitaciones with `Copiar enlace` and `Cancelar`.
+
+## Accepting an invitation
+
+Opening the link (or scanning the QR with the phone camera or Bento's scanner) shows one screen:
+
+- The space tile, "Ana te invita a **Familia**", "Un espacio compartido de Bento. Verás lo que hay y podrás añadir fotos y archivos."
+- Primary `Pedir entrar`. Secondary `Ahora no`.
+- Then "Esperando a que Ana te admita" with "Puedes cerrar esta pantalla. Te avisaremos." The space appears in the switcher as "Familia · pendiente".
+- When admitted: notification "Ya estás en Familia", the space opens and fills in progressively.
+- **New to Bento**: the link opens the site page (`/invite`), which offers the downloads; after install the link opens first run with a header "Ana te invita a Familia". First run is the normal one (Telegram, personal space, recovery kit), then lands on the invitation screen. The kit step says: "Este kit también recupera tu acceso a los espacios compartidos."
+- Problems, in human words: "Esta invitación caducó. Pídele a Ana una nueva." · "Esta invitación ya se usó." · "Ya estás en este espacio." · "Para unirte necesitas conectar tu Telegram." (local-only mode) · "Ana cambió sus dispositivos después de crear esta invitación. Pídele una nueva."
+
+## Living in a shared space
+
+- **Adding**: drag and drop, `Subir`, the Android share sheet and "Enviar a Bento" all go to the current space and say so ("Se guardará en Familia"). The share sheet and Send-to offer a destination line `Guardar en: Mi espacio ▾` that remembers the last choice.
+- **Copy or move between spaces** (context menus, selection bars, `docs/design/context-menus.md`):
+  - In Mi espacio: `Copiar a Familia`, `Mover a Familia` (a submenu when there are several spaces).
+  - In a shared space: `Guardar en mi espacio`, `Mover a mi espacio`.
+  - Toast "Copiando 24 elementos a Familia…" with progress in Actividad, then "24 elementos copiados a Familia · Ver". A move ends with "· Deshacer" (restores the originals from the trash).
+  - First time only, a line under the toast: "Los verán todas las personas de Familia."
+- **Who added it**: the info panel of a file or photo shows "Añadido por Carlos · 3 dic". Folder and album headers show a small face. Lists stay clean: no per-row names.
+- **Favoritos** in a shared space are the group's: the page is titled "Favoritos de Familia" and the heart tooltip says "Lo verán todos".
+- **Novedades**: a slim, dismissible strip at the top of Fotos in a shared space, "Carlos añadió 24 fotos · hoy", opening those items. One notification per person per day at most ("Carlos añadió 24 fotos a Familia"), switchable per space in Personas › `Avisarme de novedades`.
+- **Papelera** of a shared space: shared. Rows show "Eliminado por Carlos · hace 2 días". Anyone can restore. `Eliminar para siempre` is offered on what the person added (the organizer on everything); otherwise the row says "Solo quien lo añadió o Ana puede eliminarlo para siempre". `Vaciar papelera` says how many items it will leave for others.
+- **Many deletions**: when someone sends more than 200 items to the trash in a day, the others get an attention item "Carlos movió 240 elementos a la papelera de Familia" → `Ver papelera`.
+- **Photo backup to a space**: Ajustes › Respaldo, each folder row gets `Guardar en: Mi espacio ▾`. Choosing a shared space asks once: "Las fotos nuevas de «Cámara» las verán todas las personas de Familia." Existing photos are not moved.
+- **Telegram**: `Enviar por Telegram…` and `Importar de Telegram` work in any space. The Bandeja belongs to Mi espacio.
+
+## Personas (the space's page)
+
+Reached from the switcher menu (`Personas y ajustes`) and from Ajustes › Espacios. Route `/spaces/<id>/people`.
+
+- Header: space tile, name (editable by the organizer), "3 personas · 1,2 TB".
+- **Personas**: rows with photo, name, `Organizadora`/`Miembro`, "Tú" on the own row, and a check mark when verified. Row menu: `Verificar…`, and for the organizer `Quitar de Familia…`.
+- **Solicitudes** and **Invitaciones** (organizer): as above.
+- `Avisarme de novedades` switch.
+- Danger zone: `Salir de Familia…` (members) or `Eliminar Familia…` (organizer).
+
+**Verificar.** A dialog with ten emojis in two rows: "Comprueba con Carlos, en persona o por llamada, que ve los mismos emojis en su Bento. Así sabes que nadie se metió en medio." Buttons `Coinciden` / `No coinciden` (the latter explains: quitar a la persona y volver a invitarla). If a verified person's emojis change: attention item "La seguridad de Carlos cambió. Vuelve a verificar."
+
+**Quitar a alguien.** "¿Quitar a Carlos de Familia? Dejará de ver el espacio en todos sus dispositivos. Lo que ya descargó se queda en sus equipos. Lo que añadió se queda en Familia." → `Quitar`. No new recovery kit is involved. Result toast "Carlos ya no está en Familia".
+
+**Salir.** "¿Salir de Familia? Dejarás de verla en todos tus dispositivos. Lo que añadiste se queda para los demás. Si quieres conservar algo, guárdalo antes en tu espacio." → `Salir`.
+
+**Eliminar.** "Eliminar Familia para todos. Las 3 personas perderán el acceso y los archivos se borrarán de Telegram. No se puede deshacer." The person types the space name → `Eliminar para todos`.
+
+**When it happens to you**: an attention item and a one-time notice in the switcher: "Ana te quitó de Familia" / "Ana eliminó Familia" / "Ya no tienes acceso a Familia" → `Entendido` removes it from the list.
+
+## Devices, recovery, trust
+
+- Adding a device (pairing or recovery kit) brings every shared space with it. After the personal library appears, each space shows its own progress.
+- Removing one of your devices also protects your shared spaces automatically; nothing to do. The result dialog adds one line: "También renovamos tu acceso a Familia."
+- Ajustes › Cuenta y nube › Kit de recuperación adds: "También recupera tus espacios compartidos."
+- Privacy copy (in-app and site): "En un espacio compartido, todo sigue cifrado: solo las personas del espacio pueden verlo. Telegram sabe qué cuentas participan y el tamaño de los archivos, no su contenido ni sus nombres."
+
+## Settings
+
+- New section **Espacios** in Ajustes: the list of spaces (tile, name, role, people count), each opening Personas; `Crear un espacio compartido`; pending invitations the person sent a request for, with `Cancelar`.
+- Avanzado shows, per space, sync state and the last sync time.
+
+## CLI
+
+`bento spaces …` and `--space` ([contract § 11](../api/shared-spaces-contract.md#11-cli)). `bento spaces invite Familia` prints the link and a terminal QR; `bento spaces join LINK --wait` follows the request until the space is ready; approving shows the requester's Telegram name, username and contact status before asking for confirmation.
+
+## Accessibility
+
+- The switcher is a labelled menu button ("Espacio actual: Familia. Cambiar de espacio"); spaces are menu items with their role and people count in the accessible name.
+- Color is never the only cue: the tile always shows the initial, and states use text.
+- Emoji verification reads each emoji by name; both rows are one group with a label.
+- Request cards, dialogs and the danger zone are reachable and operable by keyboard with visible focus; destructive confirmations do not default to the destructive button.
+
+## Not in this version
+
+Transferring the organizer role, co-organizers, read-only members, permissions per folder, a shared Bandeja, public links, comments or reactions, sharing a single album without a space, and automatic sharing rules ("comparte las fotos donde aparece…").

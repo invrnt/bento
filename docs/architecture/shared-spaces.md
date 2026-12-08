@@ -1,0 +1,252 @@
+# Shared Spaces Architecture
+
+Status: binding contract for shared spaces ("espacios compartidos", the family cloud). Not implemented yet; the plan and the open maintainer decisions are in [`design/shared-spaces.md`](../design/shared-spaces.md). It extends [`telegram-first.md`](telegram-first.md), which stays authoritative for everything not restated here (blob format, envelopes, HLC, merge rules, rate policy). HTTP and storage shapes: [`api/shared-spaces-contract.md`](../api/shared-spaces-contract.md). Screens and copy: [`product/shared-spaces.md`](../product/shared-spaces.md).
+
+## Decisions
+
+- A **space** is one replicated library: its own Telegram channels, keyring, sync log and trash. Every device has the **personal space** (today's vault, local id `personal`) and mounts zero to four **shared spaces** (`spc_…`). An item lives in exactly one space.
+- A shared space belongs to several Telegram accounts. The **owner** ("organizador") is the account that created its channels; every other **member** ("miembro") is a channel admin with the single right `post_messages`. There are two roles in v1.
+- The unit of trust in a shared space is the **person**, not the device. Each member has one signing key and one encryption key per space (the **member keys**), shared by all of that person's devices. A shared space has no device registry.
+- A person's memberships (space keys and member keys) are stored **in their personal vault** as a synced, encrypted entity. Adding a device to the personal vault, or unlocking it with the recovery kit, mounts every shared space with no extra step. A shared space has no recovery code of its own.
+- Everything a member writes to a shared space is **signed with their member key inside the encryption**. Receivers know who wrote each change and enforce the role rules below. Telegram learns nothing new: it already knows which account posted each message.
+- People join through an **invite link or QR** that makes Telegram ask the owner for approval (join request). Keys travel sealed to the invitee's member key over the space's own Sync channel. The pairing relay is not used.
+- Access to ciphertext is enforced by Telegram (channel membership), access to plaintext by the keyring. Removing a member revokes both: the account is removed from the channels and the keys rotate.
+- Shared spaces need a personal vault in state `ready`. Local-only mode has none.
+- Out of scope in v1: transferring ownership, co-organizers, read-only members, a shared Inbox channel, per-folder permissions, public links.
+
+Limits (constants in `domain/spaces.py`): 4 shared spaces per account (owned or joined), 10 members per space including the owner, 20 open invites per space, invite lifetime 7 days, space name 1–40 characters.
+
+## Telegram layout
+
+Created by the owner with `channels.CreateChannelRequest(broadcast=True)`, signatures off:
+
+| Role | Title | About marker | Visibility (each member's own account) |
+|---|---|---|---|
+| files | `Bento · Compartido · Archivos` | `bento:v1:space-files:<space_id>` | muted, archived, in the `Bento` chat folder |
+| sync | `Bento · Compartido · Sync` | `bento:v1:space-sync:<space_id>` | muted, archived, in the `Bento` chat folder |
+
+- The about text also carries the line "Espacio compartido de Bento. No borres ni edites estos mensajes. bentocloud.app". The space **name never appears in Telegram**: titles are fixed, and the name is a synced field.
+- Member admin rights are exactly `ChatAdminRights(post_messages=True)`. Members therefore cannot edit, delete or pin other accounts' messages, invite people, or change the channel. The owner (creator) can do all of it.
+- Shared spaces are **not discovered** by scanning dialogs. A device mounts a space only from its personal `space_membership` entity. Personal vault discovery ignores `space-*` markers, and the chat pickers (share, import) hide every channel with a Bento marker, owned or not.
+- A shared space has no Inbox channel. `layout.inbox` is null.
+
+Assumptions about real Telegram that the simulator cannot prove are listed in [`design/shared-spaces.md`](../design/shared-spaces.md#stage-31-real-telegram-spike-gate) and gate the program.
+
+## Keys
+
+### Space keyring
+
+Same structure and subkeys as the vault keyring, with `vault_id` = the space id (`spc_` + 22 base64url characters of 16 random bytes): `{"vault_id": "spc_…", "current_epoch": n, "keys": {...}}`. All HKDF salts and AADs that use `vault_id` therefore bind ciphertext to its space. A member who joins receives the **whole** keyring: they can read everything already in the space.
+
+### Member keys
+
+- `member_sign`: Ed25519. `member_box`: X25519, used with `seal_for_device` (the existing `BBOX` sealed box).
+- `key_version` starts at 1 and grows by one at every re-key. A member row holds only the current public keys.
+- The private halves exist only in key stores (`space.<space_id>.member`) and, encrypted, in the personal sync log.
+
+### Signed payloads
+
+Every sync batch and snapshot of a shared space is signed before sealing. The plaintext given to `seal` is:
+
+```txt
+"BSGN" | version u8 = 1 | user_id u64 BE | key_version u32 BE | signature 64B | payload
+signature = Ed25519(member_sign, "bento/v1/space-sig" | 0x00 | space_id utf8 | 0x00 | purpose u8 | epoch u32 BE | SHA-256(payload))
+payload   = zlib(JSON), exactly what an unsigned envelope would carry
+```
+
+`purpose` and `epoch` are the envelope's own. Personal-space envelopes stay unsigned (`payload` only); a reader chooses by the space kind, never by sniffing the magic.
+
+Plaintext control documents (header, keys, invite messages) carry `"sig"`: base64url Ed25519 over `"bento/v1/space-doc" | 0x00 |` canonical JSON of the document without `sig`.
+
+### Space header
+
+The Sync channel's pinned message. Only the owner can pin, so only owner devices write it.
+
+```json
+{"bento": "space-header", "v": 1, "space_id": "spc_…", "created_at": "ISO-8601",
+ "layout": {"files": <channel_id>, "sync": <channel_id>},
+ "owner": {"user_id": 1, "key_version": 1},
+ "snapshot": {"message_id": 123, "covers_through_message_id": 456, "created_at": "ISO-8601", "sha256": "b64url", "epoch": 2} | null,
+ "sig": "b64url"}
+```
+
+- It has no `recovery` and no `mac`: it is authenticated by the owner's signature and holds no secret.
+- A reader accepts it only when it is not edited, `space_id` and `layout` match what the device mounted, `owner.key_version` equals the owner key version the reader trusts, and `sig` verifies. Anything else counts as "no header": the device replays the Sync channel from its first message.
+- Its only job is the snapshot pointer. Epochs are learned from keys messages.
+
+### Personal entities (in the personal sync log)
+
+Two entities are added to the personal space. Their secret fields are **never written to SQLite**: the outbox row and the snapshot source hold a reference, and the value is read from the key store when the batch or snapshot is sealed; applying one writes the key store.
+
+| Entity | Key | Synced fields |
+|---|---|---|
+| `space_membership` | space id | `layout`, `owner` (`{user_id, key_version, keys: {"<version>": sign_pub}}`, every owner key this person's devices have seen), `name`, `color`, `role`, `joined_at`, `left_at`, `left_reason` (`left`, `removed`, `closed`), secret `keys` (`{key_version, sign_priv, box_priv, keyring}`) |
+| `space_invite` | invite id | `space_id`, `created_at`, `expires_at`, `sync_link`, `files_link`, `state`, `approved_user_id`, secret `secret` |
+
+- `space_membership.keys` merges instead of replacing: keyring epochs are united (a key already held must agree) and the member keys with the highest `key_version` win. A device whose key store holds more than the entity publishes the entity again.
+- `owner` is the trust anchor for the space. A device adds the new version when it applies an owner re-key; versions are never removed, so a replay from the first message can check batches signed with earlier owner keys.
+- `left_at` is a tombstone: every device of that person unmounts the space, and `keys` is cleared.
+- `space_invite` lets any of the owner's devices finish an invitation another one started.
+
+Consequences for the personal threat model: whoever can open the personal vault (a device, or the recovery kit plus the Telegram account) can open every shared space that person belongs to.
+
+## Membership
+
+Synced entities of a shared space (in addition to `folder`, `asset`, `album`, `album_item`, `asset_source`, `blob`, `thumbnail`, `thumbnail_pack`, `asset_index`; there is no `device` entity):
+
+| Entity | Key | Synced fields |
+|---|---|---|
+| `space` | space id | `name`, `color`, `created_at`, `deleted_at` |
+| `member` | Telegram user id (decimal string) | `name`, `username`, `role`, `sign_pub`, `box_pub`, `key_version`, `added_at`, `removed_at`, `left_at` |
+
+The first batch of a space (genesis, signed by the owner) creates the `space` row and the owner's `member` row.
+
+### Who may write what
+
+The Sync channel's message order is the order of authority. A receiver checks each batch against the member registry **as it stands at that message**:
+
+1. The envelope epoch passes the epoch floor (unchanged rule).
+2. `user_id` is an **active** member (neither removed nor left), `key_version` equals that member's current version, and the signature verifies. Otherwise the whole batch is skipped (`skipped_messages`, reason `signature`, `member_unknown`, `member_removed` or `key_version`).
+3. Each op is then checked on its own; a refused op is skipped (`skipped_ops`) and the rest of the batch applies.
+
+| Op | Accepted from |
+|---|---|
+| `member`: creating a row, `role`, `removed_at` | the owner |
+| `member`: `sign_pub`, `box_pub`, `key_version` | the owner, and only in the op that creates the row (later changes come from keys messages) |
+| `member`: `name`, `username` | that member, or the owner |
+| `member`: `left_at` | that member |
+| `space`: any field | the owner |
+| `purge` of a `folder`, `asset` or `album` | the owner, or the member who created that entity |
+| `purge` of an `album_item`, `asset_source`, `blob`, `thumbnail`, `asset_index` | as for its asset (its album for `album_item`) |
+| every other upsert (including `deleted_at`: trash and restore) | any member |
+
+- The owner's row cannot be removed, and its `role` never changes. A member row's `role` is `member`.
+- **Attribution** is derived, never taken from an op: when an upsert creates a `folder`, `asset` or `album`, the receiver stores the signer as `added_by_user_id`; when an accepted op sets `deleted_at`, it stores the signer as `deleted_by_user_id`. Both are local columns, included in snapshots, and ignored if they appear in op fields.
+- A device **emits** a purge only when the rule above allows it. Automatic trash expiry and "Vaciar papelera" skip what the person may not purge; those items wait for a device of their creator or of the owner.
+- Remote deletion follows the same line by construction: a member can delete only the Telegram messages their own account posted, the owner any.
+
+### Snapshots
+
+Only owner devices create snapshots and publish the header, on the usual schedule. A snapshot is a signed payload (`purpose = snapshot`) and adds the `space` row, the member registry and the attribution columns to the entity lines. A device bootstrapping a space applies the header's snapshot, sets the epoch floor to `(snapshot.epoch, covers_through_message_id)`, and pulls from there. Without an acceptable header it replays from the first message with the floor at `(1, 0)`. During a replay the owner's batches and keys messages are checked against the owner keys in `space_membership.owner.keys`: the genesis batch must be signed by version 1, and an owner re-key met on the way must lead to a version already listed with the same key, or to the next version after the highest one listed.
+
+### Keys messages
+
+`.bkeys` documents in the Sync channel, canonical JSON, not sealed as a whole:
+
+```json
+{"bento": "space-keys", "v": 1, "space_id": "spc_…", "epoch": 3,
+ "sender": {"user_id": 1, "key_version": 2},
+ "rekey": {"key_version": 3, "sign_pub": "b64url", "box_pub": "b64url", "proof": "b64url"} | null,
+ "removed_user_ids": [7],
+ "grants": {"<user_id>": {"key_version": 1, "sealed": "<b64url seal_for_device(box_pub, keyring_json, aad = space_id | 0x00 | epoch u32 BE)>"}},
+ "sig": "b64url"}
+```
+
+A message is applied only when all of this holds; otherwise it is skipped and changes nothing:
+
+- It is not edited, `epoch` is exactly the current epoch + 1, and the sender is an active member whose `sig` verifies with the registered key at `sender.key_version` (the key **before** any `rekey`).
+- `removed_user_ids` is empty unless the sender is the owner, and never names the owner.
+- `rekey`, when present, is for the sender: `key_version` is the registered version + 1 and `proof` (Ed25519 by the new signing key over `"bento/v1/space-rekey" | 0x00 | space_id | 0x00 | user_id u64 BE | key_version u32 BE | sign_pub | box_pub`) verifies. A member's message must carry `rekey`; the owner's may omit it.
+- `grants` has exactly one entry per member that is active after the removals, each for that member's current `key_version` (the sender's new one). A message that leaves an active member out is invalid for everyone, so no member can lock another out.
+
+Applying it: open the own grant, merge the keyring, raise the epoch floor to this message, update the sender's keys when `rekey` is set, set `removed_at` on the removed members, and publish the personal `space_membership` when anything of this person changed. A device that cannot open its grant because the box key is one version ahead waits for its personal sync (another of its devices re-keyed) and retries.
+
+When they are written:
+
+| Event | Writer | Content |
+|---|---|---|
+| The owner removes a member | owner | `removed_user_ids`, new epoch |
+| A member left (`left_at` seen, or the account is gone from the channels) | owner, next time one of its devices syncs | `removed_user_ids`, new epoch |
+| A person removes one of their devices from the personal vault | that person's removing device, for each shared space | `rekey`, new epoch; the owner also republishes the header |
+| "Reparar acceso" (owner, manual) | owner | new epoch |
+
+Own batches that land below the new floor are queued again under the current epoch and key version (existing rule).
+
+## Invitations
+
+One protocol for in-person and remote invitations. The link is the only thing the two people exchange.
+
+### Link
+
+```txt
+bento://invite?v=1&d=<base64url>            (QR and in-app)
+https://<site>/invite#v=1&d=<base64url>     (fragment never reaches a server; the page offers "Abrir Bento")
+```
+
+`d` is canonical JSON:
+
+```json
+{"i": "inv_…", "s": "spc_…", "k": "<32 random bytes, b64url>", "ls": "<sync invite hash>", "lf": "<files invite hash>",
+ "o": {"u": 1, "kv": 1, "p": "<owner sign_pub>", "n": "Ana"}, "n": "Familia", "c": "green", "x": 1767225600}
+```
+
+- `ls` and `lf` come from `messages.ExportChatInviteRequest(request_needed=True, expire_date=x, title="bento:<invite_id>")` on each channel.
+- `k` authenticates the invitee's keys to the owner; `o.p` authenticates the owner's grant to the invitee. Neither decrypts anything by itself: whoever reads the link in transit learns no key and cannot read the space.
+- An invite admits **one** account. It ends when a member is admitted, when the owner cancels it, or at `x`; the owner's device then revokes both Telegram links.
+
+### Flow
+
+1. **Invitee** opens the link ("Unirme"). The device checks `x`, the limits and that it is not a member, calls `messages.CheckChatInviteRequest` on both hashes (must be broadcast channels that ask for approval), generates member keys at version 1, and calls `messages.ImportChatInviteRequest` on both (`INVITE_REQUEST_SENT`). State `waiting_approval`.
+2. **Owner** devices learn of the request (`UpdatePendingJoinRequests`, and `messages.GetChatInviteImportersRequest(requested=True)` on each sync cycle while invites are open) and show who is asking, from Telegram: name, username, photo, and whether the account is one of the owner's contacts. "Admitir" runs `messages.HideChatJoinRequestRequest(approved=True)` and `channels.EditAdminRequest(post_messages)` on both channels and records `approved_user_id`. "Rechazar" dismisses the request.
+3. **Invitee** device, once it is an admin of both channels, posts `<uuid>.binv` to Sync:
+
+   ```json
+   {"bento": "space-hello", "v": 1, "space_id": "spc_…", "invite_id": "inv_…", "user_id": 7, "name": "Carlos", "username": "carlos",
+    "key_version": 1, "sign_pub": "b64url", "box_pub": "b64url",
+    "tag": "b64url HMAC-SHA256(HKDF-SHA256(k, salt = invite_id, info = \"bento/v1/space-invite-auth\"), canonical JSON without tag and sig)",
+    "sig": "b64url, by the invitee's new signing key"}
+   ```
+
+4. **Owner** device (automatic, any device holding the `space_invite`): the hello must be unedited, for an open invite whose `approved_user_id` equals `user_id`, with a valid `tag` and `sig`. It then publishes the `member` row in an owner-signed batch and posts `<uuid>.binv`:
+
+   ```json
+   {"bento": "space-grant", "v": 1, "space_id": "spc_…", "invite_id": "inv_…", "user_id": 7, "epoch": 3,
+    "sealed": "<b64url seal_for_device(box_pub, grant_json, aad = \"bento/v1/space-grant\" | 0x00 | space_id | 0x00 | invite_id)>",
+    "sig": "b64url, by the owner"}
+   ```
+
+   `grant_json` = `{"keyring": {...}, "layout": {...}, "created_at": "…", "name": "…", "color": "…", "owner": {"user_id", "key_version", "keys": {...}}}` (`owner` as in `space_membership`; its current key must be the `o.p` of the link). The invite becomes `completed`, its Telegram links are revoked and other pending requests on it are dismissed.
+5. **Invitee** device verifies `sig` with `o.p` (the owner key must still be at `o.kv`; otherwise the invite is stale and fails with `space_invite_stale`), opens the grant, checks that `layout` holds the channels it joined, stores the keys, publishes its personal `space_membership`, mutes and archives the channels, and bootstraps. It deletes its own hello (best effort).
+
+Steps 3–5 need no interaction. When both people are in the app they take seconds; otherwise each step runs the next time that side's device syncs. Sync loops skip `.binv` documents; the spaces service reads them with its own cursor. Edited invite messages are ignored.
+
+### What the invitation protects
+
+- Someone who only sees the link cannot join without the owner admitting their Telegram account, and learns no key.
+- An account admitted by mistake that does not hold `k` gets no grant. An approved account that has posted no valid hello when the invite expires or is cancelled is removed from both channels by the owner's device.
+- An active attacker who both reads the link **and** can alter Sync messages (Telegram itself, when the link was sent through Telegram) could swap the invitee's keys in step 3. The **safety emojis** detect it: ten emojis from the pairing list, taken from `HKDF-SHA256(SHA-256(space_id | min(sign_pub_a, sign_pub_b) | max(...)), info = "bento/v1/space-safety")` (60 bits), the same on both people's screens for a pair of members. Comparing them is optional and marks the member as verified on that device; a member whose keys change loses the mark. A link shown as a QR and scanned in person never leaves the room.
+
+## Leaving, removal, deletion
+
+- **Remove a member** (owner): demote and remove the account from both channels (`channels.EditAdminRequest` with no rights, then `channels.EditBannedRequest(view_messages=True)`), publish `member.removed_at`, rotate with `removed_user_ids`. Unlike a removed device of one's own account, a removed member loses access to the ciphertext too; what their devices already downloaded stays with them.
+- **Being removed**: a device that applies an owner keys message listing its user, or that gets `CHANNEL_PRIVATE` for both channels during three consecutive cycles spanning at least 10 minutes, unmounts the space with reason `removed` (or `closed` when it applied `space.deleted_at`) and publishes the tombstone.
+- **Leave** (member): publish `member.left_at`, wait for the flush, `channels.LeaveChannelRequest` on both, publish the tombstone with reason `left`. What the person added stays in the space.
+- **Delete** (owner): publish `space.deleted_at`, wait for the flush, `channels.DeleteChannelRequest` on both, publish the tombstone with reason `closed`. The owner cannot leave without deleting.
+- **Unmounting** removes the space's keys from the key store, its catalog rows, sync state, cache and search entries from the device. The `spaces` row stays in state `left`, `removed` or `closed` until the person dismisses the notice.
+- **Device removed from the personal vault**: it drops the personal keyring and every space key (`forget_keys_after_removal`); the removing device re-keys each shared space (table above).
+
+## Sync engine
+
+- `SpaceContext` replaces `VaultContext`: `{space_id, kind, layout, keyring, device, account, member}` where `member` (the signer and the registry reader) is null for the personal space.
+- One sync loop per mounted space in the worker, sharing the Telegram client and the per-channel budgets. The personal loop runs first after start, because it can mount, re-key or unmount the others.
+- Every piece of sync state is keyed by space: the outbox, field clocks, purge list, applied batches, and the state keys (cursor, epoch floor, HLC stays per device). Change capture routes each changed row to its space's outbox through the row's `space_id` (or its parent's).
+- `space_id` is a local routing column. It is never a synced field: an op belongs to the log it arrives in.
+- Cross-space references are invalid: a folder's parent, an asset's folder and an album's items are in the same space. An op that points elsewhere is applied with the existing "missing reference" rule (treated as root or ignored until it resolves in that space).
+- Deterministic photo folder ids (`domain/photo_layout.py`) include the space id for shared spaces, so the same month in two spaces is two folders.
+- Peer indexing (`index_peer_assets`) and the Telegram-origin rule apply per asset exactly as today; other members' assets are peer assets.
+
+## Moving between spaces
+
+Copy and move are local operations of the device that asks for them: materialize the original (cache or download), ingest it into the target space as a new asset that keeps `filename`, capture time fields, `exif`, dimensions and `favorite = false`, and for a move send the source to its space's trash. Folders are recreated by name under the chosen target folder. Bytes are encrypted again under the target space's keys and uploaded again. An "instant copy" that reuses the uploaded ciphertext is a later, optional stage ([design](../design/shared-spaces.md#stage-41-instant-copy-optional)).
+
+## Fake Telegram cloud
+
+The simulator gains what shared spaces need, and only that: several accounts (each authorization belongs to one), per-account dialogs, mute/archive/folder state and Saved Messages; per-chat members with a role and admin rights; a sender on every message; permission checks on post, edit, delete and pin; invite links with `request_needed`, expiry and revocation; join requests (list, approve, dismiss); promote, demote, remove, leave and delete channel. Two Bento instances signed in to different fake accounts behave like two people.
+
+## Module ownership (backend)
+
+- `domain/spaces.py` (ids, limits, roles, states, invite link codec, authorization rules as pure functions), `domain/space_crypto.py` (signed payload framing, safety emojis); crypto primitives stay in `domain/security.py` / `adapters/security/`.
+- `ports/spaces.py` (`SpaceSessionPort`, `SpaceRegistryPort`, `SpaceTransportPort`), `ports/telegram.py` gains the membership calls.
+- `application/spaces/` (`service.py` create/leave/delete, `members.py`, `invites.py`, `joins.py`, `rekey.py`, `transfer.py`, `events.py`), `application/sync/` (signature and authorization checks in `apply`, space keys in `keys.py`).
+- `adapters/spaces/` (repositories), `adapters/telegram_mtproto/spaces.py`, `adapters/fake_telegram/` (accounts and membership).
+- `interfaces/http/routes_spaces.py`, `interfaces/cli/commands/spaces.py`, worker wiring in `interfaces/worker/`.
