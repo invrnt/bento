@@ -26,7 +26,7 @@ seed: backend-install
 test: backend-test frontend-test desktop-test
 
 tooling-install:
-	npm install --no-audit --no-fund
+	npm ci --no-audit --no-fund
 	@touch node_modules/.bento-tooling-stamp
 
 apps/api/.venv/.bento-dev-stamp: apps/api/uv.lock apps/api/pyproject.toml
@@ -34,7 +34,7 @@ apps/api/.venv/.bento-dev-stamp: apps/api/uv.lock apps/api/pyproject.toml
 	@touch $@
 
 node_modules/.bento-tooling-stamp: package-lock.json package.json
-	npm install --no-audit --no-fund
+	npm ci --no-audit --no-fund
 	@touch $@
 
 lint: apps/api/.venv/.bento-dev-stamp node_modules/.bento-tooling-stamp
@@ -55,7 +55,7 @@ backend-install:
 	@touch apps/api/.venv/.bento-dev-stamp
 
 frontend-install:
-	npm --prefix apps/web install
+	npm --prefix apps/web ci
 
 desktop-install:
 	npm --prefix apps/desktop ci

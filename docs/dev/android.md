@@ -54,6 +54,8 @@ PY=$(uv python find 3.13)
 ./gradlew :core:api:checkOpenApiDrift                  # generated DTOs vs the backend's OpenAPI
 ```
 
+The wrapper pins the Gradle distribution by checksum (`distributionSha256Sum` in `gradle/wrapper/gradle-wrapper.properties`, from the official `<distributionUrl>.sha256`). Dependabot's `gradle` entry updates the URL and the checksum together; by hand, upgrade with `./gradlew wrapper --gradle-version X.Y.Z --gradle-distribution-sha256-sum <sha256>` so the pin is not dropped.
+
 Gradle and the emulator are memory-hungry: on a machine with little free RAM, run one build at a time and keep `org.gradle.jvmargs` modest. Do not run `gradle --stop` while someone else's build shares the daemon.
 
 When the backend's HTTP API changes, regenerate the snapshot with `uv run python -m bento.interfaces.http.export_openapi > apps/android/core/api/openapi.json` (or `./gradlew :core:api:updateOpenApiSnapshot`).

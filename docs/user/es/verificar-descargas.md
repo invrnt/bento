@@ -97,7 +97,10 @@ cambio la descargas con el navegador, quita el atributo de cuarentena de la mism
 (`xattr -d com.apple.quarantine` sobre el archivo) antes de ejecutarla.
 
 Donde Bento se actualiza solo, hace estas comprobaciones por ti: verifica una firma propia antes de descargar
-nada.
+nada. Los instaladores de `curl … | sh` e `irm … | iex` (`install.sh`, `install-desktop.sh`, `install.ps1`)
+también hacen los pasos 2 y 3 por ti: llevan la clave de las versiones, comprueban `SHA256SUMS.sig` y se detienen
+sin instalar nada si falta o no verifica. Solo donde `ssh-keygen` falta o es anterior a OpenSSH 8.1 omiten la
+firma, lo avisan en una línea y comprueban solo el SHA-256.
 
 ## Si algo no coincide
 

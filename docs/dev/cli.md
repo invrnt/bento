@@ -95,15 +95,21 @@ Installs to `/opt/bento-cli` with a `/usr/bin/bento` symlink. The bundle is froz
 
 ### Installers
 
-- `scripts/install/install.sh` (POSIX `sh`, Linux/macOS): detects OS/arch, downloads `bento-cli-<version>-<os>-<arch>.tar.gz` and `SHA256SUMS`, verifies the SHA-256, installs to `~/.local/share/bento-cli/app` (or `$XDG_DATA_HOME/bento-cli/app`) by swapping the directory, symlinks `~/.local/bin/bento` and prints `bento setup` as the next step. Never uses `sudo`.
+- `scripts/install/install.sh` (POSIX `sh`, Linux/macOS): detects OS/arch, downloads `bento-cli-<version>-<os>-<arch>.tar.gz`, `SHA256SUMS` and `SHA256SUMS.sig`, verifies the signature against the release key embedded in the script (a copy of `scripts/release/allowed_signers`; `scripts/release/tests/test_installers.py` fails if they drift) and then the SHA-256, installs to `~/.local/share/bento-cli/app` (or `$XDG_DATA_HOME/bento-cli/app`) by swapping the directory, symlinks `~/.local/bin/bento` and prints `bento setup` as the next step. Never uses `sudo`.
+- Signature check: required whenever `ssh-keygen` supports `-Y verify` (OpenSSH 8.1+: macOS, current Linux distributions, Windows 10/11); a missing or bad `SHA256SUMS.sig` aborts before anything is installed. Without such an `ssh-keygen` the installers keep the SHA-256 check only and print a one-line note. `install-desktop.sh` does the same for Bento Desktop (not for `--local`).
 - `scripts/install/install.ps1` (Windows): same flow into `%LOCALAPPDATA%\Bento CLI\app` and adds it to the user `PATH`. Windows on Arm uses the x64 build.
-- Variables: `BENTO_CLI_VERSION` (default: the latest Bento release, `releases/latest`), `BENTO_CLI_BASE_URL` (default `https://github.com/invrnt/bento/releases/download/v<version>`; a custom base must serve the archives, `SHA256SUMS` and, without `BENTO_CLI_VERSION`, a `VERSION` file), `BENTO_INSTALL_DIR`, `BENTO_BIN_DIR` (sh only).
+- Variables: `BENTO_CLI_VERSION` (default: the latest Bento release, `releases/latest`), `BENTO_CLI_BASE_URL` (default `https://github.com/invrnt/bento/releases/download/v<version>`; a custom base must serve the archives, `SHA256SUMS`, `SHA256SUMS.sig` and, without `BENTO_CLI_VERSION`, a `VERSION` file), `BENTO_ALLOWED_SIGNERS` (an `allowed_signers` file to use instead of the embedded release key, for builds signed with another key), `BENTO_INSTALL_DIR`, `BENTO_BIN_DIR` (sh only).
 
 Local test of the installer against a build:
 
 ```sh
 cat dist/cli-release/*.sha256 > dist/cli-release/SHA256SUMS
-HOME="$(mktemp -d)" BENTO_CLI_VERSION=0.1.0 BENTO_CLI_BASE_URL="file://$PWD/dist/cli-release" sh scripts/install/install.sh
+# Sign with a throwaway key and trust only that key for this run.
+ssh-keygen -q -t ed25519 -N '' -f /tmp/bento-test-key
+ssh-keygen -Y sign -f /tmp/bento-test-key -n bento-release dist/cli-release/SHA256SUMS   # writes SHA256SUMS.sig
+echo "bento-release namespaces=\"bento-release\" $(cut -d' ' -f1,2 /tmp/bento-test-key.pub)" > /tmp/bento-test-signers
+HOME="$(mktemp -d)" BENTO_CLI_VERSION=0.1.0 BENTO_CLI_BASE_URL="file://$PWD/dist/cli-release" \
+  BENTO_ALLOWED_SIGNERS=/tmp/bento-test-signers sh scripts/install/install.sh
 ```
 
 ### Releases
@@ -127,6 +133,7 @@ Linux builds (x64 and arm64) are made on Ubuntu 22.04 runners by `release-build.
 export PATH="$HOME/.local/share/mise/installs/node/24.19.0/bin:$PATH"   # or any Node 24
 npm --prefix apps/desktop ci && npm --prefix apps/desktop test          # includes cli-endpoint tests
 sh -n scripts/install/install.sh && sh -n scripts/install/build_deb.sh
+(cd scripts/release/tests && python3 -m unittest test_installers)   # embedded release key + signature checks
 ```
 
 The desktop tests cover the CLI token (fresh per API start, API-only environment, redaction) and the endpoint file (schema, `0600`, atomic replace, removal on stop/crash/restart).

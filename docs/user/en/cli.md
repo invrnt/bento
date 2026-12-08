@@ -21,7 +21,7 @@ You don’t need Python or anything else: the program brings everything it needs
 curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install.sh | sh
 ```
 
-It installs for your user only (in `~/.local/share/bento-cli`) and never asks for an administrator password. Before installing, it checks that the download is the genuine one (its SHA-256 fingerprint); if it doesn’t match, nothing is installed. If it ends by asking you to add `~/.local/bin` to your `PATH`, copy the line it shows and open a new terminal.
+It installs for your user only (in `~/.local/share/bento-cli`) and never asks for an administrator password. Before installing, it checks that the download is the genuine one: the release’s signed list of fingerprints and the file’s SHA-256 fingerprint; if either doesn’t match, nothing is installed. On a system whose `ssh-keygen` is too old to check signatures (older than OpenSSH 8.1) it says so in one line and checks only the fingerprint. If it ends by asking you to add `~/.local/bin` to your `PATH`, copy the line it shows and open a new terminal.
 
 **Debian, Ubuntu and Raspberry Pi OS (`.deb` package).** If you prefer a system package, download `bento-cli_<version>_amd64.deb` (or `_arm64.deb` for a Raspberry Pi and other ARM computers) from the [releases page](https://github.com/invrnt/bento/releases) and install it:
 
