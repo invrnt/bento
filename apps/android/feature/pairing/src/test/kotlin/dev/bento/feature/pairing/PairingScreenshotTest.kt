@@ -4,10 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import dev.bento.api.BentoJson
 import dev.bento.api.generated.PairingResponse
-import dev.bento.feature.recovery.CameraAccess
-import dev.bento.feature.recovery.QrScannerPanel
 import dev.bento.testing.BentoScreenshots
 import dev.bento.testing.TrustFixtures
+import dev.bento.trust.CameraAccess
+import dev.bento.trust.QrScannerPanel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

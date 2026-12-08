@@ -4,10 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.generated.PairingResponse
+import dev.bento.data.Outcome
+import dev.bento.data.attempt
 import dev.bento.designsystem.component.CrockfordCode
 import dev.bento.engine.di.ApplicationScope
-import dev.bento.feature.recovery.Outcome
-import dev.bento.feature.recovery.attempt
+import dev.bento.trust.PairingRepository
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

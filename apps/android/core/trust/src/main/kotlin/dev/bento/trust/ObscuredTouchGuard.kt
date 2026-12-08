@@ -1,4 +1,4 @@
-package dev.bento.feature.recovery
+package dev.bento.trust
 
 import android.app.Activity
 import android.os.Build
@@ -55,7 +55,7 @@ internal object TouchFilter : GuardCount<View>({ view, on -> view.filterTouchesW
 
 internal object OverlayFlag : GuardCount<Activity>({ activity, hide ->
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        // HIDE_OVERLAY_WINDOWS is a normal permission (this module's manifest); never crash a screen over it.
+        // HIDE_OVERLAY_WINDOWS is a normal permission (core:trust manifest); never crash a screen over it.
         runCatching { activity.window.setHideOverlayWindows(hide) }
     }
 })

@@ -1,4 +1,4 @@
-// Spanish strings owned by the Stage 16 web-everyday agent; merged into `es` in ../dictionary.ts.
+// Spanish strings of the everyday screens; merged into `es` in ../dictionary.ts.
 export const esEveryday = {
   "nav.trash": "Papelera",
   "route.activity.body": "Subidas, descargas y avisos de tu nube.",

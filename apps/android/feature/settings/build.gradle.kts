@@ -27,10 +27,9 @@ dependencies {
     api(project(":core:designsystem"))
     api(project(":core:data"))
     api(project(":core:background"))
-    // Outcome/attempt and findActivity (agent 38); offline pins of Archivos (agent 40).
+    implementation(project(":core:trust"))
+    // Only for the findActivity shim SettingsScreen.kt imports; remove with feature/recovery's FindActivityShim.kt.
     implementation(project(":feature:recovery"))
-    implementation(project(":feature:files"))
-    implementation(project(":feature:photos"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

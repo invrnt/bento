@@ -1,4 +1,4 @@
-# Release rules (agent 42). R8 runs in full mode (AGP default). Libraries ship their own consumer rules (Chaquopy,
+# Release rules. R8 runs in full mode (AGP default). Libraries ship their own consumer rules (Chaquopy,
 # Hilt/Dagger, AndroidX, Media3, CameraX, ML Kit, OkHttp, Coil, kotlinx.serialization); this file covers what they
 # cannot know about Bento. Verify a change with `scripts/release.sh --dry-run` (it inspects the R8 output).
 

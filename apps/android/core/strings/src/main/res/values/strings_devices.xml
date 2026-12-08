@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/devices (agent 38): Ajustes › Dispositivos, new-device review, removal, this phone removed (product/android.md §9, §11). -->
+<!-- feature/devices: Ajustes › Dispositivos, new-device review, removal, this phone removed (product/android.md §9, §11). -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="devices_title">Dispositivos</string>
     <string name="devices_body">Todos los dispositivos conectados a tu nube. Cada uno tiene su propia sesión de Telegram.</string>

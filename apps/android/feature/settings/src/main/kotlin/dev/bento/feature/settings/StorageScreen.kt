@@ -35,6 +35,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.generated.LocalStorageResponse
+import dev.bento.data.OfflinePins
+import dev.bento.data.Outcome
+import dev.bento.data.attempt
 import dev.bento.designsystem.component.BentoDialog
 import dev.bento.designsystem.component.BentoIconButton
 import dev.bento.designsystem.component.Callout
@@ -48,10 +51,6 @@ import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
-import dev.bento.feature.files.FilesPreferences
-import dev.bento.feature.files.FilesRepository
-import dev.bento.feature.recovery.Outcome
-import dev.bento.feature.recovery.attempt
 import dev.bento.strings.R as StringsR
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,8 +79,7 @@ data class StorageUiState(
 class StorageViewModel @Inject constructor(
     private val api: BentoEndpoints,
     private val phoneSettings: PhoneSettingsRepository,
-    private val files: FilesRepository,
-    private val filesPreferences: FilesPreferences
+    private val pins: OfflinePins
 ) : ViewModel() {
     private val _state = MutableStateFlow(StorageUiState())
     val state: StateFlow<StorageUiState> = _state.asStateFlow()
@@ -90,8 +88,8 @@ class StorageViewModel @Inject constructor(
         viewModelScope.launch {
             val usage = attempt { api.localStorage() }
             val settings = (attempt { phoneSettings.load() } as? Outcome.Ok)?.value
-            val offline = filesPreferences.pinned.value.map { id ->
-                OfflineItem(id, (attempt { files.asset(id) } as? Outcome.Ok)?.value?.filename ?: id)
+            val offline = pins.pinnedIds().map { id ->
+                OfflineItem(id, (attempt { pins.filename(id) } as? Outcome.Ok)?.value ?: id)
             }.sortedBy { it.name.lowercase() }
             _state.update {
                 it.copy(
@@ -136,8 +134,7 @@ class StorageViewModel @Inject constructor(
     fun unpin(item: OfflineItem) {
         _state.update { s -> s.copy(offline = s.offline - item) }
         viewModelScope.launch {
-            if (attempt { files.setPinned(item.assetId, false) } is Outcome.Ok) {
-                filesPreferences.setPinned(item.assetId, false)
+            if (attempt { pins.unpin(item.assetId) } is Outcome.Ok) {
                 load()
             } else {
                 _state.update { s -> s.copy(offline = (s.offline + item).sortedBy { it.name.lowercase() }, failed = true) }

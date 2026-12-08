@@ -1,6 +1,5 @@
-package dev.bento.feature.files
+package dev.bento.data.upload
 
-import dev.bento.data.upload.UploadFailures
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +17,7 @@ data class ImportFailure(val name: String, val reason: String, val atMs: Long)
  * Failed and interrupted imports, persisted on this phone (`filesDir/bento/imports/`). The backend keeps import progress
  * per process only, so a batch still in the [journal] when the process starts again was interrupted by a process death:
  * its items are reported here as [REASON_INTERRUPTED] (the share grant died with the process; sharing again works).
- * Read by Cuenta y actividad (agent 41) through [entries]; never holds content, only sanitized names.
+ * Read by Cuenta y actividad through [entries]; never holds content, only sanitized names.
  */
 class ImportFailureLog(private val directory: File, private val clock: () -> Long = System::currentTimeMillis) : UploadFailures {
     @Serializable
@@ -32,7 +31,7 @@ class ImportFailureLog(private val directory: File, private val clock: () -> Lon
 
     @Synchronized
     override fun record(name: String, reason: String) {
-        val next = (_entries.value + ImportFailure(DisplayNames.file(name), reason, clock())).takeLast(MAX_ENTRIES)
+        val next = (_entries.value + ImportFailure(SafeNames.file(name), reason, clock())).takeLast(MAX_ENTRIES)
         _entries.value = next
         write(failuresFile, ListSerializer(ImportFailure.serializer()), next)
     }

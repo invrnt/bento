@@ -1,5 +1,5 @@
-# Every version is pinned. Toolchain pins come from the Stage 19 spike (docs/dev/android-spike.md);
-# libraries are the latest stable releases at Stage 20 start (2026-11).
+# Every version is pinned. Toolchain pins come from the Android spike (docs/dev/android-spike.md);
+# libraries were the latest stable releases when the Android app started (2026-11).
 [versions]
 # Toolchain (spike pins)
 agp = "9.5.3"
@@ -50,11 +50,11 @@ mlkit-text-recognition = "19.0.2"
 # Onboarding/pairing QR scanner: Play services dynamic model (keeps APK compact; manual code works without GMS).
 camerax = "1.7.0"
 mlkit-barcode-scanning = "18.3.1"
-# Archivos › Escanear documento (agent 40): Play services document scanner, used only when available.
+# Archivos › Escanear documento: Play services document scanner, used only when available.
 mlkit-document-scanner = "16.0.0"
-# Viewer (agent 39): zoom/subsampling, foldable posture, in-app frame metrics.
+# Viewer: zoom/subsampling, foldable posture, in-app frame metrics.
 telephoto = "0.19.0"
-# In-app updater (agent 42a): Ed25519 verification on API 29-32 (no platform Ed25519 before API 33).
+# In-app updater: Ed25519 verification on API 29-32 (no platform Ed25519 before API 33).
 bouncycastle = "1.87"
 androidx-window = "1.5.1"
 androidx-metrics = "1.0.0"

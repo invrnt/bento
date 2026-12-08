@@ -10,17 +10,19 @@ import dev.bento.api.generated.BentoEndpoints
 import dev.bento.background.TransferScheduler
 import dev.bento.data.Invalidations
 import dev.bento.data.upload.ContentHandles
+import dev.bento.data.upload.ImportFailureLog
 import dev.bento.data.upload.TransferControl
 import dev.bento.data.upload.UploadCoordinator
 import dev.bento.data.upload.UploadFailures
 import dev.bento.engine.bridge.ContentDescription
 import dev.bento.engine.bridge.ContentImportRegistry
 import dev.bento.engine.di.ApplicationScope
+import java.io.File
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.Json
 
-/** The shared upload pipeline (Fotos, Archivos, share sheet). [UploadFailures] is bound by Archivos (`ImportFailureLog`). */
+/** The shared upload pipeline (Fotos, Archivos, share sheet); failures go to the persisted [ImportFailureLog]. */
 @Module
 @InstallIn(SingletonComponent::class)
 object UploadModule {
@@ -45,6 +47,14 @@ object UploadModule {
 
         override fun stop() = TransferScheduler.stop(context)
     }
+
+    @Provides
+    @Singleton
+    fun failures(@ApplicationContext context: Context): ImportFailureLog = ImportFailureLog(File(context.filesDir, "bento/imports"))
+
+    @Provides
+    @Singleton
+    fun uploadFailures(log: ImportFailureLog): UploadFailures = log
 
     @Provides
     @Singleton

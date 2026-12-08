@@ -3,6 +3,8 @@ package dev.bento.feature.onboarding
 import dev.bento.api.BentoJson
 import dev.bento.api.generated.VaultStatusResponse
 import dev.bento.testing.TrustFixtures
+import dev.bento.trust.Gate
+import dev.bento.trust.decideGate
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,7 +75,7 @@ class OnboardingLogicTest {
             "whatever" to SignInProblem.Generic
         )
         map.forEach { (code, problem) ->
-            assertEquals(code, problem, TelegramSignInViewModel.problemOf(dev.bento.feature.recovery.ApiProblem(code)))
+            assertEquals(code, problem, TelegramSignInViewModel.problemOf(dev.bento.data.ApiProblem(code)))
         }
     }
 

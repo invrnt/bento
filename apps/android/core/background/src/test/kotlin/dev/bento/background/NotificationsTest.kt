@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Notification content and actions for every Notifier event (product/android.md §8; agent 41). */
+/** Notification content and actions for every Notifier event (product/android.md §8). */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es")
 class NotificationsTest {

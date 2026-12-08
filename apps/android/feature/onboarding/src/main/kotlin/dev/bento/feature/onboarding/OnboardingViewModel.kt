@@ -6,11 +6,13 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.generated.TelegramAccountResponse
 import dev.bento.api.generated.VaultStatusResponse
+import dev.bento.data.Outcome
+import dev.bento.data.attempt
 import dev.bento.designsystem.component.QrMatrix
-import dev.bento.feature.recovery.Outcome
-import dev.bento.feature.recovery.VaultRepository
-import dev.bento.feature.recovery.attempt
-import dev.bento.feature.recovery.toMatrix
+import dev.bento.trust.AppGateResolver
+import dev.bento.trust.LoginRepository
+import dev.bento.trust.VaultRepository
+import dev.bento.trust.toMatrix
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel

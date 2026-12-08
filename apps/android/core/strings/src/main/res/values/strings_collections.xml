@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Colecciones (feature/collections, agent 39): albums, favorites, videos, screenshots, documents, Telegram, trash. -->
+<!-- Colecciones (feature/collections): albums, favorites, videos, screenshots, documents, Telegram, trash. -->
 <resources>
     <string name="collections_albums">Álbumes</string>
     <string name="collections_new_album">Nuevo álbum</string>
@@ -24,6 +24,7 @@
     <string name="collections_album_empty_body">Añade fotos de tu biblioteca. Seguirán también en Fotos.</string>
     <string name="collections_album_removed">Se quitó del álbum</string>
     <string name="collections_album_error">No pudimos abrir este álbum.</string>
+    <string name="collections_album_open">Abrir álbum</string>
     <string name="collections_album_options">Opciones del álbum</string>
     <string name="collections_album_rename">Cambiar nombre</string>
     <string name="collections_album_renamed">Se cambió el nombre del álbum</string>

@@ -64,8 +64,8 @@ private val viewerMetadata: Map<String, Any> = EntryInsets.FullBleed +
     NavDisplay.predictivePopTransitionSpec { EnterTransition.None togetherWith fadeOut(tween(220)) }
 
 /**
- * Screen registration: one `entry<Route.X> { … }` line per destination. Entries still marked PLACEHOLDER are replaced
- * by their feature agent (Stage 21).
+ * Screen registration: one `entry<Route.X> { … }` line per destination; [Placeholder] marks a destination whose
+ * feature screen is not wired yet.
  */
 fun EntryProviderScope<Route>.bentoEntries(navigator: Navigator) {
     entry<Route.Photos>(metadata = EntryInsets.Tabs) {
@@ -97,13 +97,13 @@ fun EntryProviderScope<Route>.bentoEntries(navigator: Navigator) {
         }
     }
     entry<Route.Trash> { TrashRoute(collectionsNavigation(navigator)) }
-    // Cuenta y actividad, Ajustes and the phone-backup setup (agent 41): wrappers in SettingsDestinations.kt.
+    // Cuenta y actividad, Ajustes and the phone-backup setup: wrappers in SettingsDestinations.kt.
     // Route.Account is the full-screen form of the sheet the AccountAvatar opens.
     entry<Route.Account> { ActivityDestination(navigator) }
     entry<Route.Activity> { ActivityDestination(navigator) }
     entry<Route.Settings> { key -> SettingsDestination(navigator, key) }
     entry<Route.BackupSetup> { BackupSetupScreen(onDone = { navigator.back() }) }
-    // Onboarding, pairing, recovery and devices (agent 38): wrappers in TrustDestinations.kt.
+    // Onboarding, pairing, recovery and devices: wrappers in TrustDestinations.kt.
     entry<Route.Onboarding> { OnboardingDestination(navigator, reconnect = false) }
     entry<Route.Reconnect> { OnboardingDestination(navigator, reconnect = true) }
     entry<Route.Join> { key -> JoinDestination(navigator, key) }
@@ -111,7 +111,9 @@ fun EntryProviderScope<Route>.bentoEntries(navigator: Navigator) {
     entry<Route.Devices> { DevicesDestination(navigator) }
     entry<Route.AddDevice> { HostPairingScreen(onClose = { navigator.back() }) }
     entry<Route.PairingRequest> { key -> PairingRequestScreen(key.requestId, onClose = { navigator.back() }) }
-    entry<Route.DeviceReview> { key -> DeviceReviewScreen(key.deviceId, onClose = { navigator.back() }) }
+    entry<Route.DeviceReview> { key ->
+        DeviceReviewScreen(key.deviceId, onClose = { navigator.back() }, recoveryKit = recoveryKitSlot)
+    }
     entry<Route.DeviceRemoved> { DeviceRemovedDestination(navigator) }
 }
 
@@ -155,7 +157,7 @@ fun EntryProviderScope<Route>.shellPreviewEntries() {
     entry<Route.Collections>(metadata = EntryInsets.Tabs) { Placeholder("Colecciones") }
 }
 
-/** Placeholder until the destination's feature agent (Stage 21) lands; [name] is a developer label. */
+/** Stand-in for a destination whose feature screen is not wired yet; [name] is a developer label. */
 @Composable
 fun Placeholder(name: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

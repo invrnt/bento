@@ -27,10 +27,9 @@ dependencies {
     api(project(":core:designsystem"))
     api(project(":core:data"))
     api(project(":core:background"))
-    // Backup status/pause and the stall card (feature/settings); import failures of share/uploads (agent 40).
+    // Backup status/pause, the stall card and SettingsPage: SettingsPage is also used by SettingsScreen.kt, so this edge
+    // goes once the backup and stall pieces move to a core module (docs/architecture/android-runtime.md §11).
     implementation(project(":feature:settings"))
-    implementation(project(":feature:recovery"))
-    implementation(project(":feature:files"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

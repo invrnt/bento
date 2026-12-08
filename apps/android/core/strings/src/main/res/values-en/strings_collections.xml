@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Colecciones (feature/collections, agent 39): albums, favorites, videos, screenshots, documents, Telegram, trash. -->
+<!-- Colecciones (feature/collections): albums, favorites, videos, screenshots, documents, Telegram, trash. -->
 <resources>
     <string name="collections_albums">Albums</string>
     <string name="collections_new_album">New album</string>
@@ -24,6 +24,7 @@
     <string name="collections_album_empty_body">Add photos from your library. They’ll stay in Photos too.</string>
     <string name="collections_album_removed">Removed from album</string>
     <string name="collections_album_error">We couldn’t open this album.</string>
+    <string name="collections_album_open">Open album</string>
     <string name="collections_album_options">Album options</string>
     <string name="collections_album_rename">Rename</string>
     <string name="collections_album_renamed">Album renamed</string>

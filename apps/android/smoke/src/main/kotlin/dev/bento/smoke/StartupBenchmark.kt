@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 
 /**
  * Macrobenchmark smoke: cold start to first frame, and engine-ready (the `bento.engine.startApi` trace
- * section ends when the API answers). Emulator + debuggable build: indicative only; agent 42 runs the real
+ * section ends when the API answers). Emulator + debuggable build: indicative only; :benchmark runs the real
  * matrix with a non-debuggable benchmark build and Baseline Profiles.
  */
 @RunWith(AndroidJUnit4::class)

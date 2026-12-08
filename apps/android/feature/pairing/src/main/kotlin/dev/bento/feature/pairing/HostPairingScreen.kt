@@ -47,18 +47,19 @@ import dev.bento.designsystem.theme.BentoHaptic
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.designsystem.theme.bentoHaptics
-import dev.bento.feature.recovery.CameraSlot
-import dev.bento.feature.recovery.CameraXSlot
-import dev.bento.feature.recovery.Hero
-import dev.bento.feature.recovery.HeroTone
-import dev.bento.feature.recovery.ObscuredTouchGuard
-import dev.bento.feature.recovery.QrScannerPanel
-import dev.bento.feature.recovery.SecureWindow
-import dev.bento.feature.recovery.SensitiveClipboard
-import dev.bento.feature.recovery.SetupScaffold
-import dev.bento.feature.recovery.rememberCameraPermission
-import dev.bento.feature.recovery.toMatrix
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.CameraSlot
+import dev.bento.trust.CameraXSlot
+import dev.bento.trust.Hero
+import dev.bento.trust.HeroTone
+import dev.bento.trust.ObscuredTouchGuard
+import dev.bento.trust.QrScannerPanel
+import dev.bento.trust.SecureWindow
+import dev.bento.trust.SensitiveClipboard
+import dev.bento.trust.SetupScaffold
+import dev.bento.trust.deviceDisplayName
+import dev.bento.trust.rememberCameraPermission
+import dev.bento.trust.toMatrix
 import kotlinx.coroutines.flow.drop
 
 /**

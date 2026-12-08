@@ -27,13 +27,13 @@ import dev.bento.background.OpenTargets
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.DeviceReset
-import dev.bento.feature.onboarding.AppGateResolver
 import dev.bento.feature.settings.AppLanguage
 import dev.bento.feature.settings.AppLockGate
 import dev.bento.feature.settings.AppLockState
 import dev.bento.feature.settings.LocalSettings
 import dev.bento.feature.settings.darkThemeFor
 import dev.bento.feature.settings.di.SettingsEntryPoint
+import dev.bento.trust.AppGateResolver
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
                 val state by engine.state.collectAsStateWithLifecycle()
                 val nav = remember { navigator }
                 val prefs by localSettings.prefs.collectAsStateWithLifecycle(localSettings.current())
-                // Tema (Automático/Claro/Oscuro) and the app lock gate (agent 41, feature/settings).
+                // Tema (Automático/Claro/Oscuro) and the app lock gate (feature/settings).
                 BentoTheme(darkTheme = darkThemeFor(prefs.theme)) {
                     AppLockGate(localSettings, appLock) {
                         BentoApp(

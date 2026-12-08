@@ -34,7 +34,7 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-        <!-- Quick Settings tile "Respaldo de Bento" (agent 41): tap pauses/resumes, long-press opens Ajustes › Respaldo. -->
+        <!-- Quick Settings tile "Respaldo de Bento": tap pauses/resumes, long-press opens Ajustes › Respaldo. -->
         <service
             android:name="dev.bento.background.BackupTileService"
             android:exported="true"

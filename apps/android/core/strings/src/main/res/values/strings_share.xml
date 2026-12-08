@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/share (agent 40): Guardar en Bento sheet over other apps (product/android.md §4.9). -->
+<!-- feature/share: Guardar en Bento sheet over other apps (product/android.md §4.9). -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="share_title">Guardar en Bento</string>
     <string name="share_loading">Preparando…</string>

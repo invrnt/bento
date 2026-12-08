@@ -1,4 +1,4 @@
-package dev.bento.feature.recovery
+package dev.bento.trust
 
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.api.generated.CreatedVaultResponse

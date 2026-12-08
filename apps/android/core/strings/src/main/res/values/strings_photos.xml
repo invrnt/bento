@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fotos (feature/photos, agent 39): grid, selection, cards, shared media sheets. -->
+<!-- Fotos (feature/photos): grid, selection, cards, shared media sheets. -->
 <resources>
     <string name="photos_avatar_fallback">Tu cuenta</string>
     <string name="photos_tile_photo">Foto</string>
@@ -29,6 +29,8 @@
     <string name="photos_backup_preparing_title">Preparando tus fotos y videos…</string>
     <string name="photos_backup_uploading_title">Respaldando tus fotos y videos</string>
     <string name="photos_backup_waiting_wifi_title">Esperando Wi-Fi para respaldar</string>
+    <string name="photos_backup_open_settings">Abrir ajustes de respaldo</string>
+    <string name="photos_backup_open_activity">Ver actividad</string>
     <string name="photos_backup_waiting_battery_title">Respaldo en pausa por batería</string>
     <string name="photos_backup_waiting_charging_title">Esperando cargador para respaldar</string>
     <string name="photos_backup_waiting_offline_title">Sin conexión para respaldar</string>

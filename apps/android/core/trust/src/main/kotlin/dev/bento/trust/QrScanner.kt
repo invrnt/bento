@@ -1,4 +1,4 @@
-package dev.bento.feature.recovery
+package dev.bento.trust
 
 import android.Manifest
 import android.content.Context

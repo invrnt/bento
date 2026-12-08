@@ -5,9 +5,10 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.generated.AccountStatusResponse
 import dev.bento.api.generated.TelegramAccountResponse
-import dev.bento.feature.recovery.ApiProblem
-import dev.bento.feature.recovery.Outcome
-import dev.bento.feature.recovery.attempt
+import dev.bento.data.ApiProblem
+import dev.bento.data.Outcome
+import dev.bento.data.attempt
+import dev.bento.trust.LoginRepository
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel

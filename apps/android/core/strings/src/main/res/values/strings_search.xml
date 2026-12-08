@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/search (agent 40): Buscar — recents, suggestions, grouped results, filters, scoped search (product/android.md §4.7). -->
+<!-- feature/search: Buscar — recents, suggestions, grouped results, filters, scoped search (product/android.md §4.7). -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="search_field">Buscar en Bento</string>
     <string name="search_field_scoped">Buscar en «%1$s»</string>

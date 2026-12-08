@@ -1,7 +1,7 @@
 # Explicit include list for the backend package shipped in the APK (architecture/android-runtime.md §4).
 # Lines are Ant patterns relative to apps/api/src; a leading '!' excludes. Order does not matter.
 # Desktop-only providers (RapidOCR, llama.cpp, pypdfium2) stay: their packages import them at module level
-# and they import their heavy dependencies lazily; agent 35's platform wiring can make them excludable.
+# and they import their heavy dependencies lazily; Android platform wiring that skips them could make them excludable.
 bento/**/*.py
 # Package data read with importlib.resources (the smart-search model catalog, read when the worker starts).
 bento/infrastructure/models/manifest.json

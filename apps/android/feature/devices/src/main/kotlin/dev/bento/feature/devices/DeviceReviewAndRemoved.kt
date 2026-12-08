@@ -16,12 +16,13 @@ import dev.bento.designsystem.component.ErrorState
 import dev.bento.designsystem.component.LoadingState
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
-import dev.bento.feature.recovery.Hero
-import dev.bento.feature.recovery.HeroTone
-import dev.bento.feature.recovery.KitOccasion
-import dev.bento.feature.recovery.RecoveryKitScreen
-import dev.bento.feature.recovery.SetupScaffold
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.Hero
+import dev.bento.trust.HeroTone
+import dev.bento.trust.KitOccasion
+import dev.bento.trust.RecoveryKitRequest
+import dev.bento.trust.RecoveryKitSlot
+import dev.bento.trust.SetupScaffold
 
 /**
  * New-device review (from the `Dispositivos` notification or an Activity item): "Se añadió «X» a tu nube".
@@ -31,6 +32,7 @@ import dev.bento.strings.R as StringsR
 fun DeviceReviewScreen(
     deviceId: String,
     onClose: () -> Unit,
+    recoveryKit: RecoveryKitSlot,
     modifier: Modifier = Modifier,
     viewModel: DevicesViewModel = hiltViewModel()
 ) {
@@ -38,16 +40,18 @@ fun DeviceReviewScreen(
     val device = state.devices.firstOrNull { it.id == deviceId }
     val result = state.result
     if (result != null) {
-        RecoveryKitScreen(
-            code = result.code,
-            qr = result.qr,
-            occasion = KitOccasion.NewAfterRemoval,
-            vaultCreatedAt = state.vaultCreatedAt,
-            onConfirmed = {
-                viewModel.kitSaved()
-                onClose()
-            },
-            modifier = modifier
+        recoveryKit(
+            RecoveryKitRequest(
+                code = result.code,
+                qr = result.qr,
+                occasion = KitOccasion.NewAfterRemoval,
+                onConfirmed = {
+                    viewModel.kitSaved()
+                    onClose()
+                },
+                vaultCreatedAt = state.vaultCreatedAt
+            ),
+            modifier
         )
         return
     }

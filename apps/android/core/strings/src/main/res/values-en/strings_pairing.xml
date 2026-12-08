@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/pairing (agent 38): join an existing cloud, SAS, fallback request, phone as host (product/android.md §4.2, §9). -->
+<!-- feature/pairing: join an existing cloud, SAS, fallback request, phone as host (product/android.md §4.2, §9). -->
 <resources>
     <string name="pairing_join_title">Add this phone to your cloud</string>
     <string name="pairing_join_scan_body">On your computer, open Bento › Settings › Devices › Add device and scan the QR code it shows.</string>

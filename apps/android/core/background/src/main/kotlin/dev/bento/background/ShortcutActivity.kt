@@ -64,7 +64,7 @@ class ShortcutActivity : ComponentActivity() {
     }
 }
 
-/** The explicit share intent to Bento's own share sheet (agent 40's `ShareActivity`). */
+/** The explicit share intent to Bento's own share sheet (app `ShareActivity`). */
 object ShortcutForwarding {
     const val SHARE_ACTIVITY = "dev.bento.app.ShareActivity"
 

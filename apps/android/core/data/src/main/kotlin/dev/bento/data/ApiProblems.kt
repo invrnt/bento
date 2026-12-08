@@ -1,4 +1,4 @@
-package dev.bento.feature.recovery
+package dev.bento.data
 
 import dev.bento.api.ApiErrorKind
 import dev.bento.api.ApiException
@@ -7,7 +7,7 @@ import kotlinx.serialization.json.longOrNull
 
 /**
  * What a trust screen needs to know about a failed call: the backend error `code` (api/error-model.md) and, for
- * Telegram flood waits, how long to wait. Shared by onboarding, pairing, recovery and devices.
+ * Telegram flood waits, how long to wait. Shared by every feature that calls the API.
  */
 data class ApiProblem(val code: String, val retryAfterSeconds: Long? = null, val status: Int? = null) {
     val isNetwork: Boolean get() = code == NETWORK || code == "telegram_network"

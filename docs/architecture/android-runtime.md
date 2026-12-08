@@ -208,6 +208,8 @@ apps/android/
   core/api/                 OkHttp client, generated DTOs, SSE, Coil fetcher, Media3 data source
   core/data/                repositories, paging sources, UI cache
   core/designsystem/        theme (generated tokens), typography, icons (generated), primitives
+  core/trust/               shared trust-flow pieces: vault/pairing/login repositories, start gate, setup scaffold,
+                            secure-window and tapjacking guards, QR scanner, screen slots the app fills
   core/strings/             string resources es/en (the Android dictionary)
   core/background/          WorkManager workers, UIDT/FGS, notifications, QS tile
   core/testing/             fakes for engine/bridges/api
@@ -216,6 +218,19 @@ apps/android/
   baselineprofile/, benchmark/   Baseline Profile generator, Macrobenchmark (smoke/ hosts the startup smoke until then)
 ```
 
+- Module graph rule: **feature modules depend only on `core/*` modules; the `app` module wires features together.**
+  A piece two features need (UI component, repository, state, small helper) moves to the `core` module it belongs to
+  (`core/data` for repositories, API outcomes (`attempt`/`Outcome`) and local stores; `core/trust` for the trust flows;
+  `core/designsystem` for generic UI). When one feature shows another feature's screen inside its own flow (a new
+  recovery kit at the end of onboarding or a device removal, the recovery code or Telegram sign-in while joining), it
+  takes a slot (`RecoveryKitSlot`, `RecoveryEntrySlot`, `TelegramSignInSlot` in `core/trust`) and `app/navigation`
+  passes the owning feature's screen. Navigation between destinations stays callbacks to `Navigator`. A feature that
+  needs data owned by another feature reads it through a port in `core` bound by the owner (`OfflinePins`).
+- Edges still open, each waiting on a split of a large screen file that imports the shared piece: `viewer` and
+  `collections` → `photos` (media sheet, actions, image loader; `ViewerScreen.kt`), `search` and `share` → `files`
+  (folder picker, destinations, image loader; `SearchScreen.kt`, `FilesScreen.kt`), `activity` → `settings`
+  (`SettingsPage`, shared with `SettingsScreen.kt`) and `settings` → `recovery` (only the `findActivity` forwarder
+  `SettingsScreen.kt` imports). Do not add new ones.
 - Gradle Kotlin DSL, AGP/Kotlin/Compose BOM at the latest stable versions at the start of the spike, recorded in the spike report; compileSdk 37 (minor 2), targetSdk 36, minSdk 29.
 - CI (`.github/workflows/android.yml`): lint, detekt/ktlint, unit (JVM), Roborazzi screenshot tests, OpenAPI drift check, assemble release (unsigned in PRs), instrumented tests on an emulator (API 29 and latest), Macrobenchmark smoke on emulator. Release workflow signs with the upload key from secrets and publishes to Play internal testing.
 - Backend CI adds `tests/unit/android` (adapters with fake bridges, run everywhere) and an `android` dependency-profile import smoke.

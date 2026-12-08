@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/recovery (agent 38): recovery kit, code entry, kit management, in-app QR scanner. -->
+<!-- feature/recovery: recovery kit, code entry, kit management, in-app QR scanner. -->
 <resources>
     <string name="recovery_kit_title">Save your recovery kit</string>
     <string name="recovery_kit_why">If you lose all your devices, your Telegram and this code are the only way to recover your cloud.</string>

@@ -1,6 +1,6 @@
 # Backup, background, free-up-space and app-lock journeys on the emulator
 
-Instrumented journeys of `docs/testing/android-journeys.md` owned by agent 41
+Instrumented journeys of `docs/testing/android-journeys.md` for backup, background, free-up-space and app lock
 (`app/src/androidTest/.../BackupJourneysTest.kt`), driven through the real UI against the embedded engine and a
 fresh remote fake Telegram cloud per journey (`bento-sidecar fake-telegram-serve` on a free host port, or `BENTO_E2E_FAKE_PORT`, seen by the phone as :8790 through `adb reverse`).
 Every journey starts from a cleared app, creates a new cloud through onboarding and inserts its own camera-roll photos
@@ -32,10 +32,10 @@ Deviations (not reproducible inside instrumentation, covered as closely as feasi
 - The permission denial paths (denied, partial, revoked later) run in `BackupViewModelTest`/`SettingsUiTest`: the
   emulator's permission dialogs are system UI and grants persist across `pm clear` only through the test rule.
 - Journeys 10 and 16 put one photo in the roll before turning backup on: with an empty roll there is no "Camera"
-  bucket yet, so nothing is enabled and photos taken later are not backed up (a follow-up listed in agent 41's
-  handoff: remember "backup on" and enable the suggested buckets when they first appear).
+  bucket yet, so nothing is enabled and photos taken later are not backed up (a known follow-up:
+  remember "backup on" and enable the suggested buckets when they first appear).
 - Journey 11 inserts its 120 photos on the backup step (after sign-in): 120 MediaStore inserts during sign-in made the
   emulator miss the phone-number field.
 
-`CLASS=TrustJourneysTest` runs another journey class with the same single fake cloud (used to re-check agent 38's
+`CLASS=TrustJourneysTest` runs another journey class with the same single fake cloud (used to re-check the trust journeys
 `j01_firstRunNewVault` and `j15_sessionRevoked` after the backup step replaced the placeholder).

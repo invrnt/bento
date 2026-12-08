@@ -9,13 +9,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.bento.api.generated.TelegramAccountResponse
 import dev.bento.api.generated.VaultStatusResponse
 import dev.bento.data.ActivityRepository
+import dev.bento.data.MemoriesPreferences
+import dev.bento.data.Outcome
 import dev.bento.data.SessionRepository
 import dev.bento.data.SettingsRepository
+import dev.bento.data.attempt
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.EngineBuildInfo
-import dev.bento.feature.photos.MemoriesPreferences
-import dev.bento.feature.recovery.Outcome
-import dev.bento.feature.recovery.attempt
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Sections of Ajustes (product/android.md §9), in order. Devices and the recovery kit are agent 38's screens. */
+/** Sections of Ajustes (product/android.md §9), in order. Devices and the recovery kit live in their own features. */
 enum class SettingsSection { General, Backup, Storage, Account, Devices, Search, Telegram, Advanced, About }
 
 enum class DiagnosticResult { Saved, Failed }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fotos (feature/photos, agent 39): grid, selection, cards, shared media sheets. -->
+<!-- Fotos (feature/photos): grid, selection, cards, shared media sheets. -->
 <resources>
     <string name="photos_avatar_fallback">Your account</string>
     <string name="photos_tile_photo">Photo</string>
@@ -29,6 +29,8 @@
     <string name="photos_backup_preparing_title">Preparing your photos and videos…</string>
     <string name="photos_backup_uploading_title">Backing up your photos and videos</string>
     <string name="photos_backup_waiting_wifi_title">Waiting for Wi-Fi to back up</string>
+    <string name="photos_backup_open_settings">Open backup settings</string>
+    <string name="photos_backup_open_activity">View activity</string>
     <string name="photos_backup_waiting_battery_title">Backup paused for battery</string>
     <string name="photos_backup_waiting_charging_title">Waiting for a charger to back up</string>
     <string name="photos_backup_waiting_offline_title">Offline — waiting to back up</string>

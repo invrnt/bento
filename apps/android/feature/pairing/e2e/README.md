@@ -33,4 +33,4 @@ APP_LOCALE=en-US flock "$HOME/.cache/bento-android-emulator.lock" feature/pairin
 
 Not automatable here (verified by unit/UI tests instead): scanning a QR with the emulator camera (the scanner is
 covered with a fake camera slot), the Telegram app's `tg://login` confirmation (no Telegram app on the emulator),
-and the camera-roll part of journey 1 (`Route.BackupSetup` and Fotos belong to agents 41 and 39).
+and the camera-roll part of journey 1 (`Route.BackupSetup` and Fotos are covered by the backup and photos journeys).

@@ -37,20 +37,22 @@ import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoHaptic
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.designsystem.theme.bentoHaptics
-import dev.bento.feature.onboarding.SignInCopy
-import dev.bento.feature.onboarding.TelegramApp
-import dev.bento.feature.onboarding.TelegramSignInScreen
-import dev.bento.feature.recovery.CameraSlot
-import dev.bento.feature.recovery.CameraXSlot
-import dev.bento.feature.recovery.Hero
-import dev.bento.feature.recovery.HeroTone
-import dev.bento.feature.recovery.QrScannerPanel
-import dev.bento.feature.recovery.RecoveryEntryScreen
-import dev.bento.feature.recovery.SecureWindow
-import dev.bento.feature.recovery.SensitiveClipboard
-import dev.bento.feature.recovery.SetupScaffold
-import dev.bento.feature.recovery.rememberCameraPermission
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.CameraSlot
+import dev.bento.trust.CameraXSlot
+import dev.bento.trust.Hero
+import dev.bento.trust.HeroTone
+import dev.bento.trust.QrScannerPanel
+import dev.bento.trust.RecoveryEntryRequest
+import dev.bento.trust.RecoveryEntrySlot
+import dev.bento.trust.SecureWindow
+import dev.bento.trust.SensitiveClipboard
+import dev.bento.trust.SetupScaffold
+import dev.bento.trust.SignInCopy
+import dev.bento.trust.TelegramApp
+import dev.bento.trust.TelegramSignInRequest
+import dev.bento.trust.TelegramSignInSlot
+import dev.bento.trust.rememberCameraPermission
 import java.text.NumberFormat
 
 /**
@@ -66,6 +68,8 @@ fun JoinScreen(
     onDone: () -> Unit,
     onCreateVault: () -> Unit,
     onExit: () -> Unit,
+    signIn: TelegramSignInSlot,
+    recoveryEntry: RecoveryEntrySlot,
     modifier: Modifier = Modifier,
     camera: CameraSlot = CameraXSlot,
     viewModel: JoinViewModel = hiltViewModel()
@@ -86,22 +90,22 @@ fun JoinScreen(
     LaunchedEffect(state.step) { if (state.step == JoinStep.Bootstrap) haptics.perform(BentoHaptic.Confirm) }
 
     if (state.phoneLoginInPairing) {
-        PairingPhoneLogin(viewModel, modifier)
+        PairingPhoneLogin(viewModel, signIn, modifier)
         return
     }
     when (state.step) {
-        JoinStep.SignIn -> TelegramSignInScreen(
-            onAuthorized = { viewModel.signedIn() },
-            onBack = { viewModel.leavePairing(JoinStep.Entry) },
-            copy = SignInCopy(StringsR.string.pairing_signin_title, StringsR.string.pairing_signin_body),
-            modifier = modifier
+        JoinStep.SignIn -> signIn(
+            TelegramSignInRequest(
+                onAuthorized = { viewModel.signedIn() },
+                onBack = { viewModel.leavePairing(JoinStep.Entry) },
+                copy = SignInCopy(StringsR.string.pairing_signin_title, StringsR.string.pairing_signin_body)
+            ),
+            modifier
         )
 
-        JoinStep.Recovery -> RecoveryEntryScreen(
-            onUnlocked = viewModel::unlocked,
-            onBack = viewModel::recoveryBack,
-            camera = camera,
-            modifier = modifier
+        JoinStep.Recovery -> recoveryEntry(
+            RecoveryEntryRequest(onUnlocked = viewModel::unlocked, onBack = viewModel::recoveryBack, camera = camera),
+            modifier
         )
 
         else -> {
@@ -166,14 +170,16 @@ private const val PAIRING_PHONE_LOGIN = "pairing-phone-login"
 
 /** Phone sign-in inside the pairing: the session keeps waiting and continues once Telegram authorizes. */
 @Composable
-private fun PairingPhoneLogin(viewModel: JoinViewModel, modifier: Modifier) {
-    TelegramSignInScreen(
-        onAuthorized = { viewModel.phoneLoginClosed() },
-        onBack = viewModel::phoneLoginClosed,
-        copy = SignInCopy(StringsR.string.pairing_signin_title, StringsR.string.pairing_signin_body),
-        modifier = modifier,
-        startWithPhone = true,
-        viewModel = hiltViewModel(key = PAIRING_PHONE_LOGIN)
+private fun PairingPhoneLogin(viewModel: JoinViewModel, signIn: TelegramSignInSlot, modifier: Modifier) {
+    signIn(
+        TelegramSignInRequest(
+            onAuthorized = { viewModel.phoneLoginClosed() },
+            onBack = viewModel::phoneLoginClosed,
+            copy = SignInCopy(StringsR.string.pairing_signin_title, StringsR.string.pairing_signin_body),
+            startWithPhone = true,
+            viewModelKey = PAIRING_PHONE_LOGIN
+        ),
+        modifier
     )
 }
 

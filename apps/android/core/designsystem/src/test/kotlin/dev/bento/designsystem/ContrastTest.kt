@@ -67,7 +67,7 @@ class ContrastTest {
     }
 
     /**
-     * Known brand-token failures, reported for brand.md to resolve (agent 37 handoff). Listed explicitly so a new
+     * Known brand-token failures, reported for brand.md to resolve. Listed explicitly so a new
      * regression still fails and a fixed token makes this test ask for the entry to be removed.
      */
     private val knownUiFailures = setOf("light:kind-folder/kind-folder-soft")

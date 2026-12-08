@@ -10,7 +10,7 @@ data class OssComponent(val name: String, val license: String)
 
 /**
  * Ajustes › Acerca de › Licencias de código abierto. Hand-kept list of what the APK ships (Kotlin/Android side and the
- * embedded Python backend); no Play-services license plugin (product/android.md §1.7). Stage 22 may generate it.
+ * embedded Python backend); no Play-services license plugin (product/android.md §1.7).
  */
 object OssLicenses {
     val components: List<OssComponent> = listOf(

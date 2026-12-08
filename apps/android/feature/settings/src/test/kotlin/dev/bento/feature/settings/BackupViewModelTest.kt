@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Permission states, policy toggles reflected in backend settings, and the free-up-space flow (agent 41 tests). */
+/** Permission states, policy toggles reflected in backend settings, and the free-up-space flow. */
 @RunWith(RobolectricTestRunner::class)
 class BackupViewModelTest {
     @get:Rule

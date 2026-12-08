@@ -1,9 +1,9 @@
 package dev.bento.feature.activity
 
 import dev.bento.api.BentoJson
+import dev.bento.data.upload.ImportFailure
 import dev.bento.designsystem.component.AvatarStatus
 import dev.bento.engine.EngineState
-import dev.bento.feature.files.ImportFailure
 import dev.bento.feature.settings.BackupPolicy
 import dev.bento.feature.settings.BackupStatus
 import dev.bento.feature.settings.WaitReason
@@ -70,7 +70,7 @@ sealed interface AttentionEntry {
         override val key = "backend:${item.id}"
     }
 
-    /** A share/upload that never made it in (agent 40's `ImportFailureLog`), reported with its file name. */
+    /** A share/upload that never made it in (core/data `ImportFailureLog`), reported with its file name. */
     data class ImportFailed(val failure: ImportFailure) : AttentionEntry {
         override val key = "import:${failure.name}:${failure.atMs}"
     }

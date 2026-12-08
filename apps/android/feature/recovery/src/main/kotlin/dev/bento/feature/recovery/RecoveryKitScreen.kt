@@ -52,12 +52,15 @@ import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.Hero
+import dev.bento.trust.KitOccasion
+import dev.bento.trust.ObscuredTouchGuard
+import dev.bento.trust.SecureWindow
+import dev.bento.trust.SensitiveClipboard
+import dev.bento.trust.SetupScaffold
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** Why the kit is shown: first run (with `Más tarde`), after removing a device or rotating (mandatory). */
-enum class KitOccasion { FirstRun, NewAfterRemoval, Rotated }
 
 /** Transient result of copy / save / print, shown under the actions and announced politely. */
 enum class KitNotice { Copied, CopyFailed, PdfSaved, PdfFailed, PrintFailed }

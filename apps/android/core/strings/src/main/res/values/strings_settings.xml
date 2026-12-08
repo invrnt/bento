@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ajustes: every section of product/android.md §9, app lock, storage on this phone (agent 41). -->
+<!-- Ajustes: every section of product/android.md §9, app lock, storage on this phone. -->
 <resources>
     <string name="settings_title">Ajustes</string>
     <string name="settings_account_this_phone">Este teléfono</string>

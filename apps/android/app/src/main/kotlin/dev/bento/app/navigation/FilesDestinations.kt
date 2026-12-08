@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import dev.bento.feature.files.FilesScreen
 import dev.bento.feature.search.SearchScreen
 
-/** Navigation glue for agent 40's destinations: features expose callbacks, the shell decides where they lead. */
+/** Navigation glue for Archivos, Buscar and Compartir: features expose callbacks, the shell decides where they lead. */
 @Composable
 internal fun FilesDestination(navigator: Navigator, key: Route.Files) {
     FilesScreen(
@@ -13,7 +13,7 @@ internal fun FilesDestination(navigator: Navigator, key: Route.Files) {
         onOpenDocument = { navigator.navigate(Route.Document(it)) },
         onSearch = { folderId, folderName -> navigator.navigate(Route.Search(folderId = folderId, folderName = folderName)) },
         onAccount = { navigator.navigate(Route.Activity) },
-        // The real status avatar opening Cuenta y actividad (agent 41).
+        // The real status avatar opening Cuenta y actividad.
         avatar = { AccountAvatarFor(navigator) }
     )
 }

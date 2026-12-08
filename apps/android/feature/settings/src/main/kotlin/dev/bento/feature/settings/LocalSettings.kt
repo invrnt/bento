@@ -26,7 +26,7 @@ data class LocalPrefs(
     /** In-app language on Android 12 and older (13+ uses the system per-app setting); empty = system. */
     val language: String = "",
     val locationNoticeShown: Boolean = false,
-    /** `Ahora no` on the onboarding backup step: Fotos shows a dismissible card for 7 days (agent 39 reads it). */
+    /** `Ahora no` on the onboarding backup step: Fotos shows a dismissible card for 7 days. */
     val backupPromptDismissedAt: Long? = null,
     /** The stall card's last dismissal (it comes back if the backup stalls again). */
     val stallDismissedAt: Long? = null,

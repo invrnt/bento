@@ -1,9 +1,5 @@
 package dev.bento.feature.onboarding
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.telephony.TelephonyManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -67,15 +63,14 @@ import dev.bento.designsystem.component.ListRow
 import dev.bento.designsystem.component.QrView
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
-import dev.bento.feature.recovery.Hero
-import dev.bento.feature.recovery.SecureWindow
-import dev.bento.feature.recovery.SensitiveClipboard
-import dev.bento.feature.recovery.SetupScaffold
-import dev.bento.feature.recovery.toMatrix
 import dev.bento.strings.R as StringsR
-
-/** Copy that changes with where the sign-in is used (first run, join without the other device, reconnect). */
-data class SignInCopy(val title: Int = StringsR.string.onboarding_signin_title, val body: Int = StringsR.string.onboarding_signin_body)
+import dev.bento.trust.Hero
+import dev.bento.trust.SecureWindow
+import dev.bento.trust.SensitiveClipboard
+import dev.bento.trust.SetupScaffold
+import dev.bento.trust.SignInCopy
+import dev.bento.trust.TelegramApp
+import dev.bento.trust.toMatrix
 
 /**
  * Conecta tu Telegram (product/android.md §4.1 step 2): `Continuar con Telegram` (login-token link opened in the
@@ -632,38 +627,3 @@ private val DigitsOnly = InputTransformation {
 private const val PHONE_MIN = 6
 private const val PHONE_FIELD_MAX = 20
 private const val CODE_FIELD_MAX = 6
-
-/** The Telegram app on this phone: login-token links, opening it to read the code, password help. */
-object TelegramApp {
-    private const val PROBE = "tg://login?token=probe"
-    private const val PASSWORD_HELP = "https://telegram.org/faq#q-i-forgot-my-password"
-
-    fun canOpenLogin(context: Context): Boolean =
-        runCatching {
-            context.packageManager.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse(PROBE)), 0).isNotEmpty()
-        }.getOrDefault(false)
-
-    fun openLogin(context: Context, url: String): Boolean = try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    }
-
-    /** Opens Telegram directly on its official service-code chat (uid 777000), falling back to the app home. */
-    fun open(context: Context): Boolean {
-        for (uri in listOf("tg://openmessage?user_id=777000", "tg://user?id=777000")) {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (runCatching { context.startActivity(intent) }.isSuccess) return true
-        }
-        val pm = context.packageManager
-        val target = runCatching { pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse(PROBE)), 0) }.getOrNull()
-            ?.firstOrNull()?.activityInfo?.packageName ?: return false
-        val launch = pm.getLaunchIntentForPackage(target) ?: return false
-        return runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-    }
-
-    fun openPasswordHelp(context: Context) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PASSWORD_HELP)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
-}

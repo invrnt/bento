@@ -1,4 +1,4 @@
-"""Host side of the multi-device trust journeys (agent 38).
+"""Host side of the multi-device trust journeys (testing/android-journeys.md).
 
 Runs, on the development machine, everything the emulator's Bento shares a cloud with:
 

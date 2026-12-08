@@ -105,7 +105,7 @@ export const qrMatrix: QrMatrix = {
 
 type BridgeExtras = Record<string, unknown>;
 
-/** A desktop bridge with the Stage 16 members; pass overrides for what the test checks. */
+/** A desktop bridge with every member; pass overrides for what the test checks. */
 export function installBridge(extras: BridgeExtras = {}) {
   const bridge = {
     lifecycle: { onStatus: vi.fn(() => vi.fn()), status: vi.fn() },

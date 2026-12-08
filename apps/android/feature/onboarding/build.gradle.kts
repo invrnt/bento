@@ -23,7 +23,7 @@ roborazzi {
 }
 
 dependencies {
-    api(project(":feature:recovery"))
+    api(project(":core:trust"))
     implementation(libs.androidx.datastore.preferences)
     api(project(":core:designsystem"))
     implementation(project(":core:data"))

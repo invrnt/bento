@@ -25,8 +25,8 @@ import dev.bento.designsystem.component.SasEmojiRow
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
-import dev.bento.feature.recovery.TrustDates
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.TrustDates
 
 /** The four SAS emojis; TalkBack reads one sentence with every emoji (the system speaks their names). */
 @Composable

@@ -83,7 +83,7 @@
                 <data android:path="/join" />
                 <data android:path="/join/" />
             </intent-filter>
-            <!-- Quick Settings tile long-press → Ajustes › Respaldo (agent 41). -->
+            <!-- Quick Settings tile long-press → Ajustes › Respaldo. -->
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
             </intent-filter>
@@ -104,7 +104,7 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
-        <!-- Share-to-Bento sheet (feature/share, agent 40): any MIME type, single or multiple, "Abrir con Bento", Direct Share. -->
+        <!-- Share-to-Bento sheet (feature/share): any MIME type, single or multiple, "Abrir con Bento", Direct Share. -->
         <activity
             android:name=".ShareActivity"
             android:excludeFromRecents="true"

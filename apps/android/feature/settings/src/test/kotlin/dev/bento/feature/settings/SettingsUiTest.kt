@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Compose UI of agent 41's settings: permission states, policy toggles, free-up preview/confirm, lock and reset. */
+/** Compose UI of Ajustes: permission states, policy toggles, free-up preview/confirm, lock and reset. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es-w411dp-h891dp")
 class SettingsUiTest {

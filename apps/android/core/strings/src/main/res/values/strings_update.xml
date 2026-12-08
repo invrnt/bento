@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- core/update (agent 42a): in-app updater card and the Ajustes › Acerca de row (product/android.md §2). -->
+<!-- core/update: in-app updater card and the Ajustes › Acerca de row (product/android.md §2). -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="update_available_title">Hay una versión nueva</string>
     <string name="update_available_body">Bento %1$s está lista para descargar (%2$s). Tus fotos y archivos no cambian.</string>

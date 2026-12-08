@@ -1,9 +1,9 @@
 package dev.bento.feature.activity
 
+import dev.bento.data.upload.ImportFailure
+import dev.bento.data.upload.ImportFailureLog
 import dev.bento.engine.EngineState
 import dev.bento.engine.WorkerMode
-import dev.bento.feature.files.ImportFailure
-import dev.bento.feature.files.ImportFailureLog
 import dev.bento.feature.settings.BackupPolicy
 import dev.bento.feature.settings.BackupStatus
 import kotlinx.serialization.json.Json

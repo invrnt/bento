@@ -2,11 +2,11 @@ package dev.bento.feature.devices
 
 import dev.bento.data.DevicesRepository
 import dev.bento.data.Invalidations
-import dev.bento.feature.pairing.PairingRepository
-import dev.bento.feature.recovery.VaultRepository
 import dev.bento.testing.FakeApiTransport
 import dev.bento.testing.MainDispatcherRule
 import dev.bento.testing.TrustFixtures
+import dev.bento.trust.PairingRepository
+import dev.bento.trust.VaultRepository
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

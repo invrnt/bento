@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Visor (feature/viewer, agent 39): photo and video viewer, info sheet, actions. -->
+<!-- Visor (feature/viewer): photo and video viewer, info sheet, actions. -->
 <resources>
     <string name="viewer_position">%1$s de %2$s</string>
     <string name="viewer_info">Detalles</string>
