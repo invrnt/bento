@@ -1079,6 +1079,16 @@ main {
   margin-top: 32px;
 }
 
+.hero-star {
+  margin-top: 16px;
+}
+
+/* Brand marks (e.g. GitHub) are filled glyphs, not stroked line icons. */
+.icon-brand {
+  fill: currentColor;
+  stroke: none;
+}
+
 .hero-note {
   max-width: 34rem;
   margin-top: 20px;
@@ -1105,6 +1115,10 @@ main {
 
   .hero-copy > :nth-child(5) {
     animation-delay: 320ms;
+  }
+
+  .hero-copy > :nth-child(6) {
+    animation-delay: 400ms;
   }
 }
 
