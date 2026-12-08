@@ -13,17 +13,25 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.designsystem.trace.InteractionTrace
 import dev.bento.engine.BentoEngine
+import dev.bento.feature.settings.AppLockGate
+import dev.bento.feature.settings.AppLockState
+import dev.bento.feature.settings.LocalSettings
 import dev.bento.feature.share.ShareSheetHost
 import javax.inject.Inject
 
 /**
  * Translucent share-target shell (ACTION_SEND / SEND_MULTIPLE / VIEW, Direct Share). Holds the `ui` holder while
  * visible so the engine is warm; the sheet (`feature/share`) hands the streams over and the activity finishes at once,
- * without an exit animation, so the sending app is back within 200 ms (product/android.md §4.9).
+ * without an exit animation, so the sending app is back within 200 ms (product/android.md §4.9). Exported, so it sits
+ * behind the same app lock gate as MainActivity: while locked no folder name renders and nothing is saved (SEC-03).
  */
 @AndroidEntryPoint
 class ShareActivity : ComponentActivity() {
     @Inject lateinit var engine: BentoEngine
+
+    @Inject lateinit var localSettings: LocalSettings
+
+    @Inject lateinit var appLock: AppLockState
 
     private var shared: Intent? by mutableStateOf(null)
 
@@ -33,7 +41,9 @@ class ShareActivity : ComponentActivity() {
         shared = intent
         setContent {
             BentoTheme {
-                ShareSheetHost(intent = shared, onFinish = ::finishFast)
+                AppLockGate(localSettings, appLock) {
+                    ShareSheetHost(intent = shared, onFinish = ::finishFast)
+                }
             }
         }
     }

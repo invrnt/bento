@@ -10,6 +10,7 @@ import dev.bento.engine.bridge.EngineEvent
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -38,6 +39,28 @@ class NotificationsTest {
         OpenTargets.decode(shadowOf(contentIntent).savedIntent.getStringExtra(OpenTargets.EXTRA))
 
     private fun Notification.actionTitles() = actions.orEmpty().map { it.title.toString() }
+
+    @Test
+    fun onlyIntentsForwardedByBentoOpenAScreen() {
+        val target = OpenTarget.PairingRequest("req_1")
+        assertEquals(target, OpenTargets.from(OpenTargets.forward(Intent(Intent.ACTION_MAIN), target)))
+        // Another app can set the extra or the action on the exported MainActivity, but not this process's token.
+        val forged = Intent(Intent.ACTION_MAIN).putExtra(OpenTargets.EXTRA, OpenTargets.encode(target))
+        assertNull(OpenTargets.from(forged))
+        assertNull(OpenTargets.from(forged.putExtra(OpenTargets.EXTRA_TOKEN, "0".repeat(64))))
+        assertNull(OpenTargets.from(Intent(OpenTargets.ACTION_ADD_DEVICE)))
+        assertEquals(OpenTarget.Search, OpenTargets.from(Intent(OpenTargets.ACTION_SEARCH)))
+        assertEquals(OpenTarget.Backup, OpenTargets.from(Intent(OpenTargets.ACTION_QS_TILE_PREFERENCES)))
+        // The non-exported trampoline trusts what reaches it: the shortcut action and notification extras.
+        assertEquals(OpenTarget.AddDevice, OpenTargets.fromBento(Intent(OpenTargets.ACTION_ADD_DEVICE)))
+        assertEquals(target, OpenTargets.fromBento(Intent().putExtra(OpenTargets.EXTRA, OpenTargets.encode(target))))
+    }
+
+    @Test
+    fun notificationIntentsNeverCarryTheProcessToken() {
+        val n = BentoNotifications.pairingRequest(context, "req_1", "Pixel")
+        assertNull(shadowOf(n.contentIntent).savedIntent.getStringExtra(OpenTargets.EXTRA_TOKEN))
+    }
 
     @Test
     fun transferProgressIsOneOngoingSilentNotificationWithPause() {
@@ -151,10 +174,27 @@ class OpenTargetsTest {
 
     @Test
     fun shortcutsAndTilePreferences() {
-        assertEquals(OpenTarget.Search, OpenTargets.from(OpenTargets.ACTION_SEARCH, null))
-        assertEquals(OpenTarget.AddDevice, OpenTargets.from(OpenTargets.ACTION_ADD_DEVICE, null))
-        assertEquals(OpenTarget.Backup, OpenTargets.from(OpenTargets.ACTION_QS_TILE_PREFERENCES, null))
-        assertEquals(OpenTarget.Recovery, OpenTargets.from("android.intent.action.MAIN", "recovery"))
+        assertEquals(OpenTarget.Search, OpenTargets.from(OpenTargets.ACTION_SEARCH, null, trusted = false))
+        assertEquals(OpenTarget.AddDevice, OpenTargets.from(OpenTargets.ACTION_ADD_DEVICE, null, trusted = true))
+        assertEquals(OpenTarget.Backup, OpenTargets.from(OpenTargets.ACTION_QS_TILE_PREFERENCES, null, trusted = false))
+        assertEquals(OpenTarget.Recovery, OpenTargets.from("android.intent.action.MAIN", "recovery", trusted = true))
+    }
+
+    @Test
+    fun screenTargetsNeedTrust() {
+        assertNull(OpenTargets.from(OpenTargets.ACTION_ADD_DEVICE, null, trusted = false))
+        assertNull(OpenTargets.from("android.intent.action.MAIN", "recovery", trusted = false))
+        assertNull(OpenTargets.from(null, "pairing_request:req_1", trusted = false))
+        assertNull(OpenTargets.from("android.intent.action.VIEW", "device_review:d-9", trusted = false))
+    }
+
+    @Test
+    fun tokenCheck() {
+        assertTrue(OpenTargets.isTrusted("abc", expected = "abc"))
+        assertFalse(OpenTargets.isTrusted("abd", expected = "abc"))
+        assertFalse(OpenTargets.isTrusted("ab", expected = "abc"))
+        assertFalse(OpenTargets.isTrusted("", expected = "abc"))
+        assertFalse(OpenTargets.isTrusted(null, expected = "abc"))
     }
 
     @Test
@@ -186,6 +226,16 @@ class ShortcutsTest {
         val release = ids("src/main/res/xml/bento_shortcuts.xml")
         assertEquals(listOf("search", "upload_photos", "scan_document", "add_device"), release)
         assertEquals(release + "kitchen_sink", ids("../../app/src/debug/res/xml/bento_shortcuts.xml"))
+    }
+
+    @Test
+    fun addDeviceGoesThroughTheNonExportedTrampoline() {
+        val file = File("src/main/res/xml/bento_shortcuts.xml")
+        val intents = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("intent")
+        val targets = (0 until intents.length).map { intents.item(it) as org.w3c.dom.Element }
+            .associate { it.getAttribute("android:action") to it.getAttribute("android:targetClass") }
+        assertEquals("dev.bento.app.OpenTargetActivity", targets[OpenTargets.ACTION_ADD_DEVICE])
+        assertEquals("dev.bento.app.MainActivity", targets[OpenTargets.ACTION_SEARCH])
     }
 
     @Test

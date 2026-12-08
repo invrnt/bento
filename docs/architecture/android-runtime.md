@@ -161,6 +161,17 @@ Bridge rules: calls are coarse (one call per file, never per byte); bridges neve
 - `bento://join?v=1&c=…` custom scheme and **verified App Links** for `https://<site>/join` (fragment `#v=1&c=…`). `apps/site` publishes `/.well-known/assetlinks.json` with the release and upload signing certificate fingerprints. The backend's pairing `link`/QR payload switches to the https form when `site_url` is configured (desktop deep link handling already accepts both; the web `pairingCode.ts` parser already does).
 - Links are untrusted input (SEC-05/SEC-10): any app can claim `bento://` and any page can fire it. `DeepLinks` never throws (malformed `%` escapes drop the parameter, links over 2048 characters are ignored), accepts `/join` and `/join/`, and a code only prefills the join screen (the person confirms, and the host confirms the SAS). Release builds fail (`:app:verifyReleaseSiteHost`, wired to `packageRelease`/`bundleRelease`) unless `-PbentoSiteHost=<production host>` and `-PbentoSiteUrl=https://<that host>` are set; debug keeps the `bento.example` default.
 - `MainActivity` is `singleTask` with `taskAffinity=""` (and `ShareActivity` keeps `taskAffinity=""`), so no other app can declare Bento's affinity to inject activities into its task (SEC-13).
+- Screen links are Bento-only (SEC-03): `MainActivity` is exported, so the `dev.bento.open` extra (notification targets
+  such as Add device, a pairing approval, device review or recovery) and the `dev.bento.action.ADD_DEVICE` shortcut
+  action are honored only with this process's random token (`OpenTargets.EXTRA_TOKEN`, compared in constant time).
+  Only the non-exported `OpenTargetActivity` trampoline adds it: notification PendingIntents and the Añadir dispositivo
+  static shortcut target the trampoline, which forwards to `MainActivity`. A token from an earlier process never
+  matches, so a stale or forged intent simply brings the app to the front. Harmless public entry points stay open to
+  any caller: the Buscar shortcut (`dev.bento.action.SEARCH`), the Quick Settings tile long-press (Ajustes › Respaldo)
+  and `bento://join` / App Links (SEC-05).
+- The share sheet (`ShareActivity`, exported for `ACTION_SEND`/`SEND_MULTIPLE`/`VIEW`) sits behind the same
+  `AppLockGate` as `MainActivity`: with the app lock on, the lock screen shows before any folder name renders or
+  anything is saved. The lock state (`AppLockState`) is a singleton, so unlocking either activity unlocks both.
 - `bento-recovery:<code>` scanned in-app only.
 - Share targets (`ACTION_SEND`/`SEND_MULTIPLE`, `*/*`), Direct Share via `ShortcutManagerCompat` sharing shortcuts, launcher shortcuts, `ACTION_VIEW` for opening a file "with Bento" (imports it).
 - `tg://login?token=` (opening the Telegram app for login-token confirmation) — feasibility checked in the spike (§12); fallback is phone-number login.

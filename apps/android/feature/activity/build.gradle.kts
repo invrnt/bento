@@ -28,7 +28,7 @@ dependencies {
     api(project(":core:data"))
     api(project(":core:background"))
     // Backup status/pause and the stall card (feature/settings); import failures of share/uploads (agent 40).
-    api(project(":feature:settings"))
+    implementation(project(":feature:settings"))
     implementation(project(":feature:recovery"))
     implementation(project(":feature:files"))
     implementation(libs.androidx.core.ktx)
