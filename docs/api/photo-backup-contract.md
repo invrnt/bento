@@ -246,7 +246,7 @@ class PhotoPlacementService:
 
 Used by: HTTP upload (no `folder_id` + photo mode), share target, phone backup, folder backup (photo mode; drive-mode files keep `Respaldo/<source>/<relative dirs>`), Telegram inbox/import media.
 
-### 3.3 Backup (`PY/application/backup.py`, `PY/adapters/android/media_store.py`, `PY/adapters/backup/**`, `PY/interfaces/http/routes_backup.py`)
+### 3.3 Backup (`PY/application/backup/**`, `PY/adapters/android/media_store.py`, `PY/adapters/backup/**`, `PY/interfaces/http/routes_backup.py`)
 
 - Suggestions classify with `classify_bucket`; `recommended = kind in RECOMMENDED_BUCKET_KINDS`; empty buckets are kept when they are camera (count 0); `size_bytes` from the bridge; `is_new` from `backup_seen_buckets`. `POST /backup/suggestions/ack` marks all as acknowledged.
 - Camera auto: on every scan, if `policy.camera_auto` and a CAMERA bucket has no source yet, create and enable it.
