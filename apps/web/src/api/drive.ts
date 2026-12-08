@@ -1,76 +1,58 @@
 import { absoluteApiPath, apiClient } from "./client";
+import type { Flat, Loose, Override } from "./derive";
+import type * as Api from "./generated/schema";
 
-export type DriveAsset = {
-  created_at: string;
-  duplicate?: boolean;
-  favorite: boolean;
-  filename: string;
-  folder_id: string | null;
-  id: string;
-  kind: string;
-  mime_type: string;
-  mode: string;
-  preview_url?: string | null;
-  processing_state: string;
-  sha256: string;
-  size_bytes: number;
-  thumbnail_url?: string | null;
-  updated_at: string;
-};
+/** `AssetResponse` fields the drive reads; `duplicate`, `preview_url` and `thumbnail_url` are optional for fixtures. */
+export type DriveAsset = Loose<
+  Pick<
+    Api.AssetResponse,
+    | "created_at"
+    | "duplicate"
+    | "favorite"
+    | "filename"
+    | "folder_id"
+    | "id"
+    | "kind"
+    | "mime_type"
+    | "mode"
+    | "preview_url"
+    | "processing_state"
+    | "sha256"
+    | "size_bytes"
+    | "thumbnail_url"
+    | "updated_at"
+  >,
+  "duplicate" | "preview_url" | "thumbnail_url"
+>;
 
-export type DriveFolder = {
-  created_at: string;
-  deleted_at?: string | null;
-  id: string;
-  name: string;
-  parent_id: string | null;
-  updated_at: string;
-};
+export type DriveFolder = Loose<Api.FolderResponse, "deleted_at">;
 
+type DriveItemBase = Loose<Pick<Api.DriveItemResponse, "id" | "name" | "updated_at">, "id" | "name" | "updated_at">;
+
+/**
+ * `DriveItemResponse` as a discriminated union: the backend sends `type: str` with nullable `folder`/`asset`, but
+ * always fills the one that matches `type`.
+ */
 export type DriveItem =
-  | {
-      folder: DriveFolder;
-      id?: string;
-      name?: string;
-      type: "folder";
-      updated_at?: string;
-    }
-  | {
-      asset: DriveAsset;
-      id?: string;
-      name?: string;
-      type: "asset";
-      updated_at?: string;
-    };
+  | Flat<DriveItemBase & { folder: DriveFolder; type: "folder" }>
+  | Flat<DriveItemBase & { asset: DriveAsset; type: "asset" }>;
 
-export type DriveBreadcrumb = {
-  folder_id: string | null;
-  name: string;
-};
+export type DriveBreadcrumb = Api.DriveBreadcrumbResponse;
 
-export type DriveItemsResponse = {
-  breadcrumbs?: DriveBreadcrumb[];
-  items: DriveItem[];
-  next_cursor: string | null;
-};
+export type DriveItemsResponse = Override<
+  Api.DriveItemsResponse,
+  // `items` is the narrowed union above; `breadcrumbs` is optional for fixtures.
+  { breadcrumbs?: DriveBreadcrumb[]; items: DriveItem[] }
+>;
 
-export type DriveSearchItem = {
-  asset_id: string | null;
-  id: string;
-  processing_state: string | null;
-  reason: string;
-  score: number;
-  subtitle: string | null;
-  thumbnail_url: string | null;
-  title: string;
-  type: string;
-};
+export type DriveSearchItem = Pick<
+  Api.SearchItemResponse,
+  "asset_id" | "id" | "processing_state" | "reason" | "score" | "subtitle" | "thumbnail_url" | "title" | "type"
+>;
 
-export type DriveSearchResponse = {
-  facets: Array<{ count: number; type: string }>;
-  items: DriveSearchItem[];
-  next_cursor: string | null;
-};
+export type DriveSearchResponse = Flat<
+  Pick<Api.SearchResponse, "facets" | "next_cursor"> & { items: DriveSearchItem[] }
+>;
 
 export type DriveApi = {
   createFolder: (input: { name: string; parentId: string | null }) => Promise<DriveFolder>;

@@ -1,26 +1,19 @@
 import type { ApiClient } from "./client";
 import { apiClient } from "./client";
+import type { Override } from "./derive";
+import type * as Api from "./generated/schema";
 import type { ApiErrorBody, QrMatrix } from "./qr";
 
+/** `LoginStep` (backend `StrEnum`, serialized as `str`). */
 export type LoginStep = "signed_out" | "qr_pending" | "code_required" | "password_required" | "authorized" | "failed";
 
-export type TelegramAccount = {
-  display_name: string;
-  phone_masked: string | null;
-  premium: boolean;
-  user_id: number;
-  username: string | null;
-};
+export type TelegramAccount = Api.TelegramAccountResponse;
 
-export type AccountStatus = {
-  account: TelegramAccount | null;
-  error: ApiErrorBody | null;
-  password_hint: string | null;
-  qr: QrMatrix | null;
-  qr_expires_at: string | null;
-  qr_url: string | null;
-  step: LoginStep;
-};
+// `error` and `qr` use the client's looser envelopes (optional `details` / `logo_modules`); `step` is narrowed.
+export type AccountStatus = Override<
+  Pick<Api.AccountStatusResponse, "account" | "error" | "password_hint" | "qr" | "qr_expires_at" | "qr_url" | "step">,
+  { error: ApiErrorBody | null; qr: QrMatrix | null; step: LoginStep }
+>;
 
 export function getAccount(client: ApiClient = apiClient): Promise<AccountStatus> {
   return client.request<AccountStatus>("/account");

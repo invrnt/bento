@@ -1,5 +1,7 @@
 import type { ApiClient } from "./client";
 import { apiClient } from "./client";
+import type { Loose, Narrow } from "./derive";
+import type * as Api from "./generated/schema";
 
 export type StorageBackend = "local" | "telegram" | string;
 export type ProviderState = "disabled" | "pending" | "ready" | "error" | string;
@@ -9,37 +11,37 @@ export type SettingType = "boolean" | "choice" | "integer" | "number" | "path" |
 export type SettingSource = "default" | "saved" | "environment" | "policy";
 export type ApplyMode = "live" | "restart_worker" | "restart_services" | "restart_app";
 
-export type StorageMaintenanceStatus = {
-  can_reclaim: boolean;
-  connection_state: TelegramConnectionState;
-  fully_remote: boolean;
-  local_blob_count: number;
-  reclaimable_bytes: number;
-  reclaimable_files: number;
-  telegram_blob_count: number;
-};
-export type StorageReclaimResult = {
-  deleted_files: number;
-  freed_bytes: number;
-  retained_bytes: number;
-  retained_files: number;
-  skipped_recent_files: number;
-};
-export type PublicSettings = {
-  data_paths?: Record<string, string>;
-  embeddings_enabled?: boolean;
-  embeddings_state?: ProviderState;
-  model_available?: boolean;
-  ocr_enabled?: boolean;
-  ocr_state?: ProviderState;
-  storage_backend: StorageBackend;
-  storage_maintenance?: StorageMaintenanceStatus;
-  telegram_configured?: boolean;
-  telegram_enabled?: boolean;
-  worker_concurrency?: number;
-  worker_status?: WorkerStatus;
-};
+export type StorageMaintenanceStatus = Narrow<
+  Api.StorageMaintenanceStatusResponse,
+  { connection_state: TelegramConnectionState }
+>;
+export type StorageReclaimResult = Api.StorageReclaimResponse;
+/** `SettingsResponse`; every field but `storage_backend` is optional for fixtures. */
+export type PublicSettings = Loose<
+  Narrow<
+    Api.SettingsResponse,
+    {
+      embeddings_state: ProviderState;
+      ocr_state: ProviderState;
+      storage_backend: StorageBackend;
+      worker_status: WorkerStatus;
+    }
+  >,
+  | "data_paths"
+  | "embeddings_enabled"
+  | "embeddings_state"
+  | "model_available"
+  | "ocr_enabled"
+  | "ocr_state"
+  | "storage_maintenance"
+  | "telegram_configured"
+  | "telegram_enabled"
+  | "worker_concurrency"
+  | "worker_status"
+>;
 
+// `/settings/schema`, `/settings/values`, `/settings/validate`, `/settings/import/preview`, `/settings/export` and
+// `PATCH /settings/values` return untyped dicts (no `response_model`), so the shapes below stay hand-written.
 export type SettingConstraints = { choices: string[]; maximum: number | null; minimum: number | null };
 export type SettingDefinition = {
   apply_mode: ApplyMode;
@@ -67,12 +69,13 @@ export type SettingValue = {
   value?: unknown;
 };
 export type SettingsValues = { revision: number; values: Record<string, SettingValue> };
-export type SecretReferenceMutation = { configured: boolean; reference: string | null };
-export type SettingsDraft = {
-  run_probes?: boolean;
-  secret_references?: Record<string, SecretReferenceMutation>;
-  values: Record<string, unknown>;
-};
+/** `SecretReferenceRequest`; the client always sends `reference` (null clears it). */
+export type SecretReferenceMutation = Narrow<Api.SecretReferenceRequest, { reference: string | null }>;
+/** `SettingsDraftRequest`; the client always sends `values`. */
+export type SettingsDraft = Narrow<
+  Api.SettingsDraftRequest,
+  { secret_references?: Record<string, SecretReferenceMutation>; values: Record<string, unknown> }
+>;
 export type FieldIssue = { code: string; key: string; message: string };
 export type ProbeResult = { key: string; message: string | null; status: string };
 export type RestartPlan = { affected_keys: string[]; mode: ApplyMode; services: string[] };
@@ -83,7 +86,7 @@ export type SettingsValidation = {
   valid: boolean;
   warnings: FieldIssue[];
 };
-export type SettingsPatch = SettingsDraft & { revision: number };
+export type SettingsPatch = SettingsDraft & Pick<Api.SettingsPatchRequest, "revision">;
 export type SettingsPatchResult = SettingsValues & { restart_plan: RestartPlan };
 export type SettingsImportEntry = { key: string; secret?: boolean; source?: string; value?: unknown };
 export type SettingsImportPreview = {
@@ -115,7 +118,8 @@ export function patchSettings(patch: SettingsPatch, client: ApiClient = apiClien
   return client.request<SettingsPatchResult>("/settings/values", { body: patch, method: "PATCH" });
 }
 export function previewSettingsImport(content: string, client: ApiClient = apiClient): Promise<SettingsImportPreview> {
-  return client.request<SettingsImportPreview>("/settings/import/preview", { body: { content }, method: "POST" });
+  const body: Api.SettingsImportPreviewRequest = { content };
+  return client.request<SettingsImportPreview>("/settings/import/preview", { body, method: "POST" });
 }
 export function exportSettings(client: ApiClient = apiClient): Promise<SettingsExport> {
   return client.request<SettingsExport>("/settings/export");

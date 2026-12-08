@@ -299,6 +299,7 @@ if [[ -n "$AUTO_BASE" ]]; then
       apps/site/*|docs/*|README.md|*/README.md) want site ;;
       apps/relay/*) want relay ;;
       apps/android/app/build.gradle.kts) want android-fast release ;;
+      apps/android/core/api/openapi.json) want web android-fast ;;
       apps/android/*) want android-fast ;;
       scripts/release/*|VERSION|CHANGELOG.md) want release ;;
       scripts/local-ci.sh|.github/*|Makefile|.pre-commit-config.yaml) want backend web desktop site relay release ;;
@@ -603,6 +604,7 @@ c_web() {
   if [[ ! -d "$WT/apps/web/node_modules" ]]; then
     install_node_modules web npm-ci apps/web web || return 1
   fi
+  step web api-types "$MEM_TS" apps/web 'npm run check:api' || return 1
   local vitest_cmd="npm test -- --maxWorkers=$TS_VITEST_WORKERS"
   if (( PARALLEL && ! DRY_RUN )); then
     step web vitest "$MEM_TS" apps/web "$vitest_cmd" & local p1=$!

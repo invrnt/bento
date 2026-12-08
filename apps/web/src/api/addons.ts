@@ -1,21 +1,14 @@
 import type { ApiClient } from "./client";
 import { apiClient } from "./client";
+import type { Narrow } from "./derive";
+import type * as Api from "./generated/schema";
 
+/** The backend serializes the add-on state as `str`. */
 export type AddonState = "not_installed" | "downloading" | "verifying" | "ready" | "error";
 
-export type AddonStatus = {
-  id: string;
-  installed: boolean;
-  state: AddonState;
-  source: string;
-  bytes_done: number;
-  bytes_total: number;
-  error: string | null;
-};
+export type AddonStatus = Narrow<Api.AddonStatusResponse, { state: AddonState }>;
 
-export type AddonListResponse = {
-  items: AddonStatus[];
-};
+export type AddonListResponse = Narrow<Api.AddonListResponse, { items: AddonStatus[] }>;
 
 export function listAddons(client: ApiClient = apiClient): Promise<AddonListResponse> {
   return client.request<AddonListResponse>("/addons");

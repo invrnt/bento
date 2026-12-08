@@ -1,45 +1,40 @@
 import type { ApiClient } from "./client";
 import { apiClient } from "./client";
+import type { Narrow, Override } from "./derive";
+import type * as Api from "./generated/schema";
 import type { QrMatrix } from "./qr";
 
+/**
+ * `DevicePlatform` as the desktop renders it. The backend enum also has `android`, which is missing here (see the API
+ * types report in `docs/architecture/api-integration.md`), so an Android device reaches the UI with a value outside
+ * this union.
+ */
 export type DevicePlatform = "linux" | "macos" | "windows" | "other";
 
-export type Device = {
-  added_at: string;
-  current: boolean;
-  /** When this device first learned about it (null when it was added here, e.g. as pairing host). */
-  first_seen_at: string | null;
-  id: string;
-  /** The device whose sync data introduced this one here; null when it was added on this device. */
-  introduced_by: string | null;
-  last_seen_at: string | null;
-  name: string;
-  /** Active, first seen through sync and not acknowledged yet ("Nuevo"). */
-  needs_review: boolean;
-  platform: DevicePlatform;
-  removed_at: string | null;
-};
+/**
+ * `DeviceResponse`. `first_seen_at`: when this device first learned about it (null when added here, e.g. as pairing
+ * host); `introduced_by`: the device whose sync data introduced it; `needs_review`: active, first seen through sync
+ * and not acknowledged yet ("Nuevo").
+ */
+export type Device = Narrow<Api.DeviceResponse, { platform: DevicePlatform }>;
 
-export type DeviceRemoval = {
-  device: Device;
-  recovery_code: string;
-  recovery_qr?: QrMatrix;
-  /** The removed device first, then every excluded one. */
-  removed_device_ids: string[];
-  telegram_session_closed: boolean;
-};
+/**
+ * `DeviceRemovalResponse`; `removed_device_ids` lists the removed device first, then every excluded one.
+ * `recovery_qr` uses the client's looser `QrMatrix` and is optional for fixtures.
+ */
+export type DeviceRemoval = Override<Api.DeviceRemovalResponse, { device: Device; recovery_qr?: QrMatrix }>;
 
-export type RemovalPreview = {
-  /** Active devices that would receive the new keys, this device first. */
-  recipients: Device[];
-};
+/** `recipients`: active devices that would receive the new keys, this device first. */
+export type RemovalPreview = Narrow<Api.DeviceRemovalPreviewResponse, { recipients: Device[] }>;
 
 export function listDevices(client: ApiClient = apiClient): Promise<{ items: Device[] }> {
+  // `DevicesResponse` with the narrowed `Device`.
   return client.request<{ items: Device[] }>("/devices");
 }
 
 export function renameDevice(id: string, name: string, client: ApiClient = apiClient): Promise<Device> {
-  return client.request<Device>(`/devices/${encodeURIComponent(id)}`, { body: { name }, method: "PATCH" });
+  const body: Api.DeviceRenameRequest = { name };
+  return client.request<Device>(`/devices/${encodeURIComponent(id)}`, { body, method: "PATCH" });
 }
 
 export function getRemovalPreview(id: string, client: ApiClient = apiClient): Promise<RemovalPreview> {

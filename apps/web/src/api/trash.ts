@@ -1,5 +1,8 @@
 import type { ApiClient } from "./client";
 import { apiClient } from "./client";
+import type * as Api from "./generated/schema";
+
+// The trash routes return untyped dicts (no `response_model`), so only the request body comes from the snapshot.
 
 export type TrashItem = {
   deleted_at: string;
@@ -19,11 +22,13 @@ export function listTrash(
 }
 
 export function restoreTrash(ids: string[], client: ApiClient = apiClient): Promise<{ restored: number }> {
-  return client.request<{ restored: number }>("/trash/restore", { body: { ids }, method: "POST" });
+  const body: Api.TrashIdsRequest = { ids };
+  return client.request<{ restored: number }>("/trash/restore", { body, method: "POST" });
 }
 
 export function purgeTrash(ids: string[], client: ApiClient = apiClient): Promise<{ purged: number }> {
-  return client.request<{ purged: number }>("/trash/purge", { body: { ids }, method: "POST" });
+  const body: Api.TrashIdsRequest = { ids };
+  return client.request<{ purged: number }>("/trash/purge", { body, method: "POST" });
 }
 
 export function emptyTrash(client: ApiClient = apiClient): Promise<{ purged: number }> {

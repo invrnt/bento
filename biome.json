@@ -20,6 +20,7 @@
       "!**/package-lock.json",
       "!apps/relay/src/worker-configuration.d.ts",
       "!apps/android/core/api/openapi.json",
+      "!apps/web/src/api/generated",
       "!**/fixtures",
       "!**/fixture"
     ]

@@ -43,7 +43,7 @@ It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
 | `Lint` | Ruff, Ruff format check, import-linter, Biome | `make lint` |
 | `Backend` | pytest for `apps/api` on the runner's Python (3.12) | `scripts/local-ci.sh --backend` |
 | `Backend (Python 3.13)` | the same pytest run on CPython 3.13, the version Android embeds through Chaquopy | `UV_PYTHON=3.13 scripts/local-ci.sh --backend` |
-| `Web` | vitest and the production build of `apps/web` | `scripts/local-ci.sh --web` |
+| `Web` | generated API types match the OpenAPI snapshot (`npm run check:api`), vitest and the production build of `apps/web` | `scripts/local-ci.sh --web` |
 | `Desktop` | vitest and the main-process `tsc` of `apps/desktop` | `scripts/local-ci.sh --desktop` |
 | `Relay` | typecheck and vitest of `apps/relay` | `scripts/local-ci.sh --relay` |
 | `Site and docs` | site build and tests, including the docs link checker | `scripts/local-ci.sh --site` |
