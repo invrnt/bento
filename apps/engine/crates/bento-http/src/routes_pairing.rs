@@ -17,16 +17,18 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use bento_adapters::db::Database;
-use bento_adapters::pairing::WebSocketPairingRelay;
+use bento_adapters::pairing::{WebSocketPairingRelay, WebSocketPairingRelayOptions};
 use bento_adapters::repositories::devices::SQLiteDeviceRepository;
 use bento_adapters::security::verify_commitment;
 use bento_adapters::sync::SQLiteSyncStateStore;
 use bento_application::devices::DeviceService;
+use bento_application::pairing::core::PairingDeps;
 use bento_application::pairing::{LocalDeviceInfo, PairingRequestView, PairingService, PairingView};
 use bento_domain::devices::DevicePlatform;
 use bento_domain::errors::DomainError;
 use bento_domain::pairing::PairingRole;
-use bento_infrastructure::db::engine::create_app_session_factory;
+use bento_ports::vault::VaultSessionPort;
+use bento_infrastructure::mtproto::wiring::try_session_factory;
 use bento_infrastructure::runtime::get_telegram_runtime;
 use bento_infrastructure::settings::Settings;
 
@@ -71,27 +73,29 @@ pub fn build_pairing_components(state: &AppState) -> Result<PairingComponents, D
         return Err(DomainError::telegram_not_configured());
     }
     let services = &state.services;
-    let key_store = services.key_store.clone();
-    let Some(runtime) = get_telegram_runtime(&settings, key_store) else {
+    let key_store = services.key_store()?;
+    let Some(runtime) = get_telegram_runtime(&settings, key_store)? else {
         return Err(DomainError::telegram_not_configured());
     };
-    let vault = services.vault_session.clone();
+    let vault: Arc<dyn VaultSessionPort> = services.vault_session.clone();
     let vault_crypto = services.vault_crypto.clone();
-    let session_factory = device_session_factory(&settings);
+    let session_factory = device_session_factory(&settings)?;
     let devices = Arc::new(SQLiteDeviceRepository::new(session_factory.clone()));
-    let pairing = Arc::new(PairingService::new(
-        Arc::new(WebSocketPairingRelay::new(settings.relay_url.to_string())),
-        services.pairing_crypto.clone(),
-        vault_crypto.clone(),
-        vault.clone(),
-        runtime.account.clone(),
-        runtime.transport.clone(),
-        devices.clone(),
-        Arc::new(verify_commitment),
-        local_device_info(&settings),
-        Arc::new(SQLiteSyncStateStore::new(session_factory)),
-        services.notifier.clone(),
-    ));
+    let pairing = Arc::new(PairingService::new(PairingDeps {
+        relay: Arc::new(WebSocketPairingRelay::new(&settings.relay_url, WebSocketPairingRelayOptions::default())),
+        crypto: services.pairing_crypto.clone(),
+        vault_crypto: vault_crypto.clone(),
+        vault: vault.clone(),
+        account: runtime.account.clone(),
+        transport: runtime.transport.clone(),
+        devices: devices.clone(),
+        verify_commitment: Arc::new(verify_commitment),
+        local_device: local_device_info(&settings).into(),
+        sync_state: Some(Arc::new(SQLiteSyncStateStore::new(session_factory))),
+        timeouts: None,
+        clock: None,
+        notifier: Some(services.notifier.clone()),
+    }));
     if let Ok(mut live) = live_services().lock() {
         live.retain(|service| service.strong_count() > 0);
         live.push(Arc::downgrade(&pairing));
@@ -104,13 +108,14 @@ pub fn build_pairing_components(state: &AppState) -> Result<PairingComponents, D
             runtime.account.clone(),
             runtime.transport.clone(),
             vault_crypto,
+            None,
         )),
     })
 }
 
 /// Database handle for the `devices` table, with sync change capture installed.
-pub fn device_session_factory(settings: &Settings) -> Database {
-    create_app_session_factory(settings)
+pub fn device_session_factory(settings: &Settings) -> Result<Database, DomainError> {
+    try_session_factory(settings)
 }
 
 pub fn local_device_info(settings: &Settings) -> LocalDeviceInfo {

@@ -15,7 +15,7 @@ use bento_adapters::jobs::sqlite_queue::job_class;
 use bento_application::jobs::ListJobsQuery;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{Job, JobStatus, JobType};
-use bento_ports::jobs::EnqueueOptions;
+use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
 
 use crate::main_module::AppState;
 use crate::routes_common::{_domain_error_response, _photo_details, _product_dependencies, _safe_limit};
@@ -71,7 +71,7 @@ async fn list_jobs(State(state): State<AppState>, headers: HeaderMap, uri: Uri) 
     let result = async {
         let result = _product_dependencies(&state)
             .jobs
-            .list_jobs(ListJobsQuery { cursor: params.cursor.clone(), limit: _safe_limit(params.limit.unwrap_or(50)) })
+            .list_jobs(&ListJobsQuery { cursor: params.cursor.clone(), limit: _safe_limit(params.limit.unwrap_or(50)) })
             .await?;
         let mut items: Vec<JobResponse> = result.items.iter().map(_job_response).collect();
         let reasons = _wait_reasons(&state, &result.items)?;
@@ -109,7 +109,7 @@ pub fn _wait_reasons(state: &AppState, jobs: &[Job]) -> Result<HashMap<String, S
         return Ok(HashMap::new());
     }
     let asset_ids: Vec<String> = waiting.iter().filter_map(|job| job.asset_id.clone()).collect();
-    let videos: HashSet<String> = _photo_details(state).video_asset_ids(&asset_ids)?.into_iter().collect();
+    let videos: HashSet<String> = _photo_details(state)?.video_asset_ids(&asset_ids)?.into_iter().collect();
     let mut reasons = HashMap::new();
     for job in waiting {
         let is_video = job.asset_id.as_ref().is_some_and(|asset_id| videos.contains(asset_id));
@@ -128,7 +128,7 @@ pub fn _wait_reasons(state: &AppState, jobs: &[Job]) -> Result<HashMap<String, S
 pub fn _job_response(job: &Job) -> JobResponse {
     JobResponse {
         id: job.id.clone(),
-        type_: job.r#type.as_str().to_owned(),
+        type_: job.type_.as_str().to_owned(),
         status: job.status.as_str().to_owned(),
         priority: job.priority,
         attempts: job.attempts,
@@ -151,7 +151,7 @@ mod tests {
         let now = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
         let job = Job {
             id: "job-1".to_owned(),
-            r#type: JobType::Reindex,
+            type_: JobType::Reindex,
             status: JobStatus::Queued,
             priority: 4,
             payload: Map::new(),

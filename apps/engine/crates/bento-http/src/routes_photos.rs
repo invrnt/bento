@@ -20,10 +20,11 @@ use bento_domain::assets::Asset;
 use bento_domain::errors::DomainError;
 use bento_domain::photos::{Album, MemoryDay, TimelineFilterSpec, TimelineGroup};
 use bento_domain::spaces::{resolve_space, PERSONAL_SPACE_ID};
+use bento_ports::repositories::AssetRepositoryPort;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    AssetResponse, AssetSourceResponse, _apply_grid_details, _apply_local_states, _asset_dependencies,
+    AssetResponse, AssetSourceResponse, _apply_grid_details, _apply_local_state, _asset_dependencies,
     _asset_response, _domain_error_response, _photo_details, _product_dependencies, _safe_limit,
 };
 use crate::routes_system::support::{
@@ -241,7 +242,7 @@ async fn photos_timeline(State(state): State<AppState>, headers: HeaderMap, uri:
         let dependencies = _product_dependencies(&state);
         let result = dependencies
             .photos
-            .timeline(TimelineQuery {
+            .timeline(&TimelineQuery {
                 cursor: params.cursor.clone(),
                 limit: _safe_limit(params.limit.unwrap_or(50)),
                 filter: TimelineFilterSpec::parse(params.filter.as_deref())?,
@@ -249,13 +250,13 @@ async fn photos_timeline(State(state): State<AppState>, headers: HeaderMap, uri:
             .await?;
         let ids: Vec<String> =
             result.groups.iter().flat_map(|group| group.asset_ids.iter().cloned()).collect();
-        let found = dependencies.assets.get_many(&ids).await?;
+        let found = dependencies.assets.get_many(&ids)?;
         let groups: Vec<PhotoTimelineGroupResponse> =
             result.groups.iter().map(|group| _timeline_group_response(&found, group)).collect();
         // Overlays for the whole page in one batch, then put back into their groups.
         let sizes: Vec<usize> = groups.iter().map(|group| group.assets.len()).collect();
-        let mut flat: Vec<AssetResponse> = groups.iter().flat_map(|group| group.assets.iter().cloned()).collect();
-        _apply_grid_details(&state, &mut flat);
+        let flat: Vec<AssetResponse> = groups.iter().flat_map(|group| group.assets.iter().cloned()).collect();
+        let flat = _apply_grid_details(&state, flat)?;
         let mut flat = flat.into_iter();
         let groups = groups
             .into_iter()
@@ -282,7 +283,7 @@ async fn photos_timeline_index(State(state): State<AppState>, headers: HeaderMap
         resolve_space(params.space.as_deref(), false)?;
         let months = _product_dependencies(&state)
             .photos
-            .month_index(TimelineFilterSpec::parse(params.filter.as_deref())?)
+            .month_index(&TimelineFilterSpec::parse(params.filter.as_deref())?)
             .await?;
         Ok::<_, DomainError>(PhotoTimelineIndexResponse {
             months: months
@@ -315,14 +316,14 @@ async fn create_photo_selection(State(state): State<AppState>, headers: HeaderMa
     let result = async {
         let selection = _product_dependencies(&state)
             .photos
-            .create_selection(SelectPhotosCommand {
+            .create_selection(&SelectPhotosCommand {
                 filter: TimelineFilterSpec::parse(Some(&body.filter))?,
                 from_local: body.from_local.clone(),
                 to_local: body.to_local.clone(),
                 asset_ids: body.asset_ids.clone(),
             })
             .await?;
-        Ok::<_, DomainError>(PhotoSelectionResponse { selection_id: selection.id.clone(), count: selection.count })
+        Ok::<_, DomainError>(PhotoSelectionResponse { selection_id: selection.id.clone(), count: selection.count() })
     }
     .await;
     respond(result, error(&headers))
@@ -345,7 +346,7 @@ async fn bulk_photo_action(State(state): State<AppState>, headers: HeaderMap, bo
     };
     let result = _product_dependencies(&state)
         .photos
-        .bulk(PhotoBulkCommand {
+        .bulk(&PhotoBulkCommand {
             action,
             selection_id: body.selection_id,
             asset_ids: body.asset_ids,
@@ -412,7 +413,7 @@ async fn create_album(State(state): State<AppState>, headers: HeaderMap, body: B
     let result = async {
         resolve_space(body.space_id.as_deref(), false)?;
         let album =
-            _product_dependencies(&state).photos.create_album(CreateAlbumCommand { title: body.title.clone() }).await?;
+            _product_dependencies(&state).photos.create_album(&CreateAlbumCommand { title: body.title.clone() }).await?;
         Ok::<_, DomainError>(_album_response(&album))
     }
     .await;
@@ -444,7 +445,7 @@ async fn update_album(
     }
     let result = _product_dependencies(&state)
         .photos
-        .update_album(UpdateAlbumCommand {
+        .update_album(&UpdateAlbumCommand {
             album_id,
             title,
             cover_asset_id: cover,
@@ -469,7 +470,7 @@ async fn remove_album_item(
 ) -> Response {
     let result = _product_dependencies(&state)
         .photos
-        .remove_asset_from_album(AddAlbumAssetCommand { album_id, asset_id })
+        .remove_asset_from_album(&AddAlbumAssetCommand { album_id, asset_id })
         .await
         .map(|album| _album_response(&album));
     respond(result, error(&headers))
@@ -487,7 +488,7 @@ async fn add_album_item(
     };
     let result = _product_dependencies(&state)
         .photos
-        .add_asset_to_album(AddAlbumAssetCommand { album_id, asset_id: body.asset_id })
+        .add_asset_to_album(&AddAlbumAssetCommand { album_id, asset_id: body.asset_id })
         .await
         .map(|album| _album_response(&album));
     respond(result, error(&headers))
@@ -496,11 +497,12 @@ async fn add_album_item(
 /// The asset with its `sources` ("Añadido desde") and `previous_version_id` (D4).
 async fn photo_detail(State(state): State<AppState>, Path(asset_id): Path<String>, headers: HeaderMap) -> Response {
     let result = async {
-        let asset = _asset_dependencies(&state).files.get_asset(&asset_id).await?;
-        let mut responses = vec![_asset_response(&asset, false)];
-        _apply_grid_details(&state, &mut responses);
-        let mut response = responses.remove(0);
-        let details = _photo_details(&state);
+        let asset = _asset_dependencies(&state)?.files.get_asset(&asset_id).await?;
+        let mut responses = _apply_grid_details(&state, vec![_asset_response(&asset, false)])?;
+        let mut response = responses
+            .pop()
+            .ok_or_else(|| DomainError::new("internal_error", "Empty response page", Default::default()))?;
+        let details = _photo_details(&state)?;
         response.sources = details
             .sources(&asset_id)?
             .iter()
@@ -536,9 +538,9 @@ async fn edit_photo_date(
     }
     let result = _product_dependencies(&state)
         .photos
-        .edit_date(EditPhotoDateCommand { asset_id, taken_local: body.taken_local, offset_min: body.offset_min })
+        .edit_date(&EditPhotoDateCommand { asset_id, taken_local: body.taken_local, offset_min: body.offset_min })
         .await
-        .map(|asset| _with_local_state(&state, &asset));
+        .and_then(|asset| _with_local_state(&state, &asset));
     respond(result, error(&headers))
 }
 
@@ -565,7 +567,7 @@ async fn rotate_photo(
         .photos
         .rotate(&asset_id, degrees)
         .await
-        .map(|asset| _with_local_state(&state, &asset));
+        .and_then(|asset| _with_local_state(&state, &asset));
     respond(result, error(&headers))
 }
 
@@ -587,7 +589,7 @@ async fn set_photo_favorite(
         if asset.favorite != body.favorite {
             asset = dependencies.photos.toggle_favorite(&asset_id).await?;
         }
-        Ok(_with_local_state(&state, &asset))
+        _with_local_state(&state, &asset)
     }
     .await;
     respond(result, error(&headers))
@@ -609,10 +611,8 @@ fn literal_error(loc: &[&str], allowed: &[&str], input: Value) -> Response {
     invalid("literal_error", loc, &format!("Input should be {expected}"), input)
 }
 
-fn _with_local_state(state: &AppState, asset: &Asset) -> AssetResponse {
-    let mut responses = vec![_asset_response(asset, false)];
-    _apply_local_states(state, &mut responses);
-    responses.remove(0)
+fn _with_local_state(state: &AppState, asset: &Asset) -> Result<AssetResponse, DomainError> {
+    _apply_local_state(state, _asset_response(asset, false))
 }
 
 fn _timeline_group_response(found: &HashMap<String, Asset>, group: &TimelineGroup) -> PhotoTimelineGroupResponse {

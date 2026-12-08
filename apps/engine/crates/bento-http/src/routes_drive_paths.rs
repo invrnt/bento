@@ -21,7 +21,7 @@ use bento_domain::spaces::resolve_space;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    AssetResponse, _apply_local_states, _asset_response, _domain_error_response, _folder_response,
+    AssetResponse, _apply_local_state, _apply_local_states, _asset_response, _domain_error_response, _folder_response,
     _product_dependencies,
 };
 use crate::routes_system::support::{app_cached, isoformat, parse_body, parse_query, respond};
@@ -75,7 +75,7 @@ async fn resolve_drive_path(State(state): State<AppState>, headers: HeaderMap, u
     let result = async {
         let use_cases = drive_path_use_cases(&state);
         let item = use_cases.resolve(parse_drive_ref(&path)?).await?;
-        Ok::<_, DomainError>(_resolved(&state, &item))
+        _resolved(&state, &item)
     }
     .await;
     _handle(&headers, result)
@@ -153,8 +153,8 @@ async fn lookup_assets(State(state): State<AppState>, headers: HeaderMap, body: 
             .iter()
             .map(|(sha256, found)| (sha256.clone(), found.path.clone(), _asset_response(&found.asset, false)))
             .collect();
-        let mut responses: Vec<AssetResponse> = ordered.iter().map(|(_, _, response)| response.clone()).collect();
-        _apply_local_states(&state, &mut responses);
+        let responses: Vec<AssetResponse> = ordered.iter().map(|(_, _, response)| response.clone()).collect();
+        let responses = _apply_local_states(&state, responses)?;
         let mut items = Map::new();
         for ((sha256, path, _), response) in ordered.into_iter().zip(responses) {
             items.insert(sha256, json!({"asset": to_value(&response), "path": path}));
@@ -181,13 +181,9 @@ fn to_value<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
-fn _resolved(state: &AppState, item: &ResolvedDriveItem) -> Value {
-    let asset = item.asset.as_ref().map(|asset| {
-        let mut responses = vec![_asset_response(asset, false)];
-        _apply_local_states(state, &mut responses);
-        responses.remove(0)
-    });
-    json!({
+fn _resolved(state: &AppState, item: &ResolvedDriveItem) -> Result<Value, DomainError> {
+    let asset = item.asset.as_ref().map(|asset| _apply_local_state(state, _asset_response(asset, false))).transpose()?;
+    Ok(json!({
         "kind": item.kind.as_str(),
         "path": item.path,
         "folder": item.folder.as_ref().map(|folder| to_value(&_folder_response(folder))),
@@ -197,13 +193,13 @@ fn _resolved(state: &AppState, item: &ResolvedDriveItem) -> Value {
             .iter()
             .map(|folder| json!({"id": folder.id, "name": folder.name}))
             .collect::<Vec<Value>>(),
-    })
+    }))
 }
 
 fn _tree_node(node: &DriveTreeNode) -> Value {
     let mut body = Map::new();
     body.insert("kind".to_owned(), Value::String(node.kind.as_str().to_owned()));
-    body.insert("id".to_owned(), node.id().map(Value::String).unwrap_or(Value::Null));
+    body.insert("id".to_owned(), node.id().map(|id| Value::String(id.to_owned())).unwrap_or(Value::Null));
     body.insert("name".to_owned(), Value::String(node.name.clone()));
     body.insert("path".to_owned(), Value::String(node.path.clone()));
     if let Some(asset) = &node.asset {

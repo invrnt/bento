@@ -19,11 +19,11 @@ use bento_domain::errors::DomainError;
 use bento_infrastructure::settings::Settings;
 
 use crate::main_module::AppState;
-use crate::routes_common::{_data_dir, _domain_error_response, _settings};
+use crate::routes_common::{_data_dir, _domain_error_response, _settings, internal_server_error};
 use crate::routes_content::pipeline as storage_pipeline;
 use crate::routes_smart_search::{activation_service as smart_search_activation, live_embeddings_provider};
 
-use self::support::app_cached;
+use self::support::try_app_cached;
 
 const LOGGER: &str = "bento.http";
 
@@ -112,17 +112,17 @@ async fn version(State(state): State<AppState>) -> Response {
     .into_response()
 }
 
-async fn public_settings(State(state): State<AppState>, headers: HeaderMap) -> Response {
+async fn public_settings(State(state): State<AppState>) -> Response {
     let settings = _settings(&state);
     let data_dir = _data_dir(&settings);
     let ocr_enabled = settings.ocr_provider.to_string() != "disabled";
     let embeddings_provider = live_embeddings_provider(&state);
     let embeddings_enabled = embeddings_provider != "disabled";
     let (embeddings_state, model_available) = _embeddings_status(&state, &settings, &embeddings_provider).await;
-    // Python lets a failure here surface as a 500; the error model is the closest equivalent.
-    let maintenance = match _storage_maintenance_dependencies(&state).service.status().await {
+    // Python lets a failure here escape the route (plain-text 500).
+    let maintenance = match async { _storage_maintenance_dependencies(&state)?.service.status().await }.await {
         Ok(status) => status,
-        Err(error) => return _domain_error_response(&headers, &error),
+        Err(error) => return internal_server_error(&error),
     };
     let storage_backend = settings.storage_backend.to_string();
     let telegram_configured = settings.telegram_configured();
@@ -152,7 +152,7 @@ async fn public_settings(State(state): State<AppState>, headers: HeaderMap) -> R
 }
 
 async fn reclaim_storage(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    match _storage_maintenance_dependencies(&state).service.reclaim().await {
+    match async { _storage_maintenance_dependencies(&state)?.service.reclaim().await }.await {
         Ok(result) => Json(StorageReclaimResponse {
             freed_bytes: result.freed_bytes as i64,
             deleted_files: result.deleted_files as i64,
@@ -165,8 +165,10 @@ async fn reclaim_storage(State(state): State<AppState>, headers: HeaderMap) -> R
     }
 }
 
-pub fn _storage_maintenance_dependencies(state: &AppState) -> Arc<StorageMaintenanceDependencies> {
-    app_cached(state, || StorageMaintenanceDependencies { service: storage_pipeline(state).maintenance.clone() })
+pub fn _storage_maintenance_dependencies(state: &AppState) -> Result<Arc<StorageMaintenanceDependencies>, DomainError> {
+    try_app_cached(state, || {
+        Ok(StorageMaintenanceDependencies { service: storage_pipeline(state)?.maintenance.clone() })
+    })
 }
 
 /// `(embeddings_state, model_available)` for old clients (`api/smart-search-contract.md`), for `provider` as in
@@ -185,8 +187,8 @@ pub async fn _embeddings_status(state: &AppState, settings: &Settings, provider:
         };
         return (view.status.legacy_embeddings_state().as_str().to_owned(), view.model_installed);
     }
-    let model_path = settings.custom_model_path.as_deref().map(str::trim).unwrap_or_default().to_owned();
-    let model_available = !model_path.is_empty() && resolve_model_path(&model_path, &_data_dir(settings)).is_file();
+    let model_path = settings.custom_model_path.trim().to_owned();
+    let model_available = !model_path.is_empty() && resolve_model_path(&model_path, &settings.data_dir).is_file();
     match provider {
         "disabled" => ("disabled".to_owned(), model_available),
         "mock" => ("ready".to_owned(), model_available),
@@ -433,12 +435,6 @@ pub(crate) mod support {
             Ok(body) => Json(body).into_response(),
             Err(error) => on_error(&error),
         }
-    }
-
-    /// `500 Internal Server Error` for what Python let escape the route (an unhandled exception).
-    pub(crate) fn internal_error(error: &dyn std::fmt::Display) -> Response {
-        tracing::error!(target: "bento.http", "Unhandled route error: {error}");
-        (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
     }
 
     type CacheKey = (TypeId, usize);

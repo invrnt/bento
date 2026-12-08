@@ -17,15 +17,18 @@ use axum::Router;
 use futures::stream::{self, Stream, StreamExt};
 use serde::Deserialize;
 use serde_json::json;
+use tokio_stream::wrappers::ReceiverStream;
 
 use bento_adapters::repositories::change_signatures::SQLiteChangeSignatures;
-use bento_application::events::{ChangeEvent, LibraryEventsService, MAX_STREAM_SECONDS};
+use bento_application::events::{
+    ChangeEvent, LibraryEventsOptions, LibraryEventsService, StreamOptions, MAX_STREAM_SECONDS,
+};
 use bento_domain::errors::DomainError;
 use bento_domain::events::ChangeTopic;
 
 use crate::main_module::AppState;
 use crate::routes_content::{error_response, pipeline};
-use crate::routes_system::support::{app_cached, check_max_length, check_range, parse_query};
+use crate::routes_system::support::{check_max_length, check_range, parse_query, try_app_cached};
 
 pub const RETRY_MILLISECONDS: u64 = 3000;
 
@@ -63,8 +66,13 @@ async fn library_events(State(state): State<AppState>, headers: HeaderMap, uri: 
         Ok(watched) => watched,
         Err(error) => return error_response(&headers, &error),
     };
-    let service = _service(&state);
-    let events = service.stream(watched, max_seconds as f64, None);
+    let service = match _service(&state) {
+        Ok(service) => service,
+        Err(error) => return error_response(&headers, &error),
+    };
+    let topics = watched.map(|topics| topics.into_iter().collect::<Vec<ChangeTopic>>());
+    let options = StreamOptions { max_seconds: max_seconds as f64, disconnected: None };
+    let events = ReceiverStream::new(service.subscribe(topics, options));
     let body = Body::from_stream(_encode(events));
     let mut response = (StatusCode::OK, body).into_response();
     let response_headers = response.headers_mut();
@@ -130,9 +138,10 @@ pub fn _topics(raw: Option<&str>) -> Result<Option<BTreeSet<ChangeTopic>>, Domai
     Ok(Some(topics))
 }
 
-fn _service(state: &AppState) -> Arc<LibraryEventsService> {
-    app_cached(state, || {
-        LibraryEventsService::new(Arc::new(SQLiteChangeSignatures::new(pipeline(state).session_factory.clone())))
+fn _service(state: &AppState) -> Result<Arc<LibraryEventsService>, DomainError> {
+    try_app_cached(state, || {
+        let signatures = Arc::new(SQLiteChangeSignatures::new(pipeline(state)?.session_factory.clone()));
+        Ok(LibraryEventsService::new(signatures, LibraryEventsOptions::default()))
     })
 }
 

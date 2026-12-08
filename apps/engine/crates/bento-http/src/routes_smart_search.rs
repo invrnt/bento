@@ -21,25 +21,26 @@ use bento_adapters::db::engine::{create_session_factory, sqlite_url};
 use bento_adapters::jobs::sqlite_queue::SQLiteJobQueue;
 use bento_adapters::models::sqlite_status::SQLiteSmartSearchStatusRepository;
 use bento_adapters::repositories::SQLiteAssetRepository;
-use bento_adapters::search::sqlite_vec::SQLiteVecSearchIndex;
+use bento_adapters::search::sqlite_vec::{SQLiteVecSearchIndex, SQLiteVecSearchIndexOptions};
 use bento_application::settings::EditableSettingsService;
 use bento_application::smart_search::activation::{
-    NoopSmartSearchHooks, SmartSearchActivationServiceOptions, SmartSearchActivationService, SmartSearchHooksPort,
+    HostResourcesFn, NoopSmartSearchHooks, SmartSearchActivationService, SmartSearchHooksPort,
     SmartSearchProviderSwitchPort, SmartSearchStatusView, PROVIDER_SETTING,
 };
 use bento_application::smart_search::reembed::{ReembedService, ReembedServiceOptions};
 use bento_domain::errors::DomainError;
 use bento_domain::smart_search::SmartSearchState;
 use bento_infrastructure::models::{license_text, model_store, packaged_model_catalog};
-use bento_infrastructure::settings::{live_embeddings_provider as build_reader, settings_database_path};
+use bento_infrastructure::settings::live_embeddings_provider as build_reader;
+use bento_ports::repositories::ClockPort;
 
 use crate::host_resources::host_resources;
 use crate::main_module::AppState;
-use crate::routes_common::_settings;
+use crate::routes_common::{_settings, internal_server_error};
 use crate::routes_content::error_response;
 use crate::routes_settings::_service as settings_service;
 use crate::routes_system::support::{
-    app_cache_get, app_cache_put, app_cached, check_max_length, check_min_length, check_range, internal_error,
+    app_cache_get, app_cache_put, app_cached, check_max_length, check_min_length, check_range,
     invalid, parse_optional_body, try_app_cached,
 };
 
@@ -149,7 +150,7 @@ async fn activate_smart_search(State(state): State<AppState>, headers: HeaderMap
         Err(response) => return response,
     };
     let result = async {
-        activation_service(&state)?.activate(request_body.model_id.clone(), request_body.dims).await
+        activation_service(&state)?.activate(request_body.model_id.as_deref(), request_body.dims).await
     }
     .await;
     _reply(&headers, result)
@@ -195,7 +196,7 @@ async fn smart_search_license(State(state): State<AppState>) -> Response {
     // Python lets a status failure escape (500); only a missing license file is a 404.
     let view = match async { activation_service(&state)?.status().await }.await {
         Ok(view) => view,
-        Err(error) => return internal_error(&error),
+        Err(error) => return internal_server_error(&error),
     };
     match license_text(&view.spec.license_spdx) {
         Ok(text) => {
@@ -205,14 +206,13 @@ async fn smart_search_license(State(state): State<AppState>) -> Response {
                 .insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
             response
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+        Err(_) => {
             let mut response = (StatusCode::NOT_FOUND, "License text not available").into_response();
             response
                 .headers_mut()
                 .insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
             response
         }
-        Err(error) => internal_error(&error),
     }
 }
 
@@ -251,7 +251,7 @@ fn _reply(headers: &HeaderMap, result: Result<SmartSearchStatusView, DomainError
     match result {
         Ok(view) => match _response(&view) {
             Ok(body) => Json(body).into_response(),
-            Err(error) => internal_error(&error),
+            Err(error) => internal_server_error(&error),
         },
         Err(error) => _error(headers, &error),
     }
@@ -281,10 +281,14 @@ pub fn install_smart_search_hooks(state: &AppState, hooks: Arc<dyn SmartSearchHo
 pub fn activation_service(state: &AppState) -> Result<Arc<SmartSearchActivationService>, DomainError> {
     try_app_cached(state, || {
         let settings = _settings(state);
-        let clock = Arc::new(SystemClock::new());
-        let session_factory = create_session_factory(&sqlite_url(&settings_database_path(&settings)));
+        let clock: Arc<dyn ClockPort> = Arc::new(SystemClock);
+        let session_factory = create_session_factory(&sqlite_url(&state.settings_database_path))?;
         let jobs = Arc::new(SQLiteJobQueue::new(session_factory.clone(), clock.clone()));
-        let vectors = Arc::new(SQLiteVecSearchIndex::new(session_factory.clone(), clock.clone(), None));
+        let vectors = Arc::new(SQLiteVecSearchIndex::new(
+            session_factory.clone(),
+            clock.clone(),
+            SQLiteVecSearchIndexOptions::default(),
+        )?);
         // The API only flips spaces ("Usar ya"); the worker runs the `reembed` jobs. The activation service
         // moves the status and deletes old model files itself, so this needs no observer, catalog or store.
         let reembed = Arc::new(ReembedService::new(
@@ -300,34 +304,32 @@ pub fn activation_service(state: &AppState) -> Result<Arc<SmartSearchActivationS
             Some(installed) => installed.0.clone(),
             None => Arc::new(NoopSmartSearchHooks),
         };
-        let host: Arc<dyn Fn() -> (i64, i64) + Send + Sync> = Arc::new(|| {
+        let host: HostResourcesFn = Arc::new(|| {
             let resources = host_resources();
-            (resources.cpu_cores as i64, resources.ram_bytes as i64)
+            Ok((resources.cpu_cores as i64, resources.ram_bytes as i64))
         });
-        Ok::<_, DomainError>(SmartSearchActivationService::new(
+        let mut service = SmartSearchActivationService::new(
             Arc::new(packaged_model_catalog()?),
             Arc::new(model_store(&settings.data_dir)),
             Arc::new(SQLiteSmartSearchStatusRepository::new(session_factory, clock)),
             jobs.clone(),
-            Arc::new(SettingsProviderSwitch::new(settings_service(state))),
-            SmartSearchActivationServiceOptions {
-                hooks,
-                spaces: Some(vectors),
-                reembed: Some(reembed),
-                platform: settings.platform.to_string(),
-                host_resources: Some(host),
-                wake: Some(jobs),
-                ..SmartSearchActivationServiceOptions::default()
-            },
-        ))
+            Arc::new(SettingsProviderSwitch::new(settings_service(state)?)),
+        );
+        service.hooks = hooks;
+        service.spaces = Some(vectors);
+        service.reembed = Some(reembed);
+        service.platform = settings.platform.to_string();
+        service.host_resources = Some(host);
+        service.wake = Some(jobs);
+        Ok::<_, DomainError>(service)
     })
 }
 
-struct LiveEmbeddingsProvider(Box<dyn Fn() -> String + Send + Sync>);
+struct LiveEmbeddingsProvider(Arc<dyn Fn() -> String + Send + Sync>);
 
 /// `embeddings_provider` as in effect now (activation and removal change it while the API runs).
 pub fn live_embeddings_provider(state: &AppState) -> String {
-    let reader = app_cached(state, || LiveEmbeddingsProvider(Box::new(build_reader(&_settings(state)))));
+    let reader = app_cached(state, || LiveEmbeddingsProvider(build_reader(&_settings(state))));
     (reader.0)()
 }
 
@@ -376,7 +378,7 @@ impl SettingsProviderSwitch {
             }
             let mut values = Map::new();
             values.insert(PROVIDER_SETTING.to_owned(), Value::String(value.to_owned()));
-            match self.service.apply(snapshot.revision, values, Default::default()).await {
+            match self.service.apply(snapshot.revision, &values, None).await {
                 Ok(_) => return Ok(()),
                 Err(error) if error.code == "settings_revision_conflict" => continue,
                 Err(error) => return Err(error),

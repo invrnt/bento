@@ -16,7 +16,7 @@ use serde_json::{json, Map, Value};
 use bento_adapters::db::clock::SystemClock;
 use bento_adapters::db::engine::{create_session_factory, sqlite_url};
 use bento_adapters::jobs::sqlite_queue::SQLiteJobQueue;
-use bento_adapters::search::sqlite_vec::SQLiteVecSearchIndex;
+use bento_adapters::search::sqlite_vec::{SQLiteVecSearchIndex, SQLiteVecSearchIndexOptions};
 use bento_adapters::settings::SQLiteSettingsRepository;
 use bento_application::settings::{EditableSettingsService, EditableSettingsServiceOptions};
 use bento_domain::errors::DomainError;
@@ -27,14 +27,14 @@ use bento_domain::settings::{
 use bento_domain::settings_registry::{choices_for, is_advanced, is_hidden, SETTINGS_BY_KEY, SETTINGS_REGISTRY};
 use bento_domain::smart_search::LEGACY_SPACE_PREFIX;
 use bento_infrastructure::models::packaged_model_catalog;
-use bento_infrastructure::settings::settings_database_path;
 use bento_ports::jobs::{ClaimOptions, EnqueueOptions, JobQueuePort, SelectiveJobQueuePort};
 use bento_ports::models::ModelCatalogPort;
+use bento_ports::repositories::ClockPort;
 
 use crate::main_module::AppState;
-use crate::routes_common::_settings;
+use crate::routes_common::{_settings, internal_server_error};
 use crate::routes_system::support::{
-    app_cached, check_max_length, check_range, error_body, internal_error, parse_body,
+    check_max_length, check_range, error_body, parse_body, try_app_cached,
 };
 
 const LOGGER: &str = "bento.http.settings";
@@ -107,9 +107,9 @@ fn _truthy(snapshot: &EffectiveSettingsSnapshot, key: &str) -> bool {
 }
 
 async fn settings_schema(State(state): State<AppState>) -> Response {
-    let snapshot = match _service(&state).snapshot().await {
+    let snapshot = match async { _service(&state)?.snapshot().await }.await {
         Ok(snapshot) => snapshot,
-        Err(error) => return internal_error(&error),
+        Err(error) => return internal_server_error(&error),
     };
     let platform = _text(&snapshot, "platform", "auto");
     let fields: Vec<Value> = SETTINGS_REGISTRY
@@ -148,9 +148,9 @@ async fn settings_schema(State(state): State<AppState>) -> Response {
 }
 
 async fn settings_values(State(state): State<AppState>) -> Response {
-    match _service(&state).snapshot().await {
+    match async { _service(&state)?.snapshot().await }.await {
         Ok(snapshot) => Json(_snapshot_response(&snapshot)).into_response(),
-        Err(error) => internal_error(&error),
+        Err(error) => internal_server_error(&error),
     }
 }
 
@@ -162,12 +162,11 @@ async fn validate_settings(State(state): State<AppState>, body: Bytes) -> Respon
     if let Err(response) = _check_references(&body.secret_references) {
         return response;
     }
-    let result = _service(&state)
-        .validate(body.values, _secret_references(&body.secret_references), body.run_probes)
-        .await;
+    let references = _secret_references(&body.secret_references);
+    let result = async { _service(&state)?.validate(&body.values, Some(&references), body.run_probes).await }.await;
     match result {
         Ok(result) => Json(_validation_response(&result)).into_response(),
-        Err(error) => internal_error(&error),
+        Err(error) => internal_server_error(&error),
     }
 }
 
@@ -182,11 +181,10 @@ async fn patch_settings(State(state): State<AppState>, headers: HeaderMap, body:
         return response;
     }
     let result = async {
-        let service = _service(&state);
+        let service = _service(&state)?;
         let before = service.snapshot().await?;
-        let (snapshot, restart_plan) = service
-            .apply(body.revision, body.values.clone(), _secret_references(&body.secret_references))
-            .await?;
+        let references = _secret_references(&body.secret_references);
+        let (snapshot, restart_plan) = service.apply(body.revision, &body.values, Some(&references)).await?;
         if _should_trigger_peer_backfill(&before, &snapshot) {
             // Backfill queueing must never fail saving settings.
             if let Err(error) = _trigger_peer_backfill(&state, &snapshot).await {
@@ -214,16 +212,16 @@ async fn import_settings_preview(State(state): State<AppState>, body: Bytes) -> 
     if let Err(response) = check_max_length(&["body", "content"], Some(&body.content), 1024 * 1024) {
         return response;
     }
-    match _service(&state).import_preview(&body.content).await {
+    match async { _service(&state)?.import_preview(&body.content).await }.await {
         Ok(preview) => Json(preview).into_response(),
-        Err(error) => internal_error(&error),
+        Err(error) => internal_server_error(&error),
     }
 }
 
 async fn export_settings(State(state): State<AppState>) -> Response {
-    match _service(&state).export().await {
+    match async { _service(&state)?.export().await }.await {
         Ok(exported) => Json(exported).into_response(),
-        Err(error) => internal_error(&error),
+        Err(error) => internal_server_error(&error),
     }
 }
 
@@ -236,16 +234,17 @@ fn _check_references(references: &HashMap<String, SecretReferenceRequest>) -> Re
 
 /// The editable settings service, built once per app from the startup snapshot (environment and policy values
 /// stay locked as they were at startup).
-pub fn _service(state: &AppState) -> Arc<EditableSettingsService> {
-    app_cached(state, || {
+pub fn _service(state: &AppState) -> Result<Arc<EditableSettingsService>, DomainError> {
+    try_app_cached(state, || {
         let settings = _settings(state);
         let repository = SQLiteSettingsRepository::new(
-            create_session_factory(&sqlite_url(&settings_database_path(&settings))),
-            Arc::new(SystemClock::new()),
+            create_session_factory(&sqlite_url(&state.settings_database_path))?,
+            Arc::new(SystemClock),
+            None,
         );
         let mut environment: HashMap<String, String> = HashMap::new();
         let mut policy_values: Map<String, Value> = Map::new();
-        if let Some(effective) = settings.effective_snapshot.as_ref() {
+        if let Some(effective) = settings.effective_snapshot() {
             for (key, item) in effective.values.iter() {
                 let Some(definition) = SETTINGS_BY_KEY.get(key.as_str()) else { continue };
                 if item.source == SettingSource::Environment {
@@ -266,17 +265,16 @@ pub fn _service(state: &AppState) -> Arc<EditableSettingsService> {
         if runtime_mode == "desktop" {
             bootstrap_values.insert("data_dir".to_owned(), Value::String(settings.data_dir.to_string()));
         }
-        EditableSettingsService::new(
+        Ok(EditableSettingsService::new(
             Arc::new(repository),
             EditableSettingsServiceOptions {
-                environ: environment,
+                environ: Some(environment),
                 runtime_mode,
                 policy_values,
                 bootstrap_values,
                 model_catalog: _model_catalog(),
-                ..EditableSettingsServiceOptions::default()
             },
-        )
+        ))
     })
 }
 
@@ -322,9 +320,8 @@ pub fn _should_trigger_peer_backfill(before: &EffectiveSettingsSnapshot, after: 
 }
 
 async fn _trigger_peer_backfill(state: &AppState, snapshot: &EffectiveSettingsSnapshot) -> Result<(), DomainError> {
-    let settings = _settings(state);
-    let clock = Arc::new(SystemClock::new());
-    let session_factory = create_session_factory(&sqlite_url(&settings_database_path(&settings)));
+    let clock: Arc<dyn ClockPort> = Arc::new(SystemClock);
+    let session_factory = create_session_factory(&sqlite_url(&state.settings_database_path))?;
     let jobs = SQLiteJobQueue::new(session_factory.clone(), clock.clone());
     let priority = JobPriority::Embedding as i64 + 1;
 
@@ -337,7 +334,9 @@ async fn _trigger_peer_backfill(state: &AppState, snapshot: &EffectiveSettingsSn
     }
 
     if _text(snapshot, "embeddings_provider", "disabled") == "managed" {
-        let active_space = SQLiteVecSearchIndex::new(session_factory, clock, None).active_space_id().await?;
+        let active_space = SQLiteVecSearchIndex::new(session_factory, clock, SQLiteVecSearchIndexOptions::default())?
+            .active_space_id()
+            .await?;
         if let Some(active_space) = active_space.filter(|space| !space.starts_with(LEGACY_SPACE_PREFIX)) {
             let reembed_backlog =
                 jobs.backlog(ClaimOptions { types: Some(HashSet::from([JobType::Reembed])), deferral: None }).await?;

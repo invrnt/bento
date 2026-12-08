@@ -233,6 +233,25 @@ impl FolderRepositoryPort for SQLiteFolderRepository {
     }
 }
 
+#[async_trait]
+impl bento_ports::drive_paths::FolderTreeQueryPort for SQLiteFolderRepository {
+    async fn get_many(&self, folder_ids: &[String]) -> Result<HashMap<String, Folder>, DomainError> {
+        Ok(SQLiteFolderRepository::get_many(self, folder_ids)?)
+    }
+
+    async fn list_children(&self, parent_ids: &[Option<String>]) -> Result<Vec<Folder>, DomainError> {
+        Ok(SQLiteFolderRepository::list_children(self, parent_ids)?)
+    }
+
+    async fn ids_with_children(
+        &self,
+        folder_ids: &[String],
+        include_assets: bool,
+    ) -> Result<HashSet<String>, DomainError> {
+        Ok(SQLiteFolderRepository::ids_with_children(self, folder_ids, include_assets)?)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

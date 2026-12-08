@@ -17,6 +17,7 @@ use bento_application::drive::{
 use bento_domain::drive::{DriveItem, DriveSort, Folder, SortOrder};
 use bento_domain::errors::DomainError;
 use bento_domain::spaces::resolve_space;
+use bento_ports::repositories::FolderRepositoryPort;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
@@ -135,9 +136,9 @@ async fn drive_items(State(state): State<AppState>, headers: HeaderMap, uri: Uri
         let mut items: Vec<DriveItemResponse> = result.items.iter().map(_drive_item_response).collect();
         let positions: Vec<usize> =
             items.iter().enumerate().filter(|(_, item)| item.asset.is_some()).map(|(index, _)| index).collect();
-        let mut assets: Vec<AssetResponse> =
+        let assets: Vec<AssetResponse> =
             positions.iter().filter_map(|&index| items[index].asset.take()).collect();
-        _apply_local_states(&state, &mut assets);
+        let assets = _apply_local_states(&state, assets)?;
         for (index, asset) in positions.into_iter().zip(assets) {
             items[index].asset = Some(asset);
         }

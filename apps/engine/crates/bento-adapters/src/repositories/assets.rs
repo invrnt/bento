@@ -595,3 +595,22 @@ impl bento_ports::indexing::PeerAssetsLookupPort for SQLiteAssetRepository {
         Ok(SQLiteAssetRepository::get_many(self, asset_ids)?)
     }
 }
+
+#[async_trait]
+impl bento_ports::drive_paths::AssetTreeQueryPort for SQLiteAssetRepository {
+    async fn get_many(&self, asset_ids: &[String]) -> Result<HashMap<String, Asset>, DomainError> {
+        Ok(SQLiteAssetRepository::get_many(self, asset_ids)?)
+    }
+
+    async fn get_many_by_sha256(&self, sha256s: &[String]) -> Result<HashMap<String, Asset>, DomainError> {
+        Ok(SQLiteAssetRepository::get_many_by_sha256(self, sha256s)?)
+    }
+
+    async fn list_in_folders(
+        &self,
+        folder_ids: &[Option<String>],
+        limit: Option<i64>,
+    ) -> Result<Vec<Asset>, DomainError> {
+        Ok(SQLiteAssetRepository::list_in_folders(self, folder_ids, limit)?)
+    }
+}
