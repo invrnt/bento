@@ -23,6 +23,7 @@ import {
 } from "../../api/settings";
 import type { ApplyProgress, DesktopPlatform } from "../../api/settingsDesktop";
 import { desktopBridge, detectDesktopPlatform } from "../../api/settingsDesktop";
+import { sameValue } from "./advanced/settingsFields";
 
 /** Probe kinds the desktop bridge accepts (the Bot API connection test is gone). */
 export const desktopProbeKinds: ReadonlySet<string> = new Set(["writable-directory", "model-file", "ffmpeg", "ocr"]);
@@ -354,9 +355,6 @@ function snapshotDraft(snapshot: SettingsValues): Record<string, unknown> {
       .filter(([, item]) => "value" in item)
       .map(([key, item]) => [key, item.value]),
   );
-}
-function sameValue(left: unknown, right: unknown) {
-  return JSON.stringify(left) === JSON.stringify(right);
 }
 function asError(caught: unknown) {
   return caught instanceof Error ? caught : new Error(String(caught));

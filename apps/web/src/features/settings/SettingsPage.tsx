@@ -1,24 +1,23 @@
 import type { MouseEvent } from "react";
 import { useEffect } from "react";
-import { getAccount } from "../../api/account";
 import type { ApiClient } from "../../api/client";
 import { apiClient } from "../../api/client";
-import { getVault } from "../../api/vault";
 import { PageHeader } from "../../components/PageHeader";
 import type { Locale } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
-import { usePolledResource } from "../../lib/usePolledResource";
 import { AccountSection } from "../account/AccountSection";
-import { activityStore } from "../activity/activityStore";
 import { DevicesSection } from "../devices/DevicesSection";
 import { AboutSection } from "./AboutSection";
-import { AdvancedSection, SettingsApplyStatus, SettingsDirtyBar } from "./AdvancedSection";
+import { AdvancedSection } from "./AdvancedSection";
 import { BackupSection } from "./BackupSection";
 import { GeneralSection } from "./GeneralSection";
+import { SettingsApplyStatus } from "./SettingsApplyStatus";
+import { SettingsDirtyBar } from "./SettingsDirtyBar";
 import { SmartSearchSection } from "./SmartSearchSection";
 import type { SettingsSection } from "./sections";
 import { settingsPath, settingsSections } from "./sections";
+import { useSettingsCloud } from "./useSettingsCloud";
 import type { SettingsController } from "./useSettingsController";
 
 export type SettingsPageProps = {
@@ -44,18 +43,7 @@ export function SettingsPage({
   pollIntervalMs,
   section,
 }: SettingsPageProps) {
-  const needsCloud = section === "account" || section === "devices" || section === "backup";
-  const needsAccount = section === "account" || section === "devices";
-  const vault = usePolledResource(
-    () => (needsCloud ? getVault(client) : Promise.resolve(null)),
-    null,
-    needsCloud ? section : "none",
-  );
-  const account = usePolledResource(
-    () => (needsAccount ? getAccount(client) : Promise.resolve(null)),
-    null,
-    needsAccount ? section : "none",
-  );
+  const { account, refresh: refreshCloud, vault } = useSettingsCloud(client, section);
   const active = settingsSections.find((item) => item.id === section) ?? settingsSections[0];
 
   useEffect(() => {
@@ -64,13 +52,6 @@ export function SettingsPage({
     target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     target?.focus({ preventScroll: true });
   }, [focus, section, vault.isLoading]);
-
-  function refreshCloud() {
-    void vault.refresh();
-    void account.refresh();
-    // Reviews, removals and new kits clear Activity items: update the status pill now.
-    void activityStore.refresh();
-  }
 
   function go(event: MouseEvent<HTMLAnchorElement>, href: string) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;

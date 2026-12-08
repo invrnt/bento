@@ -1,7 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import { Computer, Laptop, Monitor, MonitorSmartphone } from "lucide-react";
+import type { Device } from "../../api/devices";
 import type { MessageKey } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
+import { formatLongDate, formatRelativeTime, tf } from "../onboarding/format";
 
 const platformKeys: Record<string, MessageKey> = {
   linux: "devices.platform.linux",
@@ -46,4 +48,15 @@ export function sharedNames(devices: ReadonlyArray<{ id: string; name: string }>
   const counts = new Map<string, number>();
   for (const key of byId.values()) counts.set(key, (counts.get(key) ?? 0) + 1);
   return (name) => (counts.get(nameKey(name)) ?? 0) > 1;
+}
+
+/** "Linux · Visto hace 5 minutos", plus "· Añadido el …" when another device has the same name. */
+export function deviceDetails(device: Device, showAdded: boolean): string {
+  const added = tf("devices.addedOn", { date: formatLongDate(device.added_at) });
+  const seen = device.current
+    ? t("devices.activeNow")
+    : device.last_seen_at
+      ? tf("devices.lastSeen", { time: formatRelativeTime(device.last_seen_at) })
+      : added;
+  return [platformLabel(device.platform), seen, showAdded && seen !== added ? added : null].filter(Boolean).join(" · ");
 }
