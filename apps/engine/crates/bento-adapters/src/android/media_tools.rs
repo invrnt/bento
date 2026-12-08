@@ -548,3 +548,22 @@ mod tests {
         assert_eq!(empty.duration_ms, None);
     }
 }
+
+#[async_trait::async_trait]
+impl bento_ports::media::MediaGeneratorPort for BridgeMediaGenerator {
+    async fn generate(&self, asset: &Asset, source_path: &Path) -> Result<Vec<GeneratedMediaFile>, DomainError> {
+        BridgeMediaGenerator::generate(self, asset, source_path).await
+    }
+
+    async fn cleanup(&self, generated_files: &[GeneratedMediaFile]) -> Result<(), DomainError> {
+        BridgeMediaGenerator::cleanup(self, generated_files).await;
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl bento_ports::indexing::PDFPageRendererPort for BridgePDFPageRenderer {
+    async fn render_pages(&self, asset_id: &str, source_path: &Path) -> Result<Vec<PDFPageRender>, DomainError> {
+        BridgePDFPageRenderer::render_pages(self, asset_id, source_path).await
+    }
+}

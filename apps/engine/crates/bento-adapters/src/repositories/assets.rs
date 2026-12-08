@@ -581,3 +581,17 @@ mod tests {
         assert!(assets.on_this_day("1208", 2026, 10).await.is_err());
     }
 }
+
+#[async_trait]
+impl bento_ports::indexing::IndexableAssetsPort for SQLiteAssetRepository {
+    async fn list_live(&self, after_id: Option<&str>, limit: i64) -> Result<Vec<Asset>, DomainError> {
+        Ok(SQLiteAssetRepository::list_live(self, after_id, limit)?)
+    }
+}
+
+#[async_trait]
+impl bento_ports::indexing::PeerAssetsLookupPort for SQLiteAssetRepository {
+    async fn get_many(&self, asset_ids: &[String]) -> Result<HashMap<String, Asset>, DomainError> {
+        Ok(SQLiteAssetRepository::get_many(self, asset_ids)?)
+    }
+}

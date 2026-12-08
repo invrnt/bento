@@ -27,9 +27,9 @@ use bento_adapters::runtime::llama_server_process::{
     normalize_server_url, resolve_llama_server_binary,
 };
 use bento_application::smart_search::runtime::{
-    CustomModelSpecOptions, EndpointFileReader, LoadStatus, RuntimeStatusSinkPort, RuntimeTarget,
+    CustomModelSpecOptions, EndpointFileReader, LoadStatusFn, RuntimeStatusSinkPort, RuntimeTarget,
     RuntimeTargetSourcePort, SmartSearchRuntimeHooks, SmartSearchRuntimeService, SmartSearchRuntimeServiceOptions,
-    StaleCleanup, StatusRuntimeTargets, custom_model_spec, endpoint_file_path, run_dir_path, weights_installed,
+    StaleCleanupFn, StatusRuntimeTargets, custom_model_spec, endpoint_file_path, run_dir_path, weights_installed,
 };
 use bento_domain::errors::DomainError;
 use bento_domain::smart_search::{DEFAULT_CHUNK_TOKENS, EmbeddingSpace, ModelSpec, default_embedding_threads, parse_space_id};
@@ -192,7 +192,7 @@ impl SettingsRuntimeTargets {
         settings: &Settings,
         catalog: Option<Arc<dyn ModelCatalogPort>>,
         store: Option<Arc<dyn ModelStorePort>>,
-        load_status: Option<LoadStatus>,
+        load_status: Option<LoadStatusFn>,
         provider: Option<String>,
     ) -> Self {
         let status_targets = match (&catalog, &store, load_status) {
@@ -293,8 +293,7 @@ impl SettingsRuntimeTargets {
             query_prefix: Some(self.settings.custom_query_prefix.clone()),
             document_prefix: Some(self.settings.custom_document_prefix.clone()),
             ..Default::default()
-        })
-        .ok()?;
+        });
         Some((spec, path))
     }
 }
@@ -364,7 +363,7 @@ pub struct BuildWorkerEmbeddingOptions {
     pub catalog: Option<Arc<dyn ModelCatalogPort>>,
     pub store: Option<Arc<dyn ModelStorePort>>,
     pub status: Option<Arc<dyn RuntimeStatusSinkPort>>,
-    pub load_status: Option<LoadStatus>,
+    pub load_status: Option<LoadStatusFn>,
     pub environ: Option<HashMap<String, String>>,
     pub provider: Option<String>,
 }
@@ -375,18 +374,18 @@ pub fn build_worker_embedding(settings: &Settings, options: BuildWorkerEmbedding
     let provider = options.provider.clone().unwrap_or_else(|| settings.embeddings_provider.clone());
     let dimensions = settings.embedding_dimensions;
     let off = |dimensions: i64| WorkerEmbedding {
-        provider: EmbeddingProvider::Disabled(Arc::new(DisabledEmbeddingProvider::new())),
+        provider: EmbeddingProvider::Disabled(Arc::new(DisabledEmbeddingProvider)),
         runtime: None,
         dimensions,
-        chunk_tokens: DEFAULT_CHUNK_TOKENS,
+        chunk_tokens: DEFAULT_CHUNK_TOKENS as i64,
     };
     if provider == "mock" {
-        return match MockEmbeddingProvider::new(dimensions) {
+        return match MockEmbeddingProvider::new(dimensions, "mock") {
             Ok(mock) => WorkerEmbedding {
                 provider: EmbeddingProvider::Mock(Arc::new(mock)),
                 runtime: None,
                 dimensions,
-                chunk_tokens: DEFAULT_CHUNK_TOKENS,
+                chunk_tokens: DEFAULT_CHUNK_TOKENS as i64,
             },
             Err(_) => off(dimensions),
         };
@@ -406,10 +405,13 @@ pub fn build_worker_embedding(settings: &Settings, options: BuildWorkerEmbedding
         return off(dimensions);
     };
     let runtime = build_runtime(settings, options.environ.as_ref());
-    let stale_cleanup: Option<StaleCleanup> = match &runtime {
+    let stale_cleanup: Option<StaleCleanupFn> = match &runtime {
         EmbeddingRuntime::Process(process) => {
             let process = process.clone();
-            Some(Arc::new(move |info: &EndpointInfo| process.terminate_stale(info)))
+            Some(Arc::new(move |info: &EndpointInfo| {
+                process.terminate_stale(info);
+                Ok(())
+            }))
         }
         EmbeddingRuntime::External(_) => None,
     };
@@ -427,14 +429,14 @@ pub fn build_worker_embedding(settings: &Settings, options: BuildWorkerEmbedding
         let service = service.clone();
         Arc::new(move || {
             let service = service.clone();
-            Box::pin(async move { service.ensure_running().await })
+            Box::pin(async move { Ok(service.ensure_running().await?) })
         })
     };
     let available: AvailabilityCheck = {
         let service = service.clone();
         Arc::new(move || {
             let service = service.clone();
-            Box::pin(async move { service.available().await })
+            Box::pin(async move { Ok(service.available().await?) })
         })
     };
     let model_source: ModelSource = {
@@ -473,10 +475,10 @@ pub fn build_query_provider(
     catalog: Option<Arc<dyn ModelCatalogPort>>,
     provider: Option<String>,
 ) -> EmbeddingProvider {
-    let disabled = || EmbeddingProvider::Disabled(Arc::new(DisabledEmbeddingProvider::new()));
+    let disabled = || EmbeddingProvider::Disabled(Arc::new(DisabledEmbeddingProvider));
     let provider = provider.unwrap_or_else(|| settings.embeddings_provider.clone());
     if provider == "mock" {
-        return match MockEmbeddingProvider::new(settings.embedding_dimensions) {
+        return match MockEmbeddingProvider::new(settings.embedding_dimensions, "mock") {
             Ok(mock) => EmbeddingProvider::Mock(Arc::new(mock)),
             Err(_) => disabled(),
         };
@@ -489,7 +491,7 @@ pub fn build_query_provider(
     let reader = Arc::new(EndpointFileReader::new(endpoint_file_path(&data_dir_of(settings))));
     let endpoint: EndpointSource = {
         let reader = reader.clone();
-        Arc::new(move || reader.read())
+        Arc::new(move || reader.call())
     };
     let model_source = match (&catalog, provider.as_str()) {
         (Some(catalog), "managed") => Some(served_model(endpoint.clone(), catalog.clone())),

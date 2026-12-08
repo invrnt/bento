@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use bento_domain::errors::DomainError;
-use bento_domain::smart_search::{EmbeddingSpace, ModelFile, ModelSpec};
+use bento_domain::smart_search::{EmbeddingSpace, EmbeddingSpaceState, ModelFile, ModelSpec, SmartSearchStatus};
 
 /// `(bytes_done, bytes_total)`; the downloader rate-limits calls (≤ 4 per second).
 pub type ProgressCallback = Arc<dyn Fn(i64, i64) + Send + Sync>;
@@ -233,4 +233,47 @@ mod tests {
             assert_eq!(serde_json::to_value(parsed).unwrap(), serde_json::Value::from(value));
         }
     }
+}
+
+// Ports the application layer defines (Python `bento/application/...`), here so adapters can implement them.
+
+#[async_trait]
+pub trait SmartSearchStatusRepositoryPort: Send + Sync {
+    async fn load(&self) -> Result<SmartSearchStatus, DomainError>;
+
+    /// Compare-and-set: write `new` only while the row still matches `expected`'s state, space, error code
+    /// and network flag. Returns false when another process changed it first.
+    async fn replace(&self, expected: &SmartSearchStatus, new: &SmartSearchStatus) -> Result<bool, DomainError>;
+
+    /// Only while `downloading`/`paused` in `space_id`.
+    async fn set_download_progress(&self, space_id: &str, bytes_done: i64) -> Result<bool, DomainError>;
+
+    /// Only while `indexing` in `space_id`.
+    async fn set_index_progress(&self, space_id: &str, done: i64, total: i64) -> Result<bool, DomainError>;
+
+    async fn save_install(&self, record: &ModelInstallRecord) -> Result<(), DomainError>;
+
+    async fn installs(&self) -> Result<Vec<ModelInstallRecord>, DomainError>;
+
+    /// Python default: `revision = None` (every revision).
+    async fn delete_installs(&self, model_id: &str, revision: Option<&str>) -> Result<(), DomainError>;
+}
+
+/// `embedding_spaces` (the vector index adapter implements it).
+#[async_trait]
+pub trait EmbeddingSpaceRegistryPort: Send + Sync {
+    async fn space_state(&self, space_id: &str) -> Result<Option<EmbeddingSpaceState>, DomainError>;
+
+    /// Add the space as `building` if it is new (a retired one comes back as `building`).
+    async fn register_space(&self, space: &EmbeddingSpace) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait EmbeddingSpacesPort: Send + Sync {
+    async fn active_space_id(&self) -> Result<Option<String>, DomainError>;
+
+    async fn space_state(&self, space_id: &str) -> Result<Option<EmbeddingSpaceState>, DomainError>;
+
+    /// Atomic flip; returns the space ids whose vectors were dropped.
+    async fn activate_space(&self, space_id: &str) -> Result<Vec<String>, DomainError>;
 }

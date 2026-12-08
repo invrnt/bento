@@ -486,6 +486,7 @@ mod tests {
     use bento_ports::pairing::{DeviceRepositoryPort, PairingRelayPort};
     use bento_ports::security::VaultCryptoPort;
 
+    use super::super::session::PairingTimeouts;
     use super::super::test_support::{
         FakeVaultCrypto, LAYOUT_VAULT_ID, MemoryRelay, MemorySyncState, UnitDeviceOptions, layout, make_unit_device,
         unit_timeouts,

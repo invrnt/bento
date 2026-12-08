@@ -1711,3 +1711,77 @@ pub(crate) mod tests {
         assert!(!stored.contains_key("missing"));
     }
 }
+
+impl ChunkVectorLike for bento_ports::indexing::ChunkVector {
+    fn chunk_no(&self) -> i64 {
+        self.chunk_no
+    }
+
+    fn page(&self) -> Option<i64> {
+        self.page
+    }
+
+    fn vector(&self) -> &[f64] {
+        &self.vector
+    }
+}
+
+#[async_trait::async_trait]
+impl bento_ports::indexing::EmbeddingVectorIndexPort for SQLiteVecSearchIndex {
+    async fn index_embedding_vector(&self, record: &EmbeddingRecord, vector: &[f64]) -> Result<(), DomainError> {
+        SQLiteVecSearchIndex::index_embedding_vector(self, record, vector, None).await
+    }
+}
+
+#[async_trait::async_trait]
+impl bento_ports::indexing::ChunkVectorIndexPort for SQLiteVecSearchIndex {
+    async fn index_chunk_vectors(
+        &self,
+        space_id: &str,
+        record: &EmbeddingRecord,
+        chunks: &[bento_ports::indexing::ChunkVector],
+    ) -> Result<(), DomainError> {
+        SQLiteVecSearchIndex::index_chunk_vectors(self, space_id, record, chunks).await
+    }
+}
+
+#[async_trait::async_trait]
+impl bento_ports::indexing::ActiveSpacePort for SQLiteVecSearchIndex {
+    async fn active_space_id(&self) -> Result<Option<String>, DomainError> {
+        SQLiteVecSearchIndex::active_space_id(self).await
+    }
+}
+
+#[async_trait::async_trait]
+impl bento_ports::indexing::SpaceVectorsPort for SQLiteVecSearchIndex {
+    async fn assets_with_vectors(&self, space_id: &str, asset_ids: &[String]) -> Result<HashSet<String>, DomainError> {
+        SQLiteVecSearchIndex::assets_with_vectors(self, space_id, asset_ids).await
+    }
+}
+
+#[async_trait::async_trait]
+impl bento_ports::models::EmbeddingSpacesPort for SQLiteVecSearchIndex {
+    async fn active_space_id(&self) -> Result<Option<String>, DomainError> {
+        SQLiteVecSearchIndex::active_space_id(self).await
+    }
+
+    async fn space_state(&self, space_id: &str) -> Result<Option<EmbeddingSpaceState>, DomainError> {
+        SQLiteVecSearchIndex::space_state(self, space_id).await
+    }
+
+    async fn activate_space(&self, space_id: &str) -> Result<Vec<String>, DomainError> {
+        SQLiteVecSearchIndex::activate_space(self, space_id).await
+    }
+}
+
+#[async_trait::async_trait]
+impl bento_ports::models::EmbeddingSpaceRegistryPort for SQLiteVecSearchIndex {
+    async fn space_state(&self, space_id: &str) -> Result<Option<EmbeddingSpaceState>, DomainError> {
+        SQLiteVecSearchIndex::space_state(self, space_id).await
+    }
+
+    /// Python default `state = EmbeddingSpaceState.BUILDING`.
+    async fn register_space(&self, space: &EmbeddingSpace) -> Result<(), DomainError> {
+        SQLiteVecSearchIndex::register_space(self, space, EmbeddingSpaceState::Building).await
+    }
+}

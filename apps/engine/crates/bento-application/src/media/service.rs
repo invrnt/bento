@@ -15,28 +15,9 @@ use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::media::GeneratedMediaFile;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 
-#[async_trait]
-pub trait BlobRefCatalogPort: Send + Sync {
-    async fn add(&self, blob_ref: &BlobRef) -> Result<(), DomainError>;
+pub use bento_ports::media::{BlobRefCatalogPort, MediaGeneratorPort, ThumbnailCatalogPort};
 
-    async fn latest_for_asset(&self, asset_id: &str, kind: BlobKind) -> Result<Option<BlobRef>, DomainError>;
-}
-
-#[async_trait]
-pub trait ThumbnailCatalogPort: Send + Sync {
-    async fn add(
-        &self,
-        asset_id: &str,
-        blob_ref: &BlobRef,
-        width: Option<i64>,
-        height: Option<i64>,
-    ) -> Result<(), DomainError>;
-}
-
-pub trait BlobPathResolverPort: Send + Sync {
-    /// The local plaintext path of the blob (it may not exist when the copy was evicted).
-    fn resolve(&self, blob_ref: &BlobRef) -> Result<PathBuf, DomainError>;
-}
+pub use bento_ports::media::BlobPathResolverPort;
 
 /// A local plaintext path lent by `BlobSourceMaterializerPort::materialize` (Python's async context manager).
 ///
@@ -77,13 +58,6 @@ pub trait BlobSourceMaterializerPort: Send + Sync {
 #[async_trait]
 pub trait RemoteUploadSchedulerPort: Send + Sync {
     async fn schedule_many(&self, blob_refs: &[BlobRef]) -> Result<i64, DomainError>;
-}
-
-#[async_trait]
-pub trait MediaGeneratorPort: Send + Sync {
-    async fn generate(&self, asset: &Asset, source_path: &Path) -> Result<Vec<GeneratedMediaFile>, DomainError>;
-
-    async fn cleanup(&self, generated_files: &[GeneratedMediaFile]) -> Result<(), DomainError>;
 }
 
 pub struct MediaProcessingService {

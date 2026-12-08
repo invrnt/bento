@@ -41,3 +41,18 @@ mod tests {
         assert_eq!(provider.embed_text("asset_1", "hello").await.unwrap_err().code, "embeddings_disabled");
     }
 }
+
+#[async_trait::async_trait]
+impl bento_ports::indexing::EmbeddingVectorProviderPort for DisabledEmbeddingProvider {
+    async fn is_enabled(&self) -> Result<bool, DomainError> {
+        DisabledEmbeddingProvider::is_enabled(self).await
+    }
+
+    async fn embed_text(&self, asset_id: &str, text: &str) -> Result<(EmbeddingRecord, Vector), DomainError> {
+        DisabledEmbeddingProvider::embed_text(self, asset_id, text).await
+    }
+
+    async fn embed_image(&self, asset_id: &str, image_path: &Path) -> Result<(EmbeddingRecord, Vector), DomainError> {
+        DisabledEmbeddingProvider::embed_image(self, asset_id, image_path).await
+    }
+}

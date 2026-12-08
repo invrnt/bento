@@ -309,7 +309,7 @@ fn safe_extract_zip(archive: &Path, target_dir: &Path) -> Result<(), AddonError>
     let mut handle = zip::ZipArchive::new(file).map_err(|e| fail(format!("Unreadable zip ({e})")))?;
     for index in 0..handle.len() {
         let info = handle.by_index(index).map_err(|e| fail(format!("Unreadable zip ({e})")))?;
-        let name = info.name().to_string();
+        let name = info.name().unwrap_or_default().to_string();
         let member = PathBuf::from(name.replace('\\', "/"));
         if unsafe_member(&member) || info.enclosed_name().is_none() {
             return Err(fail(format!("Unsafe zip path: {name}")));

@@ -28,13 +28,9 @@ use crate::indexing::Flag;
 use crate::indexing::reindex::{ActiveSpacePort, SpaceVectorsPort, embedding_payload};
 use crate::media::service::BlobRefCatalogPort;
 
-pub const SNAPSHOT_REINDEX_PRIORITY: i64 = JobPriority::Embedding as i64 + 1;
+pub use bento_ports::indexing::PeerAssetsLookupPort;
 
-/// Batch lookup of live assets by id (matches `SQLiteAssetRepository.get_many`).
-#[async_trait]
-pub trait PeerAssetsLookupPort: Send + Sync {
-    async fn get_many(&self, asset_ids: &[String]) -> Result<HashMap<String, Asset>, DomainError>;
-}
+pub const SNAPSHOT_REINDEX_PRIORITY: i64 = JobPriority::Embedding as i64 + 1;
 
 /// Python `active_space_fallback: Callable[[], Awaitable[str | None]]`.
 pub type ActiveSpaceFallback = Arc<dyn Fn() -> BoxFuture<'static, Result<Option<String>, DomainError>> + Send + Sync>;

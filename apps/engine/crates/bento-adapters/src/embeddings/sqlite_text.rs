@@ -121,3 +121,10 @@ mod tests {
         assert_eq!(context, AssetIndexingMetadata::default());
     }
 }
+
+#[async_trait]
+impl bento_ports::indexing::EmbeddingTextCatalogPort for SQLiteEmbeddingTextCatalog {
+    async fn text_for_asset(&self, asset_id: &str) -> Result<Option<String>, DomainError> {
+        SQLiteEmbeddingTextCatalog::text_for_asset(self, asset_id).await
+    }
+}

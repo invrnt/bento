@@ -148,3 +148,17 @@ mod tests {
         assert!(!store.has_ocr_completed("asset_missing").await.unwrap());
     }
 }
+
+#[async_trait]
+impl bento_ports::indexing::PDFPageTextCatalogPort for SQLitePDFPageTextCatalog {
+    async fn save_page_text(&self, asset_id: &str, page_number: i64, text: &str) -> Result<(), DomainError> {
+        SQLitePDFPageTextCatalog::save_page_text(self, asset_id, page_number, text).await
+    }
+}
+
+#[async_trait]
+impl bento_ports::indexing::PDFPageTextPort for SQLitePDFPageTextCatalog {
+    async fn save_page_text(&self, asset_id: &str, page_number: i64, text: &str) -> Result<(), DomainError> {
+        SQLitePDFPageTextCatalog::save_page_text(self, asset_id, page_number, text).await
+    }
+}

@@ -34,7 +34,7 @@ use bento_application::account::{AccountResolver, AccountService};
 use bento_application::inbox::InboxItemStorePort;
 use bento_application::spaces::SpaceSessions;
 use bento_application::vault::{
-    ChangeListener, DeviceDescription, LAYOUT_KEY, StorageBackendPreferencePort, SyncSignalPort, SyncSignalResolver,
+    DeviceDescription, LAYOUT_KEY, StorageBackendPreferencePort, SyncSignalPort, SyncSignalResolver,
     TelegramPorts, TelegramResolver, VaultService, VaultServiceOptions, VaultStatePort, VaultUsagePort,
 };
 use bento_domain::devices::{Device, DevicePlatform};
@@ -95,15 +95,18 @@ fn singleton<T>(slot: &Mutex<Option<Arc<T>>>, create: impl FnOnce() -> T) -> Arc
 }
 
 pub fn vault_crypto() -> Arc<dyn VaultCryptoPort> {
-    singleton(&VAULT_CRYPTO, VaultCrypto::default)
+    let crypto: Arc<VaultCrypto> = singleton(&*VAULT_CRYPTO, VaultCrypto::default);
+    crypto
 }
 
 pub fn blob_cipher() -> Arc<dyn BlobCipherPort> {
-    singleton(&BLOB_CIPHER, StreamingBlobCipher::default)
+    let cipher: Arc<StreamingBlobCipher> = singleton(&*BLOB_CIPHER, StreamingBlobCipher::default);
+    cipher
 }
 
 pub fn pairing_crypto() -> Arc<dyn PairingCryptoFactoryPort> {
-    singleton(&PAIRING_CRYPTO, PairingCryptoFactory::default)
+    let factory: Arc<PairingCryptoFactory> = singleton(&*PAIRING_CRYPTO, PairingCryptoFactory::default);
+    factory
 }
 
 /// The app database with sync change capture (`create_app_session_factory`), one per path and backend.
@@ -143,7 +146,7 @@ pub fn vault_session(settings: &Settings) -> Arc<VaultService> {
     });
     let sync_settings = settings.clone();
     let sync: SyncSignalResolver = Arc::new(move || {
-        let provider = crate::services::get_sync_status_provider(&sync_settings);
+        let provider = crate::services::get_sync_status_provider(&sync_settings)?;
         Ok(Some(Arc::new(WiredSyncSignal(provider)) as Arc<dyn SyncSignalPort>))
     });
     let service = Arc::new(VaultService::new(
@@ -190,11 +193,10 @@ pub fn account_service(settings: &Settings) -> Arc<AccountService> {
             None
         }
     });
-    let changed: ChangeListener = Arc::new(move || {
+    let changed: bento_application::account::ChangeListener = Arc::new(move || {
         let vault = Arc::clone(&vault);
         Box::pin(async move {
             vault.invalidate();
-            Ok(())
         })
     });
     let jobs: Option<Arc<dyn JobQueuePort>> = match try_session_factory(settings) {

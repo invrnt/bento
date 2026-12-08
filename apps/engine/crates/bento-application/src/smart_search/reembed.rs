@@ -39,6 +39,8 @@ use crate::indexing::reindex::{
 };
 use crate::smart_search::activation::ReembedControlPort;
 
+pub use bento_ports::models::EmbeddingSpacesPort;
+
 const LOG_TARGET: &str = "bento.smart_search.reembed";
 
 /// After the embedding jobs it queues, so a `wait` check runs once they drained.
@@ -51,16 +53,6 @@ const INVALID_EMBEDDING_SPACE: &str = "invalid_embedding_space";
 
 fn embedding_types() -> HashSet<JobType> {
     HashSet::from([JobType::Embedding])
-}
-
-#[async_trait]
-pub trait EmbeddingSpacesPort: Send + Sync {
-    async fn active_space_id(&self) -> Result<Option<String>, DomainError>;
-
-    async fn space_state(&self, space_id: &str) -> Result<Option<EmbeddingSpaceState>, DomainError>;
-
-    /// Atomic flip; returns the space ids whose vectors were dropped.
-    async fn activate_space(&self, space_id: &str) -> Result<Vec<String>, DomainError>;
 }
 
 /// Reports progress to the smart search status (`indexing.done/total`) and the flip.
@@ -314,13 +306,12 @@ impl ReembedService {
         let mut pending: HashSet<String> = HashSet::new();
         let types = embedding_types();
         let mut pages = indexable_asset_pages(
-            self.assets.as_ref(),
-            self.source_kinds.as_deref(),
+            self.assets.clone(),
+            self.source_kinds.clone(),
             (self.peer_indexing_enabled)(),
             self.page_size,
         );
-        while let Some(page) = pages.next().await {
-            let page = page?;
+        while let Some(page) = pages.next_page().await? {
             total += page.len() as i64;
             let ids: Vec<String> = page.iter().map(|asset| asset.id.clone()).collect();
             let embedded = self.vectors.assets_with_vectors(space_id, &ids).await?;

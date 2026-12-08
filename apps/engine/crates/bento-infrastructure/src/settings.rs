@@ -90,8 +90,9 @@ pub struct Settings {
     pub index_peer_assets: bool,
     pub fake_telegram_dir: String,
     pub fake_telegram_url: String,
+    /// Set by the settings resolver; public so `Settings { .., ..Settings::default() }` works outside this module.
     #[serde(skip)]
-    settings_snapshot: Option<EffectiveSettingsSnapshot>,
+    pub settings_snapshot: Option<EffectiveSettingsSnapshot>,
 }
 
 const REDACTED_FIELDS: &[&str] = &["telegram_api_id", "telegram_api_hash"];

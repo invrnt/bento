@@ -552,3 +552,32 @@ mod tests {
         assert_eq!(states["gone"], AssetHoldState::Missing);
     }
 }
+
+#[async_trait]
+impl bento_ports::sync::SyncStateStorePort for SQLiteSyncStateStore {
+    async fn delete_value(&self, key: &str) -> Result<(), DomainError> {
+        SQLiteSyncStateStore::delete_value(self, key).await
+    }
+}
+
+#[async_trait]
+impl bento_ports::sync::SyncOutboxStorePort for SQLiteSyncOutbox {
+    async fn page(&self, after_seq: i64, limit: i64) -> Result<Vec<OutboxEntry>, DomainError> {
+        SQLiteSyncOutbox::page(self, after_seq, limit).await
+    }
+
+    async fn backlog(&self, after_seq: i64) -> Result<OutboxBacklog, DomainError> {
+        SQLiteSyncOutbox::backlog(self, after_seq).await
+    }
+
+    async fn clear(&self) -> Result<(), DomainError> {
+        SQLiteSyncOutbox::clear(self).await
+    }
+}
+
+#[async_trait]
+impl bento_ports::sync::HoldStatePort for SQLiteHoldState {
+    async fn asset_states(&self, asset_ids: &HashSet<String>) -> Result<HashMap<String, AssetHoldState>, DomainError> {
+        SQLiteHoldState::asset_states(self, asset_ids).await
+    }
+}

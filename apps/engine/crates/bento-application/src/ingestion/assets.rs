@@ -32,15 +32,7 @@ pub trait RemoteUploadSchedulerPort: Send + Sync {
     async fn schedule(&self, blob_ref: &BlobRef) -> Result<bool, DomainError>;
 }
 
-#[async_trait]
-pub trait UploadMetadataExtractorPort: Send + Sync {
-    async fn extract(
-        &self,
-        source_path: &Path,
-        original_filename: &str,
-        declared_mime_type: Option<&str>,
-    ) -> Result<ExtractedUploadMetadata, DomainError>;
-}
+pub use bento_ports::ingestion::UploadMetadataExtractorPort;
 
 /// What `AssetIngestionService` needs from `UploadAssetUseCase` (a seam so tests can record the commands).
 #[async_trait]

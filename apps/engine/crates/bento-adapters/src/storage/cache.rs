@@ -776,3 +776,9 @@ mod tests {
         assert!(!library.cache.is_leased("b"));
     }
 }
+
+impl bento_ports::media::BlobPathResolverPort for CachedBlobPathResolver {
+    fn resolve(&self, blob_ref: &BlobRef) -> Result<PathBuf, DomainError> {
+        CachedBlobPathResolver::resolve(self, blob_ref)
+    }
+}

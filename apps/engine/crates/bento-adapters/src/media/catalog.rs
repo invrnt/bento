@@ -299,3 +299,33 @@ mod tests {
         std::fs::remove_dir_all(root).ok();
     }
 }
+
+#[async_trait::async_trait]
+impl bento_ports::media::BlobRefCatalogPort for SQLiteBlobRefCatalog {
+    async fn add(&self, blob_ref: &BlobRef) -> Result<(), DomainError> {
+        SQLiteBlobRefCatalog::add(self, blob_ref).await
+    }
+
+    async fn latest_for_asset(&self, asset_id: &str, kind: BlobKind) -> Result<Option<BlobRef>, DomainError> {
+        SQLiteBlobRefCatalog::latest_for_asset(self, asset_id, kind).await
+    }
+}
+
+#[async_trait::async_trait]
+impl bento_ports::media::ThumbnailCatalogPort for SQLiteThumbnailCatalog {
+    async fn add(
+        &self,
+        asset_id: &str,
+        blob_ref: &BlobRef,
+        width: Option<i64>,
+        height: Option<i64>,
+    ) -> Result<(), DomainError> {
+        SQLiteThumbnailCatalog::add(self, asset_id, blob_ref, width, height).await
+    }
+}
+
+impl bento_ports::media::BlobPathResolverPort for LocalBlobPathResolver {
+    fn resolve(&self, blob_ref: &BlobRef) -> Result<PathBuf, DomainError> {
+        LocalBlobPathResolver::resolve(self, blob_ref)
+    }
+}

@@ -23,10 +23,7 @@ use bento_domain::events::ChangeTopic;
 
 use crate::work_budget::{default_monotonic, default_sleep, MonotonicFn, SleepFn};
 
-#[async_trait]
-pub trait ChangeSignaturesPort: Send + Sync {
-    async fn signatures(&self, topics: &HashSet<ChangeTopic>) -> Result<HashMap<ChangeTopic, String>, DomainError>;
-}
+pub use bento_ports::events::ChangeSignaturesPort;
 
 pub const READY: &str = "ready";
 pub const CHANGE: &str = "change";

@@ -757,3 +757,10 @@ mod tests {
         assert_eq!(order.len(), 3);
     }
 }
+
+#[async_trait]
+impl bento_ports::sync::FullStatePublisherPort for SQLiteFullStatePublisher {
+    async fn publish_full_state(&self) -> Result<i64, DomainError> {
+        SQLiteFullStatePublisher::publish_full_state(self).await
+    }
+}

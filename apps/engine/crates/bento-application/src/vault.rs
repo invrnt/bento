@@ -2343,7 +2343,7 @@ mod tests {
         assert_eq!(status.devices_count, 1);
         assert!(!status.recovery_kit_saved);
         assert_eq!(status.other_vaults, 0);
-        let creation = status.creation.unwrap();
+        let creation = status.creation.clone().unwrap();
         assert_eq!(creation.state, VaultCreationState::Done);
         assert!(creation.steps.iter().all(|(_, state)| *state == VaultCreationState::Done));
 
@@ -2366,7 +2366,7 @@ mod tests {
         assert!(!rows[0].public_key.contains('='));
         assert_eq!(device.state.get_value(BOOTSTRAP_PENDING_KEY).await.unwrap().as_deref(), Some("0"));
         assert_eq!(device.vault.create().await.unwrap_err().code, "vault_already_exists");
-        assert!(!format!("{:?}", CreatedVault { status, recovery_code: code.clone() }).contains(&code));
+        assert!(!format!("{:?}", CreatedVault { status: status.clone(), recovery_code: code.clone() }).contains(&code));
     }
 
     #[tokio::test]

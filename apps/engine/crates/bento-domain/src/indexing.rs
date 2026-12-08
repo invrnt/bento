@@ -390,7 +390,7 @@ pub(crate) fn python_float_repr(value: f64) -> String {
 }
 
 /// SHA-1 hex digest (used only for stable, non-security ids like Python `hashlib.sha1(usedforsecurity=False)`).
-fn sha1_hex(data: &[u8]) -> String {
+pub fn sha1_hex(data: &[u8]) -> String {
     let mut h: [u32; 5] = [0x6745_2301, 0xEFCD_AB89, 0x98BA_DCFE, 0x1032_5476, 0xC3D2_E1F0];
     let bit_len = (data.len() as u64).wrapping_mul(8);
     let mut message = data.to_vec();

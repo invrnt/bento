@@ -2007,3 +2007,17 @@ mod tests {
         assert_eq!(parse_journal("[]"), None);
     }
 }
+
+#[async_trait]
+impl bento_ports::sync::SyncApplierPort for SQLiteSyncApplier {
+    async fn apply_batch_from(
+        &self,
+        batch_id: &str,
+        message_id: i64,
+        operations: &[SyncOperation],
+        sender: Option<&str>,
+        sent_at: Option<DateTime<Utc>>,
+    ) -> Result<i64, DomainError> {
+        SQLiteSyncApplier::apply_batch_from(self, batch_id, message_id, operations, sender, sent_at).await
+    }
+}

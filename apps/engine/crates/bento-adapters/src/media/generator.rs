@@ -454,3 +454,19 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 }
+
+#[async_trait::async_trait]
+impl bento_ports::media::MediaGeneratorPort for LocalMediaGenerator {
+    async fn generate(
+        &self,
+        asset: &bento_domain::assets::Asset,
+        source_path: &Path,
+    ) -> Result<Vec<GeneratedMediaFile>, DomainError> {
+        LocalMediaGenerator::generate(self, asset, source_path).await
+    }
+
+    async fn cleanup(&self, generated_files: &[GeneratedMediaFile]) -> Result<(), DomainError> {
+        LocalMediaGenerator::cleanup(self, generated_files).await;
+        Ok(())
+    }
+}

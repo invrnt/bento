@@ -44,6 +44,8 @@ use crate::work_budget::{
     Deadline, SleepFn,
 };
 
+pub use bento_ports::models::{SmartSearchStatusRepositoryPort, EmbeddingSpaceRegistryPort};
+
 const LOG_TARGET: &str = "bento.smart_search.activation";
 
 pub const PROVIDER_SETTING: &str = "embeddings_provider";
@@ -216,28 +218,6 @@ impl fmt::Display for DownloadJobResult {
     }
 }
 
-#[async_trait]
-pub trait SmartSearchStatusRepositoryPort: Send + Sync {
-    async fn load(&self) -> Result<SmartSearchStatus, DomainError>;
-
-    /// Compare-and-set: write `new` only while the row still matches `expected`'s state, space, error code
-    /// and network flag. Returns false when another process changed it first.
-    async fn replace(&self, expected: &SmartSearchStatus, new: &SmartSearchStatus) -> Result<bool, DomainError>;
-
-    /// Only while `downloading`/`paused` in `space_id`.
-    async fn set_download_progress(&self, space_id: &str, bytes_done: i64) -> Result<bool, DomainError>;
-
-    /// Only while `indexing` in `space_id`.
-    async fn set_index_progress(&self, space_id: &str, done: i64, total: i64) -> Result<bool, DomainError>;
-
-    async fn save_install(&self, record: &ModelInstallRecord) -> Result<(), DomainError>;
-
-    async fn installs(&self) -> Result<Vec<ModelInstallRecord>, DomainError>;
-
-    /// Python default: `revision = None` (every revision).
-    async fn delete_installs(&self, model_id: &str, revision: Option<&str>) -> Result<(), DomainError>;
-}
-
 /// The `embeddings_provider` setting as the activation flow sees it (the settings form never writes `managed`
 /// itself).
 #[async_trait]
@@ -264,15 +244,6 @@ pub trait SmartSearchHooksPort: Send + Sync {
 
     /// Cancel/remove: stop the runtime and drop the space's vectors.
     async fn stopped(&self, space_id: Option<&str>) -> Result<(), DomainError>;
-}
-
-/// `embedding_spaces` (the vector index adapter implements it).
-#[async_trait]
-pub trait EmbeddingSpaceRegistryPort: Send + Sync {
-    async fn space_state(&self, space_id: &str) -> Result<Option<EmbeddingSpaceState>, DomainError>;
-
-    /// Add the space as `building` if it is new (a retired one comes back as `building`).
-    async fn register_space(&self, space: &EmbeddingSpace) -> Result<(), DomainError>;
 }
 
 /// The blue/green re-embedding owner (`ReembedService`).
@@ -706,7 +677,7 @@ impl SmartSearchActivationService {
             if current.space_id.as_deref() != Some(space_id) {
                 return Ok(None);
             }
-            let new = match transition(&current, event) {
+            let new = match transition(&current, event.clone()) {
                 Ok(new) => new,
                 Err(error) if error.code == ILLEGAL_SMART_SEARCH_TRANSITION => return Ok(None),
                 Err(error) => return Err(error),
@@ -1134,7 +1105,7 @@ impl SmartSearchActivationService {
     ) -> Result<(SmartSearchStatus, SmartSearchStatus), DomainError> {
         let mut current = self.repository.load().await?;
         for _ in 0..CAS_ATTEMPTS {
-            let new = match transition(&current, event) {
+            let new = match transition(&current, event.clone()) {
                 Ok(new) => new,
                 Err(error) if error.code == ILLEGAL_SMART_SEARCH_TRANSITION => {
                     return Err(SmartSearchStateConflictError::new(current.state.as_str(), event.kind.as_str()));

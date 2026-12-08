@@ -34,8 +34,8 @@ use serde_json::{json, Value};
 pub type EndpointSource = Arc<dyn Fn() -> Option<EndpointInfo> + Send + Sync>;
 /// `async () -> EndpointInfo`: start (or restart) the server and return its endpoint.
 pub type EnsureEndpoint = Arc<dyn Fn() -> BoxFuture<'static, Result<EndpointInfo, DomainError>> + Send + Sync>;
-/// `async () -> bool`.
-pub type AvailabilityCheck = Arc<dyn Fn() -> BoxFuture<'static, bool> + Send + Sync>;
+/// `async () -> bool` (errors propagate to `is_enabled`, as in Python).
+pub type AvailabilityCheck = Arc<dyn Fn() -> BoxFuture<'static, Result<bool, DomainError>> + Send + Sync>;
 /// `() -> (ModelSpec, EmbeddingSpace) | None`: the model the runtime serves now.
 pub type ModelSource = Arc<dyn Fn() -> Option<(ModelSpec, EmbeddingSpace)> + Send + Sync>;
 
@@ -313,7 +313,7 @@ fn vectors(payload: &Value, expected: usize, dims: i64) -> Result<Vec<Vector>, D
 impl EmbeddingProviderPort for LlamaCppEmbeddingProvider {
     async fn is_enabled(&self) -> Result<bool, DomainError> {
         if let Some(available) = &self.available {
-            return Ok(available().await);
+            return available().await;
         }
         Ok(self.usable((self.endpoint)()).is_some())
     }

@@ -36,8 +36,8 @@ use bento_application::ingestion::assets::UploadMetadataExtractorPort;
 use bento_application::jobs::{AlwaysEligible, JobEligibility, JobsUseCases};
 use bento_application::media::service::MediaGeneratorPort;
 use bento_application::photo_placement::PhotoPlacementService;
-use bento_application::photo_selection::PhotoSelectionStore;
-use bento_application::photos::PhotosUseCases;
+use bento_application::photo_selection::{PhotoSelectionStore, PhotoSelectionStoreOptions};
+use bento_application::photos::{PhotosUseCases, PhotosUseCasesOptions};
 use bento_application::spaces::SpaceSessions;
 use bento_application::sync::SyncStatusService;
 use bento_application::vault::VaultService;
@@ -56,7 +56,6 @@ use bento_ports::spaces::SpaceSessionPort;
 use bento_ports::sync::SyncStatusProviderPort;
 use bento_ports::vault::VaultSessionPort;
 
-use crate::db::engine::create_app_session_factory;
 use crate::mtproto::wiring;
 use crate::runtime::TelegramRuntime;
 use crate::settings::{settings_database_path, Settings};
@@ -125,8 +124,8 @@ pub fn get_remote_blob_store(settings: &Settings) -> Option<Arc<dyn RemoteBlobSt
 }
 
 /// Owner: storage-pipeline (backup) agent.
-pub fn get_asset_content(settings: &Settings) -> Arc<dyn AssetContentPort> {
-    get_storage_pipeline(settings).content.clone()
+pub fn get_asset_content(settings: &Settings) -> Result<Arc<dyn AssetContentPort>, DomainError> {
+    Ok(get_storage_pipeline(settings)?.content.clone())
 }
 
 type SyncStatusKey = (String, String);
@@ -136,21 +135,21 @@ static SYNC_STATUS_PROVIDERS: Lazy<Mutex<HashMap<SyncStatusKey, Arc<SyncStatusSe
 
 /// Owner: sync agent. Reads only the local sync state the worker loop persists (no Telegram calls); reports
 /// `disabled` for local storage. `request_sync()` writes the cross-process "sync now" marker.
-pub fn get_sync_status_provider(settings: &Settings) -> Arc<dyn SyncStatusProviderPort> {
+///
+/// Fails only when the app database cannot be opened.
+pub fn get_sync_status_provider(settings: &Settings) -> Result<Arc<dyn SyncStatusProviderPort>, DomainError> {
     let key = (settings.storage_backend.as_str().to_owned(), resolved(&settings_database_path(settings)));
-    let mut providers = SYNC_STATUS_PROVIDERS.lock();
-    if let Some(provider) = providers.get(&key) {
-        return provider.clone();
+    if let Some(provider) = SYNC_STATUS_PROVIDERS.lock().get(&key) {
+        return Ok(provider.clone());
     }
-    let factory = create_app_session_factory(settings);
+    let factory = wiring::try_session_factory(settings)?;
     let provider = Arc::new(SyncStatusService::new(
         settings.storage_backend.as_str() != "local",
         Arc::new(SQLiteSyncStateStore::new(factory.clone())),
         Arc::new(SQLiteSyncOutbox::new(factory)),
         Arc::new(SystemClock::default()),
     ));
-    providers.insert(key, provider.clone());
-    provider
+    Ok(SYNC_STATUS_PROVIDERS.lock().entry(key).or_insert(provider).clone())
 }
 
 /// Drop cached instances (tests, account reloads). Each owner clears its own caches here.
@@ -214,7 +213,7 @@ pub fn get_media_library(settings: &Settings) -> Option<Arc<dyn MediaLibraryPort
 
 /// The device's IANA zone for capture-time resolution: the conditions bridge on Android, the OS elsewhere.
 pub fn get_time_zone(settings: &Settings) -> Arc<dyn TimeZonePort> {
-    if let Some(bridge) = android_host(settings).and_then(|host| host.bridge("conditions")) {
+    if let Some(bridge) = android_host(settings).and_then(|host| host.conditions_bridge()) {
         return Arc::new(bento_adapters::android::time_zone::BridgeTimeZone::new(bridge));
     }
     Arc::new(SystemTimeZone::default())
@@ -224,9 +223,9 @@ pub fn get_time_zone(settings: &Settings) -> Arc<dyn TimeZonePort> {
 pub fn get_upload_metadata_extractor(settings: &Settings) -> Arc<dyn UploadMetadataExtractorPort> {
     use bento_adapters::media::LocalUploadMetadataExtractor;
 
-    if let Some(bridge) = android_host(settings).and_then(|host| host.bridge("media_tools")) {
+    if let Some(bridge) = android_host(settings).and_then(|host| host.media_tools_bridge()) {
         let reader = bento_adapters::android::media_tools::BridgeMediaMetadataReader::new(bridge);
-        return Arc::new(LocalUploadMetadataExtractor::with_video_tags(Arc::new(reader)));
+        return Arc::new(LocalUploadMetadataExtractor::new(Some(Arc::new(reader))));
     }
     Arc::new(LocalUploadMetadataExtractor::default())
 }
@@ -248,25 +247,20 @@ pub fn get_folder_watcher(settings: &Settings) -> Arc<dyn FolderWatcherPort> {
 pub fn get_media_generator(settings: &Settings, cache_dir: &Path) -> Arc<dyn MediaGeneratorPort> {
     use bento_adapters::media::LocalMediaGenerator;
 
-    if let Some(bridge) = android_host(settings).and_then(|host| host.bridge("media_tools")) {
-        let fallback = Arc::new(LocalMediaGenerator::new(cache_dir.to_path_buf()));
-        return Arc::new(bento_adapters::android::media_tools::BridgeMediaGenerator::new(
-            bridge,
-            cache_dir.to_path_buf(),
-            Some(fallback),
-        ));
+    if let Some(bridge) = android_host(settings).and_then(|host| host.media_tools_bridge()) {
+        return Arc::new(bento_adapters::android::media_tools::BridgeMediaGenerator::new(bridge, cache_dir.to_path_buf()));
     }
     Arc::new(LocalMediaGenerator::new(cache_dir.to_path_buf()))
 }
 
 pub fn get_pdf_page_renderer(settings: &Settings, output_dir: &Path) -> Arc<dyn PDFPageRendererPort> {
-    if let Some(bridge) = android_host(settings).and_then(|host| host.bridge("media_tools")) {
+    if let Some(bridge) = android_host(settings).and_then(|host| host.media_tools_bridge()) {
         return Arc::new(bento_adapters::android::media_tools::BridgePDFPageRenderer::new(
             bridge,
             output_dir.to_path_buf(),
         ));
     }
-    Arc::new(bento_adapters::ocr::Pypdfium2PDFPageRenderer::new(output_dir.to_path_buf()))
+    Arc::new(bento_adapters::ocr::Pypdfium2PDFPageRenderer::new(output_dir.to_path_buf(), 2.0, None))
 }
 
 /// Plain text everywhere; PDF text layers where pdfium is available (desktop, Docker). The Android engine does not
@@ -282,19 +276,21 @@ pub fn get_text_extractor(settings: &Settings) -> Arc<dyn TextExtractorPort> {
 }
 
 /// Python checks whether the `pypdfium2` module is importable; the Rust build binds pdfium at run time, so this
-/// asks the adapter whether the library can be loaded.
+/// asks whether the library can be loaded.
 fn _pypdfium2_available() -> bool {
-    bento_adapters::text::Pypdfium2TextLayerExtractor::available()
+    bento_adapters::media::image_formats::pdfium().is_some()
 }
 
 pub fn get_ocr_provider(settings: &Settings) -> Arc<dyn OCRProviderPort> {
     use bento_adapters::ocr::{DisabledOCRAdapter, MockOCRAdapter, RapidOCRAdapter};
 
     match settings.ocr_provider.as_str() {
-        "rapidocr" => return Arc::new(RapidOCRAdapter::new(PathBuf::from(&settings.data_dir))),
+        "rapidocr" => {
+            return Arc::new(RapidOCRAdapter::new(None, None, Some(PathBuf::from(&settings.data_dir)), None));
+        }
         "mock" => return Arc::new(MockOCRAdapter::default()),
         "mlkit" => {
-            if let Some(bridge) = android_host(settings).and_then(|host| host.bridge("ocr")) {
+            if let Some(bridge) = android_host(settings).and_then(|host| host.ocr_bridge()) {
                 return Arc::new(bento_adapters::android::ocr_mlkit::MLKitOCRAdapter::new(bridge));
             }
         }
@@ -304,26 +300,26 @@ pub fn get_ocr_provider(settings: &Settings) -> Arc<dyn OCRProviderPort> {
 }
 
 /// Which job classes device conditions hold back right now (always nothing on desktop/headless).
-pub fn get_job_eligibility(settings: &Settings) -> Arc<dyn JobEligibilitySource> {
+///
+/// Fails only when the app database cannot be opened (Android).
+pub fn get_job_eligibility(settings: &Settings) -> Result<Arc<dyn JobEligibilitySource>, DomainError> {
     let conditions = android_host(settings).and_then(|host| host.conditions.clone());
     let Some(conditions) = conditions else {
-        return Arc::new(AlwaysEligible::default());
+        return Ok(Arc::new(AlwaysEligible::default()));
     };
     let key = resolved(&settings_database_path(settings));
-    let mut state = HOST.lock();
-    if let Some(cached) = state.eligibility.get(&key) {
-        return cached.clone();
+    if let Some(cached) = HOST.lock().eligibility.get(&key) {
+        return Ok(cached.clone());
     }
-    let factory = create_app_session_factory(settings);
+    let factory = wiring::try_session_factory(settings)?;
     let policy = SQLiteDevicePolicySource::new(factory.clone(), settings.platform.as_str().to_owned());
     let run_now = SQLiteRunNowState::new(factory, Arc::new(SystemClock::default()));
     let cached: Arc<dyn JobEligibilitySource> = Arc::new(JobEligibility::new(
         conditions,
         Arc::new(move || policy.call()),
-        Arc::new(move || run_now.call()),
+        Some(Arc::new(move || run_now.call())),
     ));
-    state.eligibility.insert(key, cached.clone());
-    cached
+    Ok(HOST.lock().eligibility.entry(key).or_insert(cached).clone())
 }
 
 fn resolved(path: &Path) -> String {
@@ -400,14 +396,14 @@ impl Services {
                 details: Default::default(),
             })?;
         let data_dir = PathBuf::from(&settings.data_dir);
-        let database = create_app_session_factory(&settings);
+        let database = wiring::try_session_factory(&settings)?;
         let clock = Arc::new(SystemClock::default());
         let clock_port: Arc<dyn ClockPort> = clock.clone();
 
         let vault_session = wiring::vault_session(&settings);
         let space_sessions = wiring::space_sessions(&settings);
         let account_service = wiring::account_service(&settings);
-        let storage_pipeline = get_storage_pipeline(&settings);
+        let storage_pipeline = get_storage_pipeline(&settings)?;
 
         let assets = Arc::new(SQLiteAssetRepository::new(database.clone()));
         let folders = Arc::new(SQLiteFolderRepository::new(database.clone()));
@@ -425,10 +421,20 @@ impl Services {
             assets.clone(),
             albums.clone(),
             clock_port.clone(),
-            manifest.clone(),
-            drive.clone(),
-            Arc::new(PhotoPlacementService::new(folders.clone(), assets.clone(), manifest.clone(), clock_port.clone())),
-            Arc::new(PhotoSelectionStore::new(clock_port.clone())),
+            PhotosUseCasesOptions {
+                manifest: Some(manifest.clone()),
+                drive: Some(drive.clone()),
+                placement: Some(Arc::new(PhotoPlacementService::new(
+                    folders.clone(),
+                    assets.clone(),
+                    manifest.clone(),
+                    clock_port.clone(),
+                ))),
+                selections: Some(Arc::new(PhotoSelectionStore::new(
+                    clock_port.clone(),
+                    PhotoSelectionStoreOptions::default(),
+                ))),
+            },
         ));
         let jobs = Arc::new(JobsUseCases::new(jobs_queue.clone(), clock_port.clone()));
 
@@ -442,7 +448,7 @@ impl Services {
             vault_session,
             space_sessions,
             account_service,
-            sync_status_provider: get_sync_status_provider(&settings),
+            sync_status_provider: get_sync_status_provider(&settings)?,
             asset_content: storage_pipeline.content.clone(),
             storage_pipeline,
             device_conditions: get_device_conditions(&settings),
@@ -455,7 +461,7 @@ impl Services {
             folder_watcher: get_folder_watcher(&settings),
             text_extractor: get_text_extractor(&settings),
             ocr_provider: get_ocr_provider(&settings),
-            job_eligibility: get_job_eligibility(&settings),
+            job_eligibility: get_job_eligibility(&settings)?,
             assets,
             folders,
             albums,
@@ -548,7 +554,7 @@ mod tests {
     fn desktop_job_eligibility_never_defers() {
         let dir = tempfile::tempdir().expect("tempdir");
         let desktop = settings(dir.path(), "auto");
-        let eligibility = get_job_eligibility(&desktop);
+        let eligibility = get_job_eligibility(&desktop).expect("eligibility");
         assert!(eligibility.current().empty());
     }
 

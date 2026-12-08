@@ -530,7 +530,7 @@ mod tests {
             self.enqueued.lock().push((r#type, priority));
             Ok(Job {
                 id: format!("job_{}", self.enqueued.lock().len()),
-                r#type,
+                type_: r#type,
                 status: JobStatus::Queued,
                 priority,
                 payload,

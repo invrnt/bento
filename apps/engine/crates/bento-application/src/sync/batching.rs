@@ -76,7 +76,7 @@ pub fn op_size(operation: &SyncOperation) -> i64 {
 /// and anything still over `max_op_bytes` is `None`.
 pub fn deliverable(entry: &OutboxEntry, max_op_bytes: i64) -> Option<OutboxEntry> {
     let operation = &entry.operation;
-    if entry.size_bytes > MAX_INDEX_OP_BYTES
+    if entry.size_bytes > MAX_INDEX_OP_BYTES as i64
         && operation.entity == SyncEntity::AssetIndex
         && operation.kind == SyncOpKind::Upsert
     {
@@ -392,9 +392,9 @@ mod tests {
         let text = pages.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>().join("\n");
         let value = ocr_fields(&text, &pages, None);
 
-        assert!(encoded(&value["ocr_text"]) <= MAX_INDEX_TEXT_BYTES);
+        assert!(encoded(&value["ocr_text"]) <= MAX_INDEX_TEXT_BYTES as i64);
         assert!(value["ocr_text"].as_str().unwrap().starts_with("p1 línea"));
-        assert!(encoded(&value["pdf_pages"]) <= MAX_INDEX_TEXT_BYTES);
+        assert!(encoded(&value["pdf_pages"]) <= MAX_INDEX_TEXT_BYTES as i64);
         let kept = value["pdf_pages"].as_array().unwrap();
         let numbers: Vec<i64> = kept.iter().map(|item| item["page"].as_i64().unwrap()).collect();
         assert_eq!(numbers, (1..=kept.len() as i64).collect::<Vec<_>>());
@@ -403,7 +403,7 @@ mod tests {
         let last = &pages[kept.len() - 1].1;
         let cut = kept[kept.len() - 1]["text"].as_str().unwrap();
         assert!(last.starts_with(cut) && cut.len() < last.len(), "the page at the budget is cut");
-        assert!(encoded(&Value::Object(value.clone())) <= MAX_INDEX_OP_BYTES + 1024);
+        assert!(encoded(&Value::Object(value.clone())) <= MAX_INDEX_OP_BYTES as i64 + 1024);
         let text = String::from_utf8(canonical_json(&Value::Object(value))).unwrap();
         serde_json::from_str::<Value>(&text).unwrap(); // still valid JSON after cutting inside escapes
     }
@@ -424,7 +424,7 @@ mod tests {
         );
         let published = deliverable(&raw, MAX_OP_BYTES).unwrap();
         assert_eq!(published.seq, 1);
-        assert!(published.size_bytes <= MAX_INDEX_OP_BYTES);
+        assert!(published.size_bytes <= MAX_INDEX_OP_BYTES as i64);
         assert_eq!(published.size_bytes, op_size(&published.operation));
     }
 

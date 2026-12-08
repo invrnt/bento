@@ -26,27 +26,9 @@ use crate::media::service::{BlobPathResolverPort, BlobRefCatalogPort, BlobSource
 use crate::sync::ports::AssetIndexRecorderPort;
 use crate::work_budget::is_work_budget_exceeded;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PDFPageRender {
-    pub page_number: i64,
-    pub image_path: PathBuf,
-}
+pub use bento_ports::indexing::{PDFPageRender, PDFPageRendererPort};
 
-#[async_trait]
-pub trait PDFPageRendererPort: Send + Sync {
-    async fn render_pages(&self, asset_id: &str, source_path: &Path) -> Result<Vec<PDFPageRender>, DomainError>;
-}
-
-#[async_trait]
-pub trait PDFPageTextCatalogPort: Send + Sync {
-    async fn save_page_text(&self, asset_id: &str, page_number: i64, text: &str) -> Result<(), DomainError>;
-}
-
-#[async_trait]
-pub trait DocumentTextPresencePort: Send + Sync {
-    /// Whether `text_extract` stored a text layer for the asset (then OCR of its PDF pages is not needed).
-    async fn has_document_text(&self, asset_id: &str) -> Result<bool, DomainError>;
-}
+pub use bento_ports::indexing::{PDFPageTextCatalogPort, DocumentTextPresencePort};
 
 /// Optional collaborators of `OCRIndexingService` (Python keyword arguments with defaults).
 #[derive(Clone)]

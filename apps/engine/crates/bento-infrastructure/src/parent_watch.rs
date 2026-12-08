@@ -50,7 +50,7 @@ pub fn open_parent_probe(pid: u32) -> ParentProbe {
         // Process information is unavailable on this platform: fall back to "always alive" (watch disabled).
         return Box::new(|| true);
     };
-    let refresh = |system: &mut System| {
+    let refresh = move |system: &mut System| {
         system.refresh_processes_specifics(ProcessesToUpdate::Some(&[target]), true, ProcessRefreshKind::nothing());
     };
     refresh(&mut system);

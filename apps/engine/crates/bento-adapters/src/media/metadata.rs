@@ -1101,3 +1101,15 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 }
+
+#[async_trait::async_trait]
+impl bento_ports::ingestion::UploadMetadataExtractorPort for LocalUploadMetadataExtractor {
+    async fn extract(
+        &self,
+        source_path: &Path,
+        original_filename: &str,
+        declared_mime_type: Option<&str>,
+    ) -> Result<ExtractedUploadMetadata, DomainError> {
+        LocalUploadMetadataExtractor::extract(self, source_path, original_filename, declared_mime_type).await
+    }
+}

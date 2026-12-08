@@ -103,3 +103,18 @@ mod tests {
         assert!(MockEmbeddingProvider::new(0, "mock").is_err());
     }
 }
+
+#[async_trait::async_trait]
+impl bento_ports::indexing::EmbeddingVectorProviderPort for MockEmbeddingProvider {
+    async fn is_enabled(&self) -> Result<bool, DomainError> {
+        MockEmbeddingProvider::is_enabled(self).await
+    }
+
+    async fn embed_text(&self, asset_id: &str, text: &str) -> Result<(EmbeddingRecord, Vector), DomainError> {
+        MockEmbeddingProvider::embed_text(self, asset_id, text).await
+    }
+
+    async fn embed_image(&self, asset_id: &str, image_path: &Path) -> Result<(EmbeddingRecord, Vector), DomainError> {
+        MockEmbeddingProvider::embed_image(self, asset_id, image_path).await
+    }
+}

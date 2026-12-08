@@ -116,3 +116,10 @@ mod tests {
         assert_ne!(renamed[&ChangeTopic::Library], after[&ChangeTopic::Library]);
     }
 }
+
+#[async_trait::async_trait]
+impl bento_ports::events::ChangeSignaturesPort for SQLiteChangeSignatures {
+    async fn signatures(&self, topics: &HashSet<ChangeTopic>) -> Result<HashMap<ChangeTopic, String>, DomainError> {
+        SQLiteChangeSignatures::signatures(self, topics).await
+    }
+}

@@ -2,10 +2,14 @@
 //!
 //! What the media metadata extractor returns to the ingestion service.
 
+use std::path::Path;
+
+use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
 use bento_domain::assets::MediaSubtype;
+use bento_domain::errors::DomainError;
 use bento_domain::photo_time::CaptureEvidence;
 
 /// Placeholder of `CaptureEvidence.uploaded_at` in extracted evidence; the ingestion service sets the real one.
@@ -65,4 +69,14 @@ impl ExtractedUploadMetadata {
             orientation: self.orientation,
         }
     }
+}
+
+#[async_trait]
+pub trait UploadMetadataExtractorPort: Send + Sync {
+    async fn extract(
+        &self,
+        source_path: &Path,
+        original_filename: &str,
+        declared_mime_type: Option<&str>,
+    ) -> Result<ExtractedUploadMetadata, DomainError>;
 }

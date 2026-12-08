@@ -9,11 +9,7 @@ use pdfium_render::prelude::PdfRenderConfig;
 use crate::media::image_formats::pdfium;
 use crate::media::runtime_error;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PDFPageRender {
-    pub page_number: i64,
-    pub image_path: PathBuf,
-}
+pub use bento_ports::indexing::PDFPageRender;
 
 #[derive(Debug, Clone)]
 pub struct Pypdfium2PDFPageRenderer {
@@ -84,5 +80,12 @@ mod tests {
         assert!(matches!(to_ocr_mode(la), DynamicImage::ImageRgb8(_)));
         let rgba = DynamicImage::ImageRgba8(image::RgbaImage::new(2, 2));
         assert!(matches!(to_ocr_mode(rgba), DynamicImage::ImageRgba8(_)));
+    }
+}
+
+#[async_trait::async_trait]
+impl bento_ports::indexing::PDFPageRendererPort for Pypdfium2PDFPageRenderer {
+    async fn render_pages(&self, asset_id: &str, source_path: &Path) -> Result<Vec<PDFPageRender>, DomainError> {
+        Pypdfium2PDFPageRenderer::render_pages(self, asset_id, source_path).await
     }
 }

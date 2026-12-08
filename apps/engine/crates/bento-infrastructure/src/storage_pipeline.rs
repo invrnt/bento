@@ -87,6 +87,8 @@ use bento_application::upload::{DeviceIdResolver, UploadAssetOptions, UploadAsse
 use bento_domain::activity::TransferStats;
 use bento_domain::assets::{Asset, AssetMetadata};
 use bento_domain::backup::BackupFile;
+use bento_domain::indexing::{EmbeddingRecord, OCRBlock};
+use bento_domain::search::{SearchQuery, SearchResults};
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{Job, JobType};
 use bento_domain::settings::SettingSource;
@@ -106,7 +108,6 @@ use bento_ports::sync::SyncStatusProviderPort;
 use bento_ports::vault::VaultSessionPort;
 use bento_ports::trash::{PurgeBlob, PurgeScope};
 
-use crate::db::engine::create_app_session_factory;
 use crate::services;
 use crate::settings::{Settings, live_embeddings_provider};
 
@@ -185,15 +186,15 @@ fn is_local(settings: &Settings) -> bool {
     settings.storage_backend == StorageBackend::Local.as_str()
 }
 
-pub fn get_storage_pipeline(settings: &Settings) -> Arc<StoragePipelineComponents> {
+/// Fails only when the app database cannot be opened.
+pub fn get_storage_pipeline(settings: &Settings) -> Result<Arc<StoragePipelineComponents>, DomainError> {
     let key = (resolved(Path::new(&settings.data_dir)), settings.storage_backend.clone());
-    let mut components = COMPONENTS.lock();
-    if let Some(cached) = components.get(&key) {
-        return cached.clone();
+    if let Some(cached) = COMPONENTS.lock().get(&key) {
+        return Ok(cached.clone());
     }
-    let built = build_storage_pipeline(settings, BuildStoragePipelineOptions::default());
-    components.insert(key, built.clone());
-    built
+    // Built outside the lock: the builder calls other process-wide factories.
+    let built = build_storage_pipeline(settings, BuildStoragePipelineOptions::default())?;
+    Ok(COMPONENTS.lock().entry(key).or_insert(built).clone())
 }
 
 pub fn reset_storage_pipeline() {
@@ -237,9 +238,12 @@ impl Default for BuildStoragePipelineOptions {
 pub fn build_storage_pipeline(
     settings: &Settings,
     options: BuildStoragePipelineOptions,
-) -> Arc<StoragePipelineComponents> {
+) -> Result<Arc<StoragePipelineComponents>, DomainError> {
     let data_dir = PathBuf::from(&settings.data_dir);
-    let factory = options.session_factory.unwrap_or_else(|| create_app_session_factory(settings));
+    let factory = match options.session_factory {
+        Some(factory) => factory,
+        None => crate::mtproto::wiring::try_session_factory(settings)?,
+    };
     let clock = Arc::new(SystemClock);
     let clock_port: Arc<dyn ClockPort> = clock.clone();
     let remote = options.remote.unwrap_or_else(|| remote_store_provider(settings));
@@ -267,7 +271,7 @@ pub fn build_storage_pipeline(
         local_files.clone(),
         cache_port.clone(),
         clock_port.clone(),
-        sources_port.clone(),
+        Some(sources_port.clone() as Arc<dyn SourceFilesPort>),
     ));
 
     let holder: Arc<OnceLock<Weak<StoragePipelineComponents>>> = Arc::new(OnceLock::new());
@@ -390,14 +394,14 @@ pub fn build_storage_pipeline(
             ..SQLiteVecSearchIndexOptions::default()
         },
     ) {
-        Ok(index) => search_indexes.push(Arc::new(index)),
+        Ok(index) => search_indexes.push(Arc::new(VectorIndexPurge(index))),
         Err(error) => tracing::warn!("Vector index unavailable for trash purges: {}", error.code),
     }
     let trash = Arc::new(TrashService::new(
         Arc::new(TrashCatalog(SQLiteTrashRepository::new(
             factory.clone(),
             clock_port.clone(),
-            settings.trash_retention_days,
+            Some(settings.trash_retention_days),
         ))),
         cache_port.clone(),
         local_files.clone(),
@@ -490,7 +494,7 @@ pub fn build_storage_pipeline(
         pack_builder,
     });
     let _ = holder.set(Arc::downgrade(&components));
-    components
+    Ok(components)
 }
 
 /// This device's vault id (`dev_…`) for asset provenance; None while local-only, signed out, or locked.
@@ -523,7 +527,7 @@ fn _sync_status(settings: &Settings) -> SyncStatusFn {
         let provider = (!is_local(&settings)).then(|| services::get_sync_status_provider(&settings));
         Box::pin(async move {
             match provider {
-                Some(provider) => Ok(Some(provider.status().await?)),
+                Some(provider) => Ok(Some(provider?.status().await?)),
                 None => Ok(None),
             }
         })
@@ -873,6 +877,34 @@ impl TrashCatalogPort for TrashCatalog {
 
     async fn thumbnail_asset_ids(&self, asset_ids: &[String]) -> Result<HashSet<String>, DomainError> {
         self.0.thumbnail_asset_ids(asset_ids).await
+    }
+}
+
+/// `SQLiteVecSearchIndex` in `TrashService.search_indexes`: Python passes the vector index there by duck typing and
+/// the trash service only calls `remove_asset` (every space). The vector index has no asset/OCR indexing or
+/// keyword search, so those are no-ops here.
+struct VectorIndexPurge(SQLiteVecSearchIndex);
+
+#[async_trait]
+impl SearchIndexPort for VectorIndexPurge {
+    async fn index_asset(&self, _asset: &Asset) -> Result<(), DomainError> {
+        Ok(())
+    }
+
+    async fn index_ocr(&self, _block: &OCRBlock) -> Result<(), DomainError> {
+        Ok(())
+    }
+
+    async fn index_embedding(&self, record: &EmbeddingRecord) -> Result<(), DomainError> {
+        self.0.index_embedding(record, None).await
+    }
+
+    async fn remove_asset(&self, asset_id: &str) -> Result<(), DomainError> {
+        self.0.remove_asset(asset_id, None).await
+    }
+
+    async fn search(&self, _query: &SearchQuery) -> Result<SearchResults, DomainError> {
+        Ok(SearchResults { items: Vec::new(), facets: Vec::new(), next_cursor: None })
     }
 }
 

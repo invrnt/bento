@@ -203,7 +203,7 @@ impl SQLiteSmartSearchStatusRepository {
                     )
                     ?;
                 let rows = statement.query_map([], install_from_row)?;
-                rows.collect::<Result<Vec<_>, _>>()
+                rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
             })
         })
         .await
@@ -510,5 +510,36 @@ mod tests {
         assert_eq!(repo.installs().await.expect("installs").len(), 1);
         repo.delete_installs("embeddinggemma-2-q8_0", None).await.expect("delete");
         assert!(repo.installs().await.expect("installs").is_empty());
+    }
+}
+
+#[async_trait::async_trait]
+impl bento_ports::models::SmartSearchStatusRepositoryPort for SQLiteSmartSearchStatusRepository {
+    async fn load(&self) -> Result<SmartSearchStatus, DomainError> {
+        SQLiteSmartSearchStatusRepository::load(self).await
+    }
+
+    async fn replace(&self, expected: &SmartSearchStatus, new: &SmartSearchStatus) -> Result<bool, DomainError> {
+        SQLiteSmartSearchStatusRepository::replace(self, expected, new).await
+    }
+
+    async fn set_download_progress(&self, space_id: &str, bytes_done: i64) -> Result<bool, DomainError> {
+        SQLiteSmartSearchStatusRepository::set_download_progress(self, space_id, bytes_done).await
+    }
+
+    async fn set_index_progress(&self, space_id: &str, done: i64, total: i64) -> Result<bool, DomainError> {
+        SQLiteSmartSearchStatusRepository::set_index_progress(self, space_id, done, total).await
+    }
+
+    async fn save_install(&self, record: &ModelInstallRecord) -> Result<(), DomainError> {
+        SQLiteSmartSearchStatusRepository::save_install(self, record).await
+    }
+
+    async fn installs(&self) -> Result<Vec<ModelInstallRecord>, DomainError> {
+        SQLiteSmartSearchStatusRepository::installs(self).await
+    }
+
+    async fn delete_installs(&self, model_id: &str, revision: Option<&str>) -> Result<(), DomainError> {
+        SQLiteSmartSearchStatusRepository::delete_installs(self, model_id, revision).await
     }
 }

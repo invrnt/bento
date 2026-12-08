@@ -633,7 +633,7 @@ impl Session<'_> {
 
     fn select_rows(&self, table: &str, where_sql: &str, params: &[Value]) -> Result<Vec<RowValues>, DbError> {
         let mut statement = self.tx.prepare(&format!("SELECT * FROM {} WHERE {where_sql}", quote_ident(table)))?;
-        let names: Vec<String> = statement.column_names().iter().map(|name| name.to_string()).collect();
+        let names: Vec<String> = statement.column_names().into_iter().map(|name| name.to_string()).collect();
         let mut rows = statement.query(rusqlite::params_from_iter(params.iter()))?;
         let mut found = Vec::new();
         while let Some(row) = rows.next()? {

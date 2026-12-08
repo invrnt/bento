@@ -28,23 +28,9 @@ use bento_ports::jobs::{ActiveJobsPort, EnqueueOptions, JobQueuePort};
 use crate::indexing::{Flag, flag};
 use crate::media::service::BlobRefCatalogPort;
 
+pub use bento_ports::indexing::{IndexableAssetsPort, ActiveSpacePort, SpaceVectorsPort};
+
 pub const REINDEX_PAGE_SIZE: i64 = 200;
-
-#[async_trait]
-pub trait IndexableAssetsPort: Send + Sync {
-    /// Keyset page of live assets ordered by id. Python defaults: `after_id = None`, `limit = 200`.
-    async fn list_live(&self, after_id: Option<&str>, limit: i64) -> Result<Vec<Asset>, DomainError>;
-}
-
-#[async_trait]
-pub trait ActiveSpacePort: Send + Sync {
-    async fn active_space_id(&self) -> Result<Option<String>, DomainError>;
-}
-
-#[async_trait]
-pub trait SpaceVectorsPort: Send + Sync {
-    async fn assets_with_vectors(&self, space_id: &str, asset_ids: &[String]) -> Result<HashSet<String>, DomainError>;
-}
 
 /// Keyset pages of live assets that this device may index (`ai_indexing_allowed`); empty pages are skipped.
 ///

@@ -90,7 +90,7 @@ macro_rules! str_enum {
         impl ::std::convert::TryFrom<&str> for $name {
             type Error = $crate::errors::UnknownEnumValue;
 
-            fn try_from(value: &str) -> ::std::result::Result<Self, Self::Error> {
+            fn try_from(value: &str) -> ::std::result::Result<Self, $crate::errors::UnknownEnumValue> {
                 value.parse()
             }
         }

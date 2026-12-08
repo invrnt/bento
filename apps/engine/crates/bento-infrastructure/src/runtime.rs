@@ -105,24 +105,26 @@ pub fn create_fake_telegram_runtime(
 
 /// Approve every pending QR login of the configured fake cloud (blocking; dev route and tests).
 pub fn approve_fake_telegram_logins(settings: &Settings) -> Result<i64, DomainError> {
-    fake_telegram_cloud(settings).approve_pending_logins()
+    fake_telegram_cloud(settings)?.approve_pending_logins()
 }
 
 /// The configured fake cloud: `fake-telegram-serve` at `fake_telegram_url`, else the shared directory.
-pub fn fake_telegram_cloud(settings: &Settings) -> Arc<dyn FakeCloud> {
+///
+/// Fails only when the HTTP client for a remote cloud cannot be built.
+pub fn fake_telegram_cloud(settings: &Settings) -> Result<Arc<dyn FakeCloud>, DomainError> {
     let url = settings.fake_telegram_url.trim();
     if !url.is_empty() {
         let cache_dir = PathBuf::from(&settings.data_dir).join("cache").join("fake-telegram-remote");
-        return Arc::new(RemoteFakeTelegramCloud::new(url, cache_dir));
+        return Ok(Arc::new(RemoteFakeTelegramCloud::new(url, cache_dir)?));
     }
-    Arc::new(FakeTelegramCloud::new(fake_telegram_directory(settings)))
+    Ok(Arc::new(FakeTelegramCloud::new(fake_telegram_directory(settings))))
 }
 
 fn create_runtime(settings: &Settings, key_store: Arc<dyn KeyStorePort>) -> Result<TelegramRuntime, DomainError> {
     if settings.storage_backend == "fake" {
         let mut options = FakeTelegramOptions::from_process_env();
         options.app_name = format!("{} {}", settings.app_name, settings.app_version);
-        let remote = if settings.fake_telegram_url.trim().is_empty() { None } else { Some(fake_telegram_cloud(settings)) };
+        let remote = if settings.fake_telegram_url.trim().is_empty() { None } else { Some(fake_telegram_cloud(settings)?) };
         return Ok(create_fake_telegram_runtime(
             fake_telegram_directory(settings),
             key_store.clone(),

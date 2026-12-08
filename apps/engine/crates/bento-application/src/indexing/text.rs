@@ -30,17 +30,7 @@ use crate::media::service::{BlobPathResolverPort, BlobRefCatalogPort};
 use crate::sync::ports::AssetIndexRecorderPort;
 use crate::work_budget::check_safe_boundary;
 
-/// Where FTS and the embedding text read document text (`asset_text` rows with `source = "document"`).
-#[async_trait]
-pub trait DocumentTextStorePort: Send + Sync {
-    /// Replace the asset's document text with `pages` (none: remove it) and refresh its FTS row.
-    async fn replace_document_text(&self, asset_id: &str, pages: &[ExtractedPage]) -> Result<(), DomainError>;
-}
-
-#[async_trait]
-pub trait PDFPageTextPort: Send + Sync {
-    async fn save_page_text(&self, asset_id: &str, page_number: i64, text: &str) -> Result<(), DomainError>;
-}
+pub use bento_ports::indexing::{DocumentTextStorePort, PDFPageTextPort};
 
 pub(crate) fn embedding_types() -> HashSet<JobType> {
     HashSet::from([JobType::Embedding])

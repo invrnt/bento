@@ -28,15 +28,7 @@ use crate::media::service::{BlobPathResolverPort, BlobRefCatalogPort};
 use crate::sync::ports::{AssetIndexRecorderPort, EmbeddingIndexRecord};
 use crate::work_budget::{check_safe_boundary, is_work_budget_exceeded};
 
-/// Pre-Stage-24 providers (`mock`, `disabled`): one vector per asset, no space, no prefixes.
-#[async_trait]
-pub trait EmbeddingVectorProviderPort: Send + Sync {
-    async fn is_enabled(&self) -> Result<bool, DomainError>;
-
-    async fn embed_text(&self, asset_id: &str, text: &str) -> Result<(EmbeddingRecord, Vector), DomainError>;
-
-    async fn embed_image(&self, asset_id: &str, image_path: &Path) -> Result<(EmbeddingRecord, Vector), DomainError>;
-}
+pub use bento_ports::indexing::{EmbeddingVectorProviderPort, EmbeddingVectorIndexPort, ChunkVector, ChunkVectorIndexPort, EmbeddingTextCatalogPort};
 
 /// The smart search slice of `ports.providers.EmbeddingProviderPort` this service uses: vectors are already
 /// truncated to `space.dims` and normalised, and the provider applies the document prefix.
@@ -58,40 +50,11 @@ impl EmbeddingProvider {
     }
 }
 
-#[async_trait]
-pub trait EmbeddingVectorIndexPort: Send + Sync {
-    async fn index_embedding_vector(&self, record: &EmbeddingRecord, vector: &[f64]) -> Result<(), DomainError>;
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct ChunkVector {
-    pub chunk_no: i64,
-    pub page: Option<i64>,
-    pub vector: Vector,
-}
-
-/// Vector store for smart search spaces (`asset_embeddings` + `asset_embedding_chunks`, Stage 24).
-#[async_trait]
-pub trait ChunkVectorIndexPort: Send + Sync {
-    /// Replace the asset's rows in `space_id`: its `asset_embeddings` row for `record` and every chunk.
-    async fn index_chunk_vectors(
-        &self,
-        space_id: &str,
-        record: &EmbeddingRecord,
-        chunks: &[ChunkVector],
-    ) -> Result<(), DomainError>;
-}
-
 /// The vector index (Python `EmbeddingVectorIndexPort | ChunkVectorIndexPort`); an index may offer both.
 #[derive(Clone, Default)]
 pub struct EmbeddingIndex {
     pub chunks: Option<Arc<dyn ChunkVectorIndexPort>>,
     pub vectors: Option<Arc<dyn EmbeddingVectorIndexPort>>,
-}
-
-#[async_trait]
-pub trait EmbeddingTextCatalogPort: Send + Sync {
-    async fn text_for_asset(&self, asset_id: &str) -> Result<Option<String>, DomainError>;
 }
 
 /// Publishes the asset's embedding to other devices (`asset_index` op, which carries `space`, and every chunk

@@ -7,6 +7,7 @@ pub mod blob_store;
 pub mod content;
 pub mod device;
 pub mod drive_paths;
+pub mod events;
 pub mod imports;
 pub mod inbox;
 pub mod indexing;

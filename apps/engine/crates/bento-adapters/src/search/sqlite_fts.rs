@@ -748,3 +748,17 @@ pub(crate) mod tests {
         assert!(!remaining.contains(&"asset_0".to_string()));
     }
 }
+
+#[async_trait]
+impl bento_ports::indexing::DocumentTextStorePort for SQLiteFTSSearchIndex {
+    async fn replace_document_text(&self, asset_id: &str, pages: &[ExtractedPage]) -> Result<(), DomainError> {
+        SQLiteFTSSearchIndex::replace_document_text(self, asset_id, pages).await
+    }
+}
+
+#[async_trait]
+impl bento_ports::indexing::DocumentTextPresencePort for SQLiteFTSSearchIndex {
+    async fn has_document_text(&self, asset_id: &str) -> Result<bool, DomainError> {
+        SQLiteFTSSearchIndex::has_document_text(self, asset_id).await
+    }
+}
