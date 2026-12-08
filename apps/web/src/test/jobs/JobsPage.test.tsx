@@ -50,6 +50,15 @@ describe("JobsPage", () => {
     expect(screen.getByText("Reintentando")).toBeInTheDocument();
   });
 
+  it("localizes the error of a job that kept stopping the worker", () => {
+    const abandoned: JobRecord = { ...jobs[0], error: "job_abandoned_repeatedly", id: "failed-2" };
+
+    render(<JobsPage jobs={[abandoned]} onReindex={vi.fn()} onRetry={vi.fn()} />);
+
+    expect(screen.getByText(/Bento se cerró varias veces/)).toBeInTheDocument();
+    expect(screen.queryByText("job_abandoned_repeatedly")).not.toBeInTheDocument();
+  });
+
   it("exposes the admin reindex action", () => {
     const onReindex = vi.fn();
 

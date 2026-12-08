@@ -315,6 +315,8 @@ const esBase = {
   "jobs.empty.body": "La cola local está vacía. Las nuevas cargas aparecerán aquí mientras se procesan.",
   "jobs.empty.title": "Todo al día",
   "jobs.error.body": "No se pudo cargar la cola de trabajos.",
+  "jobs.error.abandonedRepeatedly":
+    "Bento se cerró varias veces mientras procesaba este archivo, así que se detuvo para no bloquear el resto.",
   "jobs.field.attempts": "Intentos",
   "jobs.field.created": "Creado",
   "jobs.field.error": "Error",

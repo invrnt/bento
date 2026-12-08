@@ -300,6 +300,8 @@ export const enBase: Partial<Record<MessageKey, string>> = {
   "jobs.empty.body": "The local queue is empty. New uploads will show up here while they are processed.",
   "jobs.empty.title": "All up to date",
   "jobs.error.body": "The job queue couldn’t be loaded.",
+  "jobs.error.abandonedRepeatedly":
+    "Bento closed several times while processing this file, so it stopped to keep the rest moving.",
   "jobs.field.attempts": "Attempts",
   "jobs.field.created": "Created",
   "jobs.field.error": "Error",

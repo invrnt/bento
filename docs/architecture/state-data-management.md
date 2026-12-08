@@ -46,6 +46,11 @@ Partial failures must preserve usable asset access whenever the original blob is
 - Default concurrency is `1`.
 - Priority order: P0 blob/asset, P1 thumbnail, P2 enriched metadata, P3 OCR, P4 embedding.
 - Retries use bounded exponential backoff and persist final error.
+- A job left `running` by a worker that died (crash, OOM, native fault, the OS killing the process) is recovered at the
+  next worker start (`release_abandoned`): requeued without spending an attempt, and its `abandoned` count goes up.
+  At `MAX_ABANDONED_RUNS` (5) it fails with error `job_abandoned_repeatedly` instead, so a file that keeps killing the
+  worker cannot stall the queue; a manual retry resets the count. Clean stops never count: graceful shutdown lets the
+  current job finish, and a cancelled or out-of-budget job is handed back with `Job.release`.
 
 ## Search Indexes
 

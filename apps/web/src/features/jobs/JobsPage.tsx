@@ -229,7 +229,9 @@ function JobRow({
       </td>
       <td className={cx(cellClasses, "min-w-52 max-w-sm")}>
         {job.error ? (
-          <span className={cx("line-clamp-2 text-sm", failed ? "text-danger-ink" : "text-ink-muted")}>{job.error}</span>
+          <span className={cx("line-clamp-2 text-sm", failed ? "text-danger-ink" : "text-ink-muted")}>
+            {jobErrorLabel(job.error)}
+          </span>
         ) : (
           <span className="text-sm text-ink-subtle">
             <span aria-hidden="true">—</span>
@@ -275,6 +277,16 @@ export function jobStats(jobs: JobRecord[]): JobStat[] {
 
 function jobStatusLabel(status: JobStatus): string {
   return t(statusLabels[status] ?? "common.unknown");
+}
+
+/** Job errors are free text, except codes the backend sets for clients to localize. */
+const errorLabels: Partial<Record<string, MessageKey>> = {
+  job_abandoned_repeatedly: "jobs.error.abandonedRepeatedly",
+};
+
+function jobErrorLabel(error: string): string {
+  const key = errorLabels[error];
+  return key ? t(key) : error;
 }
 
 function jobTypeLabel(type: JobType): string {

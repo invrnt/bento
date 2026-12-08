@@ -153,9 +153,9 @@ class WorkerRuntime:
         self._lane_wake = asyncio.Event()
         configure_change_capture(settings.storage_backend != "local")
         dispatcher = self.dispatcher
-        released = await dispatcher.jobs.release_abandoned(dispatcher.worker_id)
-        if released:
-            LOGGER.info("Requeued %s jobs left running by a previous worker", released)
+        recovered = await dispatcher.recover_abandoned()
+        if recovered:
+            LOGGER.info("Recovered %s jobs left running by a previous worker", len(recovered))
         tasks: list[asyncio.Task[None]] = []
         if self.mode == "full":
             tasks.append(asyncio.create_task(run_inbox_loop(settings, stop_event), name="bento-inbox-loop"))

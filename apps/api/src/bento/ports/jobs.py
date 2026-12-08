@@ -41,8 +41,9 @@ class JobQueuePort(Protocol):
 
     async def claim_next(self, worker_id: str) -> Job | None: ...
 
-    async def release_abandoned(self, worker_id: str) -> int:
-        """Requeue jobs left running by a worker that is no longer alive; returns how many."""
+    async def release_abandoned(self, worker_id: str) -> tuple[Job, ...]:
+        """Recover jobs left running by a worker that is no longer alive (`Job.abandon`): requeued, or failed once
+        abandoned `MAX_ABANDONED_RUNS` times. Returns them in their new state."""
         ...
 
 

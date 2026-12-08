@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -121,10 +122,10 @@ class BlobSourceMaterializer:
             return
 
         self._temp_dir.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(prefix="source-", suffix=".tmp", dir=self._temp_dir, delete=False) as handle:
-            destination = Path(handle.name)
-        destination.unlink(missing_ok=True)
+        # A private (0700) directory per download: nobody else can plant a file or symlink at the plaintext path
+        # between choosing the name and writing it, as they could with a deleted-then-reused temp file name.
+        private_dir = Path(tempfile.mkdtemp(prefix="source-", dir=self._temp_dir))
         try:
-            yield await self._blob_store.download(blob_ref, destination)
+            yield await self._blob_store.download(blob_ref, private_dir / "source.tmp")
         finally:
-            destination.unlink(missing_ok=True)
+            shutil.rmtree(private_dir, ignore_errors=True)
