@@ -3,3 +3,6 @@
 
 # Adopt Ruff, Biome, EditorConfig and import-linter; format the codebase
 06963c1211e985772e9709a5242eeebcf29853be
+
+# Android: Kotlin line width 120 (ktlint format + rewrap)
+c48fd30e7eb47a70c7afd8b285f9400856a4f6a7
