@@ -26,7 +26,8 @@ curl -fsSL https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/i
 ```
 
 Installs the desktop app for your user on x64 and arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
-Manjaro, openSUSE and others. The release signature and the download's SHA-256 are checked before anything is installed. Prefer a package?
+Manjaro, openSUSE and others. The release signature and the download's SHA-256 are checked before anything is
+installed. Prefer a package?
 The [latest release](https://github.com/invrnt/bento/releases/latest) has a `.deb` for Ubuntu 22.04 and Debian-based systems. To remove it, run the
 same line ending in `| sh -s -- --uninstall`; your library stays untouched.
 [Verify your download](docs/user/en/verify-downloads.md) · [Getting started](docs/user/en/getting-started.md) · [Code signing policy](CODE_SIGNING.md)
@@ -124,7 +125,8 @@ bento join K7Q2-MXR9-T4WA       # or join this computer with the code from Setti
 ```
 
 For Debian, Ubuntu, Raspberry Pi, macOS and, with `irm https://raw.githubusercontent.com/invrnt/bento/main/scripts/install/install.ps1 | iex` in PowerShell, Windows. It installs
-for your user, needs no Python and no administrator password, and checks the release signature and the download's SHA-256 first.
+for your user, needs no Python and no administrator password, and checks the release signature and the download's
+SHA-256 first.
 [Bento in the terminal](docs/user/en/cli.md)
 
 </details>

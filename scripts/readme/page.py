@@ -165,7 +165,8 @@ curl -fsSL {RAW}/install-desktop.sh | sh
 ```
 
 Installs the desktop app for your user on x64 and arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
-Manjaro, openSUSE and others. The download's SHA-256 is checked before anything is installed. Prefer a package?
+Manjaro, openSUSE and others. The release signature and the download's SHA-256 are checked before anything is
+installed. Prefer a package?
 The [latest release]({RELEASES}) has a `.deb` for Ubuntu 22.04 and Debian-based systems. To remove it, run the
 same line ending in `| sh -s -- --uninstall`; your library stays untouched.
 [Verify your download](docs/user/en/verify-downloads.md) · [Getting started](docs/user/en/getting-started.md) · [Code signing policy](CODE_SIGNING.md)
@@ -176,7 +177,8 @@ curl -fsSL {RAW}/install-desktop.sh | sh
 ```
 
 Instala la app de escritorio para tu usuario en x64 y arm64: Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch, Omarchy,
-Manjaro, openSUSE y otras. Se comprueba el SHA-256 de la descarga antes de instalar nada. ¿Prefieres un paquete?
+Manjaro, openSUSE y otras. Se comprueban la firma de la versión y el SHA-256 de la descarga antes de instalar nada.
+¿Prefieres un paquete?
 La [última versión]({RELEASES}) trae un `.deb` para Ubuntu 22.04 y sistemas basados en Debian. Para quitarla,
 ejecuta la misma línea terminada en `| sh -s -- --uninstall`; tu biblioteca queda intacta.
 [Verifica tu descarga](docs/user/es/verificar-descargas.md) · [Primeros pasos](docs/user/es/primeros-pasos.md) · [Política de firma de código](CODE_SIGNING.md)
@@ -279,7 +281,8 @@ bento join K7Q2-MXR9-T4WA       # or join this computer with the code from Setti
 ```
 
 For Debian, Ubuntu, Raspberry Pi, macOS and, with `irm {RAW}/install.ps1 | iex` in PowerShell, Windows. It installs
-for your user, needs no Python and no administrator password, and checks the download's SHA-256 first.
+for your user, needs no Python and no administrator password, and checks the release signature and the download's
+SHA-256 first.
 [Bento in the terminal](docs/user/en/cli.md)
 """,
     "es": f"""
@@ -290,7 +293,8 @@ bento join K7Q2-MXR9-T4WA       # o une este equipo con el código de Ajustes �
 ```
 
 Para Debian, Ubuntu, Raspberry Pi, macOS y, con `irm {RAW}/install.ps1 | iex` en PowerShell, Windows. Se instala
-para tu usuario, no necesita Python ni contraseña de administrador y comprueba antes el SHA-256 de la descarga.
+para tu usuario, no necesita Python ni contraseña de administrador y comprueba antes la firma de la versión y el
+SHA-256 de la descarga.
 [Bento en la terminal](docs/user/es/cli.md)
 """,
 }
