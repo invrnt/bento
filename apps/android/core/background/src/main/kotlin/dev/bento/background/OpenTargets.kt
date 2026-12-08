@@ -1,6 +1,8 @@
 package dev.bento.background
 
 import android.content.Intent
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 /**
  * Where a notification, the Quick Settings tile or a launcher shortcut opens the app (agent 41). Encoded as one intent
@@ -33,7 +35,12 @@ sealed interface OpenTarget {
 object OpenTargets {
     const val EXTRA = "dev.bento.open"
 
-    /** Launcher shortcut actions (res/xml/bento_shortcuts.xml) handled by MainActivity. */
+    /** Extra carrying the per-process secret; never leaves the app (explicit intents to MainActivity only). */
+    const val EXTRA_TOKEN = "dev.bento.open.token"
+
+    private const val TOKEN_BYTES = 32
+
+    /** Launcher shortcut actions (res/xml/bento_shortcuts.xml): Buscar → MainActivity, Añadir → OpenTargetActivity. */
     const val ACTION_SEARCH = "dev.bento.action.SEARCH"
     const val ACTION_ADD_DEVICE = "dev.bento.action.ADD_DEVICE"
 
@@ -77,13 +84,36 @@ object OpenTargets {
         }
     }
 
-    /** What an incoming MainActivity intent asks to open: notification extra, shortcut action or tile long-press. */
-    fun from(action: String?, extra: String?): OpenTarget? = when (action) {
+    /**
+     * What an intent asks to open. MainActivity is exported, so only the harmless public entry points (the Buscar
+     * shortcut and the tile long-press, which open Search and Ajustes › Respaldo) are honored from anyone; the
+     * [EXTRA] target and [ACTION_ADD_DEVICE] need [trusted]: they come from Bento itself (notifications and the Añadir
+     * dispositivo shortcut go through the non-exported OpenTargetActivity, which forwards them with [EXTRA_TOKEN]).
+     */
+    fun from(action: String?, extra: String?, trusted: Boolean): OpenTarget? = when (action) {
         ACTION_SEARCH -> OpenTarget.Search
-        ACTION_ADD_DEVICE -> OpenTarget.AddDevice
         ACTION_QS_TILE_PREFERENCES -> OpenTarget.Backup
-        else -> decode(extra)
+        ACTION_ADD_DEVICE -> OpenTarget.AddDevice.takeIf { trusted }
+        else -> if (trusted) decode(extra) else null
     }
 
-    fun from(intent: Intent?): OpenTarget? = intent?.let { from(it.action, it.getStringExtra(EXTRA)) }
+    /** MainActivity (exported): Bento-only targets need this process's [EXTRA_TOKEN]. */
+    fun from(intent: Intent?): OpenTarget? =
+        intent?.let { from(it.action, it.getStringExtra(EXTRA), isTrusted(it.getStringExtra(EXTRA_TOKEN))) }
+
+    /** The non-exported OpenTargetActivity: only Bento (its PendingIntents and static shortcuts) can start it. */
+    fun fromBento(intent: Intent?): OpenTarget? =
+        intent?.let { from(it.action, it.getStringExtra(EXTRA), trusted = true) }
+
+    /** Marks [intent] (an explicit intent to MainActivity) as Bento's own request to open [target]. */
+    fun forward(intent: Intent, target: OpenTarget): Intent =
+        intent.putExtra(EXTRA, encode(target)).putExtra(EXTRA_TOKEN, processToken)
+
+    /** Constant-time check against this process's token; a stale token (previous process) or none is untrusted. */
+    fun isTrusted(token: String?, expected: String = processToken): Boolean =
+        token != null && MessageDigest.isEqual(token.toByteArray(), expected.toByteArray())
+
+    private val processToken: String by lazy {
+        ByteArray(TOKEN_BYTES).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+    }
 }

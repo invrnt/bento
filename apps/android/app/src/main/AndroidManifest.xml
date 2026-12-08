@@ -93,6 +93,17 @@
                 android:resource="@xml/bento_shortcuts" />
         </activity>
 
+        <!-- Bento's own links into a screen (notification taps, the Añadir dispositivo shortcut): not exported, so other
+             apps cannot open Add device, a pairing approval, device review or recovery; forwards to MainActivity with a
+             per-process token (OpenTargets). Static shortcuts may target it: they start as this app. -->
+        <activity
+            android:name=".OpenTargetActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Share-to-Bento sheet (feature/share, agent 40): any MIME type, single or multiple, "Abrir con Bento", Direct Share. -->
         <activity
             android:name=".ShareActivity"

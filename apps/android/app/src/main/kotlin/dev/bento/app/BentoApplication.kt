@@ -54,8 +54,9 @@ class BentoApplication : Application(), Configuration.Provider {
             // Typefaces resolved before the first text measure (docs/dev/android-performance.md, TTID).
             CoroutineScope(Dispatchers.Default).launch { preloadBentoFonts(this@BentoApplication) }
             BentoNotifications.createChannels(this)
+            // Notification taps go through the non-exported trampoline, which vouches for them to MainActivity.
             BentoNotifications.launchIntent = { context ->
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                Intent(context, OpenTargetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             scheduler.ensureScheduled()
             shareCacheJanitor.start()

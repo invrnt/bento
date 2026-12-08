@@ -102,7 +102,10 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(AppLanguage.wrap(newBase, language))
     }
 
-    /** Notification taps, launcher shortcuts (Buscar, Añadir dispositivo) and the Quick Settings tile's long-press. */
+    /**
+     * Notification taps, launcher shortcuts (Buscar, Añadir dispositivo) and the Quick Settings tile's long-press. This
+     * activity is exported: screen targets only count when OpenTargetActivity vouched for them (OpenTargets.from).
+     */
     private fun handleOpenTarget(intent: Intent?) {
         OpenTargets.from(intent)?.let { navigator.navigate(routeFor(it)) }
     }

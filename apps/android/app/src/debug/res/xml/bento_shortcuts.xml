@@ -43,7 +43,7 @@
         android:shortcutShortLabel="@string/activity_shortcut_add_device">
         <intent
             android:action="dev.bento.action.ADD_DEVICE"
-            android:targetClass="dev.bento.app.MainActivity"
+            android:targetClass="dev.bento.app.OpenTargetActivity"
             android:targetPackage="dev.bento.app" />
     </shortcut>
     <shortcut

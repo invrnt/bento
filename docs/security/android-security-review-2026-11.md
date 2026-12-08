@@ -17,7 +17,7 @@ This review found **no high** findings and **3 medium** findings (SEC-01, SEC-02
 | --------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | SEC-01    | medium | Bearer token lives for the whole process; it is reused across API restarts and sent to whatever listens on the old port                                  | `apps/android/core/engine`, `apps/api/src/bento/interfaces/android/engine.py` | `BentoEngine.kt:51,111-117,175-190,234-241`; `engine.py:171-177`; `BentoHttp.kt:61-68`               | fixed (`bfb2aad`, `0604475`)        |
 | SEC-02    | medium | Pillow 11.0.0 in the APK (PSD out-of-bounds writes) parses untrusted shared files with every format plugin enabled                                       | `apps/android/python-wheels`, `apps/api/src/bento/adapters/media`             | `requirements-android.txt` (`pillow==11.0.0`); `adapters/media/metadata.py:80-87`; `generator.py:54` | fixed (`c3a03ba`)                   |
-| SEC-03    | medium | App lock and the recents-preview hiding (`setRecentsScreenshotEnabled(false)`) are not implemented                                                       | `apps/android/feature/settings` (in progress), `app`                          | `product/android.md:195,208`; no `BiometricPrompt`/`setRecentsScreenshotEnabled` in the tree         | open (`feature/settings`)    |
+| SEC-03    | medium | App lock and the recents-preview hiding (`setRecentsScreenshotEnabled(false)`) are not implemented                                                       | `apps/android/feature/settings` (in progress), `app`                          | `product/android.md:195,208`; no `BiometricPrompt`/`setRecentsScreenshotEnabled` in the tree         | open (partial, see SEC-03)   |
 | SEC-04    | low    | Decrypted copies in `cacheDir/share` can outlive the 1 h TTL, and URI grants are never revoked                                                           | `feature/files`, `feature/photos`                                             | `ContentFiles.kt:79-82`; `FilesModule.kt:69`; `MediaExporter.kt:32-44,97-100`                        | fixed (`4e2a2fd`)                   |
 | SEC-05    | low    | A malformed `%` escape in a `bento://join` or App Link crashes `MainActivity`                                                                            | `app`                                                                         | `DeepLinks.kt:27-30`; `MainActivity.kt:44,61,64-68`                                                  | fixed (`da2c21d`)                   |
 | SEC-06    | low    | Redaction patterns miss pairing codes, phone numbers without `+`, login codes and 2FA passwords; warm-up logs reach logcat before redaction is installed | `apps/api/src/bento/interfaces/android`                                       | `redaction.py:23-47`; `engine.py:122-140` vs `203-211`                                               | fixed (`bfb2aad`)                   |
@@ -113,6 +113,12 @@ Fix (owner: `feature/settings` + `app`):
 - FLAG_SECURE fallback while locked on API 29-32.
 - Re-check after the configured timeout.
 - Add a journey test.
+
+Progress (2026-12): the share sheet (`ShareActivity`) is wrapped in the same `AppLockGate` as `MainActivity`, and
+the exported `MainActivity` honors screen targets (notification extra, Add device shortcut) only when the
+non-exported `OpenTargetActivity` trampoline forwarded them with the per-process token, so other apps cannot open
+Add device, a pairing approval, device review or recovery behind the lock
+([android-runtime.md §9](../architecture/android-runtime.md)).
 
 ### SEC-04 (low): decrypted copies outlive their TTL
 

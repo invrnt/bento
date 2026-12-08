@@ -28,7 +28,7 @@ object BentoNotifications {
     private const val ID_ATTENTION_BASE = 2000
     private const val ID_DEVICES_BASE = 3000
 
-    /** Set by the app: the intent that opens MainActivity (deep link target for taps). */
+    /** Set by the app: the intent taps start (the non-exported OpenTargetActivity, which forwards to MainActivity). */
     @Volatile
     var launchIntent: (Context) -> Intent? = { it.packageManager.getLaunchIntentForPackage(it.packageName) }
 
