@@ -48,6 +48,14 @@ def client_for(tmp_path: Path, kit: ServiceKit) -> TestClient:
     return TestClient(app)
 
 
+def default_client(tmp_path: Path) -> TestClient:
+    """The app's own activation service (packaged manifest, the database): for tests that never download."""
+    data_dir = tmp_path / "data"
+    (data_dir / "db").mkdir(parents=True, exist_ok=True)
+    migrated_session_factory(data_dir / "db")
+    return TestClient(create_app(Settings(data_dir=str(data_dir))))
+
+
 def wait_until(predicate: Any, timeout: float = 10.0) -> None:
     poll_until(predicate, timeout=timeout, interval=0.005)
 
@@ -155,10 +163,8 @@ def test_journey_activate_pause_resume_verify_start_index_ready_remove(tmp_path:
         ("delete", "/api/smart-search/model", "remove"),
     ],
 )
-def test_actions_in_the_wrong_state_are_409(
-    tmp_path: Path, host: FakeModelHost, method: str, path: str, event: str
-) -> None:
-    client = client_for(tmp_path, make_kit(tmp_path, host))
+def test_actions_in_the_wrong_state_are_409(tmp_path: Path, method: str, path: str, event: str) -> None:
+    client = default_client(tmp_path)
 
     response = getattr(client, method)(path)
 
@@ -169,8 +175,8 @@ def test_actions_in_the_wrong_state_are_409(
     assert error["request_id"]
 
 
-def test_activate_twice_is_409(tmp_path: Path, host: FakeModelHost) -> None:
-    client = client_for(tmp_path, make_kit(tmp_path, host))
+def test_activate_twice_is_409(tmp_path: Path) -> None:
+    client = default_client(tmp_path)
 
     assert client.post("/api/smart-search/activate").status_code == 200
     again = client.post("/api/smart-search/activate", json={})
@@ -179,8 +185,8 @@ def test_activate_twice_is_409(tmp_path: Path, host: FakeModelHost) -> None:
     assert again.json()["error"]["details"] == {"state": "downloading", "event": "activate"}
 
 
-def test_activate_validates_the_model_and_dims(tmp_path: Path, host: FakeModelHost) -> None:
-    client = client_for(tmp_path, make_kit(tmp_path, host))
+def test_activate_validates_the_model_and_dims(tmp_path: Path) -> None:
+    client = default_client(tmp_path)
 
     bad_dims = client.post("/api/smart-search/activate", json={"dims": 300})
     assert bad_dims.status_code == 400
@@ -212,6 +218,7 @@ def test_activate_without_space_is_409_with_the_numbers(tmp_path: Path, host: Fa
     assert error["details"] == {"required_bytes": BLOB_SIZE + math.ceil(BLOB_SIZE * 0.10), "free_bytes": 1000}
 
 
+@pytest.mark.python_only  # the Python test app has no settings snapshot, so only an injected switch locks the provider
 def test_env_locked_provider_is_reported_and_refused(tmp_path: Path, host: FakeModelHost) -> None:
     kit = make_kit(tmp_path, host)
     kit.switch.is_locked = True
@@ -245,8 +252,8 @@ def test_cancel_from_error_returns_to_off(tmp_path: Path, host: FakeModelHost) -
     assert files_under(kit.store.root) == []
 
 
-def test_license_is_served_as_plain_text(tmp_path: Path, host: FakeModelHost) -> None:
-    client = client_for(tmp_path, make_kit(tmp_path, host))
+def test_license_is_served_as_plain_text(tmp_path: Path) -> None:
+    client = default_client(tmp_path)
 
     response = client.get("/api/smart-search/license")
 

@@ -1080,7 +1080,11 @@ mod tests {
         assert_eq!(revision, None);
         Database::open(&path).unwrap();
         assert_eq!(
-            Database::open_existing(&path).unwrap().with_conn(current_revision).unwrap().as_deref(),
+            Database::open_existing(&path)
+                .unwrap()
+                .with_conn(current_revision)
+                .unwrap()
+                .as_deref(),
             Some(head_revision())
         );
     }

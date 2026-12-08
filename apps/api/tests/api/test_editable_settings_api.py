@@ -3,9 +3,6 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 from tests.integration.db.support import migrated_session_factory
 
-from bento.adapters.db.clock import SystemClock
-from bento.adapters.settings import SQLiteSettingsRepository
-from bento.application.settings import EditableSettingsService
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 
@@ -14,7 +11,7 @@ def _client(tmp_path) -> TestClient:
     data_dir = tmp_path / "data"
     database_dir = data_dir / "db"
     database_dir.mkdir(parents=True)
-    repository = SQLiteSettingsRepository(migrated_session_factory(database_dir), SystemClock())
+    migrated_session_factory(database_dir)
     desktop_environ = {
         "BENTO_DESKTOP_API_TOKEN": "test-token-that-is-at-least-32-characters",
         "BENTO_DESKTOP_ORIGIN": "bento://app",
@@ -22,11 +19,6 @@ def _client(tmp_path) -> TestClient:
     app = create_app(
         Settings(data_dir=str(data_dir), runtime_mode="desktop"),
         desktop_environ=desktop_environ,
-    )
-    app.state.editable_settings_service = EditableSettingsService(
-        repository=repository,
-        environ={},
-        runtime_mode="desktop",
     )
     return TestClient(
         app,

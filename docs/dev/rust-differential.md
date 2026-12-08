@@ -62,6 +62,23 @@ Skipped in rust mode, with the reason in the report:
 Tests that seed the database or the fake Telegram directory through Python adapters before or between requests do run:
 the engine reads the same files.
 
+Writing a target-neutral setup (so a test runs in both modes):
+
+- Prefer the app's own wiring over an injected service when the assertions do not depend on the fake: a migrated data
+  dir plus `Settings(...)` (`storage_backend="local"` when the test injected a local storage pipeline).
+- Seed state through files the engine also reads: rows written with Python repositories on `<data_dir>/db`, the fake
+  Telegram directory (`fake_telegram_dir`), the key store read with `wiring.key_store(settings)`.
+- Drive account and vault setup over HTTP (`/api/account/login/phone` + `/code`, `POST /api/vault`). Python keeps one
+  Telegram runtime per process, so several such apps run one after another, each after `reset_telegram_runtime()`.
+- Process environment reaches the engine (`monkeypatch.setenv` before `create_app`); `tests.rust_target.enabled()`
+  lets a helper pick the per-target route when Python needs an injection the engine replaces with environment.
+
+Still Python-only by design: route tests over fake services whose numbers no real state produces
+(`test_storage_maintenance_api.py`), smart search kits (tiny catalog, fake model host, recording job queue and hooks:
+neither backend can point its model catalog or downloader elsewhere), the remote fake-cloud spy of the content and
+trash tests (`range_reads`, `downloads`, `deleted`), and relay pairing journeys between two concurrent apps that assert
+the doubles' in-memory secrets.
+
 ## Known differences
 
 - An environment variable locks a setting, so `/api/settings` reports the test's explicit `Settings` fields as
@@ -70,3 +87,15 @@ the engine reads the same files.
 - A desktop-mode engine ignores the environment for non-secret settings (only data dir, runtime mode, host and ports
   pass), so `Settings(runtime_mode="desktop", storage_backend=...)` runs with the default backend.
 - `create_app(openapi=False)` is not forwarded; websockets are not proxied.
+
+## Mixed-engine vault interop
+
+`scripts/rust-interop.sh <bento-sidecar> [--order python-first|rust-first|both] [--fake-server python|rust] [--keep]`
+checks the wire-format invariant end to end: one Python device (launcher `migrate`, API and worker processes, as
+`tests/e2e/harness.py` runs them) and one Rust device (`bento-sidecar api --migrate`, in-process worker) share one
+vault through one `fake-telegram-serve` (`BENTO_FAKE_TELEGRAM_URL`) and the in-process relay double. Per role order:
+the creator signs in by QR and creates the vault, the joiner (manual login) pairs by code over the relay, a document
+and a real JPEG go up on each side and the other lists them with the same metadata, downloads them byte-identical
+(also a Range), and serves the same thumbnail bytes; a rename, trash and restore round trip in both directions; both
+sync statuses end `idle` with no pending ops; the Rust device restarts without signing in again. About 70 s per order;
+it builds nothing and never touches real Telegram or the network.

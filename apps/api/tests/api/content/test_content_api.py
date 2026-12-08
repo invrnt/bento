@@ -21,10 +21,12 @@ CONTENT = bytes(range(256)) * 600  # 153,600 bytes: many 4 KiB segments across s
 
 
 def _client(tmp_path: Path, *, remote: bool = True, threshold: int = 0):
+    """`remote=False` is a local-storage app, whose pipeline the Rust engine builds the same way from the data dir."""
     data_dir = migrated_data_dir(tmp_path)
     store = asyncio.run(vault_remote_store(tmp_path, part_size=8192)) if remote else None
-    components = pipeline_for(data_dir, RemoteSwitch(store), full_fetch_threshold=threshold)
-    app = create_app(Settings(data_dir=str(data_dir), storage_backend="fake"))
+    backend = "fake" if remote else "local"
+    components = pipeline_for(data_dir, RemoteSwitch(store), full_fetch_threshold=threshold, storage_backend=backend)
+    app = create_app(Settings(data_dir=str(data_dir), storage_backend=backend))
     app.state.storage_pipeline = components
     return TestClient(app), components, store
 

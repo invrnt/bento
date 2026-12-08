@@ -203,7 +203,8 @@ impl Shared {
 /// so a final `done` message is not lost when the peer closes right after sending it.
 pub struct WebSocketPairingChannel {
     shared: Arc<Shared>,
-    sink: Arc<tokio::sync::Mutex<Sink>>,
+    /// `None` once the room is over: dropping both halves closes the socket, as Python's `connection.close()` does.
+    sink: Arc<tokio::sync::Mutex<Option<Sink>>>,
     inbox: tokio::sync::Mutex<mpsc::UnboundedReceiver<InboxItem>>,
     state: Mutex<ChannelState>,
     reader: Mutex<Option<JoinHandle<()>>>,
@@ -233,7 +234,7 @@ impl WebSocketPairingChannel {
             welcome,
             inbox: inbox_tx,
         });
-        let sink = Arc::new(tokio::sync::Mutex::new(sink));
+        let sink = Arc::new(tokio::sync::Mutex::new(Some(sink)));
         let reader = tokio::spawn(read(Arc::clone(&shared), source, Arc::clone(&sink), close_timeout));
         Self {
             shared,
@@ -310,8 +311,11 @@ impl WebSocketPairingChannel {
             }
             state.sent_frames += 1;
         }
-        let sent = self.sink.lock().await.send(Message::binary(frame.to_vec())).await;
-        if sent.is_err() {
+        let sent = match self.sink.lock().await.as_mut() {
+            Some(sink) => sink.send(Message::binary(frame.to_vec())).await.is_ok(),
+            None => false,
+        };
+        if !sent {
             self.reader_settled().await;
             let ended = self.shared.ended();
             return Err(relay_error(ended.as_deref().unwrap_or("pairing_peer_left")));
@@ -353,14 +357,16 @@ impl WebSocketPairingChannel {
         let timeout = seconds(self.close_timeout);
         if self.shared.ended().is_none() {
             let _ = tokio::time::timeout(timeout, async {
-                let mut sink = self.sink.lock().await;
-                let _ = sink.send(Message::text(CLOSE_COMMAND)).await;
+                if let Some(sink) = self.sink.lock().await.as_mut() {
+                    let _ = sink.send(Message::text(CLOSE_COMMAND)).await;
+                }
             })
             .await;
         }
         let _ = tokio::time::timeout(timeout, async {
-            let mut sink = self.sink.lock().await;
-            let _ = sink.close().await;
+            if let Some(sink) = self.sink.lock().await.as_mut() {
+                let _ = sink.close().await;
+            }
         })
         .await;
         let reader = self.reader.lock().take();
@@ -368,6 +374,8 @@ impl WebSocketPairingChannel {
             reader.abort();
             let _ = reader.await;
         }
+        // The reader's half is gone with its task; dropping this one releases the socket.
+        drop(self.sink.lock().await.take());
         self.shared.end("pairing_peer_left");
     }
 
@@ -389,7 +397,12 @@ impl Drop for WebSocketPairingChannel {
 }
 
 /// The reader task: forwards binary frames to the inbox, applies control frames, and records how the room ended.
-async fn read(shared: Arc<Shared>, mut source: Source, sink: Arc<tokio::sync::Mutex<Sink>>, close_timeout: f64) {
+async fn read(
+    shared: Arc<Shared>,
+    mut source: Source,
+    sink: Arc<tokio::sync::Mutex<Option<Sink>>>,
+    close_timeout: f64,
+) {
     let mut code = "pairing_relay_unavailable".to_string();
     let mut received_frames = 0usize;
     loop {
@@ -445,10 +458,13 @@ async fn read(shared: Arc<Shared>, mut source: Source, sink: Arc<tokio::sync::Mu
     }
     shared.end(&code);
     let _ = tokio::time::timeout(seconds(close_timeout), async {
-        let mut sink = sink.lock().await;
-        let _ = sink.close().await;
+        if let Some(sink) = sink.lock().await.as_mut() {
+            let _ = sink.close().await;
+        }
     })
     .await;
+    drop(source);
+    drop(sink.lock().await.take());
 }
 
 fn error_kind(error: &WsError) -> &'static str {

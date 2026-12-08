@@ -147,6 +147,9 @@ pub fn main(argv: Vec<String>) -> i32 {
             return error.exit_code();
         }
     };
+    if matches!(arguments.command, SidecarCommand::Api { .. } | SidecarCommand::Worker) {
+        init_logging();
+    }
     let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -165,6 +168,21 @@ pub fn main(argv: Vec<String>) -> i32 {
             exit.code
         }
     }
+}
+
+/// Python's worker `logging.basicConfig(level=INFO, format="%(levelname)s %(name)s %(message)s")` on stderr, which
+/// the desktop host and the CLI daemon keep in their logs. `RUST_LOG` overrides the level. The engine's messages
+/// follow the AGENTS.md rule (no secrets), as the Python ones do.
+fn init_logging() {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .with_ansi(false)
+        .without_time()
+        .with_target(true)
+        .try_init();
 }
 
 pub async fn run(arguments: SidecarArgs) -> Result<i32, Exit> {

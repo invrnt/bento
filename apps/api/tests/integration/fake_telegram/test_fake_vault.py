@@ -251,6 +251,9 @@ def test_remote_parts_upload_download_range_and_delete(tmp_path: Path) -> None:
         assert second.message_id == first.message_id + 1
         downloaded = await parts.download_part(first, tmp_path / "down" / "part.bin")
         assert downloaded.read_bytes() == source.read_bytes()
+        # The blob store passes `fast_lane` to any part store matching the runtime-checkable protocol (thumbnails).
+        fast = await parts.download_part(first, tmp_path / "down" / "fast.bin", fast_lane=True)
+        assert fast.read_bytes() == source.read_bytes()
         assert await parts.read_part_range(first, 250, 10) == bytes([250, 251, 252, 253, 254, 255, 0, 1, 2, 3])
         assert await parts.read_part_range(first, 1020, 100) == bytes([252, 253, 254, 255])
         with pytest.raises(ValidationFailedError):

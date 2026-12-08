@@ -22,7 +22,9 @@ class FakeRemotePartStore:
         size = message.media.size_bytes if message.media is not None else 0
         return RemotePart(channel_id=layout.files_channel_id, message_id=message.id, size_bytes=size)
 
-    async def download_part(self, part: RemotePart, destination: Path) -> Path:
+    async def download_part(self, part: RemotePart, destination: Path, *, fast_lane: bool = False) -> Path:
+        # `fast_lane` is accepted (and ignored) because `FastLanePartDownloader` is a runtime-checkable protocol:
+        # matching it by method name alone, the blob store passes the flag to every part store with this method.
         path = await self._session.call_as(self._cloud.document_path, part.channel_id, part.message_id)
         await self._session.run(store.copy_file, path, Path(destination))
         return Path(destination)

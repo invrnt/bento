@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from tests.api.assets.test_assets_api import _migrated_data_dir
 
+from bento.adapters.db.engine import create_session_factory, sqlite_url
 from bento.adapters.repositories.change_signatures import SQLiteChangeSignatures
 from bento.domain.events import ChangeTopic
 from bento.infrastructure.settings import Settings
@@ -30,16 +31,11 @@ def test_events_stream_is_sse_and_validates_topics(tmp_path: Path) -> None:
 
 
 def test_signatures_move_when_the_library_and_jobs_change(tmp_path: Path) -> None:
-    app = create_app(Settings(data_dir=str(_migrated_data_dir(tmp_path))))
-    client = TestClient(app)
+    data_dir = _migrated_data_dir(tmp_path)
+    client = TestClient(create_app(Settings(data_dir=str(data_dir))))
     client.get("/api/drive/items")
-    from bento.interfaces.http.routes_content import pipeline
-
-    class _Request:
-        def __init__(self) -> None:
-            self.app = app
-
-    signatures = SQLiteChangeSignatures(pipeline(_Request()).session_factory)  # type: ignore[arg-type]
+    # The app's library database, read from its file like any other process would.
+    signatures = SQLiteChangeSignatures(create_session_factory(sqlite_url(data_dir / "db" / "bento.sqlite3")))
     topics = frozenset(ChangeTopic)
     before = asyncio.run(signatures.signatures(topics))
     client.post("/api/assets/upload", files={"file": ("a.txt", b"hello", "text/plain")})

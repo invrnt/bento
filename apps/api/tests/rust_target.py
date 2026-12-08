@@ -88,9 +88,6 @@ PYTHON_ONLY: dict[str, str] = {
     "tests/api/pairing/test_pairing_api.py::test_composition_root_wires_the_stage_15_factories": (
         "monkeypatches the Python composition root and reads app.state"
     ),
-    "tests/api/test_events_api.py::test_signatures_move_when_the_library_and_jobs_change": (
-        "reads the Python storage pipeline from app.state"
-    ),
 }
 
 
@@ -447,6 +444,12 @@ class RustTestClient(httpx.Client):
             transport=_LoopbackTransport(app.server.port),
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
+
+    def __enter__(self) -> RustTestClient:
+        # Starlette's TestClient may enter its context after the first request; httpx refuses a used client.
+        if self._state is httpx._client.ClientState.UNOPENED:
+            return super().__enter__()
+        return self
 
     def websocket_connect(self, *args: Any, **kwargs: Any) -> Any:
         _skip("websocket_connect")

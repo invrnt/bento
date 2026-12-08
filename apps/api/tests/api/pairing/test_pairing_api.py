@@ -14,10 +14,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from tests.fakes.waiting import wait_until
+from tests.integration.db.support import migrated_session_factory
 from tests.integration.pairing.pairing_support import PairingDevice, make_pairing_device
 from tests.integration.pairing.relay_double import RelayDouble, relay_in_thread
 
+from bento.adapters.fake_telegram import FAKE_LOGIN_CODE
 from bento.application.pairing import b64url_encode
+from bento.infrastructure.runtime import reset_telegram_runtime
+from bento.infrastructure.services import reset_services
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
 from bento.interfaces.http.routes_pairing import get_device_service, get_pairing_service
@@ -37,6 +41,43 @@ def _app(device: PairingDevice, data_dir: Path, *, site_url: str = SITE) -> Fast
     app.dependency_overrides[get_pairing_service] = lambda: device.pairing
     app.dependency_overrides[get_device_service] = lambda: device.device_service
     return app
+
+
+@pytest.fixture
+def real_apps(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Apps wired by their own composition root (fake Telegram with phone login), for any backend under test."""
+    monkeypatch.setenv("BENTO_FAKE_TELEGRAM_MANUAL_LOGIN", "1")
+    monkeypatch.delenv("BENTO_FAKE_TELEGRAM_2FA", raising=False)
+    reset_telegram_runtime()
+    reset_services()
+    yield
+    reset_telegram_runtime()
+    reset_services()
+
+
+def _real_client(
+    data_dir: Path, cloud: Path, *, relay_url: str = "", site_url: str = SITE, sign_in: bool = True
+) -> TestClient:
+    """One app over `data_dir`, sharing the fake cloud with the doubles, optionally signed in over HTTP.
+
+    Python keeps one Telegram runtime per process, so apps built here are used one after another, each fresh."""
+    reset_telegram_runtime()
+    reset_services()
+    (data_dir / "db").mkdir(parents=True, exist_ok=True)
+    migrated_session_factory(data_dir / "db")
+    settings = Settings(
+        data_dir=str(data_dir),
+        storage_backend="fake",
+        fake_telegram_dir=str(cloud),  # type: ignore[arg-type]
+        relay_url=relay_url,  # type: ignore[arg-type]
+        public_site_url=site_url,  # type: ignore[arg-type]
+    )
+    client = TestClient(create_app(settings))
+    if sign_in:
+        phone = client.post("/api/account/login/phone", json={"phone": "+57 300 000 0001"})
+        assert phone.json()["step"] == "code_required", phone.text
+        assert client.post("/api/account/login/code", json={"code": FAKE_LOGIN_CODE}).json()["step"] == "authorized"
+    return client
 
 
 def _setup(tmp_path: Path, relay_url: str, *, guest_signed_in: bool = False) -> tuple[PairingDevice, PairingDevice]:
@@ -180,10 +221,10 @@ def test_reverse_relay_pairing_over_http(tmp_path: Path, relay: RelayDouble) -> 
         assert paired.status_code == 409 and paired.json()["error"]["code"] == "pairing_already_paired"
 
 
-def test_show_code_on_an_outdated_relay_answers_503(tmp_path: Path) -> None:
+def test_show_code_on_an_outdated_relay_answers_503(tmp_path: Path, real_apps: None) -> None:
     with relay_in_thread(supports_mode=False) as old_relay:
-        _host, guest = _setup(tmp_path, old_relay.url)
-        with TestClient(_app(guest, tmp_path / "guest-app")) as client:
+        _setup(tmp_path, old_relay.url)
+        with _real_client(tmp_path / "guest-app", tmp_path / "cloud", relay_url=old_relay.url, sign_in=False) as client:
             response = client.post("/api/pairing/show-code")
             assert response.status_code == 503
             error = response.json()["error"]
@@ -228,12 +269,12 @@ def test_fallback_pairing_over_http(tmp_path: Path) -> None:
     assert asyncio.run(guest.vault.keyring()) == asyncio.run(host.vault.keyring())
 
 
-def test_pairing_errors(tmp_path: Path, relay: RelayDouble) -> None:
-    host, guest = _setup(tmp_path, relay.url, guest_signed_in=True)
-    with (
-        TestClient(_app(host, tmp_path / "host-app")) as host_client,
-        TestClient(_app(guest, tmp_path / "guest-app")) as guest_client,
-    ):
+def test_pairing_errors(tmp_path: Path, relay: RelayDouble, real_apps: None) -> None:
+    cloud = tmp_path / "cloud"
+    with _real_client(tmp_path / "host-app", cloud, relay_url=relay.url) as host_client:
+        assert host_client.post("/api/vault").json()["vault"]["state"] == "ready"
+
+    with _real_client(tmp_path / "guest-app", cloud, relay_url=relay.url) as guest_client:
         invalid = guest_client.post("/api/pairing/join", json={"code": "not-a-code"})
         assert invalid.status_code == 400 and invalid.json()["error"]["code"] == "pairing_code_invalid"
         assert invalid.json()["error"]["request_id"]
@@ -241,6 +282,11 @@ def test_pairing_errors(tmp_path: Path, relay: RelayDouble) -> None:
         assert guest_client.post("/api/pairing/join", json={"code": "x" * 600}).status_code == 422
         missing_room = guest_client.post("/api/pairing/join", json={"code": "ZZZZ-ZZZZ-ZZZZ"})
         assert missing_room.status_code == 404 and missing_room.json()["error"]["code"] == "pairing_room_not_found"
+        locked = guest_client.post("/api/pairing/host")
+        assert locked.status_code == 409 and locked.json()["error"]["code"] == "vault_locked"
+        assert guest_client.get("/api/pairing/requests").json()["error"]["code"] == "vault_locked"
+
+    with _real_client(tmp_path / "host-app", cloud, relay_url=relay.url, sign_in=False) as host_client:
         for method, path in (
             ("GET", "/api/pairing/pair_missing"),
             ("POST", "/api/pairing/pair_missing/approve"),
@@ -253,9 +299,6 @@ def test_pairing_errors(tmp_path: Path, relay: RelayDouble) -> None:
             assert response.status_code == 404, (method, path, response.text)
             assert response.json()["error"]["code"] in {"pairing_not_found", "pairing_request_not_found"}
 
-        locked = guest_client.post("/api/pairing/host")
-        assert locked.status_code == 409 and locked.json()["error"]["code"] == "vault_locked"
-        assert guest_client.get("/api/pairing/requests").json()["error"]["code"] == "vault_locked"
         paired = host_client.post("/api/pairing/request")
         assert paired.status_code == 409 and paired.json()["error"]["code"] == "pairing_already_paired"
 
@@ -266,22 +309,17 @@ def test_pairing_errors(tmp_path: Path, relay: RelayDouble) -> None:
         assert cancelled["state"] == "cancelled" and cancelled["code"] is None and cancelled["error"] is None
 
 
-def test_unavailable_relay_answers_503(tmp_path: Path) -> None:
-    host, guest = _setup(tmp_path, "")
-    with (
-        TestClient(_app(host, tmp_path / "host-app", site_url="")) as host_client,
-        TestClient(_app(guest, tmp_path / "guest-app")) as guest_client,
-    ):
-        for client, path, body in (
-            (host_client, "/api/pairing/host", None),
-            (guest_client, "/api/pairing/join", {"code": "K7Q2-MXR9-T4WA"}),
-        ):
-            response = client.post(path, json=body)
-            assert response.status_code == 503
-            assert response.json()["error"]["code"] == "pairing_relay_unavailable"
-    unreachable = make_pairing_device(tmp_path, tmp_path / "cloud", "far", relay_url="ws://127.0.0.1:9")
-    asyncio.run(unreachable.sign_in())
-    with TestClient(_app(unreachable, tmp_path / "far-app")) as client:
+def test_unavailable_relay_answers_503(tmp_path: Path, real_apps: None) -> None:
+    with _real_client(tmp_path / "host-app", tmp_path / "cloud", site_url="") as host_client:
+        assert host_client.post("/api/vault").json()["vault"]["state"] == "ready"
+        response = host_client.post("/api/pairing/host")
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "pairing_relay_unavailable"
+    with _real_client(tmp_path / "guest-app", tmp_path / "cloud", sign_in=False) as guest_client:
+        response = guest_client.post("/api/pairing/join", json={"code": "K7Q2-MXR9-T4WA"})
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "pairing_relay_unavailable"
+    with _real_client(tmp_path / "far-app", tmp_path / "cloud", relay_url="ws://127.0.0.1:9") as client:
         response = client.post("/api/pairing/join", json={"code": "K7Q2-MXR9-T4WA"})
         assert response.status_code == 503 and response.json()["error"]["code"] == "pairing_relay_unavailable"
 
@@ -330,8 +368,8 @@ def test_composition_root_wires_the_stage_15_factories(tmp_path: Path, monkeypat
         reset_telegram_runtime()
 
 
-def test_fallback_with_several_vaults_is_a_conflict(tmp_path: Path) -> None:
-    _host, guest = _setup(tmp_path, "", guest_signed_in=True)
+def test_fallback_with_several_vaults_is_a_conflict(tmp_path: Path, real_apps: None) -> None:
+    _setup(tmp_path, "")
     other = make_pairing_device(tmp_path, tmp_path / "cloud", "other")
 
     async def second_vault() -> None:
@@ -339,7 +377,7 @@ def test_fallback_with_several_vaults_is_a_conflict(tmp_path: Path) -> None:
         await other.vault.create_vault("vlt_second")
 
     asyncio.run(second_vault())
-    with TestClient(_app(guest, tmp_path / "guest-app")) as guest_client:
+    with _real_client(tmp_path / "guest-app", tmp_path / "cloud") as guest_client:
         response = guest_client.post("/api/pairing/request")
         assert response.status_code == 409
         assert response.json()["error"]["code"] == "pairing_vault_ambiguous"

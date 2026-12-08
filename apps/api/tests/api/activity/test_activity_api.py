@@ -16,7 +16,7 @@ def test_activity_snapshot_for_an_idle_and_a_busy_library(tmp_path: Path, monkey
     monkeypatch.setattr(upload_meter, "bytes_per_second", lambda: None)
     data_dir = migrated_data_dir(tmp_path)
     components = pipeline_for(data_dir, RemoteSwitch(None), storage_backend="local")
-    app = create_app(Settings(data_dir=str(data_dir)))
+    app = create_app(Settings(data_dir=str(data_dir), storage_backend="local"))
     app.state.storage_pipeline = components
     client = TestClient(app)
 

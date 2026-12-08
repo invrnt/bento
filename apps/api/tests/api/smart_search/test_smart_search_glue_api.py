@@ -4,16 +4,19 @@ suggestion and update progress (`docs/api/smart-search-contract.md`)."""
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
 from tests.fakes.model_host import BLOB_SIZE, FakeModelHost, running_model_host
 from tests.integration.db.support import migrated_session_factory
+from tests.rust_target import enabled as on_rust_target
 from tests.unit.models.model_fakes import DEFAULT_MODEL_ID, ServiceKit, files_under, make_kit, tiny_catalog, tiny_spec
 
 from bento.adapters.db.clock import SystemClock
@@ -142,15 +145,27 @@ def smart_search_client(tmp_path: Path, kit: ServiceKit, **settings: Any) -> Tes
 
 
 def settings_client(tmp_path: Path, environ: dict[str, str] | None = None) -> TestClient:
+    """`environ` is what the settings service sees: injected in Python, the process environment of the engine."""
     data_dir = tmp_path / "data"
     database_dir = data_dir / "db"
     database_dir.mkdir(parents=True)
     repository = SQLiteSettingsRepository(migrated_session_factory(database_dir), SystemClock())
+    if on_rust_target():
+        with mock.patch.dict(os.environ, environ or {}):
+            return TestClient(create_app(Settings(data_dir=str(data_dir))))
     app = create_app(Settings(data_dir=str(data_dir)))
     app.state.editable_settings_service = EditableSettingsService(
         repository=repository, environ=environ or {}, runtime_mode="headless"
     )
     return TestClient(app)
+
+
+def default_smart_search_client(tmp_path: Path, **settings: Any) -> TestClient:
+    """The app's own smart search and storage maintenance wiring over a migrated data dir."""
+    data_dir = tmp_path / "data"
+    (data_dir / "db").mkdir(parents=True, exist_ok=True)
+    migrated_session_factory(data_dir / "db")
+    return TestClient(create_app(Settings(data_dir=str(data_dir), storage_backend="local", **settings)))
 
 
 def schema_fields(client: TestClient) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
@@ -234,7 +249,8 @@ def test_default_settings_service_validates_against_the_packaged_manifest(tmp_pa
         json={"values": {"embeddings_provider": "managed", "embedding_dimensions": 300}},
     ).json()
 
-    assert app.state.editable_settings_service._model_catalog is not None
+    if not on_rust_target():
+        assert app.state.editable_settings_service._model_catalog is not None
     assert result["valid"] is False
     assert {"key": "embedding_dimensions", "code": "invalid_model_spec"} in [
         {"key": issue["key"], "code": issue["code"]} for issue in result["errors"]
@@ -273,22 +289,21 @@ def test_public_settings_fold_the_managed_status_and_verified_install(tmp_path: 
     assert public() == ("disabled", False)
 
 
-def test_public_settings_check_the_custom_model_path(tmp_path: Path, host: FakeModelHost) -> None:
+def test_public_settings_check_the_custom_model_path(tmp_path: Path) -> None:
     model = tmp_path / "own-model.gguf"
     model.write_bytes(b"GGUF")
-    kit = make_kit(tmp_path, host)
 
-    present = smart_search_client(tmp_path, kit, embeddings_provider="custom", custom_model_path=str(model))
+    present = default_smart_search_client(tmp_path, embeddings_provider="custom", custom_model_path=str(model))
     body = present.get("/api/settings").json()
     assert (body["embeddings_state"], body["model_available"]) == ("ready", True)
 
-    missing = smart_search_client(
-        tmp_path, kit, embeddings_provider="custom", custom_model_path=str(tmp_path / "missing.gguf")
+    missing = default_smart_search_client(
+        tmp_path, embeddings_provider="custom", custom_model_path=str(tmp_path / "missing.gguf")
     )
     body = missing.get("/api/settings").json()
     assert (body["embeddings_state"], body["model_available"]) == ("pending", False)
 
-    disabled = smart_search_client(tmp_path, kit).get("/api/settings").json()
+    disabled = default_smart_search_client(tmp_path).get("/api/settings").json()
     assert (disabled["embeddings_state"], disabled["model_available"], disabled["embeddings_enabled"]) == (
         "disabled",
         False,

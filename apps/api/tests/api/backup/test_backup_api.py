@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_data_dir, pipeline_for
 
@@ -13,7 +14,7 @@ from bento.interfaces.http.main import create_app
 def _client(tmp_path: Path) -> tuple[TestClient, object]:
     data_dir = migrated_data_dir(tmp_path)
     components = pipeline_for(data_dir, RemoteSwitch(None), storage_backend="local")
-    app = create_app(Settings(data_dir=str(data_dir)))
+    app = create_app(Settings(data_dir=str(data_dir), storage_backend="local"))
     app.state.storage_pipeline = components
     return TestClient(app), components
 
@@ -104,10 +105,13 @@ def test_backup_policy_and_power(tmp_path: Path) -> None:
     assert values["backup_pause_on_battery"]["value"] is False
 
 
-def test_backup_suggestions_list_existing_folders(tmp_path: Path) -> None:
-    client, components = _client(tmp_path)
+def test_backup_suggestions_list_existing_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
     (home / "Documents").mkdir(parents=True)
+    # The process environment points at the fake home too, for a backend that reads it (the Rust engine).
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    client, components = _client(tmp_path)
     components.backup._suggestions = OsBackupSuggestions(home=home, platform="darwin", environ={})
 
     assert client.get("/api/backup/suggestions").json() == {
