@@ -99,21 +99,24 @@ jobs:
         id: sdk
         run: |
           test -n "${ANDROID_HOME:-}" || { echo "ANDROID_HOME is not set" >&2; exit 1; }
+          echo "emu_dir=$ANDROID_HOME/emulator" >> "$GITHUB_OUTPUT"
           echo "sysimg_dir=$ANDROID_HOME/system-images/android-35/google_apis/x86_64" >> "$GITHUB_OUTPUT"
 
-      - name: Cache API 35 system image
+      - name: Cache Android emulator and API 35 system image
         id: sysimg
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ steps.sdk.outputs.sysimg_dir }}
-          key: android-sysimg-api35-google-apis-x86_64-v1
+          path: |
+            ${{ steps.sdk.outputs.emu_dir }}
+            ${{ steps.sdk.outputs.sysimg_dir }}
+          key: android-emu-api35-google-apis-x86_64-v2
 
-      - name: Install API 35 system image (cache miss)
+      - name: Install Android emulator and API 35 system image (cache miss)
         if: steps.sysimg.outputs.cache-hit != 'true'
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           (yes || true) | "$sdkmanager" --licenses > /dev/null
-          (yes || true) | "$sdkmanager" "system-images;android-35;google_apis;x86_64" > /dev/null
+          (yes || true) | "$sdkmanager" "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
 
       - name: Create AVD
         run: |

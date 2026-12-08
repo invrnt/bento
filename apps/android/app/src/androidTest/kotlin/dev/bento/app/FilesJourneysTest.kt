@@ -102,6 +102,7 @@ class FilesJourneysTest {
         journey.tap("Carpeta")
         journey.tap("Compartidos", 30_000)
         journey.tap("Guardar aquí")
+        journey.waitText("Guardar en Bento", 30_000)
         journey.waitText("Compartidos")
         journey.capture("j06-2-destination")
         val save = compose.onNode(hasText("Guardar en Bento") and hasClickAction())
