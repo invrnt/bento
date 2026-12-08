@@ -568,8 +568,22 @@ mod tests {
     #[tokio::test]
     async fn deferred_indexing_waits_and_is_counted_in_the_backlog() {
         let (_dir, queue, clock) = queue();
-        queue.enqueue(JobType::Embedding, 4, payload(Some("a")), EnqueueOptions::default()).await.unwrap();
-        queue.enqueue(JobType::Thumbnail, 1, payload(Some("a")), EnqueueOptions::default()).await.unwrap();
+        queue
+            .db
+            .with_conn(|conn| {
+                conn.execute(
+                    "INSERT INTO assets (id, kind, mode, filename, original_filename, mime_type, size_bytes, sha256, \
+                     processing_state, favorite, created_at, updated_at, placement, rotation, space_id) \
+                     VALUES ('a', 'image', 'photo', 'a.jpg', 'a.jpg', 'image/jpeg', 1, 'sha', 'ready', 0, ?1, ?1, \
+                     'auto', 0, 'personal')",
+                    [format_datetime(&now())],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let for_asset = || EnqueueOptions { asset_id: Some("a".into()), ..EnqueueOptions::default() };
+        queue.enqueue(JobType::Embedding, 4, payload(Some("a")), for_asset()).await.unwrap();
+        queue.enqueue(JobType::Thumbnail, 1, payload(Some("a")), for_asset()).await.unwrap();
         let deferral = JobDeferral { reasons: BTreeMap::from([(JobClass::Indexing, WaitReason::Battery)]), wifi_override_before: None };
         let deferred = ClaimOptions { types: None, deferral: Some(deferral.clone()) };
 

@@ -1143,9 +1143,10 @@ mod tests {
 
     #[test]
     fn session_equality_ignores_resumed_and_counts_bytes_done() {
-        let mut resumed = session();
+        let fresh = session();
+        let mut resumed = fresh.clone();
         resumed.resumed = true;
-        assert_eq!(resumed, session());
+        assert_eq!(resumed, fresh);
         assert_eq!(session().bytes_done(), 3);
     }
 

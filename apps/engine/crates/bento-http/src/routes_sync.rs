@@ -189,7 +189,12 @@ pub(crate) mod test_app {
     }
 
     pub(crate) async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
-        let mut builder = Request::builder().method(method).uri(uri).header("host", "127.0.0.1:8000");
+        // Like the Python tests' client (`WEB_CLIENT_HEADERS`): the request guard requires it on unsafe methods.
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("host", "127.0.0.1:8000")
+            .header(crate::request_guard::CLIENT_HEADER, "web");
         let body = match body {
             Some(json) => {
                 builder = builder.header("content-type", "application/json");

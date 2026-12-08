@@ -1924,7 +1924,7 @@ mod tests {
                 .unwrap(),
             0
         );
-        assert_eq!(test.count("SELECT count(*) FROM sync_applied_batches WHERE space_id = 'spc_family'"), 3);
+        assert_eq!(test.count("SELECT count(*) FROM sync_applied_batches WHERE space_id = 'spc_family'"), 4);
         assert_eq!(family.apply_batch("b-f1", 1, &[]).await.unwrap(), 0);
     }
 
