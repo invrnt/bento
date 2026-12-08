@@ -1,4 +1,4 @@
-.PHONY: lint format tooling-install dev up watch down logs doctor seed test setup backend-install frontend-install desktop-install backend-test frontend-test desktop-test desktop-build desktop-package desktop-make desktop-smoke desktop-verify desktop-release-artifacts smoke e2e two-devices pre-commit-install pre-commit pre-push release-check release-dry-run
+.PHONY: lint format tooling-install dev up watch down logs doctor seed test setup backend-install frontend-install desktop-install backend-test frontend-test desktop-test desktop-build desktop-package desktop-make desktop-smoke desktop-verify desktop-release-artifacts smoke e2e two-devices two-people pre-commit-install pre-commit pre-push release-check release-dry-run
 
 dev: up
 
@@ -101,6 +101,9 @@ e2e: backend-install
 
 two-devices: backend-install
 	uv run --project apps/api python scripts/smoke/two_devices.py
+
+two-people: backend-install
+	uv run --project apps/api python scripts/smoke/two_people.py
 
 pre-commit-install: backend-install
 	uv run --project apps/api pre-commit install --install-hooks

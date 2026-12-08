@@ -5,7 +5,7 @@ import math
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from typing import ParamSpec, TypeVar
+from typing import Any, ParamSpec, TypeVar
 
 from bento.adapters.fake_telegram.cloud import FakeTelegramCloud
 from bento.adapters.fake_telegram.options import FakeTelegramOptions
@@ -25,6 +25,9 @@ DeviceModelProvider = Callable[[], Awaitable[str]]
 class FakeTelegramSession:
     """One Bento instance: its authorization id lives in the key store under `telegram.session`.
 
+    The authorization belongs to one fake account; `actor()` is that account's user id, and `call_as` runs a cloud
+    operation as that account.
+
     With a `device_model` provider the instance announces that name (like `Bento (ab12cd)`) when it signs in,
     exactly as the MTProto client does, instead of `options.device_model`.
     """
@@ -42,6 +45,7 @@ class FakeTelegramSession:
         self._key_store = key_store
         self._device_model = device_model
         self._touched_at = 0.0
+        self._actors: dict[str, int] = {}
 
     async def announced_options(self) -> FakeTelegramOptions:
         """The options a new authorization of this instance is recorded with."""
@@ -55,7 +59,10 @@ class FakeTelegramSession:
             return None
         authorization_id = raw[len(SESSION_PREFIX) :].decode("ascii", "replace")
         record = await self.run(self.cloud.authorization, authorization_id)
-        return authorization_id if record is not None else None
+        if record is None:
+            return None
+        self._actors[authorization_id] = record.user_id
+        return authorization_id
 
     async def require(self) -> str:
         self._raise_injected_fault()
@@ -66,6 +73,23 @@ class FakeTelegramSession:
             self._touched_at = time.monotonic()
             await self.run(self.cloud.touch_authorization, authorization_id)
         return authorization_id
+
+    async def signed_in_user(self) -> int | None:
+        """The signed-in account's user id without the checks of `require` (status screens, avatar)."""
+        authorization_id = await self.authorization_id()
+        return None if authorization_id is None else self._actors.get(authorization_id)
+
+    async def actor(self) -> int:
+        """The user id of the signed-in account (raises like `require` when signed out)."""
+        authorization_id = await self.require()
+        cached = self._actors.get(authorization_id)
+        if cached is not None:
+            return cached
+        record = await self.run(self.cloud.authorization, authorization_id)
+        if record is None:
+            raise TelegramAccountError("telegram_not_authorized", "This device is not signed in to Telegram")
+        self._actors[authorization_id] = record.user_id
+        return record.user_id
 
     def _raise_injected_fault(self) -> None:
         fault = self.cloud.active_fault()
@@ -89,3 +113,8 @@ class FakeTelegramSession:
     async def call(self, function: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
         await self.require()
         return await self.run(function, *args, **kwargs)
+
+    async def call_as(self, function: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+        """`call`, acting as the signed-in account (`actor=` keyword of the cloud operations)."""
+        actor = await self.actor()
+        return await self.run(function, *args, actor=actor, **kwargs)

@@ -9,6 +9,7 @@ from typing import Any
 MANUAL_LOGIN_ENV = "BENTO_FAKE_TELEGRAM_MANUAL_LOGIN"
 TWO_FACTOR_ENV = "BENTO_FAKE_TELEGRAM_2FA"
 SESSION_TOO_NEW_ENV = "BENTO_FAKE_TELEGRAM_SESSION_TOO_NEW"
+ACCOUNT_ENV = "BENTO_FAKE_TELEGRAM_ACCOUNT"
 
 FAKE_LOGIN_CODE = "12345"
 FAKE_PASSWORD = "bento-demo"
@@ -38,6 +39,9 @@ class FakeTelegramOptions:
     auto_approve_seconds: float = 2.0
     qr_ttl_seconds: float = 30.0
     poll_interval_seconds: float = 0.2
+    # Which fake account this instance signs in to: a user id or a short name (`ana`, `carlos`, `beto`, `dani`).
+    # Empty: the default account (Ana). A phone login with another account's number signs in to that account.
+    account: str = ""
 
     @classmethod
     def from_environ(cls, environ: Mapping[str, str], **overrides: Any) -> FakeTelegramOptions:
@@ -45,6 +49,7 @@ class FakeTelegramOptions:
             manual_login=_flag(environ, MANUAL_LOGIN_ENV),
             two_factor=_flag(environ, TWO_FACTOR_ENV),
             session_too_new=_flag(environ, SESSION_TOO_NEW_ENV),
+            account=environ.get(ACCOUNT_ENV, "").strip(),
         )
         return replace(options, **overrides)
 

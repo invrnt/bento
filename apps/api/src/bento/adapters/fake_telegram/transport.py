@@ -35,7 +35,7 @@ class FakeVaultTransport:
         self._seen: dict[int, int] = {}
 
     async def find_vaults(self) -> tuple[VaultLayout, ...]:
-        dialogs = await self._session.call(self._cloud.dialogs)
+        dialogs = await self._session.call_as(self._cloud.dialogs)
         return discover_vault_layouts(_candidates(dialogs))
 
     async def create_vault(
@@ -43,14 +43,14 @@ class FakeVaultTransport:
     ) -> VaultLayout:
         if parse_channel_marker(channel_marker(VaultChannelRole.SYNC, vault_id)) != (VaultChannelRole.SYNC, vault_id):
             raise ValidationFailedError("Vault ids look like vlt_<id>", {"vault_id": vault_id})
-        layout = await self._session.call(self._create_vault, vault_id)
+        layout = await self._session.call_as(self._create_vault, vault_id)
         if on_channel is not None:
             for role in VaultChannelRole:
                 on_channel(role)
         return layout
 
     async def read_header_text(self, layout: VaultLayout) -> str | None:
-        chat, messages = await self._session.call(self._cloud.read_chat, layout.sync_channel_id)
+        chat, messages = await self._session.call_as(self._cloud.read_chat, layout.sync_channel_id)
         pinned = next((item for item in messages if item.id == chat.pinned_message_id), None)
         if pinned is None or pinned.media is not None:
             return None
@@ -60,7 +60,7 @@ class FakeVaultTransport:
         return pinned.text
 
     async def publish_header_text(self, layout: VaultLayout, text: str) -> int:
-        message = await self._session.call(self._cloud.post_message, layout.sync_channel_id, text=text, pin=True)
+        message = await self._session.call_as(self._cloud.post_message, layout.sync_channel_id, text=text, pin=True)
         return message.id
 
     async def post_sync_document(self, layout: VaultLayout, kind: SyncMessageKind, payload: bytes) -> SyncMessageRef:
@@ -69,17 +69,17 @@ class FakeVaultTransport:
         upload = DocumentUpload(
             payload, f"{uuid.uuid4()}{kind.suffix}", "application/octet-stream", TelegramMediaKind.DOCUMENT
         )
-        message = await self._session.call(self._cloud.post_message, layout.sync_channel_id, document=upload)
+        message = await self._session.call_as(self._cloud.post_message, layout.sync_channel_id, document=upload)
         return _sync_ref(message, kind)
 
     async def post_sync_text(self, layout: VaultLayout, kind: SyncMessageKind, text: str) -> SyncMessageRef:
-        message = await self._session.call(self._cloud.post_message, layout.sync_channel_id, text=text)
+        message = await self._session.call_as(self._cloud.post_message, layout.sync_channel_id, text=text)
         return _sync_ref(message, kind)
 
     async def list_sync_messages(
         self, layout: VaultLayout, *, after_message_id: int, limit: int = 100
     ) -> tuple[SyncMessageRef, ...]:
-        chat, messages = await self._session.call(self._cloud.read_chat, layout.sync_channel_id)
+        chat, messages = await self._session.call_as(self._cloud.read_chat, layout.sync_channel_id)
         refs: list[SyncMessageRef] = []
         for message in messages:
             if message.id <= after_message_id:
@@ -95,38 +95,38 @@ class FakeVaultTransport:
     async def download_sync_document(
         self, layout: VaultLayout, message_id: int, *, max_bytes: int | None = None
     ) -> bytes:
-        path = await self._session.call(self._sync_document_path, layout.sync_channel_id, message_id)
+        path = await self._session.call_as(self._sync_document_path, layout.sync_channel_id, message_id)
         return await self._session.run(_read_bytes, path, max_bytes)
 
     async def delete_sync_messages(self, layout: VaultLayout, message_ids: tuple[int, ...]) -> None:
-        await self._session.call(self._cloud.delete_messages, layout.sync_channel_id, message_ids)
+        await self._session.call_as(self._cloud.delete_messages, layout.sync_channel_id, message_ids)
 
     async def wait_for_activity(self, layout: VaultLayout, timeout_seconds: float) -> bool:
-        await self._session.require()
+        actor = await self._session.actor()
         channels = (layout.sync_channel_id, layout.inbox_channel_id)
         baseline: dict[int, int] = {}
         signatures: dict[int, tuple[int, int, int] | None] = {}
         for channel_id in channels:
-            signatures[channel_id] = await self._session.run(self._cloud.chat_signature, channel_id)
-            current = await self._session.run(self._cloud.last_message_id, channel_id)
+            signatures[channel_id] = await self._session.run(self._cloud.chat_signature, channel_id, actor=actor)
+            current = await self._session.run(self._cloud.last_message_id, channel_id, actor=actor)
             baseline[channel_id] = self._seen.get(channel_id, current)
             if current > baseline[channel_id]:
-                return await self._fire(channels)
+                return await self._fire(channels, actor)
         loop = asyncio.get_running_loop()
         deadline = loop.time() + max(0.0, timeout_seconds)
         while (remaining := deadline - loop.time()) > 0:
             await asyncio.sleep(min(self._session.options.poll_interval_seconds, remaining))
             for channel_id in channels:
-                signature = await self._session.run(self._cloud.chat_signature, channel_id)
+                signature = await self._session.run(self._cloud.chat_signature, channel_id, actor=actor)
                 if signature == signatures[channel_id]:
                     continue
                 signatures[channel_id] = signature
-                if await self._session.run(self._cloud.last_message_id, channel_id) > baseline[channel_id]:
-                    return await self._fire(channels)
+                if await self._session.run(self._cloud.last_message_id, channel_id, actor=actor) > baseline[channel_id]:
+                    return await self._fire(channels, actor)
         return False
 
     async def list_inbox(self, layout: VaultLayout, *, after_message_id: int, limit: int = 50) -> tuple[InboxItem, ...]:
-        chat, messages = await self._session.call(self._cloud.read_chat, layout.inbox_channel_id)
+        chat, messages = await self._session.call_as(self._cloud.read_chat, layout.inbox_channel_id)
         items = [
             InboxItem(
                 message_id=message.id,
@@ -144,20 +144,20 @@ class FakeVaultTransport:
         return tuple(items)
 
     async def download_inbox_item(self, layout: VaultLayout, message_id: int, destination: Path) -> Path:
-        path = await self._session.call(self._cloud.document_path, layout.inbox_channel_id, message_id)
+        path = await self._session.call_as(self._cloud.document_path, layout.inbox_channel_id, message_id)
         await self._session.run(store.copy_file, path, Path(destination))
         return Path(destination)
 
     async def react_inbox_item(self, layout: VaultLayout, message_id: int, emoji: str) -> None:
-        await self._session.call(self._cloud.set_reaction, layout.inbox_channel_id, message_id, emoji)
+        await self._session.call_as(self._cloud.set_reaction, layout.inbox_channel_id, message_id, emoji)
 
     async def delete_inbox_items(self, layout: VaultLayout, message_ids: tuple[int, ...]) -> None:
-        await self._session.call(self._cloud.delete_messages, layout.inbox_channel_id, message_ids)
+        await self._session.call_as(self._cloud.delete_messages, layout.inbox_channel_id, message_ids)
 
-    def _create_vault(self, vault_id: str) -> VaultLayout:
+    def _create_vault(self, vault_id: str, *, actor: int) -> VaultLayout:
         with self._cloud.locked():
             existing: dict[VaultChannelRole, int] = {}
-            for chat in self._cloud.dialogs():
+            for chat in self._cloud.dialogs(actor=actor):
                 parsed = (
                     parse_channel_marker(chat.about) if chat.kind == TelegramChatKind.CHANNEL and chat.creator else None
                 )
@@ -166,10 +166,12 @@ class FakeVaultTransport:
             for role in VaultChannelRole:
                 if role not in existing:
                     existing[role] = self._cloud.create_channel(
-                        CHANNEL_TITLES[role.value], channel_about(role, vault_id)
+                        CHANNEL_TITLES[role.value], channel_about(role, vault_id), actor=actor
                     ).id
-                self._cloud.update_chat(existing[role], muted=True, archived=role != VaultChannelRole.INBOX)
-            self._cloud.add_to_folder(CHAT_FOLDER_TITLE, existing.values())
+                self._cloud.update_chat(
+                    existing[role], muted=True, archived=role != VaultChannelRole.INBOX, actor=actor
+                )
+            self._cloud.add_to_folder(CHAT_FOLDER_TITLE, existing.values(), actor=actor)
             return VaultLayout(
                 vault_id=vault_id,
                 files_channel_id=existing[VaultChannelRole.FILES],
@@ -177,20 +179,20 @@ class FakeVaultTransport:
                 inbox_channel_id=existing[VaultChannelRole.INBOX],
             )
 
-    def _sync_document_path(self, chat_id: int, message_id: int) -> Path:
-        message = self._cloud.message(chat_id, message_id)
+    def _sync_document_path(self, chat_id: int, message_id: int, *, actor: int) -> Path:
+        message = self._cloud.message(chat_id, message_id, actor=actor)
         if message is not None and message.edit_date is not None:
             raise IntegrityError(SYNC_MESSAGE_EDITED)
-        return self._cloud.document_path(chat_id, message_id)
+        return self._cloud.document_path(chat_id, message_id, actor=actor)
 
     def _observe(self, chat: FakeChat, truncated_at: int | None) -> None:
         seen = chat.last_message_id if truncated_at is None else truncated_at
         self._seen[chat.id] = max(self._seen.get(chat.id, 0), seen)
 
-    async def _fire(self, channels: tuple[int, ...]) -> bool:
+    async def _fire(self, channels: tuple[int, ...], actor: int) -> bool:
         # Report each arrival once even if the caller never lists that channel.
         for channel_id in channels:
-            current = await self._session.run(self._cloud.last_message_id, channel_id)
+            current = await self._session.run(self._cloud.last_message_id, channel_id, actor=actor)
             self._seen[channel_id] = max(self._seen.get(channel_id, 0), current)
         return True
 
