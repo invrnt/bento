@@ -199,6 +199,8 @@ pub(crate) mod test_app {
             storage_backend: storage_backend.to_string(),
             ..Settings::default()
         };
+        // Like the Python API fixtures: the API never creates the catalog, so migrate it first.
+        bento_infrastructure::db::migrate::run_migrations(&settings).expect("migrations");
         let options = CreateAppOptions {
             guard_environ: Some(HashMap::new()),
             openapi: false,

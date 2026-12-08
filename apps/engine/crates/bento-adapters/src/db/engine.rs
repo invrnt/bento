@@ -10,9 +10,9 @@
 //! same transaction right before it commits: the counterpart of SQLAlchemy's `before_flush`/`before_commit`
 //! listeners. Raw SQL executed on the connection is not captured, exactly like `text()` statements in Python.
 //!
-//! The schema comes from `schema.sql` (Alembic head `0016_folder_pin_position`). A new database is created from it
-//! and stamped with that revision; an existing one opens when its `alembic_version` is the head, or is upgraded in
-//! place through [`MIGRATIONS`] (every Alembic revision from `0001_initial_sqlite_schema`, ported in
+//! The schema comes from `schema.sql` (Alembic head `0016_folder_pin_position`). [`Database::open`] (migrations and
+//! tests) creates a new database from it and stamps it with that revision; an existing one opens when its
+//! `alembic_version` is the head, or is upgraded in place through [`MIGRATIONS`] (every Alembic revision from `0001_initial_sqlite_schema`, ported in
 //! `db::migrations`), with the same result as `alembic upgrade head`; an unknown (newer) revision is a clear error.
 
 use std::any::Any;
@@ -240,9 +240,24 @@ impl Drop for PooledConnection<'_> {
 }
 
 impl Database {
-    /// Open (or create) the catalog at `path`, creating the schema or upgrading it as needed.
+    /// Open (or create) the catalog at `path`, creating the schema or upgrading it as needed. Only migrations and
+    /// tests use it: the API and worker open the catalog with [`Database::open_existing`].
     pub fn open(path: impl AsRef<Path>) -> Result<Self, DbError> {
         Self::open_with(path, DatabaseOptions::default())
+    }
+
+    /// The catalog as Python's `create_session_factory` opens it: lazily, never creating or upgrading the schema and
+    /// without a revision check. Only `migrate` (or `api --migrate`, `daemon run`) brings it to head; until then
+    /// `/api/desktop/readiness` reports `database_not_migrated` and queries fail like they do in Python.
+    pub fn open_existing(path: impl AsRef<Path>) -> Result<Self, DbError> {
+        Self::open_with(
+            path,
+            DatabaseOptions {
+                migrate: false,
+                skip_schema_check: true,
+                ..DatabaseOptions::default()
+            },
+        )
     }
 
     pub fn open_with(path: impl AsRef<Path>, options: DatabaseOptions) -> Result<Self, DbError> {
@@ -284,9 +299,9 @@ impl Database {
         Ok(database)
     }
 
-    /// `create_session_factory(sqlite_url(path))`.
+    /// `create_session_factory(sqlite_url(path))`: never creates or upgrades the schema ([`Database::open_existing`]).
     pub fn from_url(database_url: &str) -> Result<Self, DbError> {
-        Self::open(sqlite_path_from_url(database_url))
+        Self::open_existing(sqlite_path_from_url(database_url))
     }
 
     pub fn path(&self) -> &Path {
@@ -441,7 +456,7 @@ pub fn configure_connection(connection: &Connection, busy_timeout: Duration) -> 
     Ok(())
 }
 
-/// `create_sqlite_engine` + `create_session_factory`: open the catalog of a `sqlite:///` URL.
+/// `create_sqlite_engine` + `create_session_factory`: open the catalog of a `sqlite:///` URL (no schema work).
 pub fn create_session_factory(database_url: &str) -> Result<Database, DbError> {
     Database::from_url(database_url)
 }
@@ -1047,5 +1062,26 @@ mod tests {
             PathBuf::from("/tmp/x/bento.sqlite3")
         );
         assert!(sqlite_url("/tmp/x.sqlite3").starts_with("sqlite:///"));
+    }
+
+    #[test]
+    fn open_existing_never_creates_or_upgrades_the_catalog() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("db").join("bento.sqlite3");
+        Database::open_existing(&path).unwrap();
+        assert!(!path.exists());
+        Database::from_url(&sqlite_url(&path)).unwrap();
+        assert!(!path.exists());
+        let connection = Connection::open(&path).unwrap();
+        assert_eq!(current_revision(&connection).unwrap(), None);
+        drop(connection);
+        let database = Database::open_existing(&path).unwrap();
+        let revision = database.with_conn(current_revision).unwrap();
+        assert_eq!(revision, None);
+        Database::open(&path).unwrap();
+        assert_eq!(
+            Database::open_existing(&path).unwrap().with_conn(current_revision).unwrap().as_deref(),
+            Some(head_revision())
+        );
     }
 }
