@@ -8,13 +8,13 @@ Use stable response envelopes for errors, not for successful resource responses 
 
 ## API Client
 
-Frontend owns one typed API client in `apps/web/src/api`. Feature hooks use that client and TanStack Query.
+Frontend owns one typed API client in `apps/web/src/api`. Feature hooks use that client (there is no TanStack Query).
 
 Do not duplicate endpoint URLs in feature components.
 
 ## External Integrations
 
-- Telegram Bot API local server: accessed only by `TelegramBlobStoreAdapter` and Telegram webhook interface.
+- Telegram (MTProto, the user's own account through Telethon): accessed only by the `adapters/telegram_mtproto` adapters (session, account, chats, vault transport, `MtprotoRemotePartStore`), which `TelegramVaultBlobStore` and the sync engine use through ports. There is no Bot API and no webhook.
 - ffmpeg: accessed only through media/thumbnail adapter code.
 - RapidOCR: accessed only through `OCRProviderPort` adapter.
 - llama.cpp server + managed GGUF model: accessed only through `EmbeddingProviderPort`/`EmbeddingRuntimePort` adapters; model files only through `ModelDownloaderPort`/`ModelStorePort`.
@@ -24,13 +24,9 @@ Do not duplicate endpoint URLs in feature components.
 
 Environment variables:
 
-- `STORAGE_BACKEND=local|telegram`
-- `TELEGRAM_BOT_TOKEN`
-- `TELEGRAM_API_ID`
-- `TELEGRAM_API_HASH`
-- `TELEGRAM_RAW_CHAT_ID`
-- `TELEGRAM_THUMBS_CHAT_ID`
-- `TELEGRAM_JOURNAL_CHAT_ID`
+- `STORAGE_BACKEND=telegram|local|fake` (default `telegram`; `fake` is the development fake cloud)
+- `BENTO_TELEGRAM_API_ID`, `BENTO_TELEGRAM_API_HASH` (Bento's own Telegram application, build configuration; see `docs/dev/telegram-credentials.md`)
+- `HOST`, `API_PORT`, `WEB_PORT`; headless API protection: `BENTO_API_TOKEN`, `BENTO_ALLOWED_HOSTS` (see `docs/security/threat-model.md`, adversary 9)
 - DB/cache/upload/model/journal/config paths.
 - Worker concurrency and feature toggles for OCR/embeddings.
 

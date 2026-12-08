@@ -188,6 +188,11 @@ make up                 # Docker Compose local mode
 
 Open the app at `http://127.0.0.1:5173`; the API is at `http://127.0.0.1:8000/api`.
 
+This development mode has no API authentication: browsers are kept out by Host, header and CORS checks, but any
+local process or other user on the machine can use the API. Run it only on a single-user machine, keep `HOST` on
+loopback, or set `BENTO_API_TOKEN` for API-only use (the browser UI does not send it). See the
+[threat model](docs/security/threat-model.md#9-another-process-user-or-host-that-can-reach-the-local-api).
+
 | Path | Purpose |
 | --- | --- |
 | `apps/api` | Python package `bento`: API and worker (domain, application, ports, adapters, infrastructure, interfaces). |

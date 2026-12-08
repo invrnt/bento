@@ -4,7 +4,8 @@
 
 - API: `python -m bento.interfaces.http.main` or equivalent Uvicorn target.
 - Worker: `python -m bento.interfaces.worker.main`.
-- Telegram webhook handler is mounted in FastAPI under `/api/telegram/webhook`.
+- Telegram has no inbound HTTP entrypoint: the API and worker reach the user's account through an in-process
+  Telethon (MTProto) client. The Bot API webhook was removed.
 - Desktop main: Electron entry under `apps/desktop/src/main`; it supervises packaged API/worker entrypoints and loads the compiled web renderer.
 
 ## HTTP Route Groups
@@ -15,8 +16,18 @@
 - Drive: `/api/drive/*`
 - Photos: `/api/photos/*`
 - Search: `/api/search`
-- Jobs/admin: `/api/jobs`, `/api/admin/reindex`
-- Telegram: `/api/telegram/webhook`
+- Jobs/admin: `/api/jobs`, `/api/admin/reindex`, `/api/admin/storage/reclaim`
+- Activity, trash and live updates: `/api/activity`, `/api/trash/*`, `/api/events` (Server-Sent Events)
+- Account and vault: `/api/account/*`, `/api/vault/*`
+- Telegram import and sharing: `/api/telegram/*`, `/api/assets/{asset_id}/share/telegram`
+- Devices, pairing and sync: `/api/devices/*`, `/api/pairing/*`, `/api/sync/*`
+- Backup and storage: `/api/backup/*`, `/api/storage/local`
+- Smart search and addons: `/api/smart-search/*`, `/api/addons/*`
+- Android imports: `/api/android/*`
+- Desktop readiness (not in the OpenAPI schema): `/api/desktop/readiness`
+- Fake cloud, development only (`STORAGE_BACKEND=fake`, not production): `/api/dev/fake-telegram/*`
+
+The full list is `docs/api/endpoint-map.md`.
 
 Keep routers thin: parse requests, call use cases, map errors.
 
