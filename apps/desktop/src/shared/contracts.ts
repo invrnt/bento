@@ -1,3 +1,7 @@
+/**
+ * The desktop host contract shared by main, preload and the web renderer. apps/web imports the bridge types from this
+ * file with `import type` (apps/web/src/features/onboarding/desktopHost.ts), so keep it free of runtime imports.
+ */
 export const BENTO_ORIGIN = "bento://app" as const;
 
 /** The only external page the renderer may ask the host to open (the one-time GitHub star invitation). */
@@ -54,9 +58,23 @@ export interface LifecycleStatus {
 /** "os": device keys are wrapped by the OS secure store; "file": the backend uses a 0600 key file. */
 export type SecureStorageMode = "os" | "file";
 
+/** Mirrors `NodeJS.Platform`, spelled out because the web app compiles this file without Node types. */
+export type DesktopPlatform =
+  | "aix"
+  | "android"
+  | "darwin"
+  | "freebsd"
+  | "haiku"
+  | "linux"
+  | "openbsd"
+  | "sunos"
+  | "win32"
+  | "cygwin"
+  | "netbsd";
+
 export interface PlatformMetadata {
   desktop: true;
-  platform: NodeJS.Platform;
+  platform: DesktopPlatform;
   arch: string;
   version: string;
   secureStorage: SecureStorageMode;
