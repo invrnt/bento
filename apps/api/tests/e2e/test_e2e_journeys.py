@@ -7,7 +7,6 @@ other in file order (first run → pairing → convergence → backup → inbox 
 
 from __future__ import annotations
 
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -359,8 +358,13 @@ class TestTelegramFirstJourneys:
         a = world.devices["a"]
         source_dir = world.root / "a-documents"
         source_dir.mkdir()
-        a.post("/backup/sources", {"path": str(source_dir), "label": "Documentos de A"})
-        time.sleep(1.5)  # the initial scan of the (empty) folder has run
+        source = a.post("/backup/sources", {"path": str(source_dir), "label": "Documentos de A"})
+
+        def scanned() -> bool:
+            items = a.get("/backup/sources")["items"]
+            return any(item["id"] == source["id"] and item["last_scan_at"] for item in items)
+
+        wait_until(scanned, timeout=15, message="the initial scan of the (empty) folder")
         write_settled(source_dir / "recien-llegado.txt", unique_bytes("recien-llegado"))
         wait_for_named_asset(a, "recien-llegado.txt", timeout=8)
 

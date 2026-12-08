@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import math
 import threading
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -11,6 +10,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from tests.fakes.model_host import BLOB_SIZE, FakeModelHost, running_model_host
+from tests.fakes.waiting import wait_until as poll_until
 from tests.integration.db.support import migrated_session_factory
 from tests.unit.models.model_fakes import ServiceKit, files_under, make_kit
 
@@ -49,11 +49,7 @@ def client_for(tmp_path: Path, kit: ServiceKit) -> TestClient:
 
 
 def wait_until(predicate: Any, timeout: float = 10.0) -> None:
-    deadline = time.monotonic() + timeout
-    while not predicate():
-        if time.monotonic() > deadline:
-            raise AssertionError("condition not reached in time")
-        time.sleep(0.005)
+    poll_until(predicate, timeout=timeout, interval=0.005)
 
 
 def test_journey_activate_pause_resume_verify_start_index_ready_remove(tmp_path: Path, host: FakeModelHost) -> None:

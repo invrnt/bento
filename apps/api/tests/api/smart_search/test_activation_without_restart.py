@@ -24,6 +24,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from tests.fakes.model_host import FakeModelHost, running_model_host
+from tests.fakes.waiting import wait_until
 from tests.integration.db.support import migrated_session_factory
 from tests.unit.models.model_fakes import fake_host_downloader, tiny_catalog
 
@@ -242,10 +243,7 @@ def test_remove_stops_the_server_and_search_falls_back_to_text(stack: Stack) -> 
     # The worker's next tick stops llama-server; the janitor drops the vectors.
     asyncio.run(stack.runtime.tick())
     assert not stack.endpoint_file.exists()
-    deadline = time.monotonic() + 10
-    while _alive(info.pid):
-        assert time.monotonic() < deadline, "llama-server is still running after removal"
-        time.sleep(0.05)
+    wait_until(lambda: not _alive(info.pid), timeout=10, interval=0.05, message="llama-server to stop after removal")
     assert asyncio.run(stack.janitor.sweep()) == (info.space_id,)
 
     # Turning it on again works in the same processes.

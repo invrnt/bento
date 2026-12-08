@@ -5,12 +5,12 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import httpx
 import pytest
 from tests.cli.conftest import invoke
+from tests.fakes.waiting import wait_until
 
 from bento.interfaces.cli.daemon import (
     Supervisor,
@@ -44,13 +44,7 @@ def base_environ(tmp_path: Path, **values: str) -> dict[str, str]:
 
 
 def wait_for(probe, timeout: float = 60.0):  # type: ignore[no-untyped-def]
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        value = probe()
-        if value:
-            return value
-        time.sleep(0.2)
-    raise AssertionError("timed out")
+    return wait_until(probe, timeout=timeout, interval=0.2)
 
 
 def test_daemon_run_writes_the_endpoint_serves_with_token_and_cleans_up(tmp_path: Path) -> None:

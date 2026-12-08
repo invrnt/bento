@@ -4,7 +4,6 @@ local storage, and the pairing link form."""
 from __future__ import annotations
 
 import io
-import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,6 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
+from tests.fakes.waiting import wait_until
 from tests.integration.storage_pipeline.support import RemoteSwitch, migrated_data_dir, pipeline_for
 from tests.unit.android.bridge_fakes import FakeContentImports, FakeMediaTools, FakeNotifier
 
@@ -50,13 +50,11 @@ def _jpeg(color: tuple[int, int, int] = (10, 20, 30)) -> bytes:
 
 
 def _wait_import(client: TestClient, import_id: str) -> dict[str, object]:
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline:
-        body = client.get(f"/api/android/imports/{import_id}").json()
-        if body["done"]:
-            return body
-        time.sleep(0.02)
-    raise AssertionError("import did not finish")
+    def finished() -> dict[str, object] | None:
+        body: dict[str, object] = client.get(f"/api/android/imports/{import_id}").json()
+        return body if body["done"] else None
+
+    return wait_until(finished, timeout=10, message=f"import {import_id} to finish")
 
 
 def test_imports_adopt_fd_handles_sanitize_names_and_dedupe(android, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
