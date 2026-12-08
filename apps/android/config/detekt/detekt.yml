@@ -6,8 +6,9 @@ complexity:
     ignoreDefaultParameters: true
   TooManyFunctions:
     active: false
+  # Counted in lines: the 140 -> 120 column rewrap made Compose functions taller without adding logic.
   LongMethod:
-    allowedLines: 80
+    allowedLines: 100
 naming:
   FunctionNaming:
     ignoreAnnotated: ["Composable", "Test"]
