@@ -1,4 +1,4 @@
-# Smart search spike (Stage 23)
+# Smart search spike
 
 A one-off measurement of the pinned embedding models on a real `llama-server`. Results are in `docs/research/embedding-models-2026.md` §Measured, and the raw numbers are in `results-2026-11-26.json`. This is not part of any test suite or local CI.
 

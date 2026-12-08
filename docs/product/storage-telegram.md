@@ -1,44 +1,23 @@
-> Superseded by `architecture/telegram-first.md` Bento uses the user's Telegram account via MTProto, not the Bot API. Kept for history.
-
 # Product: Storage And Telegram
 
 ## Scope
 
-Storage abstracts blob persistence. Local mode is required; Telegram mode is optional but part of MVP.
+Storage abstracts blob persistence behind `BlobStorePort`. The binding contract for Telegram storage and sync is
+[`architecture/telegram-first.md`](../architecture/telegram-first.md).
 
-## Local Storage
+## Backends (`STORAGE_BACKEND`)
 
-- `LocalBlobStoreAdapter` stores originals in local volumes.
-- Works with no Telegram config.
-- Used by default through `STORAGE_BACKEND=local`.
+- `local`: `LocalBlobStoreAdapter` keeps originals in local volumes; works with no Telegram account.
+- `telegram`: the user's own Telegram account over MTProto (Telethon). Bento creates a vault of private channels and
+  uploads end-to-end encrypted blobs as documents, split into parts (`telegram_part_size_mb`). Ingestion is
+  local-first: the blob is stored locally, then a `remote_upload` job uploads it and the local file becomes an LRU
+  cache entry (`cache_max_gb`). Blobs are downloaded on demand, with Range reads for streaming.
+- `fake`: the fake Telegram cloud for tests and demos; rejected in production.
 
-## Telegram Storage
+## Rules
 
-- Use local Telegram Bot API server in `--local` mode.
-- Private channels: `raw`, `thumbs`, `journal`.
-- Bot must be admin in channels.
-- Store Telegram identifiers in SQLite: `chat_id`, `message_id`, `file_id`, `file_unique_id`, `kind`.
-- Upload originals as documents.
-- Download blobs on demand.
-- Retry temporary failures.
-- Apply simple rate limiting.
-- Do not use Telegram history as business state.
-
-## Environment
-
-- `STORAGE_BACKEND=telegram`
-- `TELEGRAM_BOT_TOKEN`
-- `TELEGRAM_API_ID`
-- `TELEGRAM_API_HASH`
-- `TELEGRAM_RAW_CHAT_ID`
-- `TELEGRAM_THUMBS_CHAT_ID`
-- `TELEGRAM_JOURNAL_CHAT_ID`
-
-## Encryption
-
-Telegram adapter must accept encrypted blobs and must not assume plaintext.
-
-## Ownership
-
-Local storage maintainer: local storage.
-Telegram maintainer: Telegram storage.
+- SQLite holds Telegram identifiers (channel id, message id per part) and business state; Telegram history is never
+  business state, except the encrypted sync batches defined by the architecture contract.
+- Telegram only ever receives ciphertext; the adapter never assumes plaintext.
+- Bento's own `api_id`/`api_hash` ship as build configuration ([`dev/telegram-credentials.md`](../dev/telegram-credentials.md));
+  users never enter them.

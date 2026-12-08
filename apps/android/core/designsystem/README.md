@@ -42,7 +42,7 @@ Brand: `BrandMark(size, contentDescription?)`, `BrandLogo(markSize, label)`, `Be
 `bentoLoaderAnimatedVector()` (`R.drawable.avd_bento_loader`, the splash animation). Launcher: `@mipmap/ic_launcher`
 (adaptive with a monochrome layer); notifications use `@drawable/ic_stat_bento`.
 
-The full list with parameters is in the handoff and in the KDoc. Summary:
+The full list with parameters is in the KDoc. Summary:
 `BentoTopBar`, `StatusAvatar`, `BentoNavigationSuite`, `BentoButton`, `BentoIconButton`, `BentoFab`, `BentoTextField`,
 `CodeField` (+ `CrockfordCode`), `SegmentedButtons`, `BentoChip`, `BentoFilterChip`, `BentoSwitch`, `BentoSheet`
 (+ `rememberBentoSheetState`), `BentoDialog`, `Callout`, `AttentionCard`, `Badge`, `StatusDot`, `ProgressBar`,

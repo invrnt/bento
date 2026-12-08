@@ -69,7 +69,7 @@ The website includes the Geist and Geist Mono typefaces (SIL Open Font License 1
 
 ### Smart search
 
-Smart search (search by meaning) is off until you turn it on. The model is not included in the installers: Bento downloads it only when you turn the feature on, from the publisher's Hugging Face repository pinned to a commit or, if that is unavailable, from a copy on Bento's GitHub releases. Both copies must match the same SHA-256, pinned in the app. Bento shows the model's license in Settings › Smart search before the download and keeps a copy of it next to the downloaded file.
+Smart search (search by meaning) is off until you turn it on. The model is not included in the installers: Bento downloads it only when you turn the feature on, from the publisher's Hugging Face repository pinned to a commit. The file must match a SHA-256 pinned in the app. Bento shows the model's license in Settings › Smart search before the download and keeps a copy of it next to the downloaded file.
 
 | Component | What it is | License |
 |---|---|---|

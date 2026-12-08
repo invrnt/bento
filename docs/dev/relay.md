@@ -42,7 +42,7 @@ Bento connects with WebSockets, so the configured value uses the `wss://` scheme
 gh variable set BENTO_RELAY_URL --body "wss://bento-relay.<account>.workers.dev"
 ```
 
-It is not a secret (it ships inside every build), so a repository **variable** is enough. The desktop release workflow writes it into `resources/build-config.json`; headless and development runs read the `BENTO_RELAY_URL` environment variable. It also appears in Ajustes › Avanzado › relay.
+It is not a secret (it ships inside every build), so a repository **variable** is enough. `release-build.yml` reads that variable and local release builds read the [release environment](releasing.md#release-environment); release builds write it into `resources/build-config.json`; headless and development runs read the `BENTO_RELAY_URL` environment variable. It also appears in Ajustes › Avanzado › relay.
 
 ## Local development
 

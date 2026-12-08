@@ -139,14 +139,8 @@ Work reaches `main` as a squash-merged pull request. A repository ruleset on `ma
 
 ## 6. Local signed APK release
 
-Releases of record go through `scripts/release/bento-release`, which runs `apps/android/scripts/release.sh` and publishes `android-vX.Y.Z` (see [releasing](releasing.md) and [Android release](android-release.md)). The manual steps it automates:
-
-1. Prerequisites: the release keystore outside the repo and backed up offline (for example `~/.config/bento/android-release.jks`), its passwords supplied through environment variables or `~/.gradle/gradle.properties` (never in git or logs), and the production Telegram `api_id` / `api_hash` and `site_url` build values.
-2. Tag the commit that is on `main`: `git tag -s android-vX.Y.Z <sha>`, with `versionCode`/`versionName` bumped in the same commit.
-3. Gate: `scripts/local-ci.sh --ref android-vX.Y.Z --full --benchmarks --record ~/.local/state/bento/local-ci.md`. It must pass on exactly the tagged commit.
-4. Build in a clean worktree of the tag: `./gradlew :app:assembleRelease -PbentoAbis=arm64-v8a,x86_64` with the signing properties, using the same JDK and Python as the gate.
-5. Verify: `apksigner verify --verbose --print-certs app-release.apk` (the SHA-256 must equal the fingerprint in the site's `assetlinks.json`), `sha256sum` the APK, generate and sign the update-manifest entry, and install over the previous release to confirm the in-app update.
-6. Publish: `gh release create android-vX.Y.Z app-release.apk SHA256SUMS <manifest> --notes-file …`, then deploy the site (`npm --prefix apps/site run deploy`, which runs `check:placeholders` first).
+Android releases go through `scripts/release/bento-release`, which runs `apps/android/scripts/release.sh`; the gate is
+the recorded `--full` run above. See [Android release](android-release.md) and [releasing](releasing.md).
 
 ## 7. Script reference
 
@@ -162,6 +156,6 @@ The exit code is 0 when every step passes, 1 when any step fails, and 2 for a us
 
 ## 8. Releases
 
-Releases of record are made locally with `scripts/release/bento-release` ([releasing](releasing.md)): one product version in `VERSION` (checked against every manifest by the `release` component), signed tags `vX.Y.Z` (desktop, CLI, backend) and `android-vX.Y.Z`, a dry-run build by default into `dist/release/<version>/`, `SHA256SUMS` signed with `ssh-keygen -Y sign`, CycloneDX SBOMs, release notes from `CHANGELOG.md`, and an explicit `publish` step (`gh release create --draft`, inventory check, then publish). A release build requires a `PASS` entry in the evidence log for the release commit (or one with the same tree), in addition to a green CI run on `main`. Version bumps use `bento-release version bump`.
-
-Windows, macOS and Linux arm64 packages are built either on those machines or by the manual `release-build.yml` workflow, unsigned, and merged with `bento-release import`. Signing keys never go into GitHub Actions: signing happens on the maintainer's machine ([continuous integration](ci.md#security)).
+A release build (`bento-release build --release`) requires a `PASS` entry in the evidence log for the release commit
+(or one with the same tree), in addition to a green CI run on `main`. Everything else about versions, tags, signing
+and publishing is in [releasing](releasing.md).

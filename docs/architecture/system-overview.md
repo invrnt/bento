@@ -40,11 +40,11 @@ See `architecture/desktop-runtime-settings.md` for lifecycle, configuration prec
 
 ## Replaceable Adapters
 
-- Blob storage: local, Telegram, future stores.
+- Blob storage: local, Telegram (vault), development fake cloud.
 - OCR: RapidOCR, mock, disabled.
 - Embeddings: managed GGUF model (EmbeddingGemma 2, pinned and SHA-256 verified) on a worker-supervised local llama.cpp server bound to a Unix socket or loopback with a per-launch key, custom GGUF (advanced), mock, disabled. Vectors are tagged by embedding space (`api/smart-search-contract.md`, `design/smart-search.md`).
-- Vector DB: sqlite-vec now, future replacement.
-- Jobs: SQLite queue now, future queue.
+- Vector DB: sqlite-vec.
+- Jobs: SQLite queue.
 - UI surfaces: Drive and Photos replaceable without changing domain.
 
 ## Mandatory Failure Behavior

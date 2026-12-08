@@ -2,8 +2,10 @@
 
 Distribution v1 (`docs/product/android.md` §2): signed APKs (arm64-v8a and universal) attached to a GitHub
 release `android-vX.Y.Z`, plus one Ed25519-signed update-manifest entry per APK. The app's updater (`core/update`)
-reads that manifest. **Everything builds, signs and verifies locally**: there is no Android release workflow, and
-`scripts/release.sh` never pushes, tags or publishes; it prints the `gh` command for the owner.
+reads that manifest. **Signing and verification happen locally**: `release-build.yml` can build the unsigned APKs
+(`release.sh --unsigned`) and a maintainer signs them with `release.sh --sign-only`, or `release.sh` builds and signs
+in one go. No signing key reaches GitHub Actions, and `scripts/release.sh` never pushes, tags or publishes; it prints
+the `gh` command for the owner.
 
 ## Versions
 
@@ -92,12 +94,10 @@ scripts/release.sh --dry-run --abi universal --version 0.1.1
 python3 -m http.server 8799 --bind 127.0.0.1 --directory build/release-dry-run/feed &
 adb install build/release-dry-run/feed/download/android-v0.1.0/bento-android-0.1.0-universal.apk
 adb reverse tcp:8799 tcp:8799      # the app's 127.0.0.1:8799 reaches the host feed
-# open Ajustes › Acerca de › Actualizaciones (or the card) → Descargar → Instalar → system confirmation
+# open Ajustes › Acerca de › Actualizaciones → Descargar → Instalar → system confirmation
 ```
 
-Until `feature/settings` places `UpdateRow()`/`UpdateCard()`, the update UI is only reachable in a build that renders
-them; the update flow was verified (0.1.1 → 0.1.2 on an API 35 emulator) by overlaying both on `MainActivity` in an
-uncommitted patch. The app being updated must be signed by the same key, so uninstall a debug build first.
+The app being updated must be signed by the same key, so uninstall a debug build first.
 
 Never publish dry-run artifacts: they are signed by a test key.
 
@@ -152,8 +152,9 @@ signatures during a key rotation).
   `PackageInstaller` session with `USER_ACTION_REQUIRED` (never silent). "Instalar apps desconocidas" is checked first
   and opened from the card when off; the user cancelling the system dialog returns to "Lista para instalar".
 - Daily background check: WorkManager, unmetered network, battery not low; it only checks.
-- UI: `UpdateCard()` (calm card, hidden after "Ahora no" for that version) and `UpdateRow()` for Ajustes › Acerca de;
-  strings in `core/strings/.../strings_update.xml`. Goldens: `core/update/screenshots/`.
+- UI: `UpdateRow()` in Ajustes › Acerca de (`app` `SettingsDestinations.kt`). `UpdateCard()` (calm card, hidden after
+  "Ahora no" for that version) exists but no screen places it. Strings in `core/strings/.../strings_update.xml`.
+  Goldens: `core/update/screenshots/`.
 
 ## Debug code in release
 
@@ -161,4 +162,4 @@ Compiled out (checked by `release.sh`): debug source sets (kitchen sink, specime
 shortcuts), Compose test/tooling manifests, `debuggable`. Still present but runtime-gated: `DebugOptions` (dev endpoint
 file, only written when `EngineBuildInfo.debugTools`, which is `BuildConfig.DEBUG`) and the Python `fake_telegram`
 adapter (imported by `infrastructure/runtime.py`; `interfaces/android/engine.py` refuses the fake backend in
-production). Removing those needs changes in `core/engine` / `apps/api`.
+production).

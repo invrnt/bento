@@ -31,8 +31,7 @@ Run times are not documented here: look at a recent run on the
 - **Labeler** labels pull requests by the area they touch.
 - `.github/dependabot.yml` opens grouped monthly updates for GitHub Actions, npm, uv and Gradle.
 
-`cli-release.yml` and `desktop-release.yml` were removed: releases are built and signed with the local release
-tool ([releasing](releasing.md)).
+Releases are signed and published with the local release tool, never from Actions ([releasing](releasing.md)).
 
 ### CI (`ci.yml`)
 

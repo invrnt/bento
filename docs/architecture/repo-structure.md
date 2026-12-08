@@ -44,7 +44,7 @@ docs/
   security/       Security reviews
 scripts/
   local-ci.sh     Local CI gate (see testing/merge-gates.md)
-  doctor/ setup/ seed/ smoke/ install/ release/ benchmark/ spikes/ pre_commit/
+  doctor/ setup/ seed/ smoke/ install/ release/ benchmark/ spikes/ pre_commit/ fixtures/ readme/
   build-addons.sh, build-llama-server.{sh,ps1}
 docker/
   api.Dockerfile

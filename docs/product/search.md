@@ -27,7 +27,7 @@ Global search finds assets, folders, photos, videos, documents, PDF pages, OCR b
 - Search by textual metadata.
 - Filter/boost by date.
 - Filter by type.
-- Semantic image search when embeddings are indexed.
+- Search by meaning when smart search is on (images through their OCR text and metadata).
 - Grouped UI results.
 - Type filters.
 - Match explanation for every result.
@@ -51,7 +51,7 @@ Rules:
 - If query describes a scene, boost vector score.
 - If query contains date/month/year, apply temporal filter or boost.
 - If embeddings are disabled/unavailable, vector score is omitted.
-- With smart search the weights are `HYBRID_WEIGHTS_BY_INTENT` (general: text 0.35, vector 0.45, metadata 0.10, recency 0.10). Without it, text-only search uses `WEIGHTS_BY_INTENT` without `vector`, renormalised, as before. Both are in `domain/search_scoring.py`.
+- With smart search the weights are `HYBRID_WEIGHTS_BY_INTENT` (general: text 0.35, vector 0.45, metadata 0.10, recency 0.10). Without it, text-only search uses `WEIGHTS_BY_INTENT` without `vector`, renormalised. Both are in `domain/search_scoring.py`.
 - With smart search, text found only in a file, folder or album name counts `NAME_ONLY_TEXT_WEIGHT` (0.5) of text found in the file's content.
 
 ### Lexical matching (`domain/search_terms.py`)
@@ -68,10 +68,10 @@ Contract: `api/smart-search-contract.md`. Design: `design/smart-search.md`.
 - Queries are embedded with the model's query prefix; documents are embedded with the document prefix and the file name as title.
 - An asset's `vector_score` is the best cosine among its chunks (≤ 16 chunks of ≤ 512 tokens).
 - A vector hit counts only at or above the model's calibrated floor for the space's dims (`min_similarity` in the manifest, 0.60 at 768 for EmbeddingGemma 2) and within `similarity_margin` (0.15) of the query's best hit. Below that it is not a result, and `semantic` does not appear. Kept hits are rescaled from the floor to the best hit before fusion (`api/smart-search-contract.md` §Embedding spaces).
-- Vector search is used only while `search_available` (`ready` or `indexing`). In every other state, and whenever the API cannot reach the local embedding server, search silently uses name, folder, OCR, metadata and FTS as today, and `semantic` never appears in `match_reasons`.
-- v1 is text only. Photos match by meaning through their OCR text and metadata (album, place, date, file name), not their pixels (D5).
-- Android does not offer it in v1 (D6).
-- Default space: EmbeddingGemma 2 at 768 dims (D1, D9; 512 until 2026-11-27, existing 512 spaces keep working). Measured on a Ryzen 7 5800H: about 21 ms per query embedding at p50.
+- Vector search is used only while `search_available` (`ready` or `indexing`). In every other state, and whenever the API cannot reach the local embedding server, search silently uses name, folder, OCR, metadata and FTS, and `semantic` never appears in `match_reasons`.
+- Text only. Photos match by meaning through their OCR text and metadata (album, place, date, file name), not their pixels (D5).
+- Android does not offer it (D6).
+- Default space: EmbeddingGemma 2 at 768 dims (D1, D9; 512-dim spaces keep working). Measured on a Ryzen 7 5800H: about 21 ms per query embedding at p50.
 
 ## Explanation
 

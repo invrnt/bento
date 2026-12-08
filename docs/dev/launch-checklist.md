@@ -1,29 +1,36 @@
 # Launch checklist (owner actions)
 
-The Telegram-first program is implemented and tested end to end against the simulated Telegram cloud. These steps need the owner's accounts, keys, or decisions and cannot be automated from the repository.
+What is still pending and needs the owner's accounts, certificates, devices or decisions. One-time setup that is
+already done is documented where it is used: [releasing](releasing.md#one-time-setup-owner) (release key, release
+environment, tools), [Telegram API credentials](telegram-credentials.md), [pairing relay](relay.md),
+[public site](site.md), [update-manifest key](../desktop/releasing.md), [Android keystore](android-release.md) and
+the [required CI check](ci.md#the-required-check).
 
-## Required before the first public release
+## Pending
 
-1. **Telegram API credentials** — done: kept in the gitignored root `.env`, which `~/secure/release.env` reads. register Bento at <https://my.telegram.org> (API development tools) and keep `BENTO_TELEGRAM_API_ID` / `BENTO_TELEGRAM_API_HASH` in the local [release environment](releasing.md#release-environment); `release-build.yml` also receives them as secrets of the `release-build` GitHub environment (only `v*` tags may use it), since they ship inside every binary anyway. See [telegram-credentials.md](telegram-credentials.md). Without them, sign-in reports `telegram_not_available`.
-2. **Real-account smoke test** — with the credentials in your local env, run Bento with `STORAGE_BACKEND=telegram` against a secondary Telegram account: QR sign-in, vault creation, upload/download of a large video (> 512 MiB to exercise parts), streaming, a second device by code, removal, recovery. The fake cloud mirrors Telegram's behaviour but cannot prove flood limits, file-reference refresh, or `auth.acceptLoginToken` restrictions on real servers.
-3. **Pairing relay** — done: deployed; its URL is in the root `.env`. `cd apps/relay && npx wrangler login && npm run deploy` (Workers Free plan is enough; check `ratelimits[0].namespace_id` is unique in the account), then set `BENTO_RELAY_URL=wss://bento-relay.<subdomain>.workers.dev` in the release environment. See [relay.md](relay.md). Redeploy after relay changes.
-4. **Update signing key** — done: `~/bento-update-signing.pem`, wired into `~/secure/release.env`; keep the offline backup. `npm --prefix apps/desktop run release:sign-manifest -- --generate-key ~/bento-update-signing.pem`; point `BENTO_UPDATE_SIGNING_KEY_FILE` at the PEM and set `BENTO_UPDATE_PUBLIC_KEY` to the printed public key in the release environment; keep an offline encrypted backup. See [../desktop/releasing.md](../desktop/releasing.md).
-5. **Legal review** — done for the public site: the privacy, terms and security pages in `apps/site` are final (Humans Corporation S.A.S.) and deployed; `docs/legal/**` only links to them. Still recommended: a lawyer reviews them, and a decision on whether the smart-search model’s CC BY-NC 4.0 license matters for you (see `docs/legal/en/third-party-notices.md`).
-6. **Telegram API terms** — confirm with counsel the reading applied in the product: data obtained from Telegram (Inbox, imports) is never sent to OCR/embeddings (§1.5); Bento discloses that it uses the Telegram API and is not affiliated with Telegram (§2.2–2.3); automatic Inbox reactions are documented to users (§1.4).
-7. **Public site** — done (2026-11-25): deployed to https://bentocloud.app. `npm --prefix apps/site run deploy` after the legal review, add the custom domain, then set `BENTO_PUBLIC_SITE_URL`. See [site.md](site.md).
-8. **License** — done: AGPL-3.0-only (`LICENSE`).
-9. **Android signing keystore** — done (2026-11-25): `~/secure/bento-android-release.jks`, alias `bento`, passphrase-protected; its SHA-256 is in `apps/site/site.config.json` and `~/secure/release.env`. Keep an offline backup. generate the release keystore once (`keytool -genkeypair … -storetype PKCS12 -keyalg RSA -keysize 4096`), keep it and its passwords offline and in a password manager (losing it breaks updates for every user), pin its SHA-256 as `BENTO_ANDROID_CERT_SHA256` and publish it in `/.well-known/assetlinks.json`. Android releases are built and signed locally with `apps/android/scripts/release.sh`, which signs the Android update-manifest entries with the same key as step 4. See [android-release.md](android-release.md).
-10. **Release signing key** — done (2026-11-25): `~/.ssh/bento_release_ed25519` (passphrase-protected) is in `scripts/release/allowed_signers` and local git signs tags with it. Remaining: register `~/.ssh/bento_release_ed25519.pub` on GitHub as an SSH *signing* key so tags show as Verified. create the SSH key that signs every release's `SHA256SUMS`, add its public line to `scripts/release/allowed_signers` (replacing the `[[COMPLETAR]]` line), register it on GitHub as a signing key and configure `git tag -s` with it. See [releasing.md](releasing.md#keys).
-11. **Release machine tools** — `dpkg` and `fakeroot` are installed. Still needed: access to a Windows x64 machine and macOS machines (Apple silicon and Intel) with the code-signing certificates, because those packages cannot be built on Linux. Until certificates exist, the manual `release-build.yml` workflow builds them unsigned on GitHub-hosted runners. See [releasing.md](releasing.md#building-on-windows-and-macos).
-12. **Branch protection** — a repository ruleset on `main` requires the `CI result` check from GitHub Actions and linear history (squash merges; admins may bypass for fast-forward pushes). See [continuous integration](ci.md#the-required-check).
-13. **Code of Conduct contact** — done: `conduct@bentocloud.app` (Cloudflare Email Routing forwards it to the owner), and private vulnerability reporting is enabled.
+1. **Windows and macOS code signing** ([#67](https://github.com/invrnt/bento/issues/67)). Bento has applied to the
+   SignPath Foundation program for Windows ([code signing policy](../../CODE_SIGNING.md)); macOS has no certificate.
+   Until then `release-build.yml` builds both unsigned ([releasing](releasing.md#building-on-windows-and-macos)).
+2. **Windows and macOS machines with the certificates**, for the local signed-build route
+   ([releasing](releasing.md#building-on-windows-and-macos)).
+3. **Counsel review.** The reading of the Telegram API terms applied in the product: data obtained from Telegram
+   (Inbox, imports) is never sent to OCR/embeddings (§1.5); Bento discloses that it uses the Telegram API and is not
+   affiliated with Telegram (§2.2–2.3); automatic Inbox reactions are documented to users (§1.4). Also the
+   smart-search model's Gemma Prohibited Use Policy line and whether Bento's terms should link it (decision D2 in
+   [smart search](../design/smart-search.md#decisions-maintainer-2026-11-2627)).
+4. **Manual checks not run yet:** the real-model smart-search pass on macOS and Windows
+   ([smart search](smart-search.md)); the photo-backup emulator journeys and the physical-device check
+   ([photo backup](../design/photo-backup.md), [Android performance](android-performance.md)).
 
 ## Recommended
 
+- An external security audit of the crypto and pairing protocols before 1.0 (see the residual risks in
+  [`docs/design/telegram-first.md`](../design/telegram-first.md)).
 - Publish installers also under version-free names so the site can link straight to the latest files.
-- Run `make e2e` (multi-process journeys, ~2–3 min) before every release in addition to `make test`.
-- Plan an external security audit of the crypto and pairing protocols before 1.0 (see the residual risks in `docs/design/telegram-first.md`).
 
 ## Deferred features (specified, not built)
 
-An iPhone app, files on demand in the OS file manager and public links for non-Telegram recipients are specified in `docs/product/telegram-first-experience.md` § Deferred and need their own programs. Shared spaces (the family cloud) have their program in `docs/design/shared-spaces.md`.
+An iPhone app, files on demand in the OS file manager and public links for non-Telegram recipients
+([`docs/product/telegram-first-experience.md`](../product/telegram-first-experience.md) § Deferred), and
+search by meaning on the phone ([smart search, Android decision](../design/smart-search.md#android-decision)).
+Shared spaces (the family cloud) have their program in `docs/design/shared-spaces.md`.

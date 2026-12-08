@@ -23,9 +23,9 @@ You do not need every toolchain. Install only what your change needs.
 
 | Part                                    | You need                                                                                  | Guide                                                                                |
 | --------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Web UI (`apps/web`)                     | Node 22+ and npm                                                                          | [README › Quick start](README.md#quick-start)                                        |
-| Backend API, worker, CLI (`apps/api`)   | Python 3.12+ and [uv](https://docs.astral.sh/uv/) `>=0.11,<0.13` (ffmpeg optional)        | [README › For developers](README.md#for-developers), [CLI](docs/dev/cli.md)          |
-| Desktop app (`apps/desktop`)            | Node 24 (22.17 to 25 works for development) plus the web and backend requirements         | [README › Desktop](README.md#desktop), [releasing](docs/desktop/releasing.md)        |
+| Web UI (`apps/web`)                     | Node 22+ and npm                                                                          | [developer docs](docs/dev/README.md)                                                 |
+| Backend API, worker, CLI (`apps/api`)   | Python 3.12+ and [uv](https://docs.astral.sh/uv/) `>=0.11,<0.13` (ffmpeg optional)        | [developer docs](docs/dev/README.md), [CLI](docs/dev/cli.md)                         |
+| Desktop app (`apps/desktop`)            | Node 24 (22.17 to 25 works for development) plus the web and backend requirements         | [first run](docs/desktop/install-first-run.md), [releasing](docs/desktop/releasing.md) |
 | Android app (`apps/android`)            | JDK 17, Android SDK, Git LFS, the Android Python wheels (built once)                      | [docs/dev/android.md](docs/dev/android.md)                                           |
 | Pairing relay (`apps/relay`)            | Node 22+ and Wrangler                                                                     | [docs/dev/relay.md](docs/dev/relay.md)                                               |
 | Public site (`apps/site`)               | Node 22+                                                                                  | [docs/dev/site.md](docs/dev/site.md)                                                 |

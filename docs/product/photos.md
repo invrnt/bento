@@ -27,7 +27,7 @@ Photos provides a Google Photos-like local experience for image and basic video 
 - Date edits and rotation never touch the original file; they sync as asset fields.
 - Albums are metadata collections; assets can belong to multiple albums.
 - Favorites are stored on assets.
-- Videos are supported at basic preview/playback level; no deep video indexing in MVP.
+- Videos are supported at basic preview/playback level; no deep video indexing.
 
 ## UI States
 

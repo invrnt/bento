@@ -1,17 +1,17 @@
-# Desktop Bridge — Telegram-First Additions
+# Desktop Bridge — Telegram-First Members
 
-Status: binding contract for the web renderer. Source of truth for types: `apps/desktop/src/shared/contracts.ts`. Security model: `architecture/desktop-runtime-settings.md` (unchanged guarantees: `contextIsolation`, sandbox, CSP, navigation blocking, allowlisted IPC, payload validation on both sides, log redaction; no generic filesystem, shell, or process access).
+Binding contract for the web renderer. Source of truth for types: `apps/desktop/src/shared/contracts.ts`. Security model: `architecture/desktop-runtime-settings.md` (unchanged guarantees: `contextIsolation`, sandbox, CSP, navigation blocking, allowlisted IPC, payload validation on both sides, log redaction; no generic filesystem, shell, or process access).
 
 `window.bento` exists only in the desktop app. Feature-detect every member (`window.bento?.preferences`) so the same renderer still works in the browser/headless mode, where these capabilities simply do not exist.
 
-## Breaking Changes To Existing Members
+## Base Members
 
-| Member | Before | Now | Renderer action |
-|---|---|---|---|
-| `platform().secureStorage` | `"available" \| "unavailable"` | `"os" \| "file"` | `"os"`: device keys are wrapped by the OS store. `"file"`: the backend keeps its key in a `0600` file; show the Advanced notice "protege esta carpeta". Replace `=== "available"` checks. |
-| `platform().locale` | – | BCP 47 OS locale (e.g. `"es-CO"`) | Optional input for language/number formatting. |
-| `settings.probe()` | kinds incl. `"telegram"`, optional `secrets` | kinds `"writable-directory" \| "model-file" \| "ffmpeg" \| "ocr"`; no `secrets` field | Remove the Bot API connection test. Extra fields are rejected with `TypeError`. |
-| `settings.apply().secrets` | any key | only keys in the desktop secret allowlist, which is now **empty** | Send `secrets: {}`. Any secret key is rejected with `TypeError` (Telegram sessions/keyrings live in the backend key store, never in settings). |
+| Member | Value | Renderer action |
+|---|---|---|
+| `platform().secureStorage` | `"os" \| "file"` | `"os"`: device keys are wrapped by the OS store. `"file"`: the backend keeps its key in a `0600` file; show the Advanced notice "protege esta carpeta". |
+| `platform().locale` | BCP 47 OS locale (e.g. `"es-CO"`) | Optional input for language/number formatting. |
+| `settings.probe()` | kinds `"writable-directory" \| "model-file" \| "ffmpeg" \| "ocr"`; no `secrets` field | Extra fields are rejected with `TypeError`. |
+| `settings.apply().secrets` | the desktop secret allowlist is **empty** | Send `secrets: {}`. Any secret key is rejected with `TypeError` (Telegram sessions/keyrings live in the backend key store, never in settings). |
 
 ## Types
 
@@ -45,11 +45,11 @@ export interface SavePdfRequest { suggestedName?: string }
 export interface SavePdfResult { saved: boolean; fileName?: string }
 ```
 
-## Bridge Additions
+## Telegram-First Members
 
 ```ts
 interface BentoDesktopBridge {
-  // existing: platform, pickDirectory, pickFile, settings, lifecycle, updates
+  // also: platform, pickDirectory, pickFile, settings, lifecycle, updates
   preferences: {
     get(): Promise<DesktopPreferences>;
     set(patch: DesktopPreferencesPatch): Promise<DesktopPreferences>;
@@ -70,7 +70,7 @@ interface BentoDesktopBridge {
 | `savePageAsPdf` | `bento:save-page-as-pdf` | optional `suggestedName` only: 1–120 chars, no path separators, control or reserved characters, no leading dot, not a Windows reserved name |
 | `openRepository` | `bento:open-repository` | no payload |
 
-All channels also require the `bento://app` origin (existing rule).
+All channels also require the `bento://app` origin.
 
 ### `preferences`
 
@@ -119,9 +119,9 @@ Unknown targets from a newer desktop build should fall back to Actividad.
 
 **Renderer uses it for:** the one-time GitHub star invitation (`apps/web/src/features/feedback/starPrompt.tsx`): a single toast (20 s, paused on hover, with its own close button) shown at most once per device, only in the desktop app, from the third app start, at least three days after the first one and a minute into the session, never during onboarding. Showing it records it as answered in `localStorage` (`bento.starPrompt`).
 
-### `updates` (behavior change, same API)
+### `updates`
 
-- Packaged builds check metadata at startup and every 6 h. With `autoDownloadUpdates`, an available update is downloaded and verified in the background (all existing hash/size/manifest/feed checks and fail-closed rules still apply).
+- Packaged builds check metadata at startup and every 6 h. With `autoDownloadUpdates`, an available update is downloaded and verified in the background (hash/size/manifest/feed checks and fail-closed rules from `desktop-runtime-settings.md` apply).
 - `status: "downloaded"` is the **ready** state: show `Reiniciar para actualizar` (`installMode: "automatic"`) or `Instalar actualización…` (`"manual"`, Linux `.deb`) and call `updates.install()` only on explicit user action. The tray offers the same action.
 - Verification failures surface as `status: "error"` with a bounded `error.code` (`updates_*`); nothing is staged and the next 6 h cycle retries.
 - Development builds never check automatically.
@@ -143,12 +143,12 @@ Unknown targets from a newer desktop build should fall back to Actividad.
 | `BENTO_TELEGRAM_API_ID`, `BENTO_TELEGRAM_API_HASH`, `BENTO_RELAY_URL`, `BENTO_PUBLIC_SITE_URL` | present in build configuration | Packaged: from `resources/build-config.json` only (inherited values stripped). Development: from the parent environment. Values are validated (id digits, 32-hex hash, `wss:`/`https:` relay, `https:` site; loopback `ws:`/`http:` allowed only in development); invalid ones are dropped and logged by key name. |
 | `ENVIRONMENT` | packaged builds | `production` (the backend refuses `STORAGE_BACKEND=fake`). Unpackaged runs keep the inherited value. |
 | `STORAGE_BACKEND` | unpackaged and `BENTO_DEV_STORAGE_BACKEND=fake` | `fake`. Packaged builds strip an inherited `STORAGE_BACKEND=fake`. |
-| existing | always | `BENTO_RUNTIME_MODE=desktop`, `HOST=127.0.0.1`, `DATA_DIR`, `BENTO_DESKTOP_ORIGIN` |
+| base | always | `BENTO_RUNTIME_MODE=desktop`, `HOST=127.0.0.1`, `DATA_DIR`, `BENTO_DESKTOP_ORIGIN` |
 | `BENTO_DESKTOP_API_TOKEN` | API process only | a fresh per-launch token for each API process; inherited values are stripped from every sidecar. The backend moves it (and `BENTO_DEVICE_WRAPPING_KEY`) out of `os.environ` at start, so children never inherit either. |
 
-`API_PORT` and `--port` are no longer passed: the API binds `127.0.0.1:0` and prints `BENTO_API_READY {"port":N}` on stdout once it accepts connections; main reads the port only from that line. `BENTO_SIDECAR_PATH` (development override of the sidecar executable) is ignored by packaged builds and never forwarded.
+`API_PORT` and `--port` are not passed (an inherited `API_PORT` is stripped): the API binds `127.0.0.1:0` and prints `BENTO_API_READY {"port":N}` on stdout once it accepts connections; main reads the port only from that line. `BENTO_SIDECAR_PATH` (development override of the sidecar executable) is ignored by packaged builds and never forwarded.
 
-No Bot API variables (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_*_CHAT_ID`, webhook secret, `BENTO_ENCRYPTION_KEY`) are forwarded any more; stored legacy desktop secrets are deleted on startup (without decrypting or logging them).
+Legacy Bot API variables (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_*_CHAT_ID`, webhook secret, `BENTO_ENCRYPTION_KEY`) are never forwarded; stored legacy desktop secrets (`LEGACY_SECRET_SETTING_KEYS`) are deleted on startup without decrypting or logging them.
 
 ## Backend Endpoints Main Calls
 
@@ -157,6 +157,6 @@ All through the authenticated loopback client (`Authorization: Bearer <per-launc
 | Call | Shape expected |
 |---|---|
 | `GET /api/activity` | `Activity` from `api/telegram-first-endpoints.md` (`summary`, `uploads`, `downloads`, `attention[{id, kind, action, params}]`; `params.retry_after_seconds` is used for flood waits) |
-| `GET /api/backup/policy`, `PATCH /api/backup/policy {paused}` | `{paused, pause_on_battery, bandwidth_limit_kbps, on_battery, effective_paused}` |
+| `GET /api/backup/policy`, `PATCH /api/backup/policy {paused}` | `{paused, pause_on_battery, bandwidth_limit_kbps, on_battery, effective_paused, camera_auto, include_videos}` (main reads `paused`) |
 | `POST /api/backup/power {on_battery}` | policy |
-| `POST /api/assets/upload` | existing multipart contract |
+| `POST /api/assets/upload` | multipart contract (`api/asset-upload-contract.md`) |

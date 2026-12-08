@@ -33,9 +33,9 @@ Keep routers thin: parse requests, call use cases, map errors.
 
 ## Frontend Routes
 
-Assumption: Vite SPA with client-side routing.
+Vite SPA with client-side routing (`apps/web/src/routes/routeConfig.ts`).
 
-- `/`: redirect to `/photos` or last active mode.
+- `/`: redirect to `/photos`.
 - `/search`: global search results.
 - `/photos`: timeline.
 - `/photos/:assetId`: lightbox/deep link.
@@ -46,7 +46,10 @@ Assumption: Vite SPA with client-side routing.
 - `/drive/folders/:folderId`: folder browser.
 - `/documents`: document filtered search/list.
 - `/jobs`: job status.
-- `/settings`: settings and storage status.
+- `/activity`: activity feed.
+- `/trash`: trash.
+- `/settings`, `/settings/:section`: settings and storage status.
+- `/join`: pairing link landing (`/join#...`).
 
 The sidebar and top global search bar remain visible on all main routes.
 

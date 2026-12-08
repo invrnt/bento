@@ -1,10 +1,10 @@
 # Telegram-First Architecture
 
-Status: binding contract for the Telegram-first storage and sync design. It supersedes the Bot API storage design in `product/storage-telegram.md` and the "multi-PC sync" non-goal.
+Binding contract for the Telegram-first storage and sync design.
 
 ## Decisions
 
-- Bento connects to the user's own Telegram account through MTProto using **Telethon 1.x** (pure Python, PyInstaller friendly). The Bot API, BotFather setup, `telegram-bot-api` server, webhook, and aiogram are removed.
+- Bento connects to the user's own Telegram account through MTProto using **Telethon 1.x** (pure Python, PyInstaller friendly). There is no Bot API, BotFather setup, `telegram-bot-api` server, or webhook.
 - Bento ships its own `api_id`/`api_hash` as build configuration (`BENTO_TELEGRAM_API_ID`, `BENTO_TELEGRAM_API_HASH`). Users never see them. Dev builds read the same environment variables.
 - A **vault** is a set of private channels created and owned by the user's account. Libraries shared between several accounts are specified separately in [`shared-spaces.md`](shared-spaces.md) (planned); this document describes the personal vault. Every device is an independent Telegram authorization plus a local SQLite replica.
 - Telegram is the blob store **and** the replication transport. Local SQLite remains the per-device source of truth for reads; the encrypted Sync channel is the replication log.
@@ -57,7 +57,7 @@ Created by `VaultTransportPort.create_vault` with `channels.CreateChannelRequest
 
 ## Cryptography
 
-All primitives come from `cryptography` (already a dependency) and `spake2`.
+All primitives come from `cryptography` and `spake2`.
 
 ### Keyring
 
@@ -174,14 +174,14 @@ The vault is stored locally as the **space `personal`** ([`shared-spaces.md`](sh
 - **Merge**: last-writer-wins per field. A field is applied only if `op.hlc > field_clock(entity, id, field)`. Deletion is the `deleted_at` field (trash), so a concurrent rename and delete both apply; restore sets `deleted_at = null` with a newer HLC.
 - **Purge** is terminal: removes the entity locally, records `(space, entity, id, hlc)` in `sync_purged`, and ignores any later op for it.
 - **Folder cycles**: applying a `parent_id` that would create a cycle (or points to a purged/missing folder) moves the folder to the root and records a local notice; the op still advances clocks so every device converges identically.
-- **Duplicate content**: two devices uploading the same sha256 concurrently produce two assets; nothing is merged automatically. The UI offers "duplicados" cleanup later.
+- **Duplicate content**: two devices uploading the same sha256 concurrently produce two assets; nothing is merged automatically and there is no duplicate cleanup.
 - **Missing references** (asset in unknown folder, blob for unknown asset) are applied as-is; readers treat unknown parents as root until the parent arrives.
 - **Device registry** (the trust anchor of key grants, so stricter than LWW): a registered non-empty `public_key` never changes through sync; this device's own row only takes `removed_at` from peers; `device` purges (ops and snapshot tombstones) are ignored; `removed_at = null` is ignored for ids in `sync_state.removed_device_ids`. A row first created on this device by sync data records `introduced_by` (the sending device, or the snapshot's creator), `first_seen_at`, and `reviewed_at` (set immediately for snapshot rows and rows seen while bootstrapping, which predate this device). Active rows with `introduced_by` set and no `reviewed_at` raise an Activity `new_device` item until `POST /devices/{id}/acknowledge`.
 
 ### Change capture
 
 - A SQLAlchemy `before_flush` listener installed on the session factory captures inserts/updates/deletes of `FolderModel`, `AssetModel`, `AlbumModel`, `AlbumAssetModel`, `BlobRefModel`, `BlobPartModel`, and `ThumbnailModel`, diffs changed synced columns, assigns an HLC, and inserts rows into `sync_outbox` in the same transaction.
-- The API and the worker capture into the same database from two processes, and the device HLC (`sync_state.last_hlc`), field clocks and other `sync_state` keys are read-modify-write. A transaction takes the SQLite write lock (a no-op `UPDATE sync_state`) before it reads them, so the other process waits for its commit instead of acting on stale rows (two first-time `last_hlc` inserts used to fail one transaction with an IntegrityError, an HTTP 500 after the asset was already stored).
+- The API and the worker capture into the same database from two processes, and the device HLC (`sync_state.last_hlc`), field clocks and other `sync_state` keys are read-modify-write. A transaction takes the SQLite write lock (a no-op `UPDATE sync_state`) before it reads them, so the other process waits for its commit instead of acting on stale rows.
 - Sessions that apply remote ops set `session.info["sync_apply"] = True`; the listener skips them, so remote ops never echo.
 - `asset_index` ops are emitted explicitly by the OCR, text extraction (document text goes out as `ocr_text`/`pdf_pages`) and embedding application services after a successful index write. When their fields exceed 1 MiB of JSON, `ocr_text` is cut to 512 KiB and `pdf_pages` to 512 KiB in total (encoded JSON; pages in order, the last one cut, later ones left out) before they are recorded, and the same cut applies to full-state publishes, snapshots, and outbox rows recorded before the cap. Peers index that part only; the device that ran OCR keeps its full local index.
 - Capture is disabled when the vault is not configured (storage `local`) so local-only users pay nothing.
@@ -294,9 +294,17 @@ A signed-in device with the recovery code unwraps the keyring from the header. T
 
 ## Module Ownership Map (backend)
 
-- `domain/`: `account.py`, `vault.py`, `sync.py`, `pairing.py`, `devices.py`, `backup.py`, `trash.py` (contracts); `security.py` (crypto).
-- `ports/`: `telegram.py` (account, vault transport, chats), `sync.py`, `pairing.py`, `backup.py`, `trash.py` (contracts); `security.py`, `key_store.py` (crypto); `blob_store.py` (contracts extends).
-- `adapters/security/` (crypto), `adapters/fake_telegram/` (platform), `adapters/telegram_mtproto/` + `infrastructure/mtproto/` (mtproto), `adapters/sync/` + `application/sync/` (sync), `adapters/pairing/` + `application/pairing/` + `application/devices.py` + `application/recovery.py` (pairing), `adapters/backup/` + `application/backup.py` + `application/trash.py` (backup), `application/account.py` + `application/vault.py` + `application/sharing.py` + `application/telegram_import.py` + `application/inbox.py` (mtproto).
+- Contracts: `domain/` `account.py`, `vault.py`, `sync.py`, `pairing.py`, `devices.py`, `backup.py`, `trash.py`;
+  `ports/` `telegram.py` (account, vault transport, chats), `sync.py`, `pairing.py`, `backup.py`, `trash.py`,
+  `blob_store.py`.
+- Crypto: `domain/security.py`, `ports/security.py`, `ports/key_store.py`, `adapters/security/`.
+- MTProto: `adapters/telegram_mtproto/`, `infrastructure/mtproto/`, `application/account.py`, `application/vault.py`,
+  `application/sharing.py`, `application/telegram_import.py`, `application/inbox.py`.
+- Sync: `adapters/sync/`, `application/sync/`.
+- Pairing and devices: `adapters/pairing/`, `application/pairing/`, `application/devices.py` (recovery unlock lives in
+  `application/vault.py`).
+- Backup and trash: `adapters/backup/`, `application/backup.py`, `application/trash.py`.
+- Development fake cloud: `adapters/fake_telegram/`.
 - See `design/telegram-first.md` for the feature design.
 
 ## Integration Rules
@@ -352,7 +360,7 @@ Pairing (`.bpair`) messages are skipped by the sync loop; the pairing service re
 
 ### Device registration
 
-`VaultSessionPort` (MTProto adapter) registers the current device (`devices` row with `is_current=True`, name defaulting to `<hostname> · <OS>`, X25519 public key, current Telegram authorization hash) whenever a vault is created, unlocked with a recovery code, or installed from a pairing grant. Listing, renaming, removal, and key rotation belong to the pairing agent.
+`VaultSessionPort` (MTProto adapter) registers the current device (`devices` row with `is_current=True`, name defaulting to `<hostname> · <OS>`, X25519 public key, current Telegram authorization hash) whenever a vault is created, unlocked with a recovery code, or installed from a pairing grant. Listing, renaming, removal, and key rotation belong to `DeviceService` (`application/devices.py`).
 
 ### Crypto format decisions
 

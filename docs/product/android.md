@@ -22,7 +22,7 @@ Every screen, state, and string is reviewed against these. A feature that breaks
 - ABIs: `arm64-v8a` (release), `x86_64` (emulators, Chromebooks). No 32-bit builds.
 - Form factors: phones (portrait first, landscape supported), foldables, tablets, ChromeOS. Window size classes drive layout (§4.6).
 - Locales: Spanish default (`values/`), English (`values-en/`). Per-app language through the system setting (Android 13+) and an in-app picker on older versions.
-- Distribution (v1): **signed APK** (arm64-v8a; plus a universal APK) attached to GitHub releases and linked from the site. The app checks updates through the existing Ed25519-signed manifest, shows "Hay una versión nueva" in Ajustes › Acerca de and as a calm card, downloads the APK, verifies its SHA-256 against the signed manifest and the signing certificate against the installed one, then hands it to the system installer (`PackageInstaller` session, `REQUEST_INSTALL_PACKAGES`); never silent. Google Play is a later channel (same package name and signing key so users can move over).
+- Distribution: **signed APK** (arm64-v8a; plus a universal APK) attached to GitHub releases and linked from the site. The app checks updates through the existing Ed25519-signed manifest, shows "Hay una versión nueva" in Ajustes › Acerca de and as a calm card, downloads the APK, verifies its SHA-256 against the signed manifest and the signing certificate against the installed one, then hands it to the system installer (`PackageInstaller` session, `REQUEST_INSTALL_PACKAGES`); never silent. Google Play is a later channel (same package name and signing key so users can move over).
 
 ## 3. Information architecture
 
@@ -55,7 +55,7 @@ Branded system splash (`SplashScreen` API) with the animated `BrandMark` (compar
 
 1. **Bienvenida.** Logo, "Tu nube privada, en orden.", three lines with icons: "Sin límite de espacio, en tu propio Telegram", "Cifrado en tu teléfono antes de salir", "Tus fotos y archivos en todos tus dispositivos". Primary `Empezar`. Secondary `Ya uso Bento en otro dispositivo`. Text button `Usar solo en este teléfono` (local mode; explains "no se sincroniza ni se respalda" in a confirmation sheet).
 2. **Conecta tu Telegram** (new vault, or join without another device).
-   - If the Telegram app is installed: primary `Continuar con Telegram` opens the login confirmation in the Telegram app through the login-token deep link (`tg://login?token=…`, verified in the spike, `architecture/android-runtime.md` §12); Bento returns to the foreground on success. Body: "Telegram te pedirá confirmar el inicio de sesión de Bento."
+   - If the Telegram app is installed: primary `Continuar con Telegram` opens the login confirmation in the Telegram app through the login-token deep link (`tg://login?token=…`, `architecture/android-runtime.md` §9); Bento returns to the foreground on success. Body: "Telegram te pedirá confirmar el inicio de sesión de Bento."
    - Always available: `Usar mi número de teléfono` → country picker preselected from SIM/locale, number formatted as typed (E.164) → code screen ("Te enviamos un código a tu app de Telegram", `Abrir Telegram` button, a paste chip appears when the clipboard holds a 5-6 digit code, auto-submit on the last digit, resend countdown) → 2FA password if required (hint shown, show/hide toggle, `Olvidé mi contraseña` opens Telegram's help).
    - `Mostrar código QR` (secondary) shows the QR for signing in from another phone.
    - Errors are mapped to plain copy: wrong code, expired code, flood wait ("Telegram pidió esperar 3 min. Lo intentaremos solo."), no network.
@@ -123,7 +123,7 @@ The best path is three taps and zero typing.
 - Full screen, field focused, keyboard open. Before typing: recent searches (local only, swipe to remove, `Borrar historial`), and suggestion chips — types (Fotos, Videos, PDF, Documentos, Hojas de cálculo), time ("Este mes", "El año pasado", detected years), recent folders, albums.
 - As you type: results update with 150 ms debounce, grouped (Fotos as a horizontal strip, Archivos and Documentos as rows). Each row shows the match reason with `Sparkles` ("Texto en la imagen: «factura de luz»", "Nombre", "Carpeta Trabajo") and highlights the matched fragment.
 - Filters row (chips with sheets): Tipo, Fecha (range picker), Carpeta, Dispositivo (which device added it).
-- Search by meaning is shown only when the phone has the capability (v1: not on Android, `architecture/android-runtime.md` §7); the empty-result state never mentions it.
+- Search by meaning is shown only when the phone has the capability (not on Android, `architecture/android-runtime.md` §7); the empty-result state never mentions it.
 - No results: "No encontramos «factura»" + suggestion to remove filters + `Buscar en todas las carpetas` when scoped.
 
 ### 4.8 Colecciones
@@ -227,7 +227,7 @@ Offline (browse cache, queue actions, banner only when an action needs network);
 |---|---|
 | Cold start → first frame | ≤ 500 ms p50 (Baseline Profile) |
 | Cold start → cached Fotos grid with thumbnails | ≤ 900 ms p50, ≤ 1.5 s p90 |
-| Engine ready (API answering) | ≤ 2.5 s p50, ≤ 4 s p90 on the floor device (spike: 2.9 s p50 on emulator before import-time cuts) |
+| Engine ready (API answering) | ≤ 2.5 s p50, ≤ 4 s p90 on the floor device |
 | Fotos scroll (10,000 items, fling + fast scroller) | ≤ 1 % janky frames (JankStats), no blank tiles after fling settles > 150 ms |
 | Tile thumbnail (local) | ≤ 50 ms from bind to pixels |
 | Viewer open | first frame ≤ 100 ms (shared thumbnail), original ≤ 1 s on Wi-Fi |
@@ -236,12 +236,12 @@ Offline (browse cache, queue actions, banner only when an action needs network);
 | Background idle battery | ≤ 1 % per day with backup on and no new media |
 | APK download size (arm64) | ≤ 60 MB |
 
-Budgets are enforced by Macrobenchmark in CI on an emulator and verified on the physical matrix before release (`testing/android-journeys.md`).
+Budgets are measured with Macrobenchmark (`dev/android-performance.md`, run locally on the emulator) and verified on the physical matrix before release (`testing/android-journeys.md`).
 
 ## 13a. Copy rules
 
 Same voice as `design-system/brand.md` §2. Mobile-specific: "teléfono" (not "dispositivo" when it is this phone), "computador" for desktops in pairing copy, "tu nube" for the vault, verbs on buttons, no "OK". All strings live in the Android string resources (`core/strings`), Spanish first, with plurals (`<plurals>`) and number/date formatting through ICU (`android.icu`).
 
-## 14. Out of scope for v1 (specified so nobody builds them by accident)
+## 14. Out of scope (specified so nobody builds them by accident)
 
 Search by meaning on the phone (embeddings), widgets beyond the Quick Settings tile, Wear OS, Android Auto, editing photos, face grouping, shared spaces (planned separately in `design/shared-spaces.md`), public links, files-on-demand provider (`DocumentsProvider` exposing Bento in the system Files app — v2 candidate), iOS.

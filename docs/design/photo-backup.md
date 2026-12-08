@@ -1,6 +1,6 @@
 # Photo Backup and Gallery
 
-Status: shipped on `main` (2026-11-30); device-level performance proof pending. Design document for photo backup, organisation and the gallery.
+Design document for photo backup, organisation and the gallery.
 
 Goal: phone and computer photo backup that a non-technical person trusts on day one, and a gallery that holds its own next to the phone's stock gallery and Google Photos (editing tools aside). Concretely:
 
@@ -10,31 +10,7 @@ Goal: phone and computer photo backup that a non-technical person trusts on day 
 4. **Tidy organisation**: backed-up media lands in one predictable folder layout in Archivos, the same on every device and backup source.
 5. **Gallery excellence**: newest-first timeline grouped by the day the person lived, instant scrolling through 100k items, and the everyday gestures and views people expect from a modern gallery, on Android first, then web/desktop.
 
-Implementation contract (names, fields, signatures, routes): [`api/photo-backup-contract.md`](../api/photo-backup-contract.md). Binding docs this design amends: `product/android.md` §3, §4.3, §4.4, §4.7, §4.8, §5, `product/photos.md`, `product/upload.md`, `api/android-endpoints.md` §3/§5, `api/asset-upload-contract.md`, `architecture/telegram-first.md` (manifest fields), `testing/android-journeys.md`. There are no users yet: no backward compatibility, migration of existing libraries or legacy fallbacks anywhere.
-
-## Where the code stands (audit of `c34f655b`, 2026-11-29)
-
-Most of the plumbing exists. This work is about correctness, organisation and polish, not a rewrite.
-
-**Already built and good:** MediaStore buckets as `BackupSource(kind=media_store)` with `BackupFile` idempotency rows (`application/backup.py`); content-URI WorkManager trigger plus a ContentObserver in full mode; hash-before-upload dedupe across devices; device policy (Wi-Fi, data saver, charging, battery, thermal) in `domain/device.py`; user-initiated data transfer job / `dataSync` service with 1 Hz progress and Pause; Liberar espacio with verified sha256 and the system delete request; Quick Settings tile; positional Paging 3 timeline backed by `GET /photos/timeline/index`; sticky month header, day headers with select-all, fast scroller with year ticks, pinch density 2/3/5/8, long-press drag range select with auto-scroll; Coil disk cache served before the engine is up; viewer with shared element, thumbnail → preview → original, Telephoto zoom, Media3 streaming with Range, PiP, info sheet with EXIF and `geo:` intent; optimistic favourite/trash/rename with undo.
-
-**Defects and gaps (fixed by this design):**
-
-| # | Area | Finding | Evidence |
-|---|---|---|---|
-| G1 | Metadata | HEIC/HEIF (and MOV) are sniffed as `video/mp4`, so iPhone and many Android photos are stored as VIDEO, EXIF is never read, and a video thumbnail is attempted. `pillow-heif` is not a dependency on desktop. | `adapters/media/metadata.py:75-79`, `apps/api/pyproject.toml` |
-| G2 | Metadata | EXIF `DateTimeOriginal` is local wall time but is stored as UTC; `OffsetTime*` is ignored. MediaStore `DATE_TAKEN` is a true UTC instant. Grouping, the month index, "Hoy/Ayer" and the client all use the UTC date. Evening photos in the Americas land on the next day. | `metadata.py:132-140`, `adapters/repositories/assets.py:127,143`, Android `MediaFormat.kt:14-19` |
-| G3 | Metadata | No capture date for videos (ffprobe `creation_time`, QuickTime `creationdate`), no filename patterns (`IMG_`, `PXL_`, `VID_`, `Screenshot_`, WhatsApp `IMG-YYYYMMDD-WA`), no file mtime fallback. Folder-backup videos sort by upload time. | `generator.py:177-193`, `backup.py:634-640` |
-| G4 | Metadata | No columns for original width/height, duration, GPS, time zone. `duration_ms` is in the response but never filled. Phone `MediaItem` width/height/duration and `BridgeMediaMetadataReader` are thrown away. | `adapters/db/models.py:41-66`, `adapters/android/media_tools.py:132-151` |
-| G5 | Organisation | Phone backup files go to `Del teléfono/<device>/<bucket>`; folder-backup photos get `folder_id=None` and appear at the Drive root; manual photo uploads have no folder. Three different rules. | `backup.py:663,801-811` |
-| G6 | Organisation | A duplicate upload is not filed into the requested folder; re-backing up a trashed photo creates a second asset (trash ignored by dedupe). | `application/upload.py:79-91`, `models.py:45` |
-| G7 | Folder choice | "Recommended" is a name match on `camera/cámara/screenshots/capturas`; Screenshots is preselected; no classification of messaging/app/download folders; empty buckets are dropped, so an empty camera roll enables nothing and nothing auto-adds the camera folder later. | `adapters/android/media_store.py:15,77-99`, `BackupViewModel.kt:307-324` |
-| G8 | Background | Every background run rescans every bucket in full; the incremental `changes(sinceGeneration)` bridge is never called; each new item is read twice (hash, then staging copy); the content trigger cold-starts Chaquopy even with backup off; the transfer `JobInfo` is not persisted, so an initial backup does not resume as a transfer after reboot; no ETA. | `storage_pipeline.py:174-176`, `MediaStoreSource.kt:169-182`, `backup.py:730-784`, `Workers.kt:43-56`, `Transfers.kt:63-67` |
-| G9 | Manual upload | Fotos' photo picker uploads one by one inside `viewModelScope` (dies with the screen, no progress), bypassing `UploadCoordinator` that Archivos uses. Setup has no "Incluir videos". | `PhotosViewModel.kt:168-179`, `BackupScreens.kt:183-197` |
-| G10 | Gallery API | Timeline has no filters (type, favourites, album, device); Favoritos/Videos are filtered on the phone over ≤ 2,000 items; album detail is N+1 fetches repeated on each invalidation; "select all" only selects loaded items; day groups split across pages; invalidation has no debounce and refetches the month index during a backup. | `routes.py:498-531`, `TimelinePositional.kt:133-158`, `CollectionsViewModels.kt:141-156`, `Invalidation.kt:33-42` |
-| G11 | Gallery UX | No low-res placeholder (flat `sunken` tile), no "Añadido desde", no upload % on the storage line, no Motion Photo playback, no "on this day" surface. | `designsystem/.../Media.kt:74-97`, `LibraryScreens.kt:172-215` |
-| G12 | Web | Photos loads only the first 60 items (`next_cursor` unused), is not virtualised, ignores the month index; favourites filter only the loaded page. | `apps/web/src/features/photos/PhotosPage.tsx:66`, `PhotoGrid.tsx:12-25` |
-| G13 | Perf proof | Jank, thumbnail latency and battery budgets (`product/android.md` §13) were never measured on physical devices. | `docs/dev/android-performance.md` |
+Implementation contract (names, fields, signatures, routes): [`api/photo-backup-contract.md`](../api/photo-backup-contract.md). Binding docs this design amends: `product/android.md` §3, §4.3, §4.4, §4.7, §4.8, §5, `product/photos.md`, `product/upload.md`, `api/android-endpoints.md` §3/§5, `api/asset-upload-contract.md`, `architecture/telegram-first.md` (manifest fields), `testing/android-journeys.md`. It shipped before any release, so it has no migration of pre-existing libraries and no legacy fallbacks (D2).
 
 ## Product contract
 
@@ -129,7 +105,7 @@ Rules: sentinel dates (`0000:00:00`, `1970-01-01`, camera defaults before 1990, 
 
 **Formats** — sniffing reads the `ftyp` brand: `heic/heix/hevc/heim/heis/mif1/msf1` → `image/heic` or `image/heif`, `qt  ` → `video/quicktime`, `avif/avis` → `image/avif`, `mp4*/isom/iso*/M4V/3gp*` → video. `pillow-heif` joins the desktop/Docker extras (license: BSD-3 binding, libheif LGPL-3 dynamic; record in legal notices). Motion Photos (Google `MotionPhoto`/`MicroVideo` XMP, Samsung `MotionPhoto_Data`) are detected and marked `motion_photo` with the trailing video length stored; the original stays one file. RAW beyond DNG and iOS Live Photo pairing are out of scope (§Non-goals).
 
-**Manifest/sync** — the new asset fields and `asset_sources` rows sync through the manifest (`architecture/telegram-first.md`). Edited dates and rotation are last-writer-wins fields with the edit timestamp.
+**Manifest/sync** — the photo asset fields and `asset_sources` rows sync through the manifest (`architecture/telegram-first.md`). Edited dates and rotation are last-writer-wins fields with the edit timestamp.
 
 **Editar fecha y hora** (viewer overflow and multi-select): date, time and zone pickers; for a selection, "Mover 12 fotos 3 h antes" (shift) or "Poner el mismo día" (set). Reversible with undo; syncs; does not touch the original file.
 
@@ -139,28 +115,28 @@ Rules: sentinel dates (`0000:00:00`, `1970-01-01`, camera defaults before 1990, 
 
 ### 5. Gallery: the bar to clear
 
-Android first, then web/desktop. Items marked ✓ exist and are kept; the rest are new.
+Android first, then web/desktop.
 
 **Timeline**
-- ✓ Newest first, sticky month header, day headers, pinch density, fast scroller. Change: grouped by the local day of `taken_local`. No place names (D5).
+- Newest first, sticky month header, day headers, pinch density 2/3/5/8, fast scroller with year ticks, grouped by the local day of `taken_local`. No place names (D5).
 - **Placeholders:** thumbhash rendered as the tile background before the thumbnail arrives, so fast flings show colour, never grey squares. Target: no flat tile visible > 150 ms after a fling settles.
-- **Phone items appear instantly:** a new camera photo is in the timeline within 2 s with the `CloudUpload` glyph (local-first ingest is already the pipeline; verify and add a journey).
+- **Phone items appear instantly:** a new camera photo is in the timeline within 2 s with the `CloudUpload` glyph (local-first ingest; journey P2).
 - **Year view** as the densest pinch level after Month (year headers with 12-column micro tiles), so 10 years are reachable in two gestures.
-- **Server-side views and filters:** `GET /photos/timeline?filter=favorites|videos|screenshots|motion|album:<id>|device:<id>` sharing one keyset cursor and the month index (`/photos/timeline/index?filter=…`). Favoritos, Videos, Capturas and album detail all reuse the same positional grid. Fixes G10 N+1.
+- **Server-side views and filters:** `GET /photos/timeline?filter=favorites|videos|screenshots|motion|album:<id>|device:<id>` sharing one keyset cursor and the month index (`/photos/timeline/index?filter=…`). Favoritos, Videos, Capturas and album detail all reuse the same positional grid.
 - **Select all / select a day / select a month** work on unloaded items through a server selection token (`POST /photos/selection {filter, from_local, to_local, asset_ids}` → `{selection_id, count}`), used by bulk favourite, album add, move, trash and date edit.
 - **Calm refresh:** invalidations coalesced (≤ 1 per 2 s during backup), month index refetched only when the counts change, scroll position anchored on the first visible item across refreshes.
 
 **Viewer**
-- ✓ Shared element, progressive quality, zoom, swipe-down dismiss, swipe-up info, video with PiP. New: verified reverse shared-element into the tile on dismiss; Motion Photo plays on long-press and shows a `Movimiento` toggle; storage line shows `Subiendo… 64 %`; info sheet shows `Añadido desde Pixel de Ana`, the date with its zone and, when `taken_source` is estimated (filename, file mtime, upload), a muted "Fecha estimada por el nombre del archivo · Editar"; "Versión editada · la anterior está en la Papelera" (D4).
+- Shared element, progressive quality (thumbnail → preview → original), zoom, swipe-down dismiss, swipe-up info, video with PiP; reverse shared-element into the tile on dismiss; Motion Photo plays on long-press and shows a `Movimiento` toggle; storage line shows `Subiendo… 64 %`; info sheet shows `Añadido desde Pixel de Ana`, the date with its zone and, when `taken_source` is estimated (filename, file mtime, upload), a muted "Fecha estimada por el nombre del archivo · Editar"; "Versión editada · la anterior está en la Papelera" (D4).
 - Rotate 90° as metadata-only orientation override (synced, no re-encode); the only image edit in scope.
 
 **Recuerdos (D6)** — one compact, minimalist card at the top of Fotos on days with photos from the same date in earlier years: "Hace 3 años · 12 fotos". Built on the timeline index, no ML, dismissible, off switch in Ajustes.
 
 **Search** — a "Dispositivo" filter (which device added it) joins the filters row.
 
-**Web/desktop Fotos (G12)** — cursor-paged virtualised grid with `@tanstack/react-virtual` (already used by Drive's `VirtualGrid`), month index scrubber on the right, sticky headers, range selection with Shift-click, keyboard navigation (arrows, Enter, Space, Delete, Ctrl+A over the selection token), the same filters as Android, drag-and-drop upload, thumbhash placeholders, Recuerdos card, and the lightbox gaining arrow-key paging and the info panel with the new metadata.
+**Web/desktop Fotos** — cursor-paged virtualised grid (`features/photos/PhotoGrid.tsx`, no virtualization library), month index scrubber on the right, sticky headers, range selection with Shift-click, keyboard navigation (arrows, Enter, Space, Delete, Ctrl+A over the selection token), the same filters as Android, drag-and-drop upload, thumbhash placeholders, Recuerdos card, and the lightbox with arrow-key paging and the info panel with the photo metadata.
 
-**Performance proof (G13)** — the `product/android.md` §13 budgets are measured on a physical reference and floor device, plus a **side-by-side comparison** with the phone's stock gallery and Google Photos on the same device and the same 10k-item roll: cold start to grid, fling jank %, fast-scroll jump to 2019, time to first thumbnail after a fling, viewer open, 4K video start. The target is Bento within 1.2× of the best of the two on every row, or an accepted waiver.
+**Performance proof** — the `product/android.md` §13 budgets are measured on a physical reference and floor device, plus a **side-by-side comparison** with the phone's stock gallery and Google Photos on the same device and the same 10k-item roll: cold start to grid, fling jank %, fast-scroll jump to 2019, time to first thumbnail after a fling, viewer open, 4K video start. The target is Bento within 1.2× of the best of the two on every row, or an accepted waiver.
 
 ### Spanish copy (source of truth; English by dictionary)
 
@@ -191,17 +167,17 @@ Android first, then web/desktop. Items marked ✓ exist and are kept; the rest a
 | `search.filter.device` | Dispositivo |
 | `memories.card` | Hace {years} años · {count} fotos |
 
-Accessibility: every new row/switch has a TalkBack label that includes count and size; classification hints are read after the label; the summary line is a polite live region; date/time pickers are the Material 3 accessible pickers; year view tiles read "Año 2019, 2.311 fotos".
+Accessibility: every row/switch has a TalkBack label that includes count and size; classification hints are read after the label; the summary line is a polite live region; date/time pickers are the Material 3 accessible pickers; year view tiles read "Año 2019, 2.311 fotos".
 
 ## Architecture (dependency direction unchanged)
 
 - **Domain** (pure, no IO): `BucketKind` + `classify_bucket`, `CaptureEvidence` + `resolve_capture_time`, filename pattern table, `photo_folder_names`/`photo_folder_ids`, `MediaSubtype`, `Placement` (`auto | manual`), `AssetSource`, timeline filter spec. Exhaustive table tests, no SQLite.
 - **Ports**: `MediaMetadataReader` (exists for Android; desktop adapter on Pillow/pillow-heif + ffprobe), `TimeZonePort` (device IANA zone; Android bridge + Python `zoneinfo`), `AssetSourceRepositoryPort`.
-- **Application**: `PhotoPlacementService` (used by upload, folder backup, phone backup, share, Telegram imports; replaces the three rules), timeline query with filters + selection tokens + memories, `asset_sources` linking and trash-aware dedupe in `backup.py`, D4 edit replacement.
-- **Adapters/infrastructure**: one Alembic migration (new asset columns, `asset_sources`, backup source/policy fields, seen buckets, MediaStore cursor), manifest mapping additions, ffprobe tag reading, thumbhash encoder, `pillow-heif` extra.
-- **Android background (G8)**: Python calls `changes(sinceGeneration)` and stores the last generation per volume; full bucket rescans only on the 12 h reconcile, on app open after > 12 h, and after permission changes; single read per new item (hash while copying to staging, link and drop the staging file if the hash exists); `BackupWorker` returns early without starting the engine when backup is off or no source is enabled (checked from a DataStore mirror of the policy); transfer job persisted (`setPersisted(true)`, `RECEIVE_BOOT_COMPLETED`) so the initial backup resumes after reboot; ETA from a 2-minute throughput window.
+- **Application**: `PhotoPlacementService` (one placement rule for upload, folder backup, phone backup, share, Telegram imports), timeline query with filters + selection tokens + memories, `asset_sources` linking and trash-aware dedupe in `backup.py`, D4 edit replacement.
+- **Adapters/infrastructure**: migration `0011_photo_backup` (asset columns, `asset_sources`, backup source/policy fields, seen buckets, MediaStore cursor), manifest mapping additions, ffprobe tag reading, thumbhash encoder, `pillow-heif` extra.
+- **Android background**: Python calls `changes(sinceGeneration)` and stores the last generation per volume; full bucket rescans only on the 12 h reconcile, on app open after > 12 h, and after permission changes; single read per new item (hash while copying to staging, link and drop the staging file if the hash exists); `BackupWorker` returns early without starting the engine when backup is off or no source is enabled (checked from a DataStore mirror of the policy); transfer job persisted (`setPersisted(true)`, `RECEIVE_BOOT_COMPLETED`) so the initial backup resumes after reboot; ETA from a 2-minute throughput window.
 
-## New journeys (see `testing/android-journeys.md` and the web critical journeys)
+## Journeys (see `testing/android-journeys.md` and the web critical journeys)
 
 | # | Journey | Asserts |
 |---|---|---|
@@ -239,12 +215,10 @@ Photo editing beyond rotate and date/time (no filters, crop, retouch); face reco
 - **Chaquopy cold starts** dominate battery: the early-exit and generation diff are the main levers; measure before/after on the floor device.
 - **`pillow-heif` wheels** on all desktop targets (linux arm64, win arm64): verify per platform; fallback is the Kotlin path on Android plus ffmpeg's HEIF decoder for desktop thumbnails.
 
-## Status
+## Pending
 
-Shipped on `main` on 2026-11-30. Implemented:
-
-- **Backend:** capture-time resolution, HEIC/HEIF/MOV sniffing and `pillow-heif`, EXIF/XMP/video tags, Motion Photos, ThumbHash, date layout `Fotos/<YYYY>/<YYYY-MM mes>` with deterministic folder ids, AUTO/MANUAL placement, trashed-duplicate rules, D4 edits, `asset_sources` (synced), bucket classification, camera_auto/since/include_videos, incremental MediaStore scan, single read, import-once, timeline filters/selection/bulk/date edit/rotate/memories/motion endpoints, search `device_id`. Migration `0011_photo_backup`.
-- **Android:** "Elige qué respaldar", BackupPrefsMirror early exit, persisted transfer job and boot receiver, ETA, filters, year view, Recuerdos card (with Ajustes switch and exact jump), selection tokens, shared EditDateSheet, viewer info (zone, estimated date, Añadido desde, edited version), rotate, Motion Photo playback, "Del teléfono" removed, Dispositivo search filter, photo-picker uploads via UploadCoordinator (in `core/data`), journeys P1-P4/P6/P8/P9/P11/P12 written.
-- **Web:** paged virtualised timeline with scrubber, filters, selection and bulk actions, Recuerdos, drag-and-drop uploads, lightbox info/edit date/rotate/motion, album page on the timeline, device filter, backup recommendations and import once.
-
-Not yet done: instrumented journeys on the emulator; the physical-device budgets and side-by-side comparison from "Performance proof" (maintainer runs them: 18k-item initial backup on a real phone with real Telegram surviving a reboot and a network drop, battery at most 1 %/day idle over 24 h); automation of P5/P7/P10/P13.
+- The physical-device budgets and the side-by-side comparison from "Performance proof" (maintainer: 18k-item initial
+  backup on a real phone with real Telegram surviving a reboot and a network drop, idle battery at most 1 %/day over
+  24 h); see `dev/android-performance.md`.
+- P5, P7, P10 and P13 are not automated (desktop HEIC folder backup, two phones, a real reboot, web at 30k items); the
+  others run as emulator journeys (`PhotoBackupJourneysTest`, `PhotoGalleryJourneysTest`).

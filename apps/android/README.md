@@ -24,7 +24,12 @@ python-wheels/build_all.sh                     # once: Android cp313 wheels into
 | `core/data` | Repositories, Paging sources, optimistic mutations with undo, UI cache, `attempt`/`Outcome` |
 | `core/trust` | Shared trust-flow pieces (vault, pairing, login, start gate, setup scaffold, QR scanner, screen slots) |
 | `core/background` | WorkManager workers, UIDT job / dataSync FGS, notifications |
+| `core/designsystem` | Compose design system: tokens, icons, primitives ([README](core/designsystem/README.md)) |
+| `core/strings` | String resources, Spanish default and English |
+| `core/update` | In-app updates: signed release feed, APK download and install |
 | `core/testing` | Fakes: engine runtime, every bridge, `FakeApiTransport` |
+| `feature/*` | Screens: onboarding, pairing, recovery, devices, photos, viewer, collections, files, search, share, activity, settings |
+| `baselineprofile`, `benchmark` | Baseline Profile generation and Macrobenchmarks ([performance](../../docs/dev/android-performance.md)) |
 | `smoke` | Separate-process tests: SIGKILL during upload, Macrobenchmark cold-start smoke |
 
 ## Adding a screen

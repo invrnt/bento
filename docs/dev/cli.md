@@ -82,7 +82,7 @@ dist/cli/bento/bento --version
 
 - `--build-config` copies only the four public build keys (`BENTO_TELEGRAM_API_ID`, `BENTO_TELEGRAM_API_HASH`, `BENTO_RELAY_URL`, `BENTO_PUBLIC_SITE_URL`) to `dist/cli/bento/build-config.json` (mode `0644`); values are never printed. The CLI exports them to the daemon environment.
 - `--archive DIR` writes `bento-cli-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows) with a single top-level `bento/` directory, plus `<archive>.sha256`. `<version>` defaults to `apps/api/pyproject.toml`; `<os>` is `linux|macos|windows`, `<arch>` `x64|arm64`.
-- There is no Makefile target (the Makefile is not owned by the CLI stage); use the commands above.
+- There is no Makefile target; use the commands above.
 
 ### Debian package
 
@@ -117,13 +117,12 @@ HOME="$(mktemp -d)" BENTO_CLI_VERSION=0.1.0 BENTO_CLI_BASE_URL="file://$PWD/dist
 CLI archives, the `.deb` packages and both installers are assets of the product release `vX.Y.Z`, built locally by
 `scripts/release/bento-release` (`--only cli` on each platform; smoke test `--version` and daemon
 start/status/stop) and listed in its signed `SHA256SUMS`. The installers read `releases/latest`, which is
-always the product release. `cli-v*` tags are retired (none was ever published). See [releasing](releasing.md).
+always the product release; there are no `cli-v*` tags. See [releasing](releasing.md).
 
-The former `.github/workflows/cli-release.yml` was deleted. Windows, macOS and Linux arm64 CLI archives now come
-from the manual `release-build.yml` workflow (unsigned, imported with `bento-release import`) or from those
+Windows, macOS and Linux arm64 CLI archives come from the manual `release-build.yml` workflow (unsigned, imported with `bento-release import`) or from those
 machines; see [releasing](releasing.md#building-on-windows-and-macos) and [continuous integration](ci.md).
 
-Linux builds (x64 and arm64) are made on Ubuntu 22.04 runners by `release-build.yml` (glibc 2.35), so the bundle runs on Debian 12, Ubuntu 22.04+ and Raspberry Pi OS bookworm. macOS binaries are not yet signed or notarized: when downloaded through a browser, Gatekeeper may block them (`xattr -d com.apple.quarantine`); the `curl | sh` installer is not affected.
+Linux builds (x64 and arm64) are made on Ubuntu 22.04 runners by `release-build.yml` (glibc 2.35), so the bundle runs on Debian 12, Ubuntu 22.04+ and Raspberry Pi OS bookworm. macOS binaries are not signed or notarized ([#67](https://github.com/invrnt/bento/issues/67)): when downloaded through a browser, Gatekeeper may block them (`xattr -d com.apple.quarantine`); the `curl | sh` installer is not affected.
 
 ## Testing
 

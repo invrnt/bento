@@ -4,8 +4,8 @@
 |---|---|
 | `feature/photos` | Fotos timeline and the shared media pieces: `MediaGrid` (densities, sticky months, fast scroller, range selection), `MediaActions` (undo, exports, disclosures), sheets, `ViewerSessions`. `testFixtures`: `MediaTestHarness`, fake Coil loader, screenshot variants. |
 | `feature/viewer` | Visor: pager, shared element, progressive quality (Telephoto), info, video (Media3, PiP, tabletop). |
-| `feature/collections` | Colecciones hub, albums, Favoritos, Videos, Documentos, Del teléfono, Telegram import, Papelera. |
-| `feature/photos/benchmark` (`:feature:photos-benchmark`) | Instrumented journeys (7 and the Fotos parts of 1, 2, 5) using the shared `:benchmark-common` driver. The Fotos Macrobenchmarks (fling, fast scroller, viewer) moved to `apps/android/benchmark` (`FotosBenchmarks`, docs/dev/android-performance.md). |
+| `feature/collections` | Colecciones hub, albums, Favoritos, Videos, Capturas, Documentos, Telegram import, Papelera. |
+| `feature/photos/benchmark` (`:feature:photos-benchmark`) | Instrumented journeys (7 and the Fotos parts of 1, 2, 5) using the shared `:benchmark-common` driver. The Fotos Macrobenchmarks (fling, fast scroller, viewer) live in `apps/android/benchmark` (`FotosBenchmarks`, docs/dev/android-performance.md). |
 
 ## Timeline data
 

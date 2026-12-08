@@ -4,7 +4,8 @@ Contract between the backend and the web and desktop clients for "Buscar por sig
 
 The pure rules live in `apps/api/src/bento/domain/smart_search.py`, the outbound ports in `ports/models.py` and `ports/providers.py`, and the tests in `apps/api/tests/unit/smart_search/`. The code is the source of truth when this page and the code disagree. A change to either needs a contract change agreed with the maintainers first.
 
-This contract adds no HTTP route, so `apps/android/core/api/openapi.json` does not change. The models-download change adds `routes_smart_search.py` exactly as specified here, re-exports the OpenAPI snapshot, and keeps the web types green.
+The routes live in `apps/api/src/bento/interfaces/http/routes_smart_search.py` and are part of the exported OpenAPI
+snapshot (`apps/android/core/api/openapi.json`).
 
 ## Endpoints
 

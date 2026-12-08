@@ -9,6 +9,8 @@ Multipart fields:
 - `file`: required.
 - `folder_id`: optional.
 - `mode`: optional, `drive` or `photos`; inferred from file kind when omitted.
+- `file_mtime_ms`: optional, epoch milliseconds of the picked file.
+- `source_kind`: optional, `upload` (default) or `share`; recorded as the asset source on this device.
 
 ## Success Response
 
@@ -25,9 +27,13 @@ Multipart fields:
   "favorite": false,
   "processing_state": "thumbnail_pending",
   "created_at": "2026-01-01T00:00:00Z",
-  "updated_at": "2026-01-01T00:00:00Z"
+  "updated_at": "2026-01-01T00:00:00Z",
+  "duplicate": false
 }
 ```
+
+The body is the full `AssetResponse` (`interfaces/http/routes.py`); optional fields such as `thumbnail_url`, `width`,
+`height`, `remote_state` and `taken_local` are omitted above.
 
 ## Backend Requirements
 
@@ -41,6 +47,6 @@ Multipart fields:
 
 ## Duplicate Behavior
 
-If sha256 already exists and is not deleted, return existing asset with HTTP `200` and include a duplicate indicator in response metadata, or return `409 duplicate_asset` if the request explicitly disallows duplicates.
-
-Assumption: default MVP behavior returns the existing asset to keep uploads idempotent.
+If the sha256 already exists and is not deleted, the existing asset is returned with HTTP `200`, `"duplicate": true`
+and the header `X-Bento-Duplicate: true` (`false` otherwise), so uploads are idempotent. A trashed match is restored
+instead. `409 duplicate_asset` exists only for internal callers that disallow duplicates; the HTTP route never does.

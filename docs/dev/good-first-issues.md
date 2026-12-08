@@ -1,11 +1,13 @@
 # Good first issues
 
-Small, well-scoped starter tasks found by reading the code and docs (checked on 2026-12-06); the maintainer turns
-each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md](../../CONTRIBUTING.md) first, and run
-`scripts/local-ci.sh --auto main` before asking for review ([local CI](local-ci.md)).
+Small, well-scoped starter tasks. Each one is a GitHub issue labelled
+[`good first issue`](https://github.com/invrnt/bento/labels/good%20first%20issue); the issue is the source of truth,
+so comment there before starting, and drop the entry here when it closes. Read [CONTRIBUTING.md](../../CONTRIBUTING.md)
+first, and run `scripts/local-ci.sh --auto main` before asking for review ([local CI](local-ci.md)).
 
 ## 1. Remove the unused first-run wizard strings from the web dictionary
 
+- **Issue:** [#56](https://github.com/invrnt/bento/issues/56)
 - **Labels:** `area: web`, `i18n`
 - **Why:** The web dictionary still carries 38 `onboarding.*` keys from an old four-step setup wizard ("Prepara tu
   Bento", "Elige el almacenamiento", "Telegram privado"…). No component uses them any more, yet translators keep them
@@ -19,6 +21,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
 
 ## 2. Document shell completion in the CLI guides
 
+- **Issue:** [#57](https://github.com/invrnt/bento/issues/57)
 - **Labels:** `documentation`, `area: cli`
 - **Why:** `bento completion bash|zsh|fish|powershell` exists and is specified in `docs/product/cli.md`, but the user
   guides never mention it, so nobody knows Tab completion is available.
@@ -31,6 +34,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
 
 ## 3. Add the Android performance and spike reports to the developer index
 
+- **Issue:** [#58](https://github.com/invrnt/bento/issues/58)
 - **Labels:** `documentation`, `area: android`
 - **Why:** `docs/dev/README.md` is the index of developer guides, but two of the files in `docs/dev/` are missing
   from its table, so they are hard to find.
@@ -41,6 +45,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
 
 ## 4. List the Android download pages in the site's `llms.txt`
 
+- **Issue:** [#59](https://github.com/invrnt/bento/issues/59)
 - **Labels:** `area: site`
 - **Why:** `llms.txt` tells AI assistants and search tools which pages are canonical. Its "Canonical Pages" list has
   the home, security, privacy and terms pages but not the Android pages, which exist in both languages.
@@ -52,6 +57,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
 
 ## 5. Support Home and End keys in the Tabs primitive
 
+- **Issue:** [#60](https://github.com/invrnt/bento/issues/60)
 - **Labels:** `area: web`
 - **Why:** `Tabs` moves between tabs with the left and right arrows but ignores Home and End, which the WAI-ARIA tabs
   pattern expects and which our `Menu` primitive already supports (`docs/design-system/brand.md`). `Tabs` also has no
@@ -64,6 +70,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
 
 ## 6. Add unit tests for the Breadcrumb primitive
 
+- **Issue:** [#61](https://github.com/invrnt/bento/issues/61)
 - **Labels:** `area: web`
 - **Why:** `Breadcrumb` drives navigation in Drive, but it is only exercised indirectly through the Drive tests. Its
   own rules (the current page is not a link, `onNavigate` replaces the browser navigation, separators are hidden from
@@ -77,6 +84,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
 
 ## 7. Add unit tests for `sanitize_filename` edge cases
 
+- **Issue:** [#62](https://github.com/invrnt/bento/issues/62)
 - **Labels:** `area: backend`
 - **Why:** `sanitize_filename` cleans every uploaded, backed-up and imported file name (path traversal, control
   characters, Windows reserved names, length). It has a single test with four cases, inside an ingestion test file.
@@ -91,6 +99,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
 
 ## 8. Add direct unit tests for the desktop IPC sender check
 
+- **Issue:** [#63](https://github.com/invrnt/bento/issues/63)
 - **Labels:** `area: desktop`
 - **Why:** `assertMainWindowFrame` is the guard that keeps IPC commands available only to the main window's top-level
   frame. It is security-relevant but only tested indirectly through two IPC handlers.
@@ -103,6 +112,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
 
 ## 9. Keep "Bento" on one line in the Android brand specimen
 
+- **Issue:** [#64](https://github.com/invrnt/bento/issues/64)
 - **Labels:** `area: android`
 - **Why:** In the design-system specimens at 200 % font size, the larger `BrandLogo` wraps its word mark into
   "Be / nt / o" (see `apps/android/core/designsystem/screenshots/brand/font-200.png`). It is listed as a known
@@ -120,6 +130,7 @@ each one into a GitHub issue labelled `good first issue`. Read [CONTRIBUTING.md]
 
 ## 10. Add an English version of the desktop settings and recovery guide
 
+- **Issue:** [#65](https://github.com/invrnt/bento/issues/65)
 - **Labels:** `documentation`, `i18n`, `area: desktop`
 - **Why:** `docs/desktop/settings-recovery.md` explains settings, data backups, updating and what to do when Bento
   does not open, but it exists only in Spanish. The English troubleshooting guide links to it with "(in Spanish)".

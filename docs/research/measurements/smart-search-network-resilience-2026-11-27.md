@@ -72,7 +72,7 @@ Tests (fakes plus loopback sockets, no internet):
 - `test_drops_with_progress_in_between_do_not_use_up_the_in_job_waits`: one in-job wait and four separate RST drops; the job completes. It fails on `main` with `ModelDownloadRetryLater`.
 - `test_an_outage_with_no_progress_still_ends_the_in_job_waits`: the waits still run out when no bytes arrive.
 
-### 2. Removing and re-activating within 30 s leaves the status at `indexing` forever (not fixed: `interfaces/worker/smart_search.py`, embeddings-runtime)
+### 2. Removing and re-activating within 30 s leaves the status at `indexing` forever (fixed later in #18)
 
 In run B, activation came 2 s after `DELETE /api/smart-search/model`, in the same worker process that had served the space in run A. `SmartSearchSpaceJanitor` retires spaces only when it sees `off`, and it sweeps every 30 s, so the space was still `active`. `RuntimeStatusRelay._prepare_space` then took the not-fresh branch, found `space_id in self._started` and returned. No `reembed` was queued, nothing called `indexed`, and the status stayed `indexing 0/0` («Revisando tus archivos…») for more than 2.5 min, until the worker was restarted.
 
@@ -80,7 +80,7 @@ Suggested fix: in `_prepare_space`, check "status is `indexing` for this space a
 
 ## Not changed, worth knowing
 
-- **Resume lag after a long outage.** Once the in-job waits (63 s) run out, the job waits in the queue until its `run_after`. The status keeps saying «se reanudará sola», which stays true. The lag after the network returns was 4.6 s and 7.7 s here, but it grows with the outage: up to 8 min when the network returns 13-21 min into the outage, and up to 32 min near the end of the 72 min budget. The UI has no "try now" action while `waiting_network`; after the last attempt, «Reintentar» resumes at once. If that matters, the cheapest change is a lower queue base delay for `model_download`, or a "Reintentar ahora" action while waiting. No code change was made here, because it is a product decision.
+- **Resume lag after a long outage.** Once the in-job waits (63 s) run out, the job waits in the queue until its `run_after`. The status keeps saying «se reanudará sola», which stays true. The lag after the network returns was 4.6 s and 7.7 s here, but it grows with the outage: up to 8 min when the network returns 13-21 min into the outage, and up to 32 min near the end of the 72 min budget. The UI has no "try now" action while `waiting_network`; after the last attempt, «Reintentar» resumes at once. If that matters, the cheapest change is a lower queue base delay for `model_download`, or a "Reintentar ahora" action while waiting. No code change was made here, because it is a product decision. Later #19 capped the `model_download` backoff at 2 min and added «Reintentar ahora».
 - **Detection time for a corrupt body** is the length of the download. The streamed hash is checked when the last byte lands, then the `.part` is deleted and `retry` starts from zero. A per-block hash list would allow a partial re-download, but Hugging Face publishes only the file's SHA-256, so the manifest has nothing to pin per block.
 - **A stall costs 30 s per URL tried.** Lowering the 30 s timeout would detect a stall sooner, but it would cut slow links during TLS setup or the CDN's first byte. 30 s is kept.
 

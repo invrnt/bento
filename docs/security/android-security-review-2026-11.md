@@ -9,7 +9,9 @@ read-only on product code. No Gradle run (RAM), so no merged manifest exists und
 sources: `app`, `app/src/debug`, `core/{engine,background,designsystem(debug)}`, `feature/onboarding`.
 
 Release gate (`docs/testing/android-journeys.md`): every **high** and **medium** finding must be fixed.
-This review found **no high** findings and **3 medium** findings (SEC-01, SEC-02, SEC-03).
+This review found **no high** findings and **3 medium** findings (SEC-01, SEC-02, SEC-03); all three are fixed. Open
+follow-ups: SEC-06 live-code registration and the `cryptography` 42.0.8 build (issue #98), see [Fixes](#fixes).
+Evidence line numbers refer to the reviewed commit.
 
 ## Findings
 
@@ -17,10 +19,10 @@ This review found **no high** findings and **3 medium** findings (SEC-01, SEC-02
 | --------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | SEC-01    | medium | Bearer token lives for the whole process; it is reused across API restarts and sent to whatever listens on the old port                                  | `apps/android/core/engine`, `apps/api/src/bento/interfaces/android/engine.py` | `BentoEngine.kt:51,111-117,175-190,234-241`; `engine.py:171-177`; `BentoHttp.kt:61-68`               | fixed (`bfb2aad`, `0604475`)        |
 | SEC-02    | medium | Pillow 11.0.0 in the APK (PSD out-of-bounds writes) parses untrusted shared files with every format plugin enabled                                       | `apps/android/python-wheels`, `apps/api/src/bento/adapters/media`             | `requirements-android.txt` (`pillow==11.0.0`); `adapters/media/metadata.py:80-87`; `generator.py:54` | fixed (`c3a03ba`)                   |
-| SEC-03    | medium | App lock and the recents-preview hiding (`setRecentsScreenshotEnabled(false)`) are not implemented                                                       | `apps/android/feature/settings` (in progress), `app`                          | `product/android.md:195,208`; no `BiometricPrompt`/`setRecentsScreenshotEnabled` in the tree         | open (partial, see SEC-03)   |
+| SEC-03    | medium | App lock and the recents-preview hiding (`setRecentsScreenshotEnabled(false)`) are not implemented                                                       | `apps/android/feature/settings`, `app`                                        | `product/android.md:195,208`; no `BiometricPrompt`/`setRecentsScreenshotEnabled` in the tree         | fixed (`c60d4c8` and earlier)       |
 | SEC-04    | low    | Decrypted copies in `cacheDir/share` can outlive the 1 h TTL, and URI grants are never revoked                                                           | `feature/files`, `feature/photos`                                             | `ContentFiles.kt:79-82`; `FilesModule.kt:69`; `MediaExporter.kt:32-44,97-100`                        | fixed (`4e2a2fd`)                   |
 | SEC-05    | low    | A malformed `%` escape in a `bento://join` or App Link crashes `MainActivity`                                                                            | `app`                                                                         | `DeepLinks.kt:27-30`; `MainActivity.kt:44,61,64-68`                                                  | fixed (`da2c21d`)                   |
-| SEC-06    | low    | Redaction patterns miss pairing codes, phone numbers without `+`, login codes and 2FA passwords; warm-up logs reach logcat before redaction is installed | `apps/api/src/bento/interfaces/android`                                       | `redaction.py:23-47`; `engine.py:122-140` vs `203-211`                                               | fixed (`bfb2aad`)                   |
+| SEC-06    | low    | Redaction patterns miss pairing codes, phone numbers without `+`, login codes and 2FA passwords; warm-up logs reach logcat before redaction is installed | `apps/api/src/bento/interfaces/android`                                       | `redaction.py:23-47`; `engine.py:122-140` vs `203-211`                                               | fixed (`bfb2aad`), live codes open  |
 | SEC-07    | low    | starlette 0.46.2 (CVE-2025-62727 Range DoS, CVE-2025-54121), reachable only after bearer auth                                                            | `apps/api` (`uv.lock`), `python-wheels`                                       | `requirements-android.txt` (`starlette==0.46.2`)                                                     | fixed (`c3a03ba`)                   |
 | SEC-08    | low    | FLAG_SECURE missing on the guest pairing-code entry and on the Telegram login-code step                                                                  | `feature/pairing`, `feature/onboarding`                                       | `JoinScreen.kt:249`; `TelegramSignIn.kt:332`                                                         | fixed (`7f3f522`)                   |
 | SEC-09    | low    | No tapjacking protection on high-value confirmations (approve a pairing device, recovery)                                                                | `feature/pairing`, `feature/recovery`                                         | `HostPairingScreen.kt:138`; no `filterTouchesWhenObscured`/`setHideOverlayWindows` in the tree       | fixed (`7f3f522`)                   |
@@ -64,11 +66,10 @@ The attack needs a race but no permission beyond `INTERNET`.
 2. Leave `Ready` (set `Stopping`/`Degraded`) before calling `runtime.stop()` and before probing a stalled API, so
    that no request is sent to a closing port.
 3. Optional: have the server prove its identity before the token goes out, for example a response header with an
-   HMAC of a client nonce under a second per-start secret. Alternatively, move to the abstract Unix socket with a
-   peer-UID check (§12 stretch).
+   HMAC of a client nonce under a second per-start secret. Alternatively, move to an abstract Unix socket with a
+   peer-UID check.
 
-**Test.** `apps/android/core/testing/src/test/kotlin/dev/bento/testing/security/SecurityReviewFindingsTest.kt`
-(`SEC-01 …` ×2) fails today. It was not run (no Gradle).
+**Test.** `apps/android/core/testing/src/test/kotlin/dev/bento/testing/security/SecurityReviewFindingsTest.kt`.
 
 ### SEC-02 (medium): Pillow 11.0.0 decodes untrusted files with every plugin
 
@@ -92,33 +93,31 @@ the unwrapped device key, the Telegram session, and the vault keyring.
 - Independently, pass `formats=("JPEG", "PNG", "WEBP", "TIFF", "GIF", "MPO", "HEIF")` (or whatever the product
   supports) to every `Image.open`.
 
-**Test.** `apps/api/tests/unit/android/test_security_review_findings.py::test_sec02_android_pillow_has_the_psd_fixes`
-is `xfail(strict)`.
+**Test.** `apps/api/tests/unit/android/test_security_review_findings.py::test_sec02_android_pillow_has_the_psd_fixes`.
 
 Related low/info: `cryptography==42.0.8` is a Chaquopy deviation (uv.lock 46.0.7). Bento uses AES-GCM, X25519,
 HKDF and SPAKE2, and I found no advisory that affects that usage. The advisories against 42.x concern the OpenSSL
-bundled in PyPI wheels and binary-curve ECDH. Track it with the Pillow rebuild.
+bundled in PyPI wheels and binary-curve ECDH. Tracked in issue #98.
 
 ### SEC-03 (medium, gate): app lock and recents hiding are absent
 
 `product/android.md:195,208` requires "Bloqueo de la app" (biometric/PIN, timeout) and "Ocultar contenido en apps
 recientes", with `setRecentsScreenshotEnabled(false)` while locked.
 
-Nothing on `feature/android` implements them. `feature/settings` is still being written. Until then, the recents
-thumbnail shows photos and file names, and anyone holding the unlocked phone has the vault.
+At the reviewed commit nothing implemented them: the recents thumbnail showed photos and file names, and anyone
+holding the unlocked phone had the vault.
 
-Fix (owner: `feature/settings` + `app`):
-- Lock state in `MainActivity` and `ShareActivity`.
-- `setRecentsScreenshotEnabled(!lockEnabled)` on API 33+.
-- FLAG_SECURE fallback while locked on API 29-32.
-- Re-check after the configured timeout.
-- Add a journey test.
+Fix (`feature/settings` `AppLock.kt`, `app`):
+- Platform `BiometricPrompt` with the device credential as fallback; lock on cold start and after the configured
+  timeout (`AppLockState`).
+- `AppLockGate` wraps both `MainActivity` and `ShareActivity`; one shared lock state.
+- `setRecentsScreenshotEnabled(false)` on API 33+, `FLAG_SECURE` on older versions.
+- The exported `MainActivity` honors screen targets (notification extra, Add device shortcut) only when the
+  non-exported `OpenTargetActivity` trampoline forwarded them with the per-process token, so other apps cannot open
+  Add device, a pairing approval, device review or recovery behind the lock
+  ([android-runtime.md §9](../architecture/android-runtime.md)).
 
-Progress (2026-12): the share sheet (`ShareActivity`) is wrapped in the same `AppLockGate` as `MainActivity`, and
-the exported `MainActivity` honors screen targets (notification extra, Add device shortcut) only when the
-non-exported `OpenTargetActivity` trampoline forwarded them with the per-process token, so other apps cannot open
-Add device, a pairing approval, device review or recovery behind the lock
-([android-runtime.md §9](../architecture/android-runtime.md)).
+Tests: `SettingsLogicTest` (lock timing), emulator journey `j16_appLock` (`app` `BackupJourneysTest`).
 
 ### SEC-04 (low): decrypted copies outlive their TTL
 
@@ -168,7 +167,7 @@ Fix:
 - Add a bare-digits phone pattern for 7–15 digits in a `phone=` context.
 - Install the file-only redacting handler at the start of `warm_up`.
 
-Tests: `test_sec06_*` (xfail strict).
+Tests: `test_sec06_*`.
 
 ### SEC-07 (low): starlette 0.46.2
 
@@ -176,8 +175,7 @@ starlette 0.46.2 has CVE-2025-62727 (quadratic Range merging in `FileResponse`, 
 On Android, `LocalRequestGuard` rejects unauthenticated requests before routing, so only a token holder could
 trigger it. The desktop shares the pin.
 
-Fix: bump FastAPI/starlette in `uv.lock` and regenerate `requirements-android.txt`. Test: `test_sec07_*` (xfail
-strict).
+Fix: bump FastAPI/starlette in `uv.lock` and regenerate `requirements-android.txt`. Test: `test_sec07_*`.
 
 ### SEC-08 (low): FLAG_SECURE gaps
 
@@ -210,8 +208,8 @@ picks. `bento://join` can be registered by any app.
 
 Fix:
 - Fail release assembly when `bentoSiteHost`/`bentoSiteUrl` are unset.
-- Have the backend emit the https form whenever `site_url` is configured. This is already planned in
-  `android-runtime.md` §9. Verify it on the Android host's "Compartir enlace" and QR.
+- Have the backend emit the https form whenever `site_url` is configured (`android-runtime.md` §9), and check it
+  on the Android host's "Compartir enlace" and QR.
 
 Mitigation already in place: links prefill and never auto-join (`JoinViewModel.kt:88-96`), and the SAS is confirmed
 on the host.
@@ -255,6 +253,7 @@ Fix: `android:taskAffinity=""` on `MainActivity`. Check that predictive back and
 | --- | --- | --- |
 | SEC-01 | Fresh `ApiCredentials(token, serverKey)` on every `start_api`; `configure` takes no token; Ready leaves before stop/probe; `X-Bento-Nonce`/`X-Bento-Proof` HMAC server proof, unverified answers dropped and the API restarted with new credentials (`android-runtime.md` §2.1) | `SecurityReviewFindingsTest` (5), `BentoHttpTest` `SEC-01 …` (3, shared vector), `test_start_api_rotates_credentials_and_proves_the_server`, `test_sec01_server_proof_*` |
 | SEC-02 | Pillow 13.0.0 cross-built for both ABIs (`python-wheels/build_pillow.sh`, libjpeg-turbo 3.2.1 static, system zlib); desktop `pillow>=13,<14`; `Image.open(formats=open_formats())` (JPEG, MPO, PNG, WEBP, GIF, TIFF, HEIF, AVIF) in metadata and thumbnails | `test_sec02_android_pillow_has_the_psd_fixes`, `test_sec02_psd_is_never_parsed_by_metadata_or_thumbnails` |
+| SEC-03 | `AppLock.kt`: biometric/device-credential lock with timeout, `AppLockGate` on `MainActivity` and `ShareActivity`, recents hidden (`setRecentsScreenshotEnabled`, `FLAG_SECURE` below API 33), screen targets only through `OpenTargetActivity` | `SettingsLogicTest` (lock timing), `BackupJourneysTest.j16_appLock` |
 | SEC-04 | Prune revokes FileProvider grants before deleting; `ShareCacheJanitor` every 10 min and on app stop; reused exporter copies refresh their TTL; PDF reader copies already discarded (verified) | `ContentFilesPruneTest` |
 | SEC-05 | `DeepLinks` never throws (malformed escapes, >2048 chars, 16-param cap), `/join/` accepted; `handleLink` guarded | `DeepLinksTest` (`SEC-05 …`, trailing slash) |
 | SEC-06 | `redaction.register/unregister`; pairing codes (all formats), join-link `c=`, phones with/without `+`, login codes, 2FA passwords; `install_early` in `warm_up` buffers redacted records (nothing reaches `lastResort`). Registering live codes from `application/pairing.py` and the Telegram login adapter is left to their owners (API ready) | `test_sec06_*` (5) |
@@ -266,7 +265,13 @@ Fix: `android:taskAffinity=""` on `MainActivity`. Check that predictive back and
 | SEC-12 | uvicorn `limit_concurrency=64`, backlog 64, `timeout_keep_alive=5` | `test_sec12_loopback_uvicorn_limits_connections` |
 | SEC-13 | `MainActivity` `taskAffinity=""` | emulator check below |
 
-Not fixed here: SEC-03 (`feature/settings`, in progress). `cryptography==42.0.8` on Android remains a Chaquopy deviation with OSV advisories (bundled-OpenSSL and binary-curve issues; Bento's AES-GCM/X25519/HKDF use is not affected as far as reviewed) — rebuild it like Pillow in a follow-up.
+Open:
+
+- SEC-06: `application/pairing.py` and the Telegram login adapter do not yet register live pairing codes, login codes
+  and 2FA passwords with `redaction.register` (see `api/android-endpoints.md`, Known gaps). The pattern layer covers
+  them meanwhile.
+- `cryptography==42.0.8` on Android remains a Chaquopy deviation with OSV advisories (bundled-OpenSSL and binary-curve
+  issues; Bento's AES-GCM/X25519/HKDF use is not affected as far as reviewed). Rebuilding it like Pillow is issue #98.
 
 ## Verified controls (info)
 
@@ -321,9 +326,9 @@ Not fixed here: SEC-03 (`feature/settings`, in progress). `cryptography==42.0.8`
   - The network security config allows cleartext to `127.0.0.1` only. It does not govern Python sockets; the relay
     enforces `wss` except for loopback (`adapters/pairing/frames.py:108-123`), and Telethon is MTProto.
   - There is no WebView.
-- **I-8** `REQUEST_INSTALL_PACKAGES` is declared but no installer code is on `feature/android`. The local-release
-  updater branch must verify the APK signature and version before handing it to `PackageInstaller`, and should be
-  reviewed when it merges.
+- **I-8** `REQUEST_INSTALL_PACKAGES` is used by the in-app updater (`core/update`), which verifies the signed
+  manifest, SHA-256, version and signing certificate before handing the APK to `PackageInstaller`
+  (`dev/android-release.md` § In-app updater). It postdates this review.
 - **I-9** The Telegram `api_id`/`api_hash` sit in `BuildConfig`. These are public client credentials, which is
   expected.
 - **I-10 At rest.** Coil thumbnails (`cacheDir/images`), the UI cache (`filesDir/bento/ui-cache`, file names) and
