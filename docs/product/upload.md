@@ -2,12 +2,12 @@
 
 ## Scope
 
-Upload accepts files from the web UI and Telegram bot/webhook, deduplicates by sha256, stores the blob in the configured backend, creates an asset, and enqueues background processing.
+Upload accepts files from the web UI, the CLI, Android share and backup, and Telegram imports (MTProto), deduplicates by sha256, stores the blob in the configured backend, creates an asset, and enqueues background processing.
 
 ## Required Behavior
 
 - Upload from web.
-- Share file to Telegram bot.
+- Import files already in the user's Telegram chats (`POST /api/telegram/import`).
 - Upload to a selected Drive folder.
 - Upload photos into Photos timeline.
 - Compute sha256 server-side.

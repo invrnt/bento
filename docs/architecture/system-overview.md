@@ -19,11 +19,11 @@ See `architecture/desktop-runtime-settings.md` for lifecycle, configuration prec
 - SQLite is the source of truth.
 - Local filesystem volumes store DB, cache, uploads, models, journals, and config.
 - `LocalBlobStoreAdapter` must be fully functional without Telegram.
-- `TelegramBlobStoreAdapter` uploads/downloads blobs through the local Telegram Bot API and stores Telegram message/file identifiers in SQLite.
+- `TelegramVaultBlobStore` (`adapters/storage/telegram_vault_blob_store.py`) encrypts each blob on the device and uploads it as `.bpart` documents to the vault Files channel through `MtprotoRemotePartStore` (Telethon, the user's own account); part message identifiers are stored in SQLite. There is no Bot API server.
 
 ## Core Flow
 
-1. UI uploads file or Telegram webhook receives shared file.
+1. UI, CLI, Android share/backup, or a Telegram import (`POST /api/telegram/import`, MTProto) provides a file.
 2. API stores temp file, computes sha256, detects duplicates, extracts basic metadata.
 3. API stores blob through `BlobStorePort`, creates asset, writes manifest events, enqueues jobs.
 4. API responds quickly with asset state.

@@ -91,12 +91,21 @@ online guess per code (2^-40), and a failed guess burns the code.
 
 ### 4. Stolen or lost device
 
-**Locked, with an OS secret store:** the library, the Telegram session and the vault keys are encrypted at rest
-under the device wrapping key, which is held by the OS store or the Android Keystore. Protection is as good as the
-OS login and disk encryption.
+**What Bento encrypts at rest:** only the key store, `<data_dir>/secure/*.bin`: the vault keyring, the device
+identity and the Telegram session, each AES-256-GCM-wrapped under the device wrapping key. With an OS secret store,
+that key is held by the OS store or the Android Keystore, so a powered-off disk image does not yield the vault keys
+or the Telegram session.
+
+**What Bento does not encrypt at rest:** the SQLite library (a plain `sqlite:///` file) and the local blob store
+(blobs are cached unencrypted). Anyone who can read the data folder sees file and folder names, albums, dates,
+EXIF and GPS, OCR text, embeddings, thumbnails, previews and every cached or offline original. That data is
+protected only by OS file permissions and by full-disk encryption (FileVault, BitLocker, LUKS, Android file-based
+encryption). Without disk encryption, a stolen powered-off laptop exposes the library even though the keys stay
+wrapped.
 
 **Unlocked, or file mode:** Bento has no desktop app password. The local library (names, thumbnails, cached
-originals) is readable by the logged-in user. In file mode (headless CLI, Linux without a keyring), the wrapping
+originals) is readable by the logged-in user, and while Bento runs, by anything that can call its local API
+(adversary 9). In file mode (headless CLI, Linux without a keyring), the wrapping
 key is a file next to the data, so the disk or a backup of it yields the vault keys **and a full Telegram session**.
 Android has an optional biometric/PIN app lock.
 
@@ -144,6 +153,31 @@ access, rotating keys (today: by removing a device) is the stronger response.
 Any holder of the current keys can add device rows through sync, and those devices then receive future grants.
 Mitigations: a new-device review prompt, and the option to exclude unknown devices when rotating.
 
+### 9. Another process, user or host that can reach the local API
+
+The API listens on HTTP. Its protection depends on how it was started:
+
+| Mode | Bind | Authentication |
+|---|---|---|
+| Desktop app | Loopback, OS-chosen port (anything else is refused) | Per-launch bearer token and the exact renderer `Origin` (`DesktopSecurityMiddleware`); the CLI uses a separate per-launch token |
+| CLI daemon (`bento daemon`) | Loopback, OS-chosen port (`api --ephemeral`) | Per-run `BENTO_API_TOKEN` bearer token |
+| Android | Loopback, OS-chosen port | Per-start bearer token; responses carry an `X-Bento-Proof` signature |
+| Headless (`python -m bento.interfaces.http.main`, `uvicorn`, `make up` / Docker Compose) without `BENTO_API_TOKEN` | `HOST` (default `127.0.0.1`; Compose sets `0.0.0.0` inside the container and publishes on `127.0.0.1` only) | None |
+
+In the last mode, `LocalRequestGuard` only checks that `Host` is a loopback name (or one listed in
+`BENTO_ALLOWED_HOSTS`) and that unsafe methods carry `X-Bento-Client: web`. That stops web pages (DNS rebinding,
+cross-site forms and `no-cors` requests: a page can only add the header through a CORS preflight, and CORS trusts
+only `http://127.0.0.1:<WEB_PORT>` and `http://localhost:<WEB_PORT>`). It does **not** stop a local program or
+another OS user on the same machine: both headers are trivial to send. They can browse and download the library,
+change or delete it, and drive the Telegram account through Bento (share, import, log out). A non-loopback `HOST`
+is not refused in this mode, so binding `0.0.0.0` outside a container exposes the same API to the network.
+
+**Mitigation:** set `BENTO_API_TOKEN` (at least 32 characters, for example `openssl rand -base64 32`). Every HTTP
+and WebSocket request then needs `Authorization: Bearer <token>` (`401 api_token_required` otherwise). The CLI
+sends it when `BENTO_API_TOKEN` is set next to `--api-url` / `BENTO_API_URL`. The browser web client does **not**
+send a bearer token, so a token-protected headless API cannot be used from the browser UI; use the desktop app for
+a UI, and the plain headless mode only on a single-user machine you trust. Keep `HOST` on loopback.
+
 ## Out of scope
 
 - Malware running as the same OS user, or a rooted or jailbroken device. It can read the key store through the OS
@@ -169,6 +203,9 @@ Mitigations: a new-device review prompt, and the option to exclude unknown devic
 8. Desktop builds for Windows and macOS are not code-signed yet; verify them with the signed `SHA256SUMS`.
 9. Android uses an older `cryptography` build than desktop.
 10. No external audit yet.
+11. The library and the local blob cache are not encrypted by Bento; at-rest protection relies on disk encryption
+    (adversary 4).
+12. The headless API without `BENTO_API_TOKEN` trusts every local process and OS user (adversary 9).
 
 ## Reporting
 

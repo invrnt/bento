@@ -75,14 +75,17 @@ Roborazzi screenshot goldens (`apps/android/**/screenshots/**/*.png`) are stored
 - `infrastructure/`: DB sessions, migrations, config loading, logging, dependency wiring.
 - `interfaces/http/`: FastAPI routers, request/response schemas, dependency overrides.
 - `interfaces/worker/`: worker entrypoint, job dispatch loop, handler registration.
-- `interfaces/telegram/`: webhook handler and Telegram-specific interface glue.
+- `interfaces/cli/`: the `bento` CLI and its profile daemon.
+- `interfaces/desktop/`: sidecar launcher and desktop-mode security middleware.
+- `interfaces/android/`: engine entrypoints embedded by the Android app (Chaquopy).
+- `interfaces/ocr_helper/`: OCR helper process.
 
 ## Frontend App
 
 - `app/`: app bootstrap, providers, router shell.
 - `api/`: generated or hand-written typed API client and query hooks.
 - `components/`: shared primitives only.
-- `features/`: Drive, Photos, Search, Jobs, Settings feature modules.
+- `features/`: feature modules: `account`, `activity`, `albums`, `devices`, `documents`, `drive`, `favorites`, `import`, `jobs`, `onboarding`, `pairing`, `photos`, `quicklook`, `recovery`, `search`, `settings`, `share`, `trash`.
 - `i18n/`: locale dictionaries and string helper.
 - `routes/`: route modules mapping to user surfaces.
 - `styles/`: Tailwind entry and design token CSS variables.

@@ -34,7 +34,7 @@ Validation errors: bad path syntax → `400 validation_failed` with `details.rea
 
 ### Headless API token
 
-`BENTO_API_TOKEN` (≥ 32 chars). The launcher adopts it with `process_secrets.adopt_environment_secrets` (removed from `os.environ` so children don't inherit it). When set, `LocalRequestGuard` additionally requires `Authorization: Bearer <token>` on every HTTP and WebSocket request (constant-time compare) → otherwise `401 api_token_required` with `WWW-Authenticate: Bearer`. A request with a valid bearer token is exempt from the `X-Bento-Client: web` CSRF header (browsers cannot attach a bearer token cross-site without a preflight). The Host check still applies. When unset, behavior is unchanged (Docker / `make dev`).
+`BENTO_API_TOKEN` (≥ 32 chars). The launcher adopts it with `process_secrets.adopt_environment_secrets` (removed from `os.environ` so children don't inherit it). When set, `LocalRequestGuard` additionally requires `Authorization: Bearer <token>` on every HTTP and WebSocket request (constant-time compare) → otherwise `401 api_token_required` with `WWW-Authenticate: Bearer`. A request with a valid bearer token is exempt from the `X-Bento-Client: web` CSRF header (browsers cannot attach a bearer token cross-site without a preflight). The Host check still applies. When unset, behavior is unchanged (Docker / `make dev`): only the Host check and the CSRF header apply, which keep browsers out but not local processes or other OS users. The web client never sends a bearer token, so a token-protected headless API serves the CLI and scripts, not the browser UI. Risk and mitigation: `docs/security/threat-model.md`, adversary 9.
 
 ### Desktop CLI token
 

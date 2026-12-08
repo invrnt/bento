@@ -34,6 +34,8 @@ Browser ──► public site (static, /join hands codes to bento://)
 
 - **Everything that leaves a device is encrypted.** Blobs use a streaming AES-256-GCM format (1 MiB segments) keyed from a per-vault keyring; sync batches, snapshots and device records are sealed envelopes. Telegram learns sizes and timing only.
 - **Secrets never cross the renderer or HTTP.** The Telegram session, keyring and device identity live in a key store wrapped by a device key (Electron `safeStorage` on desktop, `BENTO_DEVICE_WRAPPING_KEY` or a `0600` file headless).
+- **The local API needs a bearer token, except in plain headless runs.** Desktop, the CLI daemon and Android bind loopback with a per-run bearer token. Plain headless runs (`make up`, `uvicorn`) have no authentication unless `BENTO_API_TOKEN` is set; see the [threat model](../security/threat-model.md), adversary 9.
+- **The library is not encrypted by Bento at rest.** SQLite and the local blob cache rely on OS permissions and disk encryption; only the key store is wrapped.
 - **Sync** is last-writer-wins per field with hybrid logical clocks, batched to the Sync channel, with periodic encrypted snapshots for bootstrapping new devices.
 - **Pairing** uses SPAKE2 over the relay (or the Sync channel as fallback), a 4-emoji SAS, and seals the keyring to the new device’s X25519 key. Removing a device rotates keys and issues a new recovery code.
 
