@@ -9,7 +9,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
@@ -24,8 +24,8 @@ use bento_adapters::repositories::SQLiteAssetRepository;
 use bento_adapters::search::sqlite_vec::{SQLiteVecSearchIndex, SQLiteVecSearchIndexOptions};
 use bento_application::settings::EditableSettingsService;
 use bento_application::smart_search::activation::{
-    HostResourcesFn, NoopSmartSearchHooks, SmartSearchActivationService, SmartSearchHooksPort,
-    SmartSearchProviderSwitchPort, SmartSearchStatusView, PROVIDER_SETTING,
+    HostResourcesFn, NoopSmartSearchHooks, PROVIDER_SETTING, SmartSearchActivationService, SmartSearchHooksPort,
+    SmartSearchProviderSwitchPort, SmartSearchStatusView,
 };
 use bento_application::smart_search::reembed::{ReembedService, ReembedServiceOptions};
 use bento_domain::errors::DomainError;
@@ -40,8 +40,8 @@ use crate::routes_common::{_settings, internal_server_error};
 use crate::routes_content::error_response;
 use crate::routes_settings::_service as settings_service;
 use crate::routes_system::support::{
-    app_cache_get, app_cache_put, app_cached, check_max_length, check_min_length, check_range,
-    invalid, parse_optional_body, try_app_cached,
+    app_cache_get, app_cache_put, app_cached, check_max_length, check_min_length, check_range, invalid,
+    parse_optional_body, try_app_cached,
 };
 
 const LOGGER: &str = "bento.http.smart_search";
@@ -150,7 +150,9 @@ async fn activate_smart_search(State(state): State<AppState>, headers: HeaderMap
         Err(response) => return response,
     };
     let result = async {
-        activation_service(&state)?.activate(request_body.model_id.as_deref(), request_body.dims).await
+        activation_service(&state)?
+            .activate(request_body.model_id.as_deref(), request_body.dims)
+            .await
     }
     .await;
     _reply(&headers, result)
@@ -201,16 +203,18 @@ async fn smart_search_license(State(state): State<AppState>) -> Response {
     match license_text(&view.spec.license_spdx) {
         Ok(text) => {
             let mut response = text.into_response();
-            response
-                .headers_mut()
-                .insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+            response.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/plain; charset=utf-8"),
+            );
             response
         }
         Err(_) => {
             let mut response = (StatusCode::NOT_FOUND, "License text not available").into_response();
-            response
-                .headers_mut()
-                .insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+            response.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/plain; charset=utf-8"),
+            );
             response
         }
     }
@@ -343,7 +347,11 @@ pub async fn live_embedding_key(state: &AppState) -> (String, Option<String>) {
     let status = async { activation_service(state)?.repository.load().await }.await;
     match status {
         Ok(status) => {
-            let space = if status.state != SmartSearchState::Off { status.space_id.clone() } else { None };
+            let space = if status.state != SmartSearchState::Off {
+                status.space_id.clone()
+            } else {
+                None
+            };
             (provider, space)
         }
         Err(error) => {
@@ -419,7 +427,10 @@ mod tests {
 
     #[test]
     fn activate_body_is_optional_and_bounded() {
-        assert_eq!(_activate_body(&Bytes::new()).unwrap(), SmartSearchActivateRequest::default());
+        assert_eq!(
+            _activate_body(&Bytes::new()).unwrap(),
+            SmartSearchActivateRequest::default()
+        );
         assert!(_activate_body(&Bytes::from_static(br#"{"dims":0}"#)).is_err());
         assert!(_activate_body(&Bytes::from_static(br#"{"dims":65537}"#)).is_err());
         assert!(_activate_body(&Bytes::from_static(br#"{"model_id":"Bad!"}"#)).is_err());

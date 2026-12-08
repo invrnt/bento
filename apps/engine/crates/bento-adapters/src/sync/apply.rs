@@ -63,10 +63,17 @@ pub const UNNAMED: &str = "Sin nombre";
 /// `introduced_by` of device rows created from data whose sending device is unknown.
 pub const UNKNOWN_SOURCE: &str = "sync";
 const SNAPSHOT_CHUNK: usize = 500;
-const ASSET_SCOPED: [SyncEntity; 4] =
-    [SyncEntity::AssetIndex, SyncEntity::Thumbnail, SyncEntity::AlbumItem, SyncEntity::AssetSource];
+const ASSET_SCOPED: [SyncEntity; 4] = [
+    SyncEntity::AssetIndex,
+    SyncEntity::Thumbnail,
+    SyncEntity::AlbumItem,
+    SyncEntity::AssetSource,
+];
 /// `json.dumps(value, sort_keys=True)`.
-const SORTED_JSON: PyJsonStyle = PyJsonStyle { sort_keys: true, ..PyJsonStyle::DEFAULT };
+const SORTED_JSON: PyJsonStyle = PyJsonStyle {
+    sort_keys: true,
+    ..PyJsonStyle::DEFAULT
+};
 
 /// Non-nullable columns: a null wire value is ignored instead of breaking the transaction.
 fn required(entity: &SyncEntity) -> &'static [&'static str] {
@@ -145,7 +152,14 @@ impl SQLiteSyncApplier {
         now_ms: NowMs,
         now: Now,
     ) -> Self {
-        Self { db, space_id: space_id.to_owned(), index, on_applied, now_ms, now }
+        Self {
+            db,
+            space_id: space_id.to_owned(),
+            index,
+            on_applied,
+            now_ms,
+            now,
+        }
     }
 
     pub fn space_id(&self) -> &str {
@@ -169,7 +183,8 @@ impl SQLiteSyncApplier {
         message_id: i64,
         operations: &[SyncOperation],
     ) -> Result<i64, DomainError> {
-        self.apply_batch_from(batch_id, message_id, operations, None, None).await
+        self.apply_batch_from(batch_id, message_id, operations, None, None)
+            .await
     }
 
     /// `apply_batch(..., sender=..., sent_at=...)`: `sender` is the batch's device (its `last_seen_at` moves to
@@ -223,7 +238,8 @@ impl SQLiteSyncApplier {
         let Some(outcome) = outcome else {
             return Ok(0);
         };
-        self.write_index(&journal, &outcome.index_work, &outcome.purged_assets).await?;
+        self.write_index(&journal, &outcome.index_work, &outcome.purged_assets)
+            .await?;
         if let Some(trigger) = &self.on_applied {
             if outcome.anything_touched() {
                 let result = trigger
@@ -271,7 +287,8 @@ impl SQLiteSyncApplier {
             })
         })
         .await?;
-        self.write_index(&journal, &outcome.index_work, &outcome.purged_assets).await?;
+        self.write_index(&journal, &outcome.index_work, &outcome.purged_assets)
+            .await?;
 
         let mut applied = 0;
         let mut chunk: Vec<EntityState> = Vec::new();
@@ -309,7 +326,8 @@ impl SQLiteSyncApplier {
             })
         })
         .await?;
-        self.write_index(&journal, &outcome.index_work, &outcome.purged_assets).await?;
+        self.write_index(&journal, &outcome.index_work, &outcome.purged_assets)
+            .await?;
         Ok(outcome.applied)
     }
 
@@ -356,7 +374,9 @@ impl SQLiteSyncApplier {
         let key = journal_key.to_owned();
         run_blocking(&self.db, move |db| {
             session_scope(db, |conn| {
-                conn.execute("DELETE FROM sync_state WHERE key = ?", [&key]).map(|_| ()).map_err(sql_error)
+                conn.execute("DELETE FROM sync_state WHERE key = ?", [&key])
+                    .map(|_| ())
+                    .map_err(sql_error)
             })
         })
         .await
@@ -418,7 +438,9 @@ fn apply_session<T>(db: &Database, f: impl FnOnce(&Connection) -> Result<T, Doma
     let mut connection = db.acquire().map_err(DomainError::from)?;
     connection.execute_batch("PRAGMA foreign_keys=OFF").map_err(sql_error)?;
     let result = (|| {
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(sql_error)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(sql_error)?;
         let value = f(&transaction)?;
         transaction.commit().map_err(sql_error)?;
         Ok(value)
@@ -466,7 +488,9 @@ impl<'c> ApplyContext<'c> {
         let at_ms = now_ms();
         let config = load_capture_config(conn)?;
         let device_id = config.as_ref().map(|config| config.device_id.clone());
-        let hlc = config.as_ref().map(|config| HlcCursor::new(conn, &config.device_id, now_ms.clone(), now.clone()));
+        let hlc = config
+            .as_ref()
+            .map(|config| HlcCursor::new(conn, &config.device_id, now_ms.clone(), now.clone()));
         // Devices first seen in a snapshot or while bootstrapping predate this device: nothing to review.
         let reviewed = reviewed || get_state(conn, BOOTSTRAP, space_id)?.is_some();
         Ok(Self {
@@ -491,7 +515,10 @@ impl<'c> ApplyContext<'c> {
     }
 
     fn into_outcome(self, applied: i64) -> ApplyOutcome {
-        ApplyOutcome { applied, ..self.outcome }
+        ApplyOutcome {
+            applied,
+            ..self.outcome
+        }
     }
 
     // Ops
@@ -610,7 +637,9 @@ impl<'c> ApplyContext<'c> {
     fn mark_seen(&mut self, device_id: &str, at: DateTime<Utc>) -> Result<(), DomainError> {
         let row: Option<Option<String>> = self
             .conn
-            .query_row("SELECT last_seen_at FROM devices WHERE id = ?", [device_id], |row| row.get(0))
+            .query_row("SELECT last_seen_at FROM devices WHERE id = ?", [device_id], |row| {
+                row.get(0)
+            })
             .optional()
             .map_err(sql_error)?;
         let Some(current) = row else {
@@ -619,7 +648,10 @@ impl<'c> ApplyContext<'c> {
         let current = current.as_deref().and_then(parse_db_datetime);
         if current.is_none_or(|current| at > current) {
             self.conn
-                .execute("UPDATE devices SET last_seen_at = ? WHERE id = ?", [to_db_datetime(&at).as_str(), device_id])
+                .execute(
+                    "UPDATE devices SET last_seen_at = ? WHERE id = ?",
+                    [to_db_datetime(&at).as_str(), device_id],
+                )
                 .map_err(sql_error)?;
         }
         Ok(())
@@ -633,7 +665,13 @@ impl<'c> ApplyContext<'c> {
             }
         }
         if let Some(notice) = self.notices.last() {
-            put_state(self.conn, LAST_NOTICE, &python_json_dumps(notice, SORTED_JSON), &self.now, PERSONAL_SPACE_ID)?;
+            put_state(
+                self.conn,
+                LAST_NOTICE,
+                &python_json_dumps(notice, SORTED_JSON),
+                &self.now,
+                PERSONAL_SPACE_ID,
+            )?;
         }
         if !self.outcome.index_work.is_empty() || !self.outcome.purged_assets.is_empty() {
             let index: Map<String, Value> = self
@@ -643,7 +681,13 @@ impl<'c> ApplyContext<'c> {
                 .map(|(asset_id, fields)| (asset_id.clone(), Value::Object(fields.clone())))
                 .collect();
             let journal = json!({"index": index, "purged": self.outcome.purged_assets});
-            put_state(self.conn, journal_key, &python_json_dumps(&journal, SORTED_JSON), &self.now, PERSONAL_SPACE_ID)?;
+            put_state(
+                self.conn,
+                journal_key,
+                &python_json_dumps(&journal, SORTED_JSON),
+                &self.now,
+                PERSONAL_SPACE_ID,
+            )?;
         }
         Ok(())
     }
@@ -687,7 +731,13 @@ impl<'c> ApplyContext<'c> {
         self.conn
             .execute(
                 "INSERT INTO sync_purged (space_id, entity, entity_id, hlc, purged_at) VALUES (?, ?, ?, ?, ?)",
-                [self.space_id.as_str(), key.0.as_str(), entity_id, hlc, self.now_text.as_str()],
+                [
+                    self.space_id.as_str(),
+                    key.0.as_str(),
+                    entity_id,
+                    hlc,
+                    self.now_text.as_str(),
+                ],
             )
             .map_err(sql_error)?;
         self.purged.insert(key.clone(), true);
@@ -717,13 +767,22 @@ impl<'c> ApplyContext<'c> {
     }
 
     fn exec(&self, sql: &str, params: &[&str]) -> Result<(), DomainError> {
-        self.conn.execute(sql, rusqlite::params_from_iter(params.iter())).map(|_| ()).map_err(sql_error)
+        self.conn
+            .execute(sql, rusqlite::params_from_iter(params.iter()))
+            .map(|_| ())
+            .map_err(sql_error)
     }
 
     fn purge_folder(&self, folder_id: &str) -> Result<(), DomainError> {
         let space = self.space_id.as_str();
-        self.exec("UPDATE folders SET parent_id = NULL WHERE parent_id = ? AND space_id = ?", &[folder_id, space])?;
-        self.exec("UPDATE assets SET folder_id = NULL WHERE folder_id = ? AND space_id = ?", &[folder_id, space])?;
+        self.exec(
+            "UPDATE folders SET parent_id = NULL WHERE parent_id = ? AND space_id = ?",
+            &[folder_id, space],
+        )?;
+        self.exec(
+            "UPDATE assets SET folder_id = NULL WHERE folder_id = ? AND space_id = ?",
+            &[folder_id, space],
+        )?;
         self.exec("DELETE FROM folders WHERE id = ? AND space_id = ?", &[folder_id, space])
     }
 
@@ -744,7 +803,10 @@ impl<'c> ApplyContext<'c> {
             self.exec(&format!("DELETE FROM {table} WHERE asset_id = ?"), &[asset_id])?;
         }
         let space = self.space_id.clone();
-        self.exec("UPDATE blob_refs SET asset_id = NULL WHERE asset_id = ? AND space_id = ?", &[asset_id, &space])?;
+        self.exec(
+            "UPDATE blob_refs SET asset_id = NULL WHERE asset_id = ? AND space_id = ?",
+            &[asset_id, &space],
+        )?;
         self.exec("UPDATE jobs SET asset_id = NULL WHERE asset_id = ?", &[asset_id])?;
         self.exec("DELETE FROM assets WHERE id = ? AND space_id = ?", &[asset_id, &space])?;
         self.outcome.purged_assets.push(asset_id.to_owned());
@@ -758,14 +820,20 @@ impl<'c> ApplyContext<'c> {
 
     fn purge_album(&self, album_id: &str) -> Result<(), DomainError> {
         self.exec("DELETE FROM album_assets WHERE album_id = ?", &[album_id])?;
-        self.exec("DELETE FROM albums WHERE id = ? AND space_id = ?", &[album_id, &self.space_id])
+        self.exec(
+            "DELETE FROM albums WHERE id = ? AND space_id = ?",
+            &[album_id, &self.space_id],
+        )
     }
 
     fn purge_album_item(&self, key: &str) -> Result<(), DomainError> {
         let Ok((album_id, asset_id)) = split_album_item_key(key) else {
             return Ok(());
         };
-        self.exec("DELETE FROM album_assets WHERE album_id = ? AND asset_id = ?", &[&album_id, &asset_id])
+        self.exec(
+            "DELETE FROM album_assets WHERE album_id = ? AND asset_id = ?",
+            &[&album_id, &asset_id],
+        )
     }
 
     fn purge_asset_source(&self, key: &str) -> Result<(), DomainError> {
@@ -780,13 +848,22 @@ impl<'c> ApplyContext<'c> {
 
     fn purge_blob(&self, blob_id: &str) -> Result<(), DomainError> {
         self.exec("DELETE FROM blob_parts WHERE blob_ref_id = ?", &[blob_id])?;
-        self.exec("UPDATE thumbnails SET blob_ref_id = NULL WHERE blob_ref_id = ?", &[blob_id])?;
-        self.exec("DELETE FROM blob_refs WHERE id = ? AND space_id = ?", &[blob_id, &self.space_id])
+        self.exec(
+            "UPDATE thumbnails SET blob_ref_id = NULL WHERE blob_ref_id = ?",
+            &[blob_id],
+        )?;
+        self.exec(
+            "DELETE FROM blob_refs WHERE id = ? AND space_id = ?",
+            &[blob_id, &self.space_id],
+        )
     }
 
     fn purge_thumbnail_pack(&self, pack_id: &str) -> Result<(), DomainError> {
         self.exec("DELETE FROM thumbnail_pack_entries WHERE pack_id = ?", &[pack_id])?;
-        self.exec("DELETE FROM thumbnail_packs WHERE id = ? AND space_id = ?", &[pack_id, &self.space_id])
+        self.exec(
+            "DELETE FROM thumbnail_packs WHERE id = ? AND space_id = ?",
+            &[pack_id, &self.space_id],
+        )
     }
 
     // Field writes
@@ -802,7 +879,11 @@ impl<'c> ApplyContext<'c> {
                 tracing::warn!(target: LOGGER, "Integrity: ignored an asset_index op for an asset of another space");
                 return Ok(BTreeSet::new());
             }
-            self.outcome.index_work.entry(entity_id.to_owned()).or_default().extend(fields.clone());
+            self.outcome
+                .index_work
+                .entry(entity_id.to_owned())
+                .or_default()
+                .extend(fields.clone());
             if fields.contains_key("ocr_text") || fields.contains_key("pdf_pages") {
                 self.outcome.text_updated_assets.insert(entity_id.to_owned());
             }
@@ -827,8 +908,12 @@ impl<'c> ApplyContext<'c> {
                 }
             }
         }
-        let key_value =
-            |name: &str| key_values.iter().find(|(field, _)| *field == name).map(|(_, value)| value.clone());
+        let key_value = |name: &str| {
+            key_values
+                .iter()
+                .find(|(field, _)| *field == name)
+                .map(|(_, value)| value.clone())
+        };
         let mut values: BTreeMap<String, SqlValue> = BTreeMap::new();
         for (name, value) in fields {
             if name == PARTS_FIELD || tracked.column(name).is_none() {
@@ -883,10 +968,12 @@ impl<'c> ApplyContext<'c> {
             return Ok(BTreeSet::new());
         }
         let scoped_asset: Option<String> =
-            key_value("asset_id").filter(|value| !value.is_empty()).or_else(|| match values.get("asset_id") {
-                Some(SqlValue::Text(text)) if !text.is_empty() => Some(text.clone()),
-                _ => None,
-            });
+            key_value("asset_id")
+                .filter(|value| !value.is_empty())
+                .or_else(|| match values.get("asset_id") {
+                    Some(SqlValue::Text(text)) if !text.is_empty() => Some(text.clone()),
+                    _ => None,
+                });
         if let Some(asset_id) = &scoped_asset {
             if self.foreign_asset(asset_id)? {
                 tracing::warn!(
@@ -904,7 +991,10 @@ impl<'c> ApplyContext<'c> {
         let key_params: Vec<SqlValue> = if tracked.key_fields.is_empty() {
             vec![SqlValue::Text(entity_id.to_owned())]
         } else {
-            key_values.iter().map(|(_, value)| SqlValue::Text(value.clone())).collect()
+            key_values
+                .iter()
+                .map(|(_, value)| SqlValue::Text(value.clone()))
+                .collect()
         };
         let row = fetch_by_columns(self.conn, tracked.table, &key_columns, &key_params)?;
         if let Some(existing) = &row {
@@ -1073,7 +1163,10 @@ impl<'c> ApplyContext<'c> {
         if tracked.own_space {
             columns.push(("space_id", text(&self.space_id)));
         }
-        columns.into_iter().map(|(column, value)| (column.to_owned(), value)).collect()
+        columns
+            .into_iter()
+            .map(|(column, value)| (column.to_owned(), value))
+            .collect()
     }
 
     fn replace_parts(&self, blob_id: &str, parts: &[BlobPartRow]) -> Result<(), DomainError> {
@@ -1086,7 +1179,9 @@ impl<'c> ApplyContext<'c> {
         } else {
             format!("DELETE FROM blob_parts WHERE blob_ref_id = ? AND part_index NOT IN ({marks})")
         };
-        self.conn.execute(&sql, rusqlite::params_from_iter(params.iter())).map_err(sql_error)?;
+        self.conn
+            .execute(&sql, rusqlite::params_from_iter(params.iter()))
+            .map_err(sql_error)?;
         let mut sorted: Vec<&BlobPartRow> = parts.iter().collect();
         sorted.sort_by_key(|part| part.part_index);
         for part in sorted {
@@ -1111,7 +1206,9 @@ impl<'c> ApplyContext<'c> {
         } else {
             format!("DELETE FROM thumbnail_pack_entries WHERE pack_id = ? AND asset_id NOT IN ({marks})")
         };
-        self.conn.execute(&sql, rusqlite::params_from_iter(params.iter())).map_err(sql_error)?;
+        self.conn
+            .execute(&sql, rusqlite::params_from_iter(params.iter()))
+            .map_err(sql_error)?;
         let mut sorted: Vec<&String> = asset_ids.iter().collect();
         sorted.sort();
         for asset_id in sorted {
@@ -1127,8 +1224,11 @@ impl<'c> ApplyContext<'c> {
         let Ok((album_id, asset_id)) = split_album_item_key(key) else {
             return Ok(BTreeSet::new());
         };
-        let mut written: BTreeSet<String> =
-            fields.keys().filter(|name| matches!(name.as_str(), "album_id" | "asset_id")).cloned().collect();
+        let mut written: BTreeSet<String> = fields
+            .keys()
+            .filter(|name| matches!(name.as_str(), "album_id" | "asset_id"))
+            .cloned()
+            .collect();
         let mut removed: Option<bool> = match fields.get(REMOVED_FIELD) {
             Some(Value::Bool(flag)) => Some(*flag),
             _ => None,
@@ -1146,15 +1246,22 @@ impl<'c> ApplyContext<'c> {
         }
         let exists = self
             .conn
-            .query_row("SELECT 1 FROM album_assets WHERE album_id = ? AND asset_id = ?", [&album_id, &asset_id], |_| {
-                Ok(())
-            })
+            .query_row(
+                "SELECT 1 FROM album_assets WHERE album_id = ? AND asset_id = ?",
+                [&album_id, &asset_id],
+                |_| Ok(()),
+            )
             .optional()
             .map_err(sql_error)?
             .is_some();
         match removed {
             None => {
-                removed = Some(!exists && self.clock_rows(&SyncEntity::AlbumItem, key)?.contains_key(REMOVED_FIELD));
+                removed = Some(
+                    !exists
+                        && self
+                            .clock_rows(&SyncEntity::AlbumItem, key)?
+                            .contains_key(REMOVED_FIELD),
+                );
             }
             Some(_) => {
                 written.insert(REMOVED_FIELD.to_owned());
@@ -1165,7 +1272,10 @@ impl<'c> ApplyContext<'c> {
             || self.is_purged(&SyncEntity::Album, &album_id)?
         {
             if exists {
-                self.exec("DELETE FROM album_assets WHERE album_id = ? AND asset_id = ?", &[&album_id, &asset_id])?;
+                self.exec(
+                    "DELETE FROM album_assets WHERE album_id = ? AND asset_id = ?",
+                    &[&album_id, &asset_id],
+                )?;
             }
             return Ok(written);
         }
@@ -1201,12 +1311,17 @@ impl<'c> ApplyContext<'c> {
         )?
         .into_iter()
         .next();
-        let is_current =
-            row.as_ref().is_some_and(|row| matches!(col(row, "is_current"), SqlValue::Integer(value) if *value != 0));
+        let is_current = row
+            .as_ref()
+            .is_some_and(|row| matches!(col(row, "is_current"), SqlValue::Integer(value) if *value != 0));
         if self.device_id.as_deref() == Some(device_id) || is_current {
             // Peers may tell this device it was removed; nothing else about it is theirs to change.
             let allowed: BTreeMap<String, SqlValue> = if row.is_some() {
-                values.iter().filter(|(name, _)| *name == "removed_at").map(|(k, v)| (k.clone(), v.clone())).collect()
+                values
+                    .iter()
+                    .filter(|(name, _)| *name == "removed_at")
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect()
             } else {
                 BTreeMap::new()
             };
@@ -1218,7 +1333,10 @@ impl<'c> ApplyContext<'c> {
         let mut kept = values;
         if let Some(row) = &row {
             if let Some(public_key) = col_text(row, "public_key").filter(|key| !key.is_empty()) {
-                if kept.get("public_key").is_some_and(|value| *value != SqlValue::Text(public_key.clone())) {
+                if kept
+                    .get("public_key")
+                    .is_some_and(|value| *value != SqlValue::Text(public_key.clone()))
+                {
                     tracing::warn!(target: LOGGER, "Integrity: ignored a remote change of a registered device public key");
                     kept.remove("public_key");
                 }
@@ -1234,10 +1352,14 @@ impl<'c> ApplyContext<'c> {
     fn removed_device_ids(&mut self) -> Result<&HashSet<String>, DomainError> {
         if self.removed_devices.is_none() {
             let value = get_state(self.conn, REMOVED_DEVICES, &self.space_id)?;
-            let stored: Value =
-                value.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Array(Vec::new()));
+            let stored: Value = value
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or(Value::Array(Vec::new()));
             let ids: HashSet<String> = match stored {
-                Value::Array(items) => items.into_iter().filter_map(|item| item.as_str().map(str::to_owned)).collect(),
+                Value::Array(items) => items
+                    .into_iter()
+                    .filter_map(|item| item.as_str().map(str::to_owned))
+                    .collect(),
                 _ => HashSet::new(),
             };
             self.removed_devices = Some(ids);
@@ -1366,7 +1488,10 @@ impl<'c> ApplyContext<'c> {
             }
             Some(_) => return Ok(()),
         }
-        self.clocks.entry(key).or_default().insert(name.to_owned(), hlc.to_owned());
+        self.clocks
+            .entry(key)
+            .or_default()
+            .insert(name.to_owned(), hlc.to_owned());
         Ok(())
     }
 
@@ -1392,9 +1517,11 @@ impl<'c> ApplyContext<'c> {
 
     fn folder(&self, folder_id: &str) -> Result<Option<(Option<String>, Option<String>)>, DomainError> {
         self.conn
-            .query_row("SELECT parent_id, space_id FROM folders WHERE id = ?", [folder_id], |row| {
-                Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?))
-            })
+            .query_row(
+                "SELECT parent_id, space_id FROM folders WHERE id = ?",
+                [folder_id],
+                |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?)),
+            )
             .optional()
             .map_err(sql_error)
     }
@@ -1440,8 +1567,11 @@ impl<'c> ApplyContext<'c> {
                 };
                 let mut clocks: HashMap<String, String> = HashMap::new();
                 for member in &cycle {
-                    let clock =
-                        self.clock_rows(&SyncEntity::Folder, member)?.get("parent_id").cloned().unwrap_or_default();
+                    let clock = self
+                        .clock_rows(&SyncEntity::Folder, member)?
+                        .get("parent_id")
+                        .cloned()
+                        .unwrap_or_default();
                     clocks.insert(member.clone(), clock);
                 }
                 let Some(breaker) = cycle_breaker(&cycle, &clocks).map(str::to_owned) else {
@@ -1522,7 +1652,9 @@ mod tests {
         SyncOperation {
             op_id: format!("op-{entity_id}-{at}"),
             hlc: at.to_owned(),
-            device_id: Hlc::parse(at).map(|parsed| parsed.device_id).unwrap_or_else(|_| PEER.to_owned()),
+            device_id: Hlc::parse(at)
+                .map(|parsed| parsed.device_id)
+                .unwrap_or_else(|_| PEER.to_owned()),
             entity,
             entity_id: entity_id.to_owned(),
             kind: SyncOpKind::Upsert,
@@ -1531,7 +1663,10 @@ mod tests {
     }
 
     fn purge(entity: SyncEntity, entity_id: &str, at: &str) -> SyncOperation {
-        SyncOperation { kind: SyncOpKind::Purge, ..op(entity, entity_id, at, json!({})) }
+        SyncOperation {
+            kind: SyncOpKind::Purge,
+            ..op(entity, entity_id, at, json!({}))
+        }
     }
 
     fn folder_fields() -> Value {
@@ -1582,7 +1717,10 @@ mod tests {
     }
 
     async fn apply_as(test: &TestDb, batch: &str, operations: &[SyncOperation]) -> i64 {
-        applier(test, PERSONAL_SPACE_ID).apply_batch(batch, 1, operations).await.unwrap()
+        applier(test, PERSONAL_SPACE_ID)
+            .apply_batch(batch, 1, operations)
+            .await
+            .unwrap()
     }
 
     fn text(test: &TestDb, sql: &str) -> Option<String> {
@@ -1593,14 +1731,29 @@ mod tests {
     async fn concurrent_edits_keep_the_newest_value_per_field_regardless_of_arrival_order() {
         let test = setup();
         apply(&test, &[op(SyncEntity::Asset, "asset_1", &peer(10), asset_fields())]).await;
-        let newer = op(SyncEntity::Asset, "asset_1", &hlc(30, 0, "dev_b"), json!({"filename": "b.jpg"}));
-        let older =
-            op(SyncEntity::Asset, "asset_1", &hlc(20, 0, "dev_c"), json!({"filename": "c.jpg", "favorite": true}));
+        let newer = op(
+            SyncEntity::Asset,
+            "asset_1",
+            &hlc(30, 0, "dev_b"),
+            json!({"filename": "b.jpg"}),
+        );
+        let older = op(
+            SyncEntity::Asset,
+            "asset_1",
+            &hlc(20, 0, "dev_c"),
+            json!({"filename": "c.jpg", "favorite": true}),
+        );
         assert_eq!(apply(&test, &[newer]).await, 1);
         assert_eq!(apply(&test, &[older]).await, 1); // only `favorite` is newer than its clock
-        assert_eq!(text(&test, "SELECT filename FROM assets WHERE id = 'asset_1'").as_deref(), Some("b.jpg"));
+        assert_eq!(
+            text(&test, "SELECT filename FROM assets WHERE id = 'asset_1'").as_deref(),
+            Some("b.jpg")
+        );
         assert_eq!(test.count("SELECT favorite FROM assets WHERE id = 'asset_1'"), 1);
-        assert_eq!(text(&test, "SELECT exif FROM assets").as_deref(), Some("{\"camera\": \"x\"}"));
+        assert_eq!(
+            text(&test, "SELECT exif FROM assets").as_deref(),
+            Some("{\"camera\": \"x\"}")
+        );
     }
 
     #[tokio::test]
@@ -1610,8 +1763,18 @@ mod tests {
         apply(
             &test,
             &[
-                op(SyncEntity::Folder, "folder_1", &hlc(20, 0, "dev_b"), json!({"name": "B"})),
-                op(SyncEntity::Folder, "folder_1", &hlc(20, 0, "dev_a"), json!({"name": "A"})),
+                op(
+                    SyncEntity::Folder,
+                    "folder_1",
+                    &hlc(20, 0, "dev_b"),
+                    json!({"name": "B"}),
+                ),
+                op(
+                    SyncEntity::Folder,
+                    "folder_1",
+                    &hlc(20, 0, "dev_a"),
+                    json!({"name": "A"}),
+                ),
             ],
         )
         .await;
@@ -1622,16 +1785,54 @@ mod tests {
     async fn trash_and_rename_both_apply_and_restore_with_newer_clock_wins() {
         let test = setup();
         apply(&test, &[op(SyncEntity::Asset, "asset_1", &peer(10), asset_fields())]).await;
-        apply(&test, &[op(SyncEntity::Asset, "asset_1", &hlc(20, 0, "dev_a"), json!({"deleted_at": iso()}))]).await;
-        apply(&test, &[op(SyncEntity::Asset, "asset_1", &hlc(19, 0, "dev_b"), json!({"filename": "renamed.jpg"}))])
-            .await;
+        apply(
+            &test,
+            &[op(
+                SyncEntity::Asset,
+                "asset_1",
+                &hlc(20, 0, "dev_a"),
+                json!({"deleted_at": iso()}),
+            )],
+        )
+        .await;
+        apply(
+            &test,
+            &[op(
+                SyncEntity::Asset,
+                "asset_1",
+                &hlc(19, 0, "dev_b"),
+                json!({"filename": "renamed.jpg"}),
+            )],
+        )
+        .await;
         assert_eq!(
             test.count("SELECT count(*) FROM assets WHERE deleted_at IS NOT NULL AND filename = 'renamed.jpg'"),
             1
         );
-        apply(&test, &[op(SyncEntity::Asset, "asset_1", &hlc(15, 0, "dev_b"), json!({"deleted_at": null}))]).await;
-        assert_eq!(test.count("SELECT count(*) FROM assets WHERE deleted_at IS NOT NULL"), 1); // older restore loses
-        apply(&test, &[op(SyncEntity::Asset, "asset_1", &hlc(25, 0, "dev_b"), json!({"deleted_at": null}))]).await;
+        apply(
+            &test,
+            &[op(
+                SyncEntity::Asset,
+                "asset_1",
+                &hlc(15, 0, "dev_b"),
+                json!({"deleted_at": null}),
+            )],
+        )
+        .await;
+        assert_eq!(
+            test.count("SELECT count(*) FROM assets WHERE deleted_at IS NOT NULL"),
+            1
+        ); // older restore loses
+        apply(
+            &test,
+            &[op(
+                SyncEntity::Asset,
+                "asset_1",
+                &hlc(25, 0, "dev_b"),
+                json!({"deleted_at": null}),
+            )],
+        )
+        .await;
         assert_eq!(test.count("SELECT count(*) FROM assets WHERE deleted_at IS NULL"), 1);
     }
 
@@ -1673,24 +1874,51 @@ mod tests {
         )
         .await;
         assert_eq!(test.count("SELECT count(*) FROM album_assets"), 1);
-        assert_eq!(text(&test, "SELECT channel_id FROM blob_parts").as_deref(), Some("-100"));
+        assert_eq!(
+            text(&test, "SELECT channel_id FROM blob_parts").as_deref(),
+            Some("-100")
+        );
         assert_eq!(apply(&test, &[purge(SyncEntity::Asset, "asset_1", &peer(50))]).await, 1);
         assert_eq!(
-            apply(&test, &[op(SyncEntity::Asset, "asset_1", &peer(90), json!({"filename": "zombie.jpg"}))]).await,
+            apply(
+                &test,
+                &[op(
+                    SyncEntity::Asset,
+                    "asset_1",
+                    &peer(90),
+                    json!({"filename": "zombie.jpg"})
+                )]
+            )
+            .await,
             0
         );
         assert_eq!(apply(&test, &[purge(SyncEntity::Asset, "asset_1", &peer(91))]).await, 0);
         assert_eq!(
-            apply(&test, &[op(SyncEntity::AssetIndex, "asset_1", &peer(92), json!({"ocr_text": "x"}))]).await,
+            apply(
+                &test,
+                &[op(
+                    SyncEntity::AssetIndex,
+                    "asset_1",
+                    &peer(92),
+                    json!({"ocr_text": "x"})
+                )]
+            )
+            .await,
             0
         );
         assert_eq!(test.count("SELECT count(*) FROM assets"), 0);
         assert_eq!(test.count("SELECT count(*) FROM thumbnails"), 0);
         assert_eq!(test.count("SELECT count(*) FROM album_assets"), 0);
-        assert_eq!(test.count("SELECT count(*) FROM blob_refs WHERE id = 'blob_1' AND asset_id IS NULL"), 1);
+        assert_eq!(
+            test.count("SELECT count(*) FROM blob_refs WHERE id = 'blob_1' AND asset_id IS NULL"),
+            1
+        );
         assert_eq!(test.count("SELECT count(*) FROM blob_parts"), 1);
         assert_eq!(
-            text(&test, "SELECT hlc FROM sync_purged WHERE space_id = 'personal' AND entity = 'asset'"),
+            text(
+                &test,
+                "SELECT hlc FROM sync_purged WHERE space_id = 'personal' AND entity = 'asset'"
+            ),
             Some(peer(50))
         );
     }
@@ -1698,7 +1926,11 @@ mod tests {
     #[tokio::test]
     async fn applied_ops_are_never_captured_but_advance_the_local_hlc() {
         let test = setup();
-        apply(&test, &[op(SyncEntity::Folder, "folder_1", &peer(5_000), folder_fields())]).await;
+        apply(
+            &test,
+            &[op(SyncEntity::Folder, "folder_1", &peer(5_000), folder_fields())],
+        )
+        .await;
         assert!(test.outbox().is_empty());
         let last = text(&test, "SELECT value FROM sync_state WHERE key = 'last_hlc'").unwrap();
         assert!(last > peer(5_000) && last.ends_with(LOCAL));
@@ -1727,23 +1959,55 @@ mod tests {
             apply(
                 &test,
                 &[
-                    op(SyncEntity::Folder, "folder_a", &peer(1), with(folder_fields(), json!({"name": "A"}))),
-                    op(SyncEntity::Folder, "folder_b", &peer(2), with(folder_fields(), json!({"name": "B"}))),
-                    op(SyncEntity::Folder, "folder_c", &peer(3), with(folder_fields(), json!({"name": "C"}))),
+                    op(
+                        SyncEntity::Folder,
+                        "folder_a",
+                        &peer(1),
+                        with(folder_fields(), json!({"name": "A"})),
+                    ),
+                    op(
+                        SyncEntity::Folder,
+                        "folder_b",
+                        &peer(2),
+                        with(folder_fields(), json!({"name": "B"})),
+                    ),
+                    op(
+                        SyncEntity::Folder,
+                        "folder_c",
+                        &peer(3),
+                        with(folder_fields(), json!({"name": "C"})),
+                    ),
                 ],
             )
             .await;
             let moves = [
-                op(SyncEntity::Folder, "folder_a", &hlc(10, 0, "dev_a"), json!({"parent_id": "folder_b"})),
-                op(SyncEntity::Folder, "folder_b", &hlc(11, 0, "dev_b"), json!({"parent_id": "folder_c"})),
-                op(SyncEntity::Folder, "folder_c", &hlc(12, 0, "dev_c"), json!({"parent_id": "folder_a"})),
+                op(
+                    SyncEntity::Folder,
+                    "folder_a",
+                    &hlc(10, 0, "dev_a"),
+                    json!({"parent_id": "folder_b"}),
+                ),
+                op(
+                    SyncEntity::Folder,
+                    "folder_b",
+                    &hlc(11, 0, "dev_b"),
+                    json!({"parent_id": "folder_c"}),
+                ),
+                op(
+                    SyncEntity::Folder,
+                    "folder_c",
+                    &hlc(12, 0, "dev_c"),
+                    json!({"parent_id": "folder_a"}),
+                ),
             ];
             for index in order {
                 apply(&test, &[moves[index].clone()]).await;
             }
             let parents: BTreeMap<String, Option<String>> = test.conn(|conn| {
                 let rows = query_rows(conn, "SELECT id, parent_id FROM folders", &[]).unwrap();
-                rows.iter().map(|row| (col_text(row, "id").unwrap(), col_text(row, "parent_id"))).collect()
+                rows.iter()
+                    .map(|row| (col_text(row, "id").unwrap(), col_text(row, "parent_id")))
+                    .collect()
             });
             results.push(parents);
         }
@@ -1769,9 +2033,20 @@ mod tests {
         )
         .await;
         apply(&test, &[purge(SyncEntity::Folder, "folder_p", &peer(5))]).await;
-        apply(&test, &[op(SyncEntity::Folder, "folder_c", &hlc(4, 0, "dev_late"), json!({"parent_id": "folder_p"}))])
-            .await;
-        assert_eq!(test.count("SELECT count(*) FROM folders WHERE id = 'folder_c' AND parent_id IS NULL"), 1);
+        apply(
+            &test,
+            &[op(
+                SyncEntity::Folder,
+                "folder_c",
+                &hlc(4, 0, "dev_late"),
+                json!({"parent_id": "folder_p"}),
+            )],
+        )
+        .await;
+        assert_eq!(
+            test.count("SELECT count(*) FROM folders WHERE id = 'folder_c' AND parent_id IS NULL"),
+            1
+        );
         let notice = text(&test, "SELECT value FROM sync_state WHERE key = 'last_notice'").unwrap();
         let parsed: Value = serde_json::from_str(&notice).unwrap();
         assert_eq!(parsed["reason"], "purged_parent");
@@ -1799,8 +2074,14 @@ mod tests {
             ],
         )
         .await;
-        assert_eq!(text(&test, "SELECT folder_id FROM assets").as_deref(), Some("folder_not_yet_here"));
-        assert_eq!(text(&test, "SELECT blob_ref_id FROM thumbnails").as_deref(), Some("blob_unknown"));
+        assert_eq!(
+            text(&test, "SELECT folder_id FROM assets").as_deref(),
+            Some("folder_not_yet_here")
+        );
+        assert_eq!(
+            text(&test, "SELECT blob_ref_id FROM thumbnails").as_deref(),
+            Some("blob_unknown")
+        );
         assert_eq!(test.count("PRAGMA foreign_keys"), 1);
     }
 
@@ -1820,17 +2101,29 @@ mod tests {
             )],
         )
         .await;
-        apply(&test, &[op(SyncEntity::AlbumItem, key, &hlc(15, 0, "dev_stale"), item.clone())]).await;
+        apply(
+            &test,
+            &[op(SyncEntity::AlbumItem, key, &hlc(15, 0, "dev_stale"), item.clone())],
+        )
+        .await;
         assert_eq!(test.count("SELECT count(*) FROM album_assets"), 0);
 
         let state = EntityState {
             entity: SyncEntity::AlbumItem,
             entity_id: key.to_owned(),
             fields: item.as_object().cloned().unwrap(),
-            clocks: item.as_object().unwrap().keys().map(|name| (name.clone(), peer(12))).collect(),
+            clocks: item
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(|name| (name.clone(), peer(12)))
+                .collect(),
         };
         let states = stream::iter(vec![Ok(state)]).boxed();
-        applier(&test, PERSONAL_SPACE_ID).apply_snapshot(states, &[], None).await.unwrap();
+        applier(&test, PERSONAL_SPACE_ID)
+            .apply_snapshot(states, &[], None)
+            .await
+            .unwrap();
         assert_eq!(test.count("SELECT count(*) FROM album_assets"), 0);
     }
 
@@ -1871,19 +2164,39 @@ mod tests {
             ],
         )
         .await;
-        apply(&test, &[op(SyncEntity::AssetSource, key, &peer(14), json!({"bucket_kind": "camera"}))]).await;
-        assert_eq!(text(&test, "SELECT placement || ':' || rotation FROM assets").as_deref(), Some("auto:90"));
+        apply(
+            &test,
+            &[op(
+                SyncEntity::AssetSource,
+                key,
+                &peer(14),
+                json!({"bucket_kind": "camera"}),
+            )],
+        )
+        .await;
+        assert_eq!(
+            text(&test, "SELECT placement || ':' || rotation FROM assets").as_deref(),
+            Some("auto:90")
+        );
         let rows = test.strings(
             "SELECT device_id || '|' || kind || '|' || label || '|' || coalesce(bucket_kind, '-') FROM asset_sources \
              ORDER BY device_id, kind, label",
         );
         assert_eq!(
             rows,
-            vec!["dev_phone|phone_folder|WhatsApp: Images|camera", "dev_phone|upload||-", "dev_x|upload||-"]
+            vec![
+                "dev_phone|phone_folder|WhatsApp: Images|camera",
+                "dev_phone|upload||-",
+                "dev_x|upload||-"
+            ]
         );
         assert!(test.outbox().is_empty());
 
-        apply(&test, &[purge(SyncEntity::AssetSource, "asset_1:dev_x:upload:", &peer(20))]).await;
+        apply(
+            &test,
+            &[purge(SyncEntity::AssetSource, "asset_1:dev_x:upload:", &peer(20))],
+        )
+        .await;
         assert_eq!(test.count("SELECT count(*) FROM asset_sources"), 2);
         apply(&test, &[purge(SyncEntity::Asset, "asset_1", &peer(30))]).await;
         let late = op(
@@ -1902,16 +2215,44 @@ mod tests {
         apply(&test, &[op(SyncEntity::Asset, "asset_1", &peer(10), asset_fields())]).await;
         let family = applier(&test, "spc_family");
         let changed = family
-            .apply_batch("b-f1", 1, &[op(SyncEntity::Asset, "asset_1", &peer(20), json!({"filename": "x.jpg"}))])
+            .apply_batch(
+                "b-f1",
+                1,
+                &[op(
+                    SyncEntity::Asset,
+                    "asset_1",
+                    &peer(20),
+                    json!({"filename": "x.jpg"}),
+                )],
+            )
             .await
             .unwrap();
         assert_eq!(changed, 0);
-        assert_eq!(text(&test, "SELECT filename FROM assets WHERE id = 'asset_1'").as_deref(), Some("a.jpg"));
-        assert_eq!(family.apply_batch("b-f2", 2, &[purge(SyncEntity::Asset, "asset_1", &peer(21))]).await.unwrap(), 0);
+        assert_eq!(
+            text(&test, "SELECT filename FROM assets WHERE id = 'asset_1'").as_deref(),
+            Some("a.jpg")
+        );
+        assert_eq!(
+            family
+                .apply_batch("b-f2", 2, &[purge(SyncEntity::Asset, "asset_1", &peer(21))])
+                .await
+                .unwrap(),
+            0
+        );
         assert_eq!(test.count("SELECT count(*) FROM assets"), 1);
 
-        family.apply_batch("b-f3", 3, &[op(SyncEntity::Asset, "asset_2", &peer(22), asset_fields())]).await.unwrap();
-        assert_eq!(text(&test, "SELECT space_id FROM assets WHERE id = 'asset_2'").as_deref(), Some("spc_family"));
+        family
+            .apply_batch(
+                "b-f3",
+                3,
+                &[op(SyncEntity::Asset, "asset_2", &peer(22), asset_fields())],
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            text(&test, "SELECT space_id FROM assets WHERE id = 'asset_2'").as_deref(),
+            Some("spc_family")
+        );
         assert!(
             test.count(
                 "SELECT count(*) FROM sync_field_clocks WHERE space_id = 'spc_family' AND entity_id = 'asset_2'"
@@ -1919,12 +2260,19 @@ mod tests {
         );
         assert_eq!(
             family
-                .apply_batch("b-f4", 4, &[op(SyncEntity::Device, "dev_x", &peer(23), json!({"name": "X"}))])
+                .apply_batch(
+                    "b-f4",
+                    4,
+                    &[op(SyncEntity::Device, "dev_x", &peer(23), json!({"name": "X"}))]
+                )
                 .await
                 .unwrap(),
             0
         );
-        assert_eq!(test.count("SELECT count(*) FROM sync_applied_batches WHERE space_id = 'spc_family'"), 4);
+        assert_eq!(
+            test.count("SELECT count(*) FROM sync_applied_batches WHERE space_id = 'spc_family'"),
+            4
+        );
         assert_eq!(family.apply_batch("b-f1", 1, &[]).await.unwrap(), 0);
     }
 
@@ -1945,7 +2293,12 @@ mod tests {
                 "b-dev",
                 1,
                 &[
-                    op(SyncEntity::Device, "dev_local", &peer(10), json!({"name": "Hacked", "removed_at": iso()})),
+                    op(
+                        SyncEntity::Device,
+                        "dev_local",
+                        &peer(10),
+                        json!({"name": "Hacked", "removed_at": iso()}),
+                    ),
                     op(
                         SyncEntity::Device,
                         "dev_known",
@@ -1966,22 +2319,40 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(applied, 5); // removed_at of this device + the four fields of the new one
-        assert_eq!(text(&test, "SELECT name FROM devices WHERE id = 'dev_local'").as_deref(), Some("Laptop"));
-        assert_eq!(test.count("SELECT count(*) FROM devices WHERE id = 'dev_local' AND removed_at IS NOT NULL"), 1);
-        assert_eq!(text(&test, "SELECT public_key FROM devices WHERE id = 'dev_known'").as_deref(), Some("pk_known"));
         assert_eq!(
-            text(&test, "SELECT introduced_by || ':' || coalesce(reviewed_at, '-') FROM devices WHERE id = 'dev_new'")
-                .as_deref(),
+            text(&test, "SELECT name FROM devices WHERE id = 'dev_local'").as_deref(),
+            Some("Laptop")
+        );
+        assert_eq!(
+            test.count("SELECT count(*) FROM devices WHERE id = 'dev_local' AND removed_at IS NOT NULL"),
+            1
+        );
+        assert_eq!(
+            text(&test, "SELECT public_key FROM devices WHERE id = 'dev_known'").as_deref(),
+            Some("pk_known")
+        );
+        assert_eq!(
+            text(
+                &test,
+                "SELECT introduced_by || ':' || coalesce(reviewed_at, '-') FROM devices WHERE id = 'dev_new'"
+            )
+            .as_deref(),
             Some("dev_known:-")
         );
-        assert_eq!(test.count("SELECT count(*) FROM devices WHERE id = 'dev_known' AND last_seen_at IS NOT NULL"), 1);
+        assert_eq!(
+            test.count("SELECT count(*) FROM devices WHERE id = 'dev_known' AND last_seen_at IS NOT NULL"),
+            1
+        );
     }
 
     #[tokio::test]
     async fn untrusted_clocks_are_skipped() {
         let test = setup();
         let ahead = hlc(1_000 + 10 * 60 * 1000, 0, PEER);
-        assert_eq!(apply(&test, &[op(SyncEntity::Folder, "folder_1", &ahead, folder_fields())]).await, 0);
+        assert_eq!(
+            apply(&test, &[op(SyncEntity::Folder, "folder_1", &ahead, folder_fields())]).await,
+            0
+        );
         assert_eq!(test.count("SELECT count(*) FROM folders"), 0);
     }
 
@@ -1989,16 +2360,31 @@ mod tests {
     async fn asset_index_ops_are_journaled_until_written_and_recovered() {
         let test = setup();
         apply(&test, &[op(SyncEntity::Asset, "asset_1", &peer(10), asset_fields())]).await;
-        apply(&test, &[op(SyncEntity::AssetIndex, "asset_1", &peer(11), json!({"ocr_text": "hola"}))]).await;
+        apply(
+            &test,
+            &[op(
+                SyncEntity::AssetIndex,
+                "asset_1",
+                &peer(11),
+                json!({"ocr_text": "hola"}),
+            )],
+        )
+        .await;
         // Without an index the journal is still cleared after the commit.
-        assert_eq!(test.count("SELECT count(*) FROM sync_state WHERE key LIKE 'pending_index:%'"), 0);
+        assert_eq!(
+            test.count("SELECT count(*) FROM sync_state WHERE key LIKE 'pending_index:%'"),
+            0
+        );
         test.exec(
             "INSERT INTO sync_state (key, value, updated_at) VALUES \
              ('pending_index:spc_family/batch-x', '{\"index\": {}, \"purged\": [\"asset_9\"]}', '2026-01-01 12:00:00.000000'), \
              ('pending_index:broken', 'not json', '2026-01-01 12:00:00.000000')",
         );
         applier(&test, PERSONAL_SPACE_ID).recover_pending_index().await.unwrap();
-        assert_eq!(test.count("SELECT count(*) FROM sync_state WHERE key LIKE 'pending_index:%'"), 0);
+        assert_eq!(
+            test.count("SELECT count(*) FROM sync_state WHERE key LIKE 'pending_index:%'"),
+            0
+        );
         assert_eq!(
             parse_journal("{\"index\": {\"a\": {\"ocr_text\": \"x\"}}, \"purged\": [\"b\"]}")
                 .map(|(work, purged)| (work.keys().cloned().collect::<Vec<_>>(), purged)),

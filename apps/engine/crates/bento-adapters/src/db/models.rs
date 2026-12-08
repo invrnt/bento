@@ -50,7 +50,10 @@ pub fn parse_datetime(text: &str) -> Option<DateTime<Utc>> {
                 .map(|date| date.and_time(NaiveTime::MIN))
         })?;
     match offset {
-        Some(offset) => offset.from_local_datetime(&naive).single().map(|value| value.with_timezone(&Utc)),
+        Some(offset) => offset
+            .from_local_datetime(&naive)
+            .single()
+            .map(|value| value.with_timezone(&Utc)),
         None => Some(Utc.from_utc_datetime(&naive)),
     }
 }
@@ -68,7 +71,10 @@ fn split_offset(text: &str) -> (&str, Option<FixedOffset>) {
                 let sign = if bytes[0] == b'-' { -1 } else { 1 };
                 let hours: i32 = tail[1..3].parse().unwrap_or(0);
                 let minutes: i32 = tail[4..6].parse().unwrap_or(0);
-                return (&text[..tail_start], FixedOffset::east_opt(sign * (hours * 3600 + minutes * 60)));
+                return (
+                    &text[..tail_start],
+                    FixedOffset::east_opt(sign * (hours * 3600 + minutes * 60)),
+                );
             }
         }
     }
@@ -86,14 +92,26 @@ pub struct PyJsonStyle {
 
 impl PyJsonStyle {
     /// `json.dumps(value)`: what SQLAlchemy's JSON type writes.
-    pub const DEFAULT: PyJsonStyle =
-        PyJsonStyle { item_separator: ", ", key_separator: ": ", ensure_ascii: true, sort_keys: false };
+    pub const DEFAULT: PyJsonStyle = PyJsonStyle {
+        item_separator: ", ",
+        key_separator: ": ",
+        ensure_ascii: true,
+        sort_keys: false,
+    };
     /// `json.dumps(value, separators=(",", ":"))`.
-    pub const COMPACT: PyJsonStyle =
-        PyJsonStyle { item_separator: ",", key_separator: ":", ensure_ascii: true, sort_keys: false };
+    pub const COMPACT: PyJsonStyle = PyJsonStyle {
+        item_separator: ",",
+        key_separator: ":",
+        ensure_ascii: true,
+        sort_keys: false,
+    };
     /// `json.dumps(value, ensure_ascii=False, sort_keys=True)` (the manifest journal).
-    pub const JOURNAL: PyJsonStyle =
-        PyJsonStyle { item_separator: ", ", key_separator: ": ", ensure_ascii: false, sort_keys: true };
+    pub const JOURNAL: PyJsonStyle = PyJsonStyle {
+        item_separator: ", ",
+        key_separator: ": ",
+        ensure_ascii: false,
+        sort_keys: true,
+    };
 }
 
 /// Serialize `value` byte-for-byte like Python's `json.dumps` with `style`.
@@ -360,7 +378,11 @@ pub trait Model: Sized {
 
     /// `alias."c1", alias."c2", ...` in `COLUMNS` order.
     fn select_columns(alias: &str) -> String {
-        Self::COLUMNS.iter().map(|column| format!("{alias}.{}", quote_ident(column))).collect::<Vec<_>>().join(", ")
+        Self::COLUMNS
+            .iter()
+            .map(|column| format!("{alias}.{}", quote_ident(column)))
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     /// `SELECT <every column> FROM <table>` (the table name is its own alias).
@@ -370,7 +392,10 @@ pub trait Model: Sized {
 
     /// Values of every column except `skipped` (columns a Python mapper leaves unset, so `merge` keeps them).
     fn values_without(&self, skipped: &[&str]) -> ModelValues {
-        self.to_values().into_iter().filter(|(column, _)| !skipped.contains(column)).collect()
+        self.to_values()
+            .into_iter()
+            .filter(|(column, _)| !skipped.contains(column))
+            .collect()
     }
 
     /// The primary key values of this row, in `PRIMARY_KEY` order.
@@ -378,7 +403,13 @@ pub trait Model: Sized {
         let values = self.to_values();
         Self::PRIMARY_KEY
             .iter()
-            .map(|key| values.iter().find(|(column, _)| column == key).map(|(_, value)| value.clone()).unwrap_or(Value::Null))
+            .map(|key| {
+                values
+                    .iter()
+                    .find(|(column, _)| column == key)
+                    .map(|(_, value)| value.clone())
+                    .unwrap_or(Value::Null)
+            })
             .collect()
     }
 }
@@ -1184,7 +1215,10 @@ mod tests {
         assert_eq!(parse_datetime("2026-01-01T12:00:00"), Some(value));
         assert_eq!(parse_datetime("2026-01-01T07:00:00-05:00"), Some(value));
         assert_eq!(parse_datetime("2026-01-01T12:00:00Z"), Some(value));
-        assert_eq!(parse_datetime("2026-01-01"), Some(Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()));
+        assert_eq!(
+            parse_datetime("2026-01-01"),
+            Some(Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap())
+        );
         assert_eq!(parse_datetime("nope"), None);
     }
 
@@ -1192,10 +1226,16 @@ mod tests {
     fn json_matches_python_dumps() {
         let value = json!({"b": [1, 2.5, null], "a": "Cámara\u{7f}"});
         assert_eq!(python_json_dumps(&json!(["x", 1]), PyJsonStyle::COMPACT), "[\"x\",1]");
-        assert_eq!(python_json_dumps(&json!(["\u{7f}", ""]), PyJsonStyle::COMPACT), "[\"\\u007f\",\"\"]");
+        assert_eq!(
+            python_json_dumps(&json!(["\u{7f}", ""]), PyJsonStyle::COMPACT),
+            "[\"\\u007f\",\"\"]"
+        );
         let journal = python_json_dumps(&value, PyJsonStyle::JOURNAL);
         assert_eq!(journal, "{\"a\": \"Cámara\u{7f}\", \"b\": [1, 2.5, null]}");
-        assert_eq!(python_json_dumps(&json!("😀"), PyJsonStyle::DEFAULT), "\"\\ud83d\\ude00\"");
+        assert_eq!(
+            python_json_dumps(&json!("😀"), PyJsonStyle::DEFAULT),
+            "\"\\ud83d\\ude00\""
+        );
         assert_eq!(python_json_dumps(&json!(2.0), PyJsonStyle::DEFAULT), "2.0");
     }
 
@@ -1226,14 +1266,20 @@ mod tests {
             updated_at: now,
         };
         let values = job.to_values();
-        let columns = values.iter().map(|(column, _)| quote_ident(column)).collect::<Vec<_>>().join(", ");
+        let columns = values
+            .iter()
+            .map(|(column, _)| quote_ident(column))
+            .collect::<Vec<_>>()
+            .join(", ");
         let marks = vec!["?"; values.len()].join(", ");
         conn.execute(
             &format!("INSERT INTO jobs ({columns}) VALUES ({marks})"),
             rusqlite::params_from_iter(values.iter().map(|(_, value)| value)),
         )
         .unwrap();
-        let payload: String = conn.query_row("SELECT payload FROM jobs", [], |row| row.get(0)).unwrap();
+        let payload: String = conn
+            .query_row("SELECT payload FROM jobs", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(payload, "{\"asset_id\": \"a\"}");
         let loaded: JobModel = get_model(&conn, &[Value::Text("job_1".into())]).unwrap().unwrap();
         assert_eq!(loaded, job);

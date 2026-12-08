@@ -71,7 +71,9 @@ impl PackContentPort for AssetContentService {
 
 fn io_error(error: impl std::fmt::Display) -> DomainError {
     let mut domain_error = DomainError::storage_unavailable(StorageBackend::Local.as_str());
-    domain_error.details.insert("reason".into(), serde_json::json!(error.to_string()));
+    domain_error
+        .details
+        .insert("reason".into(), serde_json::json!(error.to_string()));
     domain_error
 }
 
@@ -109,7 +111,12 @@ impl ThumbnailPackReader {
         content: Arc<dyn PackContentPort>,
         cache: Arc<dyn ContentCachePort>,
     ) -> Self {
-        Self { catalog, content, cache, pack_locks: PackLocks::default() }
+        Self {
+            catalog,
+            content,
+            cache,
+            pack_locks: PackLocks::default(),
+        }
     }
 
     pub async fn read_thumbnail(&self, asset_id: &str) -> Result<Option<PackedThumbnail>, DomainError> {
@@ -124,11 +131,21 @@ impl ThumbnailPackReader {
             && byte_length > 0
             && let Some(local_path) = self.content.local_path(&lookup.blob_ref).await?
         {
-            let data =
-                self.read_slice(&lookup.blob_ref.id, local_path, payload_offset + byte_offset, byte_length).await?;
+            let data = self
+                .read_slice(
+                    &lookup.blob_ref.id,
+                    local_path,
+                    payload_offset + byte_offset,
+                    byte_length,
+                )
+                .await?;
             if data.len() as i64 == byte_length {
                 let fmt = lookup.fmt.unwrap_or_else(|| sniff_pack_format(&data));
-                return Ok(Some(PackedThumbnail { data, mime_type: fmt.mime_type().to_string(), etag }));
+                return Ok(Some(PackedThumbnail {
+                    data,
+                    mime_type: fmt.mime_type().to_string(),
+                    etag,
+                }));
             }
         }
 
@@ -145,15 +162,25 @@ impl ThumbnailPackReader {
             return Ok(None);
         };
         let data = extract_entry(&raw, entry, parsed.payload_offset)?;
-        Ok(Some(PackedThumbnail { data, mime_type: entry.fmt.mime_type().to_string(), etag }))
+        Ok(Some(PackedThumbnail {
+            data,
+            mime_type: entry.fmt.mime_type().to_string(),
+            etag,
+        }))
     }
 
     /// Download (when needed) and parse a pack, then record its entry offsets.
-    async fn load_and_index(&self, pack_id: &str, blob_ref: &BlobRef) -> Result<(Vec<u8>, ParsedPackIndex), DomainError> {
+    async fn load_and_index(
+        &self,
+        pack_id: &str,
+        blob_ref: &BlobRef,
+    ) -> Result<(Vec<u8>, ParsedPackIndex), DomainError> {
         let pack_path = self.content.blob_path(blob_ref).await?;
         let raw = tokio::fs::read(&pack_path).await.map_err(io_error)?;
         let parsed = decode_pack_index(&raw)?;
-        self.catalog.populate_offsets(pack_id, &parsed.entries, parsed.payload_offset).await?;
+        self.catalog
+            .populate_offsets(pack_id, &parsed.entries, parsed.payload_offset)
+            .await?;
         Ok((raw, parsed))
     }
 
@@ -233,7 +260,14 @@ impl ThumbnailPackBuilder {
         clock: Arc<dyn ClockPort>,
         transcoder: Option<ThumbnailTranscoder>,
     ) -> Self {
-        Self { catalog, content, cache, remote, clock, transcoder }
+        Self {
+            catalog,
+            content,
+            cache,
+            remote,
+            clock,
+            transcoder,
+        }
     }
 
     /// Build and upload `.tpack` bundles for the unpacked local/cached micro-thumbnails of one space (packs live
@@ -252,7 +286,10 @@ impl ThumbnailPackBuilder {
             let Some(path) = self.content.local_path(&item.thumb_blob_ref).await? else {
                 continue;
             };
-            if !tokio::fs::metadata(&path).await.is_ok_and(|metadata| metadata.is_file()) {
+            if !tokio::fs::metadata(&path)
+                .await
+                .is_ok_and(|metadata| metadata.is_file())
+            {
                 continue;
             }
             ready.push(ReadyThumbnail {
@@ -270,9 +307,17 @@ impl ThumbnailPackBuilder {
 
         let has_packs = self.catalog.has_any_pack().await?;
         if !force {
-            let threshold = if has_packs { REGULAR_PACK_THRESHOLD } else { FIRST_PACK_THRESHOLD };
+            let threshold = if has_packs {
+                REGULAR_PACK_THRESHOLD
+            } else {
+                FIRST_PACK_THRESHOLD
+            };
             if ready.len() < threshold {
-                let newest_created = ready.iter().map(|item| item.created_at).max().unwrap_or_else(|| self.clock.now());
+                let newest_created = ready
+                    .iter()
+                    .map(|item| item.created_at)
+                    .max()
+                    .unwrap_or_else(|| self.clock.now());
                 let idle_ready =
                     ready.len() >= IDLE_PACK_THRESHOLD && (self.clock.now() - newest_created) >= idle_pack_wait();
                 if !idle_ready {
@@ -282,7 +327,11 @@ impl ThumbnailPackBuilder {
         }
 
         let mut created = 0;
-        let mut batch_limit = if !has_packs && !force { FIRST_PACK_THRESHOLD } else { TARGET_PACK_ENTRIES };
+        let mut batch_limit = if !has_packs && !force {
+            FIRST_PACK_THRESHOLD
+        } else {
+            TARGET_PACK_ENTRIES
+        };
         let mut cursor = 0;
         while cursor < ready.len() {
             if !force && created > 0 && (ready.len() - cursor) < REGULAR_PACK_THRESHOLD {
@@ -319,7 +368,9 @@ impl ThumbnailPackBuilder {
             let pack_id = format!("tpack_{}", uuid::Uuid::new_v4().simple());
             let digest = hex::encode(Sha256::digest(&pack_bytes));
             let temp_path = self.cache.path_for(&format!(".staging-{pack_id}.tpack"));
-            let uploaded = self.upload_pack(store.as_ref(), &pack_id, &pack_bytes, &digest, &temp_path, space_id).await;
+            let uploaded = self
+                .upload_pack(store.as_ref(), &pack_id, &pack_bytes, &digest, &temp_path, space_id)
+                .await;
             let remote_ref = match uploaded {
                 Ok(remote_ref) => remote_ref,
                 Err(error) => {
@@ -329,7 +380,9 @@ impl ThumbnailPackBuilder {
             };
 
             let final_path = self.cache.path_for(&remote_ref.id);
-            self.cache.register(&remote_ref.id, &final_path, pack_bytes.len() as i64).await?;
+            self.cache
+                .register(&remote_ref.id, &final_path, pack_bytes.len() as i64)
+                .await?;
             self.catalog
                 .save_pack(&SavePack {
                     pack_id,
@@ -373,7 +426,10 @@ impl ThumbnailPackBuilder {
                 None,
                 BlobKind::ThumbnailPack,
                 &metadata,
-                StoreOptions { encryption: None, space_id: space_id.to_string() },
+                StoreOptions {
+                    encryption: None,
+                    space_id: space_id.to_string(),
+                },
             )
             .await?;
         if remote_ref.backend != StorageBackend::Telegram || remote_ref.parts.is_empty() {
@@ -418,12 +474,24 @@ fn prepare_entry(
         && data.len() <= max_entry
         && (data.len() < raw.len() || raw.len() > max_entry)
     {
-        return Some(PackEntryInput { asset_id: asset_id.to_string(), width: c_width, height: c_height, fmt: c_fmt, data });
+        return Some(PackEntryInput {
+            asset_id: asset_id.to_string(),
+            width: c_width,
+            height: c_height,
+            fmt: c_fmt,
+            data,
+        });
     }
     if raw.len() > max_entry {
         return None;
     }
-    Some(PackEntryInput { asset_id: asset_id.to_string(), width, height, fmt, data: raw })
+    Some(PackEntryInput {
+        asset_id: asset_id.to_string(),
+        width,
+        height,
+        fmt,
+        data: raw,
+    })
 }
 
 fn read_file_slice(path: &Path, offset: i64, length: i64) -> std::io::Result<Vec<u8>> {
@@ -437,9 +505,9 @@ fn read_file_slice(path: &Path, offset: i64, length: i64) -> std::io::Result<Vec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bento_domain::spaces::PERSONAL_SPACE_ID;
     use crate::content::ContentLease;
     use crate::media::test_support::{FakeBlobStore, FakeClock, make_ref, now};
+    use bento_domain::spaces::PERSONAL_SPACE_ID;
     use bento_domain::thumbnail_pack::PackIndexEntry;
     use bento_ports::blob_store::RemoteBlobStorePort;
     use bento_ports::thumbnail_packs::{PackLookup, PackPrefetchCandidate, UnpackedThumbnailCandidate};
@@ -461,7 +529,11 @@ mod tests {
             Ok(self.lookup.lock().clone())
         }
 
-        async fn unpacked_candidates(&self, _limit: i64, _space_id: &str) -> Result<Vec<UnpackedThumbnailCandidate>, DomainError> {
+        async fn unpacked_candidates(
+            &self,
+            _limit: i64,
+            _space_id: &str,
+        ) -> Result<Vec<UnpackedThumbnailCandidate>, DomainError> {
             Ok(self.candidates.lock().clone())
         }
 
@@ -549,7 +621,12 @@ mod tests {
             catalog.candidates.lock().push(UnpackedThumbnailCandidate {
                 asset_id: format!("asset_{index}"),
                 taken_local: Some(format!("2026-01-{:02}T10:00:00", index % 28 + 1)),
-                thumb_blob_ref: make_ref(&blob_id, Some(&format!("asset_{index}")), BlobKind::Thumbnail, StorageBackend::Local),
+                thumb_blob_ref: make_ref(
+                    &blob_id,
+                    Some(&format!("asset_{index}")),
+                    BlobKind::Thumbnail,
+                    StorageBackend::Local,
+                ),
                 width: Some(256),
                 height: Some(192),
                 created_at: now(),
@@ -558,13 +635,32 @@ mod tests {
         let store = Arc::new(FakeBlobStore::default());
         let remote_store = store.clone();
         let remote: RemoteStoreProvider = Arc::new(move || Some(remote_store.clone() as Arc<dyn RemoteBlobStorePort>));
-        let cache = Arc::new(Cache { root: dir.path().to_path_buf(), registered: Mutex::new(Vec::new()) });
-        let content = Arc::new(Content { root: dir.path().to_path_buf() });
+        let cache = Arc::new(Cache {
+            root: dir.path().to_path_buf(),
+            registered: Mutex::new(Vec::new()),
+        });
+        let content = Arc::new(Content {
+            root: dir.path().to_path_buf(),
+        });
         let clock = Arc::new(FakeClock::default());
-        let builder =
-            ThumbnailPackBuilder::new(catalog.clone(), content.clone(), cache.clone(), remote, clock.clone(), None);
+        let builder = ThumbnailPackBuilder::new(
+            catalog.clone(),
+            content.clone(),
+            cache.clone(),
+            remote,
+            clock.clone(),
+            None,
+        );
         let reader = ThumbnailPackReader::new(catalog.clone(), content, cache.clone());
-        Kit { builder, reader, catalog, store, cache, clock, dir }
+        Kit {
+            builder,
+            reader,
+            catalog,
+            store,
+            cache,
+            clock,
+            dir,
+        }
     }
 
     #[tokio::test]
@@ -578,7 +674,10 @@ mod tests {
         assert_eq!(packs[0].max_taken_local.as_deref(), Some("2026-01-12T10:00:00"));
         assert_eq!(kit.store.stored.lock()[0].2, BlobKind::ThumbnailPack);
         assert_eq!(kit.cache.registered.lock().len(), 1);
-        assert!(kit.dir.path().join(&packs[0].blob_ref.id).is_file(), "the pack is kept in the cache");
+        assert!(
+            kit.dir.path().join(&packs[0].blob_ref.id).is_file(),
+            "the pack is kept in the cache"
+        );
     }
 
     #[tokio::test]
@@ -596,7 +695,14 @@ mod tests {
         assert_eq!(error.code, "integrity_failed");
         let staged = std::fs::read_dir(kit.dir.path())
             .unwrap()
-            .filter(|entry| entry.as_ref().unwrap().file_name().to_string_lossy().starts_with(".staging-"))
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".staging-")
+            })
             .count();
         assert_eq!(staged, 0);
         assert!(kit.catalog.packs.lock().is_empty());
@@ -625,7 +731,12 @@ mod tests {
         assert_eq!(thumbnail.etag, format!("{}:asset_1", pack.pack_id));
         assert_eq!(*kit.catalog.populated.lock(), vec![pack.pack_id.clone()]);
 
-        let entry = pack.entries.iter().find(|entry| entry.asset_id == "asset_1").unwrap().clone();
+        let entry = pack
+            .entries
+            .iter()
+            .find(|entry| entry.asset_id == "asset_1")
+            .unwrap()
+            .clone();
         *kit.catalog.lookup.lock() = Some(PackLookup {
             pack_id: pack.pack_id.clone(),
             blob_ref: pack.blob_ref.clone(),
@@ -639,6 +750,10 @@ mod tests {
         });
         let fast = kit.reader.read_thumbnail("asset_1").await.unwrap().unwrap();
         assert_eq!(fast.data, WEBP);
-        assert_eq!(kit.catalog.populated.lock().len(), 1, "the fast path reads the slice without reindexing");
+        assert_eq!(
+            kit.catalog.populated.lock().len(),
+            1,
+            "the fast path reads the slice without reindexing"
+        );
     }
 }

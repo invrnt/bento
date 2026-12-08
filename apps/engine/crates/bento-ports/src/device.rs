@@ -36,12 +36,18 @@ pub struct NotifierEvent {
 
 impl NotifierEvent {
     pub fn new(name: impl Into<String>, payload: Map<String, Value>) -> Self {
-        Self { name: name.into(), payload }
+        Self {
+            name: name.into(),
+            payload,
+        }
     }
 }
 
 fn payload(entries: Vec<(&str, Value)>) -> Map<String, Value> {
-    entries.into_iter().map(|(key, value)| (key.to_string(), value)).collect()
+    entries
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value))
+        .collect()
 }
 
 /// Keyword arguments of [`transfer_progress`] that have defaults in Python (`0`, `0`, `False`).
@@ -69,12 +75,19 @@ pub fn transfer_progress(kind: &str, done: i64, total: i64, options: TransferPro
 pub fn transfer_finished(kind: &str, count: i64, failed: i64) -> NotifierEvent {
     NotifierEvent::new(
         "transfer_finished",
-        payload(vec![("kind", Value::from(kind)), ("count", Value::from(count)), ("failed", Value::from(failed))]),
+        payload(vec![
+            ("kind", Value::from(kind)),
+            ("count", Value::from(count)),
+            ("failed", Value::from(failed)),
+        ]),
     )
 }
 
 pub fn attention(code: &str, count: i64) -> NotifierEvent {
-    NotifierEvent::new("attention", payload(vec![("code", Value::from(code)), ("count", Value::from(count))]))
+    NotifierEvent::new(
+        "attention",
+        payload(vec![("code", Value::from(code)), ("count", Value::from(count))]),
+    )
 }
 
 pub fn pairing_request(request_id: &str, device_name: &str, platform: &str) -> NotifierEvent {
@@ -89,7 +102,10 @@ pub fn pairing_request(request_id: &str, device_name: &str, platform: &str) -> N
 }
 
 pub fn new_device(device_id: &str, name: &str) -> NotifierEvent {
-    NotifierEvent::new("new_device", payload(vec![("device_id", Value::from(device_id)), ("name", Value::from(name))]))
+    NotifierEvent::new(
+        "new_device",
+        payload(vec![("device_id", Value::from(device_id)), ("name", Value::from(name))]),
+    )
 }
 
 pub trait NotifierPort: Send + Sync {
@@ -116,7 +132,9 @@ pub struct ContentHandleError {
 
 impl ContentHandleError {
     pub fn new(message: impl Into<String>) -> Self {
-        Self { message: message.into() }
+        Self {
+            message: message.into(),
+        }
     }
 }
 
@@ -145,7 +163,11 @@ mod tests {
             "upload",
             1,
             3,
-            TransferProgressOptions { bytes_done: 10, bytes_total: 30, paused: false },
+            TransferProgressOptions {
+                bytes_done: 10,
+                bytes_total: 30,
+                paused: false,
+            },
         );
         assert_eq!(event.name, "transfer_progress");
         assert_eq!(
@@ -160,13 +182,19 @@ mod tests {
             Value::Object(transfer_finished("backup", 2, 1).payload),
             json!({"kind": "backup", "count": 2, "failed": 1})
         );
-        assert_eq!(Value::Object(attention("x", 4).payload), json!({"code": "x", "count": 4}));
+        assert_eq!(
+            Value::Object(attention("x", 4).payload),
+            json!({"code": "x", "count": 4})
+        );
         assert_eq!(
             Value::Object(pairing_request("r", "Phone", "android").payload),
             json!({"request_id": "r", "device_name": "Phone", "platform": "android"})
         );
         let event = new_device("dev_1", "Laptop");
         assert_eq!(event.name, "new_device");
-        assert_eq!(Value::Object(event.payload), json!({"device_id": "dev_1", "name": "Laptop"}));
+        assert_eq!(
+            Value::Object(event.payload),
+            json!({"device_id": "dev_1", "name": "Laptop"})
+        );
     }
 }

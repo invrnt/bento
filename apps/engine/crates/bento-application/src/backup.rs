@@ -13,7 +13,7 @@ use futures::future::BoxFuture;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use bento_domain::asset_sources::{AssetSource, AssetSourceKind};
 use bento_domain::assets::{Asset, AssetMode, AssetOrigin};
@@ -24,13 +24,12 @@ use bento_domain::backup::{
 use bento_domain::drive::Folder;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{JobStatus, JobType};
-use bento_domain::media_buckets::{classify_bucket, BucketKind};
+use bento_domain::media_buckets::{BucketKind, classify_bucket};
 use bento_domain::photo_layout::Placement;
-use bento_domain::spaces::{with_space, PERSONAL_SPACE_ID};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, with_space};
 use bento_ports::backup::{
-    BackupPolicyRepositoryPort, BackupSeenBucketsPort, BackupSourceRepositoryPort, BackupSuggestionsPort,
-    MediaChanges, MediaLibraryPort, MediaRead, MediaReconcileState, MediaStoreCursorPort, PathInfo, ScannedFile,
-    StagedUploadsPort,
+    BackupPolicyRepositoryPort, BackupSeenBucketsPort, BackupSourceRepositoryPort, BackupSuggestionsPort, MediaChanges,
+    MediaLibraryPort, MediaRead, MediaReconcileState, MediaStoreCursorPort, PathInfo, ScannedFile, StagedUploadsPort,
 };
 use bento_ports::device::NotifierPort;
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
@@ -39,7 +38,7 @@ use bento_ports::repositories::{AssetRepositoryPort, AssetSourceRepositoryPort, 
 use crate::drive::{CreateFolderCommand, DriveUseCases};
 use crate::ingestion::assets::{AssetIngestionService, FolderResolver, UploadedAssetFile};
 use crate::photo_versions::PhotoVersionService;
-use crate::upload::{DeviceIdResolver, UploadAssetResult, LOCAL_DEVICE_ID};
+use crate::upload::{DeviceIdResolver, LOCAL_DEVICE_ID, UploadAssetResult};
 use crate::work_budget::check_safe_boundary;
 
 pub const BACKUP_ROOT_FOLDER: &str = "Respaldo";
@@ -111,12 +110,20 @@ fn backup_source_invalid(reason: &str) -> DomainError {
 }
 
 fn validation_failed(message: &str, extra: Value) -> DomainError {
-    DomainError { code: "validation_failed".to_string(), message: message.to_string(), details: object(extra) }
+    DomainError {
+        code: "validation_failed".to_string(),
+        message: message.to_string(),
+        details: object(extra),
+    }
 }
 
 /// Python raised `RuntimeError` here: a wiring bug or a failed blocking task, not a user error.
 fn internal_error(message: impl Into<String>) -> DomainError {
-    DomainError { code: "internal_error".to_string(), message: message.into(), details: Map::new() }
+    DomainError {
+        code: "internal_error".to_string(),
+        message: message.into(),
+        details: Map::new(),
+    }
 }
 
 /// `asyncio.to_thread(f)`.
@@ -125,7 +132,9 @@ where
     F: FnOnce() -> T + Send + 'static,
     T: Send + 'static,
 {
-    tokio::task::spawn_blocking(f).await.map_err(|err| internal_error(format!("Blocking task failed: {err}")))
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|err| internal_error(format!("Blocking task failed: {err}")))
 }
 
 fn truncate_chars(value: &str, max: usize) -> String {
@@ -315,7 +324,10 @@ pub struct ScanSummary {
 
 impl ScanSummary {
     fn skipped() -> Self {
-        Self { skipped: true, ..Self::default() }
+        Self {
+            skipped: true,
+            ..Self::default()
+        }
     }
 }
 
@@ -345,7 +357,9 @@ fn resolve_lenient(path: &Path) -> PathBuf {
     match std::fs::canonicalize(path) {
         Ok(resolved) => resolved,
         Err(_) if path.is_absolute() => path.to_path_buf(),
-        Err(_) => std::env::current_dir().map(|cwd| cwd.join(path)).unwrap_or_else(|_| path.to_path_buf()),
+        Err(_) => std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .unwrap_or_else(|_| path.to_path_buf()),
     }
 }
 
@@ -398,11 +412,7 @@ pub fn default_label(path: &Path) -> String {
         _ => path.to_string_lossy().into_owned(),
     };
     let label = truncate_chars(name.trim(), MAX_LABEL_LENGTH);
-    if label.is_empty() {
-        "Carpeta".to_string()
-    } else {
-        label
-    }
+    if label.is_empty() { "Carpeta".to_string() } else { label }
 }
 
 pub fn needs_upload(existing: Option<&BackupFile>, scanned: &ScannedFile, retry_failed: bool) -> bool {
@@ -484,7 +494,10 @@ pub fn decide_file(
     }
     let revived = existing.is_some_and(|row| {
         row.state == BackupFileState::Skipped
-            && row.error_code.as_deref().is_some_and(|code| SKIP_REASONS.contains(&code))
+            && row
+                .error_code
+                .as_deref()
+                .is_some_and(|code| SKIP_REASONS.contains(&code))
     });
     if !revived && !needs_upload(existing, scanned, retry_failed) {
         return None;
@@ -538,7 +551,10 @@ fn monotonic() -> f64 {
 
 /// `time.time`.
 fn wall_time() -> f64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_secs_f64()).unwrap_or(0.0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs_f64())
+        .unwrap_or(0.0)
 }
 
 /// Keyword arguments of `ScanDebouncer(...)` with their Python defaults.
@@ -609,11 +625,19 @@ impl ScanDebouncer {
         let index = match pending.iter().position(|(id, _)| id == source_id) {
             Some(index) => index,
             None => {
-                let delay =
-                    if absolute_path.starts_with(MEDIA_STORE_PREFIX) { self.media_delay } else { self.delay };
+                let delay = if absolute_path.starts_with(MEDIA_STORE_PREFIX) {
+                    self.media_delay
+                } else {
+                    self.delay
+                };
                 pending.push((
                     source_id.to_string(),
-                    PendingEvents { first_at: now, last_at: now, delay, paths: Some(BTreeSet::new()) },
+                    PendingEvents {
+                        first_at: now,
+                        last_at: now,
+                        delay,
+                        paths: Some(BTreeSet::new()),
+                    },
                 ));
                 pending.len() - 1
             }
@@ -635,7 +659,10 @@ impl ScanDebouncer {
         let mut pending = self.pending.lock();
         pending.retain(|(source_id, events)| {
             if now - events.last_at >= events.delay || now - events.first_at >= self.max_delay {
-                ready.push((source_id.clone(), events.paths.as_ref().map(|paths| paths.iter().cloned().collect())));
+                ready.push((
+                    source_id.clone(),
+                    events.paths.as_ref().map(|paths| paths.iter().cloned().collect()),
+                ));
                 false
             } else {
                 true
@@ -798,7 +825,10 @@ async fn backup_folder_for(
             Some(existing) => existing,
             None => {
                 folder_creator
-                    .create_folder(CreateFolderCommand { name: name.clone(), parent_id: parent_id.clone() })
+                    .create_folder(CreateFolderCommand {
+                        name: name.clone(),
+                        parent_id: parent_id.clone(),
+                    })
                     .await?
                     .id
             }
@@ -923,7 +953,11 @@ impl BackupService {
         }
         validate_since(since_ms)?;
         let info = self.scanner.inspect(raw_path).map_err(|err| {
-            backup_source_invalid(if err.0.contains("absolute") { "not_absolute" } else { "invalid_path" })
+            backup_source_invalid(if err.0.contains("absolute") {
+                "not_absolute"
+            } else {
+                "invalid_path"
+            })
         })?;
         let existing = self.sources.list().await?;
         let path = validate_source_path(&info, &self.data_dir, &existing, None)?;
@@ -978,12 +1012,20 @@ impl BackupService {
     ) -> Result<BackupSource, DomainError> {
         let now = self.clock.now();
         let kind = classify_bucket(&bucket.relative_path, &bucket.name);
-        let fallback = if kind == BucketKind::Camera { CAMERA_DEFAULT_LABEL } else { "Fotos" };
+        let fallback = if kind == BucketKind::Camera {
+            CAMERA_DEFAULT_LABEL
+        } else {
+            "Fotos"
+        };
         let label = clean_label(label)
             .or_else(|| clean_label(Some(&bucket.name)))
             .unwrap_or_else(|| fallback.to_string());
-        let mut source =
-            new_backup_source((self.new_id)(), format!("{MEDIA_STORE_PREFIX}{}", bucket.bucket_id), label, now);
+        let mut source = new_backup_source(
+            (self.new_id)(),
+            format!("{MEDIA_STORE_PREFIX}{}", bucket.bucket_id),
+            label,
+            now,
+        );
         source.kind = BackupSourceKind::MediaStore;
         source.bucket_id = Some(bucket.bucket_id.clone());
         source.since_ms = since_ms;
@@ -1074,15 +1116,19 @@ impl BackupService {
             return Ok(items);
         }
         let new = seen_buckets.observe(&bucket_ids, self.clock.now()).await?;
-        let covered: HashSet<String> =
-            self.sources.list().await?.into_iter().filter_map(|source| source.bucket_id).collect();
+        let covered: HashSet<String> = self
+            .sources
+            .list()
+            .await?
+            .into_iter()
+            .filter_map(|source| source.bucket_id)
+            .collect();
         Ok(items
             .into_iter()
             .map(|mut item| {
-                item.is_new = item
-                    .bucket_id
-                    .as_deref()
-                    .is_some_and(|bucket_id| !bucket_id.is_empty() && new.contains(bucket_id) && !covered.contains(bucket_id));
+                item.is_new = item.bucket_id.as_deref().is_some_and(|bucket_id| {
+                    !bucket_id.is_empty() && new.contains(bucket_id) && !covered.contains(bucket_id)
+                });
                 item
             })
             .collect())
@@ -1128,7 +1174,8 @@ impl BackupService {
             if let Some(cursor) = self.media_cursor.as_ref() {
                 cursor.clear().await?;
             }
-            self.enqueue_scans_for_all(Some(BackupSourceKind::MediaStore), false).await?;
+            self.enqueue_scans_for_all(Some(BackupSourceKind::MediaStore), false)
+                .await?;
         }
         self.resume_if_unpaused(&current, after).await
     }
@@ -1142,7 +1189,11 @@ impl BackupService {
         self.resume_if_unpaused(&current, after).await
     }
 
-    async fn resume_if_unpaused(&self, before: &BackupPolicy, after: BackupPolicy) -> Result<BackupPolicy, DomainError> {
+    async fn resume_if_unpaused(
+        &self,
+        before: &BackupPolicy,
+        after: BackupPolicy,
+    ) -> Result<BackupPolicy, DomainError> {
         if before.effective_paused() && !after.effective_paused() {
             self.enqueue_scans_for_all(None, false).await?;
         }
@@ -1176,16 +1227,19 @@ impl BackupService {
         if full {
             payload.insert("full".to_string(), json!(true));
         }
-        self.jobs.enqueue(JobType::BackupScan, BACKUP_SCAN_PRIORITY, payload, EnqueueOptions::default()).await?;
+        self.jobs
+            .enqueue(
+                JobType::BackupScan,
+                BACKUP_SCAN_PRIORITY,
+                payload,
+                EnqueueOptions::default(),
+            )
+            .await?;
         Ok(true)
     }
 
     /// Python defaults: `kind = None`, `full = False`.
-    pub async fn enqueue_scans_for_all(
-        &self,
-        kind: Option<BackupSourceKind>,
-        full: bool,
-    ) -> Result<i64, DomainError> {
+    pub async fn enqueue_scans_for_all(&self, kind: Option<BackupSourceKind>, full: bool) -> Result<i64, DomainError> {
         let mut total = 0;
         for source in self.sources.list().await? {
             if source.enabled && kind.is_none_or(|kind| source.kind == kind) {
@@ -1208,7 +1262,12 @@ impl BackupService {
     }
 
     async fn has_media_source(&self) -> Result<bool, DomainError> {
-        Ok(self.sources.list().await?.iter().any(|source| source.kind == BackupSourceKind::MediaStore))
+        Ok(self
+            .sources
+            .list()
+            .await?
+            .iter()
+            .any(|source| source.kind == BackupSourceKind::MediaStore))
     }
 
     /// With `camera_auto` and no phone source yet (empty camera roll), a source-less scan watches for the
@@ -1226,7 +1285,15 @@ impl BackupService {
             return Ok(false);
         }
         let payload = object(json!({ "source_id": source_id, "retry_failed": true, "parked": true }));
-        let mut job = self.jobs.enqueue(JobType::BackupScan, BACKUP_SCAN_PRIORITY, payload, EnqueueOptions::default()).await?;
+        let mut job = self
+            .jobs
+            .enqueue(
+                JobType::BackupScan,
+                BACKUP_SCAN_PRIORITY,
+                payload,
+                EnqueueOptions::default(),
+            )
+            .await?;
         job.status = JobStatus::Failed;
         job.attempts = 0;
         job.error = Some("backup_files_failed".to_string());
@@ -1247,7 +1314,10 @@ impl BackupService {
                 JobType::BackupUpload,
                 BACKUP_UPLOAD_PRIORITY,
                 payload,
-                EnqueueOptions { asset_id: None, max_attempts: 5 },
+                EnqueueOptions {
+                    asset_id: None,
+                    max_attempts: 5,
+                },
             )
             .await?;
         if delay_seconds > 0.0 {
@@ -1287,7 +1357,13 @@ impl BackupService {
         let raw = source.path.clone();
         let info = match blocking(move || scanner.inspect(&raw)).await? {
             Ok(info) => info,
-            Err(_) => PathInfo { path: root.clone(), exists: false, is_dir: false, readable: false, is_root: false },
+            Err(_) => PathInfo {
+                path: root.clone(),
+                exists: false,
+                is_dir: false,
+                readable: false,
+                is_root: false,
+            },
         };
         if !(info.exists && info.is_dir && info.readable) {
             let mut unavailable = source.clone();
@@ -1328,7 +1404,11 @@ impl BackupService {
                     consider(item, &mut changed);
                 }
                 let seen: HashSet<&str> = scanned.iter().map(|item| item.relative_path.as_str()).collect();
-                vanished = known.keys().filter(|relative| !seen.contains(relative.as_str())).cloned().collect();
+                vanished = known
+                    .keys()
+                    .filter(|relative| !seen.contains(relative.as_str()))
+                    .cloned()
+                    .collect();
                 vanished.sort();
             }
             Some(paths) => {
@@ -1369,7 +1449,10 @@ impl BackupService {
         }
         let mut removed = 0;
         if !vanished.is_empty() {
-            removed = self.files.delete_paths(source_id, &vanished, &vanished_prefixes).await?;
+            removed = self
+                .files
+                .delete_paths(source_id, &vanished, &vanished_prefixes)
+                .await?;
         }
         let mut source = source.clone();
         source.last_scan_at = Some(now);
@@ -1383,7 +1466,10 @@ impl BackupService {
             self.finish_one_shot(&source, &counts).await?;
         }
         Ok(ScanSummary {
-            queued: changed.iter().filter(|row| row.state == BackupFileState::Pending).count() as i64,
+            queued: changed
+                .iter()
+                .filter(|row| row.state == BackupFileState::Pending)
+                .count() as i64,
             removed,
             ..ScanSummary::default()
         })
@@ -1399,8 +1485,13 @@ impl BackupService {
             return Ok(0);
         }
         let batch = self.files.pending(limit).await?;
-        let sources: HashMap<String, BackupSource> =
-            self.sources.list().await?.into_iter().map(|source| (source.id.clone(), source)).collect();
+        let sources: HashMap<String, BackupSource> = self
+            .sources
+            .list()
+            .await?
+            .into_iter()
+            .map(|source| (source.id.clone(), source))
+            .collect();
         let policy = self.policy.get().await?;
         let mut processed = 0;
         let mut unsettled = 0;
@@ -1466,10 +1557,14 @@ impl BackupService {
         if !source.one_shot || source.last_scan_at.is_none() {
             return Ok(());
         }
-        let busy: i64 = [BackupFileState::Pending, BackupFileState::Uploading, BackupFileState::Failed]
-            .into_iter()
-            .map(|state| count(counts, state))
-            .sum();
+        let busy: i64 = [
+            BackupFileState::Pending,
+            BackupFileState::Uploading,
+            BackupFileState::Failed,
+        ]
+        .into_iter()
+        .map(|state| count(counts, state))
+        .sum();
         if busy == 0 {
             self.sources.delete(&source.id).await?;
         }
@@ -1493,7 +1588,9 @@ impl BackupService {
         let scanner = self.scanner.clone();
         let (stat_root, stat_relative) = (root.clone(), file.relative_path.clone());
         let Some(current) = blocking(move || scanner.stat(&stat_root, &stat_relative)).await? else {
-            self.files.delete_paths(&source.id, std::slice::from_ref(&file.relative_path), &[]).await?;
+            self.files
+                .delete_paths(&source.id, std::slice::from_ref(&file.relative_path), &[])
+                .await?;
             return Ok(Some(BackupFileState::Skipped));
         };
         if (self.wall_clock)() - current.mtime_ns as f64 / 1_000_000_000.0 < self.settle_seconds {
@@ -1507,8 +1604,12 @@ impl BackupService {
         uploading.updated_at = self.clock.now();
         self.files.save_many(std::slice::from_ref(&uploading)).await?;
 
-        let parts: Vec<String> =
-            file.relative_path.split('/').filter(|part| !part.is_empty()).map(str::to_string).collect();
+        let parts: Vec<String> = file
+            .relative_path
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .map(str::to_string)
+            .collect();
         let file_name = parts.last().cloned().unwrap_or_default();
         let parent_parts: Vec<String> = parts.iter().take(parts.len().saturating_sub(1)).cloned().collect();
 
@@ -1535,11 +1636,13 @@ impl BackupService {
                 let folder_creator = self.folder_creator.clone();
                 let label = source.label.clone();
                 let relative_dir = parent_parts.clone();
-                Arc::new(move |mode: AssetMode| -> BoxFuture<'static, Result<Option<String>, DomainError>> {
-                    let (folders, folder_creator) = (folders.clone(), folder_creator.clone());
-                    let (label, relative_dir) = (label.clone(), relative_dir.clone());
-                    Box::pin(backup_folder_for(folders, folder_creator, label, relative_dir, mode))
-                })
+                Arc::new(
+                    move |mode: AssetMode| -> BoxFuture<'static, Result<Option<String>, DomainError>> {
+                        let (folders, folder_creator) = (folders.clone(), folder_creator.clone());
+                        let (label, relative_dir) = (label.clone(), relative_dir.clone());
+                        Box::pin(backup_folder_for(folders, folder_creator, label, relative_dir, mode))
+                    },
+                )
             };
             let result = ingestion
                 .upload_file(UploadedAssetFile {
@@ -1609,7 +1712,9 @@ impl BackupService {
             Some(resolver) => resolver().await?,
             None => None,
         };
-        Ok(resolved.filter(|device_id| !device_id.is_empty()).unwrap_or_else(|| LOCAL_DEVICE_ID.to_string()))
+        Ok(resolved
+            .filter(|device_id| !device_id.is_empty())
+            .unwrap_or_else(|| LOCAL_DEVICE_ID.to_string()))
     }
 
     async fn asset_source(
@@ -1638,7 +1743,9 @@ impl BackupService {
     ) -> Result<(String, String), DomainError> {
         if !known.is_deleted() {
             if let Some(asset_sources) = self.asset_sources.as_ref() {
-                asset_sources.add(&self.asset_source(&known.id, kind, source).await?).await?;
+                asset_sources
+                    .add(&self.asset_source(&known.id, kind, source).await?)
+                    .await?;
             }
         }
         Ok((known.id.clone(), known.metadata.sha256.clone()))
@@ -1652,7 +1759,9 @@ impl BackupService {
     ) -> Result<(String, String), DomainError> {
         if result.duplicate && !result.asset.is_deleted() {
             if let Some(asset_sources) = self.asset_sources.as_ref() {
-                asset_sources.add(&self.asset_source(&result.asset.id, kind, source).await?).await?;
+                asset_sources
+                    .add(&self.asset_source(&result.asset.id, kind, source).await?)
+                    .await?;
             }
         }
         Ok((result.asset.id.clone(), result.asset.metadata.sha256.clone()))
@@ -1706,7 +1815,9 @@ impl BackupService {
     }
 
     fn require_media(&self) -> Result<Arc<dyn MediaLibraryPort>, DomainError> {
-        self.media.clone().ok_or_else(|| internal_error("Phone media library is not configured"))
+        self.media
+            .clone()
+            .ok_or_else(|| internal_error("Phone media library is not configured"))
     }
 
     async fn bridge_changes(&self, since: i64) -> Result<MediaChanges, MediaSyncError> {
@@ -1719,7 +1830,10 @@ impl BackupService {
 
     async fn bridge_buckets(&self) -> Result<Vec<MediaBucket>, MediaSyncError> {
         let media = self.require_media()?;
-        blocking(move || media.buckets()).await.map_err(MediaSyncError::Bridge)?.map_err(MediaSyncError::Bridge)
+        blocking(move || media.buckets())
+            .await
+            .map_err(MediaSyncError::Bridge)?
+            .map_err(MediaSyncError::Bridge)
     }
 
     async fn bridge_scan(&self, bucket_id: &str) -> Result<Vec<MediaItem>, DomainError> {
@@ -1742,10 +1856,15 @@ impl BackupService {
             Some(port) => port.get().await?,
             None => None,
         };
-        let first = self.bridge_changes(cursor.as_ref().map(|(_, generation)| *generation).unwrap_or(0)).await?;
+        let first = self
+            .bridge_changes(cursor.as_ref().map(|(_, generation)| *generation).unwrap_or(0))
+            .await?;
         let state = match self.media_cursor.as_ref() {
             Some(port) => port.reconcile_state().await?,
-            None => MediaReconcileState { last_full_at: None, access: None },
+            None => MediaReconcileState {
+                last_full_at: None,
+                access: None,
+            },
         };
         let full = needs_full_reconcile(
             full,
@@ -1760,10 +1879,15 @@ impl BackupService {
         let Some((_, cursor_generation)) = cursor.clone().filter(|_| !full) else {
             let buckets = self.bridge_buckets().await?;
             self.auto_camera(&policy, &buckets).await?;
-            let same_volume = cursor.as_ref().is_some_and(|(volume, _)| *volume == first.volume_version);
+            let same_volume = cursor
+                .as_ref()
+                .is_some_and(|(volume, _)| *volume == first.volume_version);
             let mut generation = if same_volume { first.generation } else { 0 };
             for source in self.media_sources(true).await? {
-                let (q, r, top) = self.reconcile_bucket(&source, &policy).await.map_err(MediaSyncError::Bridge)?;
+                let (q, r, top) = self
+                    .reconcile_bucket(&source, &policy)
+                    .await
+                    .map_err(MediaSyncError::Bridge)?;
                 queued += q;
                 removed += r;
                 generation = generation.max(top);
@@ -1772,7 +1896,12 @@ impl BackupService {
                 port.save(&first.volume_version, generation, now).await?;
                 port.mark_reconciled(now, &fingerprint).await?;
             }
-            return Ok(ScanSummary { queued, removed, skipped: false, full: true });
+            return Ok(ScanSummary {
+                queued,
+                removed,
+                skipped: false,
+                full: true,
+            });
         };
 
         let mut page = first.clone();
@@ -1783,7 +1912,8 @@ impl BackupService {
             queued += q;
             removed += r;
             if let Some(port) = self.media_cursor.as_ref() {
-                port.save(&page.volume_version, page.generation, self.clock.now()).await?;
+                port.save(&page.volume_version, page.generation, self.clock.now())
+                    .await?;
             }
             if page.items.is_empty() || page.generation <= since {
                 break;
@@ -1799,12 +1929,19 @@ impl BackupService {
         // Sources never scanned (just added, re-enabled, start point changed): their bucket in full.
         for source in self.media_sources(true).await? {
             if source.last_scan_at.is_none() {
-                let (q, r, _top) = self.reconcile_bucket(&source, &policy).await.map_err(MediaSyncError::Bridge)?;
+                let (q, r, _top) = self
+                    .reconcile_bucket(&source, &policy)
+                    .await
+                    .map_err(MediaSyncError::Bridge)?;
                 queued += q;
                 removed += r;
             }
         }
-        Ok(ScanSummary { queued, removed, ..ScanSummary::default() })
+        Ok(ScanSummary {
+            queued,
+            removed,
+            ..ScanSummary::default()
+        })
     }
 
     /// Python default: `enabled_only` is keyword-only and always passed.
@@ -1816,7 +1953,10 @@ impl BackupService {
             .into_iter()
             .filter(|source| {
                 source.kind == BackupSourceKind::MediaStore
-                    && source.bucket_id.as_deref().is_some_and(|bucket_id| !bucket_id.is_empty())
+                    && source
+                        .bucket_id
+                        .as_deref()
+                        .is_some_and(|bucket_id| !bucket_id.is_empty())
                     && (source.enabled || !enabled_only)
             })
             .collect())
@@ -1831,8 +1971,12 @@ impl BackupService {
         if !policy.camera_auto {
             return Ok(Vec::new());
         }
-        let mut covered: HashSet<String> =
-            self.media_sources(false).await?.into_iter().filter_map(|source| source.bucket_id).collect();
+        let mut covered: HashSet<String> = self
+            .media_sources(false)
+            .await?
+            .into_iter()
+            .filter_map(|source| source.bucket_id)
+            .collect();
         let mut created = Vec::new();
         for bucket in buckets {
             if covered.contains(&bucket.bucket_id)
@@ -1850,8 +1994,12 @@ impl BackupService {
         if !policy.camera_auto || items.is_empty() {
             return Ok(());
         }
-        let covered: HashSet<String> =
-            self.media_sources(false).await?.into_iter().filter_map(|source| source.bucket_id).collect();
+        let covered: HashSet<String> = self
+            .media_sources(false)
+            .await?
+            .into_iter()
+            .filter_map(|source| source.bucket_id)
+            .collect();
         let new_camera = items.iter().any(|item| {
             !item.bucket_id.is_empty()
                 && !covered.contains(&item.bucket_id)
@@ -1893,7 +2041,12 @@ impl BackupService {
         let known = self.files.snapshot(&source.id).await?;
         let by_key: HashMap<&str, &BackupFile> = known
             .values()
-            .filter_map(|file| file.source_key.as_deref().filter(|key| !key.is_empty()).map(|key| (key, file)))
+            .filter_map(|file| {
+                file.source_key
+                    .as_deref()
+                    .filter(|key| !key.is_empty())
+                    .map(|key| (key, file))
+            })
             .collect();
         let now = self.clock.now();
         let mut changed: Vec<BackupFile> = Vec::new();
@@ -1915,7 +2068,8 @@ impl BackupService {
         let mut vanished: Vec<String> = known
             .values()
             .filter(|file| {
-                !file.source_key.as_deref().is_some_and(|key| seen.contains(key)) && file.state != BackupFileState::Freed
+                !file.source_key.as_deref().is_some_and(|key| seen.contains(key))
+                    && file.state != BackupFileState::Freed
             })
             .map(|file| file.relative_path.clone())
             .collect();
@@ -1934,7 +2088,10 @@ impl BackupService {
         scanned.updated_at = now;
         self.sources.save(&scanned).await?;
         let top = items.iter().map(|item| item.generation).max().unwrap_or(0);
-        let queued = changed.iter().filter(|row| row.state == BackupFileState::Pending).count() as i64;
+        let queued = changed
+            .iter()
+            .filter(|row| row.state == BackupFileState::Pending)
+            .count() as i64;
         Ok((queued, removed, top))
     }
 
@@ -1955,7 +2112,9 @@ impl BackupService {
         let keys: Vec<String> = page.items.iter().map(|item| item.media_id.clone()).collect();
         let mut rows: HashMap<String, Vec<BackupFile>> = HashMap::new();
         for row in self.files.by_source_keys(&source_ids, &keys).await? {
-            rows.entry(row.source_key.clone().unwrap_or_default()).or_default().push(row);
+            rows.entry(row.source_key.clone().unwrap_or_default())
+                .or_default()
+                .push(row);
         }
         let now = self.clock.now();
         let mut changed: Vec<BackupFile> = Vec::new();
@@ -1989,7 +2148,10 @@ impl BackupService {
         if !changed.is_empty() {
             self.files.save_many(&changed).await?;
         }
-        let queued = changed.iter().filter(|row| row.state == BackupFileState::Pending).count() as i64;
+        let queued = changed
+            .iter()
+            .filter(|row| row.state == BackupFileState::Pending)
+            .count() as i64;
         Ok((queued, removed))
     }
 
@@ -2038,7 +2200,9 @@ impl BackupService {
             return Ok(BackupFileState::Failed);
         };
         let Some(item) = self.media_item(source, &source_key).await? else {
-            self.files.delete_paths(&source.id, std::slice::from_ref(&file.relative_path), &[]).await?;
+            self.files
+                .delete_paths(&source.id, std::slice::from_ref(&file.relative_path), &[])
+                .await?;
             return Ok(BackupFileState::Skipped);
         };
         if let Some(reason) = media_skip_reason(source, &item, policy) {
@@ -2062,7 +2226,9 @@ impl BackupService {
             let stage_item = item.clone();
             let (staged, sha256) = blocking(move || -> Result<(PathBuf, String), ()> {
                 let mut stream = media.open(&stage_item, require_original).map_err(|_| ())?;
-                staging.stage_hashing(&mut *stream, &stage_item.display_name).map_err(|_| ())
+                staging
+                    .stage_hashing(&mut *stream, &stage_item.display_name)
+                    .map_err(|_| ())
             })
             .await
             .map_err(|_| UploadFailure::Unreadable)?
@@ -2097,7 +2263,11 @@ impl BackupService {
                     })
                     .await?;
                 let linked = self.ingested(&result, AssetSourceKind::PhoneFolder, source).await?;
-                let new_asset = if result.asset.is_deleted() { None } else { Some(result.asset.clone()) };
+                let new_asset = if result.asset.is_deleted() {
+                    None
+                } else {
+                    Some(result.asset.clone())
+                };
                 Ok((linked, new_asset))
             }
             .await;
@@ -2135,10 +2305,18 @@ impl BackupService {
         let (Some(versions), Some(assets)) = (self.versions.as_ref(), self.assets.as_ref()) else {
             return Ok(());
         };
-        let Some(old_id) = file.asset_id.as_deref().filter(|id| !id.is_empty() && *id != new_asset.id) else {
+        let Some(old_id) = file
+            .asset_id
+            .as_deref()
+            .filter(|id| !id.is_empty() && *id != new_asset.id)
+        else {
             return Ok(());
         };
-        if file.sha256.as_deref().is_some_and(|sha256| sha256 == new_asset.metadata.sha256) {
+        if file
+            .sha256
+            .as_deref()
+            .is_some_and(|sha256| sha256 == new_asset.metadata.sha256)
+        {
             return Ok(());
         }
         let Some(old) = assets.get(old_id).await?.filter(|old| !old.is_deleted()) else {
@@ -2169,7 +2347,9 @@ impl BackupService {
         let Some(media) = self.media.clone() else {
             return false;
         };
-        blocking(move || media.access().map(|access| access.location).unwrap_or(false)).await.unwrap_or(false)
+        blocking(move || media.access().map(|access| access.location).unwrap_or(false))
+            .await
+            .unwrap_or(false)
     }
 
     /// Phone originals whose upload is verified: remote copy confirmed and sha256 equal to the local hash.
@@ -2179,8 +2359,10 @@ impl BackupService {
         };
         let source_ids = self.media_source_ids(source_id).await?;
         let candidates = self.verified_media_files(&source_ids).await?;
-        let media_ids: Vec<String> =
-            candidates.iter().map(|file| file.source_key.clone().unwrap_or_default()).collect();
+        let media_ids: Vec<String> = candidates
+            .iter()
+            .map(|file| file.source_key.clone().unwrap_or_default())
+            .collect();
         let present = blocking(move || media.existing(&media_ids)).await??;
         Ok(FreeUpSpacePreview {
             items: candidates
@@ -2212,7 +2394,11 @@ impl BackupService {
             .into_iter()
             .filter_map(|file| file.source_key)
             .collect();
-        let accepted: Vec<String> = media_ids.iter().filter(|media_id| verified.contains(*media_id)).cloned().collect();
+        let accepted: Vec<String> = media_ids
+            .iter()
+            .filter(|media_id| verified.contains(*media_id))
+            .cloned()
+            .collect();
         catalog.mark_freed(&source_ids, &accepted).await
     }
 
@@ -2230,11 +2416,19 @@ impl BackupService {
         let verified = catalog.verified_originals(&asset_ids).await?;
         Ok(files
             .into_iter()
-            .filter(|file| match (file.asset_id.as_deref(), file.source_key.as_deref(), file.sha256.as_deref()) {
-                (Some(asset_id), Some(key), Some(sha256)) if !asset_id.is_empty() && !key.is_empty() && !sha256.is_empty() => {
-                    verified.get(asset_id).map(String::as_str) == Some(sha256)
+            .filter(|file| {
+                match (
+                    file.asset_id.as_deref(),
+                    file.source_key.as_deref(),
+                    file.sha256.as_deref(),
+                ) {
+                    (Some(asset_id), Some(key), Some(sha256))
+                        if !asset_id.is_empty() && !key.is_empty() && !sha256.is_empty() =>
+                    {
+                        verified.get(asset_id).map(String::as_str) == Some(sha256)
+                    }
+                    _ => false,
                 }
-                _ => false,
             })
             .collect())
     }
@@ -2288,7 +2482,10 @@ impl BackupService {
     // Helpers -----------------------------------------------------------------------------------------
 
     async fn require(&self, source_id: &str) -> Result<BackupSource, DomainError> {
-        self.sources.get(source_id).await?.ok_or_else(|| backup_source_not_found_error(source_id))
+        self.sources
+            .get(source_id)
+            .await?
+            .ok_or_else(|| backup_source_not_found_error(source_id))
     }
 
     async fn with_progress(
@@ -2329,9 +2526,10 @@ impl BackupService {
 
 fn validate_since(since_ms: Option<i64>) -> Result<(), DomainError> {
     match since_ms {
-        Some(since_ms) if since_ms < 0 => {
-            Err(validation_failed("Backup start point is out of range", json!({ "minimum": 0 })))
-        }
+        Some(since_ms) if since_ms < 0 => Err(validation_failed(
+            "Backup start point is out of range",
+            json!({ "minimum": 0 }),
+        )),
         _ => Ok(()),
     }
 }
@@ -2339,12 +2537,11 @@ fn validate_since(since_ms: Option<i64>) -> Result<(), DomainError> {
 fn clean_label(label: Option<&str>) -> Option<String> {
     let label = label?;
     let replaced = label.replace(['/', '\\'], " ");
-    let cleaned = truncate_chars(&replaced.split_whitespace().collect::<Vec<&str>>().join(" "), MAX_LABEL_LENGTH);
-    if cleaned.is_empty() {
-        None
-    } else {
-        Some(cleaned)
-    }
+    let cleaned = truncate_chars(
+        &replaced.split_whitespace().collect::<Vec<&str>>().join(" "),
+        MAX_LABEL_LENGTH,
+    );
+    if cleaned.is_empty() { None } else { Some(cleaned) }
 }
 
 fn excluded(path: &Path, exclude: &[PathBuf]) -> bool {
@@ -2375,7 +2572,7 @@ fn datetime_from_ns(mtime_ns: i64) -> DateTime<Utc> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::photo_placement::test_fakes::{at, photo, Clock, PhotoOptions, Sources as AssetSources};
+    use crate::photo_placement::test_fakes::{Clock, PhotoOptions, Sources as AssetSources, at, photo};
     use bento_domain::backup::{BackupSuggestion, MediaAccess};
     use bento_domain::jobs::Job;
     use sha2::{Digest, Sha256};
@@ -2386,7 +2583,10 @@ mod tests {
     }
 
     fn source(path: &str, source_id: &str) -> BackupSource {
-        let label = Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let label = Path::new(path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
         new_backup_source(source_id.to_string(), path.to_string(), label, now())
     }
 
@@ -2406,7 +2606,11 @@ mod tests {
     }
 
     fn scanned(relative_path: &str, size_bytes: i64, mtime_ns: i64) -> ScannedFile {
-        ScannedFile { relative_path: relative_path.to_string(), size_bytes, mtime_ns }
+        ScannedFile {
+            relative_path: relative_path.to_string(),
+            size_bytes,
+            mtime_ns,
+        }
     }
 
     fn policy(camera_auto: bool, include_videos: bool) -> BackupPolicy {
@@ -2421,7 +2625,13 @@ mod tests {
     }
 
     fn info(path: &Path, exists: bool, is_dir: bool, readable: bool, is_root: bool) -> PathInfo {
-        PathInfo { path: path.to_path_buf(), exists, is_dir, readable, is_root }
+        PathInfo {
+            path: path.to_path_buf(),
+            exists,
+            is_dir,
+            readable,
+            is_root,
+        }
     }
 
     fn reason(err: DomainError) -> String {
@@ -2442,20 +2652,43 @@ mod tests {
         let check = |info: PathInfo, existing: &[BackupSource]| {
             reason(validate_source_path(&info, &data_dir, existing, None).unwrap_err())
         };
-        assert_eq!(check(info(&base.join("missing"), false, false, false, false), &[]), "not_found");
-        assert_eq!(check(info(&base.join("file.txt"), true, false, false, false), &[]), "not_directory");
-        assert_eq!(check(info(Path::new("/"), true, true, true, true), &[]), "filesystem_root");
-        assert_eq!(check(info(&base.join("locked"), true, true, false, false), &[]), "not_readable");
+        assert_eq!(
+            check(info(&base.join("missing"), false, false, false, false), &[]),
+            "not_found"
+        );
+        assert_eq!(
+            check(info(&base.join("file.txt"), true, false, false, false), &[]),
+            "not_directory"
+        );
+        assert_eq!(
+            check(info(Path::new("/"), true, true, true, true), &[]),
+            "filesystem_root"
+        );
+        assert_eq!(
+            check(info(&base.join("locked"), true, true, false, false), &[]),
+            "not_readable"
+        );
         assert_eq!(check(info(&data_dir, true, true, true, false), &[]), "inside_data_dir");
-        assert_eq!(check(info(&data_dir.join("uploads"), true, true, true, false), &[]), "inside_data_dir");
+        assert_eq!(
+            check(info(&data_dir.join("uploads"), true, true, true, false), &[]),
+            "inside_data_dir"
+        );
         assert_eq!(check(info(&photos, true, true, true, false), &existing), "duplicate");
-        assert_eq!(check(info(&photos.join("2024"), true, true, true, false), &existing), "overlap");
+        assert_eq!(
+            check(info(&photos.join("2024"), true, true, true, false), &existing),
+            "overlap"
+        );
         assert_eq!(check(info(&base, true, true, true, false), &existing), "overlap");
 
         let accepted = validate_source_path(&info(&photos, true, true, true, false), &data_dir, &[], None).unwrap();
         assert_eq!(accepted, photos);
         // The source being edited does not collide with itself.
-        let same = validate_source_path(&info(&photos, true, true, true, false), &data_dir, &existing, Some("bsrc_1"));
+        let same = validate_source_path(
+            &info(&photos, true, true, true, false),
+            &data_dir,
+            &existing,
+            Some("bsrc_1"),
+        );
         assert_eq!(same.unwrap(), photos);
     }
 
@@ -2463,10 +2696,16 @@ mod tests {
     fn labels_are_cleaned_and_defaulted() {
         assert_eq!(default_label(Path::new("/home/ana/Fotos")), "Fotos");
         assert_eq!(default_label(Path::new("/")), "/");
-        assert_eq!(clean_label(Some("  Viaje / 2024\\ fotos ")).as_deref(), Some("Viaje 2024 fotos"));
+        assert_eq!(
+            clean_label(Some("  Viaje / 2024\\ fotos ")).as_deref(),
+            Some("Viaje 2024 fotos")
+        );
         assert_eq!(clean_label(Some(" / ")), None);
         assert_eq!(clean_label(None), None);
-        assert_eq!(clean_label(Some(&"x".repeat(300))).map(|label| label.len()), Some(MAX_LABEL_LENGTH));
+        assert_eq!(
+            clean_label(Some(&"x".repeat(300))).map(|label| label.len()),
+            Some(MAX_LABEL_LENGTH)
+        );
     }
 
     #[test]
@@ -2511,7 +2750,10 @@ mod tests {
     }
 
     fn due(source_id: &str, paths: &[&str]) -> (String, Option<Vec<String>>) {
-        (source_id.to_string(), Some(paths.iter().map(|path| path.to_string()).collect()))
+        (
+            source_id.to_string(),
+            Some(paths.iter().map(|path| path.to_string()).collect()),
+        )
     }
 
     #[test]
@@ -2572,7 +2814,12 @@ mod tests {
         assert!(debouncer.due().is_empty());
     }
 
-    fn media_item(media_id: &str, mime_type: &str, date_taken_ms: Option<i64>, date_modified_s: Option<i64>) -> MediaItem {
+    fn media_item(
+        media_id: &str,
+        mime_type: &str,
+        date_taken_ms: Option<i64>,
+        date_modified_s: Option<i64>,
+    ) -> MediaItem {
         MediaItem {
             media_id: media_id.to_string(),
             uri: format!("content://media/external/images/media/{media_id}"),
@@ -2596,17 +2843,29 @@ mod tests {
         let photo_item = media_item("1", "image/jpeg", Some(2_000), Some(1));
         assert_eq!(media_skip_reason(&folder, &photo_item, &policy(true, true)), None);
         let video = media_item("1", "video/mp4", Some(2_000), Some(1));
-        assert_eq!(media_skip_reason(&folder, &video, &policy(true, false)), Some(SKIP_VIDEOS));
+        assert_eq!(
+            media_skip_reason(&folder, &video, &policy(true, false)),
+            Some(SKIP_VIDEOS)
+        );
         let mut since = new_backup_source("s".to_string(), "media_store:cam".to_string(), "C".to_string(), now());
         since.since_ms = Some(3_000);
-        assert_eq!(media_skip_reason(&since, &photo_item, &policy(true, true)), Some(SKIP_BEFORE_SINCE));
+        assert_eq!(
+            media_skip_reason(&since, &photo_item, &policy(true, true)),
+            Some(SKIP_BEFORE_SINCE)
+        );
         let later = media_item("1", "image/jpeg", Some(4_000), Some(1));
         assert_eq!(media_skip_reason(&since, &later, &policy(true, true)), None);
         // No taken date: the modification time decides.
         let modified = media_item("1", "image/jpeg", None, Some(5));
         assert_eq!(media_skip_reason(&since, &modified, &policy(true, true)), None);
-        assert_eq!(folder_skip_reason(&since, &scanned("a.jpg", 1, 2_000 * 1_000_000)), Some(SKIP_BEFORE_SINCE));
-        assert_eq!(folder_skip_reason(&since, &scanned("a.jpg", 1, 4_000 * 1_000_000)), None);
+        assert_eq!(
+            folder_skip_reason(&since, &scanned("a.jpg", 1, 2_000 * 1_000_000)),
+            Some(SKIP_BEFORE_SINCE)
+        );
+        assert_eq!(
+            folder_skip_reason(&since, &scanned("a.jpg", 1, 4_000 * 1_000_000)),
+            None
+        );
     }
 
     #[test]
@@ -2616,7 +2875,10 @@ mod tests {
         let skipped = decide_file(&folder, None, &item, Some(SKIP_VIDEOS), false, now(), Some("1")).unwrap();
         assert_eq!(skipped.state, BackupFileState::Skipped);
         assert_eq!(skipped.error_code.as_deref(), Some(SKIP_VIDEOS));
-        assert_eq!(decide_file(&folder, Some(&skipped), &item, Some(SKIP_VIDEOS), false, now(), None), None);
+        assert_eq!(
+            decide_file(&folder, Some(&skipped), &item, Some(SKIP_VIDEOS), false, now(), None),
+            None
+        );
         let revived = decide_file(&folder, Some(&skipped), &item, None, false, now(), Some("1")).unwrap();
         assert_eq!(revived.state, BackupFileState::Pending);
 
@@ -2632,21 +2894,46 @@ mod tests {
             error_code: None,
             source_key: Some("1".to_string()),
         };
-        assert_eq!(decide_file(&folder, Some(&done), &item, Some(SKIP_BEFORE_SINCE), false, now(), None), None);
+        assert_eq!(
+            decide_file(&folder, Some(&done), &item, Some(SKIP_BEFORE_SINCE), false, now(), None),
+            None
+        );
         assert_eq!(decide_file(&folder, Some(&done), &item, None, false, now(), None), None);
-        let edited =
-            decide_file(&folder, Some(&done), &scanned("a.jpg", 12, 101), None, false, now(), Some("1")).unwrap();
+        let edited = decide_file(
+            &folder,
+            Some(&done),
+            &scanned("a.jpg", 12, 101),
+            None,
+            false,
+            now(),
+            Some("1"),
+        )
+        .unwrap();
         assert_eq!(edited.state, BackupFileState::Pending);
         assert_eq!(edited.asset_id.as_deref(), Some("asset_1"));
         assert_eq!(edited.sha256, Some("a".repeat(64)));
         let mut freed = done.clone();
         freed.state = BackupFileState::Freed;
-        assert_eq!(decide_file(&folder, Some(&freed), &scanned("a.jpg", 12, 101), None, false, now(), None), None);
+        assert_eq!(
+            decide_file(
+                &folder,
+                Some(&freed),
+                &scanned("a.jpg", 12, 101),
+                None,
+                false,
+                now(),
+                None
+            ),
+            None
+        );
     }
 
     #[test]
     fn full_reconcile_rules() {
-        let fresh = MediaReconcileState { last_full_at: Some(now()), access: Some("101".to_string()) };
+        let fresh = MediaReconcileState {
+            last_full_at: Some(now()),
+            access: Some("101".to_string()),
+        };
         let later = now() + Duration::hours(1);
         let cursor = ("v1".to_string(), 10);
         let old_cursor = ("v0".to_string(), 10);
@@ -2657,9 +2944,15 @@ mod tests {
         assert!(check(true, Some(&cursor), &fresh, later));
         assert!(check(false, None, &fresh, later));
         assert!(check(false, Some(&old_cursor), &fresh, later));
-        let changed_access = MediaReconcileState { last_full_at: Some(now()), access: Some("100".to_string()) };
+        let changed_access = MediaReconcileState {
+            last_full_at: Some(now()),
+            access: Some("100".to_string()),
+        };
         assert!(check(false, Some(&cursor), &changed_access, later));
-        let never = MediaReconcileState { last_full_at: None, access: Some("101".to_string()) };
+        let never = MediaReconcileState {
+            last_full_at: None,
+            access: Some("101".to_string()),
+        };
         assert!(check(false, Some(&cursor), &never, later));
         assert!(check(false, Some(&cursor), &fresh, now() + Duration::hours(12)));
         assert_eq!(access_fingerprint(true, false, true), "101");
@@ -2712,7 +3005,11 @@ mod tests {
 
     impl Files {
         fn by_key(&self) -> HashMap<String, BackupFile> {
-            self.rows.lock().iter().map(|row| (row.source_key.clone().unwrap_or_default(), row.clone())).collect()
+            self.rows
+                .lock()
+                .iter()
+                .map(|row| (row.source_key.clone().unwrap_or_default(), row.clone()))
+                .collect()
         }
     }
 
@@ -2730,8 +3027,10 @@ mod tests {
         }
 
         async fn counts(&self, source_id: &str) -> Result<HashMap<String, i64>, DomainError> {
-            let mut result: HashMap<String, i64> =
-                ALL_FILE_STATES.into_iter().map(|state| (state.as_str().to_string(), 0)).collect();
+            let mut result: HashMap<String, i64> = ALL_FILE_STATES
+                .into_iter()
+                .map(|state| (state.as_str().to_string(), 0))
+                .collect();
             for row in self.rows.lock().iter().filter(|row| row.source_id == source_id) {
                 *result.entry(row.state.as_str().to_string()).or_default() += 1;
             }
@@ -2917,7 +3216,13 @@ mod tests {
 
     impl Default for Cursor {
         fn default() -> Self {
-            Self { row: Mutex::new(None), state: Mutex::new(MediaReconcileState { last_full_at: None, access: None }) }
+            Self {
+                row: Mutex::new(None),
+                state: Mutex::new(MediaReconcileState {
+                    last_full_at: None,
+                    access: None,
+                }),
+            }
         }
     }
 
@@ -2942,7 +3247,10 @@ mod tests {
         }
 
         async fn mark_reconciled(&self, at: DateTime<Utc>, access: &str) -> Result<(), DomainError> {
-            *self.state.lock() = MediaReconcileState { last_full_at: Some(at), access: Some(access.to_string()) };
+            *self.state.lock() = MediaReconcileState {
+                last_full_at: Some(at),
+                access: Some(access.to_string()),
+            };
             Ok(())
         }
     }
@@ -2978,7 +3286,11 @@ mod tests {
                     volume: "v1".to_string(),
                     generation: 0,
                     calls: Vec::new(),
-                    access: MediaAccess { full: true, partial: false, location: true },
+                    access: MediaAccess {
+                        full: true,
+                        partial: false,
+                        location: true,
+                    },
                 }),
             })
         }
@@ -3080,8 +3392,17 @@ mod tests {
                 .collect();
             changed.sort_by_key(|item| item.generation);
             changed.truncate(2);
-            let top = changed.iter().map(|item| item.generation).max().unwrap_or(since_generation);
-            Ok(MediaChanges { generation: top, volume_version: state.volume.clone(), items: changed, deleted_ids: Vec::new() })
+            let top = changed
+                .iter()
+                .map(|item| item.generation)
+                .max()
+                .unwrap_or(since_generation);
+            Ok(MediaChanges {
+                generation: top,
+                volume_version: state.volume.clone(),
+                items: changed,
+                deleted_ids: Vec::new(),
+            })
         }
 
         fn existing(&self, media_ids: &[String]) -> Result<HashSet<String>, DomainError> {
@@ -3147,7 +3468,11 @@ mod tests {
         async fn get_by_sha256_any(&self, sha256: &str) -> Result<Option<Asset>, DomainError> {
             let by_id = self.by_id.lock();
             let matches: Vec<&Asset> = by_id.values().filter(|asset| asset.metadata.sha256 == sha256).collect();
-            Ok(matches.iter().find(|asset| !asset.is_deleted()).or_else(|| matches.first()).map(|asset| (*asset).clone()))
+            Ok(matches
+                .iter()
+                .find(|asset| !asset.is_deleted())
+                .or_else(|| matches.first())
+                .map(|asset| (*asset).clone()))
         }
     }
 
@@ -3181,7 +3506,11 @@ mod tests {
             let data = std::fs::read(&file.source_path).map_err(|err| internal_error(err.to_string()))?;
             let asset = stored_asset(&format!("asset_{index}"), &sha256_hex(&data), false);
             self.assets.by_id.lock().insert(asset.id.clone(), asset.clone());
-            Ok(UploadAssetResult { asset, blob_ref: None, duplicate: false })
+            Ok(UploadAssetResult {
+                asset,
+                blob_ref: None,
+                duplicate: false,
+            })
         }
     }
 
@@ -3224,7 +3553,10 @@ mod tests {
         }
 
         fn sha256(&self, _root: &Path, relative_path: &str) -> std::io::Result<String> {
-            Err(std::io::Error::new(std::io::ErrorKind::NotFound, relative_path.to_string()))
+            Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                relative_path.to_string(),
+            ))
         }
 
         fn is_directory(&self, _root: &Path, _relative_path: &str) -> bool {
@@ -3258,13 +3590,21 @@ mod tests {
         let library = Library::new();
         let sources = Arc::new(Sources::default());
         let files = Arc::new(Files::default());
-        let policy = Arc::new(Policy { value: Mutex::new(policy(true, true)) });
+        let policy = Arc::new(Policy {
+            value: Mutex::new(policy(true, true)),
+        });
         let cursor = Arc::new(Cursor::default());
         let clock = Clock::at(media_now());
         let assets = Arc::new(Assets::default());
-        let ingestion = Arc::new(Ingestion { assets: assets.clone(), files: Mutex::new(Vec::new()) });
+        let ingestion = Arc::new(Ingestion {
+            assets: assets.clone(),
+            files: Mutex::new(Vec::new()),
+        });
         let asset_sources = AssetSources::new();
-        let versions = Arc::new(Versions { assets: assets.clone(), calls: Mutex::new(Vec::new()) });
+        let versions = Arc::new(Versions {
+            assets: assets.clone(),
+            calls: Mutex::new(Vec::new()),
+        });
         let counter = Arc::new(Mutex::new(0_i64));
         let new_id: Arc<dyn Fn() -> String + Send + Sync> = Arc::new(move || {
             let mut counter = counter.lock();
@@ -3288,7 +3628,9 @@ mod tests {
             BackupServiceOptions {
                 ingestion: Some(ingestion.clone()),
                 media: Some(library.clone()),
-                media_staging: Some(Arc::new(Staging { root: staging_root.clone() })),
+                media_staging: Some(Arc::new(Staging {
+                    root: staging_root.clone(),
+                })),
                 media_cursor: Some(cursor.clone()),
                 assets: Some(assets.clone()),
                 asset_sources: Some(asset_sources.clone()),
@@ -3320,7 +3662,11 @@ mod tests {
         let cam = w.library.photo("cam", "PXL_1.jpg", b"one");
         w.library.photo("wa", "IMG-WA1.jpg", b"meme");
 
-        let summary = w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap();
+        let summary = w
+            .service
+            .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+            .await
+            .unwrap();
         assert!(summary.full);
         assert_eq!(summary.queued, 1);
         let sources = w.sources.list_now();
@@ -3341,7 +3687,12 @@ mod tests {
         assert_eq!(origin.kind, AssetSourceKind::PhoneFolder);
         assert_eq!(origin.bucket_kind, Some(BucketKind::Camera));
         assert_eq!(w.files.by_key()[&cam].state, BackupFileState::Done);
-        let opens = w.library.calls().iter().filter(|call| **call == format!("open:{cam}")).count();
+        let opens = w
+            .library
+            .calls()
+            .iter()
+            .filter(|call| **call == format!("open:{cam}"))
+            .count();
         assert_eq!(opens, 1); // single read: hashed while staged
         let leftovers = std::fs::read_dir(&w.staging_root)
             .unwrap()
@@ -3356,7 +3707,10 @@ mod tests {
         let w = world();
         assert!(w.service.media_sync_watch_needed().await.unwrap()); // empty roll: watch for the first camera photo
         w.library.photo("cam", "PXL_1.jpg", b"one");
-        w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap();
+        w.service
+            .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+            .await
+            .unwrap();
         assert!(!w.service.media_sync_watch_needed().await.unwrap()); // the camera source is watched from now on
 
         let other = world();
@@ -3369,25 +3723,66 @@ mod tests {
         let w = world();
         w.library.photo("cam", "a.jpg", b"a");
 
-        w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap();
+        w.service
+            .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+            .await
+            .unwrap();
         assert_eq!(w.cursor.row.lock().clone(), Some(("v1".to_string(), 1)));
         w.library.state.lock().calls.clear();
         for index in 0..3 {
-            w.library.photo("cam", &format!("n{index}.jpg"), format!("n{index}").as_bytes());
+            w.library
+                .photo("cam", &format!("n{index}.jpg"), format!("n{index}").as_bytes());
         }
-        let summary = w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap();
+        let summary = w
+            .service
+            .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+            .await
+            .unwrap();
         assert!(!summary.full);
         assert_eq!(summary.queued, 3);
-        assert!(!w.library.calls().iter().any(|call| call.starts_with("scan:") || call == "buckets"));
+        assert!(
+            !w.library
+                .calls()
+                .iter()
+                .any(|call| call.starts_with("scan:") || call == "buckets")
+        );
         assert_eq!(w.cursor.row.lock().clone(), Some(("v1".to_string(), 4)));
 
         w.clock.set(media_now() + Duration::hours(12));
-        assert!(w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap().full);
+        assert!(
+            w.service
+                .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+                .await
+                .unwrap()
+                .full
+        );
         w.library.state.lock().volume = "v2".to_string();
-        assert!(w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap().full);
-        w.library.state.lock().access = MediaAccess { full: false, partial: true, location: false };
-        assert!(w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap().full);
-        assert!(!w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap().full);
+        assert!(
+            w.service
+                .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+                .await
+                .unwrap()
+                .full
+        );
+        w.library.state.lock().access = MediaAccess {
+            full: false,
+            partial: true,
+            location: false,
+        };
+        assert!(
+            w.service
+                .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+                .await
+                .unwrap()
+                .full
+        );
+        assert!(
+            !w.service
+                .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+                .await
+                .unwrap()
+                .full
+        );
     }
 
     #[tokio::test]
@@ -3402,14 +3797,23 @@ mod tests {
         assert_eq!(source.bucket_kind, Some(BucketKind::Messaging));
         w.service.scan_source(&source.id, None, false, false).await.unwrap();
         let rows = w.files.by_key();
-        assert_eq!((rows[&old].state, rows[&old].error_code.as_deref()), (BackupFileState::Skipped, Some(SKIP_BEFORE_SINCE)));
-        assert_eq!((rows[&clip].state, rows[&clip].error_code.as_deref()), (BackupFileState::Skipped, Some(SKIP_VIDEOS)));
+        assert_eq!(
+            (rows[&old].state, rows[&old].error_code.as_deref()),
+            (BackupFileState::Skipped, Some(SKIP_BEFORE_SINCE))
+        );
+        assert_eq!(
+            (rows[&clip].state, rows[&clip].error_code.as_deref()),
+            (BackupFileState::Skipped, Some(SKIP_VIDEOS))
+        );
         assert_eq!(rows[&new].state, BackupFileState::Pending);
         let progress = w.service.get_source(&source.id).await.unwrap();
         assert_eq!((progress.files_total, progress.files_pending), (1, 1));
 
         w.service
-            .update_policy(UpdatePolicyOptions { include_videos: Some(true), ..UpdatePolicyOptions::default() })
+            .update_policy(UpdatePolicyOptions {
+                include_videos: Some(true),
+                ..UpdatePolicyOptions::default()
+            })
             .await
             .unwrap();
         assert_eq!(w.cursor.row.lock().clone(), None);
@@ -3423,13 +3827,19 @@ mod tests {
         let w = world();
         let live = w.library.photo("cam", "live.jpg", b"live");
         let trashed = w.library.photo("cam", "trashed.jpg", b"trashed");
-        w.assets.by_id.lock().insert("asset_live".to_string(), stored_asset("asset_live", &sha256_hex(b"live"), false));
-        w.assets
-            .by_id
-            .lock()
-            .insert("asset_trash".to_string(), stored_asset("asset_trash", &sha256_hex(b"trashed"), true));
+        w.assets.by_id.lock().insert(
+            "asset_live".to_string(),
+            stored_asset("asset_live", &sha256_hex(b"live"), false),
+        );
+        w.assets.by_id.lock().insert(
+            "asset_trash".to_string(),
+            stored_asset("asset_trash", &sha256_hex(b"trashed"), true),
+        );
 
-        w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap();
+        w.service
+            .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+            .await
+            .unwrap();
         assert_eq!(w.service.upload_pending(BACKUP_UPLOAD_BATCH).await.unwrap(), 2);
 
         assert!(w.ingestion.files.lock().is_empty());
@@ -3460,11 +3870,21 @@ mod tests {
         let w = world();
         let photo_id = w.library.photo("cam", "IMG_1.jpg", b"original");
 
-        w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap();
+        w.service
+            .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+            .await
+            .unwrap();
         w.service.upload_pending(BACKUP_UPLOAD_BATCH).await.unwrap();
         let first = w.files.by_key()[&photo_id].asset_id.clone().unwrap();
         w.library.edit(&photo_id, b"edited");
-        assert_eq!(w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap().queued, 1);
+        assert_eq!(
+            w.service
+                .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+                .await
+                .unwrap()
+                .queued,
+            1
+        );
         w.service.upload_pending(BACKUP_UPLOAD_BATCH).await.unwrap();
         let second = w.files.by_key()[&photo_id].asset_id.clone().unwrap();
         assert_ne!(first, second);
@@ -3474,25 +3894,48 @@ mod tests {
     #[tokio::test]
     async fn sources_report_progress_and_one_shot_imports_are_removed_when_done() {
         let w = world();
-        let source = w.service.add_media_source("cam", Some(" Mi cámara "), None).await.unwrap();
+        let source = w
+            .service
+            .add_media_source("cam", Some(" Mi cámara "), None)
+            .await
+            .unwrap();
         assert_eq!(source.label, "Mi cámara");
         assert_eq!(
             w.service.add_media_source("cam", None, None).await.unwrap_err().details["reason"],
             json!("duplicate")
         );
         assert_eq!(
-            w.service.add_media_source("nope", None, None).await.unwrap_err().details["reason"],
+            w.service
+                .add_media_source("nope", None, None)
+                .await
+                .unwrap_err()
+                .details["reason"],
             json!("not_found")
         );
-        assert_eq!(w.service.get_source("missing").await.unwrap_err().code, BACKUP_SOURCE_NOT_FOUND);
+        assert_eq!(
+            w.service.get_source("missing").await.unwrap_err().code,
+            BACKUP_SOURCE_NOT_FOUND
+        );
 
-        let renamed = w.service.update_source(&source.id, None, Some("Fotos del móvil"), None).await.unwrap();
+        let renamed = w
+            .service
+            .update_source(&source.id, None, Some("Fotos del móvil"), None)
+            .await
+            .unwrap();
         assert_eq!(renamed.label, "Fotos del móvil");
         assert_eq!(
-            w.service.update_source(&source.id, None, Some(" / "), None).await.unwrap_err().code,
+            w.service
+                .update_source(&source.id, None, Some(" / "), None)
+                .await
+                .unwrap_err()
+                .code,
             "validation_failed"
         );
-        let paused = w.service.update_source(&source.id, Some(false), None, None).await.unwrap();
+        let paused = w
+            .service
+            .update_source(&source.id, Some(false), None, None)
+            .await
+            .unwrap();
         assert_eq!(paused.state, BackupSourceState::Paused);
 
         let mut one_shot = new_backup_source("bsrc_one".to_string(), "/x".to_string(), "x".to_string(), media_now());
@@ -3504,7 +3947,12 @@ mod tests {
         assert!(w.sources.items.lock().get("bsrc_one").is_none());
 
         // Removing the camera bucket turns camera_auto off.
-        let camera = w.sources.list_now().into_iter().find(|item| item.bucket_id.as_deref() == Some("cam")).unwrap();
+        let camera = w
+            .sources
+            .list_now()
+            .into_iter()
+            .find(|item| item.bucket_id.as_deref() == Some("cam"))
+            .unwrap();
         let mut camera = camera;
         camera.bucket_kind = Some(BucketKind::Camera);
         w.sources.items.lock().insert(camera.id.clone(), camera.clone());
@@ -3517,18 +3965,30 @@ mod tests {
         let w = world();
         let err = w
             .service
-            .update_policy(UpdatePolicyOptions { bandwidth_limit_kbps: Some(-1), ..UpdatePolicyOptions::default() })
+            .update_policy(UpdatePolicyOptions {
+                bandwidth_limit_kbps: Some(-1),
+                ..UpdatePolicyOptions::default()
+            })
             .await
             .unwrap_err();
         assert_eq!(err.code, "validation_failed");
         let paused = w
             .service
-            .update_policy(UpdatePolicyOptions { paused: Some(true), ..UpdatePolicyOptions::default() })
+            .update_policy(UpdatePolicyOptions {
+                paused: Some(true),
+                ..UpdatePolicyOptions::default()
+            })
             .await
             .unwrap();
         assert!(paused.paused);
         w.library.photo("cam", "a.jpg", b"a");
-        assert!(w.service.scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false).await.unwrap().skipped);
+        assert!(
+            w.service
+                .scan_source(MEDIA_SYNC_SOURCE_ID, None, false, false)
+                .await
+                .unwrap()
+                .skipped
+        );
         assert_eq!(w.service.upload_pending(BACKUP_UPLOAD_BATCH).await.unwrap(), 0);
         let on_battery = w.service.set_power(true).await.unwrap();
         assert!(on_battery.on_battery);

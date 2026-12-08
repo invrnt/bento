@@ -54,7 +54,9 @@ impl FfprobeVideoTagReader {
     fn read(timeout_s: f64, path: &Path) -> Option<VideoTags> {
         let ffprobe = super::tool_path("ffprobe")?;
         let mut command = Command::new(ffprobe);
-        command.args(["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams"]).arg(path);
+        command
+            .args(["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams"])
+            .arg(path);
         super::harden_command(&mut command);
         if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
             command.current_dir(parent);
@@ -75,7 +77,10 @@ impl VideoTagReaderPort for FfprobeVideoTagReader {
     async fn read_video_tags(&self, path: &Path) -> Option<VideoTags> {
         let timeout_s = self.timeout_s;
         let path = path.to_path_buf();
-        tokio::task::spawn_blocking(move || Self::read(timeout_s, &path)).await.ok().flatten()
+        tokio::task::spawn_blocking(move || Self::read(timeout_s, &path))
+            .await
+            .ok()
+            .flatten()
     }
 }
 
@@ -87,13 +92,20 @@ pub fn parse_ffprobe(data: &Map<String, Value>) -> VideoTags {
         Some(Value::Array(items)) => items.iter().filter_map(Value::as_object).collect(),
         _ => Vec::new(),
     };
-    let video = streams.iter().copied().find(|stream| stream.get("codec_type").and_then(Value::as_str) == Some("video"));
+    let video = streams
+        .iter()
+        .copied()
+        .find(|stream| stream.get("codec_type").and_then(Value::as_str) == Some("video"));
     let format_tags = tags(format);
     let stream_tags = video.map(tags).unwrap_or_default();
 
     let mut creation_utc = None;
     let mut offset_min = None;
-    if let Some(apple) = format_tags.get("com.apple.quicktime.creationdate").and_then(Value::as_str).filter(|v| !v.is_empty()) {
+    if let Some(apple) = format_tags
+        .get("com.apple.quicktime.creationdate")
+        .and_then(Value::as_str)
+        .filter(|v| !v.is_empty())
+    {
         (creation_utc, offset_min) = parse_tag_datetime(apple, false);
     }
     if creation_utc.is_none() {
@@ -124,7 +136,14 @@ pub fn parse_ffprobe(data: &Map<String, Value>) -> VideoTags {
     if rotation == 90 || rotation == 270 {
         std::mem::swap(&mut width, &mut height);
     }
-    VideoTags { creation_utc, offset_min, duration_ms, width, height, rotation }
+    VideoTags {
+        creation_utc,
+        offset_min,
+        duration_ms,
+        width,
+        height,
+        rotation,
+    }
 }
 
 /// ISO date of a video tag -> (aware UTC instant, offset minutes when the text carried one).
@@ -174,8 +193,18 @@ enum IsoValue {
 
 /// The subset of `datetime.fromisoformat` video tags use: `YYYY-MM-DD[(T| )HH:MM[:SS[.ffffff]]][±HH:MM]`.
 fn fromisoformat(text: &str) -> Option<IsoValue> {
-    const AWARE: [&str; 4] = ["%Y-%m-%dT%H:%M:%S%.f%:z", "%Y-%m-%d %H:%M:%S%.f%:z", "%Y-%m-%dT%H:%M%:z", "%Y-%m-%d %H:%M%:z"];
-    const NAIVE: [&str; 4] = ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"];
+    const AWARE: [&str; 4] = [
+        "%Y-%m-%dT%H:%M:%S%.f%:z",
+        "%Y-%m-%d %H:%M:%S%.f%:z",
+        "%Y-%m-%dT%H:%M%:z",
+        "%Y-%m-%d %H:%M%:z",
+    ];
+    const NAIVE: [&str; 4] = [
+        "%Y-%m-%dT%H:%M:%S%.f",
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%dT%H:%M",
+        "%Y-%m-%d %H:%M",
+    ];
     for pattern in AWARE {
         if let Ok(value) = DateTime::parse_from_str(text, pattern) {
             return Some(IsoValue::Aware(value));
@@ -186,7 +215,10 @@ fn fromisoformat(text: &str) -> Option<IsoValue> {
             return Some(IsoValue::Naive(value));
         }
     }
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().and_then(|date| date.and_hms_opt(0, 0, 0)).map(IsoValue::Naive)
+    NaiveDate::parse_from_str(text, "%Y-%m-%d")
+        .ok()
+        .and_then(|date| date.and_hms_opt(0, 0, 0))
+        .map(IsoValue::Naive)
 }
 
 fn tags(entry: &Map<String, Value>) -> Map<String, Value> {
@@ -217,7 +249,11 @@ fn rotation_of(stream: &Map<String, Value>) -> i64 {
     match degrees {
         Some(value) if value.is_finite() => {
             let rounded = value.round_ties_even() as i64;
-            if rounded.rem_euclid(90) == 0 { rounded.rem_euclid(360) } else { 0 }
+            if rounded.rem_euclid(90) == 0 {
+                rounded.rem_euclid(360)
+            } else {
+                0
+            }
         }
         _ => 0,
     }
@@ -270,9 +306,15 @@ mod tests {
                 },
             ],
         })));
-        assert_eq!(tags.creation_utc, Some(Utc.with_ymd_and_hms(2024, 3, 5, 15, 11, 12).unwrap()));
+        assert_eq!(
+            tags.creation_utc,
+            Some(Utc.with_ymd_and_hms(2024, 3, 5, 15, 11, 12).unwrap())
+        );
         assert_eq!(tags.offset_min, Some(-300));
-        assert_eq!((tags.width, tags.height, tags.rotation, tags.duration_ms), (Some(1080), Some(1920), 270, Some(12400)));
+        assert_eq!(
+            (tags.width, tags.height, tags.rotation, tags.duration_ms),
+            (Some(1080), Some(1920), 270, Some(12400))
+        );
     }
 
     #[test]
@@ -281,14 +323,22 @@ mod tests {
             "format": {"duration": "3.5", "tags": {"creation_time": "2023-07-01T08:00:00.000000Z"}},
             "streams": [{"codec_type": "video", "width": 640, "height": 480, "tags": {"rotate": "180"}}],
         })));
-        assert_eq!(tags.creation_utc, Some(Utc.with_ymd_and_hms(2023, 7, 1, 8, 0, 0).unwrap()));
+        assert_eq!(
+            tags.creation_utc,
+            Some(Utc.with_ymd_and_hms(2023, 7, 1, 8, 0, 0).unwrap())
+        );
         assert_eq!(tags.offset_min, None);
-        assert_eq!((tags.width, tags.height, tags.rotation, tags.duration_ms), (Some(640), Some(480), 180, Some(3500)));
+        assert_eq!(
+            (tags.width, tags.height, tags.rotation, tags.duration_ms),
+            (Some(640), Some(480), 180, Some(3500))
+        );
     }
 
     #[test]
     fn missing_or_garbage_tags() {
-        let tags = parse_ffprobe(&object(json!({"format": {"tags": {"creation_time": "nonsense"}}, "streams": []})));
+        let tags = parse_ffprobe(&object(
+            json!({"format": {"tags": {"creation_time": "nonsense"}}, "streams": []}),
+        ));
         assert!(tags.creation_utc.is_none() && tags.duration_ms.is_none() && tags.width.is_none());
         assert_eq!(parse_tag_datetime("2024-03-05T10:11:12", false), (None, None));
         assert_eq!(

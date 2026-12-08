@@ -46,8 +46,8 @@ use sha2::{Digest, Sha256};
 
 use super::{TempPath, make_temp_dir, to_thread};
 use crate::backup::sql::{DbExt, db_err, json_text, opt_text, opt_time, parse_enum, req_time, sql_err, to_db_time};
-use rusqlite::types::Value;
 use crate::db::Database;
+use rusqlite::types::Value;
 
 pub const MIB: i64 = 1024 * 1024;
 pub const MAX_PART_BYTES: i64 = 1950 * MIB;
@@ -201,7 +201,11 @@ pub async fn upload_part_batch(
 }
 
 pub fn part_size_limit(premium: bool) -> i64 {
-    if premium { PREMIUM_MAX_PART_BYTES } else { MAX_PART_BYTES }
+    if premium {
+        PREMIUM_MAX_PART_BYTES
+    } else {
+        MAX_PART_BYTES
+    }
 }
 
 /// Ciphertext offset at which each part starts.
@@ -300,7 +304,9 @@ impl TelegramVaultBlobStore {
     ) -> Result<BlobRef, DomainError> {
         drop(encryption);
         let context = self.spaces.require(space_id).await?;
-        self.sessions.purge_completed(self.clock.now() - *COMPLETED_SESSION_TTL).await?;
+        self.sessions
+            .purge_completed(self.clock.now() - *COMPLETED_SESSION_TTL)
+            .await?;
         let source = PathBuf::from(source_ref);
         let session = self.session_for(&context, &source, asset_id, kind, metadata).await?;
         self.store_session(&context, session, &source, metadata).await
@@ -321,7 +327,9 @@ impl TelegramVaultBlobStore {
         for (space_id, _) in &by_space {
             contexts.insert(space_id.clone(), self.spaces.require(space_id).await?);
         }
-        self.sessions.purge_completed(self.clock.now() - *COMPLETED_SESSION_TTL).await?;
+        self.sessions
+            .purge_completed(self.clock.now() - *COMPLETED_SESSION_TTL)
+            .await?;
         let mut results: HashMap<usize, BlobRef> = HashMap::new();
         for (space_id, indexes) in &by_space {
             let batch: Vec<RemoteBlobUpload> = indexes.iter().map(|index| uploads[*index].clone()).collect();
@@ -331,7 +339,11 @@ impl TelegramVaultBlobStore {
             }
         }
         (0..uploads.len())
-            .map(|index| results.remove(&index).ok_or_else(|| DomainError::storage_unavailable(StorageBackend::Telegram.as_str())))
+            .map(|index| {
+                results
+                    .remove(&index)
+                    .ok_or_else(|| DomainError::storage_unavailable(StorageBackend::Telegram.as_str()))
+            })
             .collect()
     }
 
@@ -361,14 +373,23 @@ impl TelegramVaultBlobStore {
         for (index, upload) in uploads.iter().enumerate() {
             let source = PathBuf::from(&upload.source_ref);
             let session = self
-                .session_for(context, &source, upload.asset_id.as_deref(), upload.kind, &upload.metadata)
+                .session_for(
+                    context,
+                    &source,
+                    upload.asset_id.as_deref(),
+                    upload.kind,
+                    &upload.metadata,
+                )
                 .await?;
             if let Some(first) = queued.get(&session.id) {
                 repeats.push((index, *first)); // the same content twice: one document, one ref
             } else if session.state == UploadState::COMPLETED {
                 results.insert(index, self.blob_ref(&session, &upload.metadata.sha256));
             } else if session.ciphertext_size <= limit && session.completed_parts.is_empty() {
-                if let Some(adopted) = self.adopt_sent_part(context, &session, 0, session.ciphertext_size).await? {
+                if let Some(adopted) = self
+                    .adopt_sent_part(context, &session, 0, session.ciphertext_size)
+                    .await?
+                {
                     let mut with_part = session.clone();
                     with_part.completed_parts = vec![adopted];
                     let completed = self.complete(with_part);
@@ -377,7 +398,8 @@ impl TelegramVaultBlobStore {
                     continue;
                 }
                 let ciphertext = batch_dir.join(part_filename(&session, 0));
-                self.encrypt(&context.keyring, &source, &ciphertext, &session, &upload.metadata).await?;
+                self.encrypt(&context.keyring, &source, &ciphertext, &session, &upload.metadata)
+                    .await?;
                 queued.insert(session.id.clone(), index);
                 small.push((index, session, ciphertext, index));
             } else {
@@ -389,13 +411,20 @@ impl TelegramVaultBlobStore {
             let items: Vec<(PathBuf, String)> = chunk
                 .iter()
                 .map(|(_, _, path, _)| {
-                    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+                    let name = path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_default();
                     (path.clone(), name)
                 })
                 .collect();
-            let remotes =
-                upload_part_batch(self.parts.as_ref(), self.capabilities.batch.as_deref(), &context.layout, &items)
-                    .await?;
+            let remotes = upload_part_batch(
+                self.parts.as_ref(),
+                self.capabilities.batch.as_deref(),
+                &context.layout,
+                &items,
+            )
+            .await?;
             if remotes.len() != chunk.len() {
                 return Err(DomainError::storage_unavailable(StorageBackend::Telegram.as_str()));
             }
@@ -405,7 +434,10 @@ impl TelegramVaultBlobStore {
                 with_part.completed_parts = vec![remote];
                 let completed = self.complete(with_part);
                 self.sessions.save(&completed).await?;
-                results.insert(*index, self.blob_ref(&completed, &uploads[*upload_index].metadata.sha256));
+                results.insert(
+                    *index,
+                    self.blob_ref(&completed, &uploads[*upload_index].metadata.sha256),
+                );
             }
         }
         for (index, first) in repeats {
@@ -414,7 +446,11 @@ impl TelegramVaultBlobStore {
             }
         }
         (0..uploads.len())
-            .map(|index| results.remove(&index).ok_or_else(|| DomainError::storage_unavailable(StorageBackend::Telegram.as_str())))
+            .map(|index| {
+                results
+                    .remove(&index)
+                    .ok_or_else(|| DomainError::storage_unavailable(StorageBackend::Telegram.as_str()))
+            })
             .collect()
     }
 
@@ -430,12 +466,15 @@ impl TelegramVaultBlobStore {
         let destination = destination_path.to_path_buf();
         if let Some(parent) = destination.parent() {
             let parent = parent.to_path_buf();
-            to_thread(move || std::fs::create_dir_all(parent)).await?.map_err(|_| local_unavailable())?;
+            to_thread(move || std::fs::create_dir_all(parent))
+                .await?
+                .map_err(|_| local_unavailable())?;
         }
         let fast_lane = matches!(blob_ref.kind, BlobKind::Thumbnail | BlobKind::ThumbnailPack);
         let ciphertext = self.temp_file(".bcipher")?;
         if blob_ref.parts.len() == 1 {
-            self.download_part(&blob_ref.parts[0].remote()?, ciphertext.path(), fast_lane).await?;
+            self.download_part(&blob_ref.parts[0].remote()?, ciphertext.path(), fast_lane)
+                .await?;
         } else {
             for part in blob_ref.parts.iter() {
                 let part_file = self.temp_file(PART_SUFFIX)?;
@@ -487,21 +526,33 @@ impl TelegramVaultBlobStore {
         let parts: Arc<Vec<BlobPart>> = Arc::new(blob_ref.parts.iter().cloned().collect());
         let store = Arc::clone(&self.parts);
         let ciphertext_size: i64 = parts.iter().map(|part| part.size_bytes).sum();
-        let read: ReadCiphertext =
-            Arc::new(move |offset: i64, size: i64| -> BoxFuture<'static, Result<Vec<u8>, DomainError>> {
+        let read: ReadCiphertext = Arc::new(
+            move |offset: i64, size: i64| -> BoxFuture<'static, Result<Vec<u8>, DomainError>> {
                 let parts = Arc::clone(&parts);
                 let store = Arc::clone(&store);
                 Box::pin(async move {
                     let mut chunks = Vec::new();
                     for (part, local_offset, local_length) in map_ciphertext_range(&parts, offset, size) {
-                        chunks.extend(store.read_part_range(&part.remote()?, local_offset, local_length).await?);
+                        chunks.extend(
+                            store
+                                .read_part_range(&part.remote()?, local_offset, local_length)
+                                .await?,
+                        );
                     }
                     Ok(chunks)
                 })
-            });
+            },
+        );
         let pinned = self.pinned_header(blob_ref).await?;
         self.cipher
-            .decrypt_range(read, ciphertext_size, start, length, &context.keyring, pinned.as_deref())
+            .decrypt_range(
+                read,
+                ciphertext_size,
+                start,
+                length,
+                &context.keyring,
+                pinned.as_deref(),
+            )
             .await
     }
 
@@ -522,7 +573,11 @@ impl TelegramVaultBlobStore {
             return Err(DomainError::space_not_found(&blob_ref.space_id));
         }
         if !blob_ref.parts.is_empty() {
-            let remotes = blob_ref.parts.iter().map(BlobPart::remote).collect::<Result<Vec<RemotePart>, DomainError>>()?;
+            let remotes = blob_ref
+                .parts
+                .iter()
+                .map(BlobPart::remote)
+                .collect::<Result<Vec<RemotePart>, DomainError>>()?;
             self.parts.delete_parts(&remotes).await?;
         }
         self.sessions.delete_for_blob(&blob_ref.id).await
@@ -539,7 +594,12 @@ impl TelegramVaultBlobStore {
         Ok(stored.and_then(|stored| stored.encryption.cipher_header_sha256))
     }
 
-    async fn download_part(&self, part: &RemotePart, destination: &Path, fast_lane: bool) -> Result<PathBuf, DomainError> {
+    async fn download_part(
+        &self,
+        part: &RemotePart,
+        destination: &Path,
+        fast_lane: bool,
+    ) -> Result<PathBuf, DomainError> {
         if fast_lane {
             if let Some(downloader) = &self.capabilities.fast_lane {
                 return downloader.download_part(part, destination, true).await;
@@ -558,7 +618,8 @@ impl TelegramVaultBlobStore {
         let mut session = session;
         if session.state != UploadState::COMPLETED {
             let ciphertext = self.temp_file(".bcipher")?;
-            self.encrypt(&context.keyring, source, ciphertext.path(), &session, metadata).await?;
+            self.encrypt(&context.keyring, source, ciphertext.path(), &session, metadata)
+                .await?;
             session = self.upload_missing_parts(context, session, ciphertext.path()).await?;
         }
         Ok(self.blob_ref(&session, &metadata.sha256))
@@ -576,12 +637,18 @@ impl TelegramVaultBlobStore {
         let (size, digest) = to_thread(move || size_and_sha256(&path)).await??;
         // Resume safety (GCM nonce reuse): saved salts are only reused for the very same content.
         if digest != metadata.sha256 || size != metadata.size_bytes {
-            return Err(DomainError::validation_failed("Blob sha256 does not match metadata", None));
+            return Err(DomainError::validation_failed(
+                "Blob sha256 does not match metadata",
+                None,
+            ));
         }
         let session_id = session_id(asset_id, kind, &digest, size, &context.space_id);
         let mut existing = self.sessions.get(&session_id).await?;
         let keyring = &context.keyring;
-        if existing.as_ref().is_some_and(|session| session.space_id != context.space_id) {
+        if existing
+            .as_ref()
+            .is_some_and(|session| session.space_id != context.space_id)
+        {
             existing = None; // never resume (or delete the parts of) another space's upload
         }
         if let Some(session) = existing {
@@ -631,9 +698,15 @@ impl TelegramVaultBlobStore {
         session: &UploadSession,
         metadata: &AssetMetadata,
     ) -> Result<(), DomainError> {
-        let result = self.cipher.encrypt_file(source, ciphertext, keyring, &session.params).await?;
+        let result = self
+            .cipher
+            .encrypt_file(source, ciphertext, keyring, &session.params)
+            .await?;
         if result.plaintext_sha256 != metadata.sha256 || result.ciphertext_size != session.ciphertext_size {
-            return Err(DomainError::validation_failed("Blob changed while it was being encrypted", None));
+            return Err(DomainError::validation_failed(
+                "Blob changed while it was being encrypted",
+                None,
+            ));
         }
         Ok(())
     }
@@ -648,7 +721,9 @@ impl TelegramVaultBlobStore {
         let total = session.ciphertext_size;
         let mut completed = session.completed_parts.clone();
         // Parts are uploaded in order, so a resumed session keeps the split it started with.
-        let part_size = completed.first().map_or_else(|| self.effective_part_size(context), |part| part.size_bytes);
+        let part_size = completed
+            .first()
+            .map_or_else(|| self.effective_part_size(context), |part| part.size_bytes);
         let part_size = part_size.max(1);
         let count = 1.max((total + part_size - 1) / part_size);
         let first_missing = completed.len() as i64;
@@ -657,15 +732,22 @@ impl TelegramVaultBlobStore {
             let length = part_size.min(total - start);
             let filename = part_filename(&session, index);
             // Parts go up one after another, so only the first missing one can have been sent but not recorded.
-            let mut remote =
-                if index == first_missing { self.adopt_sent_part(context, &session, index, length).await? } else { None };
+            let mut remote = if index == first_missing {
+                self.adopt_sent_part(context, &session, index, length).await?
+            } else {
+                None
+            };
             if remote.is_none() && count == 1 {
                 remote = Some(self.parts.upload_part(&context.layout, ciphertext, &filename).await?);
             } else if remote.is_none() {
                 let part_file = self.temp_file(PART_SUFFIX)?;
                 let (source, target) = (ciphertext.to_path_buf(), part_file.path().to_path_buf());
                 to_thread(move || copy_range(&source, &target, start, length)).await??;
-                remote = Some(self.parts.upload_part(&context.layout, part_file.path(), &filename).await?);
+                remote = Some(
+                    self.parts
+                        .upload_part(&context.layout, part_file.path(), &filename)
+                        .await?,
+                );
             }
             let Some(remote) = remote else {
                 return Err(DomainError::storage_unavailable(StorageBackend::Telegram.as_str()));
@@ -695,7 +777,9 @@ impl TelegramVaultBlobStore {
         if !session.resumed {
             return Ok(None);
         }
-        locator.find_part(&context.layout, &part_filename(session, index), length).await
+        locator
+            .find_part(&context.layout, &part_filename(session, index), length)
+            .await
     }
 
     fn blob_ref(&self, session: &UploadSession, sha256: &str) -> BlobRef {
@@ -807,8 +891,12 @@ impl SQLiteUploadSessionStore {
     }
 
     pub async fn save(&self, upload: &UploadSession) -> Result<(), DomainError> {
-        let parts: Vec<JsonValue> =
-            upload.completed_parts.iter().enumerate().map(|(index, part)| part_to_json(index as i64, part)).collect();
+        let parts: Vec<JsonValue> = upload
+            .completed_parts
+            .iter()
+            .enumerate()
+            .map(|(index, part)| part_to_json(index as i64, part))
+            .collect();
         let parts = json_text(&JsonValue::Array(parts));
         self.db.write(|session| {
             session
@@ -840,15 +928,20 @@ impl SQLiteUploadSessionStore {
 
     pub async fn delete(&self, session_id: &str) -> Result<(), DomainError> {
         self.db.write(|conn| {
-            conn.delete_where("upload_sessions", "id = ?", &[Value::Text(session_id.to_owned())]).map_err(db_err)?;
+            conn.delete_where("upload_sessions", "id = ?", &[Value::Text(session_id.to_owned())])
+                .map_err(db_err)?;
             Ok(())
         })
     }
 
     pub async fn delete_for_blob(&self, blob_ref_id: &str) -> Result<(), DomainError> {
         self.db.write(|conn| {
-            conn.delete_where("upload_sessions", "blob_ref_id = ?", &[Value::Text(blob_ref_id.to_owned())])
-                .map_err(db_err)?;
+            conn.delete_where(
+                "upload_sessions",
+                "blob_ref_id = ?",
+                &[Value::Text(blob_ref_id.to_owned())],
+            )
+            .map_err(db_err)?;
             Ok(())
         })
     }
@@ -933,7 +1026,9 @@ fn session_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<UploadSession> 
         state: row.get("state")?,
         created_at,
         updated_at,
-        space_id: space_id.filter(|value| !value.is_empty()).unwrap_or_else(|| PERSONAL_SPACE_ID.to_owned()),
+        space_id: space_id
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| PERSONAL_SPACE_ID.to_owned()),
         resumed: false,
     })
 }
@@ -941,9 +1036,10 @@ fn session_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<UploadSession> 
 /// `int(item[...])`: JSON numbers or numeric strings.
 fn json_int(value: Option<&JsonValue>) -> i64 {
     match value {
-        Some(JsonValue::Number(number)) => {
-            number.as_i64().or_else(|| number.as_f64().map(|float| float as i64)).unwrap_or(0)
-        }
+        Some(JsonValue::Number(number)) => number
+            .as_i64()
+            .or_else(|| number.as_f64().map(|float| float as i64))
+            .unwrap_or(0),
         Some(JsonValue::String(text)) => text.trim().parse().unwrap_or(0),
         Some(JsonValue::Bool(flag)) => i64::from(*flag),
         _ => 0,
@@ -1002,7 +1098,8 @@ fn require_remote(blob_ref: &BlobRef) -> Result<(), DomainError> {
     }
     if blob_ref.encryption.format_version != BLOB_FORMAT_VERSION {
         let mut err = DomainError::validation_failed("Only blob format v2 is stored in the vault", None);
-        err.details.insert("blob_id".to_owned(), JsonValue::String(blob_ref.id.clone()));
+        err.details
+            .insert("blob_id".to_owned(), JsonValue::String(blob_ref.id.clone()));
         return Err(err);
     }
     Ok(())
@@ -1034,8 +1131,16 @@ pub fn part_filename(session: &UploadSession, index: i64) -> String {
 
 /// Personal ids keep their pre-spaces form so interrupted uploads still resume after the upgrade.
 pub fn session_id(asset_id: Option<&str>, kind: BlobKind, sha256: &str, size: i64, space_id: &str) -> String {
-    let scope = if space_id == PERSONAL_SPACE_ID { String::new() } else { format!("{space_id}:") };
-    let digest = sha256_hex(&format!("{scope}{}:{}:{sha256}:{size}", asset_id.unwrap_or(""), kind.as_str()));
+    let scope = if space_id == PERSONAL_SPACE_ID {
+        String::new()
+    } else {
+        format!("{space_id}:")
+    };
+    let digest = sha256_hex(&format!(
+        "{scope}{}:{}:{sha256}:{size}",
+        asset_id.unwrap_or(""),
+        kind.as_str()
+    ));
     format!("up_{}", &digest[..32])
 }
 
@@ -1059,7 +1164,9 @@ fn copy_range(source: &Path, destination: &Path, start: i64, length: i64) -> Res
     let io_error = |_| local_unavailable();
     let mut reader = std::fs::File::open(source).map_err(io_error)?;
     let mut writer = std::fs::File::create(destination).map_err(io_error)?;
-    reader.seek(SeekFrom::Start(u64::try_from(start).unwrap_or(0))).map_err(io_error)?;
+    reader
+        .seek(SeekFrom::Start(u64::try_from(start).unwrap_or(0)))
+        .map_err(io_error)?;
     let mut remaining = length;
     let mut buffer = vec![0_u8; COPY_CHUNK];
     while remaining > 0 {
@@ -1077,7 +1184,11 @@ fn copy_range(source: &Path, destination: &Path, start: i64, length: i64) -> Res
 fn append(source: &Path, destination: &Path) -> Result<(), DomainError> {
     let io_error = |_| local_unavailable();
     let mut reader = std::fs::File::open(source).map_err(io_error)?;
-    let mut writer = std::fs::OpenOptions::new().append(true).create(true).open(destination).map_err(io_error)?;
+    let mut writer = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(destination)
+        .map_err(io_error)?;
     std::io::copy(&mut reader, &mut writer).map_err(io_error)?;
     Ok(())
 }
@@ -1087,7 +1198,12 @@ mod tests {
     use super::*;
 
     fn part(index: i64, size: i64) -> BlobPart {
-        BlobPart { index, channel_id: "-1001".to_owned(), message_id: (index + 1).to_string(), size_bytes: size }
+        BlobPart {
+            index,
+            channel_id: "-1001".to_owned(),
+            message_id: (index + 1).to_string(),
+            size_bytes: size,
+        }
     }
 
     fn session() -> UploadSession {
@@ -1098,10 +1214,19 @@ mod tests {
             asset_id: None,
             source_path: "/x".to_owned(),
             blob_kind: BlobKind::Original,
-            params: BlobCipherParams { epoch: 1, file_salt: vec![0; 16], nonce_prefix: vec![0; 7], segment_size: 4096 },
+            params: BlobCipherParams {
+                epoch: 1,
+                file_salt: vec![0; 16],
+                nonce_prefix: vec![0; 7],
+                segment_size: 4096,
+            },
             plaintext_size: 10,
             ciphertext_size: 62,
-            completed_parts: vec![RemotePart { channel_id: 1, message_id: 2, size_bytes: 3 }],
+            completed_parts: vec![RemotePart {
+                channel_id: 1,
+                message_id: 2,
+                size_bytes: 3,
+            }],
             state: UploadState::UPLOADING.to_owned(),
             created_at: now,
             updated_at: now,
@@ -1113,9 +1238,18 @@ mod tests {
     #[test]
     fn ciphertext_ranges_map_to_part_slices() {
         let parts = vec![part(0, 10), part(1, 10), part(2, 5)];
-        assert_eq!(part_offsets(&parts).iter().map(|(offset, _)| *offset).collect::<Vec<_>>(), vec![0, 10, 20]);
+        assert_eq!(
+            part_offsets(&parts)
+                .iter()
+                .map(|(offset, _)| *offset)
+                .collect::<Vec<_>>(),
+            vec![0, 10, 20]
+        );
         let slices = map_ciphertext_range(&parts, 8, 14);
-        let simple: Vec<(i64, i64, i64)> = slices.iter().map(|(part, start, len)| (part.index, *start, *len)).collect();
+        let simple: Vec<(i64, i64, i64)> = slices
+            .iter()
+            .map(|(part, start, len)| (part.index, *start, *len))
+            .collect();
         assert_eq!(simple, vec![(0, 8, 2), (1, 0, 10), (2, 0, 2)]);
         assert!(map_ciphertext_range(&parts, 25, 10).is_empty());
         assert_eq!(map_ciphertext_range(&parts, 0, 25).len(), 3);
@@ -1128,15 +1262,27 @@ mod tests {
         let expected = format!("up_{}", &sha256_hex(&format!("asset_1:original:{sha}:10"))[..32]);
         assert_eq!(personal, expected);
         let shared = session_id(Some("asset_1"), BlobKind::Original, &sha, 10, "sp_family");
-        assert_eq!(shared, format!("up_{}", &sha256_hex(&format!("sp_family:asset_1:original:{sha}:10"))[..32]));
+        assert_eq!(
+            shared,
+            format!(
+                "up_{}",
+                &sha256_hex(&format!("sp_family:asset_1:original:{sha}:10"))[..32]
+            )
+        );
         assert_ne!(personal, shared);
-        assert_eq!(session_id(None, BlobKind::Thumbnail, &sha, 1, PERSONAL_SPACE_ID).len(), 35);
+        assert_eq!(
+            session_id(None, BlobKind::Thumbnail, &sha, 1, PERSONAL_SPACE_ID).len(),
+            35
+        );
     }
 
     #[test]
     fn part_filenames_are_opaque_and_stable() {
         let first = part_filename(&session(), 0);
-        assert_eq!(first, format!("{}.bpart", &sha256_hex("bento/v1/part:up_1:tgb_1:0")[..24]));
+        assert_eq!(
+            first,
+            format!("{}.bpart", &sha256_hex("bento/v1/part:up_1:tgb_1:0")[..24])
+        );
         assert_eq!(first, part_filename(&session(), 0));
         assert_ne!(first, part_filename(&session(), 1));
     }
@@ -1168,7 +1314,10 @@ mod tests {
         append(&source, &slice).unwrap();
         assert_eq!(std::fs::read(&slice).unwrap(), b"890123456789");
         assert_eq!(size_and_sha256(&source).unwrap().0, 10);
-        assert_eq!(size_and_sha256(&tmp.path().join("missing")).unwrap_err().code, "storage_unavailable");
+        assert_eq!(
+            size_and_sha256(&tmp.path().join("missing")).unwrap_err().code,
+            "storage_unavailable"
+        );
     }
 
     #[test]
@@ -1189,6 +1338,16 @@ mod tests {
         assert_eq!(json_int(item.get("index")), 1);
         assert_eq!(json_int(item.get("channel_id")), -1001);
         assert_eq!(json_int(item.get("size_bytes")), 3);
-        assert_eq!(part_to_json(0, &RemotePart { channel_id: 1, message_id: 2, size_bytes: 3 })["size_bytes"], 3);
+        assert_eq!(
+            part_to_json(
+                0,
+                &RemotePart {
+                    channel_id: 1,
+                    message_id: 2,
+                    size_bytes: 3
+                }
+            )["size_bytes"],
+            3
+        );
     }
 }

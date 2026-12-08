@@ -2,16 +2,16 @@
 //!
 //! Drive: ls, tree, stat, mkdir, mv, rename, rm, open.
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
-use crate::catalog::{arg, Arg, ArgOptions, Command};
+use crate::catalog::{Arg, ArgOptions, Command, arg};
 use crate::commands::common::{
-    cell, date_text, drive_item, field, folder_id_of, get_truthy, item_id, kind_label, kind_label_value, list, map_of,
-    merged, obj, opt, pages, resolve, resolve_folder_ref, resolve_ref, resolved_summary, run_batch, s, size_text,
-    truthy, BatchResult,
+    BatchResult, cell, date_text, drive_item, field, folder_id_of, get_truthy, item_id, kind_label, kind_label_value,
+    list, map_of, merged, obj, opt, pages, resolve, resolve_folder_ref, resolve_ref, resolved_summary, run_batch, s,
+    size_text, truthy,
 };
 use crate::context::Context;
-use crate::errors::{usage, CliError};
+use crate::errors::{CliError, usage};
 use crate::i18n::py_str;
 use crate::output::Output;
 use crate::paths::{join_path, parse_ref};
@@ -36,9 +36,15 @@ fn text_of(data: &Value, key: &str) -> String {
 // ls ------------------------------------------------------------------------------------------
 
 pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
-    let path = ctx.flag_str("path").filter(|path| !path.is_empty()).unwrap_or_else(|| "/".to_owned());
+    let path = ctx
+        .flag_str("path")
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| "/".to_owned());
     let resolved = resolve(ctx, &path).await?;
-    let parent_path = resolved.get("path").filter(|value| truthy(value)).map_or_else(|| "/".to_owned(), py_str);
+    let parent_path = resolved
+        .get("path")
+        .filter(|value| truthy(value))
+        .map_or_else(|| "/".to_owned(), py_str);
     let document = if resolved.get("kind").and_then(Value::as_str) == Some("asset") {
         let asset = section(&resolved, "asset");
         let entry = map_of(vec![
@@ -57,16 +63,26 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
     } else {
         let limit = ctx.flag("limit").cloned().unwrap_or(Value::Null);
         let cursor = ctx.flag("cursor").cloned().unwrap_or(Value::Null);
-        let params = map_of(vec![("folder_id", opt(folder_id_of(&resolved))), ("limit", limit), ("cursor", cursor)]);
+        let params = map_of(vec![
+            ("folder_id", opt(folder_id_of(&resolved))),
+            ("limit", limit),
+            ("cursor", cursor),
+        ]);
         let follow = ctx.flag_bool("all");
         let (mut items, next_cursor, _) = pages(ctx, "/drive/items", params, follow, "items").await?;
         items.sort_by_cached_key(|item| {
-            (folders_first(item.get("type")), item.get("name").map(py_str).unwrap_or_default().to_lowercase())
+            (
+                folders_first(item.get("type")),
+                item.get("name").map(py_str).unwrap_or_default().to_lowercase(),
+            )
         });
         Value::Object(map_of(vec![
             ("path", s(parent_path.clone())),
             ("folder", section(&resolved, "folder")),
-            ("items", Value::Array(items.iter().map(|item| drive_item(item, &parent_path)).collect())),
+            (
+                "items",
+                Value::Array(items.iter().map(|item| drive_item(item, &parent_path)).collect()),
+            ),
             ("next_cursor", next_cursor),
         ]))
     };
@@ -83,17 +99,33 @@ fn render_ls(out: &mut Output, data: &Value, long: bool) {
     } else if long {
         let mut rows = Vec::new();
         for item in &items {
-            let asset = item.get("asset").filter(|value| truthy(value)).cloned().unwrap_or_else(|| json!({}));
+            let asset = item
+                .get("asset")
+                .filter(|value| truthy(value))
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             let is_folder = item.get("type").and_then(Value::as_str) == Some("folder");
-            let kind = if is_folder { Some(s("folder")) } else { asset.get("kind").cloned() };
+            let kind = if is_folder {
+                Some(s("folder"))
+            } else {
+                asset.get("kind").cloned()
+            };
             let name = item.get("name").map(py_str).unwrap_or_default();
             let state = asset.get("processing_state").map_or_else(|| "None".to_owned(), py_str);
             rows.push(vec![
                 kind_label_value(out, kind.as_ref()),
                 format!("{name}{}", if is_folder { "/" } else { "" }),
-                if is_folder { String::new() } else { size_text(out, asset.get("size_bytes")) },
+                if is_folder {
+                    String::new()
+                } else {
+                    size_text(out, asset.get("size_bytes"))
+                },
                 date_text(item.get("updated_at")),
-                if is_folder { String::new() } else { out.t.t(&format!("state.{state}")) },
+                if is_folder {
+                    String::new()
+                } else {
+                    out.t.t(&format!("state.{state}"))
+                },
                 format!("id:{}", text_of(item, "id")),
             ]);
         }
@@ -105,7 +137,11 @@ fn render_ls(out: &mut Output, data: &Value, long: bool) {
     } else {
         for item in &items {
             let name = item.get("name").map(py_str).unwrap_or_default();
-            let suffix = if item.get("type").and_then(Value::as_str) == Some("folder") { "/" } else { "" };
+            let suffix = if item.get("type").and_then(Value::as_str) == Some("folder") {
+                "/"
+            } else {
+                ""
+            };
             out.line(&format!("{name}{suffix}"));
         }
     }
@@ -118,7 +154,10 @@ fn render_ls(out: &mut Output, data: &Value, long: bool) {
 // tree ----------------------------------------------------------------------------------------
 
 pub async fn tree(ctx: &mut Context) -> Result<i32, CliError> {
-    let path = ctx.flag_str("path").filter(|path| !path.is_empty()).unwrap_or_else(|| "/".to_owned());
+    let path = ctx
+        .flag_str("path")
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| "/".to_owned());
     let reference = parse_ref(&path)?;
     let params = map_of(vec![
         ("path", s(reference.text)),
@@ -132,12 +171,24 @@ pub async fn tree(ctx: &mut Context) -> Result<i32, CliError> {
 }
 
 fn render_tree(out: &mut Output, data: &Value) {
-    let root = data.get("root").filter(|value| truthy(value)).cloned().unwrap_or_else(|| json!({}));
-    out.line(&root.get("path").filter(|value| truthy(value)).map_or_else(|| "/".to_owned(), py_str));
+    let root = data
+        .get("root")
+        .filter(|value| truthy(value))
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    out.line(
+        &root
+            .get("path")
+            .filter(|value| truthy(value))
+            .map_or_else(|| "/".to_owned(), py_str),
+    );
     render_children(out, &list(&root, "children"), "");
     let (folders, files) = count(&root);
     out.line("");
-    let text = out.t.t_with("tree.summary", &[("folders", folders.to_string()), ("files", files.to_string())]);
+    let text = out.t.t_with(
+        "tree.summary",
+        &[("folders", folders.to_string()), ("files", files.to_string())],
+    );
     out.line(&text);
     if data.get("truncated").is_some_and(truthy) {
         let text = out.t.t("tree.truncated");
@@ -154,7 +205,9 @@ fn render_children(out: &mut Output, children: &[Value], prefix: &str) {
         if is_folder {
             label.push('/');
         }
-        let size = node.get("size_bytes").filter(|value| !value.is_boolean() && value.as_i64().is_some());
+        let size = node
+            .get("size_bytes")
+            .filter(|value| !value.is_boolean() && value.as_i64().is_some());
         if !is_folder {
             if let Some(size) = size {
                 label.push_str(&format!("  ({})", size_text(out, Some(size))));
@@ -212,7 +265,11 @@ fn render_stat(out: &mut Output, item: &Value) {
     } else if kind == Some("asset") {
         if let Some(asset) = get_truthy(item, "asset") {
             let state = asset.get("processing_state").map_or_else(|| "None".to_owned(), py_str);
-            let favorite = if asset.get("favorite").is_some_and(truthy) { out.t.t("yes") } else { out.t.t("no") };
+            let favorite = if asset.get("favorite").is_some_and(truthy) {
+                out.t.t("yes")
+            } else {
+                out.t.t("no")
+            };
             pairs.push(("id".to_owned(), Some(format!("id:{}", text_of(asset, "id")))));
             pairs.push((out.t.t("col.kind"), Some(kind_label_value(out, asset.get("kind")))));
             pairs.push(("MIME".to_owned(), field(asset.get("mime_type"))));
@@ -237,8 +294,16 @@ async fn make_folder(ctx: &mut Context, value: &str, parents: bool) -> Result<Ma
         return Err(usage("mkdir needs a folder path", map_of(vec![("path", s(value))])));
     }
     if parents {
-        let data = ctx.api().await?.post("/drive/folders/ensure", Some(json!({ "path": reference.canonical() }))).await?;
-        let folder = data.get("folder").filter(|value| truthy(value)).cloned().unwrap_or_else(|| json!({}));
+        let data = ctx
+            .api()
+            .await?
+            .post("/drive/folders/ensure", Some(json!({ "path": reference.canonical() })))
+            .await?;
+        let folder = data
+            .get("folder")
+            .filter(|value| truthy(value))
+            .cloned()
+            .unwrap_or_else(|| json!({}));
         return Ok(map_of(vec![
             ("id", folder.get("id").cloned().unwrap_or(Value::Null)),
             ("path", data.get("path").cloned().unwrap_or(Value::Null)),
@@ -251,7 +316,10 @@ async fn make_folder(ctx: &mut Context, value: &str, parents: bool) -> Result<Ma
             return Err(CliError::new(
                 "path_exists",
                 "The path already exists",
-                map_of(vec![("path", section(&existing, "path")), ("id", opt(item_id(&existing)))]),
+                map_of(vec![
+                    ("path", section(&existing, "path")),
+                    ("id", opt(item_id(&existing))),
+                ]),
                 None,
             ));
         }
@@ -271,7 +339,10 @@ async fn make_folder(ctx: &mut Context, value: &str, parents: bool) -> Result<Ma
     let name = reference.name();
     let body = json!({ "name": name, "parent_id": folder_id_of(&parent) });
     let folder = ctx.api().await?.post("/drive/folders", Some(body)).await?;
-    let parent_path = parent.get("path").filter(|value| truthy(value)).map_or_else(|| "/".to_owned(), py_str);
+    let parent_path = parent
+        .get("path")
+        .filter(|value| truthy(value))
+        .map_or_else(|| "/".to_owned(), py_str);
     Ok(map_of(vec![
         ("id", folder.get("id").cloned().unwrap_or(Value::Null)),
         ("path", s(join_path(&parent_path, &name))),
@@ -292,7 +363,11 @@ pub async fn mkdir(ctx: &mut Context) -> Result<i32, CliError> {
 }
 
 fn render_mkdir(out: &mut Output, item: &Value) {
-    let key = if item.get("created").is_some_and(truthy) { "mkdir.created" } else { "mkdir.exists" };
+    let key = if item.get("created").is_some_and(truthy) {
+        "mkdir.created"
+    } else {
+        "mkdir.exists"
+    };
     let text = out.t.t_with(key, &[("path", text_of(item, "path"))]);
     out.line(&text);
 }
@@ -300,7 +375,9 @@ fn render_mkdir(out: &mut Output, item: &Value) {
 // mv / rename ---------------------------------------------------------------------------------
 
 fn nested_id(resolved: &Map<String, Value>, key: &str) -> String {
-    resolved.get(key).map_or_else(|| "None".to_owned(), |section| text_of(section, "id"))
+    resolved
+        .get(key)
+        .map_or_else(|| "None".to_owned(), |section| text_of(section, "id"))
 }
 
 async fn move_item(
@@ -323,9 +400,13 @@ async fn move_item(
         Some("asset") => {
             let asset_id = nested_id(resolved, "asset");
             let body = json!({ "folder_id": folder_id });
-            let mut moved = client.post(&format!("/drive/items/{asset_id}/move"), Some(body)).await?;
+            let mut moved = client
+                .post(&format!("/drive/items/{asset_id}/move"), Some(body))
+                .await?;
             if let Some(name) = new_name.filter(|name| !name.is_empty()) {
-                moved = client.patch(&format!("/drive/items/{asset_id}"), Some(json!({ "name": name }))).await?;
+                moved = client
+                    .patch(&format!("/drive/items/{asset_id}"), Some(json!({ "name": name })))
+                    .await?;
             }
             Ok(obj(moved))
         }
@@ -333,15 +414,21 @@ async fn move_item(
     }
 }
 
-async fn rename_item(ctx: &mut Context, resolved: &Map<String, Value>, new_name: &str) -> Result<Map<String, Value>, CliError> {
+async fn rename_item(
+    ctx: &mut Context,
+    resolved: &Map<String, Value>,
+    new_name: &str,
+) -> Result<Map<String, Value>, CliError> {
     let kind = resolved.get("kind").and_then(Value::as_str);
     let client = ctx.api().await?;
     let body = Some(json!({ "name": new_name }));
     match kind {
-        Some("folder") => {
-            Ok(obj(client.patch(&format!("/drive/folders/{}", nested_id(resolved, "folder")), body).await?))
-        }
-        Some("asset") => Ok(obj(client.patch(&format!("/drive/items/{}", nested_id(resolved, "asset")), body).await?)),
+        Some("folder") => Ok(obj(client
+            .patch(&format!("/drive/folders/{}", nested_id(resolved, "folder")), body)
+            .await?)),
+        Some("asset") => Ok(obj(client
+            .patch(&format!("/drive/items/{}", nested_id(resolved, "asset")), body)
+            .await?)),
         _ => Err(usage("The root folder cannot be renamed", Map::new())),
     }
 }
@@ -366,10 +453,12 @@ async fn move_one(
     move_item(ctx, &source, target_folder, new_name).await?;
     let name = match new_name.filter(|name| !name.is_empty()) {
         Some(name) => name.to_owned(),
-        None if source.get("kind").and_then(Value::as_str) == Some("folder") => {
-            source.get("folder").map_or_else(|| "None".to_owned(), |folder| text_of(folder, "name"))
-        }
-        None => source.get("asset").map_or_else(|| "None".to_owned(), |asset| text_of(asset, "filename")),
+        None if source.get("kind").and_then(Value::as_str) == Some("folder") => source
+            .get("folder")
+            .map_or_else(|| "None".to_owned(), |folder| text_of(folder, "name")),
+        None => source
+            .get("asset")
+            .map_or_else(|| "None".to_owned(), |asset| text_of(asset, "filename")),
     };
     Ok(map_of(vec![
         ("id", opt(item_id(&source))),
@@ -401,7 +490,10 @@ pub async fn mv(ctx: &mut Context) -> Result<i32, CliError> {
         }
     };
     let target_folder = folder_id_of(&destination);
-    let target_path = destination.get("path").filter(|value| truthy(value)).map_or_else(|| "/".to_owned(), py_str);
+    let target_path = destination
+        .get("path")
+        .filter(|value| truthy(value))
+        .map_or_else(|| "/".to_owned(), py_str);
     let mut results: Vec<BatchResult> = Vec::new();
     for value in sources {
         let outcome = move_one(ctx, &value, target_folder.as_deref(), &target_path, new_name.as_deref()).await;
@@ -411,7 +503,10 @@ pub async fn mv(ctx: &mut Context) -> Result<i32, CliError> {
 }
 
 fn render_moved(out: &mut Output, item: &Value) {
-    let text = out.t.t_with("mv.done", &[("source", text_of(item, "from")), ("target", text_of(item, "path"))]);
+    let text = out.t.t_with(
+        "mv.done",
+        &[("source", text_of(item, "from")), ("target", text_of(item, "path"))],
+    );
     out.line(&text);
 }
 
@@ -419,7 +514,10 @@ pub async fn rename(ctx: &mut Context) -> Result<i32, CliError> {
     let new_name = check_name(&ctx.flag_str("new_name").unwrap_or_default())?;
     let path = ctx.flag_str("path").unwrap_or_default();
     let source = resolve(ctx, &path).await?;
-    let before = source.get("path").filter(|value| truthy(value)).map_or_else(|| "/".to_owned(), py_str);
+    let before = source
+        .get("path")
+        .filter(|value| truthy(value))
+        .map_or_else(|| "/".to_owned(), py_str);
     rename_item(ctx, &source, &new_name).await?;
     let parent = match before.rsplit_once('/') {
         Some((head, _)) if !head.is_empty() => head.to_owned(),
@@ -444,7 +542,10 @@ async fn remove_one(ctx: &mut Context, value: &str, recursive: bool) -> Result<M
         Some("root") => return Err(usage("The root folder cannot be removed", Map::new())),
         Some("folder") => {
             if !recursive {
-                return Err(usage("This is a folder: use rm -r", map_of(vec![("path", section(&resolved, "path"))])));
+                return Err(usage(
+                    "This is a folder: use rm -r",
+                    map_of(vec![("path", section(&resolved, "path"))]),
+                ));
             }
             let path = format!("/drive/folders/{}", nested_id(&resolved, "folder"));
             ctx.api().await?.delete(&path, None).await?;
@@ -454,7 +555,10 @@ async fn remove_one(ctx: &mut Context, value: &str, recursive: bool) -> Result<M
             ctx.api().await?.delete(&path, None).await?;
         }
     }
-    Ok(merged(resolved_summary(&resolved), map_of(vec![("status", s("trashed"))])))
+    Ok(merged(
+        resolved_summary(&resolved),
+        map_of(vec![("status", s("trashed"))]),
+    ))
 }
 
 pub async fn rm(ctx: &mut Context) -> Result<i32, CliError> {
@@ -488,14 +592,22 @@ pub async fn open_item(ctx: &mut Context) -> Result<i32, CliError> {
     let mut document = resolved_summary(&resolved);
     if resolved.get("kind").and_then(Value::as_str) == Some("asset") {
         let asset_id = nested_id(&resolved, "asset");
-        document.insert("content_url".to_owned(), s(format!("{base}/api/assets/{asset_id}/content")));
-        document.insert("download_url".to_owned(), s(format!("{base}/api/assets/{asset_id}/download")));
+        document.insert(
+            "content_url".to_owned(),
+            s(format!("{base}/api/assets/{asset_id}/content")),
+        );
+        document.insert(
+            "download_url".to_owned(),
+            s(format!("{base}/api/assets/{asset_id}/download")),
+        );
     }
     let has_token = ctx.target().await?.token.is_some_and(|token| !token.is_empty());
     document.insert("auth".to_owned(), s(if has_token { "bearer" } else { "none" }));
     let document = Value::Object(document);
     ctx.out.result(&document, |out, data| {
-        let text = get_truthy(data, "content_url").or_else(|| data.get("path")).map_or_else(|| "None".to_owned(), py_str);
+        let text = get_truthy(data, "content_url")
+            .or_else(|| data.get("path"))
+            .map_or_else(|| "None".to_owned(), py_str);
         out.line(&text);
     });
     Ok(0)
@@ -510,11 +622,23 @@ fn path_arg(options: ArgOptions) -> Arg {
 }
 
 fn paths_arg() -> Arg {
-    arg(&["paths"], PATH_HELP.0, PATH_HELP.1, ArgOptions { nargs: Some("+"), metavar: Some("PATH"), ..Default::default() })
+    arg(
+        &["paths"],
+        PATH_HELP.0,
+        PATH_HELP.1,
+        ArgOptions {
+            nargs: Some("+"),
+            metavar: Some("PATH"),
+            ..Default::default()
+        },
+    )
 }
 
 fn store_true() -> ArgOptions {
-    ArgOptions { action: Some("store_true"), ..Default::default() }
+    ArgOptions {
+        action: Some("store_true"),
+        ..Default::default()
+    }
 }
 
 fn command(path: &'static str, en: &'static str, es: &'static str, args: Vec<Arg>, output: &'static str) -> Command {
@@ -537,16 +661,38 @@ pub fn commands() -> Vec<Command> {
             "List a folder (folders first)",
             "Lista una carpeta (carpetas primero)",
             vec![
-                path_arg(ArgOptions { nargs: Some("?"), ..Default::default() }),
-                arg(&["-l", "--long"], "Show size, type, dates and indexing state", "Muestra tamaño, tipo, fechas y estado", store_true()),
+                path_arg(ArgOptions {
+                    nargs: Some("?"),
+                    ..Default::default()
+                }),
+                arg(
+                    &["-l", "--long"],
+                    "Show size, type, dates and indexing state",
+                    "Muestra tamaño, tipo, fechas y estado",
+                    store_true(),
+                ),
                 arg(
                     &["--limit"],
                     "Page size (1-200)",
                     "Tamaño de página (1-200)",
-                    ArgOptions { type_: Some("int"), default: Some(json!(100)), ..Default::default() },
+                    ArgOptions {
+                        type_: Some("int"),
+                        default: Some(json!(100)),
+                        ..Default::default()
+                    },
                 ),
-                arg(&["--cursor"], "Continue from a next_cursor", "Continúa desde un next_cursor", ArgOptions::default()),
-                arg(&["--all"], "Follow cursors and list everything", "Sigue los cursores y lista todo", store_true()),
+                arg(
+                    &["--cursor"],
+                    "Continue from a next_cursor",
+                    "Continúa desde un next_cursor",
+                    ArgOptions::default(),
+                ),
+                arg(
+                    &["--all"],
+                    "Follow cursors and list everything",
+                    "Sigue los cursores y lista todo",
+                    store_true(),
+                ),
             ],
             "DriveListing",
         ),
@@ -555,30 +701,49 @@ pub fn commands() -> Vec<Command> {
             "Nested view of a folder (server-side, bounded)",
             "Vista en árbol de una carpeta (limitada)",
             vec![
-                path_arg(ArgOptions { nargs: Some("?"), ..Default::default() }),
+                path_arg(ArgOptions {
+                    nargs: Some("?"),
+                    ..Default::default()
+                }),
                 arg(
                     &["--depth"],
                     "Levels (1-20, default 3)",
                     "Niveles (1-20, por defecto 3)",
-                    ArgOptions { type_: Some("int"), default: Some(json!(3)), ..Default::default() },
+                    ArgOptions {
+                        type_: Some("int"),
+                        default: Some(json!(3)),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["--files"],
                     "Include files (default)",
                     "Incluye archivos (por defecto)",
-                    ArgOptions { action: Some("store_true"), default: Some(json!(true)), ..Default::default() },
+                    ArgOptions {
+                        action: Some("store_true"),
+                        default: Some(json!(true)),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["--no-files"],
                     "Only folders",
                     "Solo carpetas",
-                    ArgOptions { action: Some("store_false"), dest: Some("files"), ..Default::default() },
+                    ArgOptions {
+                        action: Some("store_false"),
+                        dest: Some("files"),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["--max-nodes"],
                     "Maximum nodes (default 2000)",
                     "Máximo de nodos (por defecto 2000)",
-                    ArgOptions { type_: Some("int"), default: Some(json!(2000)), ..Default::default() },
+                    ArgOptions {
+                        type_: Some("int"),
+                        default: Some(json!(2000)),
+                        ..Default::default()
+                    },
                 ),
             ],
             "DriveTree",
@@ -605,7 +770,11 @@ pub fn commands() -> Vec<Command> {
                     &["paths"],
                     "Folder path",
                     "Ruta de la carpeta",
-                    ArgOptions { nargs: Some("+"), metavar: Some("PATH"), ..Default::default() },
+                    ArgOptions {
+                        nargs: Some("+"),
+                        metavar: Some("PATH"),
+                        ..Default::default()
+                    },
                 ),
             ],
             "MkdirResult",
@@ -619,13 +788,20 @@ pub fn commands() -> Vec<Command> {
                     &["sources"],
                     "Items to move",
                     "Elementos a mover",
-                    ArgOptions { nargs: Some("+"), metavar: Some("SRC"), ..Default::default() },
+                    ArgOptions {
+                        nargs: Some("+"),
+                        metavar: Some("SRC"),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["destination"],
                     "Destination folder",
                     "Carpeta de destino",
-                    ArgOptions { metavar: Some("DEST"), ..Default::default() },
+                    ArgOptions {
+                        metavar: Some("DEST"),
+                        ..Default::default()
+                    },
                 ),
             ],
             "MoveResult",
@@ -640,7 +816,10 @@ pub fn commands() -> Vec<Command> {
                     &["new_name"],
                     "New name (no '/')",
                     "Nombre nuevo (sin '/')",
-                    ArgOptions { metavar: Some("NEW_NAME"), ..Default::default() },
+                    ArgOptions {
+                        metavar: Some("NEW_NAME"),
+                        ..Default::default()
+                    },
                 ),
             ],
             "MoveItem",
@@ -649,7 +828,15 @@ pub fn commands() -> Vec<Command> {
             "rm",
             "Move to trash (undo with `bento trash restore`)",
             "Mueve a la papelera (deshacer con `bento trash restore`)",
-            vec![arg(&["-r", "--recursive"], "Allow folders", "Permite carpetas", store_true()), paths_arg()],
+            vec![
+                arg(
+                    &["-r", "--recursive"],
+                    "Allow folders",
+                    "Permite carpetas",
+                    store_true(),
+                ),
+                paths_arg(),
+            ],
             "RemoveResult",
         ),
         command(
@@ -665,7 +852,7 @@ pub fn commands() -> Vec<Command> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::test_support::{error_response, FakeApi};
+    use crate::commands::test_support::{FakeApi, error_response};
 
     fn folder(id: &str, name: &str) -> Value {
         json!({"id": id, "name": name, "parent_id": null,
@@ -710,35 +897,60 @@ mod tests {
         api.on(
             "GET",
             "/drive/items",
-            vec![json!({"items": [
+            vec![
+                json!({"items": [
                 {"type": "asset", "id": "a1", "name": "b.txt", "updated_at": null, "asset": asset("a1", "b.txt")},
                 {"type": "folder", "id": "f2", "name": "Zeta", "updated_at": null, "folder": folder("f2", "Zeta")},
                 {"type": "asset", "id": "a2", "name": "A.txt", "updated_at": null, "asset": asset("a2", "A.txt")}
-            ], "next_cursor": null}).into()],
+            ], "next_cursor": null})
+                .into(),
+            ],
         );
         let result = api.cli(&["ls", "/Fotos", "--json"], "").await;
         assert_eq!(result.code, 0, "{}", result.stderr);
-        let names: Vec<Value> = result.json()["items"].as_array().unwrap().iter().map(|item| item["name"].clone()).collect();
+        let names: Vec<Value> = result.json()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["name"].clone())
+            .collect();
         assert_eq!(names, vec![json!("Zeta"), json!("A.txt"), json!("b.txt")]);
         assert_eq!(result.json()["items"][0]["path"], json!("/Fotos/Zeta"));
-        assert_eq!(api.calls("GET", "/drive/items")[0].param("folder_id").as_deref(), Some("folder_1"));
-        assert_eq!(api.calls("GET", "/drive/items")[0].param("limit").as_deref(), Some("100"));
+        assert_eq!(
+            api.calls("GET", "/drive/items")[0].param("folder_id").as_deref(),
+            Some("folder_1")
+        );
+        assert_eq!(
+            api.calls("GET", "/drive/items")[0].param("limit").as_deref(),
+            Some("100")
+        );
     }
 
     #[tokio::test]
     async fn mkdir_parents_uses_ensure() {
         let api = FakeApi::start().await;
-        api.on("POST", "/drive/folders/ensure", vec![json!({"path": "/A/B", "folder": folder("f9", "B"), "created": true}).into()]);
+        api.on(
+            "POST",
+            "/drive/folders/ensure",
+            vec![json!({"path": "/A/B", "folder": folder("f9", "B"), "created": true}).into()],
+        );
         let result = api.cli(&["mkdir", "-p", "/A/B", "--json"], "").await;
         assert_eq!(result.code, 0, "{}", result.stderr);
         assert_eq!(result.json()["items"][0]["created"], json!(true));
-        assert_eq!(api.calls("POST", "/drive/folders/ensure")[0].json(), json!({"path": "/A/B"}));
+        assert_eq!(
+            api.calls("POST", "/drive/folders/ensure")[0].json(),
+            json!({"path": "/A/B"})
+        );
     }
 
     #[tokio::test]
     async fn mkdir_without_parent_hints_dash_p() {
         let api = FakeApi::start().await;
-        api.on("GET", "/drive/resolve", vec![error_response(404, "path_not_found", json!({"path": "/A"}))]);
+        api.on(
+            "GET",
+            "/drive/resolve",
+            vec![error_response(404, "path_not_found", json!({"path": "/A"}))],
+        );
         let result = api.cli(&["mkdir", "/A/B", "--json"], "").await;
         assert_eq!(result.code, 3);
         assert_eq!(result.error()["details"]["hint"], json!("bento mkdir -p"));
@@ -751,7 +963,9 @@ mod tests {
             "GET",
             "/drive/resolve",
             vec![FakeApi::func(|request| match request.param("path").as_deref() {
-                Some("/Docs") => json!({"kind": "folder", "path": "/Docs", "folder": folder("f1", "Docs"), "asset": null}).into(),
+                Some("/Docs") => {
+                    json!({"kind": "folder", "path": "/Docs", "folder": folder("f1", "Docs"), "asset": null}).into()
+                }
                 _ => json!({"kind": "asset", "path": "/a.txt", "folder": null, "asset": asset("a1", "a.txt")}).into(),
             })],
         );
@@ -769,17 +983,26 @@ mod tests {
     #[tokio::test]
     async fn open_prints_content_urls() {
         let api = FakeApi::start().await;
-        api.on("GET", "/drive/resolve", vec![json!({"kind": "asset", "path": "/a.txt", "folder": null, "asset": asset("a1", "a.txt")}).into()]);
+        api.on(
+            "GET",
+            "/drive/resolve",
+            vec![json!({"kind": "asset", "path": "/a.txt", "folder": null, "asset": asset("a1", "a.txt")}).into()],
+        );
         let result = api.cli(&["open", "/a.txt", "--json"], "").await;
         assert_eq!(result.code, 0, "{}", result.stderr);
-        assert_eq!(result.json()["content_url"], json!(format!("{}/api/assets/a1/content", api.url)));
+        assert_eq!(
+            result.json()["content_url"],
+            json!(format!("{}/api/assets/a1/content", api.url))
+        );
         assert_eq!(result.json()["auth"], json!("none"));
     }
 
     #[tokio::test]
     async fn unreachable_api_is_exit_5() {
         let api = FakeApi::start().await;
-        let result = api.cli_env(&["ls", "--json"], "", &[("BENTO_API_URL", "http://127.0.0.1:9")]).await;
+        let result = api
+            .cli_env(&["ls", "--json"], "", &[("BENTO_API_URL", "http://127.0.0.1:9")])
+            .await;
         assert_eq!(result.code, 5);
         assert_eq!(result.error()["code"], json!("bento_unreachable"));
     }

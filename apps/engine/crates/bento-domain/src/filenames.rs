@@ -15,7 +15,10 @@ fn is_control(c: char) -> bool {
 
 /// Last component of a POSIX path (`PurePosixPath(name).name`): empty and `.` components are ignored.
 fn posix_name(path: &str) -> &str {
-    path.split('/').filter(|part| !part.is_empty() && *part != ".").last().unwrap_or("")
+    path.split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .last()
+        .unwrap_or("")
 }
 
 pub fn sanitize_filename(filename: &str) -> String {
@@ -163,8 +166,14 @@ mod tests {
 
     #[test]
     fn cuts_one_byte_over_the_limit_at_a_character_boundary() {
-        assert_eq!(sanitize_filename(&format!("{}.pdf", "é".repeat(126))), format!("{}.pdf", "é".repeat(125)));
-        assert_eq!(sanitize_filename(&format!("{}.pdf", "a".repeat(252))), format!("{}.pdf", "a".repeat(251)));
+        assert_eq!(
+            sanitize_filename(&format!("{}.pdf", "é".repeat(126))),
+            format!("{}.pdf", "é".repeat(125))
+        );
+        assert_eq!(
+            sanitize_filename(&format!("{}.pdf", "a".repeat(252))),
+            format!("{}.pdf", "a".repeat(251))
+        );
         assert_eq!(
             sanitize_filename(&format!("a{}.jpg", "😀".repeat(63))),
             format!("a{}.jpg", "😀".repeat(62))
@@ -211,6 +220,9 @@ mod tests {
         assert!(result.starts_with("_CON."));
         assert!(result.ends_with(".txt"));
         assert_eq!(utf8(&result), MAX_FILENAME_BYTES);
-        assert_eq!(sanitize_filename(&format!("CONxyz.{}", "a".repeat(251))), format!("_CO.{}", "a".repeat(251)));
+        assert_eq!(
+            sanitize_filename(&format!("CONxyz.{}", "a".repeat(251))),
+            format!("_CO.{}", "a".repeat(251))
+        );
     }
 }

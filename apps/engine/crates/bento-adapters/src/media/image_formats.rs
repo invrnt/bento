@@ -53,7 +53,8 @@ fn avif_supported() -> bool {
     static AVIF: OnceCell<bool> = OnceCell::new();
     *AVIF.get_or_init(|| {
         let lib = libheif_rs::LibHeif::new();
-        !lib.decoder_descriptors(1, Some(libheif_rs::CompressionFormat::Av1)).is_empty()
+        !lib.decoder_descriptors(1, Some(libheif_rs::CompressionFormat::Av1))
+            .is_empty()
     })
 }
 
@@ -90,7 +91,9 @@ impl SourceFormat {
 
     fn allowed_by(&self, formats: &[&str]) -> bool {
         let name = self.as_str();
-        formats.iter().any(|allowed| *allowed == name || (*self == Self::Jpeg && *allowed == "MPO"))
+        formats
+            .iter()
+            .any(|allowed| *allowed == name || (*self == Self::Jpeg && *allowed == "MPO"))
     }
 
     fn image_format(&self) -> Option<ImageFormat> {
@@ -191,7 +194,10 @@ fn sniff(path: &Path, formats: &[&str]) -> Result<SourceFormat, ImageOpenError> 
 fn check_pixels(width: u32, height: u32) -> Result<(), ImageOpenError> {
     let pixels = u64::from(width) * u64::from(height);
     if pixels > DECOMPRESSION_BOMB_PIXELS {
-        return Err(ImageOpenError::DecompressionBomb { pixels, limit: DECOMPRESSION_BOMB_PIXELS });
+        return Err(ImageOpenError::DecompressionBomb {
+            pixels,
+            limit: DECOMPRESSION_BOMB_PIXELS,
+        });
     }
     Ok(())
 }
@@ -222,10 +228,16 @@ pub fn open_image(path: &Path, formats: &[&str], exif_transpose: bool) -> Result
     let format = sniff(path, formats)?;
     let image = match format.image_format() {
         Some(image_format) => {
-            let mut decoder = reader(path, image_format)?.into_decoder().map_err(|_| ImageOpenError::Unidentified)?;
+            let mut decoder = reader(path, image_format)?
+                .into_decoder()
+                .map_err(|_| ImageOpenError::Unidentified)?;
             let (width, height) = decoder.dimensions();
             check_pixels(width, height)?;
-            let orientation = if exif_transpose { decoder.orientation().ok() } else { None };
+            let orientation = if exif_transpose {
+                decoder.orientation().ok()
+            } else {
+                None
+            };
             let mut image =
                 DynamicImage::from_decoder(decoder).map_err(|error| ImageOpenError::Decode(error.to_string()))?;
             if let Some(orientation) = orientation {
@@ -247,7 +259,9 @@ fn heif_context(path: &Path) -> Result<libheif_rs::HeifContext<'static>, ImageOp
 #[cfg(feature = "heif")]
 fn heif_dimensions(path: &Path) -> Result<(u32, u32), ImageOpenError> {
     let context = heif_context(path)?;
-    let handle = context.primary_image_handle().map_err(|_| ImageOpenError::Unidentified)?;
+    let handle = context
+        .primary_image_handle()
+        .map_err(|_| ImageOpenError::Unidentified)?;
     Ok((handle.width(), handle.height()))
 }
 
@@ -256,7 +270,9 @@ fn decode_heif(path: &Path) -> Result<DynamicImage, ImageOpenError> {
     use libheif_rs::{ColorSpace, LibHeif, RgbChroma};
 
     let context = heif_context(path)?;
-    let handle = context.primary_image_handle().map_err(|_| ImageOpenError::Unidentified)?;
+    let handle = context
+        .primary_image_handle()
+        .map_err(|_| ImageOpenError::Unidentified)?;
     check_pixels(handle.width(), handle.height())?;
     let has_alpha = handle.has_alpha_channel();
     let chroma = if has_alpha { RgbChroma::Rgba } else { RgbChroma::Rgb };
@@ -264,7 +280,9 @@ fn decode_heif(path: &Path) -> Result<DynamicImage, ImageOpenError> {
         .decode(&handle, ColorSpace::Rgb(chroma), None)
         .map_err(|error| ImageOpenError::Decode(error.to_string()))?;
     let planes = decoded.planes();
-    let plane = planes.interleaved.ok_or_else(|| ImageOpenError::Decode("no interleaved plane".into()))?;
+    let plane = planes
+        .interleaved
+        .ok_or_else(|| ImageOpenError::Decode("no interleaved plane".into()))?;
     let channels: usize = if has_alpha { 4 } else { 3 };
     let row_bytes = plane.width as usize * channels;
     let mut pixels = Vec::with_capacity(row_bytes * plane.height as usize);
@@ -307,7 +325,9 @@ pub fn thumbnail_size(width: u32, height: u32, max_width: u32, max_height: u32) 
         x = round_aspect(target * aspect, |n| (aspect - n / target).abs());
     } else {
         let target = f64::from(x);
-        y = round_aspect(target / aspect, |n| if n == 0.0 { 0.0 } else { (aspect - target / n).abs() });
+        y = round_aspect(target / aspect, |n| {
+            if n == 0.0 { 0.0 } else { (aspect - target / n).abs() }
+        });
     }
     (x, y)
 }
@@ -337,7 +357,10 @@ pub fn pdfium() -> Option<&'static Pdfium> {
         .get_or_init(|| {
             let beside_executable = std::env::current_exe()
                 .ok()
-                .and_then(|exe| exe.parent().map(|dir| Pdfium::pdfium_platform_library_name_at_path(dir)))
+                .and_then(|exe| {
+                    exe.parent()
+                        .map(|dir| Pdfium::pdfium_platform_library_name_at_path(dir))
+                })
                 .and_then(|path| Pdfium::bind_to_library(path).ok());
             let bindings = match beside_executable {
                 Some(bindings) => Some(bindings),
@@ -359,7 +382,11 @@ pub(crate) fn read_bounded(path: &Path, limit: u64) -> std::io::Result<Option<Ve
     let file = File::open(path)?;
     let mut buffer = Vec::new();
     file.take(limit + 1).read_to_end(&mut buffer)?;
-    Ok(if buffer.len() as u64 > limit { None } else { Some(buffer) })
+    Ok(if buffer.len() as u64 > limit {
+        None
+    } else {
+        Some(buffer)
+    })
 }
 
 #[cfg(test)]
@@ -407,13 +434,18 @@ pub(crate) mod tests {
         let dir = std::env::temp_dir().join(format!("bento-fmt-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("a.png");
-        image::RgbImage::new(4, 3).save_with_format(&path, ImageFormat::Png).unwrap();
+        image::RgbImage::new(4, 3)
+            .save_with_format(&path, ImageFormat::Png)
+            .unwrap();
         assert!(matches!(identify(&path, &["JPEG"]), Err(ImageOpenError::Unidentified)));
         let (format, width, height) = identify(&path, &open_formats()).unwrap();
         assert_eq!((format, width, height), (SourceFormat::Png, 4, 3));
         let psd = dir.join("b.psd");
         std::fs::write(&psd, b"8BPS\0\x01\0\0\0\0\0\0").unwrap();
-        assert!(matches!(open_image(&psd, &open_formats(), true), Err(ImageOpenError::Unidentified)));
+        assert!(matches!(
+            open_image(&psd, &open_formats(), true),
+            Err(ImageOpenError::Unidentified)
+        ));
         std::fs::remove_dir_all(&dir).ok();
     }
 

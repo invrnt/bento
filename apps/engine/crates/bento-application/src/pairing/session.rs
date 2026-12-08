@@ -143,7 +143,10 @@ pub(crate) struct Abort {
 
 impl Abort {
     pub fn new(state: PairingState, code: Option<&str>) -> Self {
-        Self { state, code: code.map(str::to_owned) }
+        Self {
+            state,
+            code: code.map(str::to_owned),
+        }
     }
 
     pub fn with(state: PairingState, code: &str) -> Self {
@@ -369,7 +372,10 @@ mod tests {
 
     #[test]
     fn rejections_map_the_removed_reason() {
-        assert_eq!(rejection(Some(DEVICE_REMOVED_REASON)), Abort::with(PairingState::Failed, "pairing_device_removed"));
+        assert_eq!(
+            rejection(Some(DEVICE_REMOVED_REASON)),
+            Abort::with(PairingState::Failed, "pairing_device_removed")
+        );
         assert_eq!(rejection(Some("other")), Abort::new(PairingState::Rejected, None));
         assert_eq!(rejection(None), Abort::new(PairingState::Rejected, None));
     }

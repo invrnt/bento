@@ -51,7 +51,11 @@ impl SQLiteSyncStateStore {
     }
 
     pub fn with_clock(db: Database, space_id: &str, now: Now) -> Self {
-        Self { db, space_id: space_id.to_owned(), now }
+        Self {
+            db,
+            space_id: space_id.to_owned(),
+            now,
+        }
     }
 
     pub fn space_id(&self) -> &str {
@@ -60,17 +64,26 @@ impl SQLiteSyncStateStore {
 
     pub async fn get_value(&self, key: &str) -> Result<Option<String>, DomainError> {
         let (key, space) = (key.to_owned(), self.space_id.clone());
-        run_blocking(&self.db, move |db| session_scope(db, |conn| get_state(conn, &key, &space))).await
+        run_blocking(&self.db, move |db| {
+            session_scope(db, |conn| get_state(conn, &key, &space))
+        })
+        .await
     }
 
     pub async fn set_value(&self, key: &str, value: &str) -> Result<(), DomainError> {
         let (key, value, space, now) = (key.to_owned(), value.to_owned(), self.space_id.clone(), (self.now)());
-        run_blocking(&self.db, move |db| session_scope(db, |conn| put_state(conn, &key, &value, &now, &space))).await
+        run_blocking(&self.db, move |db| {
+            session_scope(db, |conn| put_state(conn, &key, &value, &now, &space))
+        })
+        .await
     }
 
     pub async fn delete_value(&self, key: &str) -> Result<(), DomainError> {
         let (key, space) = (key.to_owned(), self.space_id.clone());
-        run_blocking(&self.db, move |db| session_scope(db, |conn| delete_state(conn, &key, &space))).await
+        run_blocking(&self.db, move |db| {
+            session_scope(db, |conn| delete_state(conn, &key, &space))
+        })
+        .await
     }
 
     pub async fn is_batch_applied(&self, batch_id: &str) -> Result<bool, DomainError> {
@@ -125,7 +138,10 @@ impl SQLiteHlcSource {
 
     pub async fn next(&self) -> Result<String, DomainError> {
         let (now_ms, now) = (self.now_ms.clone(), self.now.clone());
-        run_blocking(&self.db, move |db| session_scope(db, |conn| cursor(conn, now_ms, now)?.tick(""))).await
+        run_blocking(&self.db, move |db| {
+            session_scope(db, |conn| cursor(conn, now_ms, now)?.tick(""))
+        })
+        .await
     }
 
     pub async fn observe(&self, remote_hlc: &str) -> Result<(), DomainError> {
@@ -175,7 +191,12 @@ impl SQLiteSyncOutbox {
     }
 
     pub fn with_clock(db: Database, space_id: &str, now_ms: NowMs, now: Now) -> Self {
-        Self { db, space_id: space_id.to_owned(), now_ms, now }
+        Self {
+            db,
+            space_id: space_id.to_owned(),
+            now_ms,
+            now,
+        }
     }
 
     pub fn space_id(&self) -> &str {
@@ -276,21 +297,32 @@ impl SQLiteSyncOutbox {
         if let Some(oldest) = oldest.as_deref().and_then(parse_db_datetime) {
             age = ((self.now)() - oldest).num_milliseconds().max(0);
         }
-        Ok(OutboxBacklog { count, oldest_age_ms: age, total_bytes: total, max_seq })
+        Ok(OutboxBacklog {
+            count,
+            oldest_age_ms: age,
+            total_bytes: total,
+            max_seq,
+        })
     }
 
     pub async fn record(&self, operation: &SyncOperation) -> Result<(), DomainError> {
-        let (operation, space, now_ms, now) =
-            (operation.clone(), self.space_id.clone(), self.now_ms.clone(), self.now.clone());
+        let (operation, space, now_ms, now) = (
+            operation.clone(),
+            self.space_id.clone(),
+            self.now_ms.clone(),
+            self.now.clone(),
+        );
         run_blocking(&self.db, move |db| {
             session_scope(db, |conn| {
                 let Some(config) = load_capture_config(conn)? else {
                     return Ok(());
                 };
                 let existing = conn
-                    .query_row("SELECT seq FROM sync_outbox WHERE op_id = ?", [&operation.op_id], |row| {
-                        row.get::<_, i64>(0)
-                    })
+                    .query_row(
+                        "SELECT seq FROM sync_outbox WHERE op_id = ?",
+                        [&operation.op_id],
+                        |row| row.get::<_, i64>(0),
+                    )
                     .optional()
                     .map_err(sql_error)?;
                 if existing.is_some() {
@@ -310,7 +342,9 @@ impl SQLiteSyncOutbox {
         let space = self.space_id.clone();
         run_blocking(&self.db, move |db| {
             session_scope(db, |conn| {
-                conn.execute("DELETE FROM sync_outbox WHERE space_id = ?", [&space]).map(|_| ()).map_err(sql_error)
+                conn.execute("DELETE FROM sync_outbox WHERE space_id = ?", [&space])
+                    .map(|_| ())
+                    .map_err(sql_error)
             })
         })
         .await
@@ -397,7 +431,9 @@ impl SQLiteHoldState {
 fn strings(conn: &Connection, sql: &str, params: &[String]) -> Result<Vec<String>, DomainError> {
     let mut statement = conn.prepare(sql).map_err(sql_error)?;
     let rows = statement
-        .query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, Option<String>>(0))
+        .query_map(rusqlite::params_from_iter(params.iter()), |row| {
+            row.get::<_, Option<String>>(0)
+        })
         .map_err(sql_error)?;
     let mut values = Vec::new();
     for row in rows {
@@ -432,12 +468,22 @@ fn entry(row: RawEntry) -> Result<OutboxEntry, DomainError> {
         op_id: row.op_id,
         device_id: Hlc::parse(&row.hlc)?.device_id,
         hlc: row.hlc,
-        entity: row.entity.parse::<SyncEntity>().map_err(|err| internal_error(err.to_string()))?,
+        entity: row
+            .entity
+            .parse::<SyncEntity>()
+            .map_err(|err| internal_error(err.to_string()))?,
         entity_id: row.entity_id,
-        kind: row.kind.parse::<SyncOpKind>().map_err(|err| internal_error(err.to_string()))?,
+        kind: row
+            .kind
+            .parse::<SyncOpKind>()
+            .map_err(|err| internal_error(err.to_string()))?,
         fields,
     };
-    Ok(OutboxEntry { seq: row.seq, operation, size_bytes: row.size_bytes })
+    Ok(OutboxEntry {
+        seq: row.seq,
+        operation,
+        size_bytes: row.size_bytes,
+    })
 }
 
 #[cfg(test)]
@@ -481,8 +527,12 @@ mod tests {
             "0000000000000900-000000-dev_local",
             json!({"ocr_text": "hola"}),
         );
-        let device =
-            local_op(SyncEntity::Device, "dev_local", "0000000000000901-000000-dev_local", json!({"name": "Laptop"}));
+        let device = local_op(
+            SyncEntity::Device,
+            "dev_local",
+            "0000000000000901-000000-dev_local",
+            json!({"name": "Laptop"}),
+        );
         outbox.record(&index).await.unwrap();
         outbox.record(&index).await.unwrap();
         outbox.record(&device).await.unwrap();
@@ -544,7 +594,11 @@ mod tests {
             add_blob(session, "blob_l", "asset_local", "local", "original", 0)
         });
         let states = SQLiteHoldState::new(test.db.clone())
-            .asset_states(&HashSet::from(["asset_local".to_owned(), "asset_remote".to_owned(), "gone".to_owned()]))
+            .asset_states(&HashSet::from([
+                "asset_local".to_owned(),
+                "asset_remote".to_owned(),
+                "gone".to_owned(),
+            ]))
             .await
             .unwrap();
         assert_eq!(states["asset_local"], AssetHoldState::Local);

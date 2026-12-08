@@ -9,7 +9,7 @@ use std::sync::Arc;
 use base64::Engine as _;
 use chrono::{DateTime, Duration, Utc};
 use parking_lot::Mutex;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
 use bento_ports::repositories::ClockPort;
@@ -38,7 +38,11 @@ pub fn selection_not_found_error(selection_id: &str) -> DomainError {
 }
 
 fn validation_failed(message: &str, extra: Value) -> DomainError {
-    DomainError { code: "validation_failed".to_string(), message: message.to_string(), details: details(extra) }
+    DomainError {
+        code: "validation_failed".to_string(),
+        message: message.to_string(),
+        details: details(extra),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,7 +68,11 @@ pub struct PhotoSelectionStoreOptions {
 
 impl Default for PhotoSelectionStoreOptions {
     fn default() -> Self {
-        Self { ttl: SELECTION_TTL, max_ids: MAX_SELECTION_IDS, max_selections: MAX_SELECTIONS }
+        Self {
+            ttl: SELECTION_TTL,
+            max_ids: MAX_SELECTION_IDS,
+            max_selections: MAX_SELECTIONS,
+        }
     }
 }
 
@@ -152,7 +160,9 @@ mod tests {
 
     impl Clock {
         fn new() -> Arc<Self> {
-            Arc::new(Self { value: Mutex::new(DateTime::parse_from_rfc3339("2026-11-29T00:00:00Z").unwrap().into()) })
+            Arc::new(Self {
+                value: Mutex::new(DateTime::parse_from_rfc3339("2026-11-29T00:00:00Z").unwrap().into()),
+            })
         }
 
         fn advance(&self, delta: Duration) {
@@ -189,9 +199,16 @@ mod tests {
     fn selection_size_and_count_are_bounded() {
         let store = PhotoSelectionStore::new(
             Clock::new(),
-            PhotoSelectionStoreOptions { max_ids: 3, max_selections: 2, ..Default::default() },
+            PhotoSelectionStoreOptions {
+                max_ids: 3,
+                max_selections: 2,
+                ..Default::default()
+            },
         );
-        assert_eq!(store.create(&ids(&["a", "b", "c", "d"])).unwrap_err().code, "validation_failed");
+        assert_eq!(
+            store.create(&ids(&["a", "b", "c", "d"])).unwrap_err().code,
+            "validation_failed"
+        );
         let first = store.create(&ids(&["a"])).unwrap();
         let second = store.create(&ids(&["b"])).unwrap();
         let third = store.create(&ids(&["c"])).unwrap();

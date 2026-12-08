@@ -20,8 +20,8 @@ use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobType;
 use bento_domain::spaces::resolve_space;
 use bento_infrastructure::mtproto::wiring::try_session_factory;
-use bento_ports::jobs::{ClaimOptions, SelectiveJobQueuePort};
 use bento_infrastructure::services;
+use bento_ports::jobs::{ClaimOptions, SelectiveJobQueuePort};
 
 use crate::main_module::AppState;
 use crate::routes_common::{
@@ -156,7 +156,9 @@ pub struct FreeUpSpaceConfirmRequest {
 
 impl Validate for FreeUpSpaceConfirmRequest {
     fn validate(&self, issues: &mut Vec<ValidationIssue>) {
-        check_list_len(issues, "media_ids", self.media_ids.len(), None, Some(10_000), || Value::Null);
+        check_list_len(issues, "media_ids", self.media_ids.len(), None, Some(10_000), || {
+            Value::Null
+        });
         for (index, item) in self.media_ids.iter().enumerate() {
             if !item.is_string() {
                 issues.push(ValidationIssue::new(
@@ -281,7 +283,10 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/backup/sources", get(list_backup_sources).post(add_backup_source))
         .route("/backup/import-once", post(import_folder_once))
-        .route("/backup/sources/{source_id}", patch(update_backup_source).delete(remove_backup_source))
+        .route(
+            "/backup/sources/{source_id}",
+            patch(update_backup_source).delete(remove_backup_source),
+        )
         .route("/backup/sources/{source_id}/scan", post(scan_backup_source))
         .route("/backup/suggestions", get(backup_suggestions))
         .route("/backup/suggestions/ack", post(acknowledge_backup_suggestions))
@@ -308,7 +313,12 @@ fn invalid_source(reason: &str) -> DomainError {
 
 pub async fn list_backup_sources(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async { pipeline(&state)?.backup.list_sources().await }.await;
-    reply(&headers, result.map(|sources| BackupSourcesResponse { items: sources.iter().map(_source).collect() }))
+    reply(
+        &headers,
+        result.map(|sources| BackupSourcesResponse {
+            items: sources.iter().map(_source).collect(),
+        }),
+    )
 }
 
 pub async fn add_backup_source(
@@ -323,12 +333,16 @@ pub async fn add_backup_source(
             let Some(bucket_id) = body.bucket_id.as_deref().filter(|bucket| !bucket.is_empty()) else {
                 return Err(invalid_source("invalid_bucket"));
             };
-            return backup.add_media_source(bucket_id, body.label.as_deref(), body.since_ms).await;
+            return backup
+                .add_media_source(bucket_id, body.label.as_deref(), body.since_ms)
+                .await;
         }
         let Some(path) = body.path.as_deref().filter(|path| !path.is_empty()) else {
             return Err(invalid_source("invalid_path"));
         };
-        backup.add_source(path, body.label.as_deref(), body.since_ms, body.one_shot).await
+        backup
+            .add_source(path, body.label.as_deref(), body.since_ms, body.one_shot)
+            .await
     }
     .await;
     reply(&headers, result.map(|source| _source(&source)))
@@ -340,7 +354,13 @@ pub async fn import_folder_once(
     headers: HeaderMap,
     ValidJson(body): ValidJson<BackupImportOnceRequest>,
 ) -> Response {
-    let result = async { pipeline(&state)?.backup.import_once(&body.path, body.label.as_deref()).await }.await;
+    let result = async {
+        pipeline(&state)?
+            .backup
+            .import_once(&body.path, body.label.as_deref())
+            .await
+    }
+    .await;
     reply(&headers, result.map(|source| _source(&source)))
 }
 
@@ -353,7 +373,10 @@ pub async fn update_backup_source(
     let result = async {
         resolve_space(body.space_id.as_deref(), false)?;
         // `since_ms`: None = UNSET (unchanged), Some(None) = back up everything again.
-        pipeline(&state)?.backup.update_source(&source_id, body.enabled, body.label.as_deref(), body.since_ms).await
+        pipeline(&state)?
+            .backup
+            .update_source(&source_id, body.enabled, body.label.as_deref(), body.since_ms)
+            .await
     }
     .await;
     reply(&headers, result.map(|source| _source(&source)))
@@ -379,13 +402,23 @@ pub async fn scan_backup_source(
 
 pub async fn backup_suggestions(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async { pipeline(&state)?.backup.suggestions().await }.await;
-    reply(&headers, result.map(|items| BackupSuggestionsResponse { items: items.iter().map(_suggestion).collect() }))
+    reply(
+        &headers,
+        result.map(|items| BackupSuggestionsResponse {
+            items: items.iter().map(_suggestion).collect(),
+        }),
+    )
 }
 
 /// "Revisar": every folder listed so far stops being new.
 pub async fn acknowledge_backup_suggestions(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async { pipeline(&state)?.backup.acknowledge_suggestions().await }.await;
-    reply(&headers, result.map(|acknowledged| BackupSuggestionsAckResponse { acknowledged: acknowledged as i64 }))
+    reply(
+        &headers,
+        result.map(|acknowledged| BackupSuggestionsAckResponse {
+            acknowledged: acknowledged as i64,
+        }),
+    )
 }
 
 pub async fn get_backup_policy(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -450,20 +483,29 @@ pub async fn backup_status(State(state): State<AppState>, headers: HeaderMap) ->
 }
 
 fn backup_claim_options(deferral: Option<JobDeferral>) -> ClaimOptions {
-    ClaimOptions { types: Some(_BACKUP_JOB_TYPES.iter().copied().collect()), deferral }
+    ClaimOptions {
+        types: Some(_BACKUP_JOB_TYPES.iter().copied().collect()),
+        deferral,
+    }
 }
 
 /// "Respaldar ahora": lifts the Wi-Fi rule for the current backlog (battery and thermal rules still apply).
 pub async fn backup_run_now(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async {
         let components = pipeline(&state)?;
-        SQLiteRunNowState::new(try_session_factory(&state.settings)?, std::sync::Arc::new(SystemClock::default()))
-            .request()?;
+        SQLiteRunNowState::new(
+            try_session_factory(&state.settings)?,
+            std::sync::Arc::new(SystemClock::default()),
+        )
+        .request()?;
         components.backup.enqueue_scans_for_all(None, false).await?;
         components.backup.ensure_upload_job(0.0).await?;
         let backlog = components.jobs.backlog(backup_claim_options(None)).await?;
         let pending = components.backup.pending_files().await? + backlog.remaining();
-        Ok::<_, DomainError>(BackupRunNowResponse { accepted: true, pending })
+        Ok::<_, DomainError>(BackupRunNowResponse {
+            accepted: true,
+            pending,
+        })
     }
     .await;
     match result {
@@ -474,7 +516,13 @@ pub async fn backup_run_now(State(state): State<AppState>, headers: HeaderMap) -
 
 pub async fn free_up_space_preview(State(state): State<AppState>, query: QueryParams, headers: HeaderMap) -> Response {
     let source_id = query.string("source_id");
-    let result = async { pipeline(&state)?.backup.free_up_space_preview(source_id.as_deref()).await }.await;
+    let result = async {
+        pipeline(&state)?
+            .backup
+            .free_up_space_preview(source_id.as_deref())
+            .await
+    }
+    .await;
     reply(
         &headers,
         result.map(|preview| FreeUpSpacePreviewResponse {
@@ -505,7 +553,10 @@ pub async fn free_up_space_confirm(
         .map(|item| item.chars().take(64).collect())
         .collect();
     let result = async { pipeline(&state)?.backup.free_up_space_confirm(&media_ids).await }.await;
-    reply(&headers, result.map(|freed| FreeUpSpaceConfirmResponse { freed: freed as i64 }))
+    reply(
+        &headers,
+        result.map(|freed| FreeUpSpaceConfirmResponse { freed: freed as i64 }),
+    )
 }
 
 pub fn _suggestion(item: &BackupSuggestion) -> BackupSuggestionResponse {
@@ -606,7 +657,10 @@ mod tests {
         let issues = parse::<FreeUpSpaceConfirmRequest>(r#"{"media_ids": [1]}"#).unwrap_err();
         assert_eq!(issues[0].type_, "string_type");
         let ids = format!("{{\"media_ids\": [{}]}}", vec!["\"m\""; 10_001].join(","));
-        assert_eq!(parse::<FreeUpSpaceConfirmRequest>(&ids).unwrap_err()[0].type_, "too_long");
+        assert_eq!(
+            parse::<FreeUpSpaceConfirmRequest>(&ids).unwrap_err()[0].type_,
+            "too_long"
+        );
     }
 
     #[test]

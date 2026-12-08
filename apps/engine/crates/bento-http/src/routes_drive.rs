@@ -22,8 +22,8 @@ use bento_ports::repositories::FolderRepositoryPort;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    AssetResponse, FolderResponse, ProductRouteDependencies, _apply_grid_details, _asset_response,
-    _check_parent_space, _domain_error_response, _folder_response, _product_dependencies, _safe_limit,
+    _apply_grid_details, _asset_response, _check_parent_space, _domain_error_response, _folder_response,
+    _product_dependencies, _safe_limit, AssetResponse, FolderResponse, ProductRouteDependencies,
 };
 use crate::routes_system::support::{
     check_max_length, isoformat, parse_body, parse_enum, parse_optional_body, parse_query, present, respond,
@@ -185,10 +185,16 @@ async fn drive_items(State(state): State<AppState>, headers: HeaderMap, uri: Uri
             })
             .await?;
         let mut items: Vec<DriveItemResponse> = result.items.iter().map(_drive_item_response).collect();
-        let positions: Vec<usize> =
-            items.iter().enumerate().filter(|(_, item)| item.asset.is_some()).map(|(index, _)| index).collect();
-        let assets: Vec<AssetResponse> =
-            positions.iter().filter_map(|&index| items[index].asset.take()).collect();
+        let positions: Vec<usize> = items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| item.asset.is_some())
+            .map(|(index, _)| index)
+            .collect();
+        let assets: Vec<AssetResponse> = positions
+            .iter()
+            .filter_map(|&index| items[index].asset.take())
+            .collect();
         // Remote state, thumbnail etag and local states for the page's files: batched queries, not per item.
         let assets = _apply_grid_details(&state, assets)?;
         for (index, asset) in positions.into_iter().zip(assets) {
@@ -220,7 +226,10 @@ async fn create_folder(State(state): State<AppState>, headers: HeaderMap, body: 
         }
         let folder = dependencies
             .drive
-            .create_folder(CreateFolderCommand { name: body.name.clone(), parent_id: body.parent_id.clone() })
+            .create_folder(CreateFolderCommand {
+                name: body.name.clone(),
+                parent_id: body.parent_id.clone(),
+            })
             .await?;
         Ok::<_, DomainError>(_folder_response(&folder))
     }
@@ -242,13 +251,30 @@ async fn update_folder(
         let drive = _product_dependencies(&state).drive.clone();
         let mut folder: Option<Folder> = None;
         if let Some(Some(name)) = body.name.clone() {
-            folder = Some(drive.rename_folder(RenameFolderCommand { folder_id: folder_id.clone(), name }).await?);
+            folder = Some(
+                drive
+                    .rename_folder(RenameFolderCommand {
+                        folder_id: folder_id.clone(),
+                        name,
+                    })
+                    .await?,
+            );
         }
         if let Some(parent_id) = body.parent_id.clone() {
-            folder = Some(drive.move_folder(MoveFolderCommand { folder_id: folder_id.clone(), parent_id }).await?);
+            folder = Some(
+                drive
+                    .move_folder(MoveFolderCommand {
+                        folder_id: folder_id.clone(),
+                        parent_id,
+                    })
+                    .await?,
+            );
         }
         let Some(folder) = folder else {
-            return Err(DomainError::validation_failed("Folder update requires name or parent_id", None));
+            return Err(DomainError::validation_failed(
+                "Folder update requires name or parent_id",
+                None,
+            ));
         };
         Ok(_folder_response(&folder))
     }
@@ -257,7 +283,11 @@ async fn update_folder(
 }
 
 async fn delete_folder(State(state): State<AppState>, Path(folder_id): Path<String>, headers: HeaderMap) -> Response {
-    let result = _product_dependencies(&state).drive.delete_folder(&folder_id).await.map(|folder| _folder_response(&folder));
+    let result = _product_dependencies(&state)
+        .drive
+        .delete_folder(&folder_id)
+        .await
+        .map(|folder| _folder_response(&folder));
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
@@ -274,13 +304,20 @@ async fn pin_folder(
         Err(response) => return response,
     };
     let position = body.and_then(|body| body.position);
-    let result =
-        _product_dependencies(&state).quick_access.pin(&folder_id, position).await.map(|folder| _folder_response(&folder));
+    let result = _product_dependencies(&state)
+        .quick_access
+        .pin(&folder_id, position)
+        .await
+        .map(|folder| _folder_response(&folder));
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
 async fn unpin_folder(State(state): State<AppState>, Path(folder_id): Path<String>, headers: HeaderMap) -> Response {
-    let result = _product_dependencies(&state).quick_access.unpin(&folder_id).await.map(|folder| _folder_response(&folder));
+    let result = _product_dependencies(&state)
+        .quick_access
+        .unpin(&folder_id)
+        .await
+        .map(|folder| _folder_response(&folder));
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
@@ -301,8 +338,16 @@ async fn drive_quick_access(State(state): State<AppState>, headers: HeaderMap, u
                 params.starred_limit.unwrap_or(QUICK_ACCESS_DEFAULT_LIMIT),
             )
             .await?;
-        let recent = result.recent.iter().map(|asset| _asset_response(asset, false)).collect();
-        let starred = result.starred.iter().map(|asset| _asset_response(asset, false)).collect();
+        let recent = result
+            .recent
+            .iter()
+            .map(|asset| _asset_response(asset, false))
+            .collect();
+        let starred = result
+            .starred
+            .iter()
+            .map(|asset| _asset_response(asset, false))
+            .collect();
         Ok::<_, DomainError>(QuickAccessResponse {
             pinned: result
                 .pinned
@@ -332,7 +377,10 @@ async fn rename_drive_asset(
     };
     let result = _product_dependencies(&state)
         .drive
-        .rename_asset(UpdateAssetCommand { asset_id, filename: body.name })
+        .rename_asset(UpdateAssetCommand {
+            asset_id,
+            filename: body.name,
+        })
         .await
         .map(|asset| _asset_response(&asset, false));
     respond(result, |error| _domain_error_response(&headers, error))
@@ -350,7 +398,10 @@ async fn move_drive_asset(
     };
     let result = _product_dependencies(&state)
         .drive
-        .move_asset(MoveAssetCommand { asset_id, folder_id: body.folder_id })
+        .move_asset(MoveAssetCommand {
+            asset_id,
+            folder_id: body.folder_id,
+        })
         .await
         .map(|asset| _asset_response(&asset, false));
     respond(result, |error| _domain_error_response(&headers, error))
@@ -383,7 +434,10 @@ pub async fn _drive_breadcrumbs(
         let Some(folder) = dependencies.folders.get(&id).await? else {
             break;
         };
-        breadcrumbs.push(DriveBreadcrumbResponse { folder_id: Some(folder.id.clone()), name: folder.name.clone() });
+        breadcrumbs.push(DriveBreadcrumbResponse {
+            folder_id: Some(folder.id.clone()),
+            name: folder.name.clone(),
+        });
         current_id = folder.parent_id.clone();
     }
     breadcrumbs.reverse();
@@ -436,12 +490,17 @@ mod tests {
 
     mod quick_access_api {
         use axum::http::StatusCode;
-        use serde_json::{json, Value};
+        use serde_json::{Value, json};
 
         use crate::routes_sync::test_app::{app, call};
 
         fn ids(items: &Value) -> Vec<String> {
-            items.as_array().unwrap().iter().map(|item| item["folder"]["id"].as_str().unwrap().to_owned()).collect()
+            items
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|item| item["folder"]["id"].as_str().unwrap().to_owned())
+                .collect()
         }
 
         #[tokio::test]
@@ -455,14 +514,25 @@ mod tests {
 
             let (status, first) = call(&app, "PUT", &format!("/api/drive/folders/{docs_id}/pin"), None).await;
             assert_eq!((status, first["pin_position"].clone()), (StatusCode::OK, json!(1.0)));
-            let (_, second) = call(&app, "PUT", &format!("/api/drive/folders/{trips_id}/pin"), Some(json!({}))).await;
+            let (_, second) = call(
+                &app,
+                "PUT",
+                &format!("/api/drive/folders/{trips_id}/pin"),
+                Some(json!({})),
+            )
+            .await;
             assert_eq!(second["pin_position"], json!(2.0));
             // Pinning again without a position keeps the place.
             let (_, again) = call(&app, "PUT", &format!("/api/drive/folders/{docs_id}/pin"), None).await;
             assert_eq!(again["pin_position"], json!(1.0));
 
-            let (_, moved) =
-                call(&app, "PUT", &format!("/api/drive/folders/{trips_id}/pin"), Some(json!({"position": 0.5}))).await;
+            let (_, moved) = call(
+                &app,
+                "PUT",
+                &format!("/api/drive/folders/{trips_id}/pin"),
+                Some(json!({"position": 0.5})),
+            )
+            .await;
             assert_eq!(moved["pin_position"], json!(0.5));
             let (_, quick) = call(&app, "GET", "/api/drive/quick-access", None).await;
             assert_eq!(ids(&quick["pinned"]), [trips_id, docs_id]);
@@ -472,7 +542,12 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|item| (item["id"].as_str().unwrap().to_owned(), item["folder"]["pin_position"].clone()))
+                .map(|item| {
+                    (
+                        item["id"].as_str().unwrap().to_owned(),
+                        item["folder"]["pin_position"].clone(),
+                    )
+                })
                 .collect();
             assert_eq!(positions[trips_id], json!(0.5));
             assert_eq!(positions[docs_id], json!(1.0));
@@ -488,8 +563,13 @@ mod tests {
             let (_, repinned) = call(&app, "PUT", &format!("/api/drive/folders/{trips_id}/pin"), None).await;
             assert_eq!(repinned["pin_position"], json!(2.0));
 
-            let (status, _) =
-                call(&app, "PUT", &format!("/api/drive/folders/{docs_id}/pin"), Some(json!({"position": "first"}))).await;
+            let (status, _) = call(
+                &app,
+                "PUT",
+                &format!("/api/drive/folders/{docs_id}/pin"),
+                Some(json!({"position": "first"})),
+            )
+            .await;
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
             let (status, missing) = call(&app, "PUT", "/api/drive/folders/folder_missing/pin", None).await;
             assert_eq!(status, StatusCode::NOT_FOUND);
@@ -520,14 +600,28 @@ mod tests {
             let app = app(dir.path(), "local");
             let (_, folder) = call(&app, "POST", "/api/drive/folders", Some(json!({"name": "Docs"}))).await;
             let folder_id = folder["id"].as_str().unwrap();
-            call(&app, "POST", "/api/drive/folders", Some(json!({"name": "Sub", "parent_id": folder_id}))).await;
+            call(
+                &app,
+                "POST",
+                "/api/drive/folders",
+                Some(json!({"name": "Sub", "parent_id": folder_id})),
+            )
+            .await;
             call(&app, "PUT", &format!("/api/drive/folders/{folder_id}/pin"), None).await;
 
-            let (status, body) =
-                call(&app, "GET", "/api/drive/quick-access?recent_limit=0&starred_limit=500", None).await;
+            let (status, body) = call(
+                &app,
+                "GET",
+                "/api/drive/quick-access?recent_limit=0&starred_limit=500",
+                None,
+            )
+            .await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(body["pinned"][0]["item_count"], json!(1));
-            assert_eq!((body["recent"].clone(), body["starred"].clone()), (json!([]), json!([])));
+            assert_eq!(
+                (body["recent"].clone(), body["starred"].clone()),
+                (json!([]), json!([]))
+            );
             let (status, _) = call(&app, "GET", "/api/drive/quick-access?space=personal", None).await;
             assert_eq!(status, StatusCode::OK);
             let (status, body) = call(&app, "GET", "/api/drive/quick-access?space=family", None).await;

@@ -9,8 +9,8 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use tokio_util::sync::CancellationToken;
 
-use bento_adapters::db::clock::SystemClock;
 use bento_adapters::db::Database;
+use bento_adapters::db::clock::SystemClock;
 use bento_adapters::embeddings::{SQLiteEmbeddingMetadataContext, SQLiteEmbeddingTextCatalog};
 use bento_adapters::jobs::SQLiteJobQueue;
 use bento_adapters::media::{SQLiteBlobRefCatalog, SQLiteThumbnailCatalog};
@@ -19,41 +19,42 @@ use bento_adapters::ocr::{SQLiteOCRCompletionStore, SQLitePDFPageTextCatalog};
 use bento_adapters::repositories::{SQLiteAssetRepository, SqlAssetSourceRepository};
 use bento_adapters::search::sqlite_fts::SQLiteFTSSearchIndex;
 use bento_adapters::search::sqlite_vec::{SQLiteVecSearchIndex, SQLiteVecSearchIndexOptions};
+use bento_adapters::storage::cache::CachedBlobSourceMaterializer;
 use bento_application::indexing::embedding::{
-    EmbeddingIndex, EmbeddingIndexingOptions, EmbeddingIndexingService,
-    EmbeddingProvider as IndexingEmbeddingProvider,
+    EmbeddingIndex, EmbeddingIndexingOptions, EmbeddingIndexingService, EmbeddingProvider as IndexingEmbeddingProvider,
 };
 use bento_application::indexing::ocr::OCRIndexingOptions;
 use bento_application::indexing::reindex::{ReindexOptions, ReindexService};
 use bento_application::indexing::text::{TextExtractionOptions, TextExtractionService};
 use bento_application::indexing::{Flag, OCRIndexingService};
-use bento_adapters::storage::cache::CachedBlobSourceMaterializer;
 use bento_application::media::service::{BlobSourceMaterializerPort, MaterializedPath};
 use bento_application::media::{MediaProcessingService, ProcessingCompletionService};
-use bento_domain::storage::BlobRef;
 use bento_application::smart_search::reembed::{ReembedService, ReembedServiceOptions};
 use bento_domain::errors::DomainError;
 use bento_domain::settings_registry::embeddings_provider_choices;
-use bento_domain::smart_search::{follows_smart_search_status, legacy_space_id, EmbeddingSpace};
+use bento_domain::smart_search::{EmbeddingSpace, follows_smart_search_status, legacy_space_id};
+use bento_domain::storage::BlobRef;
 use bento_infrastructure::embedding_setup::{
-    build_worker_embedding, default_model_ports, BuildWorkerEmbeddingOptions, EmbeddingProvider, WorkerEmbedding,
+    BuildWorkerEmbeddingOptions, EmbeddingProvider, WorkerEmbedding, build_worker_embedding, default_model_ports,
 };
 use bento_infrastructure::mtproto::wiring::try_session_factory;
-use bento_ports::providers::EmbeddingProviderPort;
-use bento_ports::sync::AssetIndexRecorderPort;
 use bento_infrastructure::services::Services;
-use bento_infrastructure::settings::{get_settings, live_embeddings_provider, live_index_peer_assets, setting_locked, Settings};
+use bento_infrastructure::settings::{
+    Settings, get_settings, live_embeddings_provider, live_index_peer_assets, setting_locked,
+};
+use bento_ports::providers::EmbeddingProviderPort;
 use bento_ports::repositories::ClockPort;
+use bento_ports::sync::AssetIndexRecorderPort;
 
 use crate::dispatch::WorkerDispatcher;
-use crate::handlers_models::{build_model_download_handler, ModelDownloadHandlerOptions};
+use crate::handlers_models::{ModelDownloadHandlerOptions, build_model_download_handler};
 use crate::runtime::{WorkerHandle, WorkerMode, WorkerRuntime, WorkerRuntimeOptions};
 use crate::smart_search::{
     ReembedStatusObserver, RuntimeHooksPort, RuntimeStatusRelay, RuntimeStatusRelayOptions, SmartSearchSpaceJanitor,
     StatusLoader, WorkerSmartSearchHooks,
 };
 use crate::storage_pipeline::StoragePipelineJobHandler;
-use crate::sync_loop::{create_asset_index_recorder, SyncSnapshotJobHandler};
+use crate::sync_loop::{SyncSnapshotJobHandler, create_asset_index_recorder};
 use crate::telegram::TelegramJobHandlers;
 
 const LOGGER: &str = "bento.worker";
@@ -70,7 +71,11 @@ pub fn spawn_worker(services: Arc<Services>) -> Result<WorkerHandle, DomainError
 /// search status every tick: activation starts the server and removal stops it, with no restart.
 pub async fn run_worker(services: Arc<Services>, stop: CancellationToken) -> anyhow::Result<()> {
     // The dispatcher is built first: it attaches the status relay before the supervisor's first tick.
-    let runtime = Arc::new(WorkerRuntime::new(services, WorkerMode::Full, WorkerRuntimeOptions::default())?);
+    let runtime = Arc::new(WorkerRuntime::new(
+        services,
+        WorkerMode::Full,
+        WorkerRuntimeOptions::default(),
+    )?);
     run_worker_with(runtime, stop).await
 }
 
@@ -113,7 +118,11 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<Worker
     let jobs = Arc::new(SQLiteJobQueue::new(session_factory.clone(), clock.clone()));
     let assets = Arc::new(SQLiteAssetRepository::new(session_factory.clone()));
     let blob_refs = SQLiteBlobRefCatalog::new(session_factory.clone(), clock.clone());
-    let thumbnails = Arc::new(SQLiteThumbnailCatalog::new(session_factory.clone(), clock.clone(), blob_refs.clone()));
+    let thumbnails = Arc::new(SQLiteThumbnailCatalog::new(
+        session_factory.clone(),
+        clock.clone(),
+        blob_refs.clone(),
+    ));
     let blob_refs = Arc::new(blob_refs);
     let manifest = services.manifest.clone();
     let pipeline = services.storage_pipeline.clone();
@@ -187,14 +196,20 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<Worker
     let vec_index = Arc::new(SQLiteVecSearchIndex::new(
         session_factory.clone(),
         clock.clone(),
-        SQLiteVecSearchIndexOptions { dimensions: Some(worker_embedding.dimensions), ..Default::default() },
+        SQLiteVecSearchIndexOptions {
+            dimensions: Some(worker_embedding.dimensions),
+            ..Default::default()
+        },
     )?);
     let embedding = EmbeddingIndexingService::new(
         assets.clone(),
         blob_refs.clone(),
         resolver,
         indexing_provider(&worker_embedding.provider),
-        EmbeddingIndex { chunks: Some(vec_index.clone()), vectors: Some(vec_index.clone()) },
+        EmbeddingIndex {
+            chunks: Some(vec_index.clone()),
+            vectors: Some(vec_index.clone()),
+        },
         manifest,
         clock.clone(),
         EmbeddingIndexingOptions {
@@ -207,8 +222,9 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<Worker
             ..Default::default()
         },
     );
-    let runtime_hooks: Option<Arc<dyn RuntimeHooksPort>> =
-        worker_embedding.hooks().map(|hooks| Arc::new(hooks) as Arc<dyn RuntimeHooksPort>);
+    let runtime_hooks: Option<Arc<dyn RuntimeHooksPort>> = worker_embedding
+        .hooks()
+        .map(|hooks| Arc::new(hooks) as Arc<dyn RuntimeHooksPort>);
     let model_download = Arc::new(build_model_download_handler(ModelDownloadHandlerOptions {
         data_dir: &data_dir,
         session_factory: session_factory.clone(),
@@ -259,7 +275,11 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<Worker
     dispatcher.telegram = Some(Arc::new(TelegramJobHandlers::new(settings.clone())));
     dispatcher.storage_pipeline = Some(Arc::new(StoragePipelineJobHandler::new(pipeline)));
     dispatcher.sync_snapshot = Some(Arc::new(SyncSnapshotJobHandler::new(session_factory)));
-    dispatcher.processing = Some(Arc::new(ProcessingCompletionService::new(assets.clone(), jobs.clone(), clock)));
+    dispatcher.processing = Some(Arc::new(ProcessingCompletionService::new(
+        assets.clone(),
+        jobs.clone(),
+        clock,
+    )));
     dispatcher.reindex = Some(Arc::new(ReindexService::new(
         assets,
         jobs.clone(),
@@ -289,7 +309,10 @@ pub struct WorkerBlobMaterializer(pub Arc<CachedBlobSourceMaterializer>);
 impl BlobSourceMaterializerPort for WorkerBlobMaterializer {
     async fn materialize(&self, blob_ref: &BlobRef) -> Result<MaterializedPath, DomainError> {
         let materialized = self.0.materialize(blob_ref).await?;
-        Ok(MaterializedPath::with_guard(materialized.path.clone(), Box::new(materialized)))
+        Ok(MaterializedPath::with_guard(
+            materialized.path.clone(),
+            Box::new(materialized),
+        ))
     }
 }
 
@@ -319,7 +342,10 @@ fn provider_space(provider: &EmbeddingProvider) -> Option<EmbeddingSpace> {
 fn _space_janitor(services: &Services) -> Result<SmartSearchSpaceJanitor, DomainError> {
     let clock: Arc<dyn ClockPort> = Arc::new(SystemClock::default());
     let spaces = SQLiteVecSearchIndex::new(services.database.clone(), clock, SQLiteVecSearchIndexOptions::default())?;
-    Ok(SmartSearchSpaceJanitor::new(_status_loader(&services.settings), Arc::new(spaces)))
+    Ok(SmartSearchSpaceJanitor::new(
+        _status_loader(&services.settings),
+        Arc::new(spaces),
+    ))
 }
 
 /// The embedding space this worker writes: the served (or configured) smart search space, the legacy space of
@@ -395,7 +421,9 @@ fn _status_loader(settings: &Settings) -> StatusLoader {
         let settings = settings.clone();
         Box::pin(async move {
             let database = try_session_factory(&settings)?;
-            SQLiteSmartSearchStatusRepository::new(database, Arc::new(SystemClock::default())).load().await
+            SQLiteSmartSearchStatusRepository::new(database, Arc::new(SystemClock::default()))
+                .load()
+                .await
         })
     })
 }
@@ -418,7 +446,7 @@ pub fn main() -> anyhow::Result<()> {
 async fn stop_on_signals(stop: CancellationToken) {
     #[cfg(unix)]
     {
-        use tokio::signal::unix::{signal, SignalKind};
+        use tokio::signal::unix::{SignalKind, signal};
         let Ok(mut terminate) = signal(SignalKind::terminate()) else {
             let _ = tokio::signal::ctrl_c().await;
             stop.cancel();

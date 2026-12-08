@@ -17,7 +17,7 @@ use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::repositories::ClockPort;
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{python_json_dumps, query_models, ManifestEventModel, Model, PyJsonStyle};
+use crate::db::models::{ManifestEventModel, Model, PyJsonStyle, python_json_dumps, query_models};
 use crate::repositories::ids::new_id;
 use crate::repositories::mappers::manifest_event_from_model;
 
@@ -32,7 +32,11 @@ pub struct SQLiteManifestJournal {
 
 impl SQLiteManifestJournal {
     pub fn new(db: Database, clock: Arc<dyn ClockPort>, journal_dir: impl Into<PathBuf>) -> Self {
-        Self { db, clock, journal_dir: journal_dir.into() }
+        Self {
+            db,
+            clock,
+            journal_dir: journal_dir.into(),
+        }
     }
 
     pub fn journal_dir(&self) -> &Path {
@@ -87,7 +91,10 @@ impl SQLiteManifestJournal {
     /// Rewrite the whole mirror from the database (Python `_export_all`).
     pub fn export_all(&self) -> Result<(), DbError> {
         let events = self.db.with_conn(|conn| {
-            let sql = format!("{} ORDER BY manifest_events.rowid ASC", ManifestEventModel::select_sql());
+            let sql = format!(
+                "{} ORDER BY manifest_events.rowid ASC",
+                ManifestEventModel::select_sql()
+            );
             query_models::<ManifestEventModel>(conn, &sql, &[])?
                 .iter()
                 .map(manifest_event_from_model)
@@ -124,10 +131,16 @@ pub fn event_line(event: &ManifestEvent) -> String {
     let mut payload = Map::new();
     payload.insert("id".into(), JsonValue::String(event.id.clone()));
     payload.insert("type".into(), JsonValue::String(event.type_.as_str().to_string()));
-    payload.insert("entity_type".into(), JsonValue::String(event.entity_type.as_str().to_string()));
+    payload.insert(
+        "entity_type".into(),
+        JsonValue::String(event.entity_type.as_str().to_string()),
+    );
     payload.insert("entity_id".into(), JsonValue::String(event.entity_id.clone()));
     payload.insert("payload".into(), JsonValue::Object(event.payload.clone()));
-    payload.insert("created_at".into(), JsonValue::String(python_isoformat(&event.created_at)));
+    payload.insert(
+        "created_at".into(),
+        JsonValue::String(python_isoformat(&event.created_at)),
+    );
     python_json_dumps(&JsonValue::Object(payload), PyJsonStyle::JOURNAL)
 }
 
@@ -155,7 +168,7 @@ impl ManifestJournalPort for SQLiteManifestJournal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::{migrated_database, now, FixedClock};
+    use crate::db::test_support::{FixedClock, migrated_database, now};
 
     fn rows(path: &Path) -> Vec<JsonValue> {
         std::fs::read_to_string(path)
@@ -179,7 +192,12 @@ mod tests {
             .await
             .unwrap();
         manifest
-            .append(ManifestEventType::FolderCreated, ManifestEntityType::Folder, "folder_1", bento_domain::details! {"name" => "Docs"})
+            .append(
+                ManifestEventType::FolderCreated,
+                ManifestEntityType::Folder,
+                "folder_1",
+                bento_domain::details! {"name" => "Docs"},
+            )
             .await
             .unwrap();
 
@@ -190,10 +208,19 @@ mod tests {
         let second = std::fs::read_to_string(&target).unwrap();
         assert_eq!(first, second);
         let rows = rows(&target);
-        assert_eq!(rows.iter().map(|row| row["type"].as_str().unwrap()).collect::<Vec<_>>(), vec!["asset_created", "folder_created"]);
+        assert_eq!(
+            rows.iter().map(|row| row["type"].as_str().unwrap()).collect::<Vec<_>>(),
+            vec!["asset_created", "folder_created"]
+        );
         assert_eq!(rows[0]["payload"], serde_json::json!({"filename": "receipt.pdf"}));
         assert_eq!(rows[0]["created_at"], "2026-01-01T12:00:00+00:00");
-        assert!(first.lines().next().unwrap().starts_with("{\"created_at\": \"2026-01-01T12:00:00+00:00\", \"entity_id\": \"asset_1\""));
+        assert!(
+            first
+                .lines()
+                .next()
+                .unwrap()
+                .starts_with("{\"created_at\": \"2026-01-01T12:00:00+00:00\", \"entity_id\": \"asset_1\"")
+        );
     }
 
     #[tokio::test]
@@ -213,14 +240,22 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(
-            rows(&target).iter().map(|row| row["entity_id"].as_str().unwrap().to_string()).collect::<Vec<_>>(),
+            rows(&target)
+                .iter()
+                .map(|row| row["entity_id"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>(),
             vec!["asset_0", "asset_1", "asset_2"]
         );
         // A line appended to the mirror survives the next append, which a full re-export would have dropped.
         let mut file = std::fs::OpenOptions::new().append(true).open(&target).unwrap();
         file.write_all(b"{\"marker\": true}\n").unwrap();
         manifest
-            .append(ManifestEventType::FolderCreated, ManifestEntityType::Folder, "folder_1", Map::new())
+            .append(
+                ManifestEventType::FolderCreated,
+                ManifestEntityType::Folder,
+                "folder_1",
+                Map::new(),
+            )
             .await
             .unwrap();
         let rows = rows(&target);

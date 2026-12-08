@@ -80,7 +80,9 @@ pub fn try_resolve_executable(
     }
     let search_path = match environ {
         Some(environ) => environ.get("PATH").cloned().unwrap_or_default(),
-        None => std::env::var_os("PATH").and_then(|value| value.into_string().ok()).unwrap_or_default(),
+        None => std::env::var_os("PATH")
+            .and_then(|value| value.into_string().ok())
+            .unwrap_or_default(),
     };
     let on_windows = windows.unwrap_or(cfg!(windows));
     let candidates: Vec<String> = if !on_windows || name.to_lowercase().ends_with(".exe") {
@@ -91,7 +93,11 @@ pub fn try_resolve_executable(
     let current = current_directory();
     let mut seen: HashSet<String> = HashSet::new();
     for entry in search_path.split(PATH_SEPARATOR) {
-        let directory = if on_windows { entry.trim().trim_matches('"') } else { entry };
+        let directory = if on_windows {
+            entry.trim().trim_matches('"')
+        } else {
+            entry
+        };
         if directory.is_empty() || !Path::new(directory).is_absolute() {
             continue;
         }
@@ -123,7 +129,11 @@ fn realpath(path: &Path) -> PathBuf {
 /// `os.path.normcase`: case-folded on Windows, unchanged elsewhere.
 fn normcase(path: &Path) -> String {
     let text = path.to_string_lossy();
-    if cfg!(windows) { text.to_lowercase().replace('/', "\\") } else { text.into_owned() }
+    if cfg!(windows) {
+        text.to_lowercase().replace('/', "\\")
+    } else {
+        text.into_owned()
+    }
 }
 
 /// `os.path.abspath` of an absolute path: lexical normalization (`.`, `..`, repeated separators).
@@ -165,7 +175,10 @@ mod tests {
     use super::*;
 
     fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-        pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
     }
 
     #[test]
@@ -210,8 +223,11 @@ mod tests {
         std::fs::create_dir_all(directory).unwrap();
         let path = directory.join(name);
         std::fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(if executable { 0o755 } else { 0o644 }))
-            .unwrap();
+        std::fs::set_permissions(
+            &path,
+            std::fs::Permissions::from_mode(if executable { 0o755 } else { 0o644 }),
+        )
+        .unwrap();
         path
     }
 
@@ -228,17 +244,29 @@ mod tests {
         let real_dir = real.parent().unwrap().to_str().unwrap();
         let search = ["", ".", "downloads", not_executable_dir, real_dir].join(":");
         let path = env(&[("PATH", search.as_str())]);
-        assert_eq!(resolve_executable("ffmpeg", Some(&path), Some(false)), Some(real.to_string_lossy().into_owned()));
-        assert_eq!(resolve_executable("ffmpeg", Some(&env(&[("PATH", ".")])), Some(false)), None);
+        assert_eq!(
+            resolve_executable("ffmpeg", Some(&path), Some(false)),
+            Some(real.to_string_lossy().into_owned())
+        );
+        assert_eq!(
+            resolve_executable("ffmpeg", Some(&env(&[("PATH", ".")])), Some(false)),
+            None
+        );
         assert_eq!(resolve_executable("ffmpeg", Some(&env(&[])), Some(false)), None);
-        let with_planted = env(&[("PATH", format!("{}:{search}", planted.parent().unwrap().to_str().unwrap()).as_str())]);
+        let with_planted = env(&[(
+            "PATH",
+            format!("{}:{search}", planted.parent().unwrap().to_str().unwrap()).as_str(),
+        )]);
         assert_eq!(
             resolve_executable("ffmpeg", Some(&with_planted), Some(false)),
             Some(planted.to_string_lossy().into_owned())
         );
         let real_text = real.to_string_lossy().into_owned();
         for name in ["", "./ffmpeg", "bin/ffmpeg", real_text.as_str()] {
-            assert_eq!(try_resolve_executable(name, Some(&path), None), Err(InvalidExecutableName));
+            assert_eq!(
+                try_resolve_executable(name, Some(&path), None),
+                Err(InvalidExecutableName)
+            );
             assert_eq!(resolve_executable(name, Some(&path), None), None);
         }
     }
@@ -249,8 +277,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         tool(&tmp.path().join("bin"), "ffmpeg.bat", true);
         let exe = tool(&tmp.path().join("bin"), "ffmpeg.exe", true);
-        let quoted = env(&[("PATH", format!("\"{}\"", exe.parent().unwrap().to_str().unwrap()).as_str())]);
-        assert_eq!(resolve_executable("ffmpeg", Some(&quoted), Some(true)), Some(exe.to_string_lossy().into_owned()));
+        let quoted = env(&[(
+            "PATH",
+            format!("\"{}\"", exe.parent().unwrap().to_str().unwrap()).as_str(),
+        )]);
+        assert_eq!(
+            resolve_executable("ffmpeg", Some(&quoted), Some(true)),
+            Some(exe.to_string_lossy().into_owned())
+        );
         std::fs::remove_file(&exe).unwrap();
         let plain = env(&[("PATH", exe.parent().unwrap().to_str().unwrap())]);
         assert_eq!(resolve_executable("ffmpeg", Some(&plain), Some(true)), None);

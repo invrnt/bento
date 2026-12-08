@@ -73,7 +73,10 @@ impl AssetIndexData {
         let vectors = SQLiteVecSearchIndex::new(
             db.clone(),
             clock.clone(),
-            SQLiteVecSearchIndexOptions { dimensions: vector_dimensions, ..Default::default() },
+            SQLiteVecSearchIndexOptions {
+                dimensions: vector_dimensions,
+                ..Default::default()
+            },
         )
         .expect("vector index options are valid: positive dimensions and no default space");
         Self {
@@ -112,11 +115,16 @@ impl AssetIndexData {
             "SELECT DISTINCT asset_id FROM pdf_pages".to_owned(),
             format!("SELECT DISTINCT asset_id FROM {CHUNKS_TABLE}"),
         ] {
-            let params: Vec<SqlValue> =
-                if sql.contains('?') { vec![SqlValue::Text(DOCUMENT_TEXT_SOURCE.to_owned())] } else { Vec::new() };
+            let params: Vec<SqlValue> = if sql.contains('?') {
+                vec![SqlValue::Text(DOCUMENT_TEXT_SOURCE.to_owned())]
+            } else {
+                Vec::new()
+            };
             let mut statement = conn.prepare(&sql).map_err(sql_error)?;
             let rows = statement
-                .query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, SqlValue>(0))
+                .query_map(rusqlite::params_from_iter(params.iter()), |row| {
+                    row.get::<_, SqlValue>(0)
+                })
                 .map_err(sql_error)?;
             for row in rows {
                 match row.map_err(sql_error)? {
@@ -169,7 +177,9 @@ impl AssetIndexData {
         let owned = asset_id.to_owned();
         run_blocking(&self.db, move |db| {
             session_scope(db, |conn| {
-                conn.execute("DELETE FROM pdf_pages WHERE asset_id = ?", [&owned]).map(|_| ()).map_err(sql_error)
+                conn.execute("DELETE FROM pdf_pages WHERE asset_id = ?", [&owned])
+                    .map(|_| ())
+                    .map_err(sql_error)
             })
         })
         .await?;
@@ -182,14 +192,16 @@ impl AssetIndexData {
         let owned = asset_id.to_owned();
         run_blocking(&self.db, move |db| {
             session_scope(db, |conn| {
-                conn.execute("DELETE FROM ocr_blocks WHERE asset_id = ?", [&owned]).map_err(sql_error)?;
+                conn.execute("DELETE FROM ocr_blocks WHERE asset_id = ?", [&owned])
+                    .map_err(sql_error)?;
                 conn.execute(
                     "DELETE FROM asset_text WHERE asset_id = ? AND source = ?",
                     [owned.as_str(), OCR_TEXT_SOURCE],
                 )
                 .map_err(sql_error)?;
                 if replace_pages {
-                    conn.execute("DELETE FROM pdf_pages WHERE asset_id = ?", [&owned]).map_err(sql_error)?;
+                    conn.execute("DELETE FROM pdf_pages WHERE asset_id = ?", [&owned])
+                        .map_err(sql_error)?;
                 }
                 Ok(())
             })
@@ -239,8 +251,10 @@ impl AssetIndexData {
         };
         let active = self.local_active_space_id().await?;
         let decision = peer_vector_decision(active.as_deref(), synced.space_id.as_deref(), synced.dimensions);
-        let space_id =
-            synced.space_id.clone().unwrap_or_else(|| unknown_peer_space_id(&synced.provider, synced.dimensions));
+        let space_id = synced
+            .space_id
+            .clone()
+            .unwrap_or_else(|| unknown_peer_space_id(&synced.provider, synced.dimensions));
         let record = EmbeddingRecord {
             id: truncate(&format!("embsync_{asset_id}"), 64),
             asset_id: asset_id.to_owned(),
@@ -288,7 +302,10 @@ fn read_text(conn: &Connection, asset_ids: &[String]) -> Result<BTreeMap<String,
             .map_err(sql_error)?;
         let rows = statement
             .query_map(rusqlite::params_from_iter(ids.iter()), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?.unwrap_or_default()))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                ))
             })
             .map_err(sql_error)?;
         for row in rows {
@@ -309,7 +326,10 @@ fn read_text(conn: &Connection, asset_ids: &[String]) -> Result<BTreeMap<String,
             .map_err(sql_error)?;
         let rows = statement
             .query_map(rusqlite::params_from_iter(params.iter()), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?.unwrap_or_default()))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                ))
             })
             .map_err(sql_error)?;
         for row in rows {
@@ -330,12 +350,19 @@ fn read_text(conn: &Connection, asset_ids: &[String]) -> Result<BTreeMap<String,
             .map_err(sql_error)?;
         let rows = statement
             .query_map(rusqlite::params_from_iter(ids.iter()), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, Option<String>>(2)?))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
             })
             .map_err(sql_error)?;
         for row in rows {
             let (asset_id, page_number, text) = row.map_err(sql_error)?;
-            pages.entry(asset_id).or_default().push((page_number, text.unwrap_or_default()));
+            pages
+                .entry(asset_id)
+                .or_default()
+                .push((page_number, text.unwrap_or_default()));
         }
     }
     let ids: BTreeSet<&String> = blocks.keys().chain(pages.keys()).collect();
@@ -356,8 +383,10 @@ fn read_embeddings(
     let active = active_space_id(conn)?;
     let mut result = BTreeMap::new();
     for (asset_id, stored) in stored_embeddings(conn, asset_ids)? {
-        let Some(chosen) =
-            stored.iter().find(|item| Some(&item.space_id) == active.as_ref()).or_else(|| stored.first())
+        let Some(chosen) = stored
+            .iter()
+            .find(|item| Some(&item.space_id) == active.as_ref())
+            .or_else(|| stored.first())
         else {
             continue;
         };
@@ -404,7 +433,13 @@ fn parse_embedding(value: &Value) -> Result<SyncedEmbedding, &'static str> {
             pages.push(None);
         }
     }
-    Ok(SyncedEmbedding { provider, dimensions, space_id, vectors, pages })
+    Ok(SyncedEmbedding {
+        provider,
+        dimensions,
+        space_id,
+        vectors,
+        pages,
+    })
 }
 
 /// The peer's space id, or `None` (unknown space) when missing, malformed or not matching the vector.
@@ -421,7 +456,10 @@ fn embedding_value(stored: &StoredEmbedding) -> Value {
     let mut value = Map::new();
     value.insert("provider".to_owned(), Value::String(stored.provider.clone()));
     value.insert("dimensions".to_owned(), Value::from(stored.dimensions));
-    value.insert("vector_b64_f32".to_owned(), Value::String(b64url_encode(&stored.chunks[0].vector)));
+    value.insert(
+        "vector_b64_f32".to_owned(),
+        Value::String(b64url_encode(&stored.chunks[0].vector)),
+    );
     if !is_unknown_peer_space(&stored.space_id) {
         value.insert("space".to_owned(), Value::String(stored.space_id.clone()));
     }
@@ -528,7 +566,10 @@ mod tests {
 
     #[test]
     fn peer_spaces_must_be_well_formed_and_match_the_vector() {
-        assert_eq!(valid_space(Some(&json!("legacy:mock/2")), 2).as_deref(), Some("legacy:mock/2"));
+        assert_eq!(
+            valid_space(Some(&json!("legacy:mock/2")), 2).as_deref(),
+            Some("legacy:mock/2")
+        );
         assert_eq!(valid_space(Some(&json!("legacy:mock/3")), 2), None);
         assert_eq!(valid_space(Some(&json!("garbage")), 2), None);
         assert_eq!(valid_space(Some(&json!(unknown_peer_space_id("mock", 2))), 2), None);
@@ -538,7 +579,11 @@ mod tests {
 
     #[test]
     fn embedding_values_omit_unknown_spaces_and_single_chunks() {
-        let chunk = crate::search::sqlite_vec::StoredChunk { chunk_no: 0, page: None, vector: vec![0, 0, 128, 63] };
+        let chunk = crate::search::sqlite_vec::StoredChunk {
+            chunk_no: 0,
+            page: None,
+            vector: vec![0, 0, 128, 63],
+        };
         let stored = StoredEmbedding {
             space_id: unknown_peer_space_id("mock", 1),
             asset_id: "a".into(),
@@ -546,14 +591,27 @@ mod tests {
             dimensions: 1,
             chunks: vec![chunk.clone()],
         };
-        assert_eq!(embedding_value(&stored), json!({"provider": "mock", "dimensions": 1, "vector_b64_f32": "AACAPw"}));
+        assert_eq!(
+            embedding_value(&stored),
+            json!({"provider": "mock", "dimensions": 1, "vector_b64_f32": "AACAPw"})
+        );
         let stored = StoredEmbedding {
             space_id: "legacy:mock/1".into(),
-            chunks: vec![chunk.clone(), crate::search::sqlite_vec::StoredChunk { chunk_no: 1, page: Some(3), ..chunk }],
+            chunks: vec![
+                chunk.clone(),
+                crate::search::sqlite_vec::StoredChunk {
+                    chunk_no: 1,
+                    page: Some(3),
+                    ..chunk
+                },
+            ],
             ..stored
         };
         let value = embedding_value(&stored);
         assert_eq!(value["space"], "legacy:mock/1");
-        assert_eq!(value["chunks"][1], json!({"chunk_no": 1, "page": 3, "vector_b64_f32": "AACAPw"}));
+        assert_eq!(
+            value["chunks"][1],
+            json!({"chunk_no": 1, "page": 3, "vector_b64_f32": "AACAPw"})
+        );
     }
 }

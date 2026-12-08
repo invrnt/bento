@@ -125,7 +125,10 @@ pub fn sniff_pack_format(data: &[u8]) -> PackFormat {
 /// Encode `entries` into a deterministic `BTP1` pack sorted ascending by `asset_id` UTF-8.
 pub fn encode_pack(entries: &[PackEntryInput]) -> Result<Vec<u8>, DomainError> {
     if entries.is_empty() {
-        return Err(DomainError::validation_failed("Thumbnail pack requires at least one entry", None));
+        return Err(DomainError::validation_failed(
+            "Thumbnail pack requires at least one entry",
+            None,
+        ));
     }
     if entries.len() as i64 > MAX_PACK_ENTRIES {
         return Err(DomainError::validation_failed(
@@ -251,7 +254,9 @@ pub fn decode_pack_index(data: &[u8]) -> Result<ParsedPackIndex, DomainError> {
             return Err(integrity());
         }
         let start = cursor as usize;
-        let asset_id = std::str::from_utf8(&data[start..start + id_len as usize]).map_err(|_| integrity())?.to_string();
+        let asset_id = std::str::from_utf8(&data[start..start + id_len as usize])
+            .map_err(|_| integrity())?
+            .to_string();
         cursor += id_len;
         if !seen_ids.insert(asset_id.clone()) {
             return Err(integrity());
@@ -273,7 +278,14 @@ pub fn decode_pack_index(data: &[u8]) -> Result<ParsedPackIndex, DomainError> {
             return Err(integrity());
         }
         ranges.push((offset, offset + length));
-        entries.push(PackIndexEntry { asset_id, width, height, fmt, offset, length });
+        entries.push(PackIndexEntry {
+            asset_id,
+            width,
+            height,
+            fmt,
+            offset,
+            length,
+        });
     }
 
     if cursor != payload_offset {
@@ -290,7 +302,11 @@ pub fn decode_pack_index(data: &[u8]) -> Result<ParsedPackIndex, DomainError> {
         prev_end = end;
     }
 
-    Ok(ParsedPackIndex { entries, payload_offset, total_bytes })
+    Ok(ParsedPackIndex {
+        entries,
+        payload_offset,
+        total_bytes,
+    })
 }
 
 pub fn extract_entry(pack_bytes: &[u8], entry: &PackIndexEntry, payload_offset: i64) -> Result<Vec<u8>, DomainError> {
@@ -308,7 +324,13 @@ mod tests {
     use crate::errors::{INTEGRITY_FAILED, VALIDATION_FAILED};
 
     fn input(asset_id: &str, width: i64, height: i64, fmt: PackFormat, data: &[u8]) -> PackEntryInput {
-        PackEntryInput { asset_id: asset_id.into(), width, height, fmt, data: data.to_vec() }
+        PackEntryInput {
+            asset_id: asset_id.into(),
+            width,
+            height,
+            fmt,
+            data: data.to_vec(),
+        }
     }
 
     fn record(width: u16, height: u16, fmt: u8, reserved: u8, offset: u32, length: u32) -> Vec<u8> {
@@ -344,11 +366,26 @@ mod tests {
 
         let parsed = decode_pack_index(&raw).unwrap();
         assert_eq!(parsed.total_bytes, raw.len() as i64);
-        let shape: Vec<(&str, i64, i64, PackFormat)> =
-            parsed.entries.iter().map(|e| (e.asset_id.as_str(), e.width, e.height, e.fmt)).collect();
-        assert_eq!(shape, vec![("asset_a", 192, 256, PackFormat::Webp), ("asset_b", 256, 192, PackFormat::Jpeg)]);
-        assert_eq!(extract_entry(&raw, &parsed.entries[0], parsed.payload_offset).unwrap(), webp_bytes);
-        assert_eq!(extract_entry(&raw, &parsed.entries[1], parsed.payload_offset).unwrap(), jpeg_bytes);
+        let shape: Vec<(&str, i64, i64, PackFormat)> = parsed
+            .entries
+            .iter()
+            .map(|e| (e.asset_id.as_str(), e.width, e.height, e.fmt))
+            .collect();
+        assert_eq!(
+            shape,
+            vec![
+                ("asset_a", 192, 256, PackFormat::Webp),
+                ("asset_b", 256, 192, PackFormat::Jpeg)
+            ]
+        );
+        assert_eq!(
+            extract_entry(&raw, &parsed.entries[0], parsed.payload_offset).unwrap(),
+            webp_bytes
+        );
+        assert_eq!(
+            extract_entry(&raw, &parsed.entries[1], parsed.payload_offset).unwrap(),
+            jpeg_bytes
+        );
     }
 
     #[test]
@@ -365,16 +402,29 @@ mod tests {
     #[test]
     fn encode_pack_rejects_empty_duplicates_and_bounds() {
         assert_eq!(encode_pack(&[]).unwrap_err().code, VALIDATION_FAILED);
-        let duplicates =
-            [input("asset_1", 10, 10, PackFormat::Webp, b"a"), input("asset_1", 10, 10, PackFormat::Webp, b"b")];
+        let duplicates = [
+            input("asset_1", 10, 10, PackFormat::Webp, b"a"),
+            input("asset_1", 10, 10, PackFormat::Webp, b"b"),
+        ];
         assert_eq!(encode_pack(&duplicates).unwrap_err().code, VALIDATION_FAILED);
         let big = vec![b'x'; MAX_PACK_ENTRY_BYTES as usize + 1];
-        assert_eq!(encode_pack(&[input("asset_1", 10, 10, PackFormat::Webp, &big)]).unwrap_err().code, VALIDATION_FAILED);
-        let many: Vec<PackEntryInput> =
-            (0..=MAX_PACK_ENTRIES).map(|i| input(&format!("asset_{i}"), 10, 10, PackFormat::Webp, b"x")).collect();
+        assert_eq!(
+            encode_pack(&[input("asset_1", 10, 10, PackFormat::Webp, &big)])
+                .unwrap_err()
+                .code,
+            VALIDATION_FAILED
+        );
+        let many: Vec<PackEntryInput> = (0..=MAX_PACK_ENTRIES)
+            .map(|i| input(&format!("asset_{i}"), 10, 10, PackFormat::Webp, b"x"))
+            .collect();
         assert_eq!(encode_pack(&many).unwrap_err().code, VALIDATION_FAILED);
         let long_id = "a".repeat(MAX_ASSET_ID_BYTES as usize + 1);
-        assert_eq!(encode_pack(&[input(&long_id, 1, 1, PackFormat::Webp, b"x")]).unwrap_err().code, VALIDATION_FAILED);
+        assert_eq!(
+            encode_pack(&[input(&long_id, 1, 1, PackFormat::Webp, b"x")])
+                .unwrap_err()
+                .code,
+            VALIDATION_FAILED
+        );
     }
 
     #[test]
@@ -386,7 +436,10 @@ mod tests {
         bad_magic.extend_from_slice(&valid[4..]);
         assert_eq!(decode_pack_index(&bad_magic).unwrap_err().code, INTEGRITY_FAILED);
         // Truncated payload
-        assert_eq!(decode_pack_index(&valid[..valid.len() - 1]).unwrap_err().code, INTEGRITY_FAILED);
+        assert_eq!(
+            decode_pack_index(&valid[..valid.len() - 1]).unwrap_err().code,
+            INTEGRITY_FAILED
+        );
         // Overlapping slices in crafted pack
         let mut idx = vec![1, b'a'];
         idx.extend(record(10, 10, 1, 0, 0, 5));
@@ -419,8 +472,14 @@ mod tests {
     fn extract_rejects_out_of_range_entries() {
         let raw = encode_pack(&[input("a", 1, 1, PackFormat::Webp, b"xyz")]).unwrap();
         let parsed = decode_pack_index(&raw).unwrap();
-        let entry = PackIndexEntry { length: 10, ..parsed.entries[0].clone() };
-        assert_eq!(extract_entry(&raw, &entry, parsed.payload_offset).unwrap_err().code, INTEGRITY_FAILED);
+        let entry = PackIndexEntry {
+            length: 10,
+            ..parsed.entries[0].clone()
+        };
+        assert_eq!(
+            extract_entry(&raw, &entry, parsed.payload_offset).unwrap_err().code,
+            INTEGRITY_FAILED
+        );
     }
 
     #[test]

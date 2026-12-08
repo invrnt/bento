@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use bento_ports::device::TimeZonePort;
 
-use crate::android::bridge::{time_zone_id, TimeZoneBridge};
+use crate::android::bridge::{TimeZoneBridge, time_zone_id};
 
 pub struct BridgeTimeZone {
     bridge: Arc<dyn TimeZoneBridge>,
@@ -43,7 +43,12 @@ mod tests {
 
     #[test]
     fn current_zone_comes_from_the_bridge() {
-        assert_eq!(BridgeTimeZone::new(Arc::new(Zone("America/Bogota"))).current_zone().as_deref(), Some("America/Bogota"));
+        assert_eq!(
+            BridgeTimeZone::new(Arc::new(Zone("America/Bogota")))
+                .current_zone()
+                .as_deref(),
+            Some("America/Bogota")
+        );
         assert_eq!(BridgeTimeZone::new(Arc::new(Zone("not a zone"))).current_zone(), None);
     }
 }

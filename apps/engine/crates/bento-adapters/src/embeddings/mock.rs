@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use bento_domain::errors::DomainError;
-use bento_domain::indexing::{sha1_hex, EmbeddingRecord};
+use bento_domain::indexing::{EmbeddingRecord, sha1_hex};
 use bento_domain::smart_search::Vector;
 use sha2::{Digest, Sha256};
 
@@ -21,7 +21,10 @@ impl MockEmbeddingProvider {
         if dimensions < 1 {
             return Err(DomainError::validation_failed("dimensions must be positive", None));
         }
-        Ok(Self { dimensions, provider_name: provider_name.into() })
+        Ok(Self {
+            dimensions,
+            provider_name: provider_name.into(),
+        })
     }
 
     pub fn dimensions(&self) -> i64 {
@@ -40,7 +43,11 @@ impl MockEmbeddingProvider {
         Ok(self.embed(asset_id, text, "text"))
     }
 
-    pub async fn embed_image(&self, asset_id: &str, image_path: &Path) -> Result<(EmbeddingRecord, Vector), DomainError> {
+    pub async fn embed_image(
+        &self,
+        asset_id: &str,
+        image_path: &Path,
+    ) -> Result<(EmbeddingRecord, Vector), DomainError> {
         let seed = match std::fs::read(image_path) {
             Ok(bytes) if image_path.exists() => hex::encode(bytes),
             _ => image_path.display().to_string(),

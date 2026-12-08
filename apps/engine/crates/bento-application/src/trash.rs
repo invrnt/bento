@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::JobType;
-use bento_domain::spaces::{with_space, PERSONAL_SPACE_ID};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, with_space};
 use bento_domain::storage::StorageBackend;
 use bento_domain::trash::{TrashItem, TrashItemType};
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
@@ -30,8 +30,10 @@ pub const TRASH_PURGE_MAX_ATTEMPTS: i64 = 10;
 
 /// Errors that mean "the remote store cannot delete right now" (`_REMOTE_UNAVAILABLE`).
 fn remote_unavailable(error: &DomainError) -> bool {
-    matches!(error.code.as_str(), "storage_unavailable" | "telegram_flood_wait" | "vault_locked" | "vault_not_found")
-        || error.is_telegram_account()
+    matches!(
+        error.code.as_str(),
+        "storage_unavailable" | "telegram_flood_wait" | "vault_locked" | "vault_not_found"
+    ) || error.is_telegram_account()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -100,14 +102,29 @@ impl TrashService {
         clock: Arc<dyn ClockPort>,
         search_indexes: Vec<Arc<dyn SearchIndexPort>>,
     ) -> Self {
-        Self { catalog, cache, local_files, remote, jobs, clock, search_indexes }
+        Self {
+            catalog,
+            cache,
+            local_files,
+            remote,
+            jobs,
+            clock,
+            search_indexes,
+        }
     }
 
     /// Python defaults: `cursor = None`, `limit = 50`.
-    pub async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<TrashEntry>, Option<String>), DomainError> {
+    pub async fn list(
+        &self,
+        cursor: Option<&str>,
+        limit: i64,
+    ) -> Result<(Vec<TrashEntry>, Option<String>), DomainError> {
         let (items, next_cursor) = self.catalog.list(cursor, limit).await?;
-        let asset_ids: Vec<String> =
-            items.iter().filter(|item| item.type_ == TrashItemType::Asset).map(|item| item.id.clone()).collect();
+        let asset_ids: Vec<String> = items
+            .iter()
+            .filter(|item| item.type_ == TrashItemType::Asset)
+            .map(|item| item.id.clone())
+            .collect();
         let with_thumbnails = self.catalog.thumbnail_asset_ids(&asset_ids).await?;
         let entries = items
             .into_iter()
@@ -153,8 +170,13 @@ impl TrashService {
         let mut deferred: Vec<String> = Vec::new();
         let mut attempted: HashSet<String> = HashSet::new();
         loop {
-            let ids: Vec<String> =
-                self.catalog.trashed_ids(500).await?.into_iter().filter(|id| !attempted.contains(id)).collect();
+            let ids: Vec<String> = self
+                .catalog
+                .trashed_ids(500)
+                .await?
+                .into_iter()
+                .filter(|id| !attempted.contains(id))
+                .collect();
             if ids.is_empty() {
                 break;
             }
@@ -187,7 +209,10 @@ impl TrashService {
                 JobType::TrashPurge,
                 TRASH_PURGE_PRIORITY,
                 with_space(&payload, PERSONAL_SPACE_ID),
-                EnqueueOptions { asset_id: None, max_attempts: TRASH_PURGE_MAX_ATTEMPTS },
+                EnqueueOptions {
+                    asset_id: None,
+                    max_attempts: TRASH_PURGE_MAX_ATTEMPTS,
+                },
             )
             .await?;
         Ok(())
@@ -253,7 +278,10 @@ impl TrashService {
 /// Order-preserving de-duplication that drops empty ids.
 fn unique(ids: &[String]) -> Vec<String> {
     let mut seen = HashSet::new();
-    ids.iter().filter(|id| !id.is_empty() && seen.insert((*id).clone())).cloned().collect()
+    ids.iter()
+        .filter(|id| !id.is_empty() && seen.insert((*id).clone()))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -306,7 +334,11 @@ mod tests {
 
     #[async_trait]
     impl TrashCatalogPort for FakeCatalog {
-        async fn list(&self, _cursor: Option<&str>, _limit: i64) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
+        async fn list(
+            &self,
+            _cursor: Option<&str>,
+            _limit: i64,
+        ) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
             Ok((Vec::new(), None))
         }
         async fn restore(&self, ids: &[String]) -> Result<i64, DomainError> {
@@ -328,7 +360,11 @@ mod tests {
         async fn expand(&self, ids: &[String]) -> Result<PurgeScope, DomainError> {
             let items = self.items.lock();
             let top: Vec<String> = ids.iter().filter(|id| items.contains_key(*id)).cloned().collect();
-            Ok(PurgeScope { asset_ids: top.clone(), top_level_ids: top, folder_ids: Vec::new() })
+            Ok(PurgeScope {
+                asset_ids: top.clone(),
+                top_level_ids: top,
+                folder_ids: Vec::new(),
+            })
         }
         async fn purge_blobs(&self, asset_ids: &[String]) -> Result<Vec<PurgeBlob>, DomainError> {
             let items = self.items.lock();
@@ -336,7 +372,10 @@ mod tests {
             Ok(asset_ids
                 .iter()
                 .flat_map(|id| items.get(id).cloned().unwrap_or_default())
-                .map(|blob| PurgeBlob { remote_deleted: deleted.contains(&blob.blob_ref.id), blob_ref: blob.blob_ref })
+                .map(|blob| PurgeBlob {
+                    remote_deleted: deleted.contains(&blob.blob_ref.id),
+                    blob_ref: blob.blob_ref,
+                })
                 .collect())
         }
         async fn mark_remote_deleted(&self, blob_ids: &[String]) -> Result<(), DomainError> {
@@ -433,7 +472,10 @@ mod tests {
     fn harness() -> Harness {
         let catalog = Arc::new(FakeCatalog::default());
         let cache = Arc::new(FakeCache::default());
-        let remote = Arc::new(FakeRemote { fail_with: Mutex::new(None), deleted: Mutex::new(Vec::new()) });
+        let remote = Arc::new(FakeRemote {
+            fail_with: Mutex::new(None),
+            deleted: Mutex::new(Vec::new()),
+        });
         let jobs = Arc::new(MemoryJobs::default());
         let provider_remote = remote.clone();
         let provider: RemoteStoreProvider =
@@ -447,41 +489,85 @@ mod tests {
             Arc::new(TickingClock::default()),
             Vec::new(),
         );
-        Harness { service, catalog, cache, remote, jobs }
+        Harness {
+            service,
+            catalog,
+            cache,
+            remote,
+            jobs,
+        }
     }
 
     fn trash(catalog: &FakeCatalog, id: &str, blobs: Vec<BlobRef>) {
         catalog.items.lock().insert(
             id.to_string(),
-            blobs.into_iter().map(|blob_ref| PurgeBlob { blob_ref, remote_deleted: false }).collect(),
+            blobs
+                .into_iter()
+                .map(|blob_ref| PurgeBlob {
+                    blob_ref,
+                    remote_deleted: false,
+                })
+                .collect(),
         );
     }
 
     #[tokio::test]
     async fn purge_deletes_remote_parts_and_local_copies() {
         let h = harness();
-        trash(&h.catalog, "ast_remote", vec![blob("blb_r", "ast_remote", StorageBackend::Telegram, 2)]);
-        trash(&h.catalog, "ast_local", vec![blob("blb_l", "ast_local", StorageBackend::Local, 0)]);
+        trash(
+            &h.catalog,
+            "ast_remote",
+            vec![blob("blb_r", "ast_remote", StorageBackend::Telegram, 2)],
+        );
+        trash(
+            &h.catalog,
+            "ast_local",
+            vec![blob("blb_l", "ast_local", StorageBackend::Local, 0)],
+        );
 
-        let ids = ["ast_remote".to_string(), "ast_local".to_string(), "ast_remote".to_string(), String::new()];
+        let ids = [
+            "ast_remote".to_string(),
+            "ast_local".to_string(),
+            "ast_remote".to_string(),
+            String::new(),
+        ];
         let result = h.service.purge(&ids, true).await.unwrap();
 
-        assert_eq!(result, PurgeResult { purged: 2, deferred: Vec::new() });
+        assert_eq!(
+            result,
+            PurgeResult {
+                purged: 2,
+                deferred: Vec::new()
+            }
+        );
         assert_eq!(*h.remote.deleted.lock(), vec!["blb_r".to_string()]);
         assert_eq!(*h.cache.removed.lock(), vec!["blb_r".to_string(), "blb_l".to_string()]);
-        assert_eq!(*h.cache.released.lock(), vec![PathBuf::from("/data/uploads/objects/blb_l")]);
+        assert_eq!(
+            *h.cache.released.lock(),
+            vec![PathBuf::from("/data/uploads/objects/blb_l")]
+        );
         assert!(h.jobs.enqueued().is_empty());
     }
 
     #[tokio::test]
     async fn unavailable_remote_defers_the_item_and_queues_a_retry() {
         let h = harness();
-        trash(&h.catalog, "ast_remote", vec![blob("blb_r", "ast_remote", StorageBackend::Telegram, 1)]);
+        trash(
+            &h.catalog,
+            "ast_remote",
+            vec![blob("blb_r", "ast_remote", StorageBackend::Telegram, 1)],
+        );
         *h.remote.fail_with.lock() = Some("telegram_flood_wait".to_string());
 
         let result = h.service.purge(&["ast_remote".to_string()], true).await.unwrap();
 
-        assert_eq!(result, PurgeResult { purged: 0, deferred: vec!["ast_remote".to_string()] });
+        assert_eq!(
+            result,
+            PurgeResult {
+                purged: 0,
+                deferred: vec!["ast_remote".to_string()]
+            }
+        );
         assert!(h.catalog.items.lock().contains_key("ast_remote"));
         let enqueued = h.jobs.enqueued();
         assert_eq!(enqueued.len(), 1);
@@ -491,14 +577,29 @@ mod tests {
         assert_eq!(payload.get("space_id"), Some(&Value::from(PERSONAL_SPACE_ID)));
 
         *h.remote.fail_with.lock() = Some("integrity_failed".to_string());
-        assert_eq!(h.service.purge(&["ast_remote".to_string()], true).await.unwrap_err().code, "integrity_failed");
+        assert_eq!(
+            h.service
+                .purge(&["ast_remote".to_string()], true)
+                .await
+                .unwrap_err()
+                .code,
+            "integrity_failed"
+        );
     }
 
     #[tokio::test]
     async fn empty_attempts_each_item_once_and_queues_one_retry() {
         let h = harness();
-        trash(&h.catalog, "ast_a", vec![blob("blb_a", "ast_a", StorageBackend::Telegram, 1)]);
-        trash(&h.catalog, "ast_b", vec![blob("blb_b", "ast_b", StorageBackend::Telegram, 1)]);
+        trash(
+            &h.catalog,
+            "ast_a",
+            vec![blob("blb_a", "ast_a", StorageBackend::Telegram, 1)],
+        );
+        trash(
+            &h.catalog,
+            "ast_b",
+            vec![blob("blb_b", "ast_b", StorageBackend::Telegram, 1)],
+        );
         *h.remote.fail_with.lock() = Some("storage_unavailable".to_string());
 
         let result = h.service.empty().await.unwrap();

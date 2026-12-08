@@ -10,8 +10,8 @@ use serde_json::{Map, Value};
 use crate::context::Context;
 use crate::errors::{CliError, EXIT_PARTIAL, EXIT_USAGE};
 use crate::i18n::py_str;
-use crate::output::{human_date, human_size, Output};
-use crate::paths::{join_path, parse_ref, BentoRef};
+use crate::output::{Output, human_date, human_size};
+use crate::paths::{BentoRef, join_path, parse_ref};
 
 pub const PATHS_BATCH: usize = 500;
 
@@ -112,10 +112,19 @@ pub async fn resolve(ctx: &mut Context, text: &str) -> Result<Map<String, Value>
 /// `resolve` for an already parsed reference.
 pub async fn resolve_ref(ctx: &mut Context, reference: &BentoRef) -> Result<Map<String, Value>, CliError> {
     let params = map_of(vec![("path", s(reference.text.clone()))]);
-    let data = ctx.api().await?.get("/drive/resolve", Some(Value::Object(params))).await?;
+    let data = ctx
+        .api()
+        .await?
+        .get("/drive/resolve", Some(Value::Object(params)))
+        .await?;
     match data {
         Value::Object(map) => Ok(map),
-        _ => Err(CliError::new("unexpected_response", "Unexpected response from /drive/resolve", Map::new(), Some(1))),
+        _ => Err(CliError::new(
+            "unexpected_response",
+            "Unexpected response from /drive/resolve",
+            Map::new(),
+            Some(1),
+        )),
     }
 }
 
@@ -145,7 +154,12 @@ pub async fn resolve_folder_ref(ctx: &mut Context, reference: &BentoRef) -> Resu
     let kind = resolved.get("kind").and_then(Value::as_str);
     if !matches!(kind, Some("root" | "folder")) {
         let details = map_of(vec![("path", resolved.get("path").cloned().unwrap_or(Value::Null))]);
-        return Err(CliError::new("not_a_folder", "The path is a file, not a folder", details, None));
+        return Err(CliError::new(
+            "not_a_folder",
+            "The path is a file, not a folder",
+            details,
+            None,
+        ));
     }
     Ok(resolved)
 }
@@ -261,7 +275,11 @@ where
         document = merged(document, extra);
         let document = Value::Object(document);
         ctx.out.result(&document, |out, data| {
-            if let Some(first) = data.get("items").and_then(Value::as_array).and_then(|items| items.first()) {
+            if let Some(first) = data
+                .get("items")
+                .and_then(Value::as_array)
+                .and_then(|items| items.first())
+            {
                 human(out, first);
             }
         });
@@ -294,7 +312,11 @@ where
                 let error = item.get("error").cloned().unwrap_or(Value::Null);
                 let code = error.get("code").map(py_str).unwrap_or_default();
                 let message = error.get("message").map(py_str).unwrap_or_default();
-                let details = error.get("details").and_then(Value::as_object).cloned().unwrap_or_default();
+                let details = error
+                    .get("details")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
                 let input = item.get("input").map(py_str).unwrap_or_default();
                 let text = out.t.error_message(&code, &message, &details);
                 out.line(&format!("✗ {input}: {text}"));
@@ -394,7 +416,10 @@ mod tests {
         assert_eq!(folder_id_of(&asset), None);
         let root = as_map(json!({"kind": "root", "path": "/"}));
         assert_eq!(item_id(&root), None);
-        assert_eq!(resolved_summary(&root), as_map(json!({"id": null, "kind": "root", "path": "/"})));
+        assert_eq!(
+            resolved_summary(&root),
+            as_map(json!({"id": null, "kind": "root", "path": "/"}))
+        );
     }
 
     #[test]

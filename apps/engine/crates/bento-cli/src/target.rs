@@ -115,10 +115,16 @@ pub async fn resolve_target(
     check: Option<HealthCheck>,
 ) -> Result<Target, CliError> {
     let check = check.unwrap_or_else(default_check);
-    let env_url = environ.get("BENTO_API_URL").map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let env_url = environ
+        .get("BENTO_API_URL")
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty());
     let api_url = options.api_url.clone().filter(|v| !v.is_empty()).or(env_url);
     if let Some(api_url) = api_url {
-        let env_token = environ.get("BENTO_API_TOKEN").map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        let env_token = environ
+            .get("BENTO_API_TOKEN")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
         let token = options.api_token.clone().filter(|v| !v.is_empty()).or(env_token);
         return Ok(Target {
             kind: "url".into(),
@@ -151,7 +157,12 @@ pub async fn resolve_target(
     }
 
     let Some(profile) = options.profile.clone() else {
-        return Err(CliError::new("unexpected_error", "a profile is required for daemon targets", Map::new(), Some(1)));
+        return Err(CliError::new(
+            "unexpected_error",
+            "a profile is required for daemon targets",
+            Map::new(),
+            Some(1),
+        ));
     };
     if let Some(daemon) = live_endpoint(&profile.endpoint_file(), &check).await {
         return Ok(Target {
@@ -198,16 +209,25 @@ mod tests {
     }
 
     fn healthy(value: bool) -> HealthCheck {
-        Arc::new(move |_url: String, _token: Option<String>| -> BoxFuture<'static, bool> { Box::pin(async move { value }) })
+        Arc::new(
+            move |_url: String, _token: Option<String>| -> BoxFuture<'static, bool> { Box::pin(async move { value }) },
+        )
     }
 
     #[tokio::test]
     async fn target_resolution_order() {
         let tmp = tempfile::tempdir().unwrap();
         let mut env = HashMap::new();
-        env.insert("BENTO_DESKTOP_USER_DATA".to_string(), tmp.path().join("desktop").display().to_string());
+        env.insert(
+            "BENTO_DESKTOP_USER_DATA".to_string(),
+            tmp.path().join("desktop").display().to_string(),
+        );
         let profile = Profile::load("default", &tmp.path().join("home")).unwrap();
-        let desktop_file = tmp.path().join("desktop").join("bento-desktop").join("cli-endpoint.json");
+        let desktop_file = tmp
+            .path()
+            .join("desktop")
+            .join("bento-desktop")
+            .join("cli-endpoint.json");
         let me = std::process::id() as i64;
         let dead = (1 << 22) + 12345;
         let started: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
@@ -216,52 +236,100 @@ mod tests {
             record.lock().unwrap().push(selected.name.clone());
             Box::pin(async move { Ok(Endpoint::new("daemon", "http://127.0.0.1:7777", Some("new"), Some(me))) })
         });
-        let options = TargetOptions { profile: Some(profile.clone()), ..TargetOptions::default() };
+        let options = TargetOptions {
+            profile: Some(profile.clone()),
+            ..TargetOptions::default()
+        };
 
         // 1. --api-url / BENTO_API_URL wins.
         let mut explicit_env = env.clone();
         explicit_env.insert("BENTO_API_URL".into(), "http://127.0.0.1:1".into());
         explicit_env.insert("BENTO_API_TOKEN".into(), "x".into());
-        let explicit = resolve_target(&options, &explicit_env, None, Some(healthy(true))).await.unwrap();
+        let explicit = resolve_target(&options, &explicit_env, None, Some(healthy(true)))
+            .await
+            .unwrap();
         assert_eq!((explicit.kind.as_str(), explicit.token.as_deref()), ("url", Some("x")));
 
         // 2. A live desktop app.
         write_endpoint(&desktop_file, 5001, me, "desktop");
-        let desktop = resolve_target(&options, &env, Some(start.clone()), Some(healthy(true))).await.unwrap();
+        let desktop = resolve_target(&options, &env, Some(start.clone()), Some(healthy(true)))
+            .await
+            .unwrap();
         assert_eq!(desktop.kind, "desktop");
         assert_eq!(desktop.url, "http://127.0.0.1:5001");
         assert_eq!(desktop.token.as_deref(), Some("tok-desktop"));
 
         // --profile skips the desktop; --target daemon too.
         write_endpoint(&profile.endpoint_file(), 5002, me, "daemon");
-        let explicit_profile = TargetOptions { profile_explicit: true, ..options.clone() };
-        assert_eq!(resolve_target(&explicit_profile, &env, None, Some(healthy(true))).await.unwrap().kind, "daemon");
-        let daemon_only = TargetOptions { target: "daemon".into(), ..options.clone() };
-        assert_eq!(resolve_target(&daemon_only, &env, None, Some(healthy(true))).await.unwrap().kind, "daemon");
+        let explicit_profile = TargetOptions {
+            profile_explicit: true,
+            ..options.clone()
+        };
+        assert_eq!(
+            resolve_target(&explicit_profile, &env, None, Some(healthy(true)))
+                .await
+                .unwrap()
+                .kind,
+            "daemon"
+        );
+        let daemon_only = TargetOptions {
+            target: "daemon".into(),
+            ..options.clone()
+        };
+        assert_eq!(
+            resolve_target(&daemon_only, &env, None, Some(healthy(true)))
+                .await
+                .unwrap()
+                .kind,
+            "daemon"
+        );
 
         // 3. A dead desktop PID falls back to the profile daemon.
         write_endpoint(&desktop_file, 5001, dead, "desktop");
-        assert_eq!(resolve_target(&options, &env, None, Some(healthy(true))).await.unwrap().url, "http://127.0.0.1:5002");
+        assert_eq!(
+            resolve_target(&options, &env, None, Some(healthy(true)))
+                .await
+                .unwrap()
+                .url,
+            "http://127.0.0.1:5002"
+        );
 
         // --target desktop never falls back.
-        let desktop_only = TargetOptions { target: "desktop".into(), ..options.clone() };
-        let error = resolve_target(&desktop_only, &env, None, Some(healthy(true))).await.unwrap_err();
+        let desktop_only = TargetOptions {
+            target: "desktop".into(),
+            ..options.clone()
+        };
+        let error = resolve_target(&desktop_only, &env, None, Some(healthy(true)))
+            .await
+            .unwrap_err();
         assert_eq!((error.code.as_str(), error.exit_code), ("desktop_not_running", 5));
 
         // 4. Nothing alive: start the daemon, unless --no-start.
         write_endpoint(&profile.endpoint_file(), 5002, dead, "daemon");
-        let no_start = TargetOptions { no_start: true, ..options.clone() };
-        let error = resolve_target(&no_start, &env, None, Some(healthy(true))).await.unwrap_err();
+        let no_start = TargetOptions {
+            no_start: true,
+            ..options.clone()
+        };
+        let error = resolve_target(&no_start, &env, None, Some(healthy(true)))
+            .await
+            .unwrap_err();
         assert_eq!((error.code.as_str(), error.exit_code), ("daemon_not_running", 5));
-        let target = resolve_target(&options, &env, Some(start.clone()), Some(healthy(true))).await.unwrap();
+        let target = resolve_target(&options, &env, Some(start.clone()), Some(healthy(true)))
+            .await
+            .unwrap();
         assert!(target.started);
         assert_eq!(target.url, "http://127.0.0.1:7777");
         assert_eq!(*started.lock().unwrap(), vec!["default".to_string()]);
 
         // An unhealthy endpoint is not used either.
         write_endpoint(&profile.endpoint_file(), 5002, me, "daemon");
-        resolve_target(&options, &env, Some(start.clone()), Some(healthy(false))).await.unwrap();
-        assert_eq!(*started.lock().unwrap(), vec!["default".to_string(), "default".to_string()]);
+        resolve_target(&options, &env, Some(start.clone()), Some(healthy(false)))
+            .await
+            .unwrap();
+        assert_eq!(
+            *started.lock().unwrap(),
+            vec!["default".to_string(), "default".to_string()]
+        );
     }
 
     #[test]

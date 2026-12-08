@@ -8,7 +8,7 @@ use std::sync::Arc;
 use bento_domain::assets::Asset;
 use bento_domain::drive::Folder;
 use bento_domain::drive_paths::{
-    format_drive_path, name_matches, sort_key, DriveNodeKind, DrivePath, DriveRef, PathCandidate, ROOT_PATH,
+    DriveNodeKind, DrivePath, DriveRef, PathCandidate, ROOT_PATH, format_drive_path, name_matches, sort_key,
 };
 use bento_domain::errors::DomainError;
 use bento_ports::drive_paths::{AssetTreeQueryPort, FolderTreeQueryPort};
@@ -159,7 +159,12 @@ impl DrivePathUseCases {
         assets: Arc<dyn AssetTreeQueryPort>,
         drive: Arc<DriveUseCases>,
     ) -> Self {
-        Self { folders, assets, drive, ensure_lock: tokio::sync::Mutex::new(()) }
+        Self {
+            folders,
+            assets,
+            drive,
+            ensure_lock: tokio::sync::Mutex::new(()),
+        }
     }
 
     pub async fn resolve(&self, reference: DriveRef) -> Result<ResolvedDriveItem, DomainError> {
@@ -179,7 +184,11 @@ impl DrivePathUseCases {
                         bento_domain::details! {"reason" => "not_a_folder", "path" => resolved.path},
                     ));
                 }
-                return Ok(EnsureFolderResult { folder: resolved.folder, path: resolved.path, created: Vec::new() });
+                return Ok(EnsureFolderResult {
+                    folder: resolved.folder,
+                    path: resolved.path,
+                    created: Vec::new(),
+                });
             }
             DriveRef::Path(path) => path,
         };
@@ -187,8 +196,11 @@ impl DrivePathUseCases {
         let mut parent: Option<Folder> = None;
         let mut created: Vec<String> = Vec::new();
         for segment in &path.segments {
-            let existing =
-                if created.is_empty() { self.matching_folders(parent.as_ref(), segment).await? } else { Vec::new() };
+            let existing = if created.is_empty() {
+                self.matching_folders(parent.as_ref(), segment).await?
+            } else {
+                Vec::new()
+            };
             if let Some(oldest) = existing
                 .into_iter()
                 .min_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)))
@@ -206,7 +218,11 @@ impl DrivePathUseCases {
             created.push(folder.id.clone());
             parent = Some(folder);
         }
-        Ok(EnsureFolderResult { folder: parent, path: path.canonical(), created })
+        Ok(EnsureFolderResult {
+            folder: parent,
+            path: path.canonical(),
+            created,
+        })
     }
 
     pub async fn tree(
@@ -231,11 +247,18 @@ impl DrivePathUseCases {
         let resolved = self.resolve(reference).await?;
         if let Some(asset) = &resolved.asset {
             let root = build_node(&mut vec![Some(Slot::asset(asset, resolved.path.clone()))], 0);
-            return Ok(DriveTreeResult { root, truncated: false, nodes: 1 });
+            return Ok(DriveTreeResult {
+                root,
+                truncated: false,
+                nodes: 1,
+            });
         }
         let mut slots: Vec<Option<Slot>> = vec![Some(Slot {
             kind: resolved.kind,
-            name: resolved.folder.as_ref().map_or_else(|| ROOT_PATH.to_string(), |folder| folder.name.clone()),
+            name: resolved
+                .folder
+                .as_ref()
+                .map_or_else(|| ROOT_PATH.to_string(), |folder| folder.name.clone()),
             path: resolved.path.clone(),
             folder: resolved.folder.clone(),
             asset: None,
@@ -257,11 +280,18 @@ impl DrivePathUseCases {
             let parent_ids: Vec<Option<String>> = level.iter().map(|index| slot(&mut slots, *index).id()).collect();
             let child_folders = self.folders.list_children(&parent_ids).await?;
             let remaining = max_nodes - nodes;
-            let child_assets =
-                if include_assets { self.assets.list_in_folders(&parent_ids, Some(remaining + 1)).await? } else { Vec::new() };
+            let child_assets = if include_assets {
+                self.assets.list_in_folders(&parent_ids, Some(remaining + 1)).await?
+            } else {
+                Vec::new()
+            };
             // A capped asset query is complete only for folder ids sorting below its last row's.
             let capped = child_assets.len() as i64 > remaining;
-            let last_folder_id = if capped { child_assets.last().and_then(|asset| asset.folder_id.clone()) } else { None };
+            let last_folder_id = if capped {
+                child_assets.last().and_then(|asset| asset.folder_id.clone())
+            } else {
+                None
+            };
             let folders_by_parent = group(&child_folders, |folder| folder.parent_id.clone());
             let assets_by_parent = group(&child_assets, |asset| asset.folder_id.clone());
             let mut next_level: Vec<usize> = Vec::new();
@@ -272,10 +302,18 @@ impl DrivePathUseCases {
                 let mut folders: Vec<&Folder> = folders_by_parent.get(&node_id).cloned().unwrap_or_default();
                 folders.sort_by_key(|folder| sort_key(&folder.name, &folder.id));
                 let node_path = slot(&mut slots, node_index).path.clone();
-                kids.extend(folders.into_iter().map(|folder| Slot::folder(folder, child_path(&node_path, &folder.name))));
+                kids.extend(
+                    folders
+                        .into_iter()
+                        .map(|folder| Slot::folder(folder, child_path(&node_path, &folder.name))),
+                );
                 let mut assets: Vec<&Asset> = assets_by_parent.get(&node_id).cloned().unwrap_or_default();
                 assets.sort_by_key(|asset| sort_key(&asset.filename, &asset.id));
-                kids.extend(assets.into_iter().map(|asset| Slot::asset(asset, child_path(&node_path, &asset.filename))));
+                kids.extend(
+                    assets
+                        .into_iter()
+                        .map(|asset| Slot::asset(asset, child_path(&node_path, &asset.filename))),
+                );
                 for kid in kids {
                     if nodes >= max_nodes {
                         slot(&mut slots, node_index).has_more = true;
@@ -302,8 +340,13 @@ impl DrivePathUseCases {
         }
         if !level.is_empty() {
             let ids: Vec<String> = level.iter().filter_map(|index| slot(&mut slots, *index).id()).collect();
-            let mut with_children: HashSet<Option<String>> =
-                self.folders.ids_with_children(&ids, include_assets).await?.into_iter().map(Some).collect();
+            let mut with_children: HashSet<Option<String>> = self
+                .folders
+                .ids_with_children(&ids, include_assets)
+                .await?
+                .into_iter()
+                .map(Some)
+                .collect();
             let has_root = level.iter().any(|index| slot(&mut slots, *index).id().is_none());
             if has_root && self.root_has_children(include_assets).await? {
                 with_children.insert(None);
@@ -477,7 +520,13 @@ impl DrivePathUseCases {
             .as_ref()
             .and_then(|folder_id| chains.get(folder_id).cloned().flatten())
             .unwrap_or_default();
-        Ok(ResolvedDriveItem { kind: DriveNodeKind::Asset, path, folder: None, asset: Some(asset), breadcrumbs })
+        Ok(ResolvedDriveItem {
+            kind: DriveNodeKind::Asset,
+            path,
+            folder: None,
+            asset: Some(asset),
+            breadcrumbs,
+        })
     }
 
     async fn root_has_children(&self, include_assets: bool) -> Result<bool, DomainError> {
@@ -488,8 +537,14 @@ impl DrivePathUseCases {
     }
 
     async fn matching_folders(&self, parent: Option<&Folder>, segment: &str) -> Result<Vec<Folder>, DomainError> {
-        let children = self.folders.list_children(&[parent.map(|folder| folder.id.clone())]).await?;
-        Ok(children.into_iter().filter(|folder| name_matches(&folder.name, segment)).collect())
+        let children = self
+            .folders
+            .list_children(&[parent.map(|folder| folder.id.clone())])
+            .await?;
+        Ok(children
+            .into_iter()
+            .filter(|folder| name_matches(&folder.name, segment))
+            .collect())
     }
 
     /// Root-to-folder chains, one batch query per tree level. `None` when an ancestor is trashed or missing.
@@ -509,7 +564,9 @@ impl DrivePathUseCases {
             frontier = found
                 .values()
                 .filter_map(|folder| folder.parent_id.clone())
-                .filter(|parent_id| !known.contains_key(parent_id) && !unavailable.contains(parent_id) && !found.contains_key(parent_id))
+                .filter(|parent_id| {
+                    !known.contains_key(parent_id) && !unavailable.contains(parent_id) && !found.contains_key(parent_id)
+                })
                 .collect();
             known.extend(found);
         }
@@ -547,7 +604,11 @@ fn asset_path(asset: &Asset, chains: &FolderChains) -> Option<String> {
 
 fn child_path(parent_path: &str, name: &str) -> String {
     let child = format_drive_path([name]);
-    if parent_path == ROOT_PATH { child } else { format!("{parent_path}{child}") }
+    if parent_path == ROOT_PATH {
+        child
+    } else {
+        format!("{parent_path}{child}")
+    }
 }
 
 fn group<'a, T>(items: &'a [T], key: impl Fn(&T) -> Option<String>) -> HashMap<Option<String>, Vec<&'a T>> {
@@ -570,7 +631,10 @@ fn sorts_below(folder_id: Option<&str>, last: Option<&str>) -> bool {
 }
 
 fn is_sha256(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn unique_in_order(values: &[String]) -> Vec<String> {
@@ -600,12 +664,12 @@ mod tests {
     use async_trait::async_trait;
     use chrono::{DateTime, Duration, Utc};
     use parking_lot::Mutex;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     use bento_domain::assets::{AssetKind, AssetMode};
-    use bento_domain::drive_paths::{parse_drive_path, DriveIdRef};
+    use bento_domain::drive_paths::{DriveIdRef, parse_drive_path};
 
-    use crate::photo_placement::test_fakes::{at, photo, Assets, Clock, Folders, Manifest, PhotoOptions};
+    use crate::photo_placement::test_fakes::{Assets, Clock, Folders, Manifest, PhotoOptions, at, photo};
 
     fn t0() -> DateTime<Utc> {
         at(2026, 1, 1, 0, 0)
@@ -623,7 +687,11 @@ mod tests {
             let rows = self.folders.by_id.lock();
             Ok(folder_ids
                 .iter()
-                .filter_map(|id| rows.get(id).filter(|folder| !folder.is_deleted()).map(|folder| (id.clone(), folder.clone())))
+                .filter_map(|id| {
+                    rows.get(id)
+                        .filter(|folder| !folder.is_deleted())
+                        .map(|folder| (id.clone(), folder.clone()))
+                })
                 .collect())
         }
 
@@ -675,7 +743,13 @@ mod tests {
 
     impl AssetQueries {
         fn live(&self) -> Vec<Asset> {
-            self.assets.by_id.lock().values().filter(|asset| !asset.is_deleted()).cloned().collect()
+            self.assets
+                .by_id
+                .lock()
+                .values()
+                .filter(|asset| !asset.is_deleted())
+                .cloned()
+                .collect()
         }
     }
 
@@ -685,7 +759,11 @@ mod tests {
             let live = self.live();
             Ok(asset_ids
                 .iter()
-                .filter_map(|id| live.iter().find(|asset| &asset.id == id).map(|asset| (id.clone(), asset.clone())))
+                .filter_map(|id| {
+                    live.iter()
+                        .find(|asset| &asset.id == id)
+                        .map(|asset| (id.clone(), asset.clone()))
+                })
                 .collect())
         }
 
@@ -706,15 +784,24 @@ mod tests {
             folder_ids: &[Option<String>],
             limit: Option<i64>,
         ) -> Result<Vec<Asset>, DomainError> {
-            let mut rows: Vec<Asset> =
-                self.live().into_iter().filter(|asset| folder_ids.contains(&asset.folder_id)).collect();
+            let mut rows: Vec<Asset> = self
+                .live()
+                .into_iter()
+                .filter(|asset| folder_ids.contains(&asset.folder_id))
+                .collect();
             rows.sort_by(|a, b| {
-                (a.folder_id.is_some(), a.folder_id.clone().unwrap_or_default(), &a.filename, &a.id).cmp(&(
-                    b.folder_id.is_some(),
-                    b.folder_id.clone().unwrap_or_default(),
-                    &b.filename,
-                    &b.id,
-                ))
+                (
+                    a.folder_id.is_some(),
+                    a.folder_id.clone().unwrap_or_default(),
+                    &a.filename,
+                    &a.id,
+                )
+                    .cmp(&(
+                        b.folder_id.is_some(),
+                        b.folder_id.clone().unwrap_or_default(),
+                        &b.filename,
+                        &b.id,
+                    ))
             });
             if let Some(limit) = limit {
                 rows.truncate(usize::try_from(limit).unwrap_or(0));
@@ -747,9 +834,18 @@ mod tests {
                 assets: assets.clone(),
                 list_children_calls: Mutex::new(0),
             });
-            let paths =
-                DrivePathUseCases::new(queries.clone(), Arc::new(AssetQueries { assets: assets.clone() }), drive);
-            Self { folders, assets, manifest, queries, paths }
+            let paths = DrivePathUseCases::new(
+                queries.clone(),
+                Arc::new(AssetQueries { assets: assets.clone() }),
+                drive,
+            );
+            Self {
+                folders,
+                assets,
+                manifest,
+                queries,
+                paths,
+            }
         }
 
         fn new() -> Self {
@@ -846,7 +942,10 @@ mod tests {
         let folder = world.paths.resolve(path("/Docs/2026/")).await.unwrap();
         assert_eq!(folder.kind, DriveNodeKind::Folder);
         assert_eq!(folder.folder.unwrap().id, "folder_b");
-        assert_eq!(folder.breadcrumbs.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["folder_a", "folder_b"]);
+        assert_eq!(
+            folder.breadcrumbs.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(),
+            ["folder_a", "folder_b"]
+        );
 
         let asset = world.paths.resolve(path("Docs/2026/nota.txt")).await.unwrap();
         assert_eq!(asset.kind, DriveNodeKind::Asset);
@@ -860,9 +959,15 @@ mod tests {
         let world = World::new();
         let asset = world.paths.resolve(id("asset_1")).await.unwrap();
         assert_eq!(asset.path, "/Docs/2026/nota.txt");
-        assert_eq!(asset.breadcrumbs.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Docs", "2026"]);
+        assert_eq!(
+            asset.breadcrumbs.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+            ["Docs", "2026"]
+        );
         let folder = world.paths.resolve(id("folder_b")).await.unwrap();
-        assert_eq!((folder.kind, folder.path.as_str()), (DriveNodeKind::Folder, "/Docs/2026"));
+        assert_eq!(
+            (folder.kind, folder.path.as_str()),
+            (DriveNodeKind::Folder, "/Docs/2026")
+        );
         let root_asset = world.paths.resolve(id("asset_root")).await.unwrap();
         assert_eq!(root_asset.path, "/raiz.txt");
         assert!(root_asset.breadcrumbs.is_empty());
@@ -885,15 +990,24 @@ mod tests {
     async fn trashed_items_never_match() {
         let world = World::new();
         world.trash_folder("folder_b");
-        assert_eq!(world.paths.resolve(path("/Docs/2026")).await.unwrap_err().code, "path_not_found");
+        assert_eq!(
+            world.paths.resolve(path("/Docs/2026")).await.unwrap_err().code,
+            "path_not_found"
+        );
         // An asset whose folder is trashed is not addressable.
-        assert_eq!(world.paths.resolve(id("asset_1")).await.unwrap_err().code, "path_not_found");
+        assert_eq!(
+            world.paths.resolve(id("asset_1")).await.unwrap_err().code,
+            "path_not_found"
+        );
         {
             let mut rows = world.assets.by_id.lock();
             let trashed = rows["asset_root"].mark_deleted(t0());
             rows.insert("asset_root".to_string(), trashed);
         }
-        assert_eq!(world.paths.resolve(path("/raiz.txt")).await.unwrap_err().code, "path_not_found");
+        assert_eq!(
+            world.paths.resolve(path("/raiz.txt")).await.unwrap_err().code,
+            "path_not_found"
+        );
     }
 
     #[tokio::test]
@@ -905,7 +1019,10 @@ mod tests {
         let details = details(&error);
         assert_eq!(details["path"], json!("/Docs/2026"));
         let candidates = details["candidates"].as_array().unwrap();
-        assert_eq!(candidates.iter().map(|c| c["id"].clone()).collect::<Vec<_>>(), [json!("folder_a"), json!("folder_dup")]);
+        assert_eq!(
+            candidates.iter().map(|c| c["id"].clone()).collect::<Vec<_>>(),
+            [json!("folder_a"), json!("folder_dup")]
+        );
         assert!(candidates.iter().all(|c| c["path"] == json!("/Docs")));
     }
 
@@ -921,16 +1038,46 @@ mod tests {
             .map(|c| c["kind"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(kinds, HashSet::from(["folder".to_string(), "asset".to_string()]));
-        assert_eq!(world.paths.resolve(path("/Docs/2026/")).await.unwrap().folder.unwrap().id, "folder_b");
+        assert_eq!(
+            world
+                .paths
+                .resolve(path("/Docs/2026/"))
+                .await
+                .unwrap()
+                .folder
+                .unwrap()
+                .id,
+            "folder_b"
+        );
         // Only the last segment can be an asset.
-        assert_eq!(world.paths.resolve(path("/Docs/2026/nota.txt")).await.unwrap().asset.unwrap().id, "asset_1");
+        assert_eq!(
+            world
+                .paths
+                .resolve(path("/Docs/2026/nota.txt"))
+                .await
+                .unwrap()
+                .asset
+                .unwrap()
+                .id,
+            "asset_1"
+        );
     }
 
     #[tokio::test]
     async fn nfc_comparison() {
         let world = World::new();
         world.folder("folder_nfd", "Cafe\u{301}", None, 0);
-        assert_eq!(world.paths.resolve(path("/Caf\u{e9}")).await.unwrap().folder.unwrap().id, "folder_nfd");
+        assert_eq!(
+            world
+                .paths
+                .resolve(path("/Caf\u{e9}"))
+                .await
+                .unwrap()
+                .folder
+                .unwrap()
+                .id,
+            "folder_nfd"
+        );
     }
 
     #[tokio::test]
@@ -940,13 +1087,22 @@ mod tests {
         let result = world.paths.ensure_folder(path("/Docs/Nuevos/Hondo")).await.unwrap();
         assert_eq!(result.path, "/Docs/Nuevos/Hondo");
         assert_eq!(result.created.len(), 2);
-        let created: Vec<Folder> =
-            result.created.iter().map(|fid| world.folders.by_id.lock()[fid].clone()).collect();
+        let created: Vec<Folder> = result
+            .created
+            .iter()
+            .map(|fid| world.folders.by_id.lock()[fid].clone())
+            .collect();
         assert_eq!(created[0].parent_id.as_deref(), Some("folder_dup"));
         assert_eq!(created[0].name, "Nuevos");
         assert_eq!(created[1].parent_id.as_deref(), Some(created[0].id.as_str()));
         assert_eq!(result.folder.as_ref(), Some(&created[1]));
-        let entity_ids: Vec<String> = world.manifest.events.lock().iter().map(|event| event.2.clone()).collect();
+        let entity_ids: Vec<String> = world
+            .manifest
+            .events
+            .lock()
+            .iter()
+            .map(|event| event.2.clone())
+            .collect();
         assert_eq!(entity_ids, result.created);
 
         let again = world.paths.ensure_folder(path("/Docs/Nuevos/Hondo/")).await.unwrap();
@@ -984,8 +1140,14 @@ mod tests {
     #[tokio::test]
     async fn ensure_by_id() {
         let world = World::new();
-        assert_eq!(world.paths.ensure_folder(id("folder_b")).await.unwrap().path, "/Docs/2026");
-        assert_eq!(world.paths.ensure_folder(id("asset_1")).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            world.paths.ensure_folder(id("folder_b")).await.unwrap().path,
+            "/Docs/2026"
+        );
+        assert_eq!(
+            world.paths.ensure_folder(id("asset_1")).await.unwrap_err().code,
+            "validation_failed"
+        );
     }
 
     #[tokio::test]
@@ -995,7 +1157,11 @@ mod tests {
         world.asset("asset_z", "Zeta.txt", None, 'a', 0);
         world.asset("asset_b", "beta.txt", None, 'a', 0);
         world.folder("folder_d", "deep", Some("folder_b"), 0);
-        let result = world.paths.tree(path("/"), 2, true, DEFAULT_TREE_NODES as i64).await.unwrap();
+        let result = world
+            .paths
+            .tree(path("/"), 2, true, DEFAULT_TREE_NODES as i64)
+            .await
+            .unwrap();
         assert!(!result.truncated);
         assert_eq!(
             shape(&result.root),
@@ -1012,16 +1178,31 @@ mod tests {
             )
         );
         assert_eq!(result.nodes, 7);
-        let full = world.paths.tree(path("/Docs"), 5, true, DEFAULT_TREE_NODES as i64).await.unwrap();
+        let full = world
+            .paths
+            .tree(path("/Docs"), 5, true, DEFAULT_TREE_NODES as i64)
+            .await
+            .unwrap();
         assert_eq!(
             shape(&full.root),
-            node("Docs", vec![node("2026", vec![node("deep", vec![], false), leaf("nota.txt")], false)], false)
+            node(
+                "Docs",
+                vec![node("2026", vec![node("deep", vec![], false), leaf("nota.txt")], false)],
+                false
+            )
         );
         let children = full.root.children.as_ref().unwrap();
         assert_eq!(children[0].children.as_ref().unwrap()[1].path, "/Docs/2026/nota.txt");
 
-        let folders_only = world.paths.tree(path("/"), 1, false, DEFAULT_TREE_NODES as i64).await.unwrap();
-        assert_eq!(shape(&folders_only.root), node("/", vec![node("alpha", vec![], false), more("Docs")], false));
+        let folders_only = world
+            .paths
+            .tree(path("/"), 1, false, DEFAULT_TREE_NODES as i64)
+            .await
+            .unwrap();
+        assert_eq!(
+            shape(&folders_only.root),
+            node("/", vec![node("alpha", vec![], false), more("Docs")], false)
+        );
     }
 
     #[tokio::test]
@@ -1032,10 +1213,20 @@ mod tests {
         }
         let result = world.paths.tree(path("/"), 3, true, 4).await.unwrap();
         assert!(result.truncated && result.nodes == 4 && result.root.has_more);
-        let names: Vec<&str> =
-            result.root.children.as_ref().unwrap().iter().map(|child| child.name.as_str()).collect();
+        let names: Vec<&str> = result
+            .root
+            .children
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|child| child.name.as_str())
+            .collect();
         assert_eq!(names, ["Docs", "raiz.txt", "t0.txt"]);
-        let only_root = world.paths.tree(path("/"), DEFAULT_TREE_DEPTH as i64, true, 1).await.unwrap();
+        let only_root = world
+            .paths
+            .tree(path("/"), DEFAULT_TREE_DEPTH as i64, true, 1)
+            .await
+            .unwrap();
         assert!(only_root.truncated && only_root.nodes == 1 && only_root.root.has_more);
         assert!(only_root.root.children.is_none());
     }
@@ -1069,10 +1260,17 @@ mod tests {
         world.folder("folder_trash", "Old", None, 0);
         world.trash_folder("folder_trash");
         world.folder("folder_slash", "a/b", Some("folder_a"), 0);
-        let ids: Vec<String> = ["asset_1", "folder_b", "asset_root", "folder_trash", "nope", "folder_slash"]
-            .iter()
-            .map(|id| id.to_string())
-            .collect();
+        let ids: Vec<String> = [
+            "asset_1",
+            "folder_b",
+            "asset_root",
+            "folder_trash",
+            "nope",
+            "folder_slash",
+        ]
+        .iter()
+        .map(|id| id.to_string())
+        .collect();
         let result = world.paths.paths_for_ids(&ids).await.unwrap();
         let expected: HashMap<String, String> = [
             ("asset_1", "/Docs/2026/nota.txt"),
@@ -1086,7 +1284,10 @@ mod tests {
         assert_eq!(result.paths, expected);
         assert_eq!(result.missing, ["folder_trash", "nope"]);
         let too_many = vec!["x".to_string(); 501];
-        assert_eq!(world.paths.paths_for_ids(&too_many).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            world.paths.paths_for_ids(&too_many).await.unwrap_err().code,
+            "validation_failed"
+        );
     }
 
     #[tokio::test]
@@ -1095,15 +1296,28 @@ mod tests {
         world.asset("asset_newer", "copia.txt", None, '1', 10);
         let one = "1".repeat(64);
         let two = "2".repeat(64);
-        let matches = world.paths.lookup_sha256(&[one.clone(), two.clone(), "f".repeat(64)]).await.unwrap();
-        assert_eq!(matches.keys().cloned().collect::<HashSet<_>>(), HashSet::from([one.clone(), two.clone()]));
+        let matches = world
+            .paths
+            .lookup_sha256(&[one.clone(), two.clone(), "f".repeat(64)])
+            .await
+            .unwrap();
+        assert_eq!(
+            matches.keys().cloned().collect::<HashSet<_>>(),
+            HashSet::from([one.clone(), two.clone()])
+        );
         assert_eq!(matches[&one].asset.id, "asset_newer");
         assert_eq!(matches[&one].path, "/copia.txt");
         assert_eq!(matches[&two].path, "/raiz.txt");
         for bad in ["A".repeat(64), "1".repeat(63), "g".repeat(64)] {
-            assert_eq!(world.paths.lookup_sha256(&[bad]).await.unwrap_err().code, "validation_failed");
+            assert_eq!(
+                world.paths.lookup_sha256(&[bad]).await.unwrap_err().code,
+                "validation_failed"
+            );
         }
-        assert_eq!(world.paths.lookup_sha256(&vec![one; 501]).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            world.paths.lookup_sha256(&vec![one; 501]).await.unwrap_err().code,
+            "validation_failed"
+        );
     }
 
     #[tokio::test]
@@ -1119,8 +1333,20 @@ mod tests {
         world.folder("folder_p1", "p1", None, 0);
         world.folder("folder_p2", "p2", None, 0);
         for index in 0..3 {
-            world.asset(&format!("asset_p1_{index}"), &format!("f{index}.txt"), Some("folder_p1"), 'a', 0);
-            world.asset(&format!("asset_p2_{index}"), &format!("f{index}.txt"), Some("folder_p2"), 'b', 0);
+            world.asset(
+                &format!("asset_p1_{index}"),
+                &format!("f{index}.txt"),
+                Some("folder_p1"),
+                'a',
+                0,
+            );
+            world.asset(
+                &format!("asset_p2_{index}"),
+                &format!("f{index}.txt"),
+                Some("folder_p2"),
+                'b',
+                0,
+            );
         }
         let result = world.paths.tree(path("/"), 2, true, 6).await.unwrap();
         assert!(result.truncated && result.nodes == 6);

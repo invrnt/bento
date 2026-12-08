@@ -41,13 +41,25 @@ impl FromStr for ChatRole {
             "creator" => Ok(Self::Creator),
             "admin" => Ok(Self::Admin),
             "subscriber" => Ok(Self::Subscriber),
-            other => Err(validation_failed("Unknown chat role", details(&[("role", Value::from(other))]))),
+            other => Err(validation_failed(
+                "Unknown chat role",
+                details(&[("role", Value::from(other))]),
+            )),
         }
     }
 }
 
 /// Field names of `FakeAdminRights`, in declaration order.
-pub const ADMIN_RIGHT_NAMES: [&str; 8] = ["post", "edit", "delete", "pin", "invite", "ban", "change_info", "add_admins"];
+pub const ADMIN_RIGHT_NAMES: [&str; 8] = [
+    "post",
+    "edit",
+    "delete",
+    "pin",
+    "invite",
+    "ban",
+    "change_info",
+    "add_admins",
+];
 
 /// `ChatAdminRights` reduced to what broadcast channels use (`post` = `post_messages`, and so on).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -64,7 +76,16 @@ pub struct FakeAdminRights {
 
 impl FakeAdminRights {
     pub fn full() -> Self {
-        Self { post: true, edit: true, delete: true, pin: true, invite: true, ban: true, change_info: true, add_admins: true }
+        Self {
+            post: true,
+            edit: true,
+            delete: true,
+            pin: true,
+            invite: true,
+            ban: true,
+            change_info: true,
+            add_admins: true,
+        }
     }
 
     /// Unknown keys are ignored; values are read as truthy.
@@ -79,7 +100,10 @@ impl FakeAdminRights {
     }
 
     pub fn to_json(&self) -> Map<String, Value> {
-        ADMIN_RIGHT_NAMES.iter().map(|name| ((*name).to_owned(), Value::Bool(self.get(name)))).collect()
+        ADMIN_RIGHT_NAMES
+            .iter()
+            .map(|name| ((*name).to_owned(), Value::Bool(self.get(name))))
+            .collect()
     }
 
     /// `getattr(rights, name)`; unknown names are false.
@@ -208,11 +232,21 @@ pub struct DocumentUpload {
 
 impl DocumentUpload {
     pub fn from_bytes(data: impl Into<Vec<u8>>, filename: impl Into<String>) -> Self {
-        Self { source: DocumentSource::Bytes(data.into()), filename: filename.into(), mime_type: None, kind: None }
+        Self {
+            source: DocumentSource::Bytes(data.into()),
+            filename: filename.into(),
+            mime_type: None,
+            kind: None,
+        }
     }
 
     pub fn from_path(path: impl Into<PathBuf>, filename: impl Into<String>) -> Self {
-        Self { source: DocumentSource::Path(path.into()), filename: filename.into(), mime_type: None, kind: None }
+        Self {
+            source: DocumentSource::Path(path.into()),
+            filename: filename.into(),
+            mime_type: None,
+            kind: None,
+        }
     }
 
     pub fn with_mime_type(mut self, mime_type: impl Into<String>) -> Self {
@@ -302,7 +336,9 @@ pub fn encode_token(token: &[u8]) -> String {
 
 /// Inverse of `encode_token` (tolerates padding).
 pub fn decode_token(value: &str) -> Option<Vec<u8>> {
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(value.trim_end_matches('=')).ok()
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(value.trim_end_matches('='))
+        .ok()
 }
 
 /// `StorageUnavailableError("telegram")`.
@@ -322,7 +358,11 @@ pub fn telegram_error(reason: &str) -> DomainError {
 }
 
 pub(crate) fn domain_error(code: &str, message: &str, details: Map<String, Value>) -> DomainError {
-    DomainError { code: code.to_owned(), message: message.to_owned(), details }
+    DomainError {
+        code: code.to_owned(),
+        message: message.to_owned(),
+        details,
+    }
 }
 
 /// `ValidationFailedError(message, details)`.
@@ -346,11 +386,18 @@ pub(crate) fn flood_wait(retry_after_seconds: i64) -> DomainError {
 
 /// `IntegrityError(what)`.
 pub(crate) fn integrity_error(what: &str) -> DomainError {
-    domain_error("integrity_failed", "Encrypted data failed authentication", details(&[("what", Value::from(what))]))
+    domain_error(
+        "integrity_failed",
+        "Encrypted data failed authentication",
+        details(&[("what", Value::from(what))]),
+    )
 }
 
 pub(crate) fn details(pairs: &[(&str, Value)]) -> Map<String, Value> {
-    pairs.iter().map(|(key, value)| ((*key).to_owned(), value.clone())).collect()
+    pairs
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), value.clone()))
+        .collect()
 }
 
 /// An IO failure of the fake cloud's files: a missing file is a missing remote object, as in the Python adapter.
@@ -398,7 +445,10 @@ mod tests {
     #[test]
     fn admin_rights_round_trip_and_cover() {
         let full = FakeAdminRights::full();
-        let post = FakeAdminRights { post: true, ..FakeAdminRights::default() };
+        let post = FakeAdminRights {
+            post: true,
+            ..FakeAdminRights::default()
+        };
         assert!(full.covers(&post));
         assert!(!post.covers(&full));
         assert!(post.any());

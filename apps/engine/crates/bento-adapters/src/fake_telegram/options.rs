@@ -69,7 +69,10 @@ impl FakeTelegramOptions {
             manual_login: flag(environ, MANUAL_LOGIN_ENV),
             two_factor: flag(environ, TWO_FACTOR_ENV),
             session_too_new: flag(environ, SESSION_TOO_NEW_ENV),
-            account: environ.get(ACCOUNT_ENV).map(|value| value.trim().to_owned()).unwrap_or_default(),
+            account: environ
+                .get(ACCOUNT_ENV)
+                .map(|value| value.trim().to_owned())
+                .unwrap_or_default(),
             ..Self::default()
         }
     }

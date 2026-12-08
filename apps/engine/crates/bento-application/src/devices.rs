@@ -51,7 +51,9 @@ pub const DEVICE_ROTATION_INCOMPLETE: &str = "device_rotation_incomplete";
 /// `device_model` every Bento client announces to Telegram, e.g. `Bento (a1b2c3)`.
 pub fn telegram_device_model(device_id: &str) -> String {
     let chars: Vec<char> = device_id.chars().collect();
-    let suffix: String = chars[chars.len().saturating_sub(DEVICE_ID_SUFFIX_CHARS)..].iter().collect();
+    let suffix: String = chars[chars.len().saturating_sub(DEVICE_ID_SUFFIX_CHARS)..]
+        .iter()
+        .collect();
     format!("{TELEGRAM_DEVICE_MODEL_PREFIX} ({suffix})")
 }
 
@@ -65,7 +67,9 @@ pub fn match_authorizations(device: &Device, authorizations: &[TelegramAuthoriza
         .filter(|item| {
             !item.current
                 && item.hash != 0
-                && (device.telegram_auth_hash.is_some_and(|hash| hash != 0 && item.hash == hash)
+                && (device
+                    .telegram_auth_hash
+                    .is_some_and(|hash| hash != 0 && item.hash == hash)
                     || item.device_model == model)
         })
         .cloned()
@@ -182,7 +186,16 @@ impl DeviceService {
             .list(include_removed)
             .await?
             .into_iter()
-            .map(|device| if device.current { Device { last_seen_at: Some(now), ..device } } else { device })
+            .map(|device| {
+                if device.current {
+                    Device {
+                        last_seen_at: Some(now),
+                        ..device
+                    }
+                } else {
+                    device
+                }
+            })
             .collect())
     }
 
@@ -192,19 +205,39 @@ impl DeviceService {
         if !device.active() {
             return Err(device_removed_error(device_id));
         }
-        let renamed = Device { name: normalized, ..device };
+        let renamed = Device {
+            name: normalized,
+            ..device
+        };
         self.devices.save(&renamed).await?;
-        Ok(if renamed.current { Device { last_seen_at: Some(self.now()), ..renamed } } else { renamed })
+        Ok(if renamed.current {
+            Device {
+                last_seen_at: Some(self.now()),
+                ..renamed
+            }
+        } else {
+            renamed
+        })
     }
 
     /// The person reviewed a device this one first saw through sync (Activity's new-device item).
     pub async fn acknowledge(&self, device_id: &str) -> Result<Device, DomainError> {
         let mut device = self.require(device_id).await?;
         if device.reviewed_at.is_none() {
-            device = Device { reviewed_at: Some(self.now()), ..device };
+            device = Device {
+                reviewed_at: Some(self.now()),
+                ..device
+            };
             self.devices.save(&device).await?;
         }
-        Ok(if device.current { Device { last_seen_at: Some(self.now()), ..device } } else { device })
+        Ok(if device.current {
+            Device {
+                last_seen_at: Some(self.now()),
+                ..device
+            }
+        } else {
+            device
+        })
     }
 
     /// Active devices that would receive the new keys if `device_id` were removed now (this device first).
@@ -232,7 +265,10 @@ impl DeviceService {
         let mut excluded = self.excluded(&context, device_id, exclude_device_ids).await?;
         let now = self.now();
         if device.removed_at.is_none() {
-            device = Device { removed_at: Some(now), ..device };
+            device = Device {
+                removed_at: Some(now),
+                ..device
+            };
             self.devices.save(&device).await?;
         }
         for other in excluded.iter_mut() {
@@ -250,7 +286,12 @@ impl DeviceService {
         let closed = self.close_telegram_session(&device).await;
         let also_removed: BTreeSet<String> = excluded.iter().map(|other| other.id.clone()).collect();
         let recovery_code = self.rotate(&context, device_id, &also_removed).await?;
-        Ok(DeviceRemoval { device, telegram_session_closed: closed, recovery_code, excluded })
+        Ok(DeviceRemoval {
+            device,
+            telegram_session_closed: closed,
+            recovery_code,
+            excluded,
+        })
     }
 
     async fn excluded(
@@ -275,7 +316,10 @@ impl DeviceService {
     }
 
     async fn require(&self, device_id: &str) -> Result<Device, DomainError> {
-        self.devices.get(device_id).await?.ok_or_else(|| device_not_found_error(device_id))
+        self.devices
+            .get(device_id)
+            .await?
+            .ok_or_else(|| device_not_found_error(device_id))
     }
 
     async fn close_telegram_session(&self, device: &Device) -> bool {
@@ -350,7 +394,11 @@ impl DeviceService {
     ///
     /// Every device this registry knows as removed is listed too, so peers that missed an earlier
     /// removal still refuse grants from it.
-    async fn plan_grants(&self, context: &VaultContext, removed_ids: &BTreeSet<String>) -> Result<GrantPlan, DomainError> {
+    async fn plan_grants(
+        &self,
+        context: &VaultContext,
+        removed_ids: &BTreeSet<String>,
+    ) -> Result<GrantPlan, DomainError> {
         let mut keys: BTreeMap<String, Vec<u8>> = BTreeMap::new();
         keys.insert(context.device.device_id.clone(), context.device.public_key.clone());
         let mut recipients: Vec<Device> = Vec::new();
@@ -382,7 +430,11 @@ impl DeviceService {
             }
             recipients.push(device);
         }
-        Ok(GrantPlan { recipients, keys, removed })
+        Ok(GrantPlan {
+            recipients,
+            keys,
+            removed,
+        })
     }
 
     /// Grants for every remaining active device, authenticated with this device's identity.
@@ -395,7 +447,9 @@ impl DeviceService {
         let plan = self.plan_grants(context, removed_ids).await?;
         let removed: Vec<String> = plan.removed.iter().cloned().collect();
         let document = build_keys_message(self.crypto.as_ref(), &context.device, keyring, &plan.keys, &removed)?;
-        self.transport.post_sync_document(&context.layout, SyncMessageKind::Keys, &document).await?;
+        self.transport
+            .post_sync_document(&context.layout, SyncMessageKind::Keys, &document)
+            .await?;
         Ok(())
     }
 }
@@ -416,7 +470,13 @@ mod tests {
     }
 
     fn device() -> Device {
-        Device::new("dev_0123456789abcdef0123456789abcdef", "Portátil", DevicePlatform::Linux, "", now())
+        Device::new(
+            "dev_0123456789abcdef0123456789abcdef",
+            "Portátil",
+            DevicePlatform::Linux,
+            "",
+            now(),
+        )
     }
 
     fn authorization(hash: i64, model: &str, current: bool) -> TelegramAuthorization {
@@ -432,7 +492,10 @@ mod tests {
     }
 
     fn with_hash(value: i64) -> Device {
-        Device { telegram_auth_hash: Some(value), ..device() }
+        Device {
+            telegram_auth_hash: Some(value),
+            ..device()
+        }
     }
 
     #[test]
@@ -450,7 +513,10 @@ mod tests {
             authorization(33, "Bento (123456)", false),
         ];
         let hashes = |device: &Device, items: &[TelegramAuthorization]| -> Vec<i64> {
-            match_authorizations(device, items).iter().map(|item| item.hash).collect()
+            match_authorizations(device, items)
+                .iter()
+                .map(|item| item.hash)
+                .collect()
         };
         assert_eq!(hashes(&device(), &others), vec![22]);
         assert_eq!(hashes(&with_hash(11), &others), vec![11, 22]);
@@ -464,25 +530,54 @@ mod tests {
         devices: Arc<MemoryDevices>,
         transport: Arc<MemoryTransport>,
     ) -> DeviceService {
-        DeviceService::new(devices, vault, account, transport, Arc::new(FakeVaultCrypto), Some(Arc::new(now) as DeviceClock))
+        DeviceService::new(
+            devices,
+            vault,
+            account,
+            transport,
+            Arc::new(FakeVaultCrypto),
+            Some(Arc::new(now) as DeviceClock),
+        )
     }
 
     #[tokio::test]
     async fn rotation_reports_an_incomplete_header_update_and_can_be_retried() {
         let crypto = FakeVaultCrypto;
-        let vault = Arc::new(MemoryVault::new(Some(crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap())));
+        let vault = Arc::new(MemoryVault::new(Some(
+            crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap(),
+        )));
         vault.fail_header_update(true);
         let other = crypto.generate_device_identity();
         let devices = Arc::new(MemoryDevices::default());
         devices
-            .save(&Device::new(other.device_id.clone(), "Otro", DevicePlatform::Macos, b64url_encode(&other.public_key), now()))
+            .save(&Device::new(
+                other.device_id.clone(),
+                "Otro",
+                DevicePlatform::Macos,
+                b64url_encode(&other.public_key),
+                now(),
+            ))
             .await
             .unwrap();
-        devices.save(&Device::new("dev_broken", "Sin clave", DevicePlatform::Other, "??", now())).await.unwrap();
+        devices
+            .save(&Device::new(
+                "dev_broken",
+                "Sin clave",
+                DevicePlatform::Other,
+                "??",
+                now(),
+            ))
+            .await
+            .unwrap();
         let account = Arc::new(StubAccount::new(true));
         account.set_authorizations(vec![authorization(55, &telegram_device_model(&other.device_id), false)]);
         let transport = Arc::new(MemoryTransport::default());
-        let devices_service = service(Arc::clone(&vault), Arc::clone(&account), Arc::clone(&devices), Arc::clone(&transport));
+        let devices_service = service(
+            Arc::clone(&vault),
+            Arc::clone(&account),
+            Arc::clone(&devices),
+            Arc::clone(&transport),
+        );
 
         let incomplete = devices_service.remove(&other.device_id, &[]).await.unwrap_err();
         assert_eq!(incomplete.code, DEVICE_ROTATION_INCOMPLETE);
@@ -493,7 +588,11 @@ mod tests {
         assert_eq!(keys_documents.len(), 1);
         let keys: Value = serde_json::from_slice(&keys_documents[0]).unwrap();
         let grants: Vec<&String> = keys["grants"].as_object().unwrap().keys().collect();
-        assert_eq!(grants, vec![&vault.identity().device_id], "no grant for the removed or keyless device");
+        assert_eq!(
+            grants,
+            vec![&vault.identity().device_id],
+            "no grant for the removed or keyless device"
+        );
 
         vault.fail_header_update(false);
         let retry = devices_service.remove(&other.device_id, &[]).await.unwrap();
@@ -507,17 +606,24 @@ mod tests {
     #[tokio::test]
     async fn telegram_errors_do_not_block_removal_until_rotation() {
         let crypto = FakeVaultCrypto;
-        let vault = Arc::new(MemoryVault::new(Some(crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap())));
+        let vault = Arc::new(MemoryVault::new(Some(
+            crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap(),
+        )));
         vault.fail_header_update(true);
         let devices = Arc::new(MemoryDevices::default());
         devices.save(&device()).await.unwrap();
         let account = Arc::new(StubAccount::new(true));
         account.set_authorizations(vec![authorization(66, "Bento (abcdef)", false)]);
         account.fail_terminate("telegram_session_too_new");
-        let error = service(vault, account, Arc::clone(&devices), Arc::new(MemoryTransport::default()))
-            .remove(&device().id, &[])
-            .await
-            .unwrap_err();
+        let error = service(
+            vault,
+            account,
+            Arc::clone(&devices),
+            Arc::new(MemoryTransport::default()),
+        )
+        .remove(&device().id, &[])
+        .await
+        .unwrap_err();
         assert_eq!(error.code, DEVICE_ROTATION_INCOMPLETE);
         assert_eq!(devices.item(&device().id).unwrap().removed_at, Some(now()));
     }
@@ -525,23 +631,39 @@ mod tests {
     #[tokio::test]
     async fn rotation_grants_list_every_removed_device() {
         let crypto = FakeVaultCrypto;
-        let vault = Arc::new(MemoryVault::new(Some(crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap())));
+        let vault = Arc::new(MemoryVault::new(Some(
+            crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap(),
+        )));
         vault.fail_header_update(true);
-        let (kept, removed, earlier) =
-            (crypto.generate_device_identity(), crypto.generate_device_identity(), crypto.generate_device_identity());
+        let (kept, removed, earlier) = (
+            crypto.generate_device_identity(),
+            crypto.generate_device_identity(),
+            crypto.generate_device_identity(),
+        );
         let devices = Arc::new(MemoryDevices::default());
         for (identity, removed_at) in [(&kept, None), (&removed, None), (&earlier, Some(now()))] {
             let row = Device {
                 removed_at,
-                ..Device::new(identity.device_id.clone(), "Equipo", DevicePlatform::Linux, b64url_encode(&identity.public_key), now())
+                ..Device::new(
+                    identity.device_id.clone(),
+                    "Equipo",
+                    DevicePlatform::Linux,
+                    b64url_encode(&identity.public_key),
+                    now(),
+                )
             };
             devices.save(&row).await.unwrap();
         }
         let transport = Arc::new(MemoryTransport::default());
-        let error = service(Arc::clone(&vault), Arc::new(StubAccount::new(true)), devices, Arc::clone(&transport))
-            .remove(&removed.device_id, &[])
-            .await
-            .unwrap_err();
+        let error = service(
+            Arc::clone(&vault),
+            Arc::new(StubAccount::new(true)),
+            devices,
+            Arc::clone(&transport),
+        )
+        .remove(&removed.device_id, &[])
+        .await
+        .unwrap_err();
         assert_eq!(error.code, DEVICE_ROTATION_INCOMPLETE);
         let documents = transport.documents_of(SyncMessageKind::Keys);
         let message: Value = serde_json::from_slice(&documents[0]).unwrap();
@@ -552,7 +674,12 @@ mod tests {
         assert_eq!(grants, expected);
         let mut listed: Vec<String> = message["removed_device_ids"]
             .as_array()
-            .map(|items| items.iter().filter_map(|item| item.as_str().map(str::to_owned)).collect())
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_owned))
+                    .collect()
+            })
             .unwrap_or_default();
         listed.sort();
         let mut removed_ids = vec![removed.device_id.clone(), earlier.device_id.clone()];
@@ -563,29 +690,57 @@ mod tests {
     #[tokio::test]
     async fn exclusions_must_be_other_registered_devices() {
         let crypto = FakeVaultCrypto;
-        let vault = Arc::new(MemoryVault::new(Some(crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap())));
+        let vault = Arc::new(MemoryVault::new(Some(
+            crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap(),
+        )));
         let devices = Arc::new(MemoryDevices::default());
         devices.save(&device()).await.unwrap();
-        let error = service(vault, Arc::new(StubAccount::new(true)), devices, Arc::new(MemoryTransport::default()))
-            .remove(&device().id, &["dev_unknown".to_owned()])
-            .await
-            .unwrap_err();
+        let error = service(
+            vault,
+            Arc::new(StubAccount::new(true)),
+            devices,
+            Arc::new(MemoryTransport::default()),
+        )
+        .remove(&device().id, &["dev_unknown".to_owned()])
+        .await
+        .unwrap_err();
         assert_eq!(error.code, DEVICE_EXCLUSION_INVALID);
     }
 
     #[tokio::test]
     async fn rename_validates_and_refuses_removed_devices() {
         let crypto = FakeVaultCrypto;
-        let vault = Arc::new(MemoryVault::new(Some(crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap())));
+        let vault = Arc::new(MemoryVault::new(Some(
+            crypto.generate_keyring(LAYOUT_VAULT_ID).unwrap(),
+        )));
         let devices = Arc::new(MemoryDevices::default());
         devices.save(&device()).await.unwrap();
-        devices.save(&Device { removed_at: Some(now()), ..Device::new("dev_gone", "Viejo", DevicePlatform::Linux, "", now()) }).await.unwrap();
-        let devices_service =
-            service(vault, Arc::new(StubAccount::new(true)), Arc::clone(&devices), Arc::new(MemoryTransport::default()));
+        devices
+            .save(&Device {
+                removed_at: Some(now()),
+                ..Device::new("dev_gone", "Viejo", DevicePlatform::Linux, "", now())
+            })
+            .await
+            .unwrap();
+        let devices_service = service(
+            vault,
+            Arc::new(StubAccount::new(true)),
+            Arc::clone(&devices),
+            Arc::new(MemoryTransport::default()),
+        );
         let renamed = devices_service.rename(&device().id, "  Nuevo   nombre ").await.unwrap();
         assert_eq!(renamed.name, "Nuevo nombre");
-        assert_eq!(devices_service.rename("dev_gone", "x").await.unwrap_err().code, DEVICE_REMOVED);
-        assert_eq!(devices_service.rename("dev_missing", "x").await.unwrap_err().code, "device_not_found");
-        assert_eq!(devices_service.rename(&device().id, "").await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            devices_service.rename("dev_gone", "x").await.unwrap_err().code,
+            DEVICE_REMOVED
+        );
+        assert_eq!(
+            devices_service.rename("dev_missing", "x").await.unwrap_err().code,
+            "device_not_found"
+        );
+        assert_eq!(
+            devices_service.rename(&device().id, "").await.unwrap_err().code,
+            "validation_failed"
+        );
     }
 }

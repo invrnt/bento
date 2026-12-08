@@ -3,7 +3,7 @@
 use bento_adapters::db::engine::{Database, DbError};
 use bento_adapters::sync::capture::install_change_capture;
 
-use crate::settings::{settings_database_path, Settings};
+use crate::settings::{Settings, settings_database_path};
 
 /// The app database (`<data_dir>/db/bento.sqlite3`) used by API and worker composition.
 ///

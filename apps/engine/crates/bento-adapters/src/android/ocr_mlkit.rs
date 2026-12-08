@@ -9,10 +9,10 @@ use parking_lot::Mutex;
 use serde_json::Value;
 
 use bento_domain::errors::DomainError;
-use bento_domain::indexing::{ocr_block_id, OCRBlock};
+use bento_domain::indexing::{OCRBlock, ocr_block_id};
 use bento_ports::providers::OCRProviderPort;
 
-use crate::android::bridge::{call, call_json, json_str_or_empty, BridgeError, BridgeException};
+use crate::android::bridge::{BridgeError, BridgeException, call, call_json, json_str_or_empty};
 
 pub const OCR_MAX_SIDE: i64 = 2048;
 
@@ -37,7 +37,11 @@ impl MLKitOCRAdapter {
     }
 
     pub fn with_max_side(bridge: Arc<dyn OcrBridge>, max_side: i64) -> Self {
-        Self { bridge, max_side, available: Mutex::new(None) }
+        Self {
+            bridge,
+            max_side,
+            available: Mutex::new(None),
+        }
     }
 
     pub async fn is_enabled(&self) -> bool {
@@ -142,17 +146,34 @@ mod tests {
         assert!(adapter.is_enabled().await);
         let blocks = adapter.extract_text("asset_1", "/data/page.jpg").await.unwrap();
         assert_eq!(
-            blocks.iter().map(|block| (block.text.clone(), block.confidence)).collect::<Vec<_>>(),
-            vec![("Factura".to_string(), Some(0.98)), ("Total 12.000".to_string(), Some(0.91))]
+            blocks
+                .iter()
+                .map(|block| (block.text.clone(), block.confidence))
+                .collect::<Vec<_>>(),
+            vec![
+                ("Factura".to_string(), Some(0.98)),
+                ("Total 12.000".to_string(), Some(0.91))
+            ]
         );
-        assert!(blocks.iter().all(|block| block.asset_id == "asset_1" && block.id.starts_with("ocr_")));
-        assert!(!MLKitOCRAdapter::new(Arc::new(FakeOcr { available: false })).is_enabled().await);
+        assert!(
+            blocks
+                .iter()
+                .all(|block| block.asset_id == "asset_1" && block.id.starts_with("ocr_"))
+        );
+        assert!(
+            !MLKitOCRAdapter::new(Arc::new(FakeOcr { available: false }))
+                .is_enabled()
+                .await
+        );
     }
 
     #[test]
     fn plain_text_results_become_one_block_per_line() {
         let blocks = blocks_of("a", "s", &serde_json::json!({"text": "one\n\ntwo"}));
-        assert_eq!(blocks.iter().map(|block| block.text.as_str()).collect::<Vec<_>>(), vec!["one", "two"]);
+        assert_eq!(
+            blocks.iter().map(|block| block.text.as_str()).collect::<Vec<_>>(),
+            vec!["one", "two"]
+        );
         assert!(blocks.iter().all(|block| block.confidence.is_none()));
     }
 }

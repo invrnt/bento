@@ -28,7 +28,7 @@ use bento_ports::jobs::{ActiveJobsPort, EnqueueOptions, JobQueuePort};
 use crate::indexing::{Flag, flag};
 use crate::media::service::BlobRefCatalogPort;
 
-pub use bento_ports::indexing::{IndexableAssetsPort, ActiveSpacePort, SpaceVectorsPort};
+pub use bento_ports::indexing::{ActiveSpacePort, IndexableAssetsPort, SpaceVectorsPort};
 
 pub const REINDEX_PAGE_SIZE: i64 = 200;
 
@@ -36,7 +36,14 @@ pub const REINDEX_PAGE_SIZE: i64 = 200;
 ///
 /// Python's async generator `own_indexable_pages`: call [`AssetPages::next_page`] until it returns `None`.
 pub fn own_indexable_pages(assets: Arc<dyn IndexableAssetsPort>, page_size: i64) -> AssetPages {
-    AssetPages { assets, source_kinds: None, allow_peer_assets: false, page_size, after: None, done: false }
+    AssetPages {
+        assets,
+        source_kinds: None,
+        allow_peer_assets: false,
+        page_size,
+        after: None,
+        done: false,
+    }
 }
 
 /// Keyset pages of live indexable assets (local own files, plus eligible peer files when enabled).
@@ -46,7 +53,14 @@ pub fn indexable_asset_pages(
     allow_peer_assets: bool,
     page_size: i64,
 ) -> AssetPages {
-    AssetPages { assets, source_kinds, allow_peer_assets, page_size, after: None, done: false }
+    AssetPages {
+        assets,
+        source_kinds,
+        allow_peer_assets,
+        page_size,
+        after: None,
+        done: false,
+    }
 }
 
 pub struct AssetPages {
@@ -70,8 +84,11 @@ impl AssetPages {
             }
             let eligible: Vec<Asset> = match (&self.source_kinds, self.allow_peer_assets) {
                 (Some(source_kinds), true) => {
-                    let peer_ids: Vec<String> =
-                        page.iter().filter(|asset| asset.origin.is_none()).map(|asset| asset.id.clone()).collect();
+                    let peer_ids: Vec<String> = page
+                        .iter()
+                        .filter(|asset| asset.origin.is_none())
+                        .map(|asset| asset.id.clone())
+                        .collect();
                     let kinds = if peer_ids.is_empty() {
                         HashMap::new()
                     } else {
@@ -149,8 +166,18 @@ impl ReindexService {
         embeddings_enabled: Flag,
         options: ReindexOptions,
     ) -> Self {
-        let options = ReindexOptions { page_size: options.page_size.max(1), ..options };
-        Self { assets, jobs, active, ocr_enabled, embeddings_enabled, options }
+        let options = ReindexOptions {
+            page_size: options.page_size.max(1),
+            ..options
+        };
+        Self {
+            assets,
+            jobs,
+            active,
+            ocr_enabled,
+            embeddings_enabled,
+            options,
+        }
     }
 
     /// Returns how many jobs were queued. Assets that already wait for a job of that type are not queued twice.
@@ -177,30 +204,47 @@ impl ReindexService {
             self.options.page_size,
         );
         while let Some(page) = pages.next_page().await? {
-            let embedded =
-                if missing_only && embeddings { self.embedded(target.as_deref(), &page).await? } else { HashSet::new() };
-            let peer_ids: Vec<String> =
-                page.iter().filter(|asset| asset.origin.is_none()).map(|asset| asset.id.clone()).collect();
+            let embedded = if missing_only && embeddings {
+                self.embedded(target.as_deref(), &page).await?
+            } else {
+                HashSet::new()
+            };
+            let peer_ids: Vec<String> = page
+                .iter()
+                .filter(|asset| asset.origin.is_none())
+                .map(|asset| asset.id.clone())
+                .collect();
             let ocr_done = match &self.options.ocr_status {
-                Some(ocr_status) if ocr && !peer_ids.is_empty() => ocr_status.assets_with_ocr_completed(&peer_ids).await?,
+                Some(ocr_status) if ocr && !peer_ids.is_empty() => {
+                    ocr_status.assets_with_ocr_completed(&peer_ids).await?
+                }
                 _ => HashSet::new(),
             };
             for asset in &page {
                 if asset.origin.is_some() {
                     if !missing_only && supports_text_extraction(&asset.metadata.mime_type) {
                         queued += self
-                            .queue(asset, JobType::TextExtract, TEXT_EXTRACT_PRIORITY, asset_payload(&asset.id))
+                            .queue(
+                                asset,
+                                JobType::TextExtract,
+                                TEXT_EXTRACT_PRIORITY,
+                                asset_payload(&asset.id),
+                            )
                             .await?;
                     }
                     if ocr && supports_ocr(asset.kind) {
-                        queued += self.queue(asset, JobType::Ocr, JobPriority::Ocr as i64, asset_payload(&asset.id)).await?;
+                        queued += self
+                            .queue(asset, JobType::Ocr, JobPriority::Ocr as i64, asset_payload(&asset.id))
+                            .await?;
                     }
                 } else if ocr
                     && asset.kind == AssetKind::Image
                     && !ocr_done.contains(&asset.id)
                     && self.has_preview(asset).await?
                 {
-                    queued += self.queue(asset, JobType::Ocr, JobPriority::Ocr as i64, asset_payload(&asset.id)).await?;
+                    queued += self
+                        .queue(asset, JobType::Ocr, JobPriority::Ocr as i64, asset_payload(&asset.id))
+                        .await?;
                 }
                 if embeddings && !embedded.contains(&asset.id) {
                     queued += self
@@ -220,7 +264,10 @@ impl ReindexService {
     async fn has_preview(&self, asset: &Asset) -> Result<bool, DomainError> {
         match &self.options.blob_refs {
             None => Ok(true),
-            Some(blob_refs) => Ok(blob_refs.latest_for_asset(&asset.id, BlobKind::Preview).await?.is_some()),
+            Some(blob_refs) => Ok(blob_refs
+                .latest_for_asset(&asset.id, BlobKind::Preview)
+                .await?
+                .is_some()),
         }
     }
 
@@ -239,7 +286,11 @@ impl ReindexService {
         priority: i64,
         payload: Map<String, Value>,
     ) -> Result<i64, DomainError> {
-        if self.active.has_active(&asset.id, &HashSet::from([job_type]), None).await? {
+        if self
+            .active
+            .has_active(&asset.id, &HashSet::from([job_type]), None)
+            .await?
+        {
             return Ok(0);
         }
         self.jobs
@@ -247,7 +298,10 @@ impl ReindexService {
                 job_type,
                 priority,
                 payload,
-                EnqueueOptions { asset_id: Some(asset.id.clone()), ..EnqueueOptions::default() },
+                EnqueueOptions {
+                    asset_id: Some(asset.id.clone()),
+                    ..EnqueueOptions::default()
+                },
             )
             .await?;
         Ok(1)
@@ -290,7 +344,11 @@ pub(crate) mod tests {
 
     #[async_trait]
     impl SpaceVectorsPort for Vectors {
-        async fn assets_with_vectors(&self, space_id: &str, asset_ids: &[String]) -> Result<HashSet<String>, DomainError> {
+        async fn assets_with_vectors(
+            &self,
+            space_id: &str,
+            asset_ids: &[String],
+        ) -> Result<HashSet<String>, DomainError> {
             let embedded = self.0.lock().get(space_id).cloned().unwrap_or_default();
             Ok(asset_ids.iter().filter(|id| embedded.contains(*id)).cloned().collect())
         }
@@ -321,7 +379,14 @@ pub(crate) mod tests {
     }
 
     fn service(jobs: &Arc<FakeJobs>, ocr: bool, embeddings: bool, options: ReindexOptions) -> ReindexService {
-        ReindexService::new(Arc::new(Assets(library())), jobs.clone(), jobs.clone(), flag(ocr), flag(embeddings), options)
+        ReindexService::new(
+            Arc::new(Assets(library())),
+            jobs.clone(),
+            jobs.clone(),
+            flag(ocr),
+            flag(embeddings),
+            options,
+        )
     }
 
     fn with_space(asset_id: &str) -> Map<String, Value> {
@@ -335,7 +400,11 @@ pub(crate) mod tests {
             &jobs,
             false,
             true,
-            ReindexOptions { spaces: Some(Arc::new(Spaces(Some(space())))), page_size: 2, ..Default::default() },
+            ReindexOptions {
+                spaces: Some(Arc::new(Spaces(Some(space())))),
+                page_size: 2,
+                ..Default::default()
+            },
         );
 
         assert_eq!(service.run(None, false, false).await.unwrap(), 5);
@@ -355,7 +424,10 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn missing_only_skips_assets_already_in_the_space() {
         let jobs = Arc::new(FakeJobs::default());
-        let vectors = Vectors(Mutex::new(HashMap::from([(space(), HashSet::from(["asset_1".to_string()]))])));
+        let vectors = Vectors(Mutex::new(HashMap::from([(
+            space(),
+            HashSet::from(["asset_1".to_string()]),
+        )])));
         let service = service(
             &jobs,
             false,
@@ -400,12 +472,19 @@ pub(crate) mod tests {
             &jobs,
             true,
             true,
-            ReindexOptions { spaces: Some(Arc::new(Spaces(Some(space())))), ..Default::default() },
+            ReindexOptions {
+                spaces: Some(Arc::new(Spaces(Some(space())))),
+                ..Default::default()
+            },
         );
         assert_eq!(service.run(None, false, true).await.unwrap(), 1);
         assert_eq!(
             jobs.calls(),
-            vec![(JobType::TextExtract, asset_payload("asset_1"), Some("asset_1".to_string()))]
+            vec![(
+                JobType::TextExtract,
+                asset_payload("asset_1"),
+                Some("asset_1".to_string())
+            )]
         );
     }
 
@@ -414,7 +493,11 @@ pub(crate) mod tests {
         let jobs = Arc::new(FakeJobs::default());
         let service = service(&jobs, false, false, ReindexOptions::default());
         assert_eq!(service.run(None, false, false).await.unwrap(), 2);
-        assert!(jobs.calls().iter().all(|(job_type, _, _)| *job_type == JobType::TextExtract));
+        assert!(
+            jobs.calls()
+                .iter()
+                .all(|(job_type, _, _)| *job_type == JobType::TextExtract)
+        );
     }
 
     #[tokio::test]

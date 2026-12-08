@@ -36,7 +36,13 @@ impl PhotoVersionService {
         manifest: Arc<dyn ManifestJournalPort>,
         clock: Arc<dyn ClockPort>,
     ) -> Self {
-        Self { assets, albums, sources, manifest, clock }
+        Self {
+            assets,
+            albums,
+            sources,
+            manifest,
+            clock,
+        }
     }
 
     /// Returns the new asset as saved. `old` and `new` must be different assets.
@@ -139,12 +145,32 @@ mod tests {
 
     #[tokio::test]
     async fn replace_with_edit_keeps_the_old_name_instead_of_the_collision_suffix() {
-        let old = photo("old", now(), PhotoOptions { folder_id: Some("folder_mine"), ..Default::default() });
-        let mut new = photo("new", now(), PhotoOptions { folder_id: Some("folder_mine"), sha: 'b', ..Default::default() });
+        let old = photo(
+            "old",
+            now(),
+            PhotoOptions {
+                folder_id: Some("folder_mine"),
+                ..Default::default()
+            },
+        );
+        let mut new = photo(
+            "new",
+            now(),
+            PhotoOptions {
+                folder_id: Some("folder_mine"),
+                sha: 'b',
+                ..Default::default()
+            },
+        );
         new.filename = "IMG_1 (2).jpg".to_string();
         let assets = Assets::with(vec![old.clone(), new.clone()]);
-        let versions =
-            PhotoVersionService::new(assets, Albums::with(vec![]), Sources::new(), Manifest::new(), Clock::at(now()));
+        let versions = PhotoVersionService::new(
+            assets,
+            Albums::with(vec![]),
+            Sources::new(),
+            Manifest::new(),
+            Clock::at(now()),
+        );
 
         let result = versions.replace_with_edit(&old, &new).await.unwrap();
 
@@ -156,7 +182,11 @@ mod tests {
         let mut old = photo(
             "old",
             now(),
-            PhotoOptions { folder_id: Some("folder_mine"), placement: Placement::Manual, ..Default::default() },
+            PhotoOptions {
+                folder_id: Some("folder_mine"),
+                placement: Placement::Manual,
+                ..Default::default()
+            },
         );
         old.favorite = true;
         let mut new = photo(
@@ -182,8 +212,13 @@ mod tests {
             space_id: PERSONAL_SPACE_ID.to_string(),
         };
         let (albums, sources, manifest) = (Albums::with(vec![album]), Sources::new(), Manifest::new());
-        let versions =
-            PhotoVersionService::new(assets.clone(), albums.clone(), sources.clone(), manifest.clone(), Clock::at(now()));
+        let versions = PhotoVersionService::new(
+            assets.clone(),
+            albums.clone(),
+            sources.clone(),
+            manifest.clone(),
+            Clock::at(now()),
+        );
 
         let result = versions.replace_with_edit(&old, &new).await.unwrap();
 
@@ -198,11 +233,17 @@ mod tests {
         assert!(stored.asset_ids.contains("old") && stored.asset_ids.contains("new"));
         assert_eq!(stored.asset_ids.len(), 2);
         assert_eq!(stored.cover_asset_id.as_deref(), Some("new"));
-        assert_eq!(sources.copies.lock().clone(), vec![("old".to_string(), "new".to_string())]);
+        assert_eq!(
+            sources.copies.lock().clone(),
+            vec![("old".to_string(), "new".to_string())]
+        );
         let trashed = assets.get_now("old").unwrap();
         assert_eq!(trashed.deleted_at, Some(now()));
         assert_eq!(trashed.replaced_by.as_deref(), Some("new"));
         let last = manifest.events.lock().last().cloned().unwrap();
-        assert_eq!((last.0, last.1, last.2.as_str()), (ManifestEventType::AssetDeleted, ManifestEntityType::Asset, "old"));
+        assert_eq!(
+            (last.0, last.1, last.2.as_str()),
+            (ManifestEventType::AssetDeleted, ManifestEntityType::Asset, "old")
+        );
     }
 }

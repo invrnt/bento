@@ -24,12 +24,9 @@ use tokio_util::sync::CancellationToken;
 use bento_domain::asset_sources::AssetSourceKind;
 use bento_domain::errors::DomainError;
 use bento_domain::filenames::sanitize_filename;
-use bento_domain::imports::{
-    ImportItemState, ImportItemStatus, ALBUM_UNAVAILABLE, CONTENT_UNREADABLE, PROCESS_OWNER,
-};
+use bento_domain::imports::{ALBUM_UNAVAILABLE, CONTENT_UNREADABLE, ImportItemState, ImportItemStatus, PROCESS_OWNER};
 use bento_ports::device::{
-    transfer_finished, transfer_progress, ContentDescription, ContentImportsPort, NotifierPort,
-    TransferProgressOptions,
+    ContentDescription, ContentImportsPort, NotifierPort, TransferProgressOptions, transfer_finished, transfer_progress,
 };
 use bento_ports::imports::ContentImportStorePort;
 use bento_ports::repositories::ClockPort;
@@ -37,7 +34,7 @@ use bento_ports::repositories::ClockPort;
 pub use bento_domain::imports::ContentImport;
 
 use crate::ingestion::assets::{AssetIngestionService, UploadedAssetFile};
-use crate::upload::{source_hint, UploadAssetResult};
+use crate::upload::{UploadAssetResult, source_hint};
 
 pub const MAX_IMPORT_ITEMS: usize = 500;
 pub const KEEP_FINISHED_IMPORTS: i64 = 50;
@@ -166,7 +163,12 @@ impl ContentImportService {
             tasks: Mutex::new(HashMap::new()),
             recovered: tokio::sync::Mutex::new(false),
         });
-        Self { inner: Arc::new(Inner { owner: owner.into(), ..inner }) }
+        Self {
+            inner: Arc::new(Inner {
+                owner: owner.into(),
+                ..inner
+            }),
+        }
     }
 
     pub async fn start(
@@ -382,7 +384,10 @@ async fn import_one(
     let display = if has_name {
         item.display_name.clone().unwrap_or_default()
     } else {
-        description.as_ref().map(|description| description.display_name.clone()).unwrap_or_default()
+        description
+            .as_ref()
+            .map(|description| description.display_name.clone())
+            .unwrap_or_default()
     };
     let mut name = sanitize_filename(&display);
     if name.is_empty() {
@@ -391,7 +396,10 @@ async fn import_one(
     let mime = if has_mime {
         item.mime_type.clone()
     } else {
-        description.as_ref().map(|description| description.mime_type.clone()).filter(|mime| !mime.is_empty())
+        description
+            .as_ref()
+            .map(|description| description.mime_type.clone())
+            .filter(|mime| !mime.is_empty())
     };
 
     let imports = inner.imports.clone();
@@ -402,7 +410,9 @@ async fn import_one(
         let descriptor = imports.adopt(handle).map_err(|_| ImportOneError::Unreadable)?;
         let file = file_from_descriptor(descriptor).map_err(|_| ImportOneError::Unreadable)?;
         let mut stream = BufReader::with_capacity(STREAM_BUFFER_BYTES, file);
-        staging.stage(&mut stream, &staged_name).map_err(|_| ImportOneError::Unreadable)
+        staging
+            .stage(&mut stream, &staged_name)
+            .map_err(|_| ImportOneError::Unreadable)
     })
     .await
     .map_err(|_| ImportOneError::Unreadable)??;
@@ -435,7 +445,10 @@ fn file_from_descriptor(descriptor: i64) -> io::Result<File> {
 
 #[cfg(not(unix))]
 fn file_from_descriptor(_descriptor: i64) -> io::Result<File> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "content imports need POSIX file descriptors"))
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "content imports need POSIX file descriptors",
+    ))
 }
 
 #[cfg(test)]
@@ -448,7 +461,7 @@ mod tests {
     use bento_domain::imports::IMPORT_INTERRUPTED;
     use bento_ports::device::{ContentHandleError, NotifierEvent};
 
-    use crate::photo_placement::test_fakes::{at, photo, Clock, PhotoOptions};
+    use crate::photo_placement::test_fakes::{Clock, PhotoOptions, at, photo};
 
     #[derive(Default)]
     struct Store {
@@ -458,7 +471,9 @@ mod tests {
     #[async_trait]
     impl ContentImportStorePort for Store {
         async fn create(&self, job: &ContentImport, owner: &str, _at: DateTime<Utc>) -> Result<(), DomainError> {
-            self.jobs.lock().insert(job.id.clone(), (job.clone(), owner.to_string(), false));
+            self.jobs
+                .lock()
+                .insert(job.id.clone(), (job.clone(), owner.to_string(), false));
             Ok(())
         }
 
@@ -501,7 +516,12 @@ mod tests {
         }
 
         async fn dismiss(&self, import_id: &str, _at: DateTime<Utc>) -> Result<bool, DomainError> {
-            Ok(self.jobs.lock().get_mut(import_id).map(|(job, _, _)| job.dismissed = true).is_some())
+            Ok(self
+                .jobs
+                .lock()
+                .get_mut(import_id)
+                .map(|(job, _, _)| job.dismissed = true)
+                .is_some())
         }
 
         async fn prune(&self, _keep: i64) -> Result<(), DomainError> {
@@ -546,7 +566,10 @@ mod tests {
 
     impl ImportStagingPort for Staging {
         fn stage(&self, stream: &mut dyn Read, filename: &str) -> io::Result<PathBuf> {
-            let path = self.directory.path().join(format!("{}-{filename}", uuid::Uuid::new_v4().simple()));
+            let path = self
+                .directory
+                .path()
+                .join(format!("{}-{filename}", uuid::Uuid::new_v4().simple()));
             let mut file = File::create(&path)?;
             io::copy(stream, &mut file)?;
             Ok(path)
@@ -566,9 +589,19 @@ mod tests {
                 return Err(DomainError::upload_too_large(7, 1));
             }
             let duplicate = self.uploads.lock().iter().any(|(_, _, existing)| existing == &bytes);
-            self.uploads.lock().push((file.original_filename.clone(), file.declared_mime_type.clone(), bytes));
-            let asset = photo(&format!("asset_{}", self.uploads.lock().len()), at(2026, 1, 1, 0, 0), PhotoOptions::default());
-            Ok(UploadAssetResult { asset, blob_ref: None, duplicate })
+            self.uploads
+                .lock()
+                .push((file.original_filename.clone(), file.declared_mime_type.clone(), bytes));
+            let asset = photo(
+                &format!("asset_{}", self.uploads.lock().len()),
+                at(2026, 1, 1, 0, 0),
+                PhotoOptions::default(),
+            );
+            Ok(UploadAssetResult {
+                asset,
+                blob_ref: None,
+                duplicate,
+            })
         }
     }
 
@@ -595,19 +628,34 @@ mod tests {
         let ingestion = Arc::new(Ingestion::default());
         let notifier = Arc::new(Notifier::default());
         let service = ContentImportService::new(
-            Arc::new(Imports { directory: tempfile::tempdir().unwrap(), contents }),
+            Arc::new(Imports {
+                directory: tempfile::tempdir().unwrap(),
+                contents,
+            }),
             ingestion.clone(),
-            Arc::new(Staging { directory: tempfile::tempdir().unwrap() }),
+            Arc::new(Staging {
+                directory: tempfile::tempdir().unwrap(),
+            }),
             notifier.clone(),
             store.clone(),
             Clock::at(at(2026, 1, 1, 0, 0)),
             add_to_album,
         );
-        World { service, store, ingestion, notifier }
+        World {
+            service,
+            store,
+            ingestion,
+            notifier,
+        }
     }
 
     fn item(handle: i64) -> ContentImportItem {
-        ContentImportItem { fd_handle: handle, display_name: None, mime_type: None, size_bytes: None }
+        ContentImportItem {
+            fd_handle: handle,
+            display_name: None,
+            mime_type: None,
+            size_bytes: None,
+        }
     }
 
     async fn finished(service: &ContentImportService, import_id: &str) -> ContentImport {
@@ -624,7 +672,11 @@ mod tests {
     #[tokio::test]
     async fn imports_items_and_reports_progress() {
         let world = world(vec![Some(b"one"), None, Some(b"one"), Some(b"too-big")], None);
-        let job = world.service.start((0..4).map(item).collect(), None, None).await.unwrap();
+        let job = world
+            .service
+            .start((0..4).map(item).collect(), None, None)
+            .await
+            .unwrap();
         let done = finished(&world.service, &job.id).await;
         let statuses: Vec<&str> = done.items.iter().map(|item| item.status.as_str()).collect();
         assert_eq!(statuses, ["done", "failed", "duplicate", "failed"]);
@@ -634,7 +686,10 @@ mod tests {
         assert_eq!(world.ingestion.uploads.lock()[0].0, "IMG_0.jpg");
         assert_eq!(world.ingestion.uploads.lock()[0].1.as_deref(), Some("image/jpeg"));
         let events = world.notifier.events.lock();
-        assert_eq!(events.iter().filter(|event| event.name == "transfer_progress").count(), 4);
+        assert_eq!(
+            events.iter().filter(|event| event.name == "transfer_progress").count(),
+            4
+        );
         let last = events.last().unwrap();
         assert_eq!(last.name, "transfer_finished");
         assert_eq!(last.payload["count"], serde_json::json!(2));
@@ -645,17 +700,26 @@ mod tests {
     #[tokio::test]
     async fn rejects_empty_and_oversized_batches() {
         let world = world(vec![], None);
-        assert_eq!(world.service.start(Vec::new(), None, None).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            world.service.start(Vec::new(), None, None).await.unwrap_err().code,
+            "validation_failed"
+        );
         let many: Vec<ContentImportItem> = (0..501).map(item).collect();
-        assert_eq!(world.service.start(many, None, None).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            world.service.start(many, None, None).await.unwrap_err().code,
+            "validation_failed"
+        );
     }
 
     #[tokio::test]
     async fn album_failures_keep_the_asset() {
-        let failing: AddToAlbum =
-            Arc::new(|_, _| Box::pin(async { Err(DomainError::album_not_found("album_1")) }));
+        let failing: AddToAlbum = Arc::new(|_, _| Box::pin(async { Err(DomainError::album_not_found("album_1")) }));
         let world = world(vec![Some(b"x")], Some(failing));
-        let job = world.service.start(vec![item(0)], None, Some("album_1".to_string())).await.unwrap();
+        let job = world
+            .service
+            .start(vec![item(0)], None, Some("album_1".to_string()))
+            .await
+            .unwrap();
         let done = finished(&world.service, &job.id).await;
         assert_eq!(done.items[0].status, "done");
         assert_eq!(done.items[0].error.as_deref(), Some(ALBUM_UNAVAILABLE));
@@ -666,7 +730,11 @@ mod tests {
         let world = world(vec![], None);
         let mut earlier = ContentImport::new("imp_old", (0..2).map(ImportItemState::new).collect());
         earlier.items[0].status = "done".to_string();
-        world.store.create(&earlier, "another-process", at(2026, 1, 1, 0, 0)).await.unwrap();
+        world
+            .store
+            .create(&earlier, "another-process", at(2026, 1, 1, 0, 0))
+            .await
+            .unwrap();
         assert_eq!(world.service.recover().await.unwrap(), 1);
         assert_eq!(world.service.recover().await.unwrap(), 0);
         let job = world.service.get("imp_old").await.unwrap().unwrap();

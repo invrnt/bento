@@ -41,8 +41,17 @@ pub type Progress = Arc<dyn Fn(i64, i64) -> BoxFuture<'static, ()> + Send + Sync
 /// One `upload.saveFilePart` (small file) or `upload.saveBigFilePart` request.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PartRequest {
-    Small { file_id: i64, file_part: i32, bytes: Vec<u8> },
-    Big { file_id: i64, file_part: i32, file_total_parts: i32, bytes: Vec<u8> },
+    Small {
+        file_id: i64,
+        file_part: i32,
+        bytes: Vec<u8>,
+    },
+    Big {
+        file_id: i64,
+        file_part: i32,
+        file_total_parts: i32,
+        bytes: Vec<u8>,
+    },
 }
 
 impl PartRequest {
@@ -69,12 +78,31 @@ pub trait PartSender: Send + Sync {
 impl PartSender for MtprotoClient {
     async fn send_part(&self, request: PartRequest) -> Result<bool, MtprotoError> {
         match request {
-            PartRequest::Small { file_id, file_part, bytes } => {
-                self.invoke(&tl::functions::upload::SaveFilePart { file_id, file_part, bytes }).await
+            PartRequest::Small {
+                file_id,
+                file_part,
+                bytes,
+            } => {
+                self.invoke(&tl::functions::upload::SaveFilePart {
+                    file_id,
+                    file_part,
+                    bytes,
+                })
+                .await
             }
-            PartRequest::Big { file_id, file_part, file_total_parts, bytes } => {
-                self.invoke(&tl::functions::upload::SaveBigFilePart { file_id, file_part, file_total_parts, bytes })
-                    .await
+            PartRequest::Big {
+                file_id,
+                file_part,
+                file_total_parts,
+                bytes,
+            } => {
+                self.invoke(&tl::functions::upload::SaveBigFilePart {
+                    file_id,
+                    file_part,
+                    file_total_parts,
+                    bytes,
+                })
+                .await
             }
         }
     }
@@ -103,9 +131,12 @@ pub async fn upload_input_file_with(
 ) -> Result<tl::enums::InputFile, MtprotoError> {
     let source = path.to_path_buf();
     let size = tokio::fs::metadata(&source).await?.len() as i64;
-    let file_name = name
-        .map(str::to_string)
-        .unwrap_or_else(|| source.file_name().map(|value| value.to_string_lossy().into_owned()).unwrap_or_default());
+    let file_name = name.map(str::to_string).unwrap_or_else(|| {
+        source
+            .file_name()
+            .map(|value| value.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    });
     let file_id = random_long();
     let total_parts = ((size + PART_SIZE - 1) / PART_SIZE).max(1);
     let total_parts_i32 = i32::try_from(total_parts).map_err(|_| std::io::Error::other("file is too large"))?;
@@ -114,7 +145,9 @@ pub async fn upload_input_file_with(
         String::new()
     } else {
         let path = source.clone();
-        tokio::task::spawn_blocking(move || md5_file(&path)).await.map_err(std::io::Error::other)??
+        tokio::task::spawn_blocking(move || md5_file(&path))
+            .await
+            .map_err(std::io::Error::other)??
     };
 
     let next = AtomicI64::new(0);
@@ -161,7 +194,11 @@ pub async fn upload_input_file_with(
                         bytes: data,
                     }
                 } else {
-                    PartRequest::Small { file_id, file_part: index as i32, bytes: data }
+                    PartRequest::Small {
+                        file_id,
+                        file_part: index as i32,
+                        bytes: data,
+                    }
                 };
                 send_part(sender, request).await?;
                 report(length).await;
@@ -172,9 +209,20 @@ pub async fn upload_input_file_with(
     let workers = parallel.max(1).min(total_parts as usize);
     futures::future::try_join_all((0..workers).map(|_| send_parts())).await?;
     if big {
-        return Ok(tl::types::InputFileBig { id: file_id, parts: total_parts_i32, name: file_name }.into());
+        return Ok(tl::types::InputFileBig {
+            id: file_id,
+            parts: total_parts_i32,
+            name: file_name,
+        }
+        .into());
     }
-    Ok(tl::types::InputFile { id: file_id, parts: total_parts_i32, name: file_name, md5_checksum: md5 }.into())
+    Ok(tl::types::InputFile {
+        id: file_id,
+        parts: total_parts_i32,
+        name: file_name,
+        md5_checksum: md5,
+    }
+    .into())
 }
 
 /// Upload an in-memory payload (Telethon `send_file(io.BytesIO(payload))`, used for Sync documents): parts go
@@ -194,14 +242,28 @@ pub async fn upload_bytes(
         let end = ((index + 1) * PART_SIZE).min(size) as usize;
         let bytes = payload.get(start..end).unwrap_or_default().to_vec();
         let request = if big {
-            PartRequest::Big { file_id, file_part: index as i32, file_total_parts: total_parts_i32, bytes }
+            PartRequest::Big {
+                file_id,
+                file_part: index as i32,
+                file_total_parts: total_parts_i32,
+                bytes,
+            }
         } else {
-            PartRequest::Small { file_id, file_part: index as i32, bytes }
+            PartRequest::Small {
+                file_id,
+                file_part: index as i32,
+                bytes,
+            }
         };
         send_part(sender, request).await?;
     }
     if big {
-        return Ok(tl::types::InputFileBig { id: file_id, parts: total_parts_i32, name: name.to_string() }.into());
+        return Ok(tl::types::InputFileBig {
+            id: file_id,
+            parts: total_parts_i32,
+            name: name.to_string(),
+        }
+        .into());
     }
     let mut digest = Md5::new();
     digest.update(payload);
@@ -233,7 +295,9 @@ async fn send_part(sender: &dyn PartSender, request: PartRequest) -> Result<(), 
 
 async fn open(path: &Path) -> Result<std::fs::File, MtprotoError> {
     let path: PathBuf = path.to_path_buf();
-    Ok(tokio::task::spawn_blocking(move || std::fs::File::open(path)).await.map_err(std::io::Error::other)??)
+    Ok(tokio::task::spawn_blocking(move || std::fs::File::open(path))
+        .await
+        .map_err(std::io::Error::other)??)
 }
 
 fn read_part(handle: &mut std::fs::File, index: i64) -> std::io::Result<Vec<u8>> {
@@ -273,7 +337,11 @@ impl Default for Md5 {
 
 impl Md5 {
     pub fn new() -> Self {
-        Self { state: [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476], buffer: Vec::with_capacity(64), length: 0 }
+        Self {
+            state: [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476],
+            buffer: Vec::with_capacity(64),
+            length: 0,
+        }
     }
 
     pub fn update(&mut self, mut data: &[u8]) {
@@ -315,8 +383,8 @@ impl Md5 {
 
     fn process(&mut self, block: &[u8; 64]) {
         const S: [u32; 64] = [
-            7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5,
-            9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10,
+            7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9,
+            14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10,
             15, 21, 6, 10, 15, 21,
         ];
         let k: [u32; 64] = std::array::from_fn(|i| ((i as f64 + 1.0).sin().abs() * 4294967296.0) as u32);
@@ -331,7 +399,11 @@ impl Md5 {
                 2 => (b ^ c ^ d, (3 * i + 5) % 16),
                 _ => (c ^ (b | !d), (7 * i) % 16),
             };
-            let rotated = a.wrapping_add(f).wrapping_add(k[i]).wrapping_add(m[g]).rotate_left(S[i]);
+            let rotated = a
+                .wrapping_add(f)
+                .wrapping_add(k[i])
+                .wrapping_add(m[g])
+                .rotate_left(S[i]);
             a = d;
             d = c;
             c = b;
@@ -442,9 +514,20 @@ mod tests {
             let log = Arc::clone(&log);
             Box::pin(async move { log.lock().push(sent) })
         });
-        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
         let handle = runtime
-            .block_on(upload_input_file_with(&recorder, &source, Some("x.bpart"), 4, Some(progress), PART_SIZE * 2))
+            .block_on(upload_input_file_with(
+                &recorder,
+                &source,
+                Some("x.bpart"),
+                4,
+                Some(progress),
+                PART_SIZE * 2,
+            ))
             .unwrap();
         match handle {
             tl::enums::InputFile::Big(big) => {
@@ -471,9 +554,19 @@ mod tests {
         let source = directory.path().join("small");
         std::fs::write(&source, vec![b's'; 1000]).unwrap();
         let recorder = Recorder::new(1, 0);
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let handle = runtime
-            .block_on(upload_input_file_with(&recorder, &source, None, PARALLEL_PARTS, None, BIG_FILE_BYTES))
+            .block_on(upload_input_file_with(
+                &recorder,
+                &source,
+                None,
+                PARALLEL_PARTS,
+                None,
+                BIG_FILE_BYTES,
+            ))
             .unwrap();
         match handle {
             tl::enums::InputFile::File(file) => {

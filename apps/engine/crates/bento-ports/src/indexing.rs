@@ -7,8 +7,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use bento_domain::asset_sources::AssetSourceKind;
-use bento_domain::errors::DomainError;
 use bento_domain::assets::Asset;
+use bento_domain::errors::DomainError;
 use bento_domain::indexing::{AssetIndexingMetadata, EmbeddingRecord, ExtractedPage};
 use bento_domain::smart_search::Vector;
 

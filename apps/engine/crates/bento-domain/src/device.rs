@@ -185,7 +185,10 @@ impl JobDeferral {
 }
 
 /// No job class is deferred.
-pub const NO_DEFERRAL: JobDeferral = JobDeferral { reasons: BTreeMap::new(), wifi_override_before: None };
+pub const NO_DEFERRAL: JobDeferral = JobDeferral {
+    reasons: BTreeMap::new(),
+    wifi_override_before: None,
+};
 
 /// Why a job of `job_class` must wait under `conditions`, or None when it may run now.
 ///
@@ -247,9 +250,15 @@ pub fn job_deferral(
         .iter()
         .filter_map(|job_class| wait_reason(*job_class, conditions, policy, false).map(|reason| (*job_class, reason)))
         .collect();
-    let override_before =
-        if reasons.values().any(|reason| *reason == WaitReason::Wifi) { wifi_override_before } else { None };
-    JobDeferral { reasons, wifi_override_before: override_before }
+    let override_before = if reasons.values().any(|reason| *reason == WaitReason::Wifi) {
+        wifi_override_before
+    } else {
+        None
+    };
+    JobDeferral {
+        reasons,
+        wifi_override_before: override_before,
+    }
 }
 
 fn to_bool(value: Option<&Value>, default: bool) -> bool {
@@ -278,7 +287,11 @@ fn optional_int(value: Option<&Value>) -> Option<i64> {
                 Some(i64::try_from(unsigned).unwrap_or(i64::MAX))
             } else {
                 let float = number.as_f64()?;
-                if float.is_finite() { Some(float.trunc() as i64) } else { None }
+                if float.is_finite() {
+                    Some(float.trunc() as i64)
+                } else {
+                    None
+                }
             }
         }
         Value::String(text) => {
@@ -294,8 +307,12 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const ANDROID_DEFAULT: DevicePolicy =
-        DevicePolicy { wifi_only: true, videos_on_metered: false, only_charging: false, ocr_requires_charging: true };
+    const ANDROID_DEFAULT: DevicePolicy = DevicePolicy {
+        wifi_only: true,
+        videos_on_metered: false,
+        only_charging: false,
+        ocr_requires_charging: true,
+    };
 
     fn conditions() -> DeviceConditions {
         PERMISSIVE_CONDITIONS
@@ -356,7 +373,11 @@ mod tests {
         let policies = [
             DevicePolicy::default(),
             ANDROID_DEFAULT,
-            DevicePolicy { only_charging: true, videos_on_metered: true, ..DevicePolicy::default() },
+            DevicePolicy {
+                only_charging: true,
+                videos_on_metered: true,
+                ..DevicePolicy::default()
+            },
         ];
         for online in [true, false] {
             for unmetered in [true, false] {
@@ -395,25 +416,54 @@ mod tests {
 
     #[test]
     fn thumbnails_and_sync_may_use_metered_networks() {
-        let metered =
-            DeviceConditions { metered: true, unmetered: false, charging: false, battery_pct: 60, ..conditions() };
-        assert_eq!(wait_reason(JobClass::DerivedUpload, &metered, &ANDROID_DEFAULT, false), None);
+        let metered = DeviceConditions {
+            metered: true,
+            unmetered: false,
+            charging: false,
+            battery_pct: 60,
+            ..conditions()
+        };
+        assert_eq!(
+            wait_reason(JobClass::DerivedUpload, &metered, &ANDROID_DEFAULT, false),
+            None
+        );
         assert_eq!(wait_reason(JobClass::Other, &metered, &ANDROID_DEFAULT, false), None);
-        assert_eq!(wait_reason(JobClass::OriginalUpload, &metered, &ANDROID_DEFAULT, false), Some(WaitReason::Wifi));
-        assert_eq!(wait_reason(JobClass::VideoUpload, &metered, &DevicePolicy::default(), false), Some(WaitReason::Wifi));
-        let videos = DevicePolicy { videos_on_metered: true, ..DevicePolicy::default() };
+        assert_eq!(
+            wait_reason(JobClass::OriginalUpload, &metered, &ANDROID_DEFAULT, false),
+            Some(WaitReason::Wifi)
+        );
+        assert_eq!(
+            wait_reason(JobClass::VideoUpload, &metered, &DevicePolicy::default(), false),
+            Some(WaitReason::Wifi)
+        );
+        let videos = DevicePolicy {
+            videos_on_metered: true,
+            ..DevicePolicy::default()
+        };
         assert_eq!(wait_reason(JobClass::VideoUpload, &metered, &videos, false), None);
-        assert_eq!(wait_reason(JobClass::OriginalUpload, &metered, &DevicePolicy::default(), false), None);
+        assert_eq!(
+            wait_reason(JobClass::OriginalUpload, &metered, &DevicePolicy::default(), false),
+            None
+        );
     }
 
     #[test]
     fn run_now_override_lifts_only_the_wifi_rule() {
         let cutoff = DateTime::<Utc>::from_timestamp(1_767_225_600, 0).unwrap();
-        let metered = DeviceConditions { metered: true, unmetered: false, ..conditions() };
+        let metered = DeviceConditions {
+            metered: true,
+            unmetered: false,
+            ..conditions()
+        };
         let deferral = job_deferral(&metered, &ANDROID_DEFAULT, Some(cutoff));
         assert_eq!(deferral.reasons[&JobClass::OriginalUpload], WaitReason::Wifi);
         assert_eq!(deferral.wifi_override_before, Some(cutoff));
-        let hot = DeviceConditions { metered: true, unmetered: false, thermal: Thermal::Severe, ..conditions() };
+        let hot = DeviceConditions {
+            metered: true,
+            unmetered: false,
+            thermal: Thermal::Severe,
+            ..conditions()
+        };
         let deferral = job_deferral(&hot, &ANDROID_DEFAULT, Some(cutoff));
         assert_eq!(deferral.reasons[&JobClass::OriginalUpload], WaitReason::Thermal);
         assert_eq!(deferral.wifi_override_before, None);
@@ -438,16 +488,32 @@ mod tests {
         let offline =
             DeviceConditions::from_mapping(&map(json!({"online": false, "unmetered": true, "thermal": "lava"})));
         assert!(!offline.unmetered && !offline.metered && offline.thermal == Thermal::None);
-        assert!(DeviceConditions { storage_free_bytes: Some(5), storage_total_bytes: Some(100), ..conditions() }
-            .low_storage());
-        assert!(!DeviceConditions { storage_free_bytes: Some(50), storage_total_bytes: Some(100), ..conditions() }
-            .low_storage());
+        assert!(
+            DeviceConditions {
+                storage_free_bytes: Some(5),
+                storage_total_bytes: Some(100),
+                ..conditions()
+            }
+            .low_storage()
+        );
+        assert!(
+            !DeviceConditions {
+                storage_free_bytes: Some(50),
+                storage_total_bytes: Some(100),
+                ..conditions()
+            }
+            .low_storage()
+        );
         assert!(NO_DEFERRAL.empty());
     }
 
     #[test]
     fn as_dict_round_trips() {
-        let conditions = DeviceConditions { thermal: Thermal::Light, storage_free_bytes: Some(3), ..conditions() };
+        let conditions = DeviceConditions {
+            thermal: Thermal::Light,
+            storage_free_bytes: Some(3),
+            ..conditions()
+        };
         assert_eq!(DeviceConditions::from_mapping(&conditions.as_dict()), conditions);
     }
 }

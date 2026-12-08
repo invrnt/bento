@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 
 use bento_domain::errors::DomainError;
 use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
-use bento_domain::sync_index::{embedding_fields, fit_index_fields, ocr_fields, MAX_INDEX_OP_BYTES};
+use bento_domain::sync_index::{MAX_INDEX_OP_BYTES, embedding_fields, fit_index_fields, ocr_fields};
 use bento_domain::sync_state::CAPTURE;
 use bento_ports::sync::{HlcSourcePort, SyncOutboxPort, SyncStateRepositoryPort};
 
@@ -106,7 +106,7 @@ impl AssetIndexRecorderPort for AssetIndexRecorder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sync::test_support::{json_text, MemoryHlc, MemoryOutbox, MemorySyncState};
+    use crate::sync::test_support::{MemoryHlc, MemoryOutbox, MemorySyncState, json_text};
     use serde_json::json;
 
     #[tokio::test]
@@ -114,11 +114,20 @@ mod tests {
         let outbox = MemoryOutbox::new_unclocked();
         let state = MemorySyncState::new();
         let recorder = AssetIndexRecorder::new(outbox.clone(), Arc::new(MemoryHlc::new("dev_a")), state.clone());
-        recorder.record_ocr("asset_1", "Total", &[(1, "Total".to_string())], Some("es")).await.unwrap();
+        recorder
+            .record_ocr("asset_1", "Total", &[(1, "Total".to_string())], Some("es"))
+            .await
+            .unwrap();
         assert!(outbox.recorded().is_empty(), "no vault yet: nothing is recorded");
 
-        state.put("capture", &json_text(&json!({"vault_id": "vlt_1", "device_id": "dev_a"})));
-        recorder.record_ocr("asset_1", "Total", &[(1, "Total".to_string())], Some("es")).await.unwrap();
+        state.put(
+            "capture",
+            &json_text(&json!({"vault_id": "vlt_1", "device_id": "dev_a"})),
+        );
+        recorder
+            .record_ocr("asset_1", "Total", &[(1, "Total".to_string())], Some("es"))
+            .await
+            .unwrap();
         let recorded = outbox.recorded();
         assert_eq!(recorded.len(), 1);
         let operation = &recorded[0];

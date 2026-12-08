@@ -87,10 +87,10 @@ use bento_application::upload::{DeviceIdResolver, UploadAssetOptions, UploadAsse
 use bento_domain::activity::TransferStats;
 use bento_domain::assets::{Asset, AssetMetadata};
 use bento_domain::backup::BackupFile;
-use bento_domain::indexing::{EmbeddingRecord, OCRBlock};
-use bento_domain::search::{SearchQuery, SearchResults};
 use bento_domain::errors::DomainError;
+use bento_domain::indexing::{EmbeddingRecord, OCRBlock};
 use bento_domain::jobs::{Job, JobType};
+use bento_domain::search::{SearchQuery, SearchResults};
 use bento_domain::settings::SettingSource;
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 use bento_domain::sync::SyncStatus;
@@ -105,8 +105,8 @@ use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 use bento_ports::search::SearchIndexPort;
 use bento_ports::storage_maintenance::{CacheReclaimResult, CacheUsage};
 use bento_ports::sync::SyncStatusProviderPort;
-use bento_ports::vault::VaultSessionPort;
 use bento_ports::trash::{PurgeBlob, PurgeScope};
+use bento_ports::vault::VaultSessionPort;
 
 use crate::services;
 use crate::settings::{Settings, live_embeddings_provider};
@@ -159,7 +159,14 @@ impl StoragePipelineComponents {
         if low_storage {
             payload.insert("low_storage".into(), Value::Bool(true));
         }
-        JobQueuePort::enqueue(self.jobs.as_ref(), JobType::CacheEvict, 7, payload, EnqueueOptions::default()).await?;
+        JobQueuePort::enqueue(
+            self.jobs.as_ref(),
+            JobType::CacheEvict,
+            7,
+            payload,
+            EnqueueOptions::default(),
+        )
+        .await?;
         Ok(true)
     }
 }
@@ -179,7 +186,10 @@ fn _indexing_policy(settings: &Settings) -> LiveIndexingPolicy {
 }
 
 fn resolved(path: &Path) -> String {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().into_owned()
+    std::fs::canonicalize(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn is_local(settings: &Settings) -> bool {
@@ -188,7 +198,10 @@ fn is_local(settings: &Settings) -> bool {
 
 /// Fails only when the app database cannot be opened.
 pub fn get_storage_pipeline(settings: &Settings) -> Result<Arc<StoragePipelineComponents>, DomainError> {
-    let key = (resolved(Path::new(&settings.data_dir)), settings.storage_backend.clone());
+    let key = (
+        resolved(Path::new(&settings.data_dir)),
+        settings.storage_backend.clone(),
+    );
     if let Some(cached) = COMPONENTS.lock().get(&key) {
         return Ok(cached.clone());
     }
@@ -251,10 +264,19 @@ pub fn build_storage_pipeline(
     let assets = Arc::new(SQLiteAssetRepository::new(factory.clone()));
     let folders = Arc::new(SQLiteFolderRepository::new(factory.clone()));
     let blob_refs = Arc::new(SQLiteBlobRefCatalog::new(factory.clone(), clock_port.clone()));
-    let manifest = Arc::new(SQLiteManifestJournal::new(factory.clone(), clock_port.clone(), data_dir.join("journal")));
+    let manifest = Arc::new(SQLiteManifestJournal::new(
+        factory.clone(),
+        clock_port.clone(),
+        data_dir.join("journal"),
+    ));
     let local_store = Arc::new(LocalBlobStoreAdapter::new(data_dir.join("uploads")));
     let local_resolver = Arc::new(LocalBlobPathResolver::new(data_dir.join("uploads")));
-    let cache = Arc::new(SQLiteBlobCache::new(factory.clone(), clock_port.clone(), &data_dir, options.cache_grace_seconds));
+    let cache = Arc::new(SQLiteBlobCache::new(
+        factory.clone(),
+        clock_port.clone(),
+        &data_dir,
+        options.cache_grace_seconds,
+    ));
     let sources = Arc::new(SQLiteBackupSourceLocator::new(factory.clone()));
     let backup_jobs = Arc::new(SQLiteBackupJobs::new(factory.clone()));
     let cache_max_bytes = (settings.cache_max_gb * GIB as f64) as i64;
@@ -337,7 +359,12 @@ pub fn build_storage_pipeline(
         Some(indexing),
         Some(services::get_time_zone(settings)),
     ));
-    let drive = Arc::new(DriveUseCases::new(assets.clone(), folders.clone(), manifest.clone(), clock_port.clone()));
+    let drive = Arc::new(DriveUseCases::new(
+        assets.clone(),
+        folders.clone(),
+        manifest.clone(),
+        clock_port.clone(),
+    ));
     let policy = Arc::new(SQLiteBackupPolicyRepository::new(
         factory.clone(),
         clock_port.clone(),
@@ -360,12 +387,24 @@ pub fn build_storage_pipeline(
             folders: Some(Arc::new(FolderLookup(SQLiteFolderLookup::new(factory.clone())))),
             folder_creator: Some(drive.clone()),
             media: services::get_media_library(settings),
-            media_staging: Some(Arc::new(MediaStaging(LocalMediaStaging::new(data_dir.join("uploads").join("phone"))))),
-            staged: if is_local(settings) { None } else { Some(Arc::new(SQLiteStagedUploads::new(factory.clone()))) },
+            media_staging: Some(Arc::new(MediaStaging(LocalMediaStaging::new(
+                data_dir.join("uploads").join("phone"),
+            )))),
+            staged: if is_local(settings) {
+                None
+            } else {
+                Some(Arc::new(SQLiteStagedUploads::new(factory.clone())))
+            },
             staging_budget: Some(Arc::new(move || {
-                staging_budget_bytes(services::get_device_conditions(&staging_settings).snapshot().storage_free_bytes)
+                staging_budget_bytes(
+                    services::get_device_conditions(&staging_settings)
+                        .snapshot()
+                        .storage_free_bytes,
+                )
             })),
-            media_catalog: Some(Arc::new(MediaBackupCatalog(SQLiteMediaBackupCatalog::new(factory.clone())))),
+            media_catalog: Some(Arc::new(MediaBackupCatalog(SQLiteMediaBackupCatalog::new(
+                factory.clone(),
+            )))),
             media_cursor: Some(Arc::new(SQLiteMediaStoreCursor::new(factory.clone()))),
             seen_buckets: Some(Arc::new(SQLiteBackupSeenBuckets::new(factory.clone()))),
             assets: Some(Arc::new(AssetRepositoryBackupAssets(assets.clone()))),
@@ -419,7 +458,9 @@ pub fn build_storage_pipeline(
             sync_status: Some(_sync_status(settings)),
             vault_status: Some(_vault_status(settings)),
             notifier: Some(services::get_notifier(settings)),
-            announced: Some(Arc::new(SyncStateAnnouncedStore(Arc::new(SQLiteSyncStateStore::new(factory.clone()))))),
+            announced: Some(Arc::new(SyncStateAnnouncedStore(Arc::new(SQLiteSyncStateStore::new(
+                factory.clone(),
+            ))))),
         },
     ));
 
@@ -431,7 +472,10 @@ pub fn build_storage_pipeline(
         StorageBackend::from_str(&settings.storage_backend).unwrap_or(StorageBackend::Local),
         maintenance_remote,
         Arc::new(SQLiteStorageInventory::new(factory.clone())),
-        Arc::new(LocalEphemeralCache::new(&data_dir, LocalEphemeralCache::DEFAULT_RECENT_GRACE_SECONDS)),
+        Arc::new(LocalEphemeralCache::new(
+            &data_dir,
+            LocalEphemeralCache::DEFAULT_RECENT_GRACE_SECONDS,
+        )),
         Some(cache_port.clone() as Arc<dyn BlobCacheMaintenancePort>),
     ));
     let thumbnail_packs = Arc::new(SQLiteThumbnailPackCatalog::new(factory.clone()));
@@ -450,12 +494,18 @@ pub fn build_storage_pipeline(
     ));
     let fetch: FetchBlob = {
         let content = content.clone();
-        Arc::new(move |blob_ref: BlobRef| -> BoxFuture<'static, Result<PathBuf, DomainError>> {
-            let content = content.clone();
-            Box::pin(async move { content.blob_path(&blob_ref).await })
-        })
+        Arc::new(
+            move |blob_ref: BlobRef| -> BoxFuture<'static, Result<PathBuf, DomainError>> {
+                let content = content.clone();
+                Box::pin(async move { content.blob_path(&blob_ref).await })
+            },
+        )
     };
-    let materializer = Arc::new(CachedBlobSourceMaterializer::new(resolver.clone(), cache.clone(), fetch));
+    let materializer = Arc::new(CachedBlobSourceMaterializer::new(
+        resolver.clone(),
+        cache.clone(),
+        fetch,
+    ));
     let files = Arc::new(AssetFileQueryService::new(
         assets.clone(),
         blob_refs_port,
@@ -536,15 +586,17 @@ fn _sync_status(settings: &Settings) -> SyncStatusFn {
 
 fn _vault_status(settings: &Settings) -> VaultStatusFn {
     let settings = settings.clone();
-    Arc::new(move || -> BoxFuture<'static, Result<Option<VaultStatus>, DomainError>> {
-        let session = (!is_local(&settings)).then(|| services::get_vault_session(&settings));
-        Box::pin(async move {
-            match session {
-                Some(session) => Ok(Some(session.status().await?)),
-                None => Ok(None),
-            }
-        })
-    })
+    Arc::new(
+        move || -> BoxFuture<'static, Result<Option<VaultStatus>, DomainError>> {
+            let session = (!is_local(&settings)).then(|| services::get_vault_session(&settings));
+            Box::pin(async move {
+                match session {
+                    Some(session) => Ok(Some(session.status().await?)),
+                    None => Ok(None),
+                }
+            })
+        },
+    )
 }
 
 pub const STAGING_SHARE_OF_FREE: f64 = 0.10;
@@ -596,7 +648,9 @@ impl PipelineCatalogPort for PipelineCatalog {
     ) -> Result<Vec<Job>, DomainError> {
         let mut kinds: Vec<BlobKind> = kinds.iter().copied().collect();
         kinds.sort_by_key(|kind| kind.as_str());
-        self.0.claim_pending_uploads(&kinds, worker_id, exclude_job_id, limit, now).await
+        self.0
+            .claim_pending_uploads(&kinds, worker_id, exclude_job_id, limit, now)
+            .await
     }
 }
 
@@ -759,7 +813,9 @@ struct FolderScanner(LocalFolderScanner);
 
 impl FolderScannerPort for FolderScanner {
     fn inspect(&self, raw_path: &str) -> Result<PathInfo, InvalidPathError> {
-        self.0.inspect(raw_path).map_err(|error| InvalidPathError(error.to_string()))
+        self.0
+            .inspect(raw_path)
+            .map_err(|error| InvalidPathError(error.to_string()))
     }
 
     fn scan(&self, root: &Path, start: Option<&str>, exclude: &[PathBuf]) -> Vec<ScannedFile> {
@@ -904,7 +960,11 @@ impl SearchIndexPort for VectorIndexPurge {
     }
 
     async fn search(&self, _query: &SearchQuery) -> Result<SearchResults, DomainError> {
-        Ok(SearchResults { items: Vec::new(), facets: Vec::new(), next_cursor: None })
+        Ok(SearchResults {
+            items: Vec::new(),
+            facets: Vec::new(),
+            next_cursor: None,
+        })
     }
 }
 

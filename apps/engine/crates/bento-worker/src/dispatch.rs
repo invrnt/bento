@@ -11,16 +11,16 @@ use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 
 use bento_adapters::jobs::SQLiteJobQueue;
+use bento_application::indexing::OCRIndexingService;
 use bento_application::indexing::embedding::EmbeddingIndexingService;
 use bento_application::indexing::reindex::ReindexService;
 use bento_application::indexing::text::TextExtractionService;
-use bento_application::indexing::OCRIndexingService;
-use bento_application::media::{MediaProcessingService, ProcessingCompletionService, PROCESSING_JOB_TYPES};
+use bento_application::media::{MediaProcessingService, PROCESSING_JOB_TYPES, ProcessingCompletionService};
 use bento_application::smart_search::reembed::{ReembedProgress, ReembedService};
 use bento_application::work_budget::{self, WorkBudgetExceeded};
 use bento_domain::device::JobDeferral;
 use bento_domain::errors::DomainError;
-use bento_domain::jobs::{default_base_delay, Job, JobStatus, JobType};
+use bento_domain::jobs::{Job, JobStatus, JobType, default_base_delay};
 use bento_ports::jobs::{ClaimOptions, JobBacklog, JobQueuePort, SelectiveJobQueuePort};
 use bento_ports::repositories::ClockPort;
 
@@ -357,18 +357,26 @@ impl WorkerDispatcher {
                 return self.media.process_asset_media(&asset_id).await;
             }
             JobType::TextExtract => {
-                let text = self.text.as_ref().ok_or_else(|| anyhow::anyhow!("No text extraction handler registered"))?;
+                let text = self
+                    .text
+                    .as_ref()
+                    .ok_or_else(|| anyhow::anyhow!("No text extraction handler registered"))?;
                 let asset_id = media_asset_id(job)?;
                 return text.process_asset_text(&asset_id).await;
             }
             JobType::Ocr => {
-                let ocr = self.ocr.as_ref().ok_or_else(|| anyhow::anyhow!("No OCR handler registered"))?;
+                let ocr = self
+                    .ocr
+                    .as_ref()
+                    .ok_or_else(|| anyhow::anyhow!("No OCR handler registered"))?;
                 let asset_id = media_asset_id(job)?;
                 return ocr.process_asset_ocr(&asset_id).await;
             }
             JobType::Embedding => {
-                let embedding =
-                    self.embedding.as_ref().ok_or_else(|| anyhow::anyhow!("No embedding handler registered"))?;
+                let embedding = self
+                    .embedding
+                    .as_ref()
+                    .ok_or_else(|| anyhow::anyhow!("No embedding handler registered"))?;
                 let asset_id = media_asset_id(job)?;
                 return embedding.process_asset_embedding(&asset_id).await;
             }
@@ -444,15 +452,27 @@ pub fn is_work_budget_exceeded(error: &anyhow::Error) -> bool {
     }
     error.chain().any(|cause| {
         cause.downcast_ref::<WorkBudgetExceeded>().is_some()
-            || cause.downcast_ref::<DomainError>().is_some_and(work_budget::is_work_budget_exceeded)
+            || cause
+                .downcast_ref::<DomainError>()
+                .is_some_and(work_budget::is_work_budget_exceeded)
     })
 }
 
 /// The message (or the error type when it has none), whitespace collapsed, at most 500 characters.
 pub(crate) fn _safe_error(error: &anyhow::Error) -> String {
     let message = error.to_string();
-    let message = if message.trim().is_empty() { "Error".to_owned() } else { message };
-    message.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(500).collect()
+    let message = if message.trim().is_empty() {
+        "Error".to_owned()
+    } else {
+        message
+    };
+    message
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(500)
+        .collect()
 }
 
 #[cfg(test)]
@@ -460,7 +480,7 @@ mod tests {
     use super::*;
     use bento_domain::jobs::{JOB_ABANDONED_REPEATEDLY, MAX_ABANDONED_RUNS};
     use chrono::{DateTime, TimeZone, Utc};
-    use serde_json::{json, Map, Value};
+    use serde_json::{Map, Value, json};
     use std::sync::Mutex;
 
     fn now() -> DateTime<Utc> {
@@ -547,7 +567,10 @@ mod tests {
     #[async_trait]
     impl ProcessingSettler for FakeProcessing {
         async fn settle(&self, asset_id: &str, finished_job_id: Option<&str>, failed: bool) -> Result<(), DomainError> {
-            self.settled.lock().unwrap().push((asset_id.into(), finished_job_id.map(Into::into), failed));
+            self.settled
+                .lock()
+                .unwrap()
+                .push((asset_id.into(), finished_job_id.map(Into::into), failed));
             Ok(())
         }
     }
@@ -558,7 +581,10 @@ mod tests {
         *jobs.claimable.lock().unwrap() = Some(job("job_1", JobStatus::Running, "asset_1"));
         let dispatcher = WorkerDispatcher::new(jobs.clone(), Arc::new(BlockingMedia), Arc::new(FakeClock), "worker_1");
         let cancel = CancellationToken::new();
-        let options = ProcessOptions { cancel: Some(cancel.clone()), ..Default::default() };
+        let options = ProcessOptions {
+            cancel: Some(cancel.clone()),
+            ..Default::default()
+        };
         let task = tokio::spawn(async move { dispatcher.process_one(options).await });
         tokio::task::yield_now().await;
         tokio::task::yield_now().await;
@@ -582,23 +608,40 @@ mod tests {
         let mut requeued = job("job_2", JobStatus::Retrying, "asset_2");
         requeued.locked_by = None;
         requeued.abandoned = 1;
-        let jobs = Arc::new(FakeJobs { recovered: vec![failed.clone(), requeued.clone()], ..Default::default() });
+        let jobs = Arc::new(FakeJobs {
+            recovered: vec![failed.clone(), requeued.clone()],
+            ..Default::default()
+        });
         let processing = Arc::new(FakeProcessing::default());
-        let mut dispatcher =
-            WorkerDispatcher::new(jobs, Arc::new(BlockingMedia), Arc::new(FakeClock), "worker_1");
+        let mut dispatcher = WorkerDispatcher::new(jobs, Arc::new(BlockingMedia), Arc::new(FakeClock), "worker_1");
         dispatcher.processing = Some(processing.clone());
 
-        assert_eq!(dispatcher.recover_abandoned().await.expect("recover"), vec![failed, requeued]);
-        assert_eq!(*processing.settled.lock().unwrap(), vec![("asset_1".to_owned(), Some("job_1".to_owned()), true)]);
+        assert_eq!(
+            dispatcher.recover_abandoned().await.expect("recover"),
+            vec![failed, requeued]
+        );
+        assert_eq!(
+            *processing.settled.lock().unwrap(),
+            vec![("asset_1".to_owned(), Some("job_1".to_owned()), true)]
+        );
     }
 
     #[tokio::test]
     async fn a_failing_handler_marks_the_job_for_retry_with_a_safe_error() {
         let jobs = Arc::new(FakeJobs::default());
         *jobs.claimable.lock().unwrap() = Some(job("job_1", JobStatus::Running, "asset_1"));
-        let dispatcher =
-            WorkerDispatcher::new(jobs.clone(), Arc::new(FailingMedia("boom\n  twice")), Arc::new(FakeClock), "w");
-        assert!(dispatcher.process_one(ProcessOptions::default()).await.expect("processed"));
+        let dispatcher = WorkerDispatcher::new(
+            jobs.clone(),
+            Arc::new(FailingMedia("boom\n  twice")),
+            Arc::new(FakeClock),
+            "w",
+        );
+        assert!(
+            dispatcher
+                .process_one(ProcessOptions::default())
+                .await
+                .expect("processed")
+        );
         let saved = jobs.saved.lock().unwrap().last().cloned().expect("saved");
         assert_eq!(saved.error.as_deref(), Some("boom twice"));
         assert_ne!(saved.status, JobStatus::Running);
@@ -606,8 +649,12 @@ mod tests {
 
     #[tokio::test]
     async fn an_empty_queue_processes_nothing() {
-        let dispatcher =
-            WorkerDispatcher::new(Arc::new(FakeJobs::default()), Arc::new(BlockingMedia), Arc::new(FakeClock), "w");
+        let dispatcher = WorkerDispatcher::new(
+            Arc::new(FakeJobs::default()),
+            Arc::new(BlockingMedia),
+            Arc::new(FakeClock),
+            "w",
+        );
         assert!(!dispatcher.process_one(ProcessOptions::default()).await.expect("idle"));
     }
 
@@ -617,7 +664,10 @@ mod tests {
         bare.asset_id = None;
         assert_eq!(media_asset_id(&bare).expect("payload id"), "asset_1");
         bare.payload = Map::new();
-        assert_eq!(media_asset_id(&bare).unwrap_err().to_string(), "Media job missing asset_id");
+        assert_eq!(
+            media_asset_id(&bare).unwrap_err().to_string(),
+            "Media job missing asset_id"
+        );
         bare.payload.insert("asset_id".into(), json!(""));
         assert!(job_asset_id(&bare).is_none());
     }

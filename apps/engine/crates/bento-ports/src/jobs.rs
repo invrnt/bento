@@ -40,7 +40,10 @@ pub struct EnqueueOptions {
 
 impl Default for EnqueueOptions {
     fn default() -> Self {
-        Self { asset_id: None, max_attempts: 3 }
+        Self {
+            asset_id: None,
+            max_attempts: 3,
+        }
     }
 }
 
@@ -109,7 +112,12 @@ mod tests {
 
     #[test]
     fn backlog_remaining_sums_every_bucket() {
-        let backlog = JobBacklog { runnable: 2, deferred: HashMap::new(), scheduled: 3, next_run_after: None };
+        let backlog = JobBacklog {
+            runnable: 2,
+            deferred: HashMap::new(),
+            scheduled: 3,
+            next_run_after: None,
+        };
         assert_eq!(backlog.remaining(), 5);
         assert_eq!(JobBacklog::default().remaining(), 0);
         assert_eq!(EnqueueOptions::default().max_attempts, 3);

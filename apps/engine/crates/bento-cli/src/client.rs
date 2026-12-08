@@ -42,7 +42,10 @@ impl std::fmt::Debug for BentoClient {
 
 pub fn default_headers(token: Option<&str>, version: &str) -> HeaderMap {
     let mut headers = HeaderMap::new();
-    headers.insert(HeaderName::from_static("x-bento-client"), HeaderValue::from_static(CLIENT_HEADER_VALUE));
+    headers.insert(
+        HeaderName::from_static("x-bento-client"),
+        HeaderValue::from_static(CLIENT_HEADER_VALUE),
+    );
     if let Ok(agent) = HeaderValue::from_str(&format!("bento-cli/{version}")) {
         headers.insert(USER_AGENT, agent);
     }
@@ -75,7 +78,12 @@ impl BentoClient {
             .no_proxy()
             .build()
             .map_err(|_| unreachable(&base_url, Some("ClientBuildError")))?;
-        Ok(Self { base_url, http, timeout, get_retries })
+        Ok(Self {
+            base_url,
+            http,
+            timeout,
+            get_retries,
+        })
     }
 
     pub fn close(&self) {}
@@ -258,7 +266,11 @@ pub fn api_path(path: &str) -> String {
     if path.starts_with("/api/") || path == "/api" {
         return path.to_string();
     }
-    if path.starts_with('/') { format!("/api{path}") } else { format!("/api/{path}") }
+    if path.starts_with('/') {
+        format!("/api{path}")
+    } else {
+        format!("/api/{path}")
+    }
 }
 
 /// Query parameters without `None`, booleans as `true`/`false`.
@@ -296,7 +308,10 @@ pub fn decode_json(body: &[u8]) -> Value {
 }
 
 async fn read_json(response: Response, base_url: &str) -> Result<Value, CliError> {
-    let body = response.bytes().await.map_err(|error| unreachable(base_url, Some(transport_reason(&error))))?;
+    let body = response
+        .bytes()
+        .await
+        .map_err(|error| unreachable(base_url, Some(transport_reason(&error))))?;
     Ok(decode_json(&body))
 }
 
@@ -306,7 +321,12 @@ pub fn unreachable(base_url: &str, reason: Option<&str>) -> CliError {
     if let Some(reason) = reason {
         details.insert("reason".into(), Value::String(reason.to_string()));
     }
-    CliError::new("bento_unreachable", "Bento is not reachable", details, Some(EXIT_UNREACHABLE))
+    CliError::new(
+        "bento_unreachable",
+        "Bento is not reachable",
+        details,
+        Some(EXIT_UNREACHABLE),
+    )
 }
 
 pub async fn api_error(response: Response) -> CliError {
@@ -414,7 +434,10 @@ pub fn error_from_parts(status: u16, retry_after: Option<&str>, path: &str, body
 
 /// MIME type from a file name (`mimetypes.guess_type`), `application/octet-stream` when unknown.
 pub fn guess_mime(name: &str) -> String {
-    mime_guess::from_path(Path::new(name)).first_raw().unwrap_or("application/octet-stream").to_string()
+    mime_guess::from_path(Path::new(name))
+        .first_raw()
+        .unwrap_or("application/octet-stream")
+        .to_string()
 }
 
 #[cfg(test)]
@@ -431,7 +454,9 @@ mod tests {
             409,
             None,
             "/api/x",
-            &body(json!({"error": {"code": "path_ambiguous", "message": "m", "details": {"candidates": []}, "request_id": "r"}})),
+            &body(
+                json!({"error": {"code": "path_ambiguous", "message": "m", "details": {"candidates": []}, "request_id": "r"}}),
+            ),
         );
         assert_eq!(domain.code, "path_ambiguous");
         assert_eq!(domain.exit_code, 4);
@@ -447,7 +472,12 @@ mod tests {
         let missing = error_from_parts(404, None, "/api/x", &body(json!({"detail": "Not Found"})));
         assert_eq!(missing.code, "endpoint_not_available");
         assert_eq!(missing.exit_code, 1);
-        let schema = error_from_parts(422, None, "/api/x", &body(json!({"detail": [{"loc": ["body", "name"], "msg": "x"}]})));
+        let schema = error_from_parts(
+            422,
+            None,
+            "/api/x",
+            &body(json!({"detail": [{"loc": ["body", "name"], "msg": "x"}]})),
+        );
         assert_eq!(schema.exit_code, 2);
         assert_eq!(schema.details["fields"], json!(["name"]));
         let desktop = error_from_parts(
@@ -478,7 +508,11 @@ mod tests {
         let clean = clean_params(Some(&json!({"a": null, "b": true, "c": 3, "d": "x"})));
         assert_eq!(
             clean,
-            vec![("b".to_string(), "true".to_string()), ("c".into(), "3".into()), ("d".into(), "x".into())]
+            vec![
+                ("b".to_string(), "true".to_string()),
+                ("c".into(), "3".into()),
+                ("d".into(), "x".into())
+            ]
         );
     }
 

@@ -25,7 +25,9 @@ pub const PHONE_AUTHORIZATION_ID: &str = "auth_phone";
 const FIRST_ADDED_USER_ID: i64 = 777000101;
 
 pub(crate) fn seed_date() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 1, 10, 0, 0).single().unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
+    Utc.with_ymd_and_hms(2026, 9, 1, 10, 0, 0)
+        .single()
+        .unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
 }
 
 pub static SEEDED_PEOPLE: Lazy<Vec<FakePerson>> = Lazy::new(|| {
@@ -120,7 +122,10 @@ pub fn person_from_json(user_id: i64, payload: &Map<String, Value>) -> FakePerso
             .and_then(Value::as_array)
             .map(|items| items.iter().map(json_int).collect())
             .unwrap_or_default(),
-        photo: payload.get("photo").map(|value| super::model::truthy(value)).unwrap_or(true),
+        photo: payload
+            .get("photo")
+            .map(|value| super::model::truthy(value))
+            .unwrap_or(true),
     }
 }
 
@@ -149,7 +154,11 @@ pub fn account_of(person: &FakePerson) -> TelegramAccount {
     TelegramAccount {
         user_id: person.user_id,
         display_name: person.name.clone(),
-        username: if person.username.is_empty() { None } else { Some(person.username.clone()) },
+        username: if person.username.is_empty() {
+            None
+        } else {
+            Some(person.username.clone())
+        },
         phone_masked,
         premium: false,
     }
@@ -160,11 +169,17 @@ pub fn phone_authorization(user_id: i64) -> Map<String, Value> {
     let seed = seed_date();
     let mut record = Map::new();
     record.insert("id".to_owned(), Value::from(phone_authorization_id(user_id)));
-    record.insert("hash".to_owned(), Value::from(5_550_000_000_000_000_i64 + user_id.rem_euclid(1_000_000)));
+    record.insert(
+        "hash".to_owned(),
+        Value::from(5_550_000_000_000_000_i64 + user_id.rem_euclid(1_000_000)),
+    );
     record.insert("device_model".to_owned(), Value::from(device_model));
     record.insert("platform".to_owned(), Value::from(platform));
     record.insert("app_name".to_owned(), Value::from(app_name));
-    record.insert("created_at".to_owned(), Value::from(isoformat(&(seed - Duration::days(400)))));
+    record.insert(
+        "created_at".to_owned(),
+        Value::from(isoformat(&(seed - Duration::days(400)))),
+    );
     record.insert("last_active_at".to_owned(), Value::from(isoformat(&seed)));
     record.insert("user_id".to_owned(), Value::from(user_id));
     record
@@ -184,7 +199,12 @@ pub fn new_state() -> Map<String, Value> {
     );
     state.insert(
         "authorizations".to_owned(),
-        Value::Array(SEEDED_PEOPLE.iter().map(|person| Value::Object(phone_authorization(person.user_id))).collect()),
+        Value::Array(
+            SEEDED_PEOPLE
+                .iter()
+                .map(|person| Value::Object(phone_authorization(person.user_id)))
+                .collect(),
+        ),
     );
     state.insert("login_tokens".to_owned(), Value::Object(Map::new()));
     state.insert("invites".to_owned(), Value::Object(Map::new()));
@@ -277,7 +297,10 @@ mod tests {
         assert_eq!(carlos.phone_masked.as_deref(), Some("+57 ••• ••• 02"));
         assert_eq!(phone_authorization_id(DEFAULT_USER_ID), "auth_phone");
         assert_eq!(phone_authorization_id(777000002), "auth_phone_777000002");
-        assert_eq!(phone_authorization(777000002).get("hash"), Some(&Value::from(5_550_000_000_000_002_i64)));
+        assert_eq!(
+            phone_authorization(777000002).get("hash"),
+            Some(&Value::from(5_550_000_000_000_002_i64))
+        );
     }
 
     #[test]
@@ -292,7 +315,10 @@ mod tests {
         assert!(!upgrade_state(&mut state));
         assert_eq!(state["version"], Value::from(2));
         assert_eq!(state["next_channel_seq"], Value::from(4));
-        assert_eq!(state["accounts"]["777000001"]["folders"]["Bento"][0], Value::from(-1001000000001_i64));
+        assert_eq!(
+            state["accounts"]["777000001"]["folders"]["Bento"][0],
+            Value::from(-1001000000001_i64)
+        );
         let authorizations = state["authorizations"].as_array().unwrap();
         assert_eq!(authorizations[0]["user_id"], Value::from(DEFAULT_USER_ID));
         assert_eq!(authorizations.len(), 4);

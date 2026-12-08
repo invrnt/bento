@@ -22,7 +22,9 @@ use super::codec::{
     pairing_error,
 };
 use super::core::{PairingCore, seconds};
-use super::fallback_messages::{FallbackKind, FallbackMessage, FallbackRequest, fallback_payload, parse_fallback_message};
+use super::fallback_messages::{
+    FallbackKind, FallbackMessage, FallbackRequest, fallback_payload, parse_fallback_message,
+};
 use super::session::{Abort, CommandKind, Event, FlowResult, Session, rejection};
 
 #[allow(unused_imports)]
@@ -84,8 +86,13 @@ impl PairingCore {
     /// Tell the guest (best effort) and hide the request on this device.
     pub(crate) async fn post_reject(&self, layout: &VaultLayout, request_id: &str, reason: Option<&str>) {
         self.index.lock().answered.insert(request_id.to_owned());
-        let fields = reason.map(|reason| single("reason", Value::from(reason))).unwrap_or_default();
-        if let Err(error) = self.post_fallback(layout, fallback_payload(FallbackKind::Reject, request_id, fields)).await {
+        let fields = reason
+            .map(|reason| single("reason", Value::from(reason)))
+            .unwrap_or_default();
+        if let Err(error) = self
+            .post_fallback(layout, fallback_payload(FallbackKind::Reject, request_id, fields))
+            .await
+        {
             tracing::warn!(target: LOG_TARGET, "could not post a pairing rejection: {}", error.code);
         }
     }
@@ -130,13 +137,17 @@ impl PairingCore {
                         let sas = sas_vec(keys.sas_with(&offer_eph, &transcript)?);
                         let mut fields = single("eph_pub", Value::from(b64url_encode(&keys.public_key())));
                         fields.insert("offer".to_owned(), Value::from(b64url_encode(&offer_eph)));
-                        let reveal =
-                            self.post_fallback(&layout, fallback_payload(FallbackKind::Reveal, &request_id, fields)).await?;
+                        let reveal = self
+                            .post_fallback(&layout, fallback_payload(FallbackKind::Reveal, &request_id, fields))
+                            .await?;
                         related.insert(reveal.message_id);
                         {
                             let mut data = session.data.lock();
                             data.cleanup_ids.insert(reveal.message_id);
-                            let mut vault = data.vault.clone().unwrap_or(PairingVaultInfo { created_at: None, devices_count: None });
+                            let mut vault = data.vault.clone().unwrap_or(PairingVaultInfo {
+                                created_at: None,
+                                devices_count: None,
+                            });
                             vault.devices_count = message.devices_count;
                             data.vault = Some(vault);
                         }
@@ -159,7 +170,8 @@ impl PairingCore {
             let confirmed = session.data.lock().confirmed;
             if let (true, Some(host_eph)) = (confirmed, host_eph.as_ref()) {
                 while let Some(grant) = pending.pop_front() {
-                    let Some(keyring) = self.accept_fallback_grant(&session, &layout, &keys, &identity, host_eph, &grant)?
+                    let Some(keyring) =
+                        self.accept_fallback_grant(&session, &layout, &keys, &identity, host_eph, &grant)?
                     else {
                         continue;
                     };
@@ -175,7 +187,9 @@ impl PairingCore {
             if refs.len() >= 100 {
                 continue;
             }
-            let wake = session.deadline.min(Self::now() + seconds(self.timeouts.fallback_poll_interval));
+            let wake = session
+                .deadline
+                .min(Self::now() + seconds(self.timeouts.fallback_poll_interval));
             let event = self.next(&session, wake).await;
             if event.is_none() && Self::now() >= session.deadline {
                 return Err(Abort::with(PairingState::Expired, "pairing_request_expired").into());
@@ -209,14 +223,20 @@ impl PairingCore {
                 return Ok(None);
             }
         };
-        self.open_grant(identity, &sealed, &layout.vault_id, request_id).map(Some)
+        self.open_grant(identity, &sealed, &layout.vault_id, request_id)
+            .map(Some)
     }
 
     /// Defence in depth: the granted keyring must MAC the pinned header of the vault the user was shown.
     ///
     /// Only at the keyring's current epoch (architecture § Header): a removed device keeps older epochs and can
     /// MAC and pin an older header, so an older-epoch header proves nothing about the grant.
-    async fn verify_granted_keyring(&self, layout: &VaultLayout, shown: &VaultHeader, keyring: &VaultKeyring) -> FlowResult {
+    async fn verify_granted_keyring(
+        &self,
+        layout: &VaultLayout,
+        shown: &VaultHeader,
+        keyring: &VaultKeyring,
+    ) -> FlowResult {
         let invalid = || Abort::with(PairingState::Failed, "pairing_grant_invalid");
         // None when the pinned header was edited.
         let Some(text) = self.transport.read_header_text(layout).await? else {
@@ -227,7 +247,9 @@ impl PairingCore {
             && header.layout == *layout
             && header.created_at == shown.created_at
             && header.current_epoch == keyring.current_epoch
-            && self.vault_crypto.verify_header_mac(keyring, &header.canonical_unsigned_bytes(), header.mac.as_deref());
+            && self
+                .vault_crypto
+                .verify_header_mac(keyring, &header.canonical_unsigned_bytes(), header.mac.as_deref());
         if !valid {
             return Err(invalid().into());
         }
@@ -245,7 +267,9 @@ impl PairingCore {
         let host_eph = keys.public_key();
         let mut guest_eph: Vec<u8> = Vec::new();
         while session.data.lock().sas.is_none() {
-            let wake = session.deadline.min(Self::now() + seconds(self.timeouts.fallback_poll_interval));
+            let wake = session
+                .deadline
+                .min(Self::now() + seconds(self.timeouts.fallback_poll_interval));
             let Some(event) = self.next(&session, wake).await else {
                 if Self::now() >= session.deadline {
                     return Err(Abort::with(PairingState::Expired, "pairing_request_expired").into());
@@ -299,9 +323,13 @@ impl PairingCore {
                 return Err(Abort::new(PairingState::Rejected, None).into());
             }
             let context = self.vault.require().await?;
-            if let Err(error) = self.check_new_device(&request.device_id, &request.public_key, &context).await {
+            if let Err(error) = self
+                .check_new_device(&request.device_id, &request.public_key, &context)
+                .await
+            {
                 if error.code == "pairing_device_removed" {
-                    self.post_reject(&context.layout, &request.request_id, Some(DEVICE_REMOVED_REASON)).await;
+                    self.post_reject(&context.layout, &request.request_id, Some(DEVICE_REMOVED_REASON))
+                        .await;
                 }
                 return Err(error.into());
             }
@@ -314,12 +342,22 @@ impl PairingCore {
             let grant = keys.seal_grant(&guest_eph, &sealed, &host_transcript(&request, &guest_eph, &host_eph))?;
             self.post_fallback(
                 &context.layout,
-                fallback_payload(FallbackKind::Grant, &request.request_id, single("grant", Value::from(b64url_encode(&grant)))),
+                fallback_payload(
+                    FallbackKind::Grant,
+                    &request.request_id,
+                    single("grant", Value::from(b64url_encode(&grant))),
+                ),
             )
             .await?;
             self.index.lock().answered.insert(request.request_id.clone());
-            self.record_device(&request.device_id, &request.device_name, request.platform, &request.public_key, None)
-                .await?;
+            self.record_device(
+                &request.device_id,
+                &request.device_name,
+                request.platform,
+                &request.public_key,
+                None,
+            )
+            .await?;
             tracing::info!(target: LOG_TARGET, "pairing {} granted vault access through the Sync channel", session.id);
             self.finish(&session, PairingState::Completed, None, None);
             return Ok(());
@@ -382,9 +420,13 @@ impl PairingCore {
                 .requests
                 .iter()
                 .filter(|(request_id, request)| {
-                    !known.contains(*request_id) && !index.answered.contains(*request_id) && request.created_at + ttl > now
+                    !known.contains(*request_id)
+                        && !index.answered.contains(*request_id)
+                        && request.created_at + ttl > now
                 })
-                .map(|(request_id, request)| pairing_request(request_id, &request.device_name, request.platform.as_str()))
+                .map(|(request_id, request)| {
+                    pairing_request(request_id, &request.device_name, request.platform.as_str())
+                })
                 .collect()
         };
         for event in events {
@@ -453,7 +495,11 @@ impl PairingCore {
         Ok(low)
     }
 
-    pub(crate) async fn read_fallback(&self, layout: &VaultLayout, reference: &SyncMessageRef) -> Option<FallbackMessage> {
+    pub(crate) async fn read_fallback(
+        &self,
+        layout: &VaultLayout,
+        reference: &SyncMessageRef,
+    ) -> Option<FallbackMessage> {
         if reference.kind != SyncMessageKind::Pairing {
             return None;
         }
@@ -471,7 +517,11 @@ impl PairingCore {
                 if !(0 < reference.size_bytes && reference.size_bytes <= MAX_FALLBACK_MESSAGE_BYTES as i64) {
                     return None;
                 }
-                let bytes = self.transport.download_sync_document(layout, reference.message_id, None).await.ok()?;
+                let bytes = self
+                    .transport
+                    .download_sync_document(layout, reference.message_id, None)
+                    .await
+                    .ok()?;
                 String::from_utf8(bytes).ok()?
             }
         };
@@ -484,11 +534,17 @@ impl PairingCore {
         payload: Map<String, Value>,
     ) -> Result<SyncMessageRef, DomainError> {
         let bytes = canonical_json(&Value::Object(payload));
-        let text = String::from_utf8(bytes).map_err(|_| domain_error("pairing_internal", "Pairing failed unexpectedly"))?;
+        let text =
+            String::from_utf8(bytes).map_err(|_| domain_error("pairing_internal", "Pairing failed unexpectedly"))?;
         if text.chars().count() <= MAX_FALLBACK_TEXT_CHARS {
-            return self.transport.post_sync_text(layout, SyncMessageKind::Pairing, &text).await;
+            return self
+                .transport
+                .post_sync_text(layout, SyncMessageKind::Pairing, &text)
+                .await;
         }
-        self.transport.post_sync_document(layout, SyncMessageKind::Pairing, text.as_bytes()).await
+        self.transport
+            .post_sync_document(layout, SyncMessageKind::Pairing, text.as_bytes())
+            .await
     }
 
     /// The only vault of this account with a readable header. Several vaults are never chosen between:
@@ -507,7 +563,10 @@ impl PairingCore {
             }
         }
         if candidates.is_empty() {
-            return Err(domain_error("vault_not_found", "No Bento vault exists in this Telegram account"));
+            return Err(domain_error(
+                "vault_not_found",
+                "No Bento vault exists in this Telegram account",
+            ));
         }
         if candidates.len() > 1 {
             return Err(pairing_error("pairing_vault_ambiguous"));

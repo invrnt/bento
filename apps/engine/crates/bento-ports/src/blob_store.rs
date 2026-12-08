@@ -25,7 +25,10 @@ pub struct StoreOptions {
 
 impl Default for StoreOptions {
     fn default() -> Self {
-        Self { encryption: None, space_id: PERSONAL_SPACE_ID.to_string() }
+        Self {
+            encryption: None,
+            space_id: PERSONAL_SPACE_ID.to_string(),
+        }
     }
 }
 

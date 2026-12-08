@@ -15,10 +15,10 @@ use bento_adapters::repositories::devices::SQLiteDeviceRepository;
 use bento_adapters::sync::store::SQLiteSyncStateStore;
 use bento_adapters::telegram_mtproto::vault_state::SQLiteInboxItems;
 use bento_application::inbox::{InboxService, IngestionPort, TransportResolver};
-use bento_application::telegram_import::ChatsResolver;
 use bento_application::ingestion::{AssetIngestionService, UploadedAssetFile};
-use bento_application::upload::UploadAssetResult;
+use bento_application::telegram_import::ChatsResolver;
 use bento_application::telegram_import::TelegramImportService;
+use bento_application::upload::UploadAssetResult;
 use bento_domain::errors::{DomainError, TELEGRAM_FLOOD_WAIT, TELEGRAM_NOT_AVAILABLE};
 use bento_domain::jobs::{Job, JobType};
 use bento_infrastructure::mtproto::runtime::reload_telegram_session;
@@ -45,7 +45,11 @@ pub struct TelegramJobHandlers {
 
 impl TelegramJobHandlers {
     pub fn new(settings: Arc<Settings>) -> Self {
-        Self { _settings: settings, _inbox: OnceLock::new(), _imports: OnceLock::new() }
+        Self {
+            _settings: settings,
+            _inbox: OnceLock::new(),
+            _imports: OnceLock::new(),
+        }
     }
 
     pub fn handles(&self, job: &Job) -> bool {
@@ -157,20 +161,18 @@ async fn _run_inbox_loop(
     while !stop.is_cancelled() {
         let scanner = match &inbox {
             Some(scanner) => scanner.clone(),
-            None => {
-                match create_inbox_service(&settings) {
-                    Ok(service) => {
-                        let created: Arc<dyn InboxScanner> = Arc::new(service);
-                        inbox = Some(created.clone());
-                        created
-                    }
-                    Err(error) => {
-                        let delay = _backoff(&anyhow::Error::from(error), &mut failures);
-                        sleep(stop.clone(), delay).await;
-                        continue;
-                    }
+            None => match create_inbox_service(&settings) {
+                Ok(service) => {
+                    let created: Arc<dyn InboxScanner> = Arc::new(service);
+                    inbox = Some(created.clone());
+                    created
                 }
-            }
+                Err(error) => {
+                    let delay = _backoff(&anyhow::Error::from(error), &mut failures);
+                    sleep(stop.clone(), delay).await;
+                    continue;
+                }
+            },
         };
         let outcome: anyhow::Result<()> = async {
             scanner.scan().await?;
@@ -229,12 +231,17 @@ pub fn create_inbox_service(settings: &Settings) -> Result<InboxService, DomainE
         wiring::vault_session(settings),
         transport,
         Arc::new(wiring::WiredInboxItems(SQLiteInboxItems::new(sessions.clone()))),
-        Arc::new(wiring::WiredVaultState(Arc::new(wiring::LazyDatabase::new(settings.clone())))),
+        Arc::new(wiring::WiredVaultState(Arc::new(wiring::LazyDatabase::new(
+            settings.clone(),
+        )))),
         Arc::new(SQLiteJobQueue::new(sessions.clone(), clock.clone())),
         Arc::new(SQLiteDeviceRepository::new(sessions)),
         create_ingestion_service(settings)?,
         clock,
-        PathBuf::from(&settings.data_dir).join("cache").join("telegram").join("inbox"),
+        PathBuf::from(&settings.data_dir)
+            .join("cache")
+            .join("telegram")
+            .join("inbox"),
         settings.inbox_keep_hours,
     ))
 }
@@ -249,7 +256,12 @@ pub fn create_import_service(settings: &Settings) -> Result<TelegramImportServic
         chats,
         Arc::new(SQLiteJobQueue::new(wiring::try_session_factory(settings)?, clock)),
         Some(create_ingestion_service(settings)?),
-        Some(PathBuf::from(&settings.data_dir).join("cache").join("telegram").join("import")),
+        Some(
+            PathBuf::from(&settings.data_dir)
+                .join("cache")
+                .join("telegram")
+                .join("import"),
+        ),
     ))
 }
 
@@ -266,7 +278,9 @@ fn _resolve_runtime(settings: &Settings) -> Option<Arc<TelegramRuntime>> {
 
 /// The upload endpoint's ingestion: local first, with the vault upload queued right away.
 pub fn create_ingestion_service(settings: &Settings) -> Result<Arc<dyn IngestionPort>, DomainError> {
-    Ok(Arc::new(WorkerIngestion(get_storage_pipeline(settings)?.ingestion.clone())))
+    Ok(Arc::new(WorkerIngestion(
+        get_storage_pipeline(settings)?.ingestion.clone(),
+    )))
 }
 
 /// `AssetIngestionService` as the Inbox/import `IngestionPort` (Python duck-types the service).
@@ -341,7 +355,11 @@ mod tests {
     }
 
     fn domain(code: &str, details: serde_json::Map<String, serde_json::Value>) -> DomainError {
-        DomainError { code: code.into(), message: code.into(), details }
+        DomainError {
+            code: code.into(),
+            message: code.into(),
+            details,
+        }
     }
 
     struct StubInbox {
@@ -374,7 +392,10 @@ mod tests {
         assert!(handlers.handles(&job(JobType::AccountReload)));
         assert!(handlers.handles(&job(JobType::TelegramImport)) && handlers.handles(&job(JobType::InboxImport)));
         assert!(!handlers.handles(&job(JobType::Thumbnail)));
-        handlers.handle(&job(JobType::AccountReload)).await.expect("local mode: nothing to reload");
+        handlers
+            .handle(&job(JobType::AccountReload))
+            .await
+            .expect("local mode: nothing to reload");
     }
 
     #[tokio::test]
@@ -397,7 +418,14 @@ mod tests {
             failures: Mutex::new(vec![domain(TELEGRAM_FLOOD_WAIT, flood).into(), anyhow::anyhow!("bug")]),
             scans: Mutex::new(0),
         });
-        _run_inbox_loop(settings(dir.path(), "fake"), stop, Some(inbox.clone()), no_sleep, no_wait).await;
+        _run_inbox_loop(
+            settings(dir.path(), "fake"),
+            stop,
+            Some(inbox.clone()),
+            no_sleep,
+            no_wait,
+        )
+        .await;
         assert_eq!(*sleeps.lock().unwrap(), vec![42.0, 10.0]);
         assert_eq!(*inbox.scans.lock().unwrap(), 3);
     }
@@ -405,10 +433,22 @@ mod tests {
     #[test]
     fn backoff_follows_the_python_ladder() {
         let mut failures = 0;
-        assert_eq!(_backoff(&domain(TELEGRAM_NOT_AVAILABLE, Default::default()).into(), &mut failures), 300.0);
+        assert_eq!(
+            _backoff(
+                &domain(TELEGRAM_NOT_AVAILABLE, Default::default()).into(),
+                &mut failures
+            ),
+            300.0
+        );
         assert_eq!(failures, 0);
-        assert_eq!(_backoff(&domain("vault_locked", Default::default()).into(), &mut failures), 10.0);
-        assert_eq!(_backoff(&domain("vault_locked", Default::default()).into(), &mut failures), 20.0);
+        assert_eq!(
+            _backoff(&domain("vault_locked", Default::default()).into(), &mut failures),
+            10.0
+        );
+        assert_eq!(
+            _backoff(&domain("vault_locked", Default::default()).into(), &mut failures),
+            20.0
+        );
         failures = 10;
         assert_eq!(_backoff(&anyhow::anyhow!("bug"), &mut failures), MAX_BACKOFF_SECONDS);
     }
@@ -421,6 +461,8 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(50)).await;
             stopper.cancel();
         });
-        tokio::time::timeout(Duration::from_secs(5), _sleep(stop, 60.0)).await.expect("stopped early");
+        tokio::time::timeout(Duration::from_secs(5), _sleep(stop, 60.0))
+            .await
+            .expect("stopped early");
     }
 }

@@ -103,8 +103,12 @@ impl SyncPeerIndexingTrigger {
         if !ocr_on && !emb_on {
             return Ok(());
         }
-        let mut candidate_ids: Vec<String> =
-            touched_assets.iter().chain(preview_assets).chain(text_updated_assets).cloned().collect();
+        let mut candidate_ids: Vec<String> = touched_assets
+            .iter()
+            .chain(preview_assets)
+            .chain(text_updated_assets)
+            .cloned()
+            .collect();
         candidate_ids.sort();
         candidate_ids.dedup();
         if candidate_ids.is_empty() {
@@ -135,7 +139,8 @@ impl SyncPeerIndexingTrigger {
             self.schedule_ocr(&eligible, touched_assets, preview_assets).await?;
         }
         if emb_on {
-            self.schedule_embeddings(&eligible, text_updated_assets, embedded_assets).await?;
+            self.schedule_embeddings(&eligible, text_updated_assets, embedded_assets)
+                .await?;
         }
         Ok(())
     }
@@ -184,7 +189,12 @@ impl SyncPeerIndexingTrigger {
             if ocr_done.contains(&asset.id) {
                 continue;
             }
-            if self.blob_refs.latest_for_asset(&asset.id, BlobKind::Preview).await?.is_none() {
+            if self
+                .blob_refs
+                .latest_for_asset(&asset.id, BlobKind::Preview)
+                .await?
+                .is_none()
+            {
                 continue;
             }
             if self.active.has_active(&asset.id, &ocr_types, None).await? {
@@ -195,7 +205,10 @@ impl SyncPeerIndexingTrigger {
                     JobType::Ocr,
                     JobPriority::Ocr as i64,
                     details! {"asset_id" => asset.id},
-                    EnqueueOptions { asset_id: Some(asset.id.clone()), ..EnqueueOptions::default() },
+                    EnqueueOptions {
+                        asset_id: Some(asset.id.clone()),
+                        ..EnqueueOptions::default()
+                    },
                 )
                 .await?;
         }
@@ -237,7 +250,10 @@ impl SyncPeerIndexingTrigger {
                     JobType::Embedding,
                     JobPriority::Embedding as i64,
                     embedding_payload(&asset.id, space_id.as_deref()),
-                    EnqueueOptions { asset_id: Some(asset.id.clone()), ..EnqueueOptions::default() },
+                    EnqueueOptions {
+                        asset_id: Some(asset.id.clone()),
+                        ..EnqueueOptions::default()
+                    },
                 )
                 .await?;
         }
@@ -261,7 +277,10 @@ impl SyncPeerIndexingTrigger {
             return Ok(false);
         };
         let backlog = backlog
-            .backlog(ClaimOptions { types: Some(HashSet::from([JobType::Reindex])), deferral: None })
+            .backlog(ClaimOptions {
+                types: Some(HashSet::from([JobType::Reindex])),
+                deferral: None,
+            })
             .await?;
         Ok(backlog.remaining() > 0)
     }
@@ -276,7 +295,8 @@ impl SyncIndexTriggerPort for SyncPeerIndexingTrigger {
         text_updated_assets: &HashSet<String>,
         embedded_assets: &HashSet<String>,
     ) -> Result<(), DomainError> {
-        self.batch_applied(touched_assets, preview_assets, text_updated_assets, embedded_assets).await
+        self.batch_applied(touched_assets, preview_assets, text_updated_assets, embedded_assets)
+            .await
     }
 
     async fn on_snapshot_applied(&self) -> Result<(), DomainError> {
@@ -304,7 +324,12 @@ mod tests {
     #[async_trait]
     impl PeerAssetsLookupPort for Assets {
         async fn get_many(&self, asset_ids: &[String]) -> Result<HashMap<String, Asset>, DomainError> {
-            Ok(self.0.iter().filter(|asset| asset_ids.contains(&asset.id)).map(|a| (a.id.clone(), a.clone())).collect())
+            Ok(self
+                .0
+                .iter()
+                .filter(|asset| asset_ids.contains(&asset.id))
+                .map(|a| (a.id.clone(), a.clone()))
+                .collect())
         }
     }
 
@@ -323,9 +348,17 @@ mod tests {
             kinds.kinds.lock().entry(asset_id.to_string()).or_default().insert(kind);
         }
         let status = FakeOcrStatus::default();
-        status.done.lock().extend(setup.ocr_done.iter().map(|id| id.to_string()));
+        status
+            .done
+            .lock()
+            .extend(setup.ocr_done.iter().map(|id| id.to_string()));
         let refs = if setup.previews {
-            FakeBlobRefs::with(vec![make_ref("prev", None, BlobKind::Preview, StorageBackend::Telegram)])
+            FakeBlobRefs::with(vec![make_ref(
+                "prev",
+                None,
+                BlobKind::Preview,
+                StorageBackend::Telegram,
+            )])
         } else {
             FakeBlobRefs::default()
         };
@@ -374,12 +407,19 @@ mod tests {
             },
             &jobs,
         );
-        trigger.on_batch_applied(&set(&["peer_img_1"]), &set(&["peer_img_1"]), &set(&[]), &set(&[])).await.unwrap();
+        trigger
+            .on_batch_applied(&set(&["peer_img_1"]), &set(&["peer_img_1"]), &set(&[]), &set(&[]))
+            .await
+            .unwrap();
 
         assert_eq!(
             jobs.calls(),
             vec![
-                (JobType::Ocr, details! {"asset_id" => "peer_img_1"}, Some("peer_img_1".to_string())),
+                (
+                    JobType::Ocr,
+                    details! {"asset_id" => "peer_img_1"},
+                    Some("peer_img_1".to_string())
+                ),
                 (
                     JobType::Embedding,
                     details! {"asset_id" => "peer_img_1", "space_id" => SPACE},
@@ -405,8 +445,13 @@ mod tests {
             },
             &jobs,
         );
-        done.on_batch_applied(&set(&["img"]), &set(&["img"]), &set(&[]), &set(&[])).await.unwrap();
-        assert_eq!(jobs.calls().iter().map(|call| call.0).collect::<Vec<_>>(), vec![JobType::Embedding]);
+        done.on_batch_applied(&set(&["img"]), &set(&["img"]), &set(&[]), &set(&[]))
+            .await
+            .unwrap();
+        assert_eq!(
+            jobs.calls().iter().map(|call| call.0).collect::<Vec<_>>(),
+            vec![JobType::Embedding]
+        );
 
         let delayed_jobs = Arc::new(FakeJobs::default());
         let delayed = trigger(
@@ -420,7 +465,10 @@ mod tests {
             },
             &delayed_jobs,
         );
-        delayed.on_batch_applied(&set(&[]), &set(&[]), &set(&["img"]), &set(&[])).await.unwrap();
+        delayed
+            .on_batch_applied(&set(&[]), &set(&[]), &set(&["img"]), &set(&[]))
+            .await
+            .unwrap();
         assert_eq!(delayed_jobs.calls().len(), 1);
 
         let synced_jobs = Arc::new(FakeJobs::default());
@@ -435,7 +483,10 @@ mod tests {
             },
             &synced_jobs,
         );
-        synced.on_batch_applied(&set(&["img"]), &set(&["img"]), &set(&["img"]), &set(&["img"])).await.unwrap();
+        synced
+            .on_batch_applied(&set(&["img"]), &set(&["img"]), &set(&["img"]), &set(&["img"]))
+            .await
+            .unwrap();
         assert!(synced_jobs.calls().is_empty());
     }
 
@@ -453,7 +504,10 @@ mod tests {
             },
             &jobs,
         );
-        disabled.on_batch_applied(&set(&["phone"]), &set(&["phone"]), &set(&["phone"]), &set(&[])).await.unwrap();
+        disabled
+            .on_batch_applied(&set(&["phone"]), &set(&["phone"]), &set(&["phone"]), &set(&[]))
+            .await
+            .unwrap();
         assert!(jobs.calls().is_empty());
 
         let tg = trigger(
@@ -475,15 +529,31 @@ mod tests {
     #[tokio::test]
     async fn snapshot_applied_enqueues_a_single_deduplicated_reindex() {
         let jobs = Arc::new(FakeJobs::default());
-        let setup = || Setup { assets: vec![], kinds: vec![], ocr_done: vec![], previews: false, embedded: vec![], allow_peer: true };
+        let setup = || Setup {
+            assets: vec![],
+            kinds: vec![],
+            ocr_done: vec![],
+            previews: false,
+            embedded: vec![],
+            allow_peer: true,
+        };
         let enabled = trigger(setup(), &jobs);
         enabled.on_snapshot_applied().await.unwrap();
         enabled.on_snapshot_applied().await.unwrap();
-        assert_eq!(jobs.calls(), vec![(JobType::Reindex, details! {"missing_only" => true}, None)]);
+        assert_eq!(
+            jobs.calls(),
+            vec![(JobType::Reindex, details! {"missing_only" => true}, None)]
+        );
         assert_eq!(jobs.queued.lock()[0].priority, SNAPSHOT_REINDEX_PRIORITY);
 
         let disabled_jobs = Arc::new(FakeJobs::default());
-        let disabled = trigger(Setup { allow_peer: false, ..setup() }, &disabled_jobs);
+        let disabled = trigger(
+            Setup {
+                allow_peer: false,
+                ..setup()
+            },
+            &disabled_jobs,
+        );
         disabled.on_snapshot_applied().await.unwrap();
         assert!(disabled_jobs.calls().is_empty());
     }

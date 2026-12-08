@@ -46,7 +46,12 @@ impl TokenBucket {
 
     pub fn with_clock(limit_kbps: LimitKbps, clock: Monotonic, sleep: Sleep) -> Self {
         let updated = clock();
-        Self { limit: limit_kbps, clock, sleep, state: AsyncMutex::new(BucketState { tokens: 0.0, updated }) }
+        Self {
+            limit: limit_kbps,
+            clock,
+            sleep,
+            state: AsyncMutex::new(BucketState { tokens: 0.0, updated }),
+        }
     }
 
     pub async fn consume(&self, size_bytes: i64) {
@@ -135,8 +140,12 @@ mod tests {
         let now = Arc::new(parking_lot::Mutex::new(0.0f64));
         let sleeps = Arc::new(parking_lot::Mutex::new(Vec::<f64>::new()));
         let limit = Arc::new(AtomicI64::new(100));
-        let (clock_now, sleep_now, sleep_log, limit_read) =
-            (Arc::clone(&now), Arc::clone(&now), Arc::clone(&sleeps), Arc::clone(&limit));
+        let (clock_now, sleep_now, sleep_log, limit_read) = (
+            Arc::clone(&now),
+            Arc::clone(&now),
+            Arc::clone(&sleeps),
+            Arc::clone(&limit),
+        );
         let bucket = TokenBucket::with_clock(
             Arc::new(move || limit_read.load(Ordering::SeqCst)),
             Arc::new(move || *clock_now.lock()),

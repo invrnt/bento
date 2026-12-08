@@ -67,7 +67,10 @@ impl SQLiteBlobRefCatalog {
     }
 
     pub async fn latest_for_asset(&self, asset_id: &str, kind: BlobKind) -> Result<Option<BlobRef>, DomainError> {
-        let params = vec![Value::Text(asset_id.to_string()), Value::Text(kind.as_str().to_string())];
+        let params = vec![
+            Value::Text(asset_id.to_string()),
+            Value::Text(kind.as_str().to_string()),
+        ];
         self.database
             .with_conn_async(move |conn| {
                 let refs = query_blob_refs(
@@ -92,7 +95,11 @@ pub struct SQLiteThumbnailCatalog {
 
 impl SQLiteThumbnailCatalog {
     pub fn new(database: Database, clock: Arc<dyn ClockPort>, blob_refs: SQLiteBlobRefCatalog) -> Self {
-        Self { database, clock, blob_refs }
+        Self {
+            database,
+            clock,
+            blob_refs,
+        }
     }
 
     pub async fn add(
@@ -143,7 +150,9 @@ pub struct LocalBlobPathResolver {
 
 impl LocalBlobPathResolver {
     pub fn new(root_dir: impl Into<PathBuf>) -> Self {
-        Self { root_dir: root_dir.into() }
+        Self {
+            root_dir: root_dir.into(),
+        }
     }
 
     pub fn resolve(&self, blob_ref: &BlobRef) -> Result<PathBuf, DomainError> {
@@ -152,7 +161,9 @@ impl LocalBlobPathResolver {
         }
         let object_path = Path::new(&blob_ref.object_key);
         if object_path.is_absolute()
-            || object_path.components().any(|part| matches!(part, Component::ParentDir | Component::Prefix(_)))
+            || object_path
+                .components()
+                .any(|part| matches!(part, Component::ParentDir | Component::Prefix(_)))
         {
             return Err(DomainError::validation_failed("Invalid blob object key", None));
         }
@@ -206,19 +217,33 @@ pub struct BlobSourceMaterializer {
 }
 
 impl BlobSourceMaterializer {
-    pub fn new(blob_store: Arc<dyn BlobStorePort>, local_resolver: LocalBlobPathResolver, temp_dir: impl Into<PathBuf>) -> Self {
-        Self { blob_store, local_resolver, temp_dir: temp_dir.into() }
+    pub fn new(
+        blob_store: Arc<dyn BlobStorePort>,
+        local_resolver: LocalBlobPathResolver,
+        temp_dir: impl Into<PathBuf>,
+    ) -> Self {
+        Self {
+            blob_store,
+            local_resolver,
+            temp_dir: temp_dir.into(),
+        }
     }
 
     pub async fn materialize(&self, blob_ref: &BlobRef) -> Result<MaterializedSource, DomainError> {
         if blob_ref.backend == StorageBackend::Local && blob_ref.encryption.mode == EncryptionMode::None {
-            return Ok(MaterializedSource { path: self.local_resolver.resolve(blob_ref)?, private_dir: None });
+            return Ok(MaterializedSource {
+                path: self.local_resolver.resolve(blob_ref)?,
+                private_dir: None,
+            });
         }
         // A private (0700) directory per download: nobody else can plant a file or symlink at the plaintext path
         // between choosing the name and writing it, as they could with a deleted-then-reused temp file name.
         let private_dir = make_private_dir(&self.temp_dir)
             .map_err(|error| super::runtime_error(format!("Cannot create a temporary directory: {error}")))?;
-        let mut materialized = MaterializedSource { path: private_dir.join("source.tmp"), private_dir: Some(private_dir) };
+        let mut materialized = MaterializedSource {
+            path: private_dir.join("source.tmp"),
+            private_dir: Some(private_dir),
+        };
         materialized.path = self.blob_store.download(blob_ref, &materialized.path).await?;
         Ok(materialized)
     }
@@ -254,7 +279,15 @@ mod tests {
     }
 
     fn local_ref(object_key: &str) -> BlobRef {
-        BlobRef::new("blob_1", Some("asset_1".into()), StorageBackend::Local, BlobKind::Original, object_key, 3).unwrap()
+        BlobRef::new(
+            "blob_1",
+            Some("asset_1".into()),
+            StorageBackend::Local,
+            BlobKind::Original,
+            object_key,
+            3,
+        )
+        .unwrap()
     }
 
     #[test]
@@ -267,9 +300,18 @@ mod tests {
         let path = resolver.resolve(&local_ref("ab/blob")).unwrap();
         assert_eq!(std::fs::read(path).unwrap(), b"abc");
 
-        assert_eq!(resolver.resolve(&local_ref("../escape")).unwrap_err().code, "validation_failed");
-        assert_eq!(resolver.resolve(&local_ref("/etc/passwd")).unwrap_err().code, "validation_failed");
-        assert_eq!(resolver.resolve(&local_ref("ab/missing")).unwrap_err().code, "storage_unavailable");
+        assert_eq!(
+            resolver.resolve(&local_ref("../escape")).unwrap_err().code,
+            "validation_failed"
+        );
+        assert_eq!(
+            resolver.resolve(&local_ref("/etc/passwd")).unwrap_err().code,
+            "validation_failed"
+        );
+        assert_eq!(
+            resolver.resolve(&local_ref("ab/missing")).unwrap_err().code,
+            "storage_unavailable"
+        );
         std::fs::remove_dir_all(root).ok();
     }
 
@@ -280,7 +322,9 @@ mod tests {
         let outside = temp_root();
         std::fs::write(outside.join("secret"), b"x").unwrap();
         std::os::unix::fs::symlink(outside.join("secret"), root.join("link")).unwrap();
-        let error = LocalBlobPathResolver::new(&root).resolve(&local_ref("link")).unwrap_err();
+        let error = LocalBlobPathResolver::new(&root)
+            .resolve(&local_ref("link"))
+            .unwrap_err();
         assert_eq!(error.code, "validation_failed");
         std::fs::remove_dir_all(root).ok();
         std::fs::remove_dir_all(outside).ok();
@@ -293,7 +337,10 @@ mod tests {
         let root = temp_root();
         let dir = make_private_dir(&root).unwrap();
         assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
-        let source = MaterializedSource { path: dir.join("source.tmp"), private_dir: Some(dir.clone()) };
+        let source = MaterializedSource {
+            path: dir.join("source.tmp"),
+            private_dir: Some(dir.clone()),
+        };
         drop(source);
         assert!(!dir.exists());
         std::fs::remove_dir_all(root).ok();

@@ -13,7 +13,11 @@ use serde_json::{Map, Value};
 const INVALID_MODEL_SPEC: &str = "invalid_model_spec";
 
 fn invalid_model_spec(message: &str, details: Map<String, Value>) -> DomainError {
-    DomainError { code: INVALID_MODEL_SPEC.to_string(), message: message.to_string(), details }
+    DomainError {
+        code: INVALID_MODEL_SPEC.to_string(),
+        message: message.to_string(),
+        details,
+    }
 }
 
 /// The models one Bento release offers. Each `model_id` appears at one pinned revision; a newer
@@ -28,15 +32,24 @@ impl ManifestModelCatalog {
     pub fn new(specs: Vec<ModelSpec>, default_model_id: impl Into<String>) -> Result<Self, DomainError> {
         let default_model_id = default_model_id.into();
         if specs.is_empty() {
-            return Err(invalid_model_spec("A model catalog needs at least one model", Map::new()));
+            return Err(invalid_model_spec(
+                "A model catalog needs at least one model",
+                Map::new(),
+            ));
         }
         let ids: HashSet<&str> = specs.iter().map(|spec| spec.model_id.as_str()).collect();
         if !ids.contains(default_model_id.as_str()) {
             let mut details = Map::new();
             details.insert("got".to_string(), Value::String(default_model_id.clone()));
-            return Err(invalid_model_spec("default_model_id must name a manifest model", details));
+            return Err(invalid_model_spec(
+                "default_model_id must name a manifest model",
+                details,
+            ));
         }
-        Ok(Self { specs, default_model_id })
+        Ok(Self {
+            specs,
+            default_model_id,
+        })
     }
 
     pub fn from_mapping(data: &Map<String, Value>) -> Result<Self, DomainError> {
@@ -67,7 +80,8 @@ impl ManifestModelCatalog {
 
     pub fn default(&self) -> ModelSpec {
         // `new` checked that the default model is in `specs`.
-        self.get(&self.default_model_id, None).unwrap_or_else(|| self.specs[0].clone())
+        self.get(&self.default_model_id, None)
+            .unwrap_or_else(|| self.specs[0].clone())
     }
 
     pub fn get(&self, model_id: &str, revision: Option<&str>) -> Option<ModelSpec> {
@@ -112,12 +126,25 @@ mod tests {
     #[test]
     fn catalog_lookups_by_revision() {
         let catalog = ManifestModelCatalog::from_mapping(&manifest_map()).expect("catalog");
-        assert!(catalog.get("embeddinggemma-2-q8_0", Some("6ea3e3a309d12a4779cfda98b8c19800d2d5da71")).is_some());
+        assert!(
+            catalog
+                .get(
+                    "embeddinggemma-2-q8_0",
+                    Some("6ea3e3a309d12a4779cfda98b8c19800d2d5da71")
+                )
+                .is_some()
+        );
         assert!(catalog.get("embeddinggemma-2-q8_0", Some("0000000")).is_none());
         assert!(catalog.get("unknown-model", None).is_none());
         assert_eq!(catalog.default().model_id, "embeddinggemma-2-q8_0");
         let ids: Vec<String> = catalog.all().into_iter().map(|spec| spec.model_id).collect();
-        assert_eq!(ids, vec!["embeddinggemma-2-q8_0".to_string(), "qwen3-embedding-0.6b-q8_0".to_string()]);
+        assert_eq!(
+            ids,
+            vec![
+                "embeddinggemma-2-q8_0".to_string(),
+                "qwen3-embedding-0.6b-q8_0".to_string()
+            ]
+        );
     }
 
     #[test]
@@ -125,11 +152,17 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let good = dir.path().join("manifest.json");
         std::fs::write(&good, MANIFEST).expect("write");
-        assert_eq!(ManifestModelCatalog::from_path(&good).expect("good").default().model_id, "embeddinggemma-2-q8_0");
+        assert_eq!(
+            ManifestModelCatalog::from_path(&good).expect("good").default().model_id,
+            "embeddinggemma-2-q8_0"
+        );
 
         let bad = dir.path().join("bad.json");
         std::fs::write(&bad, "[]").expect("write");
-        assert_eq!(ManifestModelCatalog::from_path(&bad).expect_err("bad").code, INVALID_MODEL_SPEC);
+        assert_eq!(
+            ManifestModelCatalog::from_path(&bad).expect_err("bad").code,
+            INVALID_MODEL_SPEC
+        );
         let missing = ManifestModelCatalog::from_path(&dir.path().join("missing.json")).expect_err("missing");
         assert_eq!(missing.code, INVALID_MODEL_SPEC);
     }
@@ -139,6 +172,9 @@ mod tests {
         let catalog = ManifestModelCatalog::from_mapping(&manifest_map()).expect("catalog");
         let err = ManifestModelCatalog::new(catalog.all(), "nope").expect_err("unknown default");
         assert_eq!(err.code, INVALID_MODEL_SPEC);
-        assert_eq!(ManifestModelCatalog::new(Vec::new(), "x").expect_err("empty").code, INVALID_MODEL_SPEC);
+        assert_eq!(
+            ManifestModelCatalog::new(Vec::new(), "x").expect_err("empty").code,
+            INVALID_MODEL_SPEC
+        );
     }
 }

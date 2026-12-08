@@ -72,7 +72,10 @@ pub const SYNCED_FIELDS: &[(SyncEntity, &[&str])] = &[
         ],
     ),
     (SyncEntity::Album, &["title", "created_at", "deleted_at"]),
-    (SyncEntity::AlbumItem, &["album_id", "asset_id", "created_at", "removed"]),
+    (
+        SyncEntity::AlbumItem,
+        &["album_id", "asset_id", "created_at", "removed"],
+    ),
     (
         SyncEntity::Blob,
         &[
@@ -90,16 +93,43 @@ pub const SYNCED_FIELDS: &[(SyncEntity, &[&str])] = &[
     (SyncEntity::Thumbnail, &["asset_id", "blob_id", "width", "height"]),
     (
         SyncEntity::ThumbnailPack,
-        &["blob_id", "asset_ids", "min_taken_local", "max_taken_local", "entry_count", "created_at", "deleted_at"],
+        &[
+            "blob_id",
+            "asset_ids",
+            "min_taken_local",
+            "max_taken_local",
+            "entry_count",
+            "created_at",
+            "deleted_at",
+        ],
     ),
-    (SyncEntity::AssetIndex, &["ocr_text", "pdf_pages", "language", "embedding"]),
-    (SyncEntity::Device, &["name", "platform", "public_key", "telegram_auth_hash", "added_at", "removed_at"]),
-    (SyncEntity::AssetSource, &["asset_id", "device_id", "kind", "label", "bucket_kind", "added_at"]),
+    (
+        SyncEntity::AssetIndex,
+        &["ocr_text", "pdf_pages", "language", "embedding"],
+    ),
+    (
+        SyncEntity::Device,
+        &[
+            "name",
+            "platform",
+            "public_key",
+            "telegram_auth_hash",
+            "added_at",
+            "removed_at",
+        ],
+    ),
+    (
+        SyncEntity::AssetSource,
+        &["asset_id", "device_id", "kind", "label", "bucket_kind", "added_at"],
+    ),
 ];
 
 /// The synced fields of `entity`.
 pub fn synced_fields(entity: SyncEntity) -> &'static [&'static str] {
-    SYNCED_FIELDS.iter().find(|(key, _)| *key == entity).map_or(&[], |(_, fields)| fields)
+    SYNCED_FIELDS
+        .iter()
+        .find(|(key, _)| *key == entity)
+        .map_or(&[], |(_, fields)| fields)
 }
 
 /// `fields` without the ones this release does not know (forward compatibility with newer peers).
@@ -139,7 +169,10 @@ const SUFFIXES: &[(SyncMessageKind, &str)] = &[
 
 impl SyncMessageKind {
     pub fn suffix(&self) -> &'static str {
-        SUFFIXES.iter().find(|(kind, _)| kind == self).map_or("", |(_, suffix)| suffix)
+        SUFFIXES
+            .iter()
+            .find(|(kind, _)| kind == self)
+            .map_or("", |(_, suffix)| suffix)
     }
 
     pub fn from_filename(filename: &str) -> Option<Self> {
@@ -153,7 +186,11 @@ impl SyncMessageKind {
     pub fn from_text(text: &str) -> Option<Self> {
         let payload: Value = serde_json::from_str(text).ok()?;
         let marker = payload.as_object()?.get("bento")?.as_str()?;
-        Some(if marker == VAULT_HEADER_MARKER { Self::Header } else { Self::Pairing })
+        Some(if marker == VAULT_HEADER_MARKER {
+            Self::Header
+        } else {
+            Self::Pairing
+        })
     }
 }
 
@@ -181,14 +218,25 @@ impl Hlc {
             return Err(DomainError::validation_failed("Invalid HLC components", None));
         }
         if !device_id.starts_with("dev_") {
-            return Err(DomainError::validation_failed("HLC device id must start with dev_", None));
+            return Err(DomainError::validation_failed(
+                "HLC device id must start with dev_",
+                None,
+            ));
         }
-        Ok(Self { physical_ms, counter, device_id })
+        Ok(Self {
+            physical_ms,
+            counter,
+            device_id,
+        })
     }
 
     /// Components already known to be valid (derived from a valid clock).
     fn trusted(physical_ms: i64, counter: i64, device_id: &str) -> Self {
-        Self { physical_ms, counter, device_id: device_id.to_string() }
+        Self {
+            physical_ms,
+            counter,
+            device_id: device_id.to_string(),
+        }
     }
 
     pub fn format(&self) -> String {
@@ -259,7 +307,11 @@ fn clamp_ms(value: i64) -> i64 {
 
 /// Largest physical time accepted from a peer: the earliest of the local clock and the references, plus skew.
 pub fn hlc_limit_ms(now_ms: i64, references_ms: &[Option<i64>]) -> i64 {
-    references_ms.iter().flatten().fold(now_ms, |earliest, value| earliest.min(*value)) + MAX_CLOCK_SKEW_MS
+    references_ms
+        .iter()
+        .flatten()
+        .fold(now_ms, |earliest, value| earliest.min(*value))
+        + MAX_CLOCK_SKEW_MS
 }
 
 /// `value` is a well-formed HLC whose physical time does not exceed `limit_ms`.
@@ -313,15 +365,28 @@ impl SyncOperation {
     pub fn validate(&self) -> Result<(), DomainError> {
         Hlc::parse(&self.hlc)?;
         if self.entity_id.trim().is_empty() {
-            return Err(DomainError::validation_failed("Sync operation entity id is required", None));
+            return Err(DomainError::validation_failed(
+                "Sync operation entity id is required",
+                None,
+            ));
         }
         let allowed = synced_fields(self.entity);
-        let mut unknown: Vec<&String> = self.fields.keys().filter(|name| !allowed.contains(&name.as_str())).collect();
+        let mut unknown: Vec<&String> = self
+            .fields
+            .keys()
+            .filter(|name| !allowed.contains(&name.as_str()))
+            .collect();
         if !unknown.is_empty() {
             unknown.sort();
             let mut details = Map::new();
-            details.insert("fields".into(), Value::from(unknown.into_iter().cloned().collect::<Vec<_>>()));
-            return Err(DomainError::validation_failed("Sync operation has unsynced fields", Some(details)));
+            details.insert(
+                "fields".into(),
+                Value::from(unknown.into_iter().cloned().collect::<Vec<_>>()),
+            );
+            return Err(DomainError::validation_failed(
+                "Sync operation has unsynced fields",
+                Some(details),
+            ));
         }
         if self.kind == SyncOpKind::Purge && !self.fields.is_empty() {
             return Err(DomainError::validation_failed("Purge operations carry no fields", None));
@@ -349,9 +414,15 @@ impl SyncOperation {
         let op_id = py_str(get("op")?);
         let hlc = py_str(get("hlc")?);
         let device_id = py_str(get("device")?);
-        let entity: SyncEntity = get("entity")?.as_str().and_then(|value| value.parse().ok()).ok_or_else(invalid)?;
+        let entity: SyncEntity = get("entity")?
+            .as_str()
+            .and_then(|value| value.parse().ok())
+            .ok_or_else(invalid)?;
         let entity_id = py_str(get("id")?);
-        let kind: SyncOpKind = get("kind")?.as_str().and_then(|value| value.parse().ok()).ok_or_else(invalid)?;
+        let kind: SyncOpKind = get("kind")?
+            .as_str()
+            .and_then(|value| value.parse().ok())
+            .ok_or_else(invalid)?;
         let fields = match payload.get("fields") {
             None => Map::new(),
             Some(value) if !py_truthy(value) => Map::new(),
@@ -376,7 +447,10 @@ impl SyncBatch {
         payload.insert("v".into(), Value::from(SYNC_PROTOCOL_VERSION));
         payload.insert("batch".into(), Value::from(self.batch_id.clone()));
         payload.insert("device".into(), Value::from(self.device_id.clone()));
-        payload.insert("ops".into(), Value::Array(self.ops.iter().map(|op| Value::Object(op.to_dict())).collect()));
+        payload.insert(
+            "ops".into(),
+            Value::Array(self.ops.iter().map(|op| Value::Object(op.to_dict())).collect()),
+        );
         payload
     }
 
@@ -393,7 +467,10 @@ impl SyncBatch {
         // Python iterates `payload["ops"]`: a list yields operations; a string or object yields keys/characters,
         // each of which is an invalid operation.
         let ops = match payload.get("ops").ok_or_else(invalid)? {
-            Value::Array(items) => items.iter().map(SyncOperation::from_dict).collect::<Result<Vec<_>, _>>()?,
+            Value::Array(items) => items
+                .iter()
+                .map(SyncOperation::from_dict)
+                .collect::<Result<Vec<_>, _>>()?,
             Value::String(text) if text.is_empty() => Vec::new(),
             Value::Object(map) if map.is_empty() => Vec::new(),
             Value::String(_) | Value::Object(_) => {
@@ -401,7 +478,11 @@ impl SyncBatch {
             }
             _ => return Err(invalid()),
         };
-        Ok(Self { batch_id, device_id, ops })
+        Ok(Self {
+            batch_id,
+            device_id,
+            ops,
+        })
     }
 }
 
@@ -499,7 +580,12 @@ mod tests {
         let clock = hlc(1_730_000_000_123, 42, "dev_ab12");
         assert_eq!(clock.format(), "0001730000000123-000042-dev_ab12");
         assert_eq!(Hlc::parse(&clock.format()).unwrap(), clock);
-        for value in ["", "1730-000042-dev_ab12", "0001730000000123-42-dev_ab12", "0001730000000123-000042-ab12"] {
+        for value in [
+            "",
+            "1730-000042-dev_ab12",
+            "0001730000000123-42-dev_ab12",
+            "0001730000000123-000042-ab12",
+        ] {
             assert!(Hlc::parse(value).is_err());
         }
         assert!(Hlc::new(0, 1_000_000, "dev_a").is_err());
@@ -537,7 +623,9 @@ mod tests {
         // Deterministic pseudo-random clocks (LCG) instead of Python's `random.Random(7)`.
         let mut state: u64 = 7;
         let mut next = |bound: u64| {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (state >> 33) % bound
         };
         let physicals = [0, 9, 10, 1_730_000_000_000];
@@ -624,14 +712,28 @@ mod tests {
         let make = |hlc: &str, entity_id: &str, kind: SyncOpKind, fields: Value| {
             SyncOperation::new("op-1", hlc, "dev_aa", SyncEntity::Folder, entity_id, kind, map(fields))
         };
-        assert_eq!(make(HLC_A, "folder_1", SyncOpKind::Upsert, json!({"name": "Viajes"})).unwrap().fields.len(), 1);
+        assert_eq!(
+            make(HLC_A, "folder_1", SyncOpKind::Upsert, json!({"name": "Viajes"}))
+                .unwrap()
+                .fields
+                .len(),
+            1
+        );
         assert!(make("not-an-hlc", "folder_1", SyncOpKind::Upsert, json!({})).is_err());
         assert!(make(HLC_A, "  ", SyncOpKind::Upsert, json!({})).is_err());
-        let unsynced =
-            make(HLC_A, "folder_1", SyncOpKind::Upsert, json!({"name": "x", "processing_state": "indexed"})).unwrap_err();
+        let unsynced = make(
+            HLC_A,
+            "folder_1",
+            SyncOpKind::Upsert,
+            json!({"name": "x", "processing_state": "indexed"}),
+        )
+        .unwrap_err();
         assert_eq!(Value::Object(unsynced.details), json!({"fields": ["processing_state"]}));
         assert!(make(HLC_A, "folder_1", SyncOpKind::Purge, json!({"name": "x"})).is_err());
-        assert_eq!(make(HLC_A, "folder_1", SyncOpKind::Purge, json!({})).unwrap().kind, SyncOpKind::Purge);
+        assert_eq!(
+            make(HLC_A, "folder_1", SyncOpKind::Purge, json!({})).unwrap().kind,
+            SyncOpKind::Purge
+        );
         assert!(
             SyncOperation::from_dict(
                 &json!({"op": "x", "hlc": HLC_A, "device": "dev_aa", "entity": "nope", "id": "1", "kind": "upsert"})
@@ -682,7 +784,11 @@ mod tests {
             map(json!({"parts": [{"index": 0, "channel_id": -1001, "message_id": 7, "size_bytes": 10}], "key_epoch": 2})),
         )
         .unwrap();
-        let batch = SyncBatch { batch_id: "batch-1".into(), device_id: "dev_aa".into(), ops: vec![op] };
+        let batch = SyncBatch {
+            batch_id: "batch-1".into(),
+            device_id: "dev_aa".into(),
+            ops: vec![op],
+        };
         let encoded = serde_json::to_string(&Value::Object(batch.to_dict())).unwrap();
         let decoded: Value = serde_json::from_str(&encoded).unwrap();
         assert_eq!(SyncBatch::from_dict(&decoded).unwrap(), batch);
@@ -695,12 +801,24 @@ mod tests {
 
     #[test]
     fn sync_message_kinds_from_filenames_and_text() {
-        assert_eq!(SyncMessageKind::from_filename("1f0e.bsync"), Some(SyncMessageKind::Batch));
-        assert_eq!(SyncMessageKind::from_filename("x.bsnap"), Some(SyncMessageKind::Snapshot));
+        assert_eq!(
+            SyncMessageKind::from_filename("1f0e.bsync"),
+            Some(SyncMessageKind::Batch)
+        );
+        assert_eq!(
+            SyncMessageKind::from_filename("x.bsnap"),
+            Some(SyncMessageKind::Snapshot)
+        );
         assert_eq!(SyncMessageKind::from_filename("x.bkeys"), Some(SyncMessageKind::Keys));
-        assert_eq!(SyncMessageKind::from_filename("x.bpair"), Some(SyncMessageKind::Pairing));
+        assert_eq!(
+            SyncMessageKind::from_filename("x.bpair"),
+            Some(SyncMessageKind::Pairing)
+        );
         assert_eq!(SyncMessageKind::from_filename("photo.jpg"), None);
-        assert_eq!(SyncMessageKind::from_text(r#"{"bento": "vault-header", "v": 1}"#), Some(SyncMessageKind::Header));
+        assert_eq!(
+            SyncMessageKind::from_text(r#"{"bento": "vault-header", "v": 1}"#),
+            Some(SyncMessageKind::Header)
+        );
         assert_eq!(
             SyncMessageKind::from_text(r#"{"bento": "pair_request", "request_id": "r"}"#),
             Some(SyncMessageKind::Pairing)

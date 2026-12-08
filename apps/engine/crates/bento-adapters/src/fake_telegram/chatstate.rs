@@ -23,8 +23,8 @@ use bento_domain::errors::DomainError;
 use bento_domain::telegram::{TelegramChatKind, TelegramMediaKind};
 
 use super::model::{
-    CHANNEL_PRIVATE, CHAT_WRITE_FORBIDDEN, ChatRole, FakeAdminRights, FakeChat, FakeMedia, FakeMessage,
-    missing_remote, telegram_error, truthy,
+    CHANNEL_PRIVATE, CHAT_WRITE_FORBIDDEN, ChatRole, FakeAdminRights, FakeChat, FakeMedia, FakeMessage, missing_remote,
+    telegram_error, truthy,
 };
 use super::people::{DEFAULT_USER_ID, EXTERNAL_CREATOR_ID};
 
@@ -38,7 +38,10 @@ const EPOCH_TEXT: &str = "2026-01-01T00:00:00+00:00";
 /// `int(value)` of a JSON value (numbers, numeric strings, booleans); 0 otherwise.
 pub fn json_int(value: &Value) -> i64 {
     match value {
-        Value::Number(number) => number.as_i64().or_else(|| number.as_f64().map(|item| item as i64)).unwrap_or(0),
+        Value::Number(number) => number
+            .as_i64()
+            .or_else(|| number.as_f64().map(|item| item as i64))
+            .unwrap_or(0),
         Value::String(text) => text.trim().parse().unwrap_or(0),
         Value::Bool(flag) => i64::from(*flag),
         _ => 0,
@@ -125,7 +128,11 @@ pub fn try_parse_date(value: &str) -> Option<DateTime<Utc>> {
     if let Ok(parsed) = DateTime::parse_from_rfc3339(text) {
         return Some(parsed.with_timezone(&Utc));
     }
-    for format in ["%Y-%m-%dT%H:%M:%S%.f%:z", "%Y-%m-%d %H:%M:%S%.f%:z", "%Y-%m-%dT%H:%M%:z"] {
+    for format in [
+        "%Y-%m-%dT%H:%M:%S%.f%:z",
+        "%Y-%m-%d %H:%M:%S%.f%:z",
+        "%Y-%m-%dT%H:%M%:z",
+    ] {
         if let Ok(parsed) = DateTime::parse_from_str(text, format) {
             return Some(parsed.with_timezone(&Utc));
         }
@@ -168,9 +175,15 @@ pub fn new_chat(
 ) -> Payload {
     let joined = isoformat(&date.unwrap_or_else(Utc::now));
     let mut roster = Map::new();
-    roster.insert(owner.to_string(), Value::Object(member_record(ChatRole::Creator, &joined, None, None, None)));
+    roster.insert(
+        owner.to_string(),
+        Value::Object(member_record(ChatRole::Creator, &joined, None, None, None)),
+    );
     for (user_id, role) in members {
-        roster.insert(user_id.to_string(), Value::Object(member_record(*role, &joined, None, None, None)));
+        roster.insert(
+            user_id.to_string(),
+            Value::Object(member_record(*role, &joined, None, None, None)),
+        );
     }
     let mut payload = Map::new();
     payload.insert("id".to_owned(), Value::from(chat_id));
@@ -200,10 +213,19 @@ pub fn member_record(
 ) -> Map<String, Value> {
     let mut record = Map::new();
     record.insert("role".to_owned(), Value::from(role.as_str()));
-    record.insert("rights".to_owned(), rights.map(|item| Value::Object(item.to_json())).unwrap_or(Value::Null));
+    record.insert(
+        "rights".to_owned(),
+        rights.map(|item| Value::Object(item.to_json())).unwrap_or(Value::Null),
+    );
     record.insert("date".to_owned(), Value::from(date));
-    record.insert("inviter_id".to_owned(), inviter_id.map(Value::from).unwrap_or(Value::Null));
-    record.insert("promoted_by".to_owned(), promoted_by.map(Value::from).unwrap_or(Value::Null));
+    record.insert(
+        "inviter_id".to_owned(),
+        inviter_id.map(Value::from).unwrap_or(Value::Null),
+    );
+    record.insert(
+        "promoted_by".to_owned(),
+        promoted_by.map(Value::from).unwrap_or(Value::Null),
+    );
     record
 }
 
@@ -279,11 +301,16 @@ fn legacy_reactions(reactions: &[Value]) -> Map<String, Value> {
 // Roles and rights -----------------------------------------------------------------------------------------------
 
 pub fn member(payload: &Payload, user_id: i64) -> Option<&Map<String, Value>> {
-    object(payload, "members").and_then(|members| members.get(&user_id.to_string())).and_then(Value::as_object)
+    object(payload, "members")
+        .and_then(|members| members.get(&user_id.to_string()))
+        .and_then(Value::as_object)
 }
 
 pub fn role_of(payload: &Payload, user_id: i64) -> Option<ChatRole> {
-    member(payload, user_id).and_then(|record| record.get("role")).and_then(Value::as_str).and_then(|role| role.parse().ok())
+    member(payload, user_id)
+        .and_then(|record| record.get("role"))
+        .and_then(Value::as_str)
+        .and_then(|role| role.parse().ok())
 }
 
 /// Full rights for the creator, the granted ones for an admin, None otherwise.
@@ -321,11 +348,19 @@ pub fn can_post(payload: &Payload, user_id: i64) -> bool {
     if member(payload, user_id).is_none() {
         return false;
     }
-    if is_broadcast(payload) { has_right(payload, user_id, "post") } else { true }
+    if is_broadcast(payload) {
+        has_right(payload, user_id, "post")
+    } else {
+        true
+    }
 }
 
 pub fn require_post(payload: &Payload, user_id: i64) -> Result<(), DomainError> {
-    if can_post(payload, user_id) { Ok(()) } else { Err(telegram_error(CHAT_WRITE_FORBIDDEN)) }
+    if can_post(payload, user_id) {
+        Ok(())
+    } else {
+        Err(telegram_error(CHAT_WRITE_FORBIDDEN))
+    }
 }
 
 /// Broadcast channels: the creator or `edit`. Groups: `pin`. Private chats: anyone in them.
@@ -368,7 +403,10 @@ pub fn can_invite(payload: &Payload, user_id: i64) -> bool {
 pub fn chat_view(payload: &Payload, viewer: i64) -> FakeChat {
     let role = role_of(payload, viewer);
     let empty = Map::new();
-    let view = object(payload, "views").and_then(|views| views.get(&viewer.to_string())).and_then(Value::as_object).unwrap_or(&empty);
+    let view = object(payload, "views")
+        .and_then(|views| views.get(&viewer.to_string()))
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
     let messages = array(payload, "messages");
     FakeChat {
         id: json_int(payload.get("id").unwrap_or(&Value::Null)),
@@ -389,7 +427,11 @@ pub fn chat_view(payload: &Payload, viewer: i64) -> FakeChat {
             None
         },
         participants_count: len_of(payload, "members"),
-        pending_join_requests: if can_invite(payload, viewer) { len_of(payload, "requests") } else { 0 },
+        pending_join_requests: if can_invite(payload, viewer) {
+            len_of(payload, "requests")
+        } else {
+            0
+        },
     }
 }
 
@@ -404,16 +446,19 @@ pub fn message_view(payload: &Map<String, Value>) -> FakeMessage {
         .iter()
         .map(|(user_id, emoji)| (user_id.trim().parse().unwrap_or(0), json_str(Some(emoji))))
         .collect();
-    let media = payload.get("media").and_then(Value::as_object).map(|attached| FakeMedia {
-        kind: attached
-            .get("kind")
-            .and_then(Value::as_str)
-            .and_then(|kind| kind.parse::<TelegramMediaKind>().ok())
-            .unwrap_or(TelegramMediaKind::Document),
-        filename: json_str(attached.get("filename")),
-        mime_type: json_str(attached.get("mime_type")),
-        size_bytes: attached.get("size_bytes").map(json_int).unwrap_or(0),
-    });
+    let media = payload
+        .get("media")
+        .and_then(Value::as_object)
+        .map(|attached| FakeMedia {
+            kind: attached
+                .get("kind")
+                .and_then(Value::as_str)
+                .and_then(|kind| kind.parse::<TelegramMediaKind>().ok())
+                .unwrap_or(TelegramMediaKind::Document),
+            filename: json_str(attached.get("filename")),
+            mime_type: json_str(attached.get("mime_type")),
+            size_bytes: attached.get("size_bytes").map(json_int).unwrap_or(0),
+        });
     let edit_date = match payload.get("edit_date") {
         Some(Value::String(text)) if !text.is_empty() => Some(parse_date(text)),
         _ => None,

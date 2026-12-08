@@ -43,7 +43,13 @@ pub struct UploadOptions {
 
 impl Default for UploadOptions {
     fn default() -> Self {
-        Self { to: "/".into(), walk: WalkOptions::default(), jobs: 2, dry_run: false, dedupe: true }
+        Self {
+            to: "/".into(),
+            walk: WalkOptions::default(),
+            jobs: 2,
+            dry_run: false,
+            dedupe: true,
+        }
     }
 }
 
@@ -155,7 +161,8 @@ impl Uploader {
             .iter()
             .map(|path| {
                 let mut entry = UploadEntry::new(path.display().to_string(), "failed");
-                entry.error = Some(json!({"code": "local_not_found", "message": "Local path not found", "details": {}}));
+                entry.error =
+                    Some(json!({"code": "local_not_found", "message": "Local path not found", "details": {}}));
                 entry
             })
             .collect();
@@ -265,14 +272,24 @@ impl Uploader {
         if reference.item_id.is_none() {
             return Ok(reference);
         }
-        let resolved = self.api.get("/drive/resolve", Some(json!({"path": reference.text}))).await?;
+        let resolved = self
+            .api
+            .get("/drive/resolve", Some(json!({"path": reference.text})))
+            .await?;
         let kind = resolved.get("kind").and_then(Value::as_str).unwrap_or("");
         if kind != "root" && kind != "folder" {
             let mut details = Map::new();
             details.insert("path".into(), resolved.get("path").cloned().unwrap_or(Value::Null));
-            return Err(CliError::new("not_a_folder", "The destination is a file, not a folder", details, None));
+            return Err(CliError::new(
+                "not_a_folder",
+                "The destination is a file, not a folder",
+                details,
+                None,
+            ));
         }
-        let path = value_str(resolved.get("path")).filter(|p| !p.is_empty()).unwrap_or_else(|| "/".into());
+        let path = value_str(resolved.get("path"))
+            .filter(|p| !p.is_empty())
+            .unwrap_or_else(|| "/".into());
         parse_ref(&path)
     }
 
@@ -294,10 +311,15 @@ impl Uploader {
                     self.folder_paths.insert(relative.clone(), "/".into());
                     return Ok(());
                 }
-                let data = self.api.post("/drive/folders/ensure", Some(json!({"path": target.canonical()}))).await?;
+                let data = self
+                    .api
+                    .post("/drive/folders/ensure", Some(json!({"path": target.canonical()})))
+                    .await?;
                 let folder_id = data.get("folder").and_then(|folder| value_str(folder.get("id")));
                 self.folders.insert(relative.clone(), folder_id);
-                let path = value_str(data.get("path")).filter(|p| !p.is_empty()).unwrap_or_else(|| target.canonical());
+                let path = value_str(data.get("path"))
+                    .filter(|p| !p.is_empty())
+                    .unwrap_or_else(|| target.canonical());
                 self.folder_paths.insert(relative.clone(), path);
                 Ok(())
             }
@@ -326,20 +348,38 @@ impl Uploader {
         };
         let folder_id = self.folders.get(&entry.relative_dir).cloned().flatten();
         let name = source.name();
-        let file = UploadFile { field: "file".into(), name: name.clone(), path: source.path.clone(), mime: guess_mime(&name) };
-        let fields: Vec<(String, String)> =
-            folder_id.iter().filter(|id| !id.is_empty()).map(|id| ("folder_id".to_string(), id.clone())).collect();
+        let file = UploadFile {
+            field: "file".into(),
+            name: name.clone(),
+            path: source.path.clone(),
+            mime: guess_mime(&name),
+        };
+        let fields: Vec<(String, String)> = folder_id
+            .iter()
+            .filter(|id| !id.is_empty())
+            .map(|id| ("folder_id".to_string(), id.clone()))
+            .collect();
         let mut last_error: Option<Value> = None;
         for attempt in 0..UPLOAD_ATTEMPTS {
-            match self.api.upload_file("/assets/upload", &file, &fields, Some(UPLOAD_TIMEOUT)).await {
+            match self
+                .api
+                .upload_file("/assets/upload", &file, &fields, Some(UPLOAD_TIMEOUT))
+                .await
+            {
                 Ok(asset) => {
                     let duplicate = asset.get("duplicate").and_then(Value::as_bool).unwrap_or(false);
                     if duplicate {
                         entry.status = "duplicate".into();
                     } else {
                         entry.status = "uploaded".into();
-                        let parent = self.folder_paths.get(&entry.relative_dir).cloned().unwrap_or_else(|| "/".into());
-                        let filename = value_str(asset.get("filename")).filter(|f| !f.is_empty()).unwrap_or(name.clone());
+                        let parent = self
+                            .folder_paths
+                            .get(&entry.relative_dir)
+                            .cloned()
+                            .unwrap_or_else(|| "/".into());
+                        let filename = value_str(asset.get("filename"))
+                            .filter(|f| !f.is_empty())
+                            .unwrap_or(name.clone());
                         entry.path = Some(join_path(&parent, &filename));
                     }
                     entry.asset = Some(asset);
@@ -347,8 +387,7 @@ impl Uploader {
                     return entry;
                 }
                 Err(error) if error.code == "local_read_failed" => {
-                    last_error =
-                        Some(json!({"code": "local_read_failed", "message": error.message, "details": {}}));
+                    last_error = Some(json!({"code": "local_read_failed", "message": error.message, "details": {}}));
                     break;
                 }
                 Err(error) => {
@@ -391,7 +430,11 @@ impl Uploader {
             .enumerate()
             .filter(|(_, entry)| entry.status == "duplicate" && entry.path.is_none())
             .filter_map(|(index, entry)| {
-                entry.asset.as_ref().and_then(|asset| value_str(asset.get("id"))).map(|id| (index, id))
+                entry
+                    .asset
+                    .as_ref()
+                    .and_then(|asset| value_str(asset.get("id")))
+                    .map(|id| (index, id))
             })
             .collect();
         if !duplicate_ids.is_empty() {
@@ -408,7 +451,12 @@ impl Uploader {
         let by_hash: HashMap<String, (Option<Value>, Option<String>)> = entries
             .iter()
             .filter(|entry| entry.status == "uploaded")
-            .filter_map(|entry| entry.sha256.clone().map(|sha| (sha, (entry.asset.clone(), entry.path.clone()))))
+            .filter_map(|entry| {
+                entry
+                    .sha256
+                    .clone()
+                    .map(|sha| (sha, (entry.asset.clone(), entry.path.clone())))
+            })
             .collect();
         for entry in entries.iter_mut() {
             if entry.reason.as_deref() == Some("same_content_in_batch") {
@@ -434,7 +482,11 @@ impl Uploader {
 }
 
 pub fn planned_bytes(entries: &[UploadEntry]) -> i64 {
-    entries.iter().filter(|entry| entry.status == "planned").map(|entry| entry.size_bytes).sum()
+    entries
+        .iter()
+        .filter(|entry| entry.status == "planned")
+        .map(|entry| entry.size_bytes)
+        .sum()
 }
 
 pub fn summarize(entries: &[UploadEntry], to: &str, dry_run: bool) -> Value {
@@ -446,9 +498,16 @@ pub fn summarize(entries: &[UploadEntry], to: &str, dry_run: bool) -> Value {
     document.insert("duplicates".into(), json!(count("duplicate")));
     document.insert("skipped".into(), json!(count("skipped")));
     document.insert("failed".into(), json!(count("failed")));
-    let bytes: i64 = entries.iter().filter(|entry| entry.status == "uploaded").map(|entry| entry.size_bytes).sum();
+    let bytes: i64 = entries
+        .iter()
+        .filter(|entry| entry.status == "uploaded")
+        .map(|entry| entry.size_bytes)
+        .sum();
     document.insert("bytes".into(), json!(bytes));
-    document.insert("items".into(), Value::Array(entries.iter().map(UploadEntry::public).collect()));
+    document.insert(
+        "items".into(),
+        Value::Array(entries.iter().map(UploadEntry::public).collect()),
+    );
     if dry_run {
         document.insert("planned".into(), json!(count("planned")));
         document.insert("planned_bytes".into(), json!(planned_bytes(entries)));
@@ -508,7 +567,13 @@ fn split_ext(name: &str) -> (String, String) {
 
 impl Downloader {
     pub fn new(api: BentoClient, overwrite: bool, on_bytes: Option<ProgressHook>) -> Self {
-        Self { api, overwrite, on_bytes: on_bytes.unwrap_or_else(noop_hook), entries: Vec::new(), claimed: HashSet::new() }
+        Self {
+            api,
+            overwrite,
+            on_bytes: on_bytes.unwrap_or_else(noop_hook),
+            entries: Vec::new(),
+            claimed: HashSet::new(),
+        }
     }
 
     pub fn target(&mut self, directory: &Path, name: &str) -> PathBuf {
@@ -526,7 +591,10 @@ impl Downloader {
 
     pub async fn file(&mut self, asset: &Value, bento_path: &str, directory: &Path) {
         let id = value_str(asset.get("id"));
-        let label = value_str(asset.get("filename")).filter(|f| !f.is_empty()).or_else(|| id.clone()).unwrap_or_default();
+        let label = value_str(asset.get("filename"))
+            .filter(|f| !f.is_empty())
+            .or_else(|| id.clone())
+            .unwrap_or_default();
         let target = self.target(directory, &label);
         let size = asset.get("size_bytes").and_then(Value::as_i64).unwrap_or(0);
         let mut entry = DownloadEntry {
@@ -545,9 +613,14 @@ impl Downloader {
             (self.on_bytes)(size);
             return;
         }
-        let file_name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let file_name = target
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let partial = target.with_file_name(format!(".{file_name}.bento-part"));
-        let result = self.fetch(id.as_deref().unwrap_or(""), directory, &partial, &target).await;
+        let result = self
+            .fetch(id.as_deref().unwrap_or(""), directory, &partial, &target)
+            .await;
         if let Err(error) = result {
             let _ = tokio::fs::remove_file(&partial).await;
             entry.status = "failed".into();
@@ -559,26 +632,43 @@ impl Downloader {
 
     async fn fetch(&self, id: &str, directory: &Path, partial: &Path, target: &Path) -> Result<(), Value> {
         use tokio::io::AsyncWriteExt;
-        tokio::fs::create_dir_all(directory).await.map_err(|e| failure_from_io(&e))?;
-        let mut response =
-            self.api.stream("GET", &format!("/assets/{id}/download"), None).await.map_err(|e| failure_from_cli(&e))?;
-        let mut handle = tokio::fs::File::create(partial).await.map_err(|e| failure_from_io(&e))?;
+        tokio::fs::create_dir_all(directory)
+            .await
+            .map_err(|e| failure_from_io(&e))?;
+        let mut response = self
+            .api
+            .stream("GET", &format!("/assets/{id}/download"), None)
+            .await
+            .map_err(|e| failure_from_cli(&e))?;
+        let mut handle = tokio::fs::File::create(partial)
+            .await
+            .map_err(|e| failure_from_io(&e))?;
         loop {
             match response.chunk().await {
                 Ok(Some(chunk)) => handle.write_all(&chunk).await.map_err(|e| failure_from_io(&e))?,
                 Ok(None) => break,
                 Err(_) => {
-                    return Err(failure_from_cli(&crate::client::unreachable(&self.api.base_url, Some("ReadError"))));
+                    return Err(failure_from_cli(&crate::client::unreachable(
+                        &self.api.base_url,
+                        Some("ReadError"),
+                    )));
                 }
             }
         }
         handle.flush().await.map_err(|e| failure_from_io(&e))?;
         drop(handle);
-        tokio::fs::rename(partial, target).await.map_err(|e| failure_from_io(&e))?;
+        tokio::fs::rename(partial, target)
+            .await
+            .map_err(|e| failure_from_io(&e))?;
         Ok(())
     }
 
-    pub async fn folder(&mut self, folder_id: Option<&str>, bento_path: &str, directory: &Path) -> Result<(), CliError> {
+    pub async fn folder(
+        &mut self,
+        folder_id: Option<&str>,
+        bento_path: &str,
+        directory: &Path,
+    ) -> Result<(), CliError> {
         if let Err(error) = tokio::fs::create_dir_all(directory).await {
             self.entries.push(DownloadEntry {
                 path: bento_path.to_string(),
@@ -595,7 +685,10 @@ impl Downloader {
         loop {
             let page = self
                 .api
-                .get("/drive/items", Some(json!({"folder_id": folder_id, "cursor": cursor, "limit": DOWNLOAD_PAGE})))
+                .get(
+                    "/drive/items",
+                    Some(json!({"folder_id": folder_id, "cursor": cursor, "limit": DOWNLOAD_PAGE})),
+                )
                 .await?;
             let items = page.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
             for item in items {
@@ -619,7 +712,12 @@ impl Downloader {
 
     pub fn summary(&self) -> Value {
         let count = |status: &str| self.entries.iter().filter(|entry| entry.status == status).count();
-        let bytes: i64 = self.entries.iter().filter(|e| e.status == "downloaded").map(|e| e.size_bytes).sum();
+        let bytes: i64 = self
+            .entries
+            .iter()
+            .filter(|e| e.status == "downloaded")
+            .map(|e| e.size_bytes)
+            .sum();
         json!({
             "downloaded": count("downloaded"),
             "skipped": count("skipped"),
@@ -642,7 +740,12 @@ mod tests {
 
     #[test]
     fn summarize_counts_and_dry_run_fields() {
-        let entries = vec![entry("uploaded", 10), entry("duplicate", 5), entry("planned", 7), entry("failed", 1)];
+        let entries = vec![
+            entry("uploaded", 10),
+            entry("duplicate", 5),
+            entry("planned", 7),
+            entry("failed", 1),
+        ];
         let document = summarize(&entries, "/Fotos", true);
         assert_eq!(document["uploaded"], 1);
         assert_eq!(document["duplicates"], 1);
@@ -658,7 +761,10 @@ mod tests {
     fn public_omits_missing_fields() {
         let mut item = entry("skipped", 0);
         item.reason = Some("junk".into());
-        assert_eq!(item.public(), json!({"local_path": "/tmp/skipped", "status": "skipped", "size_bytes": 0, "reason": "junk"}));
+        assert_eq!(
+            item.public(),
+            json!({"local_path": "/tmp/skipped", "status": "skipped", "size_bytes": 0, "reason": "junk"})
+        );
     }
 
     #[test]
@@ -701,12 +807,28 @@ mod tests {
         std::fs::write(tmp.path().join("a.txt"), b"hello").unwrap();
         std::fs::write(tmp.path().join("b.txt"), b"hello").unwrap();
         let client = BentoClient::new("http://127.0.0.1:9", None, "0", 1.0).unwrap();
-        let uploader = Uploader::new(client, UploadOptions { dedupe: false, ..UploadOptions::default() }, None);
+        let uploader = Uploader::new(
+            client,
+            UploadOptions {
+                dedupe: false,
+                ..UploadOptions::default()
+            },
+            None,
+        );
         let mut entries = uploader.plan(&[tmp.path().display().to_string() + "/"]);
         uploader.hash_all(&mut entries).await;
-        assert!(entries.iter().all(|e| e.sha256.as_deref()
-            == Some("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")));
+        assert!(
+            entries.iter().all(
+                |e| e.sha256.as_deref() == Some("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")
+            )
+        );
         uploader.lookup(&mut entries).await.unwrap();
-        assert_eq!(entries.iter().filter(|e| e.reason.as_deref() == Some("same_content_in_batch")).count(), 1);
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|e| e.reason.as_deref() == Some("same_content_in_batch"))
+                .count(),
+            1
+        );
     }
 }

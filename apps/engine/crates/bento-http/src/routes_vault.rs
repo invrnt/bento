@@ -138,7 +138,10 @@ pub async fn unlock_vault(
 pub async fn rotate_recovery_code(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async {
         let code = vault_service(&state).rotate_recovery_code().await?;
-        Ok::<_, DomainError>(RecoveryCodeResponse { recovery_qr: recovery_qr_matrix(&code), recovery_code: code })
+        Ok::<_, DomainError>(RecoveryCodeResponse {
+            recovery_qr: recovery_qr_matrix(&code),
+            recovery_code: code,
+        })
     }
     .await;
     _no_store(_respond(&headers, result))
@@ -149,7 +152,12 @@ pub async fn confirm_recovery_kit(
     headers: HeaderMap,
     ValidJson(body): ValidJson<LastGroupRequest>,
 ) -> Response {
-    let result = async { vault_service(&state).confirm_recovery_kit(_bounded(&body.last_group, 128)?).await }.await;
+    let result = async {
+        vault_service(&state)
+            .confirm_recovery_kit(_bounded(&body.last_group, 128)?)
+            .await
+    }
+    .await;
     _respond(&headers, result.map(|status| vault_status_response(&status)))
 }
 
@@ -158,14 +166,22 @@ pub async fn verify_recovery_code(
     headers: HeaderMap,
     ValidJson(body): ValidJson<RecoveryCodeRequest>,
 ) -> Response {
-    let result = async { vault_service(&state).verify_recovery_code(_bounded(&body.recovery_code, 128)?).await }.await;
+    let result = async {
+        vault_service(&state)
+            .verify_recovery_code(_bounded(&body.recovery_code, 128)?)
+            .await
+    }
+    .await;
     _respond(&headers, result.map(|valid| VerifyResponse { valid }))
 }
 
 /// The process vault session (the same instance the worker and the other routes use), unless a test or an
 /// embedder installed one under [`VAULT_SERVICE_CACHE_KEY`].
 pub fn vault_service(state: &AppState) -> Arc<VaultService> {
-    state.cache.get::<VaultService>(VAULT_SERVICE_CACHE_KEY).unwrap_or_else(|| state.services.vault_session.clone())
+    state
+        .cache
+        .get::<VaultService>(VAULT_SERVICE_CACHE_KEY)
+        .unwrap_or_else(|| state.services.vault_session.clone())
 }
 
 pub fn vault_status_response(status: &VaultStatus) -> VaultStatusResponse {
@@ -175,7 +191,10 @@ pub fn vault_status_response(status: &VaultStatus) -> VaultStatusResponse {
         created_at: status.created_at.as_ref().map(isoformat),
         recovery_kit_saved: status.recovery_kit_saved,
         devices_count: status.devices_count,
-        usage: VaultUsageResponse { files: status.usage.files, bytes: status.usage.bytes },
+        usage: VaultUsageResponse {
+            files: status.usage.files,
+            bytes: status.usage.bytes,
+        },
         other_vaults: status.other_vaults,
         recovery_kit_stale: status.recovery_kit_stale,
         reason: status.reason.clone(),
@@ -203,7 +222,9 @@ fn _respond<T: Serialize>(headers: &HeaderMap, result: Result<T, DomainError>) -
 
 /// Responses that may carry a recovery code are never cached.
 fn _no_store(mut response: Response) -> Response {
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
 
@@ -218,9 +239,7 @@ pub fn _bounded(value: &str, limit: usize) -> Result<&str, DomainError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bento_domain::vault::{
-        VaultCreationProgress, VaultCreationState, VaultCreationStep, VaultState, VaultUsage,
-    };
+    use bento_domain::vault::{VaultCreationProgress, VaultCreationState, VaultCreationStep, VaultState, VaultUsage};
     use chrono::{TimeZone, Utc};
     use serde_json::{Value, json};
 

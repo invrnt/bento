@@ -53,7 +53,11 @@ fn crc32(data: &[u8]) -> u32 {
     for byte in data {
         crc ^= u32::from(*byte);
         for _ in 0..8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
         }
     }
     !crc
@@ -71,7 +75,11 @@ fn adler32(data: &[u8]) -> u32 {
 /// A zlib stream made of stored deflate blocks.
 fn zlib_stored(data: &[u8]) -> Vec<u8> {
     let mut output = vec![0x78, 0x01];
-    let blocks: Vec<&[u8]> = if data.is_empty() { vec![&[][..]] } else { data.chunks(65535).collect() };
+    let blocks: Vec<&[u8]> = if data.is_empty() {
+        vec![&[][..]]
+    } else {
+        data.chunks(65535).collect()
+    };
     let count = blocks.len();
     for (index, block) in blocks.into_iter().enumerate() {
         output.push(u8::from(index + 1 == count));
@@ -140,7 +148,10 @@ pub fn jpeg_bytes(width: u32, height: u32, colors: &[Rgb]) -> Result<Vec<u8>, St
 
 /// One A4 page with a line of Helvetica text (ASCII only; other characters become `?`).
 pub fn pdf_bytes(text: &str) -> Vec<u8> {
-    let ascii: String = text.chars().map(|item| if item.is_ascii() { item } else { '?' }).collect();
+    let ascii: String = text
+        .chars()
+        .map(|item| if item.is_ascii() { item } else { '?' })
+        .collect();
     let escaped = ascii.replace('\\', "\\\\").replace('(', "\\(").replace(')', "\\)");
     let content = format!("BT /F1 24 Tf 72 760 Td ({escaped}) Tj ET").into_bytes();
     let mut stream = format!("<< /Length {} >>\nstream\n", content.len()).into_bytes();
@@ -168,7 +179,12 @@ pub fn pdf_bytes(text: &str) -> Vec<u8> {
         output.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
     }
     output.extend_from_slice(
-        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", objects.len() + 1, xref).as_bytes(),
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n",
+            objects.len() + 1,
+            xref
+        )
+        .as_bytes(),
     );
     output
 }
@@ -212,7 +228,9 @@ fn resolve_ffmpeg() -> Option<PathBuf> {
 }
 
 fn is_executable(path: &Path) -> bool {
-    let Ok(metadata) = std::fs::metadata(path) else { return false };
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
     if !metadata.is_file() {
         return false;
     }
@@ -233,7 +251,15 @@ fn ffmpeg_clip(ffmpeg: &Path) -> Option<Vec<u8>> {
     let target = directory.join("clip.mp4");
     let result = (|| {
         let mut child = Command::new(ffmpeg)
-            .args(["-v", "error", "-nostdin", "-f", "lavfi", "-i", "testsrc=duration=1:size=96x64:rate=8"])
+            .args([
+                "-v",
+                "error",
+                "-nostdin",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=duration=1:size=96x64:rate=8",
+            ])
             .args(["-c:v", "mpeg4", "-pix_fmt", "yuv420p", "-y"])
             .arg(&target)
             .current_dir(&directory)

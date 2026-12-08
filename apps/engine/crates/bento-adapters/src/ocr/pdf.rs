@@ -21,7 +21,11 @@ pub struct Pypdfium2PDFPageRenderer {
 impl Pypdfium2PDFPageRenderer {
     /// Python defaults: `scale = 2.0`, `max_pages = None`.
     pub fn new(output_dir: impl Into<PathBuf>, scale: f64, max_pages: Option<i64>) -> Self {
-        Self { output_dir: output_dir.into(), scale, max_pages }
+        Self {
+            output_dir: output_dir.into(),
+            scale,
+            max_pages,
+        }
     }
 
     pub async fn render_pages(&self, asset_id: &str, source_path: &Path) -> Result<Vec<PDFPageRender>, DomainError> {
@@ -42,7 +46,9 @@ impl Pypdfium2PDFPageRenderer {
         }
         std::fs::create_dir_all(&target_dir).map_err(io)?;
 
-        let document = pdfium.load_pdf_from_file(source_path, None).map_err(|error| runtime_error(error.to_string()))?;
+        let document = pdfium
+            .load_pdf_from_file(source_path, None)
+            .map_err(|error| runtime_error(error.to_string()))?;
         let config = PdfRenderConfig::new().scale_page_by_factor(self.scale as f32);
         let mut renders = Vec::new();
         for (page_index, page) in document.pages().iter().enumerate() {
@@ -51,12 +57,17 @@ impl Pypdfium2PDFPageRenderer {
             }
             let page_number = page_index as i64 + 1;
             let image_path = target_dir.join(format!("page-{page_number:04}.png"));
-            let bitmap = page.render_with_config(&config).map_err(|error| runtime_error(error.to_string()))?;
+            let bitmap = page
+                .render_with_config(&config)
+                .map_err(|error| runtime_error(error.to_string()))?;
             let image = to_ocr_mode(bitmap.as_image().map_err(|error| runtime_error(error.to_string()))?);
             image
                 .save_with_format(&image_path, image::ImageFormat::Png)
                 .map_err(|error| runtime_error(error.to_string()))?;
-            renders.push(PDFPageRender { page_number, image_path });
+            renders.push(PDFPageRender {
+                page_number,
+                image_path,
+            });
         }
         Ok(renders)
     }

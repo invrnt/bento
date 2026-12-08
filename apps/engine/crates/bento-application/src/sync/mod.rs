@@ -17,5 +17,5 @@ pub(crate) mod test_support;
 
 pub use asset_index::AssetIndexRecorder;
 pub use engine::{EpochFloor, PullResult, SyncEngine, SyncPolicy};
-pub use r#loop::{classify_failure, SyncCyclePort, SyncFailure, SyncLoop, SyncLoopPolicy};
+pub use r#loop::{SyncCyclePort, SyncFailure, SyncLoop, SyncLoopPolicy, classify_failure};
 pub use status::SyncStatusService;

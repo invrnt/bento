@@ -93,7 +93,13 @@ impl LocalFolderScanner {
         let resolved = match std::fs::canonicalize(&expanded) {
             Ok(resolved) => resolved,
             Err(err) if matches!(err.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
-                return Ok(PathInfo { path: expanded, exists: false, is_dir: false, readable: false, is_root: false });
+                return Ok(PathInfo {
+                    path: expanded,
+                    exists: false,
+                    is_dir: false,
+                    readable: false,
+                    is_root: false,
+                });
             }
             Err(_) => return Err(ScannerError::InvalidPath),
         };
@@ -105,7 +111,13 @@ impl LocalFolderScanner {
                 Err(_) => false,
             };
         let is_root = resolved.parent().is_none();
-        Ok(PathInfo { path: resolved, exists: true, is_dir, readable, is_root })
+        Ok(PathInfo {
+            path: resolved,
+            exists: true,
+            is_dir,
+            readable,
+            is_root,
+        })
     }
 
     /// Every eligible regular file under `root` (or under `root/start`), skipping `exclude` trees.
@@ -182,7 +194,9 @@ impl LocalFolderScanner {
         if has_symlink_component(root, &path) {
             return false;
         }
-        std::fs::symlink_metadata(&path).map(|info| info.file_type().is_dir()).unwrap_or(false)
+        std::fs::symlink_metadata(&path)
+            .map(|info| info.file_type().is_dir())
+            .unwrap_or(false)
     }
 
     /// Content hash of an eligible regular file; fails (`NotFound`) when it is missing or not eligible.
@@ -200,8 +214,10 @@ impl LocalFolderScanner {
             return None;
         }
         let relative = path.strip_prefix(root).ok()?;
-        let parts: Vec<String> =
-            relative.components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect();
+        let parts: Vec<String> = relative
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy().into_owned())
+            .collect();
         if parts.iter().any(|part| is_ignored_name(part)) {
             return None;
         }
@@ -230,7 +246,9 @@ fn abspath(path: &Path) -> PathBuf {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
-        std::env::current_dir().map(|cwd| cwd.join(path)).unwrap_or_else(|_| path.to_path_buf())
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
     };
     let mut normalized = PathBuf::new();
     for component in absolute.components() {
@@ -247,7 +265,10 @@ fn abspath(path: &Path) -> PathBuf {
 
 /// `PurePosixPath(relative).parts` (empty and `.` segments dropped).
 fn posix_parts(relative: &str) -> Vec<&str> {
-    relative.split('/').filter(|part| !part.is_empty() && *part != ".").collect()
+    relative
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect()
 }
 
 /// `root / relative` for a relative POSIX path with no `..`; `None` for absolute, empty or escaping paths.
@@ -262,7 +283,10 @@ fn join(root: &Path, relative_path: &str) -> Option<PathBuf> {
     let mut path = root.to_path_buf();
     for part in parts {
         // A segment that is a drive or root on this OS (`C:`, `\`) would escape `root`.
-        if Path::new(part).components().any(|component| !matches!(component, Component::Normal(_))) {
+        if Path::new(part)
+            .components()
+            .any(|component| !matches!(component, Component::Normal(_)))
+        {
             return None;
         }
         path.push(part);
@@ -288,7 +312,10 @@ fn has_symlink_component(root: &Path, path: &Path) -> bool {
 }
 
 fn posix(path: &Path) -> String {
-    path.components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+    path.components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 #[cfg(windows)]
@@ -363,19 +390,37 @@ mod tests {
         std::os::unix::fs::symlink(root.join("sub"), root.join("linked-dir")).unwrap();
         let scanner = LocalFolderScanner::new();
 
-        let files: HashSet<String> =
-            scanner.scan(&root, None, &[root.join("bento")]).into_iter().map(|item| item.relative_path).collect();
+        let files: HashSet<String> = scanner
+            .scan(&root, None, &[root.join("bento")])
+            .into_iter()
+            .map(|item| item.relative_path)
+            .collect();
 
         assert_eq!(files, HashSet::from(["a.txt".to_owned(), "sub/b.pdf".to_owned()]));
-        let started: Vec<String> = scanner.scan(&root, Some("sub"), &[]).into_iter().map(|i| i.relative_path).collect();
+        let started: Vec<String> = scanner
+            .scan(&root, Some("sub"), &[])
+            .into_iter()
+            .map(|i| i.relative_path)
+            .collect();
         assert_eq!(started, vec!["sub/b.pdf".to_owned()]);
         assert!(scanner.stat(&root, "link.txt").is_none());
         assert!(scanner.stat(&root, "linked-dir/b.pdf").is_none());
         assert!(scanner.stat(&root, "../outside").is_none());
         assert_eq!(scanner.stat(&root, "sub/b.pdf").unwrap().size_bytes, 1);
-        assert_eq!(scanner.relative(&root, root.join("sub/b.pdf").to_str().unwrap()).as_deref(), Some("sub/b.pdf"));
-        assert_eq!(scanner.relative(&root, root.join(".hidden/c.txt").to_str().unwrap()), None);
-        assert_eq!(scanner.relative(&root, tmp.path().join("elsewhere.txt").to_str().unwrap()), None);
+        assert_eq!(
+            scanner
+                .relative(&root, root.join("sub/b.pdf").to_str().unwrap())
+                .as_deref(),
+            Some("sub/b.pdf")
+        );
+        assert_eq!(
+            scanner.relative(&root, root.join(".hidden/c.txt").to_str().unwrap()),
+            None
+        );
+        assert_eq!(
+            scanner.relative(&root, tmp.path().join("elsewhere.txt").to_str().unwrap()),
+            None
+        );
         assert!(scanner.is_directory(&root, "sub") && !scanner.is_directory(&root, "linked-dir"));
         assert!(scanner.sha256(&root, "linked-dir/b.pdf").is_err());
         assert_eq!(scanner.sha256(&root, "a.txt").unwrap().len(), 64);

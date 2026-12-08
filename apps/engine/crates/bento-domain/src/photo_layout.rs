@@ -54,7 +54,11 @@ pub fn photo_folder_names(local_date: NaiveDate) -> (String, String, String) {
 
 pub fn photo_folder_ids(local_date: NaiveDate) -> (String, String, String) {
     let year = format!("{:04}", local_date.year());
-    (folder_id("root"), folder_id(&year), folder_id(&format!("{year}-{:02}", local_date.month())))
+    (
+        folder_id("root"),
+        folder_id(&year),
+        folder_id(&format!("{year}-{:02}", local_date.month())),
+    )
 }
 
 fn split_extension(name: &str) -> (&str, &str) {
@@ -103,7 +107,10 @@ mod tests {
             photo_folder_names(date(2026, 11, 29)),
             ("Fotos".into(), "2026".into(), "2026-11 noviembre".into())
         );
-        assert_eq!(photo_folder_names(date(2024, 1, 1)), ("Fotos".into(), "2024".into(), "2024-01 enero".into()));
+        assert_eq!(
+            photo_folder_names(date(2024, 1, 1)),
+            ("Fotos".into(), "2024".into(), "2024-01 enero".into())
+        );
         assert_eq!(MONTH_NAMES_ES.len(), 12);
         assert_eq!(MONTH_NAMES_ES[8], "septiembre");
     }
@@ -111,11 +118,18 @@ mod tests {
     #[test]
     fn folder_ids_are_deterministic_and_shaped_like_new_ids() {
         let (root, year, month) = photo_folder_ids(date(2026, 11, 29));
-        assert_eq!(photo_folder_ids(date(2026, 11, 1)), (root.clone(), year.clone(), month.clone()));
+        assert_eq!(
+            photo_folder_ids(date(2026, 11, 1)),
+            (root.clone(), year.clone(), month.clone())
+        );
         for value in [&root, &year, &month] {
             assert_eq!(value.len(), "folder_".len() + 32);
             assert!(value.starts_with("folder_"));
-            assert!(value["folder_".len()..].chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+            assert!(
+                value["folder_".len()..]
+                    .chars()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+            );
         }
         assert_eq!(month, sha_id("bento/photo-layout/v1/2026-11"));
         assert_eq!(root, sha_id("bento/photo-layout/v1/root"));

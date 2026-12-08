@@ -130,7 +130,12 @@ pub struct SQLiteVecSearchIndexOptions {
 
 impl Default for SQLiteVecSearchIndexOptions {
     fn default() -> Self {
-        Self { dimensions: None, space_id: None, allow_fallback: true, prefer_sqlite_vec: true }
+        Self {
+            dimensions: None,
+            space_id: None,
+            allow_fallback: true,
+            prefer_sqlite_vec: true,
+        }
     }
 }
 
@@ -229,7 +234,8 @@ impl SQLiteVecSearchIndex {
         vector: &[f64],
         space_id: Option<&str>,
     ) -> Result<(), DomainError> {
-        self.index_chunks(record, &[vector.to_vec()], space_id, None, true).await
+        self.index_chunks(record, &[vector.to_vec()], space_id, None, true)
+            .await
     }
 
     /// Replace the asset's chunk vectors in a space (at most `MAX_CHUNKS_PER_ASSET`, first chunks first).
@@ -253,8 +259,9 @@ impl SQLiteVecSearchIndex {
         for vector in &kept {
             validate_vector(vector, dims)?;
         }
-        let chunk_pages: Vec<Option<i64>> =
-            pages.map(|pages| pages.iter().take(kept.len()).copied().collect()).unwrap_or_default();
+        let chunk_pages: Vec<Option<i64>> = pages
+            .map(|pages| pages.iter().take(kept.len()).copied().collect())
+            .unwrap_or_default();
         self.initialize_sync()?;
         let now = format_timestamp(&self.clock.now());
         let mut state = self.state.lock();
@@ -299,7 +306,8 @@ impl SQLiteVecSearchIndex {
         ordered.sort_by_key(|chunk| chunk.chunk_no());
         let vectors: Vec<Vector> = ordered.iter().map(|chunk| chunk.vector().to_vec()).collect();
         let pages: Vec<Option<i64>> = ordered.iter().map(|chunk| chunk.page()).collect();
-        self.index_chunks(record, &vectors, Some(space_id), Some(&pages[..]), true).await
+        self.index_chunks(record, &vectors, Some(space_id), Some(&pages[..]), true)
+            .await
     }
 
     /// Remove the asset's vectors from one space, or from every space.
@@ -322,8 +330,11 @@ impl SQLiteVecSearchIndex {
             if space_id.is_none() {
                 conn.execute("DELETE FROM asset_embeddings WHERE asset_id = ?1", params![asset_id])
                     .map_err(sql_err)?;
-                conn.execute(&format!("DELETE FROM {ROWS_TABLE} WHERE asset_id = ?1"), params![asset_id])
-                    .map_err(sql_err)?;
+                conn.execute(
+                    &format!("DELETE FROM {ROWS_TABLE} WHERE asset_id = ?1"),
+                    params![asset_id],
+                )
+                .map_err(sql_err)?;
             }
             Ok(())
         })
@@ -357,9 +368,12 @@ impl SQLiteVecSearchIndex {
     /// The managed spaces in `embedding_spaces` (`building` and `active`, plus `retired` when asked).
     pub async fn registered_space_ids(&self, include_retired: bool) -> Result<Vec<String>, DomainError> {
         let rows: Vec<(String, String)> = session(&self.db, |conn| {
-            let mut statement =
-                conn.prepare(&format!("SELECT id, state FROM {SPACES_TABLE} ORDER BY created_at, id")).map_err(sql_err)?;
-            let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?))).map_err(sql_err)?;
+            let mut statement = conn
+                .prepare(&format!("SELECT id, state FROM {SPACES_TABLE} ORDER BY created_at, id"))
+                .map_err(sql_err)?;
+            let rows = statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .map_err(sql_err)?;
             rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
         })?;
         Ok(rows
@@ -376,7 +390,9 @@ impl SQLiteVecSearchIndex {
         if !state.using_sqlite_vec {
             return Ok(false);
         }
-        session(&self.db, |conn| ensure_vec_table(conn, space_id, &mut state.verified_spaces))
+        session(&self.db, |conn| {
+            ensure_vec_table(conn, space_id, &mut state.verified_spaces)
+        })
     }
 
     // Reads
@@ -398,19 +414,21 @@ impl SQLiteVecSearchIndex {
                 return Ok(Vec::new());
             };
             validate_vector(vector, space_dims(&space)?)?;
-            let distances = if using
-                && has_vectors(conn, &space)?
-                && ensure_vec_table(conn, &space, &mut state.verified_spaces)?
-            {
-                sqlite_vec_distances(conn, &space, vector, limit)?
-            } else {
-                fallback_distances(conn, &space, vector)?
-            };
+            let distances =
+                if using && has_vectors(conn, &space)? && ensure_vec_table(conn, &space, &mut state.verified_spaces)? {
+                    sqlite_vec_distances(conn, &space, vector, limit)?
+                } else {
+                    fallback_distances(conn, &space, vector)?
+                };
             top_hits(conn, &space, &distances, limit)
         })
     }
 
-    pub async fn assets_with_vectors(&self, space_id: &str, asset_ids: &[String]) -> Result<HashSet<String>, DomainError> {
+    pub async fn assets_with_vectors(
+        &self,
+        space_id: &str,
+        asset_ids: &[String],
+    ) -> Result<HashSet<String>, DomainError> {
         if asset_ids.is_empty() {
             return Ok(HashSet::new());
         }
@@ -480,15 +498,22 @@ impl SQLiteVecSearchIndex {
             return Err(value_error("Spaces become active only through activate_space()"));
         }
         let now = format_timestamp(&self.clock.now());
-        let mut modalities: Vec<String> = space.modalities.iter().map(|modality| modality.as_str().to_string()).collect();
+        let mut modalities: Vec<String> = space
+            .modalities
+            .iter()
+            .map(|modality| modality.as_str().to_string())
+            .collect();
         modalities.sort();
-        let modalities_json =
-            python_json_dumps(&Value::Array(modalities.into_iter().map(Value::String).collect::<Vec<_>>()));
+        let modalities_json = python_json_dumps(&Value::Array(
+            modalities.into_iter().map(Value::String).collect::<Vec<_>>(),
+        ));
         session(&self.db, |conn| {
             let existing: Option<String> = conn
-                .query_row(&format!("SELECT state FROM {SPACES_TABLE} WHERE id = ?1"), params![space.id], |row| {
-                    row.get(0)
-                })
+                .query_row(
+                    &format!("SELECT state FROM {SPACES_TABLE} WHERE id = ?1"),
+                    params![space.id],
+                    |row| row.get(0),
+                )
                 .optional()
                 .map_err(sql_err)?;
             match existing {
@@ -525,9 +550,11 @@ impl SQLiteVecSearchIndex {
         let retired = EmbeddingSpaceState::Retired.as_str();
         let dropped = session(&self.db, |conn| {
             let state: Option<String> = conn
-                .query_row(&format!("SELECT state FROM {SPACES_TABLE} WHERE id = ?1"), params![space_id], |row| {
-                    row.get(0)
-                })
+                .query_row(
+                    &format!("SELECT state FROM {SPACES_TABLE} WHERE id = ?1"),
+                    params![space_id],
+                    |row| row.get(0),
+                )
                 .optional()
                 .map_err(sql_err)?;
             let Some(state) = state else {
@@ -546,7 +573,9 @@ impl SQLiteVecSearchIndex {
                 let mut statement = conn
                     .prepare(&format!("SELECT id FROM {SPACES_TABLE} WHERE state = ?1 AND id != ?2"))
                     .map_err(sql_err)?;
-                let rows = statement.query_map(params![active, space_id], |row| row.get(0)).map_err(sql_err)?;
+                let rows = statement
+                    .query_map(params![active, space_id], |row| row.get(0))
+                    .map_err(sql_err)?;
                 rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
             };
             conn.execute(
@@ -561,7 +590,11 @@ impl SQLiteVecSearchIndex {
             .map_err(sql_err)?;
             let mut dropped = previous;
             if !space_id.starts_with(LEGACY_SPACE_PREFIX) {
-                dropped.extend(stored_spaces(conn)?.into_iter().filter(|space| space.starts_with(LEGACY_SPACE_PREFIX)));
+                dropped.extend(
+                    stored_spaces(conn)?
+                        .into_iter()
+                        .filter(|space| space.starts_with(LEGACY_SPACE_PREFIX)),
+                );
             }
             let dropped = unique_in_order(dropped);
             for space in &dropped {
@@ -642,9 +675,16 @@ fn ensure_vec_table(conn: &Connection, space_id: &str, verified: &mut HashSet<St
     let name = vec_table_name(space_id);
     let dims = space_dims(space_id)?;
     if !vec_table_exists(conn, space_id)? {
-        conn.execute(&format!("DELETE FROM {ROWS_TABLE} WHERE space_id = ?1"), params![space_id]).map_err(sql_err)?;
-        conn.execute(&format!("CREATE VIRTUAL TABLE IF NOT EXISTS {name} USING vec0(embedding float[{dims}])"), [])
-            .map_err(sql_err)?;
+        conn.execute(
+            &format!("DELETE FROM {ROWS_TABLE} WHERE space_id = ?1"),
+            params![space_id],
+        )
+        .map_err(sql_err)?;
+        conn.execute(
+            &format!("CREATE VIRTUAL TABLE IF NOT EXISTS {name} USING vec0(embedding float[{dims}])"),
+            [],
+        )
+        .map_err(sql_err)?;
         fill_vec_table(conn, space_id, dims)?;
         verified.insert(space_id.to_string());
         return Ok(true);
@@ -655,9 +695,16 @@ fn ensure_vec_table(conn: &Connection, space_id: &str, verified: &mut HashSet<St
     if !vec_table_consistent(conn, space_id)? {
         tracing::info!(target: LOGGER, "Rebuilding a vector search table from its stored chunks");
         conn.execute(&format!("DROP TABLE {name}"), []).map_err(sql_err)?;
-        conn.execute(&format!("DELETE FROM {ROWS_TABLE} WHERE space_id = ?1"), params![space_id]).map_err(sql_err)?;
-        conn.execute(&format!("CREATE VIRTUAL TABLE {name} USING vec0(embedding float[{dims}])"), [])
-            .map_err(sql_err)?;
+        conn.execute(
+            &format!("DELETE FROM {ROWS_TABLE} WHERE space_id = ?1"),
+            params![space_id],
+        )
+        .map_err(sql_err)?;
+        conn.execute(
+            &format!("CREATE VIRTUAL TABLE {name} USING vec0(embedding float[{dims}])"),
+            [],
+        )
+        .map_err(sql_err)?;
         fill_vec_table(conn, space_id, dims)?;
     }
     verified.insert(space_id.to_string());
@@ -697,7 +744,9 @@ pub fn stored_embeddings(
             ))
             .map_err(sql_err)?;
         let rows = statement
-            .query_map(params_from_iter(ids.iter()), |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
+            .query_map(params_from_iter(ids.iter()), |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
             .map_err(sql_err)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
     };
@@ -738,7 +787,10 @@ pub fn stored_embeddings(
             .map_err(sql_err)?;
         for row in mapped {
             let (space_id, asset_id, chunk_no, page, vector) = row.map_err(sql_err)?;
-            chunks.entry((space_id, asset_id)).or_default().push(StoredChunk { chunk_no, page, vector });
+            chunks
+                .entry((space_id, asset_id))
+                .or_default()
+                .push(StoredChunk { chunk_no, page, vector });
         }
     }
 
@@ -750,8 +802,11 @@ pub fn stored_embeddings(
                 continue;
             };
             let (provider, dims) = rows[&key].clone();
-            let valid: Vec<StoredChunk> =
-                stored.iter().filter(|chunk| chunk.vector.len() as i64 == dims * 4).cloned().collect();
+            let valid: Vec<StoredChunk> = stored
+                .iter()
+                .filter(|chunk| chunk.vector.len() as i64 == dims * 4)
+                .cloned()
+                .collect();
             if valid.is_empty() {
                 continue;
             }
@@ -772,14 +827,19 @@ pub fn stored_embeddings(
 /// Whether sqlite-vec is usable on this connection. `Database::open` registers the statically linked extension as
 /// an auto-extension (`db::engine::register_sqlite_vec`), so every pooled connection has it unless that failed.
 pub fn load_sqlite_vec(conn: &Connection) -> bool {
-    conn.query_row("SELECT vec_version()", [], |row| row.get::<_, String>(0)).is_ok()
+    conn.query_row("SELECT vec_version()", [], |row| row.get::<_, String>(0))
+        .is_ok()
 }
 
 // Tables
 
 fn table_exists(conn: &Connection, name: &str) -> Result<bool, DomainError> {
     let found: Option<i64> = conn
-        .query_row("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1", params![name], |row| row.get(0))
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            params![name],
+            |row| row.get(0),
+        )
         .optional()
         .map_err(sql_err)?;
     Ok(found.is_some())
@@ -792,9 +852,11 @@ fn vec_table_exists(conn: &Connection, space_id: &str) -> Result<bool, DomainErr
 /// Whether the space has chunks (an empty or retired space gets no search table).
 fn has_vectors(conn: &Connection, space_id: &str) -> Result<bool, DomainError> {
     let found: Option<i64> = conn
-        .query_row(&format!("SELECT 1 FROM {CHUNKS_TABLE} WHERE space_id = ?1 LIMIT 1"), params![space_id], |row| {
-            row.get(0)
-        })
+        .query_row(
+            &format!("SELECT 1 FROM {CHUNKS_TABLE} WHERE space_id = ?1 LIMIT 1"),
+            params![space_id],
+            |row| row.get(0),
+        )
         .optional()
         .map_err(sql_err)?;
     Ok(found.is_some())
@@ -814,8 +876,11 @@ fn create_rows_table(conn: &Connection) -> Result<(), DomainError> {
         [],
     )
     .map_err(sql_err)?;
-    conn.execute(&format!("CREATE INDEX IF NOT EXISTS ix_{ROWS_TABLE}_asset ON {ROWS_TABLE}(asset_id)"), [])
-        .map_err(sql_err)?;
+    conn.execute(
+        &format!("CREATE INDEX IF NOT EXISTS ix_{ROWS_TABLE}_asset ON {ROWS_TABLE}(asset_id)"),
+        [],
+    )
+    .map_err(sql_err)?;
     Ok(())
 }
 
@@ -835,8 +900,10 @@ fn import_legacy_vectors(conn: &Connection) -> Result<(), DomainError> {
         [],
     )
     .map_err(sql_err)?;
-    conn.execute(&format!("DROP TABLE {LEGACY_FALLBACK_TABLE}"), []).map_err(sql_err)?;
-    conn.execute(&format!("DROP TABLE IF EXISTS {LEGACY_MAP_TABLE}"), []).map_err(sql_err)?;
+    conn.execute(&format!("DROP TABLE {LEGACY_FALLBACK_TABLE}"), [])
+        .map_err(sql_err)?;
+    conn.execute(&format!("DROP TABLE IF EXISTS {LEGACY_MAP_TABLE}"), [])
+        .map_err(sql_err)?;
     tracing::info!(target: LOGGER, "Moved legacy embedding vectors into their legacy embedding space");
     Ok(())
 }
@@ -845,8 +912,10 @@ fn import_legacy_vectors(conn: &Connection) -> Result<(), DomainError> {
 fn drop_legacy_vec_table(db: &Database) {
     let outcome = session(db, |conn| {
         if table_exists(conn, LEGACY_VEC_TABLE)? && load_sqlite_vec(conn) {
-            conn.execute(&format!("DROP TABLE {LEGACY_VEC_TABLE}"), []).map_err(sql_err)?;
-            conn.execute(&format!("DROP TABLE IF EXISTS {LEGACY_MAP_TABLE}"), []).map_err(sql_err)?;
+            conn.execute(&format!("DROP TABLE {LEGACY_VEC_TABLE}"), [])
+                .map_err(sql_err)?;
+            conn.execute(&format!("DROP TABLE IF EXISTS {LEGACY_MAP_TABLE}"), [])
+                .map_err(sql_err)?;
         }
         Ok(())
     });
@@ -884,8 +953,9 @@ fn fill_vec_table(conn: &Connection, space_id: &str, dims: i64) -> Result<(), Do
 }
 
 fn count(conn: &Connection, sql: &str, values: &[SqlValue]) -> Result<i64, DomainError> {
-    let value: Option<i64> =
-        conn.query_row(sql, params_from_iter(values.iter()), |row| row.get(0)).map_err(sql_err)?;
+    let value: Option<i64> = conn
+        .query_row(sql, params_from_iter(values.iter()), |row| row.get(0))
+        .map_err(sql_err)?;
     Ok(value.unwrap_or(0))
 }
 
@@ -906,7 +976,11 @@ fn vec_table_consistent(conn: &Connection, space_id: &str) -> Result<bool, Domai
         ),
         std::slice::from_ref(&space),
     )?;
-    let rows = count(conn, &format!("SELECT COUNT(*) FROM {ROWS_TABLE} WHERE space_id = ?"), &[space])?;
+    let rows = count(
+        conn,
+        &format!("SELECT COUNT(*) FROM {ROWS_TABLE} WHERE space_id = ?"),
+        &[space],
+    )?;
     let vectors = count(conn, &format!("SELECT COUNT(*) FROM {}", vec_table_name(space_id)), &[])?;
     Ok(chunks == mapped && mapped == rows && rows == vectors)
 }
@@ -931,8 +1005,11 @@ fn insert_vec_rows(
                 |row| row.get(0),
             )
             .map_err(sql_err)?;
-        conn.execute(&format!("INSERT INTO {table} (rowid, embedding) VALUES (?1, ?2)"), params![rowid, vector])
-            .map_err(sql_err)?;
+        conn.execute(
+            &format!("INSERT INTO {table} (rowid, embedding) VALUES (?1, ?2)"),
+            params![rowid, vector],
+        )
+        .map_err(sql_err)?;
     }
     Ok(())
 }
@@ -942,18 +1019,26 @@ fn delete_asset_chunks(conn: &Connection, space_id: &str, asset_id: &str, vec_re
         let table = vec_table_name(space_id);
         let rowids: Vec<i64> = {
             let mut statement = conn
-                .prepare(&format!("SELECT rowid FROM {ROWS_TABLE} WHERE space_id = ?1 AND asset_id = ?2"))
+                .prepare(&format!(
+                    "SELECT rowid FROM {ROWS_TABLE} WHERE space_id = ?1 AND asset_id = ?2"
+                ))
                 .map_err(sql_err)?;
-            let rows = statement.query_map(params![space_id, asset_id], |row| row.get(0)).map_err(sql_err)?;
+            let rows = statement
+                .query_map(params![space_id, asset_id], |row| row.get(0))
+                .map_err(sql_err)?;
             rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
         };
         for rowid in rowids {
-            conn.execute(&format!("DELETE FROM {table} WHERE rowid = ?1"), params![rowid]).map_err(sql_err)?;
+            conn.execute(&format!("DELETE FROM {table} WHERE rowid = ?1"), params![rowid])
+                .map_err(sql_err)?;
         }
     }
     // Without the extension the table (if any) goes stale; it is rebuilt from the chunks on its next use.
-    conn.execute(&format!("DELETE FROM {ROWS_TABLE} WHERE space_id = ?1 AND asset_id = ?2"), params![space_id, asset_id])
-        .map_err(sql_err)?;
+    conn.execute(
+        &format!("DELETE FROM {ROWS_TABLE} WHERE space_id = ?1 AND asset_id = ?2"),
+        params![space_id, asset_id],
+    )
+    .map_err(sql_err)?;
     conn.execute(
         &format!("DELETE FROM {CHUNKS_TABLE} WHERE space_id = ?1 AND asset_id = ?2"),
         params![space_id, asset_id],
@@ -963,12 +1048,22 @@ fn delete_asset_chunks(conn: &Connection, space_id: &str, asset_id: &str, vec_re
 }
 
 fn drop_space_rows(conn: &Connection, space_id: &str) -> Result<(), DomainError> {
-    conn.execute(&format!("DELETE FROM {CHUNKS_TABLE} WHERE space_id = ?1"), params![space_id]).map_err(sql_err)?;
-    conn.execute("DELETE FROM asset_embeddings WHERE space_id = ?1", params![space_id]).map_err(sql_err)?;
-    conn.execute(&format!("DELETE FROM {ROWS_TABLE} WHERE space_id = ?1"), params![space_id]).map_err(sql_err)?;
+    conn.execute(
+        &format!("DELETE FROM {CHUNKS_TABLE} WHERE space_id = ?1"),
+        params![space_id],
+    )
+    .map_err(sql_err)?;
+    conn.execute("DELETE FROM asset_embeddings WHERE space_id = ?1", params![space_id])
+        .map_err(sql_err)?;
+    conn.execute(
+        &format!("DELETE FROM {ROWS_TABLE} WHERE space_id = ?1"),
+        params![space_id],
+    )
+    .map_err(sql_err)?;
     if vec_table_exists(conn, space_id)? {
         if load_sqlite_vec(conn) {
-            conn.execute(&format!("DROP TABLE {}", vec_table_name(space_id)), []).map_err(sql_err)?;
+            conn.execute(&format!("DROP TABLE {}", vec_table_name(space_id)), [])
+                .map_err(sql_err)?;
         } else {
             // Rowids are never reused, so the orphaned table can never alias new rows; it is rebuilt if reused.
             tracing::info!(target: LOGGER, "Left a vector search table in place: sqlite-vec is not loadable here");
@@ -979,7 +1074,9 @@ fn drop_space_rows(conn: &Connection, space_id: &str) -> Result<(), DomainError>
 
 fn distinct_strings(conn: &Connection, sql: &str, values: &[SqlValue]) -> Result<Vec<String>, DomainError> {
     let mut statement = conn.prepare(sql).map_err(sql_err)?;
-    let rows = statement.query_map(params_from_iter(values.iter()), |row| row.get::<_, String>(0)).map_err(sql_err)?;
+    let rows = statement
+        .query_map(params_from_iter(values.iter()), |row| row.get::<_, String>(0))
+        .map_err(sql_err)?;
     rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
 }
 
@@ -1086,15 +1183,25 @@ fn sqlite_vec_distances(
     rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
 }
 
-fn fallback_distances(conn: &Connection, space_id: &str, vector: &[f64]) -> Result<Vec<(String, i64, f64)>, DomainError> {
+fn fallback_distances(
+    conn: &Connection,
+    space_id: &str,
+    vector: &[f64],
+) -> Result<Vec<(String, i64, f64)>, DomainError> {
     let query = unpack_vector(&pack_vector(vector))?; // compare at float32 precision, like sqlite-vec
     let size = vector.len() * 4;
     let mut statement = conn
-        .prepare(&format!("SELECT asset_id, chunk_no, vector FROM {CHUNKS_TABLE} WHERE space_id = ?1"))
+        .prepare(&format!(
+            "SELECT asset_id, chunk_no, vector FROM {CHUNKS_TABLE} WHERE space_id = ?1"
+        ))
         .map_err(sql_err)?;
     let rows = statement
         .query_map(params![space_id], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, Vec<u8>>(2)?))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, Vec<u8>>(2)?,
+            ))
         })
         .map_err(sql_err)?;
     let mut distances = Vec::new();
@@ -1114,8 +1221,12 @@ fn top_hits(
     distances: &[(String, i64, f64)],
     limit: i64,
 ) -> Result<Vec<VectorSearchHit>, DomainError> {
-    let best: HashMap<String, f64> =
-        best_chunk_scores(distances.iter().map(|(asset_id, _, distance)| (asset_id.clone(), -distance)).collect::<Vec<_>>());
+    let best: HashMap<String, f64> = best_chunk_scores(
+        distances
+            .iter()
+            .map(|(asset_id, _, distance)| (asset_id.clone(), -distance))
+            .collect::<Vec<_>>(),
+    );
     let mut best_chunk: HashMap<String, i64> = HashMap::new();
     for (asset_id, chunk_no, distance) in distances {
         if best.get(asset_id).is_some_and(|score| -distance == *score) && !best_chunk.contains_key(asset_id) {
@@ -1139,7 +1250,10 @@ fn top_hits(
             .map_err(sql_err)?;
         let rows = statement
             .query_map(params_from_iter(values.iter()), |row| {
-                Ok((row.get::<_, String>(0)?, (row.get::<_, String>(1)?, row.get::<_, String>(2)?)))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    (row.get::<_, String>(1)?, row.get::<_, String>(2)?),
+                ))
             })
             .map_err(sql_err)?;
         rows.collect::<Result<HashMap<_, _>, _>>().map_err(sql_err)?
@@ -1166,7 +1280,10 @@ fn top_hits(
 
 fn validate_vector(vector: &[f64], dimensions: i64) -> Result<(), DomainError> {
     if vector.len() as i64 != dimensions {
-        return Err(value_error(format!("expected {dimensions} dimensions, got {}", vector.len())));
+        return Err(value_error(format!(
+            "expected {dimensions} dimensions, got {}",
+            vector.len()
+        )));
     }
     if !vector.iter().all(|value| value.is_finite()) {
         return Err(value_error("vector contains non-finite values"));
@@ -1187,7 +1304,10 @@ pub fn unpack_vector(raw: &[u8]) -> Result<Vector, DomainError> {
     if raw.len() % 4 != 0 {
         return Err(value_error("stored vector blob has an invalid length"));
     }
-    Ok(raw.chunks_exact(4).map(|bytes| f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as f64).collect())
+    Ok(raw
+        .chunks_exact(4)
+        .map(|bytes| f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as f64)
+        .collect())
 }
 
 fn l2_distance(left: &[f64], right: &[f64]) -> f64 {
@@ -1311,7 +1431,10 @@ pub(crate) mod tests {
         SQLiteVecSearchIndex::new(
             db.clone(),
             clock(),
-            SQLiteVecSearchIndexOptions { prefer_sqlite_vec: sqlite_vec, ..Default::default() },
+            SQLiteVecSearchIndexOptions {
+                prefer_sqlite_vec: sqlite_vec,
+                ..Default::default()
+            },
         )
         .unwrap()
     }
@@ -1319,7 +1442,9 @@ pub(crate) mod tests {
     fn table_present(db: &Database, name: &str) -> bool {
         session(db, |conn| {
             let found: Option<i64> = conn
-                .query_row("SELECT 1 FROM sqlite_master WHERE name = ?1", params![name], |row| row.get(0))
+                .query_row("SELECT 1 FROM sqlite_master WHERE name = ?1", params![name], |row| {
+                    row.get(0)
+                })
                 .optional()
                 .map_err(sql_err)?;
             Ok(found.is_some())
@@ -1370,14 +1495,32 @@ pub(crate) mod tests {
             let index = index(&db, mode);
             let (space_a, space_b) = (space("model-a", 3), space("model-b", 3));
             add_assets(&db, &["asset_a", "asset_b"]);
-            index.register_space(&space_a, EmbeddingSpaceState::Building).await.unwrap();
-            index.register_space(&space_b, EmbeddingSpaceState::Building).await.unwrap();
+            index
+                .register_space(&space_a, EmbeddingSpaceState::Building)
+                .await
+                .unwrap();
+            index
+                .register_space(&space_b, EmbeddingSpaceState::Building)
+                .await
+                .unwrap();
             let same = unit(&[1.0, 0.0, 0.0]);
-            index.index_embedding_vector(&record("asset_a", 3, "managed"), &same, Some(space_a.id.as_str())).await.unwrap();
-            index.index_embedding_vector(&record("asset_b", 3, "managed"), &same, Some(space_b.id.as_str())).await.unwrap();
+            index
+                .index_embedding_vector(&record("asset_a", 3, "managed"), &same, Some(space_a.id.as_str()))
+                .await
+                .unwrap();
+            index
+                .index_embedding_vector(&record("asset_b", 3, "managed"), &same, Some(space_b.id.as_str()))
+                .await
+                .unwrap();
 
-            let in_a = index.search_vectors(&same, 10, None, Some(space_a.id.as_str())).await.unwrap();
-            let in_b = index.search_vectors(&same, 10, None, Some(space_b.id.as_str())).await.unwrap();
+            let in_a = index
+                .search_vectors(&same, 10, None, Some(space_a.id.as_str()))
+                .await
+                .unwrap();
+            let in_b = index
+                .search_vectors(&same, 10, None, Some(space_b.id.as_str()))
+                .await
+                .unwrap();
             assert_eq!(ids(&in_a), vec!["asset_a"]);
             assert_eq!(ids(&in_b), vec!["asset_b"]);
             assert_eq!(in_a[0].space_id, space_a.id);
@@ -1385,7 +1528,10 @@ pub(crate) mod tests {
 
             // The active space is the default for callers that name none.
             index.activate_space(&space_b.id).await.unwrap();
-            assert_eq!(ids(&index.search_vectors(&same, 10, None, None).await.unwrap()), vec!["asset_b"]);
+            assert_eq!(
+                ids(&index.search_vectors(&same, 10, None, None).await.unwrap()),
+                vec!["asset_b"]
+            );
         }
     }
 
@@ -1396,7 +1542,10 @@ pub(crate) mod tests {
             let index = index(&db, mode);
             let space_a = space("model-a", 3);
             add_assets(&db, &["asset_long", "asset_short"]);
-            index.register_space(&space_a, EmbeddingSpaceState::Building).await.unwrap();
+            index
+                .register_space(&space_a, EmbeddingSpaceState::Building)
+                .await
+                .unwrap();
             let query = unit(&[1.0, 0.0, 0.0]);
             let pages = [Some(1), Some(2), Some(3)];
             index
@@ -1410,11 +1559,20 @@ pub(crate) mod tests {
                 .await
                 .unwrap();
             index
-                .index_chunks(&record("asset_short", 3, "managed"), &[unit(&[0.7, 0.7, 0.0])], Some(space_a.id.as_str()), None, true)
+                .index_chunks(
+                    &record("asset_short", 3, "managed"),
+                    &[unit(&[0.7, 0.7, 0.0])],
+                    Some(space_a.id.as_str()),
+                    None,
+                    true,
+                )
                 .await
                 .unwrap();
 
-            let hits = index.search_vectors(&query, 10, None, Some(space_a.id.as_str())).await.unwrap();
+            let hits = index
+                .search_vectors(&query, 10, None, Some(space_a.id.as_str()))
+                .await
+                .unwrap();
             assert_eq!(ids(&hits), vec!["asset_long", "asset_short"]);
             assert_eq!(hits[0].chunk_no, 2);
             assert!((hits[0].score - unit(&[0.95, 0.05, 0.0])[0]).abs() < 1e-5);
@@ -1424,13 +1582,26 @@ pub(crate) mod tests {
 
             // Re-indexing replaces the chunks of that space.
             index
-                .index_chunks(&record("asset_long", 3, "managed"), &[unit(&[0.0, 1.0, 0.0])], Some(space_a.id.as_str()), None, true)
+                .index_chunks(
+                    &record("asset_long", 3, "managed"),
+                    &[unit(&[0.0, 1.0, 0.0])],
+                    Some(space_a.id.as_str()),
+                    None,
+                    true,
+                )
                 .await
                 .unwrap();
-            let hits = index.search_vectors(&query, 10, None, Some(space_a.id.as_str())).await.unwrap();
+            let hits = index
+                .search_vectors(&query, 10, None, Some(space_a.id.as_str()))
+                .await
+                .unwrap();
             assert_eq!(ids(&hits), vec!["asset_short", "asset_long"]);
             assert_eq!(
-                count_rows(&db, &format!("SELECT COUNT(*) FROM {CHUNKS_TABLE} WHERE asset_id = 'asset_long'"), &[]),
+                count_rows(
+                    &db,
+                    &format!("SELECT COUNT(*) FROM {CHUNKS_TABLE} WHERE asset_id = 'asset_long'"),
+                    &[]
+                ),
                 1
             );
         }
@@ -1445,18 +1616,37 @@ pub(crate) mod tests {
         let asset_ids: Vec<String> = (0..40).map(|number| format!("asset_{number:02}")).collect();
         let refs: Vec<&str> = asset_ids.iter().map(String::as_str).collect();
         add_assets(&db, &refs);
-        native.register_space(&target, EmbeddingSpaceState::Building).await.unwrap();
+        native
+            .register_space(&target, EmbeddingSpaceState::Building)
+            .await
+            .unwrap();
         for (number, asset_id) in asset_ids.iter().enumerate() {
-            let chunks: Vec<Vector> =
-                (0..1 + number % 4).map(|chunk| seeded_unit(&format!("{asset_id}:{chunk}"), 16)).collect();
-            native.index_chunks(&record(asset_id, 16, "managed"), &chunks, Some(target.id.as_str()), None, true).await.unwrap();
+            let chunks: Vec<Vector> = (0..1 + number % 4)
+                .map(|chunk| seeded_unit(&format!("{asset_id}:{chunk}"), 16))
+                .collect();
+            native
+                .index_chunks(
+                    &record(asset_id, 16, "managed"),
+                    &chunks,
+                    Some(target.id.as_str()),
+                    None,
+                    true,
+                )
+                .await
+                .unwrap();
         }
         assert!(native.using_sqlite_vec());
 
         for seed in ["q1", "q2", "q3", "q4"] {
             let query = seeded_unit(seed, 16);
-            let fast = native.search_vectors(&query, 10, None, Some(target.id.as_str())).await.unwrap();
-            let exact = fallback.search_vectors(&query, 10, None, Some(target.id.as_str())).await.unwrap();
+            let fast = native
+                .search_vectors(&query, 10, None, Some(target.id.as_str()))
+                .await
+                .unwrap();
+            let exact = fallback
+                .search_vectors(&query, 10, None, Some(target.id.as_str()))
+                .await
+                .unwrap();
             assert_eq!(ids(&fast), ids(&exact));
             assert_eq!(
                 fast.iter().map(|hit| hit.chunk_no).collect::<Vec<_>>(),
@@ -1476,24 +1666,39 @@ pub(crate) mod tests {
         let fallback = index(&db, false);
         let space_a = space("model-a", 3);
         add_assets(&db, &["asset_1", "asset_2"]);
-        native.register_space(&space_a, EmbeddingSpaceState::Building).await.unwrap();
         native
-            .index_embedding_vector(&record("asset_1", 3, "managed"), &unit(&[0.0, 1.0, 0.0]), Some(space_a.id.as_str()))
+            .register_space(&space_a, EmbeddingSpaceState::Building)
+            .await
+            .unwrap();
+        native
+            .index_embedding_vector(
+                &record("asset_1", 3, "managed"),
+                &unit(&[0.0, 1.0, 0.0]),
+                Some(space_a.id.as_str()),
+            )
             .await
             .unwrap();
         // A write that bypassed the search table (another process, an older build): only the chunk rows changed.
         session(&db, |conn| {
-            conn.execute(&format!("DELETE FROM {CHUNKS_TABLE} WHERE asset_id = 'asset_1'"), []).map_err(sql_err)?;
+            conn.execute(&format!("DELETE FROM {CHUNKS_TABLE} WHERE asset_id = 'asset_1'"), [])
+                .map_err(sql_err)?;
             Ok(())
         })
         .unwrap();
         fallback
-            .index_embedding_vector(&record("asset_2", 3, "managed"), &unit(&[1.0, 0.0, 0.0]), Some(space_a.id.as_str()))
+            .index_embedding_vector(
+                &record("asset_2", 3, "managed"),
+                &unit(&[1.0, 0.0, 0.0]),
+                Some(space_a.id.as_str()),
+            )
             .await
             .unwrap();
 
         let restarted = index(&db, true);
-        let hits = restarted.search_vectors(&unit(&[1.0, 0.0, 0.0]), 10, None, Some(space_a.id.as_str())).await.unwrap();
+        let hits = restarted
+            .search_vectors(&unit(&[1.0, 0.0, 0.0]), 10, None, Some(space_a.id.as_str()))
+            .await
+            .unwrap();
         assert_eq!(ids(&hits), vec!["asset_2"]);
     }
 
@@ -1504,16 +1709,33 @@ pub(crate) mod tests {
             let index = index(&db, mode);
             let (space_a, space_b) = (space("model-a", 3), space("model-b", 3));
             add_assets(&db, &["asset_1"]);
-            index.register_space(&space_a, EmbeddingSpaceState::Building).await.unwrap();
-            assert!(index.activate_space(&space_a.id).await.unwrap().is_empty());
             index
-                .index_embedding_vector(&record("asset_1", 3, "managed"), &unit(&[1.0, 0.0, 0.0]), Some(space_a.id.as_str()))
+                .register_space(&space_a, EmbeddingSpaceState::Building)
                 .await
                 .unwrap();
-            index.search_vectors(&unit(&[1.0, 0.0, 0.0]), 1, None, Some(space_a.id.as_str())).await.unwrap();
-            index.register_space(&space_b, EmbeddingSpaceState::Building).await.unwrap();
+            assert!(index.activate_space(&space_a.id).await.unwrap().is_empty());
             index
-                .index_embedding_vector(&record("asset_1", 3, "managed"), &unit(&[0.0, 1.0, 0.0]), Some(space_b.id.as_str()))
+                .index_embedding_vector(
+                    &record("asset_1", 3, "managed"),
+                    &unit(&[1.0, 0.0, 0.0]),
+                    Some(space_a.id.as_str()),
+                )
+                .await
+                .unwrap();
+            index
+                .search_vectors(&unit(&[1.0, 0.0, 0.0]), 1, None, Some(space_a.id.as_str()))
+                .await
+                .unwrap();
+            index
+                .register_space(&space_b, EmbeddingSpaceState::Building)
+                .await
+                .unwrap();
+            index
+                .index_embedding_vector(
+                    &record("asset_1", 3, "managed"),
+                    &unit(&[0.0, 1.0, 0.0]),
+                    Some(space_b.id.as_str()),
+                )
                 .await
                 .unwrap();
             assert_eq!(index.active_space_id().await.unwrap(), Some(space_a.id.clone()));
@@ -1522,17 +1744,48 @@ pub(crate) mod tests {
 
             assert_eq!(dropped, vec![space_a.id.clone()]);
             assert_eq!(index.active_space_id().await.unwrap(), Some(space_b.id.clone()));
-            assert_eq!(index.space_state(&space_a.id).await.unwrap(), Some(EmbeddingSpaceState::Retired));
-            assert!(index.search_vectors(&unit(&[1.0, 0.0, 0.0]), 5, None, Some(space_a.id.as_str())).await.unwrap().is_empty());
+            assert_eq!(
+                index.space_state(&space_a.id).await.unwrap(),
+                Some(EmbeddingSpaceState::Retired)
+            );
+            assert!(
+                index
+                    .search_vectors(&unit(&[1.0, 0.0, 0.0]), 5, None, Some(space_a.id.as_str()))
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
             let chunks_sql = format!("SELECT COUNT(*) FROM {CHUNKS_TABLE} WHERE space_id = ?");
             assert_eq!(count_rows(&db, &chunks_sql, &[space_a.id.as_str()]), 0);
-            assert_eq!(count_rows(&db, "SELECT COUNT(*) FROM asset_embeddings WHERE space_id = ?", &[space_a.id.as_str()]), 0);
-            assert_eq!(count_rows(&db, "SELECT COUNT(*) FROM embedding_spaces WHERE state = 'active'", &[]), 1);
+            assert_eq!(
+                count_rows(
+                    &db,
+                    "SELECT COUNT(*) FROM asset_embeddings WHERE space_id = ?",
+                    &[space_a.id.as_str()]
+                ),
+                0
+            );
+            assert_eq!(
+                count_rows(&db, "SELECT COUNT(*) FROM embedding_spaces WHERE state = 'active'", &[]),
+                1
+            );
             assert!(!table_present(&db, &vec_table_name(&space_a.id)));
-            assert_eq!(ids(&index.search_vectors(&unit(&[0.0, 1.0, 0.0]), 5, None, None).await.unwrap()), vec!["asset_1"]);
+            assert_eq!(
+                ids(&index
+                    .search_vectors(&unit(&[0.0, 1.0, 0.0]), 5, None, None)
+                    .await
+                    .unwrap()),
+                vec!["asset_1"]
+            );
             // Re-registering a retired space starts a new build; activating the active space is a no-op.
-            index.register_space(&space_a, EmbeddingSpaceState::Building).await.unwrap();
-            assert_eq!(index.space_state(&space_a.id).await.unwrap(), Some(EmbeddingSpaceState::Building));
+            index
+                .register_space(&space_a, EmbeddingSpaceState::Building)
+                .await
+                .unwrap();
+            assert_eq!(
+                index.space_state(&space_a.id).await.unwrap(),
+                Some(EmbeddingSpaceState::Building)
+            );
             assert!(index.activate_space(&space_b.id).await.unwrap().is_empty());
             assert_eq!(index.registered_space_ids(false).await.unwrap().len(), 2);
         }
@@ -1544,20 +1797,39 @@ pub(crate) mod tests {
         let index = SQLiteVecSearchIndex::new(
             db.clone(),
             clock(),
-            SQLiteVecSearchIndexOptions { dimensions: Some(3), prefer_sqlite_vec: false, ..Default::default() },
+            SQLiteVecSearchIndexOptions {
+                dimensions: Some(3),
+                prefer_sqlite_vec: false,
+                ..Default::default()
+            },
         )
         .unwrap();
         add_assets(&db, &["asset_1"]);
-        index.index_embedding_vector(&record("asset_1", 3, "mock"), &unit(&[1.0, 0.0, 0.0]), None).await.unwrap();
-        let hits = index.search_vectors(&unit(&[1.0, 0.0, 0.0]), 1, Some("mock"), None).await.unwrap();
+        index
+            .index_embedding_vector(&record("asset_1", 3, "mock"), &unit(&[1.0, 0.0, 0.0]), None)
+            .await
+            .unwrap();
+        let hits = index
+            .search_vectors(&unit(&[1.0, 0.0, 0.0]), 1, Some("mock"), None)
+            .await
+            .unwrap();
         assert_eq!(ids(&hits), vec!["asset_1"]);
         let space_a = space("model-a", 3);
-        index.register_space(&space_a, EmbeddingSpaceState::Building).await.unwrap();
+        index
+            .register_space(&space_a, EmbeddingSpaceState::Building)
+            .await
+            .unwrap();
 
         let dropped = index.activate_space(&space_a.id).await.unwrap();
 
         assert_eq!(dropped, vec!["legacy:mock/3".to_string()]);
-        assert!(index.search_vectors(&unit(&[1.0, 0.0, 0.0]), 1, Some("mock"), None).await.unwrap().is_empty());
+        assert!(
+            index
+                .search_vectors(&unit(&[1.0, 0.0, 0.0]), 1, Some("mock"), None)
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]
@@ -1589,7 +1861,11 @@ pub(crate) mod tests {
         let index = SQLiteVecSearchIndex::new(
             db.clone(),
             clock(),
-            SQLiteVecSearchIndexOptions { dimensions: Some(3), prefer_sqlite_vec: false, ..Default::default() },
+            SQLiteVecSearchIndexOptions {
+                dimensions: Some(3),
+                prefer_sqlite_vec: false,
+                ..Default::default()
+            },
         )
         .unwrap();
         let hits = index.search_vectors(&legacy, 5, Some("mock"), None).await.unwrap();
@@ -1607,19 +1883,33 @@ pub(crate) mod tests {
             let (space_a, space_b) = (space("model-a", 3), space("model-b", 3));
             add_assets(&db, &["asset_1", "asset_2"]);
             for target in [&space_a, &space_b] {
-                index.register_space(target, EmbeddingSpaceState::Building).await.unwrap();
                 index
-                    .index_embedding_vector(&record("asset_1", 3, "managed"), &unit(&[1.0, 0.0, 0.0]), Some(target.id.as_str()))
+                    .register_space(target, EmbeddingSpaceState::Building)
                     .await
                     .unwrap();
                 index
-                    .index_embedding_vector(&record("asset_2", 3, "managed"), &unit(&[0.0, 1.0, 0.0]), Some(target.id.as_str()))
+                    .index_embedding_vector(
+                        &record("asset_1", 3, "managed"),
+                        &unit(&[1.0, 0.0, 0.0]),
+                        Some(target.id.as_str()),
+                    )
+                    .await
+                    .unwrap();
+                index
+                    .index_embedding_vector(
+                        &record("asset_2", 3, "managed"),
+                        &unit(&[0.0, 1.0, 0.0]),
+                        Some(target.id.as_str()),
+                    )
                     .await
                     .unwrap();
             }
 
             index.remove_asset("asset_1", Some(space_b.id.as_str())).await.unwrap();
-            let hits = index.search_vectors(&unit(&[1.0, 0.0, 0.0]), 5, None, Some(space_b.id.as_str())).await.unwrap();
+            let hits = index
+                .search_vectors(&unit(&[1.0, 0.0, 0.0]), 5, None, Some(space_b.id.as_str()))
+                .await
+                .unwrap();
             assert_eq!(ids(&hits), vec!["asset_2"]);
             let both: HashSet<String> = ["asset_1", "asset_2"].iter().map(|id| id.to_string()).collect();
             let asked: Vec<String> = both.iter().cloned().collect();
@@ -1630,7 +1920,14 @@ pub(crate) mod tests {
             let only_two: HashSet<String> = ["asset_2".to_string()].into_iter().collect();
             assert_eq!(index.assets_with_vectors(&space_a.id, &asked).await.unwrap(), only_two);
             assert_eq!(index.count_assets(&space_a.id).await.unwrap(), 1);
-            assert_eq!(count_rows(&db, "SELECT COUNT(*) FROM asset_embeddings WHERE asset_id = 'asset_1'", &[]), 0);
+            assert_eq!(
+                count_rows(
+                    &db,
+                    "SELECT COUNT(*) FROM asset_embeddings WHERE asset_id = 'asset_1'",
+                    &[]
+                ),
+                0
+            );
             index.drop_space(&space_a.id).await.unwrap();
             assert_eq!(index.count_assets(&space_a.id).await.unwrap(), 0);
             assert!(!table_present(&db, &vec_table_name(&space_a.id)));
@@ -1644,16 +1941,27 @@ pub(crate) mod tests {
         let space_a = space("model-a", 3);
         add_assets(&db, &["asset_1"]);
         let error = index
-            .index_embedding_vector(&record("asset_1", 3, "managed"), &unit(&[1.0, 0.0]), Some(space_a.id.as_str()))
+            .index_embedding_vector(
+                &record("asset_1", 3, "managed"),
+                &unit(&[1.0, 0.0]),
+                Some(space_a.id.as_str()),
+            )
             .await
             .unwrap_err();
         assert!(error.message.contains("dimensions"));
         let error = index
-            .index_embedding_vector(&record("asset_1", 4, "managed"), &unit(&[1.0, 0.0, 0.0, 0.0]), Some(space_a.id.as_str()))
+            .index_embedding_vector(
+                &record("asset_1", 4, "managed"),
+                &unit(&[1.0, 0.0, 0.0, 0.0]),
+                Some(space_a.id.as_str()),
+            )
             .await
             .unwrap_err();
         assert!(error.message.contains("record dimensions do not match"));
-        let error = index.search_vectors(&unit(&[1.0, 0.0]), 1, None, Some(space_a.id.as_str())).await.unwrap_err();
+        let error = index
+            .search_vectors(&unit(&[1.0, 0.0]), 1, None, Some(space_a.id.as_str()))
+            .await
+            .unwrap_err();
         assert!(error.message.contains("dimensions"));
     }
 
@@ -1664,23 +1972,39 @@ pub(crate) mod tests {
         let index = SQLiteVecSearchIndex::new(
             db.clone(),
             clock(),
-            SQLiteVecSearchIndexOptions { dimensions: Some(3), prefer_sqlite_vec: false, ..Default::default() },
+            SQLiteVecSearchIndexOptions {
+                dimensions: Some(3),
+                prefer_sqlite_vec: false,
+                ..Default::default()
+            },
         )
         .unwrap();
         let mut first = record("asset_1", 3, "mock");
         first.id = "emb_1".to_string();
         let mut second = record("asset_2", 3, "mock");
         second.id = "emb_2".to_string();
-        index.index_embedding_vector(&first, &[1.0, 0.0, 0.0], None).await.unwrap();
-        index.index_embedding_vector(&second, &[0.0, 1.0, 0.0], None).await.unwrap();
-        let hits = index.search_vectors(&[0.9, 0.1, 0.0], 2, Some("mock"), None).await.unwrap();
+        index
+            .index_embedding_vector(&first, &[1.0, 0.0, 0.0], None)
+            .await
+            .unwrap();
+        index
+            .index_embedding_vector(&second, &[0.0, 1.0, 0.0], None)
+            .await
+            .unwrap();
+        let hits = index
+            .search_vectors(&[0.9, 0.1, 0.0], 2, Some("mock"), None)
+            .await
+            .unwrap();
 
         assert_eq!(ids(&hits), vec!["asset_1", "asset_2"]);
         assert!(hits[0].score > hits[1].score);
         assert_eq!(count_rows(&db, "SELECT COUNT(*) FROM asset_embeddings", &[]), 2);
 
         index.remove_asset("asset_1", None).await.unwrap();
-        assert_eq!(ids(&index.search_vectors(&[1.0, 0.0, 0.0], 2, None, None).await.unwrap()), vec!["asset_2"]);
+        assert_eq!(
+            ids(&index.search_vectors(&[1.0, 0.0, 0.0], 2, None, None).await.unwrap()),
+            vec!["asset_2"]
+        );
     }
 
     #[tokio::test]
@@ -1700,8 +2024,10 @@ pub(crate) mod tests {
             )
             .await
             .unwrap();
-        let stored = session(&db, |conn| stored_embeddings(conn, &["asset_1".to_string(), "missing".to_string()]))
-            .unwrap();
+        let stored = session(&db, |conn| {
+            stored_embeddings(conn, &["asset_1".to_string(), "missing".to_string()])
+        })
+        .unwrap();
         let embeddings = &stored["asset_1"];
         assert_eq!(embeddings.len(), 1);
         assert_eq!(embeddings[0].space_id, space_a.id);

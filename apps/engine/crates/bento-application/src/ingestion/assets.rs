@@ -59,7 +59,10 @@ pub struct IndexingPolicy {
 
 impl IndexingPolicy {
     pub fn from_providers(ocr_provider: &str, embeddings_provider: &str) -> Self {
-        Self { ocr: ocr_provider != "disabled", embeddings: embeddings_provider != "disabled" }
+        Self {
+            ocr: ocr_provider != "disabled",
+            embeddings: embeddings_provider != "disabled",
+        }
     }
 }
 
@@ -189,7 +192,11 @@ impl AssetIngestionService {
     pub async fn upload_file(&self, file: UploadedAssetFile) -> Result<UploadAssetResult, DomainError> {
         let metadata = self
             .metadata_extractor
-            .extract(&file.source_path, &file.original_filename, file.declared_mime_type.as_deref())
+            .extract(
+                &file.source_path,
+                &file.original_filename,
+                file.declared_mime_type.as_deref(),
+            )
             .await?;
         let indexing = self.indexing.current();
         let capture = self.capture(&metadata, &file);
@@ -266,7 +273,10 @@ fn facts(metadata: &ExtractedUploadMetadata, file: &UploadedAssetFile) -> Option
     }
     let bucket_kind = file.source.as_ref().and_then(|source| source.bucket_kind);
     if bucket_kind == Some(BucketKind::Screenshots)
-        && matches!(facts.media_subtype, Some(MediaSubtype::Photo) | Some(MediaSubtype::Burst))
+        && matches!(
+            facts.media_subtype,
+            Some(MediaSubtype::Photo) | Some(MediaSubtype::Burst)
+        )
     {
         facts.media_subtype = Some(MediaSubtype::Screenshot);
     } else if bucket_kind == Some(BucketKind::ScreenRecordings) && facts.media_subtype == Some(MediaSubtype::Video) {
@@ -289,11 +299,19 @@ impl AssetFileQueryService {
         manifest: Arc<dyn ManifestJournalPort>,
         clock: Arc<dyn ClockPort>,
     ) -> Self {
-        Self { assets, blob_refs, manifest, clock }
+        Self {
+            assets,
+            blob_refs,
+            manifest,
+            clock,
+        }
     }
 
     pub async fn get_asset(&self, asset_id: &str) -> Result<Asset, DomainError> {
-        self.assets.get(asset_id).await?.ok_or_else(|| DomainError::asset_not_found(asset_id))
+        self.assets
+            .get(asset_id)
+            .await?
+            .ok_or_else(|| DomainError::asset_not_found(asset_id))
     }
 
     pub async fn delete_asset(&self, asset_id: &str) -> Result<Asset, DomainError> {
@@ -301,7 +319,12 @@ impl AssetFileQueryService {
         let updated = asset.mark_deleted(self.clock.now());
         self.assets.save(&updated).await?;
         self.manifest
-            .append(ManifestEventType::AssetDeleted, ManifestEntityType::Asset, &updated.id, details! {})
+            .append(
+                ManifestEventType::AssetDeleted,
+                ManifestEntityType::Asset,
+                &updated.id,
+                details! {},
+            )
             .await?;
         Ok(updated)
     }
@@ -328,7 +351,10 @@ impl AssetFileQueryService {
     }
 
     async fn require_blob(&self, asset_id: &str, kind: BlobKind) -> Result<BlobRef, DomainError> {
-        self.blob_refs.latest_for_asset(asset_id, kind).await?.ok_or_else(|| DomainError::asset_not_found(asset_id))
+        self.blob_refs
+            .latest_for_asset(asset_id, kind)
+            .await?
+            .ok_or_else(|| DomainError::asset_not_found(asset_id))
     }
 }
 
@@ -447,7 +473,11 @@ mod tests {
             Arc::new(clock),
             None,
             policy.map(|policy| Arc::new(policy) as Arc<dyn IndexingPolicySourcePort>),
-            if zone { Some(Arc::new(Bogota) as Arc<dyn TimeZonePort>) } else { None },
+            if zone {
+                Some(Arc::new(Bogota) as Arc<dyn TimeZonePort>)
+            } else {
+                None
+            },
         );
         service.upload_file(file).await.unwrap();
         upload.commands.lock().remove(0)
@@ -513,16 +543,35 @@ mod tests {
         let taken_ms = Utc.with_ymd_and_hms(2024, 3, 5, 13, 11, 12).unwrap().timestamp_millis();
         let mut with_mediastore = file();
         with_mediastore.mediastore_taken_ms = Some(taken_ms);
-        let command =
-            ingest(extracted("image/jpeg", evidence("a.jpg", Some("2024:03:05 10:11:12"))), with_mediastore, true, None)
-                .await;
+        let command = ingest(
+            extracted("image/jpeg", evidence("a.jpg", Some("2024:03:05 10:11:12"))),
+            with_mediastore,
+            true,
+            None,
+        )
+        .await;
         let capture = command.capture.unwrap();
         assert_eq!(capture.source, CaptureSource::ExifMediastore);
         assert_eq!(capture.offset_min, Some(-180));
 
-        let fallback = ingest(extracted("image/jpeg", evidence("IMG_1.jpg", None)), file(), false, None).await;
-        assert!(matches!(fallback.capture.unwrap().source, CaptureSource::Filename | CaptureSource::Upload));
-        let no_name = ingest(extracted("image/jpeg", evidence("photo.jpg", None)), file(), false, None).await;
+        let fallback = ingest(
+            extracted("image/jpeg", evidence("IMG_1.jpg", None)),
+            file(),
+            false,
+            None,
+        )
+        .await;
+        assert!(matches!(
+            fallback.capture.unwrap().source,
+            CaptureSource::Filename | CaptureSource::Upload
+        ));
+        let no_name = ingest(
+            extracted("image/jpeg", evidence("photo.jpg", None)),
+            file(),
+            false,
+            None,
+        )
+        .await;
         let capture = no_name.capture.unwrap();
         assert_eq!(capture.source, CaptureSource::Upload);
         assert_eq!(capture.taken_at, at());
@@ -548,7 +597,10 @@ mod tests {
         phone.placement = Some(Placement::Auto);
         let command = ingest(metadata, phone, true, None).await;
         let facts = command.facts.clone().unwrap();
-        assert_eq!((facts.width, facts.height, facts.camera_make.as_deref()), (Some(1080), Some(2400), Some("Google")));
+        assert_eq!(
+            (facts.width, facts.height, facts.camera_make.as_deref()),
+            (Some(1080), Some(2400), Some("Google"))
+        );
         assert_eq!(facts.media_subtype, Some(MediaSubtype::Screenshot));
         assert_eq!(command.source, Some(source));
         assert_eq!(command.placement, Some(Placement::Auto));
@@ -566,7 +618,13 @@ mod tests {
 
     #[tokio::test]
     async fn documents_carry_no_capture_or_facts() {
-        let command = ingest(extracted("application/pdf", evidence("IMG_1.jpg", None)), file(), true, None).await;
+        let command = ingest(
+            extracted("application/pdf", evidence("IMG_1.jpg", None)),
+            file(),
+            true,
+            None,
+        )
+        .await;
         assert!(command.capture.is_none());
         assert!(command.facts.is_none());
     }

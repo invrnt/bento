@@ -45,9 +45,8 @@ static PHONE_CONTEXT: Lazy<Regex> = Lazy::new(|| {
 /// Join links (`bento://join?v=1&c=...`, `https://host/join#c=...`).
 static JOIN_CODE: Lazy<Regex> = Lazy::new(|| pattern(r#"(?i)([?#&;]c=)[^&#\s"']+"#));
 /// Pairing codes: 3 groups of 4 Crockford characters, `-` or no separator (any case), or space-separated uppercase.
-static PAIRING_CODE: Lazy<Regex> = Lazy::new(|| {
-    pattern(r"(?i:\b[0-9a-z]{4}-?[0-9a-z]{4}-?[0-9a-z]{4}\b)|\b[0-9A-Z]{4} [0-9A-Z]{4} [0-9A-Z]{4}\b")
-});
+static PAIRING_CODE: Lazy<Regex> =
+    Lazy::new(|| pattern(r"(?i:\b[0-9a-z]{4}-?[0-9a-z]{4}-?[0-9a-z]{4}\b)|\b[0-9A-Z]{4} [0-9A-Z]{4} [0-9A-Z]{4}\b"));
 /// 2FA passwords named in context: `password=hunter2`, `"passwd": "..."`.
 static PASSWORD_CONTEXT: Lazy<Regex> = Lazy::new(|| {
     pattern(r#"(?i)(\b(?:password|passwd|pwd|passphrase|2fa|two_factor|srp)\b["']?\s*[=:]\s*["']?)[^\s"',;&]+"#)
@@ -115,9 +114,13 @@ pub fn redact(text: &str) -> String {
     text = PASSWORD_CONTEXT.replace_all(&text, keep_prefix).into_owned();
     text = CODE_CONTEXT.replace_all(&text, keep_prefix).into_owned();
     text = CODE_PROSE.replace_all(&text, keep_prefix).into_owned();
-    text = PHONE_CONTEXT.replace_all(&text, |caps: &Captures<'_>| format!("{}<phone>", &caps[1])).into_owned();
+    text = PHONE_CONTEXT
+        .replace_all(&text, |caps: &Captures<'_>| format!("{}<phone>", &caps[1]))
+        .into_owned();
     text = PHONE.replace_all(&text, "<phone>").into_owned();
-    PAIRING_CODE.replace_all(&text, |caps: &Captures<'_>| pairing_code(&caps[0])).into_owned()
+    PAIRING_CODE
+        .replace_all(&text, |caps: &Captures<'_>| pairing_code(&caps[0]))
+        .into_owned()
 }
 
 fn pairing_code(value: &str) -> String {
@@ -176,7 +179,10 @@ pub fn install(log_dir: &Path, mirror: bool, secrets: &[String]) -> io::Result<P
         if state.sink.is_some() {
             return Ok(path);
         }
-        let mut sink = Sink { file: RotatingFile::open(&path, LOG_MAX_BYTES, LOG_BACKUPS)?, mirror };
+        let mut sink = Sink {
+            file: RotatingFile::open(&path, LOG_MAX_BYTES, LOG_BACKUPS)?,
+            mirror,
+        };
         if let Some(early) = state.early.take() {
             for line in early {
                 sink.write_line(&line);
@@ -282,7 +288,13 @@ impl RotatingFile {
     fn open(path: &Path, max_bytes: u64, backups: u32) -> io::Result<Self> {
         let file = OpenOptions::new().create(true).append(true).open(path)?;
         let size = file.metadata()?.len();
-        Ok(Self { path: path.to_owned(), file, size, max_bytes, backups })
+        Ok(Self {
+            path: path.to_owned(),
+            file,
+            size,
+            max_bytes,
+            backups,
+        })
     }
 
     fn write_line(&mut self, line: &str) -> io::Result<()> {
@@ -310,7 +322,11 @@ impl RotatingFile {
             let _ = fs::remove_file(&first);
             fs::rename(&self.path, &first)?;
         }
-        self.file = OpenOptions::new().create(true).write(true).truncate(true).open(&self.path)?;
+        self.file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&self.path)?;
         self.size = 0;
         Ok(())
     }

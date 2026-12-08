@@ -123,7 +123,10 @@ pub struct Exit {
 
 impl Exit {
     pub fn message(text: impl Into<String>) -> Self {
-        Self { code: 1, message: Some(text.into()) }
+        Self {
+            code: 1,
+            message: Some(text.into()),
+        }
     }
 
     pub fn code(code: i32) -> Self {
@@ -175,11 +178,18 @@ pub async fn run(arguments: SidecarArgs) -> Result<i32, Exit> {
         crate::daemon::spawn_signal_listener(stop.clone());
     }
     match arguments.command {
-        SidecarCommand::Api { host, port, ephemeral, migrate } => run_api(host, port, ephemeral, migrate, &environ, stop).await,
+        SidecarCommand::Api {
+            host,
+            port,
+            ephemeral,
+            migrate,
+        } => run_api(host, port, ephemeral, migrate, &environ, stop).await,
         SidecarCommand::Worker => run_worker_sidecar(stop).await,
         SidecarCommand::Migrate => run_migrations_command().await,
         SidecarCommand::Probe { kind, path } => Ok(run_probe(kind, path).await),
-        SidecarCommand::FakeTelegramServe { dir, port, host } => run_fake_telegram_serve(&dir, port, &host, &environ).await,
+        SidecarCommand::FakeTelegramServe { dir, port, host } => {
+            run_fake_telegram_serve(&dir, port, &host, &environ).await
+        }
     }
 }
 
@@ -192,8 +202,8 @@ pub fn load_settings() -> Result<Arc<Settings>, String> {
 /// Settings from an explicit environment (the daemon's), installed as the process settings so every
 /// `get_settings()` in the engine sees the same values.
 pub fn settings_from_environ(environ: &HashMap<String, String>) -> Result<Arc<Settings>, String> {
-    let settings = bento_infrastructure::settings::build_settings(environ, &HashMap::new())
-        .map_err(|error| error.to_string())?;
+    let settings =
+        bento_infrastructure::settings::build_settings(environ, &HashMap::new()).map_err(|error| error.to_string())?;
     bento_infrastructure::settings::install_settings(Some(settings.clone()));
     Ok(Arc::new(settings))
 }
@@ -214,7 +224,9 @@ pub fn migrate(settings: &Settings) -> Result<MigrationSummary, String> {
 }
 
 pub fn build_services(settings: &Arc<Settings>) -> Result<Arc<Services>, String> {
-    Services::new(settings.as_ref().clone()).map(Arc::new).map_err(|error| error.to_string())
+    Services::new(settings.as_ref().clone())
+        .map(Arc::new)
+        .map_err(|error| error.to_string())
 }
 
 /// The headless application (request guard from `guard_environ`, which carries the per-run API token).
@@ -259,7 +271,11 @@ pub fn bind_loopback(host: &str) -> std::io::Result<tokio::net::TcpListener> {
     tokio::net::TcpListener::from_std(listener)
 }
 
-pub async fn serve_on(listener: tokio::net::TcpListener, app: axum::Router, stop: CancellationToken) -> Result<(), String> {
+pub async fn serve_on(
+    listener: tokio::net::TcpListener,
+    app: axum::Router,
+    stop: CancellationToken,
+) -> Result<(), String> {
     axum::serve(listener, app)
         .with_graceful_shutdown(async move { stop.cancelled_owned().await })
         .await
@@ -274,7 +290,12 @@ pub struct WorkerLock {
 impl WorkerLock {
     pub fn try_acquire(data_dir: &Path) -> Option<Self> {
         let _ = fs::create_dir_all(data_dir);
-        let handle = fs::OpenOptions::new().create(true).append(true).read(true).open(data_dir.join(WORKER_LOCK_FILE)).ok()?;
+        let handle = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .read(true)
+            .open(data_dir.join(WORKER_LOCK_FILE))
+            .ok()?;
         handle.try_lock().ok()?;
         Some(Self { _handle: handle })
     }
@@ -288,13 +309,17 @@ pub async fn run_worker_locked(services: Arc<Services>, stop: CancellationToken)
         stop.cancelled().await;
         return Ok(());
     };
-    bento_worker::main_module::run_worker(services, stop).await.map_err(|error| error.to_string())
+    bento_worker::main_module::run_worker(services, stop)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 // Commands ------------------------------------------------------------------------------------
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())?
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 async fn run_api(
@@ -313,14 +338,20 @@ async fn run_api(
             return Err(Exit::message("desktop API must bind to an explicit loopback address"));
         }
         if port.is_some() {
-            return Err(Exit::message("desktop API binds an ephemeral port chosen by the operating system"));
+            return Err(Exit::message(
+                "desktop API binds an ephemeral port chosen by the operating system",
+            ));
         }
     } else if ephemeral {
         if port.is_some() {
-            return Err(Exit::message("--ephemeral binds a port chosen by the operating system; do not pass --port"));
+            return Err(Exit::message(
+                "--ephemeral binds a port chosen by the operating system; do not pass --port",
+            ));
         }
         if !LOOPBACK_HOSTS.contains(&host.as_str()) {
-            return Err(Exit::message("--ephemeral API must bind to an explicit loopback address"));
+            return Err(Exit::message(
+                "--ephemeral API must bind to an explicit loopback address",
+            ));
         }
     }
     let fixed_port = if desktop || ephemeral {
@@ -340,7 +371,9 @@ async fn run_api(
         }
     }
     let for_services = settings.clone();
-    let services = blocking(move || build_services(&for_services)).await.map_err(Exit::message)?;
+    let services = blocking(move || build_services(&for_services))
+        .await
+        .map_err(Exit::message)?;
     let app = if desktop {
         // The desktop gate reads the per-launch tokens from the process-private holder (adopted at start).
         build_desktop_app(settings.clone(), services.clone(), environ)
@@ -357,13 +390,20 @@ async fn run_api(
             // Serve on a socket this process bound itself, so no other process can take the port between
             // allocation and listening; announce the port once the socket listens.
             let listener = bind_loopback(&host).map_err(|error| Exit::message(error.to_string()))?;
-            let bound = listener.local_addr().map_err(|error| Exit::message(error.to_string()))?.port();
+            let bound = listener
+                .local_addr()
+                .map_err(|error| Exit::message(error.to_string()))?
+                .port();
             announce_ready(bound, None);
             serve_on(listener, app, stop.clone()).await
         }
         Some(port) => {
             let address = format!("{}:{port}", host.trim_matches(|c| c == '[' || c == ']'));
-            let address = if host.contains(':') { format!("[{}]:{port}", host.trim_matches(|c| c == '[' || c == ']')) } else { address };
+            let address = if host.contains(':') {
+                format!("[{}]:{port}", host.trim_matches(|c| c == '[' || c == ']'))
+            } else {
+                address
+            };
             match tokio::net::TcpListener::bind(&address).await {
                 Ok(listener) => serve_on(listener, app, stop.clone()).await,
                 Err(error) => Err(error.to_string()),
@@ -398,7 +438,11 @@ fn guard_environ(environ: &HashMap<String, String>) -> HashMap<String, String> {
 pub fn note_migrations(summary: MigrationSummary) {
     let outcome = if summary.ran { "applied" } else { "already current" };
     let mut stderr = std::io::stderr();
-    let _ = writeln!(stderr, "bento-sidecar: database migrations {outcome} in {:.0} ms", summary.ms);
+    let _ = writeln!(
+        stderr,
+        "bento-sidecar: database migrations {outcome} in {:.0} ms",
+        summary.ms
+    );
     let _ = stderr.flush();
 }
 
@@ -419,7 +463,9 @@ pub fn announce_ready(port: u16, stream: Option<&mut dyn Write>) {
 
 async fn run_worker_sidecar(stop: CancellationToken) -> Result<i32, Exit> {
     let settings = load_settings().map_err(Exit::message)?;
-    let services = blocking(move || build_services(&settings)).await.map_err(Exit::message)?;
+    let services = blocking(move || build_services(&settings))
+        .await
+        .map_err(Exit::message)?;
     run_worker_locked(services, stop).await.map_err(Exit::message)?;
     Ok(0)
 }
@@ -430,7 +476,12 @@ async fn run_migrations_command() -> Result<i32, Exit> {
     Ok(0)
 }
 
-async fn run_fake_telegram_serve(dir: &str, port: i64, host: &str, environ: &HashMap<String, String>) -> Result<i32, Exit> {
+async fn run_fake_telegram_serve(
+    dir: &str,
+    port: i64,
+    host: &str,
+    environ: &HashMap<String, String>,
+) -> Result<i32, Exit> {
     if environ.get("ENVIRONMENT").map(String::as_str).unwrap_or("local") == "production" {
         return Err(Exit::message("fake-telegram-serve is not available in production"));
     }
@@ -481,7 +532,11 @@ pub async fn run_probe(kind: ProbeKind, path: Option<String>) -> i32 {
     let mut stdout = std::io::stdout().lock();
     let _ = writeln!(stdout, "{}", probe_line(&result));
     let _ = stdout.flush();
-    if result.get("status").and_then(Value::as_str) == Some("ok") { 0 } else { 1 }
+    if result.get("status").and_then(Value::as_str) == Some("ok") {
+        0
+    } else {
+        1
+    }
 }
 
 pub async fn probe(kind: ProbeKind, path: Option<String>) -> Value {
@@ -492,7 +547,9 @@ pub async fn probe(kind: ProbeKind, path: Option<String>) -> Value {
     match kind {
         ProbeKind::Runtime => json!({"probe": "runtime", "status": "ok", "version": settings.app_version}),
         ProbeKind::WritableDirectory => {
-            let target = path.map(PathBuf::from).unwrap_or_else(|| PathBuf::from(&settings.data_dir));
+            let target = path
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(&settings.data_dir));
             probe_writable_directory(&target)
         }
         ProbeKind::ModelFile => {
@@ -529,13 +586,22 @@ pub fn probe_writable_directory(path: &Path) -> Value {
 
 pub fn probe_model_file(path: &Path) -> Value {
     let resolved = crate::profiles::expand_user(&path.display().to_string());
-    let available = fs::canonicalize(&resolved).map(|p| p.is_file()).unwrap_or(false) && fs::File::open(&resolved).is_ok();
-    if available { ok("model-file") } else { failed("model-file", "not_readable") }
+    let available =
+        fs::canonicalize(&resolved).map(|p| p.is_file()).unwrap_or(false) && fs::File::open(&resolved).is_ok();
+    if available {
+        ok("model-file")
+    } else {
+        failed("model-file", "not_readable")
+    }
 }
 
 pub fn probe_ffmpeg() -> Value {
     let found = |name: &str| bento_adapters::child_processes::resolve_executable(name, None, None).is_some();
-    if found("ffmpeg") && found("ffprobe") { ok("ffmpeg") } else { failed("ffmpeg", "not_available") }
+    if found("ffmpeg") && found("ffprobe") {
+        ok("ffmpeg")
+    } else {
+        failed("ffmpeg", "not_available")
+    }
 }
 
 pub fn probe_ocr(data_dir: &Path) -> Value {
@@ -554,7 +620,11 @@ pub async fn probe_telegram(settings: &Settings) -> Value {
         Some(store) => matches!(store.probe().await, Ok(true)),
         None => false,
     };
-    if connected { ok("telegram") } else { failed("telegram", "connection_failed") }
+    if connected {
+        ok("telegram")
+    } else {
+        failed("telegram", "connection_failed")
+    }
 }
 
 #[cfg(test)]
@@ -570,13 +640,23 @@ mod tests {
         };
         assert!(matches!(
             parse(&["api", "--ephemeral", "--migrate"]).unwrap().command,
-            SidecarCommand::Api { ephemeral: true, migrate: true, port: None, .. }
+            SidecarCommand::Api {
+                ephemeral: true,
+                migrate: true,
+                port: None,
+                ..
+            }
         ));
         assert!(matches!(parse(&["worker"]).unwrap().command, SidecarCommand::Worker));
         assert!(matches!(parse(&["migrate"]).unwrap().command, SidecarCommand::Migrate));
         assert!(matches!(
-            parse(&["probe", "writable-directory", "--path", "/tmp"]).unwrap().command,
-            SidecarCommand::Probe { kind: ProbeKind::WritableDirectory, .. }
+            parse(&["probe", "writable-directory", "--path", "/tmp"])
+                .unwrap()
+                .command,
+            SidecarCommand::Probe {
+                kind: ProbeKind::WritableDirectory,
+                ..
+            }
         ));
         assert!(parse(&["probe", "bogus"]).is_err());
         assert!(matches!(

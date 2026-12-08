@@ -16,9 +16,9 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 
+use bento_adapters::runtime::addon_manager::RuntimeAddonManager;
 use bento_application::account::AccountService;
 use bento_application::content_imports::ContentImportService;
-use bento_adapters::runtime::addon_manager::RuntimeAddonManager;
 use bento_infrastructure::services::Services;
 use bento_infrastructure::settings::{Settings, settings_database_path};
 use bento_infrastructure::storage_pipeline::StoragePipelineComponents;
@@ -52,13 +52,18 @@ impl AppCache {
         }
         let value = init();
         let mut extensions = self.extensions.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let entry = extensions.entry(key).or_insert_with(|| value.clone() as Arc<dyn Any + Send + Sync>);
+        let entry = extensions
+            .entry(key)
+            .or_insert_with(|| value.clone() as Arc<dyn Any + Send + Sync>);
         entry.clone().downcast::<T>().unwrap_or(value)
     }
 
     pub fn get<T: Any + Send + Sync>(&self, key: &'static str) -> Option<Arc<T>> {
         let extensions = self.extensions.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        extensions.get(key).cloned().and_then(|value| value.downcast::<T>().ok())
+        extensions
+            .get(key)
+            .cloned()
+            .and_then(|value| value.downcast::<T>().ok())
     }
 
     /// Replaces the value under `key` (tests use it as Python tests assigned `app.state.<name>`).
@@ -83,7 +88,13 @@ pub struct AppState {
 impl AppState {
     pub fn new(services: Arc<Services>, settings: Arc<Settings>, tokens: Arc<dyn RequestGate>) -> Self {
         let settings_database_path = settings_database_path(&settings);
-        Self { services, settings, settings_database_path, tokens, cache: Arc::new(AppCache::default()) }
+        Self {
+            services,
+            settings,
+            settings_database_path,
+            tokens,
+            cache: Arc::new(AppCache::default()),
+        }
     }
 }
 
@@ -121,7 +132,13 @@ pub struct CreateAppOptions {
 
 impl Default for CreateAppOptions {
     fn default() -> Self {
-        Self { services: None, guard_environ: None, desktop: None, desktop_router: None, openapi: true }
+        Self {
+            services: None,
+            guard_environ: None,
+            desktop: None,
+            desktop_router: None,
+            openapi: true,
+        }
     }
 }
 
@@ -148,7 +165,12 @@ pub fn create_app(settings: Option<Arc<Settings>>, options: CreateAppOptions) ->
         None => Arc::new(Services::new((*settings).clone()).map_err(CreateAppError::Services)?),
     };
     let (state, origins) = build_state(services, settings, options.guard_environ, options.desktop)?;
-    Ok(create_app_with_state(state, origins, options.desktop_router, options.openapi))
+    Ok(create_app_with_state(
+        state,
+        origins,
+        options.desktop_router,
+        options.openapi,
+    ))
 }
 
 /// The state and CORS origins `create_app` uses; tests build the state, set overrides on `state.cache`, then call
@@ -161,14 +183,20 @@ pub fn build_state(
 ) -> Result<(AppState, Vec<String>), CreateAppError> {
     bento_adapters::sync::configure_change_capture(settings.storage_backend.as_str() != "local");
     let web_port = settings.web_port;
-    let mut origins = vec![format!("http://127.0.0.1:{web_port}"), format!("http://localhost:{web_port}")];
+    let mut origins = vec![
+        format!("http://127.0.0.1:{web_port}"),
+        format!("http://localhost:{web_port}"),
+    ];
     let gate: Arc<dyn RequestGate> = if settings.runtime_mode.as_str() == "desktop" {
         let desktop = desktop.ok_or(CreateAppError::DesktopIntegrationMissing)?;
         origins = vec![desktop.origin];
         desktop.gate
     } else {
         let environ = guard_environ.unwrap_or_else(|| std::env::vars().collect());
-        Arc::new(LocalRequestGuard::new(allowed_hosts_from_environ(&environ), api_token_from_environ(&environ)?))
+        Arc::new(LocalRequestGuard::new(
+            allowed_hosts_from_environ(&environ),
+            api_token_from_environ(&environ)?,
+        ))
     };
     Ok((AppState::new(services, settings, gate), origins))
 }
@@ -264,7 +292,10 @@ fn preflight_response(config: &CorsConfig, origin: &HeaderValue, origin_text: &s
     let allowed = config.is_allowed_origin(origin_text);
     let mut headers = HeaderMap::new();
     headers.insert(header::VARY, HeaderValue::from_static("Origin"));
-    headers.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static(CORS_ALLOW_METHODS));
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static(CORS_ALLOW_METHODS),
+    );
     headers.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static(CORS_MAX_AGE));
     if allowed {
         headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
@@ -286,7 +317,10 @@ fn preflight_response(config: &CorsConfig, origin: &HeaderValue, origin_text: &s
     } else {
         (StatusCode::BAD_REQUEST, "Disallowed CORS origin")
     };
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
     let mut response = Response::new(Body::from(body));
     *response.status_mut() = status;
     *response.headers_mut() = headers;
@@ -294,7 +328,10 @@ fn preflight_response(config: &CorsConfig, origin: &HeaderValue, origin_text: &s
 }
 
 fn add_vary_origin(headers: &mut HeaderMap) {
-    let existing = headers.get(header::VARY).and_then(|value| value.to_str().ok()).map(str::to_string);
+    let existing = headers
+        .get(header::VARY)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
     let value = match existing {
         Some(vary) if !vary.is_empty() => format!("{vary}, Origin"),
         _ => "Origin".to_string(),
@@ -356,7 +393,10 @@ pub async fn serve(
 }
 
 async fn bind(host: &str, port: u16) -> Result<tokio::net::TcpListener, ServeError> {
-    let ip: IpAddr = host.trim_matches(|c| c == '[' || c == ']').parse().map_err(|_| ServeError::InvalidAddress(host.into()))?;
+    let ip: IpAddr = host
+        .trim_matches(|c| c == '[' || c == ']')
+        .parse()
+        .map_err(|_| ServeError::InvalidAddress(host.into()))?;
     Ok(tokio::net::TcpListener::bind(SocketAddr::new(ip, port)).await?)
 }
 
@@ -383,7 +423,10 @@ mod tests {
         let cors = Arc::new(CorsConfig::new(origins));
         Router::new()
             .route("/api/health", get(|| async { "ok" }))
-            .route("/api/pairing/host", post(|| async { (StatusCode::FORBIDDEN, "rejected") }))
+            .route(
+                "/api/pairing/host",
+                post(|| async { (StatusCode::FORBIDDEN, "rejected") }),
+            )
             .layer(middleware::from_fn_with_state(cors, cors_middleware))
     }
 
@@ -400,12 +443,23 @@ mod tests {
         let app = cors_app(vec!["http://127.0.0.1:5174".into(), "http://localhost:5174".into()]);
         let allowed = app
             .clone()
-            .oneshot(options("/api/health", "http://127.0.0.1:5174", &[("access-control-request-method", "GET")]))
+            .oneshot(options(
+                "/api/health",
+                "http://127.0.0.1:5174",
+                &[("access-control-request-method", "GET")],
+            ))
             .await
             .unwrap();
-        assert_eq!(allowed.headers()["access-control-allow-origin"], "http://127.0.0.1:5174");
+        assert_eq!(
+            allowed.headers()["access-control-allow-origin"],
+            "http://127.0.0.1:5174"
+        );
         let blocked = app
-            .oneshot(options("/api/health", "http://127.0.0.1:5173", &[("access-control-request-method", "GET")]))
+            .oneshot(options(
+                "/api/health",
+                "http://127.0.0.1:5173",
+                &[("access-control-request-method", "GET")],
+            ))
             .await
             .unwrap();
         assert!(!blocked.headers().contains_key("access-control-allow-origin"));
@@ -428,7 +482,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(preflight.status(), StatusCode::OK);
-        let allowed_headers = preflight.headers()["access-control-allow-headers"].to_str().unwrap().to_lowercase();
+        let allowed_headers = preflight.headers()["access-control-allow-headers"]
+            .to_str()
+            .unwrap()
+            .to_lowercase();
         assert!(allowed_headers.contains("x-bento-client"));
         let rejected = app
             .clone()
@@ -448,7 +505,10 @@ mod tests {
             .oneshot(options(
                 "/api/pairing/host",
                 "https://evil.example",
-                &[("access-control-request-method", "POST"), ("access-control-request-headers", "x-bento-client")],
+                &[
+                    ("access-control-request-method", "POST"),
+                    ("access-control-request-headers", "x-bento-client"),
+                ],
             ))
             .await
             .unwrap();
@@ -457,7 +517,10 @@ mod tests {
 
     #[test]
     fn ready_line_has_no_spaces_in_the_json() {
-        assert_eq!(format!("{READY_PREFIX}{{\"port\":{}}}", 4321), "BENTO_API_READY {\"port\":4321}");
+        assert_eq!(
+            format!("{READY_PREFIX}{{\"port\":{}}}", 4321),
+            "BENTO_API_READY {\"port\":4321}"
+        );
     }
 
     #[test]

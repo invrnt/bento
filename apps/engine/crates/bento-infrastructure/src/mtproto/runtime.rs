@@ -65,7 +65,10 @@ pub fn create_mtproto_runtime(
     key_store: Arc<dyn KeyStorePort>,
 ) -> Result<TelegramRuntime, DomainError> {
     let credentials = load_credentials(settings)?;
-    let identities = Arc::new(DeviceIdentityStore::new(Arc::clone(&key_store), Arc::new(VaultCrypto::default())));
+    let identities = Arc::new(DeviceIdentityStore::new(
+        Arc::clone(&key_store),
+        Arc::new(VaultCrypto::default()),
+    ));
     let app_version = settings.app_version.clone();
     let identity: IdentityProvider = Arc::new(move || {
         let (identities, app_version) = (Arc::clone(&identities), app_version.clone());
@@ -85,7 +88,10 @@ pub fn create_mtproto_runtime(
     }));
     let transfers: Arc<dyn TransferLimiter> = Arc::new(TransferLimits::new(
         settings.telegram_parallel_transfers,
-        Some(TokenBucket::new(live_bandwidth_limit(settings, LIVE_SETTING_TTL_SECONDS))),
+        Some(TokenBucket::new(live_bandwidth_limit(
+            settings,
+            LIVE_SETTING_TTL_SECONDS,
+        ))),
     ));
     let session = Arc::new(MtprotoSession::new(
         Arc::new(MtprotoClientFactory::new(credentials, identity)),
@@ -132,7 +138,11 @@ fn long_wait_recorder(settings: Settings) -> LongWaitRecorder {
             let until = clock.now() + chrono::Duration::seconds(seconds);
             store.set_value(FLOOD_WAIT_UNTIL_KEY, &isoformat(until)).await?;
             // Which request Telegram throttled, for diagnostics (a TL type name, no payload).
-            let detail = format!("{} {seconds}s {}", request.as_deref().unwrap_or("unknown"), isoformat(clock.now()));
+            let detail = format!(
+                "{} {seconds}s {}",
+                request.as_deref().unwrap_or("unknown"),
+                isoformat(clock.now())
+            );
             store.set_value(FLOOD_WAIT_REQUEST_KEY, &detail).await
         })
     })
@@ -140,14 +150,22 @@ fn long_wait_recorder(settings: Settings) -> LongWaitRecorder {
 
 /// Python `datetime.isoformat()` of an aware UTC instant (`2026-12-08T10:00:00.123456+00:00`).
 fn isoformat(value: chrono::DateTime<Utc>) -> String {
-    let format = if value.timestamp_subsec_micros() == 0 { SecondsFormat::Secs } else { SecondsFormat::Micros };
+    let format = if value.timestamp_subsec_micros() == 0 {
+        SecondsFormat::Secs
+    } else {
+        SecondsFormat::Micros
+    };
     value.to_rfc3339_opts(format, false)
 }
 
 /// Disconnect the MTProto client so the next call uses the session stored now (`account_reload`).
 pub async fn reload_telegram_session(runtime: &TelegramRuntime) -> Result<(), DomainError> {
     let account = address(&runtime.account);
-    let session = REGISTERED.lock().iter().find(|entry| entry.account == account).and_then(|entry| entry.session.upgrade());
+    let session = REGISTERED
+        .lock()
+        .iter()
+        .find(|entry| entry.account == account)
+        .and_then(|entry| entry.session.upgrade());
     if let Some(session) = session {
         session.reload().await;
     }
@@ -158,7 +176,11 @@ pub async fn reload_telegram_session(runtime: &TelegramRuntime) -> Result<(), Do
 /// part stores this module did not create (the fake cloud).
 pub fn part_store_capabilities(parts: &Arc<dyn RemotePartStorePort>) -> PartStoreCapabilities {
     let address = address(parts);
-    let store = REGISTERED.lock().iter().find(|entry| entry.parts == address).and_then(|entry| entry.store.upgrade());
+    let store = REGISTERED
+        .lock()
+        .iter()
+        .find(|entry| entry.parts == address)
+        .and_then(|entry| entry.store.upgrade());
     match store {
         Some(store) => PartStoreCapabilities {
             batch: Some(store.clone() as Arc<dyn PartBatchUploader>),
@@ -172,9 +194,10 @@ pub fn part_store_capabilities(parts: &Arc<dyn RemotePartStorePort>) -> PartStor
 /// `backup_bandwidth_limit_kbps` as saved now (environment/policy values are fixed for the process).
 pub fn live_bandwidth_limit(settings: &Settings, ttl_seconds: f64) -> LimitKbps {
     let default = settings.backup_bandwidth_limit_kbps;
-    let fixed = settings.effective_snapshot().and_then(|snapshot| snapshot.values.get(BANDWIDTH_KEY)).is_some_and(
-        |effective| matches!(effective.source, SettingSource::Environment | SettingSource::Policy),
-    );
+    let fixed = settings
+        .effective_snapshot()
+        .and_then(|snapshot| snapshot.values.get(BANDWIDTH_KEY))
+        .is_some_and(|effective| matches!(effective.source, SettingSource::Environment | SettingSource::Policy));
     if fixed {
         return Arc::new(move || default);
     }
@@ -201,9 +224,12 @@ fn saved_int(path: &Path, key: &str, default: i64) -> i64 {
     };
     let Some(raw) = row else { return default };
     let parsed = match serde_json::from_str::<serde_json::Value>(&raw) {
-        Ok(serde_json::Value::Number(number)) => {
-            number.as_i64().or_else(|| number.as_f64().filter(|value| value.is_finite()).map(|value| value as i64))
-        }
+        Ok(serde_json::Value::Number(number)) => number.as_i64().or_else(|| {
+            number
+                .as_f64()
+                .filter(|value| value.is_finite())
+                .map(|value| value as i64)
+        }),
         Ok(serde_json::Value::Bool(value)) => Some(i64::from(value)),
         Ok(serde_json::Value::String(text)) => text.trim().parse::<i64>().ok(),
         _ => None,
@@ -216,7 +242,9 @@ fn read_setting(path: &Path, key: &str) -> rusqlite::Result<Option<String>> {
         PathBuf::from(path),
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    connection.query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| row.get(0)).optional()
+    connection
+        .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| row.get(0))
+        .optional()
 }
 
 #[cfg(test)]
@@ -235,9 +263,17 @@ mod tests {
         assert_eq!(read(), 0);
         std::fs::create_dir(dir.path().join("db")).unwrap();
         let connection = Connection::open(dir.path().join("db").join("bento.sqlite3")).unwrap();
-        connection.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)", []).unwrap();
         connection
-            .execute("INSERT INTO settings VALUES (?1, ?2, '')", ["backup_bandwidth_limit_kbps", "512"])
+            .execute(
+                "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO settings VALUES (?1, ?2, '')",
+                ["backup_bandwidth_limit_kbps", "512"],
+            )
             .unwrap();
         drop(connection);
 
@@ -249,9 +285,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.sqlite3");
         let connection = Connection::open(&path).unwrap();
-        connection.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)", []).unwrap();
+        connection
+            .execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)", [])
+            .unwrap();
         for (key, value) in [("a", "-5"), ("b", "\"64\""), ("c", "null"), ("d", "2.9")] {
-            connection.execute("INSERT INTO settings VALUES (?1, ?2)", [key, value]).unwrap();
+            connection
+                .execute("INSERT INTO settings VALUES (?1, ?2)", [key, value])
+                .unwrap();
         }
         drop(connection);
         assert_eq!(saved_int(&path, "a", 7), 0);

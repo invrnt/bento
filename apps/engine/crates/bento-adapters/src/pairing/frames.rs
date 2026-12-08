@@ -11,7 +11,7 @@ use std::str::FromStr;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
-use bento_domain::pairing::{default_room_mode, PairingRole, RoomMode};
+use bento_domain::pairing::{PairingRole, RoomMode, default_room_mode};
 
 /// Largest binary frame the relay forwards.
 pub const MAX_FRAME_BYTES: usize = 64 * 1024;
@@ -95,7 +95,13 @@ pub struct RelayEvent {
 
 impl RelayEvent {
     pub fn new(r#type: RelayFrameType) -> Self {
-        Self { r#type, role: None, expires_at: None, code: None, reason: None }
+        Self {
+            r#type,
+            role: None,
+            expires_at: None,
+            code: None,
+            reason: None,
+        }
     }
 }
 
@@ -108,7 +114,9 @@ pub struct RelayFrameError {
 
 impl RelayFrameError {
     pub fn new(message: impl Into<String>) -> Self {
-        Self { message: message.into() }
+        Self {
+            message: message.into(),
+        }
     }
 }
 
@@ -121,7 +129,9 @@ pub struct RelayUrlError {
 
 impl RelayUrlError {
     fn new(message: impl Into<String>) -> Self {
-        Self { message: message.into() }
+        Self {
+            message: message.into(),
+        }
     }
 }
 
@@ -129,8 +139,7 @@ pub fn parse_control_frame(text: &str) -> Result<RelayEvent, RelayFrameError> {
     if text.len() > MAX_CONTROL_FRAME_BYTES {
         return Err(RelayFrameError::new("control frame too large"));
     }
-    let payload: Value =
-        serde_json::from_str(text).map_err(|_| RelayFrameError::new("control frame is not JSON"))?;
+    let payload: Value = serde_json::from_str(text).map_err(|_| RelayFrameError::new("control frame is not JSON"))?;
     let Value::Object(payload) = payload else {
         return Err(RelayFrameError::new("control frame is not an object"));
     };
@@ -149,21 +158,31 @@ pub fn parse_control_frame(text: &str) -> Result<RelayEvent, RelayFrameError> {
                 .ok_or_else(invalid)?;
             let raw_expiry = payload.get("expires_at").and_then(Value::as_str).ok_or_else(invalid)?;
             let expires_at = parse_aware_datetime(raw_expiry)?;
-            Ok(RelayEvent { role: Some(role), expires_at: Some(expires_at), ..RelayEvent::new(frame_type) })
+            Ok(RelayEvent {
+                role: Some(role),
+                expires_at: Some(expires_at),
+                ..RelayEvent::new(frame_type)
+            })
         }
         RelayFrameType::Error => {
             let code = payload
                 .get("code")
                 .and_then(Value::as_str)
                 .ok_or_else(|| RelayFrameError::new("invalid error frame"))?;
-            Ok(RelayEvent { code: Some(code.to_string()), ..RelayEvent::new(frame_type) })
+            Ok(RelayEvent {
+                code: Some(code.to_string()),
+                ..RelayEvent::new(frame_type)
+            })
         }
         RelayFrameType::Closed => {
             let reason = payload
                 .get("reason")
                 .and_then(Value::as_str)
                 .ok_or_else(|| RelayFrameError::new("invalid closed frame"))?;
-            Ok(RelayEvent { reason: Some(reason.to_string()), ..RelayEvent::new(frame_type) })
+            Ok(RelayEvent {
+                reason: Some(reason.to_string()),
+                ..RelayEvent::new(frame_type)
+            })
         }
         _ => Ok(RelayEvent::new(frame_type)),
     }
@@ -175,13 +194,20 @@ fn parse_aware_datetime(raw: &str) -> Result<DateTime<Utc>, RelayFrameError> {
     if let Ok(parsed) = DateTime::parse_from_rfc3339(text) {
         return Ok(parsed.with_timezone(&Utc));
     }
-    for format in ["%Y-%m-%dT%H:%M:%S%.f%:z", "%Y-%m-%d %H:%M:%S%.f%:z", "%Y-%m-%dT%H:%M:%S%.f%z"] {
+    for format in [
+        "%Y-%m-%dT%H:%M:%S%.f%:z",
+        "%Y-%m-%d %H:%M:%S%.f%:z",
+        "%Y-%m-%dT%H:%M:%S%.f%z",
+    ] {
         if let Ok(parsed) = DateTime::parse_from_str(text, format) {
             return Ok(parsed.with_timezone(&Utc));
         }
     }
     let naive_formats = ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M"];
-    if naive_formats.iter().any(|format| chrono::NaiveDateTime::parse_from_str(text, format).is_ok()) {
+    if naive_formats
+        .iter()
+        .any(|format| chrono::NaiveDateTime::parse_from_str(text, format).is_ok())
+    {
         return Err(RelayFrameError::new("welcome expiry has no time zone"));
     }
     Err(RelayFrameError::new("invalid welcome frame"))
@@ -213,8 +239,13 @@ fn urlsplit(url: &str) -> SplitUrl {
     let mut scheme = String::new();
     if let Some(colon) = rest.find(':') {
         let candidate = &rest[..colon];
-        let valid = candidate.chars().next().is_some_and(|first| first.is_ascii_alphabetic())
-            && candidate.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+        let valid = candidate
+            .chars()
+            .next()
+            .is_some_and(|first| first.is_ascii_alphabetic())
+            && candidate
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
         if valid {
             scheme = candidate.to_ascii_lowercase();
             rest = &rest[colon + 1..];
@@ -236,7 +267,13 @@ fn urlsplit(url: &str) -> SplitUrl {
         query = rest[question + 1..].to_string();
         rest = &rest[..question];
     }
-    SplitUrl { scheme, netloc, path: rest.to_string(), query, fragment }
+    SplitUrl {
+        scheme,
+        netloc,
+        path: rest.to_string(),
+        query,
+        fragment,
+    }
 }
 
 impl SplitUrl {
@@ -256,7 +293,11 @@ impl SplitUrl {
         } else {
             hostinfo.split(':').next().unwrap_or("")
         };
-        if host.is_empty() { None } else { Some(host.to_ascii_lowercase()) }
+        if host.is_empty() {
+            None
+        } else {
+            Some(host.to_ascii_lowercase())
+        }
     }
 
     /// `Ok(None)` when absent; `Err` when not a number in `0..=65535` (Python raises `ValueError`).
@@ -279,7 +320,11 @@ impl SplitUrl {
         if !port.chars().all(|c| c.is_ascii_digit()) {
             return Err(());
         }
-        port.parse::<u32>().ok().filter(|value| *value <= 65535).map(|value| Some(value as u16)).ok_or(())
+        port.parse::<u32>()
+            .ok()
+            .filter(|value| *value <= 65535)
+            .map(|value| Some(value as u16))
+            .ok_or(())
     }
 
     fn unsplit(&self) -> String {
@@ -325,7 +370,9 @@ pub fn normalize_relay_url(relay_url: &str) -> Result<String, RelayUrlError> {
     }
     let host = host.unwrap_or_default();
     if parts.scheme == "ws" && !LOOPBACK_HOSTS.contains(&host.as_str()) {
-        return Err(RelayUrlError::new("relay_url must use wss:// (ws:// is only allowed for loopback hosts)"));
+        return Err(RelayUrlError::new(
+            "relay_url must use wss:// (ws:// is only allowed for loopback hosts)",
+        ));
     }
     if parts.scheme != "ws" && parts.scheme != "wss" {
         return Err(RelayUrlError::new("relay_url must be a wss:// origin"));
@@ -352,7 +399,9 @@ pub fn room_url(
     mode: Option<RoomMode>,
 ) -> Result<String, RelayUrlError> {
     if !valid_nameplate(nameplate) {
-        return Err(RelayUrlError::new("nameplate must be four upper-case Crockford Base32 characters"));
+        return Err(RelayUrlError::new(
+            "nameplate must be four upper-case Crockford Base32 characters",
+        ));
     }
     let mut url = format!("{relay_url}/v1/rooms/{nameplate}?role={}", role.as_str());
     if let Some(mode) = mode {
@@ -384,18 +433,31 @@ mod tests {
     #[test]
     fn parse_control_frames() {
         let welcome =
-            parse_control_frame(r#"{"type":"welcome","role":"guest","expires_at":"2026-10-31T12:10:00.000Z"}"#).unwrap();
+            parse_control_frame(r#"{"type":"welcome","role":"guest","expires_at":"2026-10-31T12:10:00.000Z"}"#)
+                .unwrap();
         assert_eq!(welcome.r#type, RelayFrameType::Welcome);
         assert_eq!(welcome.role, Some(PairingRole::Guest));
         assert!(welcome.expires_at.is_some());
-        assert_eq!(parse_control_frame(r#"{"type":"peer_joined"}"#).unwrap().r#type, RelayFrameType::PeerJoined);
-        assert_eq!(parse_control_frame(r#"{"type":"peer_left"}"#).unwrap().r#type, RelayFrameType::PeerLeft);
         assert_eq!(
-            parse_control_frame(r#"{"type":"error","code":"room_full"}"#).unwrap().code.as_deref(),
+            parse_control_frame(r#"{"type":"peer_joined"}"#).unwrap().r#type,
+            RelayFrameType::PeerJoined
+        );
+        assert_eq!(
+            parse_control_frame(r#"{"type":"peer_left"}"#).unwrap().r#type,
+            RelayFrameType::PeerLeft
+        );
+        assert_eq!(
+            parse_control_frame(r#"{"type":"error","code":"room_full"}"#)
+                .unwrap()
+                .code
+                .as_deref(),
             Some("room_full")
         );
         assert_eq!(
-            parse_control_frame(r#"{"type":"closed","reason":"burned"}"#).unwrap().reason.as_deref(),
+            parse_control_frame(r#"{"type":"closed","reason":"burned"}"#)
+                .unwrap()
+                .reason
+                .as_deref(),
             Some("burned")
         );
     }
@@ -436,8 +498,14 @@ mod tests {
         let cases = [
             ("", ""),
             ("  ", ""),
-            ("wss://bento-relay.example.workers.dev", "wss://bento-relay.example.workers.dev"),
-            ("wss://bento-relay.example.workers.dev/", "wss://bento-relay.example.workers.dev"),
+            (
+                "wss://bento-relay.example.workers.dev",
+                "wss://bento-relay.example.workers.dev",
+            ),
+            (
+                "wss://bento-relay.example.workers.dev/",
+                "wss://bento-relay.example.workers.dev",
+            ),
             ("wss://relay.example:8443/base/", "wss://relay.example:8443/base"),
             ("ws://127.0.0.1:8787", "ws://127.0.0.1:8787"),
             ("ws://localhost:8787/", "ws://localhost:8787"),

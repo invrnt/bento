@@ -8,7 +8,7 @@ use async_trait::async_trait;
 
 use bento_domain::errors::DomainError;
 use bento_domain::security::VaultKeyring;
-use bento_domain::spaces::{SpaceInfo, SpaceKind, PERSONAL_SPACE, PERSONAL_SPACE_ID};
+use bento_domain::spaces::{PERSONAL_SPACE, PERSONAL_SPACE_ID, SpaceInfo, SpaceKind};
 use bento_ports::spaces::{SpaceContext, SpaceSessionPort};
 use bento_ports::vault::VaultSessionPort;
 
@@ -77,13 +77,18 @@ fn personal(context: SpaceContext) -> SpaceContext {
     if context.space_id == PERSONAL_SPACE_ID && context.kind == SpaceKind::Personal {
         return context;
     }
-    SpaceContext { space_id: PERSONAL_SPACE_ID.to_string(), kind: SpaceKind::Personal, member: None, ..context }
+    SpaceContext {
+        space_id: PERSONAL_SPACE_ID.to_string(),
+        kind: SpaceKind::Personal,
+        member: None,
+        ..context
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::vault::tests_support::{ready_device, Cloud};
+    use crate::vault::tests_support::{Cloud, ready_device};
 
     #[tokio::test]
     async fn only_the_personal_space_is_mounted() {
@@ -104,7 +109,10 @@ mod tests {
         assert!(sessions.current("spc_other").await.unwrap().is_none());
         let missing = sessions.require("spc_other").await.unwrap_err();
         assert_eq!(missing.code, "space_not_found");
-        let refused = sessions.update_keyring("spc_other", &context.keyring).await.unwrap_err();
+        let refused = sessions
+            .update_keyring("spc_other", &context.keyring)
+            .await
+            .unwrap_err();
         assert_eq!(refused.code, "space_not_found");
     }
 }

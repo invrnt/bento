@@ -34,7 +34,10 @@ pub struct FakeVaultTransport {
 
 impl FakeVaultTransport {
     pub fn new(session: Arc<FakeTelegramSession>) -> Self {
-        Self { session, seen: Mutex::new(HashMap::new()) }
+        Self {
+            session,
+            seen: Mutex::new(HashMap::new()),
+        }
     }
 
     fn seen(&self) -> std::sync::MutexGuard<'_, HashMap<i64, i64>> {
@@ -47,13 +50,23 @@ impl FakeVaultTransport {
         Ok(discover_vault_layouts(candidates.iter()))
     }
 
-    pub async fn create_vault(&self, vault_id: &str, on_channel: Option<OnChannel>) -> Result<VaultLayout, DomainError> {
+    pub async fn create_vault(
+        &self,
+        vault_id: &str,
+        on_channel: Option<OnChannel>,
+    ) -> Result<VaultLayout, DomainError> {
         let parsed = parse_channel_marker(&channel_marker(VaultChannelRole::Sync, vault_id));
         if parsed != Some((VaultChannelRole::Sync, vault_id.to_owned())) {
-            return Err(validation_failed("Vault ids look like vlt_<id>", details(&[("vault_id", Value::from(vault_id))])));
+            return Err(validation_failed(
+                "Vault ids look like vlt_<id>",
+                details(&[("vault_id", Value::from(vault_id))]),
+            ));
         }
         let vault = vault_id.to_owned();
-        let layout = self.session.call_as(move |cloud, actor| create_vault_locked(cloud, &vault, actor)).await?;
+        let layout = self
+            .session
+            .call_as(move |cloud, actor| create_vault_locked(cloud, &vault, actor))
+            .await?;
         if let Some(on_channel) = on_channel {
             for role in VaultChannelRole::ALL {
                 on_channel(*role);
@@ -64,8 +77,14 @@ impl FakeVaultTransport {
 
     pub async fn read_header_text(&self, layout: &VaultLayout) -> Result<Option<String>, DomainError> {
         let channel_id = layout.sync_channel_id;
-        let (chat, messages) = self.session.call_as(move |cloud, actor| cloud.read_chat(channel_id, Some(actor))).await?;
-        let Some(pinned) = messages.into_iter().find(|item| Some(item.id) == chat.pinned_message_id) else {
+        let (chat, messages) = self
+            .session
+            .call_as(move |cloud, actor| cloud.read_chat(channel_id, Some(actor)))
+            .await?;
+        let Some(pinned) = messages
+            .into_iter()
+            .find(|item| Some(item.id) == chat.pinned_message_id)
+        else {
             return Ok(None);
         };
         if pinned.media.is_some() {
@@ -80,8 +99,15 @@ impl FakeVaultTransport {
 
     pub async fn publish_header_text(&self, layout: &VaultLayout, text: &str) -> Result<i64, DomainError> {
         let channel_id = layout.sync_channel_id;
-        let options = PostMessageOptions { text: Some(text.to_owned()), pin: true, ..PostMessageOptions::default() };
-        let message = self.session.call_as(move |cloud, actor| cloud.post_message(channel_id, &options, Some(actor))).await?;
+        let options = PostMessageOptions {
+            text: Some(text.to_owned()),
+            pin: true,
+            ..PostMessageOptions::default()
+        };
+        let message = self
+            .session
+            .call_as(move |cloud, actor| cloud.post_message(channel_id, &options, Some(actor)))
+            .await?;
         Ok(message.id)
     }
 
@@ -107,14 +133,28 @@ impl FakeVaultTransport {
             ),
             ..PostMessageOptions::default()
         };
-        let message = self.session.call_as(move |cloud, actor| cloud.post_message(channel_id, &options, Some(actor))).await?;
+        let message = self
+            .session
+            .call_as(move |cloud, actor| cloud.post_message(channel_id, &options, Some(actor)))
+            .await?;
         Ok(sync_ref(&message, kind))
     }
 
-    pub async fn post_sync_text(&self, layout: &VaultLayout, kind: SyncMessageKind, text: &str) -> Result<SyncMessageRef, DomainError> {
+    pub async fn post_sync_text(
+        &self,
+        layout: &VaultLayout,
+        kind: SyncMessageKind,
+        text: &str,
+    ) -> Result<SyncMessageRef, DomainError> {
         let channel_id = layout.sync_channel_id;
-        let options = PostMessageOptions { text: Some(text.to_owned()), ..PostMessageOptions::default() };
-        let message = self.session.call_as(move |cloud, actor| cloud.post_message(channel_id, &options, Some(actor))).await?;
+        let options = PostMessageOptions {
+            text: Some(text.to_owned()),
+            ..PostMessageOptions::default()
+        };
+        let message = self
+            .session
+            .call_as(move |cloud, actor| cloud.post_message(channel_id, &options, Some(actor)))
+            .await?;
         Ok(sync_ref(&message, kind))
     }
 
@@ -125,7 +165,10 @@ impl FakeVaultTransport {
         limit: i64,
     ) -> Result<Vec<SyncMessageRef>, DomainError> {
         let channel_id = layout.sync_channel_id;
-        let (chat, messages) = self.session.call_as(move |cloud, actor| cloud.read_chat(channel_id, Some(actor))).await?;
+        let (chat, messages) = self
+            .session
+            .call_as(move |cloud, actor| cloud.read_chat(channel_id, Some(actor)))
+            .await?;
         let mut refs: Vec<SyncMessageRef> = Vec::new();
         for message in &messages {
             if message.id <= after_message_id {
@@ -138,7 +181,11 @@ impl FakeVaultTransport {
                 break;
             }
         }
-        let truncated = if refs.len() as i64 >= limit { refs.last().map(|item| item.message_id) } else { None };
+        let truncated = if refs.len() as i64 >= limit {
+            refs.last().map(|item| item.message_id)
+        } else {
+            None
+        };
         self.observe(&chat, truncated);
         Ok(refs)
     }
@@ -160,7 +207,9 @@ impl FakeVaultTransport {
     pub async fn delete_sync_messages(&self, layout: &VaultLayout, message_ids: &[i64]) -> Result<(), DomainError> {
         let channel_id = layout.sync_channel_id;
         let ids = message_ids.to_vec();
-        self.session.call_as(move |cloud, actor| cloud.delete_messages(channel_id, &ids, Some(actor))).await?;
+        self.session
+            .call_as(move |cloud, actor| cloud.delete_messages(channel_id, &ids, Some(actor)))
+            .await?;
         Ok(())
     }
 
@@ -170,9 +219,15 @@ impl FakeVaultTransport {
         let mut baseline: HashMap<i64, i64> = HashMap::new();
         let mut signatures: HashMap<i64, Option<(i64, i64, i64)>> = HashMap::new();
         for channel_id in channels {
-            let signature = self.session.run(move |cloud| cloud.chat_signature(channel_id, Some(actor))).await?;
+            let signature = self
+                .session
+                .run(move |cloud| cloud.chat_signature(channel_id, Some(actor)))
+                .await?;
             signatures.insert(channel_id, signature);
-            let current = self.session.run(move |cloud| cloud.last_message_id(channel_id, Some(actor))).await?;
+            let current = self
+                .session
+                .run(move |cloud| cloud.last_message_id(channel_id, Some(actor)))
+                .await?;
             let base = self.seen().get(&channel_id).copied().unwrap_or(current);
             baseline.insert(channel_id, base);
             if current > base {
@@ -188,12 +243,18 @@ impl FakeVaultTransport {
             }
             tokio::time::sleep(poll.min(deadline - now)).await;
             for channel_id in channels {
-                let signature = self.session.run(move |cloud| cloud.chat_signature(channel_id, Some(actor))).await?;
+                let signature = self
+                    .session
+                    .run(move |cloud| cloud.chat_signature(channel_id, Some(actor)))
+                    .await?;
                 if signatures.get(&channel_id) == Some(&signature) {
                     continue;
                 }
                 signatures.insert(channel_id, signature);
-                let current = self.session.run(move |cloud| cloud.last_message_id(channel_id, Some(actor))).await?;
+                let current = self
+                    .session
+                    .run(move |cloud| cloud.last_message_id(channel_id, Some(actor)))
+                    .await?;
                 if current > baseline.get(&channel_id).copied().unwrap_or(0) {
                     return self.fire(&channels, actor).await;
                 }
@@ -201,9 +262,17 @@ impl FakeVaultTransport {
         }
     }
 
-    pub async fn list_inbox(&self, layout: &VaultLayout, after_message_id: i64, limit: i64) -> Result<Vec<InboxItem>, DomainError> {
+    pub async fn list_inbox(
+        &self,
+        layout: &VaultLayout,
+        after_message_id: i64,
+        limit: i64,
+    ) -> Result<Vec<InboxItem>, DomainError> {
         let channel_id = layout.inbox_channel_id;
-        let (chat, messages) = self.session.call_as(move |cloud, actor| cloud.read_chat(channel_id, Some(actor))).await?;
+        let (chat, messages) = self
+            .session
+            .call_as(move |cloud, actor| cloud.read_chat(channel_id, Some(actor)))
+            .await?;
         let items: Vec<InboxItem> = messages
             .into_iter()
             .filter(|message| message.id > after_message_id)
@@ -221,30 +290,53 @@ impl FakeVaultTransport {
             })
             .take(limit.max(0) as usize)
             .collect();
-        let truncated = if items.len() as i64 >= limit { items.last().map(|item| item.message_id) } else { None };
+        let truncated = if items.len() as i64 >= limit {
+            items.last().map(|item| item.message_id)
+        } else {
+            None
+        };
         self.observe(&chat, truncated);
         Ok(items)
     }
 
-    pub async fn download_inbox_item(&self, layout: &VaultLayout, message_id: i64, destination: &Path) -> Result<PathBuf, DomainError> {
+    pub async fn download_inbox_item(
+        &self,
+        layout: &VaultLayout,
+        message_id: i64,
+        destination: &Path,
+    ) -> Result<PathBuf, DomainError> {
         let channel_id = layout.inbox_channel_id;
-        let path = self.session.call_as(move |cloud, actor| cloud.document_path(channel_id, message_id, Some(actor))).await?;
+        let path = self
+            .session
+            .call_as(move |cloud, actor| cloud.document_path(channel_id, message_id, Some(actor)))
+            .await?;
         let target = destination.to_path_buf();
         let copied = target.clone();
-        self.session.run(move |_| store::copy_file(&path, &copied).map_err(io_error)).await?;
+        self.session
+            .run(move |_| store::copy_file(&path, &copied).map_err(io_error))
+            .await?;
         Ok(target)
     }
 
-    pub async fn react_inbox_item(&self, layout: &VaultLayout, message_id: i64, emoji: &str) -> Result<(), DomainError> {
+    pub async fn react_inbox_item(
+        &self,
+        layout: &VaultLayout,
+        message_id: i64,
+        emoji: &str,
+    ) -> Result<(), DomainError> {
         let channel_id = layout.inbox_channel_id;
         let emoji = emoji.to_owned();
-        self.session.call_as(move |cloud, actor| cloud.set_reaction(channel_id, message_id, &emoji, Some(actor))).await
+        self.session
+            .call_as(move |cloud, actor| cloud.set_reaction(channel_id, message_id, &emoji, Some(actor)))
+            .await
     }
 
     pub async fn delete_inbox_items(&self, layout: &VaultLayout, message_ids: &[i64]) -> Result<(), DomainError> {
         let channel_id = layout.inbox_channel_id;
         let ids = message_ids.to_vec();
-        self.session.call_as(move |cloud, actor| cloud.delete_messages(channel_id, &ids, Some(actor))).await?;
+        self.session
+            .call_as(move |cloud, actor| cloud.delete_messages(channel_id, &ids, Some(actor)))
+            .await?;
         Ok(())
     }
 
@@ -258,7 +350,10 @@ impl FakeVaultTransport {
     async fn fire(&self, channels: &[i64], actor: i64) -> Result<bool, DomainError> {
         // Report each arrival once even if the caller never lists that channel.
         for channel_id in channels.iter().copied() {
-            let current = self.session.run(move |cloud| cloud.last_message_id(channel_id, Some(actor))).await?;
+            let current = self
+                .session
+                .run(move |cloud| cloud.last_message_id(channel_id, Some(actor)))
+                .await?;
             let mut map = self.seen();
             let entry = map.entry(channel_id).or_insert(0);
             *entry = (*entry).max(current);
@@ -284,13 +379,22 @@ fn create_vault_locked(cloud: &dyn FakeCloud, vault_id: &str, actor: i64) -> Res
     }
     for role in VaultChannelRole::ALL.iter().copied() {
         if !existing.contains_key(&role) {
-            let created = cloud.create_channel(channel_title(role), &channel_about(role, vault_id), true, Some(actor))?;
+            let created =
+                cloud.create_channel(channel_title(role), &channel_about(role, vault_id), true, Some(actor))?;
             existing.insert(role, created.id);
         }
         let channel_id = existing.get(&role).copied().unwrap_or(0);
-        cloud.update_chat(channel_id, Some(true), Some(role != VaultChannelRole::Inbox), Some(actor))?;
+        cloud.update_chat(
+            channel_id,
+            Some(true),
+            Some(role != VaultChannelRole::Inbox),
+            Some(actor),
+        )?;
     }
-    let ids: Vec<i64> = VaultChannelRole::ALL.iter().filter_map(|role| existing.get(role).copied()).collect();
+    let ids: Vec<i64> = VaultChannelRole::ALL
+        .iter()
+        .filter_map(|role| existing.get(role).copied())
+        .collect();
     cloud.add_to_folder(CHAT_FOLDER_TITLE, &ids, Some(actor))?;
     let channel = |role: VaultChannelRole| existing.get(&role).copied().unwrap_or(0);
     Ok(VaultLayout {
@@ -301,7 +405,12 @@ fn create_vault_locked(cloud: &dyn FakeCloud, vault_id: &str, actor: i64) -> Res
     })
 }
 
-fn sync_document_path(cloud: &dyn FakeCloud, chat_id: i64, message_id: i64, actor: i64) -> Result<PathBuf, DomainError> {
+fn sync_document_path(
+    cloud: &dyn FakeCloud,
+    chat_id: i64,
+    message_id: i64,
+    actor: i64,
+) -> Result<PathBuf, DomainError> {
     let message = cloud.message(chat_id, message_id, Some(actor))?;
     if message.is_some_and(|message| message.edit_date.is_some()) {
         return Err(integrity_error(SYNC_MESSAGE_EDITED));
@@ -365,7 +474,13 @@ fn read_bytes(path: &Path, max_bytes: Option<i64>) -> Result<Vec<u8>, DomainErro
             ));
         }
     }
-    std::fs::read(path).map_err(|error| if error.kind() == std::io::ErrorKind::NotFound { missing_remote() } else { io_error(error) })
+    std::fs::read(path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            missing_remote()
+        } else {
+            io_error(error)
+        }
+    })
 }
 
 #[async_trait]
@@ -382,16 +497,36 @@ impl VaultTransportPort for FakeVaultTransport {
     async fn publish_header_text(&self, layout: &VaultLayout, text: &str) -> Result<i64, DomainError> {
         FakeVaultTransport::publish_header_text(self, layout, text).await
     }
-    async fn post_sync_document(&self, layout: &VaultLayout, kind: SyncMessageKind, payload: &[u8]) -> Result<SyncMessageRef, DomainError> {
+    async fn post_sync_document(
+        &self,
+        layout: &VaultLayout,
+        kind: SyncMessageKind,
+        payload: &[u8],
+    ) -> Result<SyncMessageRef, DomainError> {
         FakeVaultTransport::post_sync_document(self, layout, kind, payload).await
     }
-    async fn post_sync_text(&self, layout: &VaultLayout, kind: SyncMessageKind, text: &str) -> Result<SyncMessageRef, DomainError> {
+    async fn post_sync_text(
+        &self,
+        layout: &VaultLayout,
+        kind: SyncMessageKind,
+        text: &str,
+    ) -> Result<SyncMessageRef, DomainError> {
         FakeVaultTransport::post_sync_text(self, layout, kind, text).await
     }
-    async fn list_sync_messages(&self, layout: &VaultLayout, after_message_id: i64, limit: i64) -> Result<Vec<SyncMessageRef>, DomainError> {
+    async fn list_sync_messages(
+        &self,
+        layout: &VaultLayout,
+        after_message_id: i64,
+        limit: i64,
+    ) -> Result<Vec<SyncMessageRef>, DomainError> {
         FakeVaultTransport::list_sync_messages(self, layout, after_message_id, limit).await
     }
-    async fn download_sync_document(&self, layout: &VaultLayout, message_id: i64, max_bytes: Option<i64>) -> Result<Vec<u8>, DomainError> {
+    async fn download_sync_document(
+        &self,
+        layout: &VaultLayout,
+        message_id: i64,
+        max_bytes: Option<i64>,
+    ) -> Result<Vec<u8>, DomainError> {
         FakeVaultTransport::download_sync_document(self, layout, message_id, max_bytes).await
     }
     async fn delete_sync_messages(&self, layout: &VaultLayout, message_ids: &[i64]) -> Result<(), DomainError> {
@@ -400,10 +535,20 @@ impl VaultTransportPort for FakeVaultTransport {
     async fn wait_for_activity(&self, layout: &VaultLayout, timeout_seconds: f64) -> Result<bool, DomainError> {
         FakeVaultTransport::wait_for_activity(self, layout, timeout_seconds).await
     }
-    async fn list_inbox(&self, layout: &VaultLayout, after_message_id: i64, limit: i64) -> Result<Vec<InboxItem>, DomainError> {
+    async fn list_inbox(
+        &self,
+        layout: &VaultLayout,
+        after_message_id: i64,
+        limit: i64,
+    ) -> Result<Vec<InboxItem>, DomainError> {
         FakeVaultTransport::list_inbox(self, layout, after_message_id, limit).await
     }
-    async fn download_inbox_item(&self, layout: &VaultLayout, message_id: i64, destination: &Path) -> Result<PathBuf, DomainError> {
+    async fn download_inbox_item(
+        &self,
+        layout: &VaultLayout,
+        message_id: i64,
+        destination: &Path,
+    ) -> Result<PathBuf, DomainError> {
         FakeVaultTransport::download_inbox_item(self, layout, message_id, destination).await
     }
     async fn react_inbox_item(&self, layout: &VaultLayout, message_id: i64, emoji: &str) -> Result<(), DomainError> {
@@ -431,9 +576,15 @@ mod tests {
         let clock = ManualClock::new(START);
         let device = make_device(directory.path(), &clock, "laptop", |_| {});
         let transport = FakeVaultTransport::new(Arc::clone(&device.session));
-        assert_eq!(transport.find_vaults().await.unwrap_err().code, "telegram_not_authorized");
+        assert_eq!(
+            transport.find_vaults().await.unwrap_err().code,
+            "telegram_not_authorized"
+        );
         sign_in(&device, None).await;
-        assert_eq!(transport.create_vault("bad id", None).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            transport.create_vault("bad id", None).await.unwrap_err().code,
+            "validation_failed"
+        );
         let calls = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&calls);
         let on_channel: OnChannel = Arc::new(move |_| {
@@ -443,9 +594,17 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 3);
         assert_eq!(transport.create_vault(VAULT, None).await.unwrap(), layout);
         assert_eq!(transport.find_vaults().await.unwrap(), vec![layout.clone()]);
-        let sync = device.session.call_as(move |cloud, actor| cloud.chat(layout.sync_channel_id, Some(actor))).await.unwrap();
+        let sync = device
+            .session
+            .call_as(move |cloud, actor| cloud.chat(layout.sync_channel_id, Some(actor)))
+            .await
+            .unwrap();
         assert!(sync.muted && sync.archived);
-        let folders = device.session.call_as(|cloud, actor| cloud.folders(Some(actor))).await.unwrap();
+        let folders = device
+            .session
+            .call_as(|cloud, actor| cloud.folders(Some(actor)))
+            .await
+            .unwrap();
         assert_eq!(folders[CHAT_FOLDER_TITLE].len(), 3);
     }
 
@@ -460,18 +619,51 @@ mod tests {
         assert_eq!(transport.read_header_text(&layout).await.unwrap(), None);
         let header = r#"{"bento": "vault-header"}"#;
         let header_id = transport.publish_header_text(&layout, header).await.unwrap();
-        assert_eq!(transport.read_header_text(&layout).await.unwrap().as_deref(), Some(header));
-        let batch = transport.post_sync_document(&layout, SyncMessageKind::Batch, b"cipher").await.unwrap();
+        assert_eq!(
+            transport.read_header_text(&layout).await.unwrap().as_deref(),
+            Some(header)
+        );
+        let batch = transport
+            .post_sync_document(&layout, SyncMessageKind::Batch, b"cipher")
+            .await
+            .unwrap();
         assert!(batch.filename.ends_with(SyncMessageKind::Batch.suffix()));
         assert_eq!(batch.size_bytes, 6);
-        assert!(transport.post_sync_document(&layout, SyncMessageKind::Header, b"x").await.is_err());
-        let pairing = transport.post_sync_text(&layout, SyncMessageKind::Pairing, r#"{"bento": "pairing"}"#).await.unwrap();
+        assert!(
+            transport
+                .post_sync_document(&layout, SyncMessageKind::Header, b"x")
+                .await
+                .is_err()
+        );
+        let pairing = transport
+            .post_sync_text(&layout, SyncMessageKind::Pairing, r#"{"bento": "pairing"}"#)
+            .await
+            .unwrap();
         let refs = transport.list_sync_messages(&layout, 0, 100).await.unwrap();
         let kinds: Vec<SyncMessageKind> = refs.iter().map(|item| item.kind).collect();
-        assert_eq!(kinds, vec![SyncMessageKind::Header, SyncMessageKind::Batch, SyncMessageKind::Pairing]);
-        assert_eq!(transport.list_sync_messages(&layout, header_id, 1).await.unwrap().len(), 1);
-        assert_eq!(transport.download_sync_document(&layout, batch.message_id, None).await.unwrap(), b"cipher");
-        let too_big = transport.download_sync_document(&layout, batch.message_id, Some(2)).await.unwrap_err();
+        assert_eq!(
+            kinds,
+            vec![
+                SyncMessageKind::Header,
+                SyncMessageKind::Batch,
+                SyncMessageKind::Pairing
+            ]
+        );
+        assert_eq!(
+            transport.list_sync_messages(&layout, header_id, 1).await.unwrap().len(),
+            1
+        );
+        assert_eq!(
+            transport
+                .download_sync_document(&layout, batch.message_id, None)
+                .await
+                .unwrap(),
+            b"cipher"
+        );
+        let too_big = transport
+            .download_sync_document(&layout, batch.message_id, Some(2))
+            .await
+            .unwrap_err();
         assert_eq!(too_big.code, "validation_failed");
         let sync_id = layout.sync_channel_id;
         let batch_id = batch.message_id;
@@ -485,19 +677,41 @@ mod tests {
             .call_as(move |cloud, actor| cloud.edit_message(sync_id, header_id, Some("{}"), None, Some(actor)))
             .await
             .unwrap();
-        let error = transport.download_sync_document(&layout, batch.message_id, None).await.unwrap_err();
+        let error = transport
+            .download_sync_document(&layout, batch.message_id, None)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "integrity_failed");
         assert_eq!(transport.read_header_text(&layout).await.unwrap(), None);
-        assert!(transport.list_sync_messages(&layout, 0, 100).await.unwrap().iter().any(|item| item.edited));
-        transport.delete_sync_messages(&layout, &[pairing.message_id]).await.unwrap();
-        assert_eq!(transport.list_sync_messages(&layout, header_id, 100).await.unwrap().len(), 1);
+        assert!(
+            transport
+                .list_sync_messages(&layout, 0, 100)
+                .await
+                .unwrap()
+                .iter()
+                .any(|item| item.edited)
+        );
+        transport
+            .delete_sync_messages(&layout, &[pairing.message_id])
+            .await
+            .unwrap();
+        assert_eq!(
+            transport
+                .list_sync_messages(&layout, header_id, 100)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     #[tokio::test]
     async fn wait_for_activity_inbox_and_parts() {
         let directory = tempfile::tempdir().unwrap();
         let clock = ManualClock::new(START);
-        let device = make_device(directory.path(), &clock, "laptop", |options| options.poll_interval_seconds = 0.01);
+        let device = make_device(directory.path(), &clock, "laptop", |options| {
+            options.poll_interval_seconds = 0.01
+        });
         sign_in(&device, None).await;
         let transport = FakeVaultTransport::new(Arc::clone(&device.session));
         let layout = transport.create_vault(VAULT, None).await.unwrap();
@@ -525,11 +739,23 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].kind, TelegramMediaKind::Photo);
         let target = directory.path().join("inbox").join("foto.jpg");
-        transport.download_inbox_item(&layout, items[0].message_id, &target).await.unwrap();
+        transport
+            .download_inbox_item(&layout, items[0].message_id, &target)
+            .await
+            .unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"foto");
-        transport.react_inbox_item(&layout, items[0].message_id, "👍").await.unwrap();
-        assert_eq!(transport.list_inbox(&layout, 0, 50).await.unwrap()[0].reactions, vec!["👍".to_owned()]);
-        transport.delete_inbox_items(&layout, &[items[0].message_id]).await.unwrap();
+        transport
+            .react_inbox_item(&layout, items[0].message_id, "👍")
+            .await
+            .unwrap();
+        assert_eq!(
+            transport.list_inbox(&layout, 0, 50).await.unwrap()[0].reactions,
+            vec!["👍".to_owned()]
+        );
+        transport
+            .delete_inbox_items(&layout, &[items[0].message_id])
+            .await
+            .unwrap();
         assert!(transport.list_inbox(&layout, 0, 50).await.unwrap().is_empty());
 
         let parts = FakeRemotePartStore::new(Arc::clone(&device.session));
@@ -545,7 +771,14 @@ mod tests {
         assert_eq!(std::fs::read(&copy).unwrap(), b"0123456789");
         parts.delete_parts(&[part]).await.unwrap();
         assert!(parts.download_part(&part, &copy).await.is_err());
-        let missing = RemotePart { channel_id: layout.files_channel_id, message_id: 999, size_bytes: 1 };
-        assert_eq!(parts.read_part_range(&missing, 0, 1).await.unwrap_err().code, "storage_unavailable");
+        let missing = RemotePart {
+            channel_id: layout.files_channel_id,
+            message_id: 999,
+            size_bytes: 1,
+        };
+        assert_eq!(
+            parts.read_part_range(&missing, 0, 1).await.unwrap_err().code,
+            "storage_unavailable"
+        );
     }
 }

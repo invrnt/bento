@@ -49,7 +49,11 @@ pub struct SQLiteSnapshotSource {
 impl SQLiteSnapshotSource {
     /// Python default: `space_id = PERSONAL_SPACE_ID`.
     pub fn new(db: Database, index: Arc<AssetIndexData>, space_id: &str) -> Self {
-        Self { db, index, space_id: space_id.to_owned() }
+        Self {
+            db,
+            index,
+            space_id: space_id.to_owned(),
+        }
     }
 
     pub fn space_id(&self) -> &str {
@@ -138,11 +142,16 @@ impl StreamState {
             Phase::Init => {
                 let space = self.space.clone();
                 let sets = run_blocking(&self.db, move |db| {
-                    session_scope(db, |conn| Ok((remote_assets(conn, &space)?, remote_blobs(conn, &space)?)))
+                    session_scope(db, |conn| {
+                        Ok((remote_assets(conn, &space)?, remote_blobs(conn, &space)?))
+                    })
                 })
                 .await?;
                 self.remote = Arc::new(sets);
-                self.phase = Phase::Rows { model: 0, cursor: ModelCursor::default() };
+                self.phase = Phase::Rows {
+                    model: 0,
+                    cursor: ModelCursor::default(),
+                };
             }
             Phase::Rows { model, cursor } => {
                 let Some(tracked) = models.get(model).copied() else {
@@ -182,7 +191,12 @@ impl StreamState {
                         self.pending.extend(states);
                         self.phase = Phase::Rows { model, cursor };
                     }
-                    None => self.phase = Phase::Rows { model: model + 1, cursor: ModelCursor::default() },
+                    None => {
+                        self.phase = Phase::Rows {
+                            model: model + 1,
+                            cursor: ModelCursor::default(),
+                        }
+                    }
                 }
             }
             Phase::Tombstones => {
@@ -220,9 +234,14 @@ fn album_item_tombstones(
             .prepare("SELECT DISTINCT entity_id FROM sync_field_clocks WHERE space_id = ? AND entity = ? AND field = ?")
             .map_err(sql_error)?;
         let rows = statement
-            .query_map([space_id, SyncEntity::AlbumItem.as_str(), REMOVED_FIELD], |row| row.get::<_, String>(0))
+            .query_map([space_id, SyncEntity::AlbumItem.as_str(), REMOVED_FIELD], |row| {
+                row.get::<_, String>(0)
+            })
             .map_err(sql_error)?;
-        rows.collect::<Result<BTreeSet<String>, _>>().map_err(sql_error)?.into_iter().collect()
+        rows.collect::<Result<BTreeSet<String>, _>>()
+            .map_err(sql_error)?
+            .into_iter()
+            .collect()
     };
     let mut states = Vec::new();
     for chunk in keys.chunks(CHUNK) {
@@ -242,8 +261,11 @@ fn album_item_tombstones(
             if !present.is_empty() {
                 continue;
             }
-            let album =
-                query_rows(conn, "SELECT space_id FROM albums WHERE id = ?", &[SqlValue::Text(album_id.clone())])?;
+            let album = query_rows(
+                conn,
+                "SELECT space_id FROM albums WHERE id = ?",
+                &[SqlValue::Text(album_id.clone())],
+            )?;
             if let Some(album) = album.first() {
                 if col_text(album, "space_id").as_deref() != Some(space_id) {
                     continue;
@@ -270,8 +292,11 @@ fn index_states(
     space_id: &str,
     remote: &HashSet<String>,
 ) -> Result<Vec<EntityState>, DomainError> {
-    let asset_ids: Vec<String> =
-        index.indexed_asset_ids(conn)?.into_iter().filter(|asset_id| remote.contains(asset_id)).collect();
+    let asset_ids: Vec<String> = index
+        .indexed_asset_ids(conn)?
+        .into_iter()
+        .filter(|asset_id| remote.contains(asset_id))
+        .collect();
     let data = index.read(conn, &asset_ids)?;
     let keys: Vec<String> = data.keys().cloned().collect();
     let mut clocks = clocks_of(conn, space_id, &SyncEntity::AssetIndex, &keys)?;
@@ -303,7 +328,13 @@ impl SQLiteFullStatePublisher {
     }
 
     pub fn with_clock(db: Database, index: Arc<AssetIndexData>, space_id: &str, now_ms: NowMs, now: Now) -> Self {
-        Self { db, index, space_id: space_id.to_owned(), now_ms, now }
+        Self {
+            db,
+            index,
+            space_id: space_id.to_owned(),
+            now_ms,
+            now,
+        }
     }
 
     pub fn space_id(&self) -> &str {
@@ -364,10 +395,13 @@ impl SQLiteFullStatePublisher {
         let (space, index) = (self.space_id.clone(), self.index.clone());
         let asset_ids = run_blocking(&self.db, move |db| {
             session_scope(db, |conn| {
-                let existing: HashSet<String> =
-                    strings(conn, "SELECT id FROM assets WHERE space_id = ?", &[SqlValue::Text(space.clone())])?
-                        .into_iter()
-                        .collect();
+                let existing: HashSet<String> = strings(
+                    conn,
+                    "SELECT id FROM assets WHERE space_id = ?",
+                    &[SqlValue::Text(space.clone())],
+                )?
+                .into_iter()
+                .collect();
                 Ok(index
                     .indexed_asset_ids(conn)?
                     .into_iter()
@@ -377,8 +411,12 @@ impl SQLiteFullStatePublisher {
         })
         .await?;
         for chunk in asset_ids.chunks(CHUNK) {
-            let (space, config, index, chunk) =
-                (self.space_id.clone(), config.clone(), self.index.clone(), chunk.to_vec());
+            let (space, config, index, chunk) = (
+                self.space_id.clone(),
+                config.clone(),
+                self.index.clone(),
+                chunk.to_vec(),
+            );
             let (now_ms, now) = (self.now_ms.clone(), self.now.clone());
             count += run_blocking(&self.db, move |db| {
                 session_scope(db, |conn| {
@@ -398,7 +436,11 @@ impl SQLiteFullStatePublisher {
 
 /// The device registry belongs to the personal space.
 fn tracked_models(space_id: &str) -> Vec<&'static TrackedModel> {
-    TRACKED_MODELS.iter().copied().filter(|tracked| space_id == PERSONAL_SPACE_ID || !tracked.is(&DEVICE)).collect()
+    TRACKED_MODELS
+        .iter()
+        .copied()
+        .filter(|tracked| space_id == PERSONAL_SPACE_ID || !tracked.is(&DEVICE))
+        .collect()
 }
 
 /// `column` (an asset or album id) names a row of `space_id`; unknown parents count as personal.
@@ -409,7 +451,10 @@ fn in_space(column: &str, parent: &str, space_id: &str) -> (String, Vec<SqlValue
             vec![SqlValue::Text(PERSONAL_SPACE_ID.to_owned())],
         )
     } else {
-        (format!("{column} IN (SELECT id FROM {parent} WHERE space_id = ?)"), vec![SqlValue::Text(space_id.to_owned())])
+        (
+            format!("{column} IN (SELECT id FROM {parent} WHERE space_id = ?)"),
+            vec![SqlValue::Text(space_id.to_owned())],
+        )
     }
 }
 
@@ -429,7 +474,9 @@ fn space_filter(tracked: &TrackedModel, space_id: &str) -> Option<(String, Vec<S
 fn strings(conn: &Connection, sql: &str, params: &[SqlValue]) -> Result<Vec<String>, DomainError> {
     let mut statement = conn.prepare(sql).map_err(sql_error)?;
     let rows = statement
-        .query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, Option<String>>(0))
+        .query_map(rusqlite::params_from_iter(params.iter()), |row| {
+            row.get::<_, Option<String>>(0)
+        })
         .map_err(sql_error)?;
     let mut values = Vec::new();
     for row in rows {
@@ -452,12 +499,24 @@ fn remote_assets(conn: &Connection, space_id: &str) -> Result<HashSet<String>, D
         "SELECT asset_id FROM blob_refs WHERE kind = ? AND backend = ? AND asset_id IS NOT NULL AND space_id = ? \
          AND {scope}"
     );
-    Ok(strings(conn, &sql, &params)?.into_iter().filter(|asset_id| !asset_id.is_empty()).collect())
+    Ok(strings(conn, &sql, &params)?
+        .into_iter()
+        .filter(|asset_id| !asset_id.is_empty())
+        .collect())
 }
 
 fn remote_blobs(conn: &Connection, space_id: &str) -> Result<HashSet<String>, DomainError> {
-    let params = [SqlValue::Text(TELEGRAM_BACKEND.to_owned()), SqlValue::Text(space_id.to_owned())];
-    Ok(strings(conn, "SELECT id FROM blob_refs WHERE backend = ? AND space_id = ?", &params)?.into_iter().collect())
+    let params = [
+        SqlValue::Text(TELEGRAM_BACKEND.to_owned()),
+        SqlValue::Text(space_id.to_owned()),
+    ];
+    Ok(strings(
+        conn,
+        "SELECT id FROM blob_refs WHERE backend = ? AND space_id = ?",
+        &params,
+    )?
+    .into_iter()
+    .collect())
 }
 
 fn publishable(tracked: &TrackedModel, row: &Row, remote: &HashSet<String>, remote_blobs: &HashSet<String>) -> bool {
@@ -490,8 +549,16 @@ struct LoadedChunk {
 impl LoadedChunk {
     fn load(conn: &Connection, tracked: &TrackedModel, rows: Vec<Row>) -> Result<Self, DomainError> {
         let ids: Vec<String> = rows.iter().filter_map(|row| col_text(row, "id")).collect();
-        let parts = if tracked.is(&BLOB) { load_parts_for(conn, &ids)? } else { HashMap::new() };
-        let packs = if tracked.is(&THUMBNAIL_PACK) { load_pack_asset_ids(conn, &ids)? } else { HashMap::new() };
+        let parts = if tracked.is(&BLOB) {
+            load_parts_for(conn, &ids)?
+        } else {
+            HashMap::new()
+        };
+        let packs = if tracked.is(&THUMBNAIL_PACK) {
+            load_pack_asset_ids(conn, &ids)?
+        } else {
+            HashMap::new()
+        };
         Ok(Self { rows, parts, packs })
     }
 
@@ -538,8 +605,16 @@ impl ModelCursor {
             conditions.push(scope);
             params.extend(scope_params);
         }
-        let filter = if conditions.is_empty() { String::new() } else { format!(" WHERE {}", conditions.join(" AND ")) };
-        let sql = format!("SELECT * FROM {}{filter} ORDER BY {} LIMIT {CHUNK}", tracked.table, key_columns.join(", "));
+        let filter = if conditions.is_empty() {
+            String::new()
+        } else {
+            format!(" WHERE {}", conditions.join(" AND "))
+        };
+        let sql = format!(
+            "SELECT * FROM {}{filter} ORDER BY {} LIMIT {CHUNK}",
+            tracked.table,
+            key_columns.join(", ")
+        );
         let rows = query_rows(conn, &sql, &params)?;
         let Some(tail) = rows.last() else {
             return Ok(None);
@@ -573,10 +648,15 @@ impl ModelCursor {
 
 /// Folder ids of a space, parents before children (then by id); cycles stop the depth walk.
 fn folder_order(conn: &Connection, space_id: &str) -> Result<Vec<String>, DomainError> {
-    let rows =
-        query_rows(conn, "SELECT id, parent_id FROM folders WHERE space_id = ?", &[SqlValue::Text(space_id.into())])?;
-    let parents: HashMap<String, Option<String>> =
-        rows.iter().filter_map(|row| col_text(row, "id").map(|id| (id, col_text(row, "parent_id")))).collect();
+    let rows = query_rows(
+        conn,
+        "SELECT id, parent_id FROM folders WHERE space_id = ?",
+        &[SqlValue::Text(space_id.into())],
+    )?;
+    let parents: HashMap<String, Option<String>> = rows
+        .iter()
+        .filter_map(|row| col_text(row, "id").map(|id| (id, col_text(row, "parent_id"))))
+        .collect();
     let mut depth: HashMap<String, i64> = HashMap::new();
     let mut ids: Vec<String> = parents.keys().cloned().collect();
     ids.sort();
@@ -612,7 +692,10 @@ fn clocks_of(
     let mut clocks: HashMap<String, BTreeMap<String, String>> = HashMap::new();
     for chunk in keys.chunks(CHUNK) {
         let marks = vec!["?"; chunk.len()].join(", ");
-        let mut params = vec![SqlValue::Text(space_id.to_owned()), SqlValue::Text(entity.as_str().to_owned())];
+        let mut params = vec![
+            SqlValue::Text(space_id.to_owned()),
+            SqlValue::Text(entity.as_str().to_owned()),
+        ];
         params.extend(chunk.iter().map(|key| SqlValue::Text(key.clone())));
         let mut statement = conn
             .prepare(&format!(
@@ -622,7 +705,11 @@ fn clocks_of(
             .map_err(sql_error)?;
         let rows = statement
             .query_map(rusqlite::params_from_iter(params.iter()), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
             })
             .map_err(sql_error)?;
         for row in rows {
@@ -679,11 +766,20 @@ mod tests {
     async fn snapshots_honour_the_hold_rule_and_order_folders_parents_first() {
         let test = TestDb::new();
         seed(&test);
-        let states: Vec<EntityState> = source(&test, PERSONAL_SPACE_ID).iter_states().try_collect().await.unwrap();
-        let ids: Vec<(String, String)> =
-            states.iter().map(|state| (state.entity.as_str().to_owned(), state.entity_id.clone())).collect();
-        let folders: Vec<&str> =
-            ids.iter().filter(|(entity, _)| entity == "folder").map(|(_, id)| id.as_str()).collect();
+        let states: Vec<EntityState> = source(&test, PERSONAL_SPACE_ID)
+            .iter_states()
+            .try_collect()
+            .await
+            .unwrap();
+        let ids: Vec<(String, String)> = states
+            .iter()
+            .map(|state| (state.entity.as_str().to_owned(), state.entity_id.clone()))
+            .collect();
+        let folders: Vec<&str> = ids
+            .iter()
+            .filter(|(entity, _)| entity == "folder")
+            .map(|(_, id)| id.as_str())
+            .collect();
         assert_eq!(folders, vec!["fld_root", "fld_child"]);
         assert!(ids.contains(&("asset".into(), "asset_remote".into())));
         assert!(!ids.contains(&("asset".into(), "asset_local".into())));
@@ -709,12 +805,19 @@ mod tests {
         );
         let source = source(&test, PERSONAL_SPACE_ID);
         let states: Vec<EntityState> = source.iter_states().try_collect().await.unwrap();
-        let tombstone = states.iter().find(|state| state.entity_id == "alb_2:asset_remote").unwrap();
+        let tombstone = states
+            .iter()
+            .find(|state| state.entity_id == "alb_2:asset_remote")
+            .unwrap();
         assert_eq!(tombstone.fields["removed"], Value::Bool(true));
         assert_eq!(tombstone.clocks["removed"], "0000000000000001-000000-dev_a");
         assert_eq!(
             source.purged().await.unwrap(),
-            vec![("asset".to_owned(), "gone".to_owned(), "0000000000000002-000000-dev_a".to_owned())]
+            vec![(
+                "asset".to_owned(),
+                "gone".to_owned(),
+                "0000000000000002-000000-dev_a".to_owned()
+            )]
         );
     }
 
@@ -735,7 +838,10 @@ mod tests {
         let count = publisher.publish_full_state().await.unwrap();
         let outbox = test.outbox();
         assert_eq!(count, outbox.len() as i64);
-        let ids: Vec<(&str, &str)> = outbox.iter().map(|(entity, id, _, _)| (entity.as_str(), id.as_str())).collect();
+        let ids: Vec<(&str, &str)> = outbox
+            .iter()
+            .map(|(entity, id, _, _)| (entity.as_str(), id.as_str()))
+            .collect();
         assert!(ids.contains(&("asset", "asset_local")));
         assert!(ids.contains(&("blob", "blob_remote")));
         assert!(!ids.contains(&("blob", "blob_local")));

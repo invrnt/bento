@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use bento_adapters::db::clock::SystemClock;
 use bento_adapters::db::engine::{create_session_factory, sqlite_url};
@@ -24,7 +24,7 @@ use bento_domain::jobs::{JobPriority, JobType};
 use bento_domain::settings::{
     EffectiveSettingsSnapshot, RestartPlan, SecretReferenceMutation, SettingSource, SettingsValidationResult,
 };
-use bento_domain::settings_registry::{choices_for, is_advanced, is_hidden, SETTINGS_BY_KEY, SETTINGS_REGISTRY};
+use bento_domain::settings_registry::{SETTINGS_BY_KEY, SETTINGS_REGISTRY, choices_for, is_advanced, is_hidden};
 use bento_domain::smart_search::LEGACY_SPACE_PREFIX;
 use bento_infrastructure::models::packaged_model_catalog;
 use bento_ports::jobs::{ClaimOptions, EnqueueOptions, JobQueuePort, SelectiveJobQueuePort};
@@ -33,9 +33,7 @@ use bento_ports::repositories::ClockPort;
 
 use crate::main_module::AppState;
 use crate::routes_common::{_settings, internal_server_error};
-use crate::routes_system::support::{
-    check_max_length, check_range, error_body, parse_body, try_app_cached,
-};
+use crate::routes_system::support::{check_max_length, check_range, error_body, parse_body, try_app_cached};
 
 const LOGGER: &str = "bento.http.settings";
 
@@ -163,7 +161,12 @@ async fn validate_settings(State(state): State<AppState>, body: Bytes) -> Respon
         return response;
     }
     let references = _secret_references(&body.secret_references);
-    let result = async { _service(&state)?.validate(&body.values, Some(&references), body.run_probes).await }.await;
+    let result = async {
+        _service(&state)?
+            .validate(&body.values, Some(&references), body.run_probes)
+            .await
+    }
+    .await;
     match result {
         Ok(result) => Json(_validation_response(&result)).into_response(),
         Err(error) => internal_server_error(&error),
@@ -227,7 +230,11 @@ async fn export_settings(State(state): State<AppState>) -> Response {
 
 fn _check_references(references: &HashMap<String, SecretReferenceRequest>) -> Result<(), Response> {
     for (key, value) in references {
-        check_max_length(&["body", "secret_references", key.as_str(), "reference"], value.reference.as_deref(), 256)?;
+        check_max_length(
+            &["body", "secret_references", key.as_str(), "reference"],
+            value.reference.as_deref(),
+            256,
+        )?;
     }
     Ok(())
 }
@@ -246,9 +253,13 @@ pub fn _service(state: &AppState) -> Result<Arc<EditableSettingsService>, Domain
         let mut policy_values: Map<String, Value> = Map::new();
         if let Some(effective) = settings.effective_snapshot() {
             for (key, item) in effective.values.iter() {
-                let Some(definition) = SETTINGS_BY_KEY.get(key.as_str()) else { continue };
+                let Some(definition) = SETTINGS_BY_KEY.get(key.as_str()) else {
+                    continue;
+                };
                 if item.source == SettingSource::Environment {
-                    let Some(alias) = definition.env_aliases.first() else { continue };
+                    let Some(alias) = definition.env_aliases.first() else {
+                        continue;
+                    };
                     let value = if definition.secret {
                         "configured".to_owned()
                     } else {
@@ -325,12 +336,17 @@ async fn _trigger_peer_backfill(state: &AppState, snapshot: &EffectiveSettingsSn
     let jobs = SQLiteJobQueue::new(session_factory.clone(), clock.clone());
     let priority = JobPriority::Embedding as i64 + 1;
 
-    let reindex_backlog =
-        jobs.backlog(ClaimOptions { types: Some(HashSet::from([JobType::Reindex])), deferral: None }).await?;
+    let reindex_backlog = jobs
+        .backlog(ClaimOptions {
+            types: Some(HashSet::from([JobType::Reindex])),
+            deferral: None,
+        })
+        .await?;
     if reindex_backlog.remaining() == 0 {
         let mut payload = Map::new();
         payload.insert("missing_only".to_owned(), Value::Bool(true));
-        jobs.enqueue(JobType::Reindex, priority, payload, EnqueueOptions::default()).await?;
+        jobs.enqueue(JobType::Reindex, priority, payload, EnqueueOptions::default())
+            .await?;
     }
 
     if _text(snapshot, "embeddings_provider", "disabled") == "managed" {
@@ -338,13 +354,18 @@ async fn _trigger_peer_backfill(state: &AppState, snapshot: &EffectiveSettingsSn
             .active_space_id()
             .await?;
         if let Some(active_space) = active_space.filter(|space| !space.starts_with(LEGACY_SPACE_PREFIX)) {
-            let reembed_backlog =
-                jobs.backlog(ClaimOptions { types: Some(HashSet::from([JobType::Reembed])), deferral: None }).await?;
+            let reembed_backlog = jobs
+                .backlog(ClaimOptions {
+                    types: Some(HashSet::from([JobType::Reembed])),
+                    deferral: None,
+                })
+                .await?;
             if reembed_backlog.remaining() == 0 {
                 let mut payload = Map::new();
                 payload.insert("space_id".to_owned(), Value::String(active_space));
                 payload.insert("phase".to_owned(), Value::String("queue".to_owned()));
-                jobs.enqueue(JobType::Reembed, priority, payload, EnqueueOptions::default()).await?;
+                jobs.enqueue(JobType::Reembed, priority, payload, EnqueueOptions::default())
+                    .await?;
             }
         }
     }
@@ -355,7 +376,13 @@ fn _secret_references(values: &HashMap<String, SecretReferenceRequest>) -> HashM
     values
         .iter()
         .map(|(key, value)| {
-            (key.clone(), SecretReferenceMutation { reference: value.reference.clone(), configured: value.configured })
+            (
+                key.clone(),
+                SecretReferenceMutation {
+                    reference: value.reference.clone(),
+                    configured: value.configured,
+                },
+            )
         })
         .collect()
 }
@@ -363,7 +390,9 @@ fn _secret_references(values: &HashMap<String, SecretReferenceRequest>) -> HashM
 pub fn _snapshot_response(snapshot: &EffectiveSettingsSnapshot) -> Value {
     let mut values = Map::new();
     for (key, item) in snapshot.values.iter() {
-        let Some(definition) = SETTINGS_BY_KEY.get(key.as_str()) else { continue };
+        let Some(definition) = SETTINGS_BY_KEY.get(key.as_str()) else {
+            continue;
+        };
         let mut entry = Map::new();
         entry.insert("source".to_owned(), json!(item.source.as_str()));
         entry.insert("locked".to_owned(), json!(item.locked));
@@ -411,8 +440,11 @@ pub fn _restart_plan_response(plan: &RestartPlan) -> Value {
 /// `409` for a revision conflict, else `400`. The request id is a fresh UUID (Python read
 /// `request.state.request_id`, which nothing sets).
 pub fn _error_response(_headers: &HeaderMap, error: &DomainError) -> Response {
-    let status =
-        if error.code == "settings_revision_conflict" { StatusCode::CONFLICT } else { StatusCode::BAD_REQUEST };
+    let status = if error.code == "settings_revision_conflict" {
+        StatusCode::CONFLICT
+    } else {
+        StatusCode::BAD_REQUEST
+    };
     error_body(status, error, uuid::Uuid::new_v4().to_string())
 }
 

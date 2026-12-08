@@ -58,11 +58,19 @@ pub struct SQLiteTrashRepository {
 impl SQLiteTrashRepository {
     /// `retention_days` defaults to `DEFAULT_TRASH_RETENTION_DAYS` in Python.
     pub fn new(db: Database, clock: Arc<dyn ClockPort>, retention_days: Option<i64>) -> Self {
-        Self { db, clock, retention_days: retention_days.unwrap_or(DEFAULT_TRASH_RETENTION_DAYS) }
+        Self {
+            db,
+            clock,
+            retention_days: retention_days.unwrap_or(DEFAULT_TRASH_RETENTION_DAYS),
+        }
     }
 
     /// Python defaults: `cursor = None`, `limit = 50`.
-    pub async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
+    pub async fn list(
+        &self,
+        cursor: Option<&str>,
+        limit: i64,
+    ) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
         let offset = decode_offset_cursor(cursor);
         let limit = limit.clamp(1, 200);
         self.db.read(|conn| {
@@ -91,10 +99,13 @@ impl SQLiteTrashRepository {
     pub async fn expired(&self, now: DateTime<Utc>, limit: i64) -> Result<Vec<TrashItem>, DomainError> {
         let cutoff = now - Duration::days(self.retention_days);
         self.db.read(|conn| {
-            let sql = format!(
-                "SELECT * FROM ({LISTING}) WHERE deleted_at <= ? ORDER BY deleted_at ASC, id ASC LIMIT ?"
-            );
-            let rows = query_listing(conn, &sql, &[Value::Text(to_db_time(&cutoff)), Value::Integer(limit.max(1))])?;
+            let sql =
+                format!("SELECT * FROM ({LISTING}) WHERE deleted_at <= ? ORDER BY deleted_at ASC, id ASC LIMIT ?");
+            let rows = query_listing(
+                conn,
+                &sql,
+                &[Value::Text(to_db_time(&cutoff)), Value::Integer(limit.max(1))],
+            )?;
             rows.into_iter().map(|row| self.item(conn, row)).collect()
         })
     }
@@ -145,8 +156,12 @@ impl SQLiteTrashRepository {
         self.db.read(|conn| {
             let marks = placeholders(asset_ids.len());
             let params = text_values(asset_ids);
-            let refs = query_blob_refs(conn, &format!("FROM blob_refs WHERE blob_refs.asset_id IN ({marks})"), &params)
-                .map_err(sql_err)?;
+            let refs = query_blob_refs(
+                conn,
+                &format!("FROM blob_refs WHERE blob_refs.asset_id IN ({marks})"),
+                &params,
+            )
+            .map_err(sql_err)?;
             let deleted: HashSet<String> = query_strings(
                 conn,
                 &format!("SELECT id FROM blob_refs WHERE asset_id IN ({marks}) AND remote_deleted_at IS NOT NULL"),
@@ -156,7 +171,10 @@ impl SQLiteTrashRepository {
             .collect();
             Ok(refs
                 .into_iter()
-                .map(|blob_ref| PurgeBlob { remote_deleted: deleted.contains(&blob_ref.id), blob_ref })
+                .map(|blob_ref| PurgeBlob {
+                    remote_deleted: deleted.contains(&blob_ref.id),
+                    blob_ref,
+                })
                 .collect())
         })
     }
@@ -206,8 +224,12 @@ impl SQLiteTrashRepository {
                 let marks = placeholders(asset_ids.len());
                 let params = text_values(asset_ids);
                 let in_assets = format!("asset_id IN ({marks})");
-                session.delete_where("thumbnails", &in_assets, &params).map_err(db_err)?;
-                session.delete_where("album_assets", &in_assets, &params).map_err(db_err)?;
+                session
+                    .delete_where("thumbnails", &in_assets, &params)
+                    .map_err(db_err)?;
+                session
+                    .delete_where("album_assets", &in_assets, &params)
+                    .map_err(db_err)?;
                 // `BlobRefModel.parts` cascades ("all, delete-orphan"): parts go first.
                 session
                     .delete_where(
@@ -221,7 +243,10 @@ impl SQLiteTrashRepository {
                 session
                     .update_where(
                         "backup_files",
-                        &[("state", Value::Text(BackupFileState::Skipped.as_str().to_owned())), ("asset_id", Value::Null)],
+                        &[
+                            ("state", Value::Text(BackupFileState::Skipped.as_str().to_owned())),
+                            ("asset_id", Value::Null),
+                        ],
                         &in_assets,
                         &params,
                     )
@@ -229,12 +254,18 @@ impl SQLiteTrashRepository {
                 let mut job_params = params.clone();
                 job_params.push(Value::Text(JobStatus::Queued.as_str().to_owned()));
                 job_params.push(Value::Text(JobStatus::Retrying.as_str().to_owned()));
-                session.delete_where("jobs", &format!("{in_assets} AND status IN (?, ?)"), &job_params).map_err(db_err)?;
-                session.delete_where("assets", &format!("id IN ({marks})"), &params).map_err(db_err)?;
+                session
+                    .delete_where("jobs", &format!("{in_assets} AND status IN (?, ?)"), &job_params)
+                    .map_err(db_err)?;
+                session
+                    .delete_where("assets", &format!("id IN ({marks})"), &params)
+                    .map_err(db_err)?;
             }
             // Children first so no row is left pointing at a deleted parent.
             for folder_id in scope.folder_ids.iter().rev() {
-                session.delete_where("folders", "id = ?", &[Value::Text(folder_id.clone())]).map_err(db_err)?;
+                session
+                    .delete_where("folders", "id = ?", &[Value::Text(folder_id.clone())])
+                    .map_err(db_err)?;
             }
             Ok(scope.top_level_ids.len() as i64)
         })
@@ -327,8 +358,11 @@ fn expand(conn: &Connection, ids: &[String]) -> Result<PurgeScope, DomainError> 
     }
     let marks = placeholders(ids.len());
     let params = text_values(ids);
-    let top_assets =
-        query_strings(conn, &format!("SELECT id FROM assets WHERE id IN ({marks}) AND deleted_at IS NOT NULL"), &params)?;
+    let top_assets = query_strings(
+        conn,
+        &format!("SELECT id FROM assets WHERE id IN ({marks}) AND deleted_at IS NOT NULL"),
+        &params,
+    )?;
     let top_folders = query_strings(
         conn,
         &format!("SELECT id FROM folders WHERE id IN ({marks}) AND deleted_at IS NOT NULL"),
@@ -341,14 +375,21 @@ fn expand(conn: &Connection, ids: &[String]) -> Result<PurgeScope, DomainError> 
     } else {
         query_strings(
             conn,
-            &format!("SELECT id FROM assets WHERE folder_id IN ({})", placeholders(folder_ids.len())),
+            &format!(
+                "SELECT id FROM assets WHERE folder_id IN ({})",
+                placeholders(folder_ids.len())
+            ),
             &text_values(&folder_ids),
         )?
     };
     let asset_ids = unique(top_assets.iter().chain(nested_assets.iter()));
     let top: HashSet<&String> = top_assets.iter().chain(top_folders.iter()).collect();
     let top_level_ids = unique(ids.iter().filter(|id| top.contains(id)));
-    Ok(PurgeScope { top_level_ids, asset_ids, folder_ids })
+    Ok(PurgeScope {
+        top_level_ids,
+        asset_ids,
+        folder_ids,
+    })
 }
 
 /// `tuple(dict.fromkeys(items))`: first occurrence order, duplicates dropped.
@@ -363,7 +404,10 @@ fn descendants(conn: &Connection, roots: &[String]) -> Result<Vec<String>, Domai
     let mut seen: HashSet<String> = roots.iter().cloned().collect();
     let mut frontier: Vec<String> = roots.to_vec();
     while !frontier.is_empty() {
-        let sql = format!("SELECT id FROM folders WHERE parent_id IN ({})", placeholders(frontier.len()));
+        let sql = format!(
+            "SELECT id FROM folders WHERE parent_id IN ({})",
+            placeholders(frontier.len())
+        );
         let children: Vec<String> = query_strings(conn, &sql, &text_values(&frontier))?
             .into_iter()
             .filter(|child| seen.insert(child.clone()))
@@ -446,7 +490,8 @@ mod tests {
     }
 
     fn count(db: &Database, sql: &str) -> i64 {
-        db.with_conn(|conn| Ok(conn.query_row(sql, [], |row| row.get(0))?)).unwrap()
+        db.with_conn(|conn| Ok(conn.query_row(sql, [], |row| row.get(0))?))
+            .unwrap()
     }
 
     fn repo(db: &Database) -> SQLiteTrashRepository {
@@ -471,9 +516,15 @@ mod tests {
         assert_eq!(items[0].id, "f1");
         assert_eq!(items[0].type_, TrashItemType::Folder);
         assert_eq!(items[0].size_bytes, 15);
-        assert_eq!(items[0].purge_at, t - TimeDelta::days(1) + TimeDelta::days(DEFAULT_TRASH_RETENTION_DAYS));
+        assert_eq!(
+            items[0].purge_at,
+            t - TimeDelta::days(1) + TimeDelta::days(DEFAULT_TRASH_RETENTION_DAYS)
+        );
         assert!(cursor.is_none());
-        assert_eq!(repo.trashed_ids(500).await.unwrap(), vec!["a3".to_owned(), "f1".to_owned()]);
+        assert_eq!(
+            repo.trashed_ids(500).await.unwrap(),
+            vec!["a3".to_owned(), "f1".to_owned()]
+        );
     }
 
     #[tokio::test]
@@ -483,7 +534,10 @@ mod tests {
         asset(&db, "old", None, 1, Some(t - TimeDelta::days(40)));
         asset(&db, "new", None, 1, Some(t - TimeDelta::days(2)));
         let expired = repo(&db).expired(t, 100).await.unwrap();
-        assert_eq!(expired.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), vec!["old"]);
+        assert_eq!(
+            expired.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
+            vec!["old"]
+        );
     }
 
     #[tokio::test]
@@ -495,11 +549,29 @@ mod tests {
         folder(&db, "parent", None, Some(t));
         asset(&db, "kept", Some("parent"), 1, Some(t));
         let repo = repo(&db);
-        let restored = repo.restore(&["child".into(), "parent".into(), "kept".into(), "missing".into()]).await.unwrap();
+        let restored = repo
+            .restore(&["child".into(), "parent".into(), "kept".into(), "missing".into()])
+            .await
+            .unwrap();
         assert_eq!(restored, 3);
-        assert_eq!(count(&db, "SELECT count(*) FROM assets WHERE id = 'child' AND folder_id IS NULL"), 1);
-        assert_eq!(count(&db, "SELECT count(*) FROM assets WHERE id = 'kept' AND folder_id = 'parent'"), 1);
-        assert_eq!(count(&db, "SELECT count(*) FROM assets WHERE deleted_at IS NOT NULL"), 0);
+        assert_eq!(
+            count(
+                &db,
+                "SELECT count(*) FROM assets WHERE id = 'child' AND folder_id IS NULL"
+            ),
+            1
+        );
+        assert_eq!(
+            count(
+                &db,
+                "SELECT count(*) FROM assets WHERE id = 'kept' AND folder_id = 'parent'"
+            ),
+            1
+        );
+        assert_eq!(
+            count(&db, "SELECT count(*) FROM assets WHERE deleted_at IS NOT NULL"),
+            0
+        );
         assert_eq!(repo.restore(&[]).await.unwrap(), 0);
     }
 
@@ -512,7 +584,10 @@ mod tests {
         asset(&db, "deep", Some("sub"), 3, None);
         asset(&db, "alive", None, 3, None);
         let repo = repo(&db);
-        let scope = repo.expand(&["top".into(), "alive".into(), "top".into()]).await.unwrap();
+        let scope = repo
+            .expand(&["top".into(), "alive".into(), "top".into()])
+            .await
+            .unwrap();
         assert_eq!(scope.top_level_ids, vec!["top".to_owned()]);
         assert_eq!(scope.asset_ids, vec!["deep".to_owned()]);
         assert_eq!(scope.folder_ids, vec!["top".to_owned(), "sub".to_owned()]);

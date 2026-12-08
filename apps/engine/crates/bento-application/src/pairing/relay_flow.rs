@@ -101,8 +101,10 @@ impl PairingCore {
             return Err(Abort::with(PairingState::Failed, "pairing_protocol").into());
         };
         self.check_relay_guest(&channel, &crypto, &join, &context).await?;
-        session.data.lock().peer =
-            Some(PairingPeer { device_name: join.device_name.clone(), platform: join.platform.as_str().to_owned() });
+        session.data.lock().peer = Some(PairingPeer {
+            device_name: join.device_name.clone(),
+            platform: join.platform.as_str().to_owned(),
+        });
         let sas = sas_of(&crypto)?;
         self.set(&session, PairingState::AwaitingApproval, Some(sas))?;
 
@@ -113,7 +115,9 @@ impl PairingCore {
                 if *kind == CommandKind::Approve {
                     break;
                 }
-                let _ = self.send(&channel, &crypto, simple_message(MessageType::Rejected)).await;
+                let _ = self
+                    .send(&channel, &crypto, simple_message(MessageType::Rejected))
+                    .await;
                 return Err(Abort::new(PairingState::Rejected, None).into());
             }
             let message = self.peer_message(event, PairingState::Expired)?;
@@ -137,9 +141,16 @@ impl PairingCore {
             &self.vault_crypto.keyring_to_bytes(&context.keyring)?,
             context.layout.vault_id.as_bytes(),
         )?;
-        self.send(&channel, &crypto, vault_grant_message(&context.layout, &sealed)).await?;
-        self.record_device(&join.device_id, &join.device_name, join.platform, &join.public_key, authorization_hash)
+        self.send(&channel, &crypto, vault_grant_message(&context.layout, &sealed))
             .await?;
+        self.record_device(
+            &join.device_id,
+            &join.device_name,
+            join.platform,
+            &join.public_key,
+            authorization_hash,
+        )
+        .await?;
         tracing::info!(target: LOG_TARGET, "pairing {} granted vault access to a new device", session.id);
         loop {
             let event = self.next(&session, session.deadline).await;
@@ -166,7 +177,13 @@ impl PairingCore {
     ) -> FlowResult {
         if let Err(error) = self.check_new_device(&join.device_id, &join.public_key, context).await {
             if error.code == "pairing_device_removed" {
-                let _ = self.send(channel, crypto, reason_message(MessageType::Rejected, DEVICE_REMOVED_REASON)).await;
+                let _ = self
+                    .send(
+                        channel,
+                        crypto,
+                        reason_message(MessageType::Rejected, DEVICE_REMOVED_REASON),
+                    )
+                    .await;
             }
             return Err(error.into());
         }
@@ -186,7 +203,8 @@ impl PairingCore {
             let current = match token.take() {
                 Some(current) => current,
                 None => {
-                    self.send(channel, crypto, simple_message(MessageType::NeedLoginToken)).await?;
+                    self.send(channel, crypto, simple_message(MessageType::NeedLoginToken))
+                        .await?;
                     let (received, ready) = self.await_login_token(session).await?;
                     if ready {
                         return Ok(None);
@@ -200,8 +218,11 @@ impl PairingCore {
             match self.account.accept_login_token(&current).await {
                 Ok(accepted) => return Ok(accepted.authorization_hash),
                 Err(error) => {
-                    reason =
-                        if error.code == "telegram_login_expired" { "expired".to_owned() } else { error.code.clone() };
+                    reason = if error.code == "telegram_login_expired" {
+                        "expired".to_owned()
+                    } else {
+                        error.code.clone()
+                    };
                     if reason != "expired" {
                         break;
                     }
@@ -210,7 +231,12 @@ impl PairingCore {
             }
         }
         tracing::info!(target: LOG_TARGET, "pairing {} could not accept the login token: {}", session.id, reason);
-        self.send(channel, crypto, reason_message(MessageType::TelegramLoginFailed, &reason)).await?;
+        self.send(
+            channel,
+            crypto,
+            reason_message(MessageType::TelegramLoginFailed, &reason),
+        )
+        .await?;
         self.set(session, PairingState::NeedsTelegramLogin, None)?;
         loop {
             let event = self.next(session, session.deadline).await;
@@ -229,7 +255,9 @@ impl PairingCore {
     }
 
     async fn await_login_token(&self, session: &Session) -> FlowResult<(Option<Vec<u8>>, bool)> {
-        let deadline = session.deadline.min(Self::now() + seconds(self.timeouts.login_token_wait));
+        let deadline = session
+            .deadline
+            .min(Self::now() + seconds(self.timeouts.login_token_wait));
         loop {
             let event = self.next(session, deadline).await;
             let Some(event) = event else {
@@ -267,7 +295,10 @@ impl PairingCore {
         if !status.authorized() {
             status = self.account.start_qr_login().await?;
         }
-        let mut login = GuestLogin { authorized: status.authorized(), ..GuestLogin::default() };
+        let mut login = GuestLogin {
+            authorized: status.authorized(),
+            ..GuestLogin::default()
+        };
         if !login.authorized {
             login.sent_token = status.qr_token.clone();
             if login.sent_token.is_none() {
@@ -278,7 +309,13 @@ impl PairingCore {
         self.send(
             &channel,
             &crypto,
-            join_request_message(&identity, &info.name, info.platform, &info.app_version, login.sent_token.as_deref()),
+            join_request_message(
+                &identity,
+                &info.name,
+                info.platform,
+                &info.app_version,
+                login.sent_token.as_deref(),
+            ),
         )
         .await?;
         let sas = sas_of(&crypto)?;
@@ -288,13 +325,18 @@ impl PairingCore {
         let mut keyring: Option<VaultKeyring> = None;
         let mut next_poll = Self::now() + seconds(self.timeouts.login_poll_interval);
         while keyring.is_none() || !login.authorized {
-            let wake = if login.authorized { session.deadline } else { session.deadline.min(next_poll) };
+            let wake = if login.authorized {
+                session.deadline
+            } else {
+                session.deadline.min(next_poll)
+            };
             let event = self.next(&session, wake).await;
             let Some(event) = event else {
                 if Self::now() >= session.deadline {
                     return Err(Abort::with(PairingState::Expired, "pairing_expired").into());
                 }
-                self.guest_poll(&session, &channel, &crypto, &mut login, keyring.is_some()).await?;
+                self.guest_poll(&session, &channel, &crypto, &mut login, keyring.is_some())
+                    .await?;
                 let interval = self.timeouts.login_poll_interval;
                 let wait = if login.want_token { interval.min(0.5) } else { interval };
                 next_poll = Self::now() + seconds(wait);
@@ -307,7 +349,8 @@ impl PairingCore {
             match message.r#type {
                 MessageType::NeedLoginToken => {
                     if login.authorized {
-                        self.send(&channel, &crypto, simple_message(MessageType::TelegramReady)).await?;
+                        self.send(&channel, &crypto, simple_message(MessageType::TelegramReady))
+                            .await?;
                     } else {
                         login.want_token = true;
                         next_poll = Self::now();
@@ -365,7 +408,8 @@ impl PairingCore {
             login.authorized = true;
             session.data.lock().telegram_login_url = None;
             if !grant_received && (login.login_failed || login.want_token) {
-                self.send(channel, crypto, simple_message(MessageType::TelegramReady)).await?;
+                self.send(channel, crypto, simple_message(MessageType::TelegramReady))
+                    .await?;
             }
             login.want_token = false;
             if session.state() == PairingState::NeedsTelegramLogin {
@@ -373,8 +417,8 @@ impl PairingCore {
             }
             return Ok(());
         }
-        let own_qr = login.login_failed
-            || (grant_received && login.grace_deadline.is_some_and(|grace| Self::now() >= grace));
+        let own_qr =
+            login.login_failed || (grant_received && login.grace_deadline.is_some_and(|grace| Self::now() >= grace));
         if login_in_flight(status.step) {
             // A cloud password (the host accepted the token) or a phone login the person started here: keep that
             // single login going; a new QR would reset it. The UI follows `/account` for the code/password step.
@@ -417,13 +461,15 @@ impl PairingCore {
         login.login_failed = true;
         login.want_token = false;
         if login.authorized {
-            self.send(channel, crypto, simple_message(MessageType::TelegramReady)).await?;
+            self.send(channel, crypto, simple_message(MessageType::TelegramReady))
+                .await?;
             return Ok(());
         }
         let mut status = self.account.poll_login().await?;
         if status.authorized() {
             login.authorized = true;
-            self.send(channel, crypto, simple_message(MessageType::TelegramReady)).await?;
+            self.send(channel, crypto, simple_message(MessageType::TelegramReady))
+                .await?;
             return Ok(());
         }
         if login_in_flight(status.step) {
@@ -462,7 +508,12 @@ impl PairingCore {
     }
 
     fn start_pump(&self, session: &Arc<Session>, channel: &Channel, crypto: &SharedCrypto, sender: PairingRole) {
-        let handle = tokio::spawn(pump(Arc::clone(session), Arc::clone(channel), Arc::clone(crypto), sender));
+        let handle = tokio::spawn(pump(
+            Arc::clone(session),
+            Arc::clone(channel),
+            Arc::clone(crypto),
+            sender,
+        ));
         session.data.lock().pump = Some(handle);
     }
 

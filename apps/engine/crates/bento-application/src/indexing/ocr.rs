@@ -28,7 +28,7 @@ use crate::work_budget::is_work_budget_exceeded;
 
 pub use bento_ports::indexing::{PDFPageRender, PDFPageRendererPort};
 
-pub use bento_ports::indexing::{PDFPageTextCatalogPort, DocumentTextPresencePort};
+pub use bento_ports::indexing::{DocumentTextPresencePort, PDFPageTextCatalogPort};
 
 /// Optional collaborators of `OCRIndexingService` (Python keyword arguments with defaults).
 #[derive(Clone)]
@@ -89,7 +89,16 @@ impl OCRIndexingService {
         clock: Arc<dyn ClockPort>,
         options: OCRIndexingOptions,
     ) -> Self {
-        Self { assets, blob_refs, resolver, provider, index, manifest, clock, options }
+        Self {
+            assets,
+            blob_refs,
+            resolver,
+            provider,
+            index,
+            manifest,
+            clock,
+            options,
+        }
     }
 
     pub async fn process_asset_ocr(&self, asset_id: &str) -> Result<Vec<OCRBlock>, DomainError> {
@@ -108,7 +117,12 @@ impl OCRIndexingService {
             return self.process_local_asset(&asset).await;
         }
 
-        let Some(source_kinds) = self.options.source_kinds.as_ref().filter(|_| self.peer_indexing_enabled()) else {
+        let Some(source_kinds) = self
+            .options
+            .source_kinds
+            .as_ref()
+            .filter(|_| self.peer_indexing_enabled())
+        else {
             tracing::info!("Skipped peer OCR of asset {}: peer indexing is disabled", asset.id);
             return Ok(Vec::new());
         };
@@ -143,7 +157,11 @@ impl OCRIndexingService {
     }
 
     /// The Python `try` body of `_process_local_asset`; `None` when OCR is off or a text layer makes it needless.
-    async fn index_local_asset(&self, asset: &Asset, pending_asset: &Asset) -> Result<Option<Vec<OCRBlock>>, DomainError> {
+    async fn index_local_asset(
+        &self,
+        asset: &Asset,
+        pending_asset: &Asset,
+    ) -> Result<Option<Vec<OCRBlock>>, DomainError> {
         if !self.provider.is_enabled().await? || self.has_text_layer(pending_asset).await? {
             self.mark_ocr_ready(pending_asset).await?;
             return Ok(None);
@@ -175,7 +193,10 @@ impl OCRIndexingService {
         }
 
         let Some(preview_ref) = self.blob_refs.latest_for_asset(&asset.id, BlobKind::Preview).await? else {
-            tracing::info!("Skipped peer OCR: preview blob is not available yet (asset {})", asset.id);
+            tracing::info!(
+                "Skipped peer OCR: preview blob is not available yet (asset {})",
+                asset.id
+            );
             return Ok(Vec::new());
         };
 
@@ -204,11 +225,15 @@ impl OCRIndexingService {
         let blocks = match &self.options.materializer {
             Some(materializer) => {
                 let source = materializer.materialize(preview_ref).await?;
-                self.provider.extract_text(&asset.id, &source.path().to_string_lossy()).await?
+                self.provider
+                    .extract_text(&asset.id, &source.path().to_string_lossy())
+                    .await?
             }
             None => {
                 let source_path = self.resolver.resolve(preview_ref)?;
-                self.provider.extract_text(&asset.id, &source_path.to_string_lossy()).await?
+                self.provider
+                    .extract_text(&asset.id, &source_path.to_string_lossy())
+                    .await?
             }
         };
         for block in &blocks {
@@ -261,7 +286,10 @@ impl OCRIndexingService {
             JobType::Embedding,
             JobPriority::Embedding as i64,
             details! {"asset_id" => asset_id},
-            EnqueueOptions { asset_id: Some(asset_id.to_string()), ..EnqueueOptions::default() },
+            EnqueueOptions {
+                asset_id: Some(asset_id.to_string()),
+                ..EnqueueOptions::default()
+            },
         )
         .await?;
         Ok(())
@@ -297,7 +325,10 @@ impl OCRIndexingService {
             .map(|block| block.text.as_str())
             .collect::<Vec<_>>()
             .join("\n");
-        let pdf_pages: Vec<(i64, String)> = pages.into_iter().map(|(page, texts)| (page, texts.join("\n"))).collect();
+        let pdf_pages: Vec<(i64, String)> = pages
+            .into_iter()
+            .map(|(page, texts)| (page, texts.join("\n")))
+            .collect();
         if let Err(error) = recorder.record_ocr(asset_id, &ocr_text, &pdf_pages, None).await {
             tracing::warn!("Could not queue the OCR result for sync: {}", error.code);
         }
@@ -305,21 +336,34 @@ impl OCRIndexingService {
 
     async fn extract_blocks(&self, asset: &Asset, source_path: &Path) -> Result<Vec<OCRBlock>, DomainError> {
         if asset.kind != AssetKind::Pdf {
-            return self.provider.extract_text(&asset.id, &source_path.to_string_lossy()).await;
+            return self
+                .provider
+                .extract_text(&asset.id, &source_path.to_string_lossy())
+                .await;
         }
         let Some(pdf_renderer) = &self.options.pdf_renderer else {
-            return Err(DomainError::validation_failed("PDF OCR renderer is not configured", None));
+            return Err(DomainError::validation_failed(
+                "PDF OCR renderer is not configured",
+                None,
+            ));
         };
 
         let mut blocks: Vec<OCRBlock> = Vec::new();
         for page in pdf_renderer.render_pages(&asset.id, source_path).await? {
-            let page_blocks = self.provider.extract_text(&asset.id, &page.image_path.to_string_lossy()).await?;
+            let page_blocks = self
+                .provider
+                .extract_text(&asset.id, &page.image_path.to_string_lossy())
+                .await?;
             let normalized: Vec<OCRBlock> = page_blocks
                 .into_iter()
                 .enumerate()
                 .map(|(index, block)| {
                     let id = page_block_id(&block, page.page_number, index);
-                    OCRBlock { id, page_number: Some(page.page_number), ..block }
+                    OCRBlock {
+                        id,
+                        page_number: Some(page.page_number),
+                        ..block
+                    }
                 })
                 .collect();
             if let Some(pdf_pages) = &self.options.pdf_pages {
@@ -367,7 +411,11 @@ impl OCRIndexingService {
 
 fn page_block_id(block: &OCRBlock, page_number: i64, index: usize) -> String {
     let suffix = format!("_p{page_number}_{index}");
-    if block.id.ends_with(&suffix) { block.id.clone() } else { format!("{}{suffix}", block.id) }
+    if block.id.ends_with(&suffix) {
+        block.id.clone()
+    } else {
+        format!("{}{suffix}", block.id)
+    }
 }
 
 #[cfg(test)]
@@ -394,7 +442,12 @@ pub(crate) mod tests {
 
     impl FakeOcrProvider {
         pub fn returning(blocks: Vec<OCRBlock>) -> Self {
-            Self { enabled: true, blocks, error: None, calls: Mutex::new(Vec::new()) }
+            Self {
+                enabled: true,
+                blocks,
+                error: None,
+                calls: Mutex::new(Vec::new()),
+            }
         }
     }
 
@@ -409,7 +462,14 @@ pub(crate) mod tests {
             if let Some(error) = &self.error {
                 return Err(error.clone());
             }
-            Ok(self.blocks.iter().map(|block| OCRBlock { asset_id: asset_id.to_string(), ..block.clone() }).collect())
+            Ok(self
+                .blocks
+                .iter()
+                .map(|block| OCRBlock {
+                    asset_id: asset_id.to_string(),
+                    ..block.clone()
+                })
+                .collect())
         }
     }
 
@@ -438,7 +498,10 @@ pub(crate) mod tests {
         }
 
         async fn search(&self, _query: &SearchQuery) -> Result<SearchResults, DomainError> {
-            Err(DomainError::validation_failed("search is not used by these tests", None))
+            Err(DomainError::validation_failed(
+                "search is not used by these tests",
+                None,
+            ))
         }
     }
 
@@ -459,7 +522,9 @@ pub(crate) mod tests {
     #[async_trait]
     impl PDFPageTextCatalogPort for Pages {
         async fn save_page_text(&self, asset_id: &str, page_number: i64, text: &str) -> Result<(), DomainError> {
-            self.items.lock().push((asset_id.to_string(), page_number, text.to_string()));
+            self.items
+                .lock()
+                .push((asset_id.to_string(), page_number, text.to_string()));
             Ok(())
         }
     }
@@ -490,7 +555,13 @@ pub(crate) mod tests {
     }
 
     fn block(id: &str, text: &str) -> OCRBlock {
-        OCRBlock { id: id.into(), asset_id: "asset_1".into(), text: text.into(), page_number: None, confidence: None }
+        OCRBlock {
+            id: id.into(),
+            asset_id: "asset_1".into(),
+            text: text.into(),
+            page_number: None,
+            confidence: None,
+        }
     }
 
     struct Kit {
@@ -513,7 +584,10 @@ pub(crate) mod tests {
         let recorder = Arc::new(FakeRecorder::default());
         let jobs = Arc::new(FakeJobs::default());
         let status = Arc::new(FakeOcrStatus::default());
-        let materializer = Arc::new(Materializer { error: None, reads: Mutex::new(Vec::new()) });
+        let materializer = Arc::new(Materializer {
+            error: None,
+            reads: Mutex::new(Vec::new()),
+        });
         let options = OCRIndexingOptions {
             index_recorder: Some(recorder.clone()),
             jobs: Some(jobs.clone()),
@@ -525,14 +599,26 @@ pub(crate) mod tests {
         let service = OCRIndexingService::new(
             assets.clone(),
             Arc::new(FakeBlobRefs::with(refs)),
-            Arc::new(FakeResolver { root: PathBuf::from("/data") }),
+            Arc::new(FakeResolver {
+                root: PathBuf::from("/data"),
+            }),
             provider.clone(),
             index.clone(),
             manifest.clone(),
             Arc::new(FakeClock::default()),
             options,
         );
-        Kit { service, assets, index, manifest, provider, recorder, jobs, status, materializer }
+        Kit {
+            service,
+            assets,
+            index,
+            manifest,
+            provider,
+            recorder,
+            jobs,
+            status,
+            materializer,
+        }
     }
 
     fn original() -> BlobRef {
@@ -546,7 +632,9 @@ pub(crate) mod tests {
     fn kinds(entries: &[(&str, &[AssetSourceKind])]) -> Arc<FakeSourceKinds> {
         let fake = FakeSourceKinds::default();
         for (asset_id, values) in entries {
-            fake.kinds.lock().insert(asset_id.to_string(), values.iter().copied().collect());
+            fake.kinds
+                .lock()
+                .insert(asset_id.to_string(), values.iter().copied().collect());
         }
         Arc::new(fake)
     }
@@ -562,9 +650,15 @@ pub(crate) mod tests {
 
         let blocks = kit.service.process_asset_ocr("asset_1").await.unwrap();
 
-        assert_eq!(blocks.iter().map(|block| block.text.clone()).collect::<Vec<_>>(), vec!["Factura 123"]);
+        assert_eq!(
+            blocks.iter().map(|block| block.text.clone()).collect::<Vec<_>>(),
+            vec!["Factura 123"]
+        );
         assert_eq!(*kit.index.blocks.lock(), blocks);
-        assert_eq!(kit.assets.saved().last().unwrap().processing_state, ProcessingState::OcrReady);
+        assert_eq!(
+            kit.assets.saved().last().unwrap().processing_state,
+            ProcessingState::OcrReady
+        );
         assert_eq!(kit.manifest.types(), vec![ManifestEventType::OcrIndexed]);
         assert_eq!(kit.recorder.ocr.lock()[0].1, "Factura 123");
     }
@@ -580,7 +674,10 @@ pub(crate) mod tests {
             OCRIndexingOptions::default(),
         );
         assert!(kit.service.process_asset_ocr("asset_1").await.unwrap().is_empty());
-        assert_eq!(kit.assets.saved().last().unwrap().processing_state, ProcessingState::OcrReady);
+        assert_eq!(
+            kit.assets.saved().last().unwrap().processing_state,
+            ProcessingState::OcrReady
+        );
     }
 
     #[tokio::test]
@@ -595,15 +692,24 @@ pub(crate) mod tests {
         );
         let error = kit.service.process_asset_ocr("asset_1").await.unwrap_err();
         assert_eq!(error.message, "ocr unavailable");
-        assert_eq!(kit.assets.current("asset_1").unwrap().processing_state, ProcessingState::FailedPartial);
+        assert_eq!(
+            kit.assets.current("asset_1").unwrap().processing_state,
+            ProcessingState::FailedPartial
+        );
     }
 
     #[tokio::test]
     async fn pdf_page_ocr_uses_renderer_and_saves_page_text() {
         let pages = Arc::new(Pages::default());
         let renderer = Renderer(vec![
-            PDFPageRender { page_number: 1, image_path: PathBuf::from("/tmp/page-1.png") },
-            PDFPageRender { page_number: 2, image_path: PathBuf::from("/tmp/page-2.png") },
+            PDFPageRender {
+                page_number: 1,
+                image_path: PathBuf::from("/tmp/page-1.png"),
+            },
+            PDFPageRender {
+                page_number: 2,
+                image_path: PathBuf::from("/tmp/page-2.png"),
+            },
         ]);
         let kit = kit(
             make_asset("asset_1", AssetKind::Pdf, ProcessingState::ThumbnailReady),
@@ -618,13 +724,22 @@ pub(crate) mod tests {
 
         let blocks = kit.service.process_asset_ocr("asset_1").await.unwrap();
 
-        assert_eq!(blocks.iter().map(|block| block.page_number).collect::<Vec<_>>(), vec![Some(1), Some(1), Some(2), Some(2)]);
+        assert_eq!(
+            blocks.iter().map(|block| block.page_number).collect::<Vec<_>>(),
+            vec![Some(1), Some(1), Some(2), Some(2)]
+        );
         assert_eq!(blocks[1].id, "ocr_page_p1_1");
         assert_eq!(
             *pages.items.lock(),
-            vec![("asset_1".to_string(), 1, "uno\ndos".to_string()), ("asset_1".to_string(), 2, "uno\ndos".to_string())]
+            vec![
+                ("asset_1".to_string(), 1, "uno\ndos".to_string()),
+                ("asset_1".to_string(), 2, "uno\ndos".to_string())
+            ]
         );
-        assert_eq!(kit.recorder.ocr.lock()[0].2, vec![(1, "uno\ndos".to_string()), (2, "uno\ndos".to_string())]);
+        assert_eq!(
+            kit.recorder.ocr.lock()[0].2,
+            vec![(1, "uno\ndos".to_string()), (2, "uno\ndos".to_string())]
+        );
     }
 
     #[tokio::test]
@@ -633,11 +748,17 @@ pub(crate) mod tests {
             make_asset("asset_1", AssetKind::Pdf, ProcessingState::ThumbnailReady),
             FakeOcrProvider::returning(vec![block("ocr_1", "ocr")]),
             vec![],
-            OCRIndexingOptions { document_text: Some(Arc::new(TextLayer(true))), ..Default::default() },
+            OCRIndexingOptions {
+                document_text: Some(Arc::new(TextLayer(true))),
+                ..Default::default()
+            },
         );
         assert!(kit.service.process_asset_ocr("asset_1").await.unwrap().is_empty());
         assert!(kit.provider.calls.lock().is_empty());
-        assert_eq!(kit.assets.current("asset_1").unwrap().processing_state, ProcessingState::OcrReady);
+        assert_eq!(
+            kit.assets.current("asset_1").unwrap().processing_state,
+            ProcessingState::OcrReady
+        );
 
         let image = make_asset("asset_1", AssetKind::Image, ProcessingState::ThumbnailReady);
         assert!(!kit.service.has_text_layer(&image).await.unwrap());
@@ -652,7 +773,10 @@ pub(crate) mod tests {
                 asset,
                 FakeOcrProvider::returning(vec![block("ocr_1", "x")]),
                 vec![original()],
-                OCRIndexingOptions { allow_peer_assets: flag(true), ..Default::default() },
+                OCRIndexingOptions {
+                    allow_peer_assets: flag(true),
+                    ..Default::default()
+                },
             );
             assert!(kit.service.process_asset_ocr("asset_1").await.unwrap().is_empty());
             assert!(kit.provider.calls.lock().is_empty());
@@ -662,12 +786,20 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn peer_ocr_skips_telegram_only_or_missing_sources_and_disabled_peer_indexing() {
         let source_kinds = kinds(&[("asset_1", &[AssetSourceKind::Telegram])]);
-        for (allow, kinds) in [(true, source_kinds.clone()), (true, kinds(&[])), (false, kinds(&[("asset_1", &[AssetSourceKind::PhoneFolder])]))] {
+        for (allow, kinds) in [
+            (true, source_kinds.clone()),
+            (true, kinds(&[])),
+            (false, kinds(&[("asset_1", &[AssetSourceKind::PhoneFolder])])),
+        ] {
             let kit = kit(
                 make_peer_asset("asset_1", AssetKind::Image, ProcessingState::Indexed),
                 FakeOcrProvider::returning(vec![block("ocr_1", "x")]),
                 vec![preview()],
-                OCRIndexingOptions { allow_peer_assets: flag(allow), source_kinds: Some(kinds), ..Default::default() },
+                OCRIndexingOptions {
+                    allow_peer_assets: flag(allow),
+                    source_kinds: Some(kinds),
+                    ..Default::default()
+                },
             );
             assert!(kit.service.process_asset_ocr("asset_1").await.unwrap().is_empty());
             assert!(kit.provider.calls.lock().is_empty());
@@ -726,7 +858,14 @@ pub(crate) mod tests {
                 ..Default::default()
             },
         );
-        assert!(no_preview.service.process_asset_ocr("asset_1").await.unwrap().is_empty());
+        assert!(
+            no_preview
+                .service
+                .process_asset_ocr("asset_1")
+                .await
+                .unwrap()
+                .is_empty()
+        );
         assert!(no_preview.materializer.reads.lock().is_empty());
 
         let done = kit(
@@ -765,8 +904,10 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn peer_image_ocr_transient_storage_error_reraises_without_marking_failed_partial() {
-        let materializer =
-            Arc::new(Materializer { error: Some(DomainError::storage_unavailable("telegram")), reads: Mutex::new(Vec::new()) });
+        let materializer = Arc::new(Materializer {
+            error: Some(DomainError::storage_unavailable("telegram")),
+            reads: Mutex::new(Vec::new()),
+        });
         let kit = kit(
             make_peer_asset("asset_1", AssetKind::Image, ProcessingState::Indexed),
             FakeOcrProvider::returning(vec![block("ocr_1", "x")]),
@@ -778,7 +919,10 @@ pub(crate) mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(kit.service.process_asset_ocr("asset_1").await.unwrap_err().code, STORAGE_UNAVAILABLE);
+        assert_eq!(
+            kit.service.process_asset_ocr("asset_1").await.unwrap_err().code,
+            STORAGE_UNAVAILABLE
+        );
         assert!(kit.assets.saved().is_empty());
         assert!(kit.status.checked.lock().is_empty());
     }

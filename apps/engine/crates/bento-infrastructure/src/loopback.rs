@@ -17,14 +17,21 @@ const LISTEN_BACKLOG: u32 = 2048;
 /// `tokio::net::TcpListener::from_std`.
 pub fn bind_loopback_listener(host: &str) -> io::Result<TcpListener> {
     if !LOOPBACK_HOSTS.contains(&host) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Only loopback listeners are allowed"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Only loopback listeners are allowed",
+        ));
     }
     let ip: IpAddr = host
         .parse()
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "Only loopback listeners are allowed"))?;
     let address = SocketAddr::new(ip, 0);
     let listener = if tokio::runtime::Handle::try_current().is_ok() {
-        let socket = if ip.is_ipv6() { tokio::net::TcpSocket::new_v6()? } else { tokio::net::TcpSocket::new_v4()? };
+        let socket = if ip.is_ipv6() {
+            tokio::net::TcpSocket::new_v6()?
+        } else {
+            tokio::net::TcpSocket::new_v4()?
+        };
         socket.bind(address)?;
         socket.listen(LISTEN_BACKLOG)?.into_std()?
     } else {

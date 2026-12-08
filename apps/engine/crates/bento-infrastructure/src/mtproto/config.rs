@@ -18,7 +18,9 @@ pub struct TelegramAppCredentials {
 impl fmt::Debug for TelegramAppCredentials {
     /// `api_hash` is `field(repr=False)` in Python.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("TelegramAppCredentials").field("api_id", &self.api_id).finish_non_exhaustive()
+        f.debug_struct("TelegramAppCredentials")
+            .field("api_id", &self.api_id)
+            .finish_non_exhaustive()
     }
 }
 
@@ -37,7 +39,10 @@ pub fn load_credentials(settings: &Settings) -> Result<TelegramAppCredentials, D
         return Err(DomainError::telegram_not_available());
     }
     let api_id: i32 = api_id.parse().map_err(|_| DomainError::telegram_not_available())?;
-    Ok(TelegramAppCredentials { api_id, api_hash: api_hash.to_string() })
+    Ok(TelegramAppCredentials {
+        api_id,
+        api_hash: api_hash.to_string(),
+    })
 }
 
 /// The operating system as Telegram lists it under the session (e.g. `Linux 6.8`).
@@ -81,7 +86,13 @@ mod tests {
             ..Settings::default()
         };
         let credentials = load_credentials(&valid).unwrap();
-        assert_eq!(credentials, TelegramAppCredentials { api_id: 12345, api_hash: "0123abcd".to_string() });
+        assert_eq!(
+            credentials,
+            TelegramAppCredentials {
+                api_id: 12345,
+                api_hash: "0123abcd".to_string()
+            }
+        );
         assert!(!format!("{credentials:?}").contains("0123abcd"));
         assert!(!system_version().is_empty());
     }

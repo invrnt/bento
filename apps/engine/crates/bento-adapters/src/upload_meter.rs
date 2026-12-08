@@ -35,7 +35,11 @@ struct MeterState {
 
 impl MeterState {
     fn prune(&mut self, now: f64) {
-        while self.samples.front().is_some_and(|(at, _)| *at < now - RATE_WINDOW_SECONDS) {
+        while self
+            .samples
+            .front()
+            .is_some_and(|(at, _)| *at < now - RATE_WINDOW_SECONDS)
+        {
             self.samples.pop_front();
         }
     }

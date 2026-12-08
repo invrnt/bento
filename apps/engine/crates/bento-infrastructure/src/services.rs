@@ -20,8 +20,8 @@ use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 
 use bento_adapters::android::host::AndroidHost;
-use bento_adapters::db::clock::SystemClock;
 use bento_adapters::db::Database;
+use bento_adapters::db::clock::SystemClock;
 use bento_adapters::device::{NullNotifier, PermissiveDeviceConditions, UnavailableContentImports};
 use bento_adapters::device_state::{SQLiteDevicePolicySource, SQLiteRunNowState};
 use bento_adapters::device_zone::SystemTimeZone;
@@ -58,8 +58,8 @@ use bento_ports::vault::VaultSessionPort;
 
 use crate::mtproto::wiring;
 use crate::runtime::TelegramRuntime;
-use crate::settings::{settings_database_path, Settings};
-use crate::storage_pipeline::{get_storage_pipeline, reset_storage_pipeline, StoragePipelineComponents};
+use crate::settings::{Settings, settings_database_path};
+use crate::storage_pipeline::{StoragePipelineComponents, get_storage_pipeline, reset_storage_pipeline};
 
 /// Which job classes device conditions hold back right now (Python's `JobEligibilitySource` protocol).
 pub trait JobEligibilitySource: Send + Sync {
@@ -138,7 +138,10 @@ static SYNC_STATUS_PROVIDERS: Lazy<Mutex<HashMap<SyncStatusKey, Arc<SyncStatusSe
 ///
 /// Fails only when the app database cannot be opened.
 pub fn get_sync_status_provider(settings: &Settings) -> Result<Arc<dyn SyncStatusProviderPort>, DomainError> {
-    let key = (settings.storage_backend.as_str().to_owned(), resolved(&settings_database_path(settings)));
+    let key = (
+        settings.storage_backend.as_str().to_owned(),
+        resolved(&settings_database_path(settings)),
+    );
     if let Some(provider) = SYNC_STATUS_PROVIDERS.lock().get(&key) {
         return Ok(provider.clone());
     }
@@ -208,7 +211,11 @@ pub fn get_content_imports(settings: &Settings) -> Arc<dyn ContentImportsPort> {
 
 /// The phone's MediaStore (Android only); `None` elsewhere, where backup sources are folders.
 pub fn get_media_library(settings: &Settings) -> Option<Arc<dyn MediaLibraryPort>> {
-    android_host(settings).and_then(|host| host.media_library.clone().map(|library| library as Arc<dyn MediaLibraryPort>))
+    android_host(settings).and_then(|host| {
+        host.media_library
+            .clone()
+            .map(|library| library as Arc<dyn MediaLibraryPort>)
+    })
 }
 
 /// The device's IANA zone for capture-time resolution: the conditions bridge on Android, the OS elsewhere.
@@ -248,7 +255,10 @@ pub fn get_media_generator(settings: &Settings, cache_dir: &Path) -> Arc<dyn Med
     use bento_adapters::media::LocalMediaGenerator;
 
     if let Some(bridge) = android_host(settings).and_then(|host| host.media_tools_bridge()) {
-        return Arc::new(bento_adapters::android::media_tools::BridgeMediaGenerator::new(bridge, cache_dir.to_path_buf()));
+        return Arc::new(bento_adapters::android::media_tools::BridgeMediaGenerator::new(
+            bridge,
+            cache_dir.to_path_buf(),
+        ));
     }
     Arc::new(LocalMediaGenerator::new(cache_dir.to_path_buf()))
 }
@@ -260,7 +270,11 @@ pub fn get_pdf_page_renderer(settings: &Settings, output_dir: &Path) -> Arc<dyn 
             output_dir.to_path_buf(),
         ));
     }
-    Arc::new(bento_adapters::ocr::Pypdfium2PDFPageRenderer::new(output_dir.to_path_buf(), 2.0, None))
+    Arc::new(bento_adapters::ocr::Pypdfium2PDFPageRenderer::new(
+        output_dir.to_path_buf(),
+        2.0,
+        None,
+    ))
 }
 
 /// Plain text everywhere; PDF text layers where pdfium is available (desktop, Docker). The Android engine does not
@@ -286,7 +300,12 @@ pub fn get_ocr_provider(settings: &Settings) -> Arc<dyn OCRProviderPort> {
 
     match settings.ocr_provider.as_str() {
         "rapidocr" => {
-            return Arc::new(RapidOCRAdapter::new(None, None, Some(PathBuf::from(&settings.data_dir)), None));
+            return Arc::new(RapidOCRAdapter::new(
+                None,
+                None,
+                Some(PathBuf::from(&settings.data_dir)),
+                None,
+            ));
         }
         "mock" => return Arc::new(MockOCRAdapter::default()),
         "mlkit" => {
@@ -323,7 +342,10 @@ pub fn get_job_eligibility(settings: &Settings) -> Result<Arc<dyn JobEligibility
 }
 
 fn resolved(path: &Path) -> String {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().into_owned()
+    std::fs::canonicalize(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
 }
 
 // The composition root ---------------------------------------------------------------------------------------------
@@ -386,15 +408,11 @@ impl Services {
     /// database handle opens connections on first use, like the Python session factory.
     pub fn new(settings: Settings) -> Result<Self, DomainError> {
         let settings = Arc::new(settings);
-        let storage_backend: StorageBackend = settings
-            .storage_backend
-            .as_str()
-            .parse()
-            .map_err(|_| DomainError {
-                code: "invalid_settings".to_owned(),
-                message: format!("Unknown storage backend: {}", settings.storage_backend.as_str()),
-                details: Default::default(),
-            })?;
+        let storage_backend: StorageBackend = settings.storage_backend.as_str().parse().map_err(|_| DomainError {
+            code: "invalid_settings".to_owned(),
+            message: format!("Unknown storage backend: {}", settings.storage_backend.as_str()),
+            details: Default::default(),
+        })?;
         let data_dir = PathBuf::from(&settings.data_dir);
         let database = wiring::try_session_factory(&settings)?;
         let clock = Arc::new(SystemClock::default());
@@ -408,8 +426,11 @@ impl Services {
         let assets = Arc::new(SQLiteAssetRepository::new(database.clone()));
         let folders = Arc::new(SQLiteFolderRepository::new(database.clone()));
         let albums = Arc::new(SQLiteAlbumRepository::new(database.clone()));
-        let manifest =
-            Arc::new(SQLiteManifestJournal::new(database.clone(), clock_port.clone(), data_dir.join("journal")));
+        let manifest = Arc::new(SQLiteManifestJournal::new(
+            database.clone(),
+            clock_port.clone(),
+            data_dir.join("journal"),
+        ));
         let jobs_queue = Arc::new(SQLiteJobQueue::new(database.clone(), clock_port.clone()));
         let drive = Arc::new(DriveUseCases::new(
             assets.clone(),
@@ -566,5 +587,4 @@ mod tests {
         // `mlkit` without an Android host falls back to the disabled adapter (no panic, no bridge).
         let _provider = get_ocr_provider(&desktop);
     }
-
 }

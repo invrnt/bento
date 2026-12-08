@@ -129,7 +129,12 @@ pub struct AssetContentOptions {
 
 impl Default for AssetContentOptions {
     fn default() -> Self {
-        Self { sources: None, tracker: None, on_cache_growth: None, full_fetch_threshold: FULL_FETCH_THRESHOLD_BYTES }
+        Self {
+            sources: None,
+            tracker: None,
+            on_cache_growth: None,
+            full_fetch_threshold: FULL_FETCH_THRESHOLD_BYTES,
+        }
     }
 }
 
@@ -220,7 +225,12 @@ impl AssetContentService {
             path = Some(self.blob_path(&blob_ref).await?);
         }
         let size_bytes = blob_ref.size_bytes;
-        Ok(ContentSource { asset, blob_ref, size_bytes, path })
+        Ok(ContentSource {
+            asset,
+            blob_ref,
+            size_bytes,
+            path,
+        })
     }
 
     pub async fn read_source_range(
@@ -246,7 +256,10 @@ impl AssetContentService {
         }
         let store = self.require_remote()?;
         let token = self.tracker.start(length);
-        let transfer = TrackedTransfer { tracker: &self.tracker, token: Some(token) };
+        let transfer = TrackedTransfer {
+            tracker: &self.tracker,
+            token: Some(token),
+        };
         let data = store.read_range(&source.blob_ref, start, length).await?;
         self.tracker.advance(token, data.len() as i64);
         drop(transfer);
@@ -304,18 +317,36 @@ impl AssetContentService {
         let store = self.require_remote()?;
         let destination = self.cache.path_for(&blob_ref.id);
         if let Some(parent) = destination.parent() {
-            tokio::fs::create_dir_all(parent).await.map_err(|error| io_error("cache", error))?;
+            tokio::fs::create_dir_all(parent)
+                .await
+                .map_err(|error| io_error("cache", error))?;
         }
-        let name = destination.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = destination
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let partial_path = destination.with_file_name(format!(".{name}.{}.partial", uuid::Uuid::new_v4().simple()));
-        let mut partial = PartialFile { path: partial_path.clone(), armed: true };
+        let mut partial = PartialFile {
+            path: partial_path.clone(),
+            armed: true,
+        };
         let track = !is_background_download(&blob_ref.kind);
-        let token = if track { Some(self.tracker.start(blob_ref.size_bytes)) } else { None };
-        let _transfer = TrackedTransfer { tracker: &self.tracker, token };
+        let token = if track {
+            Some(self.tracker.start(blob_ref.size_bytes))
+        } else {
+            None
+        };
+        let _transfer = TrackedTransfer {
+            tracker: &self.tracker,
+            token,
+        };
 
         let downloaded = store.download(blob_ref, &partial_path).await?;
         if downloaded != partial_path {
-            partial = PartialFile { path: downloaded.clone(), armed: true };
+            partial = PartialFile {
+                path: downloaded.clone(),
+                armed: true,
+            };
         }
         let hashed = downloaded.clone();
         let (size, sha256) = tokio::task::spawn_blocking(move || size_and_sha256(&hashed))
@@ -329,11 +360,15 @@ impl AssetContentService {
         if let Some(token) = token {
             self.tracker.advance(token, size);
         }
-        tokio::fs::rename(&downloaded, &destination).await.map_err(|error| io_error("cache", error))?;
+        tokio::fs::rename(&downloaded, &destination)
+            .await
+            .map_err(|error| io_error("cache", error))?;
         partial.armed = false;
         drop(partial);
         drop(_transfer);
-        self.cache.register(&blob_ref.id, &destination, blob_ref.size_bytes).await?;
+        self.cache
+            .register(&blob_ref.id, &destination, blob_ref.size_bytes)
+            .await?;
         Ok(destination)
     }
 
@@ -376,7 +411,9 @@ fn read_file_range(path: &Path, start: i64, length: i64) -> io::Result<Vec<u8>> 
     let mut handle = File::open(path)?;
     handle.seek(SeekFrom::Start(u64::try_from(start).unwrap_or(0)))?;
     let mut buffer = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
-    handle.take(u64::try_from(length).unwrap_or(0)).read_to_end(&mut buffer)?;
+    handle
+        .take(u64::try_from(length).unwrap_or(0))
+        .read_to_end(&mut buffer)?;
     Ok(buffer)
 }
 
@@ -436,8 +473,14 @@ mod tests {
         let removed = directory.path().join("removed");
         std::fs::write(&kept, b"x").unwrap();
         std::fs::write(&removed, b"x").unwrap();
-        drop(PartialFile { path: removed.clone(), armed: true });
-        drop(PartialFile { path: kept.clone(), armed: false });
+        drop(PartialFile {
+            path: removed.clone(),
+            armed: true,
+        });
+        drop(PartialFile {
+            path: kept.clone(),
+            armed: false,
+        });
         assert!(!removed.exists());
         assert!(kept.exists());
     }

@@ -30,7 +30,7 @@ use bento_ports::telegram::VaultTransportPort;
 use bento_ports::vault::VaultSessionPort;
 
 use crate::ingestion::UploadedAssetFile;
-use crate::upload::{source_hint, UploadAssetResult};
+use crate::upload::{UploadAssetResult, source_hint};
 use crate::vault::VaultStatePort;
 
 pub const SUCCESS_REACTIONS: [&str; 2] = ["✅", "👍"];
@@ -134,7 +134,10 @@ impl InboxService {
         let mut deferred = false;
         for item in transport.list_inbox(layout, cursor, SCAN_LIMIT).await? {
             if self.items.get(item.message_id).await?.is_none() {
-                let has_result = item.reactions.iter().any(|reaction| RESULT_REACTIONS.contains(&reaction.as_str()));
+                let has_result = item
+                    .reactions
+                    .iter()
+                    .any(|reaction| RESULT_REACTIONS.contains(&reaction.as_str()));
                 if has_result || self.claimed_elsewhere(&item, now) {
                     self.record(item.message_id, InboxState::Skipped, None, None).await?;
                 } else if now - item.date < delay {
@@ -166,10 +169,14 @@ impl InboxService {
         }
         let context = self.vault.require().await?;
         let transport = self.require_transport()?;
-        tokio::fs::create_dir_all(&self.temp_dir).await.map_err(|_| DomainError::storage_unavailable("filesystem"))?;
+        tokio::fs::create_dir_all(&self.temp_dir)
+            .await
+            .map_err(|_| DomainError::storage_unavailable("filesystem"))?;
         let temp_path = new_temp_file(&self.temp_dir, "inbox-").await?;
         let outcome = async {
-            transport.download_inbox_item(&context.layout, message_id, &temp_path).await?;
+            transport
+                .download_inbox_item(&context.layout, message_id, &temp_path)
+                .await?;
             let filename = match job.payload.get("filename") {
                 Some(Value::String(name)) if !name.is_empty() => name.clone(),
                 _ => format!("telegram-{message_id}"),
@@ -195,8 +202,10 @@ impl InboxService {
                 return Err(exc);
             }
         };
-        self.react(transport.as_ref(), &context.layout, message_id, &SUCCESS_REACTIONS).await;
-        self.record(message_id, InboxState::Done, Some(result.asset.id.clone()), None).await?;
+        self.react(transport.as_ref(), &context.layout, message_id, &SUCCESS_REACTIONS)
+            .await;
+        self.record(message_id, InboxState::Done, Some(result.asset.id.clone()), None)
+            .await?;
         if self.keep <= Duration::zero() {
             self.cleanup().await?;
         }
@@ -210,14 +219,18 @@ impl InboxService {
         let (Some(context), Some(transport)) = (context, transport) else {
             return Ok(0);
         };
-        let due = self.items.in_state(InboxState::Done, Some(self.clock.now() - self.keep), 100).await?;
+        let due = self
+            .items
+            .in_state(InboxState::Done, Some(self.clock.now() - self.keep), 100)
+            .await?;
         if due.is_empty() {
             return Ok(0);
         }
         let ids: Vec<i64> = due.iter().map(|record| record.message_id).collect();
         transport.delete_inbox_items(&context.layout, &ids).await?;
         for record in &due {
-            self.record(record.message_id, InboxState::Deleted, record.asset_id.clone(), None).await?;
+            self.record(record.message_id, InboxState::Deleted, record.asset_id.clone(), None)
+                .await?;
         }
         Ok(due.len() as i64)
     }
@@ -240,7 +253,12 @@ impl InboxService {
         payload.insert("filename".to_string(), Value::from(item.filename.clone()));
         payload.insert("mime_type".to_string(), Value::from(item.mime_type.clone()));
         self.jobs
-            .enqueue(JobType::InboxImport, JobPriority::BlobAsset.value(), payload, EnqueueOptions::default())
+            .enqueue(
+                JobType::InboxImport,
+                JobPriority::BlobAsset.value(),
+                payload,
+                EnqueueOptions::default(),
+            )
             .await?;
         Ok(())
     }
@@ -293,7 +311,11 @@ impl InboxService {
     async fn rank(&self, device_id: &str) -> Result<i64, DomainError> {
         let mut active = self.devices.list(false).await?;
         active.sort_by(|a, b| (a.added_at, &a.id).cmp(&(b.added_at, &b.id)));
-        Ok(active.iter().position(|device| device.id == device_id).map(|index| index as i64).unwrap_or(0))
+        Ok(active
+            .iter()
+            .position(|device| device.id == device_id)
+            .map(|index| index as i64)
+            .unwrap_or(0))
     }
 
     fn claimed_elsewhere(&self, item: &InboxItem, now: DateTime<Utc>) -> bool {
@@ -359,7 +381,12 @@ pub(crate) fn telegram_upload(
 pub(crate) async fn new_temp_file(dir: &Path, prefix: &str) -> Result<PathBuf, DomainError> {
     for _ in 0..16 {
         let path = dir.join(format!("{prefix}{}", uuid::Uuid::new_v4().simple()));
-        match tokio::fs::OpenOptions::new().write(true).create_new(true).open(&path).await {
+        match tokio::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .await
+        {
             Ok(_) => return Ok(path),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(_) => return Err(DomainError::storage_unavailable("filesystem")),
@@ -381,7 +408,7 @@ pub(crate) async fn remove_temp_file(path: &Path) {
 mod tests {
     use super::*;
     use crate::vault::tests_support::{
-        ready_device, Cloud, FailingIngestion, MemoryInboxItems, MemoryJobs, TestDevice,
+        Cloud, FailingIngestion, MemoryInboxItems, MemoryJobs, TestDevice, ready_device,
     };
 
     struct Harness {
@@ -412,7 +439,14 @@ mod tests {
             keep_hours,
         );
         let inbox_id = device.vault.require().await.unwrap().layout.inbox_channel_id;
-        Harness { service, jobs, items, device, inbox_id, _temp: temp }
+        Harness {
+            service,
+            jobs,
+            items,
+            device,
+            inbox_id,
+            _temp: temp,
+        }
     }
 
     #[tokio::test]
@@ -443,7 +477,13 @@ mod tests {
     async fn failed_imports_react_with_a_warning_and_are_recorded() {
         let cloud = Cloud::new();
         let h = harness(&cloud, 24, Arc::new(FailingIngestion::new("upload_too_large"))).await;
-        let message_id = cloud.post_inbox(h.inbox_id, "big.bin", "application/octet-stream", h.device.clock.now(), &[]);
+        let message_id = cloud.post_inbox(
+            h.inbox_id,
+            "big.bin",
+            "application/octet-stream",
+            h.device.clock.now(),
+            &[],
+        );
         h.service.scan().await.unwrap();
         let job = h.jobs.jobs().remove(0);
 
@@ -466,10 +506,16 @@ mod tests {
         let mut job = h.jobs.jobs().remove(0);
 
         assert!(h.service.import_item(&job).await.is_err());
-        assert_eq!(h.items.get(message_id).await.unwrap().unwrap().state, InboxState::Queued);
+        assert_eq!(
+            h.items.get(message_id).await.unwrap().unwrap().state,
+            InboxState::Queued
+        );
         job.attempts = job.max_attempts - 1;
         assert!(h.service.import_item(&job).await.is_err());
-        assert_eq!(h.items.get(message_id).await.unwrap().unwrap().state, InboxState::Failed);
+        assert_eq!(
+            h.items.get(message_id).await.unwrap().unwrap().state,
+            InboxState::Failed
+        );
     }
 
     #[tokio::test]

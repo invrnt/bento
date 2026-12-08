@@ -29,7 +29,7 @@ use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
 use bento_domain::errors::DomainError;
 
-use crate::db::models::{primary_key_of, quote_ident, Model, ModelValues};
+use crate::db::models::{Model, ModelValues, primary_key_of, quote_ident};
 
 /// Alembic revision that `schema.sql` describes.
 pub const ALEMBIC_HEAD: &str = "0016_folder_pin_position";
@@ -117,7 +117,10 @@ pub fn sqlite_url(path: impl AsRef<Path>) -> String {
 
 /// The file path of a `sqlite:///...` URL (a bare path is returned as is).
 pub fn sqlite_path_from_url(url: &str) -> PathBuf {
-    let path = url.strip_prefix("sqlite:///").or_else(|| url.strip_prefix("sqlite+pysqlite:///")).unwrap_or(url);
+    let path = url
+        .strip_prefix("sqlite:///")
+        .or_else(|| url.strip_prefix("sqlite+pysqlite:///"))
+        .unwrap_or(url);
     // Windows URLs look like `sqlite:///C:/...`; POSIX ones lost their leading `/` to the prefix.
     if cfg!(windows) || path.starts_with('/') || path.get(1..2) == Some(":") {
         PathBuf::from(path)
@@ -175,7 +178,9 @@ pub fn add_session_factory_hook(hook: SessionFactoryHook) {
 }
 
 pub fn remove_session_factory_hook(hook: &SessionFactoryHook) {
-    SESSION_FACTORY_HOOKS.lock().retain(|existing| !Arc::ptr_eq(existing, hook));
+    SESSION_FACTORY_HOOKS
+        .lock()
+        .retain(|existing| !Arc::ptr_eq(existing, hook));
 }
 
 struct Inner {
@@ -194,7 +199,10 @@ pub struct Database {
 
 impl std::fmt::Debug for Database {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("Database").field("path", &self.inner.path).finish()
+        formatter
+            .debug_struct("Database")
+            .field("path", &self.inner.path)
+            .finish()
     }
 }
 
@@ -261,7 +269,10 @@ impl Database {
             } else {
                 let found = current_revision(&connection)?;
                 if found.as_deref() != Some(head_revision()) {
-                    return Err(DbError::SchemaRevision { found, expected: head_revision().to_string() });
+                    return Err(DbError::SchemaRevision {
+                        found,
+                        expected: head_revision().to_string(),
+                    });
                 }
             }
             database.release(connection);
@@ -314,7 +325,10 @@ impl Database {
             Some(connection) => connection,
             None => self.connect()?,
         };
-        Ok(PooledConnection { connection: Some(connection), inner: &self.inner })
+        Ok(PooledConnection {
+            connection: Some(connection),
+            inner: &self.inner,
+        })
     }
 
     /// Run `f` on a pooled connection in autocommit mode (reads, or writes that need no hooks).
@@ -512,7 +526,11 @@ impl Session<'_> {
 
     /// `session.add(model)`: INSERT these column values.
     pub fn insert(&mut self, table: &str, values: &[(&str, Value)]) -> Result<(), DbError> {
-        let columns = values.iter().map(|(column, _)| quote_ident(column)).collect::<Vec<_>>().join(", ");
+        let columns = values
+            .iter()
+            .map(|(column, _)| quote_ident(column))
+            .collect::<Vec<_>>()
+            .join(", ");
         let marks = vec!["?"; values.len()].join(", ");
         self.tx.execute(
             &format!("INSERT INTO {} ({columns}) VALUES ({marks})", quote_ident(table)),
@@ -520,7 +538,12 @@ impl Session<'_> {
         )?;
         if self.capture {
             let key = key_from_values(table, values);
-            self.changes.push(RowChange { table: table.to_string(), op: RowOp::Insert, key, before: None });
+            self.changes.push(RowChange {
+                table: table.to_string(),
+                op: RowOp::Insert,
+                key,
+                before: None,
+            });
         }
         Ok(())
     }
@@ -531,23 +554,47 @@ impl Session<'_> {
         let primary_key = primary_key_of(table)
             .ok_or_else(|| DbError::invalid(format!("table {table} has no registered primary key")))?;
         let key = key_from_values(table, values);
-        let before = if self.capture { self.row_by_key(table, primary_key, &key)? } else { None };
-        let columns = values.iter().map(|(column, _)| quote_ident(column)).collect::<Vec<_>>().join(", ");
+        let before = if self.capture {
+            self.row_by_key(table, primary_key, &key)?
+        } else {
+            None
+        };
+        let columns = values
+            .iter()
+            .map(|(column, _)| quote_ident(column))
+            .collect::<Vec<_>>()
+            .join(", ");
         let marks = vec!["?"; values.len()].join(", ");
         let updates = values
             .iter()
             .filter(|(column, _)| !primary_key.contains(column))
             .map(|(column, _)| format!("{0} = excluded.{0}", quote_ident(column)))
             .collect::<Vec<_>>();
-        let conflict = primary_key.iter().map(|column| quote_ident(column)).collect::<Vec<_>>().join(", ");
-        let action = if updates.is_empty() { "NOTHING".to_string() } else { format!("UPDATE SET {}", updates.join(", ")) };
+        let conflict = primary_key
+            .iter()
+            .map(|column| quote_ident(column))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let action = if updates.is_empty() {
+            "NOTHING".to_string()
+        } else {
+            format!("UPDATE SET {}", updates.join(", "))
+        };
         self.tx.execute(
-            &format!("INSERT INTO {} ({columns}) VALUES ({marks}) ON CONFLICT ({conflict}) DO {action}", quote_ident(table)),
+            &format!(
+                "INSERT INTO {} ({columns}) VALUES ({marks}) ON CONFLICT ({conflict}) DO {action}",
+                quote_ident(table)
+            ),
             rusqlite::params_from_iter(values.iter().map(|(_, value)| value)),
         )?;
         if self.capture {
             let op = if before.is_some() { RowOp::Update } else { RowOp::Insert };
-            self.changes.push(RowChange { table: table.to_string(), op, key, before });
+            self.changes.push(RowChange {
+                table: table.to_string(),
+                op,
+                key,
+                before,
+            });
         }
         Ok(())
     }
@@ -562,14 +609,26 @@ impl Session<'_> {
     ) -> Result<usize, DbError> {
         if self.capture {
             for (key, before) in self.rows_where(table, where_sql, params)? {
-                self.changes.push(RowChange { table: table.to_string(), op: RowOp::Update, key, before: Some(before) });
+                self.changes.push(RowChange {
+                    table: table.to_string(),
+                    op: RowOp::Update,
+                    key,
+                    before: Some(before),
+                });
             }
         }
-        let assignments = set.iter().map(|(column, _)| format!("{} = ?", quote_ident(column))).collect::<Vec<_>>();
+        let assignments = set
+            .iter()
+            .map(|(column, _)| format!("{} = ?", quote_ident(column)))
+            .collect::<Vec<_>>();
         let mut bound: Vec<&Value> = set.iter().map(|(_, value)| value).collect();
         bound.extend(params.iter());
         let changed = self.tx.execute(
-            &format!("UPDATE {} SET {} WHERE {where_sql}", quote_ident(table), assignments.join(", ")),
+            &format!(
+                "UPDATE {} SET {} WHERE {where_sql}",
+                quote_ident(table),
+                assignments.join(", ")
+            ),
             rusqlite::params_from_iter(bound),
         )?;
         Ok(changed)
@@ -579,7 +638,12 @@ impl Session<'_> {
     pub fn delete_where(&mut self, table: &str, where_sql: &str, params: &[Value]) -> Result<usize, DbError> {
         if self.capture {
             for (key, before) in self.rows_where(table, where_sql, params)? {
-                self.changes.push(RowChange { table: table.to_string(), op: RowOp::Delete, key, before: Some(before) });
+                self.changes.push(RowChange {
+                    table: table.to_string(),
+                    op: RowOp::Delete,
+                    key,
+                    before: Some(before),
+                });
             }
         }
         let deleted = self.tx.execute(
@@ -617,7 +681,12 @@ impl Session<'_> {
         Ok(rows.into_iter().next())
     }
 
-    fn rows_where(&self, table: &str, where_sql: &str, params: &[Value]) -> Result<Vec<(Vec<Value>, RowValues)>, DbError> {
+    fn rows_where(
+        &self,
+        table: &str,
+        where_sql: &str,
+        params: &[Value],
+    ) -> Result<Vec<(Vec<Value>, RowValues)>, DbError> {
         let rows = self.select_rows(table, where_sql, params)?;
         let primary_key = primary_key_of(table).unwrap_or(&[]);
         Ok(rows
@@ -625,7 +694,12 @@ impl Session<'_> {
             .map(|row| {
                 let key = primary_key
                     .iter()
-                    .map(|column| row.iter().find(|(name, _)| name == column).map(|(_, value)| value.clone()).unwrap_or(Value::Null))
+                    .map(|column| {
+                        row.iter()
+                            .find(|(name, _)| name == column)
+                            .map(|(_, value)| value.clone())
+                            .unwrap_or(Value::Null)
+                    })
                     .collect();
                 (key, row)
             })
@@ -633,8 +707,14 @@ impl Session<'_> {
     }
 
     fn select_rows(&self, table: &str, where_sql: &str, params: &[Value]) -> Result<Vec<RowValues>, DbError> {
-        let mut statement = self.tx.prepare(&format!("SELECT * FROM {} WHERE {where_sql}", quote_ident(table)))?;
-        let names: Vec<String> = statement.column_names().into_iter().map(|name| name.to_string()).collect();
+        let mut statement = self
+            .tx
+            .prepare(&format!("SELECT * FROM {} WHERE {where_sql}", quote_ident(table)))?;
+        let names: Vec<String> = statement
+            .column_names()
+            .into_iter()
+            .map(|name| name.to_string())
+            .collect();
         let mut rows = statement.query(rusqlite::params_from_iter(params.iter()))?;
         let mut found = Vec::new();
         while let Some(row) = rows.next()? {
@@ -666,14 +746,24 @@ fn borrow_values(values: &ModelValues) -> Vec<(&str, Value)> {
 }
 
 fn key_condition(primary_key: &[&str]) -> String {
-    primary_key.iter().map(|column| format!("{} = ?", quote_ident(column))).collect::<Vec<_>>().join(" AND ")
+    primary_key
+        .iter()
+        .map(|column| format!("{} = ?", quote_ident(column)))
+        .collect::<Vec<_>>()
+        .join(" AND ")
 }
 
 fn key_from_values(table: &str, values: &[(&str, Value)]) -> Vec<Value> {
     primary_key_of(table)
         .unwrap_or(&[])
         .iter()
-        .map(|key| values.iter().find(|(column, _)| column == key).map(|(_, value)| value.clone()).unwrap_or(Value::Null))
+        .map(|key| {
+            values
+                .iter()
+                .find(|(column, _)| column == key)
+                .map(|(_, value)| value.clone())
+                .unwrap_or(Value::Null)
+        })
         .collect()
 }
 
@@ -755,7 +845,11 @@ pub fn upgrade(connection: &mut Connection) -> Result<UpgradeOutcome, DbError> {
     let before = current_revision(connection)?;
     let head = head_revision();
     if before.as_deref() == Some(head) {
-        return Ok(UpgradeOutcome { from_revision: before, to_revision: head.to_string(), ran: false });
+        return Ok(UpgradeOutcome {
+            from_revision: before,
+            to_revision: head.to_string(),
+            ran: false,
+        });
     }
     let foreign_keys: i64 = connection.query_row("PRAGMA foreign_keys", [], |row| row.get(0))?;
     if foreign_keys != 0 {
@@ -766,7 +860,11 @@ pub fn upgrade(connection: &mut Connection) -> Result<UpgradeOutcome, DbError> {
         connection.pragma_update(None, "foreign_keys", "ON")?;
     }
     let ran = result?;
-    Ok(UpgradeOutcome { from_revision: before, to_revision: head.to_string(), ran })
+    Ok(UpgradeOutcome {
+        from_revision: before,
+        to_revision: head.to_string(),
+        ran,
+    })
 }
 
 fn apply_pending(connection: &mut Connection, head: &str) -> Result<bool, DbError> {
@@ -777,7 +875,10 @@ fn apply_pending(connection: &mut Connection, head: &str) -> Result<bool, DbErro
             Some(revision) => revision,
             None => {
                 if !is_empty_database(&transaction)? {
-                    return Err(DbError::SchemaRevision { found: None, expected: head.to_string() });
+                    return Err(DbError::SchemaRevision {
+                        found: None,
+                        expected: head.to_string(),
+                    });
                 }
                 create_schema_in(&transaction)?;
                 transaction.commit()?;
@@ -789,7 +890,10 @@ fn apply_pending(connection: &mut Connection, head: &str) -> Result<bool, DbErro
             return Ok(ran);
         }
         let Some(migration) = MIGRATIONS.iter().find(|migration| migration.from == revision) else {
-            return Err(DbError::SchemaRevision { found: Some(revision), expected: head.to_string() });
+            return Err(DbError::SchemaRevision {
+                found: Some(revision),
+                expected: head.to_string(),
+            });
         };
         (migration.apply)(&transaction)?;
         transaction.execute("UPDATE alembic_version SET version_num = ?1", [migration.to])?;
@@ -802,7 +906,9 @@ fn apply_pending(connection: &mut Connection, head: &str) -> Result<bool, DbErro
 /// Whether FTS5 is available (it is compiled into the bundled SQLite).
 pub fn fts5_available(connection: &Connection) -> bool {
     connection
-        .query_row("SELECT sqlite_compileoption_used('ENABLE_FTS5')", [], |row| row.get::<_, i64>(0))
+        .query_row("SELECT sqlite_compileoption_used('ENABLE_FTS5')", [], |row| {
+            row.get::<_, i64>(0)
+        })
         .map(|used| used == 1)
         .unwrap_or(false)
 }
@@ -821,7 +927,8 @@ mod tests {
                 assert_eq!(current_revision(conn)?.as_deref(), Some(ALEMBIC_HEAD));
                 let spaces: String = conn.query_row("SELECT id FROM spaces", [], |row| row.get(0))?;
                 assert_eq!(spaces, "personal");
-                let revision: i64 = conn.query_row("SELECT revision FROM settings_meta WHERE id = 1", [], |row| row.get(0))?;
+                let revision: i64 =
+                    conn.query_row("SELECT revision FROM settings_meta WHERE id = 1", [], |row| row.get(0))?;
                 assert_eq!(revision, 0);
                 let state: String = conn.query_row("SELECT state FROM smart_search_status", [], |row| row.get(0))?;
                 assert_eq!(state, "off");
@@ -845,7 +952,8 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             conn.execute_batch(ALEMBIC_VERSION_DDL).unwrap();
-            conn.execute("INSERT INTO alembic_version VALUES ('0099_from_the_future')", []).unwrap();
+            conn.execute("INSERT INTO alembic_version VALUES ('0099_from_the_future')", [])
+                .unwrap();
         }
         match Database::open(&path) {
             Err(DbError::SchemaRevision { found, expected }) => {
@@ -855,8 +963,14 @@ mod tests {
             other => panic!("unexpected {other:?}"),
         }
         let unversioned = dir.path().join("other.sqlite3");
-        Connection::open(&unversioned).unwrap().execute_batch("CREATE TABLE t (x)").unwrap();
-        assert!(matches!(Database::open(&unversioned), Err(DbError::SchemaRevision { found: None, .. })));
+        Connection::open(&unversioned)
+            .unwrap()
+            .execute_batch("CREATE TABLE t (x)")
+            .unwrap();
+        assert!(matches!(
+            Database::open(&unversioned),
+            Err(DbError::SchemaRevision { found: None, .. })
+        ));
     }
 
     struct Counter(AtomicUsize, AtomicUsize);
@@ -880,10 +994,27 @@ mod tests {
         let now = Value::Text("2026-01-01 12:00:00.000000".into());
         database
             .transaction(|session| {
-                session.insert("sync_state", &[("key", Value::Text("a".into())), ("value", Value::Text("1".into())), ("updated_at", now.clone())])?;
-                session.upsert("sync_state", &[("key", Value::Text("a".into())), ("value", Value::Text("2".into())), ("updated_at", now.clone())])?;
+                session.insert(
+                    "sync_state",
+                    &[
+                        ("key", Value::Text("a".into())),
+                        ("value", Value::Text("1".into())),
+                        ("updated_at", now.clone()),
+                    ],
+                )?;
+                session.upsert(
+                    "sync_state",
+                    &[
+                        ("key", Value::Text("a".into())),
+                        ("value", Value::Text("2".into())),
+                        ("updated_at", now.clone()),
+                    ],
+                )?;
                 assert_eq!(session.changes()[1].op, RowOp::Update);
-                assert_eq!(session.changes()[1].before.as_ref().unwrap()[1].1, Value::Text("1".into()));
+                assert_eq!(
+                    session.changes()[1].before.as_ref().unwrap()[1].1,
+                    Value::Text("1".into())
+                );
                 session.delete_where("sync_state", "\"key\" = ?", &[Value::Text("a".into())])?;
                 Ok(())
             })
@@ -891,18 +1022,30 @@ mod tests {
         assert_eq!(counter.0.load(Ordering::SeqCst), 3);
 
         let failed: Result<(), DbError> = database.transaction(|session| {
-            session.insert("sync_state", &[("key", Value::Text("b".into())), ("value", Value::Text("1".into())), ("updated_at", now.clone())])?;
+            session.insert(
+                "sync_state",
+                &[
+                    ("key", Value::Text("b".into())),
+                    ("value", Value::Text("1".into())),
+                    ("updated_at", now.clone()),
+                ],
+            )?;
             Err(DbError::invalid("boom"))
         });
         assert!(failed.is_err());
         assert_eq!(counter.1.load(Ordering::SeqCst), 1);
-        let count: i64 = database.with_conn(|conn| Ok(conn.query_row("SELECT count(*) FROM sync_state", [], |row| row.get(0))?)).unwrap();
+        let count: i64 = database
+            .with_conn(|conn| Ok(conn.query_row("SELECT count(*) FROM sync_state", [], |row| row.get(0))?))
+            .unwrap();
         assert_eq!(count, 0);
     }
 
     #[test]
     fn urls_round_trip_to_paths() {
-        assert_eq!(sqlite_path_from_url("sqlite:////tmp/x/bento.sqlite3"), PathBuf::from("/tmp/x/bento.sqlite3"));
+        assert_eq!(
+            sqlite_path_from_url("sqlite:////tmp/x/bento.sqlite3"),
+            PathBuf::from("/tmp/x/bento.sqlite3")
+        );
         assert!(sqlite_url("/tmp/x.sqlite3").starts_with("sqlite:///"));
     }
 }

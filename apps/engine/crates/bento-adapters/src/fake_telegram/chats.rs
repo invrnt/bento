@@ -43,7 +43,11 @@ impl FakeTelegramChats {
         Ok(visible
             .into_iter()
             .take(limit.max(0) as usize)
-            .map(|chat| TelegramChat { id: chat.id, title: chat.title, kind: chat.kind })
+            .map(|chat| TelegramChat {
+                id: chat.id,
+                title: chat.title,
+                kind: chat.kind,
+            })
             .collect())
     }
 
@@ -59,7 +63,9 @@ impl FakeTelegramChats {
             document: Some(DocumentUpload::from_path(source, filename).with_kind(TelegramMediaKind::Document)),
             ..PostMessageOptions::default()
         };
-        self.session.call_as(move |cloud, actor| cloud.post_message(chat_id, &options, Some(actor))).await?;
+        self.session
+            .call_as(move |cloud, actor| cloud.post_message(chat_id, &options, Some(actor)))
+            .await?;
         Ok(())
     }
 
@@ -71,9 +77,15 @@ impl FakeTelegramChats {
         kind: &str,
     ) -> Result<Vec<TelegramMediaItem>, DomainError> {
         if kind != "all" && kind.parse::<TelegramMediaKind>().is_err() {
-            return Err(validation_failed("Unknown media kind", details(&[("kind", Value::from(kind))])));
+            return Err(validation_failed(
+                "Unknown media kind",
+                details(&[("kind", Value::from(kind))]),
+            ));
         }
-        let (_, messages) = self.session.call_as(move |cloud, actor| cloud.read_chat(chat_id, Some(actor))).await?;
+        let (_, messages) = self
+            .session
+            .call_as(move |cloud, actor| cloud.read_chat(chat_id, Some(actor)))
+            .await?;
         Ok(messages
             .into_iter()
             .rev()
@@ -95,11 +107,21 @@ impl FakeTelegramChats {
             .collect())
     }
 
-    pub async fn download_media(&self, chat_id: i64, message_id: i64, destination: &Path) -> Result<PathBuf, DomainError> {
-        let path = self.session.call_as(move |cloud, actor| cloud.document_path(chat_id, message_id, Some(actor))).await?;
+    pub async fn download_media(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        destination: &Path,
+    ) -> Result<PathBuf, DomainError> {
+        let path = self
+            .session
+            .call_as(move |cloud, actor| cloud.document_path(chat_id, message_id, Some(actor)))
+            .await?;
         let target = destination.to_path_buf();
         let copied = target.clone();
-        self.session.run(move |_| store::copy_file(&path, &copied).map_err(io_error)).await?;
+        self.session
+            .run(move |_| store::copy_file(&path, &copied).map_err(io_error))
+            .await?;
         Ok(target)
     }
 }
@@ -112,7 +134,11 @@ fn has_bento_marker(about: &str) -> bool {
 fn dialog_order(chat: &FakeChat) -> (bool, Reverse<i64>) {
     (
         chat.kind != TelegramChatKind::Saved,
-        Reverse(chat.last_message_at.map(|date| date.timestamp_micros()).unwrap_or(i64::MIN)),
+        Reverse(
+            chat.last_message_at
+                .map(|date| date.timestamp_micros())
+                .unwrap_or(i64::MIN),
+        ),
     )
 }
 
@@ -121,7 +147,13 @@ impl TelegramChatsPort for FakeTelegramChats {
     async fn list_chats(&self, query: Option<&str>, limit: i64) -> Result<Vec<TelegramChat>, DomainError> {
         FakeTelegramChats::list_chats(self, query, limit).await
     }
-    async fn send_file(&self, chat_id: i64, source: &Path, filename: &str, caption: Option<&str>) -> Result<(), DomainError> {
+    async fn send_file(
+        &self,
+        chat_id: i64,
+        source: &Path,
+        filename: &str,
+        caption: Option<&str>,
+    ) -> Result<(), DomainError> {
         FakeTelegramChats::send_file(self, chat_id, source, filename, caption).await
     }
     async fn list_media(
@@ -154,7 +186,9 @@ mod tests {
         let chats = FakeTelegramChats::new(Arc::clone(&device.session));
         device
             .session
-            .call_as(|cloud, actor| cloud.create_channel("Bento · Sync", "bento:v1:sync:vlt_x\nnota", true, Some(actor)))
+            .call_as(|cloud, actor| {
+                cloud.create_channel("Bento · Sync", "bento:v1:sync:vlt_x\nnota", true, Some(actor))
+            })
             .await
             .unwrap();
         let listed = chats.list_chats(None, 30).await.unwrap();
@@ -170,16 +204,36 @@ mod tests {
         assert_eq!(photos[0].filename, "atardecer.jpg");
         let all = chats.list_media(DEFAULT_USER_ID, None, 60, "all").await.unwrap();
         assert_eq!(all.iter().map(|item| item.message_id).collect::<Vec<_>>(), vec![3, 2]);
-        assert_eq!(chats.list_media(DEFAULT_USER_ID, Some(3), 60, "all").await.unwrap().len(), 1);
-        assert_eq!(chats.list_media(DEFAULT_USER_ID, None, 60, "gif").await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            chats
+                .list_media(DEFAULT_USER_ID, Some(3), 60, "all")
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            chats
+                .list_media(DEFAULT_USER_ID, None, 60, "gif")
+                .await
+                .unwrap_err()
+                .code,
+            "validation_failed"
+        );
 
         let target = directory.path().join("out").join("atardecer.jpg");
-        chats.download_media(DEFAULT_USER_ID, photos[0].message_id, &target).await.unwrap();
+        chats
+            .download_media(DEFAULT_USER_ID, photos[0].message_id, &target)
+            .await
+            .unwrap();
         assert!(std::fs::read(&target).unwrap().starts_with(&[0xFF, 0xD8]));
 
         let source = directory.path().join("factura.pdf");
         std::fs::write(&source, b"%PDF-1.4 test").unwrap();
-        chats.send_file(DEFAULT_USER_ID, &source, "factura.pdf", Some("La factura")).await.unwrap();
+        chats
+            .send_file(DEFAULT_USER_ID, &source, "factura.pdf", Some("La factura"))
+            .await
+            .unwrap();
         let sent = chats.list_media(DEFAULT_USER_ID, None, 1, "document").await.unwrap();
         assert_eq!(sent[0].filename, "factura.pdf");
         assert_eq!(sent[0].kind, TelegramMediaKind::Document);

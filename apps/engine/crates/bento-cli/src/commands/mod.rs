@@ -17,11 +17,11 @@ pub mod settings;
 pub mod setup;
 pub mod sync;
 pub mod telegram;
+#[cfg(test)]
+pub mod test_support;
 pub mod transfer_cmds;
 pub mod trash;
 pub mod vault;
-#[cfg(test)]
-pub mod test_support;
 
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
@@ -184,14 +184,21 @@ pub async fn dispatch(path: &[&str], ctx: &mut Context) -> Result<i32, CliError>
         _ => {
             let mut details = Map::new();
             details.insert("command".to_owned(), Value::String(path.join(" ")));
-            Err(CliError::new("usage_error", &ctx.t.t("app.subcommand_required"), details, Some(EXIT_USAGE)))
+            Err(CliError::new(
+                "usage_error",
+                &ctx.t.t("app.subcommand_required"),
+                details,
+                Some(EXIT_USAGE),
+            ))
         }
     }
 }
 
 /// Whether `dispatch` knows a handler for `path` (catalog `runnable` must agree).
 pub fn has_handler(path: &[&str]) -> bool {
-    registry().iter().any(|command| command.runnable && command.path.as_slice() == path)
+    registry()
+        .iter()
+        .any(|command| command.runnable && command.path.as_slice() == path)
 }
 
 #[cfg(test)]
@@ -206,7 +213,10 @@ mod tests {
             if let Some(child) = command.default_child {
                 let mut path = command.path.clone();
                 path.push(child);
-                assert!(commands.iter().any(|other| other.path == path), "missing default child {path:?}");
+                assert!(
+                    commands.iter().any(|other| other.path == path),
+                    "missing default child {path:?}"
+                );
             }
             if !command.runnable {
                 let has_children = commands
@@ -223,7 +233,11 @@ mod tests {
         for command in commands {
             if command.path.len() > 1 {
                 let parent = &command.path[..command.path.len() - 1];
-                assert!(commands.iter().any(|other| other.path.as_slice() == parent), "orphan {:?}", command.path);
+                assert!(
+                    commands.iter().any(|other| other.path.as_slice() == parent),
+                    "orphan {:?}",
+                    command.path
+                );
             }
         }
     }

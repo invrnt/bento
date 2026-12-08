@@ -34,7 +34,12 @@ pub fn find_folder_cycle(
 /// Every device sees the same parent values and clocks on the loop once the same ops are applied, so they all
 /// pick the same folder regardless of the order in which they received the moves.
 pub fn cycle_breaker<'a>(cycle: &'a [String], parent_clocks: &HashMap<String, String>) -> Option<&'a str> {
-    let key = |folder_id: &'a String| (parent_clocks.get(folder_id).map_or("", String::as_str), folder_id.as_str());
+    let key = |folder_id: &'a String| {
+        (
+            parent_clocks.get(folder_id).map_or("", String::as_str),
+            folder_id.as_str(),
+        )
+    };
     let mut best: Option<&'a String> = None;
     for folder_id in cycle {
         // Python `max` keeps the first of equal keys.
@@ -59,15 +64,24 @@ mod tests {
         let cycle = find_folder_cycle("a", |id| tree.get(id).cloned(), DEFAULT_CYCLE_LIMIT);
         assert_eq!(cycle, Some(vec!["b".to_string(), "c".to_string()]));
         let rooted = parents(&[("a", "b")]);
-        assert_eq!(find_folder_cycle("a", |id| rooted.get(id).cloned(), DEFAULT_CYCLE_LIMIT), None);
+        assert_eq!(
+            find_folder_cycle("a", |id| rooted.get(id).cloned(), DEFAULT_CYCLE_LIMIT),
+            None
+        );
         let self_loop = parents(&[("a", "a")]);
-        assert_eq!(find_folder_cycle("a", |id| self_loop.get(id).cloned(), DEFAULT_CYCLE_LIMIT), Some(vec!["a".into()]));
+        assert_eq!(
+            find_folder_cycle("a", |id| self_loop.get(id).cloned(), DEFAULT_CYCLE_LIMIT),
+            Some(vec!["a".into()])
+        );
     }
 
     #[test]
     fn the_last_written_parent_breaks_the_cycle() {
         let cycle = vec!["b".to_string(), "c".to_string()];
-        let clocks = parents(&[("b", "0000000000000002-000000-dev_a"), ("c", "0000000000000001-000000-dev_a")]);
+        let clocks = parents(&[
+            ("b", "0000000000000002-000000-dev_a"),
+            ("c", "0000000000000001-000000-dev_a"),
+        ]);
         assert_eq!(cycle_breaker(&cycle, &clocks), Some("b"));
         assert_eq!(cycle_breaker(&cycle, &HashMap::new()), Some("c"));
         assert_eq!(cycle_breaker(&[], &clocks), None);

@@ -81,7 +81,7 @@ passes the differential suite; Juan validates the app end to end after the last 
 | 0 | done | workspace, crate skeleton mirroring Python, pinned dependencies, `contracts/openapi.json`, this document |
 | 1 | done 2026-12-08 | 28 writing agents in parallel, ownership below; nobody compiles |
 | 2 | done 2026-12-08 | whole workspace compiles; 1,547 unit tests pass. Application-layer port traits that adapters implement moved to `bento-ports` (re-exported from the old paths) |
-| 3 | next | differential suite: Python `tests/api` against the Rust server (base-URL mode); mixed Python/Rust devices in one vault; desktop sidecar swap; packaging; CI job |
+| 3 | next | differential suite: Python `tests/api` against the Rust server (harness: [rust-differential.md](../dev/rust-differential.md)); mixed Python/Rust devices in one vault; desktop sidecar swap; packaging; CI job |
 | 4 | next | Android engine through uniffi (replaces Chaquopy), emulator journeys |
 | 5 | last | RAM/size measurements (node01), docs, Juan's end-to-end test, decision to remove Python |
 

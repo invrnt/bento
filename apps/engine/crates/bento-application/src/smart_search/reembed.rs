@@ -28,14 +28,14 @@ use serde_json::Value;
 use bento_domain::details;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{Job, JobPriority, JobStatus, JobType};
-use bento_domain::smart_search::{parse_space_id, EmbeddingSpaceState};
+use bento_domain::smart_search::{EmbeddingSpaceState, parse_space_id};
 use bento_ports::indexing::AssetSourceKindsPort;
 use bento_ports::jobs::{ActiveJobsPort, EnqueueOptions, JobQueuePort};
 use bento_ports::models::{ModelCatalogPort, ModelStorePort};
 use bento_ports::repositories::ClockPort;
 
 use crate::indexing::reindex::{
-    embedding_payload, indexable_asset_pages, IndexableAssetsPort, SpaceVectorsPort, REINDEX_PAGE_SIZE,
+    IndexableAssetsPort, REINDEX_PAGE_SIZE, SpaceVectorsPort, embedding_payload, indexable_asset_pages,
 };
 use crate::smart_search::activation::ReembedControlPort;
 
@@ -77,7 +77,10 @@ pub struct ReembedProgress {
 
 impl ReembedProgress {
     fn empty(space_id: &str) -> Self {
-        Self { space_id: space_id.to_string(), ..Self::default() }
+        Self {
+            space_id: space_id.to_string(),
+            ..Self::default()
+        }
     }
 
     pub fn complete(&self) -> bool {
@@ -220,7 +223,13 @@ impl ReembedService {
         let pending = pending_ids.len() as i64;
         let done = total - pending;
         if pending > 0 {
-            self.tracked.lock().insert(space_id.to_string(), Tracked { total, pending: pending_ids });
+            self.tracked.lock().insert(
+                space_id.to_string(),
+                Tracked {
+                    total,
+                    pending: pending_ids,
+                },
+            );
         } else {
             self.tracked.lock().remove(space_id);
         }
@@ -327,7 +336,10 @@ impl ReembedService {
                             JobType::Embedding,
                             JobPriority::Embedding as i64,
                             embedding_payload(&asset.id, Some(space_id)),
-                            EnqueueOptions { asset_id: Some(asset.id.clone()), ..EnqueueOptions::default() },
+                            EnqueueOptions {
+                                asset_id: Some(asset.id.clone()),
+                                ..EnqueueOptions::default()
+                            },
                         )
                         .await?;
                     queued += 1;
@@ -349,7 +361,10 @@ impl ReembedService {
                 EnqueueOptions::default(),
             )
             .await?;
-        let scheduled = Job { run_after: Some(self.clock.now() + Duration::seconds(self.poll_seconds)), ..job };
+        let scheduled = Job {
+            run_after: Some(self.clock.now() + Duration::seconds(self.poll_seconds)),
+            ..job
+        };
         self.jobs.save(&scheduled).await?;
         self.checks.lock().insert(space_id.to_string(), scheduled.id);
         Ok(())
@@ -434,11 +449,11 @@ mod tests {
     use std::path::PathBuf;
 
     use bento_domain::assets::{Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin, ProcessingState};
-    use bento_domain::smart_search::{space_id_for, Modality, ModelFile, ModelFileRole, ModelSpec, Pooling};
+    use bento_domain::smart_search::{Modality, ModelFile, ModelFileRole, ModelSpec, Pooling, space_id_for};
     use bento_ports::jobs::ClaimOptions;
     use bento_ports::models::InstalledModel;
     use chrono::{DateTime, TimeZone, Utc};
-    use serde_json::{json, Map};
+    use serde_json::{Map, json};
 
     fn now() -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 11, 26, 12, 0, 0).unwrap()
@@ -522,7 +537,11 @@ mod tests {
 
     impl Spaces {
         fn state(&self, space_id: &str) -> Option<EmbeddingSpaceState> {
-            self.states.lock().iter().find(|(id, _)| id == space_id).map(|(_, state)| *state)
+            self.states
+                .lock()
+                .iter()
+                .find(|(id, _)| id == space_id)
+                .map(|(_, state)| *state)
         }
 
         fn set(&self, space_id: &str, state: EmbeddingSpaceState) {
@@ -573,7 +592,11 @@ mod tests {
 
     #[async_trait]
     impl SpaceVectorsPort for Vectors {
-        async fn assets_with_vectors(&self, space_id: &str, asset_ids: &[String]) -> Result<HashSet<String>, DomainError> {
+        async fn assets_with_vectors(
+            &self,
+            space_id: &str,
+            asset_ids: &[String],
+        ) -> Result<HashSet<String>, DomainError> {
             let embedded = self.embedded.lock();
             let known = embedded.get(space_id).cloned().unwrap_or_default();
             Ok(asset_ids.iter().filter(|id| known.contains(*id)).cloned().collect())
@@ -587,13 +610,19 @@ mod tests {
 
     impl Jobs {
         fn of_type(&self, job_type: JobType) -> Vec<Job> {
-            self.jobs.lock().iter().filter(|job| job.type_ == job_type).cloned().collect()
+            self.jobs
+                .lock()
+                .iter()
+                .filter(|job| job.type_ == job_type)
+                .cloned()
+                .collect()
         }
 
         fn finish_embeddings(&self, asset_ids: &[&str]) {
             let now = self.clock.now();
             for job in self.jobs.lock().iter_mut() {
-                if job.type_ == JobType::Embedding && job.asset_id.as_deref().is_some_and(|id| asset_ids.contains(&id)) {
+                if job.type_ == JobType::Embedding && job.asset_id.as_deref().is_some_and(|id| asset_ids.contains(&id))
+                {
                     *job = job.complete(now);
                 }
             }
@@ -740,7 +769,9 @@ mod tests {
         }
 
         async fn activated(&self, space_id: &str, dropped_space_ids: &[String]) -> Result<(), DomainError> {
-            self.activations.lock().push((space_id.to_string(), dropped_space_ids.to_vec()));
+            self.activations
+                .lock()
+                .push((space_id.to_string(), dropped_space_ids.to_vec()));
             Ok(())
         }
     }
@@ -788,7 +819,12 @@ mod tests {
     impl World {
         async fn finish(&self, asset_id: &str, embedded: bool) {
             if embedded {
-                self.vectors.embedded.lock().entry(new_space()).or_default().insert(asset_id.to_string());
+                self.vectors
+                    .embedded
+                    .lock()
+                    .entry(new_space())
+                    .or_default()
+                    .insert(asset_id.to_string());
             }
             self.jobs.finish_embeddings(&[asset_id]);
             self.service.embedding_finished(asset_id).await.unwrap();
@@ -797,14 +833,25 @@ mod tests {
 
     fn world(states: Vec<(String, EmbeddingSpaceState)>, items: Vec<Asset>, page_size: i64) -> World {
         let clock = Arc::new(Clock(Mutex::new(now())));
-        let assets = Arc::new(Assets { items, calls: Mutex::new(Vec::new()) });
-        let spaces = Arc::new(Spaces { states: Mutex::new(states), flips: Mutex::new(Vec::new()) });
+        let assets = Arc::new(Assets {
+            items,
+            calls: Mutex::new(Vec::new()),
+        });
+        let spaces = Arc::new(Spaces {
+            states: Mutex::new(states),
+            flips: Mutex::new(Vec::new()),
+        });
         let vectors = Arc::new(Vectors::default());
-        let jobs = Arc::new(Jobs { clock: clock.clone(), jobs: Mutex::new(Vec::new()) });
+        let jobs = Arc::new(Jobs {
+            clock: clock.clone(),
+            jobs: Mutex::new(Vec::new()),
+        });
         let store = Arc::new(Store::default());
         let observer = Arc::new(Observer::default());
-        let catalog =
-            Arc::new(Catalog(vec![spec("old-model", &"a".repeat(40)), spec("new-model", &"b".repeat(40))]));
+        let catalog = Arc::new(Catalog(vec![
+            spec("old-model", &"a".repeat(40)),
+            spec("new-model", &"b".repeat(40)),
+        ]));
         let service = ReembedService::new(
             assets.clone(),
             spaces.clone(),
@@ -821,11 +868,23 @@ mod tests {
                 ..ReembedServiceOptions::default()
             },
         );
-        World { assets, spaces, vectors, jobs, clock, store, observer, service }
+        World {
+            assets,
+            spaces,
+            vectors,
+            jobs,
+            clock,
+            store,
+            observer,
+            service,
+        }
     }
 
     fn building() -> Vec<(String, EmbeddingSpaceState)> {
-        vec![(old(), EmbeddingSpaceState::Active), (new_space(), EmbeddingSpaceState::Building)]
+        vec![
+            (old(), EmbeddingSpaceState::Active),
+            (new_space(), EmbeddingSpaceState::Building),
+        ]
     }
 
     #[tokio::test]
@@ -839,26 +898,39 @@ mod tests {
         ids.sort();
         assert_eq!(ids, ["asset_1", "asset_2", "asset_3", "asset_4", "asset_5"]);
         for job in &embedding_jobs {
-            assert_eq!(Value::Object(job.payload.clone()), json!({"asset_id": job.asset_id, "space_id": new_space()}));
+            assert_eq!(
+                Value::Object(job.payload.clone()),
+                json!({"asset_id": job.asset_id, "space_id": new_space()})
+            );
         }
         assert_eq!((progress.total, progress.done, progress.queued), (5, 0, 5));
         let calls = world.assets.calls.lock().clone();
         let afters: Vec<Option<String>> = calls.iter().map(|call| call.0.clone()).collect();
-        assert_eq!(afters, vec![None, Some("asset_3".to_string()), Some("asset_import".to_string())]);
+        assert_eq!(
+            afters,
+            vec![None, Some("asset_3".to_string()), Some("asset_import".to_string())]
+        );
         assert!(calls.iter().all(|(_, limit)| *limit == 3));
     }
 
     #[tokio::test]
     async fn reembed_skips_assets_already_in_the_space_and_assets_with_a_pending_job() {
         let world = world(building(), library(), 2);
-        world.vectors.embedded.lock().insert(new_space(), HashSet::from(["asset_1".to_string()]));
+        world
+            .vectors
+            .embedded
+            .lock()
+            .insert(new_space(), HashSet::from(["asset_1".to_string()]));
         world
             .jobs
             .enqueue(
                 JobType::Embedding,
                 4,
                 details! {"asset_id" => "asset_2"},
-                EnqueueOptions { asset_id: Some("asset_2".to_string()), ..EnqueueOptions::default() },
+                EnqueueOptions {
+                    asset_id: Some("asset_2".to_string()),
+                    ..EnqueueOptions::default()
+                },
             )
             .await
             .unwrap();
@@ -885,13 +957,19 @@ mod tests {
         assert!(world.spaces.flips.lock().is_empty());
         let checks = world.jobs.of_type(JobType::Reembed);
         assert_eq!(checks.len(), 1);
-        assert_eq!(Value::Object(checks[0].payload.clone()), json!({"space_id": new_space(), "phase": PHASE_WAIT}));
+        assert_eq!(
+            Value::Object(checks[0].payload.clone()),
+            json!({"space_id": new_space(), "phase": PHASE_WAIT})
+        );
         assert_eq!(checks[0].priority, REEMBED_PRIORITY);
         assert_eq!(checks[0].run_after, Some(now() + Duration::seconds(60)));
 
         world.vectors.embedded.lock().insert(
             new_space(),
-            ["asset_1", "asset_2", "asset_3"].into_iter().map(str::to_string).collect(),
+            ["asset_1", "asset_2", "asset_3"]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
         );
         world.jobs.finish_embeddings(&["asset_1", "asset_2", "asset_3"]);
         let second = world.service.handle(&checks[0]).await.unwrap();
@@ -899,7 +977,13 @@ mod tests {
         assert_eq!(world.spaces.state(&old()), Some(EmbeddingSpaceState::Active));
         assert!(world.store.removed.lock().is_empty());
 
-        world.vectors.embedded.lock().get_mut(&new_space()).unwrap().insert("asset_4".to_string());
+        world
+            .vectors
+            .embedded
+            .lock()
+            .get_mut(&new_space())
+            .unwrap()
+            .insert("asset_4".to_string());
         world.jobs.finish_embeddings(&["asset_4", "asset_5"]);
         let last_check = world.jobs.of_type(JobType::Reembed).last().cloned().unwrap();
         let third = world.service.handle(&last_check).await.unwrap();
@@ -911,7 +995,10 @@ mod tests {
         assert_eq!(*world.spaces.flips.lock(), vec![new_space()]);
         assert_eq!(*world.store.removed.lock(), vec!["old-model".to_string()]);
         assert_eq!(*world.observer.activations.lock(), vec![(new_space(), vec![old()])]);
-        assert_eq!(world.observer.progress_calls.lock().last().cloned(), Some((new_space(), 5, 5)));
+        assert_eq!(
+            world.observer.progress_calls.lock().last().cloned(),
+            Some((new_space(), 5, 5))
+        );
         assert_eq!(world.jobs.of_type(JobType::Embedding).len(), 5);
     }
 
@@ -945,11 +1032,18 @@ mod tests {
     #[tokio::test]
     async fn a_dims_change_keeps_the_model_files() {
         let world = world(
-            vec![(old(), EmbeddingSpaceState::Active), (new_smaller(), EmbeddingSpaceState::Building)],
+            vec![
+                (old(), EmbeddingSpaceState::Active),
+                (new_smaller(), EmbeddingSpaceState::Building),
+            ],
             vec![asset("asset_1", Some(AssetOrigin::Device))],
             2,
         );
-        world.vectors.embedded.lock().insert(new_smaller(), HashSet::from(["asset_1".to_string()]));
+        world
+            .vectors
+            .embedded
+            .lock()
+            .insert(new_smaller(), HashSet::from(["asset_1".to_string()]));
 
         let progress = world.service.run(&new_smaller(), true, true).await.unwrap();
 
@@ -961,19 +1055,29 @@ mod tests {
     #[tokio::test]
     async fn a_job_for_a_retired_or_unknown_space_does_nothing() {
         let world = world(
-            vec![(old(), EmbeddingSpaceState::Active), (new_space(), EmbeddingSpaceState::Retired)],
+            vec![
+                (old(), EmbeddingSpaceState::Active),
+                (new_space(), EmbeddingSpaceState::Retired),
+            ],
             library(),
             2,
         );
 
         let progress = world.service.run(&new_space(), true, true).await.unwrap();
-        let unknown = world.service.run(&space_id_for("other-model", &"c".repeat(40), 512), true, true).await.unwrap();
+        let unknown = world
+            .service
+            .run(&space_id_for("other-model", &"c".repeat(40), 512), true, true)
+            .await
+            .unwrap();
 
         assert_eq!(progress.total, 0);
         assert!(!progress.active);
         assert_eq!(unknown.total, 0);
         assert!(world.jobs.jobs.lock().is_empty());
-        assert_eq!(world.service.use_now(&new_space()).await.unwrap_err().code, INVALID_EMBEDDING_SPACE);
+        assert_eq!(
+            world.service.use_now(&new_space()).await.unwrap_err().code,
+            INVALID_EMBEDDING_SPACE
+        );
     }
 
     #[tokio::test]
@@ -983,10 +1087,19 @@ mod tests {
         let job = world.service.start(&new_space()).await.unwrap();
 
         assert_eq!(job.type_, JobType::Reembed);
-        assert_eq!(Value::Object(job.payload.clone()), json!({"space_id": new_space(), "phase": PHASE_QUEUE}));
+        assert_eq!(
+            Value::Object(job.payload.clone()),
+            json!({"space_id": new_space(), "phase": PHASE_QUEUE})
+        );
         assert_eq!(job.priority, REEMBED_PRIORITY);
-        assert_eq!(world.service.start("not a space").await.unwrap_err().code, INVALID_EMBEDDING_SPACE);
-        let broken = Job { payload: Map::new(), ..job };
+        assert_eq!(
+            world.service.start("not a space").await.unwrap_err().code,
+            INVALID_EMBEDDING_SPACE
+        );
+        let broken = Job {
+            payload: Map::new(),
+            ..job
+        };
         assert!(world.service.handle(&broken).await.is_err());
     }
 
@@ -1019,10 +1132,16 @@ mod tests {
         assert_eq!(world.clock.now(), now());
         assert_eq!(*world.spaces.flips.lock(), vec![new_space()]);
         assert_eq!(world.spaces.state(&old()), Some(EmbeddingSpaceState::Retired));
-        assert_eq!(world.observer.progress_calls.lock().last().cloned(), Some((new_space(), 5, 5)));
+        assert_eq!(
+            world.observer.progress_calls.lock().last().cloned(),
+            Some((new_space(), 5, 5))
+        );
         assert_eq!(*world.observer.activations.lock(), vec![(new_space(), vec![old()])]);
         let checks = world.jobs.of_type(JobType::Reembed);
-        assert_eq!(checks.iter().map(|job| job.id.clone()).collect::<Vec<_>>(), vec![check.id]);
+        assert_eq!(
+            checks.iter().map(|job| job.id.clone()).collect::<Vec<_>>(),
+            vec![check.id]
+        );
         assert_eq!(checks[0].status, JobStatus::Succeeded);
     }
 
@@ -1036,7 +1155,10 @@ mod tests {
         world.service.embedding_finished("asset_peer").await.unwrap();
         world.service.embedding_finished("asset_unknown").await.unwrap();
 
-        assert_eq!(*world.observer.progress_calls.lock(), vec![(new_space(), 0, 5), (new_space(), 1, 5)]);
+        assert_eq!(
+            *world.observer.progress_calls.lock(),
+            vec![(new_space(), 0, 5), (new_space(), 1, 5)]
+        );
     }
 
     #[tokio::test]
@@ -1044,14 +1166,23 @@ mod tests {
         let world = world(vec![(new_space(), EmbeddingSpaceState::Building)], library(), 2);
         world.service.run(&new_space(), true, true).await.unwrap();
         world.finish("asset_1", true).await;
-        world.vectors.embedded.lock().get_mut(&new_space()).unwrap().insert("asset_2".to_string());
+        world
+            .vectors
+            .embedded
+            .lock()
+            .get_mut(&new_space())
+            .unwrap()
+            .insert("asset_2".to_string());
         world.jobs.finish_embeddings(&["asset_2"]);
 
         let progress = world.service.run(&new_space(), false, true).await.unwrap();
         world.finish("asset_3", true).await;
 
         assert_eq!((progress.done, progress.total), (2, 5));
-        assert_eq!(world.observer.progress_calls.lock().last().cloned(), Some((new_space(), 3, 5)));
+        assert_eq!(
+            world.observer.progress_calls.lock().last().cloned(),
+            Some((new_space(), 3, 5))
+        );
     }
 
     #[tokio::test]

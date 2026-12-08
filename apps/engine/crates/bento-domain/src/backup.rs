@@ -332,11 +332,19 @@ mod tests {
     #[test]
     fn backup_domain_defaults() {
         let source = BackupSource::new("s", "/p", "P", true, now(), now());
-        assert_eq!((source.since_ms, source.bucket_kind, source.one_shot), (None, None, false));
+        assert_eq!(
+            (source.since_ms, source.bucket_kind, source.one_shot),
+            (None, None, false)
+        );
         assert_eq!(source.space_id, PERSONAL_SPACE_ID);
         let suggestion = BackupSuggestion::new("/p", "P", BackupSuggestionKind::Pictures);
         assert_eq!(
-            (suggestion.recommended, suggestion.is_new, suggestion.size_bytes, suggestion.bucket_kind),
+            (
+                suggestion.recommended,
+                suggestion.is_new,
+                suggestion.size_bytes,
+                suggestion.bucket_kind
+            ),
             (false, false, None, None)
         );
         assert_eq!(MediaBucket::new("b", "Camera", "DCIM/Camera/", 1).size_bytes, 0);

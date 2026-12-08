@@ -3,8 +3,8 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use rusqlite::types::Value;
 use rusqlite::Connection;
+use rusqlite::types::Value;
 
 use bento_domain::errors::DomainError;
 use bento_domain::imports::{ContentImport, ImportItemState};
@@ -12,7 +12,7 @@ use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_ports::imports::ContentImportStorePort;
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{format_datetime, get_model, query_models, ContentImportItemModel, ContentImportModel, Model};
+use crate::db::models::{ContentImportItemModel, ContentImportModel, Model, format_datetime, get_model, query_models};
 use crate::repositories::batching::{in_condition, placeholders, text_values};
 
 #[derive(Clone)]
@@ -45,7 +45,8 @@ impl SQLiteContentImportStore {
     }
 
     pub fn save_item_sync(&self, import_id: &str, item: &ImportItemState) -> Result<(), DbError> {
-        self.db.transaction(|session| session.merge_model(&item_model(import_id, item)))
+        self.db
+            .transaction(|session| session.merge_model(&item_model(import_id, item)))
     }
 
     pub fn finish_sync(&self, import_id: &str, at: DateTime<Utc>) -> Result<(), DbError> {
@@ -61,12 +62,12 @@ impl SQLiteContentImportStore {
     }
 
     pub fn get_sync(&self, import_id: &str) -> Result<Option<ContentImport>, DbError> {
-        self.db.with_conn(|conn| {
-            match get_model::<ContentImportModel>(conn, &[Value::Text(import_id.to_string())])? {
+        self.db.with_conn(
+            |conn| match get_model::<ContentImportModel>(conn, &[Value::Text(import_id.to_string())])? {
                 Some(model) => Ok(Some(job(conn, &model)?)),
                 None => Ok(None),
-            }
-        })
+            },
+        )
     }
 
     pub fn unfinished_sync(&self, other_than_owner: &str) -> Result<Vec<ContentImport>, DbError> {
@@ -119,8 +120,16 @@ impl SQLiteContentImportStore {
             };
             for chunk in stale.chunks(500) {
                 let marks = placeholders(chunk.len());
-                session.delete_where(ContentImportItemModel::TABLE, &format!("import_id IN ({marks})"), &text_values(chunk))?;
-                session.delete_where(ContentImportModel::TABLE, &format!("id IN ({marks})"), &text_values(chunk))?;
+                session.delete_where(
+                    ContentImportItemModel::TABLE,
+                    &format!("import_id IN ({marks})"),
+                    &text_values(chunk),
+                )?;
+                session.delete_where(
+                    ContentImportModel::TABLE,
+                    &format!("id IN ({marks})"),
+                    &text_values(chunk),
+                )?;
             }
             Ok(())
         })
@@ -139,13 +148,21 @@ fn item_model(import_id: &str, item: &ImportItemState) -> ContentImportItemModel
 
 fn job(conn: &Connection, model: &ContentImportModel) -> Result<ContentImport, DbError> {
     let (condition, params) = in_condition("content_import_items.import_id", &[model.id.as_str()]);
-    let sql = format!("{} WHERE {condition} ORDER BY content_import_items.client_index", ContentImportItemModel::select_sql());
+    let sql = format!(
+        "{} WHERE {condition} ORDER BY content_import_items.client_index",
+        ContentImportItemModel::select_sql()
+    );
     let items = query_models::<ContentImportItemModel>(conn, &sql, &params)?;
     Ok(ContentImport {
         id: model.id.clone(),
         items: items
             .into_iter()
-            .map(|row| ImportItemState { client_index: row.client_index, status: row.status, asset_id: row.asset_id, error: row.error_code })
+            .map(|row| ImportItemState {
+                client_index: row.client_index,
+                status: row.status,
+                asset_id: row.asset_id,
+                error: row.error_code,
+            })
             .collect(),
         folder_id: model.folder_id.clone(),
         album_id: model.album_id.clone(),
@@ -219,7 +236,16 @@ mod tests {
         let loaded = store.get("imp_1").await.unwrap().unwrap();
         assert_eq!(loaded.items[1], item);
         assert!(!loaded.done);
-        assert_eq!(store.unfinished("owner_b").await.unwrap().iter().map(|job| job.id.clone()).collect::<Vec<_>>(), vec!["imp_1"]);
+        assert_eq!(
+            store
+                .unfinished("owner_b")
+                .await
+                .unwrap()
+                .iter()
+                .map(|job| job.id.clone())
+                .collect::<Vec<_>>(),
+            vec!["imp_1"]
+        );
 
         assert!(!store.dismiss("imp_1", now()).await.unwrap());
         store.finish("imp_1", now()).await.unwrap();
@@ -227,7 +253,10 @@ mod tests {
         let finished = store.get("imp_1").await.unwrap().unwrap();
         assert!(finished.done && finished.dismissed);
 
-        store.replace_items(&import("imp_2"), now() + chrono::TimeDelta::seconds(1)).await.unwrap();
+        store
+            .replace_items(&import("imp_2"), now() + chrono::TimeDelta::seconds(1))
+            .await
+            .unwrap();
         store.prune(1).await.unwrap();
         assert!(store.get("imp_1").await.unwrap().is_none());
         assert!(store.get("imp_2").await.unwrap().is_some());

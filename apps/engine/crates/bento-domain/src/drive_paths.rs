@@ -37,7 +37,10 @@ pub struct DrivePath {
 
 impl DrivePath {
     pub fn new(segments: Vec<String>) -> Self {
-        Self { segments, must_be_folder: false }
+        Self {
+            segments,
+            must_be_folder: false,
+        }
     }
 
     pub fn is_root(&self) -> bool {
@@ -99,7 +102,10 @@ impl DomainError {
         let mut ordered: Vec<PathCandidate> = candidates.into_iter().collect();
         ordered.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
         ordered.truncate(MAX_AMBIGUOUS_CANDIDATES);
-        let listed: Vec<Value> = ordered.iter().map(|candidate| Value::Object(candidate.as_details())).collect();
+        let listed: Vec<Value> = ordered
+            .iter()
+            .map(|candidate| Value::Object(candidate.as_details()))
+            .collect();
         DomainError::new(
             PATH_AMBIGUOUS,
             "Path matches more than one item",
@@ -113,7 +119,11 @@ impl DomainError {
 pub(crate) fn isoformat(value: &DateTime<Utc>) -> String {
     let micros = value.timestamp_subsec_micros();
     let base = value.format("%Y-%m-%dT%H:%M:%S").to_string();
-    if micros == 0 { format!("{base}+00:00") } else { format!("{base}.{micros:06}+00:00") }
+    if micros == 0 {
+        format!("{base}+00:00")
+    } else {
+        format!("{base}.{micros:06}+00:00")
+    }
 }
 
 pub fn normalize_name(name: &str) -> String {
@@ -159,7 +169,10 @@ pub fn parse_drive_path(text: &str) -> Result<DrivePath, DomainError> {
         }
         segments.push(normalize_name(raw));
     }
-    Ok(DrivePath { segments, must_be_folder })
+    Ok(DrivePath {
+        segments,
+        must_be_folder,
+    })
 }
 
 pub fn parse_drive_ref(text: &str) -> Result<DriveRef, DomainError> {
@@ -171,7 +184,9 @@ pub fn parse_drive_ref(text: &str) -> Result<DriveRef, DomainError> {
         if item_id.chars().count() > MAX_PATH_LENGTH {
             return Err(invalid("too_long"));
         }
-        return Ok(DriveRef::Id(DriveIdRef { id: item_id.to_string() }));
+        return Ok(DriveRef::Id(DriveIdRef {
+            id: item_id.to_string(),
+        }));
     }
     parse_drive_path(text).map(DriveRef::Path)
 }
@@ -247,10 +262,19 @@ mod tests {
 
     #[test]
     fn segments_leading_and_trailing_slash() {
-        assert_eq!(parse_drive_path("/A/B/file.pdf").unwrap(), DrivePath::new(segs(&["A", "B", "file.pdf"])));
+        assert_eq!(
+            parse_drive_path("/A/B/file.pdf").unwrap(),
+            DrivePath::new(segs(&["A", "B", "file.pdf"]))
+        );
         assert_eq!(parse_drive_path("A/B").unwrap(), DrivePath::new(segs(&["A", "B"])));
         let folder = parse_drive_path("/A/B/").unwrap();
-        assert_eq!(folder, DrivePath { segments: segs(&["A", "B"]), must_be_folder: true });
+        assert_eq!(
+            folder,
+            DrivePath {
+                segments: segs(&["A", "B"]),
+                must_be_folder: true
+            }
+        );
         assert_eq!(folder.canonical(), "/A/B");
         assert_eq!(folder.prefix(1), "/A");
     }
@@ -297,23 +321,38 @@ mod tests {
 
     #[test]
     fn id_refs() {
-        assert_eq!(parse_drive_ref("id:folder_1").unwrap(), DriveRef::Id(DriveIdRef { id: "folder_1".into() }));
-        assert_eq!(parse_drive_ref("/id:folder_1").unwrap(), DriveRef::Path(DrivePath::new(segs(&["id:folder_1"]))));
-        assert_eq!(parse_drive_ref("/A").unwrap(), DriveRef::Path(DrivePath::new(segs(&["A"]))));
+        assert_eq!(
+            parse_drive_ref("id:folder_1").unwrap(),
+            DriveRef::Id(DriveIdRef { id: "folder_1".into() })
+        );
+        assert_eq!(
+            parse_drive_ref("/id:folder_1").unwrap(),
+            DriveRef::Path(DrivePath::new(segs(&["id:folder_1"])))
+        );
+        assert_eq!(
+            parse_drive_ref("/A").unwrap(),
+            DriveRef::Path(DrivePath::new(segs(&["A"])))
+        );
         assert!(parse_drive_ref("id:").is_err());
     }
 
     #[test]
     fn canonical_format_escapes_slashes_and_normalizes() {
         assert_eq!(format_drive_path(Vec::<String>::new()), "/");
-        assert_eq!(format_drive_path(["A".to_string(), "a/b".into(), format!("Caf{}", nfd_e())]), "/A/a\\/b/Café");
+        assert_eq!(
+            format_drive_path(["A".to_string(), "a/b".into(), format!("Caf{}", nfd_e())]),
+            "/A/a\\/b/Café"
+        );
     }
 
     #[test]
     fn errors_carry_contract_details() {
         let missing = DomainError::path_not_found("/A/B", 1);
         assert_eq!(missing.code, "path_not_found");
-        assert_eq!(Value::Object(missing.details), json!({"path": "/A/B", "missing_from": 1}));
+        assert_eq!(
+            Value::Object(missing.details),
+            json!({"path": "/A/B", "missing_from": 1})
+        );
 
         let base = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
         let candidates: Vec<PathCandidate> = (0..MAX_AMBIGUOUS_CANDIDATES + 5)

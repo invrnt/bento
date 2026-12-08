@@ -50,7 +50,10 @@ impl MessageType {
 
     /// Which SPAKE2 side may send this message.
     fn sent_by(&self, role: PairingRole) -> bool {
-        let guest = matches!(self, Self::JoinRequest | Self::LoginToken | Self::TelegramReady | Self::Done);
+        let guest = matches!(
+            self,
+            Self::JoinRequest | Self::LoginToken | Self::TelegramReady | Self::Done
+        );
         match role {
             PairingRole::Guest => guest,
             PairingRole::Host => !guest,
@@ -113,7 +116,9 @@ pub struct VaultGrant {
 
 impl fmt::Debug for VaultGrant {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("VaultGrant").field("layout", &self.layout).finish_non_exhaustive()
+        f.debug_struct("VaultGrant")
+            .field("layout", &self.layout)
+            .finish_non_exhaustive()
     }
 }
 
@@ -128,7 +133,13 @@ pub struct PeerMessage {
 
 impl PeerMessage {
     pub fn new(message_type: MessageType) -> Self {
-        Self { r#type: message_type, join: None, login_token: None, grant: None, reason: None }
+        Self {
+            r#type: message_type,
+            join: None,
+            login_token: None,
+            grant: None,
+            reason: None,
+        }
     }
 }
 
@@ -193,7 +204,10 @@ pub fn join_request_message(
     message.insert("device_id".to_owned(), Value::from(identity.device_id.clone()));
     message.insert("device_name".to_owned(), Value::from(name));
     message.insert("platform".to_owned(), Value::from(platform.as_str()));
-    message.insert("public_key".to_owned(), Value::from(b64url_encode(&identity.public_key)));
+    message.insert(
+        "public_key".to_owned(),
+        Value::from(b64url_encode(&identity.public_key)),
+    );
     message.insert("app_version".to_owned(), Value::from(app_version));
     message.insert("telegram".to_owned(), Value::Object(telegram));
     message
@@ -244,7 +258,11 @@ fn parse_join_request(payload: &Map<String, Value>) -> Result<JoinRequest, Domai
         Some(Value::Bool(authorized)) => *authorized,
         _ => return Err(validation_failed("invalid telegram state")),
     };
-    let token = if authorized { None } else { Some(login_token(telegram.get("login_token_b64"))?) };
+    let token = if authorized {
+        None
+    } else {
+        Some(login_token(telegram.get("login_token_b64"))?)
+    };
     Ok(JoinRequest {
         device_id,
         device_name: normalize_device_name_value(payload.get("device_name"))?,
@@ -347,9 +365,11 @@ mod tests {
         assert_eq!(join_request.public_key, (0u8..32).collect::<Vec<u8>>());
         assert_eq!(join_request.login_token.as_deref(), Some(&b"token"[..]));
         assert!(!join_request.telegram_authorized);
-        let signed_in =
-            parse_peer_message(&join(json!({"telegram": {"authorized": true}, "platform": "beos"})), PairingRole::Guest)
-                .unwrap();
+        let signed_in = parse_peer_message(
+            &join(json!({"telegram": {"authorized": true}, "platform": "beos"})),
+            PairingRole::Guest,
+        )
+        .unwrap();
         let signed_in = signed_in.join.unwrap();
         assert!(signed_in.login_token.is_none());
         assert_eq!(signed_in.platform, DevicePlatform::Other);
@@ -413,7 +433,10 @@ mod tests {
 
     #[test]
     fn vault_grant_is_parsed_and_validated() {
-        let parsed = parse_peer_message(&grant(json!({})), PairingRole::Host).unwrap().grant.unwrap();
+        let parsed = parse_peer_message(&grant(json!({})), PairingRole::Host)
+            .unwrap()
+            .grant
+            .unwrap();
         assert_eq!(parsed.layout.sync_channel_id, -1002);
         assert_eq!(parsed.sealed_keyring, b"sealed".to_vec());
         for hostile in [

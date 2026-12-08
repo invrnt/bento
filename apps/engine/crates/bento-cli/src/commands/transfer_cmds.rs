@@ -25,17 +25,25 @@ fn py_str(value: Option<&Value>) -> String {
 
 fn int_of(value: Option<&Value>) -> i64 {
     match value {
-        Some(Value::Number(number)) => number.as_i64().or_else(|| number.as_f64().map(|n| n as i64)).unwrap_or(0),
+        Some(Value::Number(number)) => number
+            .as_i64()
+            .or_else(|| number.as_f64().map(|n| n as i64))
+            .unwrap_or(0),
         _ => 0,
     }
 }
 
 fn count_text(value: Option<&Value>) -> String {
-    value.map(|value| py_str(Some(value))).unwrap_or_else(|| "0".to_string())
+    value
+        .map(|value| py_str(Some(value)))
+        .unwrap_or_else(|| "0".to_string())
 }
 
 fn details(pairs: &[(&str, Value)]) -> Map<String, Value> {
-    pairs.iter().map(|(key, value)| ((*key).to_string(), value.clone())).collect()
+    pairs
+        .iter()
+        .map(|(key, value)| ((*key).to_string(), value.clone()))
+        .collect()
 }
 
 /// `Path(text).expanduser()`.
@@ -53,7 +61,9 @@ pub fn expand_user(text: &str) -> PathBuf {
 
 /// `Path.resolve()` (non-strict): canonical when it exists, otherwise absolute.
 fn resolved_path(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).or_else(|_| std::path::absolute(path)).unwrap_or_else(|_| path.to_path_buf())
+    std::fs::canonicalize(path)
+        .or_else(|_| std::path::absolute(path))
+        .unwrap_or_else(|_| path.to_path_buf())
 }
 
 pub async fn upload(ctx: &mut Context) -> Result<i32, CliError> {
@@ -63,7 +73,10 @@ pub async fn upload(ctx: &mut Context) -> Result<i32, CliError> {
         return Err(usage("--jobs must be between 1 and 16", Map::new()));
     }
     let local = ctx.flag_list("local");
-    let to = ctx.flag_str("to").filter(|value| !value.is_empty()).unwrap_or_else(|| "/".to_string());
+    let to = ctx
+        .flag_str("to")
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "/".to_string());
     let dry_run = ctx.flag_bool("dry_run");
     let wait = ctx.flag_bool("wait");
     let options = UploadOptions {
@@ -119,7 +132,10 @@ pub async fn upload(ctx: &mut Context) -> Result<i32, CliError> {
 
 /// `--wait`: until `activity.uploads` is idle (the worker encrypts and sends to Telegram).
 async fn wait_remote(ctx: &mut Context) -> Result<Value, CliError> {
-    let limit = ctx.flag_f64("timeout").filter(|value| *value != 0.0).unwrap_or(WAIT_DEFAULT_SECONDS);
+    let limit = ctx
+        .flag_f64("timeout")
+        .filter(|value| *value != 0.0)
+        .unwrap_or(WAIT_DEFAULT_SECONDS);
     let deadline = Instant::now() + Duration::from_secs_f64(limit.max(0.0));
     let note = ctx.t.t("upload.waiting_remote");
     ctx.out.note(&note);
@@ -152,7 +168,11 @@ fn render_upload(out: &mut Output, data: &Value) {
                 let message = t.error_message(
                     error.get("code").and_then(Value::as_str).unwrap_or(""),
                     error.get("message").and_then(Value::as_str).unwrap_or(""),
-                    &error.get("details").and_then(Value::as_object).cloned().unwrap_or_default(),
+                    &error
+                        .get("details")
+                        .and_then(Value::as_object)
+                        .cloned()
+                        .unwrap_or_default(),
                 );
                 out.line(&format!("✗ {local}: {message}"));
             }
@@ -199,13 +219,19 @@ fn render_upload(out: &mut Output, data: &Value) {
 
 pub async fn download(ctx: &mut Context) -> Result<i32, CliError> {
     let t = ctx.t;
-    let to = ctx.flag_str("to").filter(|value| !value.is_empty()).unwrap_or_else(|| ".".to_string());
+    let to = ctx
+        .flag_str("to")
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| ".".to_string());
     let directory = expand_user(&to);
     let recursive = ctx.flag_bool("recursive");
     let overwrite = ctx.flag_bool("overwrite");
     let inputs = ctx.flag_list("paths");
     if directory.exists() && !directory.is_dir() {
-        return Err(usage("--to must be a directory", details(&[("to", json!(directory.to_string_lossy()))])));
+        return Err(usage(
+            "--to must be a directory",
+            details(&[("to", json!(directory.to_string_lossy()))]),
+        ));
     }
     let mut resolved_items: Vec<Map<String, Value>> = Vec::new();
     for value in &inputs {
@@ -269,13 +295,19 @@ fn render_download(out: &mut Output, data: &Value) {
     for item in data.get("items").and_then(Value::as_array).cloned().unwrap_or_default() {
         match item.get("status").and_then(Value::as_str) {
             Some("failed") => {
-                let message = item.get("error").and_then(|error| error.get("message")).map(|m| py_str(Some(m))).unwrap_or_default();
+                let message = item
+                    .get("error")
+                    .and_then(|error| error.get("message"))
+                    .map(|m| py_str(Some(m)))
+                    .unwrap_or_default();
                 out.line(&format!("✗ {}: {message}", py_str(item.get("path"))));
             }
             Some("skipped") => out.line(&t.t_with("download.exists", &[("local", py_str(item.get("local_path")))])),
-            _ if !out.quiet => {
-                out.line(&format!("✓ {} → {}", py_str(item.get("path")), py_str(item.get("local_path"))))
-            }
+            _ if !out.quiet => out.line(&format!(
+                "✓ {} → {}",
+                py_str(item.get("path")),
+                py_str(item.get("local_path"))
+            )),
             _ => {}
         }
     }
@@ -330,9 +362,21 @@ pub async fn cat(ctx: &mut Context) -> Result<i32, CliError> {
 
 pub fn commands() -> Vec<Command> {
     let flag = |flags: &[&'static str], en: &'static str, es: &'static str| {
-        arg(flags, en, es, ArgOptions { action: Some("store_true"), ..Default::default() })
+        arg(
+            flags,
+            en,
+            es,
+            ArgOptions {
+                action: Some("store_true"),
+                ..Default::default()
+            },
+        )
     };
-    let command = |path: &[&'static str], en: &'static str, es: &'static str, args: Vec<crate::catalog::Arg>, output: &'static str| Command {
+    let command = |path: &[&'static str],
+                   en: &'static str,
+                   es: &'static str,
+                   args: Vec<crate::catalog::Arg>,
+                   output: &'static str| Command {
         path: path.to_vec(),
         summary_en: en,
         summary_es: es,
@@ -352,34 +396,65 @@ pub fn commands() -> Vec<Command> {
                     &["local"],
                     "Local files or directories (DIR/ uploads only its contents)",
                     "Archivos o carpetas locales (DIR/ sube solo su contenido)",
-                    ArgOptions { nargs: Some("+"), metavar: Some("LOCAL"), ..Default::default() },
+                    ArgOptions {
+                        nargs: Some("+"),
+                        metavar: Some("LOCAL"),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["--to"],
                     "Destination Bento folder (created like mkdir -p; default /)",
                     "Carpeta de destino en Bento (se crea como mkdir -p; por defecto /)",
-                    ArgOptions { metavar: Some("PATH"), ..Default::default() },
+                    ArgOptions {
+                        metavar: Some("PATH"),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["--exclude"],
                     "Skip names/relative paths matching GLOB (repeatable)",
                     "Omite nombres/rutas que coincidan con GLOB (repetible)",
-                    ArgOptions { action: Some("append"), metavar: Some("GLOB"), ..Default::default() },
+                    ArgOptions {
+                        action: Some("append"),
+                        metavar: Some("GLOB"),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["--include"],
                     "Only upload files matching GLOB (repeatable)",
                     "Solo sube archivos que coincidan con GLOB (repetible)",
-                    ArgOptions { action: Some("append"), metavar: Some("GLOB"), ..Default::default() },
+                    ArgOptions {
+                        action: Some("append"),
+                        metavar: Some("GLOB"),
+                        ..Default::default()
+                    },
                 ),
-                flag(&["--hidden"], "Include hidden files and OS junk", "Incluye archivos ocultos y basura del sistema"),
-                flag(&["--follow-symlinks"], "Follow symbolic links while walking", "Sigue enlaces simbólicos"),
-                flag(&["--flatten"], "Put every file directly in --to", "Pone todos los archivos directamente en --to"),
+                flag(
+                    &["--hidden"],
+                    "Include hidden files and OS junk",
+                    "Incluye archivos ocultos y basura del sistema",
+                ),
+                flag(
+                    &["--follow-symlinks"],
+                    "Follow symbolic links while walking",
+                    "Sigue enlaces simbólicos",
+                ),
+                flag(
+                    &["--flatten"],
+                    "Put every file directly in --to",
+                    "Pone todos los archivos directamente en --to",
+                ),
                 arg(
                     &["--jobs"],
                     "Concurrent uploads (default 2)",
                     "Subidas simultáneas (por defecto 2)",
-                    ArgOptions { type_: Some("int"), default: Some(json!(2)), ..Default::default() },
+                    ArgOptions {
+                        type_: Some("int"),
+                        default: Some(json!(2)),
+                        ..Default::default()
+                    },
                 ),
                 flag(
                     &["--dry-run"],
@@ -408,16 +483,31 @@ pub fn commands() -> Vec<Command> {
                     &["paths"],
                     "Bento paths or id:",
                     "Rutas de Bento o id:",
-                    ArgOptions { nargs: Some("+"), metavar: Some("PATH"), ..Default::default() },
+                    ArgOptions {
+                        nargs: Some("+"),
+                        metavar: Some("PATH"),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["--to"],
                     "Local directory (default: current)",
                     "Carpeta local (por defecto: la actual)",
-                    ArgOptions { metavar: Some("DIR"), ..Default::default() },
+                    ArgOptions {
+                        metavar: Some("DIR"),
+                        ..Default::default()
+                    },
                 ),
-                flag(&["-r", "--recursive"], "Download folders recreating the tree", "Descarga carpetas recreando el árbol"),
-                flag(&["--overwrite"], "Replace existing local files", "Reemplaza archivos locales existentes"),
+                flag(
+                    &["-r", "--recursive"],
+                    "Download folders recreating the tree",
+                    "Descarga carpetas recreando el árbol",
+                ),
+                flag(
+                    &["--overwrite"],
+                    "Replace existing local files",
+                    "Reemplaza archivos locales existentes",
+                ),
             ],
             "DownloadSummary",
         ),
@@ -425,7 +515,12 @@ pub fn commands() -> Vec<Command> {
             &["cat"],
             "Write one file's content to stdout",
             "Escribe el contenido de un archivo en stdout",
-            vec![arg(&["path"], "Bento path or id:", "Ruta de Bento o id:", ArgOptions::default())],
+            vec![arg(
+                &["path"],
+                "Bento path or id:",
+                "Ruta de Bento o id:",
+                ArgOptions::default(),
+            )],
             "bytes",
         ),
     ]

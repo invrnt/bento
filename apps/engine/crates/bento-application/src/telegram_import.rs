@@ -19,7 +19,7 @@ use bento_domain::telegram::{TelegramChat, TelegramMediaItem};
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
 use bento_ports::telegram::TelegramChatsPort;
 
-use crate::inbox::{new_temp_file, payload_i64, remove_temp_file, telegram_upload, IngestionPort};
+use crate::inbox::{IngestionPort, new_temp_file, payload_i64, remove_temp_file, telegram_upload};
 use crate::upload::source_hint;
 
 pub const PAGE_SIZE: i64 = 60;
@@ -64,7 +64,12 @@ impl TelegramImportService {
         ingestion: Option<Arc<dyn IngestionPort>>,
         temp_dir: Option<PathBuf>,
     ) -> Self {
-        Self { chats, jobs, ingestion, temp_dir }
+        Self {
+            chats,
+            jobs,
+            ingestion,
+            temp_dir,
+        }
     }
 
     /// Python defaults: `query = None`, `limit = 30`.
@@ -75,7 +80,10 @@ impl TelegramImportService {
     /// Python defaults: `cursor = None`, `kind = "all"`.
     pub async fn list_media(&self, chat_id: i64, cursor: Option<&str>, kind: &str) -> Result<MediaPage, DomainError> {
         let before = parse_cursor(cursor)?;
-        let items = self.require_chats()?.list_media(chat_id, before, PAGE_SIZE, kind).await?;
+        let items = self
+            .require_chats()?
+            .list_media(chat_id, before, PAGE_SIZE, kind)
+            .await?;
         let next_cursor = if items.len() as i64 >= PAGE_SIZE {
             items.last().map(|item| item.message_id.to_string())
         } else {
@@ -85,9 +93,17 @@ impl TelegramImportService {
     }
 
     /// Python defaults: `message_ids = ()`, `all_items = False`.
-    pub async fn enqueue(&self, chat_id: i64, message_ids: &[i64], all_items: bool) -> Result<ImportQueued, DomainError> {
+    pub async fn enqueue(
+        &self,
+        chat_id: i64,
+        message_ids: &[i64],
+        all_items: bool,
+    ) -> Result<ImportQueued, DomainError> {
         if !all_items && message_ids.is_empty() {
-            return Err(DomainError::validation_failed("Choose what to import", Some(reason("nothing_selected"))));
+            return Err(DomainError::validation_failed(
+                "Choose what to import",
+                Some(reason("nothing_selected")),
+            ));
         }
         let wanted: HashSet<i64> = message_ids.iter().copied().collect();
         let mut found: Vec<TelegramMediaItem> = Vec::new();
@@ -95,7 +111,11 @@ impl TelegramImportService {
         let mut before: Option<i64> = None;
         for _ in 0..MAX_RESOLVE_PAGES {
             let page = chats.list_media(chat_id, before, PAGE_SIZE, "all").await?;
-            found.extend(page.iter().filter(|item| all_items || wanted.contains(&item.message_id)).cloned());
+            found.extend(
+                page.iter()
+                    .filter(|item| all_items || wanted.contains(&item.message_id))
+                    .cloned(),
+            );
             if (page.len() as i64) < PAGE_SIZE
                 || found.len() >= MAX_IMPORT_ITEMS
                 || (!all_items && found.len() == wanted.len())
@@ -107,7 +127,10 @@ impl TelegramImportService {
         found.truncate(MAX_IMPORT_ITEMS);
         let selected = found;
         if selected.is_empty() {
-            return Err(DomainError::validation_failed("Nothing to import in that chat", Some(reason("no_media"))));
+            return Err(DomainError::validation_failed(
+                "Nothing to import in that chat",
+                Some(reason("no_media")),
+            ));
         }
         let mut payload = Map::new();
         payload.insert("chat_id".to_string(), Value::from(chat_id));
@@ -128,15 +151,26 @@ impl TelegramImportService {
         );
         let job = self
             .jobs
-            .enqueue(JobType::TelegramImport, JobPriority::Metadata.value(), payload, EnqueueOptions::default())
+            .enqueue(
+                JobType::TelegramImport,
+                JobPriority::Metadata.value(),
+                payload,
+                EnqueueOptions::default(),
+            )
             .await?;
-        Ok(ImportQueued { job_id: job.id, queued: selected.len() as i64 })
+        Ok(ImportQueued {
+            job_id: job.id,
+            queued: selected.len() as i64,
+        })
     }
 
     /// `telegram_import` job. Item failures are skipped; the job fails only if nothing could be imported.
     pub async fn run(&self, job: &Job) -> Result<ImportResult, DomainError> {
         let (Some(ingestion), Some(temp_dir)) = (self.ingestion.as_ref(), self.temp_dir.as_ref()) else {
-            return Err(DomainError::simple("internal_error", "Telegram import needs an ingestion service"));
+            return Err(DomainError::simple(
+                "internal_error",
+                "Telegram import needs an ingestion service",
+            ));
         };
         let chat_id = payload_i64(&job.payload, "chat_id")?;
         let items: Vec<Value> = match job.payload.get("items") {
@@ -144,7 +178,9 @@ impl TelegramImportService {
             _ => Vec::new(),
         };
         let chats = self.require_chats()?;
-        tokio::fs::create_dir_all(temp_dir).await.map_err(|_| DomainError::storage_unavailable("filesystem"))?;
+        tokio::fs::create_dir_all(temp_dir)
+            .await
+            .map_err(|_| DomainError::storage_unavailable("filesystem"))?;
         let mut result = ImportResult::default();
         let mut last_error: Option<DomainError> = None;
         for item in &items {
@@ -279,7 +315,10 @@ mod tests {
         let cursor = first.next_cursor.clone().unwrap();
         let second = import.list_media(7, Some(&cursor), "all").await.unwrap();
         assert_eq!(second.items.len() as i64, PAGE_SIZE);
-        let third = import.list_media(7, second.next_cursor.as_deref(), "all").await.unwrap();
+        let third = import
+            .list_media(7, second.next_cursor.as_deref(), "all")
+            .await
+            .unwrap();
         assert_eq!(third.items.len(), 10);
         assert!(third.next_cursor.is_none());
     }
@@ -320,6 +359,9 @@ mod tests {
     async fn without_telegram_the_service_is_unavailable() {
         let jobs = Arc::new(MemoryJobs::default());
         let import = TelegramImportService::new(Arc::new(|| None), jobs, None, None);
-        assert_eq!(import.list_chats(None, 30).await.unwrap_err().code, "storage_unavailable");
+        assert_eq!(
+            import.list_chats(None, 30).await.unwrap_err().code,
+            "storage_unavailable"
+        );
     }
 }

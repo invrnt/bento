@@ -61,9 +61,14 @@ pub struct DeviceRemovalRequest {
 
 impl Validate for DeviceRemovalRequest {
     fn validate(&self, issues: &mut Vec<ValidationIssue>) {
-        check_list_len(issues, "exclude_device_ids", self.exclude_device_ids.len(), None, Some(256), || {
-            serde_json::json!(self.exclude_device_ids)
-        });
+        check_list_len(
+            issues,
+            "exclude_device_ids",
+            self.exclude_device_ids.len(),
+            None,
+            Some(256),
+            || serde_json::json!(self.exclude_device_ids),
+        );
     }
 }
 
@@ -96,7 +101,9 @@ pub async fn list_devices(State(state): State<AppState>, query: QueryParams, hea
         Err(issue) => return request_validation_response(&[issue]),
     };
     match async { get_device_service(&state)?.list(include_removed).await }.await {
-        Ok(devices) => ok_json(&DevicesResponse { items: devices.iter().map(device_response).collect() }),
+        Ok(devices) => ok_json(&DevicesResponse {
+            items: devices.iter().map(device_response).collect(),
+        }),
         Err(error) => domain_error_response(&headers, &error),
     }
 }
@@ -119,9 +126,9 @@ pub async fn preview_device_removal(
     headers: HeaderMap,
 ) -> Response {
     match async { get_device_service(&state)?.removal_preview(&device_id).await }.await {
-        Ok(recipients) => {
-            ok_json(&DeviceRemovalPreviewResponse { recipients: recipients.iter().map(device_response).collect() })
-        }
+        Ok(recipients) => ok_json(&DeviceRemovalPreviewResponse {
+            recipients: recipients.iter().map(device_response).collect(),
+        }),
         Err(error) => domain_error_response(&headers, &error),
     }
 }
@@ -188,14 +195,20 @@ mod tests {
         DeviceRenameRequest { name: "x".repeat(257) }.validate(&mut issues);
         assert_eq!(issues[0].type_, "string_too_long");
         issues.clear();
-        DeviceRenameRequest { name: "Portátil".into() }.validate(&mut issues);
+        DeviceRenameRequest {
+            name: "Portátil".into(),
+        }
+        .validate(&mut issues);
         assert!(issues.is_empty());
     }
 
     #[test]
     fn removal_excludes_at_most_256_devices() {
         let mut issues = Vec::new();
-        DeviceRemovalRequest { exclude_device_ids: vec!["d".into(); 257] }.validate(&mut issues);
+        DeviceRemovalRequest {
+            exclude_device_ids: vec!["d".into(); 257],
+        }
+        .validate(&mut issues);
         assert_eq!(issues[0].type_, "too_long");
     }
 }

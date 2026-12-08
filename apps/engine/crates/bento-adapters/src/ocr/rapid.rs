@@ -11,11 +11,11 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bento_domain::errors::DomainError;
-use bento_domain::indexing::{ocr_block_id, OCRBlock};
+use bento_domain::indexing::{OCRBlock, ocr_block_id};
 use bento_ports::providers::OCRProviderPort;
 use serde_json::{Map, Value};
 
-use super::image_input::{ensure_ocr_image_format, HELPER_UNSUPPORTED_EXIT_CODE, UNIDENTIFIED_MEDIA_TYPE};
+use super::image_input::{HELPER_UNSUPPORTED_EXIT_CODE, UNIDENTIFIED_MEDIA_TYPE, ensure_ocr_image_format};
 use crate::media::{harden_command, run_with_timeout, runtime_error};
 use crate::runtime::addon_manager::resolve_ocr_binary;
 
@@ -39,7 +39,12 @@ impl RapidOCRAdapter {
         data_dir: Option<PathBuf>,
         binary: Option<PathBuf>,
     ) -> Self {
-        Self { params, config_path, data_dir, binary }
+        Self {
+            params,
+            config_path,
+            data_dir,
+            binary,
+        }
     }
 
     fn resolve_helper(&self) -> Option<PathBuf> {
@@ -55,16 +60,27 @@ impl RapidOCRAdapter {
         harden_command(&mut command);
         let completed = match run_with_timeout(command, Duration::from_secs(HELPER_TIMEOUT_S)) {
             Ok(Some(completed)) => completed,
-            Ok(None) => return Err(runtime_error(format!("bento-ocr timed out after {HELPER_TIMEOUT_S} seconds"))),
+            Ok(None) => {
+                return Err(runtime_error(format!(
+                    "bento-ocr timed out after {HELPER_TIMEOUT_S} seconds"
+                )));
+            }
             Err(error) => return Err(runtime_error(format!("bento-ocr could not start: {error}"))),
         };
         if completed.returncode == HELPER_UNSUPPORTED_EXIT_CODE {
             return Err(DomainError::unsupported_media_type(UNIDENTIFIED_MEDIA_TYPE));
         }
         if completed.returncode != 0 {
-            return Err(runtime_error(format!("bento-ocr exited with code {}", completed.returncode)));
+            return Err(runtime_error(format!(
+                "bento-ocr exited with code {}",
+                completed.returncode
+            )));
         }
-        let stdout = if completed.stdout.is_empty() { "{}" } else { completed.stdout.as_str() };
+        let stdout = if completed.stdout.is_empty() {
+            "{}"
+        } else {
+            completed.stdout.as_str()
+        };
         let payload: Value =
             serde_json::from_str(stdout).map_err(|error| runtime_error(format!("bento-ocr output: {error}")))?;
         Ok(helper_blocks(&payload, asset_id, source_ref))
@@ -180,7 +196,10 @@ mod tests {
         std::fs::write(&psd, b"8BPS\x00\x01\x00\x00\x00\x00\x00\x00").unwrap();
         let adapter = RapidOCRAdapter::new(None, None, None, Some(helper));
 
-        let error = adapter.extract_text("asset_1", psd.to_str().unwrap()).await.unwrap_err();
+        let error = adapter
+            .extract_text("asset_1", psd.to_str().unwrap())
+            .await
+            .unwrap_err();
 
         assert_eq!(error.code, "unsupported_media_type");
         assert!(!marker.exists());
@@ -195,14 +214,20 @@ mod tests {
         image::RgbImage::new(8, 8).save(&image).unwrap();
 
         let unsupported = RapidOCRAdapter::new(None, None, None, Some(script(&dir, "exit 3")));
-        let error = unsupported.extract_text("asset_1", image.to_str().unwrap()).await.unwrap_err();
+        let error = unsupported
+            .extract_text("asset_1", image.to_str().unwrap())
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "unsupported_media_type");
 
         let ok = RapidOCRAdapter::new(
             None,
             None,
             None,
-            Some(script(&dir, r#"echo '{"lines": [{"text": "hola", "confidence": 0.5}]}'"#)),
+            Some(script(
+                &dir,
+                r#"echo '{"lines": [{"text": "hola", "confidence": 0.5}]}'"#,
+            )),
         );
         assert!(ok.is_enabled().await.unwrap());
         let blocks = ok.extract_text("asset_1", image.to_str().unwrap()).await.unwrap();
@@ -210,7 +235,10 @@ mod tests {
         assert_eq!(blocks[0].text, "hola");
 
         let failing = RapidOCRAdapter::new(None, None, None, Some(script(&dir, "exit 2")));
-        let error = failing.extract_text("asset_1", image.to_str().unwrap()).await.unwrap_err();
+        let error = failing
+            .extract_text("asset_1", image.to_str().unwrap())
+            .await
+            .unwrap_err();
         assert!(error.message.contains("exited with code 2"));
         std::fs::remove_dir_all(dir).ok();
     }

@@ -110,7 +110,12 @@ pub struct RemoteUploadResult {
 
 impl RemoteUploadResult {
     pub fn new(outcome: UploadOutcome) -> Self {
-        Self { outcome, remote_ref: None, retry_after_seconds: None, dropped_local_copy: false }
+        Self {
+            outcome,
+            remote_ref: None,
+            retry_after_seconds: None,
+            dropped_local_copy: false,
+        }
     }
 }
 
@@ -162,7 +167,16 @@ impl StoragePipelineService {
         clock: Arc<dyn ClockPort>,
         sources: Option<Arc<dyn SourceFilesPort>>,
     ) -> Self {
-        Self { catalog, jobs, remote, local_files, cache, clock, sources, jitter: Arc::new(default_jitter) }
+        Self {
+            catalog,
+            jobs,
+            remote,
+            local_files,
+            cache,
+            clock,
+            sources,
+            jitter: Arc::new(default_jitter),
+        }
     }
 
     /// Replaces the flood-wait jitter (`jitter_seconds` in Python).
@@ -224,13 +238,17 @@ impl StoragePipelineService {
                 Some(&prepared.asset_id),
                 blob_ref.kind,
                 &prepared.metadata,
-                StoreOptions { encryption: None, space_id: blob_ref.space_id.clone() },
+                StoreOptions {
+                    encryption: None,
+                    space_id: blob_ref.space_id.clone(),
+                },
             )
             .await;
         match stored {
             Ok(remote_ref) => self.finish(&prepared, remote_ref).await,
             Err(error) if error.code == TELEGRAM_FLOOD_WAIT => {
-                self.reschedule(blob_ref, error.retry_after_seconds().unwrap_or(0)).await
+                self.reschedule(blob_ref, error.retry_after_seconds().unwrap_or(0))
+                    .await
             }
             Err(error) if error.code == VAULT_LOCKED || error.code == VAULT_NOT_FOUND => {
                 Ok(RemoteUploadResult::new(UploadOutcome::NotReady))
@@ -343,10 +361,15 @@ impl StoragePipelineService {
                 return Ok(Vec::new());
             }
             Err(error)
-                if error.code == VAULT_LOCKED || error.code == VAULT_NOT_FOUND || error.code == TELEGRAM_NOT_AUTHORIZED =>
+                if error.code == VAULT_LOCKED
+                    || error.code == VAULT_NOT_FOUND
+                    || error.code == TELEGRAM_NOT_AUTHORIZED =>
             {
                 for item in &pending {
-                    results.insert(item.blob_ref.id.clone(), RemoteUploadResult::new(UploadOutcome::NotReady));
+                    results.insert(
+                        item.blob_ref.id.clone(),
+                        RemoteUploadResult::new(UploadOutcome::NotReady),
+                    );
                 }
                 return Ok(Vec::new());
             }
@@ -409,10 +432,20 @@ impl StoragePipelineService {
         };
         let path = self.local_files.resolve(&blob_ref)?;
         let metadata = upload_metadata(&blob_ref, &asset_metadata, &path).await?;
-        Ok(Prepared::Ready(PreparedUpload { blob_ref, asset_id, path, metadata, store }))
+        Ok(Prepared::Ready(PreparedUpload {
+            blob_ref,
+            asset_id,
+            path,
+            metadata,
+            store,
+        }))
     }
 
-    async fn reschedule(&self, blob_ref: &BlobRef, retry_after_seconds: i64) -> Result<RemoteUploadResult, DomainError> {
+    async fn reschedule(
+        &self,
+        blob_ref: &BlobRef,
+        retry_after_seconds: i64,
+    ) -> Result<RemoteUploadResult, DomainError> {
         self.enqueue(blob_ref, Some(retry_after_seconds), None).await?;
         Ok(RemoteUploadResult {
             outcome: UploadOutcome::Rescheduled,
@@ -435,7 +468,10 @@ impl StoragePipelineService {
     async fn finish(&self, prepared: &PreparedUpload, remote_ref: BlobRef) -> Result<RemoteUploadResult, DomainError> {
         let blob_ref = &prepared.blob_ref;
         if remote_ref.backend != StorageBackend::Telegram || remote_ref.parts.is_empty() {
-            return Err(DomainError::validation_failed("Remote store returned a blob without remote parts", None));
+            return Err(DomainError::validation_failed(
+                "Remote store returned a blob without remote parts",
+                None,
+            ));
         }
         let mut remote_ref = remote_ref;
         remote_ref.asset_id = blob_ref.asset_id.clone();
@@ -452,7 +488,10 @@ impl StoragePipelineService {
         let mut dropped = false;
         if blob_ref.kind == BlobKind::Original
             && let Some(sources) = &self.sources
-            && sources.find_source(&prepared.asset_id, blob_ref.size_bytes).await?.is_some()
+            && sources
+                .find_source(&prepared.asset_id, blob_ref.size_bytes)
+                .await?
+                .is_some()
         {
             dropped = self
                 .cache
@@ -460,7 +499,9 @@ impl StoragePipelineService {
                 .await?;
         }
         if !dropped {
-            self.cache.register(&remote_ref.id, &prepared.path, blob_ref.size_bytes).await?;
+            self.cache
+                .register(&remote_ref.id, &prepared.path, blob_ref.size_bytes)
+                .await?;
         }
         Ok(RemoteUploadResult {
             outcome: UploadOutcome::Uploaded,
@@ -515,7 +556,10 @@ impl StoragePipelineService {
                 JobType::RemoteUpload,
                 upload_priority(blob_ref.kind),
                 payload,
-                EnqueueOptions { asset_id: blob_ref.asset_id.clone(), max_attempts: REMOTE_UPLOAD_MAX_ATTEMPTS },
+                EnqueueOptions {
+                    asset_id: blob_ref.asset_id.clone(),
+                    max_attempts: REMOTE_UPLOAD_MAX_ATTEMPTS,
+                },
             )
             .await?;
         if run_after.is_some() {
@@ -570,7 +614,11 @@ pub fn plain_asset_metadata(original_filename: &str, mime_type: &str, size_bytes
 pub fn python_isoformat(at: DateTime<Utc>) -> String {
     let micros = at.timestamp_subsec_micros();
     let base = at.format("%Y-%m-%dT%H:%M:%S").to_string();
-    if micros == 0 { format!("{base}+00:00") } else { format!("{base}.{micros:06}+00:00") }
+    if micros == 0 {
+        format!("{base}+00:00")
+    } else {
+        format!("{base}.{micros:06}+00:00")
+    }
 }
 
 pub fn upload_priority(kind: BlobKind) -> i64 {
@@ -605,14 +653,29 @@ async fn upload_metadata(blob_ref: &BlobRef, asset: &AssetMetadata, path: &Path)
         return Ok(metadata);
     }
     let is_webp = blob_ref.object_key.to_lowercase().ends_with(".webp")
-        || path.extension().is_some_and(|extension| extension.to_string_lossy().to_lowercase() == "webp");
-    let (ext, mime) = if is_webp { ("webp", "image/webp") } else { ("jpg", "image/jpeg") };
-    Ok(plain_asset_metadata(&format!("{}.{ext}", blob_ref.kind.as_str()), mime, blob_ref.size_bytes, &sha256))
+        || path
+            .extension()
+            .is_some_and(|extension| extension.to_string_lossy().to_lowercase() == "webp");
+    let (ext, mime) = if is_webp {
+        ("webp", "image/webp")
+    } else {
+        ("jpg", "image/jpeg")
+    };
+    Ok(plain_asset_metadata(
+        &format!("{}.{ext}", blob_ref.kind.as_str()),
+        mime,
+        blob_ref.size_bytes,
+        &sha256,
+    ))
 }
 
 async fn delete_orphan(store: &dyn RemoteBlobStorePort, remote_ref: &BlobRef) {
     if let Err(error) = store.delete_ref(remote_ref).await {
-        tracing::warn!("Could not delete orphaned remote blob {}: {}", remote_ref.id, error.code);
+        tracing::warn!(
+            "Could not delete orphaned remote blob {}: {}",
+            remote_ref.id,
+            error.code
+        );
     }
 }
 
@@ -653,7 +716,10 @@ mod tests {
         }
 
         async fn asset_metadata(&self, asset_id: &str) -> Result<Option<(AssetMetadata, bool)>, DomainError> {
-            Ok(Some((metadata("IMG_1.jpg", "image/jpeg"), self.deleted_assets.lock().contains(asset_id))))
+            Ok(Some((
+                metadata("IMG_1.jpg", "image/jpeg"),
+                self.deleted_assets.lock().contains(asset_id),
+            )))
         }
 
         async fn replace_with_remote(&self, local_blob_id: &str, remote: &BlobRef) -> Result<bool, DomainError> {
@@ -677,7 +743,12 @@ mod tests {
                 .filter(|blob_ref| blob_ref.backend == StorageBackend::Local)
                 .cloned()
                 .collect();
-            refs.sort_by_key(|blob_ref| (upload_priority(blob_ref.kind) != REMOTE_UPLOAD_PRIORITY_ORIGINAL, blob_ref.id.clone()));
+            refs.sort_by_key(|blob_ref| {
+                (
+                    upload_priority(blob_ref.kind) != REMOTE_UPLOAD_PRIORITY_ORIGINAL,
+                    blob_ref.id.clone(),
+                )
+            });
             refs.truncate(limit as usize);
             Ok(refs)
         }
@@ -713,7 +784,9 @@ mod tests {
     #[async_trait]
     impl PipelineCachePort for Cache {
         async fn register(&self, blob_id: &str, path: &Path, size_bytes: i64) -> Result<(), DomainError> {
-            self.registered.lock().push((blob_id.to_string(), path.to_path_buf(), size_bytes));
+            self.registered
+                .lock()
+                .push((blob_id.to_string(), path.to_path_buf(), size_bytes));
             Ok(())
         }
 
@@ -749,7 +822,11 @@ mod tests {
         let remote_on = Arc::new(Mutex::new(true));
         let (switch, remote_store) = (remote_on.clone(), store.clone());
         let remote: RemoteStoreProvider = Arc::new(move || {
-            if *switch.lock() { Some(remote_store.clone() as Arc<dyn RemoteBlobStorePort>) } else { None }
+            if *switch.lock() {
+                Some(remote_store.clone() as Arc<dyn RemoteBlobStorePort>)
+            } else {
+                None
+            }
         });
         let service = StoragePipelineService::new(
             catalog.clone(),
@@ -758,10 +835,21 @@ mod tests {
             Arc::new(Files),
             cache.clone(),
             Arc::new(FakeClock::default()),
-            if sources { Some(Arc::new(Sources) as Arc<dyn SourceFilesPort>) } else { None },
+            if sources {
+                Some(Arc::new(Sources) as Arc<dyn SourceFilesPort>)
+            } else {
+                None
+            },
         )
         .with_jitter(Arc::new(|| 2.0));
-        Kit { service, catalog, jobs, store, cache, remote_on }
+        Kit {
+            service,
+            catalog,
+            jobs,
+            store,
+            cache,
+            remote_on,
+        }
     }
 
     fn local(id: &str, kind: BlobKind) -> BlobRef {
@@ -771,8 +859,11 @@ mod tests {
     #[tokio::test]
     async fn schedule_orders_thumbnails_first_and_skips_when_the_vault_is_not_ready() {
         let kit = kit(vec![], false);
-        let refs =
-            [local("orig", BlobKind::Original), local("prev", BlobKind::Preview), local("thumb", BlobKind::Thumbnail)];
+        let refs = [
+            local("orig", BlobKind::Original),
+            local("prev", BlobKind::Preview),
+            local("thumb", BlobKind::Thumbnail),
+        ];
 
         assert_eq!(kit.service.schedule_many(&refs).await.unwrap(), 3);
         let calls = kit.jobs.calls();
@@ -786,12 +877,25 @@ mod tests {
 
         *kit.remote_on.lock() = false;
         assert!(!kit.service.schedule(&local("other", BlobKind::Original)).await.unwrap());
-        assert!(!kit.service.schedule(&make_ref("remote", Some("a"), BlobKind::Original, StorageBackend::Telegram)).await.unwrap());
+        assert!(
+            !kit.service
+                .schedule(&make_ref(
+                    "remote",
+                    Some("a"),
+                    BlobKind::Original,
+                    StorageBackend::Telegram
+                ))
+                .await
+                .unwrap()
+        );
     }
 
     #[tokio::test]
     async fn backfill_enqueues_every_local_only_blob_once_the_vault_is_ready() {
-        let kit = kit(vec![local("thumb", BlobKind::Thumbnail), local("orig", BlobKind::Original)], false);
+        let kit = kit(
+            vec![local("thumb", BlobKind::Thumbnail), local("orig", BlobKind::Original)],
+            false,
+        );
         *kit.remote_on.lock() = false;
         assert_eq!(kit.service.backfill(500).await.unwrap(), 0);
         *kit.remote_on.lock() = true;
@@ -812,8 +916,14 @@ mod tests {
         assert!(kit.catalog.refs.lock().contains_key(&remote_ref.id));
         assert_eq!(kit.cache.registered.lock()[0].0, remote_ref.id);
         assert_eq!(kit.store.stored.lock()[0].3.original_filename, "IMG_1.jpg");
-        assert_eq!(kit.service.upload("orig").await.unwrap().outcome, UploadOutcome::Missing);
-        assert_eq!(kit.service.upload(&remote_ref.id).await.unwrap().outcome, UploadOutcome::AlreadyRemote);
+        assert_eq!(
+            kit.service.upload("orig").await.unwrap().outcome,
+            UploadOutcome::Missing
+        );
+        assert_eq!(
+            kit.service.upload(&remote_ref.id).await.unwrap().outcome,
+            UploadOutcome::AlreadyRemote
+        );
     }
 
     #[tokio::test]
@@ -840,16 +950,25 @@ mod tests {
     async fn not_ready_offline_and_flood_waits_never_fail_the_job() {
         let kit = kit(vec![local("orig", BlobKind::Original)], false);
         kit.store.store_errors.lock().push(DomainError::vault_locked());
-        assert_eq!(kit.service.upload("orig").await.unwrap().outcome, UploadOutcome::NotReady);
+        assert_eq!(
+            kit.service.upload("orig").await.unwrap().outcome,
+            UploadOutcome::NotReady
+        );
 
-        kit.store.store_errors.lock().push(DomainError::storage_unavailable("telegram"));
+        kit.store
+            .store_errors
+            .lock()
+            .push(DomainError::storage_unavailable("telegram"));
         let offline = kit.service.upload("orig").await.unwrap();
         assert_eq!(offline.outcome, UploadOutcome::Rescheduled);
         assert_eq!(offline.retry_after_seconds, Some(OFFLINE_RETRY_SECONDS));
         let saved = kit.jobs.saved.lock()[0].clone();
         assert_eq!(saved.run_after, Some(now() + Duration::seconds(OFFLINE_RETRY_SECONDS)));
 
-        kit.store.store_errors.lock().push(DomainError::telegram_flood_wait(600));
+        kit.store
+            .store_errors
+            .lock()
+            .push(DomainError::telegram_flood_wait(600));
         let flood = kit.service.upload("orig").await.unwrap();
         assert_eq!(flood.retry_after_seconds, Some(600));
         let job = kit.jobs.saved.lock()[1].clone();
@@ -857,26 +976,42 @@ mod tests {
         assert_eq!(job.payload["retry_after_seconds"], json!(600));
         assert_eq!(job.payload["flood_wait_until"], json!("2026-11-27T00:10:02+00:00"));
 
-        kit.store.store_errors.lock().push(DomainError::validation_failed("bad file", None));
+        kit.store
+            .store_errors
+            .lock()
+            .push(DomainError::validation_failed("bad file", None));
         assert_eq!(kit.service.upload("orig").await.unwrap_err().code, "validation_failed");
     }
 
     #[tokio::test]
     async fn trashed_assets_are_deferred_and_purged_refs_leave_no_remote_parts() {
-        let kit = kit(vec![local("orig", BlobKind::Original), local("thumb", BlobKind::Thumbnail)], false);
+        let kit = kit(
+            vec![local("orig", BlobKind::Original), local("thumb", BlobKind::Thumbnail)],
+            false,
+        );
         kit.catalog.deleted_assets.lock().insert("asset_1".into());
-        assert_eq!(kit.service.upload("orig").await.unwrap().outcome, UploadOutcome::Deferred);
+        assert_eq!(
+            kit.service.upload("orig").await.unwrap().outcome,
+            UploadOutcome::Deferred
+        );
 
         kit.catalog.deleted_assets.lock().clear();
         kit.catalog.purged_during_upload.lock().insert("thumb".into());
-        assert_eq!(kit.service.upload("thumb").await.unwrap().outcome, UploadOutcome::Missing);
+        assert_eq!(
+            kit.service.upload("thumb").await.unwrap().outcome,
+            UploadOutcome::Missing
+        );
         assert_eq!(kit.store.deleted.lock().len(), 1);
     }
 
     #[tokio::test]
     async fn pending_small_blobs_go_up_in_one_album() {
         let kit = kit(
-            vec![local("t1", BlobKind::Thumbnail), local("t2", BlobKind::Thumbnail), local("t3", BlobKind::Thumbnail)],
+            vec![
+                local("t1", BlobKind::Thumbnail),
+                local("t2", BlobKind::Thumbnail),
+                local("t3", BlobKind::Thumbnail),
+            ],
             false,
         );
         let ids: Vec<String> = ["t1", "t2", "t3", "t1"].iter().map(|id| id.to_string()).collect();
@@ -884,7 +1019,11 @@ mod tests {
         let items = kit.service.upload_many(&ids).await.unwrap();
 
         assert_eq!(items.len(), 3);
-        assert!(items.iter().all(|item| item.result.as_ref().unwrap().outcome == UploadOutcome::Uploaded));
+        assert!(
+            items
+                .iter()
+                .all(|item| item.result.as_ref().unwrap().outcome == UploadOutcome::Uploaded)
+        );
         assert_eq!(*kit.store.albums.lock(), vec![3]);
     }
 
@@ -899,20 +1038,42 @@ mod tests {
 
     #[tokio::test]
     async fn a_failed_album_falls_back_to_one_upload_per_blob() {
-        let kit = kit(vec![local("t1", BlobKind::Thumbnail), local("t2", BlobKind::Thumbnail)], false);
+        let kit = kit(
+            vec![local("t1", BlobKind::Thumbnail), local("t2", BlobKind::Thumbnail)],
+            false,
+        );
         *kit.store.album_error.lock() = Some(DomainError::validation_failed("album rejected", None));
-        let items = kit.service.upload_many(&["t1".to_string(), "t2".to_string()]).await.unwrap();
-        assert!(items.iter().all(|item| item.result.as_ref().unwrap().outcome == UploadOutcome::Uploaded));
+        let items = kit
+            .service
+            .upload_many(&["t1".to_string(), "t2".to_string()])
+            .await
+            .unwrap();
+        assert!(
+            items
+                .iter()
+                .all(|item| item.result.as_ref().unwrap().outcome == UploadOutcome::Uploaded)
+        );
         assert!(kit.store.albums.lock().is_empty());
         assert_eq!(kit.store.stored.lock().len(), 2);
     }
 
     #[tokio::test]
     async fn a_flood_wait_reschedules_the_whole_album() {
-        let kit = kit(vec![local("t1", BlobKind::Thumbnail), local("t2", BlobKind::Thumbnail)], false);
+        let kit = kit(
+            vec![local("t1", BlobKind::Thumbnail), local("t2", BlobKind::Thumbnail)],
+            false,
+        );
         *kit.store.album_error.lock() = Some(DomainError::telegram_flood_wait(600));
-        let items = kit.service.upload_many(&["t1".to_string(), "t2".to_string()]).await.unwrap();
-        assert!(items.iter().all(|item| item.result.as_ref().unwrap().outcome == UploadOutcome::Rescheduled));
+        let items = kit
+            .service
+            .upload_many(&["t1".to_string(), "t2".to_string()])
+            .await
+            .unwrap();
+        assert!(
+            items
+                .iter()
+                .all(|item| item.result.as_ref().unwrap().outcome == UploadOutcome::Rescheduled)
+        );
         assert_eq!(kit.jobs.saved.lock().len(), 2);
     }
 
@@ -923,17 +1084,35 @@ mod tests {
         kit.catalog.companions.lock().push(companion);
         let mut thumb_job = make_job("job_1", JobType::RemoteUpload, Map::new(), None);
         thumb_job.payload.insert("kind".into(), json!("thumbnail"));
-        assert_eq!(kit.service.claim_batch_companions(&thumb_job, "w1").await.unwrap().len(), 1);
+        assert_eq!(
+            kit.service
+                .claim_batch_companions(&thumb_job, "w1")
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
 
         let mut original_job = thumb_job.clone();
         original_job.payload.insert("kind".into(), json!("original"));
-        assert!(kit.service.claim_batch_companions(&original_job, "w1").await.unwrap().is_empty());
+        assert!(
+            kit.service
+                .claim_batch_companions(&original_job, "w1")
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]
     async fn exhausted_uploads_are_parked_as_retryable_failed_jobs() {
         let kit = kit(vec![local("orig", BlobKind::Original)], false);
-        let parked = kit.service.park_failure("orig", &"x".repeat(600)).await.unwrap().unwrap();
+        let parked = kit
+            .service
+            .park_failure("orig", &"x".repeat(600))
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(parked.status, JobStatus::Failed);
         assert_eq!(parked.attempts, 0);
         assert_eq!(parked.error.as_ref().unwrap().len(), 500);

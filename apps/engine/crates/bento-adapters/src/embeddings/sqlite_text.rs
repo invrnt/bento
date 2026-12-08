@@ -30,7 +30,9 @@ impl SQLiteEmbeddingTextCatalog {
                 let mut statement =
                     conn.prepare("SELECT source, text FROM asset_text WHERE asset_id = ? ORDER BY source ASC, id ASC")?;
                 let rows = statement
-                    .query_map([&asset_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
+                    .query_map([&asset_id], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    })?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 Ok(rows)
             })
@@ -86,15 +88,29 @@ impl EmbeddingMetadataContextPort for SQLiteEmbeddingMetadataContext {
                     .collect();
                 let mut statement = conn.prepare("SELECT label, bucket_kind FROM asset_sources WHERE asset_id = ?")?;
                 let source_rows = statement
-                    .query_map([&asset_id], |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?)))?
+                    .query_map([&asset_id], |row| {
+                        Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?))
+                    })?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 let labels: BTreeSet<String> = source_rows
                     .iter()
-                    .filter_map(|(label, _)| label.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(String::from))
+                    .filter_map(|(label, _)| {
+                        label
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|text| !text.is_empty())
+                            .map(String::from)
+                    })
                     .collect();
                 let buckets: BTreeSet<String> = source_rows
                     .iter()
-                    .filter_map(|(_, bucket)| bucket.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(String::from))
+                    .filter_map(|(_, bucket)| {
+                        bucket
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|text| !text.is_empty())
+                            .map(String::from)
+                    })
                     .collect();
                 Ok(AssetIndexingMetadata {
                     folder_name: folder_name.filter(|name| !name.is_empty()),
@@ -116,8 +132,17 @@ mod tests {
     #[tokio::test]
     async fn unknown_asset_has_no_text_and_empty_context() {
         let (_dir, database) = migrated_database();
-        assert_eq!(SQLiteEmbeddingTextCatalog::new(database.clone()).text_for_asset("asset_x").await.unwrap(), None);
-        let context = SQLiteEmbeddingMetadataContext::new(database).metadata_context_for_asset("asset_x").await.unwrap();
+        assert_eq!(
+            SQLiteEmbeddingTextCatalog::new(database.clone())
+                .text_for_asset("asset_x")
+                .await
+                .unwrap(),
+            None
+        );
+        let context = SQLiteEmbeddingMetadataContext::new(database)
+            .metadata_context_for_asset("asset_x")
+            .await
+            .unwrap();
         assert_eq!(context, AssetIndexingMetadata::default());
     }
 }

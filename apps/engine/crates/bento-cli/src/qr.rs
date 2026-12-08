@@ -65,7 +65,13 @@ pub fn render_qr_with(qr: Option<&Value>, ansi: bool, quiet: usize) -> String {
         if ansi {
             lines.push(ansi_line(top_row, bottom_row));
         } else {
-            lines.push(top_row.iter().zip(bottom_row).map(|(top, bottom)| plain_char(!top, !bottom)).collect());
+            lines.push(
+                top_row
+                    .iter()
+                    .zip(bottom_row)
+                    .map(|(top, bottom)| plain_char(!top, !bottom))
+                    .collect(),
+            );
         }
     }
     lines.join("\n")
@@ -113,7 +119,9 @@ mod tests {
     #[test]
     fn square_matrix_renders_square() {
         let size = 21;
-        let rows: Vec<String> = (0..size).map(|i| if i % 2 == 0 { "1".repeat(size) } else { "0".repeat(size) }).collect();
+        let rows: Vec<String> = (0..size)
+            .map(|i| if i % 2 == 0 { "1".repeat(size) } else { "0".repeat(size) })
+            .collect();
         let qr = json!({"size": size, "rows": rows});
         let rendered = render_qr(Some(&qr), false);
         let lines: Vec<&str> = rendered.lines().collect();

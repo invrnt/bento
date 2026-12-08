@@ -6,8 +6,8 @@ pub mod migrations;
 pub mod models;
 
 pub use engine::{
-    add_session_factory_hook, create_session_factory, remove_session_factory_hook, session_scope, sqlite_url,
     Database, DatabaseOptions, DbError, RowChange, RowOp, Session, SessionFactoryHook, SessionHook,
+    add_session_factory_hook, create_session_factory, remove_session_factory_hook, session_scope, sqlite_url,
 };
 
 #[cfg(test)]
@@ -57,7 +57,13 @@ pub(crate) mod test_support {
         (dir, database)
     }
 
-    pub fn make_asset(asset_id: &str, sha256: &str, folder_id: Option<&str>, kind: AssetKind, mode: AssetMode) -> Asset {
+    pub fn make_asset(
+        asset_id: &str,
+        sha256: &str,
+        folder_id: Option<&str>,
+        kind: AssetKind,
+        mode: AssetMode,
+    ) -> Asset {
         make_named_asset(asset_id, "receipt.pdf", sha256, folder_id, kind, mode)
     }
 
@@ -79,7 +85,12 @@ pub(crate) mod test_support {
             filename: filename.to_string(),
             metadata: AssetMetadata {
                 original_filename: filename.to_string(),
-                mime_type: if kind == AssetKind::Pdf { "application/pdf" } else { "image/jpeg" }.to_string(),
+                mime_type: if kind == AssetKind::Pdf {
+                    "application/pdf"
+                } else {
+                    "image/jpeg"
+                }
+                .to_string(),
                 size_bytes: 128,
                 sha256: sha256.to_string(),
                 taken_at: None,

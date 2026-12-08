@@ -33,7 +33,12 @@ struct PendingLogin {
 
 impl PendingLogin {
     fn new(step: LoginStep) -> Self {
-        Self { step, token: None, authorization_id: None, user_id: None }
+        Self {
+            step,
+            token: None,
+            authorization_id: None,
+            user_id: None,
+        }
     }
 }
 
@@ -46,11 +51,17 @@ pub struct FakeTelegramAccount {
 
 impl FakeTelegramAccount {
     pub fn new(session: Arc<FakeTelegramSession>) -> Self {
-        Self { session, pending: Mutex::new(None) }
+        Self {
+            session,
+            pending: Mutex::new(None),
+        }
     }
 
     fn pending(&self) -> Option<PendingLogin> {
-        self.pending.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+        self.pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     fn set_pending(&self, pending: Option<PendingLogin>) {
@@ -66,9 +77,9 @@ impl FakeTelegramAccount {
             return self.advance(false).await;
         }
         let pending = self.pending();
-        let reusable = pending.as_ref().is_some_and(|pending| {
-            pending.step == LoginStep::QrPending && !self.expired(pending.token.as_ref())
-        });
+        let reusable = pending
+            .as_ref()
+            .is_some_and(|pending| pending.step == LoginStep::QrPending && !self.expired(pending.token.as_ref()));
         if !reusable {
             self.issue_qr().await?;
         }
@@ -95,7 +106,10 @@ impl FakeTelegramAccount {
             Some(user_id) => user_id,
             None => self.requested_account().await?,
         };
-        let pending = PendingLogin { user_id: Some(user_id), ..PendingLogin::new(LoginStep::CodeRequired) };
+        let pending = PendingLogin {
+            user_id: Some(user_id),
+            ..PendingLogin::new(LoginStep::CodeRequired)
+        };
         self.set_pending(Some(pending.clone()));
         Ok(pending_status(&pending))
     }
@@ -103,7 +117,13 @@ impl FakeTelegramAccount {
     pub async fn submit_code(&self, code: &str) -> Result<AccountStatus, DomainError> {
         let pending = match self.pending() {
             Some(pending) if pending.step == LoginStep::CodeRequired => pending,
-            _ => return Err(account_error("telegram_login_expired", "No phone login is in progress", Map::new())),
+            _ => {
+                return Err(account_error(
+                    "telegram_login_expired",
+                    "No phone login is in progress",
+                    Map::new(),
+                ));
+            }
         };
         let entered: String = code.chars().filter(|item| !item.is_whitespace()).collect();
         if entered != FAKE_LOGIN_CODE {
@@ -113,7 +133,10 @@ impl FakeTelegramAccount {
         }
         let options = self.session.announced_options().await;
         let user_id = pending.user_id;
-        let authorization = self.session.run(move |cloud| cloud.create_authorization(&options, user_id)).await?;
+        let authorization = self
+            .session
+            .run(move |cloud| cloud.create_authorization(&options, user_id))
+            .await?;
         self.finish(&authorization.id).await
     }
 
@@ -123,7 +146,13 @@ impl FakeTelegramAccount {
                 let id = pending.authorization_id.clone().unwrap_or_default();
                 (pending, id)
             }
-            _ => return Err(account_error("telegram_login_expired", "No password is being requested", Map::new())),
+            _ => {
+                return Err(account_error(
+                    "telegram_login_expired",
+                    "No password is being requested",
+                    Map::new(),
+                ));
+            }
         };
         if password != FAKE_PASSWORD {
             let mut status = pending_status(&pending);
@@ -138,8 +167,14 @@ impl FakeTelegramAccount {
     pub async fn accept_login_token(&self, token: &[u8]) -> Result<AcceptedLogin, DomainError> {
         let authorization_id = self.session.require().await?;
         let token = token.to_vec();
-        let accepted = self.session.run(move |cloud| cloud.approve_login_token(&token, &authorization_id)).await?;
-        Ok(AcceptedLogin { authorization_hash: Some(accepted.hash), device_model: Some(accepted.device_model) })
+        let accepted = self
+            .session
+            .run(move |cloud| cloud.approve_login_token(&token, &authorization_id))
+            .await?;
+        Ok(AcceptedLogin {
+            authorization_hash: Some(accepted.hash),
+            device_model: Some(accepted.device_model),
+        })
     }
 
     /// Like Telegram, the current session is reported with hash 0.
@@ -175,7 +210,9 @@ impl FakeTelegramAccount {
         let lookup = current_id.clone();
         let current = self.session.run(move |cloud| cloud.authorization(&lookup)).await?;
         if self.session.options.session_too_new
-            && current.is_some_and(|current| self.session.cloud.now() - current.created_at < Duration::hours(FRESH_SESSION_HOURS))
+            && current.is_some_and(|current| {
+                self.session.cloud.now() - current.created_at < Duration::hours(FRESH_SESSION_HOURS)
+            })
         {
             return Err(account_error(
                 "telegram_session_too_new",
@@ -192,14 +229,20 @@ impl FakeTelegramAccount {
                 .await?;
         }
         if removed.is_none() {
-            return Err(account_error("telegram_authorization_not_found", "Telegram session not found", Map::new()));
+            return Err(account_error(
+                "telegram_authorization_not_found",
+                "Telegram session not found",
+                Map::new(),
+            ));
         }
         Ok(())
     }
 
     pub async fn log_out(&self) -> Result<(), DomainError> {
         if let Some(authorization_id) = self.session.authorization_id().await? {
-            self.session.run(move |cloud| cloud.remove_authorization(Some(&authorization_id), None, None)).await?;
+            self.session
+                .run(move |cloud| cloud.remove_authorization(Some(&authorization_id), None, None))
+                .await?;
         }
         self.discard_qr().await?;
         self.set_pending(None);
@@ -215,9 +258,16 @@ impl FakeTelegramAccount {
 
     /// Fake only: approve this instance's QR as if the phone scanned it.
     pub async fn approve_pending_login(&self) -> Result<AccountStatus, DomainError> {
-        if let Some(PendingLogin { step: LoginStep::QrPending, token: Some(token), .. }) = self.pending() {
+        if let Some(PendingLogin {
+            step: LoginStep::QrPending,
+            token: Some(token),
+            ..
+        }) = self.pending()
+        {
             let phone = self.phone().await?;
-            self.session.run(move |cloud| cloud.approve_login_token(&token.token, &phone)).await?;
+            self.session
+                .run(move |cloud| cloud.approve_login_token(&token.token, &phone))
+                .await?;
         }
         self.advance(false).await
     }
@@ -245,7 +295,9 @@ impl FakeTelegramAccount {
         {
             let phone = self.phone().await?;
             let raw = token.token.clone();
-            self.session.run(move |cloud| cloud.approve_login_token(&raw, &phone)).await?;
+            self.session
+                .run(move |cloud| cloud.approve_login_token(&raw, &phone))
+                .await?;
         }
         let raw = token.token.clone();
         if let Some(approved_id) = self.session.run(move |cloud| cloud.claim_login_token(&raw)).await? {
@@ -273,7 +325,11 @@ impl FakeTelegramAccount {
 
     async fn authorized(&self) -> Result<AccountStatus, DomainError> {
         let Some(user_id) = self.session.signed_in_user().await? else {
-            return Err(account_error("telegram_not_authorized", "This device is not signed in to Telegram", Map::new()));
+            return Err(account_error(
+                "telegram_not_authorized",
+                "This device is not signed in to Telegram",
+                Map::new(),
+            ));
         };
         let account = self.session.run(move |cloud| cloud.account(Some(user_id))).await?;
         let mut status = AccountStatus::new(LoginStep::Authorized);
@@ -283,7 +339,9 @@ impl FakeTelegramAccount {
 
     async fn requested_account(&self) -> Result<i64, DomainError> {
         let account = self.session.options.account.clone();
-        self.session.run(move |cloud| cloud.resolve_account(Some(&account))).await
+        self.session
+            .run(move |cloud| cloud.resolve_account(Some(&account)))
+            .await
     }
 
     /// The simulated phone of the requested account, which approves this instance's QR.
@@ -295,13 +353,18 @@ impl FakeTelegramAccount {
         self.discard_qr().await?;
         let options = self.session.announced_options().await;
         let token = self.session.run(move |cloud| cloud.issue_login_token(&options)).await?;
-        self.set_pending(Some(PendingLogin { token: Some(token), ..PendingLogin::new(LoginStep::QrPending) }));
+        self.set_pending(Some(PendingLogin {
+            token: Some(token),
+            ..PendingLogin::new(LoginStep::QrPending)
+        }));
         Ok(())
     }
 
     async fn discard_qr(&self) -> Result<(), DomainError> {
         if let Some(PendingLogin { token: Some(token), .. }) = self.pending() {
-            self.session.run(move |cloud| cloud.discard_login_token(&token.token)).await?;
+            self.session
+                .run(move |cloud| cloud.discard_login_token(&token.token))
+                .await?;
         }
         Ok(())
     }
@@ -336,7 +399,9 @@ fn pending_status(pending: &PendingLogin) -> AccountStatus {
 }
 
 fn timestamp(value: Option<DateTime<Utc>>) -> f64 {
-    value.map(|value| value.timestamp_micros() as f64 / 1_000_000.0).unwrap_or(0.0)
+    value
+        .map(|value| value.timestamp_micros() as f64 / 1_000_000.0)
+        .unwrap_or(0.0)
 }
 
 #[async_trait]
@@ -391,7 +456,12 @@ pub(crate) mod tests {
         pub account: FakeTelegramAccount,
     }
 
-    pub fn make_device(directory: &Path, clock: &ManualClock, name: &str, configure: impl FnOnce(&mut FakeTelegramOptions)) -> Device {
+    pub fn make_device(
+        directory: &Path,
+        clock: &ManualClock,
+        name: &str,
+        configure: impl FnOnce(&mut FakeTelegramOptions),
+    ) -> Device {
         let mut options = FakeTelegramOptions {
             device_model: name.to_owned(),
             platform: "linux".to_owned(),
@@ -400,13 +470,25 @@ pub(crate) mod tests {
         };
         configure(&mut options);
         let cloud: Arc<dyn FakeCloud> = Arc::new(FakeTelegramCloud::with_clock(directory, clock.clock()));
-        let session = Arc::new(FakeTelegramSession::new(cloud, Arc::new(MemoryKeyStore::default()), options, None));
-        Device { account: FakeTelegramAccount::new(Arc::clone(&session)), session }
+        let session = Arc::new(FakeTelegramSession::new(
+            cloud,
+            Arc::new(MemoryKeyStore::default()),
+            options,
+            None,
+        ));
+        Device {
+            account: FakeTelegramAccount::new(Arc::clone(&session)),
+            session,
+        }
     }
 
     /// Phone login with code `12345`; the default number is Ana's.
     pub async fn sign_in(device: &Device, phone: Option<&str>) {
-        device.account.start_phone_login(phone.unwrap_or("+57 300 000 0001")).await.unwrap();
+        device
+            .account
+            .start_phone_login(phone.unwrap_or("+57 300 000 0001"))
+            .await
+            .unwrap();
         let status = device.account.submit_code(FAKE_LOGIN_CODE).await.unwrap();
         assert!(status.authorized());
     }
@@ -433,7 +515,9 @@ pub(crate) mod tests {
     async fn manual_qr_login_waits_and_refreshes_expired_tokens() {
         let directory = tempfile::tempdir().unwrap();
         let clock = ManualClock::new(START);
-        let device = make_device(directory.path(), &clock, "laptop", |options| options.manual_login = true);
+        let device = make_device(directory.path(), &clock, "laptop", |options| {
+            options.manual_login = true
+        });
         let first = device.account.start_qr_login().await.unwrap();
         clock.advance(5.0);
         assert_eq!(device.account.poll_login().await.unwrap().step, LoginStep::QrPending);
@@ -450,7 +534,10 @@ pub(crate) mod tests {
         let device = make_device(directory.path(), &clock, "laptop", |options| options.two_factor = true);
         let invalid = device.account.start_phone_login("12").await.unwrap();
         assert_eq!(invalid.error_code.as_deref(), Some("telegram_phone_invalid"));
-        assert_eq!(device.account.submit_code("12345").await.unwrap_err().code, "telegram_login_expired");
+        assert_eq!(
+            device.account.submit_code("12345").await.unwrap_err().code,
+            "telegram_login_expired"
+        );
         let status = device.account.start_phone_login("+57 300 000 0002").await.unwrap();
         assert_eq!(status.step, LoginStep::CodeRequired);
         assert_eq!(status.code_length, Some(5));
@@ -476,13 +563,27 @@ pub(crate) mod tests {
         });
         sign_in(&host, None).await;
         let pending = guest.account.start_qr_login().await.unwrap();
-        let accepted = host.account.accept_login_token(&pending.qr_token.unwrap()).await.unwrap();
+        let accepted = host
+            .account
+            .accept_login_token(&pending.qr_token.unwrap())
+            .await
+            .unwrap();
         assert_eq!(accepted.device_model.as_deref(), Some("guest"));
         let status = guest.account.poll_login().await.unwrap();
         // The new device signs in to the approver's account, not the one it asked for.
         assert_eq!(status.account.unwrap().user_id, DEFAULT_USER_ID);
-        let other = host.account.list_authorizations().await.unwrap().into_iter().find(|item| !item.current).unwrap();
-        assert_eq!(host.account.terminate_authorization(12345).await.unwrap_err().code, "telegram_authorization_not_found");
+        let other = host
+            .account
+            .list_authorizations()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|item| !item.current)
+            .unwrap();
+        assert_eq!(
+            host.account.terminate_authorization(12345).await.unwrap_err().code,
+            "telegram_authorization_not_found"
+        );
         let phone = host.account.list_authorizations().await.unwrap();
         assert!(phone.iter().any(|item| item.device_model == "Pixel 8"));
         let guest_hash = host
@@ -506,12 +607,17 @@ pub(crate) mod tests {
     async fn fresh_sessions_can_refuse_terminating_others() {
         let directory = tempfile::tempdir().unwrap();
         let clock = ManualClock::new(START);
-        let device = make_device(directory.path(), &clock, "laptop", |options| options.session_too_new = true);
+        let device = make_device(directory.path(), &clock, "laptop", |options| {
+            options.session_too_new = true
+        });
         sign_in(&device, None).await;
         let error = device.account.terminate_authorization(1).await.unwrap_err();
         assert_eq!(error.code, "telegram_session_too_new");
         clock.advance(25.0 * 3600.0);
-        assert_eq!(device.account.terminate_authorization(1).await.unwrap_err().code, "telegram_authorization_not_found");
+        assert_eq!(
+            device.account.terminate_authorization(1).await.unwrap_err().code,
+            "telegram_authorization_not_found"
+        );
         assert!(device.account.avatar_jpeg().await.unwrap().is_some());
     }
 }

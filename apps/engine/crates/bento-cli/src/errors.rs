@@ -30,7 +30,12 @@ pub const SETUP_NEXT: &[(&str, &str)] = &[
     ("setup_required", "bento setup"),
 ];
 
-const USAGE: &[&str] = &["validation_failed", "usage_error", "confirmation_required", "request_validation_failed"];
+const USAGE: &[&str] = &[
+    "validation_failed",
+    "usage_error",
+    "confirmation_required",
+    "request_validation_failed",
+];
 const UNREACHABLE: &[&str] = &[
     "bento_unreachable",
     "desktop_not_running",
@@ -82,9 +87,18 @@ impl CliError {
         let mut details = details;
         let exit_code = exit_code.unwrap_or_else(|| exit_code_for(code, status));
         if exit_code == EXIT_SETUP_REQUIRED && !details.contains_key("next") {
-            details.insert("next".into(), Value::String(setup_next(code).unwrap_or("bento setup").to_string()));
+            details.insert(
+                "next".into(),
+                Value::String(setup_next(code).unwrap_or("bento setup").to_string()),
+            );
         }
-        Self { code: code.to_string(), message: message.to_string(), details, exit_code, status }
+        Self {
+            code: code.to_string(),
+            message: message.to_string(),
+            details,
+            exit_code,
+            status,
+        }
     }
 
     /// Convenience: details from a `json!({...})` object (anything else is ignored).
@@ -161,7 +175,12 @@ pub fn confirmation_required(command: &str) -> CliError {
 
 /// An unexpected failure (`unexpected_error`, exit 1), e.g. a local IO error with no better mapping.
 pub fn unexpected(message: impl fmt::Display) -> CliError {
-    CliError::new("unexpected_error", &message.to_string(), Map::new(), Some(EXIT_UNEXPECTED))
+    CliError::new(
+        "unexpected_error",
+        &message.to_string(),
+        Map::new(),
+        Some(EXIT_UNEXPECTED),
+    )
 }
 
 #[cfg(test)]
@@ -196,8 +215,14 @@ mod tests {
 
     #[test]
     fn setup_errors_name_the_next_command() {
-        assert_eq!(CliError::new("vault_locked", "x", Map::new(), None).details["next"], "bento join CODE");
-        assert_eq!(CliError::new("no_vault", "x", Map::new(), None).details["next"], "bento setup");
+        assert_eq!(
+            CliError::new("vault_locked", "x", Map::new(), None).details["next"],
+            "bento join CODE"
+        );
+        assert_eq!(
+            CliError::new("no_vault", "x", Map::new(), None).details["next"],
+            "bento setup"
+        );
         let custom = CliError::from_json("vault_locked", "x", json!({"next": "custom"}), None);
         assert_eq!(custom.details["next"], "custom");
     }

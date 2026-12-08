@@ -110,7 +110,11 @@ impl VaultKeyring {
         current_epoch: i64,
         keys: BTreeMap<i64, Vec<u8>>,
     ) -> Result<Self, DomainError> {
-        let keyring = Self { vault_id: vault_id.into(), current_epoch, keys };
+        let keyring = Self {
+            vault_id: vault_id.into(),
+            current_epoch,
+            keys,
+        };
         keyring.validate()?;
         Ok(keyring)
     }
@@ -120,10 +124,16 @@ impl VaultKeyring {
             return Err(DomainError::validation_failed("Vault id is required", None));
         }
         if !self.keys.contains_key(&self.current_epoch) {
-            return Err(DomainError::validation_failed("Keyring must contain its current epoch", None));
+            return Err(DomainError::validation_failed(
+                "Keyring must contain its current epoch",
+                None,
+            ));
         }
         if self.keys.values().any(|key| key.len() != 32) {
-            return Err(DomainError::validation_failed("Vault master keys must be 32 bytes", None));
+            return Err(DomainError::validation_failed(
+                "Vault master keys must be 32 bytes",
+                None,
+            ));
         }
         Ok(())
     }
@@ -168,12 +178,12 @@ impl fmt::Debug for DeviceIdentity {
 }
 
 impl DeviceIdentity {
-    pub fn new(
-        device_id: impl Into<String>,
-        private_key: Vec<u8>,
-        public_key: Vec<u8>,
-    ) -> Result<Self, DomainError> {
-        let identity = Self { device_id: device_id.into(), private_key, public_key };
+    pub fn new(device_id: impl Into<String>, private_key: Vec<u8>, public_key: Vec<u8>) -> Result<Self, DomainError> {
+        let identity = Self {
+            device_id: device_id.into(),
+            private_key,
+            public_key,
+        };
         identity.validate()?;
         Ok(identity)
     }
@@ -183,7 +193,10 @@ impl DeviceIdentity {
             return Err(DomainError::validation_failed("Device id must start with dev_", None));
         }
         if self.private_key.len() != 32 || self.public_key.len() != 32 {
-            return Err(DomainError::validation_failed("Device keys must be 32-byte X25519 keys", None));
+            return Err(DomainError::validation_failed(
+                "Device keys must be 32-byte X25519 keys",
+                None,
+            ));
         }
         Ok(())
     }
@@ -202,7 +215,12 @@ pub struct BlobCipherParams {
 
 impl BlobCipherParams {
     pub fn new(epoch: i64, file_salt: Vec<u8>, nonce_prefix: Vec<u8>, segment_size: i64) -> Result<Self, DomainError> {
-        let params = Self { epoch, file_salt, nonce_prefix, segment_size };
+        let params = Self {
+            epoch,
+            file_salt,
+            nonce_prefix,
+            segment_size,
+        };
         params.validate()?;
         Ok(params)
     }
@@ -217,7 +235,10 @@ impl BlobCipherParams {
             return Err(DomainError::validation_failed("Blob file salt must be 16 bytes", None));
         }
         if self.nonce_prefix.len() != 7 {
-            return Err(DomainError::validation_failed("Blob nonce prefix must be 7 bytes", None));
+            return Err(DomainError::validation_failed(
+                "Blob nonce prefix must be 7 bytes",
+                None,
+            ));
         }
         if self.segment_size < 4096 {
             return Err(DomainError::validation_failed("Blob segment size is too small", None));
@@ -268,6 +289,9 @@ mod tests {
         assert_eq!(KeyPurpose::HeaderMac.as_str(), "header-mac");
         assert_eq!(SealPurpose::DeviceRecord.value(), 3);
         assert_eq!(EncryptionMetadata::default().format_version, 1);
-        assert_eq!("aes_gcm_stream".parse::<EncryptionMode>(), Ok(EncryptionMode::AesGcmStream));
+        assert_eq!(
+            "aes_gcm_stream".parse::<EncryptionMode>(),
+            Ok(EncryptionMode::AesGcmStream)
+        );
     }
 }

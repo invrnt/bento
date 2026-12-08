@@ -67,7 +67,14 @@ pub struct SpaceInfo {
 
 impl SpaceInfo {
     pub fn new(space_id: impl Into<String>, kind: SpaceKind, role: SpaceRole) -> Self {
-        Self { space_id: space_id.into(), kind, role, state: SpaceState::Active, name: None, color: None }
+        Self {
+            space_id: space_id.into(),
+            kind,
+            role,
+            state: SpaceState::Active,
+            name: None,
+            color: None,
+        }
     }
 }
 
@@ -75,7 +82,10 @@ pub static PERSONAL_SPACE: Lazy<SpaceInfo> =
     Lazy::new(|| SpaceInfo::new(PERSONAL_SPACE_ID, SpaceKind::Personal, SpaceRole::Owner));
 
 fn details(pairs: &[(&str, &str)]) -> Map<String, Value> {
-    pairs.iter().map(|(key, value)| (key.to_string(), Value::from(*value))).collect()
+    pairs
+        .iter()
+        .map(|(key, value)| (key.to_string(), Value::from(*value)))
+        .collect()
 }
 
 impl DomainError {

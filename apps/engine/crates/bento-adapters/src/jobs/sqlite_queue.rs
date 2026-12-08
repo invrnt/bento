@@ -13,14 +13,14 @@ use serde_json::{Map, Value as JsonValue};
 
 use bento_domain::device::{JobClass, JobDeferral, WaitReason};
 use bento_domain::errors::DomainError;
-use bento_domain::jobs::{default_base_delay, Job, JobStatus, JobType};
+use bento_domain::jobs::{Job, JobStatus, JobType, default_base_delay};
 use bento_ports::jobs::{
     ActiveJobsPort, ClaimOptions, EnqueueOptions, JobBacklog, JobQueuePort, JobWakePort, SelectiveJobQueuePort,
 };
 use bento_ports::repositories::ClockPort;
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{format_datetime, get_model, parse_datetime, query_model, query_models, JobModel, Model};
+use crate::db::models::{JobModel, Model, format_datetime, get_model, parse_datetime, query_model, query_models};
 use crate::repositories::batching::placeholders;
 use crate::repositories::ids::new_id;
 use crate::repositories::mappers::{job_from_model, job_to_model};
@@ -49,15 +49,25 @@ fn sorted_types(types: &HashSet<JobType>) -> Vec<&'static str> {
 
 fn types_condition(types: &HashSet<JobType>) -> Condition {
     let values = sorted_types(types);
-    (format!("jobs.type IN ({})", placeholders(values.len())), values.into_iter().map(text).collect())
+    (
+        format!("jobs.type IN ({})", placeholders(values.len())),
+        values.into_iter().map(text).collect(),
+    )
 }
 
 fn due_condition(now: &DateTime<Utc>) -> Condition {
-    ("(jobs.run_after IS NULL OR jobs.run_after <= ?)".into(), vec![Value::Text(format_datetime(now))])
+    (
+        "(jobs.run_after IS NULL OR jobs.run_after <= ?)".into(),
+        vec![Value::Text(format_datetime(now))],
+    )
 }
 
 fn and_all(conditions: &[Condition]) -> Condition {
-    let sql = conditions.iter().map(|(sql, _)| format!("({sql})")).collect::<Vec<_>>().join(" AND ");
+    let sql = conditions
+        .iter()
+        .map(|(sql, _)| format!("({sql})"))
+        .collect::<Vec<_>>()
+        .join(" AND ");
     let params = conditions.iter().flat_map(|(_, params)| params.clone()).collect();
     (if sql.is_empty() { "1".into() } else { sql }, params)
 }
@@ -69,13 +79,22 @@ fn class_condition(job_class: JobClass, deferral: &JobDeferral) -> Option<Condit
     let remote = format!("jobs.type = '{}'", JobType::RemoteUpload.as_str());
     let mut condition: Condition = match job_class {
         JobClass::OriginalUpload => (
-            format!("{remote} AND {kind} = 'original' AND (jobs.asset_id IS NULL OR (jobs.asset_id NOT IN ({videos})))"),
+            format!(
+                "{remote} AND {kind} = 'original' AND (jobs.asset_id IS NULL OR (jobs.asset_id NOT IN ({videos})))"
+            ),
             vec![],
         ),
-        JobClass::VideoUpload => (format!("{remote} AND {kind} = 'original' AND jobs.asset_id IN ({videos})"), vec![]),
+        JobClass::VideoUpload => (
+            format!("{remote} AND {kind} = 'original' AND jobs.asset_id IN ({videos})"),
+            vec![],
+        ),
         JobClass::DerivedUpload => (format!("{remote} AND ({kind} IS NULL OR {kind} != 'original')"), vec![]),
         JobClass::Indexing => (
-            format!("jobs.type IN ('{}', '{}')", JobType::Ocr.as_str(), JobType::Embedding.as_str()),
+            format!(
+                "jobs.type IN ('{}', '{}')",
+                JobType::Ocr.as_str(),
+                JobType::Embedding.as_str()
+            ),
             vec![],
         ),
         JobClass::BulkLocal => (format!("jobs.type = '{}'", JobType::BackupUpload.as_str()), vec![]),
@@ -94,13 +113,23 @@ fn class_condition(job_class: JobClass, deferral: &JobDeferral) -> Option<Condit
 
 /// `OR` of every deferred class (None when nothing is deferred).
 fn deferred_condition(deferral: &JobDeferral) -> Option<Condition> {
-    let parts: Vec<Condition> =
-        deferral.reasons.keys().filter_map(|job_class| class_condition(*job_class, deferral)).collect();
+    let parts: Vec<Condition> = deferral
+        .reasons
+        .keys()
+        .filter_map(|job_class| class_condition(*job_class, deferral))
+        .collect();
     if parts.is_empty() {
         return None;
     }
-    let sql = parts.iter().map(|(sql, _)| sql.clone()).collect::<Vec<_>>().join(" OR ");
-    Some((format!("({sql})"), parts.into_iter().flat_map(|(_, params)| params).collect()))
+    let sql = parts
+        .iter()
+        .map(|(sql, _)| sql.clone())
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    Some((
+        format!("({sql})"),
+        parts.into_iter().flat_map(|(_, params)| params).collect(),
+    ))
 }
 
 /// Mirror of `class_condition` for one job (asset kind supplied by the caller).
@@ -108,7 +137,11 @@ pub fn job_class(job: &Job, is_video: bool) -> JobClass {
     match job.type_ {
         JobType::RemoteUpload => {
             if job.payload.get("kind") == Some(&JsonValue::String("original".into())) {
-                if is_video { JobClass::VideoUpload } else { JobClass::OriginalUpload }
+                if is_video {
+                    JobClass::VideoUpload
+                } else {
+                    JobClass::OriginalUpload
+                }
             } else {
                 JobClass::DerivedUpload
             }
@@ -136,14 +169,30 @@ impl SQLiteJobQueue {
         options: EnqueueOptions,
     ) -> Result<Job, DomainError> {
         let now = self.clock.now();
-        let mut job = Job::new(self.next_id(), r#type, JobStatus::Queued, priority, payload, 0, options.max_attempts, now, now)?;
+        let mut job = Job::new(
+            self.next_id(),
+            r#type,
+            JobStatus::Queued,
+            priority,
+            payload,
+            0,
+            options.max_attempts,
+            now,
+            now,
+        )?;
         job.asset_id = options.asset_id;
-        self.db.transaction(|session| session.insert_model(&job_to_model(&job)))?;
+        self.db
+            .transaction(|session| session.insert_model(&job_to_model(&job)))?;
         Ok(job)
     }
 
     pub fn get_sync(&self, job_id: &str) -> Result<Option<Job>, DbError> {
-        self.db.with_conn(|conn| get_model::<JobModel>(conn, &[text(job_id)])?.as_ref().map(job_from_model).transpose())
+        self.db.with_conn(|conn| {
+            get_model::<JobModel>(conn, &[text(job_id)])?
+                .as_ref()
+                .map(job_from_model)
+                .transpose()
+        })
     }
 
     pub fn save_sync(&self, job: &Job) -> Result<(), DbError> {
@@ -158,8 +207,16 @@ impl SQLiteJobQueue {
                 JobModel::select_sql()
             );
             let models = query_models::<JobModel>(conn, &sql, &[Value::Integer(limit + 1), Value::Integer(offset)])?;
-            let next_cursor = if models.len() as i64 > limit { Some((offset + limit).to_string()) } else { None };
-            let jobs = models.iter().take(limit.max(0) as usize).map(job_from_model).collect::<Result<Vec<_>, _>>()?;
+            let next_cursor = if models.len() as i64 > limit {
+                Some((offset + limit).to_string())
+            } else {
+                None
+            };
+            let jobs = models
+                .iter()
+                .take(limit.max(0) as usize)
+                .map(job_from_model)
+                .collect::<Result<Vec<_>, _>>()?;
             Ok((jobs, next_cursor))
         })
     }
@@ -167,8 +224,11 @@ impl SQLiteJobQueue {
     /// The next due job by priority; `types` limits the job types, `deferral` skips deferred job classes.
     pub fn claim_next_sync(&self, worker_id: &str, options: &ClaimOptions) -> Result<Option<Job>, DomainError> {
         let now = self.clock.now();
-        let mut conditions: Vec<Condition> =
-            vec![(WAITING.into(), vec![]), ("jobs.locked_by IS NULL".into(), vec![]), due_condition(&now)];
+        let mut conditions: Vec<Condition> = vec![
+            (WAITING.into(), vec![]),
+            ("jobs.locked_by IS NULL".into(), vec![]),
+            due_condition(&now),
+        ];
         if let Some(types) = &options.types {
             conditions.push(types_condition(types));
         }
@@ -278,7 +338,12 @@ impl SQLiteJobQueue {
         })
     }
 
-    pub fn has_active_sync(&self, asset_id: &str, types: &HashSet<JobType>, exclude_job_id: Option<&str>) -> Result<bool, DbError> {
+    pub fn has_active_sync(
+        &self,
+        asset_id: &str,
+        types: &HashSet<JobType>,
+        exclude_job_id: Option<&str>,
+    ) -> Result<bool, DbError> {
         let values: Vec<&'static str> = types.iter().map(|job_type| job_type.as_str()).collect();
         let mut params: Vec<Value> = vec![text(asset_id)];
         params.extend(values.iter().map(|value| text(value)));
@@ -296,7 +361,11 @@ impl SQLiteJobQueue {
         })
     }
 
-    fn transition(&self, job_id: &str, change: impl FnOnce(Job, DateTime<Utc>) -> Result<Job, DomainError>) -> Result<Option<Job>, DomainError> {
+    fn transition(
+        &self,
+        job_id: &str,
+        change: impl FnOnce(Job, DateTime<Utc>) -> Result<Job, DomainError>,
+    ) -> Result<Option<Job>, DomainError> {
         let now = self.clock.now();
         let updated = self.db.transaction(|session| {
             let Some(model) = get_model::<JobModel>(session.conn(), &[text(job_id)])? else {
@@ -393,7 +462,12 @@ impl SelectiveJobQueuePort for SQLiteJobQueue {
 
 #[async_trait]
 impl ActiveJobsPort for SQLiteJobQueue {
-    async fn has_active(&self, asset_id: &str, types: &HashSet<JobType>, exclude_job_id: Option<&str>) -> Result<bool, DomainError> {
+    async fn has_active(
+        &self,
+        asset_id: &str,
+        types: &HashSet<JobType>,
+        exclude_job_id: Option<&str>,
+    ) -> Result<bool, DomainError> {
         Ok(self.has_active_sync(asset_id, types, exclude_job_id)?)
     }
 }
@@ -408,7 +482,7 @@ impl JobWakePort for SQLiteJobQueue {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::{migrated_database, now, FixedClock};
+    use crate::db::test_support::{FixedClock, migrated_database, now};
     use bento_domain::errors::JOB_NOT_RETRYABLE;
     use bento_domain::jobs::{JOB_ABANDONED_REPEATEDLY, MAX_ABANDONED_RUNS};
     use chrono::TimeDelta;
@@ -435,8 +509,19 @@ mod tests {
     #[tokio::test]
     async fn job_queue_claims_by_priority_and_locks_running_job() {
         let (_dir, queue, _clock) = queue();
-        queue.enqueue(JobType::Ocr, 3, payload(Some("asset_1")), EnqueueOptions::default()).await.unwrap();
-        let fast = queue.enqueue(JobType::Thumbnail, 1, payload(Some("asset_2")), EnqueueOptions::default()).await.unwrap();
+        queue
+            .enqueue(JobType::Ocr, 3, payload(Some("asset_1")), EnqueueOptions::default())
+            .await
+            .unwrap();
+        let fast = queue
+            .enqueue(
+                JobType::Thumbnail,
+                1,
+                payload(Some("asset_2")),
+                EnqueueOptions::default(),
+            )
+            .await
+            .unwrap();
 
         let claimed = queue.claim_next("worker_a", any()).await.unwrap().unwrap();
         assert_eq!(claimed.id, fast.id);
@@ -456,7 +541,15 @@ mod tests {
     async fn job_queue_retry_backoff_and_max_attempts() {
         let (_dir, queue, clock) = queue();
         let job = queue
-            .enqueue(JobType::Ocr, 3, payload(None), EnqueueOptions { asset_id: None, max_attempts: 2 })
+            .enqueue(
+                JobType::Ocr,
+                3,
+                payload(None),
+                EnqueueOptions {
+                    asset_id: None,
+                    max_attempts: 2,
+                },
+            )
             .await
             .unwrap();
         let claimed = queue.claim_next("worker_a", any()).await.unwrap().unwrap();
@@ -483,18 +576,37 @@ mod tests {
     async fn model_download_retries_wait_at_most_two_minutes_and_can_be_woken() {
         let (_dir, queue, clock) = queue();
         let download = queue
-            .enqueue(JobType::ModelDownload, 4, payload(None), EnqueueOptions { asset_id: None, max_attempts: 25 })
+            .enqueue(
+                JobType::ModelDownload,
+                4,
+                payload(None),
+                EnqueueOptions {
+                    asset_id: None,
+                    max_attempts: 25,
+                },
+            )
             .await
             .unwrap();
         let other = queue
-            .enqueue(JobType::Ocr, 3, payload(Some("asset_1")), EnqueueOptions { asset_id: None, max_attempts: 10 })
+            .enqueue(
+                JobType::Ocr,
+                3,
+                payload(Some("asset_1")),
+                EnqueueOptions {
+                    asset_id: None,
+                    max_attempts: 10,
+                },
+            )
             .await
             .unwrap();
         let mut waits: BTreeMap<String, Vec<i64>> = BTreeMap::new();
         for _ in 0..5 {
             for job_id in [&download.id, &other.id] {
                 let failed = queue.fail(job_id, "offline").await.unwrap().unwrap();
-                waits.entry(job_id.clone()).or_default().push((failed.run_after.unwrap() - clock.now()).num_seconds());
+                waits
+                    .entry(job_id.clone())
+                    .or_default()
+                    .push((failed.run_after.unwrap() - clock.now()).num_seconds());
             }
         }
         assert_eq!(waits[&download.id], vec![30, 60, 120, 120, 120]);
@@ -511,8 +623,14 @@ mod tests {
     #[tokio::test]
     async fn release_abandoned_requeues_jobs_from_dead_workers() {
         let (_dir, queue, _clock) = queue();
-        let first = queue.enqueue(JobType::Thumbnail, 1, payload(None), EnqueueOptions::default()).await.unwrap();
-        let second = queue.enqueue(JobType::Thumbnail, 1, payload(None), EnqueueOptions::default()).await.unwrap();
+        let first = queue
+            .enqueue(JobType::Thumbnail, 1, payload(None), EnqueueOptions::default())
+            .await
+            .unwrap();
+        let second = queue
+            .enqueue(JobType::Thumbnail, 1, payload(None), EnqueueOptions::default())
+            .await
+            .unwrap();
         queue.claim_next("worker-dead", any()).await.unwrap();
         let mine = queue.claim_next("worker-alive", any()).await.unwrap().unwrap();
         let released = queue.release_abandoned("worker-alive").await.unwrap();
@@ -534,13 +652,26 @@ mod tests {
     #[tokio::test]
     async fn a_job_that_keeps_killing_the_worker_fails() {
         let (_dir, queue, _clock) = queue();
-        let job = queue.enqueue(JobType::Ocr, 3, payload(None), EnqueueOptions::default()).await.unwrap();
-        let other = queue.enqueue(JobType::Ocr, 4, payload(None), EnqueueOptions::default()).await.unwrap();
+        let job = queue
+            .enqueue(JobType::Ocr, 3, payload(None), EnqueueOptions::default())
+            .await
+            .unwrap();
+        let other = queue
+            .enqueue(JobType::Ocr, 4, payload(None), EnqueueOptions::default())
+            .await
+            .unwrap();
         for run in 1..=MAX_ABANDONED_RUNS {
-            let claimed = queue.claim_next(&format!("worker-{run}"), any()).await.unwrap().unwrap();
+            let claimed = queue
+                .claim_next(&format!("worker-{run}"), any())
+                .await
+                .unwrap()
+                .unwrap();
             assert_eq!(claimed.id, job.id);
             let recovered = queue.release_abandoned(&format!("worker-{}", run + 1)).await.unwrap();
-            assert_eq!(recovered.iter().map(|item| item.id.clone()).collect::<Vec<_>>(), vec![job.id.clone()]);
+            assert_eq!(
+                recovered.iter().map(|item| item.id.clone()).collect::<Vec<_>>(),
+                vec![job.id.clone()]
+            );
             assert_eq!(recovered[0].abandoned, run);
         }
         let stored = queue.get(&job.id).await.unwrap().unwrap();
@@ -558,7 +689,10 @@ mod tests {
     #[tokio::test]
     async fn a_clean_release_is_not_counted() {
         let (_dir, queue, clock) = queue();
-        queue.enqueue(JobType::Thumbnail, 1, payload(None), EnqueueOptions::default()).await.unwrap();
+        queue
+            .enqueue(JobType::Thumbnail, 1, payload(None), EnqueueOptions::default())
+            .await
+            .unwrap();
         let claimed = queue.claim_next("worker-1", any()).await.unwrap().unwrap();
         queue.save(&claimed.release(clock.now()).unwrap()).await.unwrap();
         assert!(queue.release_abandoned("worker-2").await.unwrap().is_empty());
@@ -581,11 +715,26 @@ mod tests {
                 Ok(())
             })
             .unwrap();
-        let for_asset = || EnqueueOptions { asset_id: Some("a".into()), ..EnqueueOptions::default() };
-        queue.enqueue(JobType::Embedding, 4, payload(Some("a")), for_asset()).await.unwrap();
-        queue.enqueue(JobType::Thumbnail, 1, payload(Some("a")), for_asset()).await.unwrap();
-        let deferral = JobDeferral { reasons: BTreeMap::from([(JobClass::Indexing, WaitReason::Battery)]), wifi_override_before: None };
-        let deferred = ClaimOptions { types: None, deferral: Some(deferral.clone()) };
+        let for_asset = || EnqueueOptions {
+            asset_id: Some("a".into()),
+            ..EnqueueOptions::default()
+        };
+        queue
+            .enqueue(JobType::Embedding, 4, payload(Some("a")), for_asset())
+            .await
+            .unwrap();
+        queue
+            .enqueue(JobType::Thumbnail, 1, payload(Some("a")), for_asset())
+            .await
+            .unwrap();
+        let deferral = JobDeferral {
+            reasons: BTreeMap::from([(JobClass::Indexing, WaitReason::Battery)]),
+            wifi_override_before: None,
+        };
+        let deferred = ClaimOptions {
+            types: None,
+            deferral: Some(deferral.clone()),
+        };
 
         let backlog = queue.backlog(deferred.clone()).await.unwrap();
         assert_eq!(backlog.deferred.get(&WaitReason::Battery), Some(&1));
@@ -596,13 +745,34 @@ mod tests {
         assert!(queue.claim_next("worker-1", deferred).await.unwrap().is_none());
         let resumed = queue.claim_next("worker-1", any()).await.unwrap().unwrap();
         assert_eq!(resumed.type_, JobType::Embedding);
-        assert!(queue.has_active("a", &HashSet::from([JobType::Embedding]), None).await.unwrap());
-        assert!(!queue.has_active("a", &HashSet::from([JobType::Embedding]), Some(&resumed.id)).await.unwrap());
+        assert!(
+            queue
+                .has_active("a", &HashSet::from([JobType::Embedding]), None)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !queue
+                .has_active("a", &HashSet::from([JobType::Embedding]), Some(&resumed.id))
+                .await
+                .unwrap()
+        );
     }
 
     #[test]
     fn job_class_mirrors_the_sql_conditions() {
-        let mut job = Job::new("job_1", JobType::RemoteUpload, JobStatus::Queued, 0, Map::new(), 0, 3, now(), now()).unwrap();
+        let mut job = Job::new(
+            "job_1",
+            JobType::RemoteUpload,
+            JobStatus::Queued,
+            0,
+            Map::new(),
+            0,
+            3,
+            now(),
+            now(),
+        )
+        .unwrap();
         assert_eq!(job_class(&job, false), JobClass::DerivedUpload);
         job.payload.insert("kind".into(), JsonValue::String("original".into()));
         assert_eq!(job_class(&job, true), JobClass::VideoUpload);

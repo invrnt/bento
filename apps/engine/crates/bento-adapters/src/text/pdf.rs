@@ -31,7 +31,10 @@ pub struct Pypdfium2TextLayerExtractor {
 
 impl Default for Pypdfium2TextLayerExtractor {
     fn default() -> Self {
-        Self { max_pages: MAX_TEXT_LAYER_PAGES, max_chars: MAX_DOCUMENT_TEXT_CHARS }
+        Self {
+            max_pages: MAX_TEXT_LAYER_PAGES,
+            max_chars: MAX_DOCUMENT_TEXT_CHARS,
+        }
     }
 }
 
@@ -65,7 +68,10 @@ impl Pypdfium2TextLayerExtractor {
             }
             let text = page_text(&document, index)?;
             chars += text.chars().count();
-            pages.push(ExtractedPage { text, page_number: Some(index + 1) });
+            pages.push(ExtractedPage {
+                text,
+                page_number: Some(index + 1),
+            });
             if chars >= self.max_chars {
                 truncated = truncated || index + 1 < total;
                 break;
@@ -74,8 +80,15 @@ impl Pypdfium2TextLayerExtractor {
         drop(document);
         let pages_read = pages.len() as i64;
         let (kept, cut) = cap_extracted_pages(pages, self.max_chars);
-        let visible: Vec<ExtractedPage> = kept.into_iter().filter(|page| !py_strip(&page.text).is_empty()).collect();
-        Ok(ExtractedText { pages: visible, pages_read, truncated: truncated || cut })
+        let visible: Vec<ExtractedPage> = kept
+            .into_iter()
+            .filter(|page| !py_strip(&page.text).is_empty())
+            .collect();
+        Ok(ExtractedText {
+            pages: visible,
+            pages_read,
+            truncated: truncated || cut,
+        })
     }
 }
 
@@ -110,7 +123,10 @@ fn pdfium() -> Result<&'static Pdfium, DomainError> {
         .get_or_init(|| {
             let beside_executable = std::env::current_exe()
                 .ok()
-                .and_then(|exe| exe.parent().map(|dir| Pdfium::pdfium_platform_library_name_at_path(dir)))
+                .and_then(|exe| {
+                    exe.parent()
+                        .map(|dir| Pdfium::pdfium_platform_library_name_at_path(dir))
+                })
                 .and_then(|path| Pdfium::bind_to_library(path).ok());
             let bindings = beside_executable.or_else(|| Pdfium::bind_to_system_library().ok());
             if bindings.is_none() {
@@ -138,11 +154,13 @@ fn page_text(document: &pdfium_render::prelude::PdfDocument<'_>, index: i64) -> 
 }
 
 fn require_regular_file(path: &Path) -> Result<(), DomainError> {
-    let info = std::fs::symlink_metadata(path).map_err(|_| {
-        DomainError::validation_failed("The file could not be opened for text extraction", None)
-    })?;
+    let info = std::fs::symlink_metadata(path)
+        .map_err(|_| DomainError::validation_failed("The file could not be opened for text extraction", None))?;
     if !info.file_type().is_file() {
-        return Err(DomainError::validation_failed("Only regular files are read for text extraction", None));
+        return Err(DomainError::validation_failed(
+            "Only regular files are read for text extraction",
+            None,
+        ));
     }
     Ok(())
 }
@@ -165,7 +183,10 @@ mod tests {
 
     #[tokio::test]
     async fn non_pdf_mime_types_are_refused() {
-        let error = extractor().extract(Path::new("/nonexistent"), "text/plain", None).await.unwrap_err();
+        let error = extractor()
+            .extract(Path::new("/nonexistent"), "text/plain", None)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "validation_failed");
         assert_eq!(error.message, "Not a PDF");
     }

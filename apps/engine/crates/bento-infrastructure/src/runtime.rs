@@ -94,7 +94,12 @@ pub fn create_fake_telegram_runtime(
             None => Arc::new(FakeTelegramCloud::new(directory.as_ref())),
         },
     };
-    let session = Arc::new(FakeTelegramSession::new(cloud, key_store, resolved, options.device_model));
+    let session = Arc::new(FakeTelegramSession::new(
+        cloud,
+        key_store,
+        resolved,
+        options.device_model,
+    ));
     TelegramRuntime {
         account: Arc::new(FakeTelegramAccount::new(session.clone())),
         transport: Arc::new(FakeVaultTransport::new(session.clone())),
@@ -114,7 +119,9 @@ pub fn approve_fake_telegram_logins(settings: &Settings) -> Result<i64, DomainEr
 pub fn fake_telegram_cloud(settings: &Settings) -> Result<Arc<dyn FakeCloud>, DomainError> {
     let url = settings.fake_telegram_url.trim();
     if !url.is_empty() {
-        let cache_dir = PathBuf::from(&settings.data_dir).join("cache").join("fake-telegram-remote");
+        let cache_dir = PathBuf::from(&settings.data_dir)
+            .join("cache")
+            .join("fake-telegram-remote");
         return Ok(Arc::new(RemoteFakeTelegramCloud::new(url, cache_dir)?));
     }
     Ok(Arc::new(FakeTelegramCloud::new(fake_telegram_directory(settings))))
@@ -124,7 +131,11 @@ fn create_runtime(settings: &Settings, key_store: Arc<dyn KeyStorePort>) -> Resu
     if settings.storage_backend == "fake" {
         let mut options = FakeTelegramOptions::from_process_env();
         options.app_name = format!("{} {}", settings.app_name, settings.app_version);
-        let remote = if settings.fake_telegram_url.trim().is_empty() { None } else { Some(fake_telegram_cloud(settings)?) };
+        let remote = if settings.fake_telegram_url.trim().is_empty() {
+            None
+        } else {
+            Some(fake_telegram_cloud(settings)?)
+        };
         return Ok(create_fake_telegram_runtime(
             fake_telegram_directory(settings),
             key_store.clone(),
@@ -158,18 +169,28 @@ pub fn bento_device_model(key_store: Arc<dyn KeyStorePort>) -> DeviceModelProvid
 }
 
 fn resolved(path: &Path) -> String {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().into_owned()
+    path.canonicalize()
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn cache_key(settings: &Settings) -> CacheKey {
     if settings.storage_backend == "fake" {
         let url = settings.fake_telegram_url.trim();
         if !url.is_empty() {
-            return vec!["fake-remote".to_string(), url.to_string(), resolved(Path::new(&settings.data_dir))];
+            return vec![
+                "fake-remote".to_string(),
+                url.to_string(),
+                resolved(Path::new(&settings.data_dir)),
+            ];
         }
         return vec!["fake".to_string(), resolved(&fake_telegram_directory(settings))];
     }
-    vec![settings.storage_backend.clone(), resolved(Path::new(&settings.data_dir))]
+    vec![
+        settings.storage_backend.clone(),
+        resolved(Path::new(&settings.data_dir)),
+    ]
 }
 
 #[cfg(test)]
@@ -204,11 +225,20 @@ mod tests {
         let store: Arc<dyn KeyStorePort> = Arc::new(EmptyKeyStore);
         assert!(get_telegram_runtime(&local, store).expect("runtime").is_none());
 
-        let fake = Settings { storage_backend: "fake".to_string(), ..local.clone() };
+        let fake = Settings {
+            storage_backend: "fake".to_string(),
+            ..local.clone()
+        };
         assert_eq!(cache_key(&fake)[0], "fake");
-        let remote = Settings { fake_telegram_url: "http://127.0.0.1:9/".to_string(), ..fake.clone() };
+        let remote = Settings {
+            fake_telegram_url: "http://127.0.0.1:9/".to_string(),
+            ..fake.clone()
+        };
         assert_eq!(cache_key(&remote)[0], "fake-remote");
-        let telegram = Settings { storage_backend: "telegram".to_string(), ..local };
+        let telegram = Settings {
+            storage_backend: "telegram".to_string(),
+            ..local
+        };
         assert_eq!(cache_key(&telegram)[0], "telegram");
     }
 }

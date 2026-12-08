@@ -66,11 +66,15 @@ impl TestDb {
 
     /// Raw SQL in autocommit mode (never captured).
     pub fn exec(&self, sql: &str) {
-        self.db.with_conn(|conn| conn.execute_batch(sql).map_err(DbError::from)).unwrap();
+        self.db
+            .with_conn(|conn| conn.execute_batch(sql).map_err(DbError::from))
+            .unwrap();
     }
 
     pub fn count(&self, sql: &str) -> i64 {
-        self.db.with_conn(|conn| conn.query_row(sql, [], |row| row.get(0)).map_err(DbError::from)).unwrap()
+        self.db
+            .with_conn(|conn| conn.query_row(sql, [], |row| row.get(0)).map_err(DbError::from))
+            .unwrap()
     }
 
     pub fn strings(&self, sql: &str) -> Vec<String> {
@@ -78,7 +82,9 @@ impl TestDb {
             .with_conn(|conn| {
                 let mut statement = conn.prepare(sql)?;
                 let rows = statement.query_map([], |row| row.get::<_, Option<String>>(0))?;
-                Ok(rows.map(|row| row.map(|value| value.unwrap_or_default())).collect::<Result<Vec<_>, _>>()?)
+                Ok(rows
+                    .map(|row| row.map(|value| value.unwrap_or_default()))
+                    .collect::<Result<Vec<_>, _>>()?)
             })
             .unwrap()
     }
@@ -87,7 +93,8 @@ impl TestDb {
     pub fn outbox(&self) -> Vec<OutboxRow> {
         self.db
             .with_conn(|conn| {
-                let mut statement = conn.prepare("SELECT entity, entity_id, kind, fields FROM sync_outbox ORDER BY seq")?;
+                let mut statement =
+                    conn.prepare("SELECT entity, entity_id, kind, fields FROM sync_outbox ORDER BY seq")?;
                 let rows = statement.query_map([], |row| {
                     let fields: String = row.get(3)?;
                     Ok((
@@ -131,7 +138,12 @@ fn text(value: &str) -> SqlValue {
 pub fn add_folder(session: &mut Session<'_>, id: &str, name: &str) -> Result<(), DbError> {
     session.insert(
         "folders",
-        &[("id", text(id)), ("name", text(name)), ("created_at", text(&now_text())), ("updated_at", text(&now_text()))],
+        &[
+            ("id", text(id)),
+            ("name", text(name)),
+            ("created_at", text(&now_text())),
+            ("updated_at", text(&now_text())),
+        ],
     )
 }
 
@@ -158,12 +170,24 @@ pub fn add_asset(session: &mut Session<'_>, id: &str) -> Result<(), DbError> {
 pub fn add_album(session: &mut Session<'_>, id: &str, title: &str) -> Result<(), DbError> {
     session.insert(
         "albums",
-        &[("id", text(id)), ("title", text(title)), ("created_at", text(&now_text())), ("updated_at", text(&now_text()))],
+        &[
+            ("id", text(id)),
+            ("title", text(title)),
+            ("created_at", text(&now_text())),
+            ("updated_at", text(&now_text())),
+        ],
     )
 }
 
 pub fn add_album_item(session: &mut Session<'_>, album_id: &str, asset_id: &str, at: &str) -> Result<(), DbError> {
-    session.insert("album_assets", &[("album_id", text(album_id)), ("asset_id", text(asset_id)), ("created_at", text(at))])
+    session.insert(
+        "album_assets",
+        &[
+            ("album_id", text(album_id)),
+            ("asset_id", text(asset_id)),
+            ("created_at", text(at)),
+        ],
+    )
 }
 
 /// A blob ref with `parts` parts on channel -1001 (message ids 10, 11, ...).

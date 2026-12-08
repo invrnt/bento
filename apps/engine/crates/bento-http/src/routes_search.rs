@@ -184,7 +184,10 @@ pub fn _parse_params(query: &QueryParams) -> Result<SearchParams, Vec<Validation
     let type_ = _enum_param::<SearchResultType>(&mut issues, query, "type");
     let date_from = _date_param(&mut issues, query, "date_from");
     let date_to = _date_param(&mut issues, query, "date_to");
-    let limit = query.bounded_integer("limit", 50, Some(1), Some(100)).map_err(|issue| issues.push(issue)).ok();
+    let limit = query
+        .bounded_integer("limit", 50, Some(1), Some(100))
+        .map_err(|issue| issues.push(issue))
+        .ok();
     let origin = _enum_param::<SearchOrigin>(&mut issues, query, "origin");
     let device_id = _bounded_str_param(&mut issues, query, "device_id", 64);
     let space = _bounded_str_param(&mut issues, query, "space", 64);
@@ -218,15 +221,23 @@ where
     if let Some(found) = E::all().iter().find(|member| member.value_str() == raw) {
         return Some(*found);
     }
-    let quoted: Vec<String> = E::all().iter().map(|member| format!("'{}'", member.value_str())).collect();
+    let quoted: Vec<String> = E::all()
+        .iter()
+        .map(|member| format!("'{}'", member.value_str()))
+        .collect();
     let expected = match quoted.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
         Some((last, _)) => last.clone(),
         None => String::new(),
     };
     issues.push(
-        ValidationIssue::new("enum", _query_loc(name), format!("Input should be {expected}"), Value::from(raw))
-            .with_ctx(json!({ "expected": expected })),
+        ValidationIssue::new(
+            "enum",
+            _query_loc(name),
+            format!("Input should be {expected}"),
+            Value::from(raw),
+        )
+        .with_ctx(json!({ "expected": expected })),
     );
     None
 }
@@ -278,7 +289,12 @@ fn _date_param(issues: &mut Vec<ValidationIssue>, query: &QueryParams, name: &st
 }
 
 /// `Query(max_length=n)` on an optional string.
-fn _bounded_str_param(issues: &mut Vec<ValidationIssue>, query: &QueryParams, name: &str, max: usize) -> Option<String> {
+fn _bounded_str_param(
+    issues: &mut Vec<ValidationIssue>,
+    query: &QueryParams,
+    name: &str,
+    max: usize,
+) -> Option<String> {
     let raw = query.get(name)?;
     if raw.chars().count() > max {
         let unit = if max == 1 { "character" } else { "characters" };
@@ -299,7 +315,10 @@ fn _bounded_str_param(issues: &mut Vec<ValidationIssue>, query: &QueryParams, na
 /// Built once per embedding configuration. Smart search activation and removal change it while the API runs,
 /// so every search compares the live `(embeddings_provider, space_id)` (two small reads) and rebuilds on change.
 async fn _search_dependencies(state: &AppState) -> Result<Arc<SearchRouteDependencies>, DomainError> {
-    if let Some(injected) = state.cache.get::<SearchRouteDependencies>(SEARCH_ROUTE_DEPENDENCIES_KEY) {
+    if let Some(injected) = state
+        .cache
+        .get::<SearchRouteDependencies>(SEARCH_ROUTE_DEPENDENCIES_KEY)
+    {
         return Ok(injected);
     }
     let key = live_embedding_key(state).await;
@@ -309,9 +328,13 @@ async fn _search_dependencies(state: &AppState) -> Result<Arc<SearchRouteDepende
         return Ok(cached.dependencies.clone());
     }
     let dependencies = Arc::new(_build_search_dependencies(state, &key.0)?);
-    state
-        .cache
-        .set(SEARCH_ROUTE_CACHE_KEY, Arc::new(SearchRouteCache { key, dependencies: dependencies.clone() }));
+    state.cache.set(
+        SEARCH_ROUTE_CACHE_KEY,
+        Arc::new(SearchRouteCache {
+            key,
+            dependencies: dependencies.clone(),
+        }),
+    );
     Ok(dependencies)
 }
 
@@ -320,19 +343,24 @@ fn _build_search_dependencies(state: &AppState, provider: &str) -> Result<Search
     let clock: Arc<dyn ClockPort> = Arc::new(SystemClock::default());
     let session_factory = try_session_factory(settings)?;
     // Queries go through the worker's embedding server (`<data_dir>/run/embedder.json`); the API never spawns one.
-    let query_provider =
-        build_query_provider(settings, default_model_ports(settings).0, Some(provider.to_string()));
+    let query_provider = build_query_provider(settings, default_model_ports(settings).0, Some(provider.to_string()));
     let vector_index = Arc::new(SQLiteVecSearchIndex::new(
         session_factory.clone(),
         clock.clone(),
-        SQLiteVecSearchIndexOptions { dimensions: Some(settings.embedding_dimensions), ..Default::default() },
+        SQLiteVecSearchIndexOptions {
+            dimensions: Some(settings.embedding_dimensions),
+            ..Default::default()
+        },
     )?);
     let details = SQLitePhotoDetails::new(session_factory.clone());
     let source_devices: SourceDevices = Arc::new(move || {
         Ok(details
             .source_devices()?
             .into_iter()
-            .map(|device| SearchDeviceFacetResponse { id: device.id, name: device.name })
+            .map(|device| SearchDeviceFacetResponse {
+                id: device.id,
+                name: device.name,
+            })
             .collect())
     });
     let index = CompositeSearchIndex::new(
@@ -430,7 +458,11 @@ pub fn _item_response(item: &SearchHit) -> SearchItemResponse {
         score: item.score,
         reason: item.reason.clone(),
         processing_state: item.processing_state.map(|state| state.as_str().to_string()),
-        match_reasons: item.match_reasons.iter().map(|reason| reason.as_str().to_string()).collect(),
+        match_reasons: item
+            .match_reasons
+            .iter()
+            .map(|reason| reason.as_str().to_string())
+            .collect(),
         snippet: item.snippet.as_ref().map(|snippet| SearchSnippetResponse {
             text: snippet.text.clone(),
             highlights: snippet.highlights.clone(),
@@ -444,7 +476,10 @@ pub fn _item_response(item: &SearchHit) -> SearchItemResponse {
 }
 
 pub fn _facet_response(facet: &SearchFacet) -> SearchFacetResponse {
-    SearchFacetResponse { type_: facet.type_.as_str().to_string(), count: facet.count }
+    SearchFacetResponse {
+        type_: facet.type_.as_str().to_string(),
+        count: facet.count,
+    }
 }
 
 #[cfg(test)]
@@ -482,9 +517,17 @@ mod tests {
 
     #[test]
     fn invalid_parameters_answer_422_issues() {
-        let issues = params("type=nope&limit=0&origin=x&date_from=ayer&device_id=".to_string().as_str()).unwrap_err();
+        let issues = params(
+            "type=nope&limit=0&origin=x&date_from=ayer&device_id="
+                .to_string()
+                .as_str(),
+        )
+        .unwrap_err();
         let types: Vec<&str> = issues.iter().map(|issue| issue.type_.as_str()).collect();
-        assert_eq!(types, ["enum", "date_from_datetime_parsing", "greater_than_equal", "enum"]);
+        assert_eq!(
+            types,
+            ["enum", "date_from_datetime_parsing", "greater_than_equal", "enum"]
+        );
         assert_eq!(issues[0].loc, vec![Value::from("query"), Value::from("type")]);
         assert!(issues[0].msg.starts_with("Input should be 'asset', 'folder'"));
         assert!(issues[0].msg.ends_with("or 'album'"));
@@ -547,8 +590,14 @@ mod tests {
                 "origin": "device",
             })
         );
-        let facet = SearchFacet { type_: SearchResultType::PdfPage, count: 1 };
-        assert_eq!(serde_json::to_value(_facet_response(&facet)).unwrap(), json!({"type": "pdf_page", "count": 1}));
+        let facet = SearchFacet {
+            type_: SearchResultType::PdfPage,
+            count: 1,
+        };
+        assert_eq!(
+            serde_json::to_value(_facet_response(&facet)).unwrap(),
+            json!({"type": "pdf_page", "count": 1})
+        );
     }
 
     #[tokio::test]

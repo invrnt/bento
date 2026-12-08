@@ -60,8 +60,15 @@ fn pid(value: &str) -> &str {
 
 pub fn pairing_error(pairing: &Map<String, Value>) -> CliError {
     let state = py_str(pairing.get("state"));
-    let error = pairing.get("error").and_then(Value::as_object).cloned().unwrap_or_default();
-    let code = str_of(&error, "code").filter(|c| !c.is_empty()).map(str::to_string).unwrap_or(format!("pairing_{state}"));
+    let error = pairing
+        .get("error")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let code = str_of(&error, "code")
+        .filter(|c| !c.is_empty())
+        .map(str::to_string)
+        .unwrap_or(format!("pairing_{state}"));
     let message = str_of(&error, "message")
         .filter(|m| !m.is_empty())
         .map(str::to_string)
@@ -87,7 +94,13 @@ pub fn sas_text(pairing: &Map<String, Value>) -> String {
     pairing
         .get("sas")
         .and_then(Value::as_array)
-        .map(|items| items.iter().map(|item| py_str(Some(item))).collect::<Vec<_>>().join("   "))
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| py_str(Some(item)))
+                .collect::<Vec<_>>()
+                .join("   ")
+        })
         .unwrap_or_default()
 }
 
@@ -99,20 +112,30 @@ pub fn render_pairing(out: &mut Output, data: &Value) {
     let t = out.t;
     let mut pairs: Vec<(String, Option<String>)> = vec![
         ("id".to_string(), field_text(pairing.get("id"))),
-        (t.t("pair.state"), Some(t.t(&format!("pair.state.{}", py_str(pairing.get("state")))))),
+        (
+            t.t("pair.state"),
+            Some(t.t(&format!("pair.state.{}", py_str(pairing.get("state"))))),
+        ),
     ];
     if truthy(pairing.get("code")) {
         pairs.push((t.t("pair.code"), Some(py_str(pairing.get("code")))));
     }
     if truthy(pairing.get("peer")) {
-        let name = pairing.get("peer").and_then(Value::as_object).and_then(|peer| peer.get("device_name"));
+        let name = pairing
+            .get("peer")
+            .and_then(Value::as_object)
+            .and_then(|peer| peer.get("device_name"));
         pairs.push((t.t("pair.peer"), field_text(name)));
     }
     if truthy(pairing.get("sas")) {
         pairs.push((t.t("pair.sas"), Some(sas_text(pairing))));
     }
     if truthy(pairing.get("error")) {
-        let error = pairing.get("error").and_then(Value::as_object).cloned().unwrap_or_default();
+        let error = pairing
+            .get("error")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
         pairs.push((
             t.t("sync.error"),
             Some(t.error_message(
@@ -122,7 +145,10 @@ pub fn render_pairing(out: &mut Output, data: &Value) {
             )),
         ));
     }
-    pairs.push((t.t("pair.expires"), Some(human_date(pairing.get("expires_at").and_then(Value::as_str)))));
+    pairs.push((
+        t.t("pair.expires"),
+        Some(human_date(pairing.get("expires_at").and_then(Value::as_str))),
+    ));
     out.fields(&pairs);
 }
 
@@ -143,22 +169,41 @@ fn announce_code(ctx: &mut Context, pairing: &Map<String, Value>, reverse: bool)
         }
         // The code is printed on purpose: the person types it on the other device.
         ctx.out.event("pairing_code", Value::Object(event));
-        show_qr(ctx, pairing.get("qr").filter(|qr| truthy(Some(qr))), &t.t("pair.qr_title"), None);
+        show_qr(
+            ctx,
+            pairing.get("qr").filter(|qr| truthy(Some(qr))),
+            &t.t("pair.qr_title"),
+            None,
+        );
         return;
     }
     let code = py_str(pairing.get("code"));
-    ctx.out.line(&t.t(if reverse { "pair.show_code_title" } else { "pair.code_title" }));
+    ctx.out.line(&t.t(if reverse {
+        "pair.show_code_title"
+    } else {
+        "pair.code_title"
+    }));
     ctx.out.line("");
     ctx.out.line(&format!("    {code}"));
     ctx.out.line("");
-    ctx.out.line(&t.t_with(if reverse { "pair.show_code_how" } else { "pair.code_how" }, &[("code", code.clone())]));
+    ctx.out.line(&t.t_with(
+        if reverse { "pair.show_code_how" } else { "pair.code_how" },
+        &[("code", code.clone())],
+    ));
     if truthy(pairing.get("web_link")) {
-        ctx.out.line(&t.t_with("pair.web_link", &[("link", py_str(pairing.get("web_link")))]));
+        ctx.out
+            .line(&t.t_with("pair.web_link", &[("link", py_str(pairing.get("web_link")))]));
     }
     if truthy(pairing.get("link")) {
-        ctx.out.line(&t.t_with("pair.link", &[("link", py_str(pairing.get("link")))]));
+        ctx.out
+            .line(&t.t_with("pair.link", &[("link", py_str(pairing.get("link")))]));
     }
-    show_qr(ctx, pairing.get("qr").filter(|qr| truthy(Some(qr))), &t.t("pair.qr_title"), None);
+    show_qr(
+        ctx,
+        pairing.get("qr").filter(|qr| truthy(Some(qr))),
+        &t.t("pair.qr_title"),
+        None,
+    );
     ctx.out.line(&t.t_with(
         "pair.expires_at",
         &[("time", human_date(pairing.get("expires_at").and_then(Value::as_str)))],
@@ -195,22 +240,35 @@ pub async fn follow_host(
         }
         if state == "awaiting_approval" && truthy(pairing.get("sas")) {
             if !announced_sas {
-                ctx.out.note(&t.t_with("pair.peer_connected", &[("peer", peer_name(&pairing))]));
+                ctx.out
+                    .note(&t.t_with("pair.peer_connected", &[("peer", peer_name(&pairing))]));
                 ctx.out.note(&t.t_with("pair.sas_host", &[("sas", sas_text(&pairing))]));
                 ctx.out.event("pairing_sas", sas_event(&pairing_id, &pairing));
                 announced_sas = true;
             }
             if approve {
-                pairing = obj(ctx.api().await?.post(&format!("/pairing/{pairing_id}/approve"), None).await?);
+                pairing = obj(ctx
+                    .api()
+                    .await?
+                    .post(&format!("/pairing/{pairing_id}/approve"), None)
+                    .await?);
                 deadline = Instant::now() + secs(AFTER_APPROVAL_SECONDS);
                 continue;
             }
             if ctx.out.interactive() && !ctx.out.json_mode {
                 if ctx.out.confirm(&t.t("pair.sas_question"), false)? {
-                    pairing = obj(ctx.api().await?.post(&format!("/pairing/{pairing_id}/approve"), None).await?);
+                    pairing = obj(ctx
+                        .api()
+                        .await?
+                        .post(&format!("/pairing/{pairing_id}/approve"), None)
+                        .await?);
                     deadline = Instant::now() + secs(AFTER_APPROVAL_SECONDS);
                 } else {
-                    pairing = obj(ctx.api().await?.post(&format!("/pairing/{pairing_id}/reject"), None).await?);
+                    pairing = obj(ctx
+                        .api()
+                        .await?
+                        .post(&format!("/pairing/{pairing_id}/reject"), None)
+                        .await?);
                 }
                 continue;
             }
@@ -265,13 +323,11 @@ pub async fn pair_host(ctx: &mut Context) -> Result<i32, CliError> {
         ctx.out.result(&Value::Object(pairing), render_host_done);
         return Ok(0);
     }
-    ctx.out.result(
-        &Value::Object(pairing),
-        |out: &mut Output, data: &Value| {
+    ctx.out
+        .result(&Value::Object(pairing), |out: &mut Output, data: &Value| {
             let text = out.t.t_with("pair.follow_hint", &[("id", py_str(data.get("id")))]);
             out.note(&text);
-        },
-    );
+        });
     Ok(0)
 }
 
@@ -280,8 +336,11 @@ pub async fn pair_add(ctx: &mut Context) -> Result<i32, CliError> {
     let code = ctx.flag_str("code").unwrap_or_default();
     let approve = ctx.flag_bool("approve");
     let no_wait = ctx.flag_bool("no_wait");
-    let mut pairing =
-        obj(ctx.api().await?.post("/pairing/add-device", Some(json!({"code": code.trim()}))).await?);
+    let mut pairing = obj(ctx
+        .api()
+        .await?
+        .post("/pairing/add-device", Some(json!({"code": code.trim()})))
+        .await?);
     if no_wait {
         ctx.out.result(&Value::Object(pairing), render_pairing);
         return Ok(0);
@@ -316,10 +375,15 @@ pub async fn follow_guest(
             shown_sas = true;
             ctx.out.event("pairing_sas", sas_event(&pairing_id, &pairing));
             if fallback {
-                ctx.out.note(&t.t_with("pair.sas_fallback", &[("sas", sas_text(&pairing))]));
+                ctx.out
+                    .note(&t.t_with("pair.sas_fallback", &[("sas", sas_text(&pairing))]));
                 if ctx.out.interactive() && !ctx.out.json_mode {
                     if ctx.out.confirm(&t.t("pair.sas_question"), false)? {
-                        pairing = obj(ctx.api().await?.post(&format!("/pairing/{pairing_id}/confirm"), None).await?);
+                        pairing = obj(ctx
+                            .api()
+                            .await?
+                            .post(&format!("/pairing/{pairing_id}/confirm"), None)
+                            .await?);
                     } else {
                         pairing = obj(ctx.api().await?.delete(&format!("/pairing/{pairing_id}"), None).await?);
                     }
@@ -336,16 +400,20 @@ pub async fn follow_guest(
                     Some(EXIT_USAGE),
                 ));
             }
-            ctx.out.note(&t.t_with("pair.sas_guest", &[("sas", sas_text(&pairing))]));
+            ctx.out
+                .note(&t.t_with("pair.sas_guest", &[("sas", sas_text(&pairing))]));
         }
         let telegram_qr = pairing.get("telegram_qr").cloned().unwrap_or(Value::Null);
-        if state == "needs_telegram_login"
-            && truthy(Some(&telegram_qr))
-            && shown_qr.as_ref() != Some(&telegram_qr)
-        {
+        if state == "needs_telegram_login" && truthy(Some(&telegram_qr)) && shown_qr.as_ref() != Some(&telegram_qr) {
             shown_qr = Some(telegram_qr.clone());
-            ctx.out.event("login_qr", json!({"pairing_id": pairing_id, "qr": telegram_qr}));
-            show_qr(ctx, Some(&telegram_qr), &t.t("pair.telegram_login_title"), Some(&t.t("login.qr_hint")));
+            ctx.out
+                .event("login_qr", json!({"pairing_id": pairing_id, "qr": telegram_qr}));
+            show_qr(
+                ctx,
+                Some(&telegram_qr),
+                &t.t("pair.telegram_login_title"),
+                Some(&t.t("login.qr_hint")),
+            );
             deadline = Instant::now() + secs(AFTER_APPROVAL_SECONDS);
         }
         if state == "approving" || state == "bootstrapping" {
@@ -378,7 +446,10 @@ pub async fn follow_guest(
 
 fn int_of(value: Option<&Value>) -> i64 {
     match value {
-        Some(Value::Number(number)) => number.as_i64().or_else(|| number.as_f64().map(|n| n as i64)).unwrap_or(0),
+        Some(Value::Number(number)) => number
+            .as_i64()
+            .or_else(|| number.as_f64().map(|n| n as i64))
+            .unwrap_or(0),
         Some(Value::String(text)) => text.trim().parse().unwrap_or(0),
         Some(Value::Bool(flag)) => i64::from(*flag),
         _ => 0,
@@ -397,7 +468,11 @@ async fn bootstrap_progress(ctx: &mut Context) -> Option<(i64, i64)> {
 }
 
 pub async fn join_flow(ctx: &mut Context, code: &str, wait: bool) -> Result<Map<String, Value>, CliError> {
-    let pairing = obj(ctx.api().await?.post("/pairing/join", Some(json!({"code": code.trim()}))).await?);
+    let pairing = obj(ctx
+        .api()
+        .await?
+        .post("/pairing/join", Some(json!({"code": code.trim()})))
+        .await?);
     if !wait {
         return Ok(pairing);
     }
@@ -495,46 +570,55 @@ pub async fn pair_request(ctx: &mut Context) -> Result<i32, CliError> {
 
 pub async fn pair_requests(ctx: &mut Context) -> Result<i32, CliError> {
     let data = ctx.api().await?.get("/pairing/requests", None).await?;
-    ctx.out.result(
-        &data,
-        |out: &mut Output, doc: &Value| {
-            let t = out.t;
-            let rows: Vec<Vec<String>> = doc
-                .get("items")
-                .and_then(Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .map(|item| {
-                            vec![
-                                py_str(item.get("id")),
-                                py_str(item.get("device_name")),
-                                py_str(item.get("platform")),
-                                human_date(item.get("created_at").and_then(Value::as_str)),
-                            ]
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            out.table(
-                &[t.t("col.id"), t.t("col.name"), t.t("col.platform"), t.t("col.created")],
-                &rows,
-                Some(&t.t("pair.no_requests")),
-            );
-        },
-    );
+    ctx.out.result(&data, |out: &mut Output, doc: &Value| {
+        let t = out.t;
+        let rows: Vec<Vec<String>> = doc
+            .get("items")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|item| {
+                        vec![
+                            py_str(item.get("id")),
+                            py_str(item.get("device_name")),
+                            py_str(item.get("platform")),
+                            human_date(item.get("created_at").and_then(Value::as_str)),
+                        ]
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.table(
+            &[t.t("col.id"), t.t("col.name"), t.t("col.platform"), t.t("col.created")],
+            &rows,
+            Some(&t.t("pair.no_requests")),
+        );
+    });
     Ok(0)
 }
 
 pub async fn pair_review(ctx: &mut Context) -> Result<i32, CliError> {
     let t = ctx.t;
     let request_id = request_arg(ctx);
-    let mut pairing = obj(ctx.api().await?.post(&format!("/pairing/requests/{request_id}/review"), None).await?);
+    let mut pairing = obj(ctx
+        .api()
+        .await?
+        .post(&format!("/pairing/requests/{request_id}/review"), None)
+        .await?);
     if truthy(pairing.get("sas")) {
         ctx.out.note(&t.t_with("pair.sas_host", &[("sas", sas_text(&pairing))]));
         if ctx.out.interactive() && !ctx.out.json_mode {
-            let path = if ctx.out.confirm(&t.t("pair.sas_question"), false)? { "approve" } else { "reject" };
-            pairing = obj(ctx.api().await?.post(&format!("/pairing/requests/{request_id}/{path}"), None).await?);
+            let path = if ctx.out.confirm(&t.t("pair.sas_question"), false)? {
+                "approve"
+            } else {
+                "reject"
+            };
+            pairing = obj(ctx
+                .api()
+                .await?
+                .post(&format!("/pairing/requests/{request_id}/{path}"), None)
+                .await?);
         }
     }
     show(ctx, Value::Object(pairing))
@@ -542,13 +626,21 @@ pub async fn pair_review(ctx: &mut Context) -> Result<i32, CliError> {
 
 pub async fn pair_accept(ctx: &mut Context) -> Result<i32, CliError> {
     let request_id = request_arg(ctx);
-    let data = ctx.api().await?.post(&format!("/pairing/requests/{request_id}/approve"), None).await?;
+    let data = ctx
+        .api()
+        .await?
+        .post(&format!("/pairing/requests/{request_id}/approve"), None)
+        .await?;
     show(ctx, data)
 }
 
 pub async fn pair_deny(ctx: &mut Context) -> Result<i32, CliError> {
     let request_id = request_arg(ctx);
-    let data = ctx.api().await?.post(&format!("/pairing/requests/{request_id}/reject"), None).await?;
+    let data = ctx
+        .api()
+        .await?
+        .post(&format!("/pairing/requests/{request_id}/reject"), None)
+        .await?;
     show(ctx, data)
 }
 
@@ -559,16 +651,35 @@ fn id_param() -> crate::catalog::Arg {
         &["id"],
         "Pairing id (pair_…)",
         "Id de la vinculación (pair_…)",
-        ArgOptions { metavar: Some("ID"), ..Default::default() },
+        ArgOptions {
+            metavar: Some("ID"),
+            ..Default::default()
+        },
     )
 }
 
 fn req_param() -> crate::catalog::Arg {
-    arg(&["request"], "Request id", "Id de la solicitud", ArgOptions { metavar: Some("REQ"), ..Default::default() })
+    arg(
+        &["request"],
+        "Request id",
+        "Id de la solicitud",
+        ArgOptions {
+            metavar: Some("REQ"),
+            ..Default::default()
+        },
+    )
 }
 
 fn flag(flags: &[&'static str], en: &'static str, es: &'static str) -> crate::catalog::Arg {
-    arg(flags, en, es, ArgOptions { action: Some("store_true"), ..Default::default() })
+    arg(
+        flags,
+        en,
+        es,
+        ArgOptions {
+            action: Some("store_true"),
+            ..Default::default()
+        },
+    )
 }
 
 fn pairing_command(
@@ -596,7 +707,11 @@ pub fn commands() -> Vec<Command> {
             "Show a code to add another device (run `bento join CODE` there)",
             "Muestra un código para añadir otro dispositivo (allí: `bento join CÓDIGO`)",
             vec![
-                flag(&["--wait"], "Wait for the other device and ask to approve", "Espera al otro dispositivo y pide aprobar"),
+                flag(
+                    &["--wait"],
+                    "Wait for the other device and ask to approve",
+                    "Espera al otro dispositivo y pide aprobar",
+                ),
                 flag(
                     &["--approve"],
                     "Approve automatically once it connects (on explicit user instruction)",
@@ -604,20 +719,38 @@ pub fn commands() -> Vec<Command> {
                 ),
             ],
         ),
-        pairing_command(&["pair", "status"], "Pairing session state", "Estado de una vinculación", vec![id_param()]),
+        pairing_command(
+            &["pair", "status"],
+            "Pairing session state",
+            "Estado de una vinculación",
+            vec![id_param()],
+        ),
         pairing_command(
             &["pair", "approve"],
             "Approve the waiting device",
             "Aprueba el dispositivo en espera",
             vec![id_param()],
         ),
-        pairing_command(&["pair", "reject"], "Reject the waiting device", "Rechaza el dispositivo en espera", vec![id_param()]),
-        pairing_command(&["pair", "cancel"], "Cancel a pairing session", "Cancela una vinculación", vec![id_param()]),
+        pairing_command(
+            &["pair", "reject"],
+            "Reject the waiting device",
+            "Rechaza el dispositivo en espera",
+            vec![id_param()],
+        ),
+        pairing_command(
+            &["pair", "cancel"],
+            "Cancel a pairing session",
+            "Cancela una vinculación",
+            vec![id_param()],
+        ),
         pairing_command(
             &["pair", "confirm"],
             "New device (fallback): the emojis match",
             "Dispositivo nuevo (alternativa): los emojis coinciden",
-            vec![id_param(), flag(&["--wait"], "Wait until the keys arrive", "Espera a recibir las llaves")],
+            vec![
+                id_param(),
+                flag(&["--wait"], "Wait until the keys arrive", "Espera a recibir las llaves"),
+            ],
         ),
         pairing_command(
             &["pair", "request"],
@@ -629,7 +762,11 @@ pub fn commands() -> Vec<Command> {
             &["pair", "show-code"],
             "New device: show a code for a device that has your Bento to add (`bento pair add CODE` there)",
             "Dispositivo nuevo: muestra un código para que otro dispositivo con tu Bento lo añada (allí: `bento pair add CÓDIGO`)",
-            vec![flag(&["--no-wait"], "Return after showing the code", "Vuelve tras mostrar el código")],
+            vec![flag(
+                &["--no-wait"],
+                "Return after showing the code",
+                "Vuelve tras mostrar el código",
+            )],
         ),
         pairing_command(
             &["pair", "add"],
@@ -640,14 +777,21 @@ pub fn commands() -> Vec<Command> {
                     &["code"],
                     "Code shown by the new device (or its bento://add link)",
                     "Código que muestra el dispositivo nuevo (o su enlace bento://add)",
-                    ArgOptions { metavar: Some("CODE_OR_LINK"), ..Default::default() },
+                    ArgOptions {
+                        metavar: Some("CODE_OR_LINK"),
+                        ..Default::default()
+                    },
                 ),
                 flag(
                     &["--approve"],
                     "Approve automatically once it connects (on explicit user instruction)",
                     "Aprueba automáticamente al conectar (solo si la persona lo pidió)",
                 ),
-                flag(&["--no-wait"], "Return after joining the session", "Vuelve tras unirte a la sesión"),
+                flag(
+                    &["--no-wait"],
+                    "Return after joining the session",
+                    "Vuelve tras unirte a la sesión",
+                ),
             ],
         ),
         Command {
@@ -665,8 +809,18 @@ pub fn commands() -> Vec<Command> {
             "Revisa una solicitud (muestra los emojis)",
             vec![req_param()],
         ),
-        pairing_command(&["pair", "accept"], "Accept a reviewed request", "Acepta una solicitud revisada", vec![req_param()]),
-        pairing_command(&["pair", "deny"], "Deny a request", "Rechaza una solicitud", vec![req_param()]),
+        pairing_command(
+            &["pair", "accept"],
+            "Accept a reviewed request",
+            "Acepta una solicitud revisada",
+            vec![req_param()],
+        ),
+        pairing_command(
+            &["pair", "deny"],
+            "Deny a request",
+            "Rechaza una solicitud",
+            vec![req_param()],
+        ),
         pairing_command(
             &["join"],
             "Join your Bento with the code shown on another device",
@@ -676,9 +830,16 @@ pub fn commands() -> Vec<Command> {
                     &["code"],
                     "Code (K7Q2-MXR9-T4WA) or bento:// / https link",
                     "Código (K7Q2-MXR9-T4WA) o enlace bento:// / https",
-                    ArgOptions { metavar: Some("CODE_OR_LINK"), ..Default::default() },
+                    ArgOptions {
+                        metavar: Some("CODE_OR_LINK"),
+                        ..Default::default()
+                    },
                 ),
-                flag(&["--no-wait"], "Return after joining the session", "Vuelve tras unirte a la sesión"),
+                flag(
+                    &["--no-wait"],
+                    "Return after joining the session",
+                    "Vuelve tras unirte a la sesión",
+                ),
             ],
         ),
     ]
@@ -721,7 +882,10 @@ mod tests {
     #[test]
     fn expiry_has_a_floor_and_a_fallback() {
         assert_eq!(expires_in(&obj(json!({"expires_at": "nope"}))), 300.0);
-        assert_eq!(expires_in(&obj(json!({"expires_at": "2000-01-01T00:00:00+00:00"}))), 5.0);
+        assert_eq!(
+            expires_in(&obj(json!({"expires_at": "2000-01-01T00:00:00+00:00"}))),
+            5.0
+        );
         let later = (Utc::now() + chrono::Duration::seconds(100)).to_rfc3339();
         let value = expires_in(&obj(json!({"expires_at": later})));
         assert!(value > 100.0 && value <= 105.5, "{value}");

@@ -21,8 +21,13 @@ pub const BRIDGE_CANCELLED: &str = "cancelled";
 pub const BRIDGE_IO: &str = "io";
 
 /// The codes Kotlin's `BridgeException.code` may carry (Python `_ERRORS`).
-pub const BRIDGE_ERROR_CODES: &[&str] =
-    &[BRIDGE_UNSUPPORTED, BRIDGE_NOT_FOUND, BRIDGE_PERMISSION_DENIED, BRIDGE_CANCELLED, BRIDGE_IO];
+pub const BRIDGE_ERROR_CODES: &[&str] = &[
+    BRIDGE_UNSUPPORTED,
+    BRIDGE_NOT_FOUND,
+    BRIDGE_PERMISSION_DENIED,
+    BRIDGE_CANCELLED,
+    BRIDGE_IO,
+];
 
 /// What a host bridge raised: Kotlin `BridgeException(code, message)` (code set) or any other failure
 /// (`code = None`). The message may hold paths or URIs; it is dropped by [`bridge_error`].
@@ -34,12 +39,18 @@ pub struct BridgeException {
 
 impl BridgeException {
     pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
-        Self { code: Some(code.into()), message: message.into() }
+        Self {
+            code: Some(code.into()),
+            message: message.into(),
+        }
     }
 
     /// A failure without a bridge code (an unexpected exception on the host side).
     pub fn unexpected(message: impl Into<String>) -> Self {
-        Self { code: None, message: message.into() }
+        Self {
+            code: None,
+            message: message.into(),
+        }
     }
 }
 
@@ -118,7 +129,11 @@ impl From<BridgeError> for DomainError {
     fn from(error: BridgeError) -> Self {
         let mut details = Map::new();
         details.insert("bridge_code".to_string(), Value::from(error.code.clone()));
-        DomainError { code: format!("bridge_{}", error.code), message: error.message, details }
+        DomainError {
+            code: format!("bridge_{}", error.code),
+            message: error.message,
+            details,
+        }
     }
 }
 
@@ -163,7 +178,9 @@ pub fn time_zone_id(bridge: &dyn TimeZoneBridge) -> Option<String> {
 /// `int(value)` of a JSON number that is not a bool (Python `_int`).
 pub fn json_int(value: Option<&Value>) -> Option<i64> {
     match value? {
-        Value::Number(number) => number.as_i64().or_else(|| number.as_f64().map(|float| float.trunc() as i64)),
+        Value::Number(number) => number
+            .as_i64()
+            .or_else(|| number.as_f64().map(|float| float.trunc() as i64)),
         _ => None,
     }
 }
@@ -220,7 +237,10 @@ pub fn adopt_descriptor(descriptor: i64) -> std::io::Result<File> {
     let raw = RawFd::try_from(descriptor)
         .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid descriptor"))?;
     if raw < 0 || !descriptor_is_open(descriptor) {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid descriptor"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "invalid descriptor",
+        ));
     }
     // SAFETY: the bridge detached `raw` (`ParcelFileDescriptor.detachFd()`) and handed its ownership to this
     // process; it is open (checked above) and nothing else in Rust owns it, so wrapping it once is sound.
@@ -230,7 +250,10 @@ pub fn adopt_descriptor(descriptor: i64) -> std::io::Result<File> {
 
 #[cfg(not(unix))]
 pub fn adopt_descriptor(_descriptor: i64) -> std::io::Result<File> {
-    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "descriptors are only adopted on unix hosts"))
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "descriptors are only adopted on unix hosts",
+    ))
 }
 
 /// `os.fstat(descriptor)` succeeds: the descriptor is open in this process.
@@ -238,7 +261,11 @@ pub fn descriptor_is_open(descriptor: i64) -> bool {
     if descriptor < 0 {
         return false;
     }
-    if cfg!(unix) { std::fs::metadata(format!("/dev/fd/{descriptor}")).is_ok() } else { false }
+    if cfg!(unix) {
+        std::fs::metadata(format!("/dev/fd/{descriptor}")).is_ok()
+    } else {
+        false
+    }
 }
 
 #[cfg(test)]
@@ -273,7 +300,10 @@ mod tests {
 
     #[test]
     fn time_zone_id_rejects_unusable_values() {
-        assert_eq!(time_zone_id(&Zone(Ok(" America/Bogota ".into()))).as_deref(), Some("America/Bogota"));
+        assert_eq!(
+            time_zone_id(&Zone(Ok(" America/Bogota ".into()))).as_deref(),
+            Some("America/Bogota")
+        );
         assert_eq!(time_zone_id(&Zone(Ok(String::new()))), None);
         assert_eq!(time_zone_id(&Zone(Ok("Europe/ Paris".into()))), None);
         assert_eq!(time_zone_id(&Zone(Ok("x".repeat(65)))), None);

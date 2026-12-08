@@ -27,13 +27,13 @@ use bento_application::pairing::{LocalDeviceInfo, PairingRequestView, PairingSer
 use bento_domain::devices::DevicePlatform;
 use bento_domain::errors::DomainError;
 use bento_domain::pairing::PairingRole;
-use bento_ports::vault::VaultSessionPort;
 use bento_infrastructure::mtproto::wiring::try_session_factory;
 use bento_infrastructure::runtime::get_telegram_runtime;
 use bento_infrastructure::settings::Settings;
+use bento_ports::vault::VaultSessionPort;
 
 use crate::main_module::AppState;
-use crate::qr::{qr_matrix, QrMatrix};
+use crate::qr::{QrMatrix, qr_matrix};
 use crate::routes_common::_settings;
 use crate::routes_system::support::{
     check_max_length, check_min_length, error_body, isoformat, parse_body, request_id, try_app_cached,
@@ -82,7 +82,10 @@ pub fn build_pairing_components(state: &AppState) -> Result<PairingComponents, D
     let session_factory = device_session_factory(&settings)?;
     let devices = Arc::new(SQLiteDeviceRepository::new(session_factory.clone()));
     let pairing = Arc::new(PairingService::new(PairingDeps {
-        relay: Arc::new(WebSocketPairingRelay::new(&settings.relay_url, WebSocketPairingRelayOptions::default())),
+        relay: Arc::new(WebSocketPairingRelay::new(
+            &settings.relay_url,
+            WebSocketPairingRelayOptions::default(),
+        )),
         crypto: services.pairing_crypto.clone(),
         vault_crypto: vault_crypto.clone(),
         vault: vault.clone(),
@@ -122,9 +125,17 @@ pub fn local_device_info(settings: &Settings) -> LocalDeviceInfo {
     let (platform, label) = _platform(settings);
     let hostname = _hostname();
     let hostname = hostname.split('.').next().unwrap_or_default().trim().to_owned();
-    let hostname = if hostname.is_empty() { "Bento".to_owned() } else { hostname };
+    let hostname = if hostname.is_empty() {
+        "Bento".to_owned()
+    } else {
+        hostname
+    };
     let configured = settings.device_name.trim().to_owned();
-    let name = if configured.is_empty() { format!("{hostname} · {label}") } else { configured };
+    let name = if configured.is_empty() {
+        format!("{hostname} · {label}")
+    } else {
+        configured
+    };
     LocalDeviceInfo {
         name: name.chars().take(64).collect(),
         platform,
@@ -254,7 +265,10 @@ pub fn router() -> Router<AppState> {
 async fn list_pairing_requests(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let result = async { get_pairing_service(&state)?.list_requests().await }.await;
     match result {
-        Ok(items) => Json(PairingRequestsResponse { items: items.iter().map(_request_item).collect() }).into_response(),
+        Ok(items) => Json(PairingRequestsResponse {
+            items: items.iter().map(_request_item).collect(),
+        })
+        .into_response(),
         Err(error) => domain_error_response(&headers, &error),
     }
 }
@@ -387,7 +401,11 @@ pub fn pairing_response(view: &PairingView, site_url: &str) -> PairingResponse {
         } else {
             // With a public site configured, the link (and the QR) is the verified https App Link; else the custom
             // scheme.
-            web_link = if site_url.trim().is_empty() { None } else { Some(code.web_link(site_url)) };
+            web_link = if site_url.trim().is_empty() {
+                None
+            } else {
+                Some(code.web_link(site_url))
+            };
             link = Some(web_link.clone().unwrap_or_else(|| code.link()));
         }
     }
@@ -435,7 +453,12 @@ fn _request_item(item: &PairingRequestView) -> PairingRequestItem {
     }
 }
 
-const _NOT_FOUND: &[&str] = &["pairing_not_found", "pairing_request_not_found", "pairing_room_not_found", "device_not_found"];
+const _NOT_FOUND: &[&str] = &[
+    "pairing_not_found",
+    "pairing_request_not_found",
+    "pairing_room_not_found",
+    "device_not_found",
+];
 const _CONFLICT: &[&str] = &[
     "pairing_state_conflict",
     "pairing_already_paired",
@@ -490,8 +513,14 @@ mod tests {
         assert_eq!(pairing_status_code("device_not_found"), StatusCode::NOT_FOUND);
         assert_eq!(pairing_status_code("pairing_expired"), StatusCode::CONFLICT);
         assert_eq!(pairing_status_code("vault_locked"), StatusCode::CONFLICT);
-        assert_eq!(pairing_status_code("pairing_rate_limited"), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(pairing_status_code("telegram_not_configured"), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            pairing_status_code("pairing_rate_limited"),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(
+            pairing_status_code("telegram_not_configured"),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
         assert_eq!(pairing_status_code("pairing_code_invalid"), StatusCode::BAD_REQUEST);
     }
 
@@ -500,7 +529,10 @@ mod tests {
         assert!(_join_body(&Bytes::from_static(br#"{"code":""}"#)).is_err());
         let long = format!(r#"{{"code":"{}"}}"#, "a".repeat(513));
         assert!(_join_body(&Bytes::from(long)).is_err());
-        assert_eq!(_join_body(&Bytes::from_static(br#"{"code":"7-abc"}"#)).unwrap().code, "7-abc");
+        assert_eq!(
+            _join_body(&Bytes::from_static(br#"{"code":"7-abc"}"#)).unwrap().code,
+            "7-abc"
+        );
     }
 
     #[test]

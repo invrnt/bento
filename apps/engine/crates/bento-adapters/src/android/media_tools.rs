@@ -19,9 +19,9 @@ use bento_domain::errors::DomainError;
 use bento_domain::storage::BlobKind;
 use bento_ports::media::GeneratedMediaFile;
 
-use crate::android::bridge::{call_json, json_int, BridgeError, BridgeException};
-use crate::media::generator::{thumbhash_of_file, LocalMediaGenerator};
-use crate::media::video_tags::{parse_tag_datetime, VideoTagReaderPort, VideoTags};
+use crate::android::bridge::{BridgeError, BridgeException, call_json, json_int};
+use crate::media::generator::{LocalMediaGenerator, thumbhash_of_file};
+use crate::media::video_tags::{VideoTagReaderPort, VideoTags, parse_tag_datetime};
 use crate::ocr::pdf::PDFPageRender;
 
 pub const MICRO_QUALITY: i64 = 65;
@@ -41,8 +41,10 @@ pub const VIDEO_OUTPUTS: [ImageOutput; 2] = [
     ("video-preview", 1024, BlobKind::Preview, VIDEO_PREVIEW_QUALITY, "webp"),
 ];
 /// (label, max side, kind, format).
-pub const PDF_OUTPUTS: [(&str, i64, BlobKind, &str); 2] =
-    [("pdf-thumb", 256, BlobKind::Thumbnail, "webp"), ("pdf-preview", 1600, BlobKind::Preview, "webp")];
+pub const PDF_OUTPUTS: [(&str, i64, BlobKind, &str); 2] = [
+    ("pdf-thumb", 256, BlobKind::Thumbnail, "webp"),
+    ("pdf-preview", 1600, BlobKind::Preview, "webp"),
+];
 pub const VIDEO_FRAME_AT_MS: i64 = 1000;
 pub const OCR_PAGE_MAX_SIDE: i64 = 2000;
 pub const OCR_MAX_PAGES: i64 = 50;
@@ -78,7 +80,11 @@ pub trait MediaToolsBridge: Send + Sync {
 fn unsupported_media_type(mime_type: &str) -> DomainError {
     let mut details = Map::new();
     details.insert("mime_type".to_string(), Value::from(mime_type));
-    DomainError { code: "unsupported_media_type".to_string(), message: "Unsupported media type".to_string(), details }
+    DomainError {
+        code: "unsupported_media_type".to_string(),
+        message: "Unsupported media type".to_string(),
+        details,
+    }
 }
 
 fn join_error(_: tokio::task::JoinError) -> DomainError {
@@ -96,7 +102,11 @@ impl BridgeMediaGenerator {
     pub fn new(bridge: Arc<dyn MediaToolsBridge>, cache_dir: impl Into<PathBuf>) -> Self {
         let cache_dir = cache_dir.into();
         let fallback = Arc::new(LocalMediaGenerator::new(cache_dir.clone()));
-        Self { bridge, cache_dir, fallback }
+        Self {
+            bridge,
+            cache_dir,
+            fallback,
+        }
     }
 
     pub fn with_fallback(
@@ -104,7 +114,11 @@ impl BridgeMediaGenerator {
         cache_dir: impl Into<PathBuf>,
         fallback: Arc<LocalMediaGenerator>,
     ) -> Self {
-        Self { bridge, cache_dir: cache_dir.into(), fallback }
+        Self {
+            bridge,
+            cache_dir: cache_dir.into(),
+            fallback,
+        }
     }
 
     pub async fn generate(&self, asset: &Asset, source_path: &Path) -> Result<Vec<GeneratedMediaFile>, DomainError> {
@@ -123,12 +137,18 @@ impl BridgeMediaGenerator {
                     Err(error) => Err(error.into()),
                 }
             }
-            AssetKind::Video => Ok(tokio::task::spawn_blocking(move || video(&*bridge, &cache_dir, &asset_id, &source))
-                .await
-                .map_err(join_error)??),
-            AssetKind::Pdf => Ok(tokio::task::spawn_blocking(move || pdf(&*bridge, &cache_dir, &asset_id, &source))
-                .await
-                .map_err(join_error)??),
+            AssetKind::Video => {
+                Ok(
+                    tokio::task::spawn_blocking(move || video(&*bridge, &cache_dir, &asset_id, &source))
+                        .await
+                        .map_err(join_error)??,
+                )
+            }
+            AssetKind::Pdf => Ok(
+                tokio::task::spawn_blocking(move || pdf(&*bridge, &cache_dir, &asset_id, &source))
+                    .await
+                    .map_err(join_error)??,
+            ),
             _ => Err(unsupported_media_type(&asset.metadata.mime_type)),
         }
     }
@@ -179,9 +199,21 @@ fn images(
         let output = target.join(format!("{label}.{ext}"));
         let size = call_json(
             "thumbnail",
-            bridge.thumbnail(path_text(source), path_text(&output), max_side, quality, format.to_string()),
+            bridge.thumbnail(
+                path_text(source),
+                path_text(&output),
+                max_side,
+                quality,
+                format.to_string(),
+            ),
         )?;
-        generated.push(file(&output, kind, format!("{asset_id}-{label}.{ext}"), &size, max_side == 256)?);
+        generated.push(file(
+            &output,
+            kind,
+            format!("{asset_id}-{label}.{ext}"),
+            &size,
+            max_side == 256,
+        )?);
     }
     Ok(generated)
 }
@@ -199,9 +231,21 @@ fn video(
         let output = target.join(format!("{label}.{ext}"));
         let size = call_json(
             "videoFrame",
-            bridge.video_frame(path_text(source), path_text(&output), max_side, quality, VIDEO_FRAME_AT_MS),
+            bridge.video_frame(
+                path_text(source),
+                path_text(&output),
+                max_side,
+                quality,
+                VIDEO_FRAME_AT_MS,
+            ),
         )?;
-        generated.push(file(&output, kind, format!("{asset_id}-{label}.{ext}"), &size, max_side == 256)?);
+        generated.push(file(
+            &output,
+            kind,
+            format!("{asset_id}-{label}.{ext}"),
+            &size,
+            max_side == 256,
+        )?);
     }
     Ok(generated)
 }
@@ -217,8 +261,17 @@ fn pdf(
     for (label, max_side, kind, format) in PDF_OUTPUTS {
         let ext = extension(format);
         let output = target.join(format!("{label}.{ext}"));
-        let size = call_json("pdfPage", bridge.pdf_page(path_text(source), path_text(&output), 0, max_side))?;
-        generated.push(file(&output, kind, format!("{asset_id}-{label}.{ext}"), &size, max_side == 256)?);
+        let size = call_json(
+            "pdfPage",
+            bridge.pdf_page(path_text(source), path_text(&output), 0, max_side),
+        )?;
+        generated.push(file(
+            &output,
+            kind,
+            format!("{asset_id}-{label}.{ext}"),
+            &size,
+            max_side == 256,
+        )?);
     }
     Ok(generated)
 }
@@ -264,7 +317,10 @@ fn file(
     } else {
         None
     };
-    let is_webp = path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("webp"));
+    let is_webp = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("webp"));
     let (size_bytes, sha256) = digest_file(path).map_err(|_| BridgeError::io("cannot read the generated file"))?;
     Ok(GeneratedMediaFile {
         path: path.to_path_buf(),
@@ -292,7 +348,11 @@ impl BridgePDFPageRenderer {
     }
 
     pub fn with_max_pages(bridge: Arc<dyn MediaToolsBridge>, output_dir: impl Into<PathBuf>, max_pages: i64) -> Self {
-        Self { bridge, output_dir: output_dir.into(), max_pages }
+        Self {
+            bridge,
+            output_dir: output_dir.into(),
+            max_pages,
+        }
     }
 
     pub async fn render_pages(&self, asset_id: &str, source_path: &Path) -> Result<Vec<PDFPageRender>, DomainError> {
@@ -300,9 +360,11 @@ impl BridgePDFPageRenderer {
         let target = self.output_dir.join(asset_id);
         let source = source_path.to_path_buf();
         let max_pages = self.max_pages;
-        Ok(tokio::task::spawn_blocking(move || render(&*bridge, &target, &source, max_pages))
-            .await
-            .map_err(join_error)??)
+        Ok(
+            tokio::task::spawn_blocking(move || render(&*bridge, &target, &source, max_pages))
+                .await
+                .map_err(join_error)??,
+        )
     }
 }
 
@@ -321,9 +383,17 @@ fn render(
     let mut index: i64 = 0;
     while index < page_count.min(max_pages) {
         let output = target.join(format!("page-{:04}.jpg", index + 1));
-        let info = call_json("pdfPage", bridge.pdf_page(path_text(source), path_text(&output), index, OCR_PAGE_MAX_SIDE))?;
-        page_count = json_int(info.as_object().and_then(|info| info.get("page_count"))).filter(|count| *count != 0).unwrap_or(1);
-        renders.push(PDFPageRender { page_number: index + 1, image_path: output });
+        let info = call_json(
+            "pdfPage",
+            bridge.pdf_page(path_text(source), path_text(&output), index, OCR_PAGE_MAX_SIDE),
+        )?;
+        page_count = json_int(info.as_object().and_then(|info| info.get("page_count")))
+            .filter(|count| *count != 0)
+            .unwrap_or(1);
+        renders.push(PDFPageRender {
+            page_number: index + 1,
+            image_path: output,
+        });
         index += 1;
     }
     Ok(renders)
@@ -364,9 +434,12 @@ impl BridgeMediaMetadataReader {
             _ => None,
         };
         let exif = match data.get("exif") {
-            Some(Value::Object(exif)) => {
-                Some(exif.iter().filter(|(_, value)| !value.is_null()).map(|(k, v)| (k.clone(), v.clone())).collect())
-            }
+            Some(Value::Object(exif)) => Some(
+                exif.iter()
+                    .filter(|(_, value)| !value.is_null())
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect(),
+            ),
             _ => None,
         };
         Ok(MediaMetadata {
@@ -383,7 +456,10 @@ impl BridgeMediaMetadataReader {
     pub async fn read_video_tags(&self, path: &Path) -> Option<VideoTags> {
         // Unreadable video: capture time falls back to other evidence.
         let metadata = self.read(&path_text(path), "video/mp4").await.ok()?;
-        let creation_utc = metadata.taken_at.as_deref().and_then(|taken_at| parse_tag_datetime(taken_at, false).0);
+        let creation_utc = metadata
+            .taken_at
+            .as_deref()
+            .and_then(|taken_at| parse_tag_datetime(taken_at, false).0);
         let positive = |value: Option<i64>| value.filter(|value| *value > 0);
         Some(VideoTags {
             creation_utc,
@@ -439,7 +515,14 @@ mod tests {
     }
 
     impl MediaToolsBridge for FakeMediaTools {
-        fn thumbnail(&self, _s: String, output: String, max_side: i64, _q: i64, _f: String) -> Result<String, BridgeException> {
+        fn thumbnail(
+            &self,
+            _s: String,
+            output: String,
+            max_side: i64,
+            _q: i64,
+            _f: String,
+        ) -> Result<String, BridgeException> {
             self.calls.lock().push("thumbnail".into());
             if self.unsupported {
                 return Err(BridgeException::new("unsupported", "no decoder"));
@@ -447,7 +530,14 @@ mod tests {
             self.write(&output, max_side)
         }
 
-        fn video_frame(&self, _s: String, output: String, max_side: i64, _q: i64, _at: i64) -> Result<String, BridgeException> {
+        fn video_frame(
+            &self,
+            _s: String,
+            output: String,
+            max_side: i64,
+            _q: i64,
+            _at: i64,
+        ) -> Result<String, BridgeException> {
             self.calls.lock().push("videoFrame".into());
             self.write(&output, max_side)
         }
@@ -481,8 +571,14 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(
-            files.iter().map(|f| (f.kind.clone(), f.width, f.mime_type.clone())).collect::<Vec<_>>(),
-            vec![(BlobKind::Thumbnail, Some(256), "image/webp".to_string()), (BlobKind::Preview, Some(1600), "image/webp".to_string())]
+            files
+                .iter()
+                .map(|f| (f.kind.clone(), f.width, f.mime_type.clone()))
+                .collect::<Vec<_>>(),
+            vec![
+                (BlobKind::Thumbnail, Some(256), "image/webp".to_string()),
+                (BlobKind::Preview, Some(1600), "image/webp".to_string())
+            ]
         );
         assert!(files.iter().all(|f| f.path.is_file() && f.sha256.len() == 64));
         assert_eq!(files[0].thumbhash.as_deref(), Some("aGFzaA=="));
@@ -491,19 +587,34 @@ mod tests {
         let videos = video(&*bridge, &dir.path().join("cache"), "asset_video", &source).unwrap();
         {
             let calls = bridge.calls.lock();
-            assert_eq!(calls[calls.len() - 2..], ["videoFrame".to_string(), "videoFrame".to_string()]);
+            assert_eq!(
+                calls[calls.len() - 2..],
+                ["videoFrame".to_string(), "videoFrame".to_string()]
+            );
         }
-        assert_eq!(videos.iter().map(|f| f.width).collect::<Vec<_>>(), vec![Some(256), Some(1024)]);
+        assert_eq!(
+            videos.iter().map(|f| f.width).collect::<Vec<_>>(),
+            vec![Some(256), Some(1024)]
+        );
         let pdfs = pdf(&*bridge, &dir.path().join("cache"), "asset_pdf", &source).unwrap();
-        assert_eq!(pdfs.iter().map(|f| f.kind.clone()).collect::<Vec<_>>(), vec![BlobKind::Thumbnail, BlobKind::Preview]);
+        assert_eq!(
+            pdfs.iter().map(|f| f.kind.clone()).collect::<Vec<_>>(),
+            vec![BlobKind::Thumbnail, BlobKind::Preview]
+        );
 
         let all: Vec<GeneratedMediaFile> = files.into_iter().chain(videos).chain(pdfs).collect();
         generator.cleanup(&all).await;
         assert!(all.iter().all(|f| !f.path.exists()));
 
-        let unsupported = Arc::new(FakeMediaTools { unsupported: true, ..FakeMediaTools::new() });
+        let unsupported = Arc::new(FakeMediaTools {
+            unsupported: true,
+            ..FakeMediaTools::new()
+        });
         let error = images(&*unsupported, &dir.path().join("cache2"), "asset_x", &source).unwrap_err();
-        assert!(error.is_unsupported(), "the generator falls back to LocalMediaGenerator on this error");
+        assert!(
+            error.is_unsupported(),
+            "the generator falls back to LocalMediaGenerator on this error"
+        );
     }
 
     #[tokio::test]
@@ -511,15 +622,24 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("source.pdf");
         std::fs::write(&source, b"%PDF").unwrap();
-        let pages_bridge = Arc::new(FakeMediaTools { page_count: 3, ..FakeMediaTools::new() });
+        let pages_bridge = Arc::new(FakeMediaTools {
+            page_count: 3,
+            ..FakeMediaTools::new()
+        });
         let pages = BridgePDFPageRenderer::new(pages_bridge, dir.path().join("pages"))
             .render_pages("asset_pdf", &source)
             .await
             .unwrap();
-        assert_eq!(pages.iter().map(|page| page.page_number).collect::<Vec<_>>(), vec![1, 2, 3]);
+        assert_eq!(
+            pages.iter().map(|page| page.page_number).collect::<Vec<_>>(),
+            vec![1, 2, 3]
+        );
 
         let bridge = Arc::new(FakeMediaTools::new());
-        let metadata = BridgeMediaMetadataReader::new(bridge).read(&path_text(&source), "image/jpeg").await.unwrap();
+        let metadata = BridgeMediaMetadataReader::new(bridge)
+            .read(&path_text(&source), "image/jpeg")
+            .await
+            .unwrap();
         assert_eq!(metadata.taken_at.as_deref(), Some("2024-03-05T10:11:12Z"));
         let exif = metadata.exif.unwrap();
         assert_eq!(exif.get("model"), Some(&Value::from("Pixel 7a")));
@@ -536,14 +656,29 @@ mod tests {
             }),
             ..FakeMediaTools::new()
         });
-        let tags = BridgeMediaMetadataReader::new(bridge.clone()).read_video_tags(&dir.path().join("v.mp4")).await.unwrap();
-        assert_eq!(tags.creation_utc, Some(Utc.with_ymd_and_hms(2024, 3, 5, 15, 11, 12).unwrap()));
+        let tags = BridgeMediaMetadataReader::new(bridge.clone())
+            .read_video_tags(&dir.path().join("v.mp4"))
+            .await
+            .unwrap();
+        assert_eq!(
+            tags.creation_utc,
+            Some(Utc.with_ymd_and_hms(2024, 3, 5, 15, 11, 12).unwrap())
+        );
         assert_eq!(tags.offset_min, None);
-        assert_eq!((tags.width, tags.height, tags.duration_ms), (Some(1080), Some(1920), Some(4200)));
+        assert_eq!(
+            (tags.width, tags.height, tags.duration_ms),
+            (Some(1080), Some(1920), Some(4200))
+        );
         assert!(bridge.calls.lock()[0].starts_with("metadata:video/"));
 
-        let empty_bridge = Arc::new(FakeMediaTools { metadata: json!({"duration_ms": 0}), ..FakeMediaTools::new() });
-        let empty = BridgeMediaMetadataReader::new(empty_bridge).read_video_tags(&dir.path().join("v.mp4")).await.unwrap();
+        let empty_bridge = Arc::new(FakeMediaTools {
+            metadata: json!({"duration_ms": 0}),
+            ..FakeMediaTools::new()
+        });
+        let empty = BridgeMediaMetadataReader::new(empty_bridge)
+            .read_video_tags(&dir.path().join("v.mp4"))
+            .await
+            .unwrap();
         assert_eq!(empty.creation_utc, None);
         assert_eq!(empty.duration_ms, None);
     }

@@ -26,8 +26,14 @@ const MANIFEST_JSON: &str = include_str!("manifest.json");
 /// `(file name, text)` of everything under `licenses/`.
 const LICENSE_FILES: &[(&str, &str)] = &[
     ("Apache-2.0.txt", include_str!("licenses/Apache-2.0.txt")),
-    ("embeddinggemma-2-NOTICE.txt", include_str!("licenses/embeddinggemma-2-NOTICE.txt")),
-    ("qwen3-embedding-0.6b-NOTICE.txt", include_str!("licenses/qwen3-embedding-0.6b-NOTICE.txt")),
+    (
+        "embeddinggemma-2-NOTICE.txt",
+        include_str!("licenses/embeddinggemma-2-NOTICE.txt"),
+    ),
+    (
+        "qwen3-embedding-0.6b-NOTICE.txt",
+        include_str!("licenses/qwen3-embedding-0.6b-NOTICE.txt"),
+    ),
 ];
 
 /// A license or notice that is not shipped (Python's `FileNotFoundError`).
@@ -40,7 +46,10 @@ fn is_spdx(value: &str) -> bool {
 }
 
 fn shipped(name: &str) -> Option<&'static str> {
-    LICENSE_FILES.iter().find(|(file, _)| *file == name).map(|(_, text)| *text)
+    LICENSE_FILES
+        .iter()
+        .find(|(file, _)| *file == name)
+        .map(|(_, text)| *text)
 }
 
 pub fn packaged_manifest_data() -> Result<Map<String, Value>, DomainError> {
@@ -85,7 +94,9 @@ pub fn license_text(spdx: &str) -> Result<String, LicenseNotFound> {
     if !is_spdx(spdx) {
         return Err(LicenseNotFound(spdx.to_string()));
     }
-    shipped(&format!("{spdx}.txt")).map(str::to_string).ok_or_else(|| LicenseNotFound(spdx.to_string()))
+    shipped(&format!("{spdx}.txt"))
+        .map(str::to_string)
+        .ok_or_else(|| LicenseNotFound(spdx.to_string()))
 }
 
 /// Per-model notice (publisher, pinned source, use-policy link), or `None`.
@@ -93,10 +104,14 @@ pub fn license_text(spdx: &str) -> Result<String, LicenseNotFound> {
 /// Notices are named after the model family: `embeddinggemma-2-q8_0` → `embeddinggemma-2-NOTICE.txt`.
 pub fn model_notice_text(model_id: &str) -> Option<String> {
     // `re.search(r"-q\d", model_id)`
-    let quantized = model_id.match_indices("-q").any(|(at, _)| {
-        model_id[at + 2..].chars().next().is_some_and(|c| c.is_ascii_digit())
-    });
-    let family = if quantized { model_id.rsplit_once("-q").map(|(head, _)| head).unwrap_or(model_id) } else { model_id };
+    let quantized = model_id
+        .match_indices("-q")
+        .any(|(at, _)| model_id[at + 2..].chars().next().is_some_and(|c| c.is_ascii_digit()));
+    let family = if quantized {
+        model_id.rsplit_once("-q").map(|(head, _)| head).unwrap_or(model_id)
+    } else {
+        model_id
+    };
     shipped(&format!("{family}-NOTICE.txt")).map(str::to_string)
 }
 
@@ -131,7 +146,10 @@ mod tests {
         assert_eq!(default.default_dims, 768);
         assert_eq!(default.pooling.as_str(), "mean");
         assert_eq!(default.weights().size_bytes, 309_855_456);
-        assert_eq!(default.weights().sha256, "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135");
+        assert_eq!(
+            default.weights().sha256,
+            "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135"
+        );
         assert_eq!(default.license_spdx, "Apache-2.0");
         assert_eq!(
             default.space(None, false).expect("space").id,
@@ -140,7 +158,13 @@ mod tests {
         let fallback = catalog.get("qwen3-embedding-0.6b-q8_0", None).expect("qwen");
         assert_eq!(fallback.pooling.as_str(), "last");
         let ids: Vec<String> = catalog.all().into_iter().map(|s| s.model_id).collect();
-        assert_eq!(ids, vec!["embeddinggemma-2-q8_0".to_string(), "qwen3-embedding-0.6b-q8_0".to_string()]);
+        assert_eq!(
+            ids,
+            vec![
+                "embeddinggemma-2-q8_0".to_string(),
+                "qwen3-embedding-0.6b-q8_0".to_string()
+            ]
+        );
     }
 
     #[test]
@@ -148,7 +172,10 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let good = dir.path().join("manifest.json");
         std::fs::write(&good, MANIFEST_JSON).expect("write");
-        assert_eq!(load_model_catalog(Some(&good)).expect("catalog").default().model_id, "embeddinggemma-2-q8_0");
+        assert_eq!(
+            load_model_catalog(Some(&good)).expect("catalog").default().model_id,
+            "embeddinggemma-2-q8_0"
+        );
     }
 
     #[test]

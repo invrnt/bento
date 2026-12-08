@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use bento_domain::storage::BlobKind;
 use bento_domain::sync::{SyncEntity, SyncOpKind, SyncOperation};
-use bento_domain::sync_index::{fit_index_fields, MAX_INDEX_OP_BYTES};
+use bento_domain::sync_index::{MAX_INDEX_OP_BYTES, fit_index_fields};
 use bento_domain::vault::canonical_json;
 use bento_ports::sync::{AssetHoldState, OutboxEntry};
 
@@ -27,7 +27,10 @@ pub const MAX_BATCH_BYTES: i64 = 512 * 1024;
 pub const MAX_OP_BYTES: i64 = 4 * 1024 * 1024;
 
 fn non_empty_str(value: Option<&Value>) -> Option<String> {
-    value.and_then(Value::as_str).filter(|text| !text.is_empty()).map(str::to_string)
+    value
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .map(str::to_string)
 }
 
 /// The asset an op must wait for, or `None` when the op is never held.
@@ -64,7 +67,10 @@ pub fn released_asset_id(op: &SyncOperation) -> Option<String> {
 }
 
 pub fn assets_to_check<'a>(entries: impl IntoIterator<Item = &'a OutboxEntry>) -> HashSet<String> {
-    entries.into_iter().filter_map(|entry| held_asset_id(&entry.operation)).collect()
+    entries
+        .into_iter()
+        .filter_map(|entry| held_asset_id(&entry.operation))
+        .collect()
 }
 
 /// Encoded size of an op as it travels (canonical JSON of `to_dict()`).
@@ -83,7 +89,11 @@ pub fn deliverable(entry: &OutboxEntry, max_op_bytes: i64) -> Option<OutboxEntry
         let mut fitted = operation.clone();
         fitted.fields = fit_index_fields(&operation.fields, MAX_INDEX_OP_BYTES);
         let size_bytes = op_size(&fitted);
-        let cut = OutboxEntry { seq: entry.seq, operation: fitted, size_bytes };
+        let cut = OutboxEntry {
+            seq: entry.seq,
+            operation: fitted,
+            size_bytes,
+        };
         return (cut.size_bytes <= max_op_bytes).then_some(cut);
     }
     (entry.size_bytes <= max_op_bytes).then(|| entry.clone())
@@ -117,14 +127,22 @@ pub struct PlanFlushOptions {
 
 impl Default for PlanFlushOptions {
     fn default() -> Self {
-        Self { max_ops: MAX_BATCH_OPS, max_bytes: MAX_BATCH_BYTES, max_op_bytes: MAX_OP_BYTES }
+        Self {
+            max_ops: MAX_BATCH_OPS,
+            max_bytes: MAX_BATCH_BYTES,
+            max_op_bytes: MAX_OP_BYTES,
+        }
     }
 }
 
 fn is_local_thumbnail(operation: &SyncOperation) -> bool {
     matches!(operation.entity, SyncEntity::Thumbnail | SyncEntity::ThumbnailPack)
         && operation.kind == SyncOpKind::Upsert
-        && operation.fields.get("blob_id").and_then(Value::as_str).is_some_and(|blob_id| blob_id.starts_with("local_"))
+        && operation
+            .fields
+            .get("blob_id")
+            .and_then(Value::as_str)
+            .is_some_and(|blob_id| blob_id.starts_with("local_"))
 }
 
 /// Order publishable entries (held ops right after their releasing blob op) and split them into batches.
@@ -230,8 +248,8 @@ pub fn split_batches(entries: &[OutboxEntry], max_ops: i64, max_bytes: i64) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bento_domain::sync_index::{ocr_fields, MAX_INDEX_TEXT_BYTES};
-    use serde_json::{json, Map};
+    use bento_domain::sync_index::{MAX_INDEX_TEXT_BYTES, ocr_fields};
+    use serde_json::{Map, json};
 
     fn fields(value: Value) -> Map<String, Value> {
         value.as_object().cloned().unwrap_or_default()
@@ -250,26 +268,44 @@ mod tests {
     }
 
     fn entry(seq: i64, entity: SyncEntity, entity_id: &str, values: Value) -> OutboxEntry {
-        OutboxEntry { seq, operation: operation(seq, entity, entity_id, values, false), size_bytes: 100 }
+        OutboxEntry {
+            seq,
+            operation: operation(seq, entity, entity_id, values, false),
+            size_bytes: 100,
+        }
     }
 
     fn purge(seq: i64, entity: SyncEntity, entity_id: &str) -> OutboxEntry {
-        OutboxEntry { seq, operation: operation(seq, entity, entity_id, json!({}), true), size_bytes: 100 }
+        OutboxEntry {
+            seq,
+            operation: operation(seq, entity, entity_id, json!({}), true),
+            size_bytes: 100,
+        }
     }
 
     fn sized(seq: i64, entity: SyncEntity, entity_id: &str, size: i64) -> OutboxEntry {
-        OutboxEntry { size_bytes: size, ..entry(seq, entity, entity_id, json!({})) }
+        OutboxEntry {
+            size_bytes: size,
+            ..entry(seq, entity, entity_id, json!({}))
+        }
     }
 
     /// An entry whose size is its real encoded size (test_sync_size_caps.py).
     fn encoded_entry(seq: i64, entity: SyncEntity, entity_id: &str, values: Value) -> OutboxEntry {
         let operation = operation(seq, entity, entity_id, values, false);
         let size_bytes = op_size(&operation);
-        OutboxEntry { seq, operation, size_bytes }
+        OutboxEntry {
+            seq,
+            operation,
+            size_bytes,
+        }
     }
 
     fn seqs(batches: &[Vec<OutboxEntry>]) -> Vec<Vec<i64>> {
-        batches.iter().map(|batch| batch.iter().map(|item| item.seq).collect()).collect()
+        batches
+            .iter()
+            .map(|batch| batch.iter().map(|item| item.seq).collect())
+            .collect()
     }
 
     fn states(items: &[(&str, AssetHoldState)]) -> HashMap<String, AssetHoldState> {
@@ -289,10 +325,20 @@ mod tests {
             entry(4, SyncEntity::AlbumItem, "album_1:asset_1", json!({"removed": false})),
             entry(5, SyncEntity::AssetIndex, "asset_1", json!({"ocr_text": "x"})),
             entry(6, SyncEntity::Asset, "asset_2", json!({"filename": "b.jpg"})),
-            entry(7, SyncEntity::Blob, "blob_1", json!({"asset_id": "asset_1", "kind": "original"})),
+            entry(
+                7,
+                SyncEntity::Blob,
+                "blob_1",
+                json!({"asset_id": "asset_1", "kind": "original"}),
+            ),
             entry(8, SyncEntity::Asset, "asset_gone", json!({"filename": "x"})),
             purge(9, SyncEntity::Asset, "asset_gone"),
-            entry(10, SyncEntity::Blob, "blob_thumb", json!({"asset_id": "asset_2", "kind": "thumbnail"})),
+            entry(
+                10,
+                SyncEntity::Blob,
+                "blob_thumb",
+                json!({"asset_id": "asset_2", "kind": "thumbnail"}),
+            ),
         ];
         let holds = states(&[
             ("asset_1", AssetHoldState::Remote),
@@ -307,7 +353,12 @@ mod tests {
 
     #[test]
     fn asset_sources_are_held_for_their_asset() {
-        let source = entry(1, SyncEntity::AssetSource, "asset_1:dev_a:upload:", json!({"asset_id": "asset_1"}));
+        let source = entry(
+            1,
+            SyncEntity::AssetSource,
+            "asset_1:dev_a:upload:",
+            json!({"asset_id": "asset_1"}),
+        );
         let keyed = entry(2, SyncEntity::AssetSource, "asset_2:dev_a:phone_folder:a:b", json!({}));
         let purged = purge(3, SyncEntity::AssetSource, "asset_1:dev_a:upload:");
         assert_eq!(
@@ -320,7 +371,12 @@ mod tests {
         );
         let plan = plan_flush(
             &[
-                entry(4, SyncEntity::AssetSource, "asset_1:dev_a:upload:", json!({"asset_id": "asset_1"})),
+                entry(
+                    4,
+                    SyncEntity::AssetSource,
+                    "asset_1:dev_a:upload:",
+                    json!({"asset_id": "asset_1"}),
+                ),
                 entry(5, SyncEntity::Asset, "asset_1", json!({})),
             ],
             &states(&[("asset_1", AssetHoldState::Local)]),
@@ -334,8 +390,18 @@ mod tests {
     fn local_thumbnail_ops_are_dropped_before_publish() {
         let plan = plan_flush(
             &[
-                entry(1, SyncEntity::Thumbnail, "thumb_local", json!({"asset_id": "asset_1", "blob_id": "local_thumbnail_abc"})),
-                entry(2, SyncEntity::Thumbnail, "thumb_remote", json!({"asset_id": "asset_1", "blob_id": "blob_remote_abc"})),
+                entry(
+                    1,
+                    SyncEntity::Thumbnail,
+                    "thumb_local",
+                    json!({"asset_id": "asset_1", "blob_id": "local_thumbnail_abc"}),
+                ),
+                entry(
+                    2,
+                    SyncEntity::Thumbnail,
+                    "thumb_remote",
+                    json!({"asset_id": "asset_1", "blob_id": "blob_remote_abc"}),
+                ),
             ],
             &states(&[("asset_1", AssetHoldState::Remote)]),
             PlanFlushOptions::default(),
@@ -357,23 +423,34 @@ mod tests {
 
     #[test]
     fn batches_split_by_op_count_and_json_size() {
-        let many: Vec<OutboxEntry> =
-            (1..=600).map(|index| entry(index, SyncEntity::Folder, &format!("folder_{index}"), json!({}))).collect();
-        let sizes: Vec<usize> = split_batches(&many, MAX_BATCH_OPS, MAX_BATCH_BYTES).iter().map(Vec::len).collect();
+        let many: Vec<OutboxEntry> = (1..=600)
+            .map(|index| entry(index, SyncEntity::Folder, &format!("folder_{index}"), json!({})))
+            .collect();
+        let sizes: Vec<usize> = split_batches(&many, MAX_BATCH_OPS, MAX_BATCH_BYTES)
+            .iter()
+            .map(Vec::len)
+            .collect();
         assert_eq!(sizes, vec![256, 256, 88]);
         let big = vec![
             sized(1, SyncEntity::Folder, "a", 300_000),
             sized(2, SyncEntity::Folder, "b", 300_000),
             sized(3, SyncEntity::Folder, "c", 600_000),
         ];
-        assert_eq!(seqs(&split_batches(&big, MAX_BATCH_OPS, MAX_BATCH_BYTES)), vec![vec![1], vec![2], vec![3]]);
+        assert_eq!(
+            seqs(&split_batches(&big, MAX_BATCH_OPS, MAX_BATCH_BYTES)),
+            vec![vec![1], vec![2], vec![3]]
+        );
     }
 
     // test_sync_size_caps.py
 
     #[test]
     fn small_index_fields_are_kept_as_they_are() {
-        let value = ocr_fields("Total factura", &[(1, "Total".to_string()), (2, "factura".to_string())], Some("es"));
+        let value = ocr_fields(
+            "Total factura",
+            &[(1, "Total".to_string()), (2, "factura".to_string())],
+            Some("es"),
+        );
         assert_eq!(
             Value::Object(value),
             json!({
@@ -389,7 +466,11 @@ mod tests {
         // JSON escaping makes it bigger than its characters.
         let page = "línea con \"comillas\" y saltos\n".repeat(12_000);
         let pages: Vec<(i64, String)> = (1..=8).map(|number| (number, format!("p{number} {page}"))).collect();
-        let text = pages.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>().join("\n");
+        let text = pages
+            .iter()
+            .map(|(_, text)| text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         let value = ocr_fields(&text, &pages, None);
 
         assert!(encoded(&value["ocr_text"]) <= MAX_INDEX_TEXT_BYTES as i64);
@@ -399,10 +480,17 @@ mod tests {
         let numbers: Vec<i64> = kept.iter().map(|item| item["page"].as_i64().unwrap()).collect();
         assert_eq!(numbers, (1..=kept.len() as i64).collect::<Vec<_>>());
         assert!(1 < kept.len() && kept.len() < pages.len());
-        assert_eq!(kept[0]["text"].as_str().unwrap(), pages[0].1, "pages that fit are kept whole");
+        assert_eq!(
+            kept[0]["text"].as_str().unwrap(),
+            pages[0].1,
+            "pages that fit are kept whole"
+        );
         let last = &pages[kept.len() - 1].1;
         let cut = kept[kept.len() - 1]["text"].as_str().unwrap();
-        assert!(last.starts_with(cut) && cut.len() < last.len(), "the page at the budget is cut");
+        assert!(
+            last.starts_with(cut) && cut.len() < last.len(),
+            "the page at the budget is cut"
+        );
         assert!(encoded(&Value::Object(value.clone())) <= MAX_INDEX_OP_BYTES as i64 + 1024);
         let text = String::from_utf8(canonical_json(&Value::Object(value))).unwrap();
         serde_json::from_str::<Value>(&text).unwrap(); // still valid JSON after cutting inside escapes
@@ -410,7 +498,8 @@ mod tests {
 
     #[test]
     fn fields_without_text_keep_their_embedding() {
-        let value = fields(json!({"embedding": {"provider": "mock", "dimensions": 2, "vector_b64_f32": "AAAAAAAAgD8"}}));
+        let value =
+            fields(json!({"embedding": {"provider": "mock", "dimensions": 2, "vector_b64_f32": "AAAAAAAAgD8"}}));
         assert_eq!(fit_index_fields(&value, MAX_INDEX_OP_BYTES), value);
     }
 
@@ -430,9 +519,21 @@ mod tests {
 
     #[test]
     fn ops_no_receiver_accepts_are_dropped_and_the_rest_split_by_size() {
-        let huge = encoded_entry(1, SyncEntity::Folder, "folder_huge", json!({"name": "x".repeat(MAX_OP_BYTES as usize + 1)}));
+        let huge = encoded_entry(
+            1,
+            SyncEntity::Folder,
+            "folder_huge",
+            json!({"name": "x".repeat(MAX_OP_BYTES as usize + 1)}),
+        );
         let medium: Vec<OutboxEntry> = (2..8)
-            .map(|seq| encoded_entry(seq, SyncEntity::Folder, &format!("folder_{seq}"), json!({"name": "y".repeat(200_000)})))
+            .map(|seq| {
+                encoded_entry(
+                    seq,
+                    SyncEntity::Folder,
+                    &format!("folder_{seq}"),
+                    json!({"name": "y".repeat(200_000)}),
+                )
+            })
             .collect();
         let index = encoded_entry(
             8,
@@ -444,7 +545,11 @@ mod tests {
         entries.extend(medium);
         entries.push(index);
 
-        let plan = plan_flush(&entries, &states(&[("asset_1", AssetHoldState::Remote)]), PlanFlushOptions::default());
+        let plan = plan_flush(
+            &entries,
+            &states(&[("asset_1", AssetHoldState::Remote)]),
+            PlanFlushOptions::default(),
+        );
 
         assert_eq!(plan.oversized, vec![1]);
         assert!(plan.dropped.contains(&1));

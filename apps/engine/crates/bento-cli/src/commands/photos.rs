@@ -45,7 +45,11 @@ pub async fn timeline(ctx: &mut Context) -> Result<i32, CliError> {
         .flat_map(|group| array_of(group.get("assets")))
         .map(|asset| py_str(asset.get("id")))
         .collect();
-    let known = if ids.is_empty() { Default::default() } else { paths_for(ctx, &ids).await? };
+    let known = if ids.is_empty() {
+        Default::default()
+    } else {
+        paths_for(ctx, &ids).await?
+    };
     let groups: Vec<Value> = groups
         .into_iter()
         .map(|group| {
@@ -63,7 +67,8 @@ pub async fn timeline(ctx: &mut Context) -> Result<i32, CliError> {
             Value::Object(entry)
         })
         .collect();
-    ctx.out.result(&json!({"groups": groups, "next_cursor": next_cursor}), render_timeline);
+    ctx.out
+        .result(&json!({"groups": groups, "next_cursor": next_cursor}), render_timeline);
     Ok(0)
 }
 
@@ -77,7 +82,11 @@ fn render_timeline(out: &mut Output, data: &Value) {
         let assets = array_of(group.get("assets"));
         out.line(&format!("{}  ({})", py_str(group.get("date")), assets.len()));
         for item in assets {
-            let star = if item.get("favorite").is_some_and(truthy) { "★ " } else { "  " };
+            let star = if item.get("favorite").is_some_and(truthy) {
+                "★ "
+            } else {
+                "  "
+            };
             let name = match item.get("path") {
                 Some(path) if truthy(path) => py_str(Some(path)),
                 _ => py_str(item.get("filename")),
@@ -91,8 +100,10 @@ fn render_timeline(out: &mut Output, data: &Value) {
 
 /// Pure part of `find_album` for names: exactly one album with this title.
 pub fn pick_album(albums: Vec<Value>, value: &str) -> Result<Map<String, Value>, CliError> {
-    let matches: Vec<Value> =
-        albums.into_iter().filter(|album| album.get("title").and_then(Value::as_str) == Some(value)).collect();
+    let matches: Vec<Value> = albums
+        .into_iter()
+        .filter(|album| album.get("title").and_then(Value::as_str) == Some(value))
+        .collect();
     if matches.is_empty() {
         let mut details = Map::new();
         details.insert("album".into(), json!(value));
@@ -113,7 +124,12 @@ pub fn pick_album(albums: Vec<Value>, value: &str) -> Result<Map<String, Value>,
         let mut details = Map::new();
         details.insert("album".into(), json!(value));
         details.insert("candidates".into(), Value::Array(candidates));
-        return Err(CliError::new("album_ambiguous", "Several albums have this name; use id:", details, None));
+        return Err(CliError::new(
+            "album_ambiguous",
+            "Several albums have this name; use id:",
+            details,
+            None,
+        ));
     }
     Ok(obj(matches.into_iter().next().unwrap_or(Value::Null)))
 }
@@ -132,25 +148,26 @@ pub async fn albums_ls(ctx: &mut Context) -> Result<i32, CliError> {
     let mut params = Map::new();
     params.insert("limit".into(), json!(200));
     let items = iterate(ctx, "/photos/albums", params, "items").await?;
-    ctx.out.result(&json!({"items": items}), |out: &mut Output, data: &Value| {
-        let t = out.t;
-        let rows: Vec<Vec<String>> = array_of(data.get("items"))
-            .iter()
-            .map(|album| {
-                vec![
-                    py_str(album.get("title")),
-                    array_of(album.get("asset_ids")).len().to_string(),
-                    date_text(album.get("updated_at")),
-                    format!("id:{}", py_str(album.get("id"))),
-                ]
-            })
-            .collect();
-        out.table(
-            &[t.t("col.name"), t.t("col.items"), t.t("col.modified"), t.t("col.id")],
-            &rows,
-            Some(&t.t("albums.empty")),
-        );
-    });
+    ctx.out
+        .result(&json!({"items": items}), |out: &mut Output, data: &Value| {
+            let t = out.t;
+            let rows: Vec<Vec<String>> = array_of(data.get("items"))
+                .iter()
+                .map(|album| {
+                    vec![
+                        py_str(album.get("title")),
+                        array_of(album.get("asset_ids")).len().to_string(),
+                        date_text(album.get("updated_at")),
+                        format!("id:{}", py_str(album.get("id"))),
+                    ]
+                })
+                .collect();
+            out.table(
+                &[t.t("col.name"), t.t("col.items"), t.t("col.modified"), t.t("col.id")],
+                &rows,
+                Some(&t.t("albums.empty")),
+            );
+        });
     Ok(0)
 }
 
@@ -159,9 +176,16 @@ pub async fn albums_create(ctx: &mut Context) -> Result<i32, CliError> {
     if title.is_empty() {
         return Err(usage("Album name is required", Map::new()));
     }
-    let album = ctx.api().await?.post("/photos/albums", Some(json!({"title": title}))).await?;
+    let album = ctx
+        .api()
+        .await?
+        .post("/photos/albums", Some(json!({"title": title})))
+        .await?;
     ctx.out.result(&album, |out: &mut Output, data: &Value| {
-        let text = out.t.t_with("albums.created", &[("name", py_str(data.get("title"))), ("id", py_str(data.get("id")))]);
+        let text = out.t.t_with(
+            "albums.created",
+            &[("name", py_str(data.get("title"))), ("id", py_str(data.get("id")))],
+        );
         out.line(&text);
     });
     Ok(0)
@@ -170,22 +194,38 @@ pub async fn albums_create(ctx: &mut Context) -> Result<i32, CliError> {
 pub async fn albums_show(ctx: &mut Context) -> Result<i32, CliError> {
     let value = ctx.flag_str("album").unwrap_or_default();
     let album = find_album(ctx, &value).await?;
-    let ids: Vec<String> = array_of(album.get("asset_ids")).iter().map(|id| py_str(Some(id))).collect();
-    let known = if ids.is_empty() { Default::default() } else { paths_for(ctx, &ids).await? };
-    let items: Vec<Value> = ids.iter().map(|asset_id| json!({"id": asset_id, "path": known.get(asset_id)})).collect();
+    let ids: Vec<String> = array_of(album.get("asset_ids"))
+        .iter()
+        .map(|id| py_str(Some(id)))
+        .collect();
+    let known = if ids.is_empty() {
+        Default::default()
+    } else {
+        paths_for(ctx, &ids).await?
+    };
+    let items: Vec<Value> = ids
+        .iter()
+        .map(|asset_id| json!({"id": asset_id, "path": known.get(asset_id)}))
+        .collect();
     let mut document = album;
     document.insert("items".into(), Value::Array(items));
-    ctx.out.result(&Value::Object(document), |out: &mut Output, data: &Value| {
-        let items = array_of(data.get("items"));
-        out.line(&format!("{}  (id:{}, {})", py_str(data.get("title")), py_str(data.get("id")), items.len()));
-        for item in items {
-            let shown = match item.get("path") {
-                Some(path) if truthy(path) => py_str(Some(path)),
-                _ => format!("id:{}", py_str(item.get("id"))),
-            };
-            out.line(&format!("  {shown}"));
-        }
-    });
+    ctx.out
+        .result(&Value::Object(document), |out: &mut Output, data: &Value| {
+            let items = array_of(data.get("items"));
+            out.line(&format!(
+                "{}  (id:{}, {})",
+                py_str(data.get("title")),
+                py_str(data.get("id")),
+                items.len()
+            ));
+            for item in items {
+                let shown = match item.get("path") {
+                    Some(path) if truthy(path) => py_str(Some(path)),
+                    _ => format!("id:{}", py_str(item.get("id"))),
+                };
+                out.line(&format!("  {shown}"));
+            }
+        });
     Ok(0)
 }
 
@@ -199,9 +239,14 @@ async fn change_membership(
     let asset_id = asset_id_of(&target);
     let api = ctx.api().await?;
     if add {
-        api.post(&format!("/photos/albums/{album_id}/items"), Some(json!({"asset_id": asset_id}))).await?;
+        api.post(
+            &format!("/photos/albums/{album_id}/items"),
+            Some(json!({"asset_id": asset_id})),
+        )
+        .await?;
     } else {
-        api.delete(&format!("/photos/albums/{album_id}/items/{asset_id}"), None).await?;
+        api.delete(&format!("/photos/albums/{album_id}/items/{asset_id}"), None)
+            .await?;
     }
     Ok(obj(json!({
         "id": asset_id,
@@ -227,7 +272,10 @@ async fn album_membership(ctx: &mut Context, add: bool) -> Result<i32, CliError>
         ctx,
         results,
         move |out: &mut Output, item: &Value| {
-            let text = out.t.t_with(key, &[("path", py_str(item.get("path"))), ("album", album_title.clone())]);
+            let text = out.t.t_with(
+                key,
+                &[("path", py_str(item.get("path"))), ("album", album_title.clone())],
+            );
             out.line(&text);
         },
         None,
@@ -245,7 +293,14 @@ pub async fn albums_remove(ctx: &mut Context) -> Result<i32, CliError> {
 async fn set_favorite(ctx: &mut Context, text: &str, value: bool) -> Result<Map<String, Value>, CliError> {
     let target = asset(ctx, text).await?;
     let asset_id = asset_id_of(&target);
-    let updated = ctx.api().await?.post(&format!("/photos/{asset_id}/favorite"), Some(json!({"favorite": value}))).await?;
+    let updated = ctx
+        .api()
+        .await?
+        .post(
+            &format!("/photos/{asset_id}/favorite"),
+            Some(json!({"favorite": value})),
+        )
+        .await?;
     Ok(obj(json!({
         "id": updated.get("id").cloned().unwrap_or(Value::Null),
         "path": target.get("path").cloned().unwrap_or(Value::Null),
@@ -277,10 +332,34 @@ pub async fn favorite(ctx: &mut Context) -> Result<i32, CliError> {
 const ALBUM_HELP: (&str, &str) = ("Album name or id:<album_id>", "Nombre del álbum o id:<id>");
 
 pub fn commands() -> Vec<Command> {
-    let album = || arg(&["album"], ALBUM_HELP.0, ALBUM_HELP.1, ArgOptions { metavar: Some("ALBUM"), ..Default::default() });
-    let paths =
-        || arg(&["paths"], "Files", "Archivos", ArgOptions { nargs: Some("+"), metavar: Some("PATH"), ..Default::default() });
-    let command = |path: &[&'static str], en: &'static str, es: &'static str, args: Vec<crate::catalog::Arg>, output: &'static str| Command {
+    let album = || {
+        arg(
+            &["album"],
+            ALBUM_HELP.0,
+            ALBUM_HELP.1,
+            ArgOptions {
+                metavar: Some("ALBUM"),
+                ..Default::default()
+            },
+        )
+    };
+    let paths = || {
+        arg(
+            &["paths"],
+            "Files",
+            "Archivos",
+            ArgOptions {
+                nargs: Some("+"),
+                metavar: Some("PATH"),
+                ..Default::default()
+            },
+        )
+    };
+    let command = |path: &[&'static str],
+                   en: &'static str,
+                   es: &'static str,
+                   args: Vec<crate::catalog::Arg>,
+                   output: &'static str| Command {
         path: path.to_vec(),
         summary_en: en,
         summary_es: es,
@@ -301,7 +380,12 @@ pub fn commands() -> Vec<Command> {
         default_child: Some(child),
     };
     vec![
-        group(&["photos"], "Photo and video timeline", "Línea de tiempo de fotos y videos", "timeline"),
+        group(
+            &["photos"],
+            "Photo and video timeline",
+            "Línea de tiempo de fotos y videos",
+            "timeline",
+        ),
         command(
             &["photos", "timeline"],
             "Photo and video timeline grouped by date",
@@ -310,21 +394,51 @@ pub fn commands() -> Vec<Command> {
                 &["--limit"],
                 "Photos per page",
                 "Fotos por página",
-                ArgOptions { type_: Some("int"), default: Some(json!(50)), ..Default::default() },
+                ArgOptions {
+                    type_: Some("int"),
+                    default: Some(json!(50)),
+                    ..Default::default()
+                },
             )],
             "PhotoTimeline",
         ),
         group(&["albums"], "Photo albums", "Álbumes de fotos", "ls"),
-        command(&["albums", "ls"], "List albums", "Lista los álbumes", vec![], "AlbumList"),
+        command(
+            &["albums", "ls"],
+            "List albums",
+            "Lista los álbumes",
+            vec![],
+            "AlbumList",
+        ),
         command(
             &["albums", "create"],
             "Create an album",
             "Crea un álbum",
-            vec![arg(&["name"], "Album name", "Nombre del álbum", ArgOptions { metavar: Some("NAME"), ..Default::default() })],
+            vec![arg(
+                &["name"],
+                "Album name",
+                "Nombre del álbum",
+                ArgOptions {
+                    metavar: Some("NAME"),
+                    ..Default::default()
+                },
+            )],
             "Album",
         ),
-        command(&["albums", "show"], "Show an album and its files", "Muestra un álbum y sus archivos", vec![album()], "AlbumDetail"),
-        command(&["albums", "add"], "Add files to an album", "Añade archivos a un álbum", vec![album(), paths()], "AlbumChange"),
+        command(
+            &["albums", "show"],
+            "Show an album and its files",
+            "Muestra un álbum y sus archivos",
+            vec![album()],
+            "AlbumDetail",
+        ),
+        command(
+            &["albums", "add"],
+            "Add files to an album",
+            "Añade archivos a un álbum",
+            vec![album(), paths()],
+            "AlbumChange",
+        ),
         command(
             &["albums", "remove"],
             "Remove files from an album (the files stay)",
@@ -342,7 +456,10 @@ pub fn commands() -> Vec<Command> {
                     &["--off"],
                     "Remove the favorite mark",
                     "Quita la marca de favorito",
-                    ArgOptions { action: Some("store_true"), ..Default::default() },
+                    ArgOptions {
+                        action: Some("store_true"),
+                        ..Default::default()
+                    },
                 ),
             ],
             "FavoriteChange",
@@ -374,7 +491,10 @@ mod tests {
         assert_eq!(error.code, "album_ambiguous");
         assert_eq!(error.exit_code, 4);
         let candidates = error.details.get("candidates").and_then(Value::as_array).unwrap();
-        assert_eq!(candidates[1], json!({"id": "al2", "kind": "album", "path": "Viaje", "created_at": "2026-02-01T00:00:00Z"}));
+        assert_eq!(
+            candidates[1],
+            json!({"id": "al2", "kind": "album", "path": "Viaje", "created_at": "2026-02-01T00:00:00Z"})
+        );
     }
 
     #[test]

@@ -34,7 +34,10 @@ impl Arg {
     }
 
     pub fn takes_value(&self) -> bool {
-        !matches!(self.options.action, Some("store_true" | "store_false" | "count" | "help" | "version"))
+        !matches!(
+            self.options.action,
+            Some("store_true" | "store_false" | "count" | "help" | "version")
+        )
     }
 
     /// The namespace key, like argparse: explicit `dest`, the positional name, else the first long flag
@@ -133,7 +136,10 @@ impl Command {
         data.insert("name".into(), json!(self.name()));
         data.insert("path".into(), json!(self.path));
         data.insert("description".into(), json!(self.summary_en));
-        data.insert("args".into(), Value::Array(self.args.iter().map(Arg::describe).collect()));
+        data.insert(
+            "args".into(),
+            Value::Array(self.args.iter().map(Arg::describe).collect()),
+        );
         data.insert("output".into(), json!(self.output));
         data.insert("runnable".into(), json!(self.runnable));
         if let Some(child) = self.default_child {
@@ -144,49 +150,93 @@ impl Command {
 }
 
 pub fn arg(flags: &[&'static str], en: &'static str, es: &'static str, options: ArgOptions) -> Arg {
-    Arg { flags: flags.to_vec(), help_en: en, help_es: es, options }
+    Arg {
+        flags: flags.to_vec(),
+        help_en: en,
+        help_es: es,
+        options,
+    }
 }
 
 fn store_true() -> ArgOptions {
-    ArgOptions { action: Some("store_true"), ..ArgOptions::default() }
+    ArgOptions {
+        action: Some("store_true"),
+        ..ArgOptions::default()
+    }
 }
 
 /// The global flags (Python `GLOBAL_ARGS`).
 pub fn global_args() -> Vec<Arg> {
     vec![
-        arg(&["--json"], "Print exactly one JSON document on stdout", "Imprime un único documento JSON en stdout", store_true()),
+        arg(
+            &["--json"],
+            "Print exactly one JSON document on stdout",
+            "Imprime un único documento JSON en stdout",
+            store_true(),
+        ),
         arg(
             &["--profile"],
             "CLI profile (default: default)",
             "Perfil de la CLI (por defecto: default)",
-            ArgOptions { metavar: Some("NAME"), ..ArgOptions::default() },
+            ArgOptions {
+                metavar: Some("NAME"),
+                ..ArgOptions::default()
+            },
         ),
         arg(
             &["--target"],
             "Which Bento to use",
             "Qué Bento usar",
-            ArgOptions { choices: Some(vec!["auto", "desktop", "daemon"]), ..ArgOptions::default() },
+            ArgOptions {
+                choices: Some(vec!["auto", "desktop", "daemon"]),
+                ..ArgOptions::default()
+            },
         ),
         arg(
             &["--api-url"],
             "Use this API URL as-is (with BENTO_API_TOKEN)",
             "Usa esta URL de API tal cual (con BENTO_API_TOKEN)",
-            ArgOptions { metavar: Some("URL"), ..ArgOptions::default() },
+            ArgOptions {
+                metavar: Some("URL"),
+                ..ArgOptions::default()
+            },
         ),
-        arg(&["--no-start"], "Never start the daemon automatically", "No iniciar el daemon automáticamente", store_true()),
-        arg(&["-y", "--yes"], "Confirm irreversible actions", "Confirma acciones irreversibles", store_true()),
-        arg(&["-q", "--quiet"], "Less human output", "Menos salida para humanos", store_true()),
+        arg(
+            &["--no-start"],
+            "Never start the daemon automatically",
+            "No iniciar el daemon automáticamente",
+            store_true(),
+        ),
+        arg(
+            &["-y", "--yes"],
+            "Confirm irreversible actions",
+            "Confirma acciones irreversibles",
+            store_true(),
+        ),
+        arg(
+            &["-q", "--quiet"],
+            "Less human output",
+            "Menos salida para humanos",
+            store_true(),
+        ),
         arg(
             &["--timeout"],
             "Seconds to wait for the API / long operations",
             "Segundos de espera para la API / operaciones largas",
-            ArgOptions { type_: Some("float"), metavar: Some("SECONDS"), ..ArgOptions::default() },
+            ArgOptions {
+                type_: Some("float"),
+                metavar: Some("SECONDS"),
+                ..ArgOptions::default()
+            },
         ),
         arg(
             &["--lang"],
             "Output language",
             "Idioma de la salida",
-            ArgOptions { choices: Some(vec!["es", "en"]), ..ArgOptions::default() },
+            ArgOptions {
+                choices: Some(vec!["es", "en"]),
+                ..ArgOptions::default()
+            },
         ),
     ]
 }
@@ -229,13 +279,29 @@ mod tests {
         assert_eq!(arg(&["-y", "--yes"], "", "", ArgOptions::default()).dest(), "yes");
         assert_eq!(arg(&["--api-url"], "", "", ArgOptions::default()).dest(), "api_url");
         assert_eq!(arg(&["local"], "", "", ArgOptions::default()).dest(), "local");
-        let explicit = arg(&["--from"], "", "", ArgOptions { dest: Some("date_from"), ..ArgOptions::default() });
+        let explicit = arg(
+            &["--from"],
+            "",
+            "",
+            ArgOptions {
+                dest: Some("date_from"),
+                ..ArgOptions::default()
+            },
+        );
         assert_eq!(explicit.dest(), "date_from");
     }
 
     #[test]
     fn describe_shapes() {
-        let positional = arg(&["paths"], "Paths", "Rutas", ArgOptions { nargs: Some("+"), ..ArgOptions::default() });
+        let positional = arg(
+            &["paths"],
+            "Paths",
+            "Rutas",
+            ArgOptions {
+                nargs: Some("+"),
+                ..ArgOptions::default()
+            },
+        );
         let described = positional.describe();
         assert_eq!(described["kind"], "positional");
         assert_eq!(described["required"], true);

@@ -13,7 +13,9 @@ use axum::routing::{delete, get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use bento_adapters::runtime::addon_manager::{AddonError, AddonStatus, RuntimeAddonManager, RuntimeAddonManagerOptions, VALID_ADDONS};
+use bento_adapters::runtime::addon_manager::{
+    AddonError, AddonStatus, RuntimeAddonManager, RuntimeAddonManagerOptions, VALID_ADDONS,
+};
 
 use crate::main_module::AppState;
 use crate::routes_common::{internal_server_error, json_response, ok_json};
@@ -79,7 +81,11 @@ pub fn addon_manager(state: &AppState) -> Arc<RuntimeAddonManager> {
 }
 
 pub async fn list_addons(State(state): State<AppState>) -> Response {
-    let items = addon_manager(&state).list_statuses().iter().map(AddonStatusResponse::from_status).collect();
+    let items = addon_manager(&state)
+        .list_statuses()
+        .iter()
+        .map(AddonStatusResponse::from_status)
+        .collect();
     ok_json(&AddonListResponse { items })
 }
 
@@ -122,7 +128,10 @@ mod tests {
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let body: Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(body, json!({"error": {"code": "addon_not_found", "message": "Unknown addon: nope"}}));
+        assert_eq!(
+            body,
+            json!({"error": {"code": "addon_not_found", "message": "Unknown addon: nope"}})
+        );
     }
 
     #[test]

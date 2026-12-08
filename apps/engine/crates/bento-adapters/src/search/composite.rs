@@ -15,8 +15,8 @@ use bento_domain::assets::{Asset, AssetKind, ProcessingState};
 use bento_domain::errors::DomainError;
 use bento_domain::indexing::{EmbeddingRecord, OCRBlock};
 use bento_domain::search::{
-    MATCH_REASON_ORDER, MatchReason, SearchHit, SearchOrigin, SearchQuery, SearchResultType,
-    SearchResults, SearchSnippet, build_snippet,
+    MATCH_REASON_ORDER, MatchReason, SearchHit, SearchOrigin, SearchQuery, SearchResultType, SearchResults,
+    SearchSnippet, build_snippet,
 };
 use bento_domain::search_parser::{ParsedSearchQuery, QueryIntent, parse_search_query};
 use bento_domain::search_scoring::{ScoreParts, fuse_scores, hybrid_text_score, recency_score, weights_for_intent};
@@ -218,7 +218,13 @@ impl CompositeSearchIndex {
         vector_index: Option<Arc<SQLiteVecSearchIndex>>,
         query_embedding_provider: Option<QueryEmbeddingProvider>,
     ) -> Self {
-        Self { db, clock, text_index, vector_index, query_embedding_provider }
+        Self {
+            db,
+            clock,
+            text_index,
+            vector_index,
+            query_embedding_provider,
+        }
     }
 
     pub async fn index_asset(&self, asset: &Asset) -> Result<(), DomainError> {
@@ -254,7 +260,8 @@ impl CompositeSearchIndex {
         let mut candidates = Candidates::default();
 
         if effective.result_type != Some(SearchResultType::OcrBlock) {
-            self.add_text_hits(&mut candidates, &effective, &lexical, candidate_limit).await?;
+            self.add_text_hits(&mut candidates, &effective, &lexical, candidate_limit)
+                .await?;
             self.add_metadata_hits(&mut candidates, &effective, &parsed, &lexical, candidate_limit)?;
             self.add_recent_asset_hits(&mut candidates, &effective, &parsed, candidate_limit)?;
         }
@@ -265,7 +272,9 @@ impl CompositeSearchIndex {
         }
         self.add_container_hits(&mut candidates, &effective, &lexical, candidate_limit)?;
 
-        let vector_available = self.add_vector_hits(&mut candidates, &effective, candidate_limit).await?;
+        let vector_available = self
+            .add_vector_hits(&mut candidates, &effective, candidate_limit)
+            .await?;
         self.finalize_scores(&mut candidates.items, &parsed, vector_available);
 
         let mut sorted_candidates = candidates.items;
@@ -277,14 +286,27 @@ impl CompositeSearchIndex {
                 .then_with(|| left.id.cmp(&right.id))
         });
         let total = sorted_candidates.len() as i64;
-        let page: Vec<&Candidate> =
-            sorted_candidates.iter().skip(offset.max(0) as usize).take(limit as usize).collect();
+        let page: Vec<&Candidate> = sorted_candidates
+            .iter()
+            .skip(offset.max(0) as usize)
+            .take(limit as usize)
+            .collect();
         let facets = count_facets(sorted_candidates.iter().map(|candidate| candidate.type_.clone()));
-        let next_cursor = if total > offset + limit { Some((offset + limit).to_string()) } else { None };
-        let folder_ids: HashSet<String> = page.iter().filter_map(|candidate| candidate.folder_id.clone()).collect();
+        let next_cursor = if total > offset + limit {
+            Some((offset + limit).to_string())
+        } else {
+            None
+        };
+        let folder_ids: HashSet<String> = page
+            .iter()
+            .filter_map(|candidate| candidate.folder_id.clone())
+            .collect();
         let folder_names = self.folder_names(&folder_ids)?;
         Ok(SearchResults {
-            items: page.into_iter().map(|candidate| hit(candidate, &lexical.needles, &folder_names)).collect(),
+            items: page
+                .into_iter()
+                .map(|candidate| hit(candidate, &lexical.needles, &folder_names))
+                .collect(),
             facets,
             next_cursor,
         })
@@ -297,10 +319,15 @@ impl CompositeSearchIndex {
         let values: Vec<SqlValue> = folder_ids.iter().map(|id| SqlValue::Text(id.clone())).collect();
         session(&self.db, |conn| {
             let mut statement = conn
-                .prepare(&format!("SELECT id, name FROM folders WHERE id IN ({})", placeholders(values.len())))
+                .prepare(&format!(
+                    "SELECT id, name FROM folders WHERE id IN ({})",
+                    placeholders(values.len())
+                ))
                 .map_err(sql_err)?;
             let rows = statement
-                .query_map(params_from_iter(values.iter()), |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+                .query_map(params_from_iter(values.iter()), |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
                 .map_err(sql_err)?;
             rows.collect::<Result<HashMap<_, _>, _>>().map_err(sql_err)
         })
@@ -323,20 +350,22 @@ impl CompositeSearchIndex {
             return Ok(());
         }
         session(&self.db, |conn| {
-            let folders: Vec<(String, String, f64)> = named_rows(conn, "SELECT id, name FROM folders WHERE deleted_at IS NULL")?
-                .into_iter()
-                .filter_map(|(id, name)| {
-                    let score = name_match_score(&name, lexical);
-                    (score > 0.0).then_some((id, name, score))
-                })
-                .collect();
-            let albums: Vec<(String, String, f64)> = named_rows(conn, "SELECT id, title FROM albums WHERE deleted_at IS NULL")?
-                .into_iter()
-                .filter_map(|(id, title)| {
-                    let score = name_match_score(&title, lexical);
-                    (score > 0.0).then_some((id, title, score))
-                })
-                .collect();
+            let folders: Vec<(String, String, f64)> =
+                named_rows(conn, "SELECT id, name FROM folders WHERE deleted_at IS NULL")?
+                    .into_iter()
+                    .filter_map(|(id, name)| {
+                        let score = name_match_score(&name, lexical);
+                        (score > 0.0).then_some((id, name, score))
+                    })
+                    .collect();
+            let albums: Vec<(String, String, f64)> =
+                named_rows(conn, "SELECT id, title FROM albums WHERE deleted_at IS NULL")?
+                    .into_iter()
+                    .filter_map(|(id, title)| {
+                        let score = name_match_score(&title, lexical);
+                        (score > 0.0).then_some((id, title, score))
+                    })
+                    .collect();
             for (folder_id, name, score) in folders.into_iter().take(limit as usize) {
                 let models = asset_select(
                     conn,
@@ -373,7 +402,10 @@ impl CompositeSearchIndex {
         limit: i64,
     ) -> Result<(), DomainError> {
         if query.text.trim().is_empty()
-            || matches!(query.result_type, Some(SearchResultType::Folder) | Some(SearchResultType::Album))
+            || matches!(
+                query.result_type,
+                Some(SearchResultType::Folder) | Some(SearchResultType::Album)
+            )
         {
             return Ok(());
         }
@@ -407,7 +439,8 @@ impl CompositeSearchIndex {
                         continue;
                     }
                 }
-                let mut candidate = asset_candidate(conn, &model, asset_result_type(&model, query.result_type.as_ref()))?;
+                let mut candidate =
+                    asset_candidate(conn, &model, asset_result_type(&model, query.result_type.as_ref()))?;
                 candidate.text_score = candidate.text_score.max(text_hit.score);
                 candidate.fts_score = candidate.fts_score.max(text_hit.score);
                 let (reasons, body_matched) = matched_sources(conn, &model, lexical, Some(&mut candidate.texts))?;
@@ -456,7 +489,8 @@ impl CompositeSearchIndex {
                 if score <= 0.0 {
                     continue;
                 }
-                let mut candidate = asset_candidate(conn, &model, asset_result_type(&model, query.result_type.as_ref()))?;
+                let mut candidate =
+                    asset_candidate(conn, &model, asset_result_type(&model, query.result_type.as_ref()))?;
                 candidate.metadata_score = candidate.metadata_score.max(score);
                 candidate.hybrid_metadata_score = candidate.hybrid_metadata_score.max(other_score);
                 if reasons.contains("filename") {
@@ -489,9 +523,12 @@ impl CompositeSearchIndex {
         }
         session(&self.db, |conn| {
             for model in asset_select(conn, query, "", &[], Some(limit))? {
-                let mut candidate = asset_candidate(conn, &model, asset_result_type(&model, query.result_type.as_ref()))?;
+                let mut candidate =
+                    asset_candidate(conn, &model, asset_result_type(&model, query.result_type.as_ref()))?;
                 candidate.metadata_score =
-                    candidate.metadata_score.max(if parsed.tokens.is_empty() { 0.05 } else { 0.15 });
+                    candidate
+                        .metadata_score
+                        .max(if parsed.tokens.is_empty() { 0.05 } else { 0.15 });
                 candidate.hybrid_metadata_score = candidate.hybrid_metadata_score.max(candidate.metadata_score);
                 candidate.reasons.insert(if is_date { "date" } else { "recent" });
                 merge_candidate(candidates, candidate);
@@ -547,8 +584,12 @@ impl CompositeSearchIndex {
                 if match_score(lexical, &text) <= 0.0 {
                     continue; // the SQL filter is a substring prefilter
                 }
-                let mut candidate =
-                    Candidate::new(block_id, SearchResultType::OcrBlock, asset.filename.clone(), asset.updated_at);
+                let mut candidate = Candidate::new(
+                    block_id,
+                    SearchResultType::OcrBlock,
+                    asset.filename.clone(),
+                    asset.updated_at,
+                );
                 candidate.asset_id = Some(asset.id.clone());
                 candidate.subtitle = Some(page_subtitle(page_number));
                 candidate.thumbnail_url = thumbnail_url(conn, &asset.id)?;
@@ -577,7 +618,10 @@ impl CompositeSearchIndex {
         lexical: &LexicalQuery,
         limit: i64,
     ) -> Result<(), DomainError> {
-        if !matches!(query.result_type, None | Some(SearchResultType::Folder) | Some(SearchResultType::Album)) {
+        if !matches!(
+            query.result_type,
+            None | Some(SearchResultType::Folder) | Some(SearchResultType::Album)
+        ) {
             return Ok(());
         }
         if lexical.is_empty() && query.result_type.is_none() {
@@ -585,7 +629,8 @@ impl CompositeSearchIndex {
         }
         session(&self.db, |conn| {
             if matches!(query.result_type, None | Some(SearchResultType::Folder)) {
-                let mut sql = "SELECT id, name, parent_id, updated_at FROM folders WHERE deleted_at IS NULL".to_string();
+                let mut sql =
+                    "SELECT id, name, parent_id, updated_at FROM folders WHERE deleted_at IS NULL".to_string();
                 let mut values: Vec<SqlValue> = Vec::new();
                 if let Some(folder_id) = &query.folder_id {
                     sql.push_str(" AND parent_id = ?");
@@ -607,8 +652,12 @@ impl CompositeSearchIndex {
                     if score <= 0.0 && !lexical.is_empty() {
                         continue;
                     }
-                    let mut candidate =
-                        Candidate::new(id, SearchResultType::Folder, name.clone(), timestamp_or_epoch(updated_at.as_deref()));
+                    let mut candidate = Candidate::new(
+                        id,
+                        SearchResultType::Folder,
+                        name.clone(),
+                        timestamp_or_epoch(updated_at.as_deref()),
+                    );
                     candidate.subtitle = Some("Carpeta".to_string());
                     candidate.text_score = score;
                     candidate.name_score = score;
@@ -638,8 +687,12 @@ impl CompositeSearchIndex {
                     if score <= 0.0 && !lexical.is_empty() {
                         continue;
                     }
-                    let mut candidate =
-                        Candidate::new(id, SearchResultType::Album, title.clone(), timestamp_or_epoch(updated_at.as_deref()));
+                    let mut candidate = Candidate::new(
+                        id,
+                        SearchResultType::Album,
+                        title.clone(),
+                        timestamp_or_epoch(updated_at.as_deref()),
+                    );
                     candidate.subtitle = Some("Album".to_string());
                     candidate.text_score = score;
                     candidate.name_score = score;
@@ -682,7 +735,10 @@ impl CompositeSearchIndex {
             Err(_) => return Ok(false),
         };
 
-        let by_asset: HashMap<String, f64> = vector_hits.iter().map(|hit| (hit.asset_id.clone(), hit.score)).collect();
+        let by_asset: HashMap<String, f64> = vector_hits
+            .iter()
+            .map(|hit| (hit.asset_id.clone(), hit.score))
+            .collect();
         if by_asset.is_empty() {
             return Ok(true);
         }
@@ -694,8 +750,10 @@ impl CompositeSearchIndex {
             let models = asset_select(conn, query, "", &[(condition.as_str(), ids)], None)?;
             // Below the space's floor (or far below the best hit) a vector hit is noise, not a match: it is dropped
             // here, before fusion, so it neither ranks nor shows `semantic`.
-            let scores: HashMap<String, f64> =
-                models.iter().map(|model| (model.id.clone(), by_asset[&model.id])).collect();
+            let scores: HashMap<String, f64> = models
+                .iter()
+                .map(|model| (model.id.clone(), by_asset[&model.id]))
+                .collect();
             let kept = relevant_semantic_scores(&scores, floor, margin);
             let top = kept.values().copied().fold(None, |best: Option<f64>, score| {
                 Some(best.map_or(score, |best| best.max(score)))
@@ -716,7 +774,9 @@ impl CompositeSearchIndex {
     }
 
     fn provider_spec(&self) -> Option<ModelSpec> {
-        self.query_embedding_provider.as_ref().and_then(QueryEmbeddingProvider::spec)
+        self.query_embedding_provider
+            .as_ref()
+            .and_then(QueryEmbeddingProvider::spec)
     }
 
     /// The query vector in the space search must use: the active space, else the provider's own space.
@@ -749,9 +809,16 @@ impl CompositeSearchIndex {
 
     fn finalize_scores(&self, candidates: &mut [Candidate], parsed: &ParsedSearchQuery, vector_available: bool) {
         if vector_available {
-            let best_fts = candidates.iter().map(|candidate| candidate.fts_score).fold(0.0_f64, f64::max);
+            let best_fts = candidates
+                .iter()
+                .map(|candidate| candidate.fts_score)
+                .fold(0.0_f64, f64::max);
             for candidate in candidates.iter_mut() {
-                let fts = if best_fts > 0.0 { candidate.fts_score / best_fts } else { 0.0 };
+                let fts = if best_fts > 0.0 {
+                    candidate.fts_score / best_fts
+                } else {
+                    0.0
+                };
                 candidate.text_score = hybrid_text_score(fts.min(1.0), candidate.name_score, candidate.body_matched);
                 candidate.metadata_score = candidate.hybrid_metadata_score;
             }
@@ -801,7 +868,11 @@ impl SearchIndexPort for CompositeSearchIndex {
     }
 }
 
-fn project_query_vector(vector: &[f64], provider_space: &str, target_space: &str) -> Result<Option<Vector>, DomainError> {
+fn project_query_vector(
+    vector: &[f64],
+    provider_space: &str,
+    target_space: &str,
+) -> Result<Option<Vector>, DomainError> {
     if provider_space == target_space {
         return Ok(Some(vector.to_vec()));
     }
@@ -889,14 +960,18 @@ fn asset_select(
         values.push(SqlValue::Integer(limit));
     }
     let mut statement = conn.prepare(&sql).map_err(sql_err)?;
-    let rows = statement.query_map(params_from_iter(values.iter()), |row| asset_from_row(row, 0)).map_err(sql_err)?;
+    let rows = statement
+        .query_map(params_from_iter(values.iter()), |row| asset_from_row(row, 0))
+        .map_err(sql_err)?;
     rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
 }
 
 fn get_asset(conn: &Connection, asset_id: &str) -> Result<Option<AssetRow>, DomainError> {
-    conn.query_row(&format!("SELECT {ASSET_COLUMNS} FROM assets WHERE assets.id = ?1"), params![asset_id], |row| {
-        asset_from_row(row, 0)
-    })
+    conn.query_row(
+        &format!("SELECT {ASSET_COLUMNS} FROM assets WHERE assets.id = ?1"),
+        params![asset_id],
+        |row| asset_from_row(row, 0),
+    )
     .optional()
     .map_err(sql_err)
 }
@@ -915,7 +990,9 @@ fn from_device(conn: &Connection, asset_id: &str, device_id: &str) -> Result<boo
 
 fn named_rows(conn: &Connection, sql: &str) -> Result<Vec<(String, String)>, DomainError> {
     let mut statement = conn.prepare(sql).map_err(sql_err)?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?))).map_err(sql_err)?;
+    let rows = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(sql_err)?;
     rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
 }
 
@@ -926,9 +1003,15 @@ fn origin_condition(origin: &SearchOrigin) -> (String, Vec<SqlValue>) {
         SearchOrigin::Peer => ("assets.origin IS NULL".to_string(), Vec::new()),
         SearchOrigin::Telegram => (
             "assets.origin IN (?, ?)".to_string(),
-            TELEGRAM_ORIGINS.iter().map(|value| SqlValue::Text(value.to_string())).collect(),
+            TELEGRAM_ORIGINS
+                .iter()
+                .map(|value| SqlValue::Text(value.to_string()))
+                .collect(),
         ),
-        other => ("assets.origin = ?".to_string(), vec![SqlValue::Text(other.as_str().to_string())]),
+        other => (
+            "assets.origin = ?".to_string(),
+            vec![SqlValue::Text(other.as_str().to_string())],
+        ),
     }
 }
 
@@ -951,7 +1034,11 @@ fn kind_filter(result_type: Option<&SearchResultType>) -> Vec<AssetKind> {
     }
 }
 
-fn asset_candidate(conn: &Connection, model: &AssetRow, result_type: SearchResultType) -> Result<Candidate, DomainError> {
+fn asset_candidate(
+    conn: &Connection,
+    model: &AssetRow,
+    result_type: SearchResultType,
+) -> Result<Candidate, DomainError> {
     let mut candidate = Candidate::new(model.id.clone(), result_type, model.filename.clone(), model.updated_at);
     candidate.asset_id = Some(model.id.clone());
     candidate.subtitle = Some(asset_subtitle(model));
@@ -1076,7 +1163,11 @@ fn matched_sources(
 
 fn metadata_text(model: &AssetRow, names: bool) -> String {
     let mut parts: Vec<String> = if names {
-        vec![model.filename.clone(), model.original_filename.clone(), model.mime_type.clone()]
+        vec![
+            model.filename.clone(),
+            model.original_filename.clone(),
+            model.mime_type.clone(),
+        ]
     } else {
         vec![model.mime_type.clone()]
     };
@@ -1128,7 +1219,11 @@ fn page_subtitle(page_number: Option<i64>) -> String {
 
 fn thumbnail_url(conn: &Connection, asset_id: &str) -> Result<Option<String>, DomainError> {
     let exists: Option<String> = conn
-        .query_row("SELECT id FROM thumbnails WHERE asset_id = ?1 LIMIT 1", params![asset_id], |row| row.get(0))
+        .query_row(
+            "SELECT id FROM thumbnails WHERE asset_id = ?1 LIMIT 1",
+            params![asset_id],
+            |row| row.get(0),
+        )
         .optional()
         .map_err(sql_err)?;
     Ok(exists.map(|_| format!("/api/assets/{asset_id}/thumbnail")))
@@ -1155,7 +1250,10 @@ fn merge_candidate(candidates: &mut Candidates, incoming: Candidate) {
 }
 
 fn normalize_text_scores(candidates: &mut [Candidate]) {
-    let highest = candidates.iter().map(|candidate| candidate.text_score).fold(0.0_f64, f64::max);
+    let highest = candidates
+        .iter()
+        .map(|candidate| candidate.text_score)
+        .fold(0.0_f64, f64::max);
     if highest <= 0.0 {
         return;
     }
@@ -1195,11 +1293,23 @@ fn text_source_reason(source: &str) -> &'static str {
 }
 
 fn match_reasons(candidate: &Candidate) -> Vec<MatchReason> {
-    let mut codes: Vec<MatchReason> = candidate.reasons.iter().filter_map(|reason| reason_code(reason)).collect();
+    let mut codes: Vec<MatchReason> = candidate
+        .reasons
+        .iter()
+        .filter_map(|reason| reason_code(reason))
+        .collect();
     if candidate.reasons.contains("date") {
-        codes.push(if candidate.has_taken_at { MatchReason::ExifDate } else { MatchReason::Date });
+        codes.push(if candidate.has_taken_at {
+            MatchReason::ExifDate
+        } else {
+            MatchReason::Date
+        });
     }
-    MATCH_REASON_ORDER.iter().filter(|code| codes.contains(code)).cloned().collect()
+    MATCH_REASON_ORDER
+        .iter()
+        .filter(|code| codes.contains(code))
+        .cloned()
+        .collect()
 }
 
 fn snippet(candidate: &Candidate, tokens: &[String]) -> Option<SearchSnippet> {
@@ -1244,7 +1354,10 @@ fn hit(candidate: &Candidate, tokens: &[String], folder_names: &HashMap<String, 
         match_reasons: match_reasons(candidate),
         snippet: snippet(candidate, tokens),
         folder_id: candidate.folder_id.clone(),
-        folder_name: candidate.folder_id.as_ref().and_then(|folder_id| folder_names.get(folder_id).cloned()),
+        folder_name: candidate
+            .folder_id
+            .as_ref()
+            .and_then(|folder_id| folder_names.get(folder_id).cloned()),
         mime_type: candidate.mime_type.clone(),
         origin: origin(candidate.origin.as_deref(), candidate),
     }
@@ -1263,12 +1376,18 @@ fn reason(reasons: &BTreeSet<&'static str>) -> String {
         ("recent", "actividad reciente"),
         ("text", "texto indexado"),
     ];
-    let selected: Vec<&str> =
-        LABELS.iter().filter(|(key, _)| reasons.contains(key)).map(|(_, label)| *label).collect();
+    let selected: Vec<&str> = LABELS
+        .iter()
+        .filter(|(key, _)| reasons.contains(key))
+        .map(|(_, label)| *label)
+        .collect();
     if selected.is_empty() {
         return "Coincidio con la busqueda".to_string();
     }
-    format!("Coincidio por {}", selected.iter().take(3).copied().collect::<Vec<_>>().join(" y "))
+    format!(
+        "Coincidio por {}",
+        selected.iter().take(3).copied().collect::<Vec<_>>().join(" y ")
+    )
 }
 
 fn placeholders(count: usize) -> String {
@@ -1296,12 +1415,20 @@ mod tests {
         let (dir, db) = test_db();
         let fts = Arc::new(SQLiteFTSSearchIndex::new(db.clone(), clock()));
         let search = CompositeSearchIndex::new(db.clone(), clock(), fts.clone(), None, None);
-        Fixture { _dir: dir, db, fts, search }
+        Fixture {
+            _dir: dir,
+            db,
+            fts,
+            search,
+        }
     }
 
     fn add_and_index(fixture: &Fixture, asset: &TestAsset) {
         add_asset(&fixture.db, asset);
-        fixture.fts.index_metadata_text(&asset.id, &metadata_text_of(asset)).unwrap();
+        fixture
+            .fts
+            .index_metadata_text(&asset.id, &metadata_text_of(asset))
+            .unwrap();
     }
 
     fn add_folder(db: &Database, id: &str, name: &str) {
@@ -1338,7 +1465,13 @@ mod tests {
     }
 
     fn ocr(id: &str, asset_id: &str, text: &str) -> OCRBlock {
-        OCRBlock { id: id.to_string(), asset_id: asset_id.to_string(), text: text.to_string(), page_number: None, confidence: None }
+        OCRBlock {
+            id: id.to_string(),
+            asset_id: asset_id.to_string(),
+            text: text.to_string(),
+            page_number: None,
+            confidence: None,
+        }
     }
 
     #[tokio::test]
@@ -1349,7 +1482,14 @@ mod tests {
 
         let results = fixture.search.search(&query("receipt")).await.unwrap();
 
-        assert_eq!(results.items.iter().map(|item| item.asset_id.clone()).collect::<Vec<_>>(), vec![Some(asset.id)]);
+        assert_eq!(
+            results
+                .items
+                .iter()
+                .map(|item| item.asset_id.clone())
+                .collect::<Vec<_>>(),
+            vec![Some(asset.id)]
+        );
         assert!(!results.items[0].reason.is_empty());
         assert!(results.items[0].processing_state.is_some());
     }
@@ -1359,7 +1499,11 @@ mod tests {
         let fixture = fixture();
         let asset = test_asset("asset_ocr", "scan.pdf");
         add_and_index(&fixture, &asset);
-        fixture.search.index_ocr(&ocr("ocr_1", &asset.id, "Total cafe con leche")).await.unwrap();
+        fixture
+            .search
+            .index_ocr(&ocr("ocr_1", &asset.id, "Total cafe con leche"))
+            .await
+            .unwrap();
 
         let results = fixture.search.search(&query("cafe")).await.unwrap();
 
@@ -1398,7 +1542,11 @@ mod tests {
             SQLiteVecSearchIndex::new(
                 db.clone(),
                 clock(),
-                SQLiteVecSearchIndexOptions { dimensions: Some(3), prefer_sqlite_vec: false, ..Default::default() },
+                SQLiteVecSearchIndexOptions {
+                    dimensions: Some(3),
+                    prefer_sqlite_vec: false,
+                    ..Default::default()
+                },
             )
             .unwrap(),
         );
@@ -1422,11 +1570,21 @@ mod tests {
         add_asset(&db, &asset);
         search.index_embedding(&record).await.unwrap();
         // No space named: the record's legacy space (`legacy:mock/3`), which is also the query's.
-        vector.index_embedding_vector(&record, &query_vector, None).await.unwrap();
+        vector
+            .index_embedding_vector(&record, &query_vector, None)
+            .await
+            .unwrap();
 
         let results = search.search(&query("playa atardecer")).await.unwrap();
 
-        assert_eq!(results.items.iter().map(|item| item.asset_id.clone()).collect::<Vec<_>>(), vec![Some(asset.id)]);
+        assert_eq!(
+            results
+                .items
+                .iter()
+                .map(|item| item.asset_id.clone())
+                .collect::<Vec<_>>(),
+            vec![Some(asset.id)]
+        );
         assert!(results.items[0].reason.contains("busqueda semantica"));
     }
 
@@ -1451,7 +1609,14 @@ mod tests {
         photo_query.folder_id = Some("folder_docs".to_string());
         let results = fixture.search.search(&photo_query).await.unwrap();
 
-        assert_eq!(results.items.iter().map(|item| item.asset_id.clone()).collect::<Vec<_>>(), vec![Some(matching.id)]);
+        assert_eq!(
+            results
+                .items
+                .iter()
+                .map(|item| item.asset_id.clone())
+                .collect::<Vec<_>>(),
+            vec![Some(matching.id)]
+        );
         assert_eq!(results.facets.len(), 1);
         assert_eq!(results.facets[0].type_, SearchResultType::Photo);
         assert_eq!(results.facets[0].count, 1);
@@ -1486,10 +1651,18 @@ mod tests {
         }
         fixture
             .search
-            .index_ocr(&ocr("ocr_1", &scan.id, "Factura número 42. Total a pagar: 99 € por el café de la mañana"))
+            .index_ocr(&ocr(
+                "ocr_1",
+                &scan.id,
+                "Factura número 42. Total a pagar: 99 € por el café de la mañana",
+            ))
             .await
             .unwrap();
-        fixture.search.index_ocr(&ocr("ocr_2", &inbox.id, "Otro café")).await.unwrap();
+        fixture
+            .search
+            .index_ocr(&ocr("ocr_2", &inbox.id, "Otro café"))
+            .await
+            .unwrap();
         add_album(&fixture.db, "album_sea", "Playa", &[&photo.id]);
 
         let results = fixture.search.search(&query("café")).await.unwrap();
@@ -1513,19 +1686,35 @@ mod tests {
         let mut device_query = query("café");
         device_query.origin = Some(SearchOrigin::Device);
         let only_device = fixture.search.search(&device_query).await.unwrap();
-        let ids: HashSet<String> = only_device.items.iter().filter_map(|item| item.asset_id.clone()).collect();
+        let ids: HashSet<String> = only_device
+            .items
+            .iter()
+            .filter_map(|item| item.asset_id.clone())
+            .collect();
         assert_eq!(ids, HashSet::from([scan.id.clone()]));
         let mut telegram_query = query("café");
         telegram_query.origin = Some(SearchOrigin::Telegram);
         let only_telegram = fixture.search.search(&telegram_query).await.unwrap();
-        let ids: HashSet<String> = only_telegram.items.iter().filter_map(|item| item.asset_id.clone()).collect();
+        let ids: HashSet<String> = only_telegram
+            .items
+            .iter()
+            .filter_map(|item| item.asset_id.clone())
+            .collect();
         assert_eq!(ids, HashSet::from([inbox.id.clone()]));
 
         let in_folder = fixture.search.search(&query("impuestos")).await.unwrap();
-        let folder_hit = in_folder.items.iter().find(|item| item.type_ == SearchResultType::Folder).unwrap();
+        let folder_hit = in_folder
+            .items
+            .iter()
+            .find(|item| item.type_ == SearchResultType::Folder)
+            .unwrap();
         assert_eq!(folder_hit.match_reasons, vec![MatchReason::FolderName]);
         assert_eq!(folder_hit.origin, None);
-        let member = in_folder.items.iter().find(|item| item.asset_id.as_deref() == Some(scan.id.as_str())).unwrap();
+        let member = in_folder
+            .items
+            .iter()
+            .find(|item| item.asset_id.as_deref() == Some(scan.id.as_str()))
+            .unwrap();
         assert!(member.match_reasons.contains(&MatchReason::FolderName));
         let member_snippet = member.snippet.as_ref().unwrap();
         assert_eq!(member_snippet.text, "Impuestos");
@@ -1533,14 +1722,21 @@ mod tests {
         assert_eq!((member_snippet.highlights[0].0, member_snippet.highlights[0].1), (0, 9));
 
         let in_album = fixture.search.search(&query("playa")).await.unwrap();
-        let beach = in_album.items.iter().find(|item| item.asset_id.as_deref() == Some(photo.id.as_str())).unwrap();
+        let beach = in_album
+            .items
+            .iter()
+            .find(|item| item.asset_id.as_deref() == Some(photo.id.as_str()))
+            .unwrap();
         assert!(beach.match_reasons.contains(&MatchReason::Album));
         assert_eq!(beach.origin, Some(SearchOrigin::Peer));
         let mut peer_query = query("playa");
         peer_query.origin = Some(SearchOrigin::Peer);
         let peers = fixture.search.search(&peer_query).await.unwrap();
         // The album itself is left out.
-        assert_eq!(peers.items.iter().map(|item| item.asset_id.clone()).collect::<Vec<_>>(), vec![Some(photo.id)]);
+        assert_eq!(
+            peers.items.iter().map(|item| item.asset_id.clone()).collect::<Vec<_>>(),
+            vec![Some(photo.id)]
+        );
     }
 
     #[tokio::test]
@@ -1553,14 +1749,24 @@ mod tests {
         old.updated_at = past;
         add_asset(&fixture.db, &old);
         for index in 0..60 {
-            add_asset(&fixture.db, &test_asset(&format!("asset_new_{index:02}"), &format!("photo-{index:02}.jpg")));
+            add_asset(
+                &fixture.db,
+                &test_asset(&format!("asset_new_{index:02}"), &format!("photo-{index:02}.jpg")),
+            );
         }
 
         let mut limited = query("endesa");
         limited.limit = 6;
         let results = fixture.search.search(&limited).await.unwrap();
 
-        assert_eq!(results.items.iter().map(|item| item.asset_id.clone()).collect::<Vec<_>>(), vec![Some(old.id)]);
+        assert_eq!(
+            results
+                .items
+                .iter()
+                .map(|item| item.asset_id.clone())
+                .collect::<Vec<_>>(),
+            vec![Some(old.id)]
+        );
         assert!(results.items[0].match_reasons.contains(&MatchReason::Filename));
     }
 
@@ -1568,16 +1774,32 @@ mod tests {
     async fn recent_assets_fill_an_empty_query_and_paginate() {
         let fixture = fixture();
         for index in 0..3 {
-            add_asset(&fixture.db, &test_asset(&format!("asset_{index}"), &format!("nota-{index}.txt")));
+            add_asset(
+                &fixture.db,
+                &test_asset(&format!("asset_{index}"), &format!("nota-{index}.txt")),
+            );
         }
         let mut first = query("");
         first.limit = 2;
         let page_one = fixture.search.search(&first).await.unwrap();
         assert_eq!(page_one.items.len(), 2);
         assert_eq!(page_one.next_cursor.as_deref(), Some("2"));
-        assert!(page_one.items.iter().all(|item| item.match_reasons == vec![MatchReason::Recent]));
-        assert!(page_one.items.iter().all(|item| item.reason == "Coincidio por actividad reciente"));
-        assert_eq!(page_one.items[0].subtitle.as_deref(), Some(now().format("%b %Y").to_string().as_str()));
+        assert!(
+            page_one
+                .items
+                .iter()
+                .all(|item| item.match_reasons == vec![MatchReason::Recent])
+        );
+        assert!(
+            page_one
+                .items
+                .iter()
+                .all(|item| item.reason == "Coincidio por actividad reciente")
+        );
+        assert_eq!(
+            page_one.items[0].subtitle.as_deref(),
+            Some(now().format("%b %Y").to_string().as_str())
+        );
         let mut second = first.clone();
         second.cursor = page_one.next_cursor.clone();
         let page_two = fixture.search.search(&second).await.unwrap();
@@ -1592,7 +1814,10 @@ mod tests {
         let mut reasons = BTreeSet::new();
         assert_eq!(reason(&reasons), "Coincidio con la busqueda");
         reasons.extend(["text", "ocr", "filename", "folder"]);
-        assert_eq!(reason(&reasons), "Coincidio por OCR y nombre de archivo y nombre de carpeta");
+        assert_eq!(
+            reason(&reasons),
+            "Coincidio por OCR y nombre de archivo y nombre de carpeta"
+        );
         assert_eq!(page_subtitle(Some(3)), "Pagina 3");
         assert_eq!(page_subtitle(None), "OCR");
         let (condition, values) = metadata_conditions(&["a_b".to_string()]);
@@ -1610,11 +1835,17 @@ mod tests {
         let narrow = format!("model-a@{revision}/2");
         let other = format!("model-b@{revision}/2");
         let vector = vec![3.0, 4.0, 0.0, 0.0];
-        assert_eq!(project_query_vector(&vector, &wide, &wide).unwrap(), Some(vector.clone()));
+        assert_eq!(
+            project_query_vector(&vector, &wide, &wide).unwrap(),
+            Some(vector.clone())
+        );
         let projected = project_query_vector(&vector, &wide, &narrow).unwrap().unwrap();
         assert!((projected[0] - 0.6).abs() < 1e-12 && (projected[1] - 0.8).abs() < 1e-12);
         assert_eq!(project_query_vector(&vector, &wide, &other).unwrap(), None);
         assert_eq!(project_query_vector(&vector, &narrow, &wide).unwrap(), None);
-        assert_eq!(project_query_vector(&vector, "legacy:mock/4", "legacy:mock/2").unwrap(), None);
+        assert_eq!(
+            project_query_vector(&vector, "legacy:mock/4", "legacy:mock/2").unwrap(),
+            None
+        );
     }
 }

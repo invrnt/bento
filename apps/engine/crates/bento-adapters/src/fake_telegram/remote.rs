@@ -131,8 +131,14 @@ impl Wire for WireBytes {
         json!({"__bytes": base64::engine::general_purpose::STANDARD.encode(&self.0)})
     }
     fn decode(value: &Value) -> Result<Self, WireError> {
-        let text = value.get("__bytes").and_then(Value::as_str).ok_or_else(|| wire_error("expected bytes"))?;
-        base64::engine::general_purpose::STANDARD.decode(text).map(WireBytes).map_err(|error| wire_error(error.to_string()))
+        let text = value
+            .get("__bytes")
+            .and_then(Value::as_str)
+            .ok_or_else(|| wire_error("expected bytes"))?;
+        base64::engine::general_purpose::STANDARD
+            .decode(text)
+            .map(WireBytes)
+            .map_err(|error| wire_error(error.to_string()))
     }
 }
 
@@ -201,7 +207,11 @@ impl Wire for DateTime<Utc> {
         json!({"__dt": isoformat(self)})
     }
     fn decode(value: &Value) -> Result<Self, WireError> {
-        let text = value.get("__dt").and_then(Value::as_str).or_else(|| value.as_str()).ok_or_else(|| wire_error("expected a datetime"))?;
+        let text = value
+            .get("__dt")
+            .and_then(Value::as_str)
+            .or_else(|| value.as_str())
+            .ok_or_else(|| wire_error("expected a datetime"))?;
         try_parse_date(text).ok_or_else(|| wire_error("malformed datetime"))
     }
 }
@@ -211,7 +221,11 @@ impl<T: Wire> Wire for Option<T> {
         self.as_ref().map(Wire::encode).unwrap_or(Value::Null)
     }
     fn decode(value: &Value) -> Result<Self, WireError> {
-        if value.is_null() { Ok(None) } else { T::decode(value).map(Some) }
+        if value.is_null() {
+            Ok(None)
+        } else {
+            T::decode(value).map(Some)
+        }
     }
 }
 
@@ -261,7 +275,10 @@ impl<T: Wire> Wire for BTreeMap<String, T> {
         json!({"__dict": self.iter().map(|(key, item)| json!([key, item.encode()])).collect::<Vec<_>>()})
     }
     fn decode(value: &Value) -> Result<Self, WireError> {
-        let pairs = value.get("__dict").and_then(Value::as_array).ok_or_else(|| wire_error("expected a dict"))?;
+        let pairs = value
+            .get("__dict")
+            .and_then(Value::as_array)
+            .ok_or_else(|| wire_error("expected a dict"))?;
         pairs
             .iter()
             .map(|pair| match pair.as_array().map(Vec::as_slice) {
@@ -277,7 +294,11 @@ fn encode_enum(name: &str, value: &str) -> Value {
 }
 
 fn enum_value<'a>(value: &'a Value) -> Result<&'a str, WireError> {
-    value.get("v").and_then(Value::as_str).or_else(|| value.as_str()).ok_or_else(|| wire_error("expected an enum"))
+    value
+        .get("v")
+        .and_then(Value::as_str)
+        .or_else(|| value.as_str())
+        .ok_or_else(|| wire_error("expected an enum"))
 }
 
 impl Wire for TelegramChatKind {
@@ -285,7 +306,9 @@ impl Wire for TelegramChatKind {
         encode_enum("TelegramChatKind", self.as_str())
     }
     fn decode(value: &Value) -> Result<Self, WireError> {
-        enum_value(value)?.parse().map_err(|_| wire_error("unknown TelegramChatKind"))
+        enum_value(value)?
+            .parse()
+            .map_err(|_| wire_error("unknown TelegramChatKind"))
     }
 }
 
@@ -294,7 +317,9 @@ impl Wire for TelegramMediaKind {
         encode_enum("TelegramMediaKind", self.as_str())
     }
     fn decode(value: &Value) -> Result<Self, WireError> {
-        enum_value(value)?.parse().map_err(|_| wire_error("unknown TelegramMediaKind"))
+        enum_value(value)?
+            .parse()
+            .map_err(|_| wire_error("unknown TelegramMediaKind"))
     }
 }
 
@@ -316,11 +341,18 @@ fn fields_of<'a>(value: &'a Value, name: &str) -> Result<&'a Map<String, Value>,
     if value.get("__dc").and_then(Value::as_str) != Some(name) {
         return Err(wire_error(format!("expected {name}")));
     }
-    value.get("f").and_then(Value::as_object).ok_or_else(|| wire_error(format!("malformed {name}")))
+    value
+        .get("f")
+        .and_then(Value::as_object)
+        .ok_or_else(|| wire_error(format!("malformed {name}")))
 }
 
 fn required<T: Wire>(fields: &Map<String, Value>, key: &str) -> Result<T, WireError> {
-    T::decode(fields.get(key).ok_or_else(|| wire_error(format!("missing field {key}")))?)
+    T::decode(
+        fields
+            .get(key)
+            .ok_or_else(|| wire_error(format!("missing field {key}")))?,
+    )
 }
 
 fn optional<T: Wire>(fields: &Map<String, Value>, key: &str, default: T) -> Result<T, WireError> {
@@ -388,7 +420,10 @@ impl Wire for FakeAdminRights {
     fn encode(&self) -> Value {
         dataclass(
             "FakeAdminRights",
-            super::model::ADMIN_RIGHT_NAMES.iter().map(|name| (*name, Value::Bool(self.get(name)))).collect(),
+            super::model::ADMIN_RIGHT_NAMES
+                .iter()
+                .map(|name| (*name, Value::Bool(self.get(name))))
+                .collect(),
         )
     }
     fn decode(value: &Value) -> Result<Self, WireError> {
@@ -778,12 +813,20 @@ pub fn decode_error(payload: &Value) -> DomainError {
         Some(Value::Null) | None => String::new(),
         Some(other) => other.to_string(),
     };
-    let details = payload.get("details").and_then(Value::as_object).cloned().unwrap_or_default();
+    let details = payload
+        .get("details")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
     domain_error(&text("code"), &text("message"), details)
 }
 
 fn protocol_error(error: WireError) -> DomainError {
-    domain_error("fake_server_error", &format!("Malformed fake Telegram value: {error}"), Map::new())
+    domain_error(
+        "fake_server_error",
+        &format!("Malformed fake Telegram value: {error}"),
+        Map::new(),
+    )
 }
 
 // server ---------------------------------------------------------------------------------------------------------
@@ -816,11 +859,15 @@ struct CallArgs {
 
 impl CallArgs {
     fn raw(&self, position: Option<usize>, name: &str) -> Option<&Value> {
-        position.and_then(|index| self.args.get(index)).or_else(|| self.kwargs.get(name))
+        position
+            .and_then(|index| self.args.get(index))
+            .or_else(|| self.kwargs.get(name))
     }
 
     fn req<T: Wire>(&self, position: Option<usize>, name: &str) -> Result<T, CallError> {
-        let value = self.raw(position, name).ok_or_else(|| CallError::BadArguments(format!("missing argument {name}")))?;
+        let value = self
+            .raw(position, name)
+            .ok_or_else(|| CallError::BadArguments(format!("missing argument {name}")))?;
         Ok(T::decode(value)?)
     }
 
@@ -848,37 +895,64 @@ fn reference_of(value: Option<&Value>) -> Option<String> {
 fn dispatch(cloud: &dyn FakeCloud, method: &str, a: &CallArgs) -> Result<Value, CallError> {
     let value = match method {
         "authorizations" => cloud.authorizations(a.or(None, "user_id", None)?)?.encode(),
-        "authorization" => cloud.authorization(&a.req::<String>(Some(0), "authorization_id")?)?.encode(),
+        "authorization" => cloud
+            .authorization(&a.req::<String>(Some(0), "authorization_id")?)?
+            .encode(),
         "create_authorization" => {
             let options: FakeTelegramOptions = a.req(Some(0), "options")?;
-            cloud.create_authorization(&options, a.or(None, "user_id", None)?)?.encode()
+            cloud
+                .create_authorization(&options, a.or(None, "user_id", None)?)?
+                .encode()
         }
         "remove_authorization" => {
             let id: Option<String> = a.or(None, "authorization_id", None)?;
-            cloud.remove_authorization(id.as_deref(), a.or(None, "authorization_hash", None)?, a.or(None, "user_id", None)?)?.encode()
+            cloud
+                .remove_authorization(
+                    id.as_deref(),
+                    a.or(None, "authorization_hash", None)?,
+                    a.or(None, "user_id", None)?,
+                )?
+                .encode()
         }
-        "touch_authorization" => cloud.touch_authorization(&a.req::<String>(Some(0), "authorization_id")?)?.encode(),
+        "touch_authorization" => cloud
+            .touch_authorization(&a.req::<String>(Some(0), "authorization_id")?)?
+            .encode(),
         "issue_login_token" => cloud.issue_login_token(&a.req(Some(0), "options")?)?.encode(),
         "login_token" => cloud.login_token(&a.req::<WireBytes>(Some(0), "token")?.0)?.encode(),
         "approve_login_token" => {
             let token: WireBytes = a.req(Some(0), "token")?;
-            cloud.approve_login_token(&token.0, &a.req::<String>(Some(1), "approver_id")?)?.encode()
+            cloud
+                .approve_login_token(&token.0, &a.req::<String>(Some(1), "approver_id")?)?
+                .encode()
         }
         "approve_pending_logins" => cloud.approve_pending_logins()?.encode(),
-        "claim_login_token" => cloud.claim_login_token(&a.req::<WireBytes>(Some(0), "token")?.0)?.encode(),
-        "discard_login_token" => cloud.discard_login_token(&a.req::<WireBytes>(Some(0), "token")?.0)?.encode(),
+        "claim_login_token" => cloud
+            .claim_login_token(&a.req::<WireBytes>(Some(0), "token")?.0)?
+            .encode(),
+        "discard_login_token" => cloud
+            .discard_login_token(&a.req::<WireBytes>(Some(0), "token")?.0)?
+            .encode(),
         "dialogs" => cloud.dialogs(a.actor()?)?.encode(),
         "chat" => cloud.chat(a.req(Some(0), "chat_id")?, a.actor()?)?.encode(),
         "read_chat" => cloud.read_chat(a.req(Some(0), "chat_id")?, a.actor()?)?.encode(),
-        "message" => cloud.message(a.req(Some(0), "chat_id")?, a.req(Some(1), "message_id")?, a.actor()?)?.encode(),
+        "message" => cloud
+            .message(a.req(Some(0), "chat_id")?, a.req(Some(1), "message_id")?, a.actor()?)?
+            .encode(),
         "last_message_id" => cloud.last_message_id(a.req(Some(0), "chat_id")?, a.actor()?)?.encode(),
         "create_channel" => {
             let title: String = a.req(Some(0), "title")?;
             let about: String = a.or(Some(1), "about", String::new())?;
-            cloud.create_channel(&title, &about, a.or(None, "creator", true)?, a.actor()?)?.encode()
+            cloud
+                .create_channel(&title, &about, a.or(None, "creator", true)?, a.actor()?)?
+                .encode()
         }
         "update_chat" => cloud
-            .update_chat(a.req(Some(0), "chat_id")?, a.or(None, "muted", None)?, a.or(None, "archived", None)?, a.actor()?)?
+            .update_chat(
+                a.req(Some(0), "chat_id")?,
+                a.or(None, "muted", None)?,
+                a.or(None, "archived", None)?,
+                a.actor()?,
+            )?
             .encode(),
         "add_to_folder" => {
             let title: String = a.req(Some(0), "title")?;
@@ -893,28 +967,53 @@ fn dispatch(cloud: &dyn FakeCloud, method: &str, a: &CallArgs) -> Result<Value, 
                 pin: a.or(None, "pin", false)?,
                 date: a.or(None, "date", None)?,
             };
-            cloud.post_message(a.req(Some(0), "chat_id")?, &options, a.actor()?)?.encode()
+            cloud
+                .post_message(a.req(Some(0), "chat_id")?, &options, a.actor()?)?
+                .encode()
         }
         "edit_message" => {
             let text: Option<String> = a.or(None, "text", None)?;
             let document: Option<DocumentUpload> = a.or(None, "document", None)?;
             cloud
-                .edit_message(a.req(Some(0), "chat_id")?, a.req(Some(1), "message_id")?, text.as_deref(), document.as_ref(), a.actor()?)?
+                .edit_message(
+                    a.req(Some(0), "chat_id")?,
+                    a.req(Some(1), "message_id")?,
+                    text.as_deref(),
+                    document.as_ref(),
+                    a.actor()?,
+                )?
                 .encode()
         }
         "delete_messages" => {
             let ids: Vec<i64> = a.req(Some(1), "message_ids")?;
-            cloud.delete_messages(a.req(Some(0), "chat_id")?, &ids, a.actor()?)?.encode()
+            cloud
+                .delete_messages(a.req(Some(0), "chat_id")?, &ids, a.actor()?)?
+                .encode()
         }
         "set_reaction" => {
             let emoji: String = a.req(Some(2), "emoji")?;
-            cloud.set_reaction(a.req(Some(0), "chat_id")?, a.req(Some(1), "message_id")?, &emoji, a.actor()?)?.encode()
+            cloud
+                .set_reaction(
+                    a.req(Some(0), "chat_id")?,
+                    a.req(Some(1), "message_id")?,
+                    &emoji,
+                    a.actor()?,
+                )?
+                .encode()
         }
-        "pin_message" => cloud.pin_message(a.req(Some(0), "chat_id")?, a.or(Some(1), "message_id", None)?, a.actor()?)?.encode(),
+        "pin_message" => cloud
+            .pin_message(
+                a.req(Some(0), "chat_id")?,
+                a.or(Some(1), "message_id", None)?,
+                a.actor()?,
+            )?
+            .encode(),
         "people" => cloud.people()?.encode(),
         "person" => cloud.person(a.req(Some(0), "user_id")?)?.encode(),
         "account" => cloud.account(a.or(Some(0), "user_id", None)?)?.encode(),
-        "resolve_account" => cloud.resolve_account(reference_of(a.raw(Some(0), "ref")).as_deref())?.encode(),
+        "resolve_account" => cloud
+            .resolve_account(reference_of(a.raw(Some(0), "ref")).as_deref())?
+            .encode(),
         "account_for_phone" => cloud.account_for_phone(&a.req::<String>(Some(0), "phone")?)?.encode(),
         "add_account" => {
             let short: String = a.req(Some(0), "short")?;
@@ -927,19 +1026,38 @@ fn dispatch(cloud: &dyn FakeCloud, method: &str, a: &CallArgs) -> Result<Value, 
             };
             cloud.add_account(&short, &options)?.encode()
         }
-        "add_contact" => cloud.add_contact(a.req(Some(0), "user_id")?, a.req(Some(1), "contact_id")?)?.encode(),
-        "profile_photo" => cloud.profile_photo(a.or(Some(0), "user_id", None)?)?.map(WireBytes).encode(),
+        "add_contact" => cloud
+            .add_contact(a.req(Some(0), "user_id")?, a.req(Some(1), "contact_id")?)?
+            .encode(),
+        "profile_photo" => cloud
+            .profile_photo(a.or(Some(0), "user_id", None)?)?
+            .map(WireBytes)
+            .encode(),
         "participants" => cloud.participants(a.req(Some(0), "chat_id")?, a.actor()?)?.encode(),
         "invite_to_channel" => {
             let ids: Vec<i64> = a.req(Some(1), "user_ids")?;
-            cloud.invite_to_channel(a.req(Some(0), "chat_id")?, &ids, a.actor()?)?.encode()
+            cloud
+                .invite_to_channel(a.req(Some(0), "chat_id")?, &ids, a.actor()?)?
+                .encode()
         }
         "edit_admin" => {
             let rights: Option<FakeAdminRights> = a.or(Some(2), "rights", None)?;
-            cloud.edit_admin(a.req(Some(0), "chat_id")?, a.req(Some(1), "user_id")?, rights.as_ref(), a.actor()?)?.encode()
+            cloud
+                .edit_admin(
+                    a.req(Some(0), "chat_id")?,
+                    a.req(Some(1), "user_id")?,
+                    rights.as_ref(),
+                    a.actor()?,
+                )?
+                .encode()
         }
         "edit_banned" => cloud
-            .edit_banned(a.req(Some(0), "chat_id")?, a.req(Some(1), "user_id")?, a.or(None, "view_messages", true)?, a.actor()?)?
+            .edit_banned(
+                a.req(Some(0), "chat_id")?,
+                a.req(Some(1), "user_id")?,
+                a.or(None, "view_messages", true)?,
+                a.actor()?,
+            )?
             .encode(),
         "leave_channel" => cloud.leave_channel(a.req(Some(0), "chat_id")?, a.actor()?)?.encode(),
         "delete_channel" => cloud.delete_channel(a.req(Some(0), "chat_id")?, a.actor()?)?.encode(),
@@ -950,29 +1068,53 @@ fn dispatch(cloud: &dyn FakeCloud, method: &str, a: &CallArgs) -> Result<Value, 
                 usage_limit: a.or(None, "usage_limit", None)?,
                 title: a.or(None, "title", None)?,
             };
-            cloud.export_chat_invite(a.req(Some(0), "chat_id")?, &options, a.actor()?)?.encode()
+            cloud
+                .export_chat_invite(a.req(Some(0), "chat_id")?, &options, a.actor()?)?
+                .encode()
         }
         "revoke_chat_invite" => {
             let invite_hash: String = a.req(Some(1), "invite_hash")?;
-            cloud.revoke_chat_invite(a.req(Some(0), "chat_id")?, &invite_hash, a.actor()?)?.encode()
+            cloud
+                .revoke_chat_invite(a.req(Some(0), "chat_id")?, &invite_hash, a.actor()?)?
+                .encode()
         }
-        "chat_invites" => cloud.chat_invites(a.req(Some(0), "chat_id")?, a.or(None, "revoked", false)?, a.actor()?)?.encode(),
-        "check_chat_invite" => cloud.check_chat_invite(&a.req::<String>(Some(0), "invite_hash")?, a.actor()?)?.encode(),
-        "import_chat_invite" => cloud.import_chat_invite(&a.req::<String>(Some(0), "invite_hash")?, a.actor()?)?.encode(),
+        "chat_invites" => cloud
+            .chat_invites(a.req(Some(0), "chat_id")?, a.or(None, "revoked", false)?, a.actor()?)?
+            .encode(),
+        "check_chat_invite" => cloud
+            .check_chat_invite(&a.req::<String>(Some(0), "invite_hash")?, a.actor()?)?
+            .encode(),
+        "import_chat_invite" => cloud
+            .import_chat_invite(&a.req::<String>(Some(0), "invite_hash")?, a.actor()?)?
+            .encode(),
         "invite_importers" => {
             let invite_hash: Option<String> = a.or(None, "invite_hash", None)?;
             cloud
-                .invite_importers(a.req(Some(0), "chat_id")?, a.or(None, "requested", false)?, invite_hash.as_deref(), a.actor()?)?
+                .invite_importers(
+                    a.req(Some(0), "chat_id")?,
+                    a.or(None, "requested", false)?,
+                    invite_hash.as_deref(),
+                    a.actor()?,
+                )?
                 .encode()
         }
         "join_requests" => {
             let invite_hash: Option<String> = a.or(None, "invite_hash", None)?;
-            cloud.join_requests(a.req(Some(0), "chat_id")?, invite_hash.as_deref(), a.actor()?)?.encode()
+            cloud
+                .join_requests(a.req(Some(0), "chat_id")?, invite_hash.as_deref(), a.actor()?)?
+                .encode()
         }
         "hide_join_request" => cloud
-            .hide_join_request(a.req(Some(0), "chat_id")?, a.req(Some(1), "user_id")?, a.req(None, "approved")?, a.actor()?)?
+            .hide_join_request(
+                a.req(Some(0), "chat_id")?,
+                a.req(Some(1), "user_id")?,
+                a.req(None, "approved")?,
+                a.actor()?,
+            )?
             .encode(),
-        "inject_fault" => cloud.inject_fault(&a.req::<String>(Some(0), "kind")?, a.req(None, "seconds")?)?.encode(),
+        "inject_fault" => cloud
+            .inject_fault(&a.req::<String>(Some(0), "kind")?, a.req(None, "seconds")?)?
+            .encode(),
         "clear_fault" => cloud.clear_fault()?.encode(),
         "active_fault" => cloud.active_fault()?.encode(),
         "chat_signature" => cloud.chat_signature(a.req(Some(0), "chat_id")?, a.actor()?)?.encode(),
@@ -996,11 +1138,21 @@ pub struct FakeTelegramServer {
 
 impl FakeTelegramServer {
     pub fn new(directory: impl Into<PathBuf>) -> Self {
-        Self { cloud: FakeTelegramCloud::new(directory), lease: Mutex::new(None), changed: Condvar::new() }
+        Self {
+            cloud: FakeTelegramCloud::new(directory),
+            lease: Mutex::new(None),
+            changed: Condvar::new(),
+        }
     }
 
     /// Blocking: waits for another client's lease.
-    pub fn call(&self, method: &str, args: Vec<Value>, kwargs: Map<String, Value>, lease: Option<&str>) -> Result<Value, CallError> {
+    pub fn call(
+        &self,
+        method: &str,
+        args: Vec<Value>,
+        kwargs: Map<String, Value>,
+        lease: Option<&str>,
+    ) -> Result<Value, CallError> {
         if !REMOTE_METHODS.contains(&method) {
             return Err(CallError::Forbidden(method.to_owned()));
         }
@@ -1013,7 +1165,11 @@ impl FakeTelegramServer {
         let token = uuid::Uuid::new_v4().simple().to_string();
         let mut lease = lock_state(&self.lease);
         while lease.as_ref().is_some_and(|(_, until)| *until > Instant::now()) {
-            lease = self.changed.wait_timeout(lease, Duration::from_millis(500)).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
+            lease = self
+                .changed
+                .wait_timeout(lease, Duration::from_millis(500))
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .0;
         }
         *lease = Some((token.clone(), Instant::now() + Duration::from_secs_f64(LEASE_SECONDS)));
         token
@@ -1038,7 +1194,11 @@ impl FakeTelegramServer {
             .as_ref()
             .is_some_and(|(owner, until)| Some(owner.as_str()) != lease && *until > Instant::now())
         {
-            current = self.changed.wait_timeout(current, Duration::from_millis(500)).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
+            current = self
+                .changed
+                .wait_timeout(current, Duration::from_millis(500))
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .0;
         }
         if let Some((owner, until)) = current.as_mut()
             && Some(owner.as_str()) == lease
@@ -1081,9 +1241,16 @@ impl FakeTelegramHttpServer {
     }
 }
 
-pub async fn make_http_server(directory: impl Into<PathBuf>, host: &str, port: u16) -> std::io::Result<FakeTelegramHttpServer> {
+pub async fn make_http_server(
+    directory: impl Into<PathBuf>,
+    host: &str,
+    port: u16,
+) -> std::io::Result<FakeTelegramHttpServer> {
     let listener = TcpListener::bind((host, port)).await?;
-    Ok(FakeTelegramHttpServer { listener, backend: Arc::new(FakeTelegramServer::new(directory)) })
+    Ok(FakeTelegramHttpServer {
+        listener,
+        backend: Arc::new(FakeTelegramServer::new(directory)),
+    })
 }
 
 /// `fake-telegram-serve`: bind (default host `127.0.0.1`, port 0 picks one), report the port, serve forever.
@@ -1130,7 +1297,10 @@ async fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Incoming
             break position;
         }
         if buffer.len() > MAX_HEADER_BYTES {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "headers too large"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "headers too large",
+            ));
         }
         let mut chunk = [0_u8; 4096];
         let read = stream.read(&mut chunk).await?;
@@ -1156,14 +1326,19 @@ async fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Incoming
         Some((path, query)) => (path.to_owned(), query.to_owned()),
         None => (target.clone(), String::new()),
     };
-    let chunked = headers.get("transfer-encoding").is_some_and(|value| value.to_ascii_lowercase().contains("chunked"));
+    let chunked = headers
+        .get("transfer-encoding")
+        .is_some_and(|value| value.to_ascii_lowercase().contains("chunked"));
     let body = if chunked {
         match read_chunked(stream, rest).await? {
             Some(body) => body,
             None => return Ok(Some(Incoming::TooLarge)),
         }
     } else {
-        let length: i64 = headers.get("content-length").and_then(|value| value.parse().ok()).unwrap_or(0);
+        let length: i64 = headers
+            .get("content-length")
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
         if length < 0 || length as u64 > MAX_REQUEST_BYTES {
             return Ok(Some(Incoming::TooLarge));
         }
@@ -1176,7 +1351,12 @@ async fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Incoming
         rest.truncate(length);
         rest
     };
-    Ok(Some(Incoming::Request(Request { method, path, query, body })))
+    Ok(Some(Incoming::Request(Request {
+        method,
+        path,
+        query,
+        body,
+    })))
 }
 
 async fn read_chunked(stream: &mut TcpStream, mut pending: Vec<u8>) -> std::io::Result<Option<Vec<u8>>> {
@@ -1237,7 +1417,12 @@ async fn handle_connection(mut stream: TcpStream, backend: Arc<FakeTelegramServe
     let request = match read_request(&mut stream).await? {
         None => return Ok(()),
         Some(Incoming::TooLarge) => {
-            return send_json(&mut stream, 413, &error_payload("ValidationFailedError", "too_large", "too large")).await;
+            return send_json(
+                &mut stream,
+                413,
+                &error_payload("ValidationFailedError", "too_large", "too large"),
+            )
+            .await;
         }
         Some(Incoming::Request(request)) => request,
     };
@@ -1245,18 +1430,34 @@ async fn handle_connection(mut stream: TcpStream, backend: Arc<FakeTelegramServe
     match request.method.as_str() {
         "POST" => handle_post(&mut stream, backend, request).await,
         "GET" => handle_get(&mut stream, backend, request).await,
-        _ => send_json(&mut stream, 404, &error_payload("DomainError", "not_found", "not found")).await,
+        _ => {
+            send_json(
+                &mut stream,
+                404,
+                &error_payload("DomainError", "not_found", "not found"),
+            )
+            .await
+        }
     }
 }
 
-async fn handle_post(stream: &mut TcpStream, backend: Arc<FakeTelegramServer>, request: Request) -> std::io::Result<()> {
+async fn handle_post(
+    stream: &mut TcpStream,
+    backend: Arc<FakeTelegramServer>,
+    request: Request,
+) -> std::io::Result<()> {
     let payload: Value = if request.body.is_empty() {
         json!({})
     } else {
         match serde_json::from_slice(&request.body) {
             Ok(payload) => payload,
             Err(_) => {
-                return send_json(stream, 500, &error_payload("DomainError", "fake_server_error", "JSONDecodeError")).await;
+                return send_json(
+                    stream,
+                    500,
+                    &error_payload("DomainError", "fake_server_error", "JSONDecodeError"),
+                )
+                .await;
             }
         }
     };
@@ -1278,8 +1479,16 @@ async fn handle_post(stream: &mut TcpStream, backend: Arc<FakeTelegramServer>, r
                     Some(Value::String(method)) => method.clone(),
                     _ => return Err(CallError::BadArguments("missing method".to_owned())),
                 };
-                let args = payload.get("args").and_then(Value::as_array).cloned().unwrap_or_default();
-                let kwargs = payload.get("kwargs").and_then(Value::as_object).cloned().unwrap_or_default();
+                let args = payload
+                    .get("args")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let kwargs = payload
+                    .get("kwargs")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
                 let lease = payload.get("lease").and_then(Value::as_str).map(str::to_owned);
                 let result = backend.call(&method, args, kwargs, lease.as_deref())?;
                 Ok(json!({"result": result}))
@@ -1295,15 +1504,30 @@ async fn handle_post(stream: &mut TcpStream, backend: Arc<FakeTelegramServer>, r
             send_json(stream, 404, &error_payload("DomainError", "not_found", "not found")).await
         }
         Ok(Err(CallError::Forbidden(_))) => {
-            send_json(stream, 403, &error_payload("DomainError", "method_not_allowed", "forbidden")).await
+            send_json(
+                stream,
+                403,
+                &error_payload("DomainError", "method_not_allowed", "forbidden"),
+            )
+            .await
         }
         Ok(Err(CallError::BadArguments(message))) => {
             tracing::error!(target: LOG_TARGET, "fake-telegram call failed: {message}");
-            send_json(stream, 500, &error_payload("DomainError", "fake_server_error", "TypeError")).await
+            send_json(
+                stream,
+                500,
+                &error_payload("DomainError", "fake_server_error", "TypeError"),
+            )
+            .await
         }
         Err(error) => {
             tracing::error!(target: LOG_TARGET, "fake-telegram call failed: {error}");
-            send_json(stream, 500, &error_payload("DomainError", "fake_server_error", "JoinError")).await
+            send_json(
+                stream,
+                500,
+                &error_payload("DomainError", "fake_server_error", "JoinError"),
+            )
+            .await
         }
     }
 }
@@ -1315,17 +1539,31 @@ async fn handle_get(stream: &mut TcpStream, backend: Arc<FakeTelegramServer>, re
     if request.path != "/document" {
         return send_json(stream, 404, &error_payload("DomainError", "not_found", "not found")).await;
     }
-    let query: HashMap<String, String> = url::form_urlencoded::parse(request.query.as_bytes()).into_owned().collect();
+    let query: HashMap<String, String> = url::form_urlencoded::parse(request.query.as_bytes())
+        .into_owned()
+        .collect();
     let number = |key: &str| query.get(key).and_then(|value| value.trim().parse::<i64>().ok());
     let (Some(chat_id), Some(message_id)) = (number("chat_id"), number("message_id")) else {
-        return send_json(stream, 500, &error_payload("DomainError", "fake_server_error", "KeyError")).await;
+        return send_json(
+            stream,
+            500,
+            &error_payload("DomainError", "fake_server_error", "KeyError"),
+        )
+        .await;
     };
     let actor = number("actor");
     let resolved = tokio::task::spawn_blocking(move || backend.document(chat_id, message_id, actor)).await;
     let path = match resolved {
         Ok(Ok(path)) => path,
         Ok(Err(error)) => return send_json(stream, 200, &json!({"error": encode_error(&error)})).await,
-        Err(_) => return send_json(stream, 500, &error_payload("DomainError", "fake_server_error", "JoinError")).await,
+        Err(_) => {
+            return send_json(
+                stream,
+                500,
+                &error_payload("DomainError", "fake_server_error", "JoinError"),
+            )
+            .await;
+        }
     };
     let mut file = tokio::fs::File::open(&path).await?;
     let size = file.metadata().await?.len();
@@ -1382,7 +1620,12 @@ impl RemoteFakeTelegramCloud {
         Self::with_options(url, cache_dir, system_clock(), 600.0)
     }
 
-    pub fn with_options(url: &str, cache_dir: impl Into<PathBuf>, clock: Clock, timeout_seconds: f64) -> Result<Self, DomainError> {
+    pub fn with_options(
+        url: &str,
+        cache_dir: impl Into<PathBuf>,
+        clock: Clock,
+        timeout_seconds: f64,
+    ) -> Result<Self, DomainError> {
         let timeout = Duration::from_secs_f64(timeout_seconds.max(0.001));
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
@@ -1390,7 +1633,10 @@ impl RemoteFakeTelegramCloud {
             .enable_all()
             .build()
             .map_err(super::model::io_error)?;
-        let client = reqwest::Client::builder().timeout(timeout).build().map_err(|_| unreachable_remote())?;
+        let client = reqwest::Client::builder()
+            .timeout(timeout)
+            .build()
+            .map_err(|_| unreachable_remote())?;
         Ok(Self {
             url: url.trim_end_matches('/').to_owned(),
             root: cache_dir.into(),
@@ -1469,7 +1715,10 @@ impl RemoteFakeTelegramCloud {
             if is_json {
                 let bytes = response.bytes().await.map_err(|_| unreachable_remote())?;
                 let payload: Value = serde_json::from_slice(&bytes).map_err(|_| unreachable_remote())?;
-                return Err(payload.get("error").map(decode_error).unwrap_or_else(unreachable_remote));
+                return Err(payload
+                    .get("error")
+                    .map(decode_error)
+                    .unwrap_or_else(unreachable_remote));
             }
             let mut handle = std::fs::File::create(&staged).map_err(super::model::io_error)?;
             while let Some(chunk) = response.chunk().await.map_err(|_| unreachable_remote())? {
@@ -1498,7 +1747,11 @@ impl FakeCloud for RemoteFakeTelegramCloud {
             return Ok(CloudLock::nested());
         }
         let response = self.post("/lease", &json!({}))?;
-        let lease = response.get("lease").and_then(Value::as_str).ok_or_else(unreachable_remote)?.to_owned();
+        let lease = response
+            .get("lease")
+            .and_then(Value::as_str)
+            .ok_or_else(unreachable_remote)?
+            .to_owned();
         lock_state(&self.leases).insert(thread::current().id(), lease.clone());
         Ok(CloudLock::new(RemoteLease { cloud: self, lease }))
     }
@@ -1508,7 +1761,10 @@ impl FakeCloud for RemoteFakeTelegramCloud {
     }
 
     fn chat_log_path(&self, _chat_id: i64, _actor: Option<i64>) -> Result<PathBuf, DomainError> {
-        Err(validation_failed("Remote fake clouds expose chat_signature() instead of chat files", Map::new()))
+        Err(validation_failed(
+            "Remote fake clouds expose chat_signature() instead of chat files",
+            Map::new(),
+        ))
     }
 
     fn chat_signature(&self, chat_id: i64, actor: Option<i64>) -> Result<Option<(i64, i64, i64)>, DomainError> {
@@ -1516,9 +1772,19 @@ impl FakeCloud for RemoteFakeTelegramCloud {
     }
 
     fn document_path(&self, chat_id: i64, message_id: i64, actor: Option<i64>) -> Result<PathBuf, DomainError> {
-        let owner = actor.map(|actor| actor.to_string()).unwrap_or_else(|| "default".to_owned());
-        let target = self.root.join("documents").join(owner).join(chat_id.to_string()).join(message_id.to_string());
-        let parent = target.parent().map(Path::to_path_buf).unwrap_or_else(|| self.root.clone());
+        let owner = actor
+            .map(|actor| actor.to_string())
+            .unwrap_or_else(|| "default".to_owned());
+        let target = self
+            .root
+            .join("documents")
+            .join(owner)
+            .join(chat_id.to_string())
+            .join(message_id.to_string());
+        let parent = target
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| self.root.clone());
         std::fs::create_dir_all(&parent).map_err(super::model::io_error)?;
         let staged = parent.join(format!(".{message_id}.{}.partial", uuid::Uuid::new_v4().simple()));
         let mut url = format!("{}/document?chat_id={chat_id}&message_id={message_id}", self.url);
@@ -1573,8 +1839,16 @@ impl FakeCloud for RemoteFakeTelegramCloud {
     fn authorization(&self, authorization_id: &str) -> Result<Option<FakeAuthorization>, DomainError> {
         self.invoke("authorization", vec![authorization_id.to_owned().encode()], vec![])
     }
-    fn create_authorization(&self, options: &FakeTelegramOptions, user_id: Option<i64>) -> Result<FakeAuthorization, DomainError> {
-        self.invoke("create_authorization", vec![options.encode()], vec![("user_id", user_id.encode())])
+    fn create_authorization(
+        &self,
+        options: &FakeTelegramOptions,
+        user_id: Option<i64>,
+    ) -> Result<FakeAuthorization, DomainError> {
+        self.invoke(
+            "create_authorization",
+            vec![options.encode()],
+            vec![("user_id", user_id.encode())],
+        )
     }
     fn remove_authorization(
         &self,
@@ -1593,7 +1867,11 @@ impl FakeCloud for RemoteFakeTelegramCloud {
         )
     }
     fn touch_authorization(&self, authorization_id: &str) -> Result<(), DomainError> {
-        self.invoke("touch_authorization", vec![authorization_id.to_owned().encode()], vec![])
+        self.invoke(
+            "touch_authorization",
+            vec![authorization_id.to_owned().encode()],
+            vec![],
+        )
     }
     fn issue_login_token(&self, options: &FakeTelegramOptions) -> Result<FakeLoginToken, DomainError> {
         self.invoke("issue_login_token", vec![options.encode()], vec![])
@@ -1602,7 +1880,11 @@ impl FakeCloud for RemoteFakeTelegramCloud {
         self.invoke("login_token", vec![WireBytes(token.to_vec()).encode()], vec![])
     }
     fn approve_login_token(&self, token: &[u8], approver_id: &str) -> Result<FakeAuthorization, DomainError> {
-        self.invoke("approve_login_token", vec![WireBytes(token.to_vec()).encode(), approver_id.to_owned().encode()], vec![])
+        self.invoke(
+            "approve_login_token",
+            vec![WireBytes(token.to_vec()).encode(), approver_id.to_owned().encode()],
+            vec![],
+        )
     }
     fn approve_pending_logins(&self) -> Result<i64, DomainError> {
         self.invoke("approve_pending_logins", vec![], vec![])
@@ -1623,32 +1905,61 @@ impl FakeCloud for RemoteFakeTelegramCloud {
         self.invoke("read_chat", vec![chat_id.encode()], vec![Self::actor_kw(actor)])
     }
     fn message(&self, chat_id: i64, message_id: i64, actor: Option<i64>) -> Result<Option<FakeMessage>, DomainError> {
-        self.invoke("message", vec![chat_id.encode(), message_id.encode()], vec![Self::actor_kw(actor)])
+        self.invoke(
+            "message",
+            vec![chat_id.encode(), message_id.encode()],
+            vec![Self::actor_kw(actor)],
+        )
     }
     fn last_message_id(&self, chat_id: i64, actor: Option<i64>) -> Result<i64, DomainError> {
         self.invoke("last_message_id", vec![chat_id.encode()], vec![Self::actor_kw(actor)])
     }
-    fn create_channel(&self, title: &str, about: &str, creator: bool, actor: Option<i64>) -> Result<FakeChat, DomainError> {
+    fn create_channel(
+        &self,
+        title: &str,
+        about: &str,
+        creator: bool,
+        actor: Option<i64>,
+    ) -> Result<FakeChat, DomainError> {
         self.invoke(
             "create_channel",
             vec![title.to_owned().encode(), about.to_owned().encode()],
             vec![("creator", creator.encode()), Self::actor_kw(actor)],
         )
     }
-    fn update_chat(&self, chat_id: i64, muted: Option<bool>, archived: Option<bool>, actor: Option<i64>) -> Result<FakeChat, DomainError> {
+    fn update_chat(
+        &self,
+        chat_id: i64,
+        muted: Option<bool>,
+        archived: Option<bool>,
+        actor: Option<i64>,
+    ) -> Result<FakeChat, DomainError> {
         self.invoke(
             "update_chat",
             vec![chat_id.encode()],
-            vec![("muted", muted.encode()), ("archived", archived.encode()), Self::actor_kw(actor)],
+            vec![
+                ("muted", muted.encode()),
+                ("archived", archived.encode()),
+                Self::actor_kw(actor),
+            ],
         )
     }
     fn add_to_folder(&self, title: &str, chat_ids: &[i64], actor: Option<i64>) -> Result<(), DomainError> {
-        self.invoke("add_to_folder", vec![title.to_owned().encode(), chat_ids.to_vec().encode()], vec![Self::actor_kw(actor)])
+        self.invoke(
+            "add_to_folder",
+            vec![title.to_owned().encode(), chat_ids.to_vec().encode()],
+            vec![Self::actor_kw(actor)],
+        )
     }
     fn folders(&self, actor: Option<i64>) -> Result<BTreeMap<String, Vec<i64>>, DomainError> {
         self.invoke("folders", vec![], vec![Self::actor_kw(actor)])
     }
-    fn post_message(&self, chat_id: i64, options: &PostMessageOptions, actor: Option<i64>) -> Result<FakeMessage, DomainError> {
+    fn post_message(
+        &self,
+        chat_id: i64,
+        options: &PostMessageOptions,
+        actor: Option<i64>,
+    ) -> Result<FakeMessage, DomainError> {
         let document = match &options.document {
             Some(document) => encode_upload(document)?,
             None => Value::Null,
@@ -1680,14 +1991,26 @@ impl FakeCloud for RemoteFakeTelegramCloud {
         self.invoke(
             "edit_message",
             vec![chat_id.encode(), message_id.encode()],
-            vec![("text", text.map(str::to_owned).encode()), ("document", document), Self::actor_kw(actor)],
+            vec![
+                ("text", text.map(str::to_owned).encode()),
+                ("document", document),
+                Self::actor_kw(actor),
+            ],
         )
     }
     fn delete_messages(&self, chat_id: i64, message_ids: &[i64], actor: Option<i64>) -> Result<i64, DomainError> {
-        self.invoke("delete_messages", vec![chat_id.encode(), message_ids.to_vec().encode()], vec![Self::actor_kw(actor)])
+        self.invoke(
+            "delete_messages",
+            vec![chat_id.encode(), message_ids.to_vec().encode()],
+            vec![Self::actor_kw(actor)],
+        )
     }
     fn pin_message(&self, chat_id: i64, message_id: Option<i64>, actor: Option<i64>) -> Result<(), DomainError> {
-        self.invoke("pin_message", vec![chat_id.encode(), message_id.encode()], vec![Self::actor_kw(actor)])
+        self.invoke(
+            "pin_message",
+            vec![chat_id.encode(), message_id.encode()],
+            vec![Self::actor_kw(actor)],
+        )
     }
     fn set_reaction(&self, chat_id: i64, message_id: i64, emoji: &str, actor: Option<i64>) -> Result<(), DomainError> {
         self.invoke(
@@ -1700,16 +2023,32 @@ impl FakeCloud for RemoteFakeTelegramCloud {
         self.invoke("participants", vec![chat_id.encode()], vec![Self::actor_kw(actor)])
     }
     fn invite_to_channel(&self, chat_id: i64, user_ids: &[i64], actor: Option<i64>) -> Result<FakeChat, DomainError> {
-        self.invoke("invite_to_channel", vec![chat_id.encode(), user_ids.to_vec().encode()], vec![Self::actor_kw(actor)])
+        self.invoke(
+            "invite_to_channel",
+            vec![chat_id.encode(), user_ids.to_vec().encode()],
+            vec![Self::actor_kw(actor)],
+        )
     }
-    fn edit_admin(&self, chat_id: i64, user_id: i64, rights: Option<&FakeAdminRights>, actor: Option<i64>) -> Result<FakeParticipant, DomainError> {
+    fn edit_admin(
+        &self,
+        chat_id: i64,
+        user_id: i64,
+        rights: Option<&FakeAdminRights>,
+        actor: Option<i64>,
+    ) -> Result<FakeParticipant, DomainError> {
         self.invoke(
             "edit_admin",
             vec![chat_id.encode(), user_id.encode(), rights.copied().encode()],
             vec![Self::actor_kw(actor)],
         )
     }
-    fn edit_banned(&self, chat_id: i64, user_id: i64, view_messages: bool, actor: Option<i64>) -> Result<(), DomainError> {
+    fn edit_banned(
+        &self,
+        chat_id: i64,
+        user_id: i64,
+        view_messages: bool,
+        actor: Option<i64>,
+    ) -> Result<(), DomainError> {
         self.invoke(
             "edit_banned",
             vec![chat_id.encode(), user_id.encode()],
@@ -1722,7 +2061,12 @@ impl FakeCloud for RemoteFakeTelegramCloud {
     fn delete_channel(&self, chat_id: i64, actor: Option<i64>) -> Result<(), DomainError> {
         self.invoke("delete_channel", vec![chat_id.encode()], vec![Self::actor_kw(actor)])
     }
-    fn export_chat_invite(&self, chat_id: i64, options: &ExportInviteOptions, actor: Option<i64>) -> Result<FakeInvite, DomainError> {
+    fn export_chat_invite(
+        &self,
+        chat_id: i64,
+        options: &ExportInviteOptions,
+        actor: Option<i64>,
+    ) -> Result<FakeInvite, DomainError> {
         self.invoke(
             "export_chat_invite",
             vec![chat_id.encode()],
@@ -1735,17 +2079,38 @@ impl FakeCloud for RemoteFakeTelegramCloud {
             ],
         )
     }
-    fn revoke_chat_invite(&self, chat_id: i64, invite_hash: &str, actor: Option<i64>) -> Result<FakeInvite, DomainError> {
-        self.invoke("revoke_chat_invite", vec![chat_id.encode(), invite_hash.to_owned().encode()], vec![Self::actor_kw(actor)])
+    fn revoke_chat_invite(
+        &self,
+        chat_id: i64,
+        invite_hash: &str,
+        actor: Option<i64>,
+    ) -> Result<FakeInvite, DomainError> {
+        self.invoke(
+            "revoke_chat_invite",
+            vec![chat_id.encode(), invite_hash.to_owned().encode()],
+            vec![Self::actor_kw(actor)],
+        )
     }
     fn chat_invites(&self, chat_id: i64, revoked: bool, actor: Option<i64>) -> Result<Vec<FakeInvite>, DomainError> {
-        self.invoke("chat_invites", vec![chat_id.encode()], vec![("revoked", revoked.encode()), Self::actor_kw(actor)])
+        self.invoke(
+            "chat_invites",
+            vec![chat_id.encode()],
+            vec![("revoked", revoked.encode()), Self::actor_kw(actor)],
+        )
     }
     fn check_chat_invite(&self, invite_hash: &str, actor: Option<i64>) -> Result<FakeInviteCheck, DomainError> {
-        self.invoke("check_chat_invite", vec![invite_hash.to_owned().encode()], vec![Self::actor_kw(actor)])
+        self.invoke(
+            "check_chat_invite",
+            vec![invite_hash.to_owned().encode()],
+            vec![Self::actor_kw(actor)],
+        )
     }
     fn import_chat_invite(&self, invite_hash: &str, actor: Option<i64>) -> Result<FakeChat, DomainError> {
-        self.invoke("import_chat_invite", vec![invite_hash.to_owned().encode()], vec![Self::actor_kw(actor)])
+        self.invoke(
+            "import_chat_invite",
+            vec![invite_hash.to_owned().encode()],
+            vec![Self::actor_kw(actor)],
+        )
     }
     fn invite_importers(
         &self,
@@ -1764,14 +2129,28 @@ impl FakeCloud for RemoteFakeTelegramCloud {
             ],
         )
     }
-    fn join_requests(&self, chat_id: i64, invite_hash: Option<&str>, actor: Option<i64>) -> Result<Vec<FakeInviteImporter>, DomainError> {
+    fn join_requests(
+        &self,
+        chat_id: i64,
+        invite_hash: Option<&str>,
+        actor: Option<i64>,
+    ) -> Result<Vec<FakeInviteImporter>, DomainError> {
         self.invoke(
             "join_requests",
             vec![chat_id.encode()],
-            vec![("invite_hash", invite_hash.map(str::to_owned).encode()), Self::actor_kw(actor)],
+            vec![
+                ("invite_hash", invite_hash.map(str::to_owned).encode()),
+                Self::actor_kw(actor),
+            ],
         )
     }
-    fn hide_join_request(&self, chat_id: i64, user_id: i64, approved: bool, actor: Option<i64>) -> Result<(), DomainError> {
+    fn hide_join_request(
+        &self,
+        chat_id: i64,
+        user_id: i64,
+        approved: bool,
+        actor: Option<i64>,
+    ) -> Result<(), DomainError> {
         self.invoke(
             "hide_join_request",
             vec![chat_id.encode(), user_id.encode()],
@@ -1779,7 +2158,11 @@ impl FakeCloud for RemoteFakeTelegramCloud {
         )
     }
     fn inject_fault(&self, kind: &str, seconds: f64) -> Result<(), DomainError> {
-        self.invoke("inject_fault", vec![kind.to_owned().encode()], vec![("seconds", seconds.encode())])
+        self.invoke(
+            "inject_fault",
+            vec![kind.to_owned().encode()],
+            vec![("seconds", seconds.encode())],
+        )
     }
     fn clear_fault(&self) -> Result<(), DomainError> {
         self.invoke("clear_fault", vec![], vec![])
@@ -1792,7 +2175,7 @@ impl FakeCloud for RemoteFakeTelegramCloud {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fake_telegram::cloud::tests::{CARLOS, BETO};
+    use crate::fake_telegram::cloud::tests::{BETO, CARLOS};
     use crate::fake_telegram::model::INVITE_REQUEST_SENT;
     use crate::fake_telegram::people::DEFAULT_USER_ID;
 
@@ -1818,26 +2201,55 @@ mod tests {
         let encoded = message.encode();
         assert_eq!(encoded["__dc"], "FakeMessage");
         assert_eq!(encoded["f"]["date"]["__dt"], "2026-09-21T14:13:20.250000+00:00");
-        assert_eq!(encoded["f"]["media"]["f"]["kind"], json!({"__enum": "TelegramMediaKind", "v": "photo"}));
-        assert_eq!(encoded["f"]["user_reactions"]["__tuple"][0]["__tuple"][0], DEFAULT_USER_ID);
-        let token = FakeLoginToken { token: vec![1, 2, 255], created_at: date, expires_at: date, approved_authorization_id: None };
+        assert_eq!(
+            encoded["f"]["media"]["f"]["kind"],
+            json!({"__enum": "TelegramMediaKind", "v": "photo"})
+        );
+        assert_eq!(
+            encoded["f"]["user_reactions"]["__tuple"][0]["__tuple"][0],
+            DEFAULT_USER_ID
+        );
+        let token = FakeLoginToken {
+            token: vec![1, 2, 255],
+            created_at: date,
+            expires_at: date,
+            approved_authorization_id: None,
+        };
         assert_eq!(FakeLoginToken::decode(&token.encode()).unwrap(), token);
         assert_eq!(token.encode()["f"]["token"]["__bytes"], "AQL/");
-        let rights = FakeAdminRights { post: true, invite: true, ..FakeAdminRights::default() };
+        let rights = FakeAdminRights {
+            post: true,
+            invite: true,
+            ..FakeAdminRights::default()
+        };
         assert_eq!(FakeAdminRights::decode(&rights.encode()).unwrap(), rights);
-        let options = FakeTelegramOptions { account: "beto".to_owned(), ..FakeTelegramOptions::default() };
+        let options = FakeTelegramOptions {
+            account: "beto".to_owned(),
+            ..FakeTelegramOptions::default()
+        };
         assert_eq!(FakeTelegramOptions::decode(&options.encode()).unwrap(), options);
         let mut folders = BTreeMap::new();
         folders.insert("Bento".to_owned(), vec![-1_i64, -2]);
-        assert_eq!(BTreeMap::<String, Vec<i64>>::decode(&folders.encode()).unwrap(), folders);
-        assert_eq!(<Option<(String, f64)>>::decode(&Some(("network".to_owned(), 1.5)).encode()).unwrap().unwrap().1, 1.5);
+        assert_eq!(
+            BTreeMap::<String, Vec<i64>>::decode(&folders.encode()).unwrap(),
+            folders
+        );
+        assert_eq!(
+            <Option<(String, f64)>>::decode(&Some(("network".to_owned(), 1.5)).encode())
+                .unwrap()
+                .unwrap()
+                .1,
+            1.5
+        );
         let upload = DocumentUpload::from_bytes(b"abc".to_vec(), "a.txt").with_kind(TelegramMediaKind::Document);
         assert_eq!(DocumentUpload::decode(&upload.encode()).unwrap(), upload);
         // A Python-encoded value with missing defaulted fields decodes.
         let python = json!({"__dc": "FakeChat", "f": {"id": -5, "kind": {"__enum": "TelegramChatKind", "v": "channel"},
                              "title": "Bento"}});
         assert_eq!(FakeChat::decode(&python).unwrap().kind, TelegramChatKind::Channel);
-        let error = decode_error(&encode_error(&crate::fake_telegram::model::telegram_error(INVITE_REQUEST_SENT)));
+        let error = decode_error(&encode_error(&crate::fake_telegram::model::telegram_error(
+            INVITE_REQUEST_SENT,
+        )));
         assert_eq!(error.details["reason"], INVITE_REQUEST_SENT);
         assert_eq!(encode_error(&error)["class"], "StorageUnavailableError");
     }
@@ -1868,7 +2280,10 @@ mod tests {
                     None,
                 )
                 .unwrap();
-            assert_eq!(remote.read_chat(chat.id, None).unwrap(), local.read_chat(chat.id, None).unwrap());
+            assert_eq!(
+                remote.read_chat(chat.id, None).unwrap(),
+                local.read_chat(chat.id, None).unwrap()
+            );
             let path = remote.document_path(chat.id, posted.id, None).unwrap();
             assert!(path.starts_with(&cache_dir));
             assert_eq!(std::fs::read(&path).unwrap(), b"cifrado");
@@ -1883,18 +2298,40 @@ mod tests {
             }
             assert_eq!(remote.folders(None).unwrap()["Bento"], vec![chat.id]);
             let invite = remote
-                .export_chat_invite(chat.id, &ExportInviteOptions { request_needed: true, ..Default::default() }, None)
+                .export_chat_invite(
+                    chat.id,
+                    &ExportInviteOptions {
+                        request_needed: true,
+                        ..Default::default()
+                    },
+                    None,
+                )
                 .unwrap();
             let error = remote.import_chat_invite(&invite.hash, Some(BETO)).unwrap_err();
             assert_eq!(error.details["reason"], INVITE_REQUEST_SENT);
             assert_eq!(remote.join_requests(chat.id, None, None).unwrap()[0].user_id, BETO);
             remote.hide_join_request(chat.id, BETO, true, None).unwrap();
             let promoted = remote
-                .edit_admin(chat.id, BETO, Some(&FakeAdminRights { post: true, ..FakeAdminRights::default() }), None)
+                .edit_admin(
+                    chat.id,
+                    BETO,
+                    Some(&FakeAdminRights {
+                        post: true,
+                        ..FakeAdminRights::default()
+                    }),
+                    None,
+                )
                 .unwrap();
             assert_eq!(promoted.role, ChatRole::Admin);
             let by_beto = remote
-                .post_message(chat.id, &PostMessageOptions { text: Some("hola".to_owned()), ..Default::default() }, Some(BETO))
+                .post_message(
+                    chat.id,
+                    &PostMessageOptions {
+                        text: Some("hola".to_owned()),
+                        ..Default::default()
+                    },
+                    Some(BETO),
+                )
                 .unwrap();
             assert_eq!(remote.message(chat.id, by_beto.id, None).unwrap(), Some(by_beto));
             assert!(remote.chat_signature(chat.id, None).unwrap().is_some());
@@ -1907,10 +2344,15 @@ mod tests {
             assert_eq!(remote.login_token(&token.token).unwrap(), None);
             // Raw protocol as the Python client sends it.
             let raw = remote
-                .post("/call", &json!({"method": "dialogs", "args": [], "kwargs": {"actor": DEFAULT_USER_ID}, "lease": null}))
+                .post(
+                    "/call",
+                    &json!({"method": "dialogs", "args": [], "kwargs": {"actor": DEFAULT_USER_ID}, "lease": null}),
+                )
                 .unwrap();
             assert_eq!(raw["result"]["__tuple"][0]["__dc"], "FakeChat");
-            let forbidden = remote.post("/call", &json!({"method": "_write_cloud", "args": [], "kwargs": {}})).unwrap_err();
+            let forbidden = remote
+                .post("/call", &json!({"method": "_write_cloud", "args": [], "kwargs": {}}))
+                .unwrap_err();
             assert_eq!(forbidden.code, "method_not_allowed");
         })
         .await

@@ -17,7 +17,9 @@ pub struct HostResources {
 pub fn host_resources() -> HostResources {
     static CACHE: OnceLock<HostResources> = OnceLock::new();
     *CACHE.get_or_init(|| HostResources {
-        cpu_cores: std::thread::available_parallelism().map(|cores| cores.get() as i64).unwrap_or(0),
+        cpu_cores: std::thread::available_parallelism()
+            .map(|cores| cores.get() as i64)
+            .unwrap_or(0),
         ram_bytes: physical_ram_bytes(),
     })
 }
@@ -35,11 +37,19 @@ fn platform_ram_bytes() -> Option<i64> {
 
 #[cfg(target_os = "macos")]
 fn platform_ram_bytes() -> Option<i64> {
-    let output = std::process::Command::new("/usr/sbin/sysctl").args(["-n", "hw.memsize"]).output().ok()?;
+    let output = std::process::Command::new("/usr/sbin/sysctl")
+        .args(["-n", "hw.memsize"])
+        .output()
+        .ok()?;
     if !output.status.success() {
         return None;
     }
-    String::from_utf8(output.stdout).ok()?.trim().parse::<i64>().ok().filter(|bytes| *bytes > 0)
+    String::from_utf8(output.stdout)
+        .ok()?
+        .trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|bytes| *bytes > 0)
 }
 
 #[cfg(target_os = "windows")]
@@ -57,10 +67,20 @@ fn platform_ram_bytes() -> Option<i64> {
     if !output.status.success() {
         return None;
     }
-    String::from_utf8(output.stdout).ok()?.trim().parse::<i64>().ok().filter(|bytes| *bytes > 0)
+    String::from_utf8(output.stdout)
+        .ok()?
+        .trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|bytes| *bytes > 0)
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "android",
+    target_os = "macos",
+    target_os = "windows"
+)))]
 fn platform_ram_bytes() -> Option<i64> {
     None
 }

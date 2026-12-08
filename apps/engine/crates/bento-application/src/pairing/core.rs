@@ -18,9 +18,7 @@ use tokio::time::Instant;
 
 use bento_domain::devices::{Device, DevicePlatform};
 use bento_domain::errors::DomainError;
-use bento_domain::pairing::{
-    PairingCode, PairingRole, PairingSession, PairingState, PairingTransport, can_transition,
-};
+use bento_domain::pairing::{PairingCode, PairingRole, PairingSession, PairingState, PairingTransport, can_transition};
 use bento_domain::security::{DeviceIdentity, VaultKeyring};
 use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::REMOVED_DEVICES;
@@ -95,7 +93,11 @@ impl std::fmt::Debug for PairingCore {
 
 /// Seconds (possibly negative or huge) as a `Duration` for timeouts.
 pub(crate) fn seconds(value: f64) -> Duration {
-    if value.is_finite() && value > 0.0 { Duration::from_secs_f64(value.min(1.0e9)) } else { Duration::ZERO }
+    if value.is_finite() && value > 0.0 {
+        Duration::from_secs_f64(value.min(1.0e9))
+    } else {
+        Duration::ZERO
+    }
 }
 
 impl PairingCore {
@@ -141,8 +143,14 @@ impl PairingCore {
         aad: &str,
     ) -> Result<VaultKeyring, Abort> {
         let invalid = || Abort::with(PairingState::Failed, "pairing_grant_invalid");
-        let plaintext = self.vault_crypto.open_sealed(identity, sealed, aad.as_bytes()).map_err(|_| invalid())?;
-        let keyring = self.vault_crypto.keyring_from_bytes(&plaintext).map_err(|_| invalid())?;
+        let plaintext = self
+            .vault_crypto
+            .open_sealed(identity, sealed, aad.as_bytes())
+            .map_err(|_| invalid())?;
+        let keyring = self
+            .vault_crypto
+            .keyring_from_bytes(&plaintext)
+            .map_err(|_| invalid())?;
         if keyring.vault_id != vault_id {
             return Err(invalid());
         }
@@ -200,9 +208,10 @@ impl PairingCore {
             Err(_) => return Ok(BTreeSet::new()),
         };
         Ok(match stored {
-            serde_json::Value::Array(items) => {
-                items.into_iter().filter_map(|item| item.as_str().map(str::to_owned)).collect()
-            }
+            serde_json::Value::Array(items) => items
+                .into_iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect(),
             _ => BTreeSet::new(),
         })
     }
@@ -241,7 +250,10 @@ impl PairingCore {
     pub(crate) async fn require_not_paired(&self) -> Result<VaultStatus, DomainError> {
         let status = self.vault.status().await?;
         if matches!(status.state, VaultState::Ready | VaultState::Bootstrapping) {
-            return Err(pairing_error_with("pairing_already_paired", "This device already has access to the vault"));
+            return Err(pairing_error_with(
+                "pairing_already_paired",
+                "This device already has access to the vault",
+            ));
         }
         Ok(status)
     }
@@ -253,7 +265,11 @@ impl PairingCore {
         };
         for device in self.devices.list(false).await? {
             if device.current {
-                return Ok(LocalDeviceInfo { name: device.name, platform: device.platform, app_version: info.app_version });
+                return Ok(LocalDeviceInfo {
+                    name: device.name,
+                    platform: device.platform,
+                    app_version: info.app_version,
+                });
             }
         }
         Ok(info)
@@ -354,9 +370,11 @@ impl PairingCore {
             let ids: Vec<i64> = std::mem::take(&mut data.cleanup_ids).into_iter().collect();
             (layout, ids)
         };
-        let result =
-            tokio::time::timeout(seconds(self.timeouts.cleanup), self.transport.delete_sync_messages(&layout, &ids))
-                .await;
+        let result = tokio::time::timeout(
+            seconds(self.timeouts.cleanup),
+            self.transport.delete_sync_messages(&layout, &ids),
+        )
+        .await;
         if !matches!(result, Ok(Ok(()))) {
             // Best-effort cleanup of Sync messages.
             tracing::warn!(target: LOG_TARGET, "pairing {} could not delete its Sync messages", session.id);
@@ -398,7 +416,10 @@ impl PairingCore {
             let (state, code) = if can_transition(data.state, state) {
                 (state, code.map(str::to_owned))
             } else {
-                (PairingState::Failed, Some(code.unwrap_or("pairing_internal").to_owned()))
+                (
+                    PairingState::Failed,
+                    Some(code.unwrap_or("pairing_internal").to_owned()),
+                )
             };
             let suffix = code.as_deref().map(|code| format!(" ({code})")).unwrap_or_default();
             tracing::info!(
@@ -413,7 +434,9 @@ impl PairingCore {
             if state != PairingState::Completed {
                 if let Some(code) = code {
                     data.error_message = Some(
-                        message.map(str::to_owned).unwrap_or_else(|| error_message(&code).unwrap_or("Pairing failed").to_owned()),
+                        message
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| error_message(&code).unwrap_or("Pairing failed").to_owned()),
                     );
                     data.error_code = Some(code);
                 }
@@ -425,7 +448,9 @@ impl PairingCore {
     }
 
     pub(crate) fn notify(&self, session: &Session) {
-        session.changed.send_modify(|version| *version = version.wrapping_add(1));
+        session
+            .changed
+            .send_modify(|version| *version = version.wrapping_add(1));
     }
 
     pub(crate) async fn wait_for_change(&self, session: &Session, timeout: f64) {
@@ -446,8 +471,11 @@ impl PairingCore {
         let data = session.data.lock();
         let terminal = data.state.terminal();
         let show_code = session.shows_code && !terminal;
-        let login_url =
-            if data.state == PairingState::NeedsTelegramLogin { data.telegram_login_url.clone() } else { None };
+        let login_url = if data.state == PairingState::NeedsTelegramLogin {
+            data.telegram_login_url.clone()
+        } else {
+            None
+        };
         PairingView {
             session: PairingSession {
                 id: session.id.clone(),
@@ -513,7 +541,11 @@ impl PairingCore {
             let expired: Vec<String> = sessions
                 .iter()
                 .filter(|(_, session)| {
-                    session.data.lock().finished_at.is_some_and(|finished| now.duration_since(finished) > retention)
+                    session
+                        .data
+                        .lock()
+                        .finished_at
+                        .is_some_and(|finished| now.duration_since(finished) > retention)
                 })
                 .map(|(id, _)| id.clone())
                 .collect();
@@ -523,7 +555,11 @@ impl PairingCore {
         let mut index = self.index.lock();
         for session in removed {
             if let Some(request_id) = &session.request_id {
-                if index.subscribers.get(request_id).is_some_and(|subscriber| Arc::ptr_eq(subscriber, &session)) {
+                if index
+                    .subscribers
+                    .get(request_id)
+                    .is_some_and(|subscriber| Arc::ptr_eq(subscriber, &session))
+                {
                     index.subscribers.remove(request_id);
                 }
             }

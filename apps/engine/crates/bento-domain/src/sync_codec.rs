@@ -6,8 +6,8 @@
 
 use base64::Engine;
 use base64::alphabet;
-use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, URL_SAFE_NO_PAD};
 use base64::engine::DecodePaddingMode;
+use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, URL_SAFE_NO_PAD};
 use serde_json::Value;
 
 use crate::errors::DomainError;
@@ -27,9 +27,14 @@ pub fn b64url_encode(data: &[u8]) -> String {
 
 /// Strict unpadded base64url (the format of every sync/keys payload field).
 pub fn b64url_decode(text: &str) -> Result<Vec<u8>, DomainError> {
-    let charset_ok = text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    let charset_ok = text
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
     if !charset_ok || text.len() % 4 == 1 {
-        return Err(DomainError::validation_failed("Expected an unpadded base64url string", None));
+        return Err(DomainError::validation_failed(
+            "Expected an unpadded base64url string",
+            None,
+        ));
     }
     let decoded = URL_SAFE_LENIENT
         .decode(text)
@@ -52,14 +57,20 @@ pub fn encode_vector(vector: &[f64]) -> String {
 pub fn decode_vector(text: &str, dimensions: i64) -> Result<Vec<f64>, DomainError> {
     let raw = b64url_decode(text)?;
     if dimensions < 1 || raw.len() as i64 != dimensions * 4 {
-        return Err(DomainError::validation_failed("Embedding vector does not match its dimensions", None));
+        return Err(DomainError::validation_failed(
+            "Embedding vector does not match its dimensions",
+            None,
+        ));
     }
     let vector: Vec<f64> = raw
         .chunks_exact(4)
         .map(|chunk| f64::from(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])))
         .collect();
     if !vector.iter().all(|value| value.is_finite()) {
-        return Err(DomainError::validation_failed("Embedding vector contains non-finite values", None));
+        return Err(DomainError::validation_failed(
+            "Embedding vector contains non-finite values",
+            None,
+        ));
     }
     Ok(vector)
 }
@@ -116,7 +127,11 @@ pub fn py_float_repr(value: f64) -> String {
         }
     } else {
         let exp = decpt - 1;
-        let mantissa = if digits.len() > 1 { format!("{}.{}", &digits[..1], &digits[1..]) } else { digits.clone() };
+        let mantissa = if digits.len() > 1 {
+            format!("{}.{}", &digits[..1], &digits[1..])
+        } else {
+            digits.clone()
+        };
         let exp_sign = if exp < 0 { '-' } else { '+' };
         format!("{mantissa}e{exp_sign}{:02}", exp.abs())
     };
@@ -124,7 +139,11 @@ pub fn py_float_repr(value: f64) -> String {
 }
 
 fn py_repr_str(value: &str) -> String {
-    let quote = if value.contains('\'') && !value.contains('"') { '"' } else { '\'' };
+    let quote = if value.contains('\'') && !value.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
     let mut out = String::with_capacity(value.len() + 2);
     out.push(quote);
     for c in value.chars() {
@@ -171,7 +190,10 @@ pub fn py_str(value: &Value) -> String {
         Value::Array(items) => format!("[{}]", items.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
         Value::Object(map) => format!(
             "{{{}}}",
-            map.iter().map(|(key, item)| format!("{}: {}", py_repr_str(key), py_repr(item))).collect::<Vec<_>>().join(", ")
+            map.iter()
+                .map(|(key, item)| format!("{}: {}", py_repr_str(key), py_repr(item)))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
     }
 }
@@ -229,7 +251,10 @@ pub fn py_float(value: &Value) -> Result<f64, PyConversionError> {
             if trimmed.is_empty() || trimmed.starts_with('_') || trimmed.ends_with('_') || trimmed.contains("__") {
                 return Err(PyConversionError::Value);
             }
-            trimmed.replace('_', "").parse::<f64>().map_err(|_| PyConversionError::Value)
+            trimmed
+                .replace('_', "")
+                .parse::<f64>()
+                .map_err(|_| PyConversionError::Value)
         }
         _ => Err(PyConversionError::Type),
     }

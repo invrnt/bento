@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 use bento_domain::errors::DomainError;
-use bento_domain::sync::{BootstrapProgress, SyncState, SyncStatus, MAX_CLOCK_SKEW_MS};
+use bento_domain::sync::{BootstrapProgress, MAX_CLOCK_SKEW_MS, SyncState, SyncStatus};
 use bento_domain::sync_state::{
     BOOTSTRAP, CAPTURE, CLOCK_SKEW, DEVICE_REMOVED, LAST_PULL_AT, LAST_PUSH_AT, LOOP, SYNC_REQUESTED_AT,
 };
@@ -16,7 +16,7 @@ use bento_ports::repositories::ClockPort;
 use bento_ports::sync::SyncStatusProviderPort;
 
 use crate::sync::ports::{SyncOutboxStorePort, SyncStateStorePort};
-use crate::sync::state::{parse_timestamp, SyncStateValues};
+use crate::sync::state::{SyncStateValues, parse_timestamp};
 
 pub const DEVICE_REMOVED_CODE: &str = "device_removed";
 pub const CLOCK_SKEW_CODE: &str = "clock_skew";
@@ -37,7 +37,13 @@ impl SyncStatusService {
         outbox: Arc<dyn SyncOutboxStorePort>,
         clock: Arc<dyn ClockPort>,
     ) -> Self {
-        Self { enabled, values: SyncStateValues::new(state.clone()), state, outbox, clock }
+        Self {
+            enabled,
+            values: SyncStateValues::new(state.clone()),
+            state,
+            outbox,
+            clock,
+        }
     }
 
     pub async fn status(&self) -> Result<SyncStatus, DomainError> {
@@ -159,7 +165,9 @@ fn clock_skew(value: Option<&Value>) -> Option<i64> {
 pub(crate) fn json_int(value: &Value) -> Option<i64> {
     match value {
         Value::Bool(flag) => Some(i64::from(*flag)),
-        Value::Number(number) => number.as_i64().or_else(|| number.as_f64().filter(|f| f.is_finite()).map(|f| f.trunc() as i64)),
+        Value::Number(number) => number
+            .as_i64()
+            .or_else(|| number.as_f64().filter(|f| f.is_finite()).map(|f| f.trunc() as i64)),
         Value::String(text) => crate::sync::state::parse_python_int(text),
         _ => None,
     }
@@ -169,13 +177,16 @@ fn bootstrap(value: Option<&Value>) -> Option<BootstrapProgress> {
     let map = value?.as_object()?;
     let done = json_int(map.get("done")?)?;
     let total = json_int(map.get("total")?)?;
-    Some(BootstrapProgress { done: done.max(0), total: total.max(0) })
+    Some(BootstrapProgress {
+        done: done.max(0),
+        total: total.max(0),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sync::test_support::{at, json_text, FixedClock, MemoryOutbox, MemorySyncState};
+    use crate::sync::test_support::{FixedClock, MemoryOutbox, MemorySyncState, at, json_text};
     use chrono::TimeZone;
     use chrono::Utc;
     use serde_json::json;
@@ -186,7 +197,10 @@ mod tests {
 
     async fn status_of(state: &Arc<MemorySyncState>, enabled: bool, pending: i64) -> SyncStatus {
         let outbox = MemoryOutbox::with_count(pending);
-        SyncStatusService::new(enabled, state.clone(), outbox, Arc::new(FixedClock(now()))).status().await.unwrap()
+        SyncStatusService::new(enabled, state.clone(), outbox, Arc::new(FixedClock(now())))
+            .status()
+            .await
+            .unwrap()
     }
 
     #[tokio::test]
@@ -195,7 +209,10 @@ mod tests {
         assert_eq!(status_of(&state, false, 0).await.state, SyncState::Disabled);
         // The worker never attached a vault.
         assert_eq!(status_of(&state, true, 0).await.state, SyncState::Disabled);
-        state.put("capture", &json_text(&json!({"vault_id": "vlt_1", "device_id": "dev_a"})));
+        state.put(
+            "capture",
+            &json_text(&json!({"vault_id": "vlt_1", "device_id": "dev_a"})),
+        );
         assert_eq!(status_of(&state, true, 3).await.state, SyncState::Idle);
         assert_eq!(status_of(&state, true, 3).await.pending_ops, 3);
     }
@@ -203,8 +220,14 @@ mod tests {
     #[tokio::test]
     async fn status_reports_bootstrap_progress_waiting_and_errors() {
         let state = MemorySyncState::new();
-        state.put("capture", &json_text(&json!({"vault_id": "vlt_1", "device_id": "dev_a"})));
-        state.put("loop", &json_text(&json!({"state": "syncing", "waiting_until": null, "error": null})));
+        state.put(
+            "capture",
+            &json_text(&json!({"vault_id": "vlt_1", "device_id": "dev_a"})),
+        );
+        state.put(
+            "loop",
+            &json_text(&json!({"state": "syncing", "waiting_until": null, "error": null})),
+        );
         state.put("bootstrap", &json_text(&json!({"done": 40, "total": 100})));
         state.put("last_pull_at", "2026-05-01T09:00:00+00:00");
         let status = status_of(&state, true, 0).await;
@@ -235,14 +258,23 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(state.value("sync_requested_at"), None);
-        SyncStatusService::new(true, state.clone(), MemoryOutbox::with_count(0), clock).request_sync().await.unwrap();
-        assert_eq!(state.value("sync_requested_at").as_deref(), Some("2026-05-01T09:00:00+00:00"));
+        SyncStatusService::new(true, state.clone(), MemoryOutbox::with_count(0), clock)
+            .request_sync()
+            .await
+            .unwrap();
+        assert_eq!(
+            state.value("sync_requested_at").as_deref(),
+            Some("2026-05-01T09:00:00+00:00")
+        );
     }
 
     #[tokio::test]
     async fn status_reports_a_skewed_clock_after_any_loop_failure() {
         let state = MemorySyncState::new();
-        state.put("capture", &json_text(&json!({"vault_id": "vlt_1", "device_id": "dev_a"})));
+        state.put(
+            "capture",
+            &json_text(&json!({"vault_id": "vlt_1", "device_id": "dev_a"})),
+        );
         state.put(
             "clock_skew",
             &json_text(&json!({"skew_ms": 3_600_000, "message_id": 9, "at": "2026-05-01T09:00:00+00:00"})),
@@ -263,7 +295,12 @@ mod tests {
         assert_eq!(status.clock_skew_ms, Some(3_600_000));
 
         state.remove("loop");
-        for stored in [json!({"skew_ms": 120_000}), json!({"skew_ms": "soon"}), json!({"skew_ms": true}), json!([])] {
+        for stored in [
+            json!({"skew_ms": 120_000}),
+            json!({"skew_ms": "soon"}),
+            json!({"skew_ms": true}),
+            json!([]),
+        ] {
             state.put("clock_skew", &json_text(&stored));
             let status = status_of(&state, true, 0).await;
             assert_eq!(status.error_code, None);
@@ -274,7 +311,10 @@ mod tests {
     #[tokio::test]
     async fn a_removed_device_is_paused() {
         let state = MemorySyncState::new();
-        state.put("capture", &json_text(&json!({"vault_id": "vlt_1", "device_id": "dev_a"})));
+        state.put(
+            "capture",
+            &json_text(&json!({"vault_id": "vlt_1", "device_id": "dev_a"})),
+        );
         state.put("device_removed", &json_text(&json!({"device_id": "dev_a"})));
         let status = status_of(&state, true, 2).await;
         assert_eq!(status.state, SyncState::Paused);

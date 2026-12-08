@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use bento_domain::assets::Asset;
 use bento_domain::drive::{DriveItem, DriveSort, Folder, SortOrder};
@@ -57,7 +57,13 @@ pub struct ListDriveItemsQuery {
 
 impl Default for ListDriveItemsQuery {
     fn default() -> Self {
-        Self { folder_id: None, cursor: None, limit: 50, sort: None, order: None }
+        Self {
+            folder_id: None,
+            cursor: None,
+            limit: 50,
+            sort: None,
+            order: None,
+        }
     }
 }
 
@@ -88,7 +94,12 @@ impl DriveUseCases {
         manifest: Arc<dyn ManifestJournalPort>,
         clock: Arc<dyn ClockPort>,
     ) -> Self {
-        Self { assets, folders, manifest, clock }
+        Self {
+            assets,
+            folders,
+            manifest,
+            clock,
+        }
     }
 
     pub async fn create_folder(&self, command: CreateFolderCommand) -> Result<Folder, DomainError> {
@@ -131,7 +142,12 @@ impl DriveUseCases {
             .folders
             .list_items(
                 query.folder_id.as_deref(),
-                ListItemsOptions { cursor: query.cursor, limit: query.limit, sort: query.sort, order: query.order },
+                ListItemsOptions {
+                    cursor: query.cursor,
+                    limit: query.limit,
+                    sort: query.sort,
+                    order: query.order,
+                },
             )
             .await?;
         Ok(ListDriveItemsResult { items, next_cursor })
@@ -205,7 +221,12 @@ impl DriveUseCases {
         let updated = asset.mark_deleted(self.clock.now());
         self.assets.save(&updated).await?;
         self.manifest
-            .append(ManifestEventType::AssetDeleted, ManifestEntityType::Asset, &updated.id, Map::new())
+            .append(
+                ManifestEventType::AssetDeleted,
+                ManifestEntityType::Asset,
+                &updated.id,
+                Map::new(),
+            )
             .await?;
         Ok(updated)
     }
@@ -218,28 +239,46 @@ impl DriveUseCases {
     }
 
     async fn require_asset(&self, asset_id: &str) -> Result<Asset, DomainError> {
-        self.assets.get(asset_id).await?.ok_or_else(|| DomainError::asset_not_found(asset_id))
+        self.assets
+            .get(asset_id)
+            .await?
+            .ok_or_else(|| DomainError::asset_not_found(asset_id))
     }
 
     async fn require_folder(&self, folder_id: &str) -> Result<Folder, DomainError> {
-        self.folders.get(folder_id).await?.ok_or_else(|| DomainError::folder_not_found(folder_id))
+        self.folders
+            .get(folder_id)
+            .await?
+            .ok_or_else(|| DomainError::folder_not_found(folder_id))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::photo_placement::test_fakes::{at, photo, Assets, Clock, Folders, Manifest, PhotoOptions};
+    use crate::photo_placement::test_fakes::{Assets, Clock, Folders, Manifest, PhotoOptions, at, photo};
 
     fn folder(id: &str, name: &str, parent: Option<&str>) -> Folder {
-        Folder::new(id, name, parent.map(str::to_string), at(2026, 1, 1, 0, 0), at(2026, 1, 1, 0, 0)).unwrap()
+        Folder::new(
+            id,
+            name,
+            parent.map(str::to_string),
+            at(2026, 1, 1, 0, 0),
+            at(2026, 1, 1, 0, 0),
+        )
+        .unwrap()
     }
 
     fn world(folders: Vec<Folder>, assets: Vec<Asset>) -> (DriveUseCases, Arc<Folders>, Arc<Assets>, Arc<Manifest>) {
         let folders = Folders::with(folders);
         let assets = Assets::with(assets);
         let manifest = Manifest::new();
-        let drive = DriveUseCases::new(assets.clone(), folders.clone(), manifest.clone(), Clock::at(at(2026, 2, 1, 0, 0)));
+        let drive = DriveUseCases::new(
+            assets.clone(),
+            folders.clone(),
+            manifest.clone(),
+            Clock::at(at(2026, 2, 1, 0, 0)),
+        );
         (drive, folders, assets, manifest)
     }
 
@@ -247,7 +286,10 @@ mod tests {
     async fn create_folder_checks_parent_and_records_manifest() {
         let (drive, folders, _, manifest) = world(vec![folder("folder_a", "Docs", None)], vec![]);
         let created = drive
-            .create_folder(CreateFolderCommand { name: "Nuevo".into(), parent_id: Some("folder_a".into()) })
+            .create_folder(CreateFolderCommand {
+                name: "Nuevo".into(),
+                parent_id: Some("folder_a".into()),
+            })
             .await
             .unwrap();
         assert_eq!(created.parent_id.as_deref(), Some("folder_a"));
@@ -257,24 +299,42 @@ mod tests {
         assert_eq!(events[0].3["name"], json!("Nuevo"));
         drop(events);
         let missing = drive
-            .create_folder(CreateFolderCommand { name: "x".into(), parent_id: Some("nope".into()) })
+            .create_folder(CreateFolderCommand {
+                name: "x".into(),
+                parent_id: Some("nope".into()),
+            })
             .await
             .unwrap_err();
         assert_eq!(missing.code, "folder_not_found");
-        let blank = drive.create_folder(CreateFolderCommand { name: "  ".into(), parent_id: None }).await.unwrap_err();
+        let blank = drive
+            .create_folder(CreateFolderCommand {
+                name: "  ".into(),
+                parent_id: None,
+            })
+            .await
+            .unwrap_err();
         assert_eq!(blank.code, "validation_failed");
     }
 
     #[tokio::test]
     async fn folders_cannot_move_into_their_descendants_or_themselves() {
-        let (drive, _, _, _) = world(vec![folder("folder_a", "A", None), folder("folder_b", "B", Some("folder_a"))], vec![]);
+        let (drive, _, _, _) = world(
+            vec![folder("folder_a", "A", None), folder("folder_b", "B", Some("folder_a"))],
+            vec![],
+        );
         let error = drive
-            .move_folder(MoveFolderCommand { folder_id: "folder_a".into(), parent_id: Some("folder_a".into()) })
+            .move_folder(MoveFolderCommand {
+                folder_id: "folder_a".into(),
+                parent_id: Some("folder_a".into()),
+            })
             .await
             .unwrap_err();
         assert_eq!(error.code, "invalid_folder_move");
         let moved = drive
-            .move_folder(MoveFolderCommand { folder_id: "folder_b".into(), parent_id: None })
+            .move_folder(MoveFolderCommand {
+                folder_id: "folder_b".into(),
+                parent_id: None,
+            })
             .await
             .unwrap();
         assert_eq!(moved.parent_id, None);
@@ -285,22 +345,35 @@ mod tests {
         let asset = photo("asset_1", at(2026, 1, 1, 0, 0), PhotoOptions::default());
         let (drive, _, assets, manifest) = world(vec![folder("folder_a", "Docs", None)], vec![asset]);
         let renamed = drive
-            .rename_asset(UpdateAssetCommand { asset_id: "asset_1".into(), filename: "nuevo.jpg".into() })
+            .rename_asset(UpdateAssetCommand {
+                asset_id: "asset_1".into(),
+                filename: "nuevo.jpg".into(),
+            })
             .await
             .unwrap();
         assert_eq!(renamed.filename, "nuevo.jpg");
         let moved = drive
-            .move_asset(MoveAssetCommand { asset_id: "asset_1".into(), folder_id: Some("folder_a".into()) })
+            .move_asset(MoveAssetCommand {
+                asset_id: "asset_1".into(),
+                folder_id: Some("folder_a".into()),
+            })
             .await
             .unwrap();
-        assert_eq!((moved.folder_id.as_deref(), moved.placement), (Some("folder_a"), Placement::Manual));
+        assert_eq!(
+            (moved.folder_id.as_deref(), moved.placement),
+            (Some("folder_a"), Placement::Manual)
+        );
         let trashed = drive.delete_asset("asset_1").await.unwrap();
         assert!(trashed.is_deleted());
         assert!(assets.get_now("asset_1").unwrap().is_deleted());
         let kinds: Vec<ManifestEventType> = manifest.events.lock().iter().map(|event| event.0).collect();
         assert_eq!(
             kinds,
-            vec![ManifestEventType::AssetUpdated, ManifestEventType::AssetUpdated, ManifestEventType::AssetDeleted]
+            vec![
+                ManifestEventType::AssetUpdated,
+                ManifestEventType::AssetUpdated,
+                ManifestEventType::AssetDeleted
+            ]
         );
         let missing = drive.delete_asset("nope").await.unwrap_err();
         assert_eq!(missing.code, "asset_not_found");
@@ -312,6 +385,9 @@ mod tests {
         let deleted = drive.delete_folder("folder_a").await.unwrap();
         assert!(deleted.is_deleted());
         assert!(folders.by_id.lock()["folder_a"].is_deleted());
-        assert_eq!(drive.delete_folder("folder_a").await.unwrap_err().code, "folder_not_found");
+        assert_eq!(
+            drive.delete_folder("folder_a").await.unwrap_err().code,
+            "folder_not_found"
+        );
     }
 }

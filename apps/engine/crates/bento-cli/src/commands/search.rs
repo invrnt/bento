@@ -10,7 +10,16 @@ use crate::context::Context;
 use crate::errors::CliError;
 use crate::output::Output;
 
-pub const SEARCH_TYPES: [&str; 8] = ["asset", "folder", "photo", "video", "document", "pdf_page", "ocr_block", "album"];
+pub const SEARCH_TYPES: [&str; 8] = [
+    "asset",
+    "folder",
+    "photo",
+    "video",
+    "document",
+    "pdf_page",
+    "ocr_block",
+    "album",
+];
 
 /// Python `str(value)`; a missing key reads as `None`.
 fn py_str(value: Option<&Value>) -> String {
@@ -51,9 +60,16 @@ pub async fn find(ctx: &mut Context) -> Result<i32, CliError> {
     params.insert("date_to".into(), json!(ctx.flag_str("date_to")));
     params.insert("limit".into(), json!(limit));
     let (items, next_cursor, last) = pages(ctx, "/search", params, follow, "items").await?;
-    let ids: Vec<String> =
-        items.iter().filter(|item| item.get("type").and_then(Value::as_str) != Some("album")).map(item_key).collect();
-    let known = if ids.is_empty() { Default::default() } else { paths_for(ctx, &ids).await? };
+    let ids: Vec<String> = items
+        .iter()
+        .filter(|item| item.get("type").and_then(Value::as_str) != Some("album"))
+        .map(item_key)
+        .collect();
+    let known = if ids.is_empty() {
+        Default::default()
+    } else {
+        paths_for(ctx, &ids).await?
+    };
     let enriched: Vec<Value> = items
         .into_iter()
         .map(|item| {
@@ -100,10 +116,16 @@ fn render(out: &mut Output, data: &Value) {
                 .collect()
         })
         .unwrap_or_default();
-    let headers: Vec<String> =
-        ["type", "name", "path", "reason", "id"].iter().map(|name| t.t(&format!("col.{name}"))).collect();
+    let headers: Vec<String> = ["type", "name", "path", "reason", "id"]
+        .iter()
+        .map(|name| t.t(&format!("col.{name}")))
+        .collect();
     out.table(&headers, &rows, Some(&t.t("find.empty")));
-    if data.get("next_cursor").and_then(Value::as_str).is_some_and(|cursor| !cursor.is_empty()) {
+    if data
+        .get("next_cursor")
+        .and_then(Value::as_str)
+        .is_some_and(|cursor| !cursor.is_empty())
+    {
         out.note(&t.t("ls.more"));
     }
 }
@@ -115,42 +137,72 @@ pub fn commands() -> Vec<Command> {
         summary_es: "Busca por nombre, metadatos, texto OCR (y significado si está activo)",
         runnable: true,
         args: vec![
-            arg(&["query"], "Text to search", "Texto a buscar", ArgOptions { nargs: Some("?"), ..Default::default() }),
+            arg(
+                &["query"],
+                "Text to search",
+                "Texto a buscar",
+                ArgOptions {
+                    nargs: Some("?"),
+                    ..Default::default()
+                },
+            ),
             arg(
                 &["--in"],
                 "Only inside this folder",
                 "Solo dentro de esta carpeta",
-                ArgOptions { dest: Some("within"), metavar: Some("PATH"), ..Default::default() },
+                ArgOptions {
+                    dest: Some("within"),
+                    metavar: Some("PATH"),
+                    ..Default::default()
+                },
             ),
             arg(
                 &["--type"],
                 "Result type",
                 "Tipo de resultado",
-                ArgOptions { choices: Some(SEARCH_TYPES.to_vec()), ..Default::default() },
+                ArgOptions {
+                    choices: Some(SEARCH_TYPES.to_vec()),
+                    ..Default::default()
+                },
             ),
             arg(
                 &["--from"],
                 "From date (YYYY-MM-DD)",
                 "Desde la fecha (AAAA-MM-DD)",
-                ArgOptions { dest: Some("date_from"), metavar: Some("DATE"), ..Default::default() },
+                ArgOptions {
+                    dest: Some("date_from"),
+                    metavar: Some("DATE"),
+                    ..Default::default()
+                },
             ),
             arg(
                 &["--to"],
                 "Until date (YYYY-MM-DD)",
                 "Hasta la fecha (AAAA-MM-DD)",
-                ArgOptions { dest: Some("date_to"), metavar: Some("DATE"), ..Default::default() },
+                ArgOptions {
+                    dest: Some("date_to"),
+                    metavar: Some("DATE"),
+                    ..Default::default()
+                },
             ),
             arg(
                 &["--limit"],
                 "Results per page (1-100)",
                 "Resultados por página (1-100)",
-                ArgOptions { type_: Some("int"), default: Some(json!(50)), ..Default::default() },
+                ArgOptions {
+                    type_: Some("int"),
+                    default: Some(json!(50)),
+                    ..Default::default()
+                },
             ),
             arg(
                 &["--all"],
                 "Follow cursors",
                 "Sigue los cursores",
-                ArgOptions { action: Some("store_true"), ..Default::default() },
+                ArgOptions {
+                    action: Some("store_true"),
+                    ..Default::default()
+                },
             ),
         ],
         output: "SearchResults",

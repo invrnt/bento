@@ -19,20 +19,20 @@ use serde_json::{Map, Value};
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
+use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::error::{CapacityError, Error as WsError};
 use tokio_tungstenite::tungstenite::http::header::{HeaderValue, USER_AGENT};
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{connect_async_with_config, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_config};
 
 use bento_domain::errors::DomainError;
 use bento_domain::pairing::{PairingRole, RoomMode};
 use bento_ports::pairing::{PairingChannelPort, PairingRelayPort};
 
 use crate::pairing::frames::{
-    health_url, is_relay_error_code, normalize_relay_url, pairing_error_code, parse_control_frame, room_url,
-    RelayEvent, RelayFrameType, CLOSE_COMMAND, CLOSE_EXPIRED, MAX_FRAMES_PER_SIDE, MAX_FRAME_BYTES,
+    CLOSE_COMMAND, CLOSE_EXPIRED, MAX_FRAME_BYTES, MAX_FRAMES_PER_SIDE, RelayEvent, RelayFrameType, health_url,
+    is_relay_error_code, normalize_relay_url, pairing_error_code, parse_control_frame, room_url,
 };
 
 const LOGGER: &str = "bento.pairing.relay";
@@ -63,17 +63,29 @@ fn message_for(code: &str) -> &'static str {
 
 /// `PairingError(code, message)` with the user-facing message of `code`.
 pub fn relay_error(code: &str) -> DomainError {
-    DomainError { code: code.to_string(), message: message_for(code).to_string(), details: Map::new() }
+    DomainError {
+        code: code.to_string(),
+        message: message_for(code).to_string(),
+        details: Map::new(),
+    }
 }
 
 fn unavailable(message: String, reason: &str) -> DomainError {
     let mut details = Map::new();
     details.insert("reason".to_string(), Value::from(reason));
-    DomainError { code: "pairing_relay_unavailable".to_string(), message, details }
+    DomainError {
+        code: "pairing_relay_unavailable".to_string(),
+        message,
+        details,
+    }
 }
 
 fn validation_failed(message: &str) -> DomainError {
-    DomainError { code: "validation_failed".to_string(), message: message.to_string(), details: Map::new() }
+    DomainError {
+        code: "validation_failed".to_string(),
+        message: message.to_string(),
+        details: Map::new(),
+    }
 }
 
 fn seconds(value: f64) -> Duration {
@@ -216,7 +228,11 @@ impl WebSocketPairingChannel {
         let (status, _) = watch::channel(RoomStatus::default());
         let (welcome, _) = watch::channel(None);
         let (inbox_tx, inbox_rx) = mpsc::unbounded_channel();
-        let shared = Arc::new(Shared { status, welcome, inbox: inbox_tx });
+        let shared = Arc::new(Shared {
+            status,
+            welcome,
+            inbox: inbox_tx,
+        });
         let sink = Arc::new(tokio::sync::Mutex::new(sink));
         let reader = tokio::spawn(read(Arc::clone(&shared), source, Arc::clone(&sink), close_timeout));
         Self {
@@ -262,7 +278,9 @@ impl WebSocketPairingChannel {
         }
         let mut receiver = self.shared.status.subscribe();
         let _ = tokio::time::timeout(seconds(timeout_seconds), async {
-            let _ = receiver.wait_for(|status| status.peer_joined || status.ended.is_some()).await;
+            let _ = receiver
+                .wait_for(|status| status.peer_joined || status.ended.is_some())
+                .await;
         })
         .await;
         if self.shared.peer_joined() {
@@ -472,7 +490,10 @@ pub struct WebSocketPairingRelayOptions {
 
 impl Default for WebSocketPairingRelayOptions {
     fn default() -> Self {
-        Self { open_timeout: DEFAULT_OPEN_TIMEOUT, health_timeout: DEFAULT_HEALTH_TIMEOUT }
+        Self {
+            open_timeout: DEFAULT_OPEN_TIMEOUT,
+            health_timeout: DEFAULT_HEALTH_TIMEOUT,
+        }
     }
 }
 
@@ -499,7 +520,12 @@ impl WebSocketPairingRelay {
                 (String::new(), Some(error.message))
             }
         };
-        Self { relay_url, invalid_reason, open_timeout: options.open_timeout, health_timeout: options.health_timeout }
+        Self {
+            relay_url,
+            invalid_reason,
+            open_timeout: options.open_timeout,
+            health_timeout: options.health_timeout,
+        }
     }
 
     pub fn configured(&self) -> bool {
@@ -520,21 +546,33 @@ impl WebSocketPairingRelay {
         mode: Option<RoomMode>,
     ) -> Result<WebSocketPairingChannel, DomainError> {
         if let Some(reason) = &self.invalid_reason {
-            return Err(unavailable(format!("The pairing relay is misconfigured: {reason}"), "relay_url_invalid"));
+            return Err(unavailable(
+                format!("The pairing relay is misconfigured: {reason}"),
+                "relay_url_invalid",
+            ));
         }
         if self.relay_url.is_empty() {
-            return Err(unavailable("The pairing relay is disabled".to_string(), "relay_not_configured"));
+            return Err(unavailable(
+                "The pairing relay is disabled".to_string(),
+                "relay_not_configured",
+            ));
         }
         let uri = room_url(&self.relay_url, nameplate, role, mode)
             .map_err(|_| validation_failed("Invalid pairing nameplate"))?;
-        let mut request = uri.into_client_request().map_err(|_| relay_error("pairing_relay_unavailable"))?;
-        request.headers_mut().insert(USER_AGENT, HeaderValue::from_static("Bento"));
+        let mut request = uri
+            .into_client_request()
+            .map_err(|_| relay_error("pairing_relay_unavailable"))?;
+        request
+            .headers_mut()
+            .insert(USER_AGENT, HeaderValue::from_static("Bento"));
         let config = WebSocketConfig::default()
             .max_message_size(Some(MAX_FRAME_BYTES))
             .max_frame_size(Some(MAX_FRAME_BYTES));
-        let connected =
-            tokio::time::timeout(seconds(self.open_timeout), connect_async_with_config(request, Some(config), false))
-                .await;
+        let connected = tokio::time::timeout(
+            seconds(self.open_timeout),
+            connect_async_with_config(request, Some(config), false),
+        )
+        .await;
         let connection = match connected {
             Err(_) => return Err(relay_error("pairing_relay_unavailable")),
             Ok(Err(WsError::Http(response))) => {
@@ -559,7 +597,11 @@ impl WebSocketPairingRelay {
 }
 
 async fn health_ok(url: &str, timeout: f64) -> bool {
-    let client = match reqwest::Client::builder().timeout(seconds(timeout)).user_agent("Bento").build() {
+    let client = match reqwest::Client::builder()
+        .timeout(seconds(timeout))
+        .user_agent("Bento")
+        .build()
+    {
         Ok(client) => client,
         Err(_) => return false,
     };
@@ -610,8 +652,8 @@ mod tests {
 
     use tokio::net::TcpListener;
     use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
-    use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
     use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+    use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
     use super::*;
 
@@ -692,7 +734,10 @@ mod tests {
         });
         let fail = |outbox: &Outbox, code: &str| {
             let _ = outbox.send(json_text(serde_json::json!({"type": "error", "code": code})));
-            let _ = outbox.send(Message::Close(Some(CloseFrame { code: CloseCode::from(4001), reason: code.into() })));
+            let _ = outbox.send(Message::Close(Some(CloseFrame {
+                code: CloseCode::from(4001),
+                reason: code.into(),
+            })));
         };
         let expires = "2030-01-01T00:00:00.000Z";
         let opener = mode == "open";
@@ -710,7 +755,10 @@ mod tests {
                     None
                 }
             } else {
-                let open = room.opener_role.as_deref().is_some_and(|opener_role| opener_role != role);
+                let open = room
+                    .opener_role
+                    .as_deref()
+                    .is_some_and(|opener_role| opener_role != role);
                 if room.burned || room.joiner.is_some() {
                     Some("room_full")
                 } else if !open {
@@ -734,7 +782,11 @@ mod tests {
         }
         let peer = |relay: &RelayState| -> Option<Outbox> {
             let room = relay.rooms.get(&nameplate)?;
-            if opener { room.joiner.clone() } else { room.opener.clone() }
+            if opener {
+                room.joiner.clone()
+            } else {
+                room.opener.clone()
+            }
         };
         let burn = |relay: &mut RelayState| {
             if let Some(room) = relay.rooms.get_mut(&nameplate) {
@@ -794,7 +846,13 @@ mod tests {
     }
 
     fn relay(url: &str) -> WebSocketPairingRelay {
-        WebSocketPairingRelay::new(url, WebSocketPairingRelayOptions { open_timeout: 5.0, health_timeout: 1.0 })
+        WebSocketPairingRelay::new(
+            url,
+            WebSocketPairingRelayOptions {
+                open_timeout: 5.0,
+                health_timeout: 1.0,
+            },
+        )
     }
 
     #[tokio::test]
@@ -820,7 +878,11 @@ mod tests {
 
         guest.send(b"\x03last").await.unwrap();
         guest.close().await;
-        assert_eq!(host.receive(1.0).await.unwrap(), b"\x03last", "frames sent before the peer left come first");
+        assert_eq!(
+            host.receive(1.0).await.unwrap(),
+            b"\x03last",
+            "frames sent before the peer left come first"
+        );
         assert_eq!(host.receive(1.0).await.unwrap_err().code, "pairing_peer_left");
         assert!(host.receive(0.01).await.is_err());
         assert!(double.state.lock().rooms["K7Q2"].burned);
@@ -833,13 +895,25 @@ mod tests {
     async fn reverse_mode_guest_opens_and_host_joins() {
         let double = RelayDouble::start().await;
         let client = relay(&double.url);
-        let missing = client.open_room("RV01", PairingRole::Host, Some(RoomMode::Join)).await.unwrap_err();
+        let missing = client
+            .open_room("RV01", PairingRole::Host, Some(RoomMode::Join))
+            .await
+            .unwrap_err();
         assert_eq!(missing.code, "pairing_room_not_found");
-        let guest = client.open_room("RV01", PairingRole::Guest, Some(RoomMode::Open)).await.unwrap();
+        let guest = client
+            .open_room("RV01", PairingRole::Guest, Some(RoomMode::Open))
+            .await
+            .unwrap();
         assert!(!guest.wait_for_peer(0.05).await.unwrap());
         let same_role = client.open_room("RV01", PairingRole::Guest, None).await.unwrap_err();
-        assert_eq!(same_role.code, "pairing_room_not_found", "a guest cannot join a guest-opened room");
-        let host = client.open_room("RV01", PairingRole::Host, Some(RoomMode::Join)).await.unwrap();
+        assert_eq!(
+            same_role.code, "pairing_room_not_found",
+            "a guest cannot join a guest-opened room"
+        );
+        let host = client
+            .open_room("RV01", PairingRole::Host, Some(RoomMode::Join))
+            .await
+            .unwrap();
         assert!(guest.wait_for_peer(1.0).await.unwrap() && host.wait_for_peer(1.0).await.unwrap());
         host.send(b"\x01hi").await.unwrap();
         assert_eq!(guest.receive(1.0).await.unwrap(), b"\x01hi");
@@ -852,16 +926,31 @@ mod tests {
         let double = RelayDouble::start().await;
         let client = relay(&double.url);
         assert_eq!(
-            client.open_room("ABCD", PairingRole::Guest, None).await.unwrap_err().code,
+            client
+                .open_room("ABCD", PairingRole::Guest, None)
+                .await
+                .unwrap_err()
+                .code,
             "pairing_room_not_found"
         );
         let host = client.open_room("ABCD", PairingRole::Host, None).await.unwrap();
         assert_eq!(
-            client.open_room("ABCD", PairingRole::Host, None).await.unwrap_err().code,
+            client
+                .open_room("ABCD", PairingRole::Host, None)
+                .await
+                .unwrap_err()
+                .code,
             "pairing_nameplate_taken"
         );
         let guest = client.open_room("ABCD", PairingRole::Guest, None).await.unwrap();
-        assert_eq!(client.open_room("ABCD", PairingRole::Guest, None).await.unwrap_err().code, "pairing_room_full");
+        assert_eq!(
+            client
+                .open_room("ABCD", PairingRole::Guest, None)
+                .await
+                .unwrap_err()
+                .code,
+            "pairing_room_full"
+        );
         guest.close().await;
         host.close().await;
     }
@@ -874,7 +963,10 @@ mod tests {
         assert_eq!(host.send(b"\x01too early").await.unwrap_err().code, "pairing_protocol");
         let guest = client.open_room("MX01", PairingRole::Guest, None).await.unwrap();
         host.wait_for_peer(1.0).await.unwrap();
-        assert_eq!(host.send(&vec![b'x'; MAX_FRAME_BYTES + 1]).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            host.send(&vec![b'x'; MAX_FRAME_BYTES + 1]).await.unwrap_err().code,
+            "validation_failed"
+        );
         assert_eq!(host.send(b"").await.unwrap_err().code, "validation_failed");
         host.send(&vec![b'x'; MAX_FRAME_BYTES]).await.unwrap();
         assert_eq!(guest.receive(1.0).await.unwrap().len(), MAX_FRAME_BYTES);
@@ -902,7 +994,10 @@ mod tests {
     #[tokio::test]
     async fn unreachable_relay_and_configuration() {
         let unreachable = relay("ws://127.0.0.1:9");
-        let down = unreachable.open_room("RT03", PairingRole::Host, None).await.unwrap_err();
+        let down = unreachable
+            .open_room("RT03", PairingRole::Host, None)
+            .await
+            .unwrap_err();
         assert_eq!(down.code, "pairing_relay_unavailable");
         assert!(!unreachable.available().await);
 
@@ -917,6 +1012,13 @@ mod tests {
 
         let double = RelayDouble::start().await;
         let client = relay(&double.url);
-        assert_eq!(client.open_room("k7q2", PairingRole::Host, None).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            client
+                .open_room("k7q2", PairingRole::Host, None)
+                .await
+                .unwrap_err()
+                .code,
+            "validation_failed"
+        );
     }
 }

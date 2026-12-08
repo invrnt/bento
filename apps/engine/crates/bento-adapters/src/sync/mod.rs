@@ -82,10 +82,21 @@ impl SQLiteSyncAdapters {
             now_ms,
             now,
         } = options;
-        let index = Arc::new(AssetIndexData::new(db.clone(), clock, vector_dimensions, legacy_provider, active_space));
+        let index = Arc::new(AssetIndexData::new(
+            db.clone(),
+            clock,
+            vector_dimensions,
+            legacy_provider,
+            active_space,
+        ));
         Self {
             state: Arc::new(SQLiteSyncStateStore::with_clock(db.clone(), &space_id, now.clone())),
-            outbox: Arc::new(SQLiteSyncOutbox::with_clock(db.clone(), &space_id, now_ms.clone(), now.clone())),
+            outbox: Arc::new(SQLiteSyncOutbox::with_clock(
+                db.clone(),
+                &space_id,
+                now_ms.clone(),
+                now.clone(),
+            )),
             hlc: Arc::new(SQLiteHlcSource::with_clock(db.clone(), now_ms.clone(), now.clone())),
             holds: Arc::new(SQLiteHoldState::new(db.clone())),
             applier: Arc::new(SQLiteSyncApplier::with_clock(
@@ -97,7 +108,13 @@ impl SQLiteSyncAdapters {
                 now.clone(),
             )),
             snapshots: Arc::new(SQLiteSnapshotSource::new(db.clone(), index.clone(), &space_id)),
-            publisher: Arc::new(SQLiteFullStatePublisher::with_clock(db, index.clone(), &space_id, now_ms, now)),
+            publisher: Arc::new(SQLiteFullStatePublisher::with_clock(
+                db,
+                index.clone(),
+                &space_id,
+                now_ms,
+                now,
+            )),
             index,
             space_id,
         }
@@ -123,7 +140,10 @@ mod tests {
         let adapters = SQLiteSyncAdapters::create(
             test.db.clone(),
             Arc::new(Clock),
-            SQLiteSyncAdaptersOptions { space_id: "spc_family".into(), ..Default::default() },
+            SQLiteSyncAdaptersOptions {
+                space_id: "spc_family".into(),
+                ..Default::default()
+            },
         );
         assert_eq!(adapters.space_id, "spc_family");
         assert_eq!(adapters.state.space_id(), "spc_family");

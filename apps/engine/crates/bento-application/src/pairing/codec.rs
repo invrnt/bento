@@ -50,7 +50,10 @@ const LENIENT_B64URL: GeneralPurpose = GeneralPurpose::new(
 );
 
 pub(crate) const ERROR_MESSAGES: &[(&str, &str)] = &[
-    ("pairing_code_mismatch", "The pairing code does not match on both devices"),
+    (
+        "pairing_code_mismatch",
+        "The pairing code does not match on both devices",
+    ),
     ("pairing_peer_left", "The other device left the pairing"),
     ("pairing_timeout", "The other device did not answer in time"),
     ("pairing_expired", "The pairing code expired"),
@@ -59,8 +62,14 @@ pub(crate) const ERROR_MESSAGES: &[(&str, &str)] = &[
     ("pairing_relay_unavailable", "The pairing relay is unreachable"),
     ("pairing_rate_limited", "Too many pairing attempts; wait a minute"),
     ("pairing_protocol", "The other device sent an invalid pairing message"),
-    ("pairing_grant_invalid", "The vault access sent by the other device is invalid"),
-    ("pairing_commitment_mismatch", "The new device's keys do not match its request"),
+    (
+        "pairing_grant_invalid",
+        "The vault access sent by the other device is invalid",
+    ),
+    (
+        "pairing_commitment_mismatch",
+        "The new device's keys do not match its request",
+    ),
     ("pairing_request_taken", "Another device answered this request"),
     (
         "pairing_vault_ambiguous",
@@ -75,16 +84,24 @@ pub(crate) const ERROR_MESSAGES: &[(&str, &str)] = &[
 ];
 
 /// `pairing_relay_unavailable` with `details.reason = "relay_outdated"`: the relay ignores `mode=open` for guests.
-pub(crate) const RELAY_OUTDATED_MESSAGE: &str = "The pairing relay does not support showing the code on the new device yet";
+pub(crate) const RELAY_OUTDATED_MESSAGE: &str =
+    "The pairing relay does not support showing the code on the new device yet";
 
 /// The user-facing message of a pairing error code (`"Pairing failed"` for unknown codes).
 pub(crate) fn error_message(code: &str) -> Option<&'static str> {
-    ERROR_MESSAGES.iter().find(|(known, _)| *known == code).map(|(_, message)| *message)
+    ERROR_MESSAGES
+        .iter()
+        .find(|(known, _)| *known == code)
+        .map(|(_, message)| *message)
 }
 
 /// A `DomainError` with an empty `details` map (the shape of every `PairingError`).
 pub(crate) fn domain_error(code: &str, message: &str) -> DomainError {
-    DomainError { code: code.to_owned(), message: message.to_owned(), details: Map::new() }
+    DomainError {
+        code: code.to_owned(),
+        message: message.to_owned(),
+        details: Map::new(),
+    }
 }
 
 /// `PairingError(code, message)` from Python: a `DomainError` whose code starts with `pairing_`.
@@ -102,7 +119,11 @@ pub(crate) fn validation_failed(message: &str) -> DomainError {
 }
 
 pub(crate) fn validation_failed_with(message: &str, details: Map<String, Value>) -> DomainError {
-    DomainError { code: "validation_failed".to_owned(), message: message.to_owned(), details }
+    DomainError {
+        code: "validation_failed".to_owned(),
+        message: message.to_owned(),
+        details,
+    }
 }
 
 // Encoding helpers ---------------------------------------------------------------------------------
@@ -116,7 +137,9 @@ pub fn b64url_decode(value: &str, max_bytes: usize) -> Result<Vec<u8>, DomainErr
     if body.len() % 4 == 1 {
         return Err(validation_failed("Invalid base64url value"));
     }
-    let decoded = LENIENT_B64URL.decode(body).map_err(|_| validation_failed("Invalid base64url value"))?;
+    let decoded = LENIENT_B64URL
+        .decode(body)
+        .map_err(|_| validation_failed("Invalid base64url value"))?;
     if decoded.len() > max_bytes {
         return Err(validation_failed("Value is too large"));
     }
@@ -152,7 +175,9 @@ pub fn generate_pairing_code() -> PairingCode {
     let alphabet: Vec<char> = CROCKFORD_ALPHABET.chars().collect();
     let mut rng = rand::rng();
     let mut pick = |count: usize| -> String {
-        (0..count).map(|_| alphabet[rng.random_range(0..alphabet.len())]).collect()
+        (0..count)
+            .map(|_| alphabet[rng.random_range(0..alphabet.len())])
+            .collect()
     };
     let nameplate = pick(4);
     let secret = pick(8);
@@ -211,16 +236,24 @@ pub(crate) fn is_invalid_name_char(c: char) -> bool {
 
 /// Python `str.isprintable()`: no `C*` or `Z*` characters except the ASCII space.
 pub(crate) fn is_printable(text: &str) -> bool {
-    text.chars().all(|c| c == ' ' || !(is_invalid_name_char(c) || is_python_whitespace(c)))
+    text.chars()
+        .all(|c| c == ' ' || !(is_invalid_name_char(c) || is_python_whitespace(c)))
 }
 
 /// Trimmed, single-spaced, 1..64 characters, without control or format characters.
 pub fn normalize_device_name(value: &str) -> Result<String, DomainError> {
-    let name = value.split(is_python_whitespace).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
+    let name = value
+        .split(is_python_whitespace)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     if name.is_empty() || name.chars().count() > MAX_DEVICE_NAME_CHARS {
         let mut details = Map::new();
         details.insert("max_length".to_owned(), Value::from(MAX_DEVICE_NAME_CHARS as i64));
-        return Err(validation_failed_with("Device name must have 1 to 64 characters", details));
+        return Err(validation_failed_with(
+            "Device name must have 1 to 64 characters",
+            details,
+        ));
     }
     if name.chars().any(is_invalid_name_char) {
         return Err(validation_failed("Device name contains invalid characters"));
@@ -254,7 +287,10 @@ mod tests {
 
     #[test]
     fn base64url_round_trip_and_hostile_values() {
-        assert_eq!(b64url_decode(&b64url_encode(b"\xff\x00"), 2).unwrap(), b"\xff\x00".to_vec());
+        assert_eq!(
+            b64url_decode(&b64url_encode(b"\xff\x00"), 2).unwrap(),
+            b"\xff\x00".to_vec()
+        );
         for bad in ["a", "a+b/", "abc$", &"A".repeat(100)] {
             assert_eq!(b64url_decode(bad, 8).unwrap_err().code, "validation_failed", "{bad}");
         }
@@ -291,10 +327,17 @@ mod tests {
             assert!(parts.concat().chars().all(|c| CROCKFORD_ALPHABET.contains(c)));
             assert!(!text.chars().any(|c| "ILOU".contains(c)));
             assert_eq!(PairingCode::parse(&text).unwrap().format(), text);
-            assert_eq!(PairingCode::parse(&PairingCode::parse(&text).unwrap().link()).unwrap().format(), text);
+            assert_eq!(
+                PairingCode::parse(&PairingCode::parse(&text).unwrap().link())
+                    .unwrap()
+                    .format(),
+                text
+            );
         }
         assert_eq!(
-            PairingCode::parse("https://bento.example/join/#v=1&c=K7Q2-MXR9-T4WA").unwrap().format(),
+            PairingCode::parse("https://bento.example/join/#v=1&c=K7Q2-MXR9-T4WA")
+                .unwrap()
+                .format(),
             "K7Q2-MXR9-T4WA"
         );
     }

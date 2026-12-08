@@ -37,8 +37,12 @@ pub const POLICY_CAMERA_AUTO_KEY: &str = "backup.camera_auto";
 pub const POLICY_INCLUDE_VIDEOS_KEY: &str = "backup.include_videos";
 pub const MEDIA_RECONCILED_AT_KEY: &str = "backup.media.reconciled_at";
 pub const MEDIA_ACCESS_KEY: &str = "backup.media.access";
-const DEVICE_POLICY_KEYS: [&str; 4] =
-    [POLICY_PAUSED_KEY, POLICY_ON_BATTERY_KEY, POLICY_CAMERA_AUTO_KEY, POLICY_INCLUDE_VIDEOS_KEY];
+const DEVICE_POLICY_KEYS: [&str; 4] = [
+    POLICY_PAUSED_KEY,
+    POLICY_ON_BATTERY_KEY,
+    POLICY_CAMERA_AUTO_KEY,
+    POLICY_INCLUDE_VIDEOS_KEY,
+];
 pub const PAUSE_ON_BATTERY_SETTING: &str = "backup_pause_on_battery";
 pub const BANDWIDTH_SETTING: &str = "backup_bandwidth_limit_kbps";
 const PENDING_STATES: [BackupFileState; 2] = [BackupFileState::Pending, BackupFileState::Uploading];
@@ -59,7 +63,10 @@ pub(crate) const FILE_COLUMNS: &str = "backup_files.source_id, backup_files.rela
      backup_files.updated_at, backup_files.source_key";
 
 fn state_values(states: &[BackupFileState]) -> Vec<Value> {
-    states.iter().map(|state| Value::Text(state.as_str().to_owned())).collect()
+    states
+        .iter()
+        .map(|state| Value::Text(state.as_str().to_owned()))
+        .collect()
 }
 
 pub struct SQLiteBackupSourceRepository {
@@ -87,7 +94,9 @@ impl SQLiteBackupSourceRepository {
     pub async fn get(&self, source_id: &str) -> Result<Option<BackupSource>, DomainError> {
         self.db.read(|conn| {
             let sql = format!("SELECT {SOURCE_COLUMNS} FROM backup_sources WHERE id = ?");
-            conn.query_row(&sql, [source_id], source_from_row).optional().map_err(sql_err)
+            conn.query_row(&sql, [source_id], source_from_row)
+                .optional()
+                .map_err(sql_err)
         })
     }
 
@@ -108,7 +117,10 @@ impl SQLiteBackupSourceRepository {
                     ("kind", Value::Text(source.kind.as_str().to_owned())),
                     ("bucket_id", opt_text(source.bucket_id.as_deref())),
                     ("since_ms", source.since_ms.map_or(Value::Null, Value::Integer)),
-                    ("bucket_kind", opt_text(source.bucket_kind.as_ref().map(|kind| kind.as_str()))),
+                    (
+                        "bucket_kind",
+                        opt_text(source.bucket_kind.as_ref().map(|kind| kind.as_str())),
+                    ),
                     ("one_shot", Value::Integer(i64::from(source.one_shot))),
                 ],
             )
@@ -120,7 +132,8 @@ impl SQLiteBackupSourceRepository {
     pub async fn delete(&self, source_id: &str) -> Result<(), DomainError> {
         self.db.write(|conn| {
             let key = [Value::Text(source_id.to_owned())];
-            conn.delete_where("backup_files", "source_id = ?", &key).map_err(db_err)?;
+            conn.delete_where("backup_files", "source_id = ?", &key)
+                .map_err(db_err)?;
             conn.delete_where("backup_sources", "id = ?", &key).map_err(db_err)?;
             Ok(())
         })
@@ -158,7 +171,9 @@ impl SQLiteBackupFileRepository {
     pub async fn get(&self, source_id: &str, relative_path: &str) -> Result<Option<BackupFile>, DomainError> {
         self.db.read(|conn| {
             let sql = format!("SELECT {FILE_COLUMNS} FROM backup_files WHERE source_id = ? AND relative_path = ?");
-            conn.query_row(&sql, [source_id, relative_path], file_from_row).optional().map_err(sql_err)
+            conn.query_row(&sql, [source_id, relative_path], file_from_row)
+                .optional()
+                .map_err(sql_err)
         })
     }
 
@@ -204,8 +219,10 @@ impl SQLiteBackupFileRepository {
                 .map_err(sql_err)?;
             Ok(rows)
         })?;
-        let mut result: HashMap<String, i64> =
-            ALL_FILE_STATES.iter().map(|state| (state.as_str().to_owned(), 0)).collect();
+        let mut result: HashMap<String, i64> = ALL_FILE_STATES
+            .iter()
+            .map(|state| (state.as_str().to_owned(), 0))
+            .collect();
         let mut bytes_pending = 0;
         for (state, count, size) in rows {
             if PENDING_STATES.iter().any(|pending| pending.as_str() == state) {
@@ -219,8 +236,13 @@ impl SQLiteBackupFileRepository {
 
     pub async fn snapshot(&self, source_id: &str) -> Result<HashMap<String, BackupFile>, DomainError> {
         let sql = format!("SELECT {FILE_COLUMNS} FROM backup_files WHERE source_id = ?");
-        let files = self.db.read(|conn| query_files(conn, &sql, &[Value::Text(source_id.to_owned())]))?;
-        Ok(files.into_iter().map(|file| (file.relative_path.clone(), file)).collect())
+        let files = self
+            .db
+            .read(|conn| query_files(conn, &sql, &[Value::Text(source_id.to_owned())]))?;
+        Ok(files
+            .into_iter()
+            .map(|file| (file.relative_path.clone(), file))
+            .collect())
     }
 
     pub async fn by_source_keys(&self, source_ids: &[String], keys: &[String]) -> Result<Vec<BackupFile>, DomainError> {
@@ -276,7 +298,10 @@ impl SQLiteBackupFileRepository {
                         ("updated_at", Value::Text(to_db_time(&at))),
                     ],
                     "source_id = ? AND state = ?",
-                    &[Value::Text(source_id.to_owned()), Value::Text(BackupFileState::Failed.as_str().to_owned())],
+                    &[
+                        Value::Text(source_id.to_owned()),
+                        Value::Text(BackupFileState::Failed.as_str().to_owned()),
+                    ],
                 )
                 .map_err(db_err)?;
             Ok(changed as i64)
@@ -357,18 +382,27 @@ pub struct SQLiteBackupPolicyRepository {
 impl SQLiteBackupPolicyRepository {
     pub fn new(db: Database, clock: Arc<dyn ClockPort>, locked: Option<BTreeMap<String, JsonValue>>) -> Self {
         let settings = SQLiteSettingsRepository::new(db.clone(), Arc::clone(&clock), None);
-        Self { db, clock, settings, locked: locked.unwrap_or_default() }
+        Self {
+            db,
+            clock,
+            settings,
+            locked: locked.unwrap_or_default(),
+        }
     }
 
     pub async fn get(&self) -> Result<BackupPolicy, DomainError> {
         let persisted = self.settings.load_sync().map_err(db_err)?;
         let state: HashMap<String, String> = self.db.read(|conn| {
-            let sql = format!("SELECT key, value FROM sync_state WHERE key IN ({})", placeholders(DEVICE_POLICY_KEYS.len()));
+            let sql = format!(
+                "SELECT key, value FROM sync_state WHERE key IN ({})",
+                placeholders(DEVICE_POLICY_KEYS.len())
+            );
             let mut statement = conn.prepare(&sql).map_err(sql_err)?;
             let rows = statement
-                .query_map(rusqlite::params_from_iter(text_values(&DEVICE_POLICY_KEYS).iter()), |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                })
+                .query_map(
+                    rusqlite::params_from_iter(text_values(&DEVICE_POLICY_KEYS).iter()),
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+                )
                 .map_err(sql_err)?
                 .collect::<rusqlite::Result<HashMap<_, _>>>()
                 .map_err(sql_err)?;
@@ -378,7 +412,10 @@ impl SQLiteBackupPolicyRepository {
         let saved = |key: &str| persisted.values.get(key).cloned();
         Ok(BackupPolicy {
             paused: flag(POLICY_PAUSED_KEY, ""),
-            pause_on_battery: as_bool(&self.setting(saved(PAUSE_ON_BATTERY_SETTING), PAUSE_ON_BATTERY_SETTING), true),
+            pause_on_battery: as_bool(
+                &self.setting(saved(PAUSE_ON_BATTERY_SETTING), PAUSE_ON_BATTERY_SETTING),
+                true,
+            ),
             bandwidth_limit_kbps: as_int(&self.setting(saved(BANDWIDTH_SETTING), BANDWIDTH_SETTING), 0),
             on_battery: flag(POLICY_ON_BATTERY_KEY, ""),
             camera_auto: flag(POLICY_CAMERA_AUTO_KEY, "1"),
@@ -390,12 +427,22 @@ impl SQLiteBackupPolicyRepository {
         let current = self.get().await?;
         let mut changed: BTreeMap<String, JsonValue> = BTreeMap::new();
         if policy.pause_on_battery != current.pause_on_battery {
-            changed.insert(PAUSE_ON_BATTERY_SETTING.to_owned(), JsonValue::Bool(policy.pause_on_battery));
+            changed.insert(
+                PAUSE_ON_BATTERY_SETTING.to_owned(),
+                JsonValue::Bool(policy.pause_on_battery),
+            );
         }
         if policy.bandwidth_limit_kbps != current.bandwidth_limit_kbps {
-            changed.insert(BANDWIDTH_SETTING.to_owned(), JsonValue::from(policy.bandwidth_limit_kbps));
+            changed.insert(
+                BANDWIDTH_SETTING.to_owned(),
+                JsonValue::from(policy.bandwidth_limit_kbps),
+            );
         }
-        let locked: Vec<String> = changed.keys().filter(|key| self.locked.contains_key(*key)).cloned().collect();
+        let locked: Vec<String> = changed
+            .keys()
+            .filter(|key| self.locked.contains_key(*key))
+            .cloned()
+            .collect();
         if !locked.is_empty() {
             return Err(DomainError::settings_source_locked(locked));
         }
@@ -428,8 +475,10 @@ impl SQLiteBackupPolicyRepository {
 
     async fn write_settings(&self, values: &BTreeMap<String, JsonValue>) -> Result<(), DomainError> {
         // `json.dumps(value, separators=(",", ":"))`: serde_json's compact form matches for bools and ints.
-        let serialized: HashMap<String, String> =
-            values.iter().map(|(key, value)| (key.clone(), value.to_string())).collect();
+        let serialized: HashMap<String, String> = values
+            .iter()
+            .map(|(key, value)| (key.clone(), value.to_string()))
+            .collect();
         let no_secrets = HashMap::new();
         let mut revision = 0;
         for _ in 0..3 {
@@ -476,7 +525,11 @@ impl SQLiteBackupSeenBuckets {
         let at_text = to_db_time(&at);
         let (ever_acknowledged, known) = self.db.write(|conn| {
             let acknowledged: i64 = conn
-                .query_row("SELECT COUNT(*) FROM backup_seen_buckets WHERE acknowledged = 1", [], |row| row.get(0))
+                .query_row(
+                    "SELECT COUNT(*) FROM backup_seen_buckets WHERE acknowledged = 1",
+                    [],
+                    |row| row.get(0),
+                )
                 .map_err(sql_err)?;
             let mut known: HashMap<String, bool> = HashMap::new();
             for chunk in ids.chunks(IN_CHUNK) {
@@ -487,7 +540,10 @@ impl SQLiteBackupSeenBuckets {
                 let mut statement = conn.prepare(&sql).map_err(sql_err)?;
                 let rows = statement
                     .query_map(rusqlite::params_from_iter(text_values(chunk).iter()), |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, Option<bool>>(1)?.unwrap_or(false)))
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, Option<bool>>(1)?.unwrap_or(false),
+                        ))
                     })
                     .map_err(sql_err)?
                     .collect::<rusqlite::Result<Vec<_>>>()
@@ -513,13 +569,21 @@ impl SQLiteBackupSeenBuckets {
         if !ever_acknowledged {
             return Ok(HashSet::new());
         }
-        Ok(ids.into_iter().filter(|bucket_id| !known.get(bucket_id).copied().unwrap_or(false)).collect())
+        Ok(ids
+            .into_iter()
+            .filter(|bucket_id| !known.get(bucket_id).copied().unwrap_or(false))
+            .collect())
     }
 
     pub async fn acknowledge_all(&self) -> Result<i64, DomainError> {
         self.db.write(|conn| {
             let changed = conn
-                .update_where("backup_seen_buckets", &[("acknowledged", Value::Integer(1))], "acknowledged = 0", &[])
+                .update_where(
+                    "backup_seen_buckets",
+                    &[("acknowledged", Value::Integer(1))],
+                    "acknowledged = 0",
+                    &[],
+                )
                 .map_err(db_err)?;
             Ok(changed as i64)
         })
@@ -563,7 +627,8 @@ impl SQLiteMediaStoreCursor {
     /// Replaces any other row.
     pub async fn save(&self, volume: &str, generation: i64, at: DateTime<Utc>) -> Result<(), DomainError> {
         self.db.write(|conn| {
-            conn.delete_where("media_store_cursor", "volume != ?", &[Value::Text(volume.to_owned())]).map_err(db_err)?;
+            conn.delete_where("media_store_cursor", "volume != ?", &[Value::Text(volume.to_owned())])
+                .map_err(db_err)?;
             conn.upsert(
                 "media_store_cursor",
                 &[
@@ -682,13 +747,18 @@ impl SQLiteBackupJobs {
                 .map_err(sql_err)?
                 .collect::<rusqlite::Result<Vec<_>>>()
                 .map_err(sql_err)?;
-            Ok(values.into_iter().filter_map(value_to_string).filter(|value| !value.is_empty()).collect())
+            Ok(values
+                .into_iter()
+                .filter_map(value_to_string)
+                .filter(|value| !value.is_empty())
+                .collect())
         })
     }
 
     fn count(&self, sql: &str, params: &[Value]) -> Result<i64, DomainError> {
         self.db.read(|conn| {
-            conn.query_row(sql, rusqlite::params_from_iter(params.iter()), |row| row.get(0)).map_err(sql_err)
+            conn.query_row(sql, rusqlite::params_from_iter(params.iter()), |row| row.get(0))
+                .map_err(sql_err)
         })
     }
 }
@@ -715,7 +785,11 @@ impl SQLiteFolderLookup {
 
     pub async fn find_child(&self, parent_id: Option<&str>, name: &str) -> Result<Option<String>, DomainError> {
         self.db.read(|conn| {
-            let parent_clause = if parent_id.is_none() { "parent_id IS NULL" } else { "parent_id = ?" };
+            let parent_clause = if parent_id.is_none() {
+                "parent_id IS NULL"
+            } else {
+                "parent_id = ?"
+            };
             let sql = format!(
                 "SELECT id FROM folders WHERE {parent_clause} AND name = ? AND deleted_at IS NULL \
                  ORDER BY created_at, id LIMIT 1"
@@ -776,7 +850,9 @@ impl SQLiteBackupSourceLocator {
             let Ok(info) = std::fs::symlink_metadata(&candidate) else {
                 continue;
             };
-            if info.file_type().is_file() && info.len() as i64 == recorded_size && mtime_ns(&info) == Some(recorded_mtime)
+            if info.file_type().is_file()
+                && info.len() as i64 == recorded_size
+                && mtime_ns(&info) == Some(recorded_mtime)
             {
                 return Ok(Some(candidate));
             }
@@ -796,7 +872,11 @@ pub(crate) fn mtime_ns(info: &std::fs::Metadata) -> Option<i64> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        Some(info.mtime().saturating_mul(1_000_000_000).saturating_add(info.mtime_nsec()))
+        Some(
+            info.mtime()
+                .saturating_mul(1_000_000_000)
+                .saturating_add(info.mtime_nsec()),
+        )
     }
     #[cfg(not(unix))]
     {
@@ -812,13 +892,19 @@ fn inside(root: &Path, relative: &str) -> Option<PathBuf> {
     if relative.starts_with('/') {
         return None;
     }
-    let parts: Vec<&str> = relative.split('/').filter(|part| !part.is_empty() && *part != ".").collect();
+    let parts: Vec<&str> = relative
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
     if parts.is_empty() || parts.contains(&"..") {
         return None;
     }
     let mut path = root.to_path_buf();
     for part in parts {
-        if Path::new(part).components().any(|component| !matches!(component, Component::Normal(_))) {
+        if Path::new(part)
+            .components()
+            .any(|component| !matches!(component, Component::Normal(_)))
+        {
             return None;
         }
         path.push(part);
@@ -846,7 +932,9 @@ fn source_from_row(row: &Row<'_>) -> rusqlite::Result<BackupSource> {
         last_scan_at: opt_time(row, "last_scan_at")?,
         error_code: row.get("error_code")?,
         kind: parse_enum::<BackupSourceKind>(
-            kind.as_deref().filter(|value| !value.is_empty()).unwrap_or(BackupSourceKind::Folder.as_str()),
+            kind.as_deref()
+                .filter(|value| !value.is_empty())
+                .unwrap_or(BackupSourceKind::Folder.as_str()),
         )?,
         bucket_id: row.get("bucket_id")?,
         since_ms: row.get("since_ms")?,
@@ -855,7 +943,9 @@ fn source_from_row(row: &Row<'_>) -> rusqlite::Result<BackupSource> {
             None => None,
         },
         one_shot: one_shot.unwrap_or(false),
-        space_id: space_id.filter(|value| !value.is_empty()).unwrap_or_else(|| PERSONAL_SPACE_ID.to_owned()),
+        space_id: space_id
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| PERSONAL_SPACE_ID.to_owned()),
     })
 }
 

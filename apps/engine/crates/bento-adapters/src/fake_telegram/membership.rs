@@ -17,8 +17,8 @@ use bento_domain::errors::DomainError;
 use bento_domain::telegram::TelegramChatKind;
 
 use super::chatstate::{
-    self, Payload, array, array_mut, date_of, isoformat, json_int, json_opt_int, json_opt_str, member_record,
-    object, object_mut,
+    self, Payload, array, array_mut, date_of, isoformat, json_int, json_opt_int, json_opt_str, member_record, object,
+    object_mut,
 };
 use super::cloud::{ExportInviteOptions, FakeTelegramCloud, accounts, actor_of};
 use super::model::{
@@ -50,7 +50,12 @@ impl FakeTelegramCloud {
     }
 
     /// `channels.inviteToChannel`: needs `invite`; the people join as subscribers.
-    pub fn invite_to_channel(&self, chat_id: i64, user_ids: &[i64], actor: Option<i64>) -> Result<FakeChat, DomainError> {
+    pub fn invite_to_channel(
+        &self,
+        chat_id: i64,
+        user_ids: &[i64],
+        actor: Option<i64>,
+    ) -> Result<FakeChat, DomainError> {
         let viewer = actor_of(actor);
         let _lock = self.locked()?;
         let mut payload = self.group_or_channel(chat_id, viewer)?;
@@ -129,7 +134,13 @@ impl FakeTelegramCloud {
     }
 
     /// `channels.editBanned`: with `view_messages` remove and ban the account; without, lift the ban.
-    pub fn edit_banned(&self, chat_id: i64, user_id: i64, view_messages: bool, actor: Option<i64>) -> Result<(), DomainError> {
+    pub fn edit_banned(
+        &self,
+        chat_id: i64,
+        user_id: i64,
+        view_messages: bool,
+        actor: Option<i64>,
+    ) -> Result<(), DomainError> {
         let viewer = actor_of(actor);
         let _lock = self.locked()?;
         let mut state = self.read_cloud()?;
@@ -142,7 +153,8 @@ impl FakeTelegramCloud {
             return Err(telegram_error(USER_ADMIN_INVALID));
         }
         let is_creator = chatstate::role_of(&payload, viewer) == Some(ChatRole::Creator);
-        let promoted_by = chatstate::member(&payload, user_id).and_then(|target| json_opt_int(target.get("promoted_by")));
+        let promoted_by =
+            chatstate::member(&payload, user_id).and_then(|target| json_opt_int(target.get("promoted_by")));
         if target_role == Some(ChatRole::Admin) && !is_creator && promoted_by != Some(viewer) {
             return Err(telegram_error(USER_ADMIN_INVALID));
         }
@@ -207,7 +219,10 @@ impl FakeTelegramCloud {
                 .flat_map(|members| members.keys())
                 .filter_map(|key| key.parse().ok())
                 .collect();
-            let hashes: Vec<String> = object(&payload, "invites").into_iter().flat_map(|invites| invites.keys().cloned()).collect();
+            let hashes: Vec<String> = object(&payload, "invites")
+                .into_iter()
+                .flat_map(|invites| invites.keys().cloned())
+                .collect();
             let index = object_mut(&mut state, "invites");
             for invite_hash in hashes {
                 index.remove(&invite_hash);
@@ -246,15 +261,25 @@ impl FakeTelegramCloud {
         let mut record = Map::new();
         record.insert("admin_id".to_owned(), Value::from(viewer));
         record.insert("date".to_owned(), Value::from(isoformat(&self.now())));
-        record.insert("title".to_owned(), options.title.clone().map(Value::from).unwrap_or(Value::Null));
+        record.insert(
+            "title".to_owned(),
+            options.title.clone().map(Value::from).unwrap_or(Value::Null),
+        );
         record.insert("request_needed".to_owned(), Value::Bool(options.request_needed));
         record.insert(
             "expire_date".to_owned(),
-            options.expire_date.map(|date| Value::from(isoformat(&date))).unwrap_or(Value::Null),
+            options
+                .expire_date
+                .map(|date| Value::from(isoformat(&date)))
+                .unwrap_or(Value::Null),
         );
         record.insert(
             "usage_limit".to_owned(),
-            options.usage_limit.filter(|limit| *limit != 0).map(Value::from).unwrap_or(Value::Null),
+            options
+                .usage_limit
+                .filter(|limit| *limit != 0)
+                .map(Value::from)
+                .unwrap_or(Value::Null),
         );
         record.insert("usage".to_owned(), Value::from(0));
         record.insert("revoked".to_owned(), Value::Bool(false));
@@ -266,11 +291,18 @@ impl FakeTelegramCloud {
     }
 
     /// `messages.editExportedChatInvite(revoked=True)`: the creator, or the admin who made the link.
-    pub fn revoke_chat_invite(&self, chat_id: i64, invite_hash: &str, actor: Option<i64>) -> Result<FakeInvite, DomainError> {
+    pub fn revoke_chat_invite(
+        &self,
+        chat_id: i64,
+        invite_hash: &str,
+        actor: Option<i64>,
+    ) -> Result<FakeInvite, DomainError> {
         let viewer = actor_of(actor);
         let _lock = self.locked()?;
         let mut payload = self.group_or_channel(chat_id, viewer)?;
-        let Some(record) = object(&payload, "invites").and_then(|invites| invites.get(invite_hash)).and_then(Value::as_object)
+        let Some(record) = object(&payload, "invites")
+            .and_then(|invites| invites.get(invite_hash))
+            .and_then(Value::as_object)
         else {
             return Err(telegram_error(INVITE_HASH_INVALID));
         };
@@ -287,7 +319,12 @@ impl FakeTelegramCloud {
     }
 
     /// `messages.getExportedChatInvites`: the creator sees every link, an admin its own.
-    pub fn chat_invites(&self, chat_id: i64, revoked: bool, actor: Option<i64>) -> Result<Vec<FakeInvite>, DomainError> {
+    pub fn chat_invites(
+        &self,
+        chat_id: i64,
+        revoked: bool,
+        actor: Option<i64>,
+    ) -> Result<Vec<FakeInvite>, DomainError> {
         let viewer = actor_of(actor);
         let payload = self.group_or_channel(chat_id, viewer)?;
         if !chatstate::can_invite(&payload, viewer) {
@@ -311,7 +348,9 @@ impl FakeTelegramCloud {
         let payload = self.invite_target(invite_hash)?;
         let title = chatstate::json_str(payload.get("title"));
         let about = chatstate::json_str(payload.get("about"));
-        let participants_count = object(&payload, "members").map(|members| members.len() as i64).unwrap_or(0);
+        let participants_count = object(&payload, "members")
+            .map(|members| members.len() as i64)
+            .unwrap_or(0);
         if chatstate::member(&payload, viewer).is_some() {
             return Ok(FakeInviteCheck {
                 already_member: true,
@@ -352,13 +391,15 @@ impl FakeTelegramCloud {
         let request_needed = record.get("request_needed").is_some_and(truthy);
         let now = isoformat(&self.now());
         if request_needed {
-            object_mut(&mut payload, "requests").entry(viewer.to_string()).or_insert_with(|| {
-                let mut request = Map::new();
-                request.insert("date".to_owned(), Value::from(now.clone()));
-                request.insert("invite_hash".to_owned(), Value::from(invite_hash));
-                request.insert("about".to_owned(), Value::Null);
-                Value::Object(request)
-            });
+            object_mut(&mut payload, "requests")
+                .entry(viewer.to_string())
+                .or_insert_with(|| {
+                    let mut request = Map::new();
+                    request.insert("date".to_owned(), Value::from(now.clone()));
+                    request.insert("invite_hash".to_owned(), Value::from(invite_hash));
+                    request.insert("about".to_owned(), Value::Null);
+                    Value::Object(request)
+                });
             self.write_chat(&payload)?;
             return Err(telegram_error(INVITE_REQUEST_SENT));
         }
@@ -436,7 +477,13 @@ impl FakeTelegramCloud {
     }
 
     /// `messages.hideChatJoinRequest`: approve (the account joins as subscriber) or dismiss.
-    pub fn hide_join_request(&self, chat_id: i64, user_id: i64, approved: bool, actor: Option<i64>) -> Result<(), DomainError> {
+    pub fn hide_join_request(
+        &self,
+        chat_id: i64,
+        user_id: i64,
+        approved: bool,
+        actor: Option<i64>,
+    ) -> Result<(), DomainError> {
         let viewer = actor_of(actor);
         let _lock = self.locked()?;
         let mut payload = self.group_or_channel(chat_id, viewer)?;
@@ -495,8 +542,10 @@ impl FakeTelegramCloud {
     fn admit(&self, payload: &mut Payload, user_id: i64, invite_hash: Option<&str>, approved_by: Option<i64>) {
         let now = isoformat(&self.now());
         if chatstate::member(payload, user_id).is_none() {
-            object_mut(payload, "members")
-                .insert(user_id.to_string(), Value::Object(member_record(ChatRole::Subscriber, &now, None, None, None)));
+            object_mut(payload, "members").insert(
+                user_id.to_string(),
+                Value::Object(member_record(ChatRole::Subscriber, &now, None, None, None)),
+            );
         }
         if let Some(Value::Object(record)) = object_mut(payload, "invites").get_mut(invite_hash.unwrap_or("")) {
             let usage = record.get("usage").map(json_int).unwrap_or(0);
@@ -505,8 +554,14 @@ impl FakeTelegramCloud {
         let mut importer = Map::new();
         importer.insert("user_id".to_owned(), Value::from(user_id));
         importer.insert("date".to_owned(), Value::from(now));
-        importer.insert("invite_hash".to_owned(), invite_hash.map(Value::from).unwrap_or(Value::Null));
-        importer.insert("approved_by".to_owned(), approved_by.map(Value::from).unwrap_or(Value::Null));
+        importer.insert(
+            "invite_hash".to_owned(),
+            invite_hash.map(Value::from).unwrap_or(Value::Null),
+        );
+        importer.insert(
+            "approved_by".to_owned(),
+            approved_by.map(Value::from).unwrap_or(Value::Null),
+        );
         array_mut(payload, "importers").push(Value::Object(importer));
     }
 
@@ -536,7 +591,9 @@ fn drop_from_folders(state: &mut Map<String, Value>, chat_id: i64, user_ids: &[i
         let Some(Value::Object(record)) = object_mut(state, "accounts").get_mut(&user_id.to_string()) else {
             continue;
         };
-        let Some(Value::Object(folders)) = record.get_mut("folders") else { continue };
+        let Some(Value::Object(folders)) = record.get_mut("folders") else {
+            continue;
+        };
         for members in folders.values_mut() {
             if let Value::Array(members) = members
                 && let Some(index) = members.iter().position(|item| json_int(item) == chat_id)
@@ -563,7 +620,11 @@ fn participant(payload: &Payload, user_id: i64, contacts: &HashSet<i64>) -> Opti
         user_id,
         role,
         date: date_of(record.get("date")),
-        admin_rights: if role != ChatRole::Subscriber { chatstate::rights_of(payload, user_id) } else { None },
+        admin_rights: if role != ChatRole::Subscriber {
+            chatstate::rights_of(payload, user_id)
+        } else {
+            None
+        },
         inviter_id: json_opt_int(record.get("inviter_id")),
         promoted_by: json_opt_int(record.get("promoted_by")),
         contact: contacts.contains(&user_id),
@@ -612,12 +673,17 @@ mod tests {
     use super::*;
 
     fn post() -> FakeAdminRights {
-        FakeAdminRights { post: true, ..FakeAdminRights::default() }
+        FakeAdminRights {
+            post: true,
+            ..FakeAdminRights::default()
+        }
     }
 
     /// A broadcast channel Ana creates, with `members` invited as subscribers.
     fn make_channel(cloud: &FakeTelegramCloud, members: &[i64]) -> i64 {
-        let chat = cloud.create_channel("Bóveda familiar", "Fotos de la familia", true, None).unwrap();
+        let chat = cloud
+            .create_channel("Bóveda familiar", "Fotos de la familia", true, None)
+            .unwrap();
         if !members.is_empty() {
             cloud.invite_to_channel(chat.id, members, None).unwrap();
         }
@@ -625,7 +691,12 @@ mod tests {
     }
 
     fn dialog_ids(cloud: &FakeTelegramCloud, actor: i64) -> HashSet<i64> {
-        cloud.dialogs(Some(actor)).unwrap().into_iter().map(|chat| chat.id).collect()
+        cloud
+            .dialogs(Some(actor))
+            .unwrap()
+            .into_iter()
+            .map(|chat| chat.id)
+            .collect()
     }
 
     fn expect_reason<T: std::fmt::Debug>(result: Result<T, DomainError>, code: &str) {
@@ -654,16 +725,31 @@ mod tests {
         Operation::React,
     ];
 
-    fn run_operation(cloud: &FakeTelegramCloud, chat_id: i64, operation: Operation, actor: i64, target: i64) -> Result<(), DomainError> {
+    fn run_operation(
+        cloud: &FakeTelegramCloud,
+        chat_id: i64,
+        operation: Operation,
+        actor: i64,
+        target: i64,
+    ) -> Result<(), DomainError> {
         let actor = Some(actor);
         match operation {
             Operation::Post => cloud.post_message(chat_id, &text("Nuevo"), actor).map(drop),
             Operation::PostDocument => cloud.post_message(chat_id, &note("nota.txt"), actor).map(drop),
-            Operation::PostPinned => {
-                cloud.post_message(chat_id, &PostMessageOptions { pin: true, ..text("Fijado") }, actor).map(drop)
-            }
+            Operation::PostPinned => cloud
+                .post_message(
+                    chat_id,
+                    &PostMessageOptions {
+                        pin: true,
+                        ..text("Fijado")
+                    },
+                    actor,
+                )
+                .map(drop),
             Operation::Pin => cloud.pin_message(chat_id, Some(target), actor),
-            Operation::EditOthers => cloud.edit_message(chat_id, target, Some("Editado"), None, actor).map(drop),
+            Operation::EditOthers => cloud
+                .edit_message(chat_id, target, Some("Editado"), None, actor)
+                .map(drop),
             Operation::DeleteOthers => cloud.delete_messages(chat_id, &[target], actor).map(drop),
             Operation::React => cloud.set_reaction(chat_id, target, "👍", actor),
         }
@@ -695,7 +781,11 @@ mod tests {
             "post" => Some(post()),
             "edit" => Some(FakeAdminRights { edit: true, ..none }),
             "delete" => Some(FakeAdminRights { delete: true, ..none }),
-            "post+edit" => Some(FakeAdminRights { post: true, edit: true, ..none }),
+            "post+edit" => Some(FakeAdminRights {
+                post: true,
+                edit: true,
+                ..none
+            }),
             _ => None,
         }
     }
@@ -713,7 +803,11 @@ mod tests {
                 if let Some(rights) = role_rights(role) {
                     cloud.edit_admin(chat_id, CARLOS, Some(&rights), None).unwrap();
                 }
-                let (actor, target) = if role == "creator" { (ANA, beto_message) } else { (CARLOS, ana_message) };
+                let (actor, target) = if role == "creator" {
+                    (ANA, beto_message)
+                } else {
+                    (CARLOS, ana_message)
+                };
                 let before = cloud.read_chat(chat_id, None).unwrap();
                 let result = run_operation(&cloud, chat_id, operation, actor, target);
                 match expected(role, operation) {
@@ -761,20 +855,43 @@ mod tests {
         let ana_message = cloud.post_message(chat_id, &text("De Ana"), None).unwrap();
         let document = cloud.post_message(chat_id, &note("factura.pdf"), Some(CARLOS)).unwrap();
         let hello = cloud.post_message(chat_id, &text("Hola"), Some(CARLOS)).unwrap();
-        let edited = cloud.edit_message(chat_id, hello.id, Some("Hola de nuevo"), None, Some(CARLOS)).unwrap();
+        let edited = cloud
+            .edit_message(chat_id, hello.id, Some("Hola de nuevo"), None, Some(CARLOS))
+            .unwrap();
         assert_eq!(ana_message.from_id, Some(ANA));
         assert_eq!(document.media.as_ref().unwrap().filename, "factura.pdf");
         let path = cloud.document_path(chat_id, document.id, Some(CARLOS)).unwrap();
         assert_eq!(std::fs::read(path).unwrap(), b"contenido cifrado");
         assert_eq!(edited.text.as_deref(), Some("Hola de nuevo"));
-        expect_reason(cloud.edit_message(chat_id, ana_message.id, Some("Hackeado"), None, Some(CARLOS)), MESSAGE_AUTHOR_REQUIRED);
-        expect_reason(cloud.delete_messages(chat_id, &[ana_message.id], Some(CARLOS)), MESSAGE_DELETE_FORBIDDEN);
-        expect_reason(cloud.delete_messages(chat_id, &[document.id, ana_message.id], Some(CARLOS)), MESSAGE_DELETE_FORBIDDEN);
-        let ids: Vec<i64> = cloud.read_chat(chat_id, None).unwrap().1.iter().map(|item| item.id).collect();
+        expect_reason(
+            cloud.edit_message(chat_id, ana_message.id, Some("Hackeado"), None, Some(CARLOS)),
+            MESSAGE_AUTHOR_REQUIRED,
+        );
+        expect_reason(
+            cloud.delete_messages(chat_id, &[ana_message.id], Some(CARLOS)),
+            MESSAGE_DELETE_FORBIDDEN,
+        );
+        expect_reason(
+            cloud.delete_messages(chat_id, &[document.id, ana_message.id], Some(CARLOS)),
+            MESSAGE_DELETE_FORBIDDEN,
+        );
+        let ids: Vec<i64> = cloud
+            .read_chat(chat_id, None)
+            .unwrap()
+            .1
+            .iter()
+            .map(|item| item.id)
+            .collect();
         assert_eq!(ids, vec![ana_message.id, document.id, hello.id]);
         assert_eq!(cloud.message(chat_id, ana_message.id, None).unwrap(), Some(ana_message));
         let replaced = cloud
-            .edit_message(chat_id, document.id, None, Some(&DocumentUpload::from_bytes(b"nuevo".to_vec(), "otra.pdf")), Some(CARLOS))
+            .edit_message(
+                chat_id,
+                document.id,
+                None,
+                Some(&DocumentUpload::from_bytes(b"nuevo".to_vec(), "otra.pdf")),
+                Some(CARLOS),
+            )
             .unwrap();
         assert_eq!(replaced.media.unwrap().size_bytes, 5);
     }
@@ -793,8 +910,14 @@ mod tests {
         pairs.sort();
         assert_eq!(pairs, vec![(ANA, "🔥".to_owned()), (CARLOS, "❤".to_owned())]);
         cloud.set_reaction(chat_id, message, "", Some(CARLOS)).unwrap();
-        assert_eq!(cloud.message(chat_id, message, None).unwrap().unwrap().reactions, vec!["🔥".to_owned()]);
-        assert_eq!(cloud.set_reaction(chat_id, 99, "👍", None).unwrap_err().code, "storage_unavailable");
+        assert_eq!(
+            cloud.message(chat_id, message, None).unwrap().unwrap().reactions,
+            vec!["🔥".to_owned()]
+        );
+        assert_eq!(
+            cloud.set_reaction(chat_id, 99, "👍", None).unwrap_err().code,
+            "storage_unavailable"
+        );
     }
 
     #[test]
@@ -802,18 +925,33 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let (cloud, _) = cloud_at(directory.path());
         let chat_id = make_channel(&cloud, &[CARLOS, BETO, DANI]);
-        expect_reason(cloud.edit_admin(chat_id, BETO, Some(&post()), Some(CARLOS)), CHAT_ADMIN_REQUIRED);
-        expect_reason(cloud.edit_admin(chat_id, 777000999, Some(&post()), None), USER_NOT_PARTICIPANT);
+        expect_reason(
+            cloud.edit_admin(chat_id, BETO, Some(&post()), Some(CARLOS)),
+            CHAT_ADMIN_REQUIRED,
+        );
+        expect_reason(
+            cloud.edit_admin(chat_id, 777000999, Some(&post()), None),
+            USER_NOT_PARTICIPANT,
+        );
         expect_reason(cloud.edit_admin(chat_id, ANA, Some(&post()), Some(ANA)), USER_CREATOR);
-        let manager = FakeAdminRights { post: true, add_admins: true, ..FakeAdminRights::default() };
+        let manager = FakeAdminRights {
+            post: true,
+            add_admins: true,
+            ..FakeAdminRights::default()
+        };
         cloud.edit_admin(chat_id, CARLOS, Some(&manager), None).unwrap();
-        expect_reason(cloud.edit_admin(chat_id, BETO, Some(&FakeAdminRights::full()), Some(CARLOS)), RIGHT_FORBIDDEN);
+        expect_reason(
+            cloud.edit_admin(chat_id, BETO, Some(&FakeAdminRights::full()), Some(CARLOS)),
+            RIGHT_FORBIDDEN,
+        );
         let promoted = cloud.edit_admin(chat_id, BETO, Some(&post()), Some(CARLOS)).unwrap();
         assert_eq!(promoted.role, ChatRole::Admin);
         assert_eq!(promoted.promoted_by, Some(CARLOS));
         cloud.edit_admin(chat_id, DANI, Some(&post()), None).unwrap();
         expect_reason(cloud.edit_admin(chat_id, DANI, None, Some(CARLOS)), CHAT_ADMIN_REQUIRED);
-        let demoted = cloud.edit_admin(chat_id, BETO, Some(&FakeAdminRights::default()), Some(CARLOS)).unwrap();
+        let demoted = cloud
+            .edit_admin(chat_id, BETO, Some(&FakeAdminRights::default()), Some(CARLOS))
+            .unwrap();
         assert_eq!(demoted.role, ChatRole::Subscriber);
         assert_eq!(demoted.admin_rights, None);
         let view = cloud.chat(chat_id, Some(CARLOS)).unwrap();
@@ -852,11 +990,23 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let (cloud, clock) = cloud_at(directory.path());
         let chat_id = make_channel(&cloud, &[CARLOS]);
-        let open = cloud.export_chat_invite(chat_id, &ExportInviteOptions { title: Some("Familia".to_owned()), ..Default::default() }, None).unwrap();
+        let open = cloud
+            .export_chat_invite(
+                chat_id,
+                &ExportInviteOptions {
+                    title: Some("Familia".to_owned()),
+                    ..Default::default()
+                },
+                None,
+            )
+            .unwrap();
         assert!(open.link().starts_with("https://t.me/+"));
         assert_eq!(open.hash.len(), 16);
         assert_eq!(open.title.as_deref(), Some("Familia"));
-        expect_reason(cloud.export_chat_invite(chat_id, &ExportInviteOptions::default(), Some(CARLOS)), CHAT_ADMIN_REQUIRED);
+        expect_reason(
+            cloud.export_chat_invite(chat_id, &ExportInviteOptions::default(), Some(CARLOS)),
+            CHAT_ADMIN_REQUIRED,
+        );
         let before = cloud.check_chat_invite(&open.hash, Some(BETO)).unwrap();
         assert!(!before.already_member);
         assert_eq!(before.participants_count, 2);
@@ -865,7 +1015,10 @@ mod tests {
         let after = cloud.check_chat_invite(&open.hash, Some(BETO)).unwrap();
         assert!(after.already_member);
         assert_eq!(after.chat_id, Some(chat_id));
-        expect_reason(cloud.import_chat_invite(&open.hash, Some(BETO)), USER_ALREADY_PARTICIPANT);
+        expect_reason(
+            cloud.import_chat_invite(&open.hash, Some(BETO)),
+            USER_ALREADY_PARTICIPANT,
+        );
         let importers = cloud.invite_importers(chat_id, false, None, None).unwrap();
         assert_eq!(importers.len(), 1);
         assert_eq!(importers[0].user_id, BETO);
@@ -873,7 +1026,14 @@ mod tests {
         expect_reason(cloud.check_chat_invite("missing", None), INVITE_HASH_INVALID);
 
         let gated = cloud
-            .export_chat_invite(chat_id, &ExportInviteOptions { request_needed: true, ..Default::default() }, None)
+            .export_chat_invite(
+                chat_id,
+                &ExportInviteOptions {
+                    request_needed: true,
+                    ..Default::default()
+                },
+                None,
+            )
             .unwrap();
         let signature = cloud.chat_signature(chat_id, None).unwrap();
         clock.advance(1.0);
@@ -887,11 +1047,19 @@ mod tests {
         assert_eq!(cloud.chat(chat_id, None).unwrap().pending_join_requests, 1);
         assert_eq!(cloud.chat(chat_id, Some(CARLOS)).unwrap().pending_join_requests, 0);
         expect_reason(cloud.join_requests(chat_id, None, Some(CARLOS)), CHAT_ADMIN_REQUIRED);
-        let gated_invite = cloud.chat_invites(chat_id, false, None).unwrap().into_iter().find(|item| item.hash == gated.hash).unwrap();
+        let gated_invite = cloud
+            .chat_invites(chat_id, false, None)
+            .unwrap()
+            .into_iter()
+            .find(|item| item.hash == gated.hash)
+            .unwrap();
         assert_eq!(gated_invite.requested, 1);
         cloud.hide_join_request(chat_id, DANI, true, None).unwrap();
         assert!(dialog_ids(&cloud, DANI).contains(&chat_id));
-        expect_reason(cloud.hide_join_request(chat_id, DANI, true, None), HIDE_REQUESTER_MISSING);
+        expect_reason(
+            cloud.hide_join_request(chat_id, DANI, true, None),
+            HIDE_REQUESTER_MISSING,
+        );
         let approved = cloud.invite_importers(chat_id, false, Some(&gated.hash), None).unwrap();
         assert_eq!(approved[0].approved_by, Some(ANA));
     }
@@ -902,20 +1070,32 @@ mod tests {
         let (cloud, clock) = cloud_at(directory.path());
         let chat_id = make_channel(&cloud, &[]);
         let limited = cloud
-            .export_chat_invite(chat_id, &ExportInviteOptions { usage_limit: Some(1), ..Default::default() }, None)
+            .export_chat_invite(
+                chat_id,
+                &ExportInviteOptions {
+                    usage_limit: Some(1),
+                    ..Default::default()
+                },
+                None,
+            )
             .unwrap();
         cloud.import_chat_invite(&limited.hash, Some(CARLOS)).unwrap();
         expect_reason(cloud.import_chat_invite(&limited.hash, Some(BETO)), INVITE_HASH_EXPIRED);
         let expiring = cloud
             .export_chat_invite(
                 chat_id,
-                &ExportInviteOptions { expire_date: Some(cloud.now() + chrono::Duration::seconds(60)), ..Default::default() },
+                &ExportInviteOptions {
+                    expire_date: Some(cloud.now() + chrono::Duration::seconds(60)),
+                    ..Default::default()
+                },
                 None,
             )
             .unwrap();
         clock.advance(61.0);
         expect_reason(cloud.check_chat_invite(&expiring.hash, Some(BETO)), INVITE_HASH_EXPIRED);
-        let revoked = cloud.export_chat_invite(chat_id, &ExportInviteOptions::default(), None).unwrap();
+        let revoked = cloud
+            .export_chat_invite(chat_id, &ExportInviteOptions::default(), None)
+            .unwrap();
         assert!(cloud.revoke_chat_invite(chat_id, &revoked.hash, None).unwrap().revoked);
         expect_reason(cloud.import_chat_invite(&revoked.hash, Some(BETO)), INVITE_HASH_EXPIRED);
         assert_eq!(cloud.chat_invites(chat_id, true, None).unwrap().len(), 1);
@@ -927,9 +1107,14 @@ mod tests {
         let (cloud, _) = cloud_at(directory.path());
         let chat_id = make_channel(&cloud, &[CARLOS, BETO]);
         cloud.add_to_folder("Bento", &[chat_id], Some(CARLOS)).unwrap();
-        let link = cloud.export_chat_invite(chat_id, &ExportInviteOptions::default(), None).unwrap();
+        let link = cloud
+            .export_chat_invite(chat_id, &ExportInviteOptions::default(), None)
+            .unwrap();
         expect_reason(cloud.edit_banned(chat_id, ANA, true, None), USER_ADMIN_INVALID);
-        expect_reason(cloud.edit_banned(chat_id, BETO, true, Some(CARLOS)), CHAT_ADMIN_REQUIRED);
+        expect_reason(
+            cloud.edit_banned(chat_id, BETO, true, Some(CARLOS)),
+            CHAT_ADMIN_REQUIRED,
+        );
         cloud.edit_banned(chat_id, CARLOS, true, None).unwrap();
         assert!(!dialog_ids(&cloud, CARLOS).contains(&chat_id));
         assert!(cloud.folders(Some(CARLOS)).unwrap()["Bento"].is_empty());

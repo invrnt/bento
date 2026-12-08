@@ -191,7 +191,11 @@ pub const TELEGRAM_ACCOUNT_CODES: &[&str] = &[
 impl DomainError {
     /// `DomainError(code, message, details)`.
     pub fn new(code: impl Into<String>, message: impl Into<String>, details: ErrorDetails) -> Self {
-        Self { code: code.into(), message: message.into(), details }
+        Self {
+            code: code.into(),
+            message: message.into(),
+            details,
+        }
     }
 
     /// `DomainError(code, message)` with empty details.
@@ -205,23 +209,43 @@ impl DomainError {
     }
 
     pub fn asset_not_found(asset_id: impl Into<String>) -> Self {
-        Self::new(ASSET_NOT_FOUND, "Asset not found", crate::details! {"asset_id" => asset_id.into()})
+        Self::new(
+            ASSET_NOT_FOUND,
+            "Asset not found",
+            crate::details! {"asset_id" => asset_id.into()},
+        )
     }
 
     pub fn folder_not_found(folder_id: impl Into<String>) -> Self {
-        Self::new(FOLDER_NOT_FOUND, "Folder not found", crate::details! {"folder_id" => folder_id.into()})
+        Self::new(
+            FOLDER_NOT_FOUND,
+            "Folder not found",
+            crate::details! {"folder_id" => folder_id.into()},
+        )
     }
 
     pub fn album_not_found(album_id: impl Into<String>) -> Self {
-        Self::new(ALBUM_NOT_FOUND, "Album not found", crate::details! {"album_id" => album_id.into()})
+        Self::new(
+            ALBUM_NOT_FOUND,
+            "Album not found",
+            crate::details! {"album_id" => album_id.into()},
+        )
     }
 
     pub fn job_not_found(job_id: impl Into<String>) -> Self {
-        Self::new(JOB_NOT_FOUND, "Job not found", crate::details! {"job_id" => job_id.into()})
+        Self::new(
+            JOB_NOT_FOUND,
+            "Job not found",
+            crate::details! {"job_id" => job_id.into()},
+        )
     }
 
     pub fn duplicate_asset(sha256: impl Into<String>) -> Self {
-        Self::new(DUPLICATE_ASSET, "Duplicate asset", crate::details! {"sha256" => sha256.into()})
+        Self::new(
+            DUPLICATE_ASSET,
+            "Duplicate asset",
+            crate::details! {"sha256" => sha256.into()},
+        )
     }
 
     pub fn invalid_folder_move(folder_id: impl Into<String>, parent_id: Option<&str>) -> Self {
@@ -311,7 +335,10 @@ impl DomainError {
     }
 
     pub fn telegram_not_available() -> Self {
-        Self::simple(TELEGRAM_NOT_AVAILABLE, "This build has no Telegram application credentials")
+        Self::simple(
+            TELEGRAM_NOT_AVAILABLE,
+            "This build has no Telegram application credentials",
+        )
     }
 
     /// Login/session failures. Codes: `telegram_login_expired`, `telegram_code_invalid`,
@@ -366,7 +393,10 @@ impl DomainError {
     }
 
     pub fn recovery_code_invalid() -> Self {
-        Self::simple(RECOVERY_CODE_INVALID, "Recovery code is invalid or does not match this vault")
+        Self::simple(
+            RECOVERY_CODE_INVALID,
+            "Recovery code is invalid or does not match this vault",
+        )
     }
 
     /// Python `IntegrityError` (code `integrity_failed`).
@@ -384,7 +414,11 @@ impl DomainError {
     }
 
     pub fn device_not_found(device_id: impl Into<String>) -> Self {
-        Self::new(DEVICE_NOT_FOUND, "Device not found", crate::details! {"device_id" => device_id.into()})
+        Self::new(
+            DEVICE_NOT_FOUND,
+            "Device not found",
+            crate::details! {"device_id" => device_id.into()},
+        )
     }
 
     pub fn backup_source_invalid(reason: impl Into<String>) -> Self {

@@ -3,29 +3,29 @@
 
 use std::collections::HashMap;
 
+use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Uri};
 use axum::response::Response;
 use axum::routing::{delete, get, patch, post};
-use axum::Router;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use bento_application::photos::{
-    AddAlbumAssetCommand, BulkAction, CreateAlbumCommand, EditPhotoDateCommand, PhotoBulkCommand,
-    SelectPhotosCommand, TimelineQuery, UpdateAlbumCommand,
+    AddAlbumAssetCommand, BulkAction, CreateAlbumCommand, EditPhotoDateCommand, PhotoBulkCommand, SelectPhotosCommand,
+    TimelineQuery, UpdateAlbumCommand,
 };
 use bento_domain::assets::Asset;
 use bento_domain::errors::DomainError;
 use bento_domain::photos::{Album, MemoryDay, TimelineFilterSpec, TimelineGroup};
-use bento_domain::spaces::{resolve_space, PERSONAL_SPACE_ID};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, resolve_space};
 use bento_ports::repositories::AssetRepositoryPort;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    AssetResponse, AssetSourceResponse, _apply_grid_details, _apply_local_state, _asset_dependencies,
-    _asset_response, _domain_error_response, _photo_details, _product_dependencies, _safe_limit,
+    _apply_grid_details, _apply_local_state, _asset_dependencies, _asset_response, _domain_error_response,
+    _photo_details, _product_dependencies, _safe_limit, AssetResponse, AssetSourceResponse,
 };
 use crate::routes_system::support::{
     check_max_items, check_max_length, invalid, iso_opt, isoformat, parse_body, parse_date, parse_query, present,
@@ -80,7 +80,15 @@ pub struct PhotoSelectionResponse {
     pub count: i64,
 }
 
-const BULK_ACTIONS: &[&str] = &["favorite", "unfavorite", "trash", "add_to_album", "move", "shift_date", "set_date"];
+const BULK_ACTIONS: &[&str] = &[
+    "favorite",
+    "unfavorite",
+    "trash",
+    "add_to_album",
+    "move",
+    "shift_date",
+    "set_date",
+];
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PhotoBulkRequest {
@@ -216,7 +224,10 @@ pub fn router() -> Router<AppState> {
         .route("/photos/bulk", post(bulk_photo_action))
         .route("/photos/memories", get(photo_memories))
         .route("/photos/albums", get(list_albums).post(create_album))
-        .route("/photos/albums/{album_id}", get(album_detail).patch(update_album).delete(delete_album))
+        .route(
+            "/photos/albums/{album_id}",
+            get(album_detail).patch(update_album).delete(delete_album),
+        )
         .route("/photos/albums/{album_id}/items/{asset_id}", delete(remove_album_item))
         .route("/photos/albums/{album_id}/items", post(add_album_item))
         .route("/photos/{asset_id}", get(photo_detail))
@@ -248,11 +259,17 @@ async fn photos_timeline(State(state): State<AppState>, headers: HeaderMap, uri:
                 filter: TimelineFilterSpec::parse(params.filter.as_deref())?,
             })
             .await?;
-        let ids: Vec<String> =
-            result.groups.iter().flat_map(|group| group.asset_ids.iter().cloned()).collect();
+        let ids: Vec<String> = result
+            .groups
+            .iter()
+            .flat_map(|group| group.asset_ids.iter().cloned())
+            .collect();
         let found = dependencies.assets.get_many(&ids)?;
-        let groups: Vec<PhotoTimelineGroupResponse> =
-            result.groups.iter().map(|group| _timeline_group_response(&found, group)).collect();
+        let groups: Vec<PhotoTimelineGroupResponse> = result
+            .groups
+            .iter()
+            .map(|group| _timeline_group_response(&found, group))
+            .collect();
         // Overlays for the whole page in one batch, then put back into their groups.
         let sizes: Vec<usize> = groups.iter().map(|group| group.assets.len()).collect();
         let flat: Vec<AssetResponse> = groups.iter().flat_map(|group| group.assets.iter().cloned()).collect();
@@ -266,7 +283,10 @@ async fn photos_timeline(State(state): State<AppState>, headers: HeaderMap, uri:
                 assets: flat.by_ref().take(size).collect(),
             })
             .collect();
-        Ok::<_, DomainError>(PhotoTimelineResponse { groups, next_cursor: result.next_cursor.clone() })
+        Ok::<_, DomainError>(PhotoTimelineResponse {
+            groups,
+            next_cursor: result.next_cursor.clone(),
+        })
     }
     .await;
     respond(result, error(&headers))
@@ -323,7 +343,10 @@ async fn create_photo_selection(State(state): State<AppState>, headers: HeaderMa
                 asset_ids: body.asset_ids.clone(),
             })
             .await?;
-        Ok::<_, DomainError>(PhotoSelectionResponse { selection_id: selection.id.clone(), count: selection.count() })
+        Ok::<_, DomainError>(PhotoSelectionResponse {
+            selection_id: selection.id.clone(),
+            count: selection.count(),
+        })
     }
     .await;
     respond(result, error(&headers))
@@ -379,7 +402,9 @@ async fn photo_memories(State(state): State<AppState>, headers: HeaderMap, uri: 
     let result = async {
         resolve_space(params.space.as_deref(), false)?;
         let days = _product_dependencies(&state).photos.memories(today).await?;
-        Ok::<_, DomainError>(PhotoMemoriesResponse { items: days.iter().map(_memory_response).collect() })
+        Ok::<_, DomainError>(PhotoMemoriesResponse {
+            items: days.iter().map(_memory_response).collect(),
+        })
     }
     .await;
     respond(result, error(&headers))
@@ -396,7 +421,10 @@ async fn list_albums(State(state): State<AppState>, headers: HeaderMap, uri: Uri
             .photos
             .list_albums(params.cursor.as_deref(), _safe_limit(params.limit.unwrap_or(50)))
             .await?;
-        Ok::<_, DomainError>(AlbumsResponse { items: albums.iter().map(_album_response).collect(), next_cursor })
+        Ok::<_, DomainError>(AlbumsResponse {
+            items: albums.iter().map(_album_response).collect(),
+            next_cursor,
+        })
     }
     .await;
     respond(result, error(&headers))
@@ -412,8 +440,12 @@ async fn create_album(State(state): State<AppState>, headers: HeaderMap, body: B
     }
     let result = async {
         resolve_space(body.space_id.as_deref(), false)?;
-        let album =
-            _product_dependencies(&state).photos.create_album(&CreateAlbumCommand { title: body.title.clone() }).await?;
+        let album = _product_dependencies(&state)
+            .photos
+            .create_album(&CreateAlbumCommand {
+                title: body.title.clone(),
+            })
+            .await?;
         Ok::<_, DomainError>(_album_response(&album))
     }
     .await;
@@ -421,7 +453,11 @@ async fn create_album(State(state): State<AppState>, headers: HeaderMap, body: B
 }
 
 async fn album_detail(State(state): State<AppState>, Path(album_id): Path<String>, headers: HeaderMap) -> Response {
-    let result = _product_dependencies(&state).photos.get_album(&album_id).await.map(|album| _album_response(&album));
+    let result = _product_dependencies(&state)
+        .photos
+        .get_album(&album_id)
+        .await
+        .map(|album| _album_response(&album));
     respond(result, error(&headers))
 }
 
@@ -458,8 +494,11 @@ async fn update_album(
 
 /// Deletes the album on every device; its photos stay in the library.
 async fn delete_album(State(state): State<AppState>, Path(album_id): Path<String>, headers: HeaderMap) -> Response {
-    let result =
-        _product_dependencies(&state).photos.delete_album(&album_id).await.map(|album| _album_response(&album));
+    let result = _product_dependencies(&state)
+        .photos
+        .delete_album(&album_id)
+        .await
+        .map(|album| _album_response(&album));
     respond(result, error(&headers))
 }
 
@@ -488,7 +527,10 @@ async fn add_album_item(
     };
     let result = _product_dependencies(&state)
         .photos
-        .add_asset_to_album(&AddAlbumAssetCommand { album_id, asset_id: body.asset_id })
+        .add_asset_to_album(&AddAlbumAssetCommand {
+            album_id,
+            asset_id: body.asset_id,
+        })
         .await
         .map(|album| _album_response(&album));
     respond(result, error(&headers))
@@ -538,7 +580,11 @@ async fn edit_photo_date(
     }
     let result = _product_dependencies(&state)
         .photos
-        .edit_date(&EditPhotoDateCommand { asset_id, taken_local: body.taken_local, offset_min: body.offset_min })
+        .edit_date(&EditPhotoDateCommand {
+            asset_id,
+            taken_local: body.taken_local,
+            offset_min: body.offset_min,
+        })
         .await
         .and_then(|asset| _with_local_state(&state, &asset));
     respond(result, error(&headers))
@@ -597,7 +643,9 @@ async fn set_photo_favorite(
 
 /// `Literal[90, -90, 180]`: an integer (or an integral number) among those.
 fn _degrees(value: &Value) -> Option<i64> {
-    let degrees = value.as_i64().or_else(|| value.as_f64().filter(|number| number.fract() == 0.0).map(|n| n as i64))?;
+    let degrees = value
+        .as_i64()
+        .or_else(|| value.as_f64().filter(|number| number.fract() == 0.0).map(|n| n as i64))?;
     matches!(degrees, 90 | -90 | 180).then_some(degrees)
 }
 

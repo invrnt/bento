@@ -33,8 +33,12 @@ pub const READY_PREFIX: &str = launcher::READY_PREFIX;
 pub const API_TOKEN_ENV: &str = "BENTO_API_TOKEN";
 pub const STOP_FILE: &str = "stop.request";
 pub const BUILD_CONFIG_FILE: &str = "build-config.json";
-pub const BUILD_CONFIG_KEYS: &[&str] =
-    &["BENTO_TELEGRAM_API_ID", "BENTO_TELEGRAM_API_HASH", "BENTO_RELAY_URL", "BENTO_PUBLIC_SITE_URL"];
+pub const BUILD_CONFIG_KEYS: &[&str] = &[
+    "BENTO_TELEGRAM_API_ID",
+    "BENTO_TELEGRAM_API_HASH",
+    "BENTO_RELAY_URL",
+    "BENTO_PUBLIC_SITE_URL",
+];
 /// Never inherited by the daemon: per-launch secrets of other processes and CLI targeting.
 pub const STRIPPED_ENV: &[&str] = &[
     API_TOKEN_ENV,
@@ -98,8 +102,11 @@ pub fn build_config(executable: Option<&Path>) -> HashMap<String, String> {
 }
 
 pub fn daemon_environment(profile: &Profile, base: &HashMap<String, String>) -> HashMap<String, String> {
-    let mut env: HashMap<String, String> =
-        base.iter().filter(|(key, _)| !STRIPPED_ENV.contains(&key.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let mut env: HashMap<String, String> = base
+        .iter()
+        .filter(|(key, _)| !STRIPPED_ENV.contains(&key.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
     env.insert("DATA_DIR".into(), profile.data_dir().display().to_string());
     env.insert("BENTO_RUNTIME_MODE".into(), "headless".into());
     env.insert("HOST".into(), "127.0.0.1".into());
@@ -111,7 +118,10 @@ pub fn daemon_environment(profile: &Profile, base: &HashMap<String, String>) -> 
 }
 
 pub fn child_environment(base: &HashMap<String, String>) -> HashMap<String, String> {
-    base.iter().filter(|(key, _)| !STRIPPED_ENV.contains(&key.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
+    base.iter()
+        .filter(|(key, _)| !STRIPPED_ENV.contains(&key.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
 }
 
 pub fn is_desktop_data_dir(data_dir: &Path, environ: &HashMap<String, String>) -> bool {
@@ -152,7 +162,12 @@ impl ProfileLock {
     }
 
     pub fn acquire(&mut self) -> bool {
-        let Ok(handle) = fs::OpenOptions::new().create(true).append(true).read(true).open(&self.path) else {
+        let Ok(handle) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .read(true)
+            .open(&self.path)
+        else {
             return false;
         };
         match handle.try_lock() {
@@ -189,7 +204,13 @@ struct Task {
 
 impl Task {
     fn new(name: &'static str) -> Self {
-        Self { name, handle: None, started_at: Instant::now(), backoff: BACKOFF_START, restart_at: None }
+        Self {
+            name,
+            handle: None,
+            started_at: Instant::now(),
+            backoff: BACKOFF_START,
+            restart_at: None,
+        }
     }
 
     fn running(&self) -> bool {
@@ -289,7 +310,9 @@ impl Supervisor {
             .map_err(|error| self.start_failed("The Bento API could not bind a loopback port", &error.to_string()))?;
         self.port = listener.local_addr().ok().map(|address| address.port());
         let stop = self.api_stop.clone();
-        self.api.handle = Some(tokio::spawn(async move { launcher::serve_on(listener, app, stop).await }));
+        self.api.handle = Some(tokio::spawn(
+            async move { launcher::serve_on(listener, app, stop).await },
+        ));
         self.api.started_at = Instant::now();
         self.wait_ready().await
     }
@@ -328,7 +351,9 @@ impl Supervisor {
             return;
         };
         let stop = self.shutdown.child_token();
-        self.worker.handle = Some(tokio::spawn(async move { launcher::run_worker_locked(services, stop).await }));
+        self.worker.handle = Some(tokio::spawn(async move {
+            launcher::run_worker_locked(services, stop).await
+        }));
         self.worker.started_at = Instant::now();
     }
 
@@ -351,7 +376,11 @@ impl Supervisor {
     }
 
     pub fn cleanup_files(&self) {
-        for path in [self.profile.endpoint_file(), self.profile.pid_file(), self.profile.root.join(STOP_FILE)] {
+        for path in [
+            self.profile.endpoint_file(),
+            self.profile.pid_file(),
+            self.profile.root.join(STOP_FILE),
+        ] {
             let _ = fs::remove_file(path);
         }
     }
@@ -423,7 +452,11 @@ impl Supervisor {
 
     pub async fn run(&mut self) -> Result<i32, CliError> {
         spawn_signal_listener(self.shutdown.clone());
-        self.log(&format!("starting profile {} (version {})", self.profile.name, cli_version()));
+        self.log(&format!(
+            "starting profile {} (version {})",
+            self.profile.name,
+            cli_version()
+        ));
         let started: Result<(), CliError> = async {
             self.prepare().await?;
             self.start_api().await?;
@@ -476,7 +509,9 @@ pub async fn wait_for_stop_signal() {
     if active.is_empty() {
         std::future::pending::<()>().await;
     }
-    let waits = active.iter_mut().map(|stream| Box::pin(async move { stream.recv().await }));
+    let waits = active
+        .iter_mut()
+        .map(|stream| Box::pin(async move { stream.recv().await }));
     futures::future::select_all(waits).await;
 }
 
@@ -496,7 +531,11 @@ pub async fn wait_for_stop_signal() {
     }
 }
 
-pub async fn run_daemon(profile: &Profile, environ: &HashMap<String, String>, ready_timeout: f64) -> Result<i32, CliError> {
+pub async fn run_daemon(
+    profile: &Profile,
+    environ: &HashMap<String, String>,
+    ready_timeout: f64,
+) -> Result<i32, CliError> {
     profile.ensure().map_err(|error| {
         CliError::new(
             "daemon_start_failed",
@@ -536,7 +575,10 @@ pub fn daemon_pid(profile: &Profile) -> Option<i64> {
 }
 
 fn spawn_detached(profile: &Profile, environ: &HashMap<String, String>) -> std::io::Result<Child> {
-    let log = fs::OpenOptions::new().create(true).append(true).open(profile.log_file("daemon"))?;
+    let log = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(profile.log_file("daemon"))?;
     let log_err = log.try_clone()?;
     let argv = cli_argv(&["daemon", "run", "--profile", &profile.name]);
     let mut command = Command::new(&argv[0]);
@@ -564,7 +606,11 @@ fn spawn_detached(profile: &Profile, environ: &HashMap<String, String>) -> std::
     command.spawn()
 }
 
-pub async fn start_daemon(profile: &Profile, timeout: f64, environ: &HashMap<String, String>) -> Result<Endpoint, CliError> {
+pub async fn start_daemon(
+    profile: &Profile,
+    timeout: f64,
+    environ: &HashMap<String, String>,
+) -> Result<Endpoint, CliError> {
     start_daemon_with(profile, timeout, environ, default_check()).await
 }
 
@@ -634,12 +680,18 @@ fn signal_pid(pid: i64, kill: bool) -> bool {
     if kill {
         return process.kill();
     }
-    process.kill_with(sysinfo::Signal::Term).unwrap_or_else(|| process.kill())
+    process
+        .kill_with(sysinfo::Signal::Term)
+        .unwrap_or_else(|| process.kill())
 }
 
 pub async fn stop_daemon(profile: &Profile, timeout: f64) -> bool {
     let cleanup = || {
-        for path in [profile.endpoint_file(), profile.pid_file(), profile.root.join(STOP_FILE)] {
+        for path in [
+            profile.endpoint_file(),
+            profile.pid_file(),
+            profile.root.join(STOP_FILE),
+        ] {
             let _ = fs::remove_file(path);
         }
     };
@@ -672,7 +724,11 @@ pub async fn daemon_status(profile: &Profile) -> Value {
 pub async fn daemon_status_with(profile: &Profile, check: HealthCheck) -> Value {
     let pid = daemon_pid(profile);
     let alive = pid_alive(pid);
-    let endpoint = if alive { live_endpoint(&profile.endpoint_file(), &check).await } else { None };
+    let endpoint = if alive {
+        live_endpoint(&profile.endpoint_file(), &check).await
+    } else {
+        None
+    };
     json!({
         "profile": profile.name,
         "running": alive,
@@ -728,7 +784,10 @@ pub fn service_file_for(
             Some(1),
         ));
     }
-    let home_override = environ.get("BENTO_HOME").map(|v| v.trim().to_string()).unwrap_or_default();
+    let home_override = environ
+        .get("BENTO_HOME")
+        .map(|v| v.trim().to_string())
+        .unwrap_or_default();
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
     if linux {
         let unit = if profile.name == "default" {
@@ -751,7 +810,13 @@ pub fn service_file_for(
             String::new(),
             "[Service]".into(),
             "Type=simple".into(),
-            format!("ExecStart={}", argv.iter().map(|part| systemd_quote(part)).collect::<Vec<_>>().join(" ")),
+            format!(
+                "ExecStart={}",
+                argv.iter()
+                    .map(|part| systemd_quote(part))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
             // The engine runs API and worker in this one process; systemd restarts it if it fails.
             "Restart=on-failure".into(),
             "RestartSec=5".into(),
@@ -761,9 +826,17 @@ pub fn service_file_for(
             format!("StandardError=append:{log}"),
         ];
         if !home_override.is_empty() {
-            lines.push(format!("Environment={}", systemd_quote(&format!("BENTO_HOME={home_override}"))));
+            lines.push(format!(
+                "Environment={}",
+                systemd_quote(&format!("BENTO_HOME={home_override}"))
+            ));
         }
-        lines.extend(["".to_string(), "[Install]".into(), "WantedBy=default.target".into(), String::new()]);
+        lines.extend([
+            "".to_string(),
+            "[Install]".into(),
+            "WantedBy=default.target".into(),
+            String::new(),
+        ]);
         return Ok(ServiceFile {
             kind: "systemd".into(),
             path: config_home.join("systemd").join("user").join(&unit),
@@ -781,7 +854,11 @@ pub fn service_file_for(
     }
     let label = format!("app.bento.cli.{}", profile.name);
     let path = home.join("Library").join("LaunchAgents").join(format!("{label}.plist"));
-    let args_xml = argv.iter().map(|part| format!("    <string>{}</string>", xml(part))).collect::<Vec<_>>().join("\n");
+    let args_xml = argv
+        .iter()
+        .map(|part| format!("    <string>{}</string>", xml(part)))
+        .collect::<Vec<_>>()
+        .join("\n");
     let env_xml = if home_override.is_empty() {
         String::new()
     } else {
@@ -822,12 +899,20 @@ pub fn systemd_quote(value: &str) -> String {
 }
 
 pub fn xml(value: &str) -> String {
-    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 /// `shlex.quote`.
 pub fn shell_quote(value: &str) -> String {
-    if !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || "@%+=:,./-_".contains(c)) {
+    if !value.is_empty()
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "@%+=:,./-_".contains(c))
+    {
         return value.to_string();
     }
     format!("'{}'", value.replace('\'', "'\"'\"'"))
@@ -920,15 +1005,40 @@ mod tests {
             ("BENTO_HOME", "/srv/bento home"),
         ]);
         let profile = Profile::load("work", tmp.path()).unwrap();
-        let argv = vec!["/opt/bento/bento".to_string(), "daemon".into(), "run".into(), "--profile".into(), "work".into()];
+        let argv = vec![
+            "/opt/bento/bento".to_string(),
+            "daemon".into(),
+            "run".into(),
+            "--profile".into(),
+            "work".into(),
+        ];
         let service = service_file_for(&profile, &env, "linux", &argv).unwrap();
         assert_eq!(service.kind, "systemd");
-        assert_eq!(service.path, tmp.path().join("cfg").join("systemd").join("user").join("bento@work.service"));
-        assert!(service.content.contains("ExecStart=/opt/bento/bento daemon run --profile work"));
+        assert_eq!(
+            service.path,
+            tmp.path()
+                .join("cfg")
+                .join("systemd")
+                .join("user")
+                .join("bento@work.service")
+        );
+        assert!(
+            service
+                .content
+                .contains("ExecStart=/opt/bento/bento daemon run --profile work")
+        );
         assert!(service.content.contains("Restart=on-failure"));
         assert!(service.content.contains("Environment=\"BENTO_HOME=/srv/bento home\""));
-        assert!(service.commands.iter().any(|c| c == "systemctl --user enable --now bento@work.service"));
-        assert_eq!(service.uninstall_commands[0], "systemctl --user disable --now bento@work.service");
+        assert!(
+            service
+                .commands
+                .iter()
+                .any(|c| c == "systemctl --user enable --now bento@work.service")
+        );
+        assert_eq!(
+            service.uninstall_commands[0],
+            "systemctl --user disable --now bento@work.service"
+        );
         let default = Profile::load("default", tmp.path()).unwrap();
         let unit = service_file_for(&default, &env, "linux", &argv).unwrap();
         assert!(unit.path.ends_with("bento.service"));

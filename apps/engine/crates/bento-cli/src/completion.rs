@@ -10,7 +10,11 @@ use crate::errors::{CliError, EXIT_USAGE};
 pub const SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
 
 fn global_long_flags() -> Vec<&'static str> {
-    global_args().iter().flat_map(|item| item.flags.clone()).filter(|flag| flag.starts_with("--")).collect()
+    global_args()
+        .iter()
+        .flat_map(|item| item.flags.clone())
+        .filter(|flag| flag.starts_with("--"))
+        .collect()
 }
 
 /// `"vault recovery"` → subcommands and flags available after those words; `""` is the top level.
@@ -40,7 +44,12 @@ pub fn completion_table_for(all: &[Command]) -> BTreeMap<String, Vec<String>> {
         }
         let words = table.entry(key).or_default();
         for item in &args {
-            words.extend(item.flags.iter().filter(|flag| flag.starts_with('-')).map(|flag| flag.to_string()));
+            words.extend(
+                item.flags
+                    .iter()
+                    .filter(|flag| flag.starts_with('-'))
+                    .map(|flag| flag.to_string()),
+            );
             if item.positional() {
                 if let Some(choices) = &item.options.choices {
                     words.extend(choices.iter().map(|choice| choice.to_string()));
@@ -67,7 +76,10 @@ pub fn completion_script(shell: &str) -> Result<String, CliError> {
     let table = completion_table();
     match shell {
         "bash" => Ok(bash(&table)),
-        "zsh" => Ok(format!("#compdef bento\nautoload -U +X bashcompinit && bashcompinit\n{}", bash(&table))),
+        "zsh" => Ok(format!(
+            "#compdef bento\nautoload -U +X bashcompinit && bashcompinit\n{}",
+            bash(&table)
+        )),
         "fish" => Ok(fish(&table)),
         "powershell" => Ok(powershell(&table)),
         other => {
@@ -116,9 +128,17 @@ pub fn fish(table: &BTreeMap<String, Vec<String>>) -> String {
     let mut lines = vec![
         "# bento completion (fish). Install: bento completion fish > ~/.config/fish/completions/bento.fish".to_string(),
     ];
-    lines.extend(global_flags.iter().map(|flag| format!("complete -c bento -l {}", &flag[2..])));
+    lines.extend(
+        global_flags
+            .iter()
+            .map(|flag| format!("complete -c bento -l {}", &flag[2..])),
+    );
     for (key, words) in table {
-        let subcommands: Vec<&str> = words.iter().filter(|w| !w.starts_with('-')).map(String::as_str).collect();
+        let subcommands: Vec<&str> = words
+            .iter()
+            .filter(|w| !w.starts_with('-'))
+            .map(String::as_str)
+            .collect();
         let flags: Vec<&str> = words
             .iter()
             .filter(|w| w.starts_with("--") && !global_flags.contains(&w.as_str()))
@@ -127,10 +147,16 @@ pub fn fish(table: &BTreeMap<String, Vec<String>>) -> String {
         let condition = if key.is_empty() {
             "__fish_use_subcommand".to_string()
         } else {
-            key.split(' ').map(|part| format!("__fish_seen_subcommand_from {part}")).collect::<Vec<_>>().join(" && ")
+            key.split(' ')
+                .map(|part| format!("__fish_seen_subcommand_from {part}"))
+                .collect::<Vec<_>>()
+                .join(" && ")
         };
         if !subcommands.is_empty() {
-            lines.push(format!("complete -c bento -f -n '{condition}' -a '{}'", subcommands.join(" ")));
+            lines.push(format!(
+                "complete -c bento -f -n '{condition}' -a '{}'",
+                subcommands.join(" ")
+            ));
         }
         for flag in flags {
             lines.push(format!("complete -c bento -n '{condition}' -l {}", &flag[2..]));
@@ -147,7 +173,10 @@ pub fn powershell(table: &BTreeMap<String, Vec<String>>) -> String {
     let entries = table
         .iter()
         .map(|(key, words)| {
-            format!("  '{key}' = @({})", words.iter().map(|w| ps_quote(w)).collect::<Vec<_>>().join(", "))
+            format!(
+                "  '{key}' = @({})",
+                words.iter().map(|w| ps_quote(w)).collect::<Vec<_>>().join(", ")
+            )
         })
         .collect::<Vec<_>>()
         .join("\n");
@@ -181,13 +210,26 @@ mod tests {
 
     fn sample() -> Vec<Command> {
         vec![
-            Command { path: vec!["vault"], summary_en: "Vault", summary_es: "Bóveda", ..Command::default() },
+            Command {
+                path: vec!["vault"],
+                summary_en: "Vault",
+                summary_es: "Bóveda",
+                ..Command::default()
+            },
             Command {
                 path: vec!["vault", "status"],
                 summary_en: "Status",
                 summary_es: "Estado",
                 runnable: true,
-                args: vec![arg(&["--watch"], "w", "w", ArgOptions { action: Some("store_true"), ..ArgOptions::default() })],
+                args: vec![arg(
+                    &["--watch"],
+                    "w",
+                    "w",
+                    ArgOptions {
+                        action: Some("store_true"),
+                        ..ArgOptions::default()
+                    },
+                )],
                 ..Command::default()
             },
             Command {
@@ -199,11 +241,19 @@ mod tests {
                     &["shell"],
                     "s",
                     "s",
-                    ArgOptions { choices: Some(SHELLS.to_vec()), ..ArgOptions::default() },
+                    ArgOptions {
+                        choices: Some(SHELLS.to_vec()),
+                        ..ArgOptions::default()
+                    },
                 )],
                 ..Command::default()
             },
-            Command { path: vec!["secret"], hidden: true, runnable: true, ..Command::default() },
+            Command {
+                path: vec!["secret"],
+                hidden: true,
+                runnable: true,
+                ..Command::default()
+            },
         ]
     }
 

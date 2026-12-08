@@ -11,7 +11,7 @@ use bento_ports::indexing::AssetSourceKindsPort;
 use bento_ports::repositories::AssetSourceRepositoryPort;
 
 use crate::db::engine::{Database, DbError, Session};
-use crate::db::models::{get_model, query_models, AssetSourceModel, Model};
+use crate::db::models::{AssetSourceModel, Model, get_model, query_models};
 use crate::repositories::batching::{chunks, in_condition};
 use crate::repositories::mappers::{asset_source_from_model, asset_source_to_model};
 
@@ -28,7 +28,8 @@ impl SqlAssetSourceRepository {
     }
 
     pub fn add_sync(&self, source: &AssetSource) -> Result<(), DbError> {
-        self.db.transaction(|session| add(session, asset_source_to_model(source)))
+        self.db
+            .transaction(|session| add(session, asset_source_to_model(source)))
     }
 
     pub fn for_asset_sync(&self, asset_id: &str) -> Result<Vec<AssetSource>, DbError> {
@@ -43,7 +44,10 @@ impl SqlAssetSourceRepository {
         })
     }
 
-    pub fn kinds_for_assets_sync(&self, asset_ids: &[String]) -> Result<HashMap<String, HashSet<AssetSourceKind>>, DbError> {
+    pub fn kinds_for_assets_sync(
+        &self,
+        asset_ids: &[String],
+    ) -> Result<HashMap<String, HashSet<AssetSourceKind>>, DbError> {
         let mut by_asset: HashMap<String, HashSet<AssetSourceKind>> = HashMap::new();
         if asset_ids.is_empty() {
             return Ok(by_asset);
@@ -51,7 +55,9 @@ impl SqlAssetSourceRepository {
         self.db.with_conn(|conn| {
             for batch in chunks(asset_ids) {
                 let (condition, params) = in_condition("asset_id", &batch);
-                let mut statement = conn.prepare(&format!("SELECT DISTINCT asset_id, kind FROM asset_sources WHERE {condition}"))?;
+                let mut statement = conn.prepare(&format!(
+                    "SELECT DISTINCT asset_id, kind FROM asset_sources WHERE {condition}"
+                ))?;
                 let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| {
                     Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
                 })?;
@@ -73,9 +79,16 @@ impl SqlAssetSourceRepository {
         }
         self.db.transaction(|session| {
             let sql = format!("{} WHERE asset_sources.asset_id = ?", AssetSourceModel::select_sql());
-            let rows = query_models::<AssetSourceModel>(session.conn(), &sql, &[Value::Text(from_asset_id.to_string())])?;
+            let rows =
+                query_models::<AssetSourceModel>(session.conn(), &sql, &[Value::Text(from_asset_id.to_string())])?;
             for row in rows {
-                add(session, AssetSourceModel { asset_id: to_asset_id.to_string(), ..row })?;
+                add(
+                    session,
+                    AssetSourceModel {
+                        asset_id: to_asset_id.to_string(),
+                        ..row
+                    },
+                )?;
             }
             Ok(())
         })
@@ -118,7 +131,10 @@ impl AssetSourceRepositoryPort for SqlAssetSourceRepository {
 
 #[async_trait]
 impl AssetSourceKindsPort for SqlAssetSourceRepository {
-    async fn kinds_for_assets(&self, asset_ids: &[String]) -> Result<HashMap<String, HashSet<AssetSourceKind>>, DomainError> {
+    async fn kinds_for_assets(
+        &self,
+        asset_ids: &[String],
+    ) -> Result<HashMap<String, HashSet<AssetSourceKind>>, DomainError> {
         Ok(self.kinds_for_assets_sync(asset_ids)?)
     }
 }
@@ -148,12 +164,33 @@ mod tests {
         let (_dir, db) = migrated_database();
         let assets = SQLiteAssetRepository::new(db.clone());
         for (asset_id, sha) in [("asset_1", "a"), ("asset_2", "b")] {
-            assets.add(&make_asset(asset_id, &sha.repeat(64), None, AssetKind::Image, AssetMode::Photos)).await.unwrap();
+            assets
+                .add(&make_asset(
+                    asset_id,
+                    &sha.repeat(64),
+                    None,
+                    AssetKind::Image,
+                    AssetMode::Photos,
+                ))
+                .await
+                .unwrap();
         }
         let sources = SqlAssetSourceRepository::new(db);
 
-        sources.add(&AssetSource { bucket_kind: None, ..source("asset_1") }).await.unwrap();
-        sources.add(&AssetSource { added_at: now() + chrono::TimeDelta::hours(1), ..source("asset_1") }).await.unwrap();
+        sources
+            .add(&AssetSource {
+                bucket_kind: None,
+                ..source("asset_1")
+            })
+            .await
+            .unwrap();
+        sources
+            .add(&AssetSource {
+                added_at: now() + chrono::TimeDelta::hours(1),
+                ..source("asset_1")
+            })
+            .await
+            .unwrap();
         sources
             .add(&AssetSource {
                 kind: AssetSourceKind::Upload,
@@ -167,7 +204,10 @@ mod tests {
 
         let stored = sources.for_asset("asset_1").await.unwrap();
         assert_eq!(stored.len(), 2);
-        let phone = stored.iter().find(|item| item.kind == AssetSourceKind::PhoneFolder).unwrap();
+        let phone = stored
+            .iter()
+            .find(|item| item.kind == AssetSourceKind::PhoneFolder)
+            .unwrap();
         assert_eq!(phone.added_at, now());
         assert_eq!(phone.bucket_kind, Some(BucketKind::Camera));
         assert_eq!(phone.label.as_deref(), Some("Cámara"));
@@ -187,14 +227,24 @@ mod tests {
         assert_eq!(
             copied,
             HashSet::from([
-                ("dev_phone".to_string(), AssetSourceKind::PhoneFolder, Some("Cámara".to_string())),
+                (
+                    "dev_phone".to_string(),
+                    AssetSourceKind::PhoneFolder,
+                    Some("Cámara".to_string())
+                ),
                 ("dev_pc".to_string(), AssetSourceKind::Upload, None),
             ])
         );
         assert!(sources.for_asset("missing").await.unwrap().is_empty());
 
-        let kinds = sources.kinds_for_assets(&["asset_1".to_string(), "missing".to_string()]).await.unwrap();
-        assert_eq!(kinds["asset_1"], HashSet::from([AssetSourceKind::PhoneFolder, AssetSourceKind::Upload]));
+        let kinds = sources
+            .kinds_for_assets(&["asset_1".to_string(), "missing".to_string()])
+            .await
+            .unwrap();
+        assert_eq!(
+            kinds["asset_1"],
+            HashSet::from([AssetSourceKind::PhoneFolder, AssetSourceKind::Upload])
+        );
         assert!(!kinds.contains_key("missing"));
     }
 }

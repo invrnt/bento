@@ -167,7 +167,9 @@ async fn reclaim_storage(State(state): State<AppState>, headers: HeaderMap) -> R
 
 pub fn _storage_maintenance_dependencies(state: &AppState) -> Result<Arc<StorageMaintenanceDependencies>, DomainError> {
     try_app_cached(state, || {
-        Ok(StorageMaintenanceDependencies { service: storage_pipeline(state)?.maintenance.clone() })
+        Ok(StorageMaintenanceDependencies {
+            service: storage_pipeline(state)?.maintenance.clone(),
+        })
     })
 }
 
@@ -185,14 +187,20 @@ pub async fn _embeddings_status(state: &AppState, settings: &Settings, provider:
                 return ("pending".to_owned(), false);
             }
         };
-        return (view.status.legacy_embeddings_state().as_str().to_owned(), view.model_installed);
+        return (
+            view.status.legacy_embeddings_state().as_str().to_owned(),
+            view.model_installed,
+        );
     }
     let model_path = settings.custom_model_path.trim().to_owned();
     let model_available = !model_path.is_empty() && resolve_model_path(&model_path, &settings.data_dir).is_file();
     match provider {
         "disabled" => ("disabled".to_owned(), model_available),
         "mock" => ("ready".to_owned(), model_available),
-        _ => (if model_available { "ready" } else { "pending" }.to_owned(), model_available),
+        _ => (
+            if model_available { "ready" } else { "pending" }.to_owned(),
+            model_available,
+        ),
     }
 }
 
@@ -216,15 +224,15 @@ pub(crate) mod support {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex, OnceLock, Weak};
 
+    use axum::Json;
     use axum::body::Bytes;
     use axum::extract::Query;
     use axum::http::{StatusCode, Uri};
     use axum::response::{IntoResponse, Response};
-    use axum::Json;
     use chrono::{DateTime, NaiveDate, Timelike, Utc};
     use serde::de::DeserializeOwned;
     use serde::{Deserialize, Deserializer, Serialize};
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     use bento_domain::errors::DomainError;
 
@@ -257,7 +265,11 @@ pub(crate) mod support {
             return Err(invalid("missing", &["body"], "Field required", Value::Null));
         }
         serde_json::from_slice::<T>(body).map_err(|error| {
-            let kind = if error.is_syntax() || error.is_eof() { "json_invalid" } else { "model_attributes_type" };
+            let kind = if error.is_syntax() || error.is_eof() {
+                "json_invalid"
+            } else {
+                "model_attributes_type"
+            };
             invalid(kind, &["body"], &error.to_string(), Value::Null)
         })
     }

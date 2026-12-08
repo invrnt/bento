@@ -166,7 +166,7 @@ pub trait VaultCryptoPort: Send + Sync {
 
     /// Constant-time check of a `grant_auth` tag the sender computed for `identity`'s device.
     fn verify_grant_auth(&self, identity: &DeviceIdentity, sender_public_key: &[u8], payload: &[u8], tag: &str)
-        -> bool;
+    -> bool;
 }
 
 /// SPAKE2 session for one side of a relay pairing. Methods take `&self`; adapters keep the protocol state behind

@@ -42,7 +42,11 @@ impl FileLock {
     pub fn new(path: impl Into<PathBuf>) -> Self {
         Self {
             path: path.into(),
-            state: Mutex::new(LockState { owner: None, depth: 0, file: None }),
+            state: Mutex::new(LockState {
+                owner: None,
+                depth: 0,
+                file: None,
+            }),
             released: Condvar::new(),
         }
     }
@@ -61,7 +65,10 @@ impl FileLock {
                     return Ok(FileLockGuard { lock: self });
                 }
                 Some(_) => {
-                    state = self.released.wait(state).unwrap_or_else(|poisoned| poisoned.into_inner());
+                    state = self
+                        .released
+                        .wait(state)
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
                 }
                 None => break,
             }
@@ -200,7 +207,10 @@ pub fn stat_signature(path: &Path) -> io::Result<Option<(i64, i64, i64)>> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        let mtime_ns = metadata.mtime().saturating_mul(1_000_000_000).saturating_add(metadata.mtime_nsec());
+        let mtime_ns = metadata
+            .mtime()
+            .saturating_mul(1_000_000_000)
+            .saturating_add(metadata.mtime_nsec());
         Ok(Some((mtime_ns, metadata.size() as i64, metadata.ino() as i64)))
     }
     #[cfg(not(unix))]

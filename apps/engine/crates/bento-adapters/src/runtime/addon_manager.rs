@@ -152,7 +152,11 @@ pub fn host_platform_id() -> (String, String) {
 pub fn addon_executable_name(addon_id: &str, windows: Option<bool>) -> String {
     let is_win = windows.unwrap_or(cfg!(windows));
     let base = if addon_id == "ocr" { "bento-ocr" } else { "llama-server" };
-    if is_win { format!("{base}.exe") } else { base.to_string() }
+    if is_win {
+        format!("{base}.exe")
+    } else {
+        base.to_string()
+    }
 }
 
 pub fn addon_archive_name(addon_id: &str, system: Option<&str>, arch: Option<&str>) -> String {
@@ -160,7 +164,11 @@ pub fn addon_archive_name(addon_id: &str, system: Option<&str>, arch: Option<&st
     let os_name = system.map(str::to_string).unwrap_or(os_name);
     let arch_name = arch.map(str::to_string).unwrap_or(arch_name);
     let ext = if os_name == "win32" { "zip" } else { "tar.gz" };
-    let prefix = if addon_id == "ocr" { "bento-ocr" } else { "bento-llama-server" };
+    let prefix = if addon_id == "ocr" {
+        "bento-ocr"
+    } else {
+        "bento-llama-server"
+    };
     format!("{prefix}-{os_name}-{arch_name}.{ext}")
 }
 
@@ -213,7 +221,9 @@ fn parse_sha256sums(text: &str) -> HashMap<String, String> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let Some((digest, name)) = line.split_once(char::is_whitespace) else { continue };
+        let Some((digest, name)) = line.split_once(char::is_whitespace) else {
+            continue;
+        };
         let name = name.trim().trim_start_matches('*');
         if let Some(digest) = normalize_sha256(digest) {
             result.insert(name.to_string(), digest);
@@ -224,7 +234,9 @@ fn parse_sha256sums(text: &str) -> HashMap<String, String> {
 
 fn unsafe_member(path: &Path) -> bool {
     path.is_absolute()
-        || path.components().any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+        || path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
 }
 
 fn lexical_join(base: &Path, relative: &Path) -> PathBuf {
@@ -251,10 +263,15 @@ fn safe_extract_tar(archive: &Path, target_dir: &Path) -> Result<(), AddonError>
     };
     // Pass 1: every member path and link stays inside the target.
     let mut reader = open()?;
-    let entries = reader.entries().map_err(|e| fail(format!("Unreadable archive ({e})")))?;
+    let entries = reader
+        .entries()
+        .map_err(|e| fail(format!("Unreadable archive ({e})")))?;
     for entry in entries {
         let entry = entry.map_err(|e| fail(format!("Unreadable archive ({e})")))?;
-        let member = entry.path().map_err(|e| fail(format!("Unreadable archive ({e})")))?.into_owned();
+        let member = entry
+            .path()
+            .map_err(|e| fail(format!("Unreadable archive ({e})")))?
+            .into_owned();
         let shown = member.display().to_string();
         if unsafe_member(&member) {
             return Err(fail(format!("Unsafe archive path: {shown}")));
@@ -271,7 +288,11 @@ fn safe_extract_tar(archive: &Path, target_dir: &Path) -> Result<(), AddonError>
             } else {
                 lexical_join(&target, member.parent().unwrap_or(Path::new("")))
             };
-            let link_target = if link.is_absolute() { link.clone() } else { lexical_join(&base, &link) };
+            let link_target = if link.is_absolute() {
+                link.clone()
+            } else {
+                lexical_join(&base, &link)
+            };
             if !link_target.starts_with(&target) {
                 return Err(fail(format!("Unsafe archive symlink: {shown}")));
             }
@@ -291,10 +312,14 @@ fn safe_extract_tar(archive: &Path, target_dir: &Path) -> Result<(), AddonError>
     let mut reader = open()?;
     reader.set_preserve_permissions(false);
     reader.set_overwrite(true);
-    let entries = reader.entries().map_err(|e| fail(format!("Unreadable archive ({e})")))?;
+    let entries = reader
+        .entries()
+        .map_err(|e| fail(format!("Unreadable archive ({e})")))?;
     for entry in entries {
         let mut entry = entry.map_err(|e| fail(format!("Unreadable archive ({e})")))?;
-        let unpacked = entry.unpack_in(&target).map_err(|e| fail(format!("Could not extract the archive ({e})")))?;
+        let unpacked = entry
+            .unpack_in(&target)
+            .map_err(|e| fail(format!("Could not extract the archive ({e})")))?;
         if !unpacked {
             return Err(fail("Unsafe archive destination".to_string()));
         }
@@ -308,7 +333,9 @@ fn safe_extract_zip(archive: &Path, target_dir: &Path) -> Result<(), AddonError>
     let file = fs::File::open(archive).map_err(|e| fail(format!("Could not open the archive ({:?})", e.kind())))?;
     let mut handle = zip::ZipArchive::new(file).map_err(|e| fail(format!("Unreadable zip ({e})")))?;
     for index in 0..handle.len() {
-        let info = handle.by_index(index).map_err(|e| fail(format!("Unreadable zip ({e})")))?;
+        let info = handle
+            .by_index(index)
+            .map_err(|e| fail(format!("Unreadable zip ({e})")))?;
         let name = info.name().unwrap_or_default().to_string();
         let member = PathBuf::from(name.replace('\\', "/"));
         if unsafe_member(&member) || info.enclosed_name().is_none() {
@@ -320,7 +347,9 @@ fn safe_extract_zip(archive: &Path, target_dir: &Path) -> Result<(), AddonError>
         }
     }
     // Every member path validated above.
-    handle.extract(&target).map_err(|e| fail(format!("Could not extract the archive ({e})")))
+    handle
+        .extract(&target)
+        .map_err(|e| fail(format!("Could not extract the archive ({e})")))
 }
 
 fn locate_extracted_root(staging_dir: &Path, executable_name: &str) -> Result<PathBuf, AddonError> {
@@ -334,11 +363,16 @@ fn locate_extracted_root(staging_dir: &Path, executable_name: &str) -> Result<Pa
         .map(|entry| entry.into_path())
         .collect();
     if matches.is_empty() {
-        return Err(AddonError::Failed(format!("Downloaded addon archive does not contain {executable_name}")));
+        return Err(AddonError::Failed(format!(
+            "Downloaded addon archive does not contain {executable_name}"
+        )));
     }
     // Prefer the shallowest match.
     matches.sort_by_key(|path| path.components().count());
-    Ok(matches[0].parent().map(Path::to_path_buf).unwrap_or_else(|| staging_dir.to_path_buf()))
+    Ok(matches[0]
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| staging_dir.to_path_buf()))
 }
 
 #[derive(Debug, Clone, Default)]
@@ -374,7 +408,10 @@ impl RuntimeAddonManager {
         Self {
             data_dir: resolve_lenient(&expand_user(data_dir)),
             base_url: base_url.trim_end_matches('/').to_string(),
-            app_version: options.app_version.filter(|v| !v.is_empty()).unwrap_or_else(|| "0.1.0".to_string()),
+            app_version: options
+                .app_version
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "0.1.0".to_string()),
             bundled_llama_path: options.bundled_llama_path,
             max_archive_bytes: options.max_archive_bytes.unwrap_or(MAX_ADDON_ARCHIVE_BYTES),
             live: Arc::new(Mutex::new(HashMap::new())),
@@ -383,7 +420,11 @@ impl RuntimeAddonManager {
     }
 
     fn check(addon_id: &str) -> Result<(), AddonError> {
-        if VALID_ADDONS.contains(&addon_id) { Ok(()) } else { Err(AddonError::UnknownAddon(addon_id.to_string())) }
+        if VALID_ADDONS.contains(&addon_id) {
+            Ok(())
+        } else {
+            Err(AddonError::UnknownAddon(addon_id.to_string()))
+        }
     }
 
     fn set_live(&self, status: AddonStatus) {
@@ -461,8 +502,14 @@ impl RuntimeAddonManager {
 
         let tmp_root = runtimes_root.join(format!(".tmp-{addon_id}-{}", token_hex(4)));
         let result = match fs::create_dir(&tmp_root) {
-            Ok(()) => self.install_into(addon_id, &archive_name, &runtimes_root, &tmp_root, expected_sha256).await,
-            Err(err) => Err(AddonError::Failed(format!("Could not create a staging directory ({:?})", err.kind()))),
+            Ok(()) => {
+                self.install_into(addon_id, &archive_name, &runtimes_root, &tmp_root, expected_sha256)
+                    .await
+            }
+            Err(err) => Err(AddonError::Failed(format!(
+                "Could not create a staging directory ({:?})",
+                err.kind()
+            ))),
         };
         let _ = fs::remove_dir_all(&tmp_root);
         match result {
@@ -509,7 +556,10 @@ impl RuntimeAddonManager {
             .build()
             .map_err(|e| AddonError::Failed(format!("Could not build the HTTP client ({e})")))?;
         if digest_expected.is_none() {
-            digest_expected = Some(self.fetch_published_digest(&client, &sums_url, archive_name, &user_agent).await?);
+            digest_expected = Some(
+                self.fetch_published_digest(&client, &sums_url, archive_name, &user_agent)
+                    .await?,
+            );
         }
         let digest_expected = digest_expected.unwrap_or_default();
 
@@ -520,7 +570,10 @@ impl RuntimeAddonManager {
             .await
             .map_err(|e| AddonError::Failed(format!("Download failed ({e})")))?;
         if response.status().as_u16() != 200 {
-            return Err(AddonError::Failed(format!("Download failed with HTTP {}", response.status().as_u16())));
+            return Err(AddonError::Failed(format!(
+                "Download failed with HTTP {}",
+                response.status().as_u16()
+            )));
         }
         let total: i64 = response
             .headers()
@@ -542,7 +595,10 @@ impl RuntimeAddonManager {
             .map_err(|e| AddonError::Failed(format!("Could not write the archive ({:?})", e.kind())))?;
         let mut done: i64 = 0;
         loop {
-            let chunk = response.chunk().await.map_err(|e| AddonError::Failed(format!("Download failed ({e})")))?;
+            let chunk = response
+                .chunk()
+                .await
+                .map_err(|e| AddonError::Failed(format!("Download failed ({e})")))?;
             let Some(chunk) = chunk else { break };
             for piece in chunk.chunks(CHUNK_BYTES) {
                 done += piece.len() as i64;
@@ -575,7 +631,9 @@ impl RuntimeAddonManager {
             .map_err(|_| AddonError::Failed("Verification was interrupted".to_string()))?
             .map_err(|e| AddonError::Failed(format!("Could not read the archive ({:?})", e.kind())))?;
         if actual_sha256.to_ascii_lowercase() != digest_expected {
-            return Err(AddonError::Failed("Downloaded addon failed SHA-256 verification".to_string()));
+            return Err(AddonError::Failed(
+                "Downloaded addon failed SHA-256 verification".to_string(),
+            ));
         }
 
         let extract_dir = tmp_root.join("extract");
@@ -584,7 +642,11 @@ impl RuntimeAddonManager {
         let (archive, target) = (archive_path.clone(), extract_dir.clone());
         let is_zip = archive_name.ends_with(".zip");
         tokio::task::spawn_blocking(move || {
-            if is_zip { safe_extract_zip(&archive, &target) } else { safe_extract_tar(&archive, &target) }
+            if is_zip {
+                safe_extract_zip(&archive, &target)
+            } else {
+                safe_extract_tar(&archive, &target)
+            }
         })
         .await
         .map_err(|_| AddonError::Failed("Extraction was interrupted".to_string()))??;
@@ -625,8 +687,12 @@ impl RuntimeAddonManager {
         if backup_dir.exists() {
             let _ = fs::remove_dir_all(&backup_dir);
         }
-        let (bytes_done, bytes_total) =
-            self.live.lock().get(addon_id).map(|s| (s.bytes_done, s.bytes_total)).unwrap_or((done, total));
+        let (bytes_done, bytes_total) = self
+            .live
+            .lock()
+            .get(addon_id)
+            .map(|s| (s.bytes_done, s.bytes_total))
+            .unwrap_or((done, total));
         let mut ready = AddonStatus::new(addon_id, true, AddonState::Ready, "downloaded");
         ready.bytes_done = bytes_done;
         ready.bytes_total = bytes_total;
@@ -643,10 +709,19 @@ impl RuntimeAddonManager {
         user_agent: &str,
     ) -> Result<String, AddonError> {
         let refusal = format!("No SHA-256 checksum published for {archive_name}; refusing to install");
-        let response = match client.get(sums_url).header(reqwest::header::USER_AGENT, user_agent).send().await {
+        let response = match client
+            .get(sums_url)
+            .header(reqwest::header::USER_AGENT, user_agent)
+            .send()
+            .await
+        {
             Ok(response) => response,
             Err(err) => {
-                let kind = if err.is_timeout() { "TimeoutException" } else { "ConnectError" };
+                let kind = if err.is_timeout() {
+                    "TimeoutException"
+                } else {
+                    "ConnectError"
+                };
                 tracing::warn!(target: LOGGER, "Could not fetch SHA256SUMS for {}: {}", archive_name, kind);
                 return Err(AddonError::ChecksumUnavailable(refusal));
             }
@@ -655,7 +730,10 @@ impl RuntimeAddonManager {
             tracing::warn!(target: LOGGER, "SHA256SUMS for {} returned HTTP {}", archive_name, response.status().as_u16());
             return Err(AddonError::ChecksumUnavailable(refusal));
         }
-        let body = response.bytes().await.map_err(|_| AddonError::ChecksumUnavailable(refusal.clone()))?;
+        let body = response
+            .bytes()
+            .await
+            .map_err(|_| AddonError::ChecksumUnavailable(refusal.clone()))?;
         let text = String::from_utf8_lossy(&body[..body.len().min(MAX_SHA256SUMS_BYTES)]).into_owned();
         match parse_sha256sums(&text).remove(archive_name) {
             Some(digest) => Ok(digest),
@@ -698,7 +776,10 @@ impl RuntimeAddonManager {
                 }
                 resolve_llama_server_binary(
                     None,
-                    ResolveLlamaServerOptions { data_dir: Some(self.data_dir.clone()), ..Default::default() },
+                    ResolveLlamaServerOptions {
+                        data_dir: Some(self.data_dir.clone()),
+                        ..Default::default()
+                    },
                 )
                 .map(|found| ready("bundled", Some(&found)))
             }
@@ -730,15 +811,24 @@ mod tests {
                     let mut buffer = vec![0_u8; 8192];
                     let read = stream.read(&mut buffer).unwrap_or(0);
                     let head = String::from_utf8_lossy(&buffer[..read]).into_owned();
-                    let path = head.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').to_string();
+                    let path = head
+                        .split_whitespace()
+                        .nth(1)
+                        .unwrap_or("/")
+                        .trim_start_matches('/')
+                        .to_string();
                     seen.lock().push(path.clone());
                     match payloads.get(&path) {
                         None => {
-                            let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                            let _ = stream
+                                .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                         }
                         Some(data) => {
                             let head = if send_length {
-                                format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", data.len())
+                                format!(
+                                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                    data.len()
+                                )
                             } else {
                                 "HTTP/1.0 200 OK\r\nConnection: close\r\n\r\n".to_string()
                             };
@@ -768,7 +858,10 @@ mod tests {
     fn llama_archive() -> (String, Vec<u8>) {
         let exec = addon_executable_name("llama-server", None);
         let name = format!("llama-server/{exec}");
-        (addon_archive_name("llama-server", None, None), tar_gz(&[(&name, b"#!/bin/sh\necho ok\n")]))
+        (
+            addon_archive_name("llama-server", None, None),
+            tar_gz(&[(&name, b"#!/bin/sh\necho ok\n")]),
+        )
     }
 
     fn manager(dir: &Path, server: &StaticServer, max: Option<i64>) -> RuntimeAddonManager {
@@ -789,7 +882,10 @@ mod tests {
         let (archive_name, archive) = llama_archive();
         let sums = format!("{}  {archive_name}\n", hex::encode(Sha256::digest(&archive)));
         let server = StaticServer::start(
-            HashMap::from([(archive_name.clone(), archive), ("SHA256SUMS".to_string(), sums.into_bytes())]),
+            HashMap::from([
+                (archive_name.clone(), archive),
+                ("SHA256SUMS".to_string(), sums.into_bytes()),
+            ]),
             true,
         );
         let manager = manager(dir.path(), &server, None);
@@ -823,7 +919,10 @@ mod tests {
             HashMap::from([(archive_name, archive), ("SHA256SUMS".to_string(), sums.into_bytes())]),
             true,
         );
-        let status = manager(dir.path(), &server, None).install("llama-server", None).await.expect("install");
+        let status = manager(dir.path(), &server, None)
+            .install("llama-server", None)
+            .await
+            .expect("install");
         assert!(!status.installed);
         assert_eq!(status.state, AddonState::Error);
         assert!(status.error.unwrap_or_default().contains("SHA-256"));
@@ -838,17 +937,28 @@ mod tests {
         let addons = manager(dir.path(), &server, None);
         let status = addons.install("llama-server", None).await.expect("install");
         assert_eq!(status.state, AddonState::Error);
-        assert!(status.error.unwrap_or_default().contains(&format!("No SHA-256 checksum published for {archive_name}")));
+        assert!(
+            status
+                .error
+                .unwrap_or_default()
+                .contains(&format!("No SHA-256 checksum published for {archive_name}"))
+        );
         assert_eq!(*server.requested.lock(), vec!["SHA256SUMS".to_string()]);
         assert_eq!(addons.status("llama-server").expect("status").state, AddonState::Error);
 
         let other = tempfile::tempdir().expect("tempdir");
         let sums = format!("{}  some-other-archive.tar.gz\n", "a".repeat(64));
         let server = StaticServer::start(
-            HashMap::from([(archive_name.clone(), archive), ("SHA256SUMS".to_string(), sums.into_bytes())]),
+            HashMap::from([
+                (archive_name.clone(), archive),
+                ("SHA256SUMS".to_string(), sums.into_bytes()),
+            ]),
             true,
         );
-        let status = manager(other.path(), &server, None).install("llama-server", None).await.expect("install");
+        let status = manager(other.path(), &server, None)
+            .install("llama-server", None)
+            .await
+            .expect("install");
         assert!(status.error.unwrap_or_default().contains("refusing to install"));
         assert!(!server.requested.lock().contains(&archive_name));
     }
@@ -861,21 +971,32 @@ mod tests {
         let upper = hex::encode(Sha256::digest(&archive)).to_ascii_uppercase();
         let sums = format!("{upper} *{archive_name}\n");
         let server = StaticServer::start(
-            HashMap::from([(archive_name.clone(), archive.clone()), ("SHA256SUMS".to_string(), sums.into_bytes())]),
+            HashMap::from([
+                (archive_name.clone(), archive.clone()),
+                ("SHA256SUMS".to_string(), sums.into_bytes()),
+            ]),
             true,
         );
-        let status = manager(dir.path(), &server, None).install("llama-server", None).await.expect("install");
+        let status = manager(dir.path(), &server, None)
+            .install("llama-server", None)
+            .await
+            .expect("install");
         assert_eq!(status.state, AddonState::Ready);
 
         let other = tempfile::tempdir().expect("tempdir");
         let server = StaticServer::start(HashMap::from([(archive_name, archive)]), true);
-        let status = manager(other.path(), &server, None).install("llama-server", Some(&upper)).await.expect("ok");
+        let status = manager(other.path(), &server, None)
+            .install("llama-server", Some(&upper))
+            .await
+            .expect("ok");
         assert_eq!(status.state, AddonState::Ready);
         assert!(!server.requested.lock().contains(&"SHA256SUMS".to_string()));
 
         let third = tempfile::tempdir().expect("tempdir");
-        let status =
-            manager(third.path(), &server, None).install("llama-server", Some(&"f".repeat(64))).await.expect("ok");
+        let status = manager(third.path(), &server, None)
+            .install("llama-server", Some(&"f".repeat(64)))
+            .await
+            .expect("ok");
         assert_eq!(status.state, AddonState::Error);
         assert!(status.error.unwrap_or_default().contains("SHA-256"));
     }
@@ -884,18 +1005,23 @@ mod tests {
     async fn rejects_oversize_archives() {
         let (archive_name, archive) = llama_archive();
         let sums = format!("{}  {archive_name}\n", hex::encode(Sha256::digest(&archive)));
-        let payloads =
-            HashMap::from([(archive_name, archive), ("SHA256SUMS".to_string(), sums.into_bytes())]);
+        let payloads = HashMap::from([(archive_name, archive), ("SHA256SUMS".to_string(), sums.into_bytes())]);
 
         let dir = tempfile::tempdir().expect("tempdir");
         let server = StaticServer::start(payloads.clone(), true);
-        let status = manager(dir.path(), &server, Some(16)).install("llama-server", None).await.expect("install");
+        let status = manager(dir.path(), &server, Some(16))
+            .install("llama-server", None)
+            .await
+            .expect("install");
         assert_eq!(status.state, AddonState::Error);
         assert!(status.error.unwrap_or_default().contains("too large"));
 
         let other = tempfile::tempdir().expect("tempdir");
         let server = StaticServer::start(payloads, false);
-        let status = manager(other.path(), &server, Some(16)).install("llama-server", None).await.expect("install");
+        let status = manager(other.path(), &server, Some(16))
+            .install("llama-server", None)
+            .await
+            .expect("install");
         assert_eq!(status.state, AddonState::Error);
         assert!(status.error.unwrap_or_default().contains("size limit"));
         let leftovers = fs::read_dir(other.path().join("runtimes"))
@@ -929,9 +1055,19 @@ mod tests {
     fn names_and_sums_parsing() {
         assert_eq!(addon_executable_name("ocr", Some(true)), "bento-ocr.exe");
         assert_eq!(addon_executable_name("llama-server", Some(false)), "llama-server");
-        assert_eq!(addon_archive_name("llama-server", Some("win32"), Some("x64")), "bento-llama-server-win32-x64.zip");
-        assert_eq!(addon_archive_name("ocr", Some("linux"), Some("arm64")), "bento-ocr-linux-arm64.tar.gz");
-        let sums = parse_sha256sums(&format!("# comment\n{}  a.tar.gz\nbad line\n{} *b.zip\n", "A".repeat(64), "b".repeat(64)));
+        assert_eq!(
+            addon_archive_name("llama-server", Some("win32"), Some("x64")),
+            "bento-llama-server-win32-x64.zip"
+        );
+        assert_eq!(
+            addon_archive_name("ocr", Some("linux"), Some("arm64")),
+            "bento-ocr-linux-arm64.tar.gz"
+        );
+        let sums = parse_sha256sums(&format!(
+            "# comment\n{}  a.tar.gz\nbad line\n{} *b.zip\n",
+            "A".repeat(64),
+            "b".repeat(64)
+        ));
         assert_eq!(sums.get("a.tar.gz"), Some(&"a".repeat(64)));
         assert_eq!(sums.get("b.zip"), Some(&"b".repeat(64)));
         let manager = RuntimeAddonManager::new(Path::new("/tmp/none"), RuntimeAddonManagerOptions::default());

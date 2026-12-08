@@ -22,7 +22,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use futures::future::BoxFuture;
 use futures::stream::{self, StreamExt, TryStreamExt};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use bento_domain::devices::Device;
@@ -30,8 +30,8 @@ use bento_domain::errors::{DomainError, INTEGRITY_FAILED, VALIDATION_FAILED};
 use bento_domain::security::{SealPurpose, VaultKeyring};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::sync::{
-    datetime_ms, hlc_limit_ms, hlc_within, SyncBatch, SyncMessageKind, SyncMessageRef, SyncOperation,
-    MAX_CLOCK_SKEW_MS, SYNC_MESSAGE_EDITED,
+    MAX_CLOCK_SKEW_MS, SYNC_MESSAGE_EDITED, SyncBatch, SyncMessageKind, SyncMessageRef, SyncOperation, datetime_ms,
+    hlc_limit_ms, hlc_within,
 };
 use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{
@@ -39,8 +39,8 @@ use bento_domain::sync_state::{
     LAST_SKIPPED, LAST_SNAPSHOT_AT, OPS_SINCE_SNAPSHOT, OWN_BATCHES, SKIPPED_MESSAGES, SKIPPED_OPS,
     SNAPSHOT_REQUESTED_AT, VAULT_SCOPED_KEYS,
 };
-use bento_domain::vault::{canonical_json, SnapshotPointer, VaultHeader};
-use bento_ports::device::{new_device, NotifierPort};
+use bento_domain::vault::{SnapshotPointer, VaultHeader, canonical_json};
+use bento_ports::device::{NotifierPort, new_device};
 use bento_ports::pairing::DeviceRepositoryPort;
 use bento_ports::repositories::ClockPort;
 use bento_ports::security::VaultCryptoPort;
@@ -52,17 +52,17 @@ use bento_ports::telegram::VaultTransportPort;
 use bento_ports::vault::{VaultContext, VaultSessionPort};
 
 use crate::sync::batching::{
-    assets_to_check, held_asset_id, plan_flush, released_asset_id, PlanFlushOptions, MAX_BATCH_BYTES, MAX_BATCH_OPS,
+    MAX_BATCH_BYTES, MAX_BATCH_OPS, PlanFlushOptions, assets_to_check, held_asset_id, plan_flush, released_asset_id,
 };
 use crate::sync::envelope::envelope_epoch;
-use crate::sync::keys::{parse_keys_message, KeysGrantApplier, KeysMessage};
+use crate::sync::keys::{KeysGrantApplier, KeysMessage, parse_keys_message};
 use crate::sync::ports::{
     FullStatePublisherPort, HoldStatePort, SyncApplierPort, SyncOutboxStorePort, SyncStateStorePort,
 };
-use crate::sync::snapshot::{parse_snapshot, snapshot_payload, trusted_states, SnapshotPayloadInput};
-use crate::sync::state::{format_timestamp, SyncStateValues};
+use crate::sync::snapshot::{SnapshotPayloadInput, parse_snapshot, snapshot_payload, trusted_states};
+use crate::sync::state::{SyncStateValues, format_timestamp};
 use crate::sync::status::json_int;
-use crate::work_budget::{default_monotonic, default_sleep, MonotonicFn, SleepFn};
+use crate::work_budget::{MonotonicFn, SleepFn, default_monotonic, default_sleep};
 
 pub const MIB: i64 = 1024 * 1024;
 /// Skip reason of an edited Sync message.
@@ -72,7 +72,10 @@ const SKEW_UPDATE_MS: i64 = 60_000;
 
 /// Kinds the pull reads; snapshots are read at bootstrap through the header, pairing by the pairing service.
 fn is_pulled_kind(kind: SyncMessageKind) -> bool {
-    matches!(kind, SyncMessageKind::Batch | SyncMessageKind::Keys | SyncMessageKind::Header)
+    matches!(
+        kind,
+        SyncMessageKind::Batch | SyncMessageKind::Keys | SyncMessageKind::Header
+    )
 }
 
 /// Optional capability of the vault session: forget the vault keys once this device was removed
@@ -147,7 +150,12 @@ struct Processed {
 
 impl Processed {
     fn new(context: VaultContext, floor: Option<EpochFloor>) -> Self {
-        Self { context, floor, applied: None, removed: false }
+        Self {
+            context,
+            floor,
+            applied: None,
+            removed: false,
+        }
     }
 }
 
@@ -260,7 +268,12 @@ pub struct SyncEngine {
 impl SyncEngine {
     pub fn new(deps: SyncEngineDeps, options: SyncEngineOptions) -> Self {
         let values = SyncStateValues::new(deps.state.clone());
-        let keys = KeysGrantApplier::new(deps.crypto.clone(), deps.devices.clone(), values.clone(), deps.clock.clone());
+        let keys = KeysGrantApplier::new(
+            deps.crypto.clone(),
+            deps.devices.clone(),
+            values.clone(),
+            deps.clock.clone(),
+        );
         Self {
             vault: deps.vault,
             transport: deps.transport,
@@ -343,7 +356,9 @@ impl SyncEngine {
             }
         }
         // Capture first: changes committed from now on are captured, earlier ones are in the full state.
-        self.values.set_json(CAPTURE, &json!({"vault_id": vault_id, "device_id": device_id})).await
+        self.values
+            .set_json(CAPTURE, &json!({"vault_id": vault_id, "device_id": device_id}))
+            .await
     }
 
     /// This device learned from an authenticated keys message that it was removed; sync stays paused.
@@ -373,8 +388,12 @@ impl SyncEngine {
                 Err(error) if error.code == INTEGRITY_FAILED || error.code == VALIDATION_FAILED => {
                     // A replay from the start of the Sync channel reaches the same state; never retry a bad snapshot.
                     let why = reason(&error);
-                    tracing::warn!("Integrity: skipped the vault snapshot ({}); replaying the Sync channel", why);
-                    self.count_skip(pointer.message_id, SyncMessageKind::Snapshot, &why).await?;
+                    tracing::warn!(
+                        "Integrity: skipped the vault snapshot ({}); replaying the Sync channel",
+                        why
+                    );
+                    self.count_skip(pointer.message_id, SyncMessageKind::Snapshot, &why)
+                        .await?;
                 }
                 Err(error) => return Err(error),
                 Ok((covered, snapshot_epoch)) => {
@@ -404,32 +423,57 @@ impl SyncEngine {
         };
         let envelope = self
             .transport
-            .download_sync_document(&context.layout, pointer.message_id, Some(self.policy.max_snapshot_document_bytes))
+            .download_sync_document(
+                &context.layout,
+                pointer.message_id,
+                Some(self.policy.max_snapshot_document_bytes),
+            )
             .await?;
         // Checked before decrypting: an edited or swapped document never gets to cost a decryption.
         if !constant_time_eq(digest(&envelope).as_bytes(), expected.as_bytes()) {
             return Err(DomainError::integrity("snapshot_sha256"));
         }
         let epoch = envelope_epoch(&envelope);
-        let payload = self.crypto.open_json(&context.keyring, SealPurpose::Snapshot, &envelope, aad(context), None)?;
+        let payload = self
+            .crypto
+            .open_json(&context.keyring, SealPurpose::Snapshot, &envelope, aad(context), None)?;
         let snapshot = parse_snapshot(&payload)?;
         let Some(epoch) = epoch.filter(|_| snapshot.vault_id == context.layout.vault_id) else {
             return Err(DomainError::integrity("snapshot"));
         };
-        let limit = hlc_limit_ms(datetime_ms(&self.clock.now()), &[Some(datetime_ms(&pointer.created_at))]);
+        let limit = hlc_limit_ms(
+            datetime_ms(&self.clock.now()),
+            &[Some(datetime_ms(&pointer.created_at))],
+        );
         let (states, purged, dropped) = trusted_states(snapshot.states, snapshot.purged, limit);
         if dropped != 0 {
-            tracing::warn!("Integrity: dropped {} snapshot clocks that run ahead of the snapshot date", dropped);
+            tracing::warn!(
+                "Integrity: dropped {} snapshot clocks that run ahead of the snapshot date",
+                dropped
+            );
             let skipped = self.values.get_int(SKIPPED_OPS, 0).await?;
             self.values.set_int(SKIPPED_OPS, skipped + dropped).await?;
         }
         let total = states.len() as i64;
-        self.values.set_json(BOOTSTRAP, &json!({"done": 0, "total": total})).await?;
-        self.applier
-            .apply_snapshot(self.with_progress(states, total), &purged, snapshot.device_id.as_deref())
+        self.values
+            .set_json(BOOTSTRAP, &json!({"done": 0, "total": total}))
             .await?;
-        self.values.set_json(BOOTSTRAP, &json!({"done": total, "total": total})).await?;
-        Ok((pointer.covers_through_message_id.min(snapshot.covers_through_message_id), epoch))
+        self.applier
+            .apply_snapshot(
+                self.with_progress(states, total),
+                &purged,
+                snapshot.device_id.as_deref(),
+            )
+            .await?;
+        self.values
+            .set_json(BOOTSTRAP, &json!({"done": total, "total": total}))
+            .await?;
+        Ok((
+            pointer
+                .covers_through_message_id
+                .min(snapshot.covers_through_message_id),
+            epoch,
+        ))
     }
 
     fn with_progress(&self, states: Vec<EntityState>, total: i64) -> EntityStateStream<'static> {
@@ -441,7 +485,9 @@ impl SyncEngine {
                 async move {
                     let index = index as i64;
                     if index != 0 && index % every == 0 {
-                        values.set_json(BOOTSTRAP, &json!({"done": index, "total": total})).await?;
+                        values
+                            .set_json(BOOTSTRAP, &json!({"done": index, "total": total}))
+                            .await?;
                     }
                     Ok::<_, DomainError>(entity_state)
                 }
@@ -480,7 +526,10 @@ impl SyncEngine {
         }
         let mut published = 0;
         let deadline = budget_seconds.map(|budget| self.now_monotonic() + budget);
-        let mut rescan = RescanGuard { runtime: &self.runtime, armed: true };
+        let mut rescan = RescanGuard {
+            runtime: &self.runtime,
+            armed: true,
+        };
         loop {
             let (count, more) = self.flush_round(context, deadline).await?;
             published += count;
@@ -497,18 +546,26 @@ impl SyncEngine {
         let (held_assets, full_check) = {
             let runtime = self.runtime.lock();
             let held: HashSet<String> = runtime.held.values().cloned().collect();
-            (held, self.now_monotonic() - runtime.last_full_check >= self.policy.held_recheck_seconds)
+            (
+                held,
+                self.now_monotonic() - runtime.last_full_check >= self.policy.held_recheck_seconds,
+            )
         };
-        let releases: HashSet<String> =
-            fresh.iter().filter_map(|entry| released_asset_id(&entry.operation)).collect();
+        let releases: HashSet<String> = fresh
+            .iter()
+            .filter_map(|entry| released_asset_id(&entry.operation))
+            .collect();
         let mut check = assets_to_check(fresh.iter());
         if full_check {
             check.extend(held_assets.iter().cloned());
         } else {
             check.extend(releases.intersection(&held_assets).cloned());
         }
-        let states: HashMap<String, AssetHoldState> =
-            if check.is_empty() { HashMap::new() } else { self.holds.asset_states(&check).await? };
+        let states: HashMap<String, AssetHoldState> = if check.is_empty() {
+            HashMap::new()
+        } else {
+            self.holds.asset_states(&check).await?
+        };
         if full_check {
             self.runtime.lock().last_full_check = self.now_monotonic();
         }
@@ -518,7 +575,9 @@ impl SyncEngine {
             .lock()
             .held
             .iter()
-            .filter(|(_, asset_id)| states.get(*asset_id).copied().unwrap_or(AssetHoldState::Local) != AssetHoldState::Local)
+            .filter(|(_, asset_id)| {
+                states.get(*asset_id).copied().unwrap_or(AssetHoldState::Local) != AssetHoldState::Local
+            })
             .map(|(seq, _)| *seq)
             .collect();
         let revisit = self.outbox_entries(&revisit_seqs).await?;
@@ -611,7 +670,10 @@ impl SyncEngine {
             let payload = Value::Object(batch.to_dict());
             let mut envelope = None;
             if canonical_json(&payload).len() as i64 <= self.policy.max_batch_json_bytes {
-                envelope = Some(self.crypto.seal_json(&context.keyring, SealPurpose::Sync, &payload, aad(&context))?);
+                envelope = Some(
+                    self.crypto
+                        .seal_json(&context.keyring, SealPurpose::Sync, &payload, aad(&context))?,
+                );
             }
             let envelope = match envelope {
                 Some(envelope) if envelope.len() as i64 <= self.policy.max_batch_document_bytes => envelope,
@@ -633,7 +695,10 @@ impl SyncEngine {
             };
             self.pace().await;
             let sent_at = self.clock.now();
-            let message = self.transport.post_sync_document(&context.layout, SyncMessageKind::Batch, &envelope).await?;
+            let message = self
+                .transport
+                .post_sync_document(&context.layout, SyncMessageKind::Batch, &envelope)
+                .await?;
             {
                 let mut runtime = self.runtime.lock();
                 runtime.last_post_at = self.now_monotonic();
@@ -646,7 +711,9 @@ impl SyncEngine {
             self.outbox.remove(&seqs).await?;
             self.values.set_datetime(LAST_PUSH_AT, self.clock.now()).await?;
             let ops = self.values.get_int(OPS_SINCE_SNAPSHOT, 0).await?;
-            self.values.set_int(OPS_SINCE_SNAPSHOT, ops + entries.len() as i64).await?;
+            self.values
+                .set_int(OPS_SINCE_SNAPSHOT, ops + entries.len() as i64)
+                .await?;
             self.measure_clock(sent_at, &message).await?;
             Ok(entries.len() as i64)
         })
@@ -657,7 +724,10 @@ impl SyncEngine {
     async fn latest_keyring(&self, context: &VaultContext) -> Result<VaultContext, DomainError> {
         if let Some(current) = self.vault.current().await? {
             if current.keyring.current_epoch > context.keyring.current_epoch {
-                return Ok(VaultContext { keyring: current.keyring, ..context.clone() });
+                return Ok(VaultContext {
+                    keyring: current.keyring,
+                    ..context.clone()
+                });
             }
         }
         Ok(context.clone())
@@ -692,9 +762,11 @@ impl SyncEngine {
 
     async fn devices_to_review(&self) -> BTreeMap<String, Device> {
         match self.devices.list(false).await {
-            Ok(devices) => {
-                devices.into_iter().filter(Device::needs_review).map(|device| (device.id.clone(), device)).collect()
-            }
+            Ok(devices) => devices
+                .into_iter()
+                .filter(Device::needs_review)
+                .map(|device| (device.id.clone(), device))
+                .collect(),
             Err(_) => BTreeMap::new(),
         }
     }
@@ -702,7 +774,13 @@ impl SyncEngine {
     async fn pull_inner(&self, mut context: VaultContext) -> Result<(VaultContext, PullResult), DomainError> {
         let _guard = self.lock.lock().await;
         if self.device_removed().await? {
-            return Ok((context, PullResult { device_removed: true, ..PullResult::default() }));
+            return Ok((
+                context,
+                PullResult {
+                    device_removed: true,
+                    ..PullResult::default()
+                },
+            ));
         }
         let mut cursor = self.values.get_int(CURSOR, 0).await?;
         let mut floor = self.floor().await?;
@@ -711,8 +789,10 @@ impl SyncEngine {
         let mut removed = false;
         let mut latest: Option<DateTime<Utc>> = None;
         while !removed {
-            let refs =
-                self.transport.list_sync_messages(&context.layout, cursor, self.policy.list_page_size).await?;
+            let refs = self
+                .transport
+                .list_sync_messages(&context.layout, cursor, self.policy.list_page_size)
+                .await?;
             let page_len = refs.len() as i64;
             for message in refs {
                 if message.message_id <= cursor {
@@ -763,7 +843,12 @@ impl SyncEngine {
             self.observe_clock(latest).await?;
         }
         if removed {
-            let result = PullResult { messages, applied_batches: batches, applied_fields: fields, device_removed: true };
+            let result = PullResult {
+                messages,
+                applied_batches: batches,
+                applied_fields: fields,
+                device_removed: true,
+            };
             return Ok((context, result));
         }
         self.values.set_datetime(LAST_PULL_AT, self.clock.now()).await?;
@@ -771,7 +856,12 @@ impl SyncEngine {
             self.values.delete(BOOTSTRAP).await?;
         }
         self.runtime.lock().caught_up = true;
-        let result = PullResult { messages, applied_batches: batches, applied_fields: fields, device_removed: false };
+        let result = PullResult {
+            messages,
+            applied_batches: batches,
+            applied_fields: fields,
+            device_removed: false,
+        };
         Ok((context, result))
     }
 
@@ -789,7 +879,10 @@ impl SyncEngine {
         match message.kind {
             SyncMessageKind::Batch => {
                 let applied = self.apply_batch_message(context, message, floor, own).await?;
-                Ok(Processed { applied, ..Processed::new(context.clone(), floor) })
+                Ok(Processed {
+                    applied,
+                    ..Processed::new(context.clone(), floor)
+                })
             }
             SyncMessageKind::Keys => self.apply_keys_message(context, message, floor).await,
             SyncMessageKind::Header => {
@@ -810,7 +903,11 @@ impl SyncEngine {
         if message.size_bytes > max_bytes {
             return Err(ProcessError::Skip("too_large".to_string()));
         }
-        match self.transport.download_sync_document(&context.layout, message.message_id, Some(max_bytes)).await {
+        match self
+            .transport
+            .download_sync_document(&context.layout, message.message_id, Some(max_bytes))
+            .await
+        {
             Ok(document) => Ok(document),
             Err(error) if error.code == VALIDATION_FAILED => Err(ProcessError::Skip("too_large".to_string())),
             // Edited after it was listed: the transport reads the message again before downloading.
@@ -826,7 +923,9 @@ impl SyncEngine {
         floor: Option<EpochFloor>,
         own: bool,
     ) -> Result<Option<i64>, ProcessError> {
-        let envelope = self.download(context, message, self.policy.max_batch_document_bytes).await?;
+        let envelope = self
+            .download(context, message, self.policy.max_batch_document_bytes)
+            .await?;
         let below_floor = is_below_floor(&envelope, message.message_id, floor);
         if below_floor && !own {
             // Decided from the public prefix: a removed device's old keys never get to cost a decryption.
@@ -891,7 +990,9 @@ impl SyncEngine {
             )
             .await?;
         let ops = self.values.get_int(OPS_SINCE_SNAPSHOT, 0).await?;
-        self.values.set_int(OPS_SINCE_SNAPSHOT, ops + operations.len() as i64).await?;
+        self.values
+            .set_int(OPS_SINCE_SNAPSHOT, ops + operations.len() as i64)
+            .await?;
         Ok(Some(applied))
     }
 
@@ -899,8 +1000,10 @@ impl SyncEngine {
     fn trusted_ops(&self, operations: Vec<SyncOperation>, sent_at: DateTime<Utc>) -> (Vec<SyncOperation>, i64) {
         let limit = hlc_limit_ms(datetime_ms(&self.clock.now()), &[Some(datetime_ms(&sent_at))]);
         let total = operations.len() as i64;
-        let mut kept: Vec<SyncOperation> =
-            operations.into_iter().filter(|operation| hlc_within(&operation.hlc, limit)).collect();
+        let mut kept: Vec<SyncOperation> = operations
+            .into_iter()
+            .filter(|operation| hlc_within(&operation.hlc, limit))
+            .collect();
         kept.sort_by(|left, right| left.hlc.cmp(&right.hlc));
         let dropped = total - kept.len() as i64;
         (kept, dropped)
@@ -912,7 +1015,9 @@ impl SyncEngine {
         message: &SyncMessageRef,
         floor: Option<EpochFloor>,
     ) -> Result<Processed, ProcessError> {
-        let document = self.download(context, message, self.policy.max_keys_document_bytes).await?;
+        let document = self
+            .download(context, message, self.policy.max_keys_document_bytes)
+            .await?;
         let keys = parse_keys_message(&document).map_err(|error| {
             if error.code == VALIDATION_FAILED {
                 ProcessError::Skip("invalid_keys".to_string())
@@ -925,7 +1030,10 @@ impl SyncEngine {
         }
         if self.keys.removes_this_device(&keys, context).await? {
             self.mark_removed(context, &keys, message).await?;
-            return Ok(Processed { removed: true, ..Processed::new(context.clone(), floor) });
+            return Ok(Processed {
+                removed: true,
+                ..Processed::new(context.clone(), floor)
+            });
         }
         let merged = match self.keys.apply(&keys, context).await {
             Ok(merged) => merged,
@@ -936,7 +1044,9 @@ impl SyncEngine {
                     message.message_id,
                     what.as_deref().unwrap_or("")
                 );
-                let why = what.filter(|what| !what.is_empty()).unwrap_or_else(|| error.code.clone());
+                let why = what
+                    .filter(|what| !what.is_empty())
+                    .unwrap_or_else(|| error.code.clone());
                 self.count_skip(message.message_id, message.kind, &why).await?;
                 None
             }
@@ -946,7 +1056,10 @@ impl SyncEngine {
         if let Some(merged) = merged {
             self.vault.update_keyring(&merged).await?;
             tracing::info!("Applied vault key epoch {}", merged.current_epoch);
-            context = VaultContext { keyring: merged, ..context };
+            context = VaultContext {
+                keyring: merged,
+                ..context
+            };
         }
         let mut floor = floor;
         // Only an epoch this device already holds raises the floor, so even a rejected message cannot strand it.
@@ -963,7 +1076,10 @@ impl SyncEngine {
         keys: &KeysMessage,
         message: &SyncMessageRef,
     ) -> Result<(), DomainError> {
-        tracing::warn!("This device was removed from the vault (keys epoch {}); sync stops here", keys.epoch);
+        tracing::warn!(
+            "This device was removed from the vault (keys epoch {}); sync stops here",
+            keys.epoch
+        );
         self.values
             .set_json(
                 DEVICE_REMOVED,
@@ -1018,8 +1134,12 @@ impl SyncEngine {
         if !keyring.keys.contains_key(&header.current_epoch) {
             return false;
         }
-        let at_epoch = VaultKeyring { current_epoch: header.current_epoch, ..keyring.clone() };
-        self.crypto.verify_header_mac(&at_epoch, &header.canonical_unsigned_bytes(), header.mac.as_deref())
+        let at_epoch = VaultKeyring {
+            current_epoch: header.current_epoch,
+            ..keyring.clone()
+        };
+        self.crypto
+            .verify_header_mac(&at_epoch, &header.canonical_unsigned_bytes(), header.mac.as_deref())
     }
 
     async fn floor(&self) -> Result<Option<EpochFloor>, DomainError> {
@@ -1028,7 +1148,9 @@ impl SyncEngine {
         };
         let epoch = value.get("epoch").and_then(json_int);
         let message_id = value.get("message_id").and_then(json_int);
-        Ok(epoch.zip(message_id).map(|(epoch, message_id)| EpochFloor { epoch, message_id }))
+        Ok(epoch
+            .zip(message_id)
+            .map(|(epoch, message_id)| EpochFloor { epoch, message_id }))
     }
 
     async fn raise_floor(
@@ -1042,7 +1164,9 @@ impl SyncEngine {
                 return Ok(Some(floor));
             }
         }
-        self.values.set_json(EPOCH_FLOOR, &json!({"epoch": epoch, "message_id": message_id})).await?;
+        self.values
+            .set_json(EPOCH_FLOOR, &json!({"epoch": epoch, "message_id": message_id}))
+            .await?;
         Ok(Some(EpochFloor { epoch, message_id }))
     }
 
@@ -1096,7 +1220,11 @@ impl SyncEngine {
             self.record_clock_skew(skew, None, false).await?;
         } else if skew <= MAX_CLOCK_SKEW_MS {
             let stored = self.values.get_json(CLOCK_SKEW).await?;
-            let ahead = stored.as_ref().and_then(|value| value.get("skew_ms")).and_then(Value::as_i64).is_some_and(|skew| skew > 0);
+            let ahead = stored
+                .as_ref()
+                .and_then(|value| value.get("skew_ms"))
+                .and_then(Value::as_i64)
+                .is_some_and(|skew| skew > 0);
             if ahead {
                 self.values.delete(CLOCK_SKEW).await?;
             }
@@ -1112,7 +1240,11 @@ impl SyncEngine {
             }
             return Ok(());
         }
-        let previous = stored.as_ref().and_then(Value::as_object).and_then(|map| map.get("skew_ms")).and_then(Value::as_i64);
+        let previous = stored
+            .as_ref()
+            .and_then(Value::as_object)
+            .and_then(|map| map.get("skew_ms"))
+            .and_then(Value::as_i64);
         if let Some(previous) = previous {
             if (previous > 0) == (skew_ms > 0) && (previous - skew_ms).abs() <= SKEW_UPDATE_MS {
                 return Ok(()); // already reported; pulls observe it again every cycle
@@ -1180,10 +1312,15 @@ impl SyncEngine {
             states: &states,
             purged: &purged,
         });
-        let envelope = self.crypto.seal_json(&context.keyring, SealPurpose::Snapshot, &payload, aad(context))?;
+        let envelope = self
+            .crypto
+            .seal_json(&context.keyring, SealPurpose::Snapshot, &payload, aad(context))?;
         self.pace().await;
         let sent_at = self.clock.now();
-        let message = self.transport.post_sync_document(&context.layout, SyncMessageKind::Snapshot, &envelope).await?;
+        let message = self
+            .transport
+            .post_sync_document(&context.layout, SyncMessageKind::Snapshot, &envelope)
+            .await?;
         self.runtime.lock().last_post_at = self.now_monotonic();
         let pointer = SnapshotPointer {
             message_id: message.message_id,
@@ -1192,7 +1329,10 @@ impl SyncEngine {
             sha256: Some(digest(&envelope)),
         };
         self.pace().await;
-        let mutate = move |header: VaultHeader| VaultHeader { snapshot: Some(pointer.clone()), ..header };
+        let mutate = move |header: VaultHeader| VaultHeader {
+            snapshot: Some(pointer.clone()),
+            ..header
+        };
         self.vault.update_header(&mutate).await?;
         {
             let mut runtime = self.runtime.lock();
@@ -1242,7 +1382,11 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 
 fn reason(error: &DomainError) -> String {
     let what = if error.code == INTEGRITY_FAILED {
-        error.details.get("what").and_then(Value::as_str).filter(|what| !what.is_empty())
+        error
+            .details
+            .get("what")
+            .and_then(Value::as_str)
+            .filter(|what| !what.is_empty())
     } else {
         None
     };

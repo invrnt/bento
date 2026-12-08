@@ -45,7 +45,10 @@ impl TextExtractorPort for CompositeTextExtractor {
 /// `ValidationFailedError(message, {"mime_type": normalized_mime_type(mime_type)})`.
 pub(crate) fn mime_error(message: &str, mime_type: &str) -> DomainError {
     let mut details = serde_json::Map::new();
-    details.insert("mime_type".to_string(), serde_json::Value::String(normalized_mime_type(mime_type)));
+    details.insert(
+        "mime_type".to_string(),
+        serde_json::Value::String(normalized_mime_type(mime_type)),
+    );
     DomainError::validation_failed(message, Some(details))
 }
 
@@ -64,7 +67,10 @@ mod tests {
             Arc::new(crate::text::pdf::Pypdfium2TextLayerExtractor::default()),
         ]);
 
-        assert_eq!(extractor.extract(&txt, "text/plain", None).await.unwrap().text(), "lista de la compra");
+        assert_eq!(
+            extractor.extract(&txt, "text/plain", None).await.unwrap().text(),
+            "lista de la compra"
+        );
         assert!(extractor.supports("application/pdf"));
         assert!(!extractor.supports("image/jpeg"));
         let error = extractor.extract(&txt, "image/jpeg", None).await.unwrap_err();

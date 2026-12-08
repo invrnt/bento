@@ -20,7 +20,10 @@ pub fn router() -> Router<AppState> {
 
 /// `space`: a space id or `all` (default); with only the personal space mounted every value means the same.
 pub async fn get_activity(State(state): State<AppState>, query: QueryParams, headers: HeaderMap) -> Response {
-    let space = query.string("space").filter(|space| !space.is_empty()).unwrap_or_else(|| ALL_SPACES.to_string());
+    let space = query
+        .string("space")
+        .filter(|space| !space.is_empty())
+        .unwrap_or_else(|| ALL_SPACES.to_string());
     let result = async {
         resolve_space(Some(&space), true)?;
         pipeline(&state)?.activity.current().await

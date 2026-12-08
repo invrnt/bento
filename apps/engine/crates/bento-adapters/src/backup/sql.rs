@@ -34,11 +34,13 @@ pub(crate) trait DbExt {
 
 impl DbExt for Database {
     fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T, DomainError>) -> Result<T, DomainError> {
-        self.with_conn(|conn| f(conn).map_err(DbError::from)).map_err(DomainError::from)
+        self.with_conn(|conn| f(conn).map_err(DbError::from))
+            .map_err(DomainError::from)
     }
 
     fn write<T>(&self, f: impl FnOnce(&mut Session<'_>) -> Result<T, DomainError>) -> Result<T, DomainError> {
-        self.transaction(|session| f(session).map_err(DbError::from)).map_err(DomainError::from)
+        self.transaction(|session| f(session).map_err(DbError::from))
+            .map_err(DomainError::from)
     }
 }
 
@@ -73,7 +75,9 @@ pub(crate) fn opt_time(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<D
     let raw: Option<String> = row.get(column)?;
     match raw {
         None => Ok(None),
-        Some(text) => parse_db_time(&text).map(Some).ok_or_else(|| invalid_column(format!("bad datetime in {column}"))),
+        Some(text) => parse_db_time(&text)
+            .map(Some)
+            .ok_or_else(|| invalid_column(format!("bad datetime in {column}"))),
     }
 }
 
@@ -82,7 +86,8 @@ pub(crate) fn req_time(row: &Row<'_>, column: &str) -> rusqlite::Result<DateTime
 }
 
 pub(crate) fn parse_enum<E: FromStr>(raw: &str) -> rusqlite::Result<E> {
-    raw.parse::<E>().map_err(|_| invalid_column(format!("unknown enum value {raw:?}")))
+    raw.parse::<E>()
+        .map_err(|_| invalid_column(format!("unknown enum value {raw:?}")))
 }
 
 /// `?, ?, ?` for an `IN (...)` list of `count` items (at least one placeholder so SQL stays valid).
@@ -148,7 +153,9 @@ pub(crate) fn blob_ref_from_row(row: &Row<'_>) -> rusqlite::Result<BlobRef> {
             cipher_header_sha256: row.get("cipher_header_sha256")?,
         },
         parts: Vec::new(),
-        space_id: space_id.filter(|value| !value.is_empty()).unwrap_or_else(|| PERSONAL_SPACE_ID.to_owned()),
+        space_id: space_id
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| PERSONAL_SPACE_ID.to_owned()),
     })
 }
 
@@ -218,14 +225,20 @@ pub(crate) fn upsert_blob_ref(session: &mut Session<'_>, blob_ref: &BlobRef, cre
             ("message_id", opt_text(blob_ref.message_id.as_deref())),
             ("file_id", opt_text(blob_ref.file_id.as_deref())),
             ("file_unique_id", opt_text(blob_ref.file_unique_id.as_deref())),
-            ("encryption_mode", Value::Text(blob_ref.encryption.mode.as_str().to_owned())),
+            (
+                "encryption_mode",
+                Value::Text(blob_ref.encryption.mode.as_str().to_owned()),
+            ),
             ("encryption_key_id", opt_text(blob_ref.encryption.key_id.as_deref())),
             ("encryption_nonce", opt_text(blob_ref.encryption.nonce.as_deref())),
             ("encryption_tag", opt_text(blob_ref.encryption.tag.as_deref())),
             ("created_at", Value::Text(created_at.to_owned())),
             ("key_epoch", opt_int(blob_ref.encryption.key_epoch)),
             ("format_version", Value::Integer(blob_ref.encryption.format_version)),
-            ("cipher_header_sha256", opt_text(blob_ref.encryption.cipher_header_sha256.as_deref())),
+            (
+                "cipher_header_sha256",
+                opt_text(blob_ref.encryption.cipher_header_sha256.as_deref()),
+            ),
             ("space_id", Value::Text(blob_ref.space_id.clone())),
         ],
     )?;
@@ -295,7 +308,10 @@ pub(crate) fn update_job(session: &mut Session<'_>, job: &Job) -> Result<(), DbE
             ("type", Value::Text(job.type_.as_str().to_owned())),
             ("status", Value::Text(job.status.as_str().to_owned())),
             ("priority", Value::Integer(job.priority)),
-            ("payload", Value::Text(json_text(&JsonValue::Object(job.payload.clone())))),
+            (
+                "payload",
+                Value::Text(json_text(&JsonValue::Object(job.payload.clone()))),
+            ),
             ("attempts", Value::Integer(job.attempts)),
             ("max_attempts", Value::Integer(job.max_attempts)),
             ("abandoned", Value::Integer(job.abandoned)),
@@ -364,7 +380,8 @@ pub(crate) fn upsert_sync_state(
 }
 
 pub(crate) fn get_sync_state(conn: &Connection, key: &str) -> rusqlite::Result<Option<String>> {
-    conn.query_row("SELECT value FROM sync_state WHERE key = ?", [key], |row| row.get(0)).optional()
+    conn.query_row("SELECT value FROM sync_state WHERE key = ?", [key], |row| row.get(0))
+        .optional()
 }
 
 #[cfg(test)]
@@ -379,7 +396,10 @@ mod tests {
         assert_eq!(text, "2026-01-02 03:04:05.000007");
         assert_eq!(parse_db_time(&text), Some(at));
         assert_eq!(parse_db_time("2026-01-02T03:04:05.000007+00:00"), Some(at));
-        assert_eq!(parse_db_time("2026-01-02 03:04:05"), Some(at - chrono::Duration::microseconds(7)));
+        assert_eq!(
+            parse_db_time("2026-01-02 03:04:05"),
+            Some(at - chrono::Duration::microseconds(7))
+        );
     }
 
     #[test]

@@ -23,12 +23,16 @@ pub struct LocalBlobStoreAdapter {
 
 impl LocalBlobStoreAdapter {
     pub fn new(root_dir: impl Into<PathBuf>) -> Self {
-        Self { root_dir: root_dir.into() }
+        Self {
+            root_dir: root_dir.into(),
+        }
     }
 
     pub async fn probe(&self) -> Result<bool, DomainError> {
         let root = self.root_dir.clone();
-        to_thread(move || std::fs::create_dir_all(root)).await?.map_err(|_| unavailable())?;
+        to_thread(move || std::fs::create_dir_all(root))
+            .await?
+            .map_err(|_| unavailable())?;
         Ok(true)
     }
 
@@ -47,15 +51,22 @@ impl LocalBlobStoreAdapter {
         }
 
         let hashed = source_path.clone();
-        let actual_sha256 = to_thread(move || sha256_file(&hashed)).await?.map_err(|_| unavailable())?;
+        let actual_sha256 = to_thread(move || sha256_file(&hashed))
+            .await?
+            .map_err(|_| unavailable())?;
         if actual_sha256 != metadata.sha256 {
-            return Err(DomainError::validation_failed("Blob sha256 does not match metadata", None));
+            return Err(DomainError::validation_failed(
+                "Blob sha256 does not match metadata",
+                None,
+            ));
         }
 
         let blob_id = blob_id(kind, &metadata.sha256);
         let object_key = object_key(kind, &metadata.sha256);
         let target_path = self.root_dir.join(&object_key);
-        to_thread(move || copy_atomic(&source_path, &target_path)).await?.map_err(|_| unavailable())?;
+        to_thread(move || copy_atomic(&source_path, &target_path))
+            .await?
+            .map_err(|_| unavailable())?;
 
         Ok(BlobRef {
             id: blob_id,
@@ -79,8 +90,13 @@ impl LocalBlobStoreAdapter {
         let (kind, sha256) = parse_blob_id(blob_id)?;
         let object_key = object_key(kind, &sha256);
         let path = self.root_dir.join(&object_key);
-        let size = to_thread(move || std::fs::metadata(&path).ok().filter(|info| info.is_file()).map(|info| info.len()))
-            .await?;
+        let size = to_thread(move || {
+            std::fs::metadata(&path)
+                .ok()
+                .filter(|info| info.is_file())
+                .map(|info| info.len())
+        })
+        .await?;
         let Some(size_bytes) = size else {
             return Ok(None);
         };
@@ -111,7 +127,9 @@ impl LocalBlobStoreAdapter {
     pub async fn delete(&self, blob_id: &str) -> Result<(), DomainError> {
         let (kind, sha256) = parse_blob_id(blob_id)?;
         let path = self.root_dir.join(object_key(kind, &sha256));
-        to_thread(move || delete_if_present(&path)).await?.map_err(|_| unavailable())
+        to_thread(move || delete_if_present(&path))
+            .await?
+            .map_err(|_| unavailable())
     }
 
     pub async fn download(&self, blob_ref: &BlobRef, destination_path: &Path) -> Result<PathBuf, DomainError> {
@@ -121,7 +139,9 @@ impl LocalBlobStoreAdapter {
         let object_path = Path::new(&blob_ref.object_key);
         if object_path.is_absolute()
             || object_path.has_root()
-            || object_path.components().any(|part| matches!(part, Component::ParentDir | Component::Prefix(_)))
+            || object_path
+                .components()
+                .any(|part| matches!(part, Component::ParentDir | Component::Prefix(_)))
         {
             return Err(DomainError::validation_failed("Invalid blob object key", None));
         }
@@ -132,7 +152,9 @@ impl LocalBlobStoreAdapter {
         }
         let target_path = destination_path.to_path_buf();
         let target = target_path.clone();
-        to_thread(move || copy_atomic(&source_path, &target)).await?.map_err(|_| unavailable())?;
+        to_thread(move || copy_atomic(&source_path, &target))
+            .await?
+            .map_err(|_| unavailable())?;
         Ok(target_path)
     }
 }
@@ -173,7 +195,10 @@ fn unavailable() -> DomainError {
 }
 
 fn none_encryption() -> EncryptionMetadata {
-    EncryptionMetadata { mode: EncryptionMode::None, ..EncryptionMetadata::default() }
+    EncryptionMetadata {
+        mode: EncryptionMode::None,
+        ..EncryptionMetadata::default()
+    }
 }
 
 fn blob_id(kind: BlobKind, sha256: &str) -> String {
@@ -228,15 +253,25 @@ fn is_python_hex_int(value: &str) -> bool {
 fn object_key(kind: BlobKind, sha256: &str) -> PathBuf {
     let first = sha256.get(..2).unwrap_or("");
     let second = sha256.get(2..4).unwrap_or("");
-    PathBuf::from("blobs").join(kind.as_str()).join(first).join(second).join(sha256)
+    PathBuf::from("blobs")
+        .join(kind.as_str())
+        .join(first)
+        .join(second)
+        .join(sha256)
 }
 
 fn posix(path: &Path) -> String {
-    path.components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+    path.components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 pub(crate) fn copy_atomic(source_path: &Path, target_path: &Path) -> io::Result<()> {
-    let parent = target_path.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    let parent = target_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
     std::fs::create_dir_all(&parent)?;
     let (mut temp_file, temp_path) = make_temp_file(&parent, "tmp", "")?;
     let result = (|| {
@@ -298,13 +333,25 @@ mod tests {
         let store = LocalBlobStoreAdapter::new(tmp.path().join("storage"));
 
         let blob_ref = store
-            .store(source.to_str().unwrap(), Some("asset_1"), BlobKind::Original, &metadata(content, &sha256), None)
+            .store(
+                source.to_str().unwrap(),
+                Some("asset_1"),
+                BlobKind::Original,
+                &metadata(content, &sha256),
+                None,
+            )
             .await
             .unwrap();
 
         assert_eq!(blob_ref.backend, StorageBackend::Local);
-        assert_eq!(blob_ref.object_key, format!("blobs/original/{}/{}/{}", &sha256[..2], &sha256[2..4], sha256));
-        assert_eq!(std::fs::read(tmp.path().join("storage").join(&blob_ref.object_key)).unwrap(), content);
+        assert_eq!(
+            blob_ref.object_key,
+            format!("blobs/original/{}/{}/{}", &sha256[..2], &sha256[2..4], sha256)
+        );
+        assert_eq!(
+            std::fs::read(tmp.path().join("storage").join(&blob_ref.object_key)).unwrap(),
+            content
+        );
         assert!(store.exists(&blob_ref.id).await.unwrap());
         let fetched = store.get(&blob_ref.id).await.unwrap().unwrap();
         assert_eq!(fetched.asset_id, None);
@@ -326,8 +373,18 @@ mod tests {
             let err = store.exists(blob_id).await.unwrap_err();
             assert_eq!(err.code, "validation_failed");
         }
-        assert_eq!(store.get("local_original_xyz").await.unwrap_err().code, "validation_failed");
-        assert_eq!(store.delete(&format!("local_bogus_{}", "a".repeat(64))).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            store.get("local_original_xyz").await.unwrap_err().code,
+            "validation_failed"
+        );
+        assert_eq!(
+            store
+                .delete(&format!("local_bogus_{}", "a".repeat(64)))
+                .await
+                .unwrap_err()
+                .code,
+            "validation_failed"
+        );
     }
 
     #[tokio::test]
@@ -351,10 +408,19 @@ mod tests {
             space_id: PERSONAL_SPACE_ID.to_owned(),
         };
         let target = tmp.path().join("out");
-        assert_eq!(store.download(&blob_ref, &target).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            store.download(&blob_ref, &target).await.unwrap_err().code,
+            "validation_failed"
+        );
         blob_ref.object_key = "/etc/passwd".to_owned();
-        assert_eq!(store.download(&blob_ref, &target).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            store.download(&blob_ref, &target).await.unwrap_err().code,
+            "validation_failed"
+        );
         blob_ref.object_key = "blobs/missing".to_owned();
-        assert_eq!(store.download(&blob_ref, &target).await.unwrap_err().code, "storage_unavailable");
+        assert_eq!(
+            store.download(&blob_ref, &target).await.unwrap_err().code,
+            "storage_unavailable"
+        );
     }
 }

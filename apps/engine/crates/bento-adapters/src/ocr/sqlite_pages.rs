@@ -127,7 +127,10 @@ impl OCRCompletionPort for SQLiteOCRCompletionStore {
     }
 
     async fn mark_ocr_checked(&self, asset_id: &str, at: DateTime<Utc>) -> Result<(), DomainError> {
-        let values = vec![("asset_id", Value::Text(asset_id.to_string())), ("checked_at", Value::Text(format_datetime(&at)))];
+        let values = vec![
+            ("asset_id", Value::Text(asset_id.to_string())),
+            ("checked_at", Value::Text(format_datetime(&at))),
+        ];
         self.database
             .transaction_async(move |session| session.upsert("asset_ocr_checks", &values))
             .await

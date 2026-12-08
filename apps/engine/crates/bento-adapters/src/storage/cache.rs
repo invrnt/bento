@@ -86,7 +86,13 @@ impl SQLiteBlobCache {
     pub fn path_for(&self, blob_id: &str) -> PathBuf {
         let mapped: String = blob_id
             .chars()
-            .map(|ch| if ch.is_alphanumeric() || matches!(ch, '-' | '_' | '.') { ch } else { '_' })
+            .map(|ch| {
+                if ch.is_alphanumeric() || matches!(ch, '-' | '_' | '.') {
+                    ch
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let safe = mapped.trim_start_matches('.');
         self.cache_dir.join(if safe.is_empty() { "blob" } else { safe })
@@ -95,7 +101,10 @@ impl SQLiteBlobCache {
     pub async fn register(&self, blob_id: &str, path: &Path, size_bytes: i64) -> Result<(), DomainError> {
         let resolved = resolve_path(path);
         if !self.is_managed(&resolved) {
-            return Err(DomainError::validation_failed("Cache entries must live inside the data directory", None));
+            return Err(DomainError::validation_failed(
+                "Cache entries must live inside the data directory",
+                None,
+            ));
         }
         let now = to_db_time(&self.clock.now());
         let path_text = path_string(&resolved);
@@ -125,7 +134,11 @@ impl SQLiteBlobCache {
         let now = to_db_time(&self.clock.now());
         self.db.write(|conn| {
             let stored: Option<String> = conn
-                .query_row("SELECT path FROM cache_entries WHERE blob_ref_id = ?", [blob_id], |row| row.get(0))
+                .query_row(
+                    "SELECT path FROM cache_entries WHERE blob_ref_id = ?",
+                    [blob_id],
+                    |row| row.get(0),
+                )
                 .optional()
                 .map_err(sql_err)?;
             let Some(stored) = stored else {
@@ -152,14 +165,17 @@ impl SQLiteBlobCache {
     /// Protect a blob being read in this process from eviction (until the returned guard is dropped).
     pub fn lease(&self, blob_id: &str) -> BlobLease {
         *self.leases.lock().entry(blob_id.to_owned()).or_insert(0) += 1;
-        BlobLease { blob_id: blob_id.to_owned(), leases: Arc::clone(&self.leases) }
+        BlobLease {
+            blob_id: blob_id.to_owned(),
+            leases: Arc::clone(&self.leases),
+        }
     }
 
     pub async fn release_local_copy(&self, path: &Path, exclude_blob_ids: &[String]) -> Result<bool, DomainError> {
         let resolved = resolve_path(path);
-        let in_use = self.db.write(|conn| {
-            Ok(!self.is_managed(&resolved) || self.path_in_use(conn, &resolved, exclude_blob_ids)?)
-        })?;
+        let in_use = self
+            .db
+            .write(|conn| Ok(!self.is_managed(&resolved) || self.path_in_use(conn, &resolved, exclude_blob_ids)?))?;
         if in_use {
             return Ok(false);
         }
@@ -172,7 +188,10 @@ impl SQLiteBlobCache {
             return Ok(0);
         }
         let deletable = self.db.write(|conn| {
-            let sql = format!("SELECT path FROM cache_entries WHERE blob_ref_id IN ({})", placeholders(blob_ids.len()));
+            let sql = format!(
+                "SELECT path FROM cache_entries WHERE blob_ref_id IN ({})",
+                placeholders(blob_ids.len())
+            );
             let paths = query_strings(conn, &sql, &text_values(blob_ids))?;
             conn.delete_where(
                 "cache_entries",
@@ -217,7 +236,11 @@ impl SQLiteBlobCache {
     pub async fn is_pinned(&self, blob_id: &str) -> Result<bool, DomainError> {
         self.db.read(|conn| {
             let pinned: Option<bool> = conn
-                .query_row("SELECT pinned FROM cache_entries WHERE blob_ref_id = ?", [blob_id], |row| row.get(0))
+                .query_row(
+                    "SELECT pinned FROM cache_entries WHERE blob_ref_id = ?",
+                    [blob_id],
+                    |row| row.get(0),
+                )
                 .optional()
                 .map_err(sql_err)?;
             Ok(pinned.unwrap_or(false))
@@ -229,7 +252,12 @@ impl SQLiteBlobCache {
             conn.query_row(
                 "SELECT COALESCE(SUM(size_bytes), 0), COUNT(*) FROM cache_entries WHERE pinned = 1",
                 [],
-                |row| Ok(CacheUsage { bytes: row.get(0)?, files: row.get(1)? }),
+                |row| {
+                    Ok(CacheUsage {
+                        bytes: row.get(0)?,
+                        files: row.get(1)?,
+                    })
+                },
             )
             .map_err(sql_err)
         })
@@ -266,7 +294,8 @@ impl SQLiteBlobCache {
                     .map_err(sql_err)?
             };
             for (blob_id, _) in &orphans {
-                conn.delete_where("cache_entries", "blob_ref_id = ?", &[Value::Text(blob_id.clone())]).map_err(db_err)?;
+                conn.delete_where("cache_entries", "blob_ref_id = ?", &[Value::Text(blob_id.clone())])
+                    .map_err(db_err)?;
             }
             for (blob_id, path) in &orphans {
                 let path = PathBuf::from(path);
@@ -320,7 +349,10 @@ impl SQLiteBlobCache {
                     continue;
                 }
                 if self.is_leased(&entry.blob_ref_id)
-                    || entry.asset_id.as_ref().is_some_and(|asset_id| busy_assets.contains(asset_id))
+                    || entry
+                        .asset_id
+                        .as_ref()
+                        .is_some_and(|asset_id| busy_assets.contains(asset_id))
                 {
                     continue;
                 }
@@ -331,8 +363,12 @@ impl SQLiteBlobCache {
                 if self.path_in_use(conn, &path, std::slice::from_ref(&entry.blob_ref_id))? {
                     continue;
                 }
-                conn.delete_where("cache_entries", "blob_ref_id = ?", &[Value::Text(entry.blob_ref_id.clone())])
-                    .map_err(db_err)?;
+                conn.delete_where(
+                    "cache_entries",
+                    "blob_ref_id = ?",
+                    &[Value::Text(entry.blob_ref_id.clone())],
+                )
+                .map_err(db_err)?;
                 total -= entry.size_bytes;
                 freed += entry.size_bytes;
                 deleted += 1;
@@ -361,11 +397,15 @@ impl SQLiteBlobCache {
         let mut sql = "SELECT COUNT(*) FROM cache_entries WHERE path = ?".to_owned();
         let mut params = vec![Value::Text(path_string(&resolved))];
         if !exclude_blob_ids.is_empty() {
-            sql.push_str(&format!(" AND blob_ref_id NOT IN ({})", placeholders(exclude_blob_ids.len())));
+            sql.push_str(&format!(
+                " AND blob_ref_id NOT IN ({})",
+                placeholders(exclude_blob_ids.len())
+            ));
             params.extend(text_values(exclude_blob_ids));
         }
-        let count: i64 =
-            conn.query_row(&sql, rusqlite::params_from_iter(params.iter()), |row| row.get(0)).map_err(sql_err)?;
+        let count: i64 = conn
+            .query_row(&sql, rusqlite::params_from_iter(params.iter()), |row| row.get(0))
+            .map_err(sql_err)?;
         if count > 0 {
             return Ok(true);
         }
@@ -377,15 +417,23 @@ impl SQLiteBlobCache {
             .map(|part| part.as_os_str().to_string_lossy().into_owned())
             .collect::<Vec<_>>()
             .join("/");
-        let object_key = if object_key.is_empty() { ".".to_owned() } else { object_key };
+        let object_key = if object_key.is_empty() {
+            ".".to_owned()
+        } else {
+            object_key
+        };
         let mut sql = "SELECT COUNT(*) FROM blob_refs WHERE backend = ? AND object_key = ?".to_owned();
-        let mut params = vec![Value::Text(StorageBackend::Local.as_str().to_owned()), Value::Text(object_key)];
+        let mut params = vec![
+            Value::Text(StorageBackend::Local.as_str().to_owned()),
+            Value::Text(object_key),
+        ];
         if !exclude_blob_ids.is_empty() {
             sql.push_str(&format!(" AND id NOT IN ({})", placeholders(exclude_blob_ids.len())));
             params.extend(text_values(exclude_blob_ids));
         }
-        let count: i64 =
-            conn.query_row(&sql, rusqlite::params_from_iter(params.iter()), |row| row.get(0)).map_err(sql_err)?;
+        let count: i64 = conn
+            .query_row(&sql, rusqlite::params_from_iter(params.iter()), |row| row.get(0))
+            .map_err(sql_err)?;
         Ok(count > 0)
     }
 
@@ -414,14 +462,23 @@ fn evictable_usage(conn: &Connection) -> Result<CacheUsage, DomainError> {
     let mut params = text_values(&kinds);
     params.push(Value::Text(StorageBackend::Telegram.as_str().to_owned()));
     conn.query_row(&sql, rusqlite::params_from_iter(params.iter()), |row| {
-        Ok(CacheUsage { bytes: row.get(0)?, files: row.get(1)? })
+        Ok(CacheUsage {
+            bytes: row.get(0)?,
+            files: row.get(1)?,
+        })
     })
     .map_err(sql_err)
 }
 
 fn assets_with_pending_processing(conn: &Connection) -> Result<HashSet<String>, DomainError> {
-    let types = PROCESSING_JOB_TYPES.iter().map(|job_type| job_type.as_str()).collect::<Vec<_>>();
-    let statuses = ACTIVE_JOB_STATUSES.iter().map(|status| status.as_str()).collect::<Vec<_>>();
+    let types = PROCESSING_JOB_TYPES
+        .iter()
+        .map(|job_type| job_type.as_str())
+        .collect::<Vec<_>>();
+    let statuses = ACTIVE_JOB_STATUSES
+        .iter()
+        .map(|status| status.as_str())
+        .collect::<Vec<_>>();
     let sql = format!(
         "SELECT asset_id FROM jobs WHERE type IN ({}) AND status IN ({}) AND asset_id IS NOT NULL",
         placeholders(types.len()),
@@ -447,7 +504,9 @@ fn touch_entry(session: &mut crate::db::Session<'_>, blob_id: &str, now: &str) -
 fn query_strings(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<String>, DomainError> {
     let mut statement = conn.prepare(sql).map_err(sql_err)?;
     let values = statement
-        .query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, Option<String>>(0))
+        .query_map(rusqlite::params_from_iter(params.iter()), |row| {
+            row.get::<_, Option<String>>(0)
+        })
         .map_err(sql_err)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(sql_err)?;
@@ -593,7 +652,14 @@ mod tests {
             let db = Database::open(&tmp.path().join("bento.sqlite3")).unwrap();
             let clock = Arc::new(FixedClock(Mutex::new(now())));
             let cache = SQLiteBlobCache::new(db.clone(), clock.clone(), &data_dir, 600);
-            Self { _tmp: tmp, data_dir, db, clock, cache, count: 0 }
+            Self {
+                _tmp: tmp,
+                data_dir,
+                db,
+                clock,
+                cache,
+                count: 0,
+            }
         }
 
         fn add_asset(&self, asset_id: &str, sha256: &str) {
@@ -655,9 +721,15 @@ mod tests {
     #[tokio::test]
     async fn lru_eviction_frees_oldest_uploaded_originals_down_to_the_budget() {
         let mut library = Library::new();
-        let oldest = library.cached(BlobKind::Original, StorageBackend::Telegram, 300, None).await;
-        let middle = library.cached(BlobKind::Original, StorageBackend::Telegram, 200, None).await;
-        let newest = library.cached(BlobKind::Original, StorageBackend::Telegram, 100, None).await;
+        let oldest = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 300, None)
+            .await;
+        let middle = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 200, None)
+            .await;
+        let newest = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 100, None)
+            .await;
 
         assert_eq!(library.cache.evictable_usage().await.unwrap().bytes, 3 * MB);
         assert!(library.cache.over_budget(2 * MB).await.unwrap());
@@ -668,17 +740,30 @@ mod tests {
         assert!(!oldest.1.exists() && middle.1.exists() && newest.1.exists());
         assert_eq!(result.retained.bytes, 2 * MB);
         assert_eq!(library.cache.lookup(&oldest.0).await.unwrap(), None);
-        assert_eq!(library.cache.lookup(&middle.0).await.unwrap(), Some(resolve_path(&middle.1)));
+        assert_eq!(
+            library.cache.lookup(&middle.0).await.unwrap(),
+            Some(resolve_path(&middle.1))
+        );
     }
 
     #[tokio::test]
     async fn eviction_never_touches_thumbnails_recent_leased_busy_or_shared_files() {
         let mut library = Library::new();
-        let thumbnail = library.cached(BlobKind::Thumbnail, StorageBackend::Telegram, 999, None).await;
-        let preview = library.cached(BlobKind::Preview, StorageBackend::Telegram, 999, None).await;
-        let recent = library.cached(BlobKind::Original, StorageBackend::Telegram, 1, None).await;
-        let leased = library.cached(BlobKind::Original, StorageBackend::Telegram, 999, None).await;
-        let busy = library.cached(BlobKind::Original, StorageBackend::Telegram, 999, None).await;
+        let thumbnail = library
+            .cached(BlobKind::Thumbnail, StorageBackend::Telegram, 999, None)
+            .await;
+        let preview = library
+            .cached(BlobKind::Preview, StorageBackend::Telegram, 999, None)
+            .await;
+        let recent = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 1, None)
+            .await;
+        let leased = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 999, None)
+            .await;
+        let busy = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 999, None)
+            .await;
         let at = to_db_time(&now());
         library
             .db
@@ -696,7 +781,9 @@ mod tests {
         let uploads = library.data_dir.join("uploads");
         let sha = "ab".repeat(32);
         let shared_path = uploads.join("blobs/original/ab/cd").join(&sha);
-        let shared = library.cached(BlobKind::Original, StorageBackend::Telegram, 999, Some(shared_path)).await;
+        let shared = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 999, Some(shared_path))
+            .await;
         library.add_ref(
             &format!("local_original_{sha}"),
             "asset_1",
@@ -705,7 +792,9 @@ mod tests {
             &format!("blobs/original/ab/cd/{sha}"),
             MB,
         );
-        let evictable = library.cached(BlobKind::Original, StorageBackend::Telegram, 999, None).await;
+        let evictable = library
+            .cached(BlobKind::Original, StorageBackend::Telegram, 999, None)
+            .await;
 
         let result = {
             let _lease = library.cache.lease(&leased.0);
@@ -724,15 +813,18 @@ mod tests {
             .unwrap()
             .into_iter()
             .collect();
-        let expected: HashSet<String> =
-            [thumbnail.0, preview.0, recent.0, leased.0, busy.0, shared.0].into_iter().collect();
+        let expected: HashSet<String> = [thumbnail.0, preview.0, recent.0, leased.0, busy.0, shared.0]
+            .into_iter()
+            .collect();
         assert_eq!(remaining, expected);
     }
 
     #[tokio::test]
     async fn local_only_blobs_and_orphans() {
         let mut library = Library::new();
-        let local_only = library.cached(BlobKind::Original, StorageBackend::Local, 999, None).await;
+        let local_only = library
+            .cached(BlobKind::Original, StorageBackend::Local, 999, None)
+            .await;
         let orphan_path = library.cache.path_for("tg_gone");
         std::fs::create_dir_all(orphan_path.parent().unwrap()).unwrap();
         std::fs::write(&orphan_path, b"gone").unwrap();
@@ -759,8 +851,14 @@ mod tests {
     #[test]
     fn path_for_sanitizes_blob_ids() {
         let library = Library::new();
-        assert_eq!(library.cache.path_for("tg_abc-1.x"), library.cache.directory().join("tg_abc-1.x"));
-        assert_eq!(library.cache.path_for("../etc/passwd"), library.cache.directory().join("_etc_passwd"));
+        assert_eq!(
+            library.cache.path_for("tg_abc-1.x"),
+            library.cache.directory().join("tg_abc-1.x")
+        );
+        assert_eq!(
+            library.cache.path_for("../etc/passwd"),
+            library.cache.directory().join("_etc_passwd")
+        );
         assert_eq!(library.cache.path_for("..."), library.cache.directory().join("blob"));
     }
 

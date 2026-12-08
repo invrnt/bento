@@ -125,7 +125,13 @@ impl ModelFile {
         size_bytes: i64,
         sha256: impl Into<String>,
     ) -> Result<Self, DomainError> {
-        let file = Self { name: name.into(), role, urls, size_bytes, sha256: sha256.into() };
+        let file = Self {
+            name: name.into(),
+            role,
+            urls,
+            size_bytes,
+            sha256: sha256.into(),
+        };
         file.validate()?;
         Ok(file)
     }
@@ -145,7 +151,11 @@ impl ModelFile {
             return Err(model_error("Model file size must be positive", "name", name()));
         }
         if !SHA256_RE.is_match(&self.sha256) {
-            return Err(model_error("Model file sha256 must be 64 lowercase hex chars", "name", name()));
+            return Err(model_error(
+                "Model file sha256 must be 64 lowercase hex chars",
+                "name",
+                name(),
+            ));
         }
         Ok(())
     }
@@ -190,22 +200,51 @@ impl ModelSpec {
             return Err(model_error("model_id must be lowercase kebab/dot id", "model_id", id()));
         }
         if !REVISION_RE.is_match(&self.revision) {
-            return Err(model_error("revision must be a hex commit id", "revision", Value::from(self.revision.clone())));
+            return Err(model_error(
+                "revision must be a hex commit id",
+                "revision",
+                Value::from(self.revision.clone()),
+            ));
         }
         if self.license_spdx.is_empty() {
             return Err(model_error("license_spdx is required", "model_id", id()));
         }
-        if self.files.iter().filter(|file| file.role == ModelFileRole::Weights).count() != 1 {
+        if self
+            .files
+            .iter()
+            .filter(|file| file.role == ModelFileRole::Weights)
+            .count()
+            != 1
+        {
             return Err(model_error("A model needs exactly one weights file", "model_id", id()));
         }
-        if self.files.iter().map(|file| file.name.as_str()).collect::<HashSet<_>>().len() != self.files.len() {
+        if self
+            .files
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect::<HashSet<_>>()
+            .len()
+            != self.files.len()
+        {
             return Err(model_error("Model file names must be unique", "model_id", id()));
         }
         if !self.matryoshka_dims.contains(&self.native_dims) {
-            return Err(model_error("matryoshka_dims must include native_dims", "model_id", id()));
+            return Err(model_error(
+                "matryoshka_dims must include native_dims",
+                "model_id",
+                id(),
+            ));
         }
-        if self.matryoshka_dims.iter().any(|dims| *dims <= 0 || *dims > self.native_dims) {
-            return Err(model_error("matryoshka_dims must be in 1..native_dims", "model_id", id()));
+        if self
+            .matryoshka_dims
+            .iter()
+            .any(|dims| *dims <= 0 || *dims > self.native_dims)
+        {
+            return Err(model_error(
+                "matryoshka_dims must be in 1..native_dims",
+                "model_id",
+                id(),
+            ));
         }
         if !self.matryoshka_dims.contains(&self.default_dims) {
             return Err(model_error("default_dims must be a matryoshka dim", "model_id", id()));
@@ -219,15 +258,25 @@ impl ModelSpec {
         if !self.modalities.contains(&Modality::Text) {
             return Err(model_error("Every managed model embeds text", "model_id", id()));
         }
-        if !(0 < self.chunk_tokens && self.chunk_tokens <= self.ubatch_tokens && self.ubatch_tokens <= self.context_tokens)
+        if !(0 < self.chunk_tokens
+            && self.chunk_tokens <= self.ubatch_tokens
+            && self.ubatch_tokens <= self.context_tokens)
         {
-            return Err(model_error("Need 0 < chunk_tokens <= ubatch_tokens <= context_tokens", "model_id", id()));
+            return Err(model_error(
+                "Need 0 < chunk_tokens <= ubatch_tokens <= context_tokens",
+                "model_id",
+                id(),
+            ));
         }
         let floor_dims: Vec<i64> = self.min_similarity.iter().map(|(dims, _)| *dims).collect();
         if floor_dims.iter().collect::<HashSet<_>>().len() != floor_dims.len()
             || floor_dims.iter().any(|dims| !self.matryoshka_dims.contains(dims))
         {
-            return Err(model_error("min_similarity keys must be distinct matryoshka dims", "model_id", id()));
+            return Err(model_error(
+                "min_similarity keys must be distinct matryoshka dims",
+                "model_id",
+                id(),
+            ));
         }
         if self.min_similarity.iter().any(|(_, value)| !(0.0..1.0).contains(value)) {
             return Err(model_error("min_similarity values must be in [0, 1)", "model_id", id()));
@@ -306,7 +355,9 @@ impl ModelSpec {
     pub fn format_document(&self, text: &str, title: Option<&str>) -> String {
         let clean_title = py_strip(title.unwrap_or(""));
         let clean_title = if clean_title.is_empty() { "none" } else { clean_title };
-        self.document_template.replace("{title}", clean_title).replace("{text}", text)
+        self.document_template
+            .replace("{title}", clean_title)
+            .replace("{text}", text)
     }
 }
 
@@ -329,17 +380,32 @@ pub fn parse_manifest(data: &Map<String, Value>) -> Result<(Vec<ModelSpec>, Stri
     }
     let raw_models = match data.get("models") {
         Some(Value::Array(items)) if !items.is_empty() => items,
-        _ => return Err(DomainError::invalid_model_spec("Manifest needs a non-empty models list", Map::new())),
+        _ => {
+            return Err(DomainError::invalid_model_spec(
+                "Manifest needs a non-empty models list",
+                Map::new(),
+            ));
+        }
     };
     let specs = raw_models.iter().map(parse_model).collect::<Result<Vec<_>, _>>()?;
-    let keys: Vec<(&str, &str)> = specs.iter().map(|spec| (spec.model_id.as_str(), spec.revision.as_str())).collect();
+    let keys: Vec<(&str, &str)> = specs
+        .iter()
+        .map(|spec| (spec.model_id.as_str(), spec.revision.as_str()))
+        .collect();
     if keys.iter().collect::<HashSet<_>>().len() != keys.len() {
-        return Err(DomainError::invalid_model_spec("Duplicate model_id@revision in manifest", Map::new()));
+        return Err(DomainError::invalid_model_spec(
+            "Duplicate model_id@revision in manifest",
+            Map::new(),
+        ));
     }
     let default_id = data.get("default_model_id").cloned().unwrap_or(Value::Null);
     match default_id.as_str() {
         Some(id) if specs.iter().any(|spec| spec.model_id == id) => Ok((specs, id.to_string())),
-        _ => Err(model_error("default_model_id must name a manifest model", "got", default_id)),
+        _ => Err(model_error(
+            "default_model_id must name a manifest model",
+            "got",
+            default_id,
+        )),
     }
 }
 
@@ -366,18 +432,26 @@ fn items(value: &Value) -> Result<&Vec<Value>, EntryError> {
 }
 
 fn enum_value<T: std::str::FromStr>(value: &Value) -> Result<T, EntryError> {
-    value.as_str().and_then(|text| text.parse().ok()).ok_or(EntryError::Conversion(PyConversionError::Value))
+    value
+        .as_str()
+        .and_then(|text| text.parse().ok())
+        .ok_or(EntryError::Conversion(PyConversionError::Value))
 }
 
 fn parse_model(entry: &Value) -> Result<ModelSpec, DomainError> {
     let Some(entry) = entry.as_object() else {
-        return Err(DomainError::invalid_model_spec("Manifest model entries must be objects", Map::new()));
+        return Err(DomainError::invalid_model_spec(
+            "Manifest model entries must be objects",
+            Map::new(),
+        ));
     };
     let mut post_init_error: Option<DomainError> = None;
     let mut read = || -> Result<ModelSpec, EntryError> {
         let mut files = Vec::new();
         for file in items(field(entry, "files")?)? {
-            let file = file.as_object().ok_or(EntryError::Conversion(PyConversionError::Type))?;
+            let file = file
+                .as_object()
+                .ok_or(EntryError::Conversion(PyConversionError::Type))?;
             let parsed = ModelFile {
                 name: py_str(field(file, "name")?),
                 role: enum_value(field(file, "role")?)?,
@@ -398,8 +472,10 @@ fn parse_model(entry: &Value) -> Result<ModelSpec, DomainError> {
         let license_spdx = py_str(field(entry, "license_spdx")?);
         let source_url = py_str(field(entry, "source_url")?);
         let native_dims = py_int(field(entry, "native_dims")?)?;
-        let matryoshka_dims =
-            items(field(entry, "matryoshka_dims")?)?.iter().map(py_int).collect::<Result<Vec<_>, _>>()?;
+        let matryoshka_dims = items(field(entry, "matryoshka_dims")?)?
+            .iter()
+            .map(py_int)
+            .collect::<Result<Vec<_>, _>>()?;
         let default_dims = py_int(field(entry, "default_dims")?)?;
         let pooling = enum_value(field(entry, "pooling")?)?;
         let context_tokens = py_int(field(entry, "context_tokens")?)?;
@@ -408,7 +484,10 @@ fn parse_model(entry: &Value) -> Result<ModelSpec, DomainError> {
         let document_template = py_str(field(entry, "document_template")?);
         let modalities = match entry.get("modalities") {
             None => BTreeSet::from([Modality::Text]),
-            Some(value) => items(value)?.iter().map(enum_value).collect::<Result<BTreeSet<_>, _>>()?,
+            Some(value) => items(value)?
+                .iter()
+                .map(enum_value)
+                .collect::<Result<BTreeSet<_>, _>>()?,
         };
         let chunk_tokens = match entry.get("chunk_tokens") {
             None => 512,
@@ -417,7 +496,10 @@ fn parse_model(entry: &Value) -> Result<ModelSpec, DomainError> {
         // Python `dict(entry.get("min_similarity", {}))`: an object, or a list of 2-item pairs (last key wins).
         let raw_pairs: Vec<(Value, &Value)> = match entry.get("min_similarity") {
             None => Vec::new(),
-            Some(Value::Object(map)) => map.iter().map(|(dims, value)| (Value::from(dims.as_str()), value)).collect(),
+            Some(Value::Object(map)) => map
+                .iter()
+                .map(|(dims, value)| (Value::from(dims.as_str()), value))
+                .collect(),
             Some(Value::Array(pairs)) => {
                 let mut deduped: Vec<(Value, &Value)> = Vec::new();
                 for pair in pairs {
@@ -473,7 +555,11 @@ fn parse_model(entry: &Value) -> Result<ModelSpec, DomainError> {
                 EntryError::Conversion(conversion) => conversion.type_name(),
                 EntryError::Spec => "ValueError",
             };
-            Err(model_error("Malformed manifest model entry", "error", Value::from(name)))
+            Err(model_error(
+                "Malformed manifest model entry",
+                "error",
+                Value::from(name),
+            ))
         }
     }
 }
@@ -502,9 +588,18 @@ impl EmbeddingSpace {
         modalities: BTreeSet<Modality>,
     ) -> Result<Self, DomainError> {
         if dims <= 0 {
-            return Err(DomainError::invalid_embedding_space("dims must be positive", crate::details! {"dims" => dims}));
+            return Err(DomainError::invalid_embedding_space(
+                "dims must be positive",
+                crate::details! {"dims" => dims},
+            ));
         }
-        Ok(Self { id: id.into(), model_id: model_id.into(), revision: revision.into(), dims, modalities })
+        Ok(Self {
+            id: id.into(),
+            model_id: model_id.into(),
+            revision: revision.into(),
+            dims,
+            modalities,
+        })
     }
 
     /// A text-only space.
@@ -538,7 +633,8 @@ pub fn legacy_space_id(provider: &str, dims: i64) -> String {
 
 /// Split `<model_id>@<revision>/<dims>` (or `legacy:<provider>/<dims>`).
 pub fn parse_space_id(space_id: &str) -> Result<(String, String, i64), DomainError> {
-    let malformed = || DomainError::invalid_embedding_space("Malformed space id", crate::details! {"space_id" => space_id});
+    let malformed =
+        || DomainError::invalid_embedding_space("Malformed space id", crate::details! {"space_id" => space_id});
     let (head, dims_text) = space_id.rsplit_once('/').ok_or_else(malformed)?;
     if dims_text.is_empty() || !dims_text.bytes().all(|b| b.is_ascii_digit()) {
         return Err(malformed());
@@ -643,7 +739,10 @@ pub fn fsum(values: impl IntoIterator<Item = f64>) -> f64 {
 /// Keep the first `dims` components and L2-normalise them (Matryoshka truncation).
 pub fn truncate_and_renormalize(vector: &[f64], dims: i64) -> Result<Vector, DomainError> {
     if dims <= 0 {
-        return Err(DomainError::invalid_embedding_space("dims must be positive", crate::details! {"dims" => dims}));
+        return Err(DomainError::invalid_embedding_space(
+            "dims must be positive",
+            crate::details! {"dims" => dims},
+        ));
     }
     if dims as usize > vector.len() {
         return Err(DomainError::invalid_embedding_space(
@@ -653,11 +752,17 @@ pub fn truncate_and_renormalize(vector: &[f64], dims: i64) -> Result<Vector, Dom
     }
     let head = &vector[..dims as usize];
     if head.iter().any(|value| !value.is_finite()) {
-        return Err(DomainError::invalid_embedding_space("Vector has non-finite values", Map::new()));
+        return Err(DomainError::invalid_embedding_space(
+            "Vector has non-finite values",
+            Map::new(),
+        ));
     }
     let norm = fsum(head.iter().map(|value| value * value)).sqrt();
     if norm == 0.0 {
-        return Err(DomainError::invalid_embedding_space("Cannot normalise a zero vector", Map::new()));
+        return Err(DomainError::invalid_embedding_space(
+            "Cannot normalise a zero vector",
+            Map::new(),
+        ));
     }
     Ok(head.iter().map(|value| value / norm).collect())
 }
@@ -725,7 +830,11 @@ pub fn relevant_semantic_scores(
         return HashMap::new();
     };
     let cut = semantic_cutoff(top, floor, margin);
-    scores.iter().filter(|(_, score)| **score >= cut).map(|(key, score)| (key.clone(), *score)).collect()
+    scores
+        .iter()
+        .filter(|(_, score)| **score >= cut)
+        .map(|(key, score)| (key.clone(), *score))
+        .collect()
 }
 
 // --------------------------------------------------------------------------------------
@@ -800,7 +909,11 @@ impl Budget {
 /// emoji 3. Calibrated against llama-server `/tokenize` for EmbeddingGemma 2 and Qwen3 in the Stage 23 spike
 /// (`research/embedding-models-2026.md`).
 pub fn estimate_tokens(text: &str) -> usize {
-    if text.is_empty() { 0 } else { Budget::default().tokens_with(text) }
+    if text.is_empty() {
+        0
+    } else {
+        Budget::default().tokens_with(text)
+    }
 }
 
 const SENTENCE_END: &[char] = &['.', '!', '?', '。', '！', '？'];
@@ -924,7 +1037,9 @@ pub fn chunk_pages<S: AsRef<str>>(pages: &[S], max_tokens: usize, max_chunks: us
     let mut chunks: Vec<TextChunk> = Vec::new();
     let single = pages.len() == 1;
     // Never look past what the chunk cap can hold (x2 slack for window-edge waste).
-    let limit = max_chunks.saturating_mul(max_tokens).saturating_mul(CHARS_PER_TOKEN * 2);
+    let limit = max_chunks
+        .saturating_mul(max_tokens)
+        .saturating_mul(CHARS_PER_TOKEN * 2);
     for (page_index, page) in pages.iter().enumerate() {
         let page = page.as_ref();
         let head: String = page.chars().take(limit).collect();
@@ -1061,7 +1176,13 @@ pub struct SmartSearchEvent {
 
 impl SmartSearchEvent {
     pub fn new(kind: SmartSearchEventKind) -> Self {
-        Self { kind, error_code: None, backlog: 0, bytes_total: 0, space_id: None }
+        Self {
+            kind,
+            error_code: None,
+            backlog: 0,
+            bytes_total: 0,
+            space_id: None,
+        }
     }
 }
 
@@ -1100,13 +1221,22 @@ impl Default for SmartSearchStatus {
 impl SmartSearchStatus {
     pub fn validate(&self) -> Result<(), DomainError> {
         if (self.state == SmartSearchState::Error) != self.error_code.is_some() {
-            return Err(DomainError::smart_search(INVALID_STATUS, "error_code is set exactly when state is error"));
+            return Err(DomainError::smart_search(
+                INVALID_STATUS,
+                "error_code is set exactly when state is error",
+            ));
         }
         if self.waiting_network && self.state != SmartSearchState::Downloading {
-            return Err(DomainError::smart_search(INVALID_STATUS, "waiting_network is a sub-state of downloading"));
+            return Err(DomainError::smart_search(
+                INVALID_STATUS,
+                "waiting_network is a sub-state of downloading",
+            ));
         }
         if self.bytes_done < 0 || self.indexed_done < 0 {
-            return Err(DomainError::smart_search(INVALID_STATUS, "progress counters cannot be negative"));
+            return Err(DomainError::smart_search(
+                INVALID_STATUS,
+                "progress counters cannot be negative",
+            ));
         }
         Ok(())
     }
@@ -1157,19 +1287,29 @@ pub fn transition(status: &SmartSearchStatus, event: SmartSearchEvent) -> Result
             if state != State::Downloading {
                 return Err(illegal());
             }
-            SmartSearchStatus { state: State::Paused, waiting_network: false, ..status.clone() }
+            SmartSearchStatus {
+                state: State::Paused,
+                waiting_network: false,
+                ..status.clone()
+            }
         }
         Kind::Resume => {
             if state != State::Paused {
                 return Err(illegal());
             }
-            SmartSearchStatus { state: State::Downloading, ..status.clone() }
+            SmartSearchStatus {
+                state: State::Downloading,
+                ..status.clone()
+            }
         }
         Kind::NetworkLost | Kind::NetworkRestored => {
             if state != State::Downloading {
                 return Err(illegal());
             }
-            SmartSearchStatus { waiting_network: kind == Kind::NetworkLost, ..status.clone() }
+            SmartSearchStatus {
+                waiting_network: kind == Kind::NetworkLost,
+                ..status.clone()
+            }
         }
         Kind::Downloaded => {
             if state != State::Downloading {
@@ -1186,20 +1326,35 @@ pub fn transition(status: &SmartSearchStatus, event: SmartSearchEvent) -> Result
             if state != State::Verifying {
                 return Err(illegal());
             }
-            SmartSearchStatus { state: State::Starting, ..status.clone() }
+            SmartSearchStatus {
+                state: State::Starting,
+                ..status.clone()
+            }
         }
         Kind::RuntimeReady => {
             if state != State::Starting {
                 return Err(illegal());
             }
-            let target = if status.was_ready { State::Ready } else { State::Indexing };
-            SmartSearchStatus { state: target, was_ready: false, ..status.clone() }
+            let target = if status.was_ready {
+                State::Ready
+            } else {
+                State::Indexing
+            };
+            SmartSearchStatus {
+                state: target,
+                was_ready: false,
+                ..status.clone()
+            }
         }
         Kind::Indexed => {
             if state != State::Indexing {
                 return Err(illegal());
             }
-            SmartSearchStatus { state: State::Ready, indexed_done: status.indexed_total, ..status.clone() }
+            SmartSearchStatus {
+                state: State::Ready,
+                indexed_done: status.indexed_total,
+                ..status.clone()
+            }
         }
         Kind::Backlog => {
             if state != State::Ready {
@@ -1244,7 +1399,12 @@ pub fn transition(status: &SmartSearchStatus, event: SmartSearchEvent) -> Result
                     ..status.clone()
                 }
             } else {
-                SmartSearchStatus { state: failed_step, error_code: None, failed_step: None, ..status.clone() }
+                SmartSearchStatus {
+                    state: failed_step,
+                    error_code: None,
+                    failed_step: None,
+                    ..status.clone()
+                }
             }
         }
         Kind::Cancel => {
@@ -1265,18 +1425,41 @@ pub fn transition(status: &SmartSearchStatus, event: SmartSearchEvent) -> Result
 
 pub fn with_download_progress(status: &SmartSearchStatus, bytes_done: i64) -> Result<SmartSearchStatus, DomainError> {
     if !matches!(status.state, SmartSearchState::Downloading | SmartSearchState::Paused) {
-        return Err(DomainError::smart_search(INVALID_PROGRESS, "Download progress outside the download step"));
+        return Err(DomainError::smart_search(
+            INVALID_PROGRESS,
+            "Download progress outside the download step",
+        ));
     }
-    let ceiling = if status.bytes_total != 0 { status.bytes_total } else { bytes_done };
-    SmartSearchStatus { bytes_done: bytes_done.min(ceiling).max(0), ..status.clone() }.checked()
+    let ceiling = if status.bytes_total != 0 {
+        status.bytes_total
+    } else {
+        bytes_done
+    };
+    SmartSearchStatus {
+        bytes_done: bytes_done.min(ceiling).max(0),
+        ..status.clone()
+    }
+    .checked()
 }
 
-pub fn with_index_progress(status: &SmartSearchStatus, done: i64, total: i64) -> Result<SmartSearchStatus, DomainError> {
+pub fn with_index_progress(
+    status: &SmartSearchStatus,
+    done: i64,
+    total: i64,
+) -> Result<SmartSearchStatus, DomainError> {
     if status.state != SmartSearchState::Indexing {
-        return Err(DomainError::smart_search(INVALID_PROGRESS, "Index progress outside the indexing step"));
+        return Err(DomainError::smart_search(
+            INVALID_PROGRESS,
+            "Index progress outside the indexing step",
+        ));
     }
     let total = total.max(0);
-    SmartSearchStatus { indexed_done: done.min(total).max(0), indexed_total: total, ..status.clone() }.checked()
+    SmartSearchStatus {
+        indexed_done: done.min(total).max(0),
+        indexed_total: total,
+        ..status.clone()
+    }
+    .checked()
 }
 
 // --------------------------------------------------------------------------------------
@@ -1400,11 +1583,11 @@ pub(crate) mod tests_support {
 mod tests {
     use serde_json::json;
 
-    use super::tests_support::MANIFEST_V1;
-    use super::*;
     use super::SmartSearchErrorCode as Code;
     use super::SmartSearchEventKind as Kind;
     use super::SmartSearchState as State;
+    use super::tests_support::MANIFEST_V1;
+    use super::*;
 
     const SPACE: &str = "embeddinggemma-2-q8_0@6ea3e3a309d12a4779cfda98b8c19800d2d5da71/512";
     const EG2_SHA: &str = "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135";
@@ -1437,7 +1620,10 @@ mod tests {
             "embeddinggemma-2-q8_0@6ea3e3a309d12a4779cfda98b8c19800d2d5da71/768"
         );
         assert_eq!(eg2.space(Some(512), false).unwrap().dims, 512);
-        assert_ne!(eg2.space(Some(512), false).unwrap().id, eg2.space(None, false).unwrap().id);
+        assert_ne!(
+            eg2.space(Some(512), false).unwrap().id,
+            eg2.space(None, false).unwrap().id
+        );
         assert_eq!(qwen.space(None, false).unwrap().dims, 1024);
         assert!(eg2.weights().urls[0].starts_with("https://huggingface.co/"));
         assert!(eg2.weights().urls[0].contains(&format!("/resolve/{}", eg2.revision)));
@@ -1446,10 +1632,19 @@ mod tests {
     #[test]
     fn prefixes_are_asymmetric() {
         let (eg2, qwen) = specs();
-        assert_eq!(eg2.format_query("  facturas de luz "), "task: search result | query: facturas de luz");
-        assert_eq!(eg2.format_document("Total 42 €", Some("factura.pdf")), "title: factura.pdf | text: Total 42 €");
+        assert_eq!(
+            eg2.format_query("  facturas de luz "),
+            "task: search result | query: facturas de luz"
+        );
+        assert_eq!(
+            eg2.format_document("Total 42 €", Some("factura.pdf")),
+            "title: factura.pdf | text: Total 42 €"
+        );
         assert_eq!(eg2.format_document("Total", None), "title: none | text: Total");
-        assert_eq!(qwen.format_query("recibo"), "Instruct: Given a search query, retrieve relevant files\nQuery:recibo");
+        assert_eq!(
+            qwen.format_query("recibo"),
+            "Instruct: Given a search query, retrieve relevant files\nQuery:recibo"
+        );
         assert_eq!(qwen.format_document("recibo", Some("x.pdf")), "recibo");
     }
 
@@ -1485,7 +1680,10 @@ mod tests {
             (json!(["default_model_id"]), json!("nope")),
             (json!(["models"]), json!([])),
             (json!(["models", 0, "files", 0, "sha256"]), json!("ABC")),
-            (json!(["models", 0, "files", 0, "urls"]), json!(["http://huggingface.co/x"])),
+            (
+                json!(["models", 0, "files", 0, "urls"]),
+                json!(["http://huggingface.co/x"]),
+            ),
             (json!(["models", 0, "files", 0, "urls"]), json!([])),
             (json!(["models", 0, "files", 0, "name"]), json!("../evil.gguf")),
             (json!(["models", 0, "files", 0, "size_bytes"]), json!(0)),
@@ -1510,7 +1708,10 @@ mod tests {
             let data = mutated(path.as_array().unwrap(), value.clone());
             assert_eq!(parse(&data).unwrap_err().code, INVALID_MODEL_SPEC, "{path} = {value}");
         }
-        let mut duplicate = mutated(&[json!("models"), json!(1), json!("model_id")], json!("embeddinggemma-2-q8_0"));
+        let mut duplicate = mutated(
+            &[json!("models"), json!(1), json!("model_id")],
+            json!("embeddinggemma-2-q8_0"),
+        );
         duplicate["models"][1]["revision"] = duplicate["models"][0]["revision"].clone();
         assert_eq!(parse(&duplicate).unwrap_err().code, INVALID_MODEL_SPEC);
     }
@@ -1526,8 +1727,14 @@ mod tests {
 
     #[test]
     fn model_file_role_enum() {
-        let file =
-            ModelFile::new("m.gguf", ModelFileRole::Mmproj, vec!["https://h/m.gguf".into()], 1, "0".repeat(64)).unwrap();
+        let file = ModelFile::new(
+            "m.gguf",
+            ModelFileRole::Mmproj,
+            vec!["https://h/m.gguf".into()],
+            1,
+            "0".repeat(64),
+        )
+        .unwrap();
         assert_eq!(file.role, ModelFileRole::Mmproj);
     }
 
@@ -1550,10 +1757,19 @@ mod tests {
         let own = eg2.space(Some(512), false).unwrap().id;
         assert_eq!(similarity_rule(Some(&eg2), &own), (0.61, Some(0.15)));
         let other_revision = space_id_for(&eg2.model_id, &"b".repeat(40), 768);
-        assert_eq!(similarity_rule(Some(&eg2), &other_revision), (DEFAULT_MIN_SIMILARITY, None));
+        assert_eq!(
+            similarity_rule(Some(&eg2), &other_revision),
+            (DEFAULT_MIN_SIMILARITY, None)
+        );
         assert_eq!(similarity_rule(None, &own), (DEFAULT_MIN_SIMILARITY, None));
-        assert_eq!(similarity_rule(Some(&eg2), &legacy_space_id("mock", 768)), (DEFAULT_MIN_SIMILARITY, None));
-        assert_eq!(similarity_rule(Some(&eg2), "not a space"), (DEFAULT_MIN_SIMILARITY, None));
+        assert_eq!(
+            similarity_rule(Some(&eg2), &legacy_space_id("mock", 768)),
+            (DEFAULT_MIN_SIMILARITY, None)
+        );
+        assert_eq!(
+            similarity_rule(Some(&eg2), "not a space"),
+            (DEFAULT_MIN_SIMILARITY, None)
+        );
     }
 
     fn scores(pairs: &[(&str, f64)]) -> HashMap<String, f64> {
@@ -1567,7 +1783,10 @@ mod tests {
             relevant_semantic_scores(&all, 0.60, None),
             scores(&[("beach", 0.78), ("hotel", 0.66), ("noise", 0.62)])
         );
-        assert_eq!(relevant_semantic_scores(&all, 0.60, Some(0.15)), scores(&[("beach", 0.78), ("hotel", 0.66)]));
+        assert_eq!(
+            relevant_semantic_scores(&all, 0.60, Some(0.15)),
+            scores(&[("beach", 0.78), ("hotel", 0.66)])
+        );
         assert!(relevant_semantic_scores(&scores(&[("a", 0.55), ("b", 0.41)]), 0.60, Some(0.15)).is_empty());
         assert!(relevant_semantic_scores(&HashMap::new(), 0.60, None).is_empty());
     }
@@ -1589,7 +1808,11 @@ mod tests {
     #[test]
     fn a_spec_can_be_built_with_its_own_values() {
         let (eg2, _) = specs();
-        let spec = ModelSpec { min_similarity: vec![(256, 0.5)], similarity_margin: None, ..eg2 };
+        let spec = ModelSpec {
+            min_similarity: vec![(256, 0.5)],
+            similarity_margin: None,
+            ..eg2
+        };
         assert_eq!(spec.min_similarity_for(256), 0.5);
         assert_eq!(spec.min_similarity_for(768), DEFAULT_MIN_SIMILARITY);
     }
@@ -1603,9 +1826,21 @@ mod tests {
             ("embeddinggemma-2-q8_0".into(), "6ea3e3a3".into(), 512)
         );
         assert_eq!(legacy_space_id("jina", 768), "legacy:jina/768");
-        assert_eq!(parse_space_id("legacy:jina/768").unwrap(), ("jina".into(), String::new(), 768));
+        assert_eq!(
+            parse_space_id("legacy:jina/768").unwrap(),
+            ("jina".into(), String::new(), 768)
+        );
         assert_eq!(legacy_space_id("", 3), "legacy:unknown/3");
-        for bad in ["", "x", "m@abcdef1/0", "m@abcdef1/x", "m/512", "M@abcdef1/512", "m@main/512", "legacy:/5"] {
+        for bad in [
+            "",
+            "x",
+            "m@abcdef1/0",
+            "m@abcdef1/x",
+            "m/512",
+            "M@abcdef1/512",
+            "m@main/512",
+            "legacy:/5",
+        ] {
             assert_eq!(parse_space_id(bad).unwrap_err().code, INVALID_EMBEDDING_SPACE, "{bad}");
         }
     }
@@ -1621,14 +1856,26 @@ mod tests {
     #[test]
     fn peer_vectors_index_only_in_the_same_space() {
         let active = "embeddinggemma-2-q8_0@6ea3e3a3/512";
-        assert_eq!(peer_vector_decision(Some(active), Some(active), 512), PeerVectorDecision::Index);
-        assert_eq!(peer_vector_decision(Some(active), Some(active), 768), PeerVectorDecision::StoreOnly);
+        assert_eq!(
+            peer_vector_decision(Some(active), Some(active), 512),
+            PeerVectorDecision::Index
+        );
+        assert_eq!(
+            peer_vector_decision(Some(active), Some(active), 768),
+            PeerVectorDecision::StoreOnly
+        );
         assert_eq!(
             peer_vector_decision(Some(active), Some("embeddinggemma-2-q8_0@6ea3e3a3/768"), 768),
             PeerVectorDecision::StoreOnly
         );
-        assert_eq!(peer_vector_decision(Some(active), None, 512), PeerVectorDecision::StoreOnly);
-        assert_eq!(peer_vector_decision(None, Some(active), 512), PeerVectorDecision::StoreOnly);
+        assert_eq!(
+            peer_vector_decision(Some(active), None, 512),
+            PeerVectorDecision::StoreOnly
+        );
+        assert_eq!(
+            peer_vector_decision(None, Some(active), 512),
+            PeerVectorDecision::StoreOnly
+        );
     }
 
     // Matryoshka -----------------------------------------------------------------------
@@ -1642,7 +1889,10 @@ mod tests {
         let out = truncate_and_renormalize(&[3.0, 4.0, 12.0], 2).unwrap();
         assert!(approx(&out, &[0.6, 0.8]));
         assert!((fsum(out.iter().map(|v| v * v)) - 1.0).abs() < 1e-12);
-        assert!(approx(&truncate_and_renormalize(&[1.0, 1.0, 1.0, 1.0], 4).unwrap(), &[0.5, 0.5, 0.5, 0.5]));
+        assert!(approx(
+            &truncate_and_renormalize(&[1.0, 1.0, 1.0, 1.0], 4).unwrap(),
+            &[0.5, 0.5, 0.5, 0.5]
+        ));
         let a = truncate_and_renormalize(&[1.0, 0.0, 5.0], 2).unwrap();
         let b = truncate_and_renormalize(&[0.9, 0.1, -5.0], 2).unwrap();
         assert!(fsum(a.iter().zip(&b).map(|(x, y)| x * y)) > 0.99);
@@ -1653,7 +1903,10 @@ mod tests {
             (vec![f64::NAN, 1.0], 2),
             (vec![f64::INFINITY, 1.0], 1),
         ] {
-            assert_eq!(truncate_and_renormalize(&vector, dims).unwrap_err().code, INVALID_EMBEDDING_SPACE);
+            assert_eq!(
+                truncate_and_renormalize(&vector, dims).unwrap_err().code,
+                INVALID_EMBEDDING_SPACE
+            );
         }
         assert_eq!(fsum([0.1; 10]), 1.0);
         assert_eq!(fsum([1e100, 1.0, -1e100, 1e-100]), 1.0);
@@ -1661,7 +1914,12 @@ mod tests {
 
     #[test]
     fn best_chunk_score_wins() {
-        let best = best_chunk_scores(vec![("a".into(), 0.2), ("b".into(), 0.5), ("a".into(), 0.7), ("a".into(), 0.1)]);
+        let best = best_chunk_scores(vec![
+            ("a".into(), 0.2),
+            ("b".into(), 0.5),
+            ("a".into(), 0.7),
+            ("a".into(), 0.1),
+        ]);
         assert_eq!(best, scores(&[("a", 0.7), ("b", 0.5)]));
     }
 
@@ -1702,7 +1960,11 @@ mod tests {
             ("mock", false, auto, false),
             ("disabled", false, android, false),
         ] {
-            assert_eq!(follows_smart_search_status(provider, locked, offered), follows, "{provider} {locked}");
+            assert_eq!(
+                follows_smart_search_status(provider, locked, offered),
+                follows,
+                "{provider} {locked}"
+            );
         }
     }
 
@@ -1746,7 +2008,13 @@ mod tests {
         let text = "Factura de luz. Importe total: 42,10 €. Vence el 3 de marzo.\nGracias por su pago.";
         assert_eq!(
             texts(&chunk(text, 10)),
-            vec!["Factura de luz.", "Importe total:", "42,10 €.", "Vence el 3 de marzo.", "Gracias por su pago."]
+            vec![
+                "Factura de luz.",
+                "Importe total:",
+                "42,10 €.",
+                "Vence el 3 de marzo.",
+                "Gracias por su pago."
+            ]
         );
         assert_eq!(
             texts(&chunk(text, 512)),
@@ -1759,14 +2027,28 @@ mod tests {
         let text = "one two three four five six seven eight nine ten eleven twelve";
         assert_eq!(
             texts(&chunk(text, 5)),
-            vec!["one two three", "four five six", "seven eight", "nine ten eleven", "twelve"]
+            vec![
+                "one two three",
+                "four five six",
+                "seven eight",
+                "nine ten eleven",
+                "twelve"
+            ]
         );
     }
 
     #[test]
     fn cjk_without_spaces_is_cut_by_characters() {
         let chunks = chunk("東京タワーは東京都港区にある電波塔です。高さは333メートルです。", 10);
-        assert_eq!(texts(&chunks), vec!["東京タワーは東京都港", "区にある電波塔です。", "高さは333メートル", "です。"]);
+        assert_eq!(
+            texts(&chunks),
+            vec![
+                "東京タワーは東京都港",
+                "区にある電波塔です。",
+                "高さは333メートル",
+                "です。"
+            ]
+        );
         assert!(chunks.iter().all(|c| c.estimated_tokens <= 10));
     }
 
@@ -1788,24 +2070,39 @@ mod tests {
     #[test]
     fn pages_keep_order_and_numbers_and_never_span_pages() {
         let chunks = chunk_pages(&["página uno corta", "", "page three"], 50, MAX_CHUNKS_PER_ASSET);
-        let shape: Vec<(i64, Option<i64>, String)> = chunks.iter().map(|c| (c.chunk_no, c.page, c.text.clone())).collect();
-        assert_eq!(shape, vec![(0, Some(1), "página uno corta".into()), (1, Some(3), "page three".into())]);
+        let shape: Vec<(i64, Option<i64>, String)> =
+            chunks.iter().map(|c| (c.chunk_no, c.page, c.text.clone())).collect();
+        assert_eq!(
+            shape,
+            vec![
+                (0, Some(1), "página uno corta".into()),
+                (1, Some(3), "page three".into())
+            ]
+        );
         assert_eq!(chunk("solo", DEFAULT_CHUNK_TOKENS)[0].page, None);
     }
 
     #[test]
     fn cap_keeps_first_pages_first() {
-        let pages: Vec<String> = (1..40).map(|i| format!("página {i} {}", "palabra ".repeat(600))).collect();
+        let pages: Vec<String> = (1..40)
+            .map(|i| format!("página {i} {}", "palabra ".repeat(600)))
+            .collect();
         let chunks = chunk_pages(&pages, DEFAULT_CHUNK_TOKENS, MAX_CHUNKS_PER_ASSET);
         assert_eq!(chunks.len(), MAX_CHUNKS_PER_ASSET);
         assert!(chunks[0].text.starts_with("página 1 "));
-        assert_eq!(chunks.iter().map(|c| c.chunk_no).collect::<Vec<_>>(), (0..16).collect::<Vec<i64>>());
+        assert_eq!(
+            chunks.iter().map(|c| c.chunk_no).collect::<Vec<_>>(),
+            (0..16).collect::<Vec<i64>>()
+        );
         assert!(chunks.iter().all(|c| c.estimated_tokens <= 512));
     }
 
     #[test]
     fn huge_input_is_bounded() {
-        assert_eq!(chunk(&"palabra ".repeat(2_000_000), DEFAULT_CHUNK_TOKENS).len(), MAX_CHUNKS_PER_ASSET);
+        assert_eq!(
+            chunk(&"palabra ".repeat(2_000_000), DEFAULT_CHUNK_TOKENS).len(),
+            MAX_CHUNKS_PER_ASSET
+        );
     }
 
     #[test]
@@ -1878,7 +2175,9 @@ mod tests {
         for &state in State::ALL {
             for &kind in Kind::ALL {
                 let codes: Vec<Option<Code>> = if kind == Kind::Fail {
-                    std::iter::once(None).chain(Code::ALL.iter().copied().map(Some)).collect()
+                    std::iter::once(None)
+                        .chain(Code::ALL.iter().copied().map(Some))
+                        .collect()
                 } else {
                     vec![None]
                 };
@@ -1898,15 +2197,25 @@ mod tests {
     }
 
     fn activate(bytes_total: i64, space_id: Option<&str>) -> SmartSearchEvent {
-        SmartSearchEvent { bytes_total, space_id: space_id.map(str::to_string), ..ev(Kind::Activate) }
+        SmartSearchEvent {
+            bytes_total,
+            space_id: space_id.map(str::to_string),
+            ..ev(Kind::Activate)
+        }
     }
 
     fn fail(code: Code) -> SmartSearchEvent {
-        SmartSearchEvent { error_code: Some(code), ..ev(Kind::Fail) }
+        SmartSearchEvent {
+            error_code: Some(code),
+            ..ev(Kind::Fail)
+        }
     }
 
     fn backlog(size: i64) -> SmartSearchEvent {
-        SmartSearchEvent { backlog: size, ..ev(Kind::Backlog) }
+        SmartSearchEvent {
+            backlog: size,
+            ..ev(Kind::Backlog)
+        }
     }
 
     #[test]
@@ -1952,7 +2261,11 @@ mod tests {
     #[test]
     fn runtime_error_retry_returns_to_failed_step() {
         for failed in [State::Starting, State::Indexing] {
-            let base = SmartSearchStatus { state: failed, space_id: Some(SPACE.into()), ..SmartSearchStatus::default() };
+            let base = SmartSearchStatus {
+                state: failed,
+                space_id: Some(SPACE.into()),
+                ..SmartSearchStatus::default()
+            };
             let s = transition(&base, fail(Code::Runtime)).unwrap();
             assert_eq!(transition(&s, ev(Kind::Retry)).unwrap().state, failed);
         }
@@ -1960,7 +2273,11 @@ mod tests {
 
     #[test]
     fn ready_losing_runtime_restarts_and_returns_to_ready() {
-        let ready = SmartSearchStatus { state: State::Ready, space_id: Some(SPACE.into()), ..SmartSearchStatus::default() };
+        let ready = SmartSearchStatus {
+            state: State::Ready,
+            space_id: Some(SPACE.into()),
+            ..SmartSearchStatus::default()
+        };
         let s = transition(&ready, fail(Code::Runtime)).unwrap();
         let s = transition(&s, ev(Kind::Retry)).unwrap();
         assert_eq!(s.state, State::Starting);
@@ -1969,7 +2286,11 @@ mod tests {
 
     #[test]
     fn small_backlog_does_not_flicker_ready() {
-        let ready = SmartSearchStatus { state: State::Ready, space_id: Some(SPACE.into()), ..SmartSearchStatus::default() };
+        let ready = SmartSearchStatus {
+            state: State::Ready,
+            space_id: Some(SPACE.into()),
+            ..SmartSearchStatus::default()
+        };
         assert_eq!(transition(&ready, backlog(1)).unwrap(), ready);
         assert_eq!(transition(&ready, backlog(BACKLOG_REINDEX_THRESHOLD)).unwrap(), ready);
         let grown = transition(&ready, backlog(BACKLOG_REINDEX_THRESHOLD + 1)).unwrap();
@@ -1982,20 +2303,56 @@ mod tests {
         let s = transition(&SmartSearchStatus::default(), activate(10, None)).unwrap();
         let s = with_download_progress(&s, 5).unwrap();
         assert_eq!(transition(&s, ev(Kind::Cancel)).unwrap(), SmartSearchStatus::default());
-        let ready = SmartSearchStatus { state: State::Ready, space_id: Some(SPACE.into()), ..SmartSearchStatus::default() };
-        assert_eq!(transition(&ready, ev(Kind::Remove)).unwrap(), SmartSearchStatus::default());
+        let ready = SmartSearchStatus {
+            state: State::Ready,
+            space_id: Some(SPACE.into()),
+            ..SmartSearchStatus::default()
+        };
+        assert_eq!(
+            transition(&ready, ev(Kind::Remove)).unwrap(),
+            SmartSearchStatus::default()
+        );
     }
 
     #[test]
     fn status_invariants() {
-        let with = |state: State| SmartSearchStatus { state, ..SmartSearchStatus::default() };
+        let with = |state: State| SmartSearchStatus {
+            state,
+            ..SmartSearchStatus::default()
+        };
         assert!(with(State::Error).validate().is_err());
-        assert!(SmartSearchStatus { error_code: Some(Code::Runtime), ..with(State::Ready) }.validate().is_err());
-        assert!(SmartSearchStatus { waiting_network: true, ..with(State::Paused) }.validate().is_err());
-        assert_eq!(with_download_progress(&with(State::Ready), 1).unwrap_err().code, INVALID_PROGRESS);
-        assert_eq!(with_index_progress(&with(State::Ready), 1, 2).unwrap_err().code, INVALID_PROGRESS);
-        assert_eq!(SmartSearchStatus::default().legacy_embeddings_state(), IndexProviderState::Disabled);
-        assert_eq!(with(State::Verifying).legacy_embeddings_state(), IndexProviderState::Pending);
+        assert!(
+            SmartSearchStatus {
+                error_code: Some(Code::Runtime),
+                ..with(State::Ready)
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            SmartSearchStatus {
+                waiting_network: true,
+                ..with(State::Paused)
+            }
+            .validate()
+            .is_err()
+        );
+        assert_eq!(
+            with_download_progress(&with(State::Ready), 1).unwrap_err().code,
+            INVALID_PROGRESS
+        );
+        assert_eq!(
+            with_index_progress(&with(State::Ready), 1, 2).unwrap_err().code,
+            INVALID_PROGRESS
+        );
+        assert_eq!(
+            SmartSearchStatus::default().legacy_embeddings_state(),
+            IndexProviderState::Disabled
+        );
+        assert_eq!(
+            with(State::Verifying).legacy_embeddings_state(),
+            IndexProviderState::Pending
+        );
     }
 
     #[test]

@@ -62,6 +62,7 @@ if [[ $CONTROL -eq 1 ]]; then
   BIN="$OUT/python-sidecar"
   cat >"$BIN" <<EOF
 #!/usr/bin/env bash
+export PYTHONPATH="$API_DIR/src\${PYTHONPATH:+:\$PYTHONPATH}"
 exec "$PYTHON" -c 'import sys; from bento.interfaces.desktop.launcher import main; sys.exit(main(tuple(sys.argv[1:])))' "\$@"
 EOF
   chmod +x "$BIN"

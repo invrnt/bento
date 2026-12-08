@@ -21,7 +21,12 @@ pub struct ScoreParts {
 }
 
 const fn weights(text: f64, vector: f64, metadata: f64, recency: f64) -> ScoreWeights {
-    ScoreWeights { text, vector, metadata, recency }
+    ScoreWeights {
+        text,
+        vector,
+        metadata,
+        recency,
+    }
 }
 
 /// Text-only search uses these without `vector`, renormalised (`weights_for_intent`).
@@ -47,7 +52,11 @@ pub const HYBRID_WEIGHTS_BY_INTENT: [(QueryIntent, ScoreWeights); 4] = [
 pub const NAME_ONLY_TEXT_WEIGHT: f64 = 0.5;
 
 fn lookup(table: &[(QueryIntent, ScoreWeights); 4], intent: QueryIntent) -> ScoreWeights {
-    table.iter().find(|(key, _)| *key == intent).map(|(_, value)| *value).unwrap_or(table[0].1)
+    table
+        .iter()
+        .find(|(key, _)| *key == intent)
+        .map(|(_, value)| *value)
+        .unwrap_or(table[0].1)
 }
 
 pub fn weights_for_intent(intent: QueryIntent, vector_available: bool) -> ScoreWeights {
@@ -110,8 +119,18 @@ mod tests {
         assert_eq!(w.vector, 0.0);
         assert!(((w.text + w.metadata + w.recency) - 1.0).abs() < 1e-6);
         let score = fuse_scores(
-            ScoreParts { text: 0.5, vector: 1.0, metadata: 0.5, recency: 0.0 },
-            ScoreWeights { text: 0.4, vector: 0.0, metadata: 0.4, recency: 0.2 },
+            ScoreParts {
+                text: 0.5,
+                vector: 1.0,
+                metadata: 0.5,
+                recency: 0.0,
+            },
+            ScoreWeights {
+                text: 0.4,
+                vector: 0.0,
+                metadata: 0.4,
+                recency: 0.2,
+            },
         );
         assert_eq!(score, 0.4);
     }

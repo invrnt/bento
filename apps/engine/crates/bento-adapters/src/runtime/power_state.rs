@@ -25,7 +25,11 @@ pub struct PowerState {
     pub low_battery: bool,
 }
 
-pub const ON_AC: PowerState = PowerState { on_battery: false, battery_percent: None, low_battery: false };
+pub const ON_AC: PowerState = PowerState {
+    on_battery: false,
+    battery_percent: None,
+    low_battery: false,
+};
 
 /// Wall clock in seconds since the epoch (test seam).
 pub type WallClock = Arc<dyn Fn() -> f64 + Send + Sync>;
@@ -49,7 +53,11 @@ impl PowerStateFile {
     }
 
     pub fn with_clock(path: impl Into<PathBuf>, now: WallClock) -> Self {
-        Self { path: path.into(), now, cache: Mutex::new(Cache::default()) }
+        Self {
+            path: path.into(),
+            now,
+            cache: Mutex::new(Cache::default()),
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -68,7 +76,9 @@ impl PowerStateFile {
             cache.stamp = Some(stamp);
             cache.cached = read(&self.path, mtime);
         }
-        let Some((state, written_at)) = cache.cached else { return ON_AC };
+        let Some((state, written_at)) = cache.cached else {
+            return ON_AC;
+        };
         if (self.now)() - written_at > STALE_AFTER_SECONDS {
             return ON_AC;
         }
@@ -92,7 +102,11 @@ pub fn power_state_from_environment(environ: Option<&HashMap<String, String>>) -
         return None;
     }
     let path = expand_user(raw);
-    if path.is_absolute() { Some(PowerStateFile::new(path)) } else { None }
+    if path.is_absolute() {
+        Some(PowerStateFile::new(path))
+    } else {
+        None
+    }
 }
 
 fn expand_user(raw: &str) -> PathBuf {
@@ -106,7 +120,10 @@ fn expand_user(raw: &str) -> PathBuf {
 }
 
 fn wall_time() -> f64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
 }
 
 fn mtime_ns(metadata: &std::fs::Metadata) -> i128 {
@@ -129,10 +146,15 @@ fn mtime_seconds(metadata: &std::fs::Metadata) -> f64 {
 
 fn read(path: &Path, fallback_time: f64) -> Option<(PowerState, f64)> {
     let text = std::fs::read_to_string(path).ok()?;
-    let Value::Object(payload) = serde_json::from_str::<Value>(&text).ok()? else { return None };
+    let Value::Object(payload) = serde_json::from_str::<Value>(&text).ok()? else {
+        return None;
+    };
     let on_battery = payload.get("on_battery") == Some(&Value::Bool(true));
     let battery_percent = match payload.get("battery_percent") {
-        Some(Value::Number(number)) => number.as_f64().filter(|p| (0.0..=100.0).contains(p)).map(|p| p.trunc() as i64),
+        Some(Value::Number(number)) => number
+            .as_f64()
+            .filter(|p| (0.0..=100.0).contains(p))
+            .map(|p| p.trunc() as i64),
         _ => None,
     };
     let state = PowerState {
@@ -145,7 +167,9 @@ fn read(path: &Path, fallback_time: f64) -> Option<(PowerState, f64)> {
 
 /// An aware ISO timestamp; a naive or unparsable one falls back to the file time.
 fn timestamp(value: Option<&Value>, fallback: f64) -> f64 {
-    let Some(Value::String(text)) = value else { return fallback };
+    let Some(Value::String(text)) = value else {
+        return fallback;
+    };
     if text.is_empty() {
         return fallback;
     }
@@ -222,7 +246,12 @@ mod tests {
 
         write_power(&path, false, true, Some(now()), 80);
         let later = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(now().timestamp() as u64 + 60);
-        std::fs::File::options().write(true).open(&path).expect("open").set_modified(later).expect("utime");
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .expect("open")
+            .set_modified(later)
+            .expect("utime");
         assert!(!power.low_battery());
     }
 

@@ -25,7 +25,11 @@ impl DisabledEmbeddingProvider {
         Err(DomainError::embeddings_disabled())
     }
 
-    pub async fn embed_image(&self, _asset_id: &str, _image_path: &Path) -> Result<(EmbeddingRecord, Vector), DomainError> {
+    pub async fn embed_image(
+        &self,
+        _asset_id: &str,
+        _image_path: &Path,
+    ) -> Result<(EmbeddingRecord, Vector), DomainError> {
         Err(DomainError::embeddings_disabled())
     }
 }
@@ -38,7 +42,10 @@ mod tests {
     async fn disabled_embedding_provider_reports_disabled() {
         let provider = DisabledEmbeddingProvider;
         assert!(!provider.is_enabled().await.unwrap());
-        assert_eq!(provider.embed_text("asset_1", "hello").await.unwrap_err().code, "embeddings_disabled");
+        assert_eq!(
+            provider.embed_text("asset_1", "hello").await.unwrap_err().code,
+            "embeddings_disabled"
+        );
     }
 }
 

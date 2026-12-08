@@ -26,7 +26,9 @@ pub struct LocalMediaStaging {
 
 impl LocalMediaStaging {
     pub fn new(staging_dir: impl Into<PathBuf>) -> Self {
-        Self { staging_dir: staging_dir.into() }
+        Self {
+            staging_dir: staging_dir.into(),
+        }
     }
 
     pub fn stage(&self, stream: &mut dyn Read, filename: &str) -> io::Result<PathBuf> {
@@ -39,7 +41,11 @@ impl LocalMediaStaging {
 
         std::fs::create_dir_all(&self.staging_dir)?;
         let sanitized = sanitize_filename(filename);
-        let name = if sanitized.is_empty() { "media".to_owned() } else { sanitized };
+        let name = if sanitized.is_empty() {
+            "media".to_owned()
+        } else {
+            sanitized
+        };
         let suffix: String = python_suffix(&name).chars().take(16).collect();
         let (mut target, path) = make_temp_file(&self.staging_dir, "phone-", &suffix)?;
         let mut digest = Sha256::new();
@@ -67,7 +73,10 @@ impl LocalMediaStaging {
 
 /// `PurePath(name).suffix`: the last `.ext` unless the dot leads the name or ends it.
 fn python_suffix(name: &str) -> &str {
-    let base = Path::new(name).file_name().and_then(|value| value.to_str()).unwrap_or(name);
+    let base = Path::new(name)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or(name);
     match base.rfind('.') {
         Some(index) if index > 0 && index < base.len() - 1 => &base[index..],
         _ => "",
@@ -191,7 +200,9 @@ mod tests {
     fn staging_never_lets_the_filename_escape_the_directory() {
         let tmp = tempfile::tempdir().unwrap();
         let staging = LocalMediaStaging::new(tmp.path().join("staging"));
-        let path = staging.stage(&mut &b"x"[..], "../../etc/passwd.averyveryverylongextension").unwrap();
+        let path = staging
+            .stage(&mut &b"x"[..], "../../etc/passwd.averyveryverylongextension")
+            .unwrap();
         assert_eq!(path.parent().unwrap(), tmp.path().join("staging"));
         assert!(path.file_name().unwrap().to_string_lossy().len() <= "phone-".len() + 16 + 16);
     }

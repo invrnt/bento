@@ -62,7 +62,10 @@ impl TrackedModel {
 
     /// Column of a synced field.
     pub fn column(&self, field: &str) -> Option<&'static str> {
-        self.columns.iter().find(|(name, _)| *name == field).map(|(_, column)| *column)
+        self.columns
+            .iter()
+            .find(|(name, _)| *name == field)
+            .map(|(_, column)| *column)
     }
 
     pub fn is_datetime(&self, field: &str) -> bool {
@@ -74,7 +77,10 @@ impl TrackedModel {
         if self.key_fields.is_empty() {
             return vec!["id"];
         }
-        self.key_fields.iter().map(|field| self.column(field).unwrap_or(field)).collect()
+        self.key_fields
+            .iter()
+            .map(|field| self.column(field).unwrap_or(field))
+            .collect()
     }
 
     pub fn is(&self, other: &TrackedModel) -> bool {
@@ -101,7 +107,11 @@ pub static FOLDER: TrackedModel = TrackedModel {
 pub static ALBUM: TrackedModel = TrackedModel {
     entity: SyncEntity::Album,
     table: "albums",
-    columns: &[("title", "title"), ("created_at", "created_at"), ("deleted_at", "deleted_at")],
+    columns: &[
+        ("title", "title"),
+        ("created_at", "created_at"),
+        ("deleted_at", "deleted_at"),
+    ],
     identity_fields: &[],
     datetimes: &["created_at", "deleted_at"],
     key_fields: &[],
@@ -173,7 +183,12 @@ pub static BLOB: TrackedModel = TrackedModel {
 pub static THUMBNAIL: TrackedModel = TrackedModel {
     entity: SyncEntity::Thumbnail,
     table: "thumbnails",
-    columns: &[("asset_id", "asset_id"), ("blob_id", "blob_ref_id"), ("width", "width"), ("height", "height")],
+    columns: &[
+        ("asset_id", "asset_id"),
+        ("blob_id", "blob_ref_id"),
+        ("width", "width"),
+        ("height", "height"),
+    ],
     identity_fields: &["asset_id"],
     datetimes: &[],
     key_fields: &[],
@@ -202,7 +217,11 @@ pub static THUMBNAIL_PACK: TrackedModel = TrackedModel {
 pub static ALBUM_ITEM: TrackedModel = TrackedModel {
     entity: SyncEntity::AlbumItem,
     table: "album_assets",
-    columns: &[("album_id", "album_id"), ("asset_id", "asset_id"), ("created_at", "created_at")],
+    columns: &[
+        ("album_id", "album_id"),
+        ("asset_id", "asset_id"),
+        ("created_at", "created_at"),
+    ],
     identity_fields: &["album_id", "asset_id"],
     datetimes: &["created_at"],
     key_fields: &["album_id", "asset_id"],
@@ -249,8 +268,17 @@ pub static ASSET_SOURCE: TrackedModel = TrackedModel {
 };
 
 /// Emission order within one flush: parents before children.
-pub static TRACKED_MODELS: [&TrackedModel; 9] =
-    [&FOLDER, &ALBUM, &ASSET, &BLOB, &THUMBNAIL, &THUMBNAIL_PACK, &ALBUM_ITEM, &ASSET_SOURCE, &DEVICE];
+pub static TRACKED_MODELS: [&TrackedModel; 9] = [
+    &FOLDER,
+    &ALBUM,
+    &ASSET,
+    &BLOB,
+    &THUMBNAIL,
+    &THUMBNAIL_PACK,
+    &ALBUM_ITEM,
+    &ASSET_SOURCE,
+    &DEVICE,
+];
 
 pub fn by_entity(entity: &SyncEntity) -> Option<&'static TrackedModel> {
     TRACKED_MODELS.iter().copied().find(|tracked| &tracked.entity == entity)
@@ -262,7 +290,10 @@ pub fn by_table(table: &str) -> Option<&'static TrackedModel> {
 
 /// Emission order of an entity (`asset_index` last).
 pub fn order(entity: &SyncEntity) -> usize {
-    TRACKED_MODELS.iter().position(|tracked| &tracked.entity == entity).unwrap_or(TRACKED_MODELS.len())
+    TRACKED_MODELS
+        .iter()
+        .position(|tracked| &tracked.entity == entity)
+        .unwrap_or(TRACKED_MODELS.len())
 }
 
 // Keys
@@ -293,8 +324,11 @@ pub fn col_text(row: &Row, column: &str) -> Option<String> {
 
 pub fn entity_key(tracked: &TrackedModel, row: &Row) -> String {
     if !tracked.key_fields.is_empty() {
-        let parts: Vec<String> =
-            tracked.key_fields.iter().map(|name| value_text(col(row, tracked.column(name).unwrap_or(name)))).collect();
+        let parts: Vec<String> = tracked
+            .key_fields
+            .iter()
+            .map(|name| value_text(col(row, tracked.column(name).unwrap_or(name))))
+            .collect();
         return composite_key(&parts);
     }
     value_text(col(row, "id"))
@@ -315,7 +349,11 @@ pub fn split_composite_key(tracked: &TrackedModel, key: &str) -> Result<Vec<Stri
     let parts: Vec<String> = key.splitn(count, ':').map(str::to_owned).collect();
     if parts.len() != count || parts[..count - 1].iter().any(String::is_empty) {
         let shape: Vec<String> = tracked.key_fields.iter().map(|name| format!("<{name}>")).collect();
-        return Err(format!("{} keys look like {}", tracked.entity.as_str(), shape.join(":")));
+        return Err(format!(
+            "{} keys look like {}",
+            tracked.entity.as_str(),
+            shape.join(":")
+        ));
     }
     if tracked.entity == SyncEntity::AlbumItem && parts[count - 1].is_empty() {
         return Err("album item keys look like <album_id>:<asset_id>".to_owned());
@@ -379,15 +417,24 @@ pub fn sql_to_json(value: &SqlValue) -> Value {
     match value {
         SqlValue::Null => Value::Null,
         SqlValue::Integer(number) => Value::from(*number),
-        SqlValue::Real(number) => serde_json::Number::from_f64(*number).map(Value::Number).unwrap_or(Value::Null),
+        SqlValue::Real(number) => serde_json::Number::from_f64(*number)
+            .map(Value::Number)
+            .unwrap_or(Value::Null),
         SqlValue::Text(text) => Value::String(text.clone()),
         SqlValue::Blob(_) => Value::Null,
     }
 }
 
 const PLAIN_INTS: [&str; 4] = ["size_bytes", "format_version", "rotation", "entry_count"];
-const NULLABLE_INTS: [&str; 7] =
-    ["key_epoch", "telegram_auth_hash", "width", "height", "taken_offset_min", "duration_ms", "motion_video_bytes"];
+const NULLABLE_INTS: [&str; 7] = [
+    "key_epoch",
+    "telegram_auth_hash",
+    "width",
+    "height",
+    "taken_offset_min",
+    "duration_ms",
+    "motion_video_bytes",
+];
 
 /// Column value for a wire value; `Err` on malformed input (Python's `ValueError`/`TypeError`).
 pub fn from_wire(tracked: &TrackedModel, field: &str, value: &Value) -> Result<SqlValue, String> {
@@ -400,9 +447,10 @@ pub fn from_wire(tracked: &TrackedModel, field: &str, value: &Value) -> Result<S
     if field == "exif" {
         return match value {
             Value::Null => Ok(SqlValue::Null),
-            Value::Object(_) => {
-                Ok(SqlValue::Text(crate::db::models::python_json_dumps(value, crate::db::models::PyJsonStyle::DEFAULT)))
-            }
+            Value::Object(_) => Ok(SqlValue::Text(crate::db::models::python_json_dumps(
+                value,
+                crate::db::models::PyJsonStyle::DEFAULT,
+            ))),
             _ => Err("exif must be an object".to_owned()),
         };
     }
@@ -416,10 +464,18 @@ pub fn from_wire(tracked: &TrackedModel, field: &str, value: &Value) -> Result<S
         return Ok(SqlValue::Integer(wire_int(value)?));
     }
     if NULLABLE_INTS.contains(&field) {
-        return if value.is_null() { Ok(SqlValue::Null) } else { Ok(SqlValue::Integer(wire_int(value)?)) };
+        return if value.is_null() {
+            Ok(SqlValue::Null)
+        } else {
+            Ok(SqlValue::Integer(wire_int(value)?))
+        };
     }
     if field == "gps_lat" || field == "gps_lon" {
-        return if value.is_null() { Ok(SqlValue::Null) } else { Ok(SqlValue::Real(wire_float(value)?)) };
+        return if value.is_null() {
+            Ok(SqlValue::Null)
+        } else {
+            Ok(SqlValue::Real(wire_float(value)?))
+        };
     }
     match value {
         Value::Null => Ok(SqlValue::Null),
@@ -516,7 +572,11 @@ pub fn parts_from_wire(blob_id: &str, value: &Value) -> Result<Vec<BlobPartRow>,
     }
     let mut indexes: Vec<i64> = parts.iter().map(|part| part.part_index).collect();
     indexes.sort_unstable();
-    if indexes.iter().enumerate().any(|(position, index)| *index != position as i64) {
+    if indexes
+        .iter()
+        .enumerate()
+        .any(|(position, index)| *index != position as i64)
+    {
         return Err("parts must be contiguous".to_owned());
     }
     Ok(parts)
@@ -527,8 +587,12 @@ where
     I: IntoIterator<Item = Option<S>>,
     S: Into<String>,
 {
-    let unique: BTreeSet<String> =
-        asset_ids.into_iter().flatten().map(Into::into).filter(|asset_id: &String| !asset_id.is_empty()).collect();
+    let unique: BTreeSet<String> = asset_ids
+        .into_iter()
+        .flatten()
+        .map(Into::into)
+        .filter(|asset_id: &String| !asset_id.is_empty())
+        .collect();
     Value::Array(unique.into_iter().map(Value::String).collect())
 }
 
@@ -563,7 +627,11 @@ pub fn asset_ids_from_wire(pack_id: &str, value: &Value) -> Result<Vec<String>, 
 pub fn format_datetime(value: &DateTime<Utc>) -> String {
     let micros = value.timestamp_subsec_micros().min(999_999);
     let base = value.format("%Y-%m-%dT%H:%M:%S");
-    if micros == 0 { format!("{base}+00:00") } else { format!("{base}.{micros:06}+00:00") }
+    if micros == 0 {
+        format!("{base}+00:00")
+    } else {
+        format!("{base}.{micros:06}+00:00")
+    }
 }
 
 /// How SQLAlchemy stores `DateTime` on SQLite (naive UTC, always with microseconds).
@@ -591,7 +659,12 @@ pub fn parse_iso_datetime(text: &str) -> Option<DateTime<Utc>> {
     if let Some(stripped) = normalized.strip_suffix('Z') {
         normalized = format!("{stripped}+00:00");
     }
-    for format in ["%Y-%m-%dT%H:%M:%S%.f%:z", "%Y-%m-%dT%H:%M:%S%.f%z", "%Y-%m-%dT%H:%M%:z", "%Y-%m-%dT%H:%M%z"] {
+    for format in [
+        "%Y-%m-%dT%H:%M:%S%.f%:z",
+        "%Y-%m-%dT%H:%M:%S%.f%z",
+        "%Y-%m-%dT%H:%M%:z",
+        "%Y-%m-%dT%H:%M%z",
+    ] {
         if let Ok(parsed) = DateTime::parse_from_str(&normalized, format) {
             return Some(parsed.with_timezone(&Utc));
         }
@@ -613,9 +686,9 @@ pub fn parse_iso_datetime(text: &str) -> Option<DateTime<Utc>> {
 pub fn parse_datetime(value: &Value) -> Result<Option<DateTime<Utc>>, String> {
     match value {
         Value::Null => Ok(None),
-        Value::String(text) => {
-            parse_iso_datetime(text).map(Some).ok_or_else(|| format!("Invalid isoformat string: {text:?}"))
-        }
+        Value::String(text) => parse_iso_datetime(text)
+            .map(Some)
+            .ok_or_else(|| format!("Invalid isoformat string: {text:?}")),
         _ => Err("timestamps must be ISO-8601 strings".to_owned()),
     }
 }
@@ -624,9 +697,9 @@ pub fn parse_datetime(value: &Value) -> Result<Option<DateTime<Utc>>, String> {
 pub fn same_value(tracked: &TrackedModel, field: &str, left: &SqlValue, right: &SqlValue) -> bool {
     if tracked.is_datetime(field) {
         let normalize = |value: &SqlValue| match value {
-            SqlValue::Text(text) => {
-                parse_db_datetime(text).map(|parsed| format_datetime(&parsed)).or(Some(text.clone()))
-            }
+            SqlValue::Text(text) => parse_db_datetime(text)
+                .map(|parsed| format_datetime(&parsed))
+                .or(Some(text.clone())),
             SqlValue::Null => None,
             other => Some(value_text(other)),
         };
@@ -652,7 +725,9 @@ pub fn sql_equal(left: &SqlValue, right: &SqlValue) -> bool {
 pub fn query_rows(conn: &Connection, sql: &str, params: &[SqlValue]) -> Result<Vec<Row>, DomainError> {
     let mut statement = conn.prepare(sql).map_err(sql_error)?;
     let names: Vec<String> = statement.column_names().into_iter().map(str::to_owned).collect();
-    let mut rows = statement.query(rusqlite::params_from_iter(params.iter())).map_err(sql_error)?;
+    let mut rows = statement
+        .query(rusqlite::params_from_iter(params.iter()))
+        .map_err(sql_error)?;
     let mut result = Vec::new();
     while let Some(row) = rows.next().map_err(sql_error)? {
         let mut values = Row::with_capacity(names.len());
@@ -692,7 +767,9 @@ pub fn fetch_by_columns(
 
 /// The parts of a blob ref, in index order.
 pub fn load_parts(conn: &Connection, blob_id: &str) -> Result<Vec<BlobPartRow>, DomainError> {
-    Ok(load_parts_for(conn, &[blob_id.to_owned()])?.remove(blob_id).unwrap_or_default())
+    Ok(load_parts_for(conn, &[blob_id.to_owned()])?
+        .remove(blob_id)
+        .unwrap_or_default())
 }
 
 /// Parts of many blob refs (blob id → parts in index order).
@@ -756,10 +833,14 @@ pub fn load_pack_asset_ids(
 
 /// Whether a table exists in the main database.
 pub fn table_exists(conn: &Connection, table: &str) -> Result<bool, DomainError> {
-    conn.query_row("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table], |_| Ok(()))
-        .optional()
-        .map(|found| found.is_some())
-        .map_err(sql_error)
+    conn.query_row(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        [table],
+        |_| Ok(()),
+    )
+    .optional()
+    .map(|found| found.is_some())
+    .map_err(sql_error)
 }
 
 pub fn model_fields(tracked: &TrackedModel, row: &Row) -> Map<String, Value> {
@@ -786,7 +867,10 @@ pub fn row_fields(
         fields.insert(PARTS_FIELD.to_owned(), parts_to_wire(parts));
     }
     if tracked.entity == SyncEntity::ThumbnailPack {
-        fields.insert(ASSET_IDS_FIELD.to_owned(), asset_ids_to_wire(pack_asset_ids.iter().map(|id| Some(id.clone()))));
+        fields.insert(
+            ASSET_IDS_FIELD.to_owned(),
+            asset_ids_to_wire(pack_asset_ids.iter().map(|id| Some(id.clone()))),
+        );
     }
     fields
 }
@@ -817,10 +901,17 @@ mod tests {
 
     #[test]
     fn stored_timestamps_and_flags_go_to_the_wire_like_python() {
-        let value = to_wire(&FOLDER, "created_at", &SqlValue::Text("2026-03-01 12:00:00.000000".into()));
+        let value = to_wire(
+            &FOLDER,
+            "created_at",
+            &SqlValue::Text("2026-03-01 12:00:00.000000".into()),
+        );
         assert_eq!(value, json!("2026-03-01T12:00:00+00:00"));
         assert_eq!(to_wire(&ASSET, "favorite", &SqlValue::Integer(1)), json!(true));
-        assert_eq!(to_wire(&ASSET, "exif", &SqlValue::Text("{\"a\": 1}".into())), json!({"a": 1}));
+        assert_eq!(
+            to_wire(&ASSET, "exif", &SqlValue::Text("{\"a\": 1}".into())),
+            json!({"a": 1})
+        );
         assert_eq!(to_wire(&ASSET, "exif", &SqlValue::Text("[1]".into())), Value::Null);
         assert_eq!(to_wire(&ASSET, "gps_lat", &SqlValue::Real(4.5)), json!(4.5));
         assert!(same_value(
@@ -873,12 +964,18 @@ mod tests {
                 {"index": 1, "channel_id": -1001, "message_id": 11, "size_bytes": 100},
             ])
         );
-        let back =
-            parts_from_wire("blob_1", &json!([{"index": 0, "channel_id": -5, "message_id": 4, "size_bytes": 5}]))
-                .unwrap();
+        let back = parts_from_wire(
+            "blob_1",
+            &json!([{"index": 0, "channel_id": -5, "message_id": 4, "size_bytes": 5}]),
+        )
+        .unwrap();
         assert_eq!(back[0].channel_id, SqlValue::Text("-5".into()));
         assert!(
-            parts_from_wire("b", &json!([{"index": 1, "channel_id": 1, "message_id": 1, "size_bytes": 1}])).is_err()
+            parts_from_wire(
+                "b",
+                &json!([{"index": 1, "channel_id": 1, "message_id": 1, "size_bytes": 1}])
+            )
+            .is_err()
         );
         assert!(parts_from_wire("b", &json!({})).is_err());
     }
@@ -889,18 +986,30 @@ mod tests {
             split_composite_key(&ASSET_SOURCE, "asset_1:dev_phone:phone_folder:WhatsApp: Images").unwrap(),
             vec!["asset_1", "dev_phone", "phone_folder", "WhatsApp: Images"]
         );
-        assert_eq!(split_composite_key(&ASSET_SOURCE, "asset_1:dev:upload:").unwrap()[3], "");
+        assert_eq!(
+            split_composite_key(&ASSET_SOURCE, "asset_1:dev:upload:").unwrap()[3],
+            ""
+        );
         assert!(split_composite_key(&ASSET_SOURCE, "asset_1::upload:").is_err());
         assert!(split_composite_key(&ALBUM_ITEM, "album_1:").is_err());
         assert!(split_composite_key(&FOLDER, "x").is_err());
-        assert_eq!(split_album_item_key("a:b:c").unwrap(), ("a".to_owned(), "b:c".to_owned()));
+        assert_eq!(
+            split_album_item_key("a:b:c").unwrap(),
+            ("a".to_owned(), "b:c".to_owned())
+        );
         assert!(split_album_item_key("a").is_err());
     }
 
     #[test]
     fn pack_asset_ids_are_sorted_unique_on_the_wire_and_bounded_from_it() {
-        assert_eq!(asset_ids_to_wire(vec![Some("b"), None, Some("a"), Some("b"), Some("")]), json!(["a", "b"]));
-        assert_eq!(asset_ids_from_wire("p", &json!(["x", "x", "y"])).unwrap(), vec!["x", "y"]);
+        assert_eq!(
+            asset_ids_to_wire(vec![Some("b"), None, Some("a"), Some("b"), Some("")]),
+            json!(["a", "b"])
+        );
+        assert_eq!(
+            asset_ids_from_wire("p", &json!(["x", "x", "y"])).unwrap(),
+            vec!["x", "y"]
+        );
         assert!(asset_ids_from_wire("p", &json!([""])).is_err());
         assert!(asset_ids_from_wire("p", &json!("x")).is_err());
     }

@@ -35,7 +35,10 @@ impl MaterializedPath {
 
     /// `guard` is dropped together with this value.
     pub fn with_guard(path: PathBuf, guard: Box<dyn Send + Sync>) -> Self {
-        Self { path, guard: Some(guard) }
+        Self {
+            path,
+            guard: Some(guard),
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -85,7 +88,17 @@ impl MediaProcessingService {
         clock: Arc<dyn ClockPort>,
         remote_uploads: Option<Arc<dyn RemoteUploadSchedulerPort>>,
     ) -> Self {
-        Self { assets, blob_refs, thumbnails, blob_store, materializer, generator, manifest, clock, remote_uploads }
+        Self {
+            assets,
+            blob_refs,
+            thumbnails,
+            blob_store,
+            materializer,
+            generator,
+            manifest,
+            clock,
+            remote_uploads,
+        }
     }
 
     pub async fn process_asset_media(&self, asset_id: &str) -> Result<Vec<BlobRef>, DomainError> {
@@ -105,7 +118,9 @@ impl MediaProcessingService {
         };
         let mut stored_refs: Vec<BlobRef> = Vec::new();
         let mut thumbnail_ready = asset.processing_state != ProcessingState::ThumbnailPending;
-        let outcome = self.store_generated(&mut asset, &generated_files, &mut stored_refs, &mut thumbnail_ready).await;
+        let outcome = self
+            .store_generated(&mut asset, &generated_files, &mut stored_refs, &mut thumbnail_ready)
+            .await;
         let cleanup = self.generator.cleanup(&generated_files).await;
         outcome?;
         cleanup?;
@@ -137,10 +152,18 @@ impl MediaProcessingService {
             let source_ref = generated.path.to_string_lossy().into_owned();
             let blob_ref = self
                 .blob_store
-                .store(&source_ref, Some(&asset.id), generated.kind, &metadata, StoreOptions::default())
+                .store(
+                    &source_ref,
+                    Some(&asset.id),
+                    generated.kind,
+                    &metadata,
+                    StoreOptions::default(),
+                )
                 .await?;
             if generated.kind == BlobKind::Thumbnail {
-                self.thumbnails.add(&asset.id, &blob_ref, generated.width, generated.height).await?;
+                self.thumbnails
+                    .add(&asset.id, &blob_ref, generated.width, generated.height)
+                    .await?;
                 self.manifest
                     .append(
                         ManifestEventType::ThumbnailCreated,
@@ -196,9 +219,7 @@ impl MediaProcessingService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::media::test_support::{
-        FakeAssets, FakeBlobStore, FakeClock, FakeManifest, make_asset, make_ref,
-    };
+    use crate::media::test_support::{FakeAssets, FakeBlobStore, FakeClock, FakeManifest, make_asset, make_ref};
     use bento_domain::storage::StorageBackend;
     use parking_lot::Mutex;
 
@@ -286,13 +307,20 @@ mod tests {
             AssetKind::Image,
             ProcessingState::ThumbnailPending,
         )]));
-        let refs = Arc::new(Refs { added: Mutex::new(Vec::new()) });
+        let refs = Arc::new(Refs {
+            added: Mutex::new(Vec::new()),
+        });
         let manifest = Arc::new(FakeManifest::default());
         let generator = Arc::new(Generator {
-            files: vec![generated(BlobKind::Thumbnail, Some("aGFzaA==")), generated(BlobKind::Preview, None)],
+            files: vec![
+                generated(BlobKind::Thumbnail, Some("aGFzaA==")),
+                generated(BlobKind::Preview, None),
+            ],
             cleaned: Mutex::new(0),
         });
-        let scheduler = Arc::new(Scheduler { scheduled: Mutex::new(Vec::new()) });
+        let scheduler = Arc::new(Scheduler {
+            scheduled: Mutex::new(Vec::new()),
+        });
         let store = Arc::new(FakeBlobStore::default());
         *store.local_refs.lock() = true;
         let service = MediaProcessingService::new(
@@ -315,7 +343,11 @@ mod tests {
         assert_eq!(asset.metadata.thumbhash.as_deref(), Some("aGFzaA=="));
         assert_eq!(
             manifest.types(),
-            vec![ManifestEventType::ThumbnailCreated, ManifestEventType::AssetUpdated, ManifestEventType::BlobStored]
+            vec![
+                ManifestEventType::ThumbnailCreated,
+                ManifestEventType::AssetUpdated,
+                ManifestEventType::BlobStored
+            ]
         );
         assert_eq!(refs.added.lock().len(), 1);
         assert_eq!(*generator.cleaned.lock(), 2);
@@ -326,15 +358,23 @@ mod tests {
     async fn an_unchanged_thumbhash_is_not_saved_again_and_documents_are_skipped() {
         let mut image = make_asset("asset_1", AssetKind::Image, ProcessingState::ThumbnailReady);
         image.metadata.thumbhash = Some("same".into());
-        let assets = Arc::new(FakeAssets::with(vec![image, make_asset("doc", AssetKind::Document, ProcessingState::BlobStored)]));
+        let assets = Arc::new(FakeAssets::with(vec![
+            image,
+            make_asset("doc", AssetKind::Document, ProcessingState::BlobStored),
+        ]));
         let manifest = Arc::new(FakeManifest::default());
         let service = MediaProcessingService::new(
             assets.clone(),
-            Arc::new(Refs { added: Mutex::new(Vec::new()) }),
+            Arc::new(Refs {
+                added: Mutex::new(Vec::new()),
+            }),
             Arc::new(Thumbnails),
             Arc::new(FakeBlobStore::default()),
             Arc::new(Materializer),
-            Arc::new(Generator { files: vec![generated(BlobKind::Thumbnail, Some("same"))], cleaned: Mutex::new(0) }),
+            Arc::new(Generator {
+                files: vec![generated(BlobKind::Thumbnail, Some("same"))],
+                cleaned: Mutex::new(0),
+            }),
             manifest.clone(),
             Arc::new(FakeClock::default()),
             None,
@@ -344,6 +384,9 @@ mod tests {
         assert_eq!(manifest.types(), vec![ManifestEventType::ThumbnailCreated]);
         assert!(assets.saved().is_empty());
         assert!(service.process_asset_media("doc").await.unwrap().is_empty());
-        assert_eq!(service.process_asset_media("missing").await.unwrap_err().code, "asset_not_found");
+        assert_eq!(
+            service.process_asset_media("missing").await.unwrap_err().code,
+            "asset_not_found"
+        );
     }
 }

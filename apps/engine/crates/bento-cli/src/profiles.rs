@@ -49,7 +49,11 @@ pub fn cli_home(environ: &HashMap<String, String>) -> PathBuf {
         return home_dir().join("Library").join("Application Support").join("Bento CLI");
     }
     let xdg = env_value(environ, "XDG_DATA_HOME");
-    let base = if xdg.is_empty() { home_dir().join(".local").join("share") } else { PathBuf::from(xdg) };
+    let base = if xdg.is_empty() {
+        home_dir().join(".local").join("share")
+    } else {
+        PathBuf::from(xdg)
+    };
     base.join("bento-cli")
 }
 
@@ -70,12 +74,18 @@ pub fn desktop_user_data(environ: &HashMap<String, String>) -> PathBuf {
         return home_dir().join("Library").join("Application Support").join("Bento");
     }
     let xdg = env_value(environ, "XDG_CONFIG_HOME");
-    let base = if xdg.is_empty() { home_dir().join(".config") } else { PathBuf::from(xdg) };
+    let base = if xdg.is_empty() {
+        home_dir().join(".config")
+    } else {
+        PathBuf::from(xdg)
+    };
     base.join("Bento")
 }
 
 pub fn desktop_endpoint_path(environ: &HashMap<String, String>) -> PathBuf {
-    desktop_user_data(environ).join("bento-desktop").join("cli-endpoint.json")
+    desktop_user_data(environ)
+        .join("bento-desktop")
+        .join("cli-endpoint.json")
 }
 
 /// `^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`
@@ -113,7 +123,10 @@ pub struct Profile {
 impl Profile {
     pub fn load(name: &str, home: &Path) -> Result<Profile, CliError> {
         let name = validate_profile_name(name)?;
-        Ok(Profile { root: home.join("profiles").join(&name), name })
+        Ok(Profile {
+            root: home.join("profiles").join(&name),
+            name,
+        })
     }
 
     pub fn data_dir(&self) -> PathBuf {
@@ -189,9 +202,15 @@ pub fn read_json(path: &Path) -> Option<Value> {
 
 /// Atomic temp + rename, `0600` on POSIX (the endpoint file holds a bearer token).
 pub fn write_private_json(path: &Path, data: &Value) -> io::Result<()> {
-    let parent = path.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    let parent = path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
     make_private_dir(&parent)?;
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".into());
     let temporary = parent.join(format!(".{name}.{}.tmp", uuid::Uuid::new_v4().simple()));
     let result = (|| -> io::Result<()> {
         let mut options = fs::OpenOptions::new();
@@ -268,7 +287,10 @@ pub fn read_endpoint(path: &Path) -> Option<Endpoint> {
         kind,
         url: url.trim_end_matches('/').to_string(),
         token: text("token").filter(|token| !token.is_empty()),
-        pid: data.get("pid").and_then(|pid| if pid.is_boolean() { None } else { pid.as_i64() }).filter(|pid| *pid > 0),
+        pid: data
+            .get("pid")
+            .and_then(|pid| if pid.is_boolean() { None } else { pid.as_i64() })
+            .filter(|pid| *pid > 0),
         app_version: text("app_version"),
         started_at: text("started_at"),
         profile: text("profile"),
@@ -306,7 +328,10 @@ pub fn pid_alive(pid: Option<i64>) -> bool {
     );
     match system.process(target) {
         // A daemon this process started and that already exited is a zombie until reaped.
-        Some(process) => !matches!(process.status(), sysinfo::ProcessStatus::Zombie | sysinfo::ProcessStatus::Dead),
+        Some(process) => !matches!(
+            process.status(),
+            sysinfo::ProcessStatus::Zombie | sysinfo::ProcessStatus::Dead
+        ),
         None => false,
     }
 }
@@ -320,14 +345,20 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let profile = Profile::load("work", &tmp.path().join("home")).unwrap();
         profile.ensure().unwrap();
-        assert_eq!(profile.data_dir(), tmp.path().join("home").join("profiles").join("work").join("data"));
+        assert_eq!(
+            profile.data_dir(),
+            tmp.path().join("home").join("profiles").join("work").join("data")
+        );
         assert!(profile.data_dir().join("db").is_dir());
         write_private_json(&profile.endpoint_file(), &json!({"url": "http://127.0.0.1:1"})).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(fs::metadata(&profile.root).unwrap().permissions().mode() & 0o777, 0o700);
-            assert_eq!(fs::metadata(profile.endpoint_file()).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                fs::metadata(profile.endpoint_file()).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
         }
         let error = Profile::load("../evil", tmp.path()).unwrap_err();
         assert_eq!(error.exit_code, 2);
@@ -337,10 +368,16 @@ mod tests {
     fn endpoint_files_must_be_loopback() {
         let tmp = tempfile::tempdir().unwrap();
         let good = tmp.path().join("good.json");
-        write_private_json(&good, &json!({"url": "http://127.0.0.1:5000/", "token": "t", "pid": 12, "kind": "desktop"}))
-            .unwrap();
+        write_private_json(
+            &good,
+            &json!({"url": "http://127.0.0.1:5000/", "token": "t", "pid": 12, "kind": "desktop"}),
+        )
+        .unwrap();
         let endpoint = read_endpoint(&good).unwrap();
-        assert_eq!(endpoint, Endpoint::new("desktop", "http://127.0.0.1:5000", Some("t"), Some(12)));
+        assert_eq!(
+            endpoint,
+            Endpoint::new("desktop", "http://127.0.0.1:5000", Some("t"), Some(12))
+        );
         assert!(endpoint.public().get("token").is_none());
         let bad = tmp.path().join("bad.json");
         write_private_json(&bad, &json!({"url": "http://evil.example:5000", "pid": 12})).unwrap();

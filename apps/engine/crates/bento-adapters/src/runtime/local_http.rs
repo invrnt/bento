@@ -28,7 +28,10 @@ pub struct LocalHttpError {
 
 impl LocalHttpError {
     pub fn new(message: impl Into<String>, status: Option<u16>) -> Self {
-        Self { message: message.into(), status }
+        Self {
+            message: message.into(),
+            status,
+        }
     }
 }
 
@@ -52,8 +55,12 @@ impl HttpResponse {
 
     /// The server's own short error message (llama-server: `{"error": {"message": ...}}`).
     pub fn error_message(&self) -> String {
-        let Ok(text) = std::str::from_utf8(&self.body) else { return String::new() };
-        let Ok(payload) = serde_json::from_str::<Value>(text) else { return String::new() };
+        let Ok(text) = std::str::from_utf8(&self.body) else {
+            return String::new();
+        };
+        let Ok(payload) = serde_json::from_str::<Value>(text) else {
+            return String::new();
+        };
         let error = match &payload {
             Value::Object(map) => map.get("error").cloned(),
             _ => None,
@@ -118,7 +125,9 @@ pub fn request(
         Target::Unix { .. } => ("localhost".to_string(), String::new()),
         Target::Https { .. } => unreachable!("handled above"),
     };
-    let mut head = format!("{method} {prefix}{path} HTTP/1.1\r\nHost: {host_header}\r\nAccept: application/json\r\nConnection: close\r\nAccept-Encoding: identity\r\n");
+    let mut head = format!(
+        "{method} {prefix}{path} HTTP/1.1\r\nHost: {host_header}\r\nAccept: application/json\r\nConnection: close\r\nAccept-Encoding: identity\r\n"
+    );
     if payload.is_some() {
         head.push_str("Content-Type: application/json\r\n");
     }
@@ -139,8 +148,8 @@ pub fn request(
         }
         #[cfg(unix)]
         Target::Unix { socket_path } => {
-            let stream = std::os::unix::net::UnixStream::connect(socket_path)
-                .map_err(|err| unreachable(&io_kind(&err)))?;
+            let stream =
+                std::os::unix::net::UnixStream::connect(socket_path).map_err(|err| unreachable(&io_kind(&err)))?;
             let _ = stream.set_read_timeout(Some(timeout));
             let _ = stream.set_write_timeout(Some(timeout));
             exchange(stream, head.as_bytes(), payload.as_deref(), timeout)
@@ -152,9 +161,10 @@ pub fn request(
     match result {
         Ok(response) => Ok(response),
         Err(ExchangeError::Io(kind)) => Err(unreachable(&kind)),
-        Err(ExchangeError::TooLarge(status)) => {
-            Err(LocalHttpError::new("The embedding server response is too large", Some(status)))
-        }
+        Err(ExchangeError::TooLarge(status)) => Err(LocalHttpError::new(
+            "The embedding server response is too large",
+            Some(status),
+        )),
     }
 }
 
@@ -189,7 +199,11 @@ fn parse_target(base_url: &str) -> Result<Target, LocalHttpError> {
 }
 
 fn format_host(host: &str, port: u16) -> String {
-    let shown = if host.contains(':') { format!("[{host}]") } else { host.to_string() };
+    let shown = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
     if port == 80 { shown } else { format!("{shown}:{port}") }
 }
 
@@ -252,7 +266,9 @@ fn exchange<S: Read + Write>(
 fn read_head<R: BufRead>(reader: &mut R) -> Result<(u16, Vec<(String, String)>), ExchangeError> {
     let mut consumed = 0usize;
     let mut status_line = String::new();
-    let read = reader.read_line(&mut status_line).map_err(|e| ExchangeError::Io(io_kind(&e)))?;
+    let read = reader
+        .read_line(&mut status_line)
+        .map_err(|e| ExchangeError::Io(io_kind(&e)))?;
     if read == 0 {
         return Err(ExchangeError::Io("RemoteDisconnected".to_string()));
     }
@@ -269,7 +285,9 @@ fn read_head<R: BufRead>(reader: &mut R) -> Result<(u16, Vec<(String, String)>),
     let mut headers = Vec::new();
     loop {
         let mut line = String::new();
-        let read = reader.read_line(&mut line).map_err(|e| ExchangeError::Io(io_kind(&e)))?;
+        let read = reader
+            .read_line(&mut line)
+            .map_err(|e| ExchangeError::Io(io_kind(&e)))?;
         consumed += read;
         if consumed > MAX_HEADER_BYTES {
             return Err(ExchangeError::Io("LineTooLong".to_string()));
@@ -285,7 +303,10 @@ fn read_head<R: BufRead>(reader: &mut R) -> Result<(u16, Vec<(String, String)>),
 }
 
 fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    headers.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str())
+    headers
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.as_str())
 }
 
 fn read_body<R: BufRead>(reader: &mut R, status: u16, headers: &[(String, String)]) -> Result<Vec<u8>, ExchangeError> {
@@ -333,7 +354,10 @@ fn read_body<R: BufRead>(reader: &mut R, status: u16, headers: &[(String, String
         return Ok(body);
     }
     let mut body = Vec::new();
-    reader.take((MAX_RESPONSE_BYTES + 1) as u64).read_to_end(&mut body).map_err(io)?;
+    reader
+        .take((MAX_RESPONSE_BYTES + 1) as u64)
+        .read_to_end(&mut body)
+        .map_err(io)?;
     if body.len() > MAX_RESPONSE_BYTES {
         return Err(ExchangeError::TooLarge(status));
     }
@@ -374,26 +398,41 @@ fn https_request(
                 .header(reqwest::header::ACCEPT, "application/json")
                 .header(reqwest::header::CONNECTION, "close");
             if let Some(body) = payload {
-                builder = builder.header(reqwest::header::CONTENT_TYPE, "application/json").body(body);
+                builder = builder
+                    .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .body(body);
             }
             if let Some(key) = api_key {
                 builder = builder.bearer_auth(key);
             }
             let response = builder.send().await.map_err(|err| {
-                let kind = if err.is_timeout() { "TimeoutError" } else { "ConnectionError" };
+                let kind = if err.is_timeout() {
+                    "TimeoutError"
+                } else {
+                    "ConnectionError"
+                };
                 LocalHttpError::new(format!("The embedding server is unreachable ({kind})"), None)
             })?;
             let status = response.status().as_u16();
-            let body = response.bytes().await.map_err(|_| {
-                LocalHttpError::new("The embedding server is unreachable (IncompleteRead)", None)
-            })?;
+            let body = response
+                .bytes()
+                .await
+                .map_err(|_| LocalHttpError::new("The embedding server is unreachable (IncompleteRead)", None))?;
             if body.len() > MAX_RESPONSE_BYTES {
-                return Err(LocalHttpError::new("The embedding server response is too large", Some(status)));
+                return Err(LocalHttpError::new(
+                    "The embedding server response is too large",
+                    Some(status),
+                ));
             }
-            Ok(HttpResponse { status, body: body.to_vec() })
+            Ok(HttpResponse {
+                status,
+                body: body.to_vec(),
+            })
         })
     });
-    worker.join().map_err(|_| LocalHttpError::new("The embedding server is unreachable (RuntimeError)", None))?
+    worker
+        .join()
+        .map_err(|_| LocalHttpError::new("The embedding server is unreachable (RuntimeError)", None))?
 }
 
 #[cfg(test)]
@@ -434,7 +473,11 @@ mod tests {
 
     #[test]
     fn unreachable_servers_and_bad_urls_are_errors() {
-        let port = TcpListener::bind("127.0.0.1:0").expect("bind").local_addr().expect("addr").port();
+        let port = TcpListener::bind("127.0.0.1:0")
+            .expect("bind")
+            .local_addr()
+            .expect("addr")
+            .port();
         let err = request(&format!("http://127.0.0.1:{port}"), "GET", "/health", None, None, 1.0).expect_err("down");
         assert!(err.status.is_none());
         assert!(request("ftp://x", "GET", "/", None, None, 1.0).is_err());
@@ -444,9 +487,15 @@ mod tests {
 
     #[test]
     fn error_message_handles_plain_and_nested_errors() {
-        let plain = HttpResponse { status: 400, body: br#"{"error":"bad input"}"#.to_vec() };
+        let plain = HttpResponse {
+            status: 400,
+            body: br#"{"error":"bad input"}"#.to_vec(),
+        };
         assert_eq!(plain.error_message(), "bad input");
-        let none = HttpResponse { status: 500, body: b"not json".to_vec() };
+        let none = HttpResponse {
+            status: 500,
+            body: b"not json".to_vec(),
+        };
         assert_eq!(none.error_message(), "");
         assert!(none.json().is_err());
     }

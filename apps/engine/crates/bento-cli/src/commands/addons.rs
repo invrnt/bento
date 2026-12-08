@@ -6,12 +6,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 
-use crate::catalog::{arg, Arg, ArgOptions, Command};
+use crate::catalog::{Arg, ArgOptions, Command, arg};
 use crate::commands::common::{cell, list, map_of, obj, s, str_or, truthy};
 use crate::context::Context;
 use crate::errors::CliError;
 use crate::i18n::py_str;
-use crate::output::{human_size, Output, Progress};
+use crate::output::{Output, Progress, human_size};
 
 pub const ADDON_IDS: [&str; 2] = ["ocr", "llama-server"];
 /// Seconds between status polls (0 in tests, like the Python suite's monkeypatch).
@@ -50,7 +50,11 @@ fn progress_text(out: &Output, item: &Value) -> String {
     }
     let ratio = (done as f64 / total as f64).min(1.0);
     let percent = (ratio * 100.0) as i64;
-    format!("{percent}% ({}/{})", human_size(Some(done), out.lang()), human_size(Some(total), out.lang()))
+    format!(
+        "{percent}% ({}/{})",
+        human_size(Some(done), out.lang()),
+        human_size(Some(total), out.lang())
+    )
 }
 
 fn render_list(out: &mut Output, doc: &Value) {
@@ -66,7 +70,12 @@ fn render_list(out: &mut Output, doc: &Value) {
             ]
         })
         .collect();
-    let headers = vec![out.t.t("col.id"), out.t.t("col.state"), out.t.t("col.source"), out.t.t("col.progress")];
+    let headers = vec![
+        out.t.t("col.id"),
+        out.t.t("col.state"),
+        out.t.t("col.source"),
+        out.t.t("col.progress"),
+    ];
     out.table(&headers, &rows, None);
     for item in &items {
         if item.get("state").and_then(Value::as_str) == Some("error") && item.get("error").is_some_and(truthy) {
@@ -108,7 +117,12 @@ fn failed(addon_id: &str, status: &Value) -> CliError {
     CliError::new(
         "addon_install_failed",
         &format!("The {addon_id} addon could not be installed"),
-        map_of(vec![("addon", s(addon_id)), ("state", state), ("error", error), ("status", status.clone())]),
+        map_of(vec![
+            ("addon", s(addon_id)),
+            ("state", state),
+            ("error", error),
+            ("status", status.clone()),
+        ]),
         None,
     )
 }
@@ -128,7 +142,11 @@ const KEYS: [&str; 3] = ["state", "bytes_done", "bytes_total"];
 
 impl Reporter {
     fn new(addon_id: &str) -> Self {
-        Self { addon_id: addon_id.to_owned(), previous: None, bar: None }
+        Self {
+            addon_id: addon_id.to_owned(),
+            previous: None,
+            bar: None,
+        }
     }
 
     fn field(value: &Value, key: &str) -> Value {
@@ -138,7 +156,10 @@ impl Reporter {
     fn update(&mut self, ctx: &mut Context, status: &Value) {
         let previous = self.previous.clone();
         if let Some(previous) = &previous {
-            if KEYS.iter().all(|key| Self::field(previous, key) == Self::field(status, key)) {
+            if KEYS
+                .iter()
+                .all(|key| Self::field(previous, key) == Self::field(status, key))
+            {
                 return;
             }
         }
@@ -149,7 +170,10 @@ impl Reporter {
         }
         ctx.out.event("addon_progress", Value::Object(event));
         let state = status.get("state").and_then(Value::as_str);
-        let previous_state = previous.as_ref().and_then(|previous| previous.get("state")).and_then(Value::as_str);
+        let previous_state = previous
+            .as_ref()
+            .and_then(|previous| previous.get("state"))
+            .and_then(Value::as_str);
         if state == Some("verifying") && (previous.is_none() || previous_state != Some("verifying")) {
             self.close();
             let text = ctx.t.t_with("addons.verifying", &[("id", self.addon_id.clone())]);
@@ -182,8 +206,11 @@ impl Reporter {
 
 pub async fn install(ctx: &mut Context) -> Result<i32, CliError> {
     let addon_id = ctx.flag_str("addon").unwrap_or_default();
-    let mut status =
-        Value::Object(obj(ctx.api().await?.post(&format!("/addons/{addon_id}/install"), None).await?));
+    let mut status = Value::Object(obj(ctx
+        .api()
+        .await?
+        .post(&format!("/addons/{addon_id}/install"), None)
+        .await?));
     if status.get("state").and_then(Value::as_str) == Some("error") {
         return Err(failed(&addon_id, &status));
     }
@@ -211,7 +238,11 @@ pub async fn install(ctx: &mut Context) -> Result<i32, CliError> {
                 return Err(CliError::new(
                     "addon_install_timeout",
                     &format!("The {addon_id} addon was still installing when the wait ended"),
-                    map_of(vec![("addon", s(addon_id.clone())), ("state", state), ("status", status.clone())]),
+                    map_of(vec![
+                        ("addon", s(addon_id.clone())),
+                        ("state", state),
+                        ("status", status.clone()),
+                    ]),
                     None,
                 ));
             }
@@ -229,9 +260,13 @@ pub async fn install(ctx: &mut Context) -> Result<i32, CliError> {
 fn render_install(out: &mut Output, doc: &Value) {
     let id = doc.get("id").map_or_else(|| "None".to_owned(), py_str);
     let text = if doc.get("state").and_then(Value::as_str) == Some("ready") {
-        out.t.t_with("addons.ready", &[("id", id), ("source", str_or(doc, "source", "-"))])
+        out.t
+            .t_with("addons.ready", &[("id", id), ("source", str_or(doc, "source", "-"))])
     } else {
-        out.t.t_with("addons.install_started", &[("id", id), ("state", state_label(out, doc.get("state")))])
+        out.t.t_with(
+            "addons.install_started",
+            &[("id", id), ("state", state_label(out, doc.get("state")))],
+        )
     };
     out.line(&text);
 }
@@ -240,19 +275,34 @@ pub async fn remove(ctx: &mut Context) -> Result<i32, CliError> {
     let addon_id = ctx.flag_str("addon").unwrap_or_default();
     let question = ctx.t.t_with("addons.confirm_remove", &[("id", addon_id.clone())]);
     ctx.require_confirmation("addons remove", &question)?;
-    let status = Value::Object(obj(ctx.api().await?.delete(&format!("/addons/{addon_id}"), None).await?));
+    let status = Value::Object(obj(ctx
+        .api()
+        .await?
+        .delete(&format!("/addons/{addon_id}"), None)
+        .await?));
     ctx.out.result(&status, render_removed);
     Ok(0)
 }
 
 fn render_removed(out: &mut Output, doc: &Value) {
     let id = doc.get("id").map_or_else(|| "None".to_owned(), py_str);
-    let text = out.t.t_with("addons.removed", &[("id", id), ("state", state_label(out, doc.get("state")))]);
+    let text = out.t.t_with(
+        "addons.removed",
+        &[("id", id), ("state", state_label(out, doc.get("state")))],
+    );
     out.line(&text);
 }
 
 fn addon_arg() -> Arg {
-    arg(&["addon"], "Addon id", "Id del complemento", ArgOptions { choices: Some(ADDON_IDS.to_vec()), ..Default::default() })
+    arg(
+        &["addon"],
+        "Addon id",
+        "Id del complemento",
+        ArgOptions {
+            choices: Some(ADDON_IDS.to_vec()),
+            ..Default::default()
+        },
+    )
 }
 
 pub fn commands() -> Vec<Command> {
@@ -288,7 +338,10 @@ pub fn commands() -> Vec<Command> {
                     &["--no-wait"],
                     "Return right after starting the download",
                     "Vuelve en cuanto empieza la descarga",
-                    ArgOptions { action: Some("store_true"), ..Default::default() },
+                    ArgOptions {
+                        action: Some("store_true"),
+                        ..Default::default()
+                    },
                 ),
             ],
             output: "AddonStatus",
@@ -316,7 +369,7 @@ mod tests {
 
     use super::*;
     use crate::app::testing::invoke;
-    use crate::commands::test_support::{error_response, FakeApi};
+    use crate::commands::test_support::{FakeApi, error_response};
 
     fn status(addon_id: &str, state: &str, extra: Value) -> Value {
         let mut base = json!({
@@ -343,7 +396,10 @@ mod tests {
     #[tokio::test]
     async fn list_prints_items_as_json() {
         let api = FakeApi::start().await;
-        let items = vec![status("ocr", "ready", json!({"source": "builtin"})), status("llama-server", "not_installed", json!({}))];
+        let items = vec![
+            status("ocr", "ready", json!({"source": "builtin"})),
+            status("llama-server", "not_installed", json!({})),
+        ];
         api.on("GET", "/addons", vec![listing(items.clone()).into()]);
         let result = api.cli(&["addons", "--json"], "").await;
         assert_eq!(result.code, 0, "{}", result.stderr);
@@ -356,14 +412,33 @@ mod tests {
     #[tokio::test]
     async fn install_waits_until_ready_and_keeps_stdout_one_document() {
         let api = FakeApi::start().await;
-        api.on("POST", "/addons/ocr/install", vec![status("ocr", "downloading", json!({})).into()]);
+        api.on(
+            "POST",
+            "/addons/ocr/install",
+            vec![status("ocr", "downloading", json!({})).into()],
+        );
         api.on(
             "GET",
             "/addons",
             vec![
-                listing(vec![status("ocr", "downloading", json!({"bytes_done": 10, "bytes_total": 100}))]).into(),
-                listing(vec![status("ocr", "verifying", json!({"bytes_done": 100, "bytes_total": 100}))]).into(),
-                listing(vec![status("ocr", "ready", json!({"bytes_done": 100, "bytes_total": 100}))]).into(),
+                listing(vec![status(
+                    "ocr",
+                    "downloading",
+                    json!({"bytes_done": 10, "bytes_total": 100}),
+                )])
+                .into(),
+                listing(vec![status(
+                    "ocr",
+                    "verifying",
+                    json!({"bytes_done": 100, "bytes_total": 100}),
+                )])
+                .into(),
+                listing(vec![status(
+                    "ocr",
+                    "ready",
+                    json!({"bytes_done": 100, "bytes_total": 100}),
+                )])
+                .into(),
             ],
         );
         let result = api.cli(&["addons", "install", "ocr", "--json"], "").await;
@@ -380,17 +455,36 @@ mod tests {
             .collect();
         assert!(events.iter().all(|event| event["event"] == json!("addon_progress")));
         let states: Vec<Value> = events.iter().map(|event| event["state"].clone()).collect();
-        assert_eq!(states, vec![json!("downloading"), json!("downloading"), json!("verifying"), json!("ready")]);
+        assert_eq!(
+            states,
+            vec![
+                json!("downloading"),
+                json!("downloading"),
+                json!("verifying"),
+                json!("ready")
+            ]
+        );
     }
 
     #[tokio::test]
     async fn install_error_exits_with_stable_code() {
         let api = FakeApi::start().await;
-        api.on("POST", "/addons/llama-server/install", vec![status("llama-server", "downloading", json!({})).into()]);
+        api.on(
+            "POST",
+            "/addons/llama-server/install",
+            vec![status("llama-server", "downloading", json!({})).into()],
+        );
         api.on(
             "GET",
             "/addons",
-            vec![listing(vec![status("llama-server", "error", json!({"error": "checksum missing for archive"}))]).into()],
+            vec![
+                listing(vec![status(
+                    "llama-server",
+                    "error",
+                    json!({"error": "checksum missing for archive"}),
+                )])
+                .into(),
+            ],
         );
         let result = api.cli(&["addons", "install", "llama-server", "--json"], "").await;
         assert_eq!(result.code, 1);
@@ -404,13 +498,26 @@ mod tests {
     #[tokio::test]
     async fn install_times_out() {
         let api = FakeApi::start().await;
-        api.on("POST", "/addons/ocr/install", vec![status("ocr", "downloading", json!({})).into()]);
+        api.on(
+            "POST",
+            "/addons/ocr/install",
+            vec![status("ocr", "downloading", json!({})).into()],
+        );
         api.on(
             "GET",
             "/addons",
-            vec![listing(vec![status("ocr", "downloading", json!({"bytes_done": 1, "bytes_total": 100}))]).into()],
+            vec![
+                listing(vec![status(
+                    "ocr",
+                    "downloading",
+                    json!({"bytes_done": 1, "bytes_total": 100}),
+                )])
+                .into(),
+            ],
         );
-        let result = api.cli(&["addons", "install", "ocr", "--timeout", "0.05", "--json"], "").await;
+        let result = api
+            .cli(&["addons", "install", "ocr", "--timeout", "0.05", "--json"], "")
+            .await;
         assert_eq!(result.code, 1);
         assert_eq!(result.error()["code"], json!("addon_install_timeout"));
     }
@@ -418,7 +525,11 @@ mod tests {
     #[tokio::test]
     async fn install_no_wait_returns_post_status() {
         let api = FakeApi::start().await;
-        api.on("POST", "/addons/ocr/install", vec![status("ocr", "downloading", json!({})).into()]);
+        api.on(
+            "POST",
+            "/addons/ocr/install",
+            vec![status("ocr", "downloading", json!({})).into()],
+        );
         let result = api.cli(&["addons", "install", "ocr", "--no-wait", "--json"], "").await;
         assert_eq!(result.code, 0, "{}", result.stderr);
         assert_eq!(result.json()["state"], json!("downloading"));
@@ -428,7 +539,11 @@ mod tests {
     #[tokio::test]
     async fn install_already_ready_does_not_poll() {
         let api = FakeApi::start().await;
-        api.on("POST", "/addons/ocr/install", vec![status("ocr", "ready", json!({"source": "builtin"})).into()]);
+        api.on(
+            "POST",
+            "/addons/ocr/install",
+            vec![status("ocr", "ready", json!({"source": "builtin"})).into()],
+        );
         let result = api.cli(&["addons", "install", "ocr", "--json"], "").await;
         assert_eq!(result.code, 0);
         assert_eq!(result.json()["source"], json!("builtin"));
@@ -438,12 +553,18 @@ mod tests {
     #[tokio::test]
     async fn remove_needs_confirmation_then_deletes() {
         let api = FakeApi::start().await;
-        api.on("DELETE", "/addons/llama-server", vec![status("llama-server", "not_installed", json!({})).into()]);
+        api.on(
+            "DELETE",
+            "/addons/llama-server",
+            vec![status("llama-server", "not_installed", json!({})).into()],
+        );
         let refused = api.cli(&["addons", "remove", "llama-server", "--json"], "").await;
         assert_eq!(refused.code, 2);
         assert_eq!(refused.error()["code"], json!("confirmation_required"));
         assert!(api.calls("DELETE", "/addons/llama-server").is_empty());
-        let result = api.cli(&["addons", "remove", "llama-server", "--yes", "--json"], "").await;
+        let result = api
+            .cli(&["addons", "remove", "llama-server", "--yes", "--json"], "")
+            .await;
         assert_eq!(result.code, 0, "{}", result.stderr);
         assert_eq!(result.json()["state"], json!("not_installed"));
         assert_eq!(api.calls("DELETE", "/addons/llama-server").len(), 1);
@@ -461,7 +582,11 @@ mod tests {
     #[tokio::test]
     async fn backend_not_found_maps_to_exit_3() {
         let api = FakeApi::start().await;
-        api.on("DELETE", "/addons/ocr", vec![error_response(404, "addon_not_found", json!({}))]);
+        api.on(
+            "DELETE",
+            "/addons/ocr",
+            vec![error_response(404, "addon_not_found", json!({}))],
+        );
         let result = api.cli(&["addons", "remove", "ocr", "--yes", "--json"], "").await;
         assert_eq!(result.code, 3);
         assert_eq!(result.error()["code"], json!("addon_not_found"));
@@ -472,8 +597,10 @@ mod tests {
         let api = FakeApi::start().await;
         let document = api.cli(&["commands", "--json"], "").await.json();
         let commands = document["commands"].as_array().cloned().unwrap_or_default();
-        let by_name: HashMap<String, Value> =
-            commands.into_iter().map(|command| (command["name"].as_str().unwrap_or("").to_owned(), command)).collect();
+        let by_name: HashMap<String, Value> = commands
+            .into_iter()
+            .map(|command| (command["name"].as_str().unwrap_or("").to_owned(), command))
+            .collect();
         assert_eq!(by_name["addons"]["default_subcommand"], json!("list"));
         let install: HashMap<String, Value> = by_name["addons install"]["args"]
             .as_array()

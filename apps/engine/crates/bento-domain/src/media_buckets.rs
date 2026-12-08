@@ -25,10 +25,19 @@ const MIN_CAMERA_RATIO: f64 = 0.8;
 static RULES: Lazy<Vec<(BucketKind, Regex)>> = Lazy::new(|| {
     let rule = |kind, pattern: &str| (kind, Regex::new(pattern).expect("valid bucket rule"));
     vec![
-        rule(BucketKind::ScreenRecordings, r"(?i)(?:^|/)screen[ _-]?(?:recordings?|recorder|records?)/"),
+        rule(
+            BucketKind::ScreenRecordings,
+            r"(?i)(?:^|/)screen[ _-]?(?:recordings?|recorder|records?)/",
+        ),
         rule(BucketKind::Screenshots, r"(?i)(?:^|/)screen[ _-]?shots?/"),
-        rule(BucketKind::Messaging, r"(?i)\b(?:whatsapp|telegram|signal|messenger|viber)\b|com\.facebook\.orca"),
-        rule(BucketKind::Camera, r"(?i)^DCIM/(?:(?:Camera|100ANDRO|100MEDIA|\d{3}[A-Z_]{5})/)?$"),
+        rule(
+            BucketKind::Messaging,
+            r"(?i)\b(?:whatsapp|telegram|signal|messenger|viber)\b|com\.facebook\.orca",
+        ),
+        rule(
+            BucketKind::Camera,
+            r"(?i)^DCIM/(?:(?:Camera|100ANDRO|100MEDIA|\d{3}[A-Z_]{5})/)?$",
+        ),
         rule(BucketKind::Downloads, r"(?i)^Downloads?/"),
         rule(BucketKind::Apps, r"(?i)^(?:Pictures|Movies)/.+"),
     ]
@@ -36,8 +45,16 @@ static RULES: Lazy<Vec<(BucketKind, Regex)>> = Lazy::new(|| {
 
 fn normalise(path: &str) -> String {
     let replaced = path.replace('\\', "/");
-    let cleaned = replaced.split('/').filter(|part| !part.is_empty()).collect::<Vec<_>>().join("/");
-    if cleaned.is_empty() { String::new() } else { format!("{cleaned}/") }
+    let cleaned = replaced
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("/");
+    if cleaned.is_empty() {
+        String::new()
+    } else {
+        format!("{cleaned}/")
+    }
 }
 
 pub fn classify_bucket(relative_path: &str, bucket_name: &str) -> BucketKind {
@@ -83,15 +100,47 @@ mod tests {
         ("Screenshots/", "Screenshots", BucketKind::Screenshots),
         ("Movies/ScreenRecord/", "ScreenRecord", BucketKind::ScreenRecordings),
         ("DCIM/ScreenRecorder/", "ScreenRecorder", BucketKind::ScreenRecordings),
-        ("Movies/Screen recordings/", "Screen recordings", BucketKind::ScreenRecordings),
-        ("DCIM/Screen recordings/", "Screen recordings", BucketKind::ScreenRecordings),
-        ("Movies/Screenrecording/", "Screenrecording", BucketKind::ScreenRecordings),
-        ("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/", "WhatsApp Images", BucketKind::Messaging),
-        ("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video/", "WhatsApp Video", BucketKind::Messaging),
-        ("WhatsApp/Media/WhatsApp Images/", "WhatsApp Images", BucketKind::Messaging),
-        ("WhatsApp/Media/WhatsApp Video/", "WhatsApp Video", BucketKind::Messaging),
+        (
+            "Movies/Screen recordings/",
+            "Screen recordings",
+            BucketKind::ScreenRecordings,
+        ),
+        (
+            "DCIM/Screen recordings/",
+            "Screen recordings",
+            BucketKind::ScreenRecordings,
+        ),
+        (
+            "Movies/Screenrecording/",
+            "Screenrecording",
+            BucketKind::ScreenRecordings,
+        ),
+        (
+            "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/",
+            "WhatsApp Images",
+            BucketKind::Messaging,
+        ),
+        (
+            "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video/",
+            "WhatsApp Video",
+            BucketKind::Messaging,
+        ),
+        (
+            "WhatsApp/Media/WhatsApp Images/",
+            "WhatsApp Images",
+            BucketKind::Messaging,
+        ),
+        (
+            "WhatsApp/Media/WhatsApp Video/",
+            "WhatsApp Video",
+            BucketKind::Messaging,
+        ),
         ("WhatsApp/Media/WhatsApp Images/Sent/", "Sent", BucketKind::Messaging),
-        ("Android/media/com.whatsapp.w4b/WhatsApp Business/Media/", "Media", BucketKind::Messaging),
+        (
+            "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/",
+            "Media",
+            BucketKind::Messaging,
+        ),
         ("Pictures/Telegram/", "Telegram", BucketKind::Messaging),
         ("Telegram/Telegram Images/", "Telegram Images", BucketKind::Messaging),
         ("Telegram/Telegram Video/", "Telegram Video", BucketKind::Messaging),
@@ -102,7 +151,11 @@ mod tests {
         ),
         ("Pictures/Signal/", "Signal", BucketKind::Messaging),
         ("Pictures/Messenger/", "Messenger", BucketKind::Messaging),
-        ("Android/media/com.facebook.orca/", "com.facebook.orca", BucketKind::Messaging),
+        (
+            "Android/media/com.facebook.orca/",
+            "com.facebook.orca",
+            BucketKind::Messaging,
+        ),
         ("Pictures/Viber/", "Viber", BucketKind::Messaging),
         ("Download/", "Download", BucketKind::Downloads),
         ("Download/Fotos viaje/", "Fotos viaje", BucketKind::Downloads),
@@ -125,7 +178,11 @@ mod tests {
     fn classify_bucket_real_paths() {
         assert!(CASES.len() >= 40);
         for (relative_path, bucket_name, expected) in CASES {
-            assert_eq!(classify_bucket(relative_path, bucket_name), *expected, "{relative_path}");
+            assert_eq!(
+                classify_bucket(relative_path, bucket_name),
+                *expected,
+                "{relative_path}"
+            );
         }
     }
 
@@ -142,9 +199,15 @@ mod tests {
 
     #[test]
     fn folder_sample() {
-        for (camera, sampled, expected) in
-            [(10, 10, true), (8, 10, true), (7, 10, false), (9, 9, false), (0, 0, false), (80, 100, true), (79, 100, false)]
-        {
+        for (camera, sampled, expected) in [
+            (10, 10, true),
+            (8, 10, true),
+            (7, 10, false),
+            (9, 9, false),
+            (0, 0, false),
+            (80, 100, true),
+            (79, 100, false),
+        ] {
             assert_eq!(classify_folder_sample(camera, sampled), expected, "{camera}/{sampled}");
         }
     }

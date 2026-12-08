@@ -131,7 +131,11 @@ pub fn flood_wait_seconds(error: &MtprotoError) -> Option<i64> {
 }
 
 pub fn not_authorized() -> DomainError {
-    DomainError::telegram_account(TELEGRAM_NOT_AUTHORIZED, "This device is not signed in to Telegram", None)
+    DomainError::telegram_account(
+        TELEGRAM_NOT_AUTHORIZED,
+        "This device is not signed in to Telegram",
+        None,
+    )
 }
 
 pub fn network_error() -> DomainError {
@@ -204,7 +208,9 @@ pub fn to_domain_error(error: &MtprotoError) -> DomainError {
         MtprotoError::Invocation(InvocationError::Session(_)) => "session_error".to_string(),
         _ => "unexpected".to_string(),
     };
-    unavailable.details.insert("reason".to_string(), serde_json::Value::String(reason));
+    unavailable
+        .details
+        .insert("reason".to_string(), serde_json::Value::String(reason));
     unavailable
 }
 
@@ -242,10 +248,12 @@ mod tests {
     use super::*;
 
     fn rpc(code: i32, message: &str) -> MtprotoError {
-        MtprotoError::Invocation(InvocationError::Rpc(RpcError::from(grammers_tl_types::types::RpcError {
-            error_code: code,
-            error_message: message.to_string(),
-        })))
+        MtprotoError::Invocation(InvocationError::Rpc(RpcError::from(
+            grammers_tl_types::types::RpcError {
+                error_code: code,
+                error_message: message.to_string(),
+            },
+        )))
     }
 
     #[test]
@@ -265,14 +273,31 @@ mod tests {
 
         let unavailable = map_telethon_error(&rpc(400, "CHANNEL_PRIVATE")).unwrap();
         assert_eq!(unavailable.code, "storage_unavailable");
-        assert_eq!(unavailable.details.get("backend").and_then(|v| v.as_str()), Some("telegram"));
-        assert_eq!(unavailable.details.get("reason").and_then(|v| v.as_str()), Some("CHANNEL_PRIVATE"));
-
-        assert_eq!(map_telethon_error(&rpc(401, "AUTH_KEY_UNREGISTERED")).unwrap().code, TELEGRAM_NOT_AUTHORIZED);
-        assert_eq!(map_telethon_error(&rpc(500, "INTERNAL")).unwrap().code, TELEGRAM_NETWORK);
-        assert_eq!(map_telethon_error(&MtprotoError::Timeout).unwrap().code, TELEGRAM_NETWORK);
         assert_eq!(
-            map_telethon_error(&MtprotoError::Io(io::Error::other("offline"))).unwrap().code,
+            unavailable.details.get("backend").and_then(|v| v.as_str()),
+            Some("telegram")
+        );
+        assert_eq!(
+            unavailable.details.get("reason").and_then(|v| v.as_str()),
+            Some("CHANNEL_PRIVATE")
+        );
+
+        assert_eq!(
+            map_telethon_error(&rpc(401, "AUTH_KEY_UNREGISTERED")).unwrap().code,
+            TELEGRAM_NOT_AUTHORIZED
+        );
+        assert_eq!(
+            map_telethon_error(&rpc(500, "INTERNAL")).unwrap().code,
+            TELEGRAM_NETWORK
+        );
+        assert_eq!(
+            map_telethon_error(&MtprotoError::Timeout).unwrap().code,
+            TELEGRAM_NETWORK
+        );
+        assert_eq!(
+            map_telethon_error(&MtprotoError::Io(io::Error::other("offline")))
+                .unwrap()
+                .code,
             TELEGRAM_NETWORK
         );
         assert!(map_telethon_error(&rpc(401, "SESSION_PASSWORD_NEEDED")).is_none());
@@ -283,7 +308,10 @@ mod tests {
     #[test]
     fn request_names_follow_telethon_classes() {
         assert_eq!(telethon_request_name("messages.search"), "SearchRequest");
-        assert_eq!(telethon_request_name("upload.saveBigFilePart"), "SaveBigFilePartRequest");
+        assert_eq!(
+            telethon_request_name("upload.saveBigFilePart"),
+            "SaveBigFilePartRequest"
+        );
         assert_eq!(telethon_request_name("ping"), "PingRequest");
     }
 

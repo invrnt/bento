@@ -54,8 +54,13 @@ pub enum JobPriority {
 }
 
 impl JobPriority {
-    pub const ALL: &'static [JobPriority] =
-        &[JobPriority::BlobAsset, JobPriority::Thumbnail, JobPriority::Metadata, JobPriority::Ocr, JobPriority::Embedding];
+    pub const ALL: &'static [JobPriority] = &[
+        JobPriority::BlobAsset,
+        JobPriority::Thumbnail,
+        JobPriority::Metadata,
+        JobPriority::Ocr,
+        JobPriority::Embedding,
+    ];
 
     pub const fn value(self) -> i64 {
         self as i64
@@ -90,7 +95,10 @@ pub const RETRY_DELAY_CAPS: &[(JobType, i64)] = &[(JobType::ModelDownload, 2 * 6
 
 /// The cap of [`RETRY_DELAY_CAPS`] for `job_type`, if any.
 pub fn retry_delay_cap(job_type: JobType) -> Option<TimeDelta> {
-    RETRY_DELAY_CAPS.iter().find(|(kind, _)| *kind == job_type).map(|(_, seconds)| TimeDelta::seconds(*seconds))
+    RETRY_DELAY_CAPS
+        .iter()
+        .find(|(kind, _)| *kind == job_type)
+        .map(|(_, seconds)| TimeDelta::seconds(*seconds))
 }
 
 /// Times a job may be found `running` after its worker died (crash, OOM, native fault, the OS killing the process)
@@ -251,7 +259,10 @@ impl Job {
         }
         let abandoned = self.abandoned + 1;
         if abandoned < MAX_ABANDONED_RUNS {
-            return Ok(Job { abandoned, ..self.release(at)? });
+            return Ok(Job {
+                abandoned,
+                ..self.release(at)?
+            });
         }
         Ok(Job {
             status: JobStatus::Failed,
@@ -307,15 +318,28 @@ impl Job {
         if !self.can_retry() {
             return Err(DomainError::job_not_retryable(self.id.clone(), self.status.as_str()));
         }
-        Ok(Job { status: JobStatus::Queued, run_after: None, error: None, abandoned: 0, updated_at: at, ..self.clone() })
+        Ok(Job {
+            status: JobStatus::Queued,
+            run_after: None,
+            error: None,
+            abandoned: 0,
+            updated_at: at,
+            ..self.clone()
+        })
     }
 
     /// Run a job waiting for its retry time now ("Reintentar ahora"). Spends no attempt.
     pub fn wake(&self, at: DateTime<Utc>) -> Result<Job, DomainError> {
         if self.status != JobStatus::Retrying || self.locked_by.is_some() {
-            return Err(DomainError::invalid("Only retrying jobs that are not running can be woken"));
+            return Err(DomainError::invalid(
+                "Only retrying jobs that are not running can be woken",
+            ));
         }
-        Ok(Job { run_after: Some(at), updated_at: at, ..self.clone() })
+        Ok(Job {
+            run_after: Some(at),
+            updated_at: at,
+            ..self.clone()
+        })
     }
 }
 
@@ -329,7 +353,18 @@ mod tests {
     }
 
     fn job(status: JobStatus, attempts: i64, max_attempts: i64) -> Job {
-        Job::new("job-1", JobType::Ocr, status, 3, Map::new(), attempts, max_attempts, now(), now()).unwrap()
+        Job::new(
+            "job-1",
+            JobType::Ocr,
+            status,
+            3,
+            Map::new(),
+            attempts,
+            max_attempts,
+            now(),
+            now(),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -357,7 +392,10 @@ mod tests {
         assert_eq!(retry_delay(JobType::Ocr, 1, base), TimeDelta::seconds(30));
         assert_eq!(retry_delay(JobType::Ocr, 3, base), TimeDelta::seconds(120));
         assert_eq!(retry_delay(JobType::ModelDownload, 6, base), TimeDelta::minutes(2));
-        assert_eq!(retry_delay(JobType::Ocr, 40, base), TimeDelta::seconds(30 * (1_i64 << 39)));
+        assert_eq!(
+            retry_delay(JobType::Ocr, 40, base),
+            TimeDelta::seconds(30 * (1_i64 << 39))
+        );
         assert!(retry_delay(JobType::Ocr, 500, base) > TimeDelta::days(365));
     }
 
@@ -368,7 +406,10 @@ mod tests {
         assert_eq!(retrying.status, JobStatus::Retrying);
         assert_eq!(retrying.run_after, Some(now() + TimeDelta::seconds(30)));
         assert_eq!(retrying.locked_by, None);
-        let failed = retrying.claim("w", now()).unwrap().fail("boom", now(), default_base_delay());
+        let failed = retrying
+            .claim("w", now())
+            .unwrap()
+            .fail("boom", now(), default_base_delay());
         assert_eq!(failed.status, JobStatus::Failed);
         assert_eq!(failed.attempts, 2);
         assert_eq!(failed.error.as_deref(), Some("boom"));

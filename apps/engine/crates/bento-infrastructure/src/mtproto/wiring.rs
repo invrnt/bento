@@ -23,19 +23,23 @@ use bento_adapters::db::engine::Database;
 use bento_adapters::jobs::SQLiteJobQueue;
 use bento_adapters::media::catalog::SQLiteBlobRefCatalog;
 use bento_adapters::repositories::devices::SQLiteDeviceRepository;
-use bento_adapters::security::{PairingCryptoFactory, StreamingBlobCipher, VaultCrypto, WrappedFileKeyStore, load_wrapping_key};
+use bento_adapters::security::{
+    PairingCryptoFactory, StreamingBlobCipher, VaultCrypto, WrappedFileKeyStore, load_wrapping_key,
+};
 use bento_adapters::settings::sqlite_settings::SQLiteSettingsRepository;
 use bento_adapters::storage::telegram_vault_blob_store::{
     BlobRefLookupPort, MIB, SQLiteUploadSessionStore, TelegramVaultBlobStore, TelegramVaultBlobStoreDeps,
 };
 use bento_adapters::sync::store::SQLiteSyncStateStore;
-use bento_adapters::telegram_mtproto::vault_state::{SQLiteInboxItems, SQLiteStorageBackendPreference, SQLiteVaultUsage};
+use bento_adapters::telegram_mtproto::vault_state::{
+    SQLiteInboxItems, SQLiteStorageBackendPreference, SQLiteVaultUsage,
+};
 use bento_application::account::{AccountResolver, AccountService};
 use bento_application::inbox::InboxItemStorePort;
 use bento_application::spaces::SpaceSessions;
 use bento_application::vault::{
-    DeviceDescription, LAYOUT_KEY, StorageBackendPreferencePort, SyncSignalPort, SyncSignalResolver,
-    TelegramPorts, TelegramResolver, VaultService, VaultServiceOptions, VaultStatePort, VaultUsagePort,
+    DeviceDescription, LAYOUT_KEY, StorageBackendPreferencePort, SyncSignalPort, SyncSignalResolver, TelegramPorts,
+    TelegramResolver, VaultService, VaultServiceOptions, VaultStatePort, VaultUsagePort,
 };
 use bento_domain::devices::{Device, DevicePlatform};
 use bento_domain::errors::{DomainError, TELEGRAM_NOT_AVAILABLE};
@@ -61,14 +65,16 @@ static KEY_STORES: Lazy<Mutex<HashMap<String, Arc<WrappedFileKeyStore>>>> = Lazy
 static SESSION_FACTORIES: Lazy<Mutex<HashMap<String, Database>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 static VAULT_SESSIONS: Lazy<Mutex<HashMap<CacheKey, Arc<VaultService>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 static SPACE_SESSIONS: Lazy<Mutex<HashMap<CacheKey, Arc<SpaceSessions>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
-static ACCOUNT_SERVICES: Lazy<Mutex<HashMap<CacheKey, Arc<AccountService>>>> =
-    Lazy::new(|| Mutex::new(HashMap::new()));
+static ACCOUNT_SERVICES: Lazy<Mutex<HashMap<CacheKey, Arc<AccountService>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 static VAULT_CRYPTO: Lazy<Mutex<Option<Arc<VaultCrypto>>>> = Lazy::new(|| Mutex::new(None));
 static BLOB_CIPHER: Lazy<Mutex<Option<Arc<StreamingBlobCipher>>>> = Lazy::new(|| Mutex::new(None));
 static PAIRING_CRYPTO: Lazy<Mutex<Option<Arc<PairingCryptoFactory>>>> = Lazy::new(|| Mutex::new(None));
 
 fn resolved(path: &Path) -> String {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().into_owned()
+    path.canonicalize()
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn wrapped_key_store(settings: &Settings) -> Result<Arc<WrappedFileKeyStore>, DomainError> {
@@ -111,7 +117,11 @@ pub fn pairing_crypto() -> Arc<dyn PairingCryptoFactoryPort> {
 
 /// The app database with sync change capture (`create_app_session_factory`), one per path and backend.
 pub fn try_session_factory(settings: &Settings) -> Result<Database, DomainError> {
-    let key = format!("{}:{}", settings.storage_backend, resolved(&settings_database_path(settings)));
+    let key = format!(
+        "{}:{}",
+        settings.storage_backend,
+        resolved(&settings_database_path(settings))
+    );
     if let Some(database) = SESSION_FACTORIES.lock().get(&key) {
         return Ok(database.clone());
     }
@@ -141,8 +151,10 @@ pub fn vault_session(settings: &Settings) -> Arc<VaultService> {
     let database = Arc::new(LazyDatabase::new(settings.clone()));
     let telegram_settings = settings.clone();
     let telegram: TelegramResolver = Arc::new(move || {
-        Ok(telegram_runtime(&telegram_settings)?
-            .map(|runtime| TelegramPorts { account: runtime.account.clone(), transport: runtime.transport.clone() }))
+        Ok(telegram_runtime(&telegram_settings)?.map(|runtime| TelegramPorts {
+            account: runtime.account.clone(),
+            transport: runtime.transport.clone(),
+        }))
     });
     let sync_settings = settings.clone();
     let sync: SyncSignalResolver = Arc::new(move || {
@@ -152,7 +164,9 @@ pub fn vault_session(settings: &Settings) -> Arc<VaultService> {
     let service = Arc::new(VaultService::new(
         telegram,
         vault_crypto(),
-        Arc::new(LazyKeyStore { settings: settings.clone() }),
+        Arc::new(LazyKeyStore {
+            settings: settings.clone(),
+        }),
         Arc::new(WiredVaultState(Arc::clone(&database))),
         Arc::new(WiredDevices(Arc::clone(&database))),
         Arc::new(WiredVaultUsage(Arc::clone(&database))),
@@ -248,7 +262,9 @@ pub fn remote_blob_store(settings: &Settings) -> Option<Arc<TelegramVaultBlobSto
 
 /// A layout is stored and the key store holds a keyring and a Telegram session.
 pub fn vault_installed(settings: &Settings) -> bool {
-    let Ok(database) = try_session_factory(settings) else { return false };
+    let Ok(database) = try_session_factory(settings) else {
+        return false;
+    };
     let stored = database.with_conn(|conn| {
         let found: Option<i64> = rusqlite::OptionalExtension::optional(conn.query_row(
             "SELECT 1 FROM space_sync_state WHERE space_id = ?1 AND \"key\" = ?2",
@@ -260,8 +276,12 @@ pub fn vault_installed(settings: &Settings) -> bool {
     if !matches!(stored, Ok(true)) {
         return false;
     }
-    let Ok(store) = wrapped_key_store(settings) else { return false };
-    [VAULT_KEYRING, TELEGRAM_SESSION].iter().all(|name| store.directory().join(format!("{name}.bin")).is_file())
+    let Ok(store) = wrapped_key_store(settings) else {
+        return false;
+    };
+    [VAULT_KEYRING, TELEGRAM_SESSION]
+        .iter()
+        .all(|name| store.directory().join(format!("{name}.bin")).is_file())
 }
 
 /// Default device name `<hostname> · <OS>` (or the host-provided `device_name`, e.g. the phone model on Android,
@@ -272,8 +292,9 @@ pub fn device_description(settings: Option<&Settings>) -> DeviceDescription {
     } else {
         python_platform_system()
     };
-    let configured: String =
-        settings.map(|settings| settings.device_name.trim().chars().take(64).collect()).unwrap_or_default();
+    let configured: String = settings
+        .map(|settings| settings.device_name.trim().chars().take(64).collect())
+        .unwrap_or_default();
     let host = sysinfo::System::host_name().unwrap_or_default();
     let host = host.split('.').next().unwrap_or("").trim();
     let host = if host.is_empty() { "Bento" } else { host };
@@ -292,7 +313,11 @@ pub fn device_description(settings: Option<&Settings>) -> DeviceDescription {
         "Android" => DevicePlatform::Android,
         _ => DevicePlatform::Other,
     };
-    let name = if configured.is_empty() { format!("{host} · {label}") } else { configured };
+    let name = if configured.is_empty() {
+        format!("{host} · {label}")
+    } else {
+        configured
+    };
     DeviceDescription { name, platform }
 }
 
@@ -410,8 +435,11 @@ pub struct WiredBackendPreference(pub Arc<LazyDatabase>);
 #[async_trait]
 impl StorageBackendPreferencePort for WiredBackendPreference {
     async fn prefer_telegram(&self) -> Result<(), DomainError> {
-        let settings: Arc<dyn SettingsRepositoryPort> =
-            Arc::new(SQLiteSettingsRepository::new(self.0.get()?, Arc::new(SystemClock), None));
+        let settings: Arc<dyn SettingsRepositoryPort> = Arc::new(SQLiteSettingsRepository::new(
+            self.0.get()?,
+            Arc::new(SystemClock),
+            None,
+        ));
         SQLiteStorageBackendPreference::new(settings).prefer_telegram().await
     }
 }
@@ -473,7 +501,11 @@ mod tests {
 
     #[test]
     fn device_descriptions_prefer_the_configured_name() {
-        let settings = Settings { device_name: "  Pixel 9  ".to_string(), platform: "android".to_string(), ..Settings::default() };
+        let settings = Settings {
+            device_name: "  Pixel 9  ".to_string(),
+            platform: "android".to_string(),
+            ..Settings::default()
+        };
         let description = device_description(Some(&settings));
         assert_eq!(description.name, "Pixel 9");
         assert_eq!(description.platform, DevicePlatform::Android);

@@ -8,32 +8,35 @@ use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use bento_domain::assets::Asset;
 use bento_domain::errors::DomainError;
 use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
-use bento_domain::photo_time::{format_taken_local, shift_capture_time, user_capture_time, CaptureSource, CaptureTime};
+use bento_domain::photo_time::{CaptureSource, CaptureTime, format_taken_local, shift_capture_time, user_capture_time};
 use bento_domain::photos::{Album, MemoryDay, TimelineFilterSpec, TimelineGroup, TimelineMonth};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::repositories::{AlbumRepositoryPort, AssetRepositoryPort, ClockPort};
 
 use crate::drive::{DriveUseCases, MoveAssetCommand};
-use crate::photo_placement::{object, PhotoPlacementService};
+use crate::photo_placement::{PhotoPlacementService, object};
 use crate::photo_selection::{PhotoSelection, PhotoSelectionStore, PhotoSelectionStoreOptions};
 
 pub const MEMORY_MIN_COUNT: i64 = 3;
 pub const MEMORY_MAX_YEARS: i64 = 10;
 
-static LOCAL_BOUND: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"^\d{4}(-\d{2}(-\d{2}(T\d{2}(:\d{2}(:\d{2}(\.\d{1,6})?)?)?)?)?)?$").expect("valid regex")
-});
+static LOCAL_BOUND: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^\d{4}(-\d{2}(-\d{2}(T\d{2}(:\d{2}(:\d{2}(\.\d{1,6})?)?)?)?)?)?$").expect("valid regex"));
 /// Sorts after every character of a `taken_local` value.
 const PREFIX_END: &str = "\x7f";
 
 fn validation_failed(message: &str, extra: Value) -> DomainError {
-    DomainError { code: "validation_failed".to_string(), message: message.to_string(), details: object(extra) }
+    DomainError {
+        code: "validation_failed".to_string(),
+        message: message.to_string(),
+        details: object(extra),
+    }
 }
 
 fn asset_not_found(asset_id: &str) -> DomainError {
@@ -54,7 +57,11 @@ fn album_not_found(album_id: &str) -> DomainError {
 
 /// Python raised `RuntimeError` for a use case built without an optional collaborator (a wiring bug).
 fn not_configured(message: &str) -> DomainError {
-    DomainError { code: "internal_error".to_string(), message: message.to_string(), details: Map::new() }
+    DomainError {
+        code: "internal_error".to_string(),
+        message: message.to_string(),
+        details: Map::new(),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -66,7 +73,11 @@ pub struct TimelineQuery {
 
 impl Default for TimelineQuery {
     fn default() -> Self {
-        Self { cursor: None, limit: 50, filter: TimelineFilterSpec::default() }
+        Self {
+            cursor: None,
+            limit: 50,
+            filter: TimelineFilterSpec::default(),
+        }
     }
 }
 
@@ -216,9 +227,12 @@ impl PhotosUseCases {
         clock: Arc<dyn ClockPort>,
         options: PhotosUseCasesOptions,
     ) -> Self {
-        let selections = options
-            .selections
-            .unwrap_or_else(|| Arc::new(PhotoSelectionStore::new(clock.clone(), PhotoSelectionStoreOptions::default())));
+        let selections = options.selections.unwrap_or_else(|| {
+            Arc::new(PhotoSelectionStore::new(
+                clock.clone(),
+                PhotoSelectionStoreOptions::default(),
+            ))
+        });
         Self {
             assets,
             albums,
@@ -231,8 +245,10 @@ impl PhotosUseCases {
     }
 
     pub async fn timeline(&self, query: &TimelineQuery) -> Result<TimelineResult, DomainError> {
-        let (groups, next_cursor) =
-            self.assets.list_photos_timeline(&query.filter, query.cursor.as_deref(), query.limit).await?;
+        let (groups, next_cursor) = self
+            .assets
+            .list_photos_timeline(&query.filter, query.cursor.as_deref(), query.limit)
+            .await?;
         Ok(TimelineResult { groups, next_cursor })
     }
 
@@ -241,8 +257,12 @@ impl PhotosUseCases {
     }
 
     pub async fn create_selection(&self, command: &SelectPhotosCommand) -> Result<PhotoSelection, DomainError> {
-        let explicit: Vec<String> =
-            command.asset_ids.iter().filter(|asset_id| !asset_id.trim().is_empty()).cloned().collect();
+        let explicit: Vec<String> = command
+            .asset_ids
+            .iter()
+            .filter(|asset_id| !asset_id.trim().is_empty())
+            .cloned()
+            .collect();
         let mut ids: Vec<String> = Vec::new();
         if command.from_local.is_some() || command.to_local.is_some() || explicit.is_empty() {
             let local_from = bound_after(command.to_local.as_deref())?;
@@ -301,7 +321,10 @@ impl PhotosUseCases {
                 }
                 BulkAction::Move => {
                     self.require_drive()?
-                        .move_asset(MoveAssetCommand { asset_id: asset_id.clone(), folder_id: command.folder_id.clone() })
+                        .move_asset(MoveAssetCommand {
+                            asset_id: asset_id.clone(),
+                            folder_id: command.folder_id.clone(),
+                        })
                         .await?;
                 }
                 BulkAction::ShiftDate => {
@@ -346,7 +369,10 @@ impl PhotosUseCases {
     pub async fn memories(&self, today: NaiveDate) -> Result<Vec<MemoryDay>, DomainError> {
         use chrono::Datelike;
         let month_day = format!("{:02}-{:02}", today.month(), today.day());
-        let days = self.assets.on_this_day(&month_day, i64::from(today.year()), MEMORY_MAX_YEARS).await?;
+        let days = self
+            .assets
+            .on_this_day(&month_day, i64::from(today.year()), MEMORY_MAX_YEARS)
+            .await?;
         let mut by_year: BTreeMap<i64, MemoryDay> = BTreeMap::new();
         for day in days {
             if day.years_ago < 1 || day.count < MEMORY_MIN_COUNT {
@@ -407,11 +433,16 @@ impl PhotosUseCases {
     }
 
     async fn require_asset(&self, asset_id: &str) -> Result<Asset, DomainError> {
-        self.assets.get(asset_id).await?.ok_or_else(|| asset_not_found(asset_id))
+        self.assets
+            .get(asset_id)
+            .await?
+            .ok_or_else(|| asset_not_found(asset_id))
     }
 
     fn require_drive(&self) -> Result<&DriveUseCases, DomainError> {
-        self.drive.as_deref().ok_or_else(|| not_configured("PhotosUseCases was built without drive use cases"))
+        self.drive
+            .as_deref()
+            .ok_or_else(|| not_configured("PhotosUseCases was built without drive use cases"))
     }
 
     fn require_manifest(&self) -> Result<&dyn ManifestJournalPort, DomainError> {
@@ -421,7 +452,11 @@ impl PhotosUseCases {
     }
 
     pub async fn toggle_favorite(&self, asset_id: &str) -> Result<Asset, DomainError> {
-        let asset = self.assets.get(asset_id).await?.ok_or_else(|| asset_not_found(asset_id))?;
+        let asset = self
+            .assets
+            .get(asset_id)
+            .await?
+            .ok_or_else(|| asset_not_found(asset_id))?;
         let updated = asset.toggle_favorite(self.clock.now());
         self.assets.save(&updated).await?;
         Ok(updated)
@@ -480,7 +515,10 @@ impl PhotosUseCases {
     pub async fn update_album(&self, command: &UpdateAlbumCommand) -> Result<Album, DomainError> {
         let mut album = self.require_album(&command.album_id).await?;
         if command.title.is_none() && !command.set_cover {
-            return Err(validation_failed("Album update requires title or cover_asset_id", json!({})));
+            return Err(validation_failed(
+                "Album update requires title or cover_asset_id",
+                json!({}),
+            ));
         }
         let now = self.clock.now();
         if let Some(title) = command.title.as_deref() {
@@ -502,7 +540,10 @@ impl PhotosUseCases {
     }
 
     async fn require_album(&self, album_id: &str) -> Result<Album, DomainError> {
-        self.albums.get(album_id).await?.ok_or_else(|| album_not_found(album_id))
+        self.albums
+            .get(album_id)
+            .await?
+            .ok_or_else(|| album_not_found(album_id))
     }
 }
 
@@ -546,9 +587,8 @@ fn bound_after(bound: Option<&str>) -> Result<Option<String>, DomainError> {
     Ok(Some(format!("{bound}{PREFIX_END}")))
 }
 
-static TZ_SUFFIX: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?:Z|[+-]\d{2}(?::?\d{2}(?::?\d{2}(?:\.\d{1,6})?)?)?)$").expect("valid regex")
-});
+static TZ_SUFFIX: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?:Z|[+-]\d{2}(?::?\d{2}(?::?\d{2}(?:\.\d{1,6})?)?)?)$").expect("valid regex"));
 
 /// `datetime.fromisoformat` for a local wall time: `YYYY-MM-DD[THH[:MM[:SS[.ffffff]]]]` (`T` or a space).
 fn parse_naive_iso(value: &str) -> Option<NaiveDateTime> {
@@ -578,8 +618,12 @@ fn parse_naive_iso(value: &str) -> Option<NaiveDateTime> {
 
 fn parse_local(value: &str) -> Result<NaiveDateTime, DomainError> {
     let trimmed = value.trim();
-    let invalid =
-        || validation_failed("taken_local must be YYYY-MM-DDTHH:MM[:SS[.ffffff]]", json!({ "taken_local": value }));
+    let invalid = || {
+        validation_failed(
+            "taken_local must be YYYY-MM-DDTHH:MM[:SS[.ffffff]]",
+            json!({ "taken_local": value }),
+        )
+    };
     if let Some(parsed) = parse_naive_iso(trimmed) {
         return Ok(parsed);
     }
@@ -629,7 +673,10 @@ mod tests {
         days.extend((7..15).map(|years| day(years, 3)));
         let assets = Assets::with(vec![]);
         *assets.days.lock() = days;
-        let result = use_cases(assets.clone()).memories(NaiveDate::from_ymd_opt(2026, 11, 29).unwrap()).await.unwrap();
+        let result = use_cases(assets.clone())
+            .memories(NaiveDate::from_ymd_opt(2026, 11, 29).unwrap())
+            .await
+            .unwrap();
         let years: Vec<i64> = result.iter().map(|day| day.years_ago).collect();
         assert_eq!(years, vec![1, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
         assert_eq!(
@@ -659,7 +706,10 @@ mod tests {
         let only_ids = Assets::with(vec![]);
         *only_ids.range_ids.lock() = vec!["x".to_string(), "y".to_string()];
         let explicit = use_cases(only_ids.clone())
-            .create_selection(&SelectPhotosCommand { asset_ids: vec!["z".to_string()], ..Default::default() })
+            .create_selection(&SelectPhotosCommand {
+                asset_ids: vec!["z".to_string()],
+                ..Default::default()
+            })
             .await
             .unwrap();
         assert_eq!(explicit.asset_ids, vec!["z"]);
@@ -669,15 +719,24 @@ mod tests {
     #[test]
     fn local_bounds_and_wall_times_are_validated() {
         assert_eq!(bound_after(None).unwrap(), None);
-        assert_eq!(bound_after(Some("2026-11-29T10:00")).unwrap().as_deref(), Some("2026-11-29T10:00\x7f"));
+        assert_eq!(
+            bound_after(Some("2026-11-29T10:00")).unwrap().as_deref(),
+            Some("2026-11-29T10:00\x7f")
+        );
         assert_eq!(bound_after(Some("2026/11")).unwrap_err().code, "validation_failed");
 
-        let expected = NaiveDate::from_ymd_opt(2026, 11, 29).unwrap().and_hms_opt(10, 30, 0).unwrap();
+        let expected = NaiveDate::from_ymd_opt(2026, 11, 29)
+            .unwrap()
+            .and_hms_opt(10, 30, 0)
+            .unwrap();
         assert_eq!(parse_local(" 2026-11-29T10:30 ").unwrap(), expected);
         assert_eq!(parse_local("2026-11-29 10:30:00").unwrap(), expected);
         assert_eq!(
             parse_local("2026-11-29T10:30:00.250000").unwrap(),
-            NaiveDate::from_ymd_opt(2026, 11, 29).unwrap().and_hms_micro_opt(10, 30, 0, 250_000).unwrap()
+            NaiveDate::from_ymd_opt(2026, 11, 29)
+                .unwrap()
+                .and_hms_micro_opt(10, 30, 0, 250_000)
+                .unwrap()
         );
         assert_eq!(
             parse_local("2026-11-29").unwrap(),
@@ -685,14 +744,27 @@ mod tests {
         );
         let offset = parse_local("2026-11-29T10:30:00+02:00").unwrap_err();
         assert_eq!(offset.message, "taken_local must be a local wall time without offset");
-        assert_eq!(parse_local("2026-11-29T10:30:00Z").unwrap_err().code, "validation_failed");
-        assert_eq!(parse_local("yesterday").unwrap_err().message, "taken_local must be YYYY-MM-DDTHH:MM[:SS[.ffffff]]");
+        assert_eq!(
+            parse_local("2026-11-29T10:30:00Z").unwrap_err().code,
+            "validation_failed"
+        );
+        assert_eq!(
+            parse_local("yesterday").unwrap_err().message,
+            "taken_local must be YYYY-MM-DDTHH:MM[:SS[.ffffff]]"
+        );
     }
 
     #[test]
     fn current_capture_falls_back_to_the_creation_instant() {
         let created = at(2026, 11, 29, 12, 0);
-        let mut asset = photo("a", created, PhotoOptions { taken_local: None, ..Default::default() });
+        let mut asset = photo(
+            "a",
+            created,
+            PhotoOptions {
+                taken_local: None,
+                ..Default::default()
+            },
+        );
         asset.metadata.taken_at = None;
         asset.metadata.taken_offset_min = Some(-300);
         asset.metadata.taken_source = None;
@@ -729,14 +801,25 @@ mod tests {
         let created = at(2026, 11, 29, 12, 0);
         let assets = Assets::with(vec![photo("a", created, PhotoOptions::default())]);
         let photos = use_cases(assets);
-        let album = photos.create_album(&CreateAlbumCommand { title: "Viaje".to_string() }).await.unwrap();
+        let album = photos
+            .create_album(&CreateAlbumCommand {
+                title: "Viaje".to_string(),
+            })
+            .await
+            .unwrap();
         let added = photos
-            .add_asset_to_album(&AddAlbumAssetCommand { album_id: album.id.clone(), asset_id: "a".to_string() })
+            .add_asset_to_album(&AddAlbumAssetCommand {
+                album_id: album.id.clone(),
+                asset_id: "a".to_string(),
+            })
             .await
             .unwrap();
         assert!(added.asset_ids.contains("a"));
         let missing = photos
-            .add_asset_to_album(&AddAlbumAssetCommand { album_id: album.id.clone(), asset_id: "zz".to_string() })
+            .add_asset_to_album(&AddAlbumAssetCommand {
+                album_id: album.id.clone(),
+                asset_id: "zz".to_string(),
+            })
             .await
             .unwrap_err();
         assert_eq!(missing.code, "asset_not_found");
@@ -752,7 +835,10 @@ mod tests {
         assert_eq!(updated.title, "Playa");
         assert_eq!(updated.cover_asset_id.as_deref(), Some("a"));
         let empty = photos
-            .update_album(&UpdateAlbumCommand { album_id: album.id.clone(), ..Default::default() })
+            .update_album(&UpdateAlbumCommand {
+                album_id: album.id.clone(),
+                ..Default::default()
+            })
             .await
             .unwrap_err();
         assert_eq!(empty.code, "validation_failed");

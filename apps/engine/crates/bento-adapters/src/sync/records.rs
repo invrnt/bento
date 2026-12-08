@@ -11,7 +11,9 @@ use serde_json::{Map, Value};
 
 use bento_domain::errors::DomainError;
 use bento_domain::spaces::PERSONAL_SPACE_ID;
-use bento_domain::sync::{Hlc, MAX_CLOCK_SKEW_MS, SyncEntity, SyncOpKind, SyncOperation, hlc_receive, hlc_tick, hlc_within};
+use bento_domain::sync::{
+    Hlc, MAX_CLOCK_SKEW_MS, SyncEntity, SyncOpKind, SyncOperation, hlc_receive, hlc_tick, hlc_within,
+};
 use bento_domain::sync_state::{CAPTURE, LAST_HLC, is_space_scoped};
 use bento_domain::vault::canonical_json;
 
@@ -69,7 +71,8 @@ pub(crate) fn session_scope<T>(
     db: &Database,
     f: impl FnOnce(&Connection) -> Result<T, DomainError>,
 ) -> Result<T, DomainError> {
-    db.transaction(|session| f(session.conn()).map_err(DbError::from)).map_err(DomainError::from)
+    db.transaction(|session| f(session.conn()).map_err(DbError::from))
+        .map_err(DomainError::from)
 }
 
 /// Run blocking database work off the async runtime (Python awaited these calls inline).
@@ -103,13 +106,18 @@ impl CaptureConfig {
         if !device_id.starts_with("dev_") {
             return None;
         }
-        Some(CaptureConfig { vault_id: vault_id.to_owned(), device_id: device_id.to_owned() })
+        Some(CaptureConfig {
+            vault_id: vault_id.to_owned(),
+            device_id: device_id.to_owned(),
+        })
     }
 }
 
 pub fn load_capture_config(conn: &Connection) -> Result<Option<CaptureConfig>, DomainError> {
     let row = conn
-        .query_row("SELECT value FROM sync_state WHERE key = ?", [CAPTURE], |row| row.get::<_, String>(0))
+        .query_row("SELECT value FROM sync_state WHERE key = ?", [CAPTURE], |row| {
+            row.get::<_, String>(0)
+        })
         .optional();
     match row {
         Ok(value) => Ok(CaptureConfig::parse(value.as_deref())),
@@ -126,7 +134,9 @@ pub fn load_capture_config(conn: &Connection) -> Result<Option<CaptureConfig>, D
 /// read-modify-write (`last_hlc`, field clocks, other `sync_state` keys): this no-op UPDATE starts the write and
 /// holds the lock until commit; the other writer waits its busy timeout.
 pub fn begin_write(conn: &Connection) -> Result<(), DomainError> {
-    conn.execute("UPDATE sync_state SET key = key WHERE 0 = 1", []).map(|_| ()).map_err(sql_error)
+    conn.execute("UPDATE sync_state SET key = key WHERE 0 = 1", [])
+        .map(|_| ())
+        .map_err(sql_error)
 }
 
 // Sync state rows
@@ -140,7 +150,9 @@ pub fn get_state(conn: &Connection, key: &str, space_id: &str) -> Result<Option<
             |row| row.get::<_, String>(0),
         )
     } else {
-        conn.query_row("SELECT value FROM sync_state WHERE key = ?", [key], |row| row.get::<_, String>(0))
+        conn.query_row("SELECT value FROM sync_state WHERE key = ?", [key], |row| {
+            row.get::<_, String>(0)
+        })
     };
     result.optional().map_err(sql_error)
 }
@@ -173,7 +185,10 @@ pub fn put_state(
 
 pub fn delete_state(conn: &Connection, key: &str, space_id: &str) -> Result<(), DomainError> {
     if is_space_scoped(key) {
-        conn.execute("DELETE FROM space_sync_state WHERE space_id = ? AND key = ?", [space_id, key])
+        conn.execute(
+            "DELETE FROM space_sync_state WHERE space_id = ? AND key = ?",
+            [space_id, key],
+        )
     } else {
         conn.execute("DELETE FROM sync_state WHERE key = ?", [key])
     }
@@ -190,7 +205,10 @@ pub fn asset_space(conn: &Connection, asset_id: Option<&str>) -> Result<String, 
         .query_row("SELECT space_id FROM assets WHERE id = ?", [asset_id], |row| row.get(0))
         .optional()
         .map_err(sql_error)?;
-    Ok(space.flatten().filter(|value| !value.is_empty()).unwrap_or_else(|| PERSONAL_SPACE_ID.to_owned()))
+    Ok(space
+        .flatten()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| PERSONAL_SPACE_ID.to_owned()))
 }
 
 /// Size of an op as published: its canonical JSON.
@@ -224,7 +242,13 @@ pub struct HlcCursor<'c> {
 
 impl<'c> HlcCursor<'c> {
     pub fn new(conn: &'c Connection, device_id: &str, now_ms: NowMs, now: Now) -> Self {
-        Self { conn, device_id: device_id.to_owned(), now_ms, now, last: None }
+        Self {
+            conn,
+            device_id: device_id.to_owned(),
+            now_ms,
+            now,
+            last: None,
+        }
     }
 
     pub fn current(&mut self, now_ms: Option<i64>) -> Result<Hlc, DomainError> {
@@ -234,7 +258,9 @@ impl<'c> HlcCursor<'c> {
         begin_write(self.conn)?;
         let stored_value: Option<String> = self
             .conn
-            .query_row("SELECT value FROM sync_state WHERE key = ?", [LAST_HLC], |row| row.get(0))
+            .query_row("SELECT value FROM sync_state WHERE key = ?", [LAST_HLC], |row| {
+                row.get(0)
+            })
             .optional()
             .map_err(sql_error)?;
         let mut stored = stored_value.as_deref().and_then(parse_hlc);
@@ -249,7 +275,11 @@ impl<'c> HlcCursor<'c> {
             }
         }
         let (physical_ms, counter) = stored.map(|hlc| (hlc.physical_ms, hlc.counter)).unwrap_or((0, 0));
-        let last = Hlc { physical_ms, counter, device_id: self.device_id.clone() };
+        let last = Hlc {
+            physical_ms,
+            counter,
+            device_id: self.device_id.clone(),
+        };
         self.last = Some(last.clone());
         Ok(last)
     }
@@ -259,7 +289,11 @@ impl<'c> HlcCursor<'c> {
         let now_ms = (self.now_ms)();
         let current = self.current(Some(now_ms))?;
         let mut candidate = hlc_tick(&current, now_ms);
-        let floor = if !after.is_empty() && trusted_clock(after, now_ms) { parse_hlc(after) } else { None };
+        let floor = if !after.is_empty() && trusted_clock(after, now_ms) {
+            parse_hlc(after)
+        } else {
+            None
+        };
         if let Some(floor) = floor {
             if candidate.format().as_str() <= after {
                 candidate = hlc_receive(&candidate, &floor, now_ms);
@@ -308,7 +342,16 @@ pub struct OpWriter<'c> {
 impl<'c> OpWriter<'c> {
     pub fn new(conn: &'c Connection, config: CaptureConfig, now_ms: NowMs, now: Now) -> Self {
         let hlc = HlcCursor::new(conn, &config.device_id, now_ms.clone(), now.clone());
-        Self { conn, config, now_ms, now, hlc, clocks: HashMap::new(), purged: HashSet::new(), count: 0 }
+        Self {
+            conn,
+            config,
+            now_ms,
+            now,
+            hlc,
+            clocks: HashMap::new(),
+            purged: HashSet::new(),
+            count: 0,
+        }
     }
 
     /// `OpWriter` with the system clock.
@@ -382,7 +425,13 @@ impl<'c> OpWriter<'c> {
                             .execute(
                                 "INSERT INTO sync_field_clocks (space_id, entity, entity_id, field, hlc) \
                                  VALUES (?, ?, ?, ?, ?)",
-                                [space_id, entity, operation.entity_id.as_str(), name.as_str(), operation.hlc.as_str()],
+                                [
+                                    space_id,
+                                    entity,
+                                    operation.entity_id.as_str(),
+                                    name.as_str(),
+                                    operation.hlc.as_str(),
+                                ],
                             )
                             .map_err(sql_error)?;
                     }
@@ -391,7 +440,13 @@ impl<'c> OpWriter<'c> {
                             .execute(
                                 "UPDATE sync_field_clocks SET hlc = ? \
                                  WHERE space_id = ? AND entity = ? AND entity_id = ? AND field = ?",
-                                [operation.hlc.as_str(), space_id, entity, operation.entity_id.as_str(), name.as_str()],
+                                [
+                                    operation.hlc.as_str(),
+                                    space_id,
+                                    entity,
+                                    operation.entity_id.as_str(),
+                                    name.as_str(),
+                                ],
                             )
                             .map_err(sql_error)?;
                     }
@@ -417,7 +472,13 @@ impl<'c> OpWriter<'c> {
                     .execute(
                         "INSERT OR IGNORE INTO sync_purged (space_id, entity, entity_id, hlc, purged_at) \
                          VALUES (?, ?, ?, ?, ?)",
-                        [space_id, entity, operation.entity_id.as_str(), operation.hlc.as_str(), now.as_str()],
+                        [
+                            space_id,
+                            entity,
+                            operation.entity_id.as_str(),
+                            operation.hlc.as_str(),
+                            now.as_str(),
+                        ],
                     )
                     .map_err(sql_error)?;
             }
@@ -455,7 +516,9 @@ pub fn load_field_clocks(
         .prepare("SELECT field, hlc FROM sync_field_clocks WHERE space_id = ? AND entity = ? AND entity_id = ?")
         .map_err(sql_error)?;
     let rows = statement
-        .query_map([space_id, entity, entity_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .query_map([space_id, entity, entity_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
         .map_err(sql_error)?;
     let mut clocks = BTreeMap::new();
     for row in rows {
@@ -468,17 +531,26 @@ pub fn load_field_clocks(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sync::test_support::{memory_db, NOW};
+    use crate::sync::test_support::{NOW, memory_db};
     use std::sync::Mutex;
 
     #[test]
     fn capture_config_needs_a_vault_and_a_dev_device() {
         assert_eq!(
             CaptureConfig::parse(Some(r#"{"vault_id": "v", "device_id": "dev_a"}"#)),
-            Some(CaptureConfig { vault_id: "v".into(), device_id: "dev_a".into() })
+            Some(CaptureConfig {
+                vault_id: "v".into(),
+                device_id: "dev_a".into()
+            })
         );
-        assert_eq!(CaptureConfig::parse(Some(r#"{"vault_id": "v", "device_id": "x"}"#)), None);
-        assert_eq!(CaptureConfig::parse(Some(r#"{"vault_id": 1, "device_id": "dev_a"}"#)), None);
+        assert_eq!(
+            CaptureConfig::parse(Some(r#"{"vault_id": "v", "device_id": "x"}"#)),
+            None
+        );
+        assert_eq!(
+            CaptureConfig::parse(Some(r#"{"vault_id": 1, "device_id": "dev_a"}"#)),
+            None
+        );
         assert_eq!(CaptureConfig::parse(Some("not json")), None);
         assert_eq!(CaptureConfig::parse(None), None);
     }
@@ -513,7 +585,14 @@ mod tests {
     #[test]
     fn untrusted_stored_hlcs_are_reset_to_the_wall_clock() {
         let conn = memory_db();
-        put_state(&conn, LAST_HLC, "9999999999999999-000000-dev_local", &NOW, PERSONAL_SPACE_ID).unwrap();
+        put_state(
+            &conn,
+            LAST_HLC,
+            "9999999999999999-000000-dev_local",
+            &NOW,
+            PERSONAL_SPACE_ID,
+        )
+        .unwrap();
         let mut cursor = HlcCursor::new(&conn, "dev_local", Arc::new(|| 1_000), Arc::new(|| *NOW));
         assert_eq!(cursor.tick("").unwrap(), "0000000000001000-000000-dev_local");
     }
@@ -523,9 +602,22 @@ mod tests {
         let conn = memory_db();
         put_state(&conn, "last_applied_message_id", "5", &NOW, "space_a").unwrap();
         put_state(&conn, "last_hlc_other", "x", &NOW, "space_a").unwrap();
-        assert_eq!(get_state(&conn, "last_applied_message_id", "space_a").unwrap().as_deref(), Some("5"));
-        assert_eq!(get_state(&conn, "last_applied_message_id", PERSONAL_SPACE_ID).unwrap(), None);
-        assert_eq!(get_state(&conn, "last_hlc_other", PERSONAL_SPACE_ID).unwrap().as_deref(), Some("x"));
+        assert_eq!(
+            get_state(&conn, "last_applied_message_id", "space_a")
+                .unwrap()
+                .as_deref(),
+            Some("5")
+        );
+        assert_eq!(
+            get_state(&conn, "last_applied_message_id", PERSONAL_SPACE_ID).unwrap(),
+            None
+        );
+        assert_eq!(
+            get_state(&conn, "last_hlc_other", PERSONAL_SPACE_ID)
+                .unwrap()
+                .as_deref(),
+            Some("x")
+        );
         delete_state(&conn, "last_applied_message_id", "space_a").unwrap();
         assert_eq!(get_state(&conn, "last_applied_message_id", "space_a").unwrap(), None);
     }

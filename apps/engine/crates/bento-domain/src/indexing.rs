@@ -85,7 +85,10 @@ pub struct ExtractedPage {
 
 impl ExtractedPage {
     pub fn new(text: impl Into<String>, page_number: Option<i64>) -> Self {
-        Self { text: text.into(), page_number }
+        Self {
+            text: text.into(),
+            page_number,
+        }
     }
 }
 
@@ -111,7 +114,10 @@ impl ExtractedText {
     }
 
     pub fn visible_chars(&self) -> i64 {
-        self.pages.iter().map(|page| page.text.chars().filter(|c| !c.is_whitespace()).count() as i64).sum()
+        self.pages
+            .iter()
+            .map(|page| page.text.chars().filter(|c| !c.is_whitespace()).count() as i64)
+            .sum()
     }
 
     pub fn empty(&self) -> bool {
@@ -148,7 +154,10 @@ pub fn cap_extracted_pages(pages: Vec<ExtractedPage>, max_chars: usize) -> (Vec<
         let length = page.text.chars().count() as i64;
         if length > budget {
             let text: String = page.text.chars().take(budget as usize).collect();
-            kept.push(ExtractedPage { text, page_number: page.page_number });
+            kept.push(ExtractedPage {
+                text,
+                page_number: page.page_number,
+            });
             return (kept, true);
         }
         kept.push(page);
@@ -185,7 +194,9 @@ where
     if !allow_peer_assets {
         return false;
     }
-    source_kinds.into_iter().any(|kind| PEER_INDEXABLE_SOURCE_KINDS.contains(Borrow::<AssetSourceKind>::borrow(&kind)))
+    source_kinds
+        .into_iter()
+        .any(|kind| PEER_INDEXABLE_SOURCE_KINDS.contains(Borrow::<AssetSourceKind>::borrow(&kind)))
 }
 
 /// Supplemental catalog context embedded alongside an asset's own metadata and OCR text.
@@ -361,10 +372,18 @@ pub(crate) fn python_float_repr(value: f64) -> String {
         return "NaN".into();
     }
     if value.is_infinite() {
-        return if value > 0.0 { "Infinity".into() } else { "-Infinity".into() };
+        return if value > 0.0 {
+            "Infinity".into()
+        } else {
+            "-Infinity".into()
+        };
     }
     if value == 0.0 {
-        return if value.is_sign_negative() { "-0.0".into() } else { "0.0".into() };
+        return if value.is_sign_negative() {
+            "-0.0".into()
+        } else {
+            "0.0".into()
+        };
     }
     let scientific = format!("{value:e}");
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
@@ -383,7 +402,11 @@ pub(crate) fn python_float_repr(value: f64) -> String {
         };
         format!("{sign}{body}")
     } else {
-        let fraction = if digits.len() > 1 { format!("{}.{}", &digits[..1], &digits[1..]) } else { digits.clone() };
+        let fraction = if digits.len() > 1 {
+            format!("{}.{}", &digits[..1], &digits[1..])
+        } else {
+            digits.clone()
+        };
         let exp_sign = if exponent < 0 { '-' } else { '+' };
         format!("{sign}{fraction}e{exp_sign}{:02}", exponent.abs())
     }
@@ -415,7 +438,12 @@ pub fn sha1_hex(data: &[u8]) -> String {
                 40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1B_BCDC),
                 _ => (b ^ c ^ d, 0xCA62_C1D6),
             };
-            let temp = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(*word);
+            let temp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(*word);
             e = d;
             d = c;
             c = b.rotate_left(30);
@@ -479,8 +507,14 @@ mod tests {
     fn ocr_block_id_is_stable_and_distinct() {
         let expected = &sha1_hex(b"asset-1:page.png:0")[..16];
         assert_eq!(ocr_block_id("asset-1", "page.png", 0), format!("ocr_{expected}"));
-        assert_eq!(ocr_block_id("asset-1", "page.png", 0), ocr_block_id("asset-1", "page.png", 0));
-        assert_ne!(ocr_block_id("asset-1", "page.png", 1), ocr_block_id("asset-1", "page.png", 0));
+        assert_eq!(
+            ocr_block_id("asset-1", "page.png", 0),
+            ocr_block_id("asset-1", "page.png", 0)
+        );
+        assert_ne!(
+            ocr_block_id("asset-1", "page.png", 1),
+            ocr_block_id("asset-1", "page.png", 0)
+        );
     }
 
     #[test]
@@ -493,7 +527,11 @@ mod tests {
     fn local_device_asset_is_always_indexable() {
         let asset = default_asset(Some(AssetOrigin::Device));
         for allow in [false, true] {
-            for kinds in [vec![], vec![AssetSourceKind::Telegram], vec![AssetSourceKind::PhoneFolder]] {
+            for kinds in [
+                vec![],
+                vec![AssetSourceKind::Telegram],
+                vec![AssetSourceKind::PhoneFolder],
+            ] {
                 assert!(can_index_asset(&asset, &kinds, allow));
             }
         }
@@ -527,13 +565,21 @@ mod tests {
         for kind in PEER_INDEXABLE_SOURCE_KINDS {
             assert!(can_index_asset(&peer, [*kind], true));
         }
-        assert!(can_index_asset(&peer, [AssetSourceKind::Telegram, AssetSourceKind::PhoneFolder], true));
+        assert!(can_index_asset(
+            &peer,
+            [AssetSourceKind::Telegram, AssetSourceKind::PhoneFolder],
+            true
+        ));
     }
 
     #[test]
     fn format_includes_enriched_fields_and_context() {
-        let mut asset =
-            make_asset("factura_luz.png", Some("Screenshot_20260512_1830.png"), "image/png", None);
+        let mut asset = make_asset(
+            "factura_luz.png",
+            Some("Screenshot_20260512_1830.png"),
+            "image/png",
+            None,
+        );
         asset.metadata.taken_local = Some("2026-05-12T18:30:45".into());
         asset.metadata.taken_at = Some(Utc.with_ymd_and_hms(2026, 5, 11, 22, 0, 0).unwrap());
         asset.metadata.media_subtype = Some(MediaSubtype::Screenshot);
@@ -569,7 +615,12 @@ mod tests {
 
     #[test]
     fn format_deduplicates_identical_filenames() {
-        let asset = make_asset("playa_verano.jpg", Some("playa_verano.jpg"), "image/jpeg", Some(AssetOrigin::Device));
+        let asset = make_asset(
+            "playa_verano.jpg",
+            Some("playa_verano.jpg"),
+            "image/jpeg",
+            Some(AssetOrigin::Device),
+        );
         assert_eq!(format_asset_metadata_text(&asset, None), "playa_verano.jpg image/jpeg");
     }
 
@@ -602,7 +653,10 @@ mod tests {
             ("downloads", "Descargas"),
             ("custom_bucket", "custom_bucket"),
         ] {
-            let context = AssetIndexingMetadata { source_bucket_kinds: vec![bucket.into()], ..Default::default() };
+            let context = AssetIndexingMetadata {
+                source_bucket_kinds: vec![bucket.into()],
+                ..Default::default()
+            };
             let text = format_asset_metadata_text(&default_asset(Some(AssetOrigin::Device)), Some(&context));
             assert!(text.contains(label));
         }
@@ -634,14 +688,21 @@ mod tests {
         assert!(supports_text_extraction("application/PDF"));
         assert!(!supports_text_extraction("image/png"));
         let extracted = ExtractedText {
-            pages: vec![ExtractedPage::new("hello world", Some(1)), ExtractedPage::new("  ", Some(2))],
+            pages: vec![
+                ExtractedPage::new("hello world", Some(1)),
+                ExtractedPage::new("  ", Some(2)),
+            ],
             pages_read: 2,
             truncated: false,
         };
         assert_eq!(extracted.text(), "hello world");
         assert_eq!(extracted.visible_chars(), 10);
         assert!(!usable_text_layer(&extracted));
-        let rich = ExtractedText { pages: vec![ExtractedPage::new("x".repeat(40), Some(1))], pages_read: 2, ..extracted };
+        let rich = ExtractedText {
+            pages: vec![ExtractedPage::new("x".repeat(40), Some(1))],
+            pages_read: 2,
+            ..extracted
+        };
         assert!(usable_text_layer(&rich));
         assert!(!usable_text_layer(&ExtractedText::default()));
     }
@@ -651,7 +712,10 @@ mod tests {
         let pages = vec![ExtractedPage::new("abcd", Some(1)), ExtractedPage::new("efgh", Some(2))];
         let (kept, cut) = cap_extracted_pages(pages.clone(), 6);
         assert!(cut);
-        assert_eq!(kept, vec![ExtractedPage::new("abcd", Some(1)), ExtractedPage::new("ef", Some(2))]);
+        assert_eq!(
+            kept,
+            vec![ExtractedPage::new("abcd", Some(1)), ExtractedPage::new("ef", Some(2))]
+        );
         let (kept, cut) = cap_extracted_pages(pages.clone(), 8);
         assert!(!cut);
         assert_eq!(kept, pages);

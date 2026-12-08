@@ -2,15 +2,15 @@
 //!
 //! Agent helpers: command catalog, the packaged agent guide, and a raw authenticated API call.
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::app::cli_version;
-use crate::catalog::{arg, catalog_document, ArgOptions, Command};
+use crate::catalog::{ArgOptions, Command, arg, catalog_document};
 use crate::client::{decode_json, unreachable};
 use crate::commands::backup::expand_user;
 use crate::commands::common::{list, map_of, s};
 use crate::context::Context;
-use crate::errors::{usage, CliError};
+use crate::errors::{CliError, usage};
 use crate::i18n::py_str;
 use crate::output::Output;
 
@@ -25,7 +25,11 @@ pub async fn commands_handler(ctx: &mut Context) -> Result<i32, CliError> {
     ctx.out.result(&document, |out, doc| {
         let commands = list(doc, "commands");
         let name_of = |command: &Value| command.get("name").map(py_str).unwrap_or_default();
-        let width = commands.iter().map(|command| name_of(command).chars().count()).max().unwrap_or(0);
+        let width = commands
+            .iter()
+            .map(|command| name_of(command).chars().count())
+            .max()
+            .unwrap_or(0);
         for command in &commands {
             let name = name_of(command);
             let padding = " ".repeat(width.saturating_sub(name.chars().count()));
@@ -58,7 +62,10 @@ fn body(value: Option<&str>) -> Result<Option<Value>, CliError> {
     };
     let raw = match value.strip_prefix('@') {
         Some(path) => std::fs::read_to_string(expand_user(path)).map_err(|error| {
-            usage("--data must be JSON (or @file with JSON)", map_of(vec![("reason", s(error.kind().to_string()))]))
+            usage(
+                "--data must be JSON (or @file with JSON)",
+                map_of(vec![("reason", s(error.kind().to_string()))]),
+            )
         })?,
         None => value.to_owned(),
     };
@@ -89,21 +96,38 @@ pub async fn api(ctx: &mut Context) -> Result<i32, CliError> {
         ));
     }
     let raw_path = ctx.flag_str("path").unwrap_or_default();
-    let path = if raw_path.starts_with('/') { raw_path } else { format!("/{raw_path}") };
+    let path = if raw_path.starts_with('/') {
+        raw_path
+    } else {
+        format!("/{raw_path}")
+    };
     let data = ctx.flag_str("data");
     let request_body = body(data.as_deref())?;
     let verbose = ctx.flag_bool("verbose");
     let client = ctx.api().await?;
     if verbose {
         // The bearer token is never shown.
-        let shown = if path.starts_with("/api") { path.clone() } else { format!("/api{path}") };
+        let shown = if path.starts_with("/api") {
+            path.clone()
+        } else {
+            format!("/api{path}")
+        };
         let has_token = ctx.target().await?.token.is_some_and(|token| !token.is_empty());
-        ctx.out.write_stderr(&format!("> {method} {}{shown}\n", client.base_url));
-        ctx.out.write_stderr(if has_token { "> Authorization: Bearer [redacted]\n" } else { "" });
+        ctx.out
+            .write_stderr(&format!("> {method} {}{shown}\n", client.base_url));
+        ctx.out.write_stderr(if has_token {
+            "> Authorization: Bearer [redacted]\n"
+        } else {
+            ""
+        });
         ctx.out.write_stderr("> X-Bento-Client: web\n");
     }
     let params = query(&ctx.flag_list("query"))?;
-    let params = if params.is_empty() { None } else { Some(Value::Object(params)) };
+    let params = if params.is_empty() {
+        None
+    } else {
+        Some(Value::Object(params))
+    };
     let response = client.send(&method, &path, params, request_body, None, true).await?;
     let status = response.status().as_u16();
     let content_type = response
@@ -115,9 +139,16 @@ pub async fn api(ctx: &mut Context) -> Result<i32, CliError> {
     if verbose {
         ctx.out.write_stderr(&format!("< {status} {content_type}\n"));
     }
-    let content = response.bytes().await.map_err(|_| unreachable(&client.base_url, Some("ReadError")))?;
+    let content = response
+        .bytes()
+        .await
+        .map_err(|_| unreachable(&client.base_url, Some("ReadError")))?;
     if content_type.contains("json") || content.is_empty() {
-        let value = if content.is_empty() { Value::Null } else { decode_json(&content) };
+        let value = if content.is_empty() {
+            Value::Null
+        } else {
+            decode_json(&content)
+        };
         ctx.out.json(&value);
     } else {
         ctx.out.write_stdout_bytes(&content);
@@ -153,25 +184,51 @@ pub fn commands() -> Vec<Command> {
             summary_es: "Llamada directa y autenticada a la API local",
             runnable: true,
             args: vec![
-                arg(&["method"], "HTTP method", "Método HTTP", ArgOptions { metavar: Some("METHOD"), ..Default::default() }),
+                arg(
+                    &["method"],
+                    "HTTP method",
+                    "Método HTTP",
+                    ArgOptions {
+                        metavar: Some("METHOD"),
+                        ..Default::default()
+                    },
+                ),
                 arg(
                     &["path"],
                     "Path under /api (e.g. /drive/items)",
                     "Ruta bajo /api (p. ej. /drive/items)",
-                    ArgOptions { metavar: Some("PATH"), ..Default::default() },
+                    ArgOptions {
+                        metavar: Some("PATH"),
+                        ..Default::default()
+                    },
                 ),
-                arg(&["--data"], "JSON body or @file", "Cuerpo JSON o @archivo", ArgOptions { metavar: Some("JSON"), ..Default::default() }),
+                arg(
+                    &["--data"],
+                    "JSON body or @file",
+                    "Cuerpo JSON o @archivo",
+                    ArgOptions {
+                        metavar: Some("JSON"),
+                        ..Default::default()
+                    },
+                ),
                 arg(
                     &["--query"],
                     "Query parameter (repeatable)",
                     "Parámetro de consulta (repetible)",
-                    ArgOptions { action: Some("append"), metavar: Some("K=V"), ..Default::default() },
+                    ArgOptions {
+                        action: Some("append"),
+                        metavar: Some("K=V"),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["--verbose"],
                     "Show the request on stderr (token redacted)",
                     "Muestra la petición en stderr (sin el token)",
-                    ArgOptions { action: Some("store_true"), ..Default::default() },
+                    ArgOptions {
+                        action: Some("store_true"),
+                        ..Default::default()
+                    },
                 ),
             ],
             output: "ApiResponse",
@@ -202,7 +259,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("body.json");
         std::fs::write(&file, "[1, 2]").unwrap();
-        assert_eq!(body(Some(&format!("@{}", file.display()))).unwrap(), Some(json!([1, 2])));
+        assert_eq!(
+            body(Some(&format!("@{}", file.display()))).unwrap(),
+            Some(json!([1, 2]))
+        );
     }
 
     #[test]
@@ -213,10 +273,22 @@ mod tests {
     #[tokio::test]
     async fn requests_carry_token_and_client_header_and_verbose_redacts() {
         let api = FakeApi::start().await;
-        api.on("GET", "/drive/items", vec![json!({"items": [], "next_cursor": null, "breadcrumbs": []}).into()]);
+        api.on(
+            "GET",
+            "/drive/items",
+            vec![json!({"items": [], "next_cursor": null, "breadcrumbs": []}).into()],
+        );
         let result = api
             .cli_env(
-                &["api", "GET", "/drive/items", "--query", "limit=5", "--verbose", "--json"],
+                &[
+                    "api",
+                    "GET",
+                    "/drive/items",
+                    "--query",
+                    "limit=5",
+                    "--verbose",
+                    "--json",
+                ],
                 "",
                 &[("BENTO_API_TOKEN", "s3cr3t-token-value")],
             )

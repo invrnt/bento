@@ -33,9 +33,9 @@ use super::client::{MAX_CHUNK_SIZE, MtprotoClient, input_peer_of_chat, marked_in
 use super::errors::{MtprotoError, is_flood_domain_error, storage_unavailable};
 use super::media::{media_of, own_reactions};
 use super::messages::{
-    RawMessage, cached_photo_bytes, delete_messages, file_location, full_channel, get_message, iter_dialogs,
-    message_document, message_file, messages_after, pin_message, send_document, send_text, timestamp,
-    unpin_message, updates_entities, DialogEntity, HISTORY_BATCH,
+    DialogEntity, HISTORY_BATCH, RawMessage, cached_photo_bytes, delete_messages, file_location, full_channel,
+    get_message, iter_dialogs, message_document, message_file, messages_after, pin_message, send_document, send_text,
+    timestamp, unpin_message, updates_entities,
 };
 use super::session::MtprotoSession;
 use super::upload::upload_bytes;
@@ -61,7 +61,11 @@ pub struct MtprotoVaultTransport {
 
 impl MtprotoVaultTransport {
     pub fn new(session: Arc<MtprotoSession>) -> Self {
-        Self { session, activity: Arc::new(Notify::new()), watched: parking_lot::Mutex::new(None) }
+        Self {
+            session,
+            activity: Arc::new(Notify::new()),
+            watched: parking_lot::Mutex::new(None),
+        }
     }
 
     pub fn session(&self) -> &Arc<MtprotoSession> {
@@ -90,15 +94,29 @@ impl MtprotoVaultTransport {
     ) -> Result<Vec<(VaultChannelCandidate, tl::enums::InputPeer)>, MtprotoError> {
         let mut found = Vec::new();
         for dialog in iter_dialogs(client, None).await? {
-            let DialogEntity::Channel { broadcast, creator, title } = &dialog.entity else { continue };
+            let DialogEntity::Channel {
+                broadcast,
+                creator,
+                title,
+            } = &dialog.entity
+            else {
+                continue;
+            };
             if !broadcast || !creator || !title.starts_with(VAULT_TITLE_PREFIX) {
                 continue;
             }
-            let Some(peer) = dialog.input_peer.clone() else { continue };
+            let Some(peer) = dialog.input_peer.clone() else {
+                continue;
+            };
             let full = full_channel(client, &peer).await?;
             self.session.remember_peer(dialog.id, peer.clone());
             found.push((
-                VaultChannelCandidate { channel_id: dialog.id, title: title.clone(), about: full.about, creator: true },
+                VaultChannelCandidate {
+                    channel_id: dialog.id,
+                    title: title.clone(),
+                    about: full.about,
+                    creator: true,
+                },
                 peer,
             ));
         }
@@ -180,19 +198,30 @@ impl MtprotoVaultTransport {
             .map(|(role, _, peer)| {
                 tl::types::InputFolderPeer {
                     peer: peer.clone(),
-                    folder_id: if *role == VaultChannelRole::Inbox { 0 } else { ARCHIVE_FOLDER_ID },
+                    folder_id: if *role == VaultChannelRole::Inbox {
+                        0
+                    } else {
+                        ARCHIVE_FOLDER_ID
+                    },
                 }
                 .into()
             })
             .collect();
         cosmetic(
-            client.invoke(&tl::functions::folders::EditPeerFolders { folder_peers }).await.map(|_| ()),
+            client
+                .invoke(&tl::functions::folders::EditPeerFolders { folder_peers })
+                .await
+                .map(|_| ()),
             "archive",
         )?;
         let peers: Vec<tl::enums::InputPeer> = existing.iter().map(|(_, _, peer)| peer.clone()).collect();
         cosmetic(add_to_folder(client, &peers).await, "folder")?;
         let id_of = |role: VaultChannelRole| {
-            existing.iter().find(|(known, _, _)| *known == role).map(|(_, id, _)| *id).unwrap_or_default()
+            existing
+                .iter()
+                .find(|(known, _, _)| *known == role)
+                .map(|(_, id, _)| *id)
+                .unwrap_or_default()
         };
         Ok(VaultLayout {
             vault_id: vault_id.to_string(),
@@ -204,7 +233,9 @@ impl MtprotoVaultTransport {
 
     fn watch(&self, client: &MtprotoClient, chats: HashSet<i64>) {
         let mut watched = self.watched.lock();
-        let current = watched.as_ref().is_some_and(|known| known.client.same(client) && known.chats == chats);
+        let current = watched
+            .as_ref()
+            .is_some_and(|known| known.client.same(client) && known.chats == chats);
         if current {
             return;
         }
@@ -212,14 +243,20 @@ impl MtprotoVaultTransport {
             previous.client.remove_channel_listener(previous.listener);
         }
         let listener = client.add_channel_listener(chats.clone(), Arc::clone(&self.activity));
-        *watched = Some(Watched { client: client.clone(), chats, listener });
+        *watched = Some(Watched {
+            client: client.clone(),
+            chats,
+            listener,
+        });
     }
 }
 
 #[async_trait]
 impl VaultTransportPort for MtprotoVaultTransport {
     async fn find_vaults(&self) -> Result<Vec<VaultLayout>, DomainError> {
-        self.session.call(|client| async move { self.find_vaults_with(&client).await }).await
+        self.session
+            .call(|client| async move { self.find_vaults_with(&client).await })
+            .await
     }
 
     async fn create_vault(&self, vault_id: &str, on_channel: Option<OnChannel>) -> Result<VaultLayout, DomainError> {
@@ -253,7 +290,10 @@ impl VaultTransportPort for MtprotoVaultTransport {
                     return Ok(None);
                 }
                 if edited(&message) {
-                    warn!("Integrity: the pinned vault header {} was edited; it is ignored", message.id);
+                    warn!(
+                        "Integrity: the pinned vault header {} was edited; it is ignored",
+                        message.id
+                    );
                     return Ok(None);
                 }
                 Ok(Some(message.message.clone()).filter(|text| !text.is_empty()))
@@ -502,7 +542,12 @@ impl VaultTransportPort for MtprotoVaultTransport {
                         add_to_recent: false,
                         peer: channel,
                         msg_id: message_id as i32,
-                        reaction: Some(vec![tl::types::ReactionEmoji { emoticon: emoji.to_string() }.into()]),
+                        reaction: Some(vec![
+                            tl::types::ReactionEmoji {
+                                emoticon: emoji.to_string(),
+                            }
+                            .into(),
+                        ]),
                     })
                     .await;
                 match result {
@@ -545,11 +590,21 @@ async fn add_to_folder(client: &MtprotoClient, peers: &[tl::enums::InputPeer]) -
         Some(folder) => {
             let known: HashSet<Option<i64>> = folder.include_peers.iter().map(marked_input_peer_id).collect();
             let mut include = folder.include_peers.clone();
-            include.extend(peers.iter().filter(|peer| !known.contains(&marked_input_peer_id(peer))).cloned());
+            include.extend(
+                peers
+                    .iter()
+                    .filter(|peer| !known.contains(&marked_input_peer_id(peer)))
+                    .cloned(),
+            );
             if include.len() == folder.include_peers.len() {
                 return Ok(());
             }
-            (folder.id, include, folder.pinned_peers.clone(), folder.exclude_peers.clone())
+            (
+                folder.id,
+                include,
+                folder.pinned_peers.clone(),
+                folder.exclude_peers.clone(),
+            )
         }
         None => {
             let used: HashSet<i32> = filters
@@ -581,8 +636,11 @@ async fn add_to_folder(client: &MtprotoClient, peers: &[tl::enums::InputPeer]) -
                     exclude_archived: false,
                     title_noanimate: false,
                     id: filter_id,
-                    title: tl::types::TextWithEntities { text: CHAT_FOLDER_TITLE.to_string(), entities: Vec::new() }
-                        .into(),
+                    title: tl::types::TextWithEntities {
+                        text: CHAT_FOLDER_TITLE.to_string(),
+                        entities: Vec::new(),
+                    }
+                    .into(),
                     emoticon: None,
                     color: None,
                     pinned_peers: pinned,
@@ -927,9 +985,12 @@ mod tests {
     #[test]
     fn cosmetic_steps_skip_refusals_but_not_floods() {
         let rpc = |code: i32, message: &str| {
-            Err(MtprotoError::Invocation(InvocationError::Rpc(grammers_mtsender::RpcError::from(
-                tl::types::RpcError { error_code: code, error_message: message.to_string() },
-            ))))
+            Err(MtprotoError::Invocation(InvocationError::Rpc(
+                grammers_mtsender::RpcError::from(tl::types::RpcError {
+                    error_code: code,
+                    error_message: message.to_string(),
+                }),
+            )))
         };
         assert!(cosmetic(rpc(400, "CHAT_ADMIN_REQUIRED"), "mute").is_ok());
         assert!(cosmetic(rpc(420, "FLOOD_WAIT_5"), "mute").is_err());

@@ -8,7 +8,7 @@ use bento_domain::errors::DomainError;
 use bento_ports::pairing::DeviceRepositoryPort;
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{get_model, query_models, DeviceModel, Model};
+use crate::db::models::{DeviceModel, Model, get_model, query_models};
 use crate::repositories::mappers::{device_from_model, device_to_model};
 
 #[derive(Clone)]
@@ -22,14 +22,28 @@ impl SQLiteDeviceRepository {
     }
 
     pub fn list_sync(&self, include_removed: bool) -> Result<Vec<Device>, DbError> {
-        let filter = if include_removed { "" } else { " WHERE devices.removed_at IS NULL" };
-        let sql = format!("{}{filter} ORDER BY devices.added_at, devices.id", DeviceModel::select_sql());
-        self.db.with_conn(|conn| Ok(query_models::<DeviceModel>(conn, &sql, &[])?.iter().map(device_from_model).collect()))
+        let filter = if include_removed {
+            ""
+        } else {
+            " WHERE devices.removed_at IS NULL"
+        };
+        let sql = format!(
+            "{}{filter} ORDER BY devices.added_at, devices.id",
+            DeviceModel::select_sql()
+        );
+        self.db.with_conn(|conn| {
+            Ok(query_models::<DeviceModel>(conn, &sql, &[])?
+                .iter()
+                .map(device_from_model)
+                .collect())
+        })
     }
 
     pub fn get_sync(&self, device_id: &str) -> Result<Option<Device>, DbError> {
         self.db.with_conn(|conn| {
-            Ok(get_model::<DeviceModel>(conn, &[Value::Text(device_id.to_string())])?.as_ref().map(device_from_model))
+            Ok(get_model::<DeviceModel>(conn, &[Value::Text(device_id.to_string())])?
+                .as_ref()
+                .map(device_from_model))
         })
     }
 

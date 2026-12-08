@@ -37,21 +37,36 @@ impl DesktopSecurityConfig {
     /// The per-launch token comes from the process-private holder (the sidecar launcher moves it out of the
     /// environment), falling back to `environ` for embedders and tests.
     pub fn from_environ(environ: &HashMap<String, String>) -> Result<Self, String> {
-        let token = process_secrets::get(TOKEN_ENV).or_else(|| environ.get(TOKEN_ENV).cloned()).unwrap_or_default();
-        let cli_token =
-            process_secrets::get(CLI_TOKEN_ENV).or_else(|| environ.get(CLI_TOKEN_ENV).cloned()).unwrap_or_default();
+        let token = process_secrets::get(TOKEN_ENV)
+            .or_else(|| environ.get(TOKEN_ENV).cloned())
+            .unwrap_or_default();
+        let cli_token = process_secrets::get(CLI_TOKEN_ENV)
+            .or_else(|| environ.get(CLI_TOKEN_ENV).cloned())
+            .unwrap_or_default();
         let origin = environ.get(ORIGIN_ENV).cloned().unwrap_or_default();
         if token.chars().count() < MIN_TOKEN_LENGTH {
-            return Err(format!("{TOKEN_ENV} must contain at least {MIN_TOKEN_LENGTH} characters in desktop mode"));
+            return Err(format!(
+                "{TOKEN_ENV} must contain at least {MIN_TOKEN_LENGTH} characters in desktop mode"
+            ));
         }
         if !cli_token.trim().is_empty() && cli_token.chars().count() < MIN_TOKEN_LENGTH {
-            return Err(format!("{CLI_TOKEN_ENV} must contain at least {MIN_TOKEN_LENGTH} characters"));
+            return Err(format!(
+                "{CLI_TOKEN_ENV} must contain at least {MIN_TOKEN_LENGTH} characters"
+            ));
         }
         if !valid_origin(&origin) {
             return Err(format!("{ORIGIN_ENV} must contain one exact origin in desktop mode"));
         }
-        let cli_token = if cli_token.trim().is_empty() { None } else { Some(cli_token) };
-        Ok(Self { token, origin, cli_token })
+        let cli_token = if cli_token.trim().is_empty() {
+            None
+        } else {
+            Some(cli_token)
+        };
+        Ok(Self {
+            token,
+            origin,
+            cli_token,
+        })
     }
 }
 
@@ -59,7 +74,11 @@ impl DesktopSecurityConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
     Allow,
-    Reject { status: u16, code: &'static str, authenticate: bool },
+    Reject {
+        status: u16,
+        code: &'static str,
+        authenticate: bool,
+    },
 }
 
 /// Authenticate every desktop API request and WebSocket handshake without retaining secrets in app state.
@@ -92,21 +111,35 @@ impl DesktopSecurityMiddleware {
         let credential = bearer_credential(headers);
         let has_origin = headers.contains_key(header::ORIGIN);
         if let Some(cli_token) = &self.cli_token {
-            let is_cli_token = credential.as_ref().is_some_and(|credential| compare_digest(credential, cli_token));
+            let is_cli_token = credential
+                .as_ref()
+                .is_some_and(|credential| compare_digest(credential, cli_token));
             if is_cli_token && !has_origin {
                 return Decision::Allow;
             }
             if is_cli_token {
-                return Decision::Reject { status: 403, code: "desktop_origin_rejected", authenticate: false };
+                return Decision::Reject {
+                    status: 403,
+                    code: "desktop_origin_rejected",
+                    authenticate: false,
+                };
             }
             if !has_origin {
-                return Decision::Reject { status: 401, code: "desktop_auth_required", authenticate: true };
+                return Decision::Reject {
+                    status: 401,
+                    code: "desktop_auth_required",
+                    authenticate: true,
+                };
             }
         }
         let origin_ok = unique_header(headers, header::ORIGIN.as_str())
             .is_some_and(|origin| compare_digest(origin.as_bytes(), &self.origin));
         if !origin_ok {
-            return Decision::Reject { status: 403, code: "desktop_origin_rejected", authenticate: false };
+            return Decision::Reject {
+                status: 403,
+                code: "desktop_origin_rejected",
+                authenticate: false,
+            };
         }
         // Browser CORS preflight requests cannot carry the requested bearer token.
         // Exact-origin validation still prevents an untrusted renderer from probing it.
@@ -115,7 +148,11 @@ impl DesktopSecurityMiddleware {
         }
         match credential {
             Some(credential) if compare_digest(&credential, &self.token) => Decision::Allow,
-            _ => Decision::Reject { status: 401, code: "desktop_auth_required", authenticate: true },
+            _ => Decision::Reject {
+                status: 401,
+                code: "desktop_auth_required",
+                authenticate: true,
+            },
         }
     }
 }
@@ -124,7 +161,11 @@ impl RequestGate for DesktopSecurityMiddleware {
     fn check(&self, request: &GateRequest<'_>) -> Option<Response> {
         match self.decide(request.method, request.headers, request.websocket) {
             Decision::Allow => None,
-            Decision::Reject { status, code, authenticate } => {
+            Decision::Reject {
+                status,
+                code,
+                authenticate,
+            } => {
                 if request.websocket {
                     // Closing before accepting makes the server answer the handshake with 403.
                     return Some(websocket_denial());
@@ -160,7 +201,11 @@ fn valid_origin(value: &str) -> bool {
     };
     // `urlsplit`: scheme and netloc present, no credentials, empty path, no query or fragment.
     let netloc_present = parsed.host_str().is_some_and(|host| !host.is_empty());
-    let raw_path = value.splitn(2, "://").nth(1).map(|rest| rest.find('/').map(|i| &rest[i..]).unwrap_or("")).unwrap_or("");
+    let raw_path = value
+        .splitn(2, "://")
+        .nth(1)
+        .map(|rest| rest.find('/').map(|i| &rest[i..]).unwrap_or(""))
+        .unwrap_or("");
     netloc_present
         && parsed.username().is_empty()
         && parsed.password().is_none()
@@ -192,7 +237,10 @@ mod tests {
             map.insert(header::ORIGIN, HeaderValue::from_str(origin).unwrap());
         }
         if let Some(bearer) = bearer {
-            map.insert(header::AUTHORIZATION, HeaderValue::from_str(&format!("Bearer {bearer}")).unwrap());
+            map.insert(
+                header::AUTHORIZATION,
+                HeaderValue::from_str(&format!("Bearer {bearer}")).unwrap(),
+            );
         }
         map
     }
@@ -200,21 +248,38 @@ mod tests {
     #[test]
     fn renderer_and_cli_paths() {
         let gate = gate(true);
-        assert_eq!(gate.decide(&Method::GET, &headers(Some(ORIGIN), Some(TOKEN)), false), Decision::Allow);
-        assert_eq!(gate.decide(&Method::GET, &headers(None, Some(CLI)), false), Decision::Allow);
+        assert_eq!(
+            gate.decide(&Method::GET, &headers(Some(ORIGIN), Some(TOKEN)), false),
+            Decision::Allow
+        );
+        assert_eq!(
+            gate.decide(&Method::GET, &headers(None, Some(CLI)), false),
+            Decision::Allow
+        );
         assert!(matches!(
             gate.decide(&Method::GET, &headers(Some(ORIGIN), Some(CLI)), false),
-            Decision::Reject { status: 403, code: "desktop_origin_rejected", .. }
+            Decision::Reject {
+                status: 403,
+                code: "desktop_origin_rejected",
+                ..
+            }
         ));
         assert!(matches!(
             gate.decide(&Method::GET, &headers(None, Some(TOKEN)), false),
-            Decision::Reject { status: 401, code: "desktop_auth_required", authenticate: true }
+            Decision::Reject {
+                status: 401,
+                code: "desktop_auth_required",
+                authenticate: true
+            }
         ));
         assert!(matches!(
             gate.decide(&Method::GET, &headers(Some("https://evil.example"), Some(TOKEN)), false),
             Decision::Reject { status: 403, .. }
         ));
-        assert_eq!(gate.decide(&Method::OPTIONS, &headers(Some(ORIGIN), None), false), Decision::Allow);
+        assert_eq!(
+            gate.decide(&Method::OPTIONS, &headers(Some(ORIGIN), None), false),
+            Decision::Allow
+        );
         assert!(matches!(
             gate.decide(&Method::GET, &headers(Some(ORIGIN), None), false),
             Decision::Reject { status: 401, .. }
@@ -226,7 +291,11 @@ mod tests {
         let gate = gate(false);
         assert!(matches!(
             gate.decide(&Method::GET, &headers(None, Some(CLI)), false),
-            Decision::Reject { status: 403, code: "desktop_origin_rejected", .. }
+            Decision::Reject {
+                status: 403,
+                code: "desktop_origin_rejected",
+                ..
+            }
         ));
     }
 

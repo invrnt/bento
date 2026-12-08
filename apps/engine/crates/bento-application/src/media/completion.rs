@@ -51,7 +51,11 @@ impl ProcessingCompletionService {
         let Some(asset) = self.assets.get(asset_id).await? else {
             return Ok(None);
         };
-        if self.jobs.has_active(&asset.id, &processing_job_types(), finished_job_id).await? {
+        if self
+            .jobs
+            .has_active(&asset.id, &processing_job_types(), finished_job_id)
+            .await?
+        {
             return Ok(Some(asset));
         }
         let settled = asset.finish_processing(self.clock.now(), failed);

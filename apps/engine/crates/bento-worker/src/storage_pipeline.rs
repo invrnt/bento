@@ -9,18 +9,18 @@ use serde_json::{Map, Value};
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
-use bento_application::backup::{ScanDebouncer, BACKUP_UPLOAD_BATCH, MEDIA_SYNC_SOURCE_ID};
+use bento_application::backup::{BACKUP_UPLOAD_BATCH, MEDIA_SYNC_SOURCE_ID, ScanDebouncer};
 use bento_application::thumbnail_packs::{PREFETCH_MAX_BYTES, PREFETCH_MAX_PACKS};
 use bento_domain::errors::DomainError;
-use bento_domain::jobs::{default_base_delay, Job, JobType};
-use bento_domain::spaces::{job_space_id, with_space, PERSONAL_SPACE_ID};
+use bento_domain::jobs::{Job, JobType, default_base_delay};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, job_space_id, with_space};
 use bento_domain::storage::StorageBackend;
 use bento_infrastructure::storage_pipeline::StoragePipelineComponents;
 use bento_ports::backup::{FolderChangeCallback, FolderWatcherPort};
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
 
 use crate::dispatch::_safe_error;
-use crate::runtime::{monotonic_clock, SecondsClock};
+use crate::runtime::{SecondsClock, monotonic_clock};
 
 const LOGGER: &str = "bento.worker.storage_pipeline";
 
@@ -94,7 +94,10 @@ impl StoragePipelineJobHandler {
                 components.cache.evict(Some(max_bytes)).await?;
             }
             JobType::PackThumbnails => {
-                components.pack_builder.pack_pending(truthy(payload.get("force")), &job_space_id(Some(payload))).await?;
+                components
+                    .pack_builder
+                    .pack_pending(truthy(payload.get("force")), &job_space_id(Some(payload)))
+                    .await?;
             }
             other => anyhow::bail!("No storage pipeline handler for {}", other.as_str()),
         }
@@ -124,7 +127,8 @@ impl StoragePipelineJobHandler {
                     batch.push((companion, companion_blob));
                 }
                 _ => {
-                    jobs.save(&companion.fail("remote_upload job missing blob_id", clock.now(), default_base_delay())).await?;
+                    jobs.save(&companion.fail("remote_upload job missing blob_id", clock.now(), default_base_delay()))
+                        .await?;
                 }
             }
         }
@@ -143,7 +147,10 @@ impl StoragePipelineJobHandler {
             };
             match outcome {
                 // The companion retries with backoff, like a dispatched job.
-                Err(error) => jobs.save(&companion.fail(&_safe_error(&error), clock.now(), default_base_delay())).await?,
+                Err(error) => {
+                    jobs.save(&companion.fail(&_safe_error(&error), clock.now(), default_base_delay()))
+                        .await?
+                }
                 Ok(()) => jobs.save(&companion.complete(clock.now())).await?,
             }
         }
@@ -280,7 +287,11 @@ impl StoragePipelineLoop {
     /// Sleep one tick, less when a debounced source falls due sooner; a [`poke`](Self::poke) or the stop ends it
     /// early.
     async fn _wait(&self, stop: &CancellationToken) {
-        let due_in = self.debouncer.lock().unwrap_or_else(PoisonError::into_inner).next_due_in();
+        let due_in = self
+            .debouncer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .next_due_in();
         let timeout = match due_in {
             None => self.tick_seconds,
             Some(due) => self.tick_seconds.min(due),
@@ -332,18 +343,29 @@ impl StoragePipelineLoop {
         }
         if ready
             && self._due("pack_thumbnails", self.pack_interval)
-            && !components.backup_jobs.has_waiting(JobType::PackThumbnails, None).await?
+            && !components
+                .backup_jobs
+                .has_waiting(JobType::PackThumbnails, None)
+                .await?
         {
             components
                 .jobs
-                .enqueue(JobType::PackThumbnails, 1, with_space(&Map::new(), PERSONAL_SPACE_ID), EnqueueOptions::default())
+                .enqueue(
+                    JobType::PackThumbnails,
+                    1,
+                    with_space(&Map::new(), PERSONAL_SPACE_ID),
+                    EnqueueOptions::default(),
+                )
                 .await?;
         }
         if became_ready || (ready && self._due("pack_prefetch", self.prefetch_interval)) {
             if became_ready {
                 self._last.insert("pack_prefetch".to_owned(), (self.clock)());
             }
-            let prefetched = components.pack_reader.prefetch_newest(PREFETCH_MAX_PACKS, PREFETCH_MAX_BYTES).await?;
+            let prefetched = components
+                .pack_reader
+                .prefetch_newest(PREFETCH_MAX_PACKS, PREFETCH_MAX_BYTES)
+                .await?;
             if prefetched > 0 {
                 tracing::info!(target: LOGGER, "Prefetched {} newest thumbnail packs", prefetched);
             }
@@ -363,7 +385,15 @@ impl StoragePipelineLoop {
         {
             let mut payload = Map::new();
             payload.insert("expired".to_owned(), Value::Bool(true));
-            components.jobs.enqueue(JobType::TrashPurge, 7, with_space(&payload, PERSONAL_SPACE_ID), EnqueueOptions::default()).await?;
+            components
+                .jobs
+                .enqueue(
+                    JobType::TrashPurge,
+                    7,
+                    with_space(&payload, PERSONAL_SPACE_ID),
+                    EnqueueOptions::default(),
+                )
+                .await?;
         }
         if self._due("cache", self.cache_interval) {
             components.request_cache_eviction().await?;
@@ -388,13 +418,21 @@ impl StoragePipelineLoop {
             // The media-store watcher matches it to any bucket.
             sources.insert(MEDIA_SYNC_SOURCE_ID.to_owned(), MEDIA_SYNC_SOURCE_ID.to_owned());
         }
-        let gone: Vec<String> = self._watched.keys().filter(|id| !sources.contains_key(*id)).cloned().collect();
+        let gone: Vec<String> = self
+            ._watched
+            .keys()
+            .filter(|id| !sources.contains_key(*id))
+            .cloned()
+            .collect();
         for source_id in gone {
             let unwatch = watcher.clone();
             let id = source_id.clone();
             let _ = tokio::task::spawn_blocking(move || unwatch.unwatch(&id)).await;
             self._watched.remove(&source_id);
-            self.debouncer.lock().unwrap_or_else(PoisonError::into_inner).discard(&source_id);
+            self.debouncer
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .discard(&source_id);
         }
         for (source_id, path) in sources {
             if self._watched.get(&source_id) == Some(&path) {
@@ -402,7 +440,10 @@ impl StoragePipelineLoop {
             }
             let debouncer = self.debouncer.clone();
             let on_change: FolderChangeCallback = Arc::new(move |changed_source: String, absolute_path: String| {
-                debouncer.lock().unwrap_or_else(PoisonError::into_inner).add(&changed_source, &absolute_path);
+                debouncer
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .add(&changed_source, &absolute_path);
             });
             let watch = watcher.clone();
             let (id, folder) = (source_id.clone(), path.clone());
@@ -530,6 +571,9 @@ mod tests {
             error: None,
             abandoned: 0,
         };
-        assert_eq!(_blob_id(&job).unwrap_err().to_string(), "remote_upload job missing blob_id");
+        assert_eq!(
+            _blob_id(&job).unwrap_err().to_string(),
+            "remote_upload job missing blob_id"
+        );
     }
 }

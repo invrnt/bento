@@ -28,7 +28,13 @@ pub struct TelegramAccount {
 
 impl TelegramAccount {
     pub fn new(user_id: i64, display_name: impl Into<String>) -> Self {
-        Self { user_id, display_name: display_name.into(), username: None, phone_masked: None, premium: false }
+        Self {
+            user_id,
+            display_name: display_name.into(),
+            username: None,
+            phone_masked: None,
+            premium: false,
+        }
     }
 }
 

@@ -98,7 +98,9 @@ impl FilesystemModelStore {
                     if data.get("role").and_then(Value::as_str) != Some(ModelFileRole::Weights.as_str()) {
                         continue;
                     }
-                    let Some(final_path) = strip_suffix(&marker, MARKER_SUFFIX) else { continue };
+                    let Some(final_path) = strip_suffix(&marker, MARKER_SUFFIX) else {
+                        continue;
+                    };
                     if marker_matches(&final_path, &data) {
                         let size_bytes = data.get("size_bytes").and_then(Value::as_i64).unwrap_or(0);
                         found.push(InstalledModel {
@@ -122,7 +124,9 @@ impl FilesystemModelStore {
                 _ => break,
             }
         }
-        fs4::available_space(&probe).map(|free| i64::try_from(free).unwrap_or(i64::MAX)).unwrap_or(0)
+        fs4::available_space(&probe)
+            .map(|free| i64::try_from(free).unwrap_or(i64::MAX))
+            .unwrap_or(0)
     }
 
     /// The weights file is complete and matches its pinned sha256.
@@ -133,9 +137,13 @@ impl FilesystemModelStore {
     }
 
     pub fn verify_file(&self, spec: &ModelSpec, file: &ModelFile) -> bool {
-        let Ok(final_path) = self.path_for(spec, file) else { return false };
+        let Ok(final_path) = self.path_for(spec, file) else {
+            return false;
+        };
         let marker = with_suffix(&final_path, MARKER_SUFFIX);
-        let Ok(metadata) = fs::metadata(&final_path) else { return false };
+        let Ok(metadata) = fs::metadata(&final_path) else {
+            return false;
+        };
         if i64::try_from(metadata.len()).unwrap_or(-1) != file.size_bytes {
             unlink(&marker);
             return false;
@@ -166,7 +174,9 @@ impl FilesystemModelStore {
 
     /// Delete the `.part` file and its resume metadata; return the bytes freed.
     pub fn discard_partial(&self, spec: &ModelSpec, file: &ModelFile) -> i64 {
-        let Ok(part) = self.part_path_for(spec, file) else { return 0 };
+        let Ok(part) = self.part_path_for(spec, file) else {
+            return 0;
+        };
         let freed = size_of(&part);
         unlink(&part);
         if let Some(base) = strip_suffix(&part, PART_SUFFIX) {
@@ -196,7 +206,9 @@ impl FilesystemModelStore {
     /// Files that cannot be deleted right now (Windows keeps a mapped file open) are skipped; the next
     /// `remove` deletes them.
     pub fn remove(&self, spec: &ModelSpec) -> i64 {
-        let Ok(directory) = self.revision_dir(spec) else { return 0 };
+        let Ok(directory) = self.revision_dir(spec) else {
+            return 0;
+        };
         if !directory.exists() {
             return 0;
         }
@@ -209,9 +221,15 @@ impl FilesystemModelStore {
         entries.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
         let mut freed = 0_i64;
         for path in entries {
-            let Ok(metadata) = fs::symlink_metadata(&path) else { continue };
+            let Ok(metadata) = fs::symlink_metadata(&path) else {
+                continue;
+            };
             if metadata.file_type().is_symlink() || metadata.is_file() {
-                let size = if metadata.file_type().is_symlink() { 0 } else { metadata.len() as i64 };
+                let size = if metadata.file_type().is_symlink() {
+                    0
+                } else {
+                    metadata.len() as i64
+                };
                 if fs::remove_file(&path).is_ok() {
                     freed += size;
                 }
@@ -274,7 +292,11 @@ impl ModelStorePort for FilesystemModelStore {
 fn io_error(message: &str, err: &std::io::Error) -> DomainError {
     let mut details = Map::new();
     details.insert("error".to_string(), Value::String(format!("{:?}", err.kind())));
-    DomainError { code: "model_store_io".to_string(), message: message.to_string(), details }
+    DomainError {
+        code: "model_store_io".to_string(),
+        message: message.to_string(),
+        details,
+    }
 }
 
 /// `path` with every existing prefix canonicalized (like `Path.resolve(strict=False)`).
@@ -282,7 +304,9 @@ pub(crate) fn resolve_lenient(path: &Path) -> PathBuf {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
-        std::env::current_dir().map(|cwd| cwd.join(path)).unwrap_or_else(|_| path.to_path_buf())
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
     };
     let mut existing = absolute.clone();
     let mut rest: Vec<std::ffi::OsString> = Vec::new();
@@ -322,7 +346,12 @@ fn sorted_real_dirs(parent: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = match fs::read_dir(parent) {
         Ok(entries) => entries
             .filter_map(|entry| entry.ok())
-            .filter(|entry| entry.file_type().map(|t| t.is_dir() && !t.is_symlink()).unwrap_or(false))
+            .filter(|entry| {
+                entry
+                    .file_type()
+                    .map(|t| t.is_dir() && !t.is_symlink())
+                    .unwrap_or(false)
+            })
             .map(|entry| entry.path())
             .collect(),
         Err(_) => Vec::new(),
@@ -332,7 +361,9 @@ fn sorted_real_dirs(parent: &Path) -> Vec<PathBuf> {
 }
 
 fn file_name_of(path: &Path) -> String {
-    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
@@ -370,7 +401,9 @@ fn read_marker(marker: &Path) -> Option<Map<String, Value>> {
 }
 
 fn marker_matches(final_path: &Path, data: &Map<String, Value>) -> bool {
-    let Ok(metadata) = fs::metadata(final_path) else { return false };
+    let Ok(metadata) = fs::metadata(final_path) else {
+        return false;
+    };
     let size_ok = data.get("size_bytes").and_then(Value::as_i64) == Some(metadata.len() as i64);
     let mtime_ok = match (data.get("mtime_ns").and_then(Value::as_i64), mtime_ns(&metadata)) {
         (Some(stored), Some(actual)) => stored == actual,
@@ -455,7 +488,11 @@ mod tests {
         let part = store.part_path_for(&spec, spec.weights()).expect("part");
         assert_eq!(
             final_path,
-            dir.path().join("models").join(&spec.model_id).join(&spec.revision).join("tiny-model.gguf")
+            dir.path()
+                .join("models")
+                .join(&spec.model_id)
+                .join(&spec.revision)
+                .join("tiny-model.gguf")
         );
         assert_eq!(part, final_path.with_file_name("tiny-model.gguf.part"));
     }
@@ -506,10 +543,15 @@ mod tests {
         let spec = tiny_spec(&data);
         install(&store, &data);
         assert!(store.verify(&spec));
-        store.write_license(&spec, "Apache License\n", Some("notice\n")).expect("license");
+        store
+            .write_license(&spec, "Apache License\n", Some("notice\n"))
+            .expect("license");
         let part = store.part_path_for(&spec, spec.weights()).expect("part");
         fs::write(&part, vec![b'x'; 1000]).expect("part");
-        let expected: i64 = files_under(&root).iter().map(|p| fs::metadata(p).expect("meta").len() as i64).sum();
+        let expected: i64 = files_under(&root)
+            .iter()
+            .map(|p| fs::metadata(p).expect("meta").len() as i64)
+            .sum();
 
         assert_eq!(store.remove(&spec), expected);
         assert!(files_under(&root).is_empty());
@@ -542,7 +584,10 @@ mod tests {
         let spec = tiny_spec(&blob());
         store.write_license(&spec, "Apache License\n", None).expect("license");
         let directory = store.revision_dir(&spec).expect("dir");
-        assert_eq!(fs::read_to_string(directory.join(LICENSE_NAME)).expect("read"), "Apache License\n");
+        assert_eq!(
+            fs::read_to_string(directory.join(LICENSE_NAME)).expect("read"),
+            "Apache License\n"
+        );
         assert!(!directory.join(NOTICE_NAME).exists());
     }
 

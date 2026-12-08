@@ -33,7 +33,9 @@ pub struct AccountService {
 
 impl std::fmt::Debug for AccountService {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AccountService").field("authorized", &*self.authorized.lock()).finish_non_exhaustive()
+        f.debug_struct("AccountService")
+            .field("authorized", &*self.authorized.lock())
+            .finish_non_exhaustive()
     }
 }
 
@@ -51,7 +53,12 @@ impl AccountService {
         jobs: Option<Arc<dyn JobQueuePort>>,
         on_change: Option<ChangeListener>,
     ) -> Self {
-        Self { resolve: account, jobs, on_change, authorized: Mutex::new(None) }
+        Self {
+            resolve: account,
+            jobs,
+            on_change,
+            authorized: Mutex::new(None),
+        }
     }
 
     /// Advance a pending login (a new QR token replaces an expired one) and report the state.
@@ -114,7 +121,10 @@ impl AccountService {
                 JobType::AccountReload,
                 JobPriority::BlobAsset as i64,
                 Map::new(),
-                EnqueueOptions { asset_id: None, max_attempts: 1 },
+                EnqueueOptions {
+                    asset_id: None,
+                    max_attempts: 1,
+                },
             )
             .await?;
         }
@@ -146,7 +156,11 @@ mod tests {
         let account = Arc::new(StubAccount::new(false));
         let resolved: Arc<dyn TelegramAccountPort> = account.clone();
         let changes = Arc::new(Mutex::new(Vec::new()));
-        let service = AccountService::new(Arc::new(move || Some(Arc::clone(&resolved))), None, Some(listener(Arc::clone(&changes))));
+        let service = AccountService::new(
+            Arc::new(move || Some(Arc::clone(&resolved))),
+            None,
+            Some(listener(Arc::clone(&changes))),
+        );
 
         let pending = service.start_qr_login().await.unwrap();
         assert_eq!(pending.step, LoginStep::QrPending);
@@ -167,7 +181,11 @@ mod tests {
     async fn an_already_signed_in_session_is_not_a_change() {
         let account: Arc<dyn TelegramAccountPort> = Arc::new(StubAccount::new(true));
         let changes = Arc::new(Mutex::new(Vec::new()));
-        let service = AccountService::new(Arc::new(move || Some(Arc::clone(&account))), None, Some(listener(Arc::clone(&changes))));
+        let service = AccountService::new(
+            Arc::new(move || Some(Arc::clone(&account))),
+            None,
+            Some(listener(Arc::clone(&changes))),
+        );
         assert!(service.status().await.unwrap().authorized());
         assert!(changes.lock().is_empty());
     }

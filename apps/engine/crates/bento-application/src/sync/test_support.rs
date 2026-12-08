@@ -8,22 +8,24 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use futures::future::BoxFuture;
 use futures::stream::{self, StreamExt};
 use parking_lot::Mutex;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use bento_domain::account::TelegramAccount;
 use bento_domain::devices::{Device, DevicePlatform};
 use bento_domain::errors::{DomainError, TELEGRAM_NETWORK};
 use bento_domain::security::{DeviceIdentity, RecoveryWrap, SealPurpose, VaultKeyring};
-use bento_domain::sync::{SyncBatch, SyncEntity, SyncMessageKind, SyncMessageRef, SyncOpKind, SyncOperation, SYNC_MESSAGE_EDITED};
+use bento_domain::sync::{
+    SYNC_MESSAGE_EDITED, SyncBatch, SyncEntity, SyncMessageKind, SyncMessageRef, SyncOpKind, SyncOperation,
+};
 use bento_domain::sync_codec::{b64url_decode, b64url_encode};
 use bento_domain::telegram::InboxItem;
 use bento_domain::vault::{SnapshotPointer, VaultHeader, VaultLayout, VaultState, VaultStatus};
@@ -40,7 +42,9 @@ use bento_ports::vault::{HeaderMutation, VaultContext, VaultSessionPort};
 
 use crate::sync::batching::op_size;
 use crate::sync::engine::{DeviceRemovalPort, SyncEngine, SyncEngineDeps, SyncEngineOptions, SyncPolicy};
-use crate::sync::ports::{FullStatePublisherPort, HoldStatePort, SyncApplierPort, SyncOutboxStorePort, SyncStateStorePort};
+use crate::sync::ports::{
+    FullStatePublisherPort, HoldStatePort, SyncApplierPort, SyncOutboxStorePort, SyncStateStorePort,
+};
 use crate::sync::state::compact_json;
 use crate::work_budget::{MonotonicFn, SleepFn};
 
@@ -114,7 +118,9 @@ pub struct MutableClock {
 
 impl MutableClock {
     pub fn new(current: DateTime<Utc>) -> Arc<Self> {
-        Arc::new(Self { current: Mutex::new(current) })
+        Arc::new(Self {
+            current: Mutex::new(current),
+        })
     }
 
     pub fn now_ms(&self) -> i64 {
@@ -144,7 +150,10 @@ pub struct FakeMonotonic {
 
 impl FakeMonotonic {
     pub fn new() -> Arc<Self> {
-        Arc::new(Self { value: Mutex::new(1_000.0), sleeps: Mutex::new(Vec::new()) })
+        Arc::new(Self {
+            value: Mutex::new(1_000.0),
+            sleeps: Mutex::new(Vec::new()),
+        })
     }
 
     pub fn add(&self, seconds: f64) {
@@ -251,11 +260,23 @@ pub struct MemoryOutbox {
 
 impl MemoryOutbox {
     pub fn new(clock: Arc<dyn ClockPort>) -> Arc<Self> {
-        Arc::new(Self { clock: Some(clock), inner: Mutex::new(OutboxRows { next_seq: 1, ..OutboxRows::default() }) })
+        Arc::new(Self {
+            clock: Some(clock),
+            inner: Mutex::new(OutboxRows {
+                next_seq: 1,
+                ..OutboxRows::default()
+            }),
+        })
     }
 
     pub fn new_unclocked() -> Arc<Self> {
-        Arc::new(Self { clock: None, inner: Mutex::new(OutboxRows { next_seq: 1, ..OutboxRows::default() }) })
+        Arc::new(Self {
+            clock: None,
+            inner: Mutex::new(OutboxRows {
+                next_seq: 1,
+                ..OutboxRows::default()
+            }),
+        })
     }
 
     /// An unclocked outbox holding `count` folder upserts.
@@ -268,7 +289,10 @@ impl MemoryOutbox {
     }
 
     fn now_ms(&self) -> i64 {
-        self.clock.as_ref().map(|clock| clock.now().timestamp_millis()).unwrap_or(0)
+        self.clock
+            .as_ref()
+            .map(|clock| clock.now().timestamp_millis())
+            .unwrap_or(0)
     }
 
     pub fn add(&self, operation: SyncOperation, size_bytes: Option<i64>) -> i64 {
@@ -277,7 +301,17 @@ impl MemoryOutbox {
         let mut inner = self.inner.lock();
         let seq = inner.next_seq;
         inner.next_seq += 1;
-        inner.rows.insert(seq, (OutboxEntry { seq, operation, size_bytes: size }, now));
+        inner.rows.insert(
+            seq,
+            (
+                OutboxEntry {
+                    seq,
+                    operation,
+                    size_bytes: size,
+                },
+                now,
+            ),
+        );
         seq
     }
 
@@ -374,7 +408,11 @@ pub struct MemoryHlc {
 
 impl MemoryHlc {
     pub fn new(device_id: &str) -> Self {
-        Self { device_id: device_id.to_string(), counter: AtomicI64::new(0), observed: Mutex::new(Vec::new()) }
+        Self {
+            device_id: device_id.to_string(),
+            counter: AtomicI64::new(0),
+            observed: Mutex::new(Vec::new()),
+        }
     }
 }
 
@@ -430,19 +468,30 @@ fn envelope_error() -> DomainError {
 
 impl VaultCryptoPort for FakeCrypto {
     fn generate_keyring(&self, vault_id: &str) -> Result<VaultKeyring, DomainError> {
-        Ok(VaultKeyring { vault_id: vault_id.to_string(), current_epoch: 1, keys: BTreeMap::from([(1, random_bytes())]) })
+        Ok(VaultKeyring {
+            vault_id: vault_id.to_string(),
+            current_epoch: 1,
+            keys: BTreeMap::from([(1, random_bytes())]),
+        })
     }
 
     fn rotate_keyring(&self, keyring: &VaultKeyring) -> Result<VaultKeyring, DomainError> {
         let epoch = keyring.current_epoch + 1;
         let mut keys = keyring.keys.clone();
         keys.insert(epoch, random_bytes());
-        Ok(VaultKeyring { vault_id: keyring.vault_id.clone(), current_epoch: epoch, keys })
+        Ok(VaultKeyring {
+            vault_id: keyring.vault_id.clone(),
+            current_epoch: epoch,
+            keys,
+        })
     }
 
     fn keyring_to_bytes(&self, keyring: &VaultKeyring) -> Result<Vec<u8>, DomainError> {
-        let keys: Map<String, Value> =
-            keyring.keys.iter().map(|(epoch, key)| (epoch.to_string(), Value::from(b64url_encode(key)))).collect();
+        let keys: Map<String, Value> = keyring
+            .keys
+            .iter()
+            .map(|(epoch, key)| (epoch.to_string(), Value::from(b64url_encode(key))))
+            .collect();
         Ok(serde_json::to_vec(&json!({
             "vault_id": keyring.vault_id,
             "current_epoch": keyring.current_epoch,
@@ -457,10 +506,17 @@ impl VaultCryptoPort for FakeCrypto {
         let mut keys = BTreeMap::new();
         for (epoch, key) in value.get("keys").and_then(Value::as_object).ok_or_else(invalid)? {
             let epoch: i64 = epoch.parse().map_err(|_| invalid())?;
-            keys.insert(epoch, b64url_decode(key.as_str().ok_or_else(invalid)?).map_err(|_| invalid())?);
+            keys.insert(
+                epoch,
+                b64url_decode(key.as_str().ok_or_else(invalid)?).map_err(|_| invalid())?,
+            );
         }
         Ok(VaultKeyring {
-            vault_id: value.get("vault_id").and_then(Value::as_str).ok_or_else(invalid)?.to_string(),
+            vault_id: value
+                .get("vault_id")
+                .and_then(Value::as_str)
+                .ok_or_else(invalid)?
+                .to_string(),
             current_epoch: value.get("current_epoch").and_then(Value::as_i64).ok_or_else(invalid)?,
             keys,
         })
@@ -473,7 +529,10 @@ impl VaultCryptoPort for FakeCrypto {
         plaintext: &[u8],
         aad: &[u8],
     ) -> Result<Vec<u8>, DomainError> {
-        let key = keyring.keys.get(&keyring.current_epoch).ok_or_else(|| DomainError::invalid("No current key"))?;
+        let key = keyring
+            .keys
+            .get(&keyring.current_epoch)
+            .ok_or_else(|| DomainError::invalid("No current key"))?;
         let mut envelope = MAGIC.to_vec();
         envelope.push(VERSION);
         envelope.push(purpose.value());
@@ -532,12 +591,18 @@ impl VaultCryptoPort for FakeCrypto {
     }
 
     fn header_mac(&self, keyring: &VaultKeyring, canonical_unsigned: &[u8]) -> Result<String, DomainError> {
-        let key = keyring.keys.get(&keyring.current_epoch).ok_or_else(|| DomainError::invalid("No current key"))?;
+        let key = keyring
+            .keys
+            .get(&keyring.current_epoch)
+            .ok_or_else(|| DomainError::invalid("No current key"))?;
         Ok(b64url_encode(&sha256(&[b"header", key, canonical_unsigned])))
     }
 
     fn verify_header_mac(&self, keyring: &VaultKeyring, canonical_unsigned: &[u8], mac: Option<&str>) -> bool {
-        mac.is_some_and(|mac| self.header_mac(keyring, canonical_unsigned).is_ok_and(|expected| expected == mac))
+        mac.is_some_and(|mac| {
+            self.header_mac(keyring, canonical_unsigned)
+                .is_ok_and(|expected| expected == mac)
+        })
     }
 
     fn generate_recovery_code(&self) -> String {
@@ -576,8 +641,12 @@ impl VaultCryptoPort for FakeCrypto {
     fn generate_device_identity(&self) -> DeviceIdentity {
         let private_key = random_bytes();
         let public_key = sha256(&[b"public", &private_key]);
-        DeviceIdentity::new(format!("dev_{}", to_hex(&random_bytes()[..16])), private_key, public_key)
-            .expect("valid identity")
+        DeviceIdentity::new(
+            format!("dev_{}", to_hex(&random_bytes()[..16])),
+            private_key,
+            public_key,
+        )
+        .expect("valid identity")
     }
 
     fn device_identity_to_bytes(&self, identity: &DeviceIdentity) -> Result<Vec<u8>, DomainError> {
@@ -593,7 +662,11 @@ impl VaultCryptoPort for FakeCrypto {
         let invalid = || DomainError::invalid("Invalid device identity");
         let value: Value = serde_json::from_slice(payload).map_err(|_| invalid())?;
         let field = |name: &str| value.get(name).and_then(Value::as_str).ok_or_else(invalid);
-        DeviceIdentity::new(field("device_id")?, b64url_decode(field("private_key")?)?, b64url_decode(field("public_key")?)?)
+        DeviceIdentity::new(
+            field("device_id")?,
+            b64url_decode(field("private_key")?)?,
+            b64url_decode(field("public_key")?)?,
+        )
     }
 
     fn seal_for_device(
@@ -671,7 +744,13 @@ impl MemoryDeviceRegistry {
 #[async_trait]
 impl DeviceRepositoryPort for MemoryDeviceRegistry {
     async fn list(&self, include_removed: bool) -> Result<Vec<Device>, DomainError> {
-        Ok(self.items.lock().values().filter(|item| include_removed || item.active()).cloned().collect())
+        Ok(self
+            .items
+            .lock()
+            .values()
+            .filter(|item| include_removed || item.active())
+            .cloned()
+            .collect())
     }
 
     async fn get(&self, device_id: &str) -> Result<Option<Device>, DomainError> {
@@ -732,7 +811,13 @@ pub struct MemorySyncTransport {
 
 impl MemorySyncTransport {
     pub fn new(clock: Arc<MutableClock>) -> Arc<Self> {
-        Arc::new(Self { clock, inner: Mutex::new(ChannelState { next_id: 1, ..ChannelState::default() }) })
+        Arc::new(Self {
+            clock,
+            inner: Mutex::new(ChannelState {
+                next_id: 1,
+                ..ChannelState::default()
+            }),
+        })
     }
 
     fn add(&self, kind: SyncMessageKind, document: Option<Vec<u8>>, text: Option<String>, options: AddOptions) -> i64 {
@@ -744,9 +829,15 @@ impl MemorySyncTransport {
         let reference = SyncMessageRef {
             message_id,
             kind,
-            filename: if document.is_some() { format!("{}{}", uuid::Uuid::new_v4(), kind.suffix()) } else { String::new() },
+            filename: if document.is_some() {
+                format!("{}{}", uuid::Uuid::new_v4(), kind.suffix())
+            } else {
+                String::new()
+            },
             size_bytes: options.size_bytes.unwrap_or(size),
-            created_at: options.created_at.unwrap_or(now + Duration::milliseconds(inner.date_offset_ms)),
+            created_at: options
+                .created_at
+                .unwrap_or(now + Duration::milliseconds(inner.date_offset_ms)),
             text,
             edited: options.edited,
         };
@@ -759,7 +850,15 @@ impl MemorySyncTransport {
     }
 
     pub fn add_text(&self, kind: SyncMessageKind, text: &str, edited: bool) -> i64 {
-        self.add(kind, None, Some(text.to_string()), AddOptions { edited, ..AddOptions::default() })
+        self.add(
+            kind,
+            None,
+            Some(text.to_string()),
+            AddOptions {
+                edited,
+                ..AddOptions::default()
+            },
+        )
     }
 
     pub fn edit(&self, message_id: i64, document: Option<Vec<u8>>) {
@@ -816,7 +915,11 @@ impl VaultTransportPort for MemorySyncTransport {
             return Ok(None);
         };
         let stored = &inner.messages[&header_id];
-        Ok(if stored.reference.edited { None } else { stored.reference.text.clone() })
+        Ok(if stored.reference.edited {
+            None
+        } else {
+            stored.reference.text.clone()
+        })
     }
 
     async fn publish_header_text(&self, _layout: &VaultLayout, text: &str) -> Result<i64, DomainError> {
@@ -875,11 +978,17 @@ impl VaultTransportPort for MemorySyncTransport {
         max_bytes: Option<i64>,
     ) -> Result<Vec<u8>, DomainError> {
         let mut inner = self.inner.lock();
-        let stored = inner.messages.get(&message_id).cloned().ok_or_else(|| DomainError::simple("not_found", "missing"))?;
+        let stored = inner
+            .messages
+            .get(&message_id)
+            .cloned()
+            .ok_or_else(|| DomainError::simple("not_found", "missing"))?;
         if stored.reference.edited {
             return Err(DomainError::integrity(SYNC_MESSAGE_EDITED));
         }
-        let document = stored.document.ok_or_else(|| DomainError::simple("not_found", "no document"))?;
+        let document = stored
+            .document
+            .ok_or_else(|| DomainError::simple("not_found", "no document"))?;
         if max_bytes.is_some_and(|max| document.len() as i64 > max) {
             return Err(DomainError::invalid("Sync document is too large"));
         }
@@ -951,7 +1060,12 @@ pub struct RecordingApplier {
 
 impl RecordingApplier {
     pub fn new(state: Arc<MemorySyncState>, introduce: Option<Arc<MemoryDeviceRegistry>>) -> Arc<Self> {
-        Arc::new(Self { state, introduce, batches: Mutex::new(Vec::new()), snapshots: Mutex::new(Vec::new()) })
+        Arc::new(Self {
+            state,
+            introduce,
+            batches: Mutex::new(Vec::new()),
+            snapshots: Mutex::new(Vec::new()),
+        })
     }
 
     pub fn batches(&self) -> Vec<AppliedBatch> {
@@ -965,8 +1079,14 @@ impl RecordingApplier {
 
 #[async_trait]
 impl SyncApplyPort for RecordingApplier {
-    async fn apply_batch(&self, batch_id: &str, message_id: i64, operations: &[SyncOperation]) -> Result<i64, DomainError> {
-        self.apply_batch_from(batch_id, message_id, operations, None, None).await
+    async fn apply_batch(
+        &self,
+        batch_id: &str,
+        message_id: i64,
+        operations: &[SyncOperation],
+    ) -> Result<i64, DomainError> {
+        self.apply_batch_from(batch_id, message_id, operations, None, None)
+            .await
     }
 
     async fn apply_snapshot(
@@ -977,7 +1097,9 @@ impl SyncApplyPort for RecordingApplier {
     ) -> Result<i64, DomainError> {
         let received: Vec<EntityState> = futures::TryStreamExt::try_collect(states).await?;
         let fields = received.iter().map(|state| state.fields.len() as i64).sum();
-        self.snapshots.lock().push((received, purged.to_vec(), source.map(str::to_string)));
+        self.snapshots
+            .lock()
+            .push((received, purged.to_vec(), source.map(str::to_string)));
         Ok(fields)
     }
 }
@@ -1048,7 +1170,12 @@ impl HoldStatePort for MemoryHolds {
         let states = self.states.lock();
         Ok(asset_ids
             .iter()
-            .map(|asset_id| (asset_id.clone(), states.get(asset_id).copied().unwrap_or(AssetHoldState::Missing)))
+            .map(|asset_id| {
+                (
+                    asset_id.clone(),
+                    states.get(asset_id).copied().unwrap_or(AssetHoldState::Missing),
+                )
+            })
             .collect())
     }
 }
@@ -1097,8 +1224,13 @@ pub fn dummy_recovery() -> RecoveryWrap {
 }
 
 pub fn sign_header(header: VaultHeader, keyring: &VaultKeyring) -> VaultHeader {
-    let mac = FakeCrypto::new().header_mac(keyring, &header.canonical_unsigned_bytes()).unwrap();
-    VaultHeader { mac: Some(mac), ..header }
+    let mac = FakeCrypto::new()
+        .header_mac(keyring, &header.canonical_unsigned_bytes())
+        .unwrap();
+    VaultHeader {
+        mac: Some(mac),
+        ..header
+    }
 }
 
 pub fn make_header(keyring: &VaultKeyring, snapshot: Option<SnapshotPointer>) -> VaultHeader {
@@ -1150,8 +1282,15 @@ impl MemoryVaultSession {
 #[async_trait]
 impl VaultSessionPort for MemoryVaultSession {
     async fn status(&self) -> Result<VaultStatus, DomainError> {
-        let state = if self.keyring().is_some() { VaultState::Ready } else { VaultState::Locked };
-        Ok(VaultStatus { vault_id: Some(VAULT_ID.to_string()), ..VaultStatus::new(state) })
+        let state = if self.keyring().is_some() {
+            VaultState::Ready
+        } else {
+            VaultState::Locked
+        };
+        Ok(VaultStatus {
+            vault_id: Some(VAULT_ID.to_string()),
+            ..VaultStatus::new(state)
+        })
     }
 
     async fn current(&self) -> Result<Option<VaultContext>, DomainError> {
@@ -1188,7 +1327,10 @@ impl VaultSessionPort for MemoryVaultSession {
         if !keyring.keys.contains_key(&header.current_epoch) {
             return Ok(None);
         }
-        let at_epoch = VaultKeyring { current_epoch: header.current_epoch, ..keyring };
+        let at_epoch = VaultKeyring {
+            current_epoch: header.current_epoch,
+            ..keyring
+        };
         if !FakeCrypto::new().verify_header_mac(&at_epoch, &header.canonical_unsigned_bytes(), header.mac.as_deref()) {
             return Ok(None);
         }
@@ -1197,9 +1339,14 @@ impl VaultSessionPort for MemoryVaultSession {
 
     async fn update_header(&self, mutate: HeaderMutation<'_>) -> Result<VaultHeader, DomainError> {
         let keyring = self.keyring().ok_or_else(DomainError::vault_locked)?;
-        let current = self.read_header().await?.ok_or_else(|| DomainError::integrity("header"))?;
+        let current = self
+            .read_header()
+            .await?
+            .ok_or_else(|| DomainError::integrity("header"))?;
         let signed = sign_header(mutate(current), &keyring);
-        self.transport.publish_header_text(&layout(VAULT_ID), &signed.to_json()).await?;
+        self.transport
+            .publish_header_text(&layout(VAULT_ID), &signed.to_json())
+            .await?;
         Ok(signed)
     }
 }
@@ -1254,21 +1401,33 @@ pub fn entity_state(entity_id: &str, fields: Value, clocks: &[(&str, &str)]) -> 
         entity: SyncEntity::Folder,
         entity_id: entity_id.to_string(),
         fields: fields.as_object().cloned().unwrap_or_default(),
-        clocks: clocks.iter().map(|(name, hlc)| (name.to_string(), hlc.to_string())).collect(),
+        clocks: clocks
+            .iter()
+            .map(|(name, hlc)| (name.to_string(), hlc.to_string()))
+            .collect(),
     }
 }
 
 pub fn seal_batch_payload(keyring: &VaultKeyring, payload: &Value) -> Vec<u8> {
-    FakeCrypto::new().seal_json(keyring, SealPurpose::Sync, payload, keyring.vault_id.as_bytes()).unwrap()
+    FakeCrypto::new()
+        .seal_json(keyring, SealPurpose::Sync, payload, keyring.vault_id.as_bytes())
+        .unwrap()
 }
 
 pub fn sealed_batch(keyring: &VaultKeyring, operations: Vec<SyncOperation>, device: &str) -> Vec<u8> {
-    let batch = SyncBatch { batch_id: uuid::Uuid::new_v4().to_string(), device_id: device.to_string(), ops: operations };
+    let batch = SyncBatch {
+        batch_id: uuid::Uuid::new_v4().to_string(),
+        device_id: device.to_string(),
+        ops: operations,
+    };
     seal_batch_payload(keyring, &Value::Object(batch.to_dict()))
 }
 
 pub fn ops_of(batches: &[AppliedBatch]) -> Vec<String> {
-    batches.iter().flat_map(|batch| batch.operations.iter().map(|operation| operation.entity_id.clone())).collect()
+    batches
+        .iter()
+        .flat_map(|batch| batch.operations.iter().map(|operation| operation.entity_id.clone()))
+        .collect()
 }
 
 // Engine world -------------------------------------------------------------------------------------------------
@@ -1320,13 +1479,14 @@ impl EngineWorld {
         let transport = MemorySyncTransport::new(clock.clone());
         let crypto = Arc::new(FakeCrypto::new());
         let identity = crypto.generate_device_identity();
-        let keyring = options.keyring.unwrap_or_else(|| crypto.generate_keyring(VAULT_ID).unwrap());
+        let keyring = options
+            .keyring
+            .unwrap_or_else(|| crypto.generate_keyring(VAULT_ID).unwrap());
         let vault = MemoryVaultSession::new(transport.clone(), identity.clone(), keyring.clone());
         let state = MemorySyncState::new();
         let outbox = MemoryOutbox::new(clock.clone());
         let devices = MemoryDeviceRegistry::new();
-        let applier =
-            RecordingApplier::new(state.clone(), options.introducing_applier.then(|| devices.clone()));
+        let applier = RecordingApplier::new(state.clone(), options.introducing_applier.then(|| devices.clone()));
         let snapshots = Arc::new(MemorySnapshotSource::default());
         let hlc = Arc::new(MemoryHlc::new(&identity.device_id));
         let holds = Arc::new(MemoryHolds::default());
@@ -1391,11 +1551,17 @@ impl EngineWorld {
     pub fn post_peer_batch(&self, operations: Vec<SyncOperation>, options: PeerBatch) -> i64 {
         let keyring = options.keyring.unwrap_or_else(|| self.keyring.clone());
         let device = options.device.unwrap_or_else(|| PEER.to_string());
-        self.transport.add_document(SyncMessageKind::Batch, sealed_batch(&keyring, operations, &device), options.message)
+        self.transport.add_document(
+            SyncMessageKind::Batch,
+            sealed_batch(&keyring, operations, &device),
+            options.message,
+        )
     }
 
     pub fn publish_header(&self, header: &VaultHeader) -> i64 {
-        let header_id = self.transport.add_text(SyncMessageKind::Header, &header.to_json(), false);
+        let header_id = self
+            .transport
+            .add_text(SyncMessageKind::Header, &header.to_json(), false);
         self.transport.set_header_id(header_id);
         header_id
     }

@@ -8,12 +8,12 @@
 use std::sync::atomic::Ordering;
 
 use chrono::Duration;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use bento_domain::devices::{Device, DevicePlatform};
 use bento_domain::errors::TELEGRAM_NETWORK;
 use bento_domain::security::{DeviceIdentity, SealPurpose, VaultKeyring};
-use bento_domain::sync::{SyncBatch, SyncEntity, SyncMessageKind, MAX_CLOCK_SKEW_MS};
+use bento_domain::sync::{MAX_CLOCK_SKEW_MS, SyncBatch, SyncEntity, SyncMessageKind};
 use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{
     BOOTSTRAP, CAPTURE, CLOCK_SKEW, CURSOR, DEVICE_REMOVED, EPOCH_FLOOR, INITIAL_PUBLISH, LAST_PULL_AT, LAST_PUSH_AT,
@@ -29,11 +29,11 @@ use bento_ports::vault::VaultSessionPort;
 use super::*;
 use crate::sync::envelope::envelope_epoch;
 use crate::sync::keys::build_keys_message;
-use crate::sync::snapshot::{parse_snapshot, snapshot_payload, SnapshotPayloadInput};
+use crate::sync::snapshot::{SnapshotPayloadInput, parse_snapshot, snapshot_payload};
 use crate::sync::state::format_timestamp;
 use crate::sync::test_support::{
-    entity_state, hlc_at, json_text, make_header, ops_of, purge, seal_batch_payload, start, start_ms, upsert, upsert_of,
-    AddOptions, EngineWorld, FakeCrypto, PeerBatch, WorldOptions, PEER, VAULT_ID,
+    AddOptions, EngineWorld, FakeCrypto, PEER, PeerBatch, VAULT_ID, WorldOptions, entity_state, hlc_at, json_text,
+    make_header, ops_of, purge, seal_batch_payload, start, start_ms, upsert, upsert_of,
 };
 
 const AAD: &[u8] = VAULT_ID.as_bytes();
@@ -43,7 +43,10 @@ fn world() -> EngineWorld {
 }
 
 fn world_with(policy: SyncPolicy) -> EngineWorld {
-    EngineWorld::new(WorldOptions { policy: Some(policy), ..WorldOptions::default() })
+    EngineWorld::new(WorldOptions {
+        policy: Some(policy),
+        ..WorldOptions::default()
+    })
 }
 
 fn iso(value: DateTime<Utc>) -> String {
@@ -62,8 +65,15 @@ fn posted_batch(world: &EngineWorld, index: Option<usize>, keyring: Option<&Vaul
     let posted = world.transport.posted();
     let (kind, envelope) = &posted[index.unwrap_or(posted.len() - 1)];
     assert_eq!(*kind, SyncMessageKind::Batch);
-    let payload =
-        crypto().open_json(keyring.unwrap_or(&world.keyring), SealPurpose::Sync, envelope, AAD, None).unwrap();
+    let payload = crypto()
+        .open_json(
+            keyring.unwrap_or(&world.keyring),
+            SealPurpose::Sync,
+            envelope,
+            AAD,
+            None,
+        )
+        .unwrap();
     SyncBatch::from_dict(&payload).unwrap()
 }
 
@@ -87,7 +97,11 @@ fn skipped(world: &EngineWorld) -> (i64, String, String) {
 }
 
 fn peer(device: Option<&str>, keyring: Option<&VaultKeyring>, message: AddOptions) -> PeerBatch {
-    PeerBatch { device: device.map(str::to_string), keyring: keyring.cloned(), message }
+    PeerBatch {
+        device: device.map(str::to_string),
+        keyring: keyring.cloned(),
+        message,
+    }
 }
 
 // Attach, initial publish, bootstrap
@@ -100,7 +114,10 @@ async fn prepare_enables_capture_publishes_once_and_bootstraps_until_the_first_p
     world.engine.prepare(context.clone()).await.unwrap();
     world.engine.prepare(context.clone()).await.unwrap();
     assert_eq!(world.publisher.calls(), 1);
-    assert_eq!(world.stored_json(CAPTURE), Some(json!({"vault_id": VAULT_ID, "device_id": world.device_id()})));
+    assert_eq!(
+        world.stored_json(CAPTURE),
+        Some(json!({"vault_id": VAULT_ID, "device_id": world.device_id()}))
+    );
     assert_eq!(world.value(INITIAL_PUBLISH).as_deref(), Some(VAULT_ID));
     assert_eq!(world.value(CURSOR).as_deref(), Some("0"));
     assert_eq!(world.value(LAST_SNAPSHOT_AT), Some(iso(start())));
@@ -114,7 +131,10 @@ async fn prepare_enables_capture_publishes_once_and_bootstraps_until_the_first_p
 #[tokio::test]
 async fn attaching_to_another_vault_resets_vault_state_and_drops_the_old_outbox() {
     let world = world();
-    world.state.put(CAPTURE, &json_text(&json!({"vault_id": "vlt_old", "device_id": world.device_id()})));
+    world.state.put(
+        CAPTURE,
+        &json_text(&json!({"vault_id": "vlt_old", "device_id": world.device_id()})),
+    );
     world.state.put(INITIAL_PUBLISH, "vlt_old");
     world.state.put(CURSOR, "42");
     world.state.put(SKIPPED_MESSAGES, "3");
@@ -127,13 +147,19 @@ async fn attaching_to_another_vault_resets_vault_state_and_drops_the_old_outbox(
     assert!(world.value(SKIPPED_MESSAGES).is_none() && world.value(OWN_BATCHES).is_none());
     assert!(world.value(INITIAL_PUBLISH).as_deref() == Some(VAULT_ID) && world.publisher.calls() == 1);
     assert_eq!(world.value(CURSOR).as_deref(), Some("0"));
-    assert_eq!(world.stored_json(CAPTURE), Some(json!({"vault_id": VAULT_ID, "device_id": world.device_id()})));
+    assert_eq!(
+        world.stored_json(CAPTURE),
+        Some(json!({"vault_id": VAULT_ID, "device_id": world.device_id()}))
+    );
 }
 
 #[tokio::test]
 async fn a_new_device_identity_on_the_same_vault_keeps_the_vault_state() {
     let world = world();
-    world.state.put(CAPTURE, &json_text(&json!({"vault_id": VAULT_ID, "device_id": "dev_previous"})));
+    world.state.put(
+        CAPTURE,
+        &json_text(&json!({"vault_id": VAULT_ID, "device_id": "dev_previous"})),
+    );
     world.state.put(INITIAL_PUBLISH, VAULT_ID);
     world.state.put(CURSOR, "5");
     world.outbox.add(upsert("fld_kept", &hlc(0)), None);
@@ -143,14 +169,20 @@ async fn a_new_device_identity_on_the_same_vault_keeps_the_vault_state() {
     assert!(world.outbox.cleared() == 0 && world.outbox.seqs().len() == 1);
     assert_eq!(world.publisher.calls(), 0);
     assert_eq!(world.value(CURSOR).as_deref(), Some("5"));
-    assert_eq!(world.stored_json(CAPTURE), Some(json!({"vault_id": VAULT_ID, "device_id": world.device_id()})));
+    assert_eq!(
+        world.stored_json(CAPTURE),
+        Some(json!({"vault_id": VAULT_ID, "device_id": world.device_id()}))
+    );
 }
 
 fn snapshot_document(keyring: &VaultKeyring, vault_id: &str, covers: i64) -> Vec<u8> {
     let ok = hlc_at(start_ms() - 1_000, 0, PEER);
     let future = hlc_at(start_ms() + MAX_CLOCK_SKEW_MS + 1_000, 0, PEER);
-    let states =
-        vec![entity_state("fld_1", json!({"name": "A", "parent_id": null}), &[("name", &ok), ("parent_id", &future)])];
+    let states = vec![entity_state(
+        "fld_1",
+        json!({"name": "A", "parent_id": null}),
+        &[("name", &ok), ("parent_id", &future)],
+    )];
     let purged: Vec<PurgedEntry> = vec![
         ("asset".into(), "asset_old".into(), ok.clone()),
         ("asset".into(), "asset_future".into(), future.clone()),
@@ -164,18 +196,25 @@ fn snapshot_document(keyring: &VaultKeyring, vault_id: &str, covers: i64) -> Vec
         states: &states,
         purged: &purged,
     });
-    crypto().seal_json(keyring, SealPurpose::Snapshot, &payload, AAD).unwrap()
+    crypto()
+        .seal_json(keyring, SealPurpose::Snapshot, &payload, AAD)
+        .unwrap()
 }
 
 fn without_header() -> EngineWorld {
-    EngineWorld::new(WorldOptions { without_header: true, ..WorldOptions::default() })
+    EngineWorld::new(WorldOptions {
+        without_header: true,
+        ..WorldOptions::default()
+    })
 }
 
 #[tokio::test]
 async fn bootstrap_applies_the_header_snapshot_drops_clocks_ahead_and_starts_at_its_coverage() {
     let world = without_header();
     let document = snapshot_document(&world.keyring, VAULT_ID, 7);
-    let snapshot_id = world.transport.add_document(SyncMessageKind::Snapshot, document.clone(), AddOptions::default());
+    let snapshot_id = world
+        .transport
+        .add_document(SyncMessageKind::Snapshot, document.clone(), AddOptions::default());
     let pointer = SnapshotPointer {
         message_id: snapshot_id,
         covers_through_message_id: 9,
@@ -197,37 +236,59 @@ async fn bootstrap_applies_the_header_snapshot_drops_clocks_ahead_and_starts_at_
             (
                 state.entity_id.clone(),
                 Value::Object(state.fields.clone()),
-                state.clocks.iter().map(|(name, clock)| (name.clone(), clock.clone())).collect(),
+                state
+                    .clocks
+                    .iter()
+                    .map(|(name, clock)| (name.clone(), clock.clone()))
+                    .collect(),
             )
         })
         .collect();
-    assert_eq!(seen, vec![("fld_1".to_string(), json!({"name": "A"}), vec![("name".to_string(), ok.clone())])]);
+    assert_eq!(
+        seen,
+        vec![(
+            "fld_1".to_string(),
+            json!({"name": "A"}),
+            vec![("name".to_string(), ok.clone())]
+        )]
+    );
     assert_eq!(purged, &vec![("asset".to_string(), "asset_old".to_string(), ok)]);
     assert_eq!(world.value(SKIPPED_OPS).as_deref(), Some("2"));
     // The pointer and the snapshot disagree: the lower coverage wins, and the floor follows it.
     assert_eq!(world.value(CURSOR).as_deref(), Some("7"));
-    assert_eq!(world.stored_json(EPOCH_FLOOR), Some(json!({"epoch": 1, "message_id": 7})));
+    assert_eq!(
+        world.stored_json(EPOCH_FLOOR),
+        Some(json!({"epoch": 1, "message_id": 7}))
+    );
     assert_eq!(world.stored_json(BOOTSTRAP), Some(json!({"done": 1, "total": 1})));
     assert_eq!(world.value(LAST_SNAPSHOT_AT), Some(iso(start())));
 }
 
 #[tokio::test]
 async fn an_untrusted_snapshot_is_skipped_once_and_the_device_replays_the_channel() {
-    for (case, reason) in
-        [("no_digest", "snapshot_sha256_missing"), ("wrong_digest", "snapshot_sha256"), ("other_vault", "snapshot")]
-    {
+    for (case, reason) in [
+        ("no_digest", "snapshot_sha256_missing"),
+        ("wrong_digest", "snapshot_sha256"),
+        ("other_vault", "snapshot"),
+    ] {
         let world = without_header();
         let vault_id = if case == "other_vault" { "vlt_other" } else { VAULT_ID };
         let document = snapshot_document(&world.keyring, vault_id, 7);
         let snapshot_id =
-            world.transport.add_document(SyncMessageKind::Snapshot, document.clone(), AddOptions::default());
+            world
+                .transport
+                .add_document(SyncMessageKind::Snapshot, document.clone(), AddOptions::default());
         let sha = match case {
             "no_digest" => None,
             "wrong_digest" => Some("A".repeat(43)),
             _ => Some(digest(&document)),
         };
-        let pointer =
-            SnapshotPointer { message_id: snapshot_id, covers_through_message_id: 9, created_at: start(), sha256: sha };
+        let pointer = SnapshotPointer {
+            message_id: snapshot_id,
+            covers_through_message_id: 9,
+            created_at: start(),
+            sha256: sha,
+        };
         world.publish_header(&make_header(&world.keyring, Some(pointer)));
 
         world.engine.prepare(world.context().await).await.unwrap();
@@ -236,7 +297,11 @@ async fn an_untrusted_snapshot_is_skipped_once_and_the_device_replays_the_channe
         assert_eq!(world.value(CURSOR).as_deref(), Some("0"), "{case}");
         assert_eq!(world.value(EPOCH_FLOOR), None, "{case}");
         assert_eq!(world.value(SKIPPED_MESSAGES).as_deref(), Some("1"), "{case}");
-        assert_eq!(skipped(&world), (snapshot_id, "snapshot".to_string(), reason.to_string()), "{case}");
+        assert_eq!(
+            skipped(&world),
+            (snapshot_id, "snapshot".to_string(), reason.to_string()),
+            "{case}"
+        );
         if case == "no_digest" {
             assert!(world.transport.downloads().is_empty());
         }
@@ -254,12 +319,18 @@ async fn flush_is_due_by_age_count_or_size() {
     world.clock.advance(3.0);
     assert!(world.engine.flush_due().await.unwrap());
 
-    let by_count = world_with(SyncPolicy { max_batch_ops: 2, ..SyncPolicy::default() });
+    let by_count = world_with(SyncPolicy {
+        max_batch_ops: 2,
+        ..SyncPolicy::default()
+    });
     by_count.outbox.add(upsert("fld_1", &hlc(0)), None);
     by_count.outbox.add(upsert("fld_2", &hlc(0)), None);
     assert!(by_count.engine.flush_due().await.unwrap());
 
-    let by_size = world_with(SyncPolicy { max_batch_bytes: 64, ..SyncPolicy::default() });
+    let by_size = world_with(SyncPolicy {
+        max_batch_bytes: 64,
+        ..SyncPolicy::default()
+    });
     by_size.outbox.add(upsert("fld_1", &hlc(0)), Some(64));
     assert!(by_size.engine.flush_due().await.unwrap());
 }
@@ -267,10 +338,20 @@ async fn flush_is_due_by_age_count_or_size() {
 #[tokio::test]
 async fn flush_seals_one_batch_and_removes_outbox_rows_only_after_telegram_confirms() {
     let world = world();
-    let first =
-        upsert_of(SyncEntity::Folder, "fld_1", &hlc_at(start_ms(), 0, "dev_x"), json!({"name": "fld_1"}), "dev_x");
-    let second =
-        upsert_of(SyncEntity::Folder, "fld_2", &hlc_at(start_ms(), 1, "dev_x"), json!({"name": "fld_2"}), "dev_x");
+    let first = upsert_of(
+        SyncEntity::Folder,
+        "fld_1",
+        &hlc_at(start_ms(), 0, "dev_x"),
+        json!({"name": "fld_1"}),
+        "dev_x",
+    );
+    let second = upsert_of(
+        SyncEntity::Folder,
+        "fld_2",
+        &hlc_at(start_ms(), 1, "dev_x"),
+        json!({"name": "fld_2"}),
+        "dev_x",
+    );
     world.outbox.add(first.clone(), None);
     world.outbox.add(second.clone(), None);
 
@@ -290,7 +371,10 @@ async fn flush_seals_one_batch_and_removes_outbox_rows_only_after_telegram_confi
     let own = world.stored_json(OWN_BATCHES).unwrap();
     let own = own.as_array().unwrap();
     assert_eq!(own.len(), 1);
-    assert_eq!(world.transport.message(own[0].as_i64().unwrap()).reference.kind, SyncMessageKind::Batch);
+    assert_eq!(
+        world.transport.message(own[0].as_i64().unwrap()).reference.kind,
+        SyncMessageKind::Batch
+    );
     assert_eq!(world.value(OPS_SINCE_SNAPSHOT).as_deref(), Some("2"));
     assert_eq!(world.value(LAST_PUSH_AT), Some(iso(start())));
 }
@@ -307,7 +391,10 @@ async fn own_batches_are_pulled_without_being_applied_and_leave_the_own_list() {
     let posted = world.transport.posted();
     assert_eq!(posted.len(), 1);
     assert!(world.applier.batches().is_empty());
-    assert!(!world.crypto.opened().contains(&posted[0].1), "own batches are never decrypted");
+    assert!(
+        !world.crypto.opened().contains(&posted[0].1),
+        "own batches are never decrypted"
+    );
     assert_eq!(world.stored_json(OWN_BATCHES), Some(json!([])));
     assert_eq!(world.value(CURSOR), Some(world.transport.max_message_id().to_string()));
 }
@@ -316,13 +403,35 @@ async fn own_batches_are_pulled_without_being_applied_and_leave_the_own_list() {
 async fn held_ops_wait_for_the_remote_original_and_follow_its_blob_op() {
     let world = world();
     world.holds.set("asset_l", AssetHoldState::Local);
-    world.outbox.add(upsert_of(SyncEntity::Asset, "asset_l", &hlc(0), json!({"filename": "a.jpg"}), PEER), None);
-    world.outbox.add(upsert_of(SyncEntity::Asset, "asset_gone", &hlc(0), json!({"filename": "b.jpg"}), PEER), None);
+    world.outbox.add(
+        upsert_of(
+            SyncEntity::Asset,
+            "asset_l",
+            &hlc(0),
+            json!({"filename": "a.jpg"}),
+            PEER,
+        ),
+        None,
+    );
+    world.outbox.add(
+        upsert_of(
+            SyncEntity::Asset,
+            "asset_gone",
+            &hlc(0),
+            json!({"filename": "b.jpg"}),
+            PEER,
+        ),
+        None,
+    );
     world.outbox.add(upsert("fld_1", &hlc(0)), None);
 
     let context = world.engine.prepare(world.context().await).await.unwrap();
     assert_eq!(world.engine.flush(&context, true, None).await.unwrap(), 1);
-    let ids: Vec<String> = posted_batch(&world, None, None).ops.into_iter().map(|op| op.entity_id).collect();
+    let ids: Vec<String> = posted_batch(&world, None, None)
+        .ops
+        .into_iter()
+        .map(|op| op.entity_id)
+        .collect();
     assert_eq!(ids, vec!["fld_1"]);
     // The asset is held, the op of a purged asset is dropped.
     assert_eq!(world.outbox.seqs(), vec![1]);
@@ -332,12 +441,22 @@ async fn held_ops_wait_for_the_remote_original_and_follow_its_blob_op() {
 
     world.holds.set("asset_l", AssetHoldState::Remote);
     world.outbox.add(
-        upsert_of(SyncEntity::Blob, "blob_l", &hlc(1), json!({"asset_id": "asset_l", "kind": "original"}), PEER),
+        upsert_of(
+            SyncEntity::Blob,
+            "blob_l",
+            &hlc(1),
+            json!({"asset_id": "asset_l", "kind": "original"}),
+            PEER,
+        ),
         None,
     );
     assert_eq!(world.engine.flush(&context, true, None).await.unwrap(), 2);
 
-    let ids: Vec<String> = posted_batch(&world, None, None).ops.into_iter().map(|op| op.entity_id).collect();
+    let ids: Vec<String> = posted_batch(&world, None, None)
+        .ops
+        .into_iter()
+        .map(|op| op.entity_id)
+        .collect();
     assert_eq!(ids, vec!["blob_l", "asset_l"]);
     assert!(world.outbox.is_empty());
 }
@@ -351,7 +470,11 @@ async fn purges_are_never_held() {
     let context = world.engine.prepare(world.context().await).await.unwrap();
     assert_eq!(world.engine.flush(&context, true, None).await.unwrap(), 1);
 
-    let ids: Vec<String> = posted_batch(&world, None, None).ops.into_iter().map(|op| op.entity_id).collect();
+    let ids: Vec<String> = posted_batch(&world, None, None)
+        .ops
+        .into_iter()
+        .map(|op| op.entity_id)
+        .collect();
     assert_eq!(ids, vec!["asset_l"]);
 }
 
@@ -368,7 +491,11 @@ async fn oversized_ops_are_dropped_unpublished() {
 
 #[tokio::test]
 async fn posts_share_the_channel_budget_through_the_injected_sleep() {
-    let world = world_with(SyncPolicy { max_batch_ops: 1, post_interval_seconds: 2.0, ..SyncPolicy::default() });
+    let world = world_with(SyncPolicy {
+        max_batch_ops: 1,
+        post_interval_seconds: 2.0,
+        ..SyncPolicy::default()
+    });
     world.outbox.add(upsert("fld_1", &hlc(0)), None);
     world.outbox.add(upsert("fld_2", &hlc(1)), None);
 
@@ -381,7 +508,11 @@ async fn posts_share_the_channel_budget_through_the_injected_sleep() {
 
 #[tokio::test]
 async fn a_flush_budget_stops_after_the_round_that_crosses_it_and_the_rest_stays_due() {
-    let world = world_with(SyncPolicy { max_batch_ops: 1, post_interval_seconds: 2.0, ..SyncPolicy::default() });
+    let world = world_with(SyncPolicy {
+        max_batch_ops: 1,
+        post_interval_seconds: 2.0,
+        ..SyncPolicy::default()
+    });
     for index in 0..3 {
         world.outbox.add(upsert(&format!("fld_{index}"), &hlc(index)), None);
     }
@@ -400,7 +531,11 @@ async fn a_rotation_by_another_process_is_never_sealed_over_with_the_old_epoch()
     world.outbox.add(upsert("fld_1", &hlc(0)), None);
 
     let stale = world.engine.prepare(world.context().await).await.unwrap();
-    world.vault.update_keyring(&crypto().rotate_keyring(&world.keyring).unwrap()).await.unwrap();
+    world
+        .vault
+        .update_keyring(&crypto().rotate_keyring(&world.keyring).unwrap())
+        .await
+        .unwrap();
     assert_eq!(world.engine.flush(&stale, true, None).await.unwrap(), 1);
 
     let posted = world.transport.posted();
@@ -422,7 +557,9 @@ async fn pull_applies_ops_in_hlc_order_with_sender_and_date_and_ignores_redelive
         ],
         PEER,
     );
-    let first = world.transport.add_document(SyncMessageKind::Batch, document.clone(), AddOptions::default());
+    let first = world
+        .transport
+        .add_document(SyncMessageKind::Batch, document.clone(), AddOptions::default());
     let (_, result) = world.engine.pull(context.clone()).await.unwrap();
     assert_eq!((result.applied_batches, result.applied_fields), (1, 3));
     let batches = world.applier.batches();
@@ -436,7 +573,9 @@ async fn pull_applies_ops_in_hlc_order_with_sender_and_date_and_ignores_redelive
     assert_eq!(world.value(OPS_SINCE_SNAPSHOT).as_deref(), Some("3"));
 
     // The same batch again (a re-post or a replay after a crash) changes nothing but the cursor.
-    let again = world.transport.add_document(SyncMessageKind::Batch, document, AddOptions::default());
+    let again = world
+        .transport
+        .add_document(SyncMessageKind::Batch, document, AddOptions::default());
     let (_, result) = world.engine.pull(context.clone()).await.unwrap();
     assert_eq!((result.messages, result.applied_batches), (1, 0));
     assert_eq!(world.applier.batches().len(), 1);
@@ -448,7 +587,10 @@ async fn pull_applies_ops_in_hlc_order_with_sender_and_date_and_ignores_redelive
 
 #[tokio::test]
 async fn pull_pages_through_the_channel() {
-    let world = world_with(SyncPolicy { list_page_size: 2, ..SyncPolicy::default() });
+    let world = world_with(SyncPolicy {
+        list_page_size: 2,
+        ..SyncPolicy::default()
+    });
     let context = world.engine.prepare(world.context().await).await.unwrap();
     for index in 0..5 {
         world.post_peer_batch(vec![upsert(&format!("fld_{index}"), &hlc(index))], PeerBatch::default());
@@ -467,13 +609,23 @@ async fn remote_clocks_are_bounded_by_the_message_date_and_the_local_clock() {
     let limit = start_ms() + MAX_CLOCK_SKEW_MS;
     let context = world.engine.prepare(world.context().await).await.unwrap();
     world.post_peer_batch(
-        vec![upsert("fld_edge", &hlc_at(limit, 0, PEER)), upsert("fld_ahead", &hlc_at(limit + 1, 0, PEER))],
+        vec![
+            upsert("fld_edge", &hlc_at(limit, 0, PEER)),
+            upsert("fld_ahead", &hlc_at(limit + 1, 0, PEER)),
+        ],
         PeerBatch::default(),
     );
     // Dated 10 minutes ago: an op stamped "now" claims a time 5 minutes past its own message.
     world.post_peer_batch(
         vec![upsert("fld_late", &hlc(0))],
-        peer(None, None, AddOptions { created_at: Some(start() - Duration::minutes(10)), ..AddOptions::default() }),
+        peer(
+            None,
+            None,
+            AddOptions {
+                created_at: Some(start() - Duration::minutes(10)),
+                ..AddOptions::default()
+            },
+        ),
     );
     world.engine.pull(context).await.unwrap();
 
@@ -487,14 +639,31 @@ fn bad_message(world: &EngineWorld, case: &str) -> (i64, &'static str, &'static 
     let transport = &world.transport;
     match case {
         "edited_batch" => (
-            world.post_peer_batch(vec![op], peer(None, None, AddOptions { edited: true, ..AddOptions::default() })),
+            world.post_peer_batch(
+                vec![op],
+                peer(
+                    None,
+                    None,
+                    AddOptions {
+                        edited: true,
+                        ..AddOptions::default()
+                    },
+                ),
+            ),
             "batch",
             "edited",
         ),
         "listed_too_large" => (
             world.post_peer_batch(
                 vec![op],
-                peer(None, None, AddOptions { size_bytes: Some(5_000), ..AddOptions::default() }),
+                peer(
+                    None,
+                    None,
+                    AddOptions {
+                        size_bytes: Some(5_000),
+                        ..AddOptions::default()
+                    },
+                ),
             ),
             "batch",
             "too_large",
@@ -503,35 +672,64 @@ fn bad_message(world: &EngineWorld, case: &str) -> (i64, &'static str, &'static 
             transport.add_document(
                 SyncMessageKind::Batch,
                 vec![b'x'; 5_000],
-                AddOptions { size_bytes: Some(10), ..AddOptions::default() },
+                AddOptions {
+                    size_bytes: Some(10),
+                    ..AddOptions::default()
+                },
             ),
             "batch",
             "too_large",
         ),
-        "not_an_envelope" => {
-            (transport.add_document(SyncMessageKind::Batch, b"garbage".to_vec(), AddOptions::default()), "batch", "envelope")
-        }
+        "not_an_envelope" => (
+            transport.add_document(SyncMessageKind::Batch, b"garbage".to_vec(), AddOptions::default()),
+            "batch",
+            "envelope",
+        ),
         "foreign_key" => {
             let foreign = crypto().generate_keyring(VAULT_ID).unwrap();
-            (world.post_peer_batch(vec![op], peer(None, Some(&foreign), AddOptions::default())), "batch", "envelope")
+            (
+                world.post_peer_batch(vec![op], peer(None, Some(&foreign), AddOptions::default())),
+                "batch",
+                "envelope",
+            )
         }
         "not_a_batch" => {
             let document = seal_batch_payload(&world.keyring, &json!({"bento": "nope"}));
-            (transport.add_document(SyncMessageKind::Batch, document, AddOptions::default()), "batch", "validation_failed")
+            (
+                transport.add_document(SyncMessageKind::Batch, document, AddOptions::default()),
+                "batch",
+                "validation_failed",
+            )
         }
         "unknown_entity" => {
             // Unknown fields are dropped (forward compatibility); an unknown entity kind still invalidates the batch.
-            let mut payload =
-                Value::Object(SyncBatch { batch_id: "b".into(), device_id: PEER.into(), ops: vec![op] }.to_dict());
+            let mut payload = Value::Object(
+                SyncBatch {
+                    batch_id: "b".into(),
+                    device_id: PEER.into(),
+                    ops: vec![op],
+                }
+                .to_dict(),
+            );
             payload["ops"][0]["entity"] = json!("gadget");
             let document = seal_batch_payload(&world.keyring, &payload);
-            (transport.add_document(SyncMessageKind::Batch, document, AddOptions::default()), "batch", "validation_failed")
+            (
+                transport.add_document(SyncMessageKind::Batch, document, AddOptions::default()),
+                "batch",
+                "validation_failed",
+            )
         }
-        "garbage_keys" => {
-            (transport.add_document(SyncMessageKind::Keys, b"{}".to_vec(), AddOptions::default()), "keys", "invalid_keys")
-        }
+        "garbage_keys" => (
+            transport.add_document(SyncMessageKind::Keys, b"{}".to_vec(), AddOptions::default()),
+            "keys",
+            "invalid_keys",
+        ),
         "edited_header" => {
-            let header_id = transport.add_text(SyncMessageKind::Header, &make_header(&world.keyring, None).to_json(), true);
+            let header_id = transport.add_text(
+                SyncMessageKind::Header,
+                &make_header(&world.keyring, None).to_json(),
+                true,
+            );
             (header_id, "header", "edited")
         }
         other => panic!("{other}"),
@@ -551,13 +749,20 @@ async fn invalid_messages_are_counted_and_passed_over_without_stopping_the_curso
         "garbage_keys",
         "edited_header",
     ] {
-        let world = world_with(SyncPolicy { max_batch_document_bytes: 4_096, ..SyncPolicy::default() });
+        let world = world_with(SyncPolicy {
+            max_batch_document_bytes: 4_096,
+            ..SyncPolicy::default()
+        });
         let context = world.engine.prepare(world.context().await).await.unwrap();
         let (message_id, kind, reason) = bad_message(&world, case);
         let good = world.post_peer_batch(vec![upsert("fld_ok", &hlc(0))], PeerBatch::default());
         world.engine.pull(context).await.unwrap();
         assert_eq!(world.value(SKIPPED_MESSAGES).as_deref(), Some("1"), "{case}");
-        assert_eq!(skipped(&world), (message_id, kind.to_string(), reason.to_string()), "{case}");
+        assert_eq!(
+            skipped(&world),
+            (message_id, kind.to_string(), reason.to_string()),
+            "{case}"
+        );
         assert_eq!(world.value(CURSOR), Some(good.to_string()), "{case}");
         if matches!(case, "edited_batch" | "listed_too_large" | "larger_than_listed") {
             assert!(!world.transport.downloads().contains(&message_id), "{case}");
@@ -570,8 +775,14 @@ async fn invalid_messages_are_counted_and_passed_over_without_stopping_the_curso
 async fn snapshot_and_pairing_messages_are_passed_over_silently() {
     let world = world();
     let context = world.engine.prepare(world.context().await).await.unwrap();
-    world.transport.add_document(SyncMessageKind::Snapshot, b"not read by the pull".to_vec(), AddOptions::default());
-    let last = world.transport.add_text(SyncMessageKind::Pairing, r#"{"bento": "pair_request"}"#, false);
+    world.transport.add_document(
+        SyncMessageKind::Snapshot,
+        b"not read by the pull".to_vec(),
+        AddOptions::default(),
+    );
+    let last = world
+        .transport
+        .add_text(SyncMessageKind::Pairing, r#"{"bento": "pair_request"}"#, false);
     world.engine.pull(context).await.unwrap();
     assert_eq!(world.value(CURSOR), Some(last.to_string()));
 
@@ -583,16 +794,28 @@ async fn snapshot_and_pairing_messages_are_passed_over_silently() {
 async fn batches_sealed_below_the_epoch_floor_are_rejected_from_their_prefix() {
     let old = crypto().generate_keyring(VAULT_ID).unwrap();
     let rotated = crypto().rotate_keyring(&old).unwrap();
-    let world =
-        EngineWorld::new(WorldOptions { keyring: Some(rotated.clone()), without_header: true, ..WorldOptions::default() });
+    let world = EngineWorld::new(WorldOptions {
+        keyring: Some(rotated.clone()),
+        without_header: true,
+        ..WorldOptions::default()
+    });
 
     let context = world.engine.prepare(world.context().await).await.unwrap();
-    world.post_peer_batch(vec![upsert("fld_before", &hlc(0))], peer(None, Some(&old), AddOptions::default()));
+    world.post_peer_batch(
+        vec![upsert("fld_before", &hlc(0))],
+        peer(None, Some(&old), AddOptions::default()),
+    );
     let header = world.publish_header(&make_header(&rotated, None));
-    let stale = world.post_peer_batch(vec![upsert("fld_stale", &hlc(1))], peer(None, Some(&old), AddOptions::default()));
+    let stale = world.post_peer_batch(
+        vec![upsert("fld_stale", &hlc(1))],
+        peer(None, Some(&old), AddOptions::default()),
+    );
     world.post_peer_batch(vec![upsert("fld_current", &hlc(2))], PeerBatch::default());
     world.engine.pull(context).await.unwrap();
-    assert_eq!(world.stored_json(EPOCH_FLOOR), Some(json!({"epoch": 2, "message_id": header})));
+    assert_eq!(
+        world.stored_json(EPOCH_FLOOR),
+        Some(json!({"epoch": 2, "message_id": header}))
+    );
     let (message_id, _, reason) = skipped(&world);
     assert_eq!((message_id, reason.as_str()), (stale, "below_epoch_floor"));
     let stale_document = world.transport.message(stale).document.unwrap();
@@ -605,16 +828,30 @@ async fn batches_sealed_below_the_epoch_floor_are_rejected_from_their_prefix() {
 async fn own_batches_below_the_floor_are_queued_again_and_unlisted_own_batches_are_not_applied() {
     let old = crypto().generate_keyring(VAULT_ID).unwrap();
     let rotated = crypto().rotate_keyring(&old).unwrap();
-    let world =
-        EngineWorld::new(WorldOptions { keyring: Some(rotated.clone()), without_header: true, ..WorldOptions::default() });
-    let requeued =
-        upsert_of(SyncEntity::Folder, "fld_mine", &hlc_at(start_ms(), 0, "dev_x"), json!({"name": "fld_mine"}), "dev_x");
+    let world = EngineWorld::new(WorldOptions {
+        keyring: Some(rotated.clone()),
+        without_header: true,
+        ..WorldOptions::default()
+    });
+    let requeued = upsert_of(
+        SyncEntity::Folder,
+        "fld_mine",
+        &hlc_at(start_ms(), 0, "dev_x"),
+        json!({"name": "fld_mine"}),
+        "dev_x",
+    );
     let me = world.device_id();
 
     let context = world.engine.prepare(world.context().await).await.unwrap();
     world.publish_header(&make_header(&rotated, None));
-    let own = world.post_peer_batch(vec![requeued.clone()], peer(Some(&me), Some(&old), AddOptions::default()));
-    world.post_peer_batch(vec![upsert("fld_echo", &hlc(1))], peer(Some(&me), None, AddOptions::default()));
+    let own = world.post_peer_batch(
+        vec![requeued.clone()],
+        peer(Some(&me), Some(&old), AddOptions::default()),
+    );
+    world.post_peer_batch(
+        vec![upsert("fld_echo", &hlc(1))],
+        peer(Some(&me), None, AddOptions::default()),
+    );
     world.state.put(OWN_BATCHES, &json_text(&json!([own])));
     world.engine.pull(context).await.unwrap();
 
@@ -641,24 +878,39 @@ async fn headers_raise_the_floor_and_reset_the_snapshot_counter_only_when_valid_
 
     let forged = crypto().generate_keyring(VAULT_ID).unwrap();
     world.publish_header(&make_header(&forged, Some(pointer(start() + Duration::seconds(30)))));
-    world.publish_header(&make_header(&world.keyring, Some(pointer(world.clock.now() + Duration::minutes(10)))));
+    world.publish_header(&make_header(
+        &world.keyring,
+        Some(pointer(world.clock.now() + Duration::minutes(10))),
+    ));
     world.engine.pull(context.clone()).await.unwrap();
     assert_eq!(world.value(OPS_SINCE_SNAPSHOT).as_deref(), Some("50"));
     assert_eq!(world.value(LAST_SNAPSHOT_AT), Some(iso(start())));
 
-    world.publish_header(&make_header(&world.keyring, Some(pointer(start() + Duration::seconds(30)))));
+    world.publish_header(&make_header(
+        &world.keyring,
+        Some(pointer(start() + Duration::seconds(30))),
+    ));
     world.engine.pull(context).await.unwrap();
     assert_eq!(world.value(OPS_SINCE_SNAPSHOT).as_deref(), Some("0"));
-    assert_eq!(world.value(LAST_SNAPSHOT_AT), Some(iso(start() + Duration::seconds(30))));
+    assert_eq!(
+        world.value(LAST_SNAPSHOT_AT),
+        Some(iso(start() + Duration::seconds(30)))
+    );
 
     // Every valid header was at epoch 1: the floor stays at the first one.
-    assert_eq!(world.stored_json(EPOCH_FLOOR), Some(json!({"epoch": 1, "message_id": 1})));
+    assert_eq!(
+        world.stored_json(EPOCH_FLOOR),
+        Some(json!({"epoch": 1, "message_id": 1}))
+    );
 }
 
 // Keys messages
 
 fn recipients(items: &[&DeviceIdentity]) -> std::collections::BTreeMap<String, Vec<u8>> {
-    items.iter().map(|item| (item.device_id.clone(), item.public_key.clone())).collect()
+    items
+        .iter()
+        .map(|item| (item.device_id.clone(), item.public_key.clone()))
+        .collect()
 }
 
 #[tokio::test]
@@ -669,13 +921,24 @@ async fn a_keys_grant_from_a_registered_device_rotates_the_keyring_and_raises_th
     let rotated = crypto().rotate_keyring(&world.keyring).unwrap();
 
     let context = world.engine.prepare(world.context().await).await.unwrap();
-    let document =
-        build_keys_message(&crypto(), &sender, &rotated, &recipients(&[&world.identity, &sender]), &[]).unwrap();
-    let keys_id = world.transport.add_document(SyncMessageKind::Keys, document, AddOptions::default());
+    let document = build_keys_message(
+        &crypto(),
+        &sender,
+        &rotated,
+        &recipients(&[&world.identity, &sender]),
+        &[],
+    )
+    .unwrap();
+    let keys_id = world
+        .transport
+        .add_document(SyncMessageKind::Keys, document, AddOptions::default());
     let (rekeyed, _) = world.engine.pull(context).await.unwrap();
     assert_eq!(rekeyed.keyring.current_epoch, 2);
     assert_eq!(world.vault.keyring(), Some(rekeyed.keyring.clone()));
-    assert_eq!(world.stored_json(EPOCH_FLOOR), Some(json!({"epoch": 2, "message_id": keys_id})));
+    assert_eq!(
+        world.stored_json(EPOCH_FLOOR),
+        Some(json!({"epoch": 2, "message_id": keys_id}))
+    );
 }
 
 #[tokio::test]
@@ -686,15 +949,23 @@ async fn a_keys_grant_from_an_unknown_sender_is_rejected_and_never_raises_the_fl
 
     let context = world.engine.prepare(world.context().await).await.unwrap();
     let document = build_keys_message(&crypto(), &stranger, &rotated, &recipients(&[&world.identity]), &[]).unwrap();
-    let keys_id = world.transport.add_document(SyncMessageKind::Keys, document, AddOptions::default());
+    let keys_id = world
+        .transport
+        .add_document(SyncMessageKind::Keys, document, AddOptions::default());
     let (context, result) = world.engine.pull(context).await.unwrap();
     assert!(!result.device_removed);
     assert_eq!(context.keyring.current_epoch, 1);
-    assert_eq!(skipped(&world), (keys_id, "keys".to_string(), "keys_sender_unknown".to_string()));
+    assert_eq!(
+        skipped(&world),
+        (keys_id, "keys".to_string(), "keys_sender_unknown".to_string())
+    );
     assert_eq!(world.value(CURSOR), Some(keys_id.to_string()));
 
     assert!(world.vault.keyring_updates().is_empty());
-    assert_eq!(world.stored_json(EPOCH_FLOOR), Some(json!({"epoch": 1, "message_id": 1})));
+    assert_eq!(
+        world.stored_json(EPOCH_FLOOR),
+        Some(json!({"epoch": 1, "message_id": 1}))
+    );
 }
 
 #[tokio::test]
@@ -702,11 +973,15 @@ async fn keys_messages_of_another_vault_are_ignored() {
     let world = world();
     let sender = crypto().generate_device_identity();
     register(&world, &sender);
-    let other = crypto().rotate_keyring(&crypto().generate_keyring("vlt_other").unwrap()).unwrap();
+    let other = crypto()
+        .rotate_keyring(&crypto().generate_keyring("vlt_other").unwrap())
+        .unwrap();
 
     let context = world.engine.prepare(world.context().await).await.unwrap();
     let document = build_keys_message(&crypto(), &sender, &other, &recipients(&[&sender]), &[]).unwrap();
-    world.transport.add_document(SyncMessageKind::Keys, document, AddOptions::default());
+    world
+        .transport
+        .add_document(SyncMessageKind::Keys, document, AddOptions::default());
     let (_, result) = world.engine.pull(context).await.unwrap();
     assert!(!result.device_removed);
 
@@ -724,15 +999,27 @@ async fn a_rotation_that_leaves_this_device_out_stops_sync_right_before_it() {
     let context = world.engine.prepare(world.context().await).await.unwrap();
     let before = world.post_peer_batch(vec![upsert("fld_before", &hlc(0))], PeerBatch::default());
     let document = build_keys_message(&crypto(), &sender, &rotated, &recipients(&[&sender]), &[]).unwrap();
-    let keys_id = world.transport.add_document(SyncMessageKind::Keys, document, AddOptions::default());
+    let keys_id = world
+        .transport
+        .add_document(SyncMessageKind::Keys, document, AddOptions::default());
     world.post_peer_batch(vec![upsert("fld_after", &hlc(1))], PeerBatch::default());
     let (_, result) = world.engine.pull(context.clone()).await.unwrap();
     assert!(result.device_removed);
     assert_eq!(world.value(CURSOR), Some(before.to_string()));
     let removed = world.stored_json(DEVICE_REMOVED).unwrap();
     assert_eq!(
-        (removed["device_id"].clone(), removed["epoch"].clone(), removed["message_id"].clone(), removed["by"].clone()),
-        (json!(world.device_id()), json!(2), json!(keys_id), json!(sender.device_id))
+        (
+            removed["device_id"].clone(),
+            removed["epoch"].clone(),
+            removed["message_id"].clone(),
+            removed["by"].clone()
+        ),
+        (
+            json!(world.device_id()),
+            json!(2),
+            json!(keys_id),
+            json!(sender.device_id)
+        )
     );
     assert_eq!(world.vault.forgot_keys(), 1);
 
@@ -750,7 +1037,9 @@ async fn a_rotation_that_leaves_this_device_out_stops_sync_right_before_it() {
 #[tokio::test]
 async fn a_removed_device_does_not_bootstrap_on_prepare() {
     let world = world();
-    world.state.put(DEVICE_REMOVED, &json_text(&json!({"device_id": world.device_id()})));
+    world
+        .state
+        .put(DEVICE_REMOVED, &json_text(&json!({"device_id": world.device_id()})));
 
     world.engine.prepare(world.context().await).await.unwrap();
 
@@ -759,8 +1048,11 @@ async fn a_removed_device_does_not_bootstrap_on_prepare() {
 
 #[tokio::test]
 async fn devices_a_pull_introduces_are_announced_once() {
-    let world =
-        EngineWorld::new(WorldOptions { notifier: true, introducing_applier: true, ..WorldOptions::default() });
+    let world = EngineWorld::new(WorldOptions {
+        notifier: true,
+        introducing_applier: true,
+        ..WorldOptions::default()
+    });
     let mut known = Device::new("dev_known", "Old", DevicePlatform::Linux, "key", start());
     known.introduced_by = Some(PEER.to_string());
     world.devices.put(known);
@@ -812,7 +1104,14 @@ async fn listed_messages_prove_a_clock_behind_and_clear_an_ahead_flag() {
     let context = world.engine.prepare(world.context().await).await.unwrap();
     world.post_peer_batch(
         vec![upsert("fld_1", &hlc(0))],
-        peer(None, None, AddOptions { created_at: Some(start() + Duration::minutes(10)), ..AddOptions::default() }),
+        peer(
+            None,
+            None,
+            AddOptions {
+                created_at: Some(start() + Duration::minutes(10)),
+                ..AddOptions::default()
+            },
+        ),
     );
     world.engine.pull(context.clone()).await.unwrap();
     let skew = world.stored_json(CLOCK_SKEW).unwrap();
@@ -825,7 +1124,10 @@ async fn listed_messages_prove_a_clock_behind_and_clear_an_ahead_flag() {
     world.engine.pull(context.clone()).await.unwrap();
     assert_eq!(world.stored_json(CLOCK_SKEW).unwrap()["skew_ms"], json!(-600_000));
 
-    world.state.put(CLOCK_SKEW, &json_text(&json!({"skew_ms": 600_000, "message_id": 1, "at": iso(start())})));
+    world.state.put(
+        CLOCK_SKEW,
+        &json_text(&json!({"skew_ms": 600_000, "message_id": 1, "at": iso(start())})),
+    );
     world.post_peer_batch(vec![upsert("fld_3", &hlc(2))], PeerBatch::default());
     world.engine.pull(context).await.unwrap();
     assert_eq!(world.value(CLOCK_SKEW), None);
@@ -835,8 +1137,11 @@ async fn listed_messages_prove_a_clock_behind_and_clear_an_ahead_flag() {
 
 #[tokio::test]
 async fn snapshots_are_due_on_request_op_count_or_age_with_pending_ops() {
-    let world =
-        world_with(SyncPolicy { snapshot_after_ops: 10, snapshot_interval: Duration::hours(24), ..SyncPolicy::default() });
+    let world = world_with(SyncPolicy {
+        snapshot_after_ops: 10,
+        snapshot_interval: Duration::hours(24),
+        ..SyncPolicy::default()
+    });
     world.state.put(LAST_SNAPSHOT_AT, &iso(start()));
     world.state.put(OPS_SINCE_SNAPSHOT, "0");
     world.clock.advance(48.0 * 3600.0);
@@ -860,14 +1165,23 @@ async fn a_snapshot_needs_a_caught_up_device_and_an_empty_outbox_and_updates_the
 
     let context = world.engine.prepare(world.context().await).await.unwrap();
     world.engine.request_snapshot().await.unwrap();
-    assert!(!world.engine.maybe_snapshot(&context, false).await.unwrap(), "not caught up yet");
+    assert!(
+        !world.engine.maybe_snapshot(&context, false).await.unwrap(),
+        "not caught up yet"
+    );
     world.engine.pull(context.clone()).await.unwrap();
     world.outbox.add(upsert("fld_pending", &hlc(0)), None);
-    assert!(!world.engine.maybe_snapshot(&context, false).await.unwrap(), "local ops not published yet");
+    assert!(
+        !world.engine.maybe_snapshot(&context, false).await.unwrap(),
+        "local ops not published yet"
+    );
     world.outbox.clear_rows();
 
     assert!(world.engine.maybe_snapshot(&context, false).await.unwrap());
-    assert!(!world.engine.maybe_snapshot(&context, true).await.unwrap(), "must catch up again");
+    assert!(
+        !world.engine.maybe_snapshot(&context, true).await.unwrap(),
+        "must catch up again"
+    );
 
     let header = world.vault.read_header().await.unwrap().expect("header");
     let pointer = header.snapshot.expect("snapshot pointer");
@@ -875,14 +1189,20 @@ async fn a_snapshot_needs_a_caught_up_device_and_an_empty_outbox_and_updates_the
     assert_eq!(pointer.sha256, Some(digest(&document)));
     let cursor: i64 = world.value(CURSOR).unwrap_or_else(|| "0".into()).parse().unwrap();
     assert_eq!(pointer.covers_through_message_id, cursor);
-    let snapshot =
-        parse_snapshot(&crypto().open_json(&world.keyring, SealPurpose::Snapshot, &document, AAD, None).unwrap())
-            .unwrap();
+    let snapshot = parse_snapshot(
+        &crypto()
+            .open_json(&world.keyring, SealPurpose::Snapshot, &document, AAD, None)
+            .unwrap(),
+    )
+    .unwrap();
     assert_eq!(snapshot.device_id, Some(world.device_id()));
     assert_eq!(snapshot.covers_through_message_id, pointer.covers_through_message_id);
     let ids: Vec<&str> = snapshot.states.iter().map(|state| state.entity_id.as_str()).collect();
     assert_eq!(ids, vec!["fld_1"]);
-    assert_eq!(snapshot.purged, vec![("asset".to_string(), "asset_gone".to_string(), hlc(0))]);
+    assert_eq!(
+        snapshot.purged,
+        vec![("asset".to_string(), "asset_gone".to_string(), hlc(0))]
+    );
 
     assert_eq!(world.value(SNAPSHOT_REQUESTED_AT), None);
     assert_eq!(world.value(OPS_SINCE_SNAPSHOT).as_deref(), Some("0"));

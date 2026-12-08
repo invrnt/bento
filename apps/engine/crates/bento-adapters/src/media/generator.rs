@@ -20,9 +20,9 @@ use bento_ports::media::GeneratedMediaFile;
 use image::DynamicImage;
 use pdfium_render::prelude::PdfRenderConfig;
 
-use super::image_formats::{open_formats, open_image, pdfium, thumbnail, ImageOpenError};
-use super::thumbhash::{rgba_to_thumbhash, MAX_SIDE as THUMBHASH_MAX_SIDE};
-use super::{format_g, harden_command, run_with_timeout, runtime_error, tool_path, CompletedProcess};
+use super::image_formats::{ImageOpenError, open_formats, open_image, pdfium, thumbnail};
+use super::thumbhash::{MAX_SIDE as THUMBHASH_MAX_SIDE, rgba_to_thumbhash};
+use super::{CompletedProcess, format_g, harden_command, run_with_timeout, runtime_error, tool_path};
 
 pub const MICRO_THUMB_MAX_SIDE: u32 = 256;
 pub const PREVIEW_IMAGE_MAX_SIDE: u32 = 1600;
@@ -95,7 +95,9 @@ pub struct LocalMediaGenerator {
 
 impl LocalMediaGenerator {
     pub fn new(cache_dir: impl Into<PathBuf>) -> Self {
-        Self { cache_dir: cache_dir.into() }
+        Self {
+            cache_dir: cache_dir.into(),
+        }
     }
 
     pub async fn generate(&self, asset: &Asset, source_path: &Path) -> Result<Vec<GeneratedMediaFile>, DomainError> {
@@ -110,7 +112,9 @@ impl LocalMediaGenerator {
             AssetKind::Video => this.generate_video(&asset_id, &source),
             _ => Err(DomainError::unsupported_media_type(mime_type.clone())),
         };
-        tokio::task::spawn_blocking(work).await.map_err(|error| runtime_error(error.to_string()))?
+        tokio::task::spawn_blocking(work)
+            .await
+            .map_err(|error| runtime_error(error.to_string()))?
     }
 
     pub async fn cleanup(&self, generated_files: &[GeneratedMediaFile]) {
@@ -121,15 +125,33 @@ impl LocalMediaGenerator {
     fn generate_image(&self, asset_id: &str, source_path: &Path) -> Result<Vec<GeneratedMediaFile>, DomainError> {
         let target_dir = self.asset_cache_dir(asset_id)?;
         let webp = webp_supported();
-        let image = open_image(source_path, &open_formats(), true).map_err(image_error)?.image;
+        let image = open_image(source_path, &open_formats(), true)
+            .map_err(image_error)?
+            .image;
         let specs = [
-            ("thumb-sm", MICRO_THUMB_MAX_SIDE, BlobKind::Thumbnail, WEBP_MICRO_QUALITY, JPEG_MICRO_QUALITY),
-            ("preview", PREVIEW_IMAGE_MAX_SIDE, BlobKind::Preview, WEBP_PREVIEW_QUALITY, JPEG_PREVIEW_QUALITY),
+            (
+                "thumb-sm",
+                MICRO_THUMB_MAX_SIDE,
+                BlobKind::Thumbnail,
+                WEBP_MICRO_QUALITY,
+                JPEG_MICRO_QUALITY,
+            ),
+            (
+                "preview",
+                PREVIEW_IMAGE_MAX_SIDE,
+                BlobKind::Preview,
+                WEBP_PREVIEW_QUALITY,
+                JPEG_PREVIEW_QUALITY,
+            ),
         ];
         let mut generated = Vec::with_capacity(specs.len());
         for (label, max_side, kind, webp_q, jpeg_q) in specs {
             let copy = thumbnail(&image, max_side);
-            let thumbhash = if kind == BlobKind::Thumbnail { thumbhash_of_image(&copy) } else { None };
+            let thumbhash = if kind == BlobKind::Thumbnail {
+                thumbhash_of_image(&copy)
+            } else {
+                None
+            };
             let (output, mime_type, ext) = save_image(&copy, &target_dir, label, webp, webp_q, jpeg_q)?;
             generated.push(generated_file(
                 output,
@@ -150,13 +172,13 @@ impl LocalMediaGenerator {
         mime_type: &str,
         source_path: &Path,
     ) -> Result<Vec<GeneratedMediaFile>, DomainError> {
-        let pdfium =
-            pdfium().ok_or_else(|| runtime_error("pypdfium2 and Pillow are required for PDF thumbnails"))?;
+        let pdfium = pdfium().ok_or_else(|| runtime_error("pypdfium2 and Pillow are required for PDF thumbnails"))?;
         let target_dir = self.asset_cache_dir(asset_id)?;
         let webp = webp_supported();
         let rendered = {
-            let document =
-                pdfium.load_pdf_from_file(source_path, None).map_err(|error| runtime_error(error.to_string()))?;
+            let document = pdfium
+                .load_pdf_from_file(source_path, None)
+                .map_err(|error| runtime_error(error.to_string()))?;
             let pages = document.pages();
             if pages.len() < 1 {
                 return Err(DomainError::unsupported_media_type(mime_type));
@@ -164,16 +186,30 @@ impl LocalMediaGenerator {
             let page = pages.get(0).map_err(|error| runtime_error(error.to_string()))?;
             let scale = pdf_render_scale((f64::from(page.width().value), f64::from(page.height().value)));
             let config = PdfRenderConfig::new().scale_page_by_factor(scale as f32);
-            let bitmap = page.render_with_config(&config).map_err(|error| runtime_error(error.to_string()))?;
+            let bitmap = page
+                .render_with_config(&config)
+                .map_err(|error| runtime_error(error.to_string()))?;
             bitmap.as_image().map_err(|error| runtime_error(error.to_string()))?
         };
         let preview_img = thumbnail(&rendered, PREVIEW_IMAGE_MAX_SIDE);
-        let (preview, preview_mime, preview_ext) =
-            save_image(&preview_img, &target_dir, "pdf-preview", webp, WEBP_PREVIEW_QUALITY, JPEG_PREVIEW_QUALITY)?;
+        let (preview, preview_mime, preview_ext) = save_image(
+            &preview_img,
+            &target_dir,
+            "pdf-preview",
+            webp,
+            WEBP_PREVIEW_QUALITY,
+            JPEG_PREVIEW_QUALITY,
+        )?;
         let thumb_img = thumbnail(&preview_img, MICRO_THUMB_MAX_SIDE);
         let thumbhash = thumbhash_of_image(&thumb_img);
-        let (thumb, thumb_mime, thumb_ext) =
-            save_image(&thumb_img, &target_dir, "pdf-thumb", webp, WEBP_MICRO_QUALITY, JPEG_MICRO_QUALITY)?;
+        let (thumb, thumb_mime, thumb_ext) = save_image(
+            &thumb_img,
+            &target_dir,
+            "pdf-thumb",
+            webp,
+            WEBP_MICRO_QUALITY,
+            JPEG_MICRO_QUALITY,
+        )?;
         Ok(vec![
             generated_file(
                 thumb,
@@ -209,16 +245,32 @@ impl LocalMediaGenerator {
         };
         let mut command = Command::new(&ffmpeg);
         command
-            .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-ss", &format!("{timestamp:.3}"), "-i"])
+            .args([
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-ss",
+                &format!("{timestamp:.3}"),
+                "-i",
+            ])
             .arg(source_path)
-            .args(["-frames:v", "1", "-vf", &format!("scale='min({PREVIEW_VIDEO_MAX_SIDE},iw)':-2"), "-y"])
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                &format!("scale='min({PREVIEW_VIDEO_MAX_SIDE},iw)':-2"),
+                "-y",
+            ])
             .arg(&frame_path);
         let completed = run_tool("ffmpeg", command, &target_dir, MEDIA_TOOL_TIMEOUT_S)?;
         if completed.returncode != 0 {
             return Err(runtime_error(safe_process_error("ffmpeg", &completed.stderr)));
         }
         let webp = webp_supported();
-        let frame = open_image(&frame_path, GENERATED_FORMATS, false).map_err(image_error)?.image;
+        let frame = open_image(&frame_path, GENERATED_FORMATS, false)
+            .map_err(image_error)?
+            .image;
         let preview_img = thumbnail(&frame, PREVIEW_VIDEO_MAX_SIDE);
         let (preview, preview_mime, preview_ext) = save_image(
             &preview_img,
@@ -230,8 +282,14 @@ impl LocalMediaGenerator {
         )?;
         let thumb_img = thumbnail(&preview_img, MICRO_THUMB_MAX_SIDE);
         let thumbhash = thumbhash_of_image(&thumb_img);
-        let (thumb, thumb_mime, thumb_ext) =
-            save_image(&thumb_img, &target_dir, "video-thumb-sm", webp, WEBP_MICRO_QUALITY, JPEG_MICRO_QUALITY)?;
+        let (thumb, thumb_mime, thumb_ext) = save_image(
+            &thumb_img,
+            &target_dir,
+            "video-thumb-sm",
+            webp,
+            WEBP_MICRO_QUALITY,
+            JPEG_MICRO_QUALITY,
+        )?;
         let _ = std::fs::remove_file(&frame_path);
         Ok(vec![
             generated_file(
@@ -302,7 +360,10 @@ pub(crate) fn run_tool(
     command.current_dir(working_directory);
     match run_with_timeout(command, Duration::from_secs_f64(timeout_s)) {
         Ok(Some(completed)) => Ok(completed),
-        Ok(None) => Err(runtime_error(format!("{tool} timed out after {} s", format_g(timeout_s)))),
+        Ok(None) => Err(runtime_error(format!(
+            "{tool} timed out after {} s",
+            format_g(timeout_s)
+        ))),
         Err(error) => Err(runtime_error(format!("{tool} could not start: {error}"))),
     }
 }
@@ -313,7 +374,9 @@ fn video_duration_seconds(
     working_directory: &Path,
 ) -> Result<Option<f64>, DomainError> {
     let mut command = Command::new(ffprobe);
-    command.args(["-v", "error", "-show_entries", "format=duration", "-of", "json"]).arg(source_path);
+    command
+        .args(["-v", "error", "-show_entries", "format=duration", "-of", "json"])
+        .arg(source_path);
     let completed = run_tool("ffprobe", command, working_directory, MEDIA_TOOL_TIMEOUT_S)?;
     if completed.returncode != 0 {
         return Ok(None);
@@ -379,8 +442,18 @@ pub fn transcode_micro_webp(path: &Path) -> Option<(Vec<u8>, i64, i64, PackForma
 }
 
 fn safe_process_error(command: &str, stderr: &str) -> String {
-    let summary: String = stderr.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
-    if summary.is_empty() { format!("{command} failed") } else { format!("{command} failed: {summary}") }
+    let summary: String = stderr
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(200)
+        .collect();
+    if summary.is_empty() {
+        format!("{command} failed")
+    } else {
+        format!("{command} failed: {summary}")
+    }
 }
 
 #[cfg(test)]
@@ -418,7 +491,10 @@ mod tests {
     fn safe_process_error_collapses_and_caps_stderr() {
         assert_eq!(safe_process_error("ffmpeg", ""), "ffmpeg failed");
         assert_eq!(safe_process_error("ffmpeg", "bad\n  input"), "ffmpeg failed: bad input");
-        assert_eq!(safe_process_error("ffmpeg", &"x".repeat(500)).len(), "ffmpeg failed: ".len() + 200);
+        assert_eq!(
+            safe_process_error("ffmpeg", &"x".repeat(500)).len(),
+            "ffmpeg failed: ".len() + 200
+        );
     }
 
     #[test]
@@ -429,16 +505,34 @@ mod tests {
             .encode_image(&image::RgbImage::from_pixel(3400, 3300, image::Rgb([90, 140, 30])))
             .unwrap();
         let source = dir.join("photo.jpg");
-        std::fs::write(&source, super::super::image_formats::tests::insert_orientation_app1(&jpeg, 6)).unwrap();
+        std::fs::write(
+            &source,
+            super::super::image_formats::tests::insert_orientation_app1(&jpeg, 6),
+        )
+        .unwrap();
 
-        let outputs = LocalMediaGenerator::new(dir.join("cache")).generate_image("asset_bounded", &source).unwrap();
+        let outputs = LocalMediaGenerator::new(dir.join("cache"))
+            .generate_image("asset_bounded", &source)
+            .unwrap();
 
-        let shapes: Vec<_> = outputs.iter().map(|item| (item.kind, item.width, item.height)).collect();
-        assert_eq!(shapes, vec![(BlobKind::Thumbnail, Some(248), Some(256)), (BlobKind::Preview, Some(1553), Some(1600))]);
+        let shapes: Vec<_> = outputs
+            .iter()
+            .map(|item| (item.kind, item.width, item.height))
+            .collect();
+        assert_eq!(
+            shapes,
+            vec![
+                (BlobKind::Thumbnail, Some(248), Some(256)),
+                (BlobKind::Preview, Some(1553), Some(1600))
+            ]
+        );
         assert!(outputs[0].thumbhash.is_some() && outputs[1].thumbhash.is_none());
         assert_eq!(outputs[0].filename, "asset_bounded-thumb-sm.jpg");
         assert_eq!(outputs[0].mime_type, "image/jpeg");
-        assert_eq!(outputs[0].size_bytes, std::fs::metadata(&outputs[0].path).unwrap().len() as i64);
+        assert_eq!(
+            outputs[0].size_bytes,
+            std::fs::metadata(&outputs[0].path).unwrap().len() as i64
+        );
         cleanup_paths(&outputs.iter().map(|item| item.path.clone()).collect::<Vec<_>>());
         assert!(!dir.join("cache").join("asset_bounded").exists());
         std::fs::remove_dir_all(dir).ok();
@@ -448,7 +542,9 @@ mod tests {
     fn thumbhash_of_file_reads_generated_jpegs() {
         let dir = temp_dir("bento-th");
         let path = dir.join("t.jpg");
-        image::RgbImage::from_pixel(64, 36, image::Rgb([200, 10, 10])).save(&path).unwrap();
+        image::RgbImage::from_pixel(64, 36, image::Rgb([200, 10, 10]))
+            .save(&path)
+            .unwrap();
         assert!(thumbhash_of_file(&path).is_some());
         assert!(transcode_micro_webp(&path).is_none()); // lossy WebP unavailable: keep original bytes
         std::fs::remove_dir_all(dir).ok();

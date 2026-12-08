@@ -33,7 +33,9 @@ pub(crate) fn resolve_path(path: &Path) -> PathBuf {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
-        std::env::current_dir().map(|cwd| cwd.join(path)).unwrap_or_else(|_| path.to_path_buf())
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
     };
     let mut current = PathBuf::new();
     let mut exists = true;
@@ -78,7 +80,10 @@ pub(crate) fn make_temp_file(dir: &Path, prefix: &str, suffix: &str) -> io::Resu
             Err(err) => return Err(err),
         }
     }
-    Err(io::Error::new(io::ErrorKind::AlreadyExists, "No usable temporary file name found"))
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "No usable temporary file name found",
+    ))
 }
 
 /// `tempfile.mkdtemp(prefix=..., dir=...)`.
@@ -91,7 +96,10 @@ pub(crate) fn make_temp_dir(dir: &Path, prefix: &str) -> io::Result<PathBuf> {
             Err(err) => return Err(err),
         }
     }
-    Err(io::Error::new(io::ErrorKind::AlreadyExists, "No usable temporary directory name found"))
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "No usable temporary directory name found",
+    ))
 }
 
 /// A temp path deleted on drop (`NamedTemporaryFile(delete=False)` + `unlink(missing_ok=True)` in `finally`).

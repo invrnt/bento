@@ -114,7 +114,11 @@ impl MtprotoTelegramAccount {
     }
 
     pub fn with_clock(session: Arc<MtprotoSession>, now: Now) -> Self {
-        Self(Arc::new(Inner { session, now, state: parking_lot::Mutex::new(LoginState::default()) }))
+        Self(Arc::new(Inner {
+            session,
+            now,
+            state: parking_lot::Mutex::new(LoginState::default()),
+        }))
     }
 
     pub fn session(&self) -> &Arc<MtprotoSession> {
@@ -129,7 +133,10 @@ impl Inner {
 
     fn pending_status(&self) -> AccountStatus {
         let state = self.state.lock();
-        let (code, retry_after) = state.error.clone().map_or((None, None), |(code, retry)| (Some(code), retry));
+        let (code, retry_after) = state
+            .error
+            .clone()
+            .map_or((None, None), |(code, retry)| (Some(code), retry));
         match state.step() {
             LoginStep::QrPending if state.qr.is_some() => {
                 let qr = state.qr.as_ref().expect("checked");
@@ -169,7 +176,10 @@ impl Inner {
             let mut state = self.state.lock();
             let generation = state.qr_generation.wrapping_add(1);
             let task = state.qr_task.take();
-            *state = LoginState { qr_generation: generation, ..LoginState::default() };
+            *state = LoginState {
+                qr_generation: generation,
+                ..LoginState::default()
+            };
             task
         };
         if let Some(task) = task {
@@ -180,7 +190,10 @@ impl Inner {
     async fn status(&self) -> Result<AccountStatus, DomainError> {
         if let Some(account) = self.session.account().await? {
             self.reset();
-            return Ok(AccountStatus { account: Some(account), ..AccountStatus::new(LoginStep::Authorized) });
+            return Ok(AccountStatus {
+                account: Some(account),
+                ..AccountStatus::new(LoginStep::Authorized)
+            });
         }
         Ok(self.pending_status())
     }
@@ -374,7 +387,10 @@ impl Inner {
                 None,
             ));
         };
-        Ok(AccountStatus { account: Some(account), ..AccountStatus::new(LoginStep::Authorized) })
+        Ok(AccountStatus {
+            account: Some(account),
+            ..AccountStatus::new(LoginStep::Authorized)
+        })
     }
 }
 
@@ -437,7 +453,10 @@ impl TelegramAccountPort for MtprotoTelegramAccount {
         }
         let (pending, expired) = {
             let state = inner.state.lock();
-            (state.step() == LoginStep::QrPending && state.qr.is_some(), inner.qr_expired(&state))
+            (
+                state.step() == LoginStep::QrPending && state.qr.is_some(),
+                inner.qr_expired(&state),
+            )
         };
         if pending {
             if expired {
@@ -629,7 +648,11 @@ impl TelegramAccountPort for MtprotoTelegramAccount {
                     // No 2FA password is set after all; Telegram should not have asked for one.
                     return Err(MtprotoError::Domain(storage_unavailable()));
                 }
-                match client.raw().check_password(PasswordToken::new(info), password.as_bytes()).await {
+                match client
+                    .raw()
+                    .check_password(PasswordToken::new(info), password.as_bytes())
+                    .await
+                {
                     Ok(_) => Ok(true),
                     Err(SignInError::InvalidPassword(_)) => Ok(false),
                     Err(SignInError::Other(error)) => Err(error.into()),
@@ -661,7 +684,10 @@ impl TelegramAccountPort for MtprotoTelegramAccount {
             .0
             .session
             .call(|client| async move {
-                match client.invoke(&tl::functions::auth::AcceptLoginToken { token: token.to_vec() }).await {
+                match client
+                    .invoke(&tl::functions::auth::AcceptLoginToken { token: token.to_vec() })
+                    .await
+                {
                     Ok(tl::enums::Authorization::Authorization(authorization)) => Ok(Ok(authorization)),
                     Err(error) if error.is("AUTH_TOKEN_EXPIRED") => Ok(Err("expired")),
                     Err(error) if error.is("AUTH_TOKEN_ALREADY_ACCEPTED") => Ok(Err("already_accepted")),
@@ -714,7 +740,12 @@ impl TelegramAccountPort for MtprotoTelegramAccount {
             .0
             .session
             .call(|client| async move {
-                match client.invoke(&tl::functions::account::ResetAuthorization { hash: authorization_hash }).await {
+                match client
+                    .invoke(&tl::functions::account::ResetAuthorization {
+                        hash: authorization_hash,
+                    })
+                    .await
+                {
                     Ok(_) => Ok(None),
                     Err(error) if error.is("FRESH_RESET_AUTHORISATION_FORBIDDEN") => Ok(Some(TELEGRAM_SESSION_TOO_NEW)),
                     Err(error) if error.is("HASH_INVALID") => Ok(Some(TELEGRAM_AUTHORIZATION_NOT_FOUND)),
@@ -764,8 +795,12 @@ impl TelegramAccountPort for MtprotoTelegramAccount {
             .0
             .session
             .call(|client| async move {
-                let Some(me) = client.get_me().await? else { return Ok(None) };
-                let Some(tl::enums::UserProfilePhoto::Photo(photo)) = me.photo else { return Ok(None) };
+                let Some(me) = client.get_me().await? else {
+                    return Ok(None);
+                };
+                let Some(tl::enums::UserProfilePhoto::Photo(photo)) = me.photo else {
+                    return Ok(None);
+                };
                 let location = tl::types::InputPeerPhotoFileLocation {
                     big: true,
                     peer: tl::enums::InputPeer::PeerSelf,
@@ -799,17 +834,22 @@ async fn export_login_token(client: &MtprotoClient) -> Result<QrOutcome, Mtproto
         Err(error) => return Err(error),
     };
     match answer {
-        tl::enums::auth::LoginToken::Token(token) => {
-            Ok(QrOutcome::Token(QrToken { token: token.token, expires: timestamp(token.expires) }))
-        }
+        tl::enums::auth::LoginToken::Token(token) => Ok(QrOutcome::Token(QrToken {
+            token: token.token,
+            expires: timestamp(token.expires),
+        })),
         tl::enums::auth::LoginToken::Success(_) => Ok(QrOutcome::Success),
         tl::enums::auth::LoginToken::MigrateTo(migrate) => {
             client.switch_dc(migrate.dc_id).await?;
-            match client.invoke(&tl::functions::auth::ImportLoginToken { token: migrate.token }).await {
+            match client
+                .invoke(&tl::functions::auth::ImportLoginToken { token: migrate.token })
+                .await
+            {
                 Ok(tl::enums::auth::LoginToken::Success(_)) => Ok(QrOutcome::Success),
-                Ok(tl::enums::auth::LoginToken::Token(token)) => {
-                    Ok(QrOutcome::Token(QrToken { token: token.token, expires: timestamp(token.expires) }))
-                }
+                Ok(tl::enums::auth::LoginToken::Token(token)) => Ok(QrOutcome::Token(QrToken {
+                    token: token.token,
+                    expires: timestamp(token.expires),
+                })),
                 Ok(tl::enums::auth::LoginToken::MigrateTo(_)) => Err(MtprotoError::Domain(storage_unavailable())),
                 Err(error) if error.is("SESSION_PASSWORD_NEEDED") => Ok(QrOutcome::PasswordNeeded),
                 Err(error) => Err(error),
@@ -839,15 +879,24 @@ fn authorization_of(item: &tl::types::Authorization) -> TelegramAuthorization {
 
 /// Telethon `utils.parse_phone`: drop `+`, parentheses, spaces and dashes when only digits remain.
 pub fn parse_phone(phone: &str) -> String {
-    let stripped: String = phone.chars().filter(|value| !matches!(value, '+' | '(' | ')' | '-') && !value.is_whitespace()).collect();
-    if !stripped.is_empty() && stripped.chars().all(|value| value.is_ascii_digit()) { stripped } else { phone.to_string() }
+    let stripped: String = phone
+        .chars()
+        .filter(|value| !matches!(value, '+' | '(' | ')' | '-') && !value.is_whitespace())
+        .collect();
+    if !stripped.is_empty() && stripped.chars().all(|value| value.is_ascii_digit()) {
+        stripped
+    } else {
+        phone.to_string()
+    }
 }
 
 /// `(code_length, delivery)` of `auth.SentCode.type`. Flash/missed calls carry a pattern or a prefix instead of a
 /// length; the digits to type are then the last `length` of the caller's number.
 pub fn sent_code_shape(code_type: Option<&tl::enums::auth::SentCodeType>) -> (Option<i64>, Option<&'static str>) {
     use tl::enums::auth::SentCodeType as T;
-    let Some(code_type) = code_type else { return (None, None) };
+    let Some(code_type) = code_type else {
+        return (None, None);
+    };
     let (length, delivery) = match code_type {
         T::App(value) => (Some(value.length), "app"),
         T::Sms(value) => (Some(value.length), "sms"),
@@ -861,7 +910,10 @@ pub fn sent_code_shape(code_type: Option<&tl::enums::auth::SentCodeType>) -> (Op
         T::SmsWord(_) => (None, "sms"),
         T::SmsPhrase(_) => (None, "sms"),
     };
-    (length.filter(|length| (1..=12).contains(length)).map(i64::from), Some(delivery))
+    (
+        length.filter(|length| (1..=12).contains(length)).map(i64::from),
+        Some(delivery),
+    )
 }
 
 fn error_status(step: LoginStep, error: &DomainError, hint: Option<String>) -> AccountStatus {
@@ -881,10 +933,18 @@ mod tests {
     #[test]
     fn sent_code_shapes_follow_the_code_type() {
         assert_eq!(sent_code_shape(None), (None, None));
-        assert_eq!(sent_code_shape(Some(&T::App(tl::types::auth::SentCodeTypeApp { length: 5 }))), (Some(5), Some("app")));
-        assert_eq!(sent_code_shape(Some(&T::Sms(tl::types::auth::SentCodeTypeSms { length: 6 }))), (Some(6), Some("sms")));
         assert_eq!(
-            sent_code_shape(Some(&T::FlashCall(tl::types::auth::SentCodeTypeFlashCall { pattern: "123*".into() }))),
+            sent_code_shape(Some(&T::App(tl::types::auth::SentCodeTypeApp { length: 5 }))),
+            (Some(5), Some("app"))
+        );
+        assert_eq!(
+            sent_code_shape(Some(&T::Sms(tl::types::auth::SentCodeTypeSms { length: 6 }))),
+            (Some(6), Some("sms"))
+        );
+        assert_eq!(
+            sent_code_shape(Some(&T::FlashCall(tl::types::auth::SentCodeTypeFlashCall {
+                pattern: "123*".into()
+            }))),
             (None, Some("flash_call"))
         );
         assert_eq!(
@@ -894,8 +954,14 @@ mod tests {
             }))),
             (Some(4), Some("missed_call"))
         );
-        assert_eq!(sent_code_shape(Some(&T::Sms(tl::types::auth::SentCodeTypeSms { length: 0 }))), (None, Some("sms")));
-        assert_eq!(sent_code_shape(Some(&T::Sms(tl::types::auth::SentCodeTypeSms { length: 13 }))), (None, Some("sms")));
+        assert_eq!(
+            sent_code_shape(Some(&T::Sms(tl::types::auth::SentCodeTypeSms { length: 0 }))),
+            (None, Some("sms"))
+        );
+        assert_eq!(
+            sent_code_shape(Some(&T::Sms(tl::types::auth::SentCodeTypeSms { length: 13 }))),
+            (None, Some("sms"))
+        );
     }
 
     #[test]
@@ -907,7 +973,10 @@ mod tests {
 
     #[test]
     fn qr_urls_use_padded_urlsafe_base64() {
-        let token = QrToken { token: vec![0xfb, 0xff], expires: Utc::now() };
+        let token = QrToken {
+            token: vec![0xfb, 0xff],
+            expires: Utc::now(),
+        };
         assert_eq!(token.url(), "tg://login?token=-_8=");
     }
 

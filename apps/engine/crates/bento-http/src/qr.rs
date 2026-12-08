@@ -34,10 +34,18 @@ pub fn qr_matrix(data: &str, logo: bool) -> QrMatrix {
     let modules = code.to_colors();
     let rows: Vec<String> = modules
         .chunks(width.max(1))
-        .map(|row| row.iter().map(|color| if *color == qrcode::Color::Dark { '1' } else { '0' }).collect())
+        .map(|row| {
+            row.iter()
+                .map(|color| if *color == qrcode::Color::Dark { '1' } else { '0' })
+                .collect()
+        })
         .collect();
     let size = rows.len() as i64;
-    QrMatrix { size, rows, logo_modules: if logo { logo_side(size) } else { 0 } }
+    QrMatrix {
+        size,
+        rows,
+        logo_modules: if logo { logo_side(size) } else { 0 },
+    }
 }
 
 fn encode(data: &str, logo: bool) -> QrCode {
@@ -112,7 +120,14 @@ mod tests {
 
     #[test]
     fn serializes_like_the_pydantic_model() {
-        let matrix = QrMatrix { size: 1, rows: vec!["1".into()], logo_modules: 0 };
-        assert_eq!(serde_json::to_string(&matrix).unwrap(), r#"{"size":1,"rows":["1"],"logo_modules":0}"#);
+        let matrix = QrMatrix {
+            size: 1,
+            rows: vec!["1".into()],
+            logo_modules: 0,
+        };
+        assert_eq!(
+            serde_json::to_string(&matrix).unwrap(),
+            r#"{"size":1,"rows":["1"],"logo_modules":0}"#
+        );
     }
 }

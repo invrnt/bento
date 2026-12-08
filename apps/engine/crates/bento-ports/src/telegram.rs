@@ -125,7 +125,7 @@ pub trait VaultTransportPort: Send + Sync {
 #[async_trait]
 pub trait RemotePartStorePort: Send + Sync {
     async fn upload_part(&self, layout: &VaultLayout, source: &Path, filename: &str)
-        -> Result<RemotePart, DomainError>;
+    -> Result<RemotePart, DomainError>;
 
     async fn download_part(&self, part: &RemotePart, destination: &Path) -> Result<PathBuf, DomainError>;
 

@@ -29,7 +29,10 @@ fn object_of(value: Option<&Value>) -> Map<String, Value> {
 pub fn render_sync(out: &mut Output, data: &Value) {
     let t = out.t;
     let mut pairs: Vec<(String, Option<String>)> = vec![
-        (t.t("sync.state"), Some(t.t(&format!("sync.state.{}", py_str(data.get("state")))))),
+        (
+            t.t("sync.state"),
+            Some(t.t(&format!("sync.state.{}", py_str(data.get("state"))))),
+        ),
         (
             t.t("sync.pending"),
             match data.get("pending_ops") {
@@ -44,7 +47,11 @@ pub fn render_sync(out: &mut Output, data: &Value) {
         let bootstrap = object_of(data.get("bootstrap"));
         pairs.push((
             t.t("sync.bootstrap"),
-            Some(format!("{}/{}", py_str(bootstrap.get("done")), py_str(bootstrap.get("total")))),
+            Some(format!(
+                "{}/{}",
+                py_str(bootstrap.get("done")),
+                py_str(bootstrap.get("total"))
+            )),
         ));
     }
     if truthy(data.get("waiting_until")) {
@@ -73,7 +80,11 @@ pub async fn sync_status(ctx: &mut Context) -> Result<i32, CliError> {
 pub async fn sync_now(ctx: &mut Context) -> Result<i32, CliError> {
     let data = ctx.api().await?.post("/sync/now", None).await?;
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
-        let key = if truthy(doc.get("accepted")) { "sync.requested" } else { "sync.local_only" };
+        let key = if truthy(doc.get("accepted")) {
+            "sync.requested"
+        } else {
+            "sync.local_only"
+        };
         let text = out.t.t(key);
         out.line(&text);
     });
@@ -85,7 +96,10 @@ pub fn render_activity(out: &mut Output, data: &Value) {
     let uploads = object_of(data.get("uploads"));
     let downloads = object_of(data.get("downloads"));
     out.line(&t.t(&format!("activity.summary.{}", py_str(data.get("summary")))));
-    for (label, stats) in [(t.t("activity.uploads"), &uploads), (t.t("activity.downloads"), &downloads)] {
+    for (label, stats) in [
+        (t.t("activity.uploads"), &uploads),
+        (t.t("activity.downloads"), &downloads),
+    ] {
         if truthy(stats.get("active")) || truthy(stats.get("queued")) {
             let eta_text = match stats.get("eta_seconds") {
                 Some(Value::Number(number)) if number.is_i64() && number.as_i64().unwrap_or(0) > 0 => {
@@ -96,7 +110,12 @@ pub fn render_activity(out: &mut Output, data: &Value) {
                 }
                 _ => String::new(),
             };
-            let count = |key: &str| stats.get(key).map(|value| py_str(Some(value))).unwrap_or_else(|| "0".to_string());
+            let count = |key: &str| {
+                stats
+                    .get(key)
+                    .map(|value| py_str(Some(value)))
+                    .unwrap_or_else(|| "0".to_string())
+            };
             let size = |key: &str| human_size(stats.get(key).and_then(Value::as_i64), out.lang());
             let line = format!(
                 "  {label}: {} + {} ({}/{}{eta_text})",
@@ -108,7 +127,12 @@ pub fn render_activity(out: &mut Output, data: &Value) {
             out.line(&line);
         }
     }
-    for item in data.get("attention").and_then(Value::as_array).cloned().unwrap_or_default() {
+    for item in data
+        .get("attention")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+    {
         let text = format!("  ! {}", t.attention(&item));
         out.line(&text);
     }
@@ -160,35 +184,42 @@ pub async fn jobs_ls(ctx: &mut Context) -> Result<i32, CliError> {
                 break 'pages;
             }
         }
-        cursor = page.get("next_cursor").and_then(Value::as_str).filter(|c| !c.is_empty()).map(str::to_string);
+        cursor = page
+            .get("next_cursor")
+            .and_then(Value::as_str)
+            .filter(|c| !c.is_empty())
+            .map(str::to_string);
         if cursor.is_none() {
             break;
         }
     }
-    ctx.out.result(&json!({"items": items}), |out: &mut Output, doc: &Value| {
-        let t = out.t;
-        let headers: Vec<String> =
-            ["id", "type", "state", "attempts", "modified", "error"].iter().map(|name| t.t(&format!("col.{name}"))).collect();
-        let rows: Vec<Vec<String>> = doc
-            .get("items")
-            .and_then(Value::as_array)
-            .map(|jobs| {
-                jobs.iter()
-                    .map(|job| {
-                        vec![
-                            py_str(job.get("id")),
-                            py_str(job.get("type")),
-                            py_str(job.get("status")),
-                            format!("{}/{}", py_str(job.get("attempts")), py_str(job.get("max_attempts"))),
-                            date_text(job.get("updated_at")),
-                            first_chars(job.get("error").and_then(Value::as_str).unwrap_or(""), 60),
-                        ]
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        out.table(&headers, &rows, Some(&t.t("jobs.empty")));
-    });
+    ctx.out
+        .result(&json!({"items": items}), |out: &mut Output, doc: &Value| {
+            let t = out.t;
+            let headers: Vec<String> = ["id", "type", "state", "attempts", "modified", "error"]
+                .iter()
+                .map(|name| t.t(&format!("col.{name}")))
+                .collect();
+            let rows: Vec<Vec<String>> = doc
+                .get("items")
+                .and_then(Value::as_array)
+                .map(|jobs| {
+                    jobs.iter()
+                        .map(|job| {
+                            vec![
+                                py_str(job.get("id")),
+                                py_str(job.get("type")),
+                                py_str(job.get("status")),
+                                format!("{}/{}", py_str(job.get("attempts")), py_str(job.get("max_attempts"))),
+                                date_text(job.get("updated_at")),
+                                first_chars(job.get("error").and_then(Value::as_str).unwrap_or(""), 60),
+                            ]
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            out.table(&headers, &rows, Some(&t.t("jobs.empty")));
+        });
     Ok(0)
 }
 
@@ -205,7 +236,10 @@ pub async fn jobs_retry(ctx: &mut Context) -> Result<i32, CliError> {
 pub async fn reindex(ctx: &mut Context) -> Result<i32, CliError> {
     let data = ctx.api().await?.post("/admin/reindex", None).await?;
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
-        let count = doc.get("enqueued").map(|value| py_str(Some(value))).unwrap_or_else(|| "0".to_string());
+        let count = doc
+            .get("enqueued")
+            .map(|value| py_str(Some(value)))
+            .unwrap_or_else(|| "0".to_string());
         let text = out.t.t_with("reindex.queued", &[("count", count)]);
         out.line(&text);
     });
@@ -232,13 +266,33 @@ fn runnable(
     args: Vec<crate::catalog::Arg>,
     output: &'static str,
 ) -> Command {
-    Command { path: path.to_vec(), summary_en: en, summary_es: es, runnable: true, args, output, hidden: false, default_child: None }
+    Command {
+        path: path.to_vec(),
+        summary_en: en,
+        summary_es: es,
+        runnable: true,
+        args,
+        output,
+        hidden: false,
+        default_child: None,
+    }
 }
 
 pub fn commands() -> Vec<Command> {
     vec![
-        group(&["sync"], "Sync between your devices", "Sincronización entre tus dispositivos", Some("status")),
-        runnable(&["sync", "status"], "Sync state", "Estado de la sincronización", vec![], "SyncStatus"),
+        group(
+            &["sync"],
+            "Sync between your devices",
+            "Sincronización entre tus dispositivos",
+            Some("status"),
+        ),
+        runnable(
+            &["sync", "status"],
+            "Sync state",
+            "Estado de la sincronización",
+            vec![],
+            "SyncStatus",
+        ),
         runnable(&["sync", "now"], "Sync now", "Sincroniza ahora", vec![], "SyncNow"),
         runnable(
             &["activity"],
@@ -248,7 +302,10 @@ pub fn commands() -> Vec<Command> {
                 &["--watch"],
                 "Keep watching (NDJSON with --json)",
                 "Sigue mirando (NDJSON con --json)",
-                ArgOptions { action: Some("store_true"), ..Default::default() },
+                ArgOptions {
+                    action: Some("store_true"),
+                    ..Default::default()
+                },
             )],
             "Activity",
         ),
@@ -262,13 +319,21 @@ pub fn commands() -> Vec<Command> {
                     &["--state"],
                     "Only jobs in this state",
                     "Solo tareas en este estado",
-                    ArgOptions { choices: Some(JOB_STATES.to_vec()), metavar: Some("S"), ..Default::default() },
+                    ArgOptions {
+                        choices: Some(JOB_STATES.to_vec()),
+                        metavar: Some("S"),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["--limit"],
                     "Maximum jobs",
                     "Máximo de tareas",
-                    ArgOptions { type_: Some("int"), default: Some(json!(50)), ..Default::default() },
+                    ArgOptions {
+                        type_: Some("int"),
+                        default: Some(json!(50)),
+                        ..Default::default()
+                    },
                 ),
             ],
             "JobList",
@@ -277,7 +342,15 @@ pub fn commands() -> Vec<Command> {
             &["jobs", "retry"],
             "Retry a failed job",
             "Reintenta una tarea fallida",
-            vec![arg(&["id"], "Job id", "Id de la tarea", ArgOptions { metavar: Some("ID"), ..Default::default() })],
+            vec![arg(
+                &["id"],
+                "Job id",
+                "Id de la tarea",
+                ArgOptions {
+                    metavar: Some("ID"),
+                    ..Default::default()
+                },
+            )],
             "Job",
         ),
         runnable(

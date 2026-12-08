@@ -73,8 +73,13 @@ mod tests {
                 })
             })
         });
-        let factory =
-            MtprotoClientFactory::new(TelegramAppCredentials { api_id: 42, api_hash: "hash".to_string() }, identity);
+        let factory = MtprotoClientFactory::new(
+            TelegramAppCredentials {
+                api_id: 42,
+                api_hash: "hash".to_string(),
+            },
+            identity,
+        );
         let options = factory.options().await.unwrap();
         assert_eq!(options.api_id, 42);
         assert_eq!(options.api_hash, "hash");

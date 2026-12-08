@@ -17,12 +17,16 @@ use bento_domain::settings_registry::platform_default;
 use bento_domain::vault::isoformat;
 use bento_ports::repositories::ClockPort;
 
-use crate::db::models::{parse_datetime, SyncStateModel};
-use crate::db::{session_scope, Database, DbError};
+use crate::db::models::{SyncStateModel, parse_datetime};
+use crate::db::{Database, DbError, session_scope};
 
 pub const RUN_NOW_KEY: &str = "backup.run_now_at";
-pub const POLICY_KEYS: [&str; 4] =
-    ["backup_wifi_only", "backup_videos_on_metered", "backup_only_charging", "ocr_requires_charging"];
+pub const POLICY_KEYS: [&str; 4] = [
+    "backup_wifi_only",
+    "backup_videos_on_metered",
+    "backup_only_charging",
+    "ocr_requires_charging",
+];
 pub const CACHE_SECONDS: f64 = 2.0;
 
 /// Monotonic seconds (Python `time.monotonic`).
@@ -48,7 +52,13 @@ pub struct SQLiteDevicePolicySource {
 
 impl SQLiteDevicePolicySource {
     pub fn new(database: Database, platform: String) -> Self {
-        Self { database, platform, locked: HashMap::new(), clock: Arc::new(monotonic), cached: Mutex::new(None) }
+        Self {
+            database,
+            platform,
+            locked: HashMap::new(),
+            clock: Arc::new(monotonic),
+            cached: Mutex::new(None),
+        }
     }
 
     /// Python keyword `locked=`.
@@ -135,7 +145,9 @@ impl SQLiteRunNowState {
     pub fn call(&self) -> Option<DateTime<Utc>> {
         let stored = self.database.with_conn(|conn| {
             Ok(conn
-                .query_row("SELECT value FROM sync_state WHERE key = ?", [RUN_NOW_KEY], |row| row.get::<_, String>(0))
+                .query_row("SELECT value FROM sync_state WHERE key = ?", [RUN_NOW_KEY], |row| {
+                    row.get::<_, String>(0)
+                })
                 .optional()?)
         });
         match stored {
@@ -265,7 +277,11 @@ mod tests {
         assert_eq!(state.call(), Some(at));
         let stored: String = database
             .with_conn(|conn| {
-                Ok(conn.query_row("SELECT value FROM sync_state WHERE key = ?", [RUN_NOW_KEY], |row| row.get(0))?)
+                Ok(
+                    conn.query_row("SELECT value FROM sync_state WHERE key = ?", [RUN_NOW_KEY], |row| {
+                        row.get(0)
+                    })?,
+                )
             })
             .unwrap();
         assert_eq!(stored, "2026-03-04T05:06:07+00:00");

@@ -39,11 +39,11 @@ use bento_domain::sync::{SyncMessageKind, SyncState, SyncStatus};
 use bento_domain::sync_codec::b64url_encode;
 use bento_domain::sync_state::{DEVICE_REMOVED, REMOVED_DEVICES};
 use bento_domain::vault::{
-    isoformat, json_dumps, parse_aware_isoformat, JsonDumpOptions, VaultChannelRole, VaultCreationProgress,
-    VaultCreationState, VaultCreationStep, VaultHeader, VaultLayout, VaultState, VaultStatus, VaultUsage,
-    DEVICE_REMOVED_REASON, SESSION_CLOSED_REASON,
+    DEVICE_REMOVED_REASON, JsonDumpOptions, SESSION_CLOSED_REASON, VaultChannelRole, VaultCreationProgress,
+    VaultCreationState, VaultCreationStep, VaultHeader, VaultLayout, VaultState, VaultStatus, VaultUsage, isoformat,
+    json_dumps, parse_aware_isoformat,
 };
-use bento_ports::key_store::{KeyStorePort, DEVICE_IDENTITY, VAULT_KEYRING};
+use bento_ports::key_store::{DEVICE_IDENTITY, KeyStorePort, VAULT_KEYRING};
 use bento_ports::pairing::DeviceRepositoryPort;
 use bento_ports::repositories::ClockPort;
 use bento_ports::security::VaultCryptoPort;
@@ -158,7 +158,10 @@ pub struct CreatedVault {
 
 impl fmt::Debug for CreatedVault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("CreatedVault").field("status", &self.status).field("recovery_code", &"<redacted>").finish()
+        f.debug_struct("CreatedVault")
+            .field("status", &self.status)
+            .field("recovery_code", &"<redacted>")
+            .finish()
     }
 }
 
@@ -213,7 +216,9 @@ impl DeviceIdentityStore {
             return self.crypto.device_identity_from_bytes(&raw);
         }
         let identity = self.crypto.generate_device_identity();
-        self.key_store.put(DEVICE_IDENTITY, &self.crypto.device_identity_to_bytes(&identity)?).await?;
+        self.key_store
+            .put(DEVICE_IDENTITY, &self.crypto.device_identity_to_bytes(&identity)?)
+            .await?;
         // Another process may have won the race; everyone keeps the stored identity.
         match self.key_store.get(DEVICE_IDENTITY).await? {
             Some(stored) => self.crypto.device_identity_from_bytes(&stored),
@@ -230,7 +235,9 @@ impl DeviceIdentityStore {
             }
         }
         let identity = self.crypto.generate_device_identity();
-        self.key_store.put(DEVICE_IDENTITY, &self.crypto.device_identity_to_bytes(&identity)?).await?;
+        self.key_store
+            .put(DEVICE_IDENTITY, &self.crypto.device_identity_to_bytes(&identity)?)
+            .await?;
         Ok(identity)
     }
 }
@@ -277,8 +284,9 @@ impl VaultService {
         clock: Arc<dyn ClockPort>,
         options: VaultServiceOptions,
     ) -> Self {
-        let identities =
-            options.identities.unwrap_or_else(|| DeviceIdentityStore::new(key_store.clone(), crypto.clone()));
+        let identities = options
+            .identities
+            .unwrap_or_else(|| DeviceIdentityStore::new(key_store.clone(), crypto.clone()));
         Self {
             telegram,
             crypto,
@@ -344,11 +352,19 @@ impl VaultService {
                     {
                         // After the next sign-in, hold `bootstrapping` until a pull has run: a removal keys message
                         // posted while this session was closed is found before the vault is ever reported ready.
-                        self.state.set_value(SESSION_LOST_KEY, &isoformat(&self.clock.now())).await?;
+                        self.state
+                            .set_value(SESSION_LOST_KEY, &isoformat(&self.clock.now()))
+                            .await?;
                     }
                     let mut status = VaultStatus::new(VaultState::SignedOut);
-                    status.reason =
-                        Some(if removed { DEVICE_REMOVED_REASON } else { SESSION_CLOSED_REASON }.to_string());
+                    status.reason = Some(
+                        if removed {
+                            DEVICE_REMOVED_REASON
+                        } else {
+                            SESSION_CLOSED_REASON
+                        }
+                        .to_string(),
+                    );
                     return Ok(status);
                 }
                 return Ok(VaultStatus::new(VaultState::SignedOut));
@@ -358,10 +374,16 @@ impl VaultService {
             let created_at = self.state.get_value(CREATED_AT_KEY).await?;
             let kit = self.recovery_kit_state(&ports, &layout, &keyring).await?;
             let catching_up = self.bootstrapping().await? || self.catching_up_after_session_loss().await?;
-            let mut status =
-                VaultStatus::new(if catching_up { VaultState::Bootstrapping } else { VaultState::Ready });
+            let mut status = VaultStatus::new(if catching_up {
+                VaultState::Bootstrapping
+            } else {
+                VaultState::Ready
+            });
             status.vault_id = Some(layout.vault_id.clone());
-            status.created_at = created_at.as_deref().filter(|value| !value.is_empty()).and_then(parse_aware_isoformat);
+            status.created_at = created_at
+                .as_deref()
+                .filter(|value| !value.is_empty())
+                .and_then(parse_aware_isoformat);
             status.recovery_kit_saved = kit.saved;
             status.recovery_kit_stale = kit.stale;
             status.devices_count = self.devices.list(false).await?.len() as i64;
@@ -377,7 +399,10 @@ impl VaultService {
                 Some(raw) => Some(layout_from_json(&raw)?.0.vault_id),
                 None => None,
             };
-            status.created_at = created_at.as_deref().filter(|value| !value.is_empty()).and_then(parse_aware_isoformat);
+            status.created_at = created_at
+                .as_deref()
+                .filter(|value| !value.is_empty())
+                .and_then(parse_aware_isoformat);
             status.reason = Some(DEVICE_REMOVED_REASON.to_string());
             return Ok(status);
         }
@@ -394,8 +419,10 @@ impl VaultService {
 
     /// Cached in-process; re-read when the stored layout or keyring revision changes (and every 30 s).
     pub async fn current(&self) -> Result<Option<VaultContext>, DomainError> {
-        let token =
-            (self.state.get_value(LAYOUT_KEY).await?, self.state.get_value(KEYRING_REVISION_KEY).await?);
+        let token = (
+            self.state.get_value(LAYOUT_KEY).await?,
+            self.state.get_value(KEYRING_REVISION_KEY).await?,
+        );
         {
             let mut caches = self.caches.lock();
             if let Some(cached) = &caches.context {
@@ -416,8 +443,11 @@ impl VaultService {
             return Ok(None);
         };
         let context = SpaceContext::personal(layout, keyring, self.identities.get().await?, signed_in);
-        self.caches.lock().context =
-            Some(CachedContext { token, context: context.clone(), at: self.now_monotonic() });
+        self.caches.lock().context = Some(CachedContext {
+            token,
+            context: context.clone(),
+            at: self.now_monotonic(),
+        });
         Ok(Some(context))
     }
 
@@ -430,7 +460,12 @@ impl VaultService {
         };
         let account = authorized(&ports.account.status().await?)?;
         if let Some((layout, keyring)) = self.local(&account).await? {
-            return Ok(SpaceContext::personal(layout, keyring, self.identities.get().await?, account));
+            return Ok(SpaceContext::personal(
+                layout,
+                keyring,
+                self.identities.get().await?,
+                account,
+            ));
         }
         if self.removal_flag().await?.is_some() {
             return Err(DomainError::vault_locked());
@@ -446,8 +481,7 @@ impl VaultService {
     /// again (pairing, recovery code) under a new id that peers have never seen removed.
     pub async fn device_identity(&self) -> Result<DeviceIdentity, DomainError> {
         let mut identity = self.identities.get().await?;
-        let locked_out =
-            self.key_store.get(VAULT_KEYRING).await?.is_none() || self.removal_flag().await?.is_some();
+        let locked_out = self.key_store.get(VAULT_KEYRING).await?.is_none() || self.removal_flag().await?.is_some();
         if locked_out && self.identity_removed(&identity).await? {
             identity = self.renew_identity(&identity).await?;
         }
@@ -458,7 +492,10 @@ impl VaultService {
         let ports = self.require_ports()?;
         let account = authorized(&ports.account.status().await?)?;
         if keyring.vault_id != layout.vault_id {
-            return Err(DomainError::validation_failed("The keyring belongs to another vault", None));
+            return Err(DomainError::validation_failed(
+                "The keyring belongs to another vault",
+                None,
+            ));
         }
         let identity = self.identities.get().await?;
         let rejoining = self.removal_flag().await?.is_some();
@@ -473,8 +510,14 @@ impl VaultService {
             }
         }
         self.write_keyring(&keyring).await?;
-        if installed.as_ref().map(|(installed_layout, _)| installed_layout != layout).unwrap_or(true) {
-            self.state.set_value(BOOTSTRAP_PENDING_KEY, &isoformat(&self.clock.now())).await?;
+        if installed
+            .as_ref()
+            .map(|(installed_layout, _)| installed_layout != layout)
+            .unwrap_or(true)
+        {
+            self.state
+                .set_value(BOOTSTRAP_PENDING_KEY, &isoformat(&self.clock.now()))
+                .await?;
         }
         self.save_layout(layout, &account).await?;
         if rejoining {
@@ -482,7 +525,9 @@ impl VaultService {
             self.state.delete_value(DEVICE_REMOVED).await?;
         }
         if let Some(header) = self.verified_header(&ports, layout, &keyring).await? {
-            self.state.set_value(CREATED_AT_KEY, &isoformat(&header.created_at)).await?;
+            self.state
+                .set_value(CREATED_AT_KEY, &isoformat(&header.created_at))
+                .await?;
         }
         self.register_device().await?;
         self.changed().await?;
@@ -493,12 +538,22 @@ impl VaultService {
         let context = self.require().await?;
         let current = &context.keyring;
         if keyring.vault_id != current.vault_id {
-            return Err(DomainError::validation_failed("The keyring belongs to another vault", None));
+            return Err(DomainError::validation_failed(
+                "The keyring belongs to another vault",
+                None,
+            ));
         }
         if !current.keys.keys().all(|epoch| keyring.keys.contains_key(epoch)) {
-            return Err(DomainError::validation_failed("A rotated keyring must keep every older epoch", None));
+            return Err(DomainError::validation_failed(
+                "A rotated keyring must keep every older epoch",
+                None,
+            ));
         }
-        if current.keys.iter().any(|(epoch, key)| keyring.keys.get(epoch) != Some(key)) {
+        if current
+            .keys
+            .iter()
+            .any(|(epoch, key)| keyring.keys.get(epoch) != Some(key))
+        {
             return Err(DomainError::integrity("vault_keyring"));
         }
         if keyring.current_epoch < current.current_epoch {
@@ -539,7 +594,10 @@ impl VaultService {
         };
         let mut updated = mutate(header.clone());
         if updated.vault_id != header.vault_id || updated.layout != header.layout {
-            return Err(DomainError::validation_failed("The vault id and layout of a header cannot change", None));
+            return Err(DomainError::validation_failed(
+                "The vault id and layout of a header cannot change",
+                None,
+            ));
         }
         if header.current_epoch < keyring.current_epoch {
             if updated.recovery == header.recovery {
@@ -554,7 +612,12 @@ impl VaultService {
                 updated.snapshot = None;
             }
         }
-        if updated.snapshot.as_ref().map(|snapshot| snapshot.sha256.is_none()).unwrap_or(false) {
+        if updated
+            .snapshot
+            .as_ref()
+            .map(|snapshot| snapshot.sha256.is_none())
+            .unwrap_or(false)
+        {
             // Written before pointers carried the document digest: never trusted at bootstrap, never published again.
             tracing::info!("Dropped a snapshot pointer without a digest from the vault header");
             updated.snapshot = None;
@@ -565,10 +628,14 @@ impl VaultService {
         if signed == header {
             return Ok(header);
         }
-        let message_id = ports.transport.publish_header_text(&context.layout, &signed.to_json()).await?;
+        let message_id = ports
+            .transport
+            .publish_header_text(&context.layout, &signed.to_json())
+            .await?;
         self.caches.lock().current_header = Some(signed.clone());
         self.mirror_kit(&signed).await?;
-        self.delete_superseded_headers(&ports, &context.layout, message_id).await?;
+        self.delete_superseded_headers(&ports, &context.layout, message_id)
+            .await?;
         Ok(signed)
     }
 
@@ -599,7 +666,11 @@ impl VaultService {
     pub async fn create(&self) -> Result<CreatedVault, DomainError> {
         {
             let mut creation = self.creation.lock();
-            if creation.as_ref().map(|progress| progress.state == VaultCreationState::Running).unwrap_or(false) {
+            if creation
+                .as_ref()
+                .map(|progress| progress.state == VaultCreationState::Running)
+                .unwrap_or(false)
+            {
                 return Err(DomainError::vault_creation_in_progress());
             }
             *creation = Some(VaultCreationProgress::started());
@@ -633,7 +704,9 @@ impl VaultService {
         let ports = self.require_ports()?;
         let account = authorized(&ports.account.status().await?)?;
         if self.local(&account).await?.is_some() {
-            return Err(DomainError::vault_already_exists(self.local_layout_id().await?.unwrap_or_default()));
+            return Err(DomainError::vault_already_exists(
+                self.local_layout_id().await?.unwrap_or_default(),
+            ));
         }
         let discovery = self.discover(&ports, true).await?;
         let stored = self.stored_keyring().await?;
@@ -663,7 +736,10 @@ impl VaultService {
         self.creation_step(VaultCreationStep::Files, VaultCreationState::Running);
         let progress = self.creation.clone();
         let on_channel: OnChannel = Arc::new(move |role: VaultChannelRole| channel_ready(&progress, role));
-        let layout = ports.transport.create_vault(&keyring.vault_id, Some(on_channel)).await?;
+        let layout = ports
+            .transport
+            .create_vault(&keyring.vault_id, Some(on_channel))
+            .await?;
         self.creation_step(VaultCreationStep::Header, VaultCreationState::Running);
         let recovery_code = self.crypto.generate_recovery_code();
         let header = self.sign(
@@ -679,17 +755,27 @@ impl VaultService {
             &keyring,
         )?;
         ports.transport.publish_header_text(&layout, &header.to_json()).await?;
-        self.state.set_value(CREATED_AT_KEY, &isoformat(&header.created_at)).await?;
-        let others = if discovery.header.is_some() { discovery.others } else { 0 };
+        self.state
+            .set_value(CREATED_AT_KEY, &isoformat(&header.created_at))
+            .await?;
+        let others = if discovery.header.is_some() {
+            discovery.others
+        } else {
+            0
+        };
         self.state.set_value(OTHER_VAULTS_KEY, &others.to_string()).await?;
         self.state.set_value(BOOTSTRAP_PENDING_KEY, "0").await?;
-        self.remember_kit(&keyring.vault_id, &recovery_code, &header.recovery).await?;
+        self.remember_kit(&keyring.vault_id, &recovery_code, &header.recovery)
+            .await?;
         self.save_layout(&layout, &account).await?;
         self.creation_step(VaultCreationStep::Header, VaultCreationState::Done);
         self.creation_step(VaultCreationStep::Device, VaultCreationState::Running);
         self.register_device().await?;
         self.changed().await?;
-        Ok(CreatedVault { status: self.status_inner().await?, recovery_code })
+        Ok(CreatedVault {
+            status: self.status_inner().await?,
+            recovery_code,
+        })
     }
 
     /// Open the account's vault on this device with the recovery kit.
@@ -702,14 +788,19 @@ impl VaultService {
             return Err(DomainError::vault_not_found());
         }
         let (layout, header, keyring) = self.unwrap_any(&discovery, &code)?;
-        self.state.set_value(OTHER_VAULTS_KEY, &discovery.others.to_string()).await?;
+        self.state
+            .set_value(OTHER_VAULTS_KEY, &discovery.others.to_string())
+            .await?;
         self.install(&layout, &keyring).await?;
         self.remember_kit(&header.vault_id, &code, &header.recovery).await?;
         if header.recovery.confirmed_at.is_none() {
             // Opening the vault with the code proves it was saved; tell every device. Unlock succeeded anyway.
             let confirming = self.confirming(Some(header.recovery.nonce.clone()));
             if let Err(error) = self.update_header(&confirming).await {
-                tracing::warn!("Could not mark the recovery kit as saved after unlocking: {}", error.code);
+                tracing::warn!(
+                    "Could not mark the recovery kit as saved after unlocking: {}",
+                    error.code
+                );
             }
         }
         self.status().await
@@ -741,7 +832,12 @@ impl VaultService {
         let context = self.require().await?;
         let expected = self.state.get_value(RECOVERY_KIT_CHECK_KEY).await?;
         let matches = expected
-            .map(|expected| constant_time_eq(expected.as_bytes(), kit_check(&context.layout.vault_id, last_group).as_bytes()))
+            .map(|expected| {
+                constant_time_eq(
+                    expected.as_bytes(),
+                    kit_check(&context.layout.vault_id, last_group).as_bytes(),
+                )
+            })
             .unwrap_or(false);
         if !matches {
             return Err(RecoveryGroupMismatchError.into());
@@ -761,7 +857,10 @@ impl VaultService {
         let Some(header) = header else {
             return Ok(false);
         };
-        match self.crypto.unwrap_with_recovery(&header.recovery, recovery_code, &header.vault_id) {
+        match self
+            .crypto
+            .unwrap_with_recovery(&header.recovery, recovery_code, &header.vault_id)
+        {
             Ok(_) => Ok(true),
             Err(error) if is_unwrap_failure(&error) => Ok(false),
             Err(error) => Err(error),
@@ -787,7 +886,9 @@ impl VaultService {
     }
 
     async fn write_keyring(&self, keyring: &VaultKeyring) -> Result<(), DomainError> {
-        self.key_store.put(VAULT_KEYRING, &self.crypto.keyring_to_bytes(keyring)?).await?;
+        self.key_store
+            .put(VAULT_KEYRING, &self.crypto.keyring_to_bytes(keyring)?)
+            .await?;
         self.state.set_value(KEYRING_REVISION_KEY, &token_hex8()).await?;
         self.caches.lock().context = None;
         Ok(())
@@ -799,7 +900,11 @@ impl VaultService {
             Some(sync) => sync.status().await.ok(),
             None => None,
         };
-        if status.as_ref().map(|status| status.state == SyncState::Bootstrapping).unwrap_or(false) {
+        if status
+            .as_ref()
+            .map(|status| status.state == SyncState::Bootstrapping)
+            .unwrap_or(false)
+        {
             return Ok(true);
         }
         let pending = self.state.get_value(BOOTSTRAP_PENDING_KEY).await?;
@@ -886,7 +991,9 @@ impl VaultService {
     }
 
     async fn save_layout(&self, layout: &VaultLayout, account: &TelegramAccount) -> Result<(), DomainError> {
-        self.state.set_value(LAYOUT_KEY, &layout_to_json(layout, account.user_id)).await?;
+        self.state
+            .set_value(LAYOUT_KEY, &layout_to_json(layout, account.user_id))
+            .await?;
         let mut caches = self.caches.lock();
         caches.discovery = None;
         caches.context = None;
@@ -915,9 +1022,12 @@ impl VaultService {
         candidates.sort_by(|a, b| b.1.created_at.cmp(&a.1.created_at));
         let stored = self.stored_keyring().await?;
         // A device that holds keys picks the vault whose header its keyring authenticates.
-        let verified = candidates
-            .iter()
-            .find(|(_, header)| stored.as_ref().map(|keyring| self.verify(keyring, header)).unwrap_or(false));
+        let verified = candidates.iter().find(|(_, header)| {
+            stored
+                .as_ref()
+                .map(|keyring| self.verify(keyring, header))
+                .unwrap_or(false)
+        });
         let chosen = verified.or_else(|| candidates.first()).cloned();
         let discovery = Discovery {
             layout: chosen.as_ref().map(|(layout, _)| layout.clone()),
@@ -931,7 +1041,12 @@ impl VaultService {
     }
 
     async fn find_layout(&self, ports: &TelegramPorts, vault_id: &str) -> Result<Option<VaultLayout>, DomainError> {
-        Ok(ports.transport.find_vaults().await?.into_iter().find(|layout| layout.vault_id == vault_id))
+        Ok(ports
+            .transport
+            .find_vaults()
+            .await?
+            .into_iter()
+            .find(|layout| layout.vault_id == vault_id))
     }
 
     /// The pinned header when MACed with this device's current epoch: older epochs are held by removed devices.
@@ -988,9 +1103,16 @@ impl VaultService {
             (Some(layout), Some(header)) => vec![(layout.clone(), header.clone())],
             _ => Vec::new(),
         };
-        let candidates = if discovery.candidates.is_empty() { &fallback } else { &discovery.candidates };
+        let candidates = if discovery.candidates.is_empty() {
+            &fallback
+        } else {
+            &discovery.candidates
+        };
         for (layout, header) in candidates {
-            let keyring = match self.crypto.unwrap_with_recovery(&header.recovery, code, &header.vault_id) {
+            let keyring = match self
+                .crypto
+                .unwrap_with_recovery(&header.recovery, code, &header.vault_id)
+            {
                 Ok(keyring) => keyring,
                 Err(error) if is_unwrap_failure(&error) => {
                     failure = error;
@@ -1053,7 +1175,8 @@ impl VaultService {
             current_epoch: header.current_epoch,
             keys: keyring.keys.clone(),
         };
-        self.crypto.verify_header_mac(&scoped, &header.canonical_unsigned_bytes(), header.mac.as_deref())
+        self.crypto
+            .verify_header_mac(&scoped, &header.canonical_unsigned_bytes(), header.mac.as_deref())
     }
 
     fn sign(&self, header: VaultHeader, keyring: &VaultKeyring) -> Result<VaultHeader, DomainError> {
@@ -1068,16 +1191,27 @@ impl VaultService {
     async fn remember_kit(&self, vault_id: &str, recovery_code: &str, wrap: &RecoveryWrap) -> Result<(), DomainError> {
         let normalized = self.crypto.normalize_recovery_code(recovery_code)?;
         let last_group = normalized.rsplit('-').next().unwrap_or("").to_string();
-        self.state.set_value(RECOVERY_KIT_CHECK_KEY, &kit_check(vault_id, &last_group)).await?;
+        self.state
+            .set_value(RECOVERY_KIT_CHECK_KEY, &kit_check(vault_id, &last_group))
+            .await?;
         self.state.set_value(RECOVERY_KIT_WRAP_KEY, &wrap.nonce).await?;
-        self.state.set_value(RECOVERY_KIT_SAVED_KEY, if wrap.confirmed_at.is_some() { "1" } else { "0" }).await
+        self.state
+            .set_value(
+                RECOVERY_KIT_SAVED_KEY,
+                if wrap.confirmed_at.is_some() { "1" } else { "0" },
+            )
+            .await
     }
 
     fn confirming(&self, wrap_nonce: Option<String>) -> impl Fn(VaultHeader) -> VaultHeader + Send + Sync {
         let confirmed_at: DateTime<Utc> = self.clock.now();
         move |mut header: VaultHeader| {
             let recovery = &header.recovery;
-            if recovery.confirmed_at.is_some() || wrap_nonce.as_ref().map(|nonce| *nonce != recovery.nonce).unwrap_or(false)
+            if recovery.confirmed_at.is_some()
+                || wrap_nonce
+                    .as_ref()
+                    .map(|nonce| *nonce != recovery.nonce)
+                    .unwrap_or(false)
             {
                 return header;
             }
@@ -1110,8 +1244,12 @@ impl VaultService {
         };
         if let Some(header) = &header {
             if header.current_epoch < keyring.current_epoch {
-                let kit =
-                    CachedKit { vault_id: layout.vault_id.clone(), saved: false, at: self.now_monotonic(), stale: true };
+                let kit = CachedKit {
+                    vault_id: layout.vault_id.clone(),
+                    saved: false,
+                    at: self.now_monotonic(),
+                    stale: true,
+                };
                 self.caches.lock().kit = Some(kit.clone());
                 return Ok(kit);
             }
@@ -1119,12 +1257,22 @@ impl VaultService {
         match header {
             Some(header) if header.current_epoch == keyring.current_epoch => {
                 let saved = self.mirror_kit(&header).await?;
-                Ok(CachedKit { vault_id: header.vault_id.clone(), saved, at: self.now_monotonic(), stale: false })
+                Ok(CachedKit {
+                    vault_id: header.vault_id.clone(),
+                    saved,
+                    at: self.now_monotonic(),
+                    stale: false,
+                })
             }
             _ => {
                 // Cached as well, so an unreachable or rate-limited Telegram is not asked again on every status call.
                 let saved = self.state.get_value(RECOVERY_KIT_SAVED_KEY).await?.as_deref() == Some("1");
-                let kit = CachedKit { vault_id: layout.vault_id.clone(), saved, at: self.now_monotonic(), stale: false };
+                let kit = CachedKit {
+                    vault_id: layout.vault_id.clone(),
+                    saved,
+                    at: self.now_monotonic(),
+                    stale: false,
+                };
                 self.caches.lock().kit = Some(kit.clone());
                 Ok(kit)
             }
@@ -1134,8 +1282,12 @@ impl VaultService {
     /// Cache the header's recovery kit state and keep the local fallback flag in step with it.
     async fn mirror_kit(&self, header: &VaultHeader) -> Result<bool, DomainError> {
         let saved = header.recovery.confirmed_at.is_some();
-        self.caches.lock().kit =
-            Some(CachedKit { vault_id: header.vault_id.clone(), saved, at: self.now_monotonic(), stale: false });
+        self.caches.lock().kit = Some(CachedKit {
+            vault_id: header.vault_id.clone(),
+            saved,
+            at: self.now_monotonic(),
+            stale: false,
+        });
         let flag = if saved { "1" } else { "0" };
         if self.state.get_value(RECOVERY_KIT_SAVED_KEY).await?.as_deref() != Some(flag) {
             self.state.set_value(RECOVERY_KIT_SAVED_KEY, flag).await?;
@@ -1160,7 +1312,10 @@ impl VaultService {
         let outcome: Result<(), DomainError> = async {
             let mut finished = false;
             for _ in 0..HEADER_SCAN_MAX_PAGES {
-                let refs = ports.transport.list_sync_messages(layout, cursor, HEADER_SCAN_PAGE).await?;
+                let refs = ports
+                    .transport
+                    .list_sync_messages(layout, cursor, HEADER_SCAN_PAGE)
+                    .await?;
                 stale.extend(
                     refs.iter()
                         .filter(|item| item.kind == SyncMessageKind::Header && item.message_id < current_message_id)
@@ -1184,7 +1339,11 @@ impl VaultService {
         .await;
         if let Err(error) = outcome {
             // The new header is already published; cleanup retries next time.
-            tracing::warn!("Could not delete {} superseded vault header(s): {}", stale.len(), error.code);
+            tracing::warn!(
+                "Could not delete {} superseded vault header(s): {}",
+                stale.len(),
+                error.code
+            );
             return Ok(());
         }
         if !stale.is_empty() {
@@ -1200,8 +1359,14 @@ impl VaultService {
         let now = self.clock.now();
         let mut device = Device::new(
             identity.device_id.clone(),
-            existing.as_ref().map(|row| row.name.clone()).unwrap_or_else(|| self.device.name.clone()),
-            existing.as_ref().map(|row| row.platform).unwrap_or(self.device.platform),
+            existing
+                .as_ref()
+                .map(|row| row.name.clone())
+                .unwrap_or_else(|| self.device.name.clone()),
+            existing
+                .as_ref()
+                .map(|row| row.platform)
+                .unwrap_or(self.device.platform),
             b64url_encode(&identity.public_key),
             existing.as_ref().map(|row| row.added_at).unwrap_or(now),
         );
@@ -1314,12 +1479,19 @@ fn authorized_account(status: &AccountStatus) -> Option<TelegramAccount> {
 
 fn authorized(status: &AccountStatus) -> Result<TelegramAccount, DomainError> {
     authorized_account(status).ok_or_else(|| {
-        DomainError::telegram_account(TELEGRAM_NOT_AUTHORIZED, "This device is not signed in to Telegram", None)
+        DomainError::telegram_account(
+            TELEGRAM_NOT_AUTHORIZED,
+            "This device is not signed in to Telegram",
+            None,
+        )
     })
 }
 
 fn is_unwrap_failure(error: &DomainError) -> bool {
-    matches!(error.code.as_str(), RECOVERY_CODE_INVALID | INTEGRITY_FAILED | VALIDATION_FAILED)
+    matches!(
+        error.code.as_str(),
+        RECOVERY_CODE_INVALID | INTEGRITY_FAILED | VALIDATION_FAILED
+    )
 }
 
 pub fn merge_keyrings(first: &VaultKeyring, second: &VaultKeyring) -> Result<VaultKeyring, DomainError> {
@@ -1356,7 +1528,10 @@ pub fn layout_to_json(layout: &VaultLayout, user_id: i64) -> String {
     payload.insert("inbox".to_string(), Value::from(layout.inbox_channel_id));
     payload.insert("account_user_id".to_string(), Value::from(user_id));
     // Python `json.dumps(..., sort_keys=True, separators=(",", ":"))` (ASCII escapes on).
-    let options = JsonDumpOptions { ensure_ascii: true, ..JsonDumpOptions::CANONICAL };
+    let options = JsonDumpOptions {
+        ensure_ascii: true,
+        ..JsonDumpOptions::CANONICAL
+    };
     json_dumps(&Value::Object(payload), &options)
 }
 
@@ -1385,7 +1560,9 @@ pub fn layout_from_json(raw: &str) -> Result<(VaultLayout, Option<i64>), DomainE
 /// Python `int(x)` for the JSON values a layout may hold.
 fn python_int(value: Option<&Value>) -> Option<i64> {
     match value? {
-        Value::Number(number) => number.as_i64().or_else(|| number.as_f64().filter(|f| f.is_finite()).map(|f| f.trunc() as i64)),
+        Value::Number(number) => number
+            .as_i64()
+            .or_else(|| number.as_f64().filter(|f| f.is_finite()).map(|f| f.trunc() as i64)),
         Value::String(text) => text.trim().parse::<i64>().ok(),
         Value::Bool(flag) => Some(i64::from(*flag)),
         _ => None,
@@ -1406,7 +1583,9 @@ pub fn kit_check(vault_id: &str, last_group: &str) -> String {
             other => other,
         })
         .collect();
-    hex::encode(Sha256::digest(format!("bento/v1/recovery-kit-check:{vault_id}:{normalized}").as_bytes()))
+    hex::encode(Sha256::digest(
+        format!("bento/v1/recovery-kit-check:{vault_id}:{normalized}").as_bytes(),
+    ))
 }
 
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
@@ -1473,7 +1652,9 @@ pub(crate) mod tests_support {
 
     impl Default for TickingClock {
         fn default() -> Self {
-            Self { current: Mutex::new(start()) }
+            Self {
+                current: Mutex::new(start()),
+            }
         }
     }
 
@@ -1499,8 +1680,11 @@ pub(crate) mod tests_support {
 
     impl FakeCrypto {
         fn keyring_json(keyring: &VaultKeyring) -> Value {
-            let keys: Map<String, Value> =
-                keyring.keys.iter().map(|(epoch, key)| (epoch.to_string(), Value::from(hex::encode(key)))).collect();
+            let keys: Map<String, Value> = keyring
+                .keys
+                .iter()
+                .map(|(epoch, key)| (epoch.to_string(), Value::from(hex::encode(key))))
+                .collect();
             serde_json::json!({"vault_id": keyring.vault_id, "current_epoch": keyring.current_epoch, "keys": keys})
         }
 
@@ -1527,14 +1711,22 @@ pub(crate) mod tests_support {
 
     impl VaultCryptoPort for FakeCrypto {
         fn generate_keyring(&self, vault_id: &str) -> Result<VaultKeyring, DomainError> {
-            Ok(VaultKeyring { vault_id: vault_id.to_string(), current_epoch: 1, keys: BTreeMap::from([(1, random_bytes(32))]) })
+            Ok(VaultKeyring {
+                vault_id: vault_id.to_string(),
+                current_epoch: 1,
+                keys: BTreeMap::from([(1, random_bytes(32))]),
+            })
         }
 
         fn rotate_keyring(&self, keyring: &VaultKeyring) -> Result<VaultKeyring, DomainError> {
             let mut keys = keyring.keys.clone();
             let epoch = keyring.current_epoch + 1;
             keys.insert(epoch, random_bytes(32));
-            Ok(VaultKeyring { vault_id: keyring.vault_id.clone(), current_epoch: epoch, keys })
+            Ok(VaultKeyring {
+                vault_id: keyring.vault_id.clone(),
+                current_epoch: epoch,
+                keys,
+            })
         }
 
         fn keyring_to_bytes(&self, keyring: &VaultKeyring) -> Result<Vec<u8>, DomainError> {
@@ -1542,8 +1734,8 @@ pub(crate) mod tests_support {
         }
 
         fn keyring_from_bytes(&self, payload: &[u8]) -> Result<VaultKeyring, DomainError> {
-            let value: Value = serde_json::from_slice(payload)
-                .map_err(|_| DomainError::validation_failed("Invalid keyring", None))?;
+            let value: Value =
+                serde_json::from_slice(payload).map_err(|_| DomainError::validation_failed("Invalid keyring", None))?;
             Self::keyring_from_json(&value)
         }
 
@@ -1586,9 +1778,15 @@ pub(crate) mod tests_support {
         }
 
         fn generate_recovery_code(&self) -> String {
-            let chars: Vec<char> =
-                random_bytes(36).iter().map(|byte| CROCKFORD[(*byte as usize) % 32] as char).collect();
-            chars.chunks(4).map(|group| group.iter().collect::<String>()).collect::<Vec<_>>().join("-")
+            let chars: Vec<char> = random_bytes(36)
+                .iter()
+                .map(|byte| CROCKFORD[(*byte as usize) % 32] as char)
+                .collect();
+            chars
+                .chunks(4)
+                .map(|group| group.iter().collect::<String>())
+                .collect::<Vec<_>>()
+                .join("-")
         }
 
         fn normalize_recovery_code(&self, code: &str) -> Result<String, DomainError> {
@@ -1605,13 +1803,18 @@ pub(crate) mod tests_support {
                 return Err(DomainError::recovery_code_invalid());
             }
             let chars: Vec<char> = compact.chars().collect();
-            Ok(chars.chunks(4).map(|group| group.iter().collect::<String>()).collect::<Vec<_>>().join("-"))
+            Ok(chars
+                .chunks(4)
+                .map(|group| group.iter().collect::<String>())
+                .collect::<Vec<_>>()
+                .join("-"))
         }
 
         fn wrap_for_recovery(&self, keyring: &VaultKeyring, recovery_code: &str) -> Result<RecoveryWrap, DomainError> {
             let code = self.normalize_recovery_code(recovery_code)?;
             let nonce = hex::encode(random_bytes(12));
-            let payload = serde_json::json!({"check": Self::code_check(&code, &nonce), "keyring": Self::keyring_json(keyring)});
+            let payload =
+                serde_json::json!({"check": Self::code_check(&code, &nonce), "keyring": Self::keyring_json(keyring)});
             Ok(RecoveryWrap {
                 alg: "fake-v1".to_string(),
                 nonce,
@@ -1736,7 +1939,13 @@ pub(crate) mod tests_support {
     #[async_trait]
     impl DeviceRepositoryPort for MemoryDevices {
         async fn list(&self, include_removed: bool) -> Result<Vec<Device>, DomainError> {
-            Ok(self.rows.lock().values().filter(|row| include_removed || row.removed_at.is_none()).cloned().collect())
+            Ok(self
+                .rows
+                .lock()
+                .values()
+                .filter(|row| include_removed || row.removed_at.is_none())
+                .cloned()
+                .collect())
         }
 
         async fn get(&self, device_id: &str) -> Result<Option<Device>, DomainError> {
@@ -1797,7 +2006,12 @@ pub(crate) mod tests_support {
             let mut state = self.state.lock();
             state.next_message += 1;
             let id = state.next_message;
-            state.channels.entry(channel_id).or_default().messages.insert(id, message);
+            state
+                .channels
+                .entry(channel_id)
+                .or_default()
+                .messages
+                .insert(id, message);
             id
         }
 
@@ -1831,11 +2045,20 @@ pub(crate) mod tests_support {
 
         pub fn reactions(&self, channel_id: i64, message_id: i64) -> Vec<String> {
             let state = self.state.lock();
-            state.channels[&channel_id].messages[&message_id].inbox.as_ref().map(|item| item.reactions.clone()).unwrap_or_default()
+            state.channels[&channel_id].messages[&message_id]
+                .inbox
+                .as_ref()
+                .map(|item| item.reactions.clone())
+                .unwrap_or_default()
         }
 
         pub fn has_inbox_message(&self, channel_id: i64, message_id: i64) -> bool {
-            self.state.lock().channels.get(&channel_id).map(|c| c.messages.contains_key(&message_id)).unwrap_or(false)
+            self.state
+                .lock()
+                .channels
+                .get(&channel_id)
+                .map(|c| c.messages.contains_key(&message_id))
+                .unwrap_or(false)
         }
 
         pub fn pinned_text(&self, channel_id: i64) -> Option<String> {
@@ -1849,7 +2072,12 @@ pub(crate) mod tests_support {
             state
                 .channels
                 .get(&channel_id)
-                .map(|c| c.messages.values().filter(|m| m.kind == Some(SyncMessageKind::Header)).count())
+                .map(|c| {
+                    c.messages
+                        .values()
+                        .filter(|m| m.kind == Some(SyncMessageKind::Header))
+                        .count()
+                })
                 .unwrap_or(0)
         }
     }
@@ -1866,7 +2094,11 @@ pub(crate) mod tests_support {
             Ok(self.cloud.state.lock().vaults.clone())
         }
 
-        async fn create_vault(&self, vault_id: &str, on_channel: Option<OnChannel>) -> Result<VaultLayout, DomainError> {
+        async fn create_vault(
+            &self,
+            vault_id: &str,
+            on_channel: Option<OnChannel>,
+        ) -> Result<VaultLayout, DomainError> {
             let layout = {
                 let mut state = self.cloud.state.lock();
                 if let Some(existing) = state.vaults.iter().find(|layout| layout.vault_id == vault_id) {
@@ -1905,9 +2137,20 @@ pub(crate) mod tests_support {
             }
             let id = self.cloud.post(
                 layout.sync_channel_id,
-                Message { text: Some(text.to_string()), kind: Some(SyncMessageKind::Header), inbox: None, date: start() },
+                Message {
+                    text: Some(text.to_string()),
+                    kind: Some(SyncMessageKind::Header),
+                    inbox: None,
+                    date: start(),
+                },
             );
-            self.cloud.state.lock().channels.entry(layout.sync_channel_id).or_default().pinned = Some(id);
+            self.cloud
+                .state
+                .lock()
+                .channels
+                .entry(layout.sync_channel_id)
+                .or_default()
+                .pinned = Some(id);
             Ok(id)
         }
 
@@ -1920,7 +2163,12 @@ pub(crate) mod tests_support {
             Err(not_supported())
         }
 
-        async fn post_sync_text(&self, _: &VaultLayout, _: SyncMessageKind, _: &str) -> Result<SyncMessageRef, DomainError> {
+        async fn post_sync_text(
+            &self,
+            _: &VaultLayout,
+            _: SyncMessageKind,
+            _: &str,
+        ) -> Result<SyncMessageRef, DomainError> {
             Err(not_supported())
         }
 
@@ -1952,7 +2200,12 @@ pub(crate) mod tests_support {
                 .collect())
         }
 
-        async fn download_sync_document(&self, _: &VaultLayout, _: i64, _: Option<i64>) -> Result<Vec<u8>, DomainError> {
+        async fn download_sync_document(
+            &self,
+            _: &VaultLayout,
+            _: i64,
+            _: Option<i64>,
+        ) -> Result<Vec<u8>, DomainError> {
             Err(not_supported())
         }
 
@@ -1994,11 +2247,18 @@ pub(crate) mod tests_support {
             _: i64,
             destination: &Path,
         ) -> Result<PathBuf, DomainError> {
-            tokio::fs::write(destination, b"inbox bytes").await.map_err(|_| DomainError::storage_unavailable("fs"))?;
+            tokio::fs::write(destination, b"inbox bytes")
+                .await
+                .map_err(|_| DomainError::storage_unavailable("fs"))?;
             Ok(destination.to_path_buf())
         }
 
-        async fn react_inbox_item(&self, layout: &VaultLayout, message_id: i64, emoji: &str) -> Result<(), DomainError> {
+        async fn react_inbox_item(
+            &self,
+            layout: &VaultLayout,
+            message_id: i64,
+            emoji: &str,
+        ) -> Result<(), DomainError> {
             let mut state = self.cloud.state.lock();
             let item = state
                 .channels
@@ -2091,7 +2351,10 @@ pub(crate) mod tests_support {
     }
 
     pub fn make_device_with(cloud: &Cloud, name: &str, telegram: Option<TelegramResolver>) -> TestDevice {
-        let transport = Arc::new(FakeTransport { cloud: cloud.clone(), fail_publish: Arc::new(Mutex::new(false)) });
+        let transport = Arc::new(FakeTransport {
+            cloud: cloud.clone(),
+            fail_publish: Arc::new(Mutex::new(false)),
+        });
         let account = Arc::new(FakeAccount::default());
         let state = Arc::new(MemoryState::default());
         let devices = Arc::new(MemoryDevices::default());
@@ -2099,7 +2362,10 @@ pub(crate) mod tests_support {
         let clock = Arc::new(TickingClock::default());
         let crypto = Arc::new(FakeCrypto);
         let resolver: TelegramResolver = telegram.unwrap_or_else(|| {
-            let ports = TelegramPorts { account: account.clone(), transport: transport.clone() };
+            let ports = TelegramPorts {
+                account: account.clone(),
+                transport: transport.clone(),
+            };
             Arc::new(move || Ok(Some(ports.clone())))
         });
         let vault = Arc::new(VaultService::new(
@@ -2109,11 +2375,23 @@ pub(crate) mod tests_support {
             state.clone(),
             devices.clone(),
             Arc::new(FixedUsage),
-            DeviceDescription { name: format!("{name} · Linux"), platform: DevicePlatform::Linux },
+            DeviceDescription {
+                name: format!("{name} · Linux"),
+                platform: DevicePlatform::Linux,
+            },
             clock.clone(),
             VaultServiceOptions::default(),
         ));
-        TestDevice { vault, transport, account, state, devices, key_store, clock, crypto }
+        TestDevice {
+            vault,
+            transport,
+            account,
+            state,
+            devices,
+            key_store,
+            clock,
+            crypto,
+        }
     }
 
     pub fn make_device(cloud: &Cloud, name: &str) -> TestDevice {
@@ -2143,7 +2421,11 @@ pub(crate) mod tests_support {
         }
 
         pub fn enqueued(&self) -> Vec<(JobType, Map<String, Value>)> {
-            self.jobs.lock().iter().map(|job| (job.type_, job.payload.clone())).collect()
+            self.jobs
+                .lock()
+                .iter()
+                .map(|job| (job.type_, job.payload.clone()))
+                .collect()
         }
     }
 
@@ -2263,7 +2545,10 @@ pub(crate) mod tests_support {
             if chat_id != self.chat_id {
                 return Ok(Vec::new());
             }
-            let top = before_message_id.map(|before| before - 1).unwrap_or(self.count).min(self.count);
+            let top = before_message_id
+                .map(|before| before - 1)
+                .unwrap_or(self.count)
+                .min(self.count);
             Ok((1..=top)
                 .rev()
                 .take(limit as usize)
@@ -2292,7 +2577,9 @@ mod tests {
     fn is_recovery_code(code: &str) -> bool {
         let groups: Vec<&str> = code.split('-').collect();
         groups.len() == 9
-            && groups.iter().all(|group| group.len() == 4 && group.bytes().all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b)))
+            && groups.iter().all(|group| {
+                group.len() == 4 && group.bytes().all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b))
+            })
     }
 
     async fn first_device(cloud: &Cloud) -> (TestDevice, String) {
@@ -2316,7 +2603,10 @@ mod tests {
 
         let device = make_device(&cloud, "desk");
         assert_eq!(device.vault.status().await.unwrap().state, VaultState::SignedOut);
-        assert_eq!(device.vault.require().await.unwrap_err().code, "telegram_not_authorized");
+        assert_eq!(
+            device.vault.require().await.unwrap_err().code,
+            "telegram_not_authorized"
+        );
         device.account.sign_in();
         assert_eq!(device.vault.status().await.unwrap().state, VaultState::NoVault);
         assert_eq!(device.vault.require().await.unwrap_err().code, "vault_not_found");
@@ -2325,7 +2615,11 @@ mod tests {
     #[tokio::test]
     async fn missing_build_credentials_report_signed_out() {
         let cloud = Cloud::new();
-        let device = make_device_with(&cloud, "desk", Some(Arc::new(|| Err(DomainError::telegram_not_available()))));
+        let device = make_device_with(
+            &cloud,
+            "desk",
+            Some(Arc::new(|| Err(DomainError::telegram_not_available()))),
+        );
         assert_eq!(device.vault.status().await.unwrap().state, VaultState::SignedOut);
         assert!(device.vault.current().await.unwrap().is_none());
     }
@@ -2345,14 +2639,23 @@ mod tests {
         assert_eq!(status.other_vaults, 0);
         let creation = status.creation.clone().unwrap();
         assert_eq!(creation.state, VaultCreationState::Done);
-        assert!(creation.steps.iter().all(|(_, state)| *state == VaultCreationState::Done));
+        assert!(
+            creation
+                .steps
+                .iter()
+                .all(|(_, state)| *state == VaultCreationState::Done)
+        );
 
         let context = device.vault.require().await.unwrap();
         let header = device.vault.read_header().await.unwrap().unwrap();
         assert_eq!(Some(header.vault_id.clone()), status.vault_id);
         assert_eq!(header.layout, context.layout);
         assert_eq!(header.current_epoch, 1);
-        assert!(device.crypto.verify_header_mac(&context.keyring, &header.canonical_unsigned_bytes(), header.mac.as_deref()));
+        assert!(device.crypto.verify_header_mac(
+            &context.keyring,
+            &header.canonical_unsigned_bytes(),
+            header.mac.as_deref()
+        ));
         // The pinned header carries the recovery wrap, never the keyring or the code.
         let pinned = cloud.pinned_text(context.layout.sync_channel_id).unwrap();
         assert!(!pinned.contains(&code));
@@ -2364,9 +2667,21 @@ mod tests {
         assert_eq!(rows[0].name, "desk · Linux");
         assert_eq!(rows[0].public_key.len(), 43);
         assert!(!rows[0].public_key.contains('='));
-        assert_eq!(device.state.get_value(BOOTSTRAP_PENDING_KEY).await.unwrap().as_deref(), Some("0"));
+        assert_eq!(
+            device.state.get_value(BOOTSTRAP_PENDING_KEY).await.unwrap().as_deref(),
+            Some("0")
+        );
         assert_eq!(device.vault.create().await.unwrap_err().code, "vault_already_exists");
-        assert!(!format!("{:?}", CreatedVault { status: status.clone(), recovery_code: code.clone() }).contains(&code));
+        assert!(
+            !format!(
+                "{:?}",
+                CreatedVault {
+                    status: status.clone(),
+                    recovery_code: code.clone()
+                }
+            )
+            .contains(&code)
+        );
     }
 
     #[tokio::test]
@@ -2374,8 +2689,15 @@ mod tests {
         let cloud = Cloud::new();
         let (device, code) = first_device(&cloud).await;
 
-        assert_eq!(device.vault.confirm_recovery_kit("ZZZZ").await.unwrap_err().code, RECOVERY_GROUP_MISMATCH);
-        let status = device.vault.confirm_recovery_kit(&last_group(&code).to_lowercase()).await.unwrap();
+        assert_eq!(
+            device.vault.confirm_recovery_kit("ZZZZ").await.unwrap_err().code,
+            RECOVERY_GROUP_MISMATCH
+        );
+        let status = device
+            .vault
+            .confirm_recovery_kit(&last_group(&code).to_lowercase())
+            .await
+            .unwrap();
         assert!(status.recovery_kit_saved);
     }
 
@@ -2390,13 +2712,23 @@ mod tests {
         assert_eq!(locked.state, VaultState::Locked);
         assert_eq!(locked.vault_id, first.vault.status().await.unwrap().vault_id);
         assert_eq!(laptop.vault.require().await.unwrap_err().code, "vault_locked");
-        assert_eq!(laptop.vault.unlock("not a code").await.unwrap_err().code, "recovery_code_invalid");
+        assert_eq!(
+            laptop.vault.unlock("not a code").await.unwrap_err().code,
+            "recovery_code_invalid"
+        );
         let wrong = first.crypto.generate_recovery_code();
-        assert_eq!(laptop.vault.unlock(&wrong).await.unwrap_err().code, "recovery_code_invalid");
+        assert_eq!(
+            laptop.vault.unlock(&wrong).await.unwrap_err().code,
+            "recovery_code_invalid"
+        );
         assert!(!laptop.vault.verify_recovery_code(&wrong).await.unwrap());
         assert!(laptop.vault.verify_recovery_code(&code).await.unwrap());
 
-        let unlocked = laptop.vault.unlock(&code.to_lowercase().replace('-', " ")).await.unwrap();
+        let unlocked = laptop
+            .vault
+            .unlock(&code.to_lowercase().replace('-', " "))
+            .await
+            .unwrap();
 
         assert_eq!(unlocked.state, VaultState::Bootstrapping);
         assert!(unlocked.recovery_kit_saved);
@@ -2422,10 +2754,17 @@ mod tests {
         let layout = first.vault.require().await.unwrap().layout;
         let mut forged = first.vault.read_header().await.unwrap().unwrap();
         forged.created_at = forged.created_at - chrono::Duration::days(365 * 6);
-        first.transport.publish_header_text(&layout, &forged.to_json()).await.unwrap();
+        first
+            .transport
+            .publish_header_text(&layout, &forged.to_json())
+            .await
+            .unwrap();
 
         assert!(first.vault.read_header().await.unwrap().is_none());
-        assert_eq!(first.vault.update_header(&|current| current).await.unwrap_err().code, "integrity_failed");
+        assert_eq!(
+            first.vault.update_header(&|current| current).await.unwrap_err().code,
+            "integrity_failed"
+        );
         let fresh = make_device(&cloud, "fresh");
         fresh.account.sign_in();
         assert_eq!(fresh.vault.unlock(&code).await.unwrap_err().code, "integrity_failed");
@@ -2444,7 +2783,12 @@ mod tests {
         assert!(is_recovery_code(&new_code));
         assert!(!first.vault.status().await.unwrap().recovery_kit_saved);
         assert_eq!(
-            first.vault.confirm_recovery_kit(&last_group(&old_code)).await.unwrap_err().code,
+            first
+                .vault
+                .confirm_recovery_kit(&last_group(&old_code))
+                .await
+                .unwrap_err()
+                .code,
             RECOVERY_GROUP_MISMATCH
         );
         assert!(!first.vault.verify_recovery_code(&old_code).await.unwrap());
@@ -2454,8 +2798,14 @@ mod tests {
         assert_eq!(cloud.header_count(layout.sync_channel_id), 1);
         let other = make_device(&cloud, "other");
         other.account.sign_in();
-        assert_eq!(other.vault.unlock(&old_code).await.unwrap_err().code, "recovery_code_invalid");
-        assert_eq!(other.vault.unlock(&new_code).await.unwrap().state, VaultState::Bootstrapping);
+        assert_eq!(
+            other.vault.unlock(&old_code).await.unwrap_err().code,
+            "recovery_code_invalid"
+        );
+        assert_eq!(
+            other.vault.unlock(&new_code).await.unwrap().state,
+            VaultState::Bootstrapping
+        );
     }
 
     #[tokio::test]
@@ -2467,12 +2817,18 @@ mod tests {
 
         let mut partial = rotated.clone();
         partial.keys.retain(|epoch, _| *epoch == 2);
-        assert_eq!(first.vault.update_keyring(&partial).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            first.vault.update_keyring(&partial).await.unwrap_err().code,
+            "validation_failed"
+        );
         first.vault.update_keyring(&rotated).await.unwrap();
         // The pinned header is one epoch back now: not current (removed devices hold that epoch) until replaced.
         assert!(first.vault.read_header().await.unwrap().is_none());
         // Carrying the old wrap forward is refused.
-        assert_eq!(first.vault.update_header(&|current| current).await.unwrap_err().code, "integrity_failed");
+        assert_eq!(
+            first.vault.update_header(&|current| current).await.unwrap_err().code,
+            "integrity_failed"
+        );
         let code = first.crypto.generate_recovery_code();
         let wrap = first.crypto.wrap_for_recovery(&rotated, &code).unwrap();
 
@@ -2486,7 +2842,11 @@ mod tests {
             .unwrap();
 
         assert_eq!(header.current_epoch, 2);
-        assert!(first.crypto.verify_header_mac(&rotated, &header.canonical_unsigned_bytes(), header.mac.as_deref()));
+        assert!(
+            first
+                .crypto
+                .verify_header_mac(&rotated, &header.canonical_unsigned_bytes(), header.mac.as_deref())
+        );
         assert_eq!(first.vault.read_header().await.unwrap(), Some(header));
         let refused = first
             .vault
@@ -2510,14 +2870,24 @@ mod tests {
         let context = first.vault.require().await.unwrap();
         let guest = make_device(&cloud, "guest");
         assert_eq!(
-            guest.vault.install(&context.layout, &context.keyring).await.unwrap_err().code,
+            guest
+                .vault
+                .install(&context.layout, &context.keyring)
+                .await
+                .unwrap_err()
+                .code,
             "telegram_not_authorized"
         );
         guest.account.sign_in();
         let mut other_layout = context.layout.clone();
         other_layout.vault_id = "vlt_other".to_string();
         assert_eq!(
-            guest.vault.install(&other_layout, &context.keyring).await.unwrap_err().code,
+            guest
+                .vault
+                .install(&other_layout, &context.keyring)
+                .await
+                .unwrap_err()
+                .code,
             "validation_failed"
         );
 
@@ -2531,7 +2901,16 @@ mod tests {
         assert!(rows[0].current && !rows[0].public_key.is_empty());
         let rotated = first.crypto.rotate_keyring(&context.keyring).unwrap();
         guest.vault.install(&context.layout, &rotated).await.unwrap();
-        let epochs: Vec<i64> = guest.vault.require().await.unwrap().keyring.keys.keys().copied().collect();
+        let epochs: Vec<i64> = guest
+            .vault
+            .require()
+            .await
+            .unwrap()
+            .keyring
+            .keys
+            .keys()
+            .copied()
+            .collect();
         assert_eq!(epochs, vec![1, 2]);
     }
 
@@ -2573,7 +2952,11 @@ mod tests {
         let (device, _) = first_device(&cloud).await;
         let raw = device.state.get_value(LAYOUT_KEY).await.unwrap().unwrap();
         let (layout, _) = layout_from_json(&raw).unwrap();
-        device.state.set_value(LAYOUT_KEY, &layout_to_json(&layout, 1)).await.unwrap();
+        device
+            .state
+            .set_value(LAYOUT_KEY, &layout_to_json(&layout, 1))
+            .await
+            .unwrap();
 
         assert_eq!(device.vault.status().await.unwrap().state, VaultState::Locked);
         assert!(device.vault.current().await.unwrap().is_none());
@@ -2631,7 +3014,10 @@ mod tests {
             inbox_channel_id: 3,
         };
         let raw = layout_to_json(&layout, 42);
-        assert_eq!(raw, r#"{"account_user_id":42,"files":1,"inbox":3,"sync":2,"vault_id":"vlt_abc"}"#);
+        assert_eq!(
+            raw,
+            r#"{"account_user_id":42,"files":1,"inbox":3,"sync":2,"vault_id":"vlt_abc"}"#
+        );
         assert_eq!(layout_from_json(&raw).unwrap(), (layout.clone(), Some(42)));
         let legacy = r#"{"vault_id":"vlt_abc","files":"1","sync":2,"inbox":3}"#;
         assert_eq!(layout_from_json(legacy).unwrap(), (layout, None));

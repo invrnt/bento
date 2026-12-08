@@ -10,8 +10,11 @@ pub const IN_CHUNK_SIZE: usize = 500;
 /// Distinct `values` (first occurrence order) in chunks of at most `IN_CHUNK_SIZE`.
 pub fn chunks<S: AsRef<str>>(values: &[S]) -> Vec<Vec<String>> {
     let mut seen = HashSet::new();
-    let unique: Vec<String> =
-        values.iter().map(|value| value.as_ref().to_string()).filter(|value| seen.insert(value.clone())).collect();
+    let unique: Vec<String> = values
+        .iter()
+        .map(|value| value.as_ref().to_string())
+        .filter(|value| seen.insert(value.clone()))
+        .collect();
     unique.chunks(IN_CHUNK_SIZE).map(<[String]>::to_vec).collect()
 }
 
@@ -22,19 +25,30 @@ pub fn placeholders(count: usize) -> String {
 
 /// Bind values of a chunk of ids.
 pub fn text_values<S: AsRef<str>>(values: &[S]) -> Vec<Value> {
-    values.iter().map(|value| Value::Text(value.as_ref().to_string())).collect()
+    values
+        .iter()
+        .map(|value| Value::Text(value.as_ref().to_string()))
+        .collect()
 }
 
 /// `column IN (?, ...)` with its bind values.
 pub fn in_condition<S: AsRef<str>>(column: &str, values: &[S]) -> (String, Vec<Value>) {
-    (format!("{column} IN ({})", placeholders(values.len())), text_values(values))
+    (
+        format!("{column} IN ({})", placeholders(values.len())),
+        text_values(values),
+    )
 }
 
 /// WHERE clauses covering `parent_ids` in bounded chunks of ascending ids (so per-chunk `ORDER BY column` results
 /// concatenate in global order); `None` matches the Drive root and comes first.
 pub fn parent_conditions(column: &str, parent_ids: &[Option<String>]) -> Vec<(String, Vec<Value>)> {
-    let ids: Vec<String> =
-        parent_ids.iter().flatten().cloned().collect::<BTreeSet<String>>().into_iter().collect();
+    let ids: Vec<String> = parent_ids
+        .iter()
+        .flatten()
+        .cloned()
+        .collect::<BTreeSet<String>>()
+        .into_iter()
+        .collect();
     let include_root = ids.len() < parent_ids.len();
     let mut groups = chunks(&ids);
     if groups.is_empty() {

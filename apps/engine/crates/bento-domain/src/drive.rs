@@ -94,11 +94,17 @@ impl Folder {
         if self.is_deleted() {
             return Err(DomainError::invalid("A deleted folder cannot be pinned"));
         }
-        Ok(Folder { pin_position: Some(validate_pin_position(position)?), ..self.clone() })
+        Ok(Folder {
+            pin_position: Some(validate_pin_position(position)?),
+            ..self.clone()
+        })
     }
 
     pub fn unpin(&self) -> Folder {
-        Folder { pin_position: None, ..self.clone() }
+        Folder {
+            pin_position: None,
+            ..self.clone()
+        }
     }
 
     pub fn assert_can_move_to(
@@ -123,18 +129,30 @@ impl Folder {
         at: DateTime<Utc>,
     ) -> Result<Folder, DomainError> {
         self.assert_can_move_to(parent_id, descendant_ids)?;
-        Ok(Folder { parent_id: parent_id.map(str::to_string), updated_at: at, ..self.clone() })
+        Ok(Folder {
+            parent_id: parent_id.map(str::to_string),
+            updated_at: at,
+            ..self.clone()
+        })
     }
 
     pub fn rename(&self, name: &str, at: DateTime<Utc>) -> Result<Folder, DomainError> {
         if name.trim().is_empty() {
             return Err(DomainError::invalid("Folder name is required"));
         }
-        Ok(Folder { name: name.to_string(), updated_at: at, ..self.clone() })
+        Ok(Folder {
+            name: name.to_string(),
+            updated_at: at,
+            ..self.clone()
+        })
     }
 
     pub fn mark_deleted(&self, at: DateTime<Utc>) -> Folder {
-        Folder { deleted_at: Some(at), updated_at: at, ..self.clone() }
+        Folder {
+            deleted_at: Some(at),
+            updated_at: at,
+            ..self.clone()
+        }
     }
 }
 
@@ -147,7 +165,10 @@ pub fn validate_pin_position(position: f64) -> Result<f64, DomainError> {
 
 /// Position after the last pinned folder: `max + 1`, or `1.0` when nothing is pinned.
 pub fn next_pin_position(positions: impl IntoIterator<Item = f64>) -> f64 {
-    positions.into_iter().reduce(f64::max).map_or(1.0, |highest| highest + 1.0)
+    positions
+        .into_iter()
+        .reduce(f64::max)
+        .map_or(1.0, |highest| highest + 1.0)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -203,10 +224,22 @@ pub fn sort_drive_items(items: &[DriveItem], sort: Option<DriveSort>, order: Opt
         });
         return sorted;
     };
-    let default_order = if sort == DriveSort::Modified { SortOrder::Desc } else { SortOrder::Asc };
+    let default_order = if sort == DriveSort::Modified {
+        SortOrder::Desc
+    } else {
+        SortOrder::Asc
+    };
     let descending = order.unwrap_or(default_order) == SortOrder::Desc;
-    let folders: Vec<DriveItem> = items.iter().filter(|item| item.type_ == DriveItemType::Folder).cloned().collect();
-    let files: Vec<DriveItem> = items.iter().filter(|item| item.type_ != DriveItemType::Folder).cloned().collect();
+    let folders: Vec<DriveItem> = items
+        .iter()
+        .filter(|item| item.type_ == DriveItemType::Folder)
+        .cloned()
+        .collect();
+    let files: Vec<DriveItem> = items
+        .iter()
+        .filter(|item| item.type_ != DriveItemType::Folder)
+        .cloned()
+        .collect();
     let mut result = sorted_group(folders, sort, descending);
     result.extend(sorted_group(files, sort, descending));
     result
@@ -320,7 +353,10 @@ mod tests {
 
     #[test]
     fn name_sort_is_case_insensitive_with_folders_first() {
-        assert_eq!(ids(sort_drive_items(&items(), Some(DriveSort::Name), None)), ["f2", "f1", "a2", "a1"]);
+        assert_eq!(
+            ids(sort_drive_items(&items(), Some(DriveSort::Name), None)),
+            ["f2", "f1", "a2", "a1"]
+        );
         assert_eq!(
             ids(sort_drive_items(&items(), Some(DriveSort::Name), Some(SortOrder::Desc))),
             ["f1", "f2", "a1", "a2"]
@@ -329,16 +365,26 @@ mod tests {
 
     #[test]
     fn modified_defaults_to_descending() {
-        assert_eq!(ids(sort_drive_items(&items(), Some(DriveSort::Modified), None)), ["f2", "f1", "a1", "a2"]);
         assert_eq!(
-            ids(sort_drive_items(&items(), Some(DriveSort::Modified), Some(SortOrder::Asc))),
+            ids(sort_drive_items(&items(), Some(DriveSort::Modified), None)),
+            ["f2", "f1", "a1", "a2"]
+        );
+        assert_eq!(
+            ids(sort_drive_items(
+                &items(),
+                Some(DriveSort::Modified),
+                Some(SortOrder::Asc)
+            )),
             ["f1", "f2", "a2", "a1"]
         );
     }
 
     #[test]
     fn size_sorts_files_by_bytes_and_folders_by_item_count() {
-        assert_eq!(ids(sort_drive_items(&items(), Some(DriveSort::Size), None)), ["f2", "f1", "a2", "a1"]);
+        assert_eq!(
+            ids(sort_drive_items(&items(), Some(DriveSort::Size), None)),
+            ["f2", "f1", "a2", "a1"]
+        );
         assert_eq!(
             ids(sort_drive_items(&items(), Some(DriveSort::Size), Some(SortOrder::Desc))),
             ["f1", "f2", "a1", "a2"]
@@ -347,7 +393,10 @@ mod tests {
 
     #[test]
     fn kind_groups_files_by_kind() {
-        assert_eq!(ids(sort_drive_items(&items(), Some(DriveSort::Kind), None)), ["f2", "f1", "a2", "a1"]);
+        assert_eq!(
+            ids(sort_drive_items(&items(), Some(DriveSort::Kind), None)),
+            ["f2", "f1", "a2", "a1"]
+        );
     }
 
     #[test]
@@ -379,7 +428,10 @@ mod tests {
         assert_eq!(plain.pin(3.0).unwrap().mark_deleted(t0()).pin_position, Some(3.0));
         assert_eq!(next_pin_position([]), 1.0);
         assert_eq!(next_pin_position([0.5, 2.25]), 3.25);
-        let invalid = Folder { pin_position: Some(f64::NAN), ..plain };
+        let invalid = Folder {
+            pin_position: Some(f64::NAN),
+            ..plain
+        };
         assert!(invalid.validate().is_err());
     }
 }

@@ -41,7 +41,12 @@ fn sort_keys(value: &Value) -> Value {
         Value::Object(map) => {
             let mut entries: Vec<(&String, &Value)> = map.iter().collect();
             entries.sort_by(|left, right| left.0.cmp(right.0));
-            Value::Object(entries.into_iter().map(|(key, value)| (key.clone(), sort_keys(value))).collect())
+            Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(key, value)| (key.clone(), sort_keys(value)))
+                    .collect(),
+            )
         }
         Value::Array(items) => Value::Array(items.iter().map(sort_keys).collect()),
         other => other.clone(),
@@ -70,13 +75,20 @@ mod tests {
         assert!(first.ends_with("}\n"));
         let schema = openapi_schema();
         assert_eq!(schema["info"]["title"], "Bento");
-        assert!(schema["paths"].as_object().is_some_and(|paths| paths.contains_key("/api/assets/{asset_id}/content")));
+        assert!(
+            schema["paths"]
+                .as_object()
+                .is_some_and(|paths| paths.contains_key("/api/assets/{asset_id}/content"))
+        );
     }
 
     #[test]
     fn render_sorts_keys_and_keeps_unicode() {
         let value = serde_json::json!({"b": 1, "a": {"d": "ñ", "c": []}});
-        assert_eq!(render(&value), "{\n  \"a\": {\n    \"c\": [],\n    \"d\": \"ñ\"\n  },\n  \"b\": 1\n}\n");
+        assert_eq!(
+            render(&value),
+            "{\n  \"a\": {\n    \"c\": [],\n    \"d\": \"ñ\"\n  },\n  \"b\": 1\n}\n"
+        );
     }
 
     #[test]

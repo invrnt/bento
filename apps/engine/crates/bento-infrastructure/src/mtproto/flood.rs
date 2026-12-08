@@ -21,7 +21,8 @@ use bento_domain::errors::DomainError;
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// `(seconds, request=<TL request name or None>)`.
-pub type LongWaitRecorder = Arc<dyn Fn(i64, Option<String>) -> BoxFuture<'static, Result<(), DomainError>> + Send + Sync>;
+pub type LongWaitRecorder =
+    Arc<dyn Fn(i64, Option<String>) -> BoxFuture<'static, Result<(), DomainError>> + Send + Sync>;
 pub type Sleep = Arc<dyn Fn(f64) -> BoxFuture<'static, ()> + Send + Sync>;
 pub type RandomFraction = Arc<dyn Fn() -> f64 + Send + Sync>;
 
@@ -86,7 +87,10 @@ impl CallPolicy for FloodWaitPolicy {
         };
         let request = request_name(&error);
         if seconds as f64 > self.options.max_sleep_seconds || attempt >= self.options.max_retries {
-            warn!("Telegram asked to wait {seconds}s after {}", request.as_deref().unwrap_or("a request"));
+            warn!(
+                "Telegram asked to wait {seconds}s after {}",
+                request.as_deref().unwrap_or("a request")
+            );
             if let Some(record) = &self.options.on_long_wait
                 && record(seconds, request).await.is_err()
             {
@@ -134,7 +138,13 @@ mod tests {
         let result = policy
             .run(|| {
                 let attempt = attempts.fetch_add(1, Ordering::SeqCst) + 1;
-                async move { if attempt < 3 { Err(rpc_error(420, "FLOOD_WAIT_7", None)) } else { Ok("ok") } }
+                async move {
+                    if attempt < 3 {
+                        Err(rpc_error(420, "FLOOD_WAIT_7", None))
+                    } else {
+                        Ok("ok")
+                    }
+                }
             })
             .await
             .unwrap();
@@ -151,13 +161,18 @@ mod tests {
             Box::pin(async { Ok(()) })
         });
         let (sleep, calls) = recorded_sleeps();
-        let policy =
-            FloodWaitPolicy::new(FloodWaitOptions { sleep, on_long_wait: Some(record), ..FloodWaitOptions::default() });
+        let policy = FloodWaitPolicy::new(FloodWaitOptions {
+            sleep,
+            on_long_wait: Some(record),
+            ..FloodWaitOptions::default()
+        });
         let error = policy
             .run(|| async { Err::<(), _>(rpc_error(420, "FLOOD_WAIT_420", None)) })
             .await
             .unwrap_err();
-        let MtprotoError::Domain(error) = error else { panic!("expected a domain error") };
+        let MtprotoError::Domain(error) = error else {
+            panic!("expected a domain error")
+        };
         assert_eq!(error.retry_after_seconds(), Some(420));
         assert_eq!(error.details, bento_domain::details! {"retry_after_seconds" => 420});
         assert_eq!(*recorded.lock(), vec![(420, None)]);
@@ -165,7 +180,10 @@ mod tests {
 
         let broken: LongWaitRecorder =
             Arc::new(|_, _| Box::pin(async { Err(DomainError::simple("storage_unavailable", "disk full")) }));
-        let policy = FloodWaitPolicy::new(FloodWaitOptions { on_long_wait: Some(broken), ..FloodWaitOptions::default() });
+        let policy = FloodWaitPolicy::new(FloodWaitOptions {
+            on_long_wait: Some(broken),
+            ..FloodWaitOptions::default()
+        });
         let error = policy
             .run(|| async { Err::<(), _>(rpc_error(420, "FLOOD_WAIT_420", None)) })
             .await
@@ -189,7 +207,10 @@ mod tests {
         assert!(matches!(error, MtprotoError::Domain(ref domain) if domain.code == "telegram_flood_wait"));
         assert_eq!(*calls.lock(), vec![1.0, 1.0]);
 
-        let error = policy.run(|| async { Err::<(), _>(rpc_error(400, "MESSAGE_ID_INVALID", None)) }).await.unwrap_err();
+        let error = policy
+            .run(|| async { Err::<(), _>(rpc_error(400, "MESSAGE_ID_INVALID", None)) })
+            .await
+            .unwrap_err();
         assert!(error.is("MESSAGE_ID_INVALID"));
     }
 }

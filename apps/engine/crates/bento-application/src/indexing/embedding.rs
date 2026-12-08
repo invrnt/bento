@@ -28,7 +28,9 @@ use crate::media::service::{BlobPathResolverPort, BlobRefCatalogPort};
 use crate::sync::ports::{AssetIndexRecorderPort, EmbeddingIndexRecord};
 use crate::work_budget::{check_safe_boundary, is_work_budget_exceeded};
 
-pub use bento_ports::indexing::{EmbeddingVectorProviderPort, EmbeddingVectorIndexPort, ChunkVector, ChunkVectorIndexPort, EmbeddingTextCatalogPort};
+pub use bento_ports::indexing::{
+    ChunkVector, ChunkVectorIndexPort, EmbeddingTextCatalogPort, EmbeddingVectorIndexPort, EmbeddingVectorProviderPort,
+};
 
 /// The smart search slice of `ports.providers.EmbeddingProviderPort` this service uses: vectors are already
 /// truncated to `space.dims` and normalised, and the provider applies the document prefix.
@@ -121,7 +123,16 @@ impl EmbeddingIndexingService {
         clock: Arc<dyn ClockPort>,
         options: EmbeddingIndexingOptions,
     ) -> Self {
-        Self { assets, blob_refs, resolver, provider, index, manifest, clock, options }
+        Self {
+            assets,
+            blob_refs,
+            resolver,
+            provider,
+            index,
+            manifest,
+            clock,
+            options,
+        }
     }
 
     pub async fn process_asset_embedding(&self, asset_id: &str) -> Result<Option<EmbeddingRecord>, DomainError> {
@@ -170,7 +181,12 @@ impl EmbeddingIndexingService {
                     self.embed_asset(provider.as_ref(), pending_asset, &source_path).await?
                 };
                 self.write_vector(&record, &vector).await?;
-                Embedded { record, vector, chunks: Vec::new(), space: None }
+                Embedded {
+                    record,
+                    vector,
+                    chunks: Vec::new(),
+                    space: None,
+                }
             }
         };
         self.mark_indexed(pending_asset).await?;
@@ -185,7 +201,12 @@ impl EmbeddingIndexingService {
             payload.insert("chunks".into(), serde_json::json!(embedded.chunks.len()));
         }
         self.manifest
-            .append(ManifestEventType::EmbeddingIndexed, ManifestEntityType::Asset, &asset.id, payload)
+            .append(
+                ManifestEventType::EmbeddingIndexed,
+                ManifestEntityType::Asset,
+                &asset.id,
+                payload,
+            )
             .await?;
         Ok(Some(embedded))
     }
@@ -206,14 +227,25 @@ impl EmbeddingIndexingService {
             }
             return Ok(true);
         }
-        let Some(source_kinds) = self.options.source_kinds.as_ref().filter(|_| self.peer_indexing_enabled()) else {
-            tracing::info!("Skipped embedding of peer asset {}: peer indexing is disabled", asset.id);
+        let Some(source_kinds) = self
+            .options
+            .source_kinds
+            .as_ref()
+            .filter(|_| self.peer_indexing_enabled())
+        else {
+            tracing::info!(
+                "Skipped embedding of peer asset {}: peer indexing is disabled",
+                asset.id
+            );
             return Ok(false);
         };
         let kinds = source_kinds.kinds_for_assets(std::slice::from_ref(&asset.id)).await?;
         let kinds = kinds.get(&asset.id).cloned().unwrap_or_default();
         if !can_index_asset(asset, &kinds, true) {
-            tracing::info!("Skipped embedding of peer asset {}: no eligible non-Telegram device source", asset.id);
+            tracing::info!(
+                "Skipped embedding of peer asset {}: no eligible non-Telegram device source",
+                asset.id
+            );
             return Ok(false);
         }
         Ok(true)
@@ -243,18 +275,29 @@ impl EmbeddingIndexingService {
         let chunk_vectors: Vec<ChunkVector> = chunks
             .iter()
             .zip(vectors.iter())
-            .map(|(chunk, vector)| ChunkVector { chunk_no: chunk.chunk_no, page: chunk.page, vector: vector.clone() })
+            .map(|(chunk, vector)| ChunkVector {
+                chunk_no: chunk.chunk_no,
+                page: chunk.page,
+                vector: vector.clone(),
+            })
             .collect();
         let asset_vector = asset_vector(&vectors, space.dims as i64);
         let record = space_record(&asset.id, &space, chunk_vectors.len());
         if let Some(chunk_index) = &self.index.chunks {
-            chunk_index.index_chunk_vectors(&space.id, &record, &chunk_vectors).await?;
+            chunk_index
+                .index_chunk_vectors(&space.id, &record, &chunk_vectors)
+                .await?;
         } else if let Some(vector_index) = &self.index.vectors {
             vector_index.index_embedding_vector(&record, &asset_vector).await?;
         } else {
             return Err(DomainError::validation_failed("No vector index is configured", None));
         }
-        Ok(Embedded { record, vector: asset_vector, chunks: chunk_vectors, space: Some(space) })
+        Ok(Embedded {
+            record,
+            vector: asset_vector,
+            chunks: chunk_vectors,
+            space: Some(space),
+        })
     }
 
     /// Images in v1: OCR text plus metadata as text (pixels only for multimodal spaces, Stage 26).
@@ -263,7 +306,9 @@ impl EmbeddingIndexingService {
         let chunks: Vec<TextChunk> = if text.trim().is_empty() {
             Vec::new()
         } else {
-            chunk_text(&text, self.options.chunk_tokens as _, self.options.max_chunks as _).into_iter().collect()
+            chunk_text(&text, self.options.chunk_tokens as _, self.options.max_chunks as _)
+                .into_iter()
+                .collect()
         };
         if chunks.is_empty() {
             return Err(DomainError::validation_failed(
@@ -278,7 +323,12 @@ impl EmbeddingIndexingService {
         let Some(text_catalog) = &self.options.text_catalog else {
             return Ok(String::new());
         };
-        Ok(text_catalog.text_for_asset(&asset.id).await?.unwrap_or_default().trim().to_string())
+        Ok(text_catalog
+            .text_for_asset(&asset.id)
+            .await?
+            .unwrap_or_default()
+            .trim()
+            .to_string())
     }
 
     async fn metadata_text(&self, asset: &Asset) -> Result<String, DomainError> {
@@ -332,7 +382,10 @@ impl EmbeddingIndexingService {
         let indexed = self.indexed_text(asset).await?;
         if asset.kind == AssetKind::Image {
             let metadata = self.metadata_text(asset).await?;
-            let parts: Vec<&str> = [indexed.as_str(), metadata.as_str()].into_iter().filter(|part| !part.is_empty()).collect();
+            let parts: Vec<&str> = [indexed.as_str(), metadata.as_str()]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect();
             return Ok(parts.join("\n"));
         }
         if !indexed.is_empty() {
@@ -396,14 +449,18 @@ impl EmbeddingIndexingService {
         if asset.processing_state == ProcessingState::Indexed {
             return Ok(());
         }
-        self.assets.save(&asset.transition_to(ProcessingState::Indexed, self.clock.now())?).await
+        self.assets
+            .save(&asset.transition_to(ProcessingState::Indexed, self.clock.now())?)
+            .await
     }
 
     async fn mark_partial_failure(&self, asset: &Asset) -> Result<(), DomainError> {
         if asset.processing_state == ProcessingState::FailedPartial {
             return Ok(());
         }
-        self.assets.save(&asset.transition_to(ProcessingState::FailedPartial, self.clock.now())?).await
+        self.assets
+            .save(&asset.transition_to(ProcessingState::FailedPartial, self.clock.now())?)
+            .await
     }
 }
 
@@ -514,7 +571,10 @@ mod tests {
         }
 
         async fn embed_image(&self, _: &Path) -> Result<Vector, DomainError> {
-            Err(DomainError::validation_failed("pixels are not embedded in text-only spaces", None))
+            Err(DomainError::validation_failed(
+                "pixels are not embedded in text-only spaces",
+                None,
+            ))
         }
     }
 
@@ -531,7 +591,9 @@ mod tests {
             record: &EmbeddingRecord,
             chunks: &[ChunkVector],
         ) -> Result<(), DomainError> {
-            self.calls.lock().push((space_id.to_string(), record.clone(), chunks.to_vec()));
+            self.calls
+                .lock()
+                .push((space_id.to_string(), record.clone(), chunks.to_vec()));
             Ok(())
         }
     }
@@ -599,14 +661,27 @@ mod tests {
         recorder: Arc<FakeRecorder>,
     }
 
-    fn kit(asset: Asset, provider: EmbeddingProvider, index: EmbeddingIndex, text: Option<&str>, options: EmbeddingIndexingOptions) -> Kit {
+    fn kit(
+        asset: Asset,
+        provider: EmbeddingProvider,
+        index: EmbeddingIndex,
+        text: Option<&str>,
+        options: EmbeddingIndexingOptions,
+    ) -> Kit {
         let assets = Arc::new(FakeAssets::with(vec![asset]));
         let manifest = Arc::new(FakeManifest::default());
         let recorder = Arc::new(FakeRecorder::default());
         let service = EmbeddingIndexingService::new(
             assets.clone(),
-            Arc::new(FakeBlobRefs::with(vec![make_ref("blob_1", Some("asset_1"), BlobKind::Original, StorageBackend::Local)])),
-            Arc::new(FakeResolver { root: PathBuf::from("/data") }),
+            Arc::new(FakeBlobRefs::with(vec![make_ref(
+                "blob_1",
+                Some("asset_1"),
+                BlobKind::Original,
+                StorageBackend::Local,
+            )])),
+            Arc::new(FakeResolver {
+                root: PathBuf::from("/data"),
+            }),
             provider,
             index,
             manifest.clone(),
@@ -617,7 +692,12 @@ mod tests {
                 ..options
             },
         );
-        Kit { service, assets, manifest, recorder }
+        Kit {
+            service,
+            assets,
+            manifest,
+            recorder,
+        }
     }
 
     fn long_text() -> String {
@@ -635,7 +715,10 @@ mod tests {
         let kit = kit(
             make_asset("asset_1", AssetKind::Document, ProcessingState::BlobStored),
             EmbeddingProvider::Space(provider.clone()),
-            EmbeddingIndex { chunks: Some(index.clone()), vectors: None },
+            EmbeddingIndex {
+                chunks: Some(index.clone()),
+                vectors: None,
+            },
             Some(&text),
             EmbeddingIndexingOptions::default(),
         );
@@ -645,13 +728,20 @@ mod tests {
         let calls = provider.calls.lock();
         let total: usize = calls.iter().map(|(batch, _)| batch.len()).sum();
         assert_eq!(total, MAX_CHUNKS_PER_ASSET as usize);
-        assert!(calls.iter().all(|(batch, title)| batch.len() <= 8 && title.as_deref() == Some("nota.txt")));
+        assert!(
+            calls
+                .iter()
+                .all(|(batch, title)| batch.len() <= 8 && title.as_deref() == Some("nota.txt"))
+        );
         let indexed = index.calls.lock();
         assert_eq!(indexed[0].0, space().id);
         assert_eq!(indexed[0].2.len(), MAX_CHUNKS_PER_ASSET as usize);
         assert_eq!(record.vector_ref, format!("chunks:{MAX_CHUNKS_PER_ASSET}"));
         assert!(record.id.starts_with("emb_") && record.id.len() == 28);
-        assert_eq!(kit.assets.current("asset_1").unwrap().processing_state, ProcessingState::Indexed);
+        assert_eq!(
+            kit.assets.current("asset_1").unwrap().processing_state,
+            ProcessingState::Indexed
+        );
         let published = &kit.recorder.embeddings.lock()[0].1;
         assert_eq!(published.space.as_deref(), Some(space().id.as_str()));
         assert_eq!(published.chunks.as_ref().unwrap().len(), MAX_CHUNKS_PER_ASSET as usize);
@@ -665,7 +755,10 @@ mod tests {
         let kit = kit(
             make_asset("asset_1", AssetKind::Image, ProcessingState::ThumbnailReady),
             EmbeddingProvider::Legacy(provider.clone()),
-            EmbeddingIndex { chunks: None, vectors: Some(index.clone()) },
+            EmbeddingIndex {
+                chunks: None,
+                vectors: Some(index.clone()),
+            },
             None,
             EmbeddingIndexingOptions::default(),
         );
@@ -674,7 +767,10 @@ mod tests {
 
         assert_eq!(provider.images.lock().len(), 1);
         assert_eq!(index.calls.lock().len(), 1);
-        assert_eq!(kit.recorder.embeddings.lock()[0].1.space.as_deref(), Some("legacy:mock/4"));
+        assert_eq!(
+            kit.recorder.embeddings.lock()[0].1.space.as_deref(),
+            Some("legacy:mock/4")
+        );
     }
 
     #[tokio::test]
@@ -683,7 +779,10 @@ mod tests {
         let kit_meta = kit(
             make_asset("asset_1", AssetKind::Document, ProcessingState::BlobStored),
             EmbeddingProvider::Legacy(provider.clone()),
-            EmbeddingIndex { chunks: None, vectors: Some(Arc::new(VectorIndex::default())) },
+            EmbeddingIndex {
+                chunks: None,
+                vectors: Some(Arc::new(VectorIndex::default())),
+            },
             None,
             EmbeddingIndexingOptions::default(),
         );
@@ -694,7 +793,10 @@ mod tests {
         let kit_text = kit(
             make_asset("asset_1", AssetKind::Document, ProcessingState::BlobStored),
             EmbeddingProvider::Legacy(with_text.clone()),
-            EmbeddingIndex { chunks: None, vectors: Some(Arc::new(VectorIndex::default())) },
+            EmbeddingIndex {
+                chunks: None,
+                vectors: Some(Arc::new(VectorIndex::default())),
+            },
             Some("  factura de la luz  "),
             EmbeddingIndexingOptions::default(),
         );
@@ -709,7 +811,10 @@ mod tests {
         let kit = kit(
             make_asset("asset_1", AssetKind::Document, ProcessingState::BlobStored),
             EmbeddingProvider::Space(Arc::new(SpaceProvider::default())),
-            EmbeddingIndex { chunks: None, vectors: Some(index.clone()) },
+            EmbeddingIndex {
+                chunks: None,
+                vectors: Some(index.clone()),
+            },
             Some(&text),
             EmbeddingIndexingOptions::default(),
         );
@@ -725,33 +830,52 @@ mod tests {
         let kit = kit(
             make_asset("asset_1", AssetKind::Document, ProcessingState::BlobStored),
             EmbeddingProvider::Space(Arc::new(SpaceProvider::default())),
-            EmbeddingIndex { chunks: Some(Arc::new(ChunkIndex::default())), vectors: None },
+            EmbeddingIndex {
+                chunks: Some(Arc::new(ChunkIndex::default())),
+                vectors: None,
+            },
             Some(&text),
             EmbeddingIndexingOptions::default(),
         );
         let clock: crate::work_budget::MonotonicFn = Arc::new(|| 1.0);
-        let error = crate::work_budget::work_deadline(
-            Some(0.0),
-            Some(clock),
-            kit.service.process_asset_embedding("asset_1"),
-        )
-        .await
-        .unwrap_err();
+        let error =
+            crate::work_budget::work_deadline(Some(0.0), Some(clock), kit.service.process_asset_embedding("asset_1"))
+                .await
+                .unwrap_err();
         assert!(is_work_budget_exceeded(&error));
-        assert_eq!(kit.assets.current("asset_1").unwrap().processing_state, ProcessingState::EmbeddingPending);
+        assert_eq!(
+            kit.assets.current("asset_1").unwrap().processing_state,
+            ProcessingState::EmbeddingPending
+        );
     }
 
     #[tokio::test]
     async fn provider_failure_marks_partial_failure() {
         let kit = kit(
             make_asset("asset_1", AssetKind::Document, ProcessingState::BlobStored),
-            EmbeddingProvider::Space(Arc::new(SpaceProvider { fail: true, ..Default::default() })),
-            EmbeddingIndex { chunks: Some(Arc::new(ChunkIndex::default())), vectors: None },
+            EmbeddingProvider::Space(Arc::new(SpaceProvider {
+                fail: true,
+                ..Default::default()
+            })),
+            EmbeddingIndex {
+                chunks: Some(Arc::new(ChunkIndex::default())),
+                vectors: None,
+            },
             Some("hola"),
             EmbeddingIndexingOptions::default(),
         );
-        assert_eq!(kit.service.process_asset_embedding("asset_1").await.unwrap_err().message, "server down");
-        assert_eq!(kit.assets.current("asset_1").unwrap().processing_state, ProcessingState::FailedPartial);
+        assert_eq!(
+            kit.service
+                .process_asset_embedding("asset_1")
+                .await
+                .unwrap_err()
+                .message,
+            "server down"
+        );
+        assert_eq!(
+            kit.assets.current("asset_1").unwrap().processing_state,
+            ProcessingState::FailedPartial
+        );
     }
 
     #[tokio::test]
@@ -759,18 +883,37 @@ mod tests {
         let blocked = kit(
             make_peer_asset("asset_1", AssetKind::Image, ProcessingState::Indexed),
             EmbeddingProvider::Space(Arc::new(SpaceProvider::default())),
-            EmbeddingIndex { chunks: Some(Arc::new(ChunkIndex::default())), vectors: None },
+            EmbeddingIndex {
+                chunks: Some(Arc::new(ChunkIndex::default())),
+                vectors: None,
+            },
             Some("recibo"),
-            EmbeddingIndexingOptions { allow_peer_assets: flag(false), ..Default::default() },
+            EmbeddingIndexingOptions {
+                allow_peer_assets: flag(false),
+                ..Default::default()
+            },
         );
-        assert!(blocked.service.process_asset_embedding("asset_1").await.unwrap().is_none());
+        assert!(
+            blocked
+                .service
+                .process_asset_embedding("asset_1")
+                .await
+                .unwrap()
+                .is_none()
+        );
 
         let source_kinds = FakeSourceKinds::default();
-        source_kinds.kinds.lock().insert("asset_1".into(), [AssetSourceKind::Telegram].into_iter().collect());
+        source_kinds
+            .kinds
+            .lock()
+            .insert("asset_1".into(), [AssetSourceKind::Telegram].into_iter().collect());
         let telegram_only = kit(
             make_peer_asset("asset_1", AssetKind::Image, ProcessingState::Indexed),
             EmbeddingProvider::Space(Arc::new(SpaceProvider::default())),
-            EmbeddingIndex { chunks: Some(Arc::new(ChunkIndex::default())), vectors: None },
+            EmbeddingIndex {
+                chunks: Some(Arc::new(ChunkIndex::default())),
+                vectors: None,
+            },
             Some("recibo"),
             EmbeddingIndexingOptions {
                 allow_peer_assets: flag(true),
@@ -778,16 +921,36 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert!(telegram_only.service.process_asset_embedding("asset_1").await.unwrap().is_none());
+        assert!(
+            telegram_only
+                .service
+                .process_asset_embedding("asset_1")
+                .await
+                .unwrap()
+                .is_none()
+        );
 
         let phone = FakeSourceKinds::default();
-        phone.kinds.lock().insert("asset_1".into(), [AssetSourceKind::PhoneFolder].into_iter().collect());
+        phone
+            .kinds
+            .lock()
+            .insert("asset_1".into(), [AssetSourceKind::PhoneFolder].into_iter().collect());
         let failing = kit(
             make_peer_asset("asset_1", AssetKind::Image, ProcessingState::Indexed),
-            EmbeddingProvider::Space(Arc::new(SpaceProvider { fail: true, ..Default::default() })),
-            EmbeddingIndex { chunks: Some(Arc::new(ChunkIndex::default())), vectors: None },
+            EmbeddingProvider::Space(Arc::new(SpaceProvider {
+                fail: true,
+                ..Default::default()
+            })),
+            EmbeddingIndex {
+                chunks: Some(Arc::new(ChunkIndex::default())),
+                vectors: None,
+            },
             Some("recibo"),
-            EmbeddingIndexingOptions { allow_peer_assets: flag(true), source_kinds: Some(Arc::new(phone)), ..Default::default() },
+            EmbeddingIndexingOptions {
+                allow_peer_assets: flag(true),
+                source_kinds: Some(Arc::new(phone)),
+                ..Default::default()
+            },
         );
         assert!(failing.service.process_asset_embedding("asset_1").await.is_err());
         assert!(failing.assets.saved().is_empty(), "peer assets stay indexed");

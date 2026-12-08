@@ -12,10 +12,10 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use bento_domain::errors::DomainError;
-use bento_domain::sync::{hlc_within, synced_fields, SyncEntity};
+use bento_domain::sync::{SyncEntity, hlc_within, synced_fields};
 use bento_ports::sync::{EntityState, PurgedEntry};
 
 use crate::sync::state::format_timestamp;
@@ -59,8 +59,11 @@ pub fn snapshot_payload(input: &SnapshotPayloadInput<'_>) -> Value {
             })
         })
         .collect();
-    let purged: Vec<Value> =
-        input.purged.iter().map(|(entity, entity_id, hlc)| json!([entity, entity_id, hlc])).collect();
+    let purged: Vec<Value> = input
+        .purged
+        .iter()
+        .map(|(entity, entity_id, hlc)| json!([entity, entity_id, hlc]))
+        .collect();
     json!({
         "bento": SNAPSHOT_MARKER,
         "v": SNAPSHOT_VERSION,
@@ -103,8 +106,18 @@ pub fn parse_snapshot(payload: &Value) -> Result<ParsedSnapshot, DomainError> {
 }
 
 fn parse_body(map: &Map<String, Value>) -> Option<ParsedSnapshot> {
-    let states = map.get("states")?.as_array()?.iter().map(parse_state).collect::<Option<Vec<_>>>()?;
-    let purged = map.get("purged")?.as_array()?.iter().map(parse_purged).collect::<Option<Vec<_>>>()?;
+    let states = map
+        .get("states")?
+        .as_array()?
+        .iter()
+        .map(parse_state)
+        .collect::<Option<Vec<_>>>()?;
+    let purged = map
+        .get("purged")?
+        .as_array()?
+        .iter()
+        .map(parse_purged)
+        .collect::<Option<Vec<_>>>()?;
     let device_id = map
         .get("device")
         .and_then(Value::as_str)
@@ -147,7 +160,10 @@ pub fn trusted_states(
         kept.push(state);
     }
     let total = purged.len() as i64;
-    let kept_purged: Vec<PurgedEntry> = purged.into_iter().filter(|item| hlc_within(&item.2, limit_ms)).collect();
+    let kept_purged: Vec<PurgedEntry> = purged
+        .into_iter()
+        .filter(|item| hlc_within(&item.2, limit_ms))
+        .collect();
     let purged_dropped = total - kept_purged.len() as i64;
     (kept, kept_purged, dropped + purged_dropped)
 }
@@ -178,7 +194,12 @@ fn parse_state(item: &Value) -> Option<EntityState> {
     if entity_id.is_empty() {
         return None;
     }
-    Some(EntityState { entity, entity_id, fields, clocks })
+    Some(EntityState {
+        entity,
+        entity_id,
+        fields,
+        clocks,
+    })
 }
 
 fn parse_purged(item: &Value) -> Option<PurgedEntry> {
@@ -200,14 +221,20 @@ mod tests {
             entity: SyncEntity::Folder,
             entity_id: "folder_1".into(),
             fields: serde_json::from_value(json!({"name": "A"})).unwrap(),
-            clocks: [("name".to_string(), "0001-000000-dev_a".to_string())].into_iter().collect(),
+            clocks: [("name".to_string(), "0001-000000-dev_a".to_string())]
+                .into_iter()
+                .collect(),
         }
     }
 
     #[test]
     fn snapshot_payload_round_trips_and_drops_fields_this_release_does_not_know() {
         let state = folder_state();
-        let purged = vec![("asset".to_string(), "asset_9".to_string(), "0002-000000-dev_a".to_string())];
+        let purged = vec![(
+            "asset".to_string(),
+            "asset_9".to_string(),
+            "0002-000000-dev_a".to_string(),
+        )];
         let states = vec![state.clone()];
         let mut payload = snapshot_payload(&SnapshotPayloadInput {
             snapshot_id: "s1",
@@ -234,7 +261,11 @@ mod tests {
 
     #[test]
     fn other_payloads_are_not_snapshots() {
-        for payload in [json!([]), json!({"bento": "sync-batch", "v": 1}), json!({"bento": SNAPSHOT_MARKER, "v": 2})] {
+        for payload in [
+            json!([]),
+            json!({"bento": "sync-batch", "v": 1}),
+            json!({"bento": SNAPSHOT_MARKER, "v": 2}),
+        ] {
             assert!(parse_snapshot(&payload).is_err());
         }
         let missing = json!({"bento": SNAPSHOT_MARKER, "v": 1, "snapshot": "s", "vault_id": "v"});
@@ -250,7 +281,12 @@ mod tests {
             entity: SyncEntity::Folder,
             entity_id: "fld_1".into(),
             fields: serde_json::from_value(json!({"name": "A", "parent_id": null})).unwrap(),
-            clocks: [("name".to_string(), ok.clone()), ("parent_id".to_string(), ahead.clone())].into_iter().collect(),
+            clocks: [
+                ("name".to_string(), ok.clone()),
+                ("parent_id".to_string(), ahead.clone()),
+            ]
+            .into_iter()
+            .collect(),
         };
         let purged = vec![
             ("asset".to_string(), "asset_old".to_string(), ok.clone()),

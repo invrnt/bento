@@ -30,7 +30,11 @@ pub const RUNTIME_ERROR: &str = "runtime_error";
 
 /// `DomainError` standing in for Python's `RuntimeError(message)`.
 pub(crate) fn runtime_error(message: impl Into<String>) -> DomainError {
-    DomainError { code: RUNTIME_ERROR.to_string(), message: message.into(), details: serde_json::Map::new() }
+    DomainError {
+        code: RUNTIME_ERROR.to_string(),
+        message: message.into(),
+        details: serde_json::Map::new(),
+    }
 }
 
 /// Absolute path of an external tool (ffmpeg, ffprobe) from an absolute `PATH` entry, or `None`.
@@ -148,7 +152,9 @@ mod tests {
     fn run_with_timeout_captures_output_and_code() {
         let mut command = Command::new("sh");
         command.args(["-c", "echo out; echo err 1>&2; exit 3"]);
-        let result = run_with_timeout(command, Duration::from_secs(10)).expect("spawn").expect("finished");
+        let result = run_with_timeout(command, Duration::from_secs(10))
+            .expect("spawn")
+            .expect("finished");
         assert_eq!(result.returncode, 3);
         assert_eq!(result.stdout.trim(), "out");
         assert_eq!(result.stderr.trim(), "err");

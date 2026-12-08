@@ -259,7 +259,9 @@ mod tests {
         assert_eq!(inner.message_id, 7);
 
         let reveal = parse_fallback_message(
-            &format!(r#"{{"bento":"pair_reveal","v":1,"request_id":"{request_id}","eph_pub":"{key}","offer":"{key}"}}"#),
+            &format!(
+                r#"{{"bento":"pair_reveal","v":1,"request_id":"{request_id}","eph_pub":"{key}","offer":"{key}"}}"#
+            ),
             9,
             now(),
         )

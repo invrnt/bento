@@ -27,9 +27,19 @@ pub struct Context {
 }
 
 /// The profile from `--profile`, then `BENTO_PROFILE`, then `default`; and whether it was chosen explicitly.
-pub fn resolve_profile(args: &Map<String, Value>, environ: &HashMap<String, String>) -> Result<(Profile, bool), CliError> {
-    let env_profile = environ.get("BENTO_PROFILE").map(|v| v.trim().to_string()).unwrap_or_default();
-    let flag_profile = args.get("profile").and_then(Value::as_str).filter(|v| !v.is_empty()).map(str::to_string);
+pub fn resolve_profile(
+    args: &Map<String, Value>,
+    environ: &HashMap<String, String>,
+) -> Result<(Profile, bool), CliError> {
+    let env_profile = environ
+        .get("BENTO_PROFILE")
+        .map(|v| v.trim().to_string())
+        .unwrap_or_default();
+    let flag_profile = args
+        .get("profile")
+        .and_then(Value::as_str)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string);
     let profile_explicit = flag_profile.is_some() || !env_profile.is_empty();
     let profile_name = flag_profile
         .or_else(|| (!env_profile.is_empty()).then_some(env_profile))
@@ -47,7 +57,15 @@ impl Context {
         check: Option<HealthCheck>,
     ) -> Result<Self, CliError> {
         let (profile, profile_explicit) = resolve_profile(&args, &environ)?;
-        Ok(Self::with_profile(args, out, environ, profile, profile_explicit, start_daemon, check))
+        Ok(Self::with_profile(
+            args,
+            out,
+            environ,
+            profile,
+            profile_explicit,
+            start_daemon,
+            check,
+        ))
     }
 
     pub fn with_profile(
@@ -168,7 +186,9 @@ impl Context {
         let options = self.target_options(None);
         let target = resolve_target(&options, &self.environ, self.start_daemon.clone(), self.check.clone()).await?;
         if target.started {
-            let note = self.t.t_with("target.started", &[("profile", self.profile.name.clone())]);
+            let note = self
+                .t
+                .t_with("target.started", &[("profile", self.profile.name.clone())]);
             self.out.note(&note);
         }
         self.target = Some(target.clone());
@@ -178,7 +198,9 @@ impl Context {
     /// The target without starting anything (for `version`, `doctor`).
     pub async fn try_target(&mut self) -> Option<Target> {
         let options = self.target_options(Some(true));
-        resolve_target(&options, &self.environ, None, self.check.clone()).await.ok()
+        resolve_target(&options, &self.environ, None, self.check.clone())
+            .await
+            .ok()
     }
 
     pub async fn api(&mut self) -> Result<BentoClient, CliError> {

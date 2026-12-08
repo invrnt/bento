@@ -40,7 +40,10 @@ pub struct LocalFile {
 
 impl LocalFile {
     pub fn name(&self) -> String {
-        self.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+        self.path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
     }
 }
 
@@ -60,7 +63,10 @@ pub struct WalkResult {
 
 impl WalkResult {
     fn skip(&mut self, path: PathBuf, reason: &str) {
-        self.skipped.push(SkippedEntry { path, reason: reason.to_string() });
+        self.skipped.push(SkippedEntry {
+            path,
+            reason: reason.to_string(),
+        });
     }
 }
 
@@ -162,7 +168,9 @@ fn match_from(name: &[char], mut n: usize, pattern: &[char], mut p: usize) -> bo
 }
 
 fn matches(patterns: &[String], name: &str, relative: &str) -> bool {
-    patterns.iter().any(|pattern| fnmatch(name, pattern) || fnmatch(relative, pattern))
+    patterns
+        .iter()
+        .any(|pattern| fnmatch(name, pattern) || fnmatch(relative, pattern))
 }
 
 #[cfg(unix)]
@@ -181,7 +189,9 @@ fn identity(_metadata: &fs::Metadata, path: &Path) -> (u64, u64) {
 }
 
 fn file_name(path: &Path) -> String {
-    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// Expand files and directories into upload candidates.
@@ -193,8 +203,7 @@ fn file_name(path: &Path) -> String {
 pub fn collect(inputs: &[String], options: &WalkOptions) -> WalkResult {
     let mut result = WalkResult::default();
     for raw in inputs {
-        let contents_only =
-            (raw.ends_with('/') || raw.ends_with(std::path::MAIN_SEPARATOR)) && raw.chars().count() > 1;
+        let contents_only = (raw.ends_with('/') || raw.ends_with(std::path::MAIN_SEPARATOR)) && raw.chars().count() > 1;
         let path = expand_user(raw);
         let info = match fs::metadata(&path) {
             Ok(info) => info,
@@ -205,14 +214,21 @@ pub fn collect(inputs: &[String], options: &WalkOptions) -> WalkResult {
         };
         if info.is_dir() {
             let resolved = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
-            let base: Vec<String> =
-                if contents_only || options.flatten { Vec::new() } else { vec![file_name(&resolved)] };
+            let base: Vec<String> = if contents_only || options.flatten {
+                Vec::new()
+            } else {
+                vec![file_name(&resolved)]
+            };
             let mut visited = HashSet::new();
             visited.insert(identity(&info, &resolved));
             walk_directory(&resolved, &base, options, &mut result, &visited);
         } else if info.is_file() {
             let resolved = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
-            result.files.push(LocalFile { path: resolved, relative_dir: Vec::new(), size: info.len() as i64 });
+            result.files.push(LocalFile {
+                path: resolved,
+                relative_dir: Vec::new(),
+                size: info.len() as i64,
+            });
         } else {
             result.skip(path, "special");
         }
@@ -277,7 +293,11 @@ fn walk_directory(
                 result.skip(entry_path, "symlink");
                 continue;
             }
-            let child_relative: Vec<String> = if options.flatten { relative.to_vec() } else { relative_parts };
+            let child_relative: Vec<String> = if options.flatten {
+                relative.to_vec()
+            } else {
+                relative_parts
+            };
             let mut next = visited.clone();
             next.insert(key);
             walk_directory(&entry_path, &child_relative, options, result, &next);
@@ -286,7 +306,11 @@ fn walk_directory(
                 result.skip(entry_path, "not_included");
                 continue;
             }
-            result.files.push(LocalFile { path: entry_path, relative_dir: relative.to_vec(), size: info.len() as i64 });
+            result.files.push(LocalFile {
+                path: entry_path,
+                relative_dir: relative.to_vec(),
+                size: info.len() as i64,
+            });
         } else {
             result.skip(entry_path, "special");
         }
@@ -359,9 +383,15 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let viaje = tree(tmp.path());
         let result = collect(&[viaje.display().to_string()], &WalkOptions::default());
-        assert_eq!(relative(&result.files), set(&["Viaje/a.jpg", "Viaje/b.tmp", "Viaje/sub/c.jpg"]));
-        let reasons: HashSet<(String, String)> =
-            result.skipped.iter().map(|item| (file_name(&item.path), item.reason.clone())).collect();
+        assert_eq!(
+            relative(&result.files),
+            set(&["Viaje/a.jpg", "Viaje/b.tmp", "Viaje/sub/c.jpg"])
+        );
+        let reasons: HashSet<(String, String)> = result
+            .skipped
+            .iter()
+            .map(|item| (file_name(&item.path), item.reason.clone()))
+            .collect();
         let expected: HashSet<(String, String)> = [
             (".DS_Store", "junk"),
             ("._a.jpg", "junk"),
@@ -381,18 +411,41 @@ mod tests {
         let contents_input = format!("{}{}", viaje.display(), std::path::MAIN_SEPARATOR);
         let contents = collect(
             &[contents_input],
-            &WalkOptions { exclude: vec!["*.tmp".into(), "sub".into()], ..WalkOptions::default() },
+            &WalkOptions {
+                exclude: vec!["*.tmp".into(), "sub".into()],
+                ..WalkOptions::default()
+            },
         );
         assert_eq!(relative(&contents.files), set(&["a.jpg"]));
-        let included =
-            collect(&[viaje.display().to_string()], &WalkOptions { include: vec!["*.jpg".into()], ..WalkOptions::default() });
+        let included = collect(
+            &[viaje.display().to_string()],
+            &WalkOptions {
+                include: vec!["*.jpg".into()],
+                ..WalkOptions::default()
+            },
+        );
         assert_eq!(relative(&included.files), set(&["Viaje/a.jpg", "Viaje/sub/c.jpg"]));
-        let flat = collect(&[viaje.display().to_string()], &WalkOptions { flatten: true, ..WalkOptions::default() });
+        let flat = collect(
+            &[viaje.display().to_string()],
+            &WalkOptions {
+                flatten: true,
+                ..WalkOptions::default()
+            },
+        );
         assert!(flat.files.iter().all(|item| item.relative_dir.is_empty()));
-        let hidden = collect(&[viaje.display().to_string()], &WalkOptions { hidden: true, ..WalkOptions::default() });
+        let hidden = collect(
+            &[viaje.display().to_string()],
+            &WalkOptions {
+                hidden: true,
+                ..WalkOptions::default()
+            },
+        );
         let names = relative(&hidden.files);
         assert!(names.contains("Viaje/.git/config") && names.contains("Viaje/.DS_Store"));
-        let missing = collect(&[tmp.path().join("nope").display().to_string()], &WalkOptions::default());
+        let missing = collect(
+            &[tmp.path().join("nope").display().to_string()],
+            &WalkOptions::default(),
+        );
         assert_eq!(missing.missing, vec![tmp.path().join("nope")]);
     }
 
@@ -407,13 +460,27 @@ mod tests {
         std::os::unix::fs::symlink(&outside, viaje.join("link")).unwrap();
         std::os::unix::fs::symlink(&viaje, viaje.join("sub").join("loop")).unwrap();
         let skipped = collect(&[viaje.display().to_string()], &WalkOptions::default());
-        let links: HashSet<String> =
-            skipped.skipped.iter().filter(|item| item.reason == "symlink").map(|item| file_name(&item.path)).collect();
+        let links: HashSet<String> = skipped
+            .skipped
+            .iter()
+            .filter(|item| item.reason == "symlink")
+            .map(|item| file_name(&item.path))
+            .collect();
         assert_eq!(links, set(&["link", "loop"]));
-        let followed =
-            collect(&[viaje.display().to_string()], &WalkOptions { follow_symlinks: true, ..WalkOptions::default() });
+        let followed = collect(
+            &[viaje.display().to_string()],
+            &WalkOptions {
+                follow_symlinks: true,
+                ..WalkOptions::default()
+            },
+        );
         assert!(relative(&followed.files).contains("Viaje/link/o.jpg"));
-        assert!(followed.skipped.iter().any(|item| item.reason == "symlink" && file_name(&item.path) == "loop"));
+        assert!(
+            followed
+                .skipped
+                .iter()
+                .any(|item| item.reason == "symlink" && file_name(&item.path) == "loop")
+        );
     }
 
     #[test]

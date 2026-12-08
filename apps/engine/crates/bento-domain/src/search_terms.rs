@@ -270,7 +270,10 @@ pub fn dedupe<T: Clone + Eq + std::hash::Hash>(items: impl IntoIterator<Item = T
 
 /// Case- and accent-insensitive form («Reunión» → «reunion»), like FTS5's `unicode61` tokenizer.
 pub fn fold(text: &str) -> String {
-    casefold(text).nfkd().filter(|c| canonical_combining_class(*c) == 0).collect()
+    casefold(text)
+        .nfkd()
+        .filter(|c| canonical_combining_class(*c) == 0)
+        .collect()
 }
 
 /// The folded words of a name or a text: letters and digits, split on everything else (`-`, `_`, `.`).
@@ -337,8 +340,11 @@ pub fn lexical_query(raw: &str) -> LexicalQuery {
             singles.push(first);
         }
     }
-    let mut content: Vec<String> =
-        singles.iter().filter(|term| !STOP_WORDS.contains(term.as_str())).cloned().collect();
+    let mut content: Vec<String> = singles
+        .iter()
+        .filter(|term| !STOP_WORDS.contains(term.as_str()))
+        .cloned()
+        .collect();
     if content.is_empty() && fragments.is_empty() && phrases.is_empty() {
         content = singles; // a query made only of stop words («the who») still searches for them
     }
@@ -352,7 +358,12 @@ pub fn lexical_query(raw: &str) -> LexicalQuery {
         .cloned()
         .collect();
     needle_candidates.extend(phrases.iter().map(|phrase| phrase.join(" ")));
-    LexicalQuery { terms, fragments: dedupe(fragments), phrases, needles: dedupe(needle_candidates) }
+    LexicalQuery {
+        terms,
+        fragments: dedupe(fragments),
+        phrases,
+        needles: dedupe(needle_candidates),
+    }
 }
 
 /// The word and its singular for a plain Spanish/English plural («facturas» → «factura», «bills» → «bill»).
@@ -403,8 +414,16 @@ pub fn match_score(query: &LexicalQuery, text: &str) -> f64 {
     let text_words = words(text);
     let folded = fold(text);
     let mut found: f64 = query.terms.iter().map(|term| term_credit(term, &text_words)).sum();
-    found += query.fragments.iter().filter(|fragment| folded.contains(fragment.as_str())).count() as f64;
-    found += query.phrases.iter().filter(|phrase| phrase_in(phrase, &text_words)).count() as f64;
+    found += query
+        .fragments
+        .iter()
+        .filter(|fragment| folded.contains(fragment.as_str()))
+        .count() as f64;
+    found += query
+        .phrases
+        .iter()
+        .filter(|phrase| phrase_in(phrase, &text_words))
+        .count() as f64;
     found / query.parts() as f64
 }
 
@@ -433,7 +452,10 @@ mod tests {
     fn stop_words_are_dropped_from_scoring() {
         let query = lexical_query("facturas de la luz");
         assert_eq!(query.terms, strs(&["facturas", "luz"]));
-        assert_eq!(lexical_query("the electricity bill of March").terms, strs(&["electricity", "bill", "march"]));
+        assert_eq!(
+            lexical_query("the electricity bill of March").terms,
+            strs(&["electricity", "bill", "march"])
+        );
     }
 
     #[test]
@@ -472,7 +494,10 @@ mod tests {
     #[test]
     fn matching_ignores_case_and_accents() {
         assert_eq!(fold("Reunión AÑO"), "reunion ano");
-        assert_eq!(match_score(&lexical_query("reunión"), "notas-reunion-presupuesto.pdf"), 1.0);
+        assert_eq!(
+            match_score(&lexical_query("reunión"), "notas-reunion-presupuesto.pdf"),
+            1.0
+        );
         assert_eq!(match_score(&lexical_query("REUNION"), "Reunión de equipo"), 1.0);
     }
 
@@ -483,7 +508,10 @@ mod tests {
         assert!(query.terms.is_empty());
         assert_eq!(match_score(&query, "endesa-recibo-abril.png"), 1.0);
         assert_eq!(match_score(&lexical_query("IMG_2210"), "IMG_2210.jpg"), 1.0);
-        assert_eq!(match_score(&lexical_query("endesa-recibo-abril.png"), "endesa-recibo-abril.png"), 1.0);
+        assert_eq!(
+            match_score(&lexical_query("endesa-recibo-abril.png"), "endesa-recibo-abril.png"),
+            1.0
+        );
     }
 
     #[test]
@@ -501,7 +529,12 @@ mod tests {
         let query = lexical_query("contraseña del wifi \"de la playa\" IMG_2210");
         assert_eq!(
             query.fts_words(),
-            vec![strs(&["contrasena"]), strs(&["wifi"]), strs(&["img", "2210"]), strs(&["de", "la", "playa"])]
+            vec![
+                strs(&["contrasena"]),
+                strs(&["wifi"]),
+                strs(&["img", "2210"]),
+                strs(&["de", "la", "playa"])
+            ]
         );
     }
 

@@ -110,7 +110,12 @@ impl RateLimitedNotifier {
     }
 
     pub fn with_clock(inner: Arc<dyn NotifierPort>, interval: f64, clock: MonotonicClock) -> Self {
-        Self { inner, interval, clock, state: Mutex::new(RateState::default()) }
+        Self {
+            inner,
+            interval,
+            clock,
+            state: Mutex::new(RateState::default()),
+        }
     }
 
     /// Send pending progress whose window has closed.
@@ -170,7 +175,11 @@ impl NotifierPort for RateLimitedNotifier {
                 state.last_sent.insert(kind, now);
                 to_send.push(event);
             } else {
-                let kind = if event.name == "transfer_finished" { kind_of(&event) } else { String::new() };
+                let kind = if event.name == "transfer_finished" {
+                    kind_of(&event)
+                } else {
+                    String::new()
+                };
                 if !kind.is_empty() {
                     if let Some(pending) = state.take_pending(&kind) {
                         to_send.push(pending);
@@ -187,7 +196,7 @@ impl NotifierPort for RateLimitedNotifier {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bento_ports::device::{transfer_finished, transfer_progress, TransferProgressOptions};
+    use bento_ports::device::{TransferProgressOptions, transfer_finished, transfer_progress};
 
     #[derive(Default)]
     struct Recording(Mutex<Vec<NotifierEvent>>);
@@ -209,7 +218,10 @@ mod tests {
         let clock_now = now.clone();
         let notifier = RateLimitedNotifier::with_clock(bridge.clone(), 1.0, Arc::new(move || *clock_now.lock()));
         let dones = |events: &[NotifierEvent]| -> Vec<Option<i64>> {
-            events.iter().map(|event| event.payload.get("done").and_then(|value| value.as_i64())).collect()
+            events
+                .iter()
+                .map(|event| event.payload.get("done").and_then(|value| value.as_i64()))
+                .collect()
         };
         for done in 1..6 {
             notifier.emit(progress("backup", done, 10));
@@ -225,7 +237,12 @@ mod tests {
         let events = bridge.0.lock();
         let tail: Vec<(String, Option<i64>)> = events[2..]
             .iter()
-            .map(|event| (event.name.clone(), event.payload.get("done").and_then(|value| value.as_i64())))
+            .map(|event| {
+                (
+                    event.name.clone(),
+                    event.payload.get("done").and_then(|value| value.as_i64()),
+                )
+            })
             .collect();
         assert_eq!(
             tail,

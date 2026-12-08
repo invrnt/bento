@@ -19,16 +19,16 @@ use std::time::Duration;
 use async_trait::async_trait;
 use base64::Engine;
 use bento_domain::errors::DomainError;
-use bento_domain::indexing::{sha1_hex, EmbeddingRecord};
+use bento_domain::indexing::{EmbeddingRecord, sha1_hex};
 use bento_domain::smart_search::{
-    batched, chunk_text, estimate_tokens, parse_space_id, truncate_and_renormalize, EmbeddingSpace, Modality,
-    ModelSpec, Vector, EMBEDDING_BATCH_SIZE,
+    EMBEDDING_BATCH_SIZE, EmbeddingSpace, Modality, ModelSpec, Vector, batched, chunk_text, estimate_tokens,
+    parse_space_id, truncate_and_renormalize,
 };
 use bento_ports::models::EndpointInfo;
 use bento_ports::providers::EmbeddingProviderPort;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// `() -> EndpointInfo | None`: the endpoint the runtime published (`<data_dir>/run/embedder.json`).
 pub type EndpointSource = Arc<dyn Fn() -> Option<EndpointInfo> + Send + Sync>;
@@ -79,7 +79,11 @@ impl LlamaCppError {
 
 impl From<LlamaCppError> for DomainError {
     fn from(error: LlamaCppError) -> Self {
-        DomainError { code: error.code().to_string(), message: error.to_string(), details: Default::default() }
+        DomainError {
+            code: error.code().to_string(),
+            message: error.to_string(),
+            details: Default::default(),
+        }
     }
 }
 
@@ -140,7 +144,10 @@ impl LlamaCppEmbeddingProvider {
         check_pair(&spec, &space)?;
         let max_batch = EMBEDDING_BATCH_SIZE as i64;
         if !(0 < options.batch_size && options.batch_size <= max_batch) {
-            return Err(DomainError::validation_failed(format!("batch_size must be in 1..{max_batch}"), None));
+            return Err(DomainError::validation_failed(
+                format!("batch_size must be in 1..{max_batch}"),
+                None,
+            ));
         }
         Ok(Self {
             spec,
@@ -210,7 +217,10 @@ impl LlamaCppEmbeddingProvider {
             let last = attempt == 1;
             let exchange = match self.api_key(&info) {
                 Ok(api_key) => request(&info.base_url, EMBEDDINGS_PATH, &body, api_key.as_deref(), timeout).await,
-                Err(error) => Err(LocalHttpError { message: error.to_string(), status: None }),
+                Err(error) => Err(LocalHttpError {
+                    message: error.to_string(),
+                    status: None,
+                }),
             };
             let response = match exchange {
                 Ok(response) => response,
@@ -230,8 +240,15 @@ impl LlamaCppEmbeddingProvider {
             }
             if !response.ok() {
                 let message = response.error_message();
-                let suffix = if message.is_empty() { String::new() } else { format!(": {message}") };
-                return Err(server_error(format!("The embedding server returned {}{suffix}", response.status)));
+                let suffix = if message.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {message}")
+                };
+                return Err(server_error(format!(
+                    "The embedding server returned {}{suffix}",
+                    response.status
+                )));
             }
             let payload = response.json().map_err(|error| server_error(error.message))?;
             return vectors(&payload, expected, dims);
@@ -258,7 +275,10 @@ impl LlamaCppEmbeddingProvider {
 
 fn check_pair(spec: &ModelSpec, space: &EmbeddingSpace) -> Result<(), DomainError> {
     if space.model_id != spec.model_id || space.revision != spec.revision {
-        return Err(DomainError::validation_failed("The embedding space does not belong to this model", None));
+        return Err(DomainError::validation_failed(
+            "The embedding space does not belong to this model",
+            None,
+        ));
     }
     Ok(())
 }
@@ -267,7 +287,10 @@ fn read_image(path: &Path) -> Result<Vec<u8>, DomainError> {
     let io = |error: std::io::Error| crate::media::runtime_error(error.to_string());
     let size = std::fs::metadata(path).map_err(io)?.len();
     if size > MAX_IMAGE_BYTES {
-        return Err(DomainError::validation_failed("Image previews for embedding must be at most 16 MiB", None));
+        return Err(DomainError::validation_failed(
+            "Image previews for embedding must be at most 16 MiB",
+            None,
+        ));
     }
     std::fs::read(path).map_err(io)
 }
@@ -276,7 +299,11 @@ fn read_image(path: &Path) -> Result<Vec<u8>, DomainError> {
 fn vectors(payload: &Value, expected: usize, dims: i64) -> Result<Vec<Vector>, DomainError> {
     let data = match payload.get("data") {
         Some(Value::Array(data)) if data.len() == expected => data,
-        _ => return Err(server_error("The embedding server returned an unexpected number of vectors")),
+        _ => {
+            return Err(server_error(
+                "The embedding server returned an unexpected number of vectors",
+            ));
+        }
     };
     let mut rows: Vec<(i64, Option<&Value>)> = Vec::with_capacity(data.len());
     for (position, row) in data.iter().enumerate() {
@@ -344,13 +371,18 @@ impl EmbeddingProviderPort for LlamaCppEmbeddingProvider {
         let info = self.resolve(false).await?;
         let (spec, space) = self.model();
         if estimate_tokens(&spec.format_query(&query)) as i64 >= spec.ubatch_tokens {
-            if let Some(first) = chunk_text(&query, spec.chunk_tokens.max(0) as usize, 1).into_iter().next() {
+            if let Some(first) = chunk_text(&query, spec.chunk_tokens.max(0) as usize, 1)
+                .into_iter()
+                .next()
+            {
                 query = first.text;
             }
         }
         let inputs = vec![Value::String(spec.format_query(&query))];
         let mut vectors = self.embed_inputs(info, inputs, space.dims, self.query_timeout).await?;
-        vectors.pop().ok_or_else(|| server_error("The embedding server returned an unexpected number of vectors"))
+        vectors
+            .pop()
+            .ok_or_else(|| server_error("The embedding server returned an unexpected number of vectors"))
     }
 
     async fn embed_documents(&self, texts: &[String], title: Option<&str>) -> Result<Vec<Vector>, DomainError> {
@@ -374,7 +406,10 @@ impl EmbeddingProviderPort for LlamaCppEmbeddingProvider {
         let batches = batched(&formatted, self.batch_size).map_err(|error| server_error(error.0))?;
         for batch in batches {
             let inputs = batch.into_iter().map(Value::String).collect();
-            vectors.extend(self.embed_inputs(info.clone(), inputs, space.dims, self.document_timeout).await?);
+            vectors.extend(
+                self.embed_inputs(info.clone(), inputs, space.dims, self.document_timeout)
+                    .await?,
+            );
         }
         Ok(vectors)
     }
@@ -382,19 +417,29 @@ impl EmbeddingProviderPort for LlamaCppEmbeddingProvider {
     async fn embed_image(&self, path: &Path) -> Result<Vector, DomainError> {
         let space = self.space();
         if !space.supports(Modality::Image) {
-            return Err(DomainError::unsupported_modality(space.id.clone(), Modality::Image.as_str()));
+            return Err(DomainError::unsupported_modality(
+                space.id.clone(),
+                Modality::Image.as_str(),
+            ));
         }
         let owned = path.to_path_buf();
         let content = tokio::task::spawn_blocking(move || read_image(&owned))
             .await
             .map_err(|error| crate::media::runtime_error(error.to_string()))??;
         let mime_type = mime_guess::from_path(path).first_raw().unwrap_or("image/jpeg");
-        let data_url = format!("data:{mime_type};base64,{}", base64::engine::general_purpose::STANDARD.encode(content));
+        let data_url = format!(
+            "data:{mime_type};base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(content)
+        );
         let part = json!({"type": "image_url", "image_url": {"url": data_url}});
         let info = self.resolve(false).await?;
         let inputs = vec![json!({"content": [part]})];
-        let mut vectors = self.embed_inputs(info, inputs, self.space().dims, self.document_timeout).await?;
-        vectors.pop().ok_or_else(|| server_error("The embedding server returned an unexpected number of vectors"))
+        let mut vectors = self
+            .embed_inputs(info, inputs, self.space().dims, self.document_timeout)
+            .await?;
+        vectors
+            .pop()
+            .ok_or_else(|| server_error("The embedding server returned an unexpected number of vectors"))
     }
 }
 
@@ -425,7 +470,10 @@ impl HttpResponse {
     }
 
     fn invalid_json(&self) -> LocalHttpError {
-        LocalHttpError { message: "The server answered with invalid JSON".into(), status: Some(self.status) }
+        LocalHttpError {
+            message: "The server answered with invalid JSON".into(),
+            status: Some(self.status),
+        }
     }
 
     /// The server's own short error message (llama-server: `{"error": {"message": ...}}`).
@@ -460,11 +508,18 @@ async fn request(
         message: format!("The embedding server is unreachable ({error})"),
         status: None,
     };
-    let mut builder = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs_f64(timeout));
+    let mut builder = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs_f64(timeout));
     let url = if let Some(socket) = base_url.strip_prefix(UNIX_SCHEME) {
-        let socket_path = percent_encoding::percent_decode_str(socket).decode_utf8_lossy().into_owned();
+        let socket_path = percent_encoding::percent_decode_str(socket)
+            .decode_utf8_lossy()
+            .into_owned();
         if socket_path.is_empty() {
-            return Err(LocalHttpError { message: "Malformed unix socket URL".into(), status: None });
+            return Err(LocalHttpError {
+                message: "Malformed unix socket URL".into(),
+                status: None,
+            });
         }
         #[cfg(unix)]
         {
@@ -473,14 +528,22 @@ async fn request(
         #[cfg(not(unix))]
         {
             let _ = socket_path;
-            return Err(LocalHttpError { message: "Unix sockets are not supported here".into(), status: None });
+            return Err(LocalHttpError {
+                message: "Unix sockets are not supported here".into(),
+                status: None,
+            });
         }
         format!("http://localhost{path}")
     } else {
-        let parsed = url::Url::parse(base_url)
-            .map_err(|_| LocalHttpError { message: "Unsupported embedding server URL".into(), status: None })?;
+        let parsed = url::Url::parse(base_url).map_err(|_| LocalHttpError {
+            message: "Unsupported embedding server URL".into(),
+            status: None,
+        })?;
         if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none_or(str::is_empty) {
-            return Err(LocalHttpError { message: "Unsupported embedding server URL".into(), status: None });
+            return Err(LocalHttpError {
+                message: "Unsupported embedding server URL".into(),
+                status: None,
+            });
         }
         let host = parsed.host_str().unwrap_or_default();
         let port = parsed.port().map(|port| format!(":{port}")).unwrap_or_default();
@@ -498,10 +561,17 @@ async fn request(
     if let Some(key) = api_key.filter(|key| !key.is_empty()) {
         request = request.bearer_auth(key);
     }
-    let mut response = request.send().await.map_err(|error| unreachable(&error.without_url()))?;
+    let mut response = request
+        .send()
+        .await
+        .map_err(|error| unreachable(&error.without_url()))?;
     let status = response.status().as_u16();
     let mut data = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|error| unreachable(&error.without_url()))? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| unreachable(&error.without_url()))?
+    {
         data.extend_from_slice(&chunk);
         if data.len() > MAX_RESPONSE_BYTES {
             return Err(LocalHttpError {
@@ -538,22 +608,37 @@ mod tests {
 
     #[test]
     fn error_message_reads_llama_server_errors() {
-        let response = HttpResponse { status: 500, body: br#"{"error": {"message": "Injected failure"}}"#.to_vec() };
+        let response = HttpResponse {
+            status: 500,
+            body: br#"{"error": {"message": "Injected failure"}}"#.to_vec(),
+        };
         assert_eq!(response.error_message(), "Injected failure");
-        let response = HttpResponse { status: 500, body: b"not json".to_vec() };
+        let response = HttpResponse {
+            status: 500,
+            body: b"not json".to_vec(),
+        };
         assert_eq!(response.error_message(), "");
-        let response = HttpResponse { status: 401, body: br#"{"error": "denied"}"#.to_vec() };
+        let response = HttpResponse {
+            status: 401,
+            body: br#"{"error": "denied"}"#.to_vec(),
+        };
         assert_eq!(response.error_message(), "denied");
         assert!(!response.ok());
     }
 
     #[tokio::test]
     async fn unreachable_server_is_an_error_without_status() {
-        let error = request("http://127.0.0.1:9", EMBEDDINGS_PATH, &json!({}), None, 2.0).await.unwrap_err();
+        let error = request("http://127.0.0.1:9", EMBEDDINGS_PATH, &json!({}), None, 2.0)
+            .await
+            .unwrap_err();
         assert_eq!(error.status, None);
-        let error = request("ftp://example", EMBEDDINGS_PATH, &json!({}), None, 2.0).await.unwrap_err();
+        let error = request("ftp://example", EMBEDDINGS_PATH, &json!({}), None, 2.0)
+            .await
+            .unwrap_err();
         assert_eq!(error.message, "Unsupported embedding server URL");
-        let error = request("http+unix://", EMBEDDINGS_PATH, &json!({}), None, 2.0).await.unwrap_err();
+        let error = request("http+unix://", EMBEDDINGS_PATH, &json!({}), None, 2.0)
+            .await
+            .unwrap_err();
         assert_eq!(error.message, "Malformed unix socket URL");
     }
 

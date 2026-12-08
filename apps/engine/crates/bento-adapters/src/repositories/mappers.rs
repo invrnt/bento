@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::str::FromStr;
 
 use chrono::{DateTime, Utc};
-use rusqlite::types::Value;
 use rusqlite::Connection;
+use rusqlite::types::Value;
 use serde_json::{Map, Value as JsonValue};
 
 use bento_domain::asset_sources::{AssetSource, AssetSourceKind};
@@ -27,8 +27,8 @@ use bento_domain::storage::{BlobKind, BlobPart, BlobRef, StorageBackend};
 
 use crate::db::engine::{DbError, Session};
 use crate::db::models::{
-    query_models, AlbumModel, AssetModel, AssetSourceModel, BlobPartModel, BlobRefModel, DeviceModel, FolderModel,
-    JobModel, ManifestEventModel, Model,
+    AlbumModel, AssetModel, AssetSourceModel, BlobPartModel, BlobRefModel, DeviceModel, FolderModel, JobModel,
+    ManifestEventModel, Model, query_models,
 };
 use crate::repositories::batching::{chunks, in_condition};
 
@@ -56,7 +56,9 @@ pub fn enum_or_none<E: FromStr>(value: Option<&str>) -> Option<E> {
 }
 
 fn required_enum<E: FromStr>(value: &str, what: &str) -> Result<E, DbError> {
-    value.parse().map_err(|_| DbError::invalid(format!("unknown {what} {value:?}")))
+    value
+        .parse()
+        .map_err(|_| DbError::invalid(format!("unknown {what} {value:?}")))
 }
 
 fn json_object(value: Option<&JsonValue>) -> Option<Map<String, JsonValue>> {
@@ -102,14 +104,22 @@ pub fn asset_from_model(model: &AssetModel) -> Result<Asset, DbError> {
         // Unknown values read as unknown provenance, which keeps the asset out of AI indexing.
         origin: enum_or_none::<AssetOrigin>(model.origin.as_deref()),
         placement: enum_or_none::<Placement>(Some(model.placement.as_str())).unwrap_or(Placement::Auto),
-        rotation: if [0, 90, 180, 270].contains(&model.rotation) { model.rotation } else { 0 },
+        rotation: if [0, 90, 180, 270].contains(&model.rotation) {
+            model.rotation
+        } else {
+            0
+        },
         replaced_by: model.replaced_by.clone(),
         space_id: non_empty_space(&model.space_id),
     })
 }
 
 fn non_empty_space(space_id: &str) -> String {
-    if space_id.is_empty() { PERSONAL_SPACE_ID.to_string() } else { space_id.to_string() }
+    if space_id.is_empty() {
+        PERSONAL_SPACE_ID.to_string()
+    } else {
+        space_id.to_string()
+    }
 }
 
 pub fn asset_to_model(asset: &Asset) -> AssetModel {
@@ -161,7 +171,11 @@ pub fn asset_source_from_model(model: &AssetSourceModel) -> Option<AssetSource> 
         asset_id: model.asset_id.clone(),
         device_id: model.device_id.clone(),
         kind,
-        label: if model.label.is_empty() { None } else { Some(model.label.clone()) },
+        label: if model.label.is_empty() {
+            None
+        } else {
+            Some(model.label.clone())
+        },
         bucket_kind: enum_or_none::<BucketKind>(model.bucket_kind.as_deref()),
         added_at: model.added_at,
     })
@@ -218,7 +232,10 @@ pub fn album_from_model(model: &AlbumModel, asset_ids: impl IntoIterator<Item = 
         space_id: non_empty_space(&model.space_id),
     };
     // A cover whose photo left the album (e.g. through sync) no longer counts.
-    album.cover_asset_id = model.cover_asset_id.clone().filter(|cover| album.asset_ids.contains(cover));
+    album.cover_asset_id = model
+        .cover_asset_id
+        .clone()
+        .filter(|cover| album.asset_ids.contains(cover));
     album
 }
 
@@ -370,8 +387,10 @@ pub fn merge_blob_ref(session: &mut Session<'_>, blob_ref: &BlobRef, created_at:
     let (model, parts) = blob_ref_to_model(blob_ref, created_at);
     session.merge_model_without(&model, BLOB_REF_UNMAPPED)?;
     let keep: Vec<i64> = parts.iter().map(|part| part.part_index).collect();
-    let stale: Vec<BlobPartModel> =
-        load_blob_parts(session.conn(), &[blob_ref.id.clone()])?.into_iter().filter(|part| !keep.contains(&part.part_index)).collect();
+    let stale: Vec<BlobPartModel> = load_blob_parts(session.conn(), &[blob_ref.id.clone()])?
+        .into_iter()
+        .filter(|part| !keep.contains(&part.part_index))
+        .collect();
     for part in &stale {
         session.delete_model(part)?;
     }
@@ -386,7 +405,10 @@ pub fn load_blob_parts(conn: &Connection, blob_ref_ids: &[String]) -> Result<Vec
     let mut found = Vec::new();
     for chunk in chunks(blob_ref_ids) {
         let (condition, params) = in_condition("blob_parts.blob_ref_id", &chunk);
-        let sql = format!("{} WHERE {condition} ORDER BY blob_parts.blob_ref_id, blob_parts.part_index", BlobPartModel::select_sql());
+        let sql = format!(
+            "{} WHERE {condition} ORDER BY blob_parts.blob_ref_id, blob_parts.part_index",
+            BlobPartModel::select_sql()
+        );
         found.extend(query_models::<BlobPartModel>(conn, &sql, &params)?);
     }
     Ok(found)
@@ -453,7 +475,7 @@ pub fn device_to_model(device: &Device) -> DeviceModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::{make_asset, now, SHA};
+    use crate::db::test_support::{SHA, make_asset, now};
     use bento_domain::assets::{AssetKind, AssetMode};
 
     #[test]

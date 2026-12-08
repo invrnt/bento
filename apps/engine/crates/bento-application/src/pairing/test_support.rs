@@ -116,7 +116,11 @@ impl MemoryRoom {
     }
 
     fn peer(&self, role: PairingRole) -> Option<Arc<MemoryChannel>> {
-        let other = if role == PairingRole::Host { PairingRole::Guest } else { PairingRole::Host };
+        let other = if role == PairingRole::Host {
+            PairingRole::Guest
+        } else {
+            PairingRole::Host
+        };
         self.slot(other).lock().clone()
     }
 }
@@ -129,7 +133,9 @@ impl PairingChannelPort for ChannelHandle {
     async fn wait_for_peer(&self, timeout_seconds: f64) -> Result<bool, DomainError> {
         let mut joined = self.0.room.joined.subscribe();
         let wait = joined.wait_for(|joined| *joined);
-        Ok(tokio::time::timeout(super::core::seconds(timeout_seconds), wait).await.is_ok())
+        Ok(tokio::time::timeout(super::core::seconds(timeout_seconds), wait)
+            .await
+            .is_ok())
     }
 
     async fn send(&self, frame: &[u8]) -> Result<(), DomainError> {
@@ -137,7 +143,10 @@ impl PairingChannelPort for ChannelHandle {
         if channel.closed.load(Ordering::SeqCst) || channel.room.burned.load(Ordering::SeqCst) {
             return Err(pairing_error_with("pairing_peer_left", "peer left"));
         }
-        let peer = channel.room.peer(channel.role).ok_or_else(|| pairing_error_with("pairing_peer_left", "no peer"))?;
+        let peer = channel
+            .room
+            .peer(channel.role)
+            .ok_or_else(|| pairing_error_with("pairing_peer_left", "no peer"))?;
         channel.sent.lock().push(frame.to_vec());
         let _ = peer.inbox_tx.send(Ok(frame.to_vec()));
         Ok(())
@@ -248,8 +257,7 @@ impl PairingRelayPort for MemoryRelay {
         }
         let room = match rooms.get(nameplate) {
             Some(room)
-                if room.opener != role
-                    && !(room.burned.load(Ordering::SeqCst) && room.slot(role).lock().is_none()) =>
+                if room.opener != role && !(room.burned.load(Ordering::SeqCst) && room.slot(role).lock().is_none()) =>
             {
                 Arc::clone(room)
             }
@@ -339,7 +347,10 @@ impl StubAccount {
 
     fn current(&self) -> AccountStatus {
         if self.is_authorized() {
-            AccountStatus { account: Some(account()), ..AccountStatus::new(LoginStep::Authorized) }
+            AccountStatus {
+                account: Some(account()),
+                ..AccountStatus::new(LoginStep::Authorized)
+            }
         } else {
             AccountStatus::new(LoginStep::SignedOut)
         }
@@ -357,7 +368,11 @@ impl TelegramAccountPort for StubAccount {
     }
 
     async fn poll_login(&self) -> Result<AccountStatus, DomainError> {
-        Ok(if self.is_authorized() { self.current() } else { self.qr() })
+        Ok(if self.is_authorized() {
+            self.current()
+        } else {
+            self.qr()
+        })
     }
 
     async fn start_phone_login(&self, _phone: &str) -> Result<AccountStatus, DomainError> {
@@ -381,7 +396,10 @@ impl TelegramAccountPort for StubAccount {
         if let Some(code) = self.accept_error.lock().clone() {
             return Err(DomainError::simple(code, "refused"));
         }
-        Ok(AcceptedLogin { authorization_hash: Some(4242), device_model: None })
+        Ok(AcceptedLogin {
+            authorization_hash: Some(4242),
+            device_model: None,
+        })
     }
 
     async fn list_authorizations(&self) -> Result<Vec<TelegramAuthorization>, DomainError> {
@@ -428,7 +446,11 @@ impl MemoryTransport {
     }
 
     pub fn texts(&self) -> Vec<String> {
-        self.messages.lock().iter().filter_map(|reference| reference.text.clone()).collect()
+        self.messages
+            .lock()
+            .iter()
+            .filter_map(|reference| reference.text.clone())
+            .collect()
     }
 }
 
@@ -515,7 +537,11 @@ impl VaultTransportPort for MemoryTransport {
         message_id: i64,
         _max_bytes: Option<i64>,
     ) -> Result<Vec<u8>, DomainError> {
-        self.documents.lock().get(&message_id).cloned().ok_or_else(|| DomainError::simple("not_found", "missing"))
+        self.documents
+            .lock()
+            .get(&message_id)
+            .cloned()
+            .ok_or_else(|| DomainError::simple("not_found", "missing"))
     }
 
     async fn delete_sync_messages(&self, _layout: &VaultLayout, message_ids: &[i64]) -> Result<(), DomainError> {
@@ -570,7 +596,13 @@ impl MemoryDevices {
 #[async_trait]
 impl DeviceRepositoryPort for MemoryDevices {
     async fn list(&self, include_removed: bool) -> Result<Vec<Device>, DomainError> {
-        Ok(self.items.lock().values().filter(|item| include_removed || item.active()).cloned().collect())
+        Ok(self
+            .items
+            .lock()
+            .values()
+            .filter(|item| include_removed || item.active())
+            .cloned()
+            .collect())
     }
 
     async fn get(&self, device_id: &str) -> Result<Option<Device>, DomainError> {
@@ -651,15 +683,27 @@ impl MemoryVault {
 
     fn context(&self) -> Option<VaultContext> {
         let keyring = self.keyring()?;
-        Some(VaultContext::personal(layout(), keyring, self.identity.clone(), account()))
+        Some(VaultContext::personal(
+            layout(),
+            keyring,
+            self.identity.clone(),
+            account(),
+        ))
     }
 }
 
 #[async_trait]
 impl VaultSessionPort for MemoryVault {
     async fn status(&self) -> Result<VaultStatus, DomainError> {
-        let state = if self.keyring.lock().is_some() { VaultState::Ready } else { VaultState::Locked };
-        Ok(VaultStatus { vault_id: Some(LAYOUT_VAULT_ID.to_owned()), ..VaultStatus::new(state) })
+        let state = if self.keyring.lock().is_some() {
+            VaultState::Ready
+        } else {
+            VaultState::Locked
+        };
+        Ok(VaultStatus {
+            vault_id: Some(LAYOUT_VAULT_ID.to_owned()),
+            ..VaultStatus::new(state)
+        })
     }
 
     async fn current(&self) -> Result<Option<VaultContext>, DomainError> {
@@ -680,7 +724,10 @@ impl VaultSessionPort for MemoryVault {
         }
         *self.keyring.lock() = Some(keyring.clone());
         self.installed.lock().push((layout.clone(), keyring.clone()));
-        Ok(VaultStatus { vault_id: Some(layout.vault_id.clone()), ..VaultStatus::new(VaultState::Bootstrapping) })
+        Ok(VaultStatus {
+            vault_id: Some(layout.vault_id.clone()),
+            ..VaultStatus::new(VaultState::Bootstrapping)
+        })
     }
 
     async fn update_keyring(&self, keyring: &VaultKeyring) -> Result<(), DomainError> {
@@ -753,10 +800,15 @@ impl VaultCryptoPort for FakeVaultCrypto {
     }
 
     fn keyring_to_bytes(&self, keyring: &VaultKeyring) -> Result<Vec<u8>, DomainError> {
-        let keys: Map<String, Value> =
-            keyring.keys.iter().map(|(epoch, key)| (epoch.to_string(), Value::from(URL_SAFE_NO_PAD.encode(key)))).collect();
-        Ok(serde_json::to_vec(&json!({"vault_id": keyring.vault_id, "current_epoch": keyring.current_epoch, "keys": keys}))
-            .expect("json"))
+        let keys: Map<String, Value> = keyring
+            .keys
+            .iter()
+            .map(|(epoch, key)| (epoch.to_string(), Value::from(URL_SAFE_NO_PAD.encode(key))))
+            .collect();
+        Ok(serde_json::to_vec(
+            &json!({"vault_id": keyring.vault_id, "current_epoch": keyring.current_epoch, "keys": keys}),
+        )
+        .expect("json"))
     }
 
     fn keyring_from_bytes(&self, payload: &[u8]) -> Result<VaultKeyring, DomainError> {
@@ -764,7 +816,9 @@ impl VaultCryptoPort for FakeVaultCrypto {
         let mut keys = BTreeMap::new();
         for (epoch, key) in value["keys"].as_object().ok_or_else(|| integrity("keyring"))? {
             let epoch: i64 = epoch.parse().map_err(|_| integrity("keyring"))?;
-            let key = URL_SAFE_NO_PAD.decode(key.as_str().unwrap_or_default()).map_err(|_| integrity("keyring"))?;
+            let key = URL_SAFE_NO_PAD
+                .decode(key.as_str().unwrap_or_default())
+                .map_err(|_| integrity("keyring"))?;
             keys.insert(epoch, key);
         }
         VaultKeyring::new(
@@ -774,11 +828,23 @@ impl VaultCryptoPort for FakeVaultCrypto {
         )
     }
 
-    fn seal(&self, _keyring: &VaultKeyring, purpose: SealPurpose, plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, DomainError> {
+    fn seal(
+        &self,
+        _keyring: &VaultKeyring,
+        purpose: SealPurpose,
+        plaintext: &[u8],
+        aad: &[u8],
+    ) -> Result<Vec<u8>, DomainError> {
         Ok(frame(&[&[purpose.value()], aad, plaintext]))
     }
 
-    fn open(&self, _keyring: &VaultKeyring, purpose: SealPurpose, envelope: &[u8], aad: &[u8]) -> Result<Vec<u8>, DomainError> {
+    fn open(
+        &self,
+        _keyring: &VaultKeyring,
+        purpose: SealPurpose,
+        envelope: &[u8],
+        aad: &[u8],
+    ) -> Result<Vec<u8>, DomainError> {
         let parts = unframe(envelope, 3).ok_or_else(|| integrity("envelope"))?;
         if parts[0] != [purpose.value()] || parts[1] != aad {
             return Err(integrity("envelope"));
@@ -786,7 +852,13 @@ impl VaultCryptoPort for FakeVaultCrypto {
         Ok(parts[2].clone())
     }
 
-    fn seal_json(&self, keyring: &VaultKeyring, purpose: SealPurpose, payload: &Value, aad: &[u8]) -> Result<Vec<u8>, DomainError> {
+    fn seal_json(
+        &self,
+        keyring: &VaultKeyring,
+        purpose: SealPurpose,
+        payload: &Value,
+        aad: &[u8],
+    ) -> Result<Vec<u8>, DomainError> {
         self.seal(keyring, purpose, &serde_json::to_vec(payload).expect("json"), aad)
     }
 
@@ -807,7 +879,10 @@ impl VaultCryptoPort for FakeVaultCrypto {
     }
 
     fn verify_header_mac(&self, keyring: &VaultKeyring, canonical_unsigned: &[u8], mac: Option<&str>) -> bool {
-        mac.is_some_and(|mac| self.header_mac(keyring, canonical_unsigned).is_ok_and(|expected| expected == mac))
+        mac.is_some_and(|mac| {
+            self.header_mac(keyring, canonical_unsigned)
+                .is_ok_and(|expected| expected == mac)
+        })
     }
 
     fn generate_recovery_code(&self) -> String {
@@ -827,11 +902,18 @@ impl VaultCryptoPort for FakeVaultCrypto {
         })
     }
 
-    fn unwrap_with_recovery(&self, wrap: &RecoveryWrap, recovery_code: &str, vault_id: &str) -> Result<VaultKeyring, DomainError> {
+    fn unwrap_with_recovery(
+        &self,
+        wrap: &RecoveryWrap,
+        recovery_code: &str,
+        vault_id: &str,
+    ) -> Result<VaultKeyring, DomainError> {
         if wrap.nonce != recovery_code {
             return Err(DomainError::recovery_code_invalid());
         }
-        let bytes = URL_SAFE_NO_PAD.decode(&wrap.wrapped_keyring).map_err(|_| DomainError::recovery_code_invalid())?;
+        let bytes = URL_SAFE_NO_PAD
+            .decode(&wrap.wrapped_keyring)
+            .map_err(|_| DomainError::recovery_code_invalid())?;
         let keyring = self.keyring_from_bytes(&bytes)?;
         if keyring.vault_id != vault_id {
             return Err(DomainError::recovery_code_invalid());
@@ -840,20 +922,37 @@ impl VaultCryptoPort for FakeVaultCrypto {
     }
 
     fn generate_device_identity(&self) -> DeviceIdentity {
-        DeviceIdentity::new(format!("dev_{}", hex::encode(rand::rng().random::<[u8; 16]>())), random_bytes(), random_bytes())
-            .expect("valid identity")
+        DeviceIdentity::new(
+            format!("dev_{}", hex::encode(rand::rng().random::<[u8; 16]>())),
+            random_bytes(),
+            random_bytes(),
+        )
+        .expect("valid identity")
     }
 
     fn device_identity_to_bytes(&self, identity: &DeviceIdentity) -> Result<Vec<u8>, DomainError> {
-        Ok(frame(&[identity.device_id.as_bytes(), &identity.private_key, &identity.public_key]))
+        Ok(frame(&[
+            identity.device_id.as_bytes(),
+            &identity.private_key,
+            &identity.public_key,
+        ]))
     }
 
     fn device_identity_from_bytes(&self, payload: &[u8]) -> Result<DeviceIdentity, DomainError> {
         let parts = unframe(payload, 3).ok_or_else(|| integrity("identity"))?;
-        DeviceIdentity::new(String::from_utf8_lossy(&parts[0]).into_owned(), parts[1].clone(), parts[2].clone())
+        DeviceIdentity::new(
+            String::from_utf8_lossy(&parts[0]).into_owned(),
+            parts[1].clone(),
+            parts[2].clone(),
+        )
     }
 
-    fn seal_for_device(&self, recipient_public_key: &[u8], plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, DomainError> {
+    fn seal_for_device(
+        &self,
+        recipient_public_key: &[u8],
+        plaintext: &[u8],
+        aad: &[u8],
+    ) -> Result<Vec<u8>, DomainError> {
         Ok(frame(&[recipient_public_key, aad, plaintext]))
     }
 
@@ -865,13 +964,24 @@ impl VaultCryptoPort for FakeVaultCrypto {
         Ok(parts[2].clone())
     }
 
-    fn grant_auth(&self, identity: &DeviceIdentity, recipient_public_key: &[u8], payload: &[u8]) -> Result<String, DomainError> {
+    fn grant_auth(
+        &self,
+        identity: &DeviceIdentity,
+        recipient_public_key: &[u8],
+        payload: &[u8],
+    ) -> Result<String, DomainError> {
         let mut keys = [identity.public_key.as_slice(), recipient_public_key];
         keys.sort();
         Ok(URL_SAFE_NO_PAD.encode(sha256(&[keys[0], keys[1], payload])))
     }
 
-    fn verify_grant_auth(&self, identity: &DeviceIdentity, sender_public_key: &[u8], payload: &[u8], tag: &str) -> bool {
+    fn verify_grant_auth(
+        &self,
+        identity: &DeviceIdentity,
+        sender_public_key: &[u8],
+        payload: &[u8],
+        tag: &str,
+    ) -> bool {
         let mut keys = [identity.public_key.as_slice(), sender_public_key];
         keys.sort();
         URL_SAFE_NO_PAD.encode(sha256(&[keys[0], keys[1], payload])) == tag
@@ -910,7 +1020,11 @@ impl PairingCryptoSessionPort for FakePairingSession {
     }
 
     fn verify_peer_confirmation(&self, confirmation: &[u8]) -> Result<(), DomainError> {
-        let peer = if self.role == PairingRole::Host { PairingRole::Guest } else { PairingRole::Host };
+        let peer = if self.role == PairingRole::Host {
+            PairingRole::Guest
+        } else {
+            PairingRole::Host
+        };
         if confirmation != self.confirmation_for(peer).as_slice() {
             return Err(integrity("confirmation"));
         }
@@ -1004,22 +1118,34 @@ pub struct FakePairingCrypto;
 
 impl PairingCryptoFactoryPort for FakePairingCrypto {
     fn host_session(&self, password: &[u8]) -> Box<dyn PairingCryptoSessionPort> {
-        Box::new(FakePairingSession { password: password.to_vec(), role: PairingRole::Host, finished: Mutex::new(false) })
+        Box::new(FakePairingSession {
+            password: password.to_vec(),
+            role: PairingRole::Host,
+            finished: Mutex::new(false),
+        })
     }
 
     fn guest_session(&self, password: &[u8]) -> Box<dyn PairingCryptoSessionPort> {
-        Box::new(FakePairingSession { password: password.to_vec(), role: PairingRole::Guest, finished: Mutex::new(false) })
+        Box::new(FakePairingSession {
+            password: password.to_vec(),
+            role: PairingRole::Guest,
+            finished: Mutex::new(false),
+        })
     }
 
     fn fallback_keys(&self) -> Box<dyn FallbackPairingKeysPort> {
-        Box::new(FakeFallbackKeys { public_key: random_bytes() })
+        Box::new(FakeFallbackKeys {
+            public_key: random_bytes(),
+        })
     }
 }
 
 pub fn fake_verify_commitment() -> CommitmentVerifier {
-    Arc::new(|commitment: &str, eph_pub: &[u8], device_public_key: &[u8], request_id: &str| {
-        fake_commitment(eph_pub, device_public_key, request_id) == commitment
-    })
+    Arc::new(
+        |commitment: &str, eph_pub: &[u8], device_public_key: &[u8], request_id: &str| {
+            fake_commitment(eph_pub, device_public_key, request_id) == commitment
+        },
+    )
 }
 
 // Assembled devices ----------------------------------------------------------------------------------
@@ -1068,12 +1194,24 @@ pub fn make_unit_device(relay: Arc<MemoryRelay>, options: UnitDeviceOptions) -> 
         transport: transport.clone(),
         devices: devices.clone(),
         verify_commitment: fake_verify_commitment(),
-        local_device: LocalDeviceInfo { name: options.name, platform: DevicePlatform::Linux, app_version: "0.1.0".to_owned() }
-            .into(),
-        sync_state: options.sync_state.map(|state| state as Arc<dyn SyncStateRepositoryPort>),
+        local_device: LocalDeviceInfo {
+            name: options.name,
+            platform: DevicePlatform::Linux,
+            app_version: "0.1.0".to_owned(),
+        }
+        .into(),
+        sync_state: options
+            .sync_state
+            .map(|state| state as Arc<dyn SyncStateRepositoryPort>),
         timeouts: Some(options.timeouts),
         clock: None,
         notifier: None,
     });
-    UnitDevice { vault, account, transport, devices, service }
+    UnitDevice {
+        vault,
+        account,
+        transport,
+        devices,
+        service,
+    }
 }

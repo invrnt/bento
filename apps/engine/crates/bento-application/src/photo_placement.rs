@@ -8,13 +8,13 @@
 use std::sync::Arc;
 
 use chrono::NaiveDate;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use bento_domain::assets::{Asset, AssetMode};
 use bento_domain::drive::Folder;
 use bento_domain::errors::DomainError;
 use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
-use bento_domain::photo_layout::{photo_folder_ids, photo_folder_names, unique_filename, Placement};
+use bento_domain::photo_layout::{Placement, photo_folder_ids, photo_folder_names, unique_filename};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort, FolderRepositoryPort};
@@ -40,7 +40,12 @@ impl PhotoPlacementService {
         manifest: Arc<dyn ManifestJournalPort>,
         clock: Arc<dyn ClockPort>,
     ) -> Self {
-        Self { folders, assets, manifest, clock }
+        Self {
+            folders,
+            assets,
+            manifest,
+            clock,
+        }
     }
 
     /// Ensure `Fotos`, the year and the month folder exist; returns the month folder id.
@@ -159,7 +164,7 @@ pub(crate) mod test_fakes {
     use async_trait::async_trait;
     use chrono::{DateTime, Duration, TimeZone, Utc};
     use parking_lot::Mutex;
-    use serde_json::{json, Map, Value};
+    use serde_json::{Map, Value, json};
 
     use bento_domain::asset_sources::AssetSource;
     use bento_domain::assets::{Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin, ProcessingState};
@@ -186,7 +191,9 @@ pub(crate) mod test_fakes {
 
     impl Clock {
         pub fn at(value: DateTime<Utc>) -> Arc<Self> {
-            Arc::new(Self { value: Mutex::new(value) })
+            Arc::new(Self {
+                value: Mutex::new(value),
+            })
         }
 
         pub fn set(&self, value: DateTime<Utc>) {
@@ -408,7 +415,12 @@ pub(crate) mod test_fakes {
         }
 
         async fn get(&self, folder_id: &str) -> Result<Option<Folder>, DomainError> {
-            Ok(self.by_id.lock().get(folder_id).filter(|folder| !folder.is_deleted()).cloned())
+            Ok(self
+                .by_id
+                .lock()
+                .get(folder_id)
+                .filter(|folder| !folder.is_deleted())
+                .cloned())
         }
 
         async fn add(&self, folder: &Folder) -> Result<(), DomainError> {
@@ -541,11 +553,19 @@ pub(crate) mod test_fakes {
         }
 
         async fn for_asset(&self, asset_id: &str) -> Result<Vec<AssetSource>, DomainError> {
-            Ok(self.rows.lock().iter().filter(|row| row.asset_id == asset_id).cloned().collect())
+            Ok(self
+                .rows
+                .lock()
+                .iter()
+                .filter(|row| row.asset_id == asset_id)
+                .cloned()
+                .collect())
         }
 
         async fn copy(&self, from_asset_id: &str, to_asset_id: &str) -> Result<(), DomainError> {
-            self.copies.lock().push((from_asset_id.to_string(), to_asset_id.to_string()));
+            self.copies
+                .lock()
+                .push((from_asset_id.to_string(), to_asset_id.to_string()));
             Ok(())
         }
     }
@@ -633,7 +653,10 @@ mod tests {
             folder(&year_id, "2026", Some(&root_id), true),
         ]);
         let manifest = Manifest::new();
-        service(Assets::with(vec![]), folders.clone(), manifest.clone()).folder_for(date).await.unwrap();
+        service(Assets::with(vec![]), folders.clone(), manifest.clone())
+            .folder_for(date)
+            .await
+            .unwrap();
         assert_eq!(folders.by_id.lock()[&root_id].name, "Mis fotos");
         assert_eq!(folders.by_id.lock()[&year_id].deleted_at, None);
         let ids: Vec<String> = manifest.events.lock().iter().map(|event| event.2.clone()).collect();
@@ -644,8 +667,14 @@ mod tests {
     async fn place_new_uses_local_date_and_unique_name() {
         let (_, _, month_id) = photo_folder_ids(day(2026, 11, 28));
         let month: &'static str = Box::leak(month_id.clone().into_boxed_str());
-        let assets =
-            Assets::with(vec![photo("x", now(), PhotoOptions { folder_id: Some(month), ..Default::default() })]);
+        let assets = Assets::with(vec![photo(
+            "x",
+            now(),
+            PhotoOptions {
+                folder_id: Some(month),
+                ..Default::default()
+            },
+        )]);
         let placed = service(assets.clone(), Folders::with(vec![]), Manifest::new())
             .place_new(photo("new", now(), PhotoOptions::default()))
             .await
@@ -659,8 +688,22 @@ mod tests {
     #[tokio::test]
     async fn place_new_leaves_manual_and_drive_assets() {
         let placement = service(Assets::with(vec![]), Folders::with(vec![]), Manifest::new());
-        let manual = photo("m", now(), PhotoOptions { placement: Placement::Manual, ..Default::default() });
-        let drive = photo("d", now(), PhotoOptions { mode: AssetMode::Drive, ..Default::default() });
+        let manual = photo(
+            "m",
+            now(),
+            PhotoOptions {
+                placement: Placement::Manual,
+                ..Default::default()
+            },
+        );
+        let drive = photo(
+            "d",
+            now(),
+            PhotoOptions {
+                mode: AssetMode::Drive,
+                ..Default::default()
+            },
+        );
         assert_eq!(placement.place_new(manual.clone()).await.unwrap(), manual);
         assert_eq!(placement.place_new(drive.clone()).await.unwrap(), drive);
     }
@@ -668,10 +711,24 @@ mod tests {
     #[test]
     fn local_date_falls_back_to_utc_then_creation() {
         assert_eq!(
-            local_date_of(&photo("a", now(), PhotoOptions { taken_local: None, ..Default::default() })),
+            local_date_of(&photo(
+                "a",
+                now(),
+                PhotoOptions {
+                    taken_local: None,
+                    ..Default::default()
+                }
+            )),
             day(2026, 11, 29)
         );
-        let mut bare = photo("b", now(), PhotoOptions { taken_local: None, ..Default::default() });
+        let mut bare = photo(
+            "b",
+            now(),
+            PhotoOptions {
+                taken_local: None,
+                ..Default::default()
+            },
+        );
         bare.metadata.taken_at = None;
         assert_eq!(local_date_of(&bare), now().date_naive());
     }

@@ -3,26 +3,26 @@
 
 use std::sync::Arc;
 
+use axum::Router;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, Uri};
 use axum::response::Response;
 use axum::routing::{get, post};
-use axum::Router;
 use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use bento_application::drive_paths::{
-    DrivePathUseCases, DriveTreeNode, ResolvedDriveItem, DEFAULT_TREE_DEPTH, DEFAULT_TREE_NODES,
+    DEFAULT_TREE_DEPTH, DEFAULT_TREE_NODES, DrivePathUseCases, DriveTreeNode, ResolvedDriveItem,
 };
-use bento_domain::drive_paths::{parse_drive_ref, DriveNodeKind, ROOT_PATH};
+use bento_domain::drive_paths::{DriveNodeKind, ROOT_PATH, parse_drive_ref};
 use bento_domain::errors::DomainError;
 use bento_domain::spaces::resolve_space;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    AssetResponse, _apply_local_state, _apply_local_states, _asset_response, _domain_error_response, _folder_response,
-    _product_dependencies,
+    _apply_local_state, _apply_local_states, _asset_response, _domain_error_response, _folder_response,
+    _product_dependencies, AssetResponse,
 };
 use crate::routes_system::support::{app_cached, isoformat, parse_body, parse_query, respond};
 
@@ -87,7 +87,9 @@ async fn ensure_drive_folder(State(state): State<AppState>, headers: HeaderMap, 
         Err(response) => return response,
     };
     let result = async {
-        let result = drive_path_use_cases(&state).ensure_folder(parse_drive_ref(&body.path)?).await?;
+        let result = drive_path_use_cases(&state)
+            .ensure_folder(parse_drive_ref(&body.path)?)
+            .await?;
         Ok::<_, DomainError>(json!({
             "folder": result.folder.as_ref().map(|folder| to_value(&_folder_response(folder))),
             "path": result.path,
@@ -131,8 +133,11 @@ async fn drive_paths(State(state): State<AppState>, headers: HeaderMap, body: By
     };
     let result = async {
         let result = drive_path_use_cases(&state).paths_for_ids(&body.ids).await?;
-        let paths: Map<String, Value> =
-            result.paths.iter().map(|(id, path)| (id.clone(), Value::String(path.clone()))).collect();
+        let paths: Map<String, Value> = result
+            .paths
+            .iter()
+            .map(|(id, path)| (id.clone(), Value::String(path.clone())))
+            .collect();
         Ok::<_, DomainError>(json!({
             "paths": paths,
             "missing": result.missing.iter().cloned().collect::<Vec<String>>(),
@@ -182,7 +187,11 @@ fn to_value<T: serde::Serialize>(value: &T) -> Value {
 }
 
 fn _resolved(state: &AppState, item: &ResolvedDriveItem) -> Result<Value, DomainError> {
-    let asset = item.asset.as_ref().map(|asset| _apply_local_state(state, _asset_response(asset, false))).transpose()?;
+    let asset = item
+        .asset
+        .as_ref()
+        .map(|asset| _apply_local_state(state, _asset_response(asset, false)))
+        .transpose()?;
     Ok(json!({
         "kind": item.kind.as_str(),
         "path": item.path,
@@ -199,7 +208,10 @@ fn _resolved(state: &AppState, item: &ResolvedDriveItem) -> Result<Value, Domain
 fn _tree_node(node: &DriveTreeNode) -> Value {
     let mut body = Map::new();
     body.insert("kind".to_owned(), Value::String(node.kind.as_str().to_owned()));
-    body.insert("id".to_owned(), node.id().map(|id| Value::String(id.to_owned())).unwrap_or(Value::Null));
+    body.insert(
+        "id".to_owned(),
+        node.id().map(|id| Value::String(id.to_owned())).unwrap_or(Value::Null),
+    );
     body.insert("name".to_owned(), Value::String(node.name.clone()));
     body.insert("path".to_owned(), Value::String(node.path.clone()));
     if let Some(asset) = &node.asset {
@@ -211,7 +223,10 @@ fn _tree_node(node: &DriveTreeNode) -> Value {
     }
     if node.kind != DriveNodeKind::Asset {
         if let Some(children) = &node.children {
-            body.insert("children".to_owned(), Value::Array(children.iter().map(_tree_node).collect()));
+            body.insert(
+                "children".to_owned(),
+                Value::Array(children.iter().map(_tree_node).collect()),
+            );
         }
     }
     if node.has_more {

@@ -14,7 +14,9 @@ fn py_str(value: Option<&Value>) -> String {
 }
 
 fn count_text(value: Option<&Value>) -> String {
-    value.map(|value| py_str(Some(value))).unwrap_or_else(|| "0".to_string())
+    value
+        .map(|value| py_str(Some(value)))
+        .unwrap_or_else(|| "0".to_string())
 }
 
 pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
@@ -22,7 +24,8 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
     let mut params = Map::new();
     params.insert("limit".into(), json!(if all { 200 } else { 50 }));
     let (items, next_cursor, _) = pages(ctx, "/trash", params, all, "items").await?;
-    ctx.out.result(&json!({"items": items, "next_cursor": next_cursor}), render_ls);
+    ctx.out
+        .result(&json!({"items": items, "next_cursor": next_cursor}), render_ls);
     Ok(0)
 }
 
@@ -47,22 +50,33 @@ fn render_ls(out: &mut Output, data: &Value) {
                 .collect()
         })
         .unwrap_or_default();
-    let headers: Vec<String> =
-        ["type", "name", "size", "deleted", "purge", "id"].iter().map(|name| t.t(&format!("col.{name}"))).collect();
+    let headers: Vec<String> = ["type", "name", "size", "deleted", "purge", "id"]
+        .iter()
+        .map(|name| t.t(&format!("col.{name}")))
+        .collect();
     out.table(&headers, &rows, Some(&t.t("trash.empty")));
-    if data.get("next_cursor").and_then(Value::as_str).is_some_and(|cursor| !cursor.is_empty()) {
+    if data
+        .get("next_cursor")
+        .and_then(Value::as_str)
+        .is_some_and(|cursor| !cursor.is_empty())
+    {
         out.note(&t.t("ls.more"));
     }
 }
 
 /// Pure part of `_trash_ids`: match one input against the trashed entries.
 pub fn match_trash_entry(entries: &[Value], value: &str) -> Result<String, CliError> {
-    if entries.iter().any(|entry| entry.get("id").and_then(Value::as_str) == Some(value)) {
+    if entries
+        .iter()
+        .any(|entry| entry.get("id").and_then(Value::as_str) == Some(value))
+    {
         return Ok(value.to_string());
     }
     let name = value.trim_end_matches('/').rsplit('/').next().unwrap_or("");
-    let matches: Vec<&Value> =
-        entries.iter().filter(|entry| entry.get("name").and_then(Value::as_str) == Some(name)).collect();
+    let matches: Vec<&Value> = entries
+        .iter()
+        .filter(|entry| entry.get("name").and_then(Value::as_str) == Some(name))
+        .collect();
     if matches.is_empty() {
         let mut details = Map::new();
         details.insert("input".into(), json!(value));
@@ -115,17 +129,25 @@ async fn trash_ids(ctx: &mut Context, values: &[String]) -> Result<Vec<String>, 
 pub async fn restore(ctx: &mut Context) -> Result<i32, CliError> {
     let inputs = ctx.flag_list("items");
     let ids = trash_ids(ctx, &inputs).await?;
-    let data = ctx.api().await?.post("/trash/restore", Some(json!({"ids": ids}))).await?;
+    let data = ctx
+        .api()
+        .await?
+        .post("/trash/restore", Some(json!({"ids": ids})))
+        .await?;
     let document = json!({"restored": data.get("restored").cloned().unwrap_or(json!(0)), "ids": ids});
     ctx.out.result(&document, |out: &mut Output, doc: &Value| {
-        let text = out.t.t_with("trash.restored", &[("count", count_text(doc.get("restored")))]);
+        let text = out
+            .t
+            .t_with("trash.restored", &[("count", count_text(doc.get("restored")))]);
         out.line(&text);
     });
     Ok(0)
 }
 
 fn render_purged(out: &mut Output, doc: &Value) {
-    let text = out.t.t_with("trash.purged", &[("count", count_text(doc.get("purged")))]);
+    let text = out
+        .t
+        .t_with("trash.purged", &[("count", count_text(doc.get("purged")))]);
     out.line(&text);
 }
 
@@ -149,9 +171,22 @@ pub async fn empty(ctx: &mut Context) -> Result<i32, CliError> {
 
 pub fn commands() -> Vec<Command> {
     let items_arg = |metavar: &'static str| {
-        arg(&["items"], "id:<id> or name", "id:<id> o nombre", ArgOptions { nargs: Some("+"), metavar: Some(metavar), ..Default::default() })
+        arg(
+            &["items"],
+            "id:<id> or name",
+            "id:<id> o nombre",
+            ArgOptions {
+                nargs: Some("+"),
+                metavar: Some(metavar),
+                ..Default::default()
+            },
+        )
     };
-    let command = |path: &[&'static str], en: &'static str, es: &'static str, args: Vec<crate::catalog::Arg>, output: &'static str| Command {
+    let command = |path: &[&'static str],
+                   en: &'static str,
+                   es: &'static str,
+                   args: Vec<crate::catalog::Arg>,
+                   output: &'static str| Command {
         path: path.to_vec(),
         summary_en: en,
         summary_es: es,
@@ -180,7 +215,10 @@ pub fn commands() -> Vec<Command> {
                 &["--all"],
                 "Follow cursors",
                 "Sigue los cursores",
-                ArgOptions { action: Some("store_true"), ..Default::default() },
+                ArgOptions {
+                    action: Some("store_true"),
+                    ..Default::default()
+                },
             )],
             "TrashList",
         ),
@@ -233,7 +271,10 @@ mod tests {
         assert_eq!(error.exit_code, 4);
         let candidates = error.details.get("candidates").and_then(Value::as_array).unwrap();
         assert_eq!(candidates.len(), 2);
-        assert_eq!(candidates[0], json!({"id": "a1", "kind": "asset", "path": "foto.jpg", "created_at": "2026-01-01T00:00:00Z"}));
+        assert_eq!(
+            candidates[0],
+            json!({"id": "a1", "kind": "asset", "path": "foto.jpg", "created_at": "2026-01-01T00:00:00Z"})
+        );
     }
 
     #[test]

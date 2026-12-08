@@ -48,8 +48,11 @@ pub fn fit_index_fields(fields: &Map<String, Value>, max_bytes: usize) -> Map<St
         && embedding.contains_key("chunks")
     {
         // Peers that miss the extra chunks still get chunk 0 (`vector_b64_f32`).
-        let trimmed: Map<String, Value> =
-            embedding.iter().filter(|(key, _)| key.as_str() != "chunks").map(|(k, v)| (k.clone(), v.clone())).collect();
+        let trimmed: Map<String, Value> = embedding
+            .iter()
+            .filter(|(key, _)| key.as_str() != "chunks")
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
         fitted.insert("embedding".into(), Value::Object(trimmed));
         if map_size(&fitted) <= max_bytes {
             tracing::info!(
@@ -87,7 +90,9 @@ fn cut_text(text: &str, budget: usize) -> String {
         return text.to_string();
     }
     // Byte offset of the end of each character prefix: `ends[n]` is the end of `text[:n]`.
-    let ends: Vec<usize> = std::iter::once(0).chain(text.char_indices().map(|(at, c)| at + c.len_utf8())).collect();
+    let ends: Vec<usize> = std::iter::once(0)
+        .chain(text.char_indices().map(|(at, c)| at + c.len_utf8()))
+        .collect();
     let char_count = ends.len() - 1;
     let (mut low, mut high) = (0, char_count.min(budget));
     while low < high {
@@ -164,7 +169,10 @@ pub fn embedding_fields(
             .map(|(index, chunk)| {
                 let mut item = Map::new();
                 item.insert("chunk_no".into(), Value::from(index as i64));
-                item.insert("page".into(), pages.get(index).copied().flatten().map_or(Value::Null, Value::from));
+                item.insert(
+                    "page".into(),
+                    pages.get(index).copied().flatten().map_or(Value::Null, Value::from),
+                );
                 item.insert("vector_b64_f32".into(), Value::from(encode_vector(chunk)));
                 Value::Object(item)
             })
@@ -194,7 +202,11 @@ mod tests {
 
     #[test]
     fn small_index_fields_are_kept_as_they_are() {
-        let fields = ocr_fields("Total factura", &[(1, "Total".into()), (2, "factura".into())], Some("es"));
+        let fields = ocr_fields(
+            "Total factura",
+            &[(1, "Total".into()), (2, "factura".into())],
+            Some("es"),
+        );
         assert_eq!(
             Value::Object(fields),
             json!({
@@ -210,7 +222,11 @@ mod tests {
         // JSON escaping makes it bigger than its characters.
         let page = "línea con \"comillas\" y saltos\n".repeat(12_000);
         let pages: Vec<(i64, String)> = (1..=8).map(|number| (number, format!("p{number} {page}"))).collect();
-        let text = pages.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>().join("\n");
+        let text = pages
+            .iter()
+            .map(|(_, text)| text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         let fields = ocr_fields(&text, &pages, None);
 
         assert!(encoded(&fields["ocr_text"]) <= MAX_INDEX_TEXT_BYTES);
@@ -220,10 +236,17 @@ mod tests {
         let numbers: Vec<i64> = kept.iter().map(|item| item["page"].as_i64().unwrap()).collect();
         assert_eq!(numbers, (1..=kept.len() as i64).collect::<Vec<_>>());
         assert!(1 < kept.len() && kept.len() < pages.len());
-        assert_eq!(kept[0]["text"].as_str().unwrap(), pages[0].1, "pages that fit are kept whole");
+        assert_eq!(
+            kept[0]["text"].as_str().unwrap(),
+            pages[0].1,
+            "pages that fit are kept whole"
+        );
         let last = &pages[kept.len() - 1].1;
         let cut = kept[kept.len() - 1]["text"].as_str().unwrap();
-        assert!(last.starts_with(cut) && cut.chars().count() < last.chars().count(), "the page at the budget is cut");
+        assert!(
+            last.starts_with(cut) && cut.chars().count() < last.chars().count(),
+            "the page at the budget is cut"
+        );
         let whole = Value::Object(fields.clone());
         assert!(encoded(&whole) <= MAX_INDEX_OP_BYTES + 1024);
         // Still valid JSON after cutting inside escapes.
@@ -261,7 +284,10 @@ mod tests {
         assert_eq!(embedding["space"], json!(space()));
         assert_eq!(embedding["provider"], json!("managed"));
         assert_eq!(embedding["dimensions"], json!(4));
-        assert_eq!(decode_vector(embedding["vector_b64_f32"].as_str().unwrap(), 4).unwrap(), vec![1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(
+            decode_vector(embedding["vector_b64_f32"].as_str().unwrap(), 4).unwrap(),
+            vec![1.0, 0.0, 0.0, 0.0]
+        );
         assert!(embedding.get("chunks").is_none());
     }
 
@@ -275,17 +301,28 @@ mod tests {
 
     #[test]
     fn every_chunk_travels_with_its_page_and_chunk_zero_stays_readable_by_old_peers() {
-        let chunks = vec![vec![1.0, 0.0, 0.0, 0.0], vec![0.0, 1.0, 0.0, 0.0], vec![0.0, 0.0, 1.0, 0.0]];
+        let chunks = vec![
+            vec![1.0, 0.0, 0.0, 0.0],
+            vec![0.0, 1.0, 0.0, 0.0],
+            vec![0.0, 0.0, 1.0, 0.0],
+        ];
         let pages = [Some(1), Some(1), Some(2)];
         let fields = embedding_fields("managed", 4, &chunks[0], Some(&space()), Some(&chunks), Some(&pages));
         let embedding = &fields["embedding"];
-        assert_eq!(decode_vector(embedding["vector_b64_f32"].as_str().unwrap(), 4).unwrap(), chunks[0]);
+        assert_eq!(
+            decode_vector(embedding["vector_b64_f32"].as_str().unwrap(), 4).unwrap(),
+            chunks[0]
+        );
         let items = embedding["chunks"].as_array().unwrap();
-        let shape: Vec<(i64, i64)> =
-            items.iter().map(|item| (item["chunk_no"].as_i64().unwrap(), item["page"].as_i64().unwrap())).collect();
+        let shape: Vec<(i64, i64)> = items
+            .iter()
+            .map(|item| (item["chunk_no"].as_i64().unwrap(), item["page"].as_i64().unwrap()))
+            .collect();
         assert_eq!(shape, vec![(0, 1), (1, 1), (2, 2)]);
-        let vectors: Vec<Vec<f64>> =
-            items.iter().map(|item| decode_vector(item["vector_b64_f32"].as_str().unwrap(), 4).unwrap()).collect();
+        let vectors: Vec<Vec<f64>> = items
+            .iter()
+            .map(|item| decode_vector(item["vector_b64_f32"].as_str().unwrap(), 4).unwrap())
+            .collect();
         assert_eq!(vectors, chunks);
     }
 
@@ -298,12 +335,16 @@ mod tests {
 
     #[test]
     fn extra_chunks_are_left_out_before_the_op_outgrows_the_cap() {
-        let chunks: Vec<Vec<f64>> =
-            (0..4).map(|i| (0..4).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect();
+        let chunks: Vec<Vec<f64>> = (0..4)
+            .map(|i| (0..4).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+            .collect();
         let fields = embedding_fields("managed", 4, &chunks[0], Some(&space()), Some(&chunks), None);
         let fitted = fit_index_fields(&fields, 200);
         assert!(fitted["embedding"].get("chunks").is_none());
         assert_eq!(fitted["embedding"]["space"], json!(space()));
-        assert_eq!(fitted["embedding"]["vector_b64_f32"], fields["embedding"]["vector_b64_f32"]);
+        assert_eq!(
+            fitted["embedding"]["vector_b64_f32"],
+            fields["embedding"]["vector_b64_f32"]
+        );
     }
 }

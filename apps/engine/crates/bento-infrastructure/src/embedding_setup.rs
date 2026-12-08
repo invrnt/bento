@@ -32,7 +32,9 @@ use bento_application::smart_search::runtime::{
     StaleCleanupFn, StatusRuntimeTargets, custom_model_spec, endpoint_file_path, run_dir_path, weights_installed,
 };
 use bento_domain::errors::DomainError;
-use bento_domain::smart_search::{DEFAULT_CHUNK_TOKENS, EmbeddingSpace, ModelSpec, default_embedding_threads, parse_space_id};
+use bento_domain::smart_search::{
+    DEFAULT_CHUNK_TOKENS, EmbeddingSpace, ModelSpec, default_embedding_threads, parse_space_id,
+};
 use bento_ports::models::{EmbeddingRuntimePort, EndpointInfo, ModelCatalogPort, ModelStorePort};
 use futures::future::BoxFuture;
 
@@ -85,7 +87,9 @@ pub struct WorkerEmbedding {
 impl WorkerEmbedding {
     /// For the activation service (`SmartSearchHooksPort`): start on `starting`, stop on cancel/remove.
     pub fn hooks(&self) -> Option<SmartSearchRuntimeHooks> {
-        self.runtime.as_ref().map(|runtime| SmartSearchRuntimeHooks::new(runtime.clone()))
+        self.runtime
+            .as_ref()
+            .map(|runtime| SmartSearchRuntimeHooks::new(runtime.clone()))
     }
 }
 
@@ -157,11 +161,15 @@ fn embedding_threads_from(value: Option<i64>, cpu_count: Option<i64>) -> i64 {
 
 /// `os.cpu_count()`: logical CPUs.
 pub fn host_cpu_count() -> i64 {
-    std::thread::available_parallelism().map(|n| n.get() as i64).unwrap_or(1)
+    std::thread::available_parallelism()
+        .map(|n| n.get() as i64)
+        .unwrap_or(1)
 }
 
 /// The models-download adapters: the packaged manifest catalog and the `<data_dir>/models` store.
-pub fn default_model_ports(settings: &Settings) -> (Option<Arc<dyn ModelCatalogPort>>, Option<Arc<dyn ModelStorePort>>) {
+pub fn default_model_ports(
+    settings: &Settings,
+) -> (Option<Arc<dyn ModelCatalogPort>>, Option<Arc<dyn ModelStorePort>>) {
     match crate::models::packaged_model_catalog() {
         Ok(catalog) => {
             let store = crate::models::model_store(data_dir_of(settings));
@@ -201,11 +209,19 @@ impl SettingsRuntimeTargets {
             }
             _ => None,
         };
-        Self { settings: settings.clone(), provider, catalog, store, status_targets }
+        Self {
+            settings: settings.clone(),
+            provider,
+            catalog,
+            store,
+            status_targets,
+        }
     }
 
     pub fn provider(&self) -> String {
-        self.provider.clone().unwrap_or_else(|| self.settings.embeddings_provider.clone())
+        self.provider
+            .clone()
+            .unwrap_or_else(|| self.settings.embeddings_provider.clone())
     }
 
     /// The configured spec and space, whether or not its file is installed yet.
@@ -243,7 +259,11 @@ impl SettingsRuntimeTargets {
             "custom" => {
                 let (spec, path) = self.custom()?;
                 let space = spec.space(None, false).ok()?;
-                Some(RuntimeTarget { spec, space, weights: path })
+                Some(RuntimeTarget {
+                    spec,
+                    space,
+                    weights: path,
+                })
             }
             _ => None,
         }
@@ -252,13 +272,21 @@ impl SettingsRuntimeTargets {
     fn managed_spec(&self) -> Option<ModelSpec> {
         let catalog = self.catalog.as_ref()?;
         let model_id = self.settings.smart_search_model.trim();
-        let found = if model_id.is_empty() { None } else { catalog.get(model_id, None) };
+        let found = if model_id.is_empty() {
+            None
+        } else {
+            catalog.get(model_id, None)
+        };
         Some(found.unwrap_or_else(|| catalog.default()))
     }
 
     fn managed_dims(&self, spec: &ModelSpec) -> i64 {
         let dims = self.settings.embedding_dimensions;
-        if spec.matryoshka_dims.contains(&dims) { dims } else { spec.default_dims }
+        if spec.matryoshka_dims.contains(&dims) {
+            dims
+        } else {
+            spec.default_dims
+        }
     }
 
     fn custom(&self) -> Option<(ModelSpec, PathBuf)> {
@@ -282,7 +310,10 @@ impl SettingsRuntimeTargets {
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .and_then(|d| i64::try_from(d.as_nanos()).ok())
             .unwrap_or(0);
-        let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let file_name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let spec = custom_model_spec(CustomModelSpecOptions {
             file_name,
             identity: path.to_string_lossy().into_owned(),
@@ -339,10 +370,17 @@ pub fn build_runtime(settings: &Settings, environ: Option<&HashMap<String, Strin
             }
             let manager = RuntimeAddonManager::new(
                 &data_dir,
-                RuntimeAddonManagerOptions { app_version: Some(app_version), ..Default::default() },
+                RuntimeAddonManagerOptions {
+                    app_version: Some(app_version),
+                    ..Default::default()
+                },
             );
             let status = manager.install("llama-server", None).await.ok()?;
-            if status.installed { status.executable.map(PathBuf::from) } else { None }
+            if status.installed {
+                status.executable.map(PathBuf::from)
+            } else {
+                None
+            }
         }) as BoxFuture<'static, Option<PathBuf>>
     });
     let options = LlamaServerProcessOptions {
@@ -371,7 +409,10 @@ pub struct BuildWorkerEmbeddingOptions {
 /// `provider` overrides `settings.embeddings_provider`: the worker passes `managed` when it follows the
 /// persisted smart search status, so the runtime exists before activation and idles while the status is off.
 pub fn build_worker_embedding(settings: &Settings, options: BuildWorkerEmbeddingOptions) -> WorkerEmbedding {
-    let provider = options.provider.clone().unwrap_or_else(|| settings.embeddings_provider.clone());
+    let provider = options
+        .provider
+        .clone()
+        .unwrap_or_else(|| settings.embeddings_provider.clone());
     let dimensions = settings.embedding_dimensions;
     let off = |dimensions: i64| WorkerEmbedding {
         provider: EmbeddingProvider::Disabled(Arc::new(DisabledEmbeddingProvider)),
@@ -419,7 +460,11 @@ pub fn build_worker_embedding(settings: &Settings, options: BuildWorkerEmbedding
         runtime.as_port(),
         Arc::new(targets),
         endpoint_file_path(&data_dir_of(settings)),
-        SmartSearchRuntimeServiceOptions { status: options.status.clone(), stale_cleanup, ..Default::default() },
+        SmartSearchRuntimeServiceOptions {
+            status: options.status.clone(),
+            stale_cleanup,
+            ..Default::default()
+        },
     ));
     let endpoint: EndpointSource = {
         let service = service.clone();
@@ -487,7 +532,9 @@ pub fn build_query_provider(
         return disabled();
     }
     let targets = SettingsRuntimeTargets::new(settings, catalog.clone(), None, None, Some(provider.clone()));
-    let Some((spec, space)) = targets.model() else { return disabled() };
+    let Some((spec, space)) = targets.model() else {
+        return disabled();
+    };
     let reader = Arc::new(EndpointFileReader::new(endpoint_file_path(&data_dir_of(settings))));
     let endpoint: EndpointSource = {
         let reader = reader.clone();
@@ -501,7 +548,10 @@ pub fn build_query_provider(
         spec,
         space,
         endpoint,
-        LlamaCppEmbeddingProviderOptions { model_source, ..Default::default() },
+        LlamaCppEmbeddingProviderOptions {
+            model_source,
+            ..Default::default()
+        },
     ) {
         Ok(llama) => EmbeddingProvider::LlamaCpp(Arc::new(llama)),
         Err(_) => disabled(),
@@ -531,8 +581,14 @@ mod tests {
     fn server_url_and_threads() {
         assert_eq!(configured_server_url_from(LEGACY_DEFAULT_SERVER_URL), None);
         assert_eq!(configured_server_url_from("  "), None);
-        assert_eq!(configured_server_url_from("http://llama:8080/v1/embeddings").as_deref(), Some("http://llama:8080"));
-        assert_eq!(configured_server_url_from("http://127.0.0.1:9000/").as_deref(), Some("http://127.0.0.1:9000"));
+        assert_eq!(
+            configured_server_url_from("http://llama:8080/v1/embeddings").as_deref(),
+            Some("http://llama:8080")
+        );
+        assert_eq!(
+            configured_server_url_from("http://127.0.0.1:9000/").as_deref(),
+            Some("http://127.0.0.1:9000")
+        );
         assert_eq!(embedding_threads_from(Some(3), None), 3);
         assert_eq!(embedding_threads_from(Some(0), Some(16)), 4);
         assert_eq!(embedding_threads_from(None, Some(2)), 1);
@@ -560,7 +616,10 @@ mod tests {
         external.embedding_server_url = "http://llama:8080".to_string();
         assert!(matches!(build_runtime(&external, None), EmbeddingRuntime::External(_)));
         let environ = HashMap::from([("PATH".to_string(), String::new())]);
-        assert!(matches!(build_runtime(&settings(&dir.path().join("data")), Some(&environ)), EmbeddingRuntime::Process(_)));
+        assert!(matches!(
+            build_runtime(&settings(&dir.path().join("data")), Some(&environ)),
+            EmbeddingRuntime::Process(_)
+        ));
     }
 
     #[test]
@@ -579,7 +638,10 @@ mod tests {
     #[test]
     fn managed_without_catalog_stays_off() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let setup = build_worker_embedding(&settings(&dir.path().join("data")), BuildWorkerEmbeddingOptions::default());
+        let setup = build_worker_embedding(
+            &settings(&dir.path().join("data")),
+            BuildWorkerEmbeddingOptions::default(),
+        );
         assert!(setup.provider.is_disabled());
         assert!(setup.runtime.is_none());
     }
@@ -619,12 +681,20 @@ mod tests {
         values.custom_pooling = "cls".to_string();
         values.custom_query_prefix = "query: ".to_string();
         values.custom_document_prefix = "passage: ".to_string();
-        let target = SettingsRuntimeTargets::new(&values, None, None, None, None).target().await.expect("target");
+        let target = SettingsRuntimeTargets::new(&values, None, None, None, None)
+            .target()
+            .await
+            .expect("target");
         assert_eq!(target.weights, model);
         assert_eq!(target.spec.model_id, "custom");
         assert_eq!(target.space.dims, 384);
         assert_eq!(target.spec.format_query("playa"), "query: playa");
         values.custom_model_path = String::new();
-        assert!(SettingsRuntimeTargets::new(&values, None, None, None, None).target().await.is_none());
+        assert!(
+            SettingsRuntimeTargets::new(&values, None, None, None, None)
+                .target()
+                .await
+                .is_none()
+        );
     }
 }

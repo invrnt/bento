@@ -54,7 +54,12 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
     let mut statement = conn.prepare(&sql).map_err(sql_err)?;
     let uploads = statement
         .query_map(
-            [upload_type, WAITING[0].as_str(), WAITING[1].as_str(), JobStatus::Running.as_str()],
+            [
+                upload_type,
+                WAITING[0].as_str(),
+                WAITING[1].as_str(),
+                JobStatus::Running.as_str(),
+            ],
             job_from_row,
         )
         .map_err(sql_err)?
@@ -68,7 +73,11 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
         bytes_done += progress(conn, job)?;
     }
     let (completed_bytes, completed_files) = batch_completed(conn, &uploads)?;
-    let flood_until = waiting.iter().filter_map(|job| flood_until(job)).filter(|until| *until > now).max();
+    let flood_until = waiting
+        .iter()
+        .filter_map(|job| flood_until(job))
+        .filter(|until| *until > now)
+        .max();
 
     let window_start = now - Duration::seconds(THROUGHPUT_WINDOW_SECONDS);
     let mut statement = conn
@@ -76,13 +85,20 @@ fn snapshot(conn: &Connection, now: DateTime<Utc>) -> Result<ActivitySnapshot, D
         .map_err(sql_err)?;
     let recent = statement
         .query_map(
-            [upload_type.to_owned(), JobStatus::Succeeded.as_str().to_owned(), to_db_time(&window_start)],
+            [
+                upload_type.to_owned(),
+                JobStatus::Succeeded.as_str().to_owned(),
+                to_db_time(&window_start),
+            ],
             |row| Ok((json_column(row.get("payload")?), opt_time(row, "updated_at")?)),
         )
         .map_err(sql_err)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(sql_err)?;
-    let recent_bytes: i64 = recent.iter().map(|(payload, _)| payload_int(payload_map(payload), "size_bytes")).sum();
+    let recent_bytes: i64 = recent
+        .iter()
+        .map(|(payload, _)| payload_int(payload_map(payload), "size_bytes"))
+        .sum();
     let oldest = recent.iter().filter_map(|(_, updated)| *updated).min();
 
     let (backup_files, backup_bytes): (i64, i64) = conn
@@ -182,16 +198,19 @@ fn progress(conn: &Connection, job: &Job) -> Result<i64, DomainError> {
     let read = |sql: &str, params: Vec<String>| -> Result<Vec<(String, Option<String>, i64, i64)>, DomainError> {
         let mut statement = conn.prepare(sql).map_err(sql_err)?;
         statement
-            .query_map(params_from_iter(params), |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
+            .query_map(params_from_iter(params), |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
             .map_err(sql_err)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(sql_err)
     };
     let blob_id = job.payload.get("blob_id").filter(|value| truthy(value)).map(json_str);
     let mut candidates = match blob_id {
-        Some(blob_id) => {
-            read(&format!("{COLUMNS} WHERE blob_ref_id = ? ORDER BY updated_at DESC LIMIT 5"), vec![blob_id])?
-        }
+        Some(blob_id) => read(
+            &format!("{COLUMNS} WHERE blob_ref_id = ? ORDER BY updated_at DESC LIMIT 5"),
+            vec![blob_id],
+        )?,
         None => Vec::new(),
     };
     if candidates.is_empty() {
@@ -207,9 +226,11 @@ fn progress(conn: &Connection, job: &Job) -> Result<i64, DomainError> {
             continue;
         }
         let uploaded: i64 = match json_column(completed_parts) {
-            Some(JsonValue::Array(parts)) => {
-                parts.iter().filter_map(JsonValue::as_object).map(|part| payload_int(part, "size_bytes")).sum()
-            }
+            Some(JsonValue::Array(parts)) => parts
+                .iter()
+                .filter_map(JsonValue::as_object)
+                .map(|part| payload_int(part, "size_bytes"))
+                .sum(),
             _ => 0,
         };
         if ciphertext_size <= 0 {
@@ -231,7 +252,11 @@ fn failed_uploads(conn: &Connection) -> Result<Vec<FailedUpload>, DomainError> {
     let mut statement = conn.prepare(&sql).map_err(sql_err)?;
     let rows = statement
         .query_map(
-            [JobType::RemoteUpload.as_str(), JobStatus::Failed.as_str(), StorageBackend::Local.as_str()],
+            [
+                JobType::RemoteUpload.as_str(),
+                JobStatus::Failed.as_str(),
+                StorageBackend::Local.as_str(),
+            ],
             |row| {
                 Ok((
                     row.get::<_, String>(0)?,
@@ -249,7 +274,11 @@ fn failed_uploads(conn: &Connection) -> Result<Vec<FailedUpload>, DomainError> {
         if !seen.insert(value_to_string(blob_id).unwrap_or_default()) {
             continue;
         }
-        result.push(FailedUpload { job_id, asset_id, error });
+        result.push(FailedUpload {
+            job_id,
+            asset_id,
+            error,
+        });
         if result.len() as i64 >= MAX_ATTENTION_PER_KIND {
             break;
         }
@@ -270,7 +299,10 @@ fn failed_backups(conn: &Connection) -> Result<Vec<FailedBackupSource>, DomainEr
         return Ok(Vec::new());
     }
     let ids: Vec<&String> = failed_counts.keys().collect();
-    let sql = format!("SELECT id, label FROM backup_sources WHERE id IN ({})", placeholders(ids.len()));
+    let sql = format!(
+        "SELECT id, label FROM backup_sources WHERE id IN ({})",
+        placeholders(ids.len())
+    );
     let mut statement = conn.prepare(&sql).map_err(sql_err)?;
     let labels: HashMap<String, String> = statement
         .query_map(params_from_iter(ids), |row| Ok((row.get(0)?, row.get(1)?)))
@@ -292,14 +324,20 @@ fn failed_backups(conn: &Connection) -> Result<Vec<FailedBackupSource>, DomainEr
     for row in parked {
         let (job_id, source_id) = row.map_err(sql_err)?;
         // Python's `str(None)`.
-        jobs.entry(value_to_string(source_id).unwrap_or_else(|| "None".to_owned())).or_insert(job_id);
+        jobs.entry(value_to_string(source_id).unwrap_or_else(|| "None".to_owned()))
+            .or_insert(job_id);
     }
     Ok(failed_counts
         .into_iter()
         .filter_map(|(source_id, count)| {
             let job_id = jobs.get(&source_id)?.clone();
             let label = labels.get(&source_id)?.clone();
-            Some(FailedBackupSource { job_id, source_id, label, failed_files: count })
+            Some(FailedBackupSource {
+                job_id,
+                source_id,
+                label,
+                failed_files: count,
+            })
         })
         .collect())
 }
@@ -343,7 +381,11 @@ fn failed_imports(conn: &Connection) -> Result<Vec<FailedImport>, DomainError> {
     let mut statement = conn.prepare(&sql).map_err(sql_err)?;
     let rows = statement
         .query_map(params_from_iter(params), |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, Option<String>>(2)?))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
         })
         .map_err(sql_err)?;
     // Insertion-ordered like Python's dict.
@@ -354,7 +396,9 @@ fn failed_imports(conn: &Connection) -> Result<Vec<FailedImport>, DomainError> {
         let code = if UNFINISHED_ITEM_STATUSES.contains(&status.as_str()) {
             IMPORT_INTERRUPTED.to_owned()
         } else {
-            error_code.filter(|code| !code.is_empty()).unwrap_or_else(|| "import_failed".to_owned())
+            error_code
+                .filter(|code| !code.is_empty())
+                .unwrap_or_else(|| "import_failed".to_owned())
         };
         let per_import = codes.entry(import_id.clone()).or_insert_with(|| {
             order.push(import_id);
@@ -385,7 +429,9 @@ fn failed_imports(conn: &Connection) -> Result<Vec<FailedImport>, DomainError> {
 
 fn failed_inbox(conn: &Connection) -> Result<Vec<FailedInboxItem>, DomainError> {
     let mut statement = conn
-        .prepare("SELECT message_id, error_code FROM inbox_items WHERE state IN (?, ?) ORDER BY updated_at DESC LIMIT ?")
+        .prepare(
+            "SELECT message_id, error_code FROM inbox_items WHERE state IN (?, ?) ORDER BY updated_at DESC LIMIT ?",
+        )
         .map_err(sql_err)?;
     statement
         .query_map(
@@ -394,7 +440,12 @@ fn failed_inbox(conn: &Connection) -> Result<Vec<FailedInboxItem>, DomainError> 
                 Value::Text(FAILED_INBOX_STATES[1].to_owned()),
                 Value::Integer(MAX_ATTENTION_PER_KIND),
             ]),
-            |row| Ok(FailedInboxItem { message_id: row.get(0)?, error_code: row.get(1)? }),
+            |row| {
+                Ok(FailedInboxItem {
+                    message_id: row.get(0)?,
+                    error_code: row.get(1)?,
+                })
+            },
         )
         .map_err(sql_err)?
         .collect::<rusqlite::Result<Vec<_>>>()
@@ -402,7 +453,9 @@ fn failed_inbox(conn: &Connection) -> Result<Vec<FailedInboxItem>, DomainError> 
 }
 
 fn worker_failure(conn: &Connection) -> Result<(Option<DateTime<Utc>>, Option<String>), DomainError> {
-    let Some(raw) = get_sync_state(conn, WORKER_FAILURE_KEY).map_err(sql_err)?.filter(|value| !value.is_empty())
+    let Some(raw) = get_sync_state(conn, WORKER_FAILURE_KEY)
+        .map_err(sql_err)?
+        .filter(|value| !value.is_empty())
     else {
         return Ok((None, None));
     };
@@ -412,7 +465,10 @@ fn worker_failure(conn: &Connection) -> Result<(Option<DateTime<Utc>>, Option<St
     let Some(at) = data.get("at").and_then(parse_until) else {
         return Ok((None, None));
     };
-    let error = data.get("error").filter(|value| truthy(value)).map(|value| json_str(value).chars().take(80).collect());
+    let error = data
+        .get("error")
+        .filter(|value| truthy(value))
+        .map(|value| json_str(value).chars().take(80).collect());
     Ok((Some(at), error))
 }
 
@@ -502,13 +558,26 @@ mod tests {
     use super::*;
     use crate::db::test_support::{migrated_database, now};
 
-    fn insert_job(db: &Database, id: &str, status: &str, payload: JsonValue, created: DateTime<Utc>, updated: DateTime<Utc>) {
+    fn insert_job(
+        db: &Database,
+        id: &str,
+        status: &str,
+        payload: JsonValue,
+        created: DateTime<Utc>,
+        updated: DateTime<Utc>,
+    ) {
         db.with_conn(|conn| {
             conn.execute(
                 "INSERT INTO jobs (id, type, status, priority, payload, attempts, max_attempts, abandoned, asset_id, \
                  locked_by, locked_at, run_after, error, created_at, updated_at) \
                  VALUES (?, 'remote_upload', ?, 0, ?, 0, 5, 0, NULL, NULL, NULL, NULL, NULL, ?, ?)",
-                rusqlite::params![id, status, payload.to_string(), to_db_time(&created), to_db_time(&updated)],
+                rusqlite::params![
+                    id,
+                    status,
+                    payload.to_string(),
+                    to_db_time(&created),
+                    to_db_time(&updated)
+                ],
             )?;
             Ok(())
         })
@@ -531,10 +600,31 @@ mod tests {
     async fn counts_uploads_batch_and_recent_throughput() {
         let (_dir, db) = migrated_database();
         let at = now();
-        insert_job(&db, "q1", "queued", json!({"size_bytes": 100, "kind": "original"}), at, at);
-        insert_job(&db, "q2", "queued", json!({"size_bytes": 10, "kind": "thumbnail"}), at, at);
+        insert_job(
+            &db,
+            "q1",
+            "queued",
+            json!({"size_bytes": 100, "kind": "original"}),
+            at,
+            at,
+        );
+        insert_job(
+            &db,
+            "q2",
+            "queued",
+            json!({"size_bytes": 10, "kind": "thumbnail"}),
+            at,
+            at,
+        );
         let flood = (at + TimeDelta::minutes(5)).to_rfc3339();
-        insert_job(&db, "q3", "retrying", json!({"size_bytes": 50, "flood_wait_until": flood}), at, at);
+        insert_job(
+            &db,
+            "q3",
+            "retrying",
+            json!({"size_bytes": 50, "flood_wait_until": flood}),
+            at,
+            at,
+        );
         // Finished while the batch was pending: it belongs to the batch.
         insert_job(
             &db,
@@ -553,7 +643,10 @@ mod tests {
             at - TimeDelta::days(2),
             at - TimeDelta::days(2),
         );
-        let snapshot = SQLiteActivitySource::new(db).snapshot(at + TimeDelta::minutes(1)).await.unwrap();
+        let snapshot = SQLiteActivitySource::new(db)
+            .snapshot(at + TimeDelta::minutes(1))
+            .await
+            .unwrap();
         assert_eq!(snapshot.uploads_queued, 2);
         assert_eq!(snapshot.derived_pending, 1);
         assert_eq!(snapshot.upload_bytes_total, 160);
@@ -561,7 +654,10 @@ mod tests {
         assert_eq!(snapshot.upload_files_completed, 1);
         assert_eq!(snapshot.recent_uploaded_bytes, 40);
         assert_eq!(snapshot.recent_window_seconds, 59.0);
-        assert_eq!(snapshot.flood_wait_until.map(|until| until.timestamp()), Some((at + TimeDelta::minutes(5)).timestamp()));
+        assert_eq!(
+            snapshot.flood_wait_until.map(|until| until.timestamp()),
+            Some((at + TimeDelta::minutes(5)).timestamp())
+        );
     }
 
     #[tokio::test]
@@ -593,7 +689,10 @@ mod tests {
 
     #[test]
     fn payload_values_follow_python_coercion() {
-        let payload = json!({"a": 3, "b": "12", "c": null, "d": 2.9}).as_object().unwrap().clone();
+        let payload = json!({"a": 3, "b": "12", "c": null, "d": 2.9})
+            .as_object()
+            .unwrap()
+            .clone();
         assert_eq!(payload_int(&payload, "a"), 3);
         assert_eq!(payload_int(&payload, "b"), 12);
         assert_eq!(payload_int(&payload, "c"), 0);

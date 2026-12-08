@@ -169,7 +169,9 @@ impl Default for Translator {
 
 impl Translator {
     pub fn new(lang: &str) -> Self {
-        Self { lang: if lang == "en" { "en" } else { "es" } }
+        Self {
+            lang: if lang == "en" { "en" } else { "es" },
+        }
     }
 
     fn strings(&self) -> &'static HashMap<&'static str, &'static str> {
@@ -190,8 +192,10 @@ impl Translator {
 
     /// `translator(key, name=value, ...)`.
     pub fn t_with(&self, key: &str, params: &[(&str, String)]) -> String {
-        let map: Map<String, Value> =
-            params.iter().map(|(name, value)| ((*name).to_owned(), Value::String(value.clone()))).collect();
+        let map: Map<String, Value> = params
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), Value::String(value.clone())))
+            .collect();
         self.t_map(key, &map)
     }
 
@@ -207,11 +211,21 @@ impl Translator {
 
     pub fn error_message(&self, code: &str, fallback: &str, details: &Map<String, Value>) -> String {
         let Some(template) = errors(self.lang).get(code) else {
-            return if fallback.is_empty() { code.to_owned() } else { fallback.to_owned() };
+            return if fallback.is_empty() {
+                code.to_owned()
+            } else {
+                fallback.to_owned()
+            };
         };
         let mut params = details.clone();
         params.insert("message".to_owned(), Value::String(fallback.to_owned()));
-        format_map(template, &params).unwrap_or_else(|| if fallback.is_empty() { code.to_owned() } else { fallback.to_owned() })
+        format_map(template, &params).unwrap_or_else(|| {
+            if fallback.is_empty() {
+                code.to_owned()
+            } else {
+                fallback.to_owned()
+            }
+        })
     }
 
     /// The human title of an activity attention item (`title_key` + `params`), or its kind.
@@ -219,8 +233,16 @@ impl Translator {
         let title_key = item.get("title_key").filter(|value| truthy(value)).map(py_str);
         let kind = item.get("kind").map_or_else(|| "None".to_owned(), py_str);
         let key = title_key.unwrap_or_else(|| format!("activity.attention.{kind}"));
-        let params = item.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
-        if self.has(&key) { self.t_map(&key, &params) } else { kind }
+        let params = item
+            .get("params")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        if self.has(&key) {
+            self.t_map(&key, &params)
+        } else {
+            kind
+        }
     }
 }
 
@@ -236,11 +258,18 @@ fn truthy(value: &Value) -> bool {
 }
 
 /// `--lang`, then `BENTO_LANG`, then the profile preference, then `LANG`/`LC_*`; Spanish by default.
-pub fn detect_lang(explicit: Option<&str>, environ: &HashMap<String, String>, config_file: Option<&Path>) -> &'static str {
+pub fn detect_lang(
+    explicit: Option<&str>,
+    environ: &HashMap<String, String>,
+    config_file: Option<&Path>,
+) -> &'static str {
     if let Some(lang) = explicit.and_then(known_lang) {
         return lang;
     }
-    let configured: String = environ.get("BENTO_LANG").map(|value| value.trim().to_lowercase()).unwrap_or_default();
+    let configured: String = environ
+        .get("BENTO_LANG")
+        .map(|value| value.trim().to_lowercase())
+        .unwrap_or_default();
     let configured: String = configured.chars().take(2).collect();
     if let Some(lang) = known_lang(&configured) {
         return lang;
@@ -253,7 +282,10 @@ pub fn detect_lang(explicit: Option<&str>, environ: &HashMap<String, String>, co
         }
     }
     for name in ["LC_ALL", "LC_MESSAGES", "LANG"] {
-        let value = environ.get(name).map(|value| value.trim().to_lowercase()).unwrap_or_default();
+        let value = environ
+            .get(name)
+            .map(|value| value.trim().to_lowercase())
+            .unwrap_or_default();
         if !value.is_empty() {
             return if value.starts_with("en") { "en" } else { "es" };
         }
@@ -270,8 +302,14 @@ fn known_lang(value: &str) -> Option<&'static str> {
 }
 
 pub static ES: &[(&str, &str)] = &[
-    ("app.description", "Bento: tu nube privada y cifrada en tu propia cuenta de Telegram."),
-    ("app.epilog", "Empieza con `bento setup`. Agentes de IA: `bento guide` y `bento commands --json`."),
+    (
+        "app.description",
+        "Bento: tu nube privada y cifrada en tu propia cuenta de Telegram.",
+    ),
+    (
+        "app.epilog",
+        "Empieza con `bento setup`. Agentes de IA: `bento guide` y `bento commands --json`.",
+    ),
     ("app.command_metavar", "COMANDO"),
     ("app.subcommand_required", "Falta el subcomando"),
     ("app.interrupted", "Interrumpido"),
@@ -351,25 +389,49 @@ pub static ES: &[(&str, &str)] = &[
     ("ls.empty", "{path} está vacía."),
     ("ls.more", "Hay más elementos: usa --all o --cursor."),
     ("tree.summary", "{folders} carpetas, {files} archivos"),
-    ("tree.truncated", "El árbol se recortó: usa --depth menor o una ruta más concreta."),
+    (
+        "tree.truncated",
+        "El árbol se recortó: usa --depth menor o una ruta más concreta.",
+    ),
     ("mkdir.created", "Creada: {path}"),
     ("mkdir.exists", "Ya existía: {path}"),
     ("mv.done", "{source} → {target}"),
     ("rm.done", "A la papelera: {path}"),
-    ("rm.undo", "Para deshacer: bento trash restore id:<ID> (ver `bento trash`)."),
+    (
+        "rm.undo",
+        "Para deshacer: bento trash restore id:<ID> (ver `bento trash`).",
+    ),
     ("find.empty", "Sin resultados."),
     ("upload.scanning", "Revisando archivos…"),
     ("upload.progress", "Subiendo"),
     ("upload.duplicate", "= {local} ya está en {path}"),
     ("upload.planned", "+ {local}"),
-    ("upload.summary", "Subidos: {uploaded} · ya estaban: {duplicates} · omitidos: {skipped} · con error: {failed} · {size}"),
-    ("upload.dry_run_summary", "Simulación: se subirían {planned} ({size}) · ya estaban: {duplicates} · omitidos: {skipped}"),
-    ("upload.remote_hint", "Bento los cifra y los sube a Telegram en segundo plano: `bento activity`."),
-    ("upload.waiting_remote", "Esperando a que las copias cifradas lleguen a Telegram…"),
+    (
+        "upload.summary",
+        "Subidos: {uploaded} · ya estaban: {duplicates} · omitidos: {skipped} · con error: {failed} · {size}",
+    ),
+    (
+        "upload.dry_run_summary",
+        "Simulación: se subirían {planned} ({size}) · ya estaban: {duplicates} · omitidos: {skipped}",
+    ),
+    (
+        "upload.remote_hint",
+        "Bento los cifra y los sube a Telegram en segundo plano: `bento activity`.",
+    ),
+    (
+        "upload.waiting_remote",
+        "Esperando a que las copias cifradas lleguen a Telegram…",
+    ),
     ("download.progress", "Descargando"),
     ("download.exists", "Ya existe, no se sobrescribe: {local}"),
-    ("download.summary", "Descargados: {downloaded} · omitidos: {skipped} · con error: {failed} · {size}"),
-    ("download.overwrite_hint", "Usa --overwrite para reemplazar archivos existentes."),
+    (
+        "download.summary",
+        "Descargados: {downloaded} · omitidos: {skipped} · con error: {failed} · {size}",
+    ),
+    (
+        "download.overwrite_hint",
+        "Usa --overwrite para reemplazar archivos existentes.",
+    ),
     ("photos.empty", "Aún no hay fotos."),
     ("albums.empty", "Aún no hay álbumes."),
     ("albums.created", "Álbum creado: {name} (id:{id})"),
@@ -380,9 +442,18 @@ pub static ES: &[(&str, &str)] = &[
     ("trash.empty", "La papelera está vacía."),
     ("trash.restored", "Restaurados: {count}"),
     ("trash.purged", "Eliminados para siempre: {count}"),
-    ("trash.confirm_purge", "¿Eliminar para siempre {count} elemento(s)? No se puede deshacer."),
-    ("trash.confirm_empty", "¿Vaciar la papelera? Todo se eliminará para siempre."),
-    ("backup.empty", "No hay carpetas con respaldo automático. Prueba `bento backup suggestions`."),
+    (
+        "trash.confirm_purge",
+        "¿Eliminar para siempre {count} elemento(s)? No se puede deshacer.",
+    ),
+    (
+        "trash.confirm_empty",
+        "¿Vaciar la papelera? Todo se eliminará para siempre.",
+    ),
+    (
+        "backup.empty",
+        "No hay carpetas con respaldo automático. Prueba `bento backup suggestions`.",
+    ),
     ("backup.no_suggestions", "No hay sugerencias."),
     ("backup.disabled", "pausada"),
     ("backup.state.idle", "al día"),
@@ -391,7 +462,10 @@ pub static ES: &[(&str, &str)] = &[
     ("backup.state.paused", "en pausa"),
     ("backup.state.error", "con error"),
     ("backup.added_hint", "Bento subirá esta carpeta y vigilará los cambios."),
-    ("backup.removed", "La carpeta ya no se respalda (lo subido se conserva)."),
+    (
+        "backup.removed",
+        "La carpeta ya no se respalda (lo subido se conserva).",
+    ),
     ("backup.policy.paused", "En pausa"),
     ("backup.policy.pause_on_battery", "Pausar con batería"),
     ("backup.policy.bandwidth", "Límite de subida"),
@@ -408,7 +482,10 @@ pub static ES: &[(&str, &str)] = &[
     ("sync.waiting_until", "Esperando hasta"),
     ("sync.error", "Problema"),
     ("sync.requested", "Sincronizando ahora."),
-    ("sync.local_only", "Este Bento no usa Telegram: no hay nada que sincronizar."),
+    (
+        "sync.local_only",
+        "Este Bento no usa Telegram: no hay nada que sincronizar.",
+    ),
     ("sync.state.disabled", "desactivada"),
     ("sync.state.idle", "al día"),
     ("sync.state.syncing", "sincronizando"),
@@ -426,14 +503,35 @@ pub static ES: &[(&str, &str)] = &[
     ("activity.summary.paused", "En pausa."),
     ("activity.summary.offline", "Sin conexión con Telegram."),
     ("activity.summary.attention", "Hay algo que revisar:"),
-    ("activity.attention.upload_failed", "Hay archivos que no se pudieron subir (`bento jobs --state failed`)."),
+    (
+        "activity.attention.upload_failed",
+        "Hay archivos que no se pudieron subir (`bento jobs --state failed`).",
+    ),
     ("activity.attention.sync_error", "La sincronización tiene un problema."),
-    ("activity.attention.flood_wait", "Telegram pidió esperar un poco; Bento reintentará solo."),
-    ("activity.attention.recovery_kit", "Guarda tu kit de recuperación (`bento vault recovery rotate`)."),
-    ("activity.attention.inbox_failed", "Algunos archivos compartidos no se pudieron recibir."),
-    ("activity.attention.new_device", "Se añadió «{name}» a tu nube. Si no fuiste tú: `bento devices`."),
-    ("activity.attention.device_removed", "Otro dispositivo quitó este. Únete de nuevo con `bento join CÓDIGO`."),
-    ("activity.attention.clock_skew", "Ajusta la fecha y hora de este equipo (automática)."),
+    (
+        "activity.attention.flood_wait",
+        "Telegram pidió esperar un poco; Bento reintentará solo.",
+    ),
+    (
+        "activity.attention.recovery_kit",
+        "Guarda tu kit de recuperación (`bento vault recovery rotate`).",
+    ),
+    (
+        "activity.attention.inbox_failed",
+        "Algunos archivos compartidos no se pudieron recibir.",
+    ),
+    (
+        "activity.attention.new_device",
+        "Se añadió «{name}» a tu nube. Si no fuiste tú: `bento devices`.",
+    ),
+    (
+        "activity.attention.device_removed",
+        "Otro dispositivo quitó este. Únete de nuevo con `bento join CÓDIGO`.",
+    ),
+    (
+        "activity.attention.clock_skew",
+        "Ajusta la fecha y hora de este equipo (automática).",
+    ),
     ("jobs.empty", "No hay tareas."),
     ("jobs.retried", "Tarea reintentada: {id}"),
     ("reindex.queued", "Reindexado en cola ({count})."),
@@ -444,49 +542,94 @@ pub static ES: &[(&str, &str)] = &[
     ("status.files", "Archivos"),
     ("status.devices", "Dispositivos"),
     ("status.sync", "Sincronización"),
-    ("login.qr_title", "Escanea este código con Telegram en tu teléfono: Ajustes → Dispositivos → Vincular dispositivo."),
+    (
+        "login.qr_title",
+        "Escanea este código con Telegram en tu teléfono: Ajustes → Dispositivos → Vincular dispositivo.",
+    ),
     ("login.qr_refreshed", "El código anterior caducó. Escanea este:"),
     ("login.qr_hint", "Esperando a que confirmes en tu teléfono…"),
-    ("login.code_sent", "Telegram te envió un código (revisa la app de Telegram)."),
+    (
+        "login.code_sent",
+        "Telegram te envió un código (revisa la app de Telegram).",
+    ),
     ("login.code_prompt", "Código de Telegram:"),
     ("login.password_prompt", "Contraseña de verificación en dos pasos:"),
     ("login.password_hint", "Pista de la contraseña: {hint}"),
     ("login.password_stdin_tty", "Escribe la contraseña y pulsa Enter."),
     ("login.done", "Conectado a Telegram como {account}."),
     ("login.pending", "Inicio de sesión pendiente ({step})."),
-    ("logout.confirm", "¿Cerrar la sesión de Telegram en este Bento? Tu biblioteca local se conserva."),
-    ("logout.done", "Sesión de Telegram cerrada. Tu biblioteca local se conserva."),
+    (
+        "logout.confirm",
+        "¿Cerrar la sesión de Telegram en este Bento? Tu biblioteca local se conserva.",
+    ),
+    (
+        "logout.done",
+        "Sesión de Telegram cerrada. Tu biblioteca local se conserva.",
+    ),
     ("vault.state", "Estado"),
     ("vault.kit", "Kit de recuperación"),
     ("vault.kit_saved", "guardado"),
     ("vault.kit_missing", "sin confirmar"),
-    ("vault.kit_stale", "Tu kit de recuperación es antiguo: genera uno nuevo con `bento vault recovery rotate`."),
+    (
+        "vault.kit_stale",
+        "Tu kit de recuperación es antiguo: genera uno nuevo con `bento vault recovery rotate`.",
+    ),
     ("vault.state.local_only", "solo este equipo"),
     ("vault.state.signed_out", "sin sesión de Telegram"),
     ("vault.state.no_vault", "todavía no creada"),
-    ("vault.state.locked", "existe, pero este dispositivo aún no tiene acceso"),
+    (
+        "vault.state.locked",
+        "existe, pero este dispositivo aún no tiene acceso",
+    ),
     ("vault.state.bootstrapping", "descargando tu biblioteca"),
     ("vault.state.ready", "lista"),
     ("vault.state.None", "-"),
-    ("vault.reason.session_closed", "La sesión de Telegram de este dispositivo se cerró: vuelve a iniciar sesión."),
-    ("vault.reason.device_removed", "Otro dispositivo quitó este. Únete de nuevo con un código o tu código de recuperación."),
+    (
+        "vault.reason.session_closed",
+        "La sesión de Telegram de este dispositivo se cerró: vuelve a iniciar sesión.",
+    ),
+    (
+        "vault.reason.device_removed",
+        "Otro dispositivo quitó este. Únete de nuevo con un código o tu código de recuperación.",
+    ),
     ("vault.created", "Tu nube Bento está lista."),
     ("vault.recovery_prompt", "Código de recuperación:"),
-    ("recovery.title", "Tu código de recuperación (guárdalo; no se volverá a mostrar):"),
-    ("recovery.explain", "Con él recuperas tus archivos si pierdes todos tus dispositivos. Escríbelo en papel o guárdalo en tu gestor de contraseñas."),
+    (
+        "recovery.title",
+        "Tu código de recuperación (guárdalo; no se volverá a mostrar):",
+    ),
+    (
+        "recovery.explain",
+        "Con él recuperas tus archivos si pierdes todos tus dispositivos. Escríbelo en papel o guárdalo en tu gestor de contraseñas.",
+    ),
     ("recovery.qr_title", "También puedes guardar este QR:"),
-    ("recovery.confirm_prompt", "Escribe el último grupo del código para confirmar que lo guardaste (Enter para más tarde):"),
+    (
+        "recovery.confirm_prompt",
+        "Escribe el último grupo del código para confirmar que lo guardaste (Enter para más tarde):",
+    ),
     ("recovery.confirm_mismatch", "No coincide. Revisa el último grupo."),
-    ("recovery.confirm_later", "Puedes confirmarlo después con `bento vault recovery confirm ÚLTIMO_GRUPO`."),
-    ("recovery.confirm_rotate", "¿Generar un código de recuperación nuevo? El anterior dejará de funcionar."),
+    (
+        "recovery.confirm_later",
+        "Puedes confirmarlo después con `bento vault recovery confirm ÚLTIMO_GRUPO`.",
+    ),
+    (
+        "recovery.confirm_rotate",
+        "¿Generar un código de recuperación nuevo? El anterior dejará de funcionar.",
+    ),
     ("recovery.rotated", "Código de recuperación nuevo generado."),
     ("recovery.valid", "El código es válido."),
     ("recovery.invalid", "El código no es válido."),
     ("recovery.confirmed", "Kit de recuperación confirmado."),
     ("pair.code_title", "Código para añadir otro dispositivo:"),
     ("pair.code_how", "En el otro equipo ejecuta:  bento join {code}"),
-    ("pair.show_code_title", "Código para añadir este dispositivo a tu Bento:"),
-    ("pair.show_code_how", "En un equipo que ya tiene tu Bento ejecuta:  bento pair add {code}  (o escanéalo en Ajustes → Dispositivos → Añadir)"),
+    (
+        "pair.show_code_title",
+        "Código para añadir este dispositivo a tu Bento:",
+    ),
+    (
+        "pair.show_code_how",
+        "En un equipo que ya tiene tu Bento ejecuta:  bento pair add {code}  (o escanéalo en Ajustes → Dispositivos → Añadir)",
+    ),
     ("pair.web_link", "O abre en el otro equipo: {link}"),
     ("pair.link", "Enlace: {link}"),
     ("pair.qr_title", "O escanea este QR con el otro dispositivo:"),
@@ -498,12 +641,21 @@ pub static ES: &[(&str, &str)] = &[
     ("pair.sas_fallback", "Tu otro dispositivo debe mostrar:  {sas}"),
     ("pair.sas_question", "¿Coinciden los emojis?"),
     ("pair.host_done", "Listo: «{peer}» ya tiene acceso a tu nube."),
-    ("pair.follow_hint", "Sigue la vinculación con `bento pair status {id}` o usa `bento pair --wait`."),
+    (
+        "pair.follow_hint",
+        "Sigue la vinculación con `bento pair status {id}` o usa `bento pair --wait`.",
+    ),
     ("pair.joining", "Conectando con tu otro dispositivo…"),
-    ("pair.telegram_login_title", "Este equipo necesita tu cuenta de Telegram. Escanea con Telegram en tu teléfono:"),
+    (
+        "pair.telegram_login_title",
+        "Este equipo necesita tu cuenta de Telegram. Escanea con Telegram en tu teléfono:",
+    ),
     ("pair.bootstrapping", "Descargando tu biblioteca: {done}/{total}"),
     ("pair.join_done", "¡Listo! Este dispositivo ya está en tu nube Bento."),
-    ("pair.request_sent", "Solicitud enviada. Ábrela en otro dispositivo (Ajustes → Dispositivos) y compara los emojis."),
+    (
+        "pair.request_sent",
+        "Solicitud enviada. Ábrela en otro dispositivo (Ajustes → Dispositivos) y compara los emojis.",
+    ),
     ("pair.no_requests", "No hay solicitudes pendientes."),
     ("pair.state", "Estado"),
     ("pair.code", "Código"),
@@ -528,37 +680,85 @@ pub static ES: &[(&str, &str)] = &[
     ("devices.renamed", "Nombre cambiado: {name}"),
     ("devices.acknowledged", "Revisado: {name}"),
     ("devices.remove_recipients", "Recibirán las llaves nuevas:"),
-    ("devices.remove_confirm", "¿Eliminar el dispositivo {id}? Se rotarán las llaves y se generará un código de recuperación nuevo."),
-    ("devices.removed_done", "Dispositivos eliminados: {count}. Guarda el código de recuperación nuevo."),
+    (
+        "devices.remove_confirm",
+        "¿Eliminar el dispositivo {id}? Se rotarán las llaves y se generará un código de recuperación nuevo.",
+    ),
+    (
+        "devices.removed_done",
+        "Dispositivos eliminados: {count}. Guarda el código de recuperación nuevo.",
+    ),
     ("setup.welcome", "¡Hola! Vamos a dejar tu nube Bento lista."),
     ("setup.target", "Usando: {kind} ({url})"),
-    ("setup.local_only", "Este Bento guarda todo solo en este equipo (sin Telegram). No hace falta configurar nada más."),
-    ("setup.login_intro", "Paso 1: conecta tu cuenta de Telegram. Tus archivos se guardan cifrados en ella; nadie más puede verlos."),
-    ("setup.no_vault_intro", "Tu cuenta aún no tiene una nube Bento. La crearemos ahora en tu Telegram, cifrada de extremo a extremo."),
+    (
+        "setup.local_only",
+        "Este Bento guarda todo solo en este equipo (sin Telegram). No hace falta configurar nada más.",
+    ),
+    (
+        "setup.login_intro",
+        "Paso 1: conecta tu cuenta de Telegram. Tus archivos se guardan cifrados en ella; nadie más puede verlos.",
+    ),
+    (
+        "setup.no_vault_intro",
+        "Tu cuenta aún no tiene una nube Bento. La crearemos ahora en tu Telegram, cifrada de extremo a extremo.",
+    ),
     ("setup.create_question", "¿Crear tu nube Bento?"),
-    ("setup.locked_intro", "Tu cuenta ya tiene una nube Bento. Para dar acceso a este dispositivo:"),
-    ("setup.locked_option_code", "  1) Tengo un código de otro dispositivo (en ese equipo: `bento pair` o Ajustes → Dispositivos → Añadir)"),
-    ("setup.locked_option_request", "  2) Pedir acceso a mis otros dispositivos por Telegram"),
+    (
+        "setup.locked_intro",
+        "Tu cuenta ya tiene una nube Bento. Para dar acceso a este dispositivo:",
+    ),
+    (
+        "setup.locked_option_code",
+        "  1) Tengo un código de otro dispositivo (en ese equipo: `bento pair` o Ajustes → Dispositivos → Añadir)",
+    ),
+    (
+        "setup.locked_option_request",
+        "  2) Pedir acceso a mis otros dispositivos por Telegram",
+    ),
     ("setup.locked_option_recovery", "  3) Usar mi código de recuperación"),
     ("setup.locked_choice", "Elige 1, 2 o 3:"),
     ("setup.code_prompt", "Código (p. ej. K7Q2-MXR9-T4WA):"),
-    ("setup.backup_intro", "¿Quieres que Bento respalde automáticamente alguna carpeta?"),
+    (
+        "setup.backup_intro",
+        "¿Quieres que Bento respalde automáticamente alguna carpeta?",
+    ),
     ("setup.backup_question", "¿Respaldar «{label}» ({path})?"),
     ("setup.ready", "Tu nube Bento está lista en este dispositivo."),
-    ("setup.ready_hint", "Prueba: `bento upload ~/Imágenes --to /Fotos`, `bento ls`, `bento status`."),
-    ("setup.step.telegram_login", "Falta conectar Telegram. En una terminal ejecuta:"),
+    (
+        "setup.ready_hint",
+        "Prueba: `bento upload ~/Imágenes --to /Fotos`, `bento ls`, `bento status`.",
+    ),
+    (
+        "setup.step.telegram_login",
+        "Falta conectar Telegram. En una terminal ejecuta:",
+    ),
     ("setup.step.create_vault", "Falta crear tu nube Bento:"),
-    ("setup.step.join_vault", "Tu cuenta ya tiene una nube; da acceso a este dispositivo con:"),
+    (
+        "setup.step.join_vault",
+        "Tu cuenta ya tiene una nube; da acceso a este dispositivo con:",
+    ),
     ("setup.reason.signed_out", "Bento no está conectado a Telegram."),
     ("setup.reason.no_vault", "Tu nube Bento todavía no existe."),
-    ("setup.reason.locked", "Este dispositivo todavía no tiene acceso a tu nube."),
-    ("setup.reason.telegram_not_available", "Esta instalación no puede usar Telegram (faltan las credenciales de la app)."),
+    (
+        "setup.reason.locked",
+        "Este dispositivo todavía no tiene acceso a tu nube.",
+    ),
+    (
+        "setup.reason.telegram_not_available",
+        "Esta instalación no puede usar Telegram (faltan las credenciales de la app).",
+    ),
     ("telegram.no_chats", "No hay chats."),
     ("telegram.no_media", "No hay archivos en ese chat."),
-    ("share.warning", "Atención: se enviará una copia SIN CIFRAR que Telegram y el destinatario podrán ver."),
+    (
+        "share.warning",
+        "Atención: se enviará una copia SIN CIFRAR que Telegram y el destinatario podrán ver.",
+    ),
     ("share.confirm", "¿Enviar {path} al chat {chat}?"),
     ("share.sent", "Enviado: {path}"),
-    ("import.queued", "Importación en cola: {count} archivo(s) (tarea {job})."),
+    (
+        "import.queued",
+        "Importación en cola: {count} archivo(s) (tarea {job}).",
+    ),
     ("settings.saved", "Guardado: {keys}"),
     ("settings.restart", "Se reiniciará: {services}"),
     ("addons.state.not_installed", "sin instalar"),
@@ -570,10 +770,19 @@ pub static ES: &[(&str, &str)] = &[
     ("addons.progress", "{id}"),
     ("addons.verifying", "Verificando {id}…"),
     ("addons.ready", "{id} está listo ({source})."),
-    ("addons.install_started", "{id}: {state}. Síguelo con `bento addons list`."),
-    ("addons.confirm_remove", "¿Quitar el complemento {id}? Puedes volver a instalarlo después."),
+    (
+        "addons.install_started",
+        "{id}: {state}. Síguelo con `bento addons list`.",
+    ),
+    (
+        "addons.confirm_remove",
+        "¿Quitar el complemento {id}? Puedes volver a instalarlo después.",
+    ),
     ("addons.removed", "{id}: {state}."),
-    ("daemon.running", "Bento (perfil {profile}) está en marcha en {url} (pid {pid})."),
+    (
+        "daemon.running",
+        "Bento (perfil {profile}) está en marcha en {url} (pid {pid}).",
+    ),
     ("daemon.unhealthy", "No responde todavía; mira `bento daemon logs`."),
     ("daemon.stopped", "Bento (perfil {profile}) no está en marcha."),
     ("daemon.stop_done", "Bento (perfil {profile}) se detuvo."),
@@ -595,14 +804,23 @@ pub static ES: &[(&str, &str)] = &[
     ("doctor.disk", "Disco"),
     ("doctor.device_key", "Llave del dispositivo"),
     ("doctor.profile", "Perfil"),
-    ("doctor.detail.file_based_wrapping_key", "guardada en un archivo (no hay llavero del sistema en este equipo)"),
+    (
+        "doctor.detail.file_based_wrapping_key",
+        "guardada en un archivo (no hay llavero del sistema en este equipo)",
+    ),
     ("doctor.detail.not_configured", "sin configurar"),
     ("doctor.detail.configured", "configurado"),
 ];
 
 pub static EN: &[(&str, &str)] = &[
-    ("app.description", "Bento: your private, encrypted cloud in your own Telegram account."),
-    ("app.epilog", "Start with `bento setup`. AI agents: `bento guide` and `bento commands --json`."),
+    (
+        "app.description",
+        "Bento: your private, encrypted cloud in your own Telegram account.",
+    ),
+    (
+        "app.epilog",
+        "Start with `bento setup`. AI agents: `bento guide` and `bento commands --json`.",
+    ),
     ("app.command_metavar", "COMMAND"),
     ("app.subcommand_required", "A subcommand is required"),
     ("app.interrupted", "Interrupted"),
@@ -682,7 +900,10 @@ pub static EN: &[(&str, &str)] = &[
     ("ls.empty", "{path} is empty."),
     ("ls.more", "More items available: use --all or --cursor."),
     ("tree.summary", "{folders} folders, {files} files"),
-    ("tree.truncated", "The tree was truncated: use a smaller --depth or a narrower path."),
+    (
+        "tree.truncated",
+        "The tree was truncated: use a smaller --depth or a narrower path.",
+    ),
     ("mkdir.created", "Created: {path}"),
     ("mkdir.exists", "Already existed: {path}"),
     ("mv.done", "{source} → {target}"),
@@ -693,13 +914,28 @@ pub static EN: &[(&str, &str)] = &[
     ("upload.progress", "Uploading"),
     ("upload.duplicate", "= {local} is already at {path}"),
     ("upload.planned", "+ {local}"),
-    ("upload.summary", "Uploaded: {uploaded} · already there: {duplicates} · skipped: {skipped} · failed: {failed} · {size}"),
-    ("upload.dry_run_summary", "Dry run: would upload {planned} ({size}) · already there: {duplicates} · skipped: {skipped}"),
-    ("upload.remote_hint", "Bento encrypts and uploads them to Telegram in the background: `bento activity`."),
-    ("upload.waiting_remote", "Waiting for the encrypted copies to reach Telegram…"),
+    (
+        "upload.summary",
+        "Uploaded: {uploaded} · already there: {duplicates} · skipped: {skipped} · failed: {failed} · {size}",
+    ),
+    (
+        "upload.dry_run_summary",
+        "Dry run: would upload {planned} ({size}) · already there: {duplicates} · skipped: {skipped}",
+    ),
+    (
+        "upload.remote_hint",
+        "Bento encrypts and uploads them to Telegram in the background: `bento activity`.",
+    ),
+    (
+        "upload.waiting_remote",
+        "Waiting for the encrypted copies to reach Telegram…",
+    ),
     ("download.progress", "Downloading"),
     ("download.exists", "Exists, not overwritten: {local}"),
-    ("download.summary", "Downloaded: {downloaded} · skipped: {skipped} · failed: {failed} · {size}"),
+    (
+        "download.summary",
+        "Downloaded: {downloaded} · skipped: {skipped} · failed: {failed} · {size}",
+    ),
     ("download.overwrite_hint", "Use --overwrite to replace existing files."),
     ("photos.empty", "No photos yet."),
     ("albums.empty", "No albums yet."),
@@ -711,9 +947,18 @@ pub static EN: &[(&str, &str)] = &[
     ("trash.empty", "The trash is empty."),
     ("trash.restored", "Restored: {count}"),
     ("trash.purged", "Deleted forever: {count}"),
-    ("trash.confirm_purge", "Delete {count} item(s) forever? This cannot be undone."),
-    ("trash.confirm_empty", "Empty the trash? Everything will be deleted forever."),
-    ("backup.empty", "No folders are backed up. Try `bento backup suggestions`."),
+    (
+        "trash.confirm_purge",
+        "Delete {count} item(s) forever? This cannot be undone.",
+    ),
+    (
+        "trash.confirm_empty",
+        "Empty the trash? Everything will be deleted forever.",
+    ),
+    (
+        "backup.empty",
+        "No folders are backed up. Try `bento backup suggestions`.",
+    ),
     ("backup.no_suggestions", "No suggestions."),
     ("backup.disabled", "paused"),
     ("backup.state.idle", "up to date"),
@@ -721,8 +966,14 @@ pub static EN: &[(&str, &str)] = &[
     ("backup.state.uploading", "uploading"),
     ("backup.state.paused", "paused"),
     ("backup.state.error", "error"),
-    ("backup.added_hint", "Bento will upload this folder and watch it for changes."),
-    ("backup.removed", "The folder is no longer backed up (uploaded files stay)."),
+    (
+        "backup.added_hint",
+        "Bento will upload this folder and watch it for changes.",
+    ),
+    (
+        "backup.removed",
+        "The folder is no longer backed up (uploaded files stay).",
+    ),
     ("backup.policy.paused", "Paused"),
     ("backup.policy.pause_on_battery", "Pause on battery"),
     ("backup.policy.bandwidth", "Upload limit"),
@@ -757,14 +1008,35 @@ pub static EN: &[(&str, &str)] = &[
     ("activity.summary.paused", "Paused."),
     ("activity.summary.offline", "No connection to Telegram."),
     ("activity.summary.attention", "Something needs your attention:"),
-    ("activity.attention.upload_failed", "Some files could not be uploaded (`bento jobs --state failed`)."),
+    (
+        "activity.attention.upload_failed",
+        "Some files could not be uploaded (`bento jobs --state failed`).",
+    ),
     ("activity.attention.sync_error", "Sync has a problem."),
-    ("activity.attention.flood_wait", "Telegram asked to wait; Bento will retry by itself."),
-    ("activity.attention.recovery_kit", "Save your recovery kit (`bento vault recovery rotate`)."),
-    ("activity.attention.inbox_failed", "Some shared files could not be received."),
-    ("activity.attention.new_device", "“{name}” was added to your cloud. If it was not you: `bento devices`."),
-    ("activity.attention.device_removed", "Another device removed this one. Join again with `bento join CODE`."),
-    ("activity.attention.clock_skew", "Fix this computer's date and time (set it to automatic)."),
+    (
+        "activity.attention.flood_wait",
+        "Telegram asked to wait; Bento will retry by itself.",
+    ),
+    (
+        "activity.attention.recovery_kit",
+        "Save your recovery kit (`bento vault recovery rotate`).",
+    ),
+    (
+        "activity.attention.inbox_failed",
+        "Some shared files could not be received.",
+    ),
+    (
+        "activity.attention.new_device",
+        "“{name}” was added to your cloud. If it was not you: `bento devices`.",
+    ),
+    (
+        "activity.attention.device_removed",
+        "Another device removed this one. Join again with `bento join CODE`.",
+    ),
+    (
+        "activity.attention.clock_skew",
+        "Fix this computer's date and time (set it to automatic).",
+    ),
     ("jobs.empty", "No jobs."),
     ("jobs.retried", "Job retried: {id}"),
     ("reindex.queued", "Reindex queued ({count})."),
@@ -775,7 +1047,10 @@ pub static EN: &[(&str, &str)] = &[
     ("status.files", "Files"),
     ("status.devices", "Devices"),
     ("status.sync", "Sync"),
-    ("login.qr_title", "Scan this code with Telegram on your phone: Settings → Devices → Link Desktop Device."),
+    (
+        "login.qr_title",
+        "Scan this code with Telegram on your phone: Settings → Devices → Link Desktop Device.",
+    ),
     ("login.qr_refreshed", "The previous code expired. Scan this one:"),
     ("login.qr_hint", "Waiting for you to confirm on your phone…"),
     ("login.code_sent", "Telegram sent you a code (check the Telegram app)."),
@@ -785,13 +1060,19 @@ pub static EN: &[(&str, &str)] = &[
     ("login.password_stdin_tty", "Type the password and press Enter."),
     ("login.done", "Connected to Telegram as {account}."),
     ("login.pending", "Sign-in pending ({step})."),
-    ("logout.confirm", "Sign this Bento out of Telegram? Your local library stays."),
+    (
+        "logout.confirm",
+        "Sign this Bento out of Telegram? Your local library stays.",
+    ),
     ("logout.done", "Signed out of Telegram. Your local library stays."),
     ("vault.state", "State"),
     ("vault.kit", "Recovery kit"),
     ("vault.kit_saved", "saved"),
     ("vault.kit_missing", "not confirmed"),
-    ("vault.kit_stale", "Your recovery kit is outdated: create a new one with `bento vault recovery rotate`."),
+    (
+        "vault.kit_stale",
+        "Your recovery kit is outdated: create a new one with `bento vault recovery rotate`.",
+    ),
     ("vault.state.local_only", "this computer only"),
     ("vault.state.signed_out", "not signed in to Telegram"),
     ("vault.state.no_vault", "not created yet"),
@@ -799,17 +1080,38 @@ pub static EN: &[(&str, &str)] = &[
     ("vault.state.bootstrapping", "downloading your library"),
     ("vault.state.ready", "ready"),
     ("vault.state.None", "-"),
-    ("vault.reason.session_closed", "This device's Telegram session was closed: sign in again."),
-    ("vault.reason.device_removed", "Another device removed this one. Join again with a code or your recovery code."),
+    (
+        "vault.reason.session_closed",
+        "This device's Telegram session was closed: sign in again.",
+    ),
+    (
+        "vault.reason.device_removed",
+        "Another device removed this one. Join again with a code or your recovery code.",
+    ),
     ("vault.created", "Your Bento cloud is ready."),
     ("vault.recovery_prompt", "Recovery code:"),
-    ("recovery.title", "Your recovery code (save it; it will not be shown again):"),
-    ("recovery.explain", "It restores your files if you lose every device. Write it on paper or keep it in your password manager."),
+    (
+        "recovery.title",
+        "Your recovery code (save it; it will not be shown again):",
+    ),
+    (
+        "recovery.explain",
+        "It restores your files if you lose every device. Write it on paper or keep it in your password manager.",
+    ),
     ("recovery.qr_title", "You can also save this QR:"),
-    ("recovery.confirm_prompt", "Type the last group of the code to confirm you saved it (Enter for later):"),
+    (
+        "recovery.confirm_prompt",
+        "Type the last group of the code to confirm you saved it (Enter for later):",
+    ),
     ("recovery.confirm_mismatch", "It does not match. Check the last group."),
-    ("recovery.confirm_later", "You can confirm it later with `bento vault recovery confirm LAST_GROUP`."),
-    ("recovery.confirm_rotate", "Generate a new recovery code? The old one will stop working."),
+    (
+        "recovery.confirm_later",
+        "You can confirm it later with `bento vault recovery confirm LAST_GROUP`.",
+    ),
+    (
+        "recovery.confirm_rotate",
+        "Generate a new recovery code? The old one will stop working.",
+    ),
     ("recovery.rotated", "New recovery code generated."),
     ("recovery.valid", "The code is valid."),
     ("recovery.invalid", "The code is not valid."),
@@ -817,7 +1119,10 @@ pub static EN: &[(&str, &str)] = &[
     ("pair.code_title", "Code to add another device:"),
     ("pair.code_how", "On the other computer run:  bento join {code}"),
     ("pair.show_code_title", "Code to add this device to your Bento:"),
-    ("pair.show_code_how", "On a device that already has your Bento run:  bento pair add {code}  (or scan it in Settings → Devices → Add)"),
+    (
+        "pair.show_code_how",
+        "On a device that already has your Bento run:  bento pair add {code}  (or scan it in Settings → Devices → Add)",
+    ),
     ("pair.web_link", "Or open on the other device: {link}"),
     ("pair.link", "Link: {link}"),
     ("pair.qr_title", "Or scan this QR with the other device:"),
@@ -829,12 +1134,21 @@ pub static EN: &[(&str, &str)] = &[
     ("pair.sas_fallback", "Your other device must show:  {sas}"),
     ("pair.sas_question", "Do the emojis match?"),
     ("pair.host_done", "Done: “{peer}” now has access to your cloud."),
-    ("pair.follow_hint", "Follow it with `bento pair status {id}` or use `bento pair --wait`."),
+    (
+        "pair.follow_hint",
+        "Follow it with `bento pair status {id}` or use `bento pair --wait`.",
+    ),
     ("pair.joining", "Connecting to your other device…"),
-    ("pair.telegram_login_title", "This computer needs your Telegram account. Scan with Telegram on your phone:"),
+    (
+        "pair.telegram_login_title",
+        "This computer needs your Telegram account. Scan with Telegram on your phone:",
+    ),
     ("pair.bootstrapping", "Downloading your library: {done}/{total}"),
     ("pair.join_done", "Done! This device is now part of your Bento cloud."),
-    ("pair.request_sent", "Request sent. Open it on another device (Settings → Devices) and compare the emojis."),
+    (
+        "pair.request_sent",
+        "Request sent. Open it on another device (Settings → Devices) and compare the emojis.",
+    ),
     ("pair.no_requests", "No pending requests."),
     ("pair.state", "State"),
     ("pair.code", "Code"),
@@ -859,34 +1173,79 @@ pub static EN: &[(&str, &str)] = &[
     ("devices.renamed", "Renamed: {name}"),
     ("devices.acknowledged", "Reviewed: {name}"),
     ("devices.remove_recipients", "These devices will receive the new keys:"),
-    ("devices.remove_confirm", "Remove device {id}? Keys are rotated and a new recovery code is generated."),
-    ("devices.removed_done", "Devices removed: {count}. Save the new recovery code."),
+    (
+        "devices.remove_confirm",
+        "Remove device {id}? Keys are rotated and a new recovery code is generated.",
+    ),
+    (
+        "devices.removed_done",
+        "Devices removed: {count}. Save the new recovery code.",
+    ),
     ("setup.welcome", "Hi! Let's get your Bento cloud ready."),
     ("setup.target", "Using: {kind} ({url})"),
-    ("setup.local_only", "This Bento keeps everything on this computer only (no Telegram). Nothing else to set up."),
-    ("setup.login_intro", "Step 1: connect your Telegram account. Your files are stored in it, encrypted; nobody else can see them."),
-    ("setup.no_vault_intro", "Your account has no Bento cloud yet. We will create it now in your Telegram, end-to-end encrypted."),
+    (
+        "setup.local_only",
+        "This Bento keeps everything on this computer only (no Telegram). Nothing else to set up.",
+    ),
+    (
+        "setup.login_intro",
+        "Step 1: connect your Telegram account. Your files are stored in it, encrypted; nobody else can see them.",
+    ),
+    (
+        "setup.no_vault_intro",
+        "Your account has no Bento cloud yet. We will create it now in your Telegram, end-to-end encrypted.",
+    ),
     ("setup.create_question", "Create your Bento cloud?"),
-    ("setup.locked_intro", "Your account already has a Bento cloud. To give this device access:"),
-    ("setup.locked_option_code", "  1) I have a code from another device (there: `bento pair` or Settings → Devices → Add)"),
-    ("setup.locked_option_request", "  2) Ask my other devices through Telegram"),
+    (
+        "setup.locked_intro",
+        "Your account already has a Bento cloud. To give this device access:",
+    ),
+    (
+        "setup.locked_option_code",
+        "  1) I have a code from another device (there: `bento pair` or Settings → Devices → Add)",
+    ),
+    (
+        "setup.locked_option_request",
+        "  2) Ask my other devices through Telegram",
+    ),
     ("setup.locked_option_recovery", "  3) Use my recovery code"),
     ("setup.locked_choice", "Choose 1, 2 or 3:"),
     ("setup.code_prompt", "Code (e.g. K7Q2-MXR9-T4WA):"),
-    ("setup.backup_intro", "Do you want Bento to back up some folders automatically?"),
+    (
+        "setup.backup_intro",
+        "Do you want Bento to back up some folders automatically?",
+    ),
     ("setup.backup_question", "Back up “{label}” ({path})?"),
     ("setup.ready", "Your Bento cloud is ready on this device."),
-    ("setup.ready_hint", "Try: `bento upload ~/Pictures --to /Photos`, `bento ls`, `bento status`."),
-    ("setup.step.telegram_login", "Telegram is not connected yet. In a terminal run:"),
+    (
+        "setup.ready_hint",
+        "Try: `bento upload ~/Pictures --to /Photos`, `bento ls`, `bento status`.",
+    ),
+    (
+        "setup.step.telegram_login",
+        "Telegram is not connected yet. In a terminal run:",
+    ),
     ("setup.step.create_vault", "Your Bento cloud does not exist yet:"),
-    ("setup.step.join_vault", "Your account already has a cloud; give this device access with:"),
+    (
+        "setup.step.join_vault",
+        "Your account already has a cloud; give this device access with:",
+    ),
     ("setup.reason.signed_out", "Bento is not connected to Telegram."),
     ("setup.reason.no_vault", "Your Bento cloud does not exist yet."),
-    ("setup.reason.locked", "This device does not have access to your cloud yet."),
-    ("setup.reason.telegram_not_available", "This installation cannot use Telegram (the app credentials are missing)."),
+    (
+        "setup.reason.locked",
+        "This device does not have access to your cloud yet.",
+    ),
+    (
+        "setup.reason.telegram_not_available",
+        "This installation cannot use Telegram (the app credentials are missing).",
+    ),
     ("telegram.no_chats", "No chats."),
     ("telegram.no_media", "No media in that chat."),
-    ("share.warning", "Warning: this sends an UNENCRYPTED copy that Telegram and the recipient can see."),
+    (
+        "share.warning",
+        "Warning: this sends an UNENCRYPTED copy that Telegram and the recipient can see.",
+    ),
     ("share.confirm", "Send {path} to chat {chat}?"),
     ("share.sent", "Sent: {path}"),
     ("import.queued", "Import queued: {count} file(s) (job {job})."),
@@ -901,10 +1260,19 @@ pub static EN: &[(&str, &str)] = &[
     ("addons.progress", "{id}"),
     ("addons.verifying", "Verifying {id}…"),
     ("addons.ready", "{id} is ready ({source})."),
-    ("addons.install_started", "{id}: {state}. Follow it with `bento addons list`."),
-    ("addons.confirm_remove", "Remove the {id} add-on? You can install it again later."),
+    (
+        "addons.install_started",
+        "{id}: {state}. Follow it with `bento addons list`.",
+    ),
+    (
+        "addons.confirm_remove",
+        "Remove the {id} add-on? You can install it again later.",
+    ),
     ("addons.removed", "{id}: {state}."),
-    ("daemon.running", "Bento (profile {profile}) is running at {url} (pid {pid})."),
+    (
+        "daemon.running",
+        "Bento (profile {profile}) is running at {url} (pid {pid}).",
+    ),
     ("daemon.unhealthy", "Not answering yet; see `bento daemon logs`."),
     ("daemon.stopped", "Bento (profile {profile}) is not running."),
     ("daemon.stop_done", "Bento (profile {profile}) stopped."),
@@ -926,7 +1294,10 @@ pub static EN: &[(&str, &str)] = &[
     ("doctor.disk", "Disk"),
     ("doctor.device_key", "Device key"),
     ("doctor.profile", "Profile"),
-    ("doctor.detail.file_based_wrapping_key", "stored in a file (no OS keychain on this machine)"),
+    (
+        "doctor.detail.file_based_wrapping_key",
+        "stored in a file (no OS keychain on this machine)",
+    ),
     ("doctor.detail.not_configured", "not configured"),
     ("doctor.detail.configured", "configured"),
 ];
@@ -939,11 +1310,20 @@ pub static ERRORS_ES: &[(&str, &str)] = &[
     ("not_a_file", "No es un archivo: {path}"),
     ("validation_failed", "Dato no válido"),
     ("usage_error", "{message}"),
-    ("confirmation_required", "Esta acción no se puede deshacer: añade --yes para confirmar"),
+    (
+        "confirmation_required",
+        "Esta acción no se puede deshacer: añade --yes para confirmar",
+    ),
     ("bento_unreachable", "No se puede conectar con Bento"),
     ("desktop_not_running", "La app de escritorio de Bento no está abierta"),
-    ("daemon_not_running", "Bento no está en marcha para este perfil (usa `bento daemon start`)"),
-    ("daemon_start_failed", "Bento no pudo arrancar; mira `bento daemon logs`"),
+    (
+        "daemon_not_running",
+        "Bento no está en marcha para este perfil (usa `bento daemon start`)",
+    ),
+    (
+        "daemon_start_failed",
+        "Bento no pudo arrancar; mira `bento daemon logs`",
+    ),
     ("daemon_already_running", "Ya hay un Bento en marcha para este perfil"),
     ("signed_out", "Bento no está conectado a Telegram"),
     ("telegram_not_authorized", "Bento no está conectado a Telegram"),
@@ -956,7 +1336,10 @@ pub static ERRORS_ES: &[(&str, &str)] = &[
     ("telegram_not_configured", "Telegram no está configurado en este Bento"),
     ("telegram_flood_wait", "Telegram pidió esperar {retry_after_seconds} s"),
     ("telegram_network", "No se puede conectar con Telegram"),
-    ("telegram_login_expired", "El inicio de sesión caducó; vuelve a intentarlo"),
+    (
+        "telegram_login_expired",
+        "El inicio de sesión caducó; vuelve a intentarlo",
+    ),
     ("telegram_code_invalid", "El código de Telegram no es válido"),
     ("telegram_password_invalid", "La contraseña no es correcta"),
     ("telegram_phone_invalid", "El número de teléfono no es válido"),
@@ -965,20 +1348,41 @@ pub static ERRORS_ES: &[(&str, &str)] = &[
     ("album_not_found", "No se encontró el álbum"),
     ("album_ambiguous", "Hay varios álbumes con ese nombre; usa id:"),
     ("trash_item_not_found", "No está en la papelera: {input}"),
-    ("trash_item_ambiguous", "Hay varios elementos con ese nombre en la papelera; usa id:"),
-    ("invalid_folder_move", "No se puede mover una carpeta dentro de sí misma"),
-    ("endpoint_not_available", "Esta versión de Bento no tiene esa función; actualiza Bento"),
+    (
+        "trash_item_ambiguous",
+        "Hay varios elementos con ese nombre en la papelera; usa id:",
+    ),
+    (
+        "invalid_folder_move",
+        "No se puede mover una carpeta dentro de sí misma",
+    ),
+    (
+        "endpoint_not_available",
+        "Esta versión de Bento no tiene esa función; actualiza Bento",
+    ),
     ("pairing_expired", "El código caducó; genera otro con `bento pair`"),
     ("pairing_rejected", "El otro dispositivo rechazó la vinculación"),
     ("pairing_cancelled", "La vinculación se canceló"),
-    ("pairing_not_found", "No se encontró esa vinculación (¿se reinició Bento?)"),
+    (
+        "pairing_not_found",
+        "No se encontró esa vinculación (¿se reinició Bento?)",
+    ),
     ("pairing_room_not_found", "Ese código no existe o ya caducó"),
-    ("pairing_relay_unavailable", "El servicio de vinculación no responde; prueba `bento pair request`"),
+    (
+        "pairing_relay_unavailable",
+        "El servicio de vinculación no responde; prueba `bento pair request`",
+    ),
     ("pairing_request_taken", "Otro dispositivo respondió a esta solicitud"),
     ("setting_not_found", "Ese ajuste no existe: {key}"),
     ("addon_not_found", "Ese complemento no existe: {addon}"),
-    ("addon_install_failed", "No se pudo instalar el complemento {addon}: {error}"),
-    ("addon_install_timeout", "{addon} se sigue instalando; revisa `bento addons list`"),
+    (
+        "addon_install_failed",
+        "No se pudo instalar el complemento {addon}: {error}",
+    ),
+    (
+        "addon_install_timeout",
+        "{addon} se sigue instalando; revisa `bento addons list`",
+    ),
     ("upload_too_large", "El archivo es demasiado grande"),
     ("interrupted", "Interrumpido"),
     ("cancelled", "Cancelado"),
@@ -995,7 +1399,10 @@ pub static ERRORS_EN: &[(&str, &str)] = &[
     ("confirmation_required", "This cannot be undone: add --yes to confirm"),
     ("bento_unreachable", "Cannot connect to Bento"),
     ("desktop_not_running", "The Bento desktop app is not running"),
-    ("daemon_not_running", "Bento is not running for this profile (use `bento daemon start`)"),
+    (
+        "daemon_not_running",
+        "Bento is not running for this profile (use `bento daemon start`)",
+    ),
     ("daemon_start_failed", "Bento could not start; see `bento daemon logs`"),
     ("daemon_already_running", "Bento is already running for this profile"),
     ("signed_out", "Bento is not connected to Telegram"),
@@ -1020,18 +1427,30 @@ pub static ERRORS_EN: &[(&str, &str)] = &[
     ("trash_item_not_found", "Not in the trash: {input}"),
     ("trash_item_ambiguous", "Several trashed items have that name; use id:"),
     ("invalid_folder_move", "A folder cannot be moved into itself"),
-    ("endpoint_not_available", "This Bento version does not have that feature; update Bento"),
+    (
+        "endpoint_not_available",
+        "This Bento version does not have that feature; update Bento",
+    ),
     ("pairing_expired", "The code expired; create another with `bento pair`"),
     ("pairing_rejected", "The other device rejected the pairing"),
     ("pairing_cancelled", "The pairing was cancelled"),
     ("pairing_not_found", "Pairing session not found (did Bento restart?)"),
     ("pairing_room_not_found", "That code does not exist or has expired"),
-    ("pairing_relay_unavailable", "The pairing service is not answering; try `bento pair request`"),
+    (
+        "pairing_relay_unavailable",
+        "The pairing service is not answering; try `bento pair request`",
+    ),
     ("pairing_request_taken", "Another device answered this request"),
     ("setting_not_found", "Unknown setting: {key}"),
     ("addon_not_found", "Unknown add-on: {addon}"),
-    ("addon_install_failed", "The {addon} add-on could not be installed: {error}"),
-    ("addon_install_timeout", "{addon} is still installing; check `bento addons list`"),
+    (
+        "addon_install_failed",
+        "The {addon} add-on could not be installed: {error}",
+    ),
+    (
+        "addon_install_timeout",
+        "{addon} is still installing; check `bento addons list`",
+    ),
     ("upload_too_large", "The file is too large"),
     ("interrupted", "Interrupted"),
     ("cancelled", "Cancelled"),
@@ -1043,7 +1462,10 @@ mod tests {
     use serde_json::json;
 
     fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-        pairs.iter().map(|(key, value)| ((*key).to_owned(), (*value).to_owned())).collect()
+        pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect()
     }
 
     #[test]
@@ -1059,7 +1481,10 @@ mod tests {
     #[test]
     fn templates_format_and_missing_params_render_question_mark() {
         let es = Translator::new("es");
-        assert_eq!(es.t_with("error.next", &[("command", "bento setup".into())]), "Siguiente paso: bento setup");
+        assert_eq!(
+            es.t_with("error.next", &[("command", "bento setup".into())]),
+            "Siguiente paso: bento setup"
+        );
         assert_eq!(es.t("error.next"), "Siguiente paso: ?");
         let en = Translator::new("en");
         assert_eq!(en.t("app.interrupted"), "Interrupted");
@@ -1074,7 +1499,10 @@ mod tests {
         assert_eq!(py_str(&json!(3)), "3");
         assert_eq!(py_str(&json!(1.5)), "1.5");
         assert_eq!(py_str(&json!(["a", 1])), "['a', 1]");
-        assert_eq!(format_map("{a} {{x}}", &json!({"a": 1}).as_object().cloned().unwrap()), Some("1 {x}".into()));
+        assert_eq!(
+            format_map("{a} {{x}}", &json!({"a": 1}).as_object().cloned().unwrap()),
+            Some("1 {x}".into())
+        );
         assert_eq!(format_map("{0}", &Map::new()), None);
     }
 
@@ -1082,7 +1510,10 @@ mod tests {
     fn error_messages_use_details_and_fallback() {
         let en = Translator::new("en");
         let details = json!({"key": "x"}).as_object().cloned().unwrap();
-        assert_eq!(en.error_message("setting_not_found", "fallback", &details), "Unknown setting: x");
+        assert_eq!(
+            en.error_message("setting_not_found", "fallback", &details),
+            "Unknown setting: x"
+        );
         assert_eq!(en.error_message("unknown_code", "fallback", &details), "fallback");
         assert_eq!(en.error_message("unknown_code", "", &details), "unknown_code");
     }
@@ -1098,7 +1529,10 @@ mod tests {
         assert_eq!(detect_lang(Some("en"), &env(&[("BENTO_LANG", "es")]), None), "en");
         assert_eq!(detect_lang(None, &env(&[("BENTO_LANG", "EN_us")]), None), "en");
         assert_eq!(detect_lang(None, &env(&[("LANG", "en_US.UTF-8")]), None), "en");
-        assert_eq!(detect_lang(None, &env(&[("LC_ALL", "de_DE"), ("LANG", "en_US")]), None), "es");
+        assert_eq!(
+            detect_lang(None, &env(&[("LC_ALL", "de_DE"), ("LANG", "en_US")]), None),
+            "es"
+        );
         assert_eq!(detect_lang(None, &env(&[]), None), "es");
     }
 }

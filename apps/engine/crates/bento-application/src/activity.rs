@@ -12,15 +12,15 @@ use parking_lot::Mutex;
 use serde_json::{Map, Value};
 
 use bento_domain::activity::{
-    Activity, ActivitySummary, AttentionAction, AttentionItem, AttentionKind, TransferStats, MAX_ATTENTION_PER_KIND,
+    Activity, ActivitySummary, AttentionAction, AttentionItem, AttentionKind, MAX_ATTENTION_PER_KIND, TransferStats,
 };
 use bento_domain::backup::BackupPolicy;
 use bento_domain::errors::DomainError;
 use bento_domain::sync::{SyncState, SyncStatus};
-use bento_domain::vault::{VaultState, VaultStatus, DEVICE_REMOVED_REASON};
+use bento_domain::vault::{DEVICE_REMOVED_REASON, VaultState, VaultStatus};
 use bento_ports::activity::ActivitySnapshot;
 use bento_ports::backup::BackupPolicyRepositoryPort;
-use bento_ports::device::{attention, transfer_finished, transfer_progress, NotifierPort, TransferProgressOptions};
+use bento_ports::device::{NotifierPort, TransferProgressOptions, attention, transfer_finished, transfer_progress};
 use bento_ports::repositories::ClockPort;
 use bento_ports::sync::SyncStateRepositoryPort;
 
@@ -89,7 +89,14 @@ pub struct ActivityInputs {
 
 impl ActivityInputs {
     pub fn new(snapshot: ActivitySnapshot, policy: BackupPolicy) -> Self {
-        Self { snapshot, policy, downloads: TransferStats::default(), sync: None, vault: None, now: None }
+        Self {
+            snapshot,
+            policy,
+            downloads: TransferStats::default(),
+            sync: None,
+            vault: None,
+            now: None,
+        }
     }
 }
 
@@ -142,10 +149,21 @@ impl ActivityService {
         let now = self.clock.now();
         let snapshot = self.source.snapshot(now).await?;
         let policy = self.policy.get().await?;
-        let downloads = self.downloads.as_ref().map(|stats| stats.snapshot()).unwrap_or_default();
+        let downloads = self
+            .downloads
+            .as_ref()
+            .map(|stats| stats.snapshot())
+            .unwrap_or_default();
         let sync = optional(self.sync_status.as_ref()).await;
         let vault = optional(self.vault_status.as_ref()).await;
-        Ok(build_activity(&ActivityInputs { snapshot, policy, downloads, sync, vault, now: Some(now) }))
+        Ok(build_activity(&ActivityInputs {
+            snapshot,
+            policy,
+            downloads,
+            sync,
+            vault,
+            now: Some(now),
+        }))
     }
 
     /// Emits `transfer_progress` for the whole backup (files reach Telegram, not just get prepared), and
@@ -162,7 +180,11 @@ impl ActivityService {
                 "backup",
                 stats.files_done,
                 stats.files_total,
-                TransferProgressOptions { bytes_done: stats.bytes_done, bytes_total: stats.bytes_total, paused },
+                TransferProgressOptions {
+                    bytes_done: stats.bytes_done,
+                    bytes_total: stats.bytes_total,
+                    paused,
+                },
             ));
             *self.reporting.lock() = true;
         } else {
@@ -182,11 +204,20 @@ impl ActivityService {
         };
         let activity = self.current().await?;
         let skipped = unannounced_kinds();
-        let current: Vec<&AttentionItem> =
-            activity.attention.iter().filter(|item| !skipped.contains(&item.kind)).collect();
-        let stored = announced.get_value(ANNOUNCED_KEY).await?.unwrap_or_else(|| "[]".to_string());
+        let current: Vec<&AttentionItem> = activity
+            .attention
+            .iter()
+            .filter(|item| !skipped.contains(&item.kind))
+            .collect();
+        let stored = announced
+            .get_value(ANNOUNCED_KEY)
+            .await?
+            .unwrap_or_else(|| "[]".to_string());
         let known: HashSet<String> = match serde_json::from_str::<Value>(&stored) {
-            Ok(Value::Array(items)) => items.into_iter().filter_map(|item| item.as_str().map(str::to_string)).collect(),
+            Ok(Value::Array(items)) => items
+                .into_iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .collect(),
             _ => HashSet::new(),
         };
         let fresh: Vec<&&AttentionItem> = current.iter().filter(|item| !known.contains(&item.id)).collect();
@@ -227,7 +258,11 @@ pub fn build_activity(inputs: &ActivityInputs) -> Activity {
     let stalled = attention
         .iter()
         .any(|item| matches!(item.kind, AttentionKind::FloodWait | AttentionKind::WorkerFailed));
-    let sync_state = inputs.sync.as_ref().map(|sync| sync.state.clone()).unwrap_or(SyncState::Disabled);
+    let sync_state = inputs
+        .sync
+        .as_ref()
+        .map(|sync| sync.state.clone())
+        .unwrap_or(SyncState::Disabled);
     let remote_work = snapshot.uploads_running + snapshot.uploads_queued + snapshot.derived_pending;
     let backup_work = if paused { 0 } else { snapshot.backup_pending_files };
 
@@ -248,13 +283,21 @@ pub fn build_activity(inputs: &ActivityInputs) -> Activity {
     } else {
         ActivitySummary::UpToDate
     };
-    Activity { summary, uploads, downloads: inputs.downloads.clone(), attention }
+    Activity {
+        summary,
+        uploads,
+        downloads: inputs.downloads.clone(),
+        attention,
+    }
 }
 
 /// (files uploaded, files in the batch): finished uploads plus running, queued and not-yet-prepared ones.
 pub fn transfer_files(snapshot: &ActivitySnapshot) -> (i64, i64) {
     let done = snapshot.upload_files_completed.max(0);
-    (done, done + snapshot.uploads_running + snapshot.uploads_queued + snapshot.backup_pending_files)
+    (
+        done,
+        done + snapshot.uploads_running + snapshot.uploads_queued + snapshot.backup_pending_files,
+    )
 }
 
 fn upload_stats(snapshot: &ActivitySnapshot) -> TransferStats {
@@ -334,7 +377,10 @@ fn attention_items(inputs: &ActivityInputs) -> Vec<AttentionItem> {
                 AttentionKind::ClockSkew,
                 AttentionAction::None,
                 vec![
-                    ("direction", Some(Value::from(if skew_ms > 0 { "ahead" } else { "behind" }))),
+                    (
+                        "direction",
+                        Some(Value::from(if skew_ms > 0 { "ahead" } else { "behind" })),
+                    ),
                     ("skew_seconds", Some(Value::from(skew_seconds))),
                     ("skew_minutes", Some(Value::from(ceil_div(skew_seconds, 60)))),
                 ],
@@ -368,7 +414,11 @@ fn attention_items(inputs: &ActivityInputs) -> Vec<AttentionItem> {
     if let Some(vault) = &inputs.vault {
         if vault.state == VaultState::Ready && !vault.recovery_kit_saved {
             // `stale`: the kit wraps an older key epoch ("genera un nuevo kit").
-            let reason = if vault.recovery_kit_stale { Some(Value::from("stale")) } else { None };
+            let reason = if vault.recovery_kit_stale {
+                Some(Value::from("stale"))
+            } else {
+                None
+            };
             items.push(item(
                 "recovery_kit",
                 AttentionKind::RecoveryKit,
@@ -377,7 +427,12 @@ fn attention_items(inputs: &ActivityInputs) -> Vec<AttentionItem> {
             ));
         }
         if vault.reason.as_deref() == Some(DEVICE_REMOVED_REASON) {
-            items.push(item("device_removed", AttentionKind::DeviceRemoved, AttentionAction::OpenSettings, vec![]));
+            items.push(item(
+                "device_removed",
+                AttentionKind::DeviceRemoved,
+                AttentionAction::OpenSettings,
+                vec![],
+            ));
         }
     }
     // "Se añadió «name» a tu nube": a device can only appear here through another device's sync data.
@@ -389,7 +444,10 @@ fn attention_items(inputs: &ActivityInputs) -> Vec<AttentionItem> {
             vec![
                 ("device_id", Some(Value::from(device.device_id.clone()))),
                 ("name", Some(Value::from(device.name.clone()))),
-                ("first_seen_at", device.first_seen_at.map(|at| Value::from(format_timestamp(at)))),
+                (
+                    "first_seen_at",
+                    device.first_seen_at.map(|at| Value::from(format_timestamp(at))),
+                ),
             ],
         ));
     }
@@ -422,7 +480,10 @@ fn attention_items(inputs: &ActivityInputs) -> Vec<AttentionItem> {
 fn flood_wait_seconds(inputs: &ActivityInputs) -> Option<i64> {
     let now = inputs.now?;
     // Every source of a wait collapses into one `flood_wait` item showing the longest remaining wait.
-    let mut candidates = vec![inputs.snapshot.flood_wait_until, inputs.snapshot.telegram_flood_wait_until];
+    let mut candidates = vec![
+        inputs.snapshot.flood_wait_until,
+        inputs.snapshot.telegram_flood_wait_until,
+    ];
     if let Some(sync) = &inputs.sync {
         if sync.state == SyncState::Waiting {
             candidates.push(sync.waiting_until);
@@ -439,9 +500,16 @@ fn flood_wait_seconds(inputs: &ActivityInputs) -> Option<i64> {
         .max()
 }
 
-fn item(item_id: &str, kind: AttentionKind, action: AttentionAction, params: Vec<(&str, Option<Value>)>) -> AttentionItem {
-    let params: Map<String, Value> =
-        params.into_iter().filter_map(|(key, value)| value.map(|value| (key.to_string(), value))).collect();
+fn item(
+    item_id: &str,
+    kind: AttentionKind,
+    action: AttentionAction,
+    params: Vec<(&str, Option<Value>)>,
+) -> AttentionItem {
+    let params: Map<String, Value> = params
+        .into_iter()
+        .filter_map(|(key, value)| value.map(|value| (key.to_string(), value)))
+        .collect();
     AttentionItem {
         id: item_id.to_string(),
         title_key: format!("activity.attention.{}", kind.as_str()),
@@ -526,7 +594,10 @@ mod tests {
     }
 
     fn of(snapshot: ActivitySnapshot) -> Activity {
-        activity(Build { snapshot, ..Build::default() })
+        activity(Build {
+            snapshot,
+            ..Build::default()
+        })
     }
 
     fn params(item: &AttentionItem) -> Value {
@@ -537,7 +608,10 @@ mod tests {
     fn idle_library_is_up_to_date() {
         let result = activity(Build {
             sync: Some(sync(SyncState::Idle)),
-            vault: Some(VaultStatus { recovery_kit_saved: true, ..vault(VaultState::Ready) }),
+            vault: Some(VaultStatus {
+                recovery_kit_saved: true,
+                ..vault(VaultState::Ready)
+            }),
             ..Build::default()
         });
         assert_eq!(result.summary.as_str(), "up_to_date");
@@ -576,34 +650,74 @@ mod tests {
 
     #[test]
     fn pause_only_stops_folder_backup() {
-        let paused = BackupPolicy { paused: true, ..BackupPolicy::default() };
+        let paused = BackupPolicy {
+            paused: true,
+            ..BackupPolicy::default()
+        };
         let result = activity(Build {
-            snapshot: ActivitySnapshot { backup_pending_files: 5, ..ActivitySnapshot::default() },
+            snapshot: ActivitySnapshot {
+                backup_pending_files: 5,
+                ..ActivitySnapshot::default()
+            },
             policy: paused.clone(),
             ..Build::default()
         });
         assert_eq!(result.summary.as_str(), "paused");
         let result = activity(Build {
-            snapshot: ActivitySnapshot { uploads_queued: 1, ..ActivitySnapshot::default() },
+            snapshot: ActivitySnapshot {
+                uploads_queued: 1,
+                ..ActivitySnapshot::default()
+            },
             policy: paused,
             ..Build::default()
         });
         assert_eq!(result.summary.as_str(), "uploading");
-        let on_battery = BackupPolicy { pause_on_battery: true, on_battery: true, ..BackupPolicy::default() };
-        assert_eq!(activity(Build { policy: on_battery, ..Build::default() }).summary.as_str(), "paused");
+        let on_battery = BackupPolicy {
+            pause_on_battery: true,
+            on_battery: true,
+            ..BackupPolicy::default()
+        };
+        assert_eq!(
+            activity(Build {
+                policy: on_battery,
+                ..Build::default()
+            })
+            .summary
+            .as_str(),
+            "paused"
+        );
     }
 
     #[test]
     fn offline_downloads_and_sync_states() {
         let result = activity(Build {
-            snapshot: ActivitySnapshot { uploads_queued: 2, ..ActivitySnapshot::default() },
+            snapshot: ActivitySnapshot {
+                uploads_queued: 2,
+                ..ActivitySnapshot::default()
+            },
             sync: Some(sync(SyncState::Offline)),
             ..Build::default()
         });
         assert_eq!(result.summary.as_str(), "offline");
-        let downloads = TransferStats { active: 1, bytes_total: 10, bytes_done: 5, ..TransferStats::default() };
-        assert_eq!(activity(Build { downloads, ..Build::default() }).summary.as_str(), "downloading");
-        let result = activity(Build { sync: Some(sync(SyncState::Bootstrapping)), ..Build::default() });
+        let downloads = TransferStats {
+            active: 1,
+            bytes_total: 10,
+            bytes_done: 5,
+            ..TransferStats::default()
+        };
+        assert_eq!(
+            activity(Build {
+                downloads,
+                ..Build::default()
+            })
+            .summary
+            .as_str(),
+            "downloading"
+        );
+        let result = activity(Build {
+            sync: Some(sync(SyncState::Bootstrapping)),
+            ..Build::default()
+        });
         assert_eq!(result.summary.as_str(), "syncing");
     }
 
@@ -622,30 +736,55 @@ mod tests {
                 label: "Fotos".into(),
                 failed_files: 3,
             }],
-            failed_inbox: vec![FailedInboxItem { message_id: 42, error_code: Some("unsupported".into()) }],
+            failed_inbox: vec![FailedInboxItem {
+                message_id: 42,
+                error_code: Some("unsupported".into()),
+            }],
             ..ActivitySnapshot::default()
         };
         let result = activity(Build {
             snapshot,
-            sync: Some(SyncStatus { error_code: Some("sync_integrity".into()), ..sync(SyncState::Error) }),
-            vault: Some(VaultStatus { recovery_kit_saved: false, ..vault(VaultState::Ready) }),
+            sync: Some(SyncStatus {
+                error_code: Some("sync_integrity".into()),
+                ..sync(SyncState::Error)
+            }),
+            vault: Some(VaultStatus {
+                recovery_kit_saved: false,
+                ..vault(VaultState::Ready)
+            }),
             ..Build::default()
         });
         assert_eq!(result.summary.as_str(), "attention");
-        let items: BTreeMap<String, AttentionItem> =
-            result.attention.iter().map(|item| (item.id.clone(), item.clone())).collect();
+        let items: BTreeMap<String, AttentionItem> = result
+            .attention
+            .iter()
+            .map(|item| (item.id.clone(), item.clone()))
+            .collect();
         let ids: BTreeSet<&str> = items.keys().map(String::as_str).collect();
         assert_eq!(
             ids,
-            ["flood_wait", "sync_error", "upload_failed:job_1", "backup_failed:bsrc_1", "recovery_kit", "inbox_failed:42"]
-                .into_iter()
-                .collect()
+            [
+                "flood_wait",
+                "sync_error",
+                "upload_failed:job_1",
+                "backup_failed:bsrc_1",
+                "recovery_kit",
+                "inbox_failed:42"
+            ]
+            .into_iter()
+            .collect()
         );
         for item in &result.attention {
             assert_eq!(item.title_key, format!("activity.attention.{}", item.kind.as_str()));
         }
-        assert_eq!(params(&items["flood_wait"]), json!({"retry_after_seconds": 240, "retry_after_minutes": 4}));
-        assert_eq!(params(&items["upload_failed:job_1"]), json!({"job_id": "job_1", "asset_id": "asset_1"}));
+        assert_eq!(
+            params(&items["flood_wait"]),
+            json!({"retry_after_seconds": 240, "retry_after_minutes": 4})
+        );
+        assert_eq!(
+            params(&items["upload_failed:job_1"]),
+            json!({"job_id": "job_1", "asset_id": "asset_1"})
+        );
         assert_eq!(items["upload_failed:job_1"].action.as_str(), "retry");
         assert_eq!(
             params(&items["backup_failed:bsrc_1"]),
@@ -654,7 +793,10 @@ mod tests {
         assert_eq!(items["recovery_kit"].action.as_str(), "save_recovery_kit");
         assert_eq!(params(&items["sync_error"]), json!({"code": "sync_integrity"}));
         assert_eq!(items["sync_error"].action.as_str(), "retry");
-        assert_eq!(params(&items["inbox_failed:42"]), json!({"message_id": 42, "code": "unsupported"}));
+        assert_eq!(
+            params(&items["inbox_failed:42"]),
+            json!({"message_id": 42, "code": "unsupported"})
+        );
     }
 
     #[test]
@@ -665,11 +807,17 @@ mod tests {
         });
         assert!(short.attention.is_empty());
         let waiting = activity(Build {
-            sync: Some(SyncStatus { waiting_until: Some(now() + Duration::minutes(10)), ..sync(SyncState::Waiting) }),
+            sync: Some(SyncStatus {
+                waiting_until: Some(now() + Duration::minutes(10)),
+                ..sync(SyncState::Waiting)
+            }),
             ..Build::default()
         });
-        let waits: Vec<Value> =
-            waiting.attention.iter().map(|item| item.params["retry_after_seconds"].clone()).collect();
+        let waits: Vec<Value> = waiting
+            .attention
+            .iter()
+            .map(|item| item.params["retry_after_seconds"].clone())
+            .collect();
         assert_eq!(waits, vec![json!(600)]);
         assert_eq!(waiting.summary.as_str(), "attention");
     }
@@ -683,7 +831,10 @@ mod tests {
         assert_eq!(long_wait.attention.len(), 1);
         let item = &long_wait.attention[0];
         assert_eq!((item.id.as_str(), item.kind.as_str()), ("flood_wait", "flood_wait"));
-        assert_eq!(params(item), json!({"retry_after_seconds": 150, "retry_after_minutes": 3}));
+        assert_eq!(
+            params(item),
+            json!({"retry_after_seconds": 150, "retry_after_minutes": 3})
+        );
         assert_eq!(long_wait.summary.as_str(), "attention");
 
         let at_limit = of(ActivitySnapshot {
@@ -703,20 +854,46 @@ mod tests {
                 telegram_flood_wait_until: Some(now() + Duration::minutes(9)),
                 ..ActivitySnapshot::default()
             },
-            sync: Some(SyncStatus { waiting_until: Some(now() + Duration::minutes(2)), ..sync(SyncState::Waiting) }),
+            sync: Some(SyncStatus {
+                waiting_until: Some(now() + Duration::minutes(2)),
+                ..sync(SyncState::Waiting)
+            }),
             ..Build::default()
         });
-        let deduped: Vec<&AttentionItem> =
-            everywhere.attention.iter().filter(|item| item.kind.as_str() == "flood_wait").collect();
+        let deduped: Vec<&AttentionItem> = everywhere
+            .attention
+            .iter()
+            .filter(|item| item.kind.as_str() == "flood_wait")
+            .collect();
         assert_eq!(deduped.len(), 1);
-        assert_eq!(params(deduped[0]), json!({"retry_after_seconds": 540, "retry_after_minutes": 9}));
+        assert_eq!(
+            params(deduped[0]),
+            json!({"retry_after_seconds": 540, "retry_after_minutes": 9})
+        );
     }
 
     #[test]
     fn recovery_kit_reminder_only_for_ready_vaults() {
-        assert!(activity(Build { vault: Some(vault(VaultState::Locked)), ..Build::default() }).attention.is_empty());
-        assert!(activity(Build { vault: Some(vault(VaultState::LocalOnly)), ..Build::default() }).attention.is_empty());
-        let reminder = activity(Build { vault: Some(vault(VaultState::Ready)), ..Build::default() });
+        assert!(
+            activity(Build {
+                vault: Some(vault(VaultState::Locked)),
+                ..Build::default()
+            })
+            .attention
+            .is_empty()
+        );
+        assert!(
+            activity(Build {
+                vault: Some(vault(VaultState::LocalOnly)),
+                ..Build::default()
+            })
+            .attention
+            .is_empty()
+        );
+        let reminder = activity(Build {
+            vault: Some(vault(VaultState::Ready)),
+            ..Build::default()
+        });
         let kinds: Vec<&str> = reminder.attention.iter().map(|item| item.kind.as_str()).collect();
         assert_eq!(kinds, vec!["recovery_kit"]);
         assert_eq!(reminder.summary.as_str(), "attention");
@@ -734,7 +911,10 @@ mod tests {
                 }],
                 ..ActivitySnapshot::default()
             },
-            vault: Some(VaultStatus { recovery_kit_saved: true, ..vault(VaultState::Ready) }),
+            vault: Some(VaultStatus {
+                recovery_kit_saved: true,
+                ..vault(VaultState::Ready)
+            }),
             ..Build::default()
         });
         assert_eq!(result.attention.len(), 1);
@@ -754,7 +934,10 @@ mod tests {
     #[test]
     fn a_removed_device_and_a_stale_kit_are_attention_items() {
         let removed = activity(Build {
-            vault: Some(VaultStatus { reason: Some(DEVICE_REMOVED_REASON.to_string()), ..vault(VaultState::Locked) }),
+            vault: Some(VaultStatus {
+                reason: Some(DEVICE_REMOVED_REASON.to_string()),
+                ..vault(VaultState::Locked)
+            }),
             ..Build::default()
         });
         assert_eq!(removed.attention.len(), 1);
@@ -775,7 +958,10 @@ mod tests {
         assert_eq!(stale.attention.len(), 1);
         assert_eq!(stale.attention[0].kind.as_str(), "recovery_kit");
         assert_eq!(params(&stale.attention[0]), json!({"reason": "stale"}));
-        let unsaved = activity(Build { vault: Some(vault(VaultState::Ready)), ..Build::default() });
+        let unsaved = activity(Build {
+            vault: Some(vault(VaultState::Ready)),
+            ..Build::default()
+        });
         assert_eq!(params(&unsaved.attention[0]), json!({}));
     }
 
@@ -792,10 +978,18 @@ mod tests {
         assert_eq!(ahead.attention.len(), 1);
         let item = &ahead.attention[0];
         assert_eq!(
-            (item.id.as_str(), item.kind.as_str(), item.title_key.as_str(), item.action.as_str()),
+            (
+                item.id.as_str(),
+                item.kind.as_str(),
+                item.title_key.as_str(),
+                item.action.as_str()
+            ),
             ("clock_skew", "clock_skew", "activity.attention.clock_skew", "none")
         );
-        assert_eq!(params(item), json!({"direction": "ahead", "skew_seconds": 3599, "skew_minutes": 60}));
+        assert_eq!(
+            params(item),
+            json!({"direction": "ahead", "skew_seconds": 3599, "skew_minutes": 60})
+        );
         assert_eq!(ahead.summary.as_str(), "attention");
 
         let behind = activity(Build {
@@ -806,7 +1000,10 @@ mod tests {
             }),
             ..Build::default()
         });
-        assert_eq!(params(&behind.attention[0]), json!({"direction": "behind", "skew_seconds": 400, "skew_minutes": 7}));
+        assert_eq!(
+            params(&behind.attention[0]),
+            json!({"direction": "behind", "skew_seconds": 400, "skew_minutes": 7})
+        );
     }
 
     #[test]
@@ -848,7 +1045,11 @@ mod tests {
             ..ActivitySnapshot::default()
         });
         assert_eq!(result.summary.as_str(), "attention");
-        let item = result.attention.iter().find(|item| item.kind.as_str() == "worker_failed").unwrap();
+        let item = result
+            .attention
+            .iter()
+            .find(|item| item.kind.as_str() == "worker_failed")
+            .unwrap();
         assert_eq!(params(item), json!({"error": "FileNotFoundError"}));
         assert_eq!(item.action.as_str(), "none");
         let stale = of(ActivitySnapshot {
@@ -939,7 +1140,11 @@ mod tests {
     }
 
     fn failed_upload(job: &str, asset: &str) -> FailedUpload {
-        FailedUpload { job_id: job.into(), asset_id: Some(asset.into()), error: None }
+        FailedUpload {
+            job_id: job.into(),
+            asset_id: Some(asset.into()),
+            error: None,
+        }
     }
 
     #[tokio::test]
@@ -967,7 +1172,13 @@ mod tests {
             .0
             .lock()
             .iter()
-            .map(|event| (event.name.clone(), event.payload["code"].clone(), event.payload["count"].clone()))
+            .map(|event| {
+                (
+                    event.name.clone(),
+                    event.payload["code"].clone(),
+                    event.payload["count"].clone(),
+                )
+            })
             .collect();
         payloads.sort_by(|left, right| left.1.as_str().cmp(&right.1.as_str()));
         assert_eq!(
@@ -983,7 +1194,10 @@ mod tests {
         assert_eq!(service(&source, &notifier, Some(&store)).announce().await.unwrap(), 0);
         assert!(notifier.0.lock().is_empty());
 
-        source.set(ActivitySnapshot { failed_uploads: vec![failed_upload("job_3", "asset_3")], ..ActivitySnapshot::default() });
+        source.set(ActivitySnapshot {
+            failed_uploads: vec![failed_upload("job_3", "asset_3")],
+            ..ActivitySnapshot::default()
+        });
         assert_eq!(service(&source, &notifier, Some(&store)).announce().await.unwrap(), 1);
         let seen: Vec<(Value, Value)> = notifier
             .0
@@ -1000,7 +1214,10 @@ mod tests {
             Source::new(ActivitySnapshot::default()),
             Arc::new(Policy),
             Arc::new(Clock),
-            ActivityServiceOptions { announced: Some(Arc::new(Store::default())), ..ActivityServiceOptions::default() },
+            ActivityServiceOptions {
+                announced: Some(Arc::new(Store::default())),
+                ..ActivityServiceOptions::default()
+            },
         );
         assert_eq!(service.announce().await.unwrap(), 0);
     }
@@ -1029,8 +1246,12 @@ mod tests {
         });
         service.report_progress().await.unwrap();
         service.report_progress().await.unwrap(); // already announced the end
-        let events: Vec<(String, Value)> =
-            notifier.0.lock().iter().map(|event| (event.name.clone(), Value::Object(event.payload.clone()))).collect();
+        let events: Vec<(String, Value)> = notifier
+            .0
+            .lock()
+            .iter()
+            .map(|event| (event.name.clone(), Value::Object(event.payload.clone())))
+            .collect();
         assert_eq!(
             events,
             vec![
@@ -1038,7 +1259,10 @@ mod tests {
                     "transfer_progress".to_string(),
                     json!({"kind": "backup", "done": 20, "total": 1848, "bytes_done": 40, "bytes_total": 3696, "paused": false})
                 ),
-                ("transfer_finished".to_string(), json!({"kind": "backup", "count": 1848, "failed": 0})),
+                (
+                    "transfer_finished".to_string(),
+                    json!({"kind": "backup", "count": 1848, "failed": 0})
+                ),
             ]
         );
     }
@@ -1046,7 +1270,10 @@ mod tests {
     #[tokio::test]
     async fn hosts_that_do_not_deliver_skip_the_work() {
         let service = ActivityService::new(
-            Source::new(ActivitySnapshot { uploads_queued: 3, ..ActivitySnapshot::default() }),
+            Source::new(ActivitySnapshot {
+                uploads_queued: 3,
+                ..ActivitySnapshot::default()
+            }),
             Arc::new(Policy),
             Arc::new(Clock),
             ActivityServiceOptions::default(),

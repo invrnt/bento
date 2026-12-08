@@ -17,7 +17,9 @@ pub const DIALOG_BATCH: i32 = 100;
 pub const DELETE_BATCH: usize = 100;
 
 pub fn timestamp(seconds: i32) -> DateTime<Utc> {
-    Utc.timestamp_opt(i64::from(seconds), 0).single().unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).unwrap_or_default())
+    Utc.timestamp_opt(i64::from(seconds), 0)
+        .single()
+        .unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).unwrap_or_default())
 }
 
 /// Telethon `get_extension`-style preferred extension for a MIME type (Python `mimetypes.guess_extension`).
@@ -110,20 +112,32 @@ pub fn document_filename(document: &tl::types::Document) -> Option<&str> {
 }
 
 pub fn document_is_sticker(document: &tl::types::Document) -> bool {
-    document.attributes.iter().any(|attribute| matches!(attribute, tl::enums::DocumentAttribute::Sticker(_)))
+    document
+        .attributes
+        .iter()
+        .any(|attribute| matches!(attribute, tl::enums::DocumentAttribute::Sticker(_)))
 }
 
 pub fn document_is_video(document: &tl::types::Document) -> bool {
-    document.attributes.iter().any(|attribute| matches!(attribute, tl::enums::DocumentAttribute::Video(_)))
+    document
+        .attributes
+        .iter()
+        .any(|attribute| matches!(attribute, tl::enums::DocumentAttribute::Video(_)))
 }
 
 pub fn document_is_gif(document: &tl::types::Document) -> bool {
-    document.attributes.iter().any(|attribute| matches!(attribute, tl::enums::DocumentAttribute::Animated))
+    document
+        .attributes
+        .iter()
+        .any(|attribute| matches!(attribute, tl::enums::DocumentAttribute::Animated))
 }
 
 /// Telethon `message.audio` or `message.voice`: any `DocumentAttributeAudio`.
 pub fn document_is_audio(document: &tl::types::Document) -> bool {
-    document.attributes.iter().any(|attribute| matches!(attribute, tl::enums::DocumentAttribute::Audio(_)))
+    document
+        .attributes
+        .iter()
+        .any(|attribute| matches!(attribute, tl::enums::DocumentAttribute::Audio(_)))
 }
 
 /// Largest downloadable size of a photo: `(thumb type, bytes)` (Telethon's `_get_thumb(..., -1)`).
@@ -133,9 +147,10 @@ pub fn largest_photo_size(photo: &tl::types::Photo) -> Option<(String, i64)> {
         .iter()
         .filter_map(|size| match size {
             tl::enums::PhotoSize::Size(size) => Some((size.r#type.clone(), i64::from(size.size))),
-            tl::enums::PhotoSize::Progressive(size) => {
-                Some((size.r#type.clone(), i64::from(size.sizes.iter().copied().max().unwrap_or(0))))
-            }
+            tl::enums::PhotoSize::Progressive(size) => Some((
+                size.r#type.clone(),
+                i64::from(size.sizes.iter().copied().max().unwrap_or(0)),
+            )),
             tl::enums::PhotoSize::PhotoCachedSize(size) => Some((size.r#type.clone(), size.bytes.len() as i64)),
             _ => None,
         })
@@ -277,18 +292,33 @@ pub async fn get_messages(
     peer: &tl::enums::InputPeer,
     ids: &[i32],
 ) -> Result<Vec<Option<RawMessage>>, MtprotoError> {
-    let input: Vec<tl::enums::InputMessage> =
-        ids.iter().map(|id| tl::types::InputMessageId { id: *id }.into()).collect();
+    let input: Vec<tl::enums::InputMessage> = ids
+        .iter()
+        .map(|id| tl::types::InputMessageId { id: *id }.into())
+        .collect();
     let answer = match input_channel(peer) {
-        Some(channel) => client.invoke(&tl::functions::channels::GetMessages { channel, id: input }).await?,
-        None => client.invoke(&tl::functions::messages::GetMessages { id: input }).await?,
+        Some(channel) => {
+            client
+                .invoke(&tl::functions::channels::GetMessages { channel, id: input })
+                .await?
+        }
+        None => {
+            client
+                .invoke(&tl::functions::messages::GetMessages { id: input })
+                .await?
+        }
     };
     let (messages, chats, users) = split_messages(answer);
     client.cache_entities(&chats, &users);
     let mut found: Vec<RawMessage> = messages.into_iter().filter_map(raw_message).collect();
     Ok(ids
         .iter()
-        .map(|id| found.iter().position(|message| message.id() == *id).map(|index| found.swap_remove(index)))
+        .map(|id| {
+            found
+                .iter()
+                .position(|message| message.id() == *id)
+                .map(|index| found.swap_remove(index))
+        })
         .collect())
 }
 
@@ -397,7 +427,10 @@ pub fn sent_messages(updates: &tl::enums::Updates, random_ids: &[i64]) -> Vec<Op
     random_ids
         .iter()
         .map(|random_id| {
-            let id = ids_by_random.iter().find(|(random, _)| random == random_id).map(|(_, id)| *id)?;
+            let id = ids_by_random
+                .iter()
+                .find(|(random, _)| random == random_id)
+                .map(|(_, id)| *id)?;
             let index = raw.iter().position(|message| message.id() == id)?;
             Some(raw.swap_remove(index))
         })
@@ -523,7 +556,12 @@ pub fn uploaded_document(file: tl::enums::InputFile, filename: &str, mime_type: 
         file,
         thumb: None,
         mime_type: mime_type.to_string(),
-        attributes: vec![tl::types::DocumentAttributeFilename { file_name: filename.to_string() }.into()],
+        attributes: vec![
+            tl::types::DocumentAttributeFilename {
+                file_name: filename.to_string(),
+            }
+            .into(),
+        ],
         stickers: None,
         video_cover: None,
         video_timestamp: None,
@@ -679,10 +717,20 @@ pub async fn delete_messages(
     for chunk in ids.chunks(DELETE_BATCH) {
         match input_channel(peer) {
             Some(channel) => {
-                client.invoke(&tl::functions::channels::DeleteMessages { channel, id: chunk.to_vec() }).await?;
+                client
+                    .invoke(&tl::functions::channels::DeleteMessages {
+                        channel,
+                        id: chunk.to_vec(),
+                    })
+                    .await?;
             }
             None => {
-                client.invoke(&tl::functions::messages::DeleteMessages { revoke: true, id: chunk.to_vec() }).await?;
+                client
+                    .invoke(&tl::functions::messages::DeleteMessages {
+                        revoke: true,
+                        id: chunk.to_vec(),
+                    })
+                    .await?;
             }
         }
     }
@@ -695,8 +743,9 @@ pub async fn full_channel(
     channel: &tl::enums::InputPeer,
 ) -> Result<tl::types::ChannelFull, MtprotoError> {
     let input = input_channel(channel).ok_or_else(|| MtprotoError::Domain(storage_unavailable()))?;
-    let tl::enums::messages::ChatFull::Full(full) =
-        client.invoke(&tl::functions::channels::GetFullChannel { channel: input }).await?;
+    let tl::enums::messages::ChatFull::Full(full) = client
+        .invoke(&tl::functions::channels::GetFullChannel { channel: input })
+        .await?;
     client.cache_entities(&full.chats, &full.users);
     match full.full_chat {
         tl::enums::ChatFull::ChannelFull(channel) => Ok(channel),
@@ -717,8 +766,14 @@ pub struct DialogInfo {
 
 #[derive(Debug, Clone)]
 pub enum DialogEntity {
-    User { is_self: bool },
-    Channel { broadcast: bool, creator: bool, title: String },
+    User {
+        is_self: bool,
+    },
+    Channel {
+        broadcast: bool,
+        creator: bool,
+        title: String,
+    },
     Chat,
     Other,
 }
@@ -731,7 +786,9 @@ pub async fn iter_dialogs(client: &MtprotoClient, limit: Option<usize>) -> Resul
     let mut offset_id = 0;
     let mut offset_peer: tl::enums::InputPeer = tl::enums::InputPeer::Empty;
     loop {
-        let wanted = limit.map(|limit| limit.saturating_sub(dialogs.len())).unwrap_or(DIALOG_BATCH as usize);
+        let wanted = limit
+            .map(|limit| limit.saturating_sub(dialogs.len()))
+            .unwrap_or(DIALOG_BATCH as usize);
         if wanted == 0 {
             break;
         }
@@ -749,16 +806,16 @@ pub async fn iter_dialogs(client: &MtprotoClient, limit: Option<usize>) -> Resul
             .await?;
         let (raw_dialogs, messages, chats, users, complete) = match answer {
             tl::enums::messages::Dialogs::Dialogs(page) => (page.dialogs, page.messages, page.chats, page.users, true),
-            tl::enums::messages::Dialogs::Slice(page) => {
-                (page.dialogs, page.messages, page.chats, page.users, false)
-            }
+            tl::enums::messages::Dialogs::Slice(page) => (page.dialogs, page.messages, page.chats, page.users, false),
             tl::enums::messages::Dialogs::NotModified(_) => break,
         };
         client.cache_entities(&chats, &users);
         let received = raw_dialogs.len();
         let mut last: Option<(i32, i32, tl::enums::InputPeer)> = None;
         for dialog in raw_dialogs {
-            let tl::enums::Dialog::Dialog(dialog) = dialog else { continue };
+            let tl::enums::Dialog::Dialog(dialog) = dialog else {
+                continue;
+            };
             let id = marked_peer_id(&dialog.peer);
             let info = dialog_info(id, &chats, &users);
             let top = messages.iter().find_map(|message| match message {
@@ -815,7 +872,9 @@ fn dialog_info(id: i64, chats: &[tl::enums::Chat], users: &[tl::enums::User]) ->
         }
     }
     for chat in chats {
-        let Some((chat_id, peer)) = input_peer_of_chat(chat).or_else(|| chat_marked_id(chat).map(|cid| (cid, tl::enums::InputPeer::Empty))) else {
+        let Some((chat_id, peer)) =
+            input_peer_of_chat(chat).or_else(|| chat_marked_id(chat).map(|cid| (cid, tl::enums::InputPeer::Empty)))
+        else {
             continue;
         };
         if chat_id != id {
@@ -837,18 +896,38 @@ fn dialog_info(id: i64, chats: &[tl::enums::Chat], users: &[tl::enums::User]) ->
                 id,
                 name: channel.title.clone(),
                 input_peer,
-                entity: DialogEntity::Channel { broadcast: channel.broadcast, creator: false, title: channel.title.clone() },
+                entity: DialogEntity::Channel {
+                    broadcast: channel.broadcast,
+                    creator: false,
+                    title: channel.title.clone(),
+                },
             },
-            tl::enums::Chat::Chat(group) => {
-                DialogInfo { id, name: group.title.clone(), input_peer, entity: DialogEntity::Chat }
-            }
-            tl::enums::Chat::Forbidden(group) => {
-                DialogInfo { id, name: group.title.clone(), input_peer, entity: DialogEntity::Chat }
-            }
-            _ => DialogInfo { id, name: String::new(), input_peer, entity: DialogEntity::Other },
+            tl::enums::Chat::Chat(group) => DialogInfo {
+                id,
+                name: group.title.clone(),
+                input_peer,
+                entity: DialogEntity::Chat,
+            },
+            tl::enums::Chat::Forbidden(group) => DialogInfo {
+                id,
+                name: group.title.clone(),
+                input_peer,
+                entity: DialogEntity::Chat,
+            },
+            _ => DialogInfo {
+                id,
+                name: String::new(),
+                input_peer,
+                entity: DialogEntity::Other,
+            },
         };
     }
-    DialogInfo { id, name: String::new(), input_peer: None, entity: DialogEntity::Other }
+    DialogInfo {
+        id,
+        name: String::new(),
+        input_peer: None,
+        entity: DialogEntity::Other,
+    }
 }
 
 fn chat_marked_id(chat: &tl::enums::Chat) -> Option<i64> {
@@ -897,8 +976,18 @@ mod tests {
             updates: vec![
                 tl::types::UpdateMessageId { id: 11, random_id: 2 }.into(),
                 tl::types::UpdateMessageId { id: 10, random_id: 1 }.into(),
-                tl::types::UpdateNewChannelMessage { message: message(10), pts: 1, pts_count: 1 }.into(),
-                tl::types::UpdateNewChannelMessage { message: message(11), pts: 2, pts_count: 1 }.into(),
+                tl::types::UpdateNewChannelMessage {
+                    message: message(10),
+                    pts: 1,
+                    pts_count: 1,
+                }
+                .into(),
+                tl::types::UpdateNewChannelMessage {
+                    message: message(11),
+                    pts: 2,
+                    pts_count: 1,
+                }
+                .into(),
             ],
             users: Vec::new(),
             chats: Vec::new(),
@@ -906,8 +995,10 @@ mod tests {
             seq: 0,
         }
         .into();
-        let found: Vec<Option<i32>> =
-            sent_messages(&updates, &[1, 2, 3]).iter().map(|m| m.as_ref().map(RawMessage::id)).collect();
+        let found: Vec<Option<i32>> = sent_messages(&updates, &[1, 2, 3])
+            .iter()
+            .map(|m| m.as_ref().map(RawMessage::id))
+            .collect();
         assert_eq!(found, vec![Some(10), Some(11), None]);
         assert_eq!(service_message(&updates).map(|m| m.id), Some(10));
     }

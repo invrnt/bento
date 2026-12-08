@@ -71,8 +71,12 @@ const WORKER_FAILURE_WINDOW_SECONDS: f64 = 300.0;
 const RUNTIME_WORKER_THREADS: usize = 2;
 pub const EVENT_KINDS: [&str; 4] = ["media_changed", "conditions", "access_changed", "low_memory"];
 /// Debug-only `config.settings` overrides (environment aliases of non-secret settings).
-pub const ALLOWED_OVERRIDES: [&str; 4] =
-    ["BENTO_TELEGRAM_PART_SIZE_MB", "BENTO_FAKE_TELEGRAM_MANUAL_LOGIN", "OCR_PROVIDER", "EMBEDDINGS_PROVIDER"];
+pub const ALLOWED_OVERRIDES: [&str; 4] = [
+    "BENTO_TELEGRAM_PART_SIZE_MB",
+    "BENTO_FAKE_TELEGRAM_MANUAL_LOGIN",
+    "OCR_PROVIDER",
+    "EMBEDDINGS_PROVIDER",
+];
 
 // errors ---------------------------------------------------------------------------------------------------
 
@@ -214,7 +218,13 @@ pub struct WorkerRunReport {
 
 impl WorkerRunReport {
     fn error() -> Self {
-        Self { ran: 0, remaining: None, next_eligible_at: None, stopped_reason: "error".to_owned(), waiting: HashMap::new() }
+        Self {
+            ran: 0,
+            remaining: None,
+            next_eligible_at: None,
+            stopped_reason: "error".to_owned(),
+            waiting: HashMap::new(),
+        }
     }
 
     /// From `RunResult.as_dict()`.
@@ -222,13 +232,21 @@ impl WorkerRunReport {
         let waiting = dict
             .get("waiting")
             .and_then(Value::as_object)
-            .map(|map| map.iter().filter_map(|(key, value)| Some((key.clone(), value.as_i64()?))).collect())
+            .map(|map| {
+                map.iter()
+                    .filter_map(|(key, value)| Some((key.clone(), value.as_i64()?)))
+                    .collect()
+            })
             .unwrap_or_default();
         Self {
             ran: dict.get("ran").and_then(Value::as_i64).unwrap_or(0),
             remaining: dict.get("remaining").and_then(Value::as_i64),
             next_eligible_at: dict.get("next_eligible_at").and_then(Value::as_i64),
-            stopped_reason: dict.get("stopped_reason").and_then(Value::as_str).unwrap_or("error").to_owned(),
+            stopped_reason: dict
+                .get("stopped_reason")
+                .and_then(Value::as_str)
+                .unwrap_or("error")
+                .to_owned(),
             waiting,
         }
     }
@@ -315,7 +333,9 @@ impl Engine {
     }
 
     fn require_settings(&self) -> Result<Arc<Settings>, EngineError> {
-        self.settings.clone().ok_or_else(|| EngineError::state("configure() must be called first"))
+        self.settings
+            .clone()
+            .ok_or_else(|| EngineError::state("configure() must be called first"))
     }
 }
 
@@ -348,7 +368,10 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn epoch_seconds() -> f64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_secs_f64()).unwrap_or(0.0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs_f64())
+        .unwrap_or(0.0)
 }
 
 // warm-up --------------------------------------------------------------------------------------------------
@@ -435,7 +458,10 @@ pub fn configure(
     let environ = settings_environ(&config)?;
     let data_dir = expand_user(&config.data_dir);
     create_private_dir(&data_dir).map_err(|_| EngineError::config("Invalid settings: data_dir"))?;
-    let base = Settings { data_dir: data_dir.to_string_lossy().into_owned(), ..Settings::default() };
+    let base = Settings {
+        data_dir: data_dir.to_string_lossy().into_owned(),
+        ..Settings::default()
+    };
     // No process environment: everything comes from the host (Python's `environ=` + `_env_file=None`).
     let environ: HashMap<String, String> = environ.into_iter().collect();
     let settings = load_effective_settings_with(Some(base), Some(&environ), None, &HashMap::new())
@@ -468,7 +494,11 @@ pub fn configure(
     services::reset_services();
     install_settings(Some((*settings).clone()));
     services::install_android_host(Some(Arc::clone(&host)));
-    engine.migrations_dir = config.migrations_dir.as_deref().filter(|value| !value.is_empty()).map(PathBuf::from);
+    engine.migrations_dir = config
+        .migrations_dir
+        .as_deref()
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
     engine.openapi = config.openapi.unwrap_or(settings.environment.as_str() != "production");
     engine.settings = Some(settings);
     engine.host = Some(host);
@@ -489,9 +519,16 @@ fn settings_error_kind(error: &SettingsError) -> &'static str {
 
 /// Environment-style aliases for `load_effective_settings`: fixed by the host, so locked (headless rules).
 pub fn settings_environ(config: &EngineConfig) -> Result<BTreeMap<String, String>, EngineError> {
-    let environment = config.environment.clone().filter(|value| !value.is_empty()).unwrap_or_else(|| "production".into());
-    let storage_backend =
-        config.storage_backend.clone().filter(|value| !value.is_empty()).unwrap_or_else(|| "telegram".into());
+    let environment = config
+        .environment
+        .clone()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "production".into());
+    let storage_backend = config
+        .storage_backend
+        .clone()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "telegram".into());
     let mut values: Vec<(&str, Option<String>)> = vec![
         ("BENTO_PLATFORM", Some("android".into())),
         ("BENTO_RUNTIME_MODE", Some("headless".into())),
@@ -515,19 +552,29 @@ pub fn settings_environ(config: &EngineConfig) -> Result<BTreeMap<String, String
             return Err(EngineError::config(format!("Setting {key} cannot be overridden")));
         }
         values.retain(|(name, _)| *name != key.as_str());
-        let name = ALLOWED_OVERRIDES.iter().find(|allowed| **allowed == key.as_str()).copied().unwrap_or_default();
+        let name = ALLOWED_OVERRIDES
+            .iter()
+            .find(|allowed| **allowed == key.as_str())
+            .copied()
+            .unwrap_or_default();
         values.push((name, Some(value.clone())));
     }
     let environ: BTreeMap<String, String> = values
         .into_iter()
-        .filter_map(|(key, value)| value.filter(|value| !value.is_empty()).map(|value| (key.to_owned(), value)))
+        .filter_map(|(key, value)| {
+            value
+                .filter(|value| !value.is_empty())
+                .map(|value| (key.to_owned(), value))
+        })
         .collect();
     let production = environ.get("ENVIRONMENT").map(String::as_str) == Some("production");
     if production
         && (environ.get("STORAGE_BACKEND").map(String::as_str) == Some("fake")
             || environ.contains_key("BENTO_FAKE_TELEGRAM_URL"))
     {
-        return Err(EngineError::config("The fake Telegram backend cannot be used in production"));
+        return Err(EngineError::config(
+            "The fake Telegram backend cannot be used in production",
+        ));
     }
     Ok(environ)
 }
@@ -535,7 +582,9 @@ pub fn settings_environ(config: &EngineConfig) -> Result<BTreeMap<String, String
 /// The device wrapping key: exactly 32 bytes.
 pub fn checked_wrapping_key(value: Vec<u8>) -> Result<Vec<u8>, EngineError> {
     if value.len() != WRAPPING_KEY_BYTES {
-        return Err(EngineError::config("wrapping_key must be 32 bytes (or their base64url)"));
+        return Err(EngineError::config(
+            "wrapping_key must be 32 bytes (or their base64url)",
+        ));
     }
     Ok(value)
 }
@@ -554,8 +603,11 @@ fn fingerprint(config: &EngineConfig, wrapping_key: &[u8], bridges: &HostBridges
     let mut digest = Sha256::new();
     digest.update(plain.to_string().as_bytes());
     digest.update(Sha256::digest(wrapping_key));
-    let identities: Vec<(String, Option<usize>)> =
-        bridges.identities().into_iter().map(|(key, id)| (key.to_owned(), id)).collect();
+    let identities: Vec<(String, Option<usize>)> = bridges
+        .identities()
+        .into_iter()
+        .map(|(key, id)| (key.to_owned(), id))
+        .collect();
     digest.update(serde_json::to_string(&identities).unwrap_or_default().as_bytes());
     hex(&digest.finalize())
 }
@@ -617,7 +669,10 @@ fn migration_error_code(error: &MigrationLayoutError) -> &'static str {
 
 /// The error code of a worker failure: the `DomainError` code when there is one, else `internal`.
 fn worker_error_code(error: &anyhow::Error) -> String {
-    error.downcast_ref::<DomainError>().map(|error| error.code.clone()).unwrap_or_else(|| "internal".to_owned())
+    error
+        .downcast_ref::<DomainError>()
+        .map(|error| error.code.clone())
+        .unwrap_or_else(|| "internal".to_owned())
 }
 
 // API ------------------------------------------------------------------------------------------------------
@@ -631,7 +686,9 @@ fn worker_error_code(error: &anyhow::Error) -> String {
 #[uniffi::export]
 pub fn start_api(api_token: String, server_key: String) -> Result<i32, EngineError> {
     if api_token.chars().count() < MIN_TOKEN_LENGTH {
-        return Err(EngineError::config(format!("api_token must contain at least {MIN_TOKEN_LENGTH} characters")));
+        return Err(EngineError::config(format!(
+            "api_token must contain at least {MIN_TOKEN_LENGTH} characters"
+        )));
     }
     if server_key.chars().count() < MIN_KEY_LENGTH || compare_digest(&server_key, &api_token) {
         return Err(EngineError::config(format!(
@@ -668,9 +725,12 @@ pub fn start_api(api_token: String, server_key: String) -> Result<i32, EngineErr
         engine.api_credentials = Some(credentials);
         process_secrets::put(API_TOKEN_ENV, &api_token);
 
-        let listener: StdTcpListener = bind_loopback_listener("127.0.0.1").map_err(|_| api_start_failed(&mut engine))?;
+        let listener: StdTcpListener =
+            bind_loopback_listener("127.0.0.1").map_err(|_| api_start_failed(&mut engine))?;
         let port = listener.local_addr().map_err(|_| api_start_failed(&mut engine))?.port();
-        listener.set_nonblocking(true).map_err(|_| api_start_failed(&mut engine))?;
+        listener
+            .set_nonblocking(true)
+            .map_err(|_| api_start_failed(&mut engine))?;
         let app = create_app(
             Some(settings),
             CreateAppOptions {
@@ -689,7 +749,12 @@ pub fn start_api(api_token: String, server_key: String) -> Result<i32, EngineErr
         let shutdown = CancellationToken::new();
         let generation = engine.next_generation();
         let task = runtime.spawn(serve_api(listener, app, shutdown.clone(), generation, ready_tx));
-        engine.api = Some(ApiServer { port, shutdown, task, generation });
+        engine.api = Some(ApiServer {
+            port,
+            shutdown,
+            task,
+            generation,
+        });
         port
     };
     match ready_rx.recv_timeout(Duration::from_secs_f64(API_START_TIMEOUT_SECONDS)) {
@@ -720,7 +785,10 @@ fn credentials_digest(token: &str, key: &str) -> String {
 
 /// uvicorn's `limit_concurrency`: requests beyond the cap get `503` instead of queueing.
 fn limit_concurrency(app: Router, limit: usize) -> Router {
-    app.layer(axum::middleware::from_fn_with_state(Arc::new(Semaphore::new(limit)), concurrency_gate))
+    app.layer(axum::middleware::from_fn_with_state(
+        Arc::new(Semaphore::new(limit)),
+        concurrency_gate,
+    ))
 }
 
 async fn concurrency_gate(State(permits): State<Arc<Semaphore>>, request: Request, next: Next) -> Response {
@@ -751,14 +819,18 @@ async fn serve_api(
         }
     };
     let _ = ready.send(Ok(()));
-    let result = axum::serve(listener, app).with_graceful_shutdown(shutdown.clone().cancelled_owned()).await;
+    let result = axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown.clone().cancelled_owned())
+        .await;
     if let Err(error) = result {
         tracing::error!(target: LOG_TARGET, "API server crashed ({:?})", error.kind());
         record_error("api", "io");
     }
     // The finished task is how `status`/`start_api` see that this server is gone (Python cleared `api_port`).
     let engine = ENGINE.lock();
-    if !engine.stopping && engine.api.as_ref().is_some_and(|api| api.generation == generation) && !shutdown.is_cancelled()
+    if !engine.stopping
+        && engine.api.as_ref().is_some_and(|api| api.generation == generation)
+        && !shutdown.is_cancelled()
     {
         tracing::warn!(target: LOG_TARGET, "API server exited unexpectedly");
     }
@@ -799,11 +871,18 @@ pub fn start_worker(mode: WorkerMode) -> Result<WorkerStartReport, EngineError> 
     let current = {
         let engine = ENGINE.lock();
         engine.require_settings()?;
-        engine.worker.as_ref().filter(|worker| worker.alive()).map(|worker| worker.mode)
+        engine
+            .worker
+            .as_ref()
+            .filter(|worker| worker.alive())
+            .map(|worker| worker.mode)
     };
     if let Some(current) = current {
         if current == mode {
-            return Ok(WorkerStartReport { worker: mode.as_str().to_owned(), started: false });
+            return Ok(WorkerStartReport {
+                worker: mode.as_str().to_owned(),
+                started: false,
+            });
         }
         stop_worker(Duration::from_secs(30));
     }
@@ -813,7 +892,10 @@ pub fn start_worker(mode: WorkerMode) -> Result<WorkerStartReport, EngineError> 
         let mut engine = ENGINE.lock();
         let settings = engine.require_settings()?;
         engine.stopping = false;
-        let worker_mode = mode.as_str().parse().map_err(|_| EngineError::config("mode must be 'full' or 'drain'"))?;
+        let worker_mode = mode
+            .as_str()
+            .parse()
+            .map_err(|_| EngineError::config("mode must be 'full' or 'drain'"))?;
         let services = Services::shared((*settings).clone())
             .map_err(|error| EngineError::runtime(format!("worker:{}", error.code)))?;
         let worker_runtime = WorkerRuntime::new(services, worker_mode, WorkerRuntimeOptions::default())
@@ -821,11 +903,25 @@ pub fn start_worker(mode: WorkerMode) -> Result<WorkerStartReport, EngineError> 
         let worker_runtime = Arc::new(worker_runtime);
         let stop = CancellationToken::new();
         let generation = engine.next_generation();
-        let task = runtime.spawn(worker_main(Arc::clone(&worker_runtime), stop.clone(), generation, ready_tx));
-        engine.worker = Some(WorkerSlot { runtime: worker_runtime, stop, task, mode, generation });
+        let task = runtime.spawn(worker_main(
+            Arc::clone(&worker_runtime),
+            stop.clone(),
+            generation,
+            ready_tx,
+        ));
+        engine.worker = Some(WorkerSlot {
+            runtime: worker_runtime,
+            stop,
+            task,
+            mode,
+            generation,
+        });
     }
     let _ = ready_rx.recv_timeout(Duration::from_secs_f64(API_START_TIMEOUT_SECONDS));
-    Ok(WorkerStartReport { worker: mode.as_str().to_owned(), started: true })
+    Ok(WorkerStartReport {
+        worker: mode.as_str().to_owned(),
+        started: true,
+    })
 }
 
 /// The worker task: restarts a crashed loop with backoff (1, 5, 30 s) until `stop`.
@@ -853,7 +949,10 @@ async fn worker_main(runtime: Arc<WorkerRuntime>, stop: CancellationToken, gener
         };
         {
             let engine = ENGINE.lock();
-            let current = engine.worker.as_ref().is_some_and(|worker| worker.generation == generation);
+            let current = engine
+                .worker
+                .as_ref()
+                .is_some_and(|worker| worker.generation == generation);
             if engine.stopping || !crashed || !current || stop.is_cancelled() {
                 return;
             }
@@ -880,7 +979,11 @@ pub fn run_worker_until(deadline_epoch_ms: i64, kinds: Option<Vec<String>>) -> R
     }
     let worker_runtime = {
         let engine = ENGINE.lock();
-        engine.worker.as_ref().filter(|worker| worker.alive()).map(|worker| Arc::clone(&worker.runtime))
+        engine
+            .worker
+            .as_ref()
+            .filter(|worker| worker.alive())
+            .map(|worker| Arc::clone(&worker.runtime))
     };
     let Some(worker_runtime) = worker_runtime else {
         return Err(EngineError::state("The worker is not running"));
@@ -888,9 +991,8 @@ pub fn run_worker_until(deadline_epoch_ms: i64, kinds: Option<Vec<String>>) -> R
     let runtime = runtime()?;
     let budget = (deadline_epoch_ms as f64 / 1000.0 - epoch_seconds()).max(0.0);
     let mut task = runtime.spawn(async move { worker_runtime.run_until(deadline_epoch_ms, kinds.as_deref()).await });
-    let outcome = runtime.block_on(async {
-        tokio::time::timeout(Duration::from_secs_f64(budget + 60.0), &mut task).await
-    });
+    let outcome =
+        runtime.block_on(async { tokio::time::timeout(Duration::from_secs_f64(budget + 60.0), &mut task).await });
     match outcome {
         Err(_) => {
             task.abort();
@@ -921,7 +1023,10 @@ pub fn stop(timeout_ms: i64) -> StopReport {
     let mut engine = ENGINE.lock();
     engine.api = None;
     engine.api_credentials = None;
-    StopReport { api_stopped, worker_stopped }
+    StopReport {
+        api_stopped,
+        worker_stopped,
+    }
 }
 
 fn stop_worker(timeout: Duration) -> bool {
@@ -1035,7 +1140,11 @@ pub fn bucket_ids(payload_json: &str) -> Option<HashSet<String>> {
 fn wake_worker() {
     let runtime = {
         let engine = ENGINE.lock();
-        engine.worker.as_ref().filter(|worker| worker.alive()).map(|worker| Arc::clone(&worker.runtime))
+        engine
+            .worker
+            .as_ref()
+            .filter(|worker| worker.alive())
+            .map(|worker| Arc::clone(&worker.runtime))
     };
     if let Some(runtime) = runtime {
         runtime.wake();
@@ -1047,17 +1156,31 @@ fn wake_worker() {
 pub fn status() -> EngineStatus {
     let (settings, api_port, worker, last_error) = {
         let engine = ENGINE.lock();
-        let api_port = engine.api.as_ref().filter(|api| api.alive()).map(|api| i32::from(api.port));
+        let api_port = engine
+            .api
+            .as_ref()
+            .filter(|api| api.alive())
+            .map(|api| i32::from(api.port));
         let worker = engine
             .worker
             .as_ref()
             .filter(|worker| worker.alive())
             .map(|worker| worker.mode.as_str())
             .unwrap_or("stopped");
-        (engine.settings.clone(), api_port, worker.to_owned(), engine.last_error.clone())
+        (
+            engine.settings.clone(),
+            api_port,
+            worker.to_owned(),
+            engine.last_error.clone(),
+        )
     };
     let telegram = telegram_state(settings.as_deref(), &worker).to_owned();
-    EngineStatus { api_port, worker, telegram, last_error }
+    EngineStatus {
+        api_port,
+        worker,
+        telegram,
+        last_error,
+    }
 }
 
 fn telegram_state(settings: Option<&Settings>, worker: &str) -> &'static str {
@@ -1071,7 +1194,11 @@ fn telegram_state(settings: Option<&Settings>, worker: &str) -> &'static str {
     if !wiring::vault_installed(settings) {
         return "signed_out";
     }
-    if worker != "stopped" { "connected" } else { "disconnected" }
+    if worker != "stopped" {
+        "connected"
+    } else {
+        "disconnected"
+    }
 }
 
 // helpers --------------------------------------------------------------------------------------------------
@@ -1082,7 +1209,10 @@ pub fn reset_for_tests() {
     {
         let mut engine = ENGINE.lock();
         let warm_up_report = engine.warm_up_report.take();
-        *engine = Engine { warm_up_report, ..Engine::default() };
+        *engine = Engine {
+            warm_up_report,
+            ..Engine::default()
+        };
     }
     redaction::uninstall();
     services::install_android_host(None);
@@ -1113,7 +1243,10 @@ mod tests {
         assert_eq!(first["real_engine"], Value::Bool(true));
         assert_eq!(first["engine"], "rust");
         let stages = first["stages_ms"].as_object().unwrap();
-        assert_eq!(stages.keys().cloned().collect::<Vec<_>>(), vec!["redaction".to_owned(), "runtime".to_owned()]);
+        assert_eq!(
+            stages.keys().cloned().collect::<Vec<_>>(),
+            vec!["redaction".to_owned(), "runtime".to_owned()]
+        );
         assert!(stages.values().all(|value| value.as_f64().unwrap() >= 0.0));
         let second: Value = serde_json::from_str(&warm_up()).unwrap();
         assert_eq!(first, second);
@@ -1129,11 +1262,21 @@ mod tests {
 
     #[test]
     fn guard_release_engine_refuses_the_fake_backend() {
-        let fake = EngineConfig { storage_backend: Some("fake".into()), ..config() };
+        let fake = EngineConfig {
+            storage_backend: Some("fake".into()),
+            ..config()
+        };
         assert!(matches!(settings_environ(&fake), Err(EngineError::Config { .. })));
-        let fake_url = EngineConfig { fake_telegram_url: Some("http://10.0.2.2:8790".into()), ..config() };
+        let fake_url = EngineConfig {
+            fake_telegram_url: Some("http://10.0.2.2:8790".into()),
+            ..config()
+        };
         assert!(matches!(settings_environ(&fake_url), Err(EngineError::Config { .. })));
-        let local = EngineConfig { environment: Some("local".into()), storage_backend: Some("fake".into()), ..config() };
+        let local = EngineConfig {
+            environment: Some("local".into()),
+            storage_backend: Some("fake".into()),
+            ..config()
+        };
         assert!(settings_environ(&local).is_ok());
     }
 
@@ -1148,12 +1291,19 @@ mod tests {
         settings.insert("BENTO_TELEGRAM_PART_SIZE_MB".to_owned(), "1".to_owned());
         let allowed = EngineConfig { settings, ..config() };
         let environ = settings_environ(&allowed).unwrap();
-        assert_eq!(environ.get("BENTO_TELEGRAM_PART_SIZE_MB").map(String::as_str), Some("1"));
+        assert_eq!(
+            environ.get("BENTO_TELEGRAM_PART_SIZE_MB").map(String::as_str),
+            Some("1")
+        );
     }
 
     #[test]
     fn settings_environ_locks_the_headless_loopback_rules_and_drops_blanks() {
-        let config = EngineConfig { relay_url: Some(String::new()), app_version: Some("0.2.0".into()), ..config() };
+        let config = EngineConfig {
+            relay_url: Some(String::new()),
+            app_version: Some("0.2.0".into()),
+            ..config()
+        };
         let environ = settings_environ(&config).unwrap();
         assert_eq!(environ["BENTO_PLATFORM"], "android");
         assert_eq!(environ["BENTO_RUNTIME_MODE"], "headless");
@@ -1161,14 +1311,21 @@ mod tests {
         assert_eq!(environ["STORAGE_BACKEND"], "telegram");
         assert_eq!(environ["APP_VERSION"], "0.2.0");
         assert!(!environ.contains_key("BENTO_RELAY_URL"));
-        let defaults = settings_environ(&EngineConfig { environment: None, ..config }).unwrap();
+        let defaults = settings_environ(&EngineConfig {
+            environment: None,
+            ..config
+        })
+        .unwrap();
         assert_eq!(defaults["ENVIRONMENT"], "production");
     }
 
     #[test]
     fn wrapping_key_must_be_32_bytes() {
         assert!(checked_wrapping_key(vec![7; 32]).is_ok());
-        assert!(matches!(checked_wrapping_key(b"too-short".to_vec()), Err(EngineError::Config { .. })));
+        assert!(matches!(
+            checked_wrapping_key(b"too-short".to_vec()),
+            Err(EngineError::Config { .. })
+        ));
         let error = wrapping_key_from_text("not base64 !!").unwrap_err();
         assert_eq!(error.to_string(), "wrapping_key must be 32 bytes (or their base64url)");
         let text = b64url_encode(&[1u8; 32]);
@@ -1181,7 +1338,10 @@ mod tests {
         let base = fingerprint(&config(), &[1; 32], &bridges);
         assert_eq!(base, fingerprint(&config(), &[1; 32], &bridges));
         assert_ne!(base, fingerprint(&config(), &[2; 32], &bridges));
-        let other = EngineConfig { app_version: Some("x".into()), ..config() };
+        let other = EngineConfig {
+            app_version: Some("x".into()),
+            ..config()
+        };
         assert_ne!(base, fingerprint(&other, &[1; 32], &bridges));
         assert_eq!(base.len(), 64);
     }
@@ -1245,25 +1405,46 @@ mod tests {
         let _guard = ENGINE_TEST_LOCK.lock();
         let token = "t".repeat(43);
         let key = "k".repeat(43);
-        assert!(matches!(start_api("short".into(), key.clone()), Err(EngineError::Config { .. })));
+        assert!(matches!(
+            start_api("short".into(), key.clone()),
+            Err(EngineError::Config { .. })
+        ));
         // The proof key must be a separate secret.
-        assert!(matches!(start_api(token.clone(), token.clone()), Err(EngineError::Config { .. })));
-        assert!(matches!(start_api(token, "short".into()), Err(EngineError::Config { .. })));
+        assert!(matches!(
+            start_api(token.clone(), token.clone()),
+            Err(EngineError::Config { .. })
+        ));
+        assert!(matches!(
+            start_api(token, "short".into()),
+            Err(EngineError::Config { .. })
+        ));
     }
 
     #[test]
     fn configure_rejects_bad_input_without_touching_state() {
         let _guard = ENGINE_TEST_LOCK.lock();
-        let linux = EngineConfig { platform: "linux".into(), ..config() };
-        assert!(matches!(configure(linux, vec![0; 32], HostBridges::default()), Err(EngineError::Config { .. })));
+        let linux = EngineConfig {
+            platform: "linux".into(),
+            ..config()
+        };
+        assert!(matches!(
+            configure(linux, vec![0; 32], HostBridges::default()),
+            Err(EngineError::Config { .. })
+        ));
         assert!(matches!(
             configure(config(), b"too-short".to_vec(), HostBridges::default()),
             Err(EngineError::Config { .. })
         ));
-        let missing = EngineConfig { data_dir: String::new(), ..config() };
+        let missing = EngineConfig {
+            data_dir: String::new(),
+            ..config()
+        };
         let error = configure(missing, vec![0; 32], HostBridges::default()).unwrap_err();
         assert!(error.to_string().contains("data_dir"));
-        let production_fake = EngineConfig { storage_backend: Some("fake".into()), ..config() };
+        let production_fake = EngineConfig {
+            storage_backend: Some("fake".into()),
+            ..config()
+        };
         assert!(matches!(
             configure(production_fake, vec![0; 32], HostBridges::default()),
             Err(EngineError::Config { .. })

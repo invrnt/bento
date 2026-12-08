@@ -80,7 +80,14 @@ impl TextExtractionService {
         store: Arc<dyn DocumentTextStorePort>,
         options: TextExtractionOptions,
     ) -> Self {
-        Self { assets, blob_refs, resolver, extractor, store, options }
+        Self {
+            assets,
+            blob_refs,
+            resolver,
+            extractor,
+            store,
+            options,
+        }
     }
 
     pub fn eligible(&self, asset: &Asset) -> bool {
@@ -109,13 +116,18 @@ impl TextExtractionService {
         let source_path = self.resolver.resolve(&original_ref)?;
         if !source_path.exists() {
             // An original that is only in the remote store (evicted from the cache): nothing to read locally.
-            tracing::info!("Skipped text extraction of asset {}: the original is not on this device", asset.id);
+            tracing::info!(
+                "Skipped text extraction of asset {}: the original is not on this device",
+                asset.id
+            );
             return Ok(None);
         }
 
         let checkpoint: Checkpoint = Arc::new(|| check_safe_boundary().map_err(DomainError::from));
-        let extracted =
-            self.extractor.extract(&source_path, &asset.metadata.mime_type, Some(checkpoint)).await?;
+        let extracted = self
+            .extractor
+            .extract(&source_path, &asset.metadata.mime_type, Some(checkpoint))
+            .await?;
         let kept = self.kept(&asset, extracted);
         self.store.replace_document_text(&asset.id, &kept.pages).await?;
         if kept.empty() {
@@ -132,7 +144,11 @@ impl TextExtractionService {
         let drop_pages = extracted.empty()
             || (asset.kind == AssetKind::Pdf && !usable_text_layer(&extracted) && (self.options.ocr_enabled)());
         if drop_pages {
-            return ExtractedText { pages: Vec::new(), pages_read: extracted.pages_read, truncated: extracted.truncated };
+            return ExtractedText {
+                pages: Vec::new(),
+                pages_read: extracted.pages_read,
+                truncated: extracted.truncated,
+            };
         }
         extracted
     }
@@ -183,7 +199,10 @@ impl TextExtractionService {
             JobType::Embedding,
             JobPriority::Embedding as i64,
             details! {"asset_id" => asset.id},
-            EnqueueOptions { asset_id: Some(asset.id.clone()), ..EnqueueOptions::default() },
+            EnqueueOptions {
+                asset_id: Some(asset.id.clone()),
+                ..EnqueueOptions::default()
+            },
         )
         .await?;
         Ok(())
@@ -224,7 +243,9 @@ mod tests {
             mime_type: &str,
             checkpoint: Option<Checkpoint>,
         ) -> Result<ExtractedText, DomainError> {
-            self.calls.lock().push((source_path.to_path_buf(), mime_type.to_string()));
+            self.calls
+                .lock()
+                .push((source_path.to_path_buf(), mime_type.to_string()));
             if let Some(checkpoint) = checkpoint {
                 checkpoint()?;
             }
@@ -259,7 +280,9 @@ mod tests {
     #[async_trait]
     impl PDFPageTextPort for FakePages {
         async fn save_page_text(&self, asset_id: &str, page_number: i64, text: &str) -> Result<(), DomainError> {
-            self.saved.lock().push((asset_id.to_string(), page_number, text.to_string()));
+            self.saved
+                .lock()
+                .push((asset_id.to_string(), page_number, text.to_string()));
             Ok(())
         }
     }
@@ -294,7 +317,10 @@ mod tests {
         if write_original {
             std::fs::write(dir.path().join("original.bin"), b"x").unwrap();
         }
-        let extractor = Arc::new(FakeExtractor { result, calls: Mutex::new(Vec::new()) });
+        let extractor = Arc::new(FakeExtractor {
+            result,
+            calls: Mutex::new(Vec::new()),
+        });
         let store = Arc::new(FakeStore::default());
         let jobs = Arc::new(FakeJobs::default());
         jobs.busy.lock().extend(busy.iter().copied());
@@ -303,7 +329,9 @@ mod tests {
         let service = TextExtractionService::new(
             Arc::new(FakeAssets::with(vec![asset])),
             Arc::new(FakeBlobRefs::with(vec![original])),
-            Arc::new(FakeResolver { root: dir.path().to_path_buf() }),
+            Arc::new(FakeResolver {
+                root: dir.path().to_path_buf(),
+            }),
             extractor.clone(),
             store.clone(),
             TextExtractionOptions {
@@ -315,11 +343,22 @@ mod tests {
                 index_recorder: Some(recorder.clone()),
             },
         );
-        Kit { service, extractor, store, jobs, pages, recorder, _dir: dir }
+        Kit {
+            service,
+            extractor,
+            store,
+            jobs,
+            pages,
+            recorder,
+            _dir: dir,
+        }
     }
 
     fn page(text: &str, page_number: Option<i64>) -> ExtractedPage {
-        ExtractedPage { text: text.to_string(), page_number }
+        ExtractedPage {
+            text: text.to_string(),
+            page_number,
+        }
     }
 
     /// Pages numbered from 1; `None` entries are blank pages (read, not kept).
@@ -336,7 +375,11 @@ mod tests {
     }
 
     fn doc() -> Asset {
-        asset(AssetKind::Document, Some(AssetOrigin::Device), ProcessingState::BlobStored)
+        asset(
+            AssetKind::Document,
+            Some(AssetOrigin::Device),
+            ProcessingState::BlobStored,
+        )
     }
 
     fn pdf(state: ProcessingState) -> Asset {
@@ -366,9 +409,16 @@ mod tests {
 
     #[test]
     fn extracted_pages_are_capped_in_order() {
-        let pages = vec![page(&"a".repeat(6), Some(1)), page(&"b".repeat(6), Some(2)), page(&"c".repeat(6), Some(3))];
+        let pages = vec![
+            page(&"a".repeat(6), Some(1)),
+            page(&"b".repeat(6), Some(2)),
+            page(&"c".repeat(6), Some(3)),
+        ];
         let (kept, cut) = cap_extracted_pages(pages.clone(), 9);
-        assert_eq!(kept.iter().map(|page| page.text.clone()).collect::<Vec<_>>(), vec!["a".repeat(6), "b".repeat(3)]);
+        assert_eq!(
+            kept.iter().map(|page| page.text.clone()).collect::<Vec<_>>(),
+            vec!["a".repeat(6), "b".repeat(3)]
+        );
         assert!(cut);
         let (all, cut) = cap_extracted_pages(pages.clone(), 18);
         assert_eq!(all, pages);
@@ -377,24 +427,42 @@ mod tests {
 
     #[tokio::test]
     async fn plain_text_is_stored_published_and_its_embedding_refreshed() {
-        let single = ExtractedText { pages: vec![page("hola mundo", None)], pages_read: 1, truncated: false };
+        let single = ExtractedText {
+            pages: vec![page("hola mundo", None)],
+            pages_read: 1,
+            truncated: false,
+        };
         let kit = kit(doc(), Ok(single), false, true, &[], true);
 
         let stored = kit.service.process_asset_text("asset_1").await.unwrap().unwrap();
 
         assert_eq!(stored.text(), "hola mundo");
         assert_eq!(kit.store.pages.lock()["asset_1"], vec![page("hola mundo", None)]);
-        assert_eq!(*kit.recorder.ocr.lock(), vec![("asset_1".to_string(), "hola mundo".to_string(), vec![])]);
+        assert_eq!(
+            *kit.recorder.ocr.lock(),
+            vec![("asset_1".to_string(), "hola mundo".to_string(), vec![])]
+        );
         assert!(kit.pages.saved.lock().is_empty());
         assert_eq!(
             kit.jobs.calls(),
-            vec![(JobType::Embedding, details! {"asset_id" => "asset_1"}, Some("asset_1".to_string()))]
+            vec![(
+                JobType::Embedding,
+                details! {"asset_id" => "asset_1"},
+                Some("asset_1".to_string())
+            )]
         );
     }
 
     #[tokio::test]
     async fn no_second_embedding_job_while_one_waits_and_none_with_embeddings_off() {
-        let waiting = kit(doc(), Ok(text(&[Some("hola")])), false, true, &[JobType::Embedding], true);
+        let waiting = kit(
+            doc(),
+            Ok(text(&[Some("hola")])),
+            false,
+            true,
+            &[JobType::Embedding],
+            true,
+        );
         waiting.service.process_asset_text("asset_1").await.unwrap();
         assert!(waiting.jobs.calls().is_empty());
 
@@ -406,7 +474,11 @@ mod tests {
 
     #[tokio::test]
     async fn telegram_and_peer_assets_are_never_read() {
-        for origin in [Some(AssetOrigin::TelegramInbox), Some(AssetOrigin::TelegramImport), None] {
+        for origin in [
+            Some(AssetOrigin::TelegramInbox),
+            Some(AssetOrigin::TelegramImport),
+            None,
+        ] {
             let kit = kit(
                 asset(AssetKind::Document, origin, ProcessingState::BlobStored),
                 Ok(text(&[Some("secreto")])),
@@ -453,7 +525,10 @@ mod tests {
 
         let stored = kit.service.process_asset_text("asset_1").await.unwrap().unwrap();
 
-        assert_eq!(stored.pages.iter().map(|page| page.page_number).collect::<Vec<_>>(), vec![Some(1), Some(3)]);
+        assert_eq!(
+            stored.pages.iter().map(|page| page.page_number).collect::<Vec<_>>(),
+            vec![Some(1), Some(3)]
+        );
         assert_eq!(
             *kit.pages.saved.lock(),
             vec![
@@ -474,7 +549,14 @@ mod tests {
     #[tokio::test]
     async fn a_near_empty_text_layer_is_left_to_ocr_when_ocr_is_on() {
         let scan = text(&[Some("1"), Some("2"), Some("3")]);
-        let with_ocr = kit(pdf(ProcessingState::BlobStored), Ok(scan.clone()), true, true, &[], true);
+        let with_ocr = kit(
+            pdf(ProcessingState::BlobStored),
+            Ok(scan.clone()),
+            true,
+            true,
+            &[],
+            true,
+        );
         let stored = with_ocr.service.process_asset_text("asset_1").await.unwrap().unwrap();
         assert!(stored.empty());
         assert!(with_ocr.store.pages.lock().is_empty());
@@ -484,8 +566,10 @@ mod tests {
 
         let without_ocr = kit(pdf(ProcessingState::BlobStored), Ok(scan), false, false, &[], true);
         without_ocr.service.process_asset_text("asset_1").await.unwrap();
-        let texts: Vec<String> =
-            without_ocr.store.pages.lock()["asset_1"].iter().map(|page| page.text.clone()).collect();
+        let texts: Vec<String> = without_ocr.store.pages.lock()["asset_1"]
+            .iter()
+            .map(|page| page.text.clone())
+            .collect();
         assert_eq!(texts, vec!["1", "2", "3"]);
     }
 
@@ -510,9 +594,10 @@ mod tests {
     async fn bounded_runs_stop_at_the_extractor_checkpoints() {
         let kit = kit(doc(), Ok(text(&[Some("hola")])), false, false, &[], true);
         let clock: crate::work_budget::MonotonicFn = Arc::new(|| 1.0);
-        let error = crate::work_budget::work_deadline(Some(0.0), Some(clock), kit.service.process_asset_text("asset_1"))
-            .await
-            .unwrap_err();
+        let error =
+            crate::work_budget::work_deadline(Some(0.0), Some(clock), kit.service.process_asset_text("asset_1"))
+                .await
+                .unwrap_err();
         assert!(crate::work_budget::is_work_budget_exceeded(&error));
         assert_eq!(*kit.store.writes.lock(), 0);
         assert_eq!(json!(error.code), json!("work_budget_exceeded"));

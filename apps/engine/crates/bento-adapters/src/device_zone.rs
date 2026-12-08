@@ -12,7 +12,12 @@ pub const LOCALTIME: &str = "/etc/localtime";
 const ZONEINFO_MARKER: &str = "zoneinfo";
 
 /// Python's default `zoneinfo.TZPATH` on POSIX: where the system time zone database is looked up.
-const TZPATH: &[&str] = &["/usr/share/zoneinfo", "/usr/lib/zoneinfo", "/usr/share/lib/zoneinfo", "/etc/zoneinfo"];
+const TZPATH: &[&str] = &[
+    "/usr/share/zoneinfo",
+    "/usr/lib/zoneinfo",
+    "/usr/share/lib/zoneinfo",
+    "/etc/zoneinfo",
+];
 
 /// `TZ` env var, then the `/etc/localtime` symlink target under a `zoneinfo` directory, else None.
 ///
@@ -95,7 +100,10 @@ fn normpath(path: &Path) -> PathBuf {
 
 /// `/usr/share/zoneinfo/America/Bogota` -> `America/Bogota` (last `zoneinfo` path segment wins).
 fn zone_from_path(path: &Path) -> Option<String> {
-    let parts: Vec<String> = path.components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect();
+    let parts: Vec<String> = path
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect();
     let index = parts.iter().rposition(|part| part == ZONEINFO_MARKER)?;
     let mut rest = &parts[index + 1..];
     // Some distributions keep `posix/` and `right/` copies of the database.
@@ -114,7 +122,10 @@ fn valid(name: Option<String>) -> Option<String> {
     if name.contains('\\') || name.contains('\0') {
         return None;
     }
-    TZPATH.iter().any(|root| is_tzif(&Path::new(root).join(&name))).then_some(name)
+    TZPATH
+        .iter()
+        .any(|root| is_tzif(&Path::new(root).join(&name)))
+        .then_some(name)
 }
 
 /// A regular file in the TZif format (what `zoneinfo.ZoneInfo` accepts).
@@ -140,7 +151,12 @@ mod tests {
     }
 
     fn environ(pairs: &[(&str, &str)]) -> Option<HashMap<String, String>> {
-        Some(pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect())
+        Some(
+            pairs
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect(),
+        )
     }
 
     /// The tests need the system time zone database, like the Python ones.
@@ -169,7 +185,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let missing = tmp.path().join("none");
         assert_eq!(
-            SystemTimeZone::new(environ(&[("TZ", ":Europe/Madrid")]), missing.clone()).current_zone().as_deref(),
+            SystemTimeZone::new(environ(&[("TZ", ":Europe/Madrid")]), missing.clone())
+                .current_zone()
+                .as_deref(),
             Some("Europe/Madrid")
         );
         assert_eq!(
@@ -188,7 +206,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let localtime = link(tmp.path(), "/usr/share/zoneinfo/posix/America/Santiago");
         assert_eq!(
-            SystemTimeZone::new(environ(&[("TZ", "Mars/Olympus")]), localtime).current_zone().as_deref(),
+            SystemTimeZone::new(environ(&[("TZ", "Mars/Olympus")]), localtime)
+                .current_zone()
+                .as_deref(),
             Some("America/Santiago")
         );
     }
@@ -199,16 +219,28 @@ mod tests {
         let plain = tmp.path().join("localtime");
         std::fs::write(&plain, b"TZif").unwrap();
         assert_eq!(SystemTimeZone::new(environ(&[]), plain).current_zone(), None);
-        assert_eq!(SystemTimeZone::new(environ(&[("TZ", "")]), tmp.path().join("missing")).current_zone(), None);
+        assert_eq!(
+            SystemTimeZone::new(environ(&[("TZ", "")]), tmp.path().join("missing")).current_zone(),
+            None
+        );
         let other = tmp.path().join("other");
         std::fs::create_dir(&other).unwrap();
-        assert_eq!(SystemTimeZone::new(environ(&[]), link(&other, "/somewhere/else")).current_zone(), None);
+        assert_eq!(
+            SystemTimeZone::new(environ(&[]), link(&other, "/somewhere/else")).current_zone(),
+            None
+        );
     }
 
     #[test]
     fn zone_from_path_takes_the_last_zoneinfo_segment() {
-        assert_eq!(zone_from_path(Path::new("/usr/share/zoneinfo/America/Bogota")).as_deref(), Some("America/Bogota"));
-        assert_eq!(zone_from_path(Path::new("/x/zoneinfo/right/UTC")).as_deref(), Some("UTC"));
+        assert_eq!(
+            zone_from_path(Path::new("/usr/share/zoneinfo/America/Bogota")).as_deref(),
+            Some("America/Bogota")
+        );
+        assert_eq!(
+            zone_from_path(Path::new("/x/zoneinfo/right/UTC")).as_deref(),
+            Some("UTC")
+        );
         assert_eq!(zone_from_path(Path::new("/usr/share/zoneinfo")), None);
         assert_eq!(zone_from_path(Path::new("/etc/elsewhere")), None);
         assert_eq!(valid(Some("../etc/passwd".to_string())), None);

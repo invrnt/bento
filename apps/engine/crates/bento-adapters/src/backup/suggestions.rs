@@ -14,8 +14,9 @@ use super::scanner::is_ignored_name;
 
 pub const SAMPLE_MAX_FILES: i64 = 200;
 pub const SAMPLE_MAX_ENTRIES: i64 = 5_000;
-pub const SAMPLE_EXTENSIONS: [&str; 10] =
-    [".jpg", ".jpeg", ".heic", ".heif", ".tif", ".tiff", ".dng", ".png", ".webp", ".avif"];
+pub const SAMPLE_EXTENSIONS: [&str; 10] = [
+    ".jpg", ".jpeg", ".heic", ".heif", ".tif", ".tiff", ".dng", ".png", ".webp", ".avif",
+];
 
 /// Suggestion kinds in Python dict order (`_DEFAULT_NAMES`).
 const DEFAULT_NAMES: [(BackupSuggestionKind, &str); 4] = [
@@ -72,7 +73,11 @@ impl OsBackupSuggestions {
                 .or_else(dirs::home_dir)
                 .unwrap_or_else(|| PathBuf::from("~"))
         });
-        Self { environ, platform: platform.unwrap_or(current_platform()).to_owned(), home }
+        Self {
+            environ,
+            platform: platform.unwrap_or(current_platform()).to_owned(),
+            home,
+        }
     }
 
     pub fn suggestions(&self) -> Vec<BackupSuggestion> {
@@ -91,7 +96,10 @@ impl OsBackupSuggestions {
                 let (camera, sampled) = sample_camera_files(&resolved, SAMPLE_MAX_FILES, SAMPLE_MAX_ENTRIES);
                 items.push(BackupSuggestion {
                     path: resolved.to_string_lossy().into_owned(),
-                    label: resolved.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
+                    label: resolved
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
                     kind,
                     bucket_id: None,
                     count: None,
@@ -133,7 +141,10 @@ impl OsBackupSuggestions {
                 .collect();
         }
         if self.platform == "darwin" {
-            return DEFAULT_NAMES.iter().map(|(kind, name)| (*kind, vec![self.home.join(name)])).collect();
+            return DEFAULT_NAMES
+                .iter()
+                .map(|(kind, name)| (*kind, vec![self.home.join(name)]))
+                .collect();
         }
         let xdg = self.xdg_user_dirs();
         DEFAULT_NAMES
@@ -303,12 +314,16 @@ fn has_camera_exif(path: &Path) -> bool {
         return false;
     };
     [exif::Tag::Make, exif::Tag::Model].into_iter().any(|tag| {
-        exif.get_field(tag, exif::In::PRIMARY).is_some_and(|field| match &field.value {
-            exif::Value::Ascii(values) => values
-                .iter()
-                .any(|bytes| !String::from_utf8_lossy(bytes).trim_matches(char::from(0)).trim().is_empty()),
-            other => !other.display_as(tag).to_string().trim().is_empty(),
-        })
+        exif.get_field(tag, exif::In::PRIMARY)
+            .is_some_and(|field| match &field.value {
+                exif::Value::Ascii(values) => values.iter().any(|bytes| {
+                    !String::from_utf8_lossy(bytes)
+                        .trim_matches(char::from(0))
+                        .trim()
+                        .is_empty()
+                }),
+                other => !other.display_as(tag).to_string().trim().is_empty(),
+            })
     })
 }
 
@@ -344,7 +359,10 @@ mod tests {
         );
         let pictures = &items[&BackupSuggestionKind::Pictures];
         assert_eq!(pictures.label, "Imágenes");
-        assert_eq!(pictures.path, std::fs::canonicalize(home.join("Imágenes")).unwrap().to_string_lossy());
+        assert_eq!(
+            pictures.path,
+            std::fs::canonicalize(home.join("Imágenes")).unwrap().to_string_lossy()
+        );
 
         std::fs::create_dir(home.join("Pictures")).unwrap();
         let mac: HashSet<BackupSuggestionKind> =
@@ -353,7 +371,10 @@ mod tests {
                 .into_iter()
                 .map(|item| item.kind)
                 .collect();
-        assert_eq!(mac, HashSet::from([BackupSuggestionKind::Pictures, BackupSuggestionKind::Downloads]));
+        assert_eq!(
+            mac,
+            HashSet::from([BackupSuggestionKind::Pictures, BackupSuggestionKind::Downloads])
+        );
 
         let profile = tmp.path().join("Users/ana");
         std::fs::create_dir_all(profile.join("Desktop")).unwrap();
@@ -390,13 +411,19 @@ mod tests {
         std::fs::write(camera.join("meme.jpg"), b"x").unwrap();
         std::fs::write(camera.join("notes.txt"), b"x").unwrap();
         // No readable EXIF in these files: sampled, never counted as camera images.
-        assert_eq!(sample_camera_files(&camera, SAMPLE_MAX_FILES, SAMPLE_MAX_ENTRIES), (0, 10));
+        assert_eq!(
+            sample_camera_files(&camera, SAMPLE_MAX_FILES, SAMPLE_MAX_ENTRIES),
+            (0, 10)
+        );
         assert_eq!(sample_camera_files(&camera, 3, SAMPLE_MAX_ENTRIES).1, 3);
     }
 
     #[test]
     fn shlex_split_handles_quotes() {
-        assert_eq!(shlex_split("\"$HOME/My Pictures\"").unwrap(), vec!["$HOME/My Pictures".to_owned()]);
+        assert_eq!(
+            shlex_split("\"$HOME/My Pictures\"").unwrap(),
+            vec!["$HOME/My Pictures".to_owned()]
+        );
         assert_eq!(shlex_split("a 'b c'").unwrap(), vec!["a".to_owned(), "b c".to_owned()]);
         assert!(shlex_split("\"open").is_none());
     }

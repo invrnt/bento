@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use bento_ports::device::{NotifierEvent, NotifierPort};
 
-use crate::android::bridge::{call, BridgeException};
+use crate::android::bridge::{BridgeException, call};
 use crate::device::RateLimitedNotifier;
 
 const LOGGER: &str = "bento.android.notifier";
@@ -53,7 +53,7 @@ pub fn android_notifier(bridge: Arc<dyn NotifierBridge>) -> RateLimitedNotifier 
 
 #[cfg(test)]
 mod tests {
-    use bento_ports::device::{transfer_finished, transfer_progress, TransferProgressOptions};
+    use bento_ports::device::{TransferProgressOptions, transfer_finished, transfer_progress};
     use parking_lot::Mutex;
     use serde_json::Value;
 
@@ -66,7 +66,9 @@ mod tests {
 
     impl NotifierBridge for FakeNotifier {
         fn emit(&self, event: String, payload_json: String) -> Result<(), BridgeException> {
-            self.events.lock().push((event, serde_json::from_str(&payload_json).unwrap()));
+            self.events
+                .lock()
+                .push((event, serde_json::from_str(&payload_json).unwrap()));
             Ok(())
         }
     }

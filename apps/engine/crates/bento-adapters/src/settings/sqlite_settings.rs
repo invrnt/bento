@@ -18,7 +18,7 @@ use bento_ports::settings::SettingsRepositoryPort;
 
 use crate::db::engine::{Database, DbError};
 use crate::db::models::{
-    format_datetime, get_model, query_models, Model, SettingModel, SettingSecretReferenceModel, SettingsMetaModel,
+    Model, SettingModel, SettingSecretReferenceModel, SettingsMetaModel, format_datetime, get_model, query_models,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -62,7 +62,11 @@ fn is_secret(key: &str) -> Option<bool> {
 
 impl SQLiteSettingsRepository {
     pub fn new(db: Database, clock: Arc<dyn ClockPort>, defaults: Option<SettingsDefaults>) -> Self {
-        Self { db, clock, defaults: defaults.unwrap_or_default() }
+        Self {
+            db,
+            clock,
+            defaults: defaults.unwrap_or_default(),
+        }
     }
 
     pub fn load_sync(&self) -> Result<PersistedSettings, DbError> {
@@ -72,11 +76,24 @@ impl SQLiteSettingsRepository {
                 .map(|setting| (setting.key, setting.value))
                 .collect();
             let meta = get_model::<SettingsMetaModel>(conn, &[Value::Integer(1)])?;
-            let secret_references = query_models::<SettingSecretReferenceModel>(conn, &SettingSecretReferenceModel::select_sql(), &[])?
-                .into_iter()
-                .map(|item| (item.key, SecretReferenceMutation { reference: item.reference, configured: item.configured }))
-                .collect();
-            Ok(PersistedSettings { revision: meta.map(|meta| meta.revision).unwrap_or(0), values, secret_references })
+            let secret_references =
+                query_models::<SettingSecretReferenceModel>(conn, &SettingSecretReferenceModel::select_sql(), &[])?
+                    .into_iter()
+                    .map(|item| {
+                        (
+                            item.key,
+                            SecretReferenceMutation {
+                                reference: item.reference,
+                                configured: item.configured,
+                            },
+                        )
+                    })
+                    .collect();
+            Ok(PersistedSettings {
+                revision: meta.map(|meta| meta.revision).unwrap_or(0),
+                values,
+                secret_references,
+            })
         })
     }
 
@@ -86,8 +103,11 @@ impl SQLiteSettingsRepository {
         values: &HashMap<String, String>,
         secret_references: &HashMap<String, SecretReferenceMutation>,
     ) -> Result<PersistedSettings, DomainError> {
-        let mut secret_value_keys: Vec<String> =
-            values.keys().filter(|key| is_secret(key) == Some(true)).cloned().collect();
+        let mut secret_value_keys: Vec<String> = values
+            .keys()
+            .filter(|key| is_secret(key) == Some(true))
+            .cloned()
+            .collect();
         if !secret_value_keys.is_empty() {
             secret_value_keys.sort();
             return Err(DomainError::validation_failed(
@@ -100,7 +120,8 @@ impl SQLiteSettingsRepository {
             .filter(|(key, mutation)| {
                 let reference = mutation.reference.as_deref().unwrap_or("");
                 is_secret(key) != Some(true)
-                    || (mutation.configured && !(reference.starts_with("secure:") || reference.starts_with("desktop-secret:")))
+                    || (mutation.configured
+                        && !(reference.starts_with("secure:") || reference.starts_with("desktop-secret:")))
                     || (!mutation.configured && mutation.reference.is_some())
             })
             .map(|(key, _)| key.clone())
@@ -117,11 +138,18 @@ impl SQLiteSettingsRepository {
             let meta = get_model::<SettingsMetaModel>(session.conn(), &[Value::Integer(1)])?;
             let current_revision = meta.as_ref().map(|meta| meta.revision).unwrap_or(0);
             if meta.is_none() {
-                session.insert_model(&SettingsMetaModel { id: 1, revision: 0, updated_at: now })?;
+                session.insert_model(&SettingsMetaModel {
+                    id: 1,
+                    revision: 0,
+                    updated_at: now,
+                })?;
             }
             let claimed = session.update_where(
                 SettingsMetaModel::TABLE,
-                &[("revision", Value::Integer(expected_revision + 1)), ("updated_at", Value::Text(format_datetime(&now)))],
+                &[
+                    ("revision", Value::Integer(expected_revision + 1)),
+                    ("updated_at", Value::Text(format_datetime(&now))),
+                ],
                 "id = 1 AND revision = ?",
                 &[Value::Integer(expected_revision)],
             )?;
@@ -135,7 +163,11 @@ impl SQLiteSettingsRepository {
             let mut keys: Vec<&String> = values.keys().collect();
             keys.sort();
             for key in keys {
-                session.merge_model(&SettingModel { key: key.clone(), value: values[key].clone(), updated_at: now })?;
+                session.merge_model(&SettingModel {
+                    key: key.clone(),
+                    value: values[key].clone(),
+                    updated_at: now,
+                })?;
             }
             let mut reference_keys: Vec<&String> = secret_references.keys().collect();
             reference_keys.sort();
@@ -149,7 +181,11 @@ impl SQLiteSettingsRepository {
                         updated_at: now,
                     })?;
                 } else {
-                    session.delete_where(SettingSecretReferenceModel::TABLE, "\"key\" = ?", &[Value::Text(key.clone())])?;
+                    session.delete_where(
+                        SettingSecretReferenceModel::TABLE,
+                        "\"key\" = ?",
+                        &[Value::Text(key.clone())],
+                    )?;
                 }
             }
             Ok(())
@@ -186,7 +222,11 @@ impl SQLiteSettingsRepository {
         }
         let now = self.clock.now();
         self.db.transaction(|session| {
-            session.merge_model(&SettingModel { key: key.to_string(), value: value.to_string(), updated_at: now })
+            session.merge_model(&SettingModel {
+                key: key.to_string(),
+                value: value.to_string(),
+                updated_at: now,
+            })
         })?;
         Ok(())
     }
@@ -224,7 +264,10 @@ fn bool_value(raw: Option<&str>, default: bool) -> bool {
     };
     match stored_value(raw) {
         JsonValue::Bool(value) => value,
-        other => matches!(python_str(&other).trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"),
+        other => matches!(
+            python_str(&other).trim().to_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        ),
     }
 }
 
@@ -233,7 +276,10 @@ fn int_value(raw: Option<&str>, default: i64) -> i64 {
         return default;
     };
     match stored_value(raw) {
-        JsonValue::Number(number) => number.as_i64().or_else(|| number.as_f64().map(|value| value.trunc() as i64)).unwrap_or(default),
+        JsonValue::Number(number) => number
+            .as_i64()
+            .or_else(|| number.as_f64().map(|value| value.trunc() as i64))
+            .unwrap_or(default),
         JsonValue::Bool(value) => i64::from(value),
         JsonValue::String(text) => text.trim().parse().unwrap_or(default),
         _ => default,
@@ -277,7 +323,7 @@ impl SettingsRepositoryPort for SQLiteSettingsRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::{migrated_database, now, FixedClock};
+    use crate::db::test_support::{FixedClock, migrated_database, now};
     use bento_domain::errors::{SETTINGS_REVISION_CONFLICT, VALIDATION_FAILED};
 
     #[tokio::test]
@@ -290,22 +336,36 @@ mod tests {
                 &HashMap::from([("worker_concurrency".to_string(), "2".to_string())]),
                 &HashMap::from([(
                     "telegram_api_hash".to_string(),
-                    SecretReferenceMutation { reference: Some("secure:telegram-token".into()), configured: true },
+                    SecretReferenceMutation {
+                        reference: Some("secure:telegram-token".into()),
+                        configured: true,
+                    },
                 )]),
             )
             .await
             .unwrap();
         assert_eq!(first.revision, 1);
-        assert_eq!(first.values, HashMap::from([("worker_concurrency".to_string(), "2".to_string())]));
+        assert_eq!(
+            first.values,
+            HashMap::from([("worker_concurrency".to_string(), "2".to_string())])
+        );
         assert!(first.secret_references["telegram_api_hash"].configured);
 
         let conflict = repository
-            .compare_and_set(0, &HashMap::from([("worker_concurrency".to_string(), "3".to_string())]), &HashMap::new())
+            .compare_and_set(
+                0,
+                &HashMap::from([("worker_concurrency".to_string(), "3".to_string())]),
+                &HashMap::new(),
+            )
             .await
             .unwrap_err();
         assert_eq!(conflict.code, SETTINGS_REVISION_CONFLICT);
         let secret = repository
-            .compare_and_set(1, &HashMap::from([("telegram_api_hash".to_string(), "top-secret-value".to_string())]), &HashMap::new())
+            .compare_and_set(
+                1,
+                &HashMap::from([("telegram_api_hash".to_string(), "top-secret-value".to_string())]),
+                &HashMap::new(),
+            )
             .await
             .unwrap_err();
         assert_eq!(secret.code, VALIDATION_FAILED);
@@ -344,7 +404,10 @@ mod tests {
         assert_eq!(public.worker_concurrency, 2);
         assert_eq!(
             public.data_paths,
-            HashMap::from([("db".to_string(), "data/db".to_string()), ("journal".to_string(), "data/journal".to_string())])
+            HashMap::from([
+                ("db".to_string(), "data/db".to_string()),
+                ("journal".to_string(), "data/journal".to_string())
+            ])
         );
     }
 }

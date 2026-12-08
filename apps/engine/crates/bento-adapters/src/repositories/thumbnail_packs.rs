@@ -13,9 +13,7 @@ use bento_ports::thumbnail_packs::{
 };
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{
-    query_models, read_column, BlobRefModel, Model, ThumbnailPackEntryModel, ThumbnailPackModel,
-};
+use crate::db::models::{BlobRefModel, Model, ThumbnailPackEntryModel, ThumbnailPackModel, query_models, read_column};
 use crate::repositories::mappers::{blob_refs_with_parts, merge_blob_ref};
 
 #[derive(Clone)]
@@ -71,7 +69,11 @@ impl SQLiteThumbnailPackCatalog {
                 asset_id: entry.asset_id,
                 width: entry.width,
                 height: entry.height,
-                fmt: entry.format.as_deref().filter(|format| !format.is_empty()).map(|format| PackFormat::from_label(Some(format))),
+                fmt: entry
+                    .format
+                    .as_deref()
+                    .filter(|format| !format.is_empty())
+                    .map(|format| PackFormat::from_label(Some(format))),
                 payload_offset: entry.payload_offset,
                 byte_offset: entry.byte_offset,
                 byte_length: entry.byte_length,
@@ -80,7 +82,11 @@ impl SQLiteThumbnailPackCatalog {
     }
 
     /// Assets of one space with a stored thumbnail not yet covered by any active pack, newest `taken_local` first.
-    pub fn unpacked_candidates_sync(&self, limit: i64, space_id: &str) -> Result<Vec<UnpackedThumbnailCandidate>, DbError> {
+    pub fn unpacked_candidates_sync(
+        &self,
+        limit: i64,
+        space_id: &str,
+    ) -> Result<Vec<UnpackedThumbnailCandidate>, DbError> {
         self.db.with_conn(|conn| {
             let sql = format!(
                 "SELECT assets.id, assets.taken_local, thumbnails.width, thumbnails.height, thumbnails.created_at, {} \
@@ -138,14 +144,20 @@ impl SQLiteThumbnailPackCatalog {
                     Some(_) => {}
                 }
             }
-            Ok(order.into_iter().filter_map(|asset_id| chosen.remove(&asset_id).map(|item| item.1)).collect())
+            Ok(order
+                .into_iter()
+                .filter_map(|asset_id| chosen.remove(&asset_id).map(|item| item.1))
+                .collect())
         })
     }
 
     pub fn has_any_pack_sync(&self) -> Result<bool, DbError> {
         self.db.with_conn(|conn| {
-            let count: i64 =
-                conn.query_row("SELECT count(*) FROM thumbnail_packs WHERE deleted_at IS NULL", [], |row| row.get(0))?;
+            let count: i64 = conn.query_row(
+                "SELECT count(*) FROM thumbnail_packs WHERE deleted_at IS NULL",
+                [],
+                |row| row.get(0),
+            )?;
             Ok(count > 0)
         })
     }
@@ -170,9 +182,17 @@ impl SQLiteThumbnailPackCatalog {
         })
     }
 
-    pub fn populate_offsets_sync(&self, pack_id: &str, entries: &[PackIndexEntry], payload_offset: i64) -> Result<(), DbError> {
+    pub fn populate_offsets_sync(
+        &self,
+        pack_id: &str,
+        entries: &[PackIndexEntry],
+        payload_offset: i64,
+    ) -> Result<(), DbError> {
         self.db.transaction(|session| {
-            let sql = format!("{} WHERE thumbnail_pack_entries.pack_id = ?", ThumbnailPackEntryModel::select_sql());
+            let sql = format!(
+                "{} WHERE thumbnail_pack_entries.pack_id = ?",
+                ThumbnailPackEntryModel::select_sql()
+            );
             let existing: HashMap<String, ThumbnailPackEntryModel> =
                 query_models::<ThumbnailPackEntryModel>(session.conn(), &sql, &[Value::Text(pack_id.to_string())])?
                     .into_iter()
@@ -203,7 +223,10 @@ impl SQLiteThumbnailPackCatalog {
             );
             let mut statement = conn.prepare(&sql)?;
             let rows = statement.query_map([limit.max(1)], |row| {
-                Ok((ThumbnailPackModel::from_row_at(row, 0)?, BlobRefModel::from_row_at(row, pack_columns)?))
+                Ok((
+                    ThumbnailPackModel::from_row_at(row, 0)?,
+                    BlobRefModel::from_row_at(row, pack_columns)?,
+                ))
             })?;
             let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
             let models: Vec<BlobRefModel> = rows.iter().map(|row| row.1.clone()).collect();
@@ -227,7 +250,11 @@ impl ThumbnailPackCatalogPort for SQLiteThumbnailPackCatalog {
         Ok(self.lookup_for_asset_sync(asset_id)?)
     }
 
-    async fn unpacked_candidates(&self, limit: i64, space_id: &str) -> Result<Vec<UnpackedThumbnailCandidate>, DomainError> {
+    async fn unpacked_candidates(
+        &self,
+        limit: i64,
+        space_id: &str,
+    ) -> Result<Vec<UnpackedThumbnailCandidate>, DomainError> {
         Ok(self.unpacked_candidates_sync(limit, space_id)?)
     }
 
@@ -239,7 +266,12 @@ impl ThumbnailPackCatalogPort for SQLiteThumbnailPackCatalog {
         Ok(self.save_pack_sync(pack)?)
     }
 
-    async fn populate_offsets(&self, pack_id: &str, entries: &[PackIndexEntry], payload_offset: i64) -> Result<(), DomainError> {
+    async fn populate_offsets(
+        &self,
+        pack_id: &str,
+        entries: &[PackIndexEntry],
+        payload_offset: i64,
+    ) -> Result<(), DomainError> {
         Ok(self.populate_offsets_sync(pack_id, entries, payload_offset)?)
     }
 
@@ -251,7 +283,7 @@ impl ThumbnailPackCatalogPort for SQLiteThumbnailPackCatalog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::{make_asset, migrated_database, now, SHA};
+    use crate::db::test_support::{SHA, make_asset, migrated_database, now};
     use crate::repositories::assets::SQLiteAssetRepository;
     use bento_domain::assets::{AssetKind, AssetMode};
     use bento_domain::security::{EncryptionMetadata, EncryptionMode};
@@ -290,7 +322,10 @@ mod tests {
     async fn packs_cover_thumbnails_and_are_found_by_asset() {
         let (_dir, db) = migrated_database();
         let assets = SQLiteAssetRepository::new(db.clone());
-        assets.add(&make_asset("asset_1", SHA, None, AssetKind::Image, AssetMode::Photos)).await.unwrap();
+        assets
+            .add(&make_asset("asset_1", SHA, None, AssetKind::Image, AssetMode::Photos))
+            .await
+            .unwrap();
         let catalog = SQLiteThumbnailPackCatalog::new(db.clone());
         db.transaction(|session| {
             merge_blob_ref(session, &blob("thumb_1", BlobKind::Thumbnail, Some("asset_1")), now())?;
@@ -303,9 +338,19 @@ mod tests {
         .unwrap();
         assert!(!catalog.has_any_pack().await.unwrap());
         let candidates = catalog.unpacked_candidates(500, PERSONAL_SPACE_ID).await.unwrap();
-        assert_eq!(candidates.iter().map(|item| item.asset_id.as_str()).collect::<Vec<_>>(), vec!["asset_1"]);
+        assert_eq!(
+            candidates.iter().map(|item| item.asset_id.as_str()).collect::<Vec<_>>(),
+            vec!["asset_1"]
+        );
 
-        let entry = PackIndexEntry { asset_id: "asset_1".into(), width: 256, height: 256, fmt: PackFormat::from_label(Some("webp")), offset: 0, length: 100 };
+        let entry = PackIndexEntry {
+            asset_id: "asset_1".into(),
+            width: 256,
+            height: 256,
+            fmt: PackFormat::from_label(Some("webp")),
+            offset: 0,
+            length: 100,
+        };
         let pack = SavePack {
             pack_id: "pack_1".into(),
             blob_ref: blob("pack_blob", BlobKind::ThumbnailPack, None),
@@ -317,13 +362,22 @@ mod tests {
         };
         catalog.save_pack(&pack).await.unwrap();
         assert!(catalog.has_any_pack().await.unwrap());
-        assert!(catalog.unpacked_candidates(500, PERSONAL_SPACE_ID).await.unwrap().is_empty());
+        assert!(
+            catalog
+                .unpacked_candidates(500, PERSONAL_SPACE_ID)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         let lookup = catalog.lookup_for_asset("asset_1").await.unwrap().unwrap();
         assert_eq!(lookup.pack_id, "pack_1");
         assert_eq!(lookup.payload_offset, Some(64));
         assert_eq!(lookup.blob_ref.id, "pack_blob");
 
-        catalog.populate_offsets("pack_1", &[PackIndexEntry { length: 120, ..entry }], 80).await.unwrap();
+        catalog
+            .populate_offsets("pack_1", &[PackIndexEntry { length: 120, ..entry }], 80)
+            .await
+            .unwrap();
         let lookup = catalog.lookup_for_asset("asset_1").await.unwrap().unwrap();
         assert_eq!((lookup.payload_offset, lookup.byte_length), (Some(80), Some(120)));
         let newest = catalog.newest_packs(4).await.unwrap();

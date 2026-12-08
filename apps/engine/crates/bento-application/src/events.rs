@@ -21,7 +21,7 @@ use tokio::sync::mpsc;
 use bento_domain::errors::DomainError;
 use bento_domain::events::ChangeTopic;
 
-use crate::work_budget::{default_monotonic, default_sleep, MonotonicFn, SleepFn};
+use crate::work_budget::{MonotonicFn, SleepFn, default_monotonic, default_sleep};
 
 pub use bento_ports::events::ChangeSignaturesPort;
 
@@ -38,7 +38,10 @@ pub struct ChangeEvent {
 
 impl ChangeEvent {
     pub fn new(kind: &str, topics: Vec<ChangeTopic>) -> Self {
-        Self { kind: kind.to_string(), topics }
+        Self {
+            kind: kind.to_string(),
+            topics,
+        }
     }
 }
 
@@ -58,7 +61,10 @@ pub struct StreamOptions {
 
 impl Default for StreamOptions {
     fn default() -> Self {
-        Self { max_seconds: MAX_STREAM_SECONDS, disconnected: None }
+        Self {
+            max_seconds: MAX_STREAM_SECONDS,
+            disconnected: None,
+        }
     }
 }
 
@@ -92,7 +98,11 @@ pub struct LibraryEventsService {
 
 enum Phase {
     Start,
-    Watching { started: f64, last_sent: f64, previous: HashMap<ChangeTopic, String> },
+    Watching {
+        started: f64,
+        last_sent: f64,
+        previous: HashMap<ChangeTopic, String>,
+    },
     Done,
 }
 
@@ -148,12 +158,20 @@ impl LibraryEventsService {
                 return match self.signatures.signatures(watched).await {
                     Ok(previous) => Some((
                         Ok(ChangeEvent::new(READY, sorted_topics(watched.iter()))),
-                        Phase::Watching { started, last_sent: started, previous },
+                        Phase::Watching {
+                            started,
+                            last_sent: started,
+                            previous,
+                        },
                     )),
                     Err(error) => Some((Err(error), Phase::Done)),
                 };
             }
-            Phase::Watching { started, last_sent, previous } => (started, last_sent, previous),
+            Phase::Watching {
+                started,
+                last_sent,
+                previous,
+            } => (started, last_sent, previous),
         };
         while (self.monotonic)() - started < options.max_seconds {
             (self.sleep)(self.interval).await;
@@ -166,22 +184,33 @@ impl LibraryEventsService {
                 Ok(current) => current,
                 Err(error) => return Some((Err(error), Phase::Done)),
             };
-            let changed =
-                sorted_topics(watched.iter().filter(|topic| current.get(*topic) != previous.get(*topic)));
+            let changed = sorted_topics(
+                watched
+                    .iter()
+                    .filter(|topic| current.get(*topic) != previous.get(*topic)),
+            );
             previous = current;
             let now = (self.monotonic)();
             if !changed.is_empty() {
                 last_sent = now;
                 return Some((
                     Ok(ChangeEvent::new(CHANGE, changed)),
-                    Phase::Watching { started, last_sent, previous },
+                    Phase::Watching {
+                        started,
+                        last_sent,
+                        previous,
+                    },
                 ));
             }
             if now - last_sent >= self.heartbeat {
                 last_sent = now;
                 return Some((
                     Ok(ChangeEvent::new(HEARTBEAT, Vec::new())),
-                    Phase::Watching { started, last_sent, previous },
+                    Phase::Watching {
+                        started,
+                        last_sent,
+                        previous,
+                    },
                 ));
             }
         }
@@ -232,22 +261,30 @@ mod tests {
         fn new(script: Vec<Vec<(ChangeTopic, &str)>>) -> Arc<Self> {
             let script = script
                 .into_iter()
-                .map(|entries| entries.into_iter().map(|(topic, value)| (topic, value.to_string())).collect())
+                .map(|entries| {
+                    entries
+                        .into_iter()
+                        .map(|(topic, value)| (topic, value.to_string()))
+                        .collect()
+                })
                 .collect();
-            Arc::new(Self { script, calls: Mutex::new(0) })
+            Arc::new(Self {
+                script,
+                calls: Mutex::new(0),
+            })
         }
     }
 
     #[async_trait]
     impl ChangeSignaturesPort for Signatures {
-        async fn signatures(
-            &self,
-            topics: &HashSet<ChangeTopic>,
-        ) -> Result<HashMap<ChangeTopic, String>, DomainError> {
+        async fn signatures(&self, topics: &HashSet<ChangeTopic>) -> Result<HashMap<ChangeTopic, String>, DomainError> {
             let mut calls = self.calls.lock();
             let value = &self.script[(*calls).min(self.script.len() - 1)];
             *calls += 1;
-            Ok(topics.iter().map(|topic| (topic.clone(), value.get(topic).cloned().unwrap_or_default())).collect())
+            Ok(topics
+                .iter()
+                .map(|topic| (topic.clone(), value.get(topic).cloned().unwrap_or_default()))
+                .collect())
         }
     }
 
@@ -281,7 +318,11 @@ mod tests {
         topics: Option<Vec<ChangeTopic>>,
         options: StreamOptions,
     ) -> Vec<ChangeEvent> {
-        service.stream(topics, options).map(|item| item.unwrap()).collect().await
+        service
+            .stream(topics, options)
+            .map(|item| item.unwrap())
+            .collect()
+            .await
     }
 
     #[tokio::test]
@@ -299,7 +340,10 @@ mod tests {
         let events = collect(
             &service,
             Some(vec![library.clone(), jobs.clone()]),
-            StreamOptions { max_seconds: 8.0, disconnected: None },
+            StreamOptions {
+                max_seconds: 8.0,
+                disconnected: None,
+            },
         )
         .await;
         let seen: Vec<(String, Vec<ChangeTopic>)> =
@@ -326,7 +370,10 @@ mod tests {
         let kinds: Vec<String> = collect(
             &service,
             Some(vec![ChangeTopic::Library]),
-            StreamOptions { max_seconds: 5.0, disconnected: None },
+            StreamOptions {
+                max_seconds: 5.0,
+                disconnected: None,
+            },
         )
         .await
         .into_iter()
@@ -344,8 +391,15 @@ mod tests {
                 *calls >= 2
             })
         });
-        let events =
-            collect(&service, None, StreamOptions { max_seconds: 100.0, disconnected: Some(disconnected) }).await;
+        let events = collect(
+            &service,
+            None,
+            StreamOptions {
+                max_seconds: 100.0,
+                disconnected: Some(disconnected),
+            },
+        )
+        .await;
         assert_eq!(events[0].kind, READY);
         assert!(events.len() <= 2);
     }
@@ -354,9 +408,17 @@ mod tests {
     async fn subscribers_get_the_stream_over_a_channel() {
         let clock = Clock::new();
         let signatures = Signatures::new(vec![vec![(ChangeTopic::Sync, "a")], vec![(ChangeTopic::Sync, "b")]]);
-        let service = Arc::new(LibraryEventsService::new(signatures, clock.options(1.0, HEARTBEAT_SECONDS)));
-        let mut receiver =
-            service.subscribe(Some(vec![ChangeTopic::Sync]), StreamOptions { max_seconds: 2.5, disconnected: None });
+        let service = Arc::new(LibraryEventsService::new(
+            signatures,
+            clock.options(1.0, HEARTBEAT_SECONDS),
+        ));
+        let mut receiver = service.subscribe(
+            Some(vec![ChangeTopic::Sync]),
+            StreamOptions {
+                max_seconds: 2.5,
+                disconnected: None,
+            },
+        );
         let mut kinds = Vec::new();
         while let Some(item) = receiver.recv().await {
             kinds.push(item.unwrap().kind);

@@ -34,7 +34,10 @@ pub(crate) fn find_bytes(haystack: &[u8], needle: &[u8], from: usize) -> Option<
     if needle.is_empty() || from > haystack.len() || haystack.len() - from < needle.len() {
         return None;
     }
-    haystack[from..].windows(needle.len()).position(|window| window == needle).map(|index| index + from)
+    haystack[from..]
+        .windows(needle.len())
+        .position(|window| window == needle)
+        .map(|index| index + from)
 }
 
 /// The first `x:xmpmeta` packet found in `head` (JPEG APP1, HEIF `mime` item, PNG iTXt), as text.
@@ -77,7 +80,11 @@ pub fn parse_xmp_facts(xmp: Option<&str>, file_size: i64) -> XmpFacts {
             length = None;
         }
     }
-    XmpFacts { motion_photo: motion_flag || micro_flag, motion_video_bytes: length, panorama }
+    XmpFacts {
+        motion_photo: motion_flag || micro_flag,
+        motion_video_bytes: length,
+        panorama,
+    }
 }
 
 /// Length of the trailing MP4 of a Motion Photo, or `None` when the file is not one.
@@ -194,8 +201,12 @@ mod tests {
 
     #[test]
     fn xmp_value_reads_attributes_and_elements() {
-        let xmp = "<x:xmpmeta GPano:ProjectionType='equirectangular'><GCamera:MicroVideo>1</GCamera:MicroVideo></x:xmpmeta>";
-        assert_eq!(xmp_value(xmp, "GPano:ProjectionType").as_deref(), Some("equirectangular"));
+        let xmp =
+            "<x:xmpmeta GPano:ProjectionType='equirectangular'><GCamera:MicroVideo>1</GCamera:MicroVideo></x:xmpmeta>";
+        assert_eq!(
+            xmp_value(xmp, "GPano:ProjectionType").as_deref(),
+            Some("equirectangular")
+        );
         assert_eq!(xmp_value(xmp, "GCamera:MicroVideo").as_deref(), Some("1"));
         assert_eq!(xmp_value(xmp, "Missing:Name"), None);
         assert!(parse_xmp_facts(Some(xmp), 100).panorama);
@@ -204,7 +215,10 @@ mod tests {
     #[test]
     fn read_xmp_packet_finds_the_first_packet() {
         let head = b"junk<x:xmpmeta a=\"1\">body</x:xmpmeta>tail";
-        assert_eq!(read_xmp_packet(head).as_deref(), Some("<x:xmpmeta a=\"1\">body</x:xmpmeta>"));
+        assert_eq!(
+            read_xmp_packet(head).as_deref(),
+            Some("<x:xmpmeta a=\"1\">body</x:xmpmeta>")
+        );
         assert_eq!(read_xmp_packet(b"<x:xmpmeta unterminated"), None);
     }
 
@@ -217,7 +231,10 @@ mod tests {
         let path = temp_file("PXL.MP.jpg", &content);
         let xmp = read_xmp_packet(&content);
         let size = content.len() as i64;
-        assert_eq!(detect_motion_photo(&path, size, xmp.as_deref()), Some(FAKE_MP4.len() as i64));
+        assert_eq!(
+            detect_motion_photo(&path, size, xmp.as_deref()),
+            Some(FAKE_MP4.len() as i64)
+        );
     }
 
     #[test]

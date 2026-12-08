@@ -3,17 +3,17 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
-use rusqlite::types::Value;
 use rusqlite::Connection;
+use rusqlite::types::Value;
 
 use bento_domain::errors::DomainError;
 use bento_domain::photos::Album;
 use bento_ports::repositories::AlbumRepositoryPort;
 
 use crate::db::engine::{Database, DbError, Session};
-use crate::db::models::{query_model, query_models, AlbumAssetModel, AlbumModel, Model};
+use crate::db::models::{AlbumAssetModel, AlbumModel, Model, query_model, query_models};
 use crate::repositories::ids::new_id;
-use crate::repositories::mappers::{album_from_model, album_to_model, ALBUM_UNMAPPED};
+use crate::repositories::mappers::{ALBUM_UNMAPPED, album_from_model, album_to_model};
 use crate::repositories::pagination::decode_offset_cursor;
 
 #[derive(Clone)]
@@ -28,7 +28,10 @@ impl SQLiteAlbumRepository {
 
     pub fn get_sync(&self, album_id: &str) -> Result<Option<Album>, DbError> {
         self.db.with_conn(|conn| {
-            let sql = format!("{} WHERE albums.id = ? AND albums.deleted_at IS NULL", AlbumModel::select_sql());
+            let sql = format!(
+                "{} WHERE albums.id = ? AND albums.deleted_at IS NULL",
+                AlbumModel::select_sql()
+            );
             let Some(model) = query_model::<AlbumModel>(conn, &sql, &[Value::Text(album_id.to_string())])? else {
                 return Ok(None);
             };
@@ -63,7 +66,11 @@ impl SQLiteAlbumRepository {
             for model in models.iter().take(limit.max(0) as usize) {
                 albums.push(album_from_model(model, album_asset_ids(conn, &model.id)?));
             }
-            let next_cursor = if models.len() as i64 > limit { Some((offset + limit).to_string()) } else { None };
+            let next_cursor = if models.len() as i64 > limit {
+                Some((offset + limit).to_string())
+            } else {
+                None
+            };
             Ok((albums, next_cursor))
         })
     }
@@ -114,7 +121,7 @@ impl AlbumRepositoryPort for SQLiteAlbumRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::{make_asset, migrated_database, now, SHA};
+    use crate::db::test_support::{SHA, make_asset, migrated_database, now};
     use crate::repositories::assets::SQLiteAssetRepository;
     use bento_domain::assets::{AssetKind, AssetMode};
     use bento_domain::spaces::PERSONAL_SPACE_ID;
@@ -159,8 +166,26 @@ mod tests {
         let (_dir, db) = migrated_database();
         let assets = SQLiteAssetRepository::new(db.clone());
         let albums = SQLiteAlbumRepository::new(db);
-        assets.add(&make_asset("asset_1", &"a".repeat(64), None, AssetKind::Pdf, AssetMode::Drive)).await.unwrap();
-        assets.add(&make_asset("asset_2", &"b".repeat(64), None, AssetKind::Pdf, AssetMode::Drive)).await.unwrap();
+        assets
+            .add(&make_asset(
+                "asset_1",
+                &"a".repeat(64),
+                None,
+                AssetKind::Pdf,
+                AssetMode::Drive,
+            ))
+            .await
+            .unwrap();
+        assets
+            .add(&make_asset(
+                "asset_2",
+                &"b".repeat(64),
+                None,
+                AssetKind::Pdf,
+                AssetMode::Drive,
+            ))
+            .await
+            .unwrap();
         let created = album("album_new", "Viaje", &["asset_1", "asset_2"]);
         albums.add(&created).await.unwrap();
         assert_eq!(albums.get("album_new").await.unwrap(), Some(created));

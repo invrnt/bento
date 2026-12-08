@@ -78,7 +78,12 @@ pub struct ListItemsOptions {
 
 impl Default for ListItemsOptions {
     fn default() -> Self {
-        Self { cursor: None, limit: 50, sort: None, order: None }
+        Self {
+            cursor: None,
+            limit: 50,
+            sort: None,
+            order: None,
+        }
     }
 }
 

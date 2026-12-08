@@ -6,8 +6,8 @@ use serde_json::{Map, Value, json};
 
 use crate::catalog::{ArgOptions, Command, arg};
 use crate::commands::account::show_qr;
-use crate::commands::common::{date_text, require_value};
 use crate::commands::common::obj;
+use crate::commands::common::{date_text, require_value};
 use crate::context::Context;
 use crate::errors::CliError;
 use crate::output::{Output, human_size};
@@ -23,9 +23,15 @@ fn truthy(value: Option<&Value>) -> bool {
 
 pub fn render_vault(out: &mut Output, vault: &Value) {
     let t = out.t;
-    let usage = vault.get("usage").and_then(Value::as_object).cloned().unwrap_or_default();
-    let mut pairs: Vec<(String, Option<String>)> =
-        vec![(t.t("vault.state"), Some(t.t(&format!("vault.state.{}", py_str(vault.get("state"))))))];
+    let usage = vault
+        .get("usage")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let mut pairs: Vec<(String, Option<String>)> = vec![(
+        t.t("vault.state"),
+        Some(t.t(&format!("vault.state.{}", py_str(vault.get("state"))))),
+    )];
     if truthy(vault.get("vault_id")) {
         let files = usage.get("files").cloned().unwrap_or(json!(0));
         let bytes = usage.get("bytes").and_then(Value::as_i64).unwrap_or(0);
@@ -39,11 +45,19 @@ pub fn render_vault(out: &mut Output, vault: &Value) {
         ));
         pairs.push((
             t.t("status.files"),
-            Some(format!("{} · {}", py_str(Some(&files)), human_size(Some(bytes), out.lang()))),
+            Some(format!(
+                "{} · {}",
+                py_str(Some(&files)),
+                human_size(Some(bytes), out.lang())
+            )),
         ));
         pairs.push((
             t.t("vault.kit"),
-            Some(if truthy(vault.get("recovery_kit_saved")) { t.t("vault.kit_saved") } else { t.t("vault.kit_missing") }),
+            Some(if truthy(vault.get("recovery_kit_saved")) {
+                t.t("vault.kit_saved")
+            } else {
+                t.t("vault.kit_missing")
+            }),
         ));
     }
     out.fields(&pairs);
@@ -68,7 +82,12 @@ pub fn show_recovery_code(ctx: &mut Context, code: &str, qr: Option<&Value>) {
     ctx.out.line("");
     ctx.out.line(&t.t("recovery.explain"));
     if ctx.out.interactive() {
-        show_qr(ctx, qr.filter(|value| truthy(Some(value))), &t.t("recovery.qr_title"), None);
+        show_qr(
+            ctx,
+            qr.filter(|value| truthy(Some(value))),
+            &t.t("recovery.qr_title"),
+            None,
+        );
     }
 }
 
@@ -80,14 +99,21 @@ pub async fn confirm_kit(ctx: &mut Context, code: &str) -> Result<Option<Map<Str
     let t = ctx.t;
     let expected = code.rsplit('-').next().unwrap_or(code).to_uppercase();
     for _ in 0..3 {
-        let answer = ctx.out.prompt(&t.t("recovery.confirm_prompt"), false)?.trim().to_uppercase();
+        let answer = ctx
+            .out
+            .prompt(&t.t("recovery.confirm_prompt"), false)?
+            .trim()
+            .to_uppercase();
         if answer.is_empty() {
             ctx.out.note(&t.t("recovery.confirm_later"));
             return Ok(None);
         }
         if answer == expected {
-            let confirmed =
-                ctx.api().await?.post("/vault/recovery-code/confirm", Some(json!({"last_group": answer}))).await?;
+            let confirmed = ctx
+                .api()
+                .await?
+                .post("/vault/recovery-code/confirm", Some(json!({"last_group": answer})))
+                .await?;
             return Ok(Some(obj(confirmed)));
         }
         ctx.out.note(&t.t("recovery.confirm_mismatch"));
@@ -115,16 +141,21 @@ pub async fn status(ctx: &mut Context) -> Result<i32, CliError> {
 
 pub async fn create(ctx: &mut Context) -> Result<i32, CliError> {
     let created = create_vault(ctx).await?;
-    ctx.out.result(&Value::Object(created), |out: &mut Output, _data: &Value| {
-        let text = out.t.t("vault.created");
-        out.line(&text);
-    });
+    ctx.out
+        .result(&Value::Object(created), |out: &mut Output, _data: &Value| {
+            let text = out.t.t("vault.created");
+            out.line(&text);
+        });
     Ok(0)
 }
 
 pub async fn unlock_vault(ctx: &mut Context, code: Option<String>) -> Result<Map<String, Value>, CliError> {
     let value = require_value(ctx, code, "vault.recovery_prompt", "--recovery-code", true)?;
-    let vault = ctx.api().await?.post("/vault/unlock", Some(json!({"recovery_code": value.trim()}))).await?;
+    let vault = ctx
+        .api()
+        .await?
+        .post("/vault/unlock", Some(json!({"recovery_code": value.trim()})))
+        .await?;
     Ok(obj(vault))
 }
 
@@ -152,11 +183,21 @@ pub async fn rotate(ctx: &mut Context) -> Result<i32, CliError> {
 
 pub async fn verify(ctx: &mut Context) -> Result<i32, CliError> {
     let code = ctx.flag_str("code").unwrap_or_default();
-    let data =
-        ctx.api().await?.post("/vault/recovery-code/verify", Some(json!({"recovery_code": code.trim()}))).await?;
+    let data = ctx
+        .api()
+        .await?
+        .post(
+            "/vault/recovery-code/verify",
+            Some(json!({"recovery_code": code.trim()})),
+        )
+        .await?;
     let valid = truthy(data.get("valid"));
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
-        let key = if truthy(doc.get("valid")) { "recovery.valid" } else { "recovery.invalid" };
+        let key = if truthy(doc.get("valid")) {
+            "recovery.valid"
+        } else {
+            "recovery.invalid"
+        };
         let text = out.t.t(key);
         out.line(&text);
     });
@@ -165,8 +206,14 @@ pub async fn verify(ctx: &mut Context) -> Result<i32, CliError> {
 
 pub async fn confirm(ctx: &mut Context) -> Result<i32, CliError> {
     let last_group = ctx.flag_str("last_group").unwrap_or_default();
-    let vault =
-        ctx.api().await?.post("/vault/recovery-code/confirm", Some(json!({"last_group": last_group.trim()}))).await?;
+    let vault = ctx
+        .api()
+        .await?
+        .post(
+            "/vault/recovery-code/confirm",
+            Some(json!({"last_group": last_group.trim()})),
+        )
+        .await?;
     ctx.out.result(&vault, |out: &mut Output, _doc: &Value| {
         let text = out.t.t("recovery.confirmed");
         out.line(&text);
@@ -183,7 +230,16 @@ fn command(
     output: &'static str,
     default_child: Option<&'static str>,
 ) -> Command {
-    Command { path: path.to_vec(), summary_en, summary_es, runnable, args, output, hidden: false, default_child }
+    Command {
+        path: path.to_vec(),
+        summary_en,
+        summary_es,
+        runnable,
+        args,
+        output,
+        hidden: false,
+        default_child,
+    }
 }
 
 pub fn commands() -> Vec<Command> {
@@ -197,7 +253,15 @@ pub fn commands() -> Vec<Command> {
             "Object",
             Some("status"),
         ),
-        command(&["vault", "status"], "Vault state", "Estado de la bóveda", true, vec![], "VaultStatus", None),
+        command(
+            &["vault", "status"],
+            "Vault state",
+            "Estado de la bóveda",
+            true,
+            vec![],
+            "VaultStatus",
+            None,
+        ),
         command(
             &["vault", "create"],
             "Create the vault (prints the recovery code once)",
@@ -216,12 +280,23 @@ pub fn commands() -> Vec<Command> {
                 &["--recovery-code"],
                 "Recovery code (prompted on a TTY)",
                 "Código de recuperación (se pide en la terminal)",
-                ArgOptions { metavar: Some("CODE"), ..Default::default() },
+                ArgOptions {
+                    metavar: Some("CODE"),
+                    ..Default::default()
+                },
             )],
             "VaultStatus",
             None,
         ),
-        command(&["vault", "recovery"], "Recovery kit", "Kit de recuperación", false, vec![], "Object", None),
+        command(
+            &["vault", "recovery"],
+            "Recovery kit",
+            "Kit de recuperación",
+            false,
+            vec![],
+            "Object",
+            None,
+        ),
         command(
             &["vault", "recovery", "rotate"],
             "Generate a new recovery code (old one stops working)",
@@ -240,7 +315,10 @@ pub fn commands() -> Vec<Command> {
                 &["code"],
                 "Recovery code",
                 "Código de recuperación",
-                ArgOptions { metavar: Some("CODE"), ..Default::default() },
+                ArgOptions {
+                    metavar: Some("CODE"),
+                    ..Default::default()
+                },
             )],
             "RecoveryVerify",
             None,
@@ -254,7 +332,10 @@ pub fn commands() -> Vec<Command> {
                 &["last_group"],
                 "Last group of the code",
                 "Último grupo del código",
-                ArgOptions { metavar: Some("LAST_GROUP"), ..Default::default() },
+                ArgOptions {
+                    metavar: Some("LAST_GROUP"),
+                    ..Default::default()
+                },
             )],
             "VaultStatus",
             None,
@@ -269,10 +350,16 @@ mod tests {
     #[test]
     fn vault_group_defaults_to_status() {
         let all = commands();
-        let group = all.iter().find(|command| command.path == vec!["vault"]).expect("vault group");
+        let group = all
+            .iter()
+            .find(|command| command.path == vec!["vault"])
+            .expect("vault group");
         assert!(!group.runnable);
         assert_eq!(group.default_child, Some("status"));
-        let recovery = all.iter().find(|command| command.path == vec!["vault", "recovery"]).expect("recovery group");
+        let recovery = all
+            .iter()
+            .find(|command| command.path == vec!["vault", "recovery"])
+            .expect("recovery group");
         assert!(!recovery.runnable);
         assert_eq!(recovery.default_child, None);
     }

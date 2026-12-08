@@ -11,8 +11,8 @@ use futures::future::join_all;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
-use bento_adapters::db::clock::SystemClock;
 use bento_adapters::db::Database;
+use bento_adapters::db::clock::SystemClock;
 use bento_adapters::jobs::SQLiteJobQueue;
 use bento_adapters::media::SQLiteBlobRefCatalog;
 use bento_adapters::ocr::SQLiteOCRCompletionStore;
@@ -30,11 +30,11 @@ use bento_application::sync::{AssetIndexRecorder, SyncEngine, SyncLoop};
 use bento_application::vault::VaultService;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::Job;
-use bento_domain::spaces::{job_space_id, SpaceInfo, SpaceKind, PERSONAL_SPACE};
+use bento_domain::spaces::{PERSONAL_SPACE, SpaceInfo, SpaceKind, job_space_id};
 use bento_domain::sync_state::SNAPSHOT_REQUESTED_AT;
 use bento_infrastructure::runtime::get_telegram_runtime;
-use bento_infrastructure::services::{get_key_store, get_notifier, get_vault_crypto, get_vault_session, Services};
-use bento_infrastructure::settings::{live_embeddings_provider, live_index_peer_assets, Settings};
+use bento_infrastructure::services::{Services, get_key_store, get_notifier, get_vault_crypto, get_vault_session};
+use bento_infrastructure::settings::{Settings, live_embeddings_provider, live_index_peer_assets};
 use bento_ports::repositories::ClockPort;
 use bento_ports::sync::SyncStateRepositoryPort;
 
@@ -42,7 +42,9 @@ const LOGGER: &str = "bento.worker.sync";
 
 /// The personal space's sync loop; `None` for local storage, or when this build cannot reach Telegram yet.
 pub fn create_sync_loop(services: &Services) -> Option<Arc<SyncLoop>> {
-    create_sync_loops(services, &[PERSONAL_SPACE.clone()]).into_iter().next()
+    create_sync_loops(services, &[PERSONAL_SPACE.clone()])
+        .into_iter()
+        .next()
 }
 
 /// One sync loop per mounted space, personal first (it can mount, re-key or unmount the others).
@@ -94,7 +96,10 @@ fn _create_space_loop(services: &Services, space_id: &str) -> Option<Arc<SyncLoo
     let vec_index = match SQLiteVecSearchIndex::new(
         session_factory.clone(),
         clock.clone(),
-        SQLiteVecSearchIndexOptions { dimensions: Some(settings.embedding_dimensions), ..Default::default() },
+        SQLiteVecSearchIndexOptions {
+            dimensions: Some(settings.embedding_dimensions),
+            ..Default::default()
+        },
     ) {
         Ok(index) => Arc::new(index),
         Err(error) => {
@@ -164,7 +169,15 @@ fn _create_space_loop(services: &Services, space_id: &str) -> Option<Arc<SyncLoo
             ..Default::default()
         },
     ));
-    Some(Arc::new(SyncLoop::new(engine, vault, runtime.transport.clone(), adapters.state.clone(), clock, None, None)))
+    Some(Arc::new(SyncLoop::new(
+        engine,
+        vault,
+        runtime.transport.clone(),
+        adapters.state.clone(),
+        clock,
+        None,
+        None,
+    )))
 }
 
 /// `VaultService` as the sync engine's `DeviceRemovalPort` (Python duck-types the vault session).
@@ -214,7 +227,10 @@ async fn _run_loops(loops: Vec<Arc<SyncLoop>>, stop: CancellationToken) {
 /// Wait up to `timeout_seconds` (Python default 10 s) for the loops to notice the stop, then abort them.
 pub async fn stop_sync_loop(task: Option<JoinHandle<()>>, timeout_seconds: f64) {
     let Some(mut task) = task else { return };
-    if tokio::time::timeout(Duration::from_secs_f64(timeout_seconds), &mut task).await.is_err() {
+    if tokio::time::timeout(Duration::from_secs_f64(timeout_seconds), &mut task)
+        .await
+        .is_err()
+    {
         task.abort();
         let _ = task.await;
     }
@@ -239,13 +255,18 @@ pub struct SyncSnapshotJobHandler {
 
 impl SyncSnapshotJobHandler {
     pub fn new(session_factory: Database) -> Self {
-        Self { _session_factory: session_factory, _clock: SystemClock::default() }
+        Self {
+            _session_factory: session_factory,
+            _clock: SystemClock::default(),
+        }
     }
 
     /// Python's `__call__`.
     pub async fn call(&self, job: &Job) -> anyhow::Result<()> {
         let state = SQLiteSyncStateStore::for_space(self._session_factory.clone(), &job_space_id(Some(&job.payload)));
-        state.set_value(SNAPSHOT_REQUESTED_AT, &format_timestamp(self._clock.now())).await?;
+        state
+            .set_value(SNAPSHOT_REQUESTED_AT, &format_timestamp(self._clock.now()))
+            .await?;
         Ok(())
     }
 }

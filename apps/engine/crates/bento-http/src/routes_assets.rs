@@ -29,11 +29,13 @@ use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    AssetResponse, QueryParams, _apply_local_state, _asset_dependencies, _asset_response, _check_parent_space,
-    _data_dir, _domain_error_response, _photo_details, _product_dependencies, json_response, ok_json,
+    _apply_local_state, _asset_dependencies, _asset_response, _check_parent_space, _data_dir, _domain_error_response,
+    _photo_details, _product_dependencies, AssetResponse, QueryParams, json_response, ok_json,
     request_validation_response,
 };
-use crate::routes_content::{apply_file_hardening_headers, media_type_header, parse_byte_range, pipeline as storage_pipeline};
+use crate::routes_content::{
+    apply_file_hardening_headers, media_type_header, parse_byte_range, pipeline as storage_pipeline,
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OfflinePinResponse {
@@ -63,7 +65,10 @@ pub fn router() -> Router<AppState> {
         .route("/assets/{asset_id}", get(asset_detail).delete(delete_asset))
         .route("/assets/{asset_id}/download", get(download_asset))
         .route("/assets/{asset_id}/thumbnail", get(asset_thumbnail))
-        .route("/assets/{asset_id}/offline", put(pin_asset_offline).delete(unpin_asset_offline))
+        .route(
+            "/assets/{asset_id}/offline",
+            put(pin_asset_offline).delete(unpin_asset_offline),
+        )
         .route("/storage/local", get(local_storage))
         .route("/assets/{asset_id}/preview", get(asset_preview))
 }
@@ -105,7 +110,10 @@ pub async fn upload_asset(State(state): State<AppState>, request: Request) -> Re
     let form = match read_upload_form(request, &state, &upload_dir).await {
         Ok(form) => form,
         Err(FormError::Parse) => {
-            return json_response(StatusCode::BAD_REQUEST, &json!({"detail": "There was an error parsing the body"}));
+            return json_response(
+                StatusCode::BAD_REQUEST,
+                &json!({"detail": "There was an error parsing the body"}),
+            );
         }
         Err(FormError::Domain(error)) => return _domain_error_response(&headers, &error),
     };
@@ -145,10 +153,14 @@ async fn read_upload_form(request: Request, state: &AppState, upload_dir: &FsPat
             let filename = field.file_name().map(str::to_string);
             let content_type = field.content_type().map(str::to_string);
             let temp_path = _new_upload_path(upload_dir).await.map_err(FormError::Domain)?;
-            let spooled = SpooledFile { temp_path, filename, content_type };
-            let mut handle = tokio::fs::File::create(&spooled.temp_path).await.map_err(|error| {
-                FormError::Domain(io_error("upload_spool_failed", &error))
-            })?;
+            let spooled = SpooledFile {
+                temp_path,
+                filename,
+                content_type,
+            };
+            let mut handle = tokio::fs::File::create(&spooled.temp_path)
+                .await
+                .map_err(|error| FormError::Domain(io_error("upload_spool_failed", &error)))?;
             let mut field = field;
             loop {
                 match field.chunk().await {
@@ -160,7 +172,10 @@ async fn read_upload_form(request: Request, state: &AppState, upload_dir: &FsPat
                     Err(_) => return Err(FormError::Parse),
                 }
             }
-            handle.flush().await.map_err(|error| FormError::Domain(io_error("upload_spool_failed", &error)))?;
+            handle
+                .flush()
+                .await
+                .map_err(|error| FormError::Domain(io_error("upload_spool_failed", &error)))?;
             form.file = Some(spooled);
         } else {
             let text = field.text().await.map_err(|_| FormError::Parse)?;
@@ -172,7 +187,10 @@ async fn read_upload_form(request: Request, state: &AppState, upload_dir: &FsPat
 
 async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bool), DomainError> {
     let Some(file) = form.file.as_ref() else {
-        return Err(DomainError::validation_failed("Multipart field 'file' is required", Map::new()));
+        return Err(DomainError::validation_failed(
+            "Multipart field 'file' is required",
+            Map::new(),
+        ));
     };
     let field = |name: &str| form.fields.get(name).and_then(Value::as_str);
     let folder_id = _optional_form_value(field("folder_id"));
@@ -197,7 +215,10 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
             placement,
             ..UploadedAssetFile::new(
                 file.temp_path.clone(),
-                file.filename.clone().filter(|name| !name.is_empty()).unwrap_or_else(|| "upload".into()),
+                file.filename
+                    .clone()
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or_else(|| "upload".into()),
             )
         })
         .await?;
@@ -207,7 +228,9 @@ async fn upload(state: &AppState, form: UploadForm) -> Result<(AssetResponse, bo
 
 /// A fresh `upload-*.tmp` in `upload_dir` (Python `NamedTemporaryFile(prefix="upload-", suffix=".tmp")`).
 pub async fn _new_upload_path(upload_dir: &FsPath) -> Result<PathBuf, DomainError> {
-    tokio::fs::create_dir_all(upload_dir).await.map_err(|error| io_error("upload_spool_failed", &error))?;
+    tokio::fs::create_dir_all(upload_dir)
+        .await
+        .map_err(|error| io_error("upload_spool_failed", &error))?;
     Ok(upload_dir.join(format!("upload-{}.tmp", uuid::Uuid::new_v4().simple())))
 }
 
@@ -291,7 +314,11 @@ pub async fn asset_thumbnail(
                 return Ok(not_modified(&etag));
             }
             let mut response = Response::new(Body::from(packed.data));
-            set(response.headers_mut(), header::CONTENT_TYPE, &media_type_header(&packed.mime_type));
+            set(
+                response.headers_mut(),
+                header::CONTENT_TYPE,
+                &media_type_header(&packed.mime_type),
+            );
             set(response.headers_mut(), header::ETAG, &etag);
             set(response.headers_mut(), header::CACHE_CONTROL, IMMUTABLE_CACHE_CONTROL);
             apply_file_hardening_headers(response.headers_mut());
@@ -299,7 +326,10 @@ pub async fn asset_thumbnail(
         }
         let mut blob_ref = _photo_details(&state)?.thumbnail_for_size(&asset_id, effective_size)?;
         if blob_ref.is_none() {
-            blob_ref = storage_pipeline(&state)?.blob_refs.latest_for_asset(&asset_id, BlobKind::Thumbnail).await?;
+            blob_ref = storage_pipeline(&state)?
+                .blob_refs
+                .latest_for_asset(&asset_id, BlobKind::Thumbnail)
+                .await?;
         }
         let Some(blob_ref) = blob_ref else {
             return Err(DomainError::asset_not_found(&asset_id));
@@ -338,13 +368,25 @@ pub async fn pin_asset_offline(
         let blob_ref = asset_file.blob_ref;
         if blob_ref.backend == StorageBackend::Local {
             // Never uploaded: already local, never evicted.
-            return Ok(OfflinePinResponse { asset_id: asset_id.clone(), pinned: true, downloading: false });
+            return Ok(OfflinePinResponse {
+                asset_id: asset_id.clone(),
+                pinned: true,
+                downloading: false,
+            });
         }
         if components.cache.set_pinned(&blob_ref.id, true).await? {
-            return Ok(OfflinePinResponse { asset_id: asset_id.clone(), pinned: true, downloading: false });
+            return Ok(OfflinePinResponse {
+                asset_id: asset_id.clone(),
+                pinned: true,
+                downloading: false,
+            });
         }
         _start_pinned_download(&state, blob_ref);
-        Ok(OfflinePinResponse { asset_id: asset_id.clone(), pinned: false, downloading: true })
+        Ok(OfflinePinResponse {
+            asset_id: asset_id.clone(),
+            pinned: false,
+            downloading: true,
+        })
     }
     .await;
     match result {
@@ -360,8 +402,15 @@ pub async fn unpin_asset_offline(
 ) -> Response {
     let result = async {
         let asset_file = _asset_dependencies(&state)?.files.original_file(&asset_id).await?;
-        storage_pipeline(&state)?.cache.set_pinned(&asset_file.blob_ref.id, false).await?;
-        Ok::<_, DomainError>(OfflinePinResponse { asset_id: asset_id.clone(), pinned: false, downloading: false })
+        storage_pipeline(&state)?
+            .cache
+            .set_pinned(&asset_file.blob_ref.id, false)
+            .await?;
+        Ok::<_, DomainError>(OfflinePinResponse {
+            asset_id: asset_id.clone(),
+            pinned: false,
+            downloading: false,
+        })
     }
     .await;
     match result {
@@ -443,14 +492,21 @@ pub async fn _file_response(
 ) -> Result<Response, DomainError> {
     let path = storage_pipeline(state)?.content.blob_path(blob_ref).await?;
     let is_derivative = matches!(blob_ref.kind, BlobKind::Thumbnail | BlobKind::Preview);
-    let resolved_media_type =
-        if is_derivative { _sniff_image_media_type(&path, media_type).await } else { media_type.to_string() };
+    let resolved_media_type = if is_derivative {
+        _sniff_image_media_type(&path, media_type).await
+    } else {
+        media_type.to_string()
+    };
     let mut response = file_response(&path, method, request_headers, &resolved_media_type, filename).await?;
     apply_file_hardening_headers(response.headers_mut());
     set(
         response.headers_mut(),
         header::CACHE_CONTROL,
-        if is_derivative { "private, max-age=3600" } else { "no-store" },
+        if is_derivative {
+            "private, max-age=3600"
+        } else {
+            "no-store"
+        },
     );
     Ok(response)
 }
@@ -469,7 +525,10 @@ pub async fn file_response(
         return Err(missing_file());
     }
     let size = metadata.len() as i64;
-    let modified = metadata.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok());
     let mut headers = HeaderMap::new();
     set(&mut headers, header::CONTENT_TYPE, &media_type_header(media_type));
     set(&mut headers, header::ACCEPT_RANGES, "bytes");
@@ -484,9 +543,17 @@ pub async fn file_response(
     }
     if let Some(modified) = modified {
         if let Some(moment) = Utc.timestamp_opt(modified.as_secs() as i64, 0).single() {
-            set(&mut headers, header::LAST_MODIFIED, &moment.format("%a, %d %b %Y %H:%M:%S GMT").to_string());
+            set(
+                &mut headers,
+                header::LAST_MODIFIED,
+                &moment.format("%a, %d %b %Y %H:%M:%S GMT").to_string(),
+            );
         }
-        set(&mut headers, header::ETAG, &format!("\"{:x}-{:x}\"", modified.as_micros(), size));
+        set(
+            &mut headers,
+            header::ETAG,
+            &format!("\"{:x}-{:x}\"", modified.as_micros(), size),
+        );
     }
     let range_header = request_headers.get(header::RANGE).and_then(|value| value.to_str().ok());
     let use_range = range_header.is_some() && (method == Method::GET || method == Method::HEAD);
@@ -496,7 +563,11 @@ pub async fn file_response(
             Err(_) => {
                 let mut response = Response::new(Body::empty());
                 *response.status_mut() = StatusCode::RANGE_NOT_SATISFIABLE;
-                set(response.headers_mut(), header::CONTENT_RANGE, &format!("bytes */{size}"));
+                set(
+                    response.headers_mut(),
+                    header::CONTENT_RANGE,
+                    &format!("bytes */{size}"),
+                );
                 return Ok(response);
             }
         }
@@ -505,7 +576,11 @@ pub async fn file_response(
     };
     let (status, start, length) = match range {
         Some((start, end)) => {
-            set(&mut headers, header::CONTENT_RANGE, &format!("bytes {start}-{end}/{size}"));
+            set(
+                &mut headers,
+                header::CONTENT_RANGE,
+                &format!("bytes {start}-{end}/{size}"),
+            );
             (StatusCode::PARTIAL_CONTENT, start, end - start + 1)
         }
         None => (StatusCode::OK, 0, size),
@@ -516,7 +591,9 @@ pub async fn file_response(
     } else {
         let mut file = tokio::fs::File::open(path).await.map_err(|_| missing_file())?;
         if start > 0 {
-            file.seek(SeekFrom::Start(start as u64)).await.map_err(|_| missing_file())?;
+            file.seek(SeekFrom::Start(start as u64))
+                .await
+                .map_err(|_| missing_file())?;
         }
         Body::from_stream(ReaderStream::with_capacity(file.take(length as u64), 64 * 1024))
     };
@@ -693,20 +770,34 @@ mod tests {
         let path = directory.path().join("blob.bin");
         std::fs::write(&path, b"0123456789abcdef").unwrap();
         let mut request = HeaderMap::new();
-        let full = file_response(&path, &Method::GET, &request, "application/pdf", Some("informe.pdf")).await.unwrap();
+        let full = file_response(&path, &Method::GET, &request, "application/pdf", Some("informe.pdf"))
+            .await
+            .unwrap();
         assert_eq!(full.status(), StatusCode::OK);
-        assert_eq!(full.headers()["content-disposition"], "attachment; filename=\"informe.pdf\"");
+        assert_eq!(
+            full.headers()["content-disposition"],
+            "attachment; filename=\"informe.pdf\""
+        );
         assert_eq!(full.headers()["content-length"], "16");
-        let named = file_response(&path, &Method::GET, &request, "image/jpeg", Some("año.jpg")).await.unwrap();
-        assert_eq!(named.headers()["content-disposition"], "attachment; filename*=utf-8''a%C3%B1o.jpg");
+        let named = file_response(&path, &Method::GET, &request, "image/jpeg", Some("año.jpg"))
+            .await
+            .unwrap();
+        assert_eq!(
+            named.headers()["content-disposition"],
+            "attachment; filename*=utf-8''a%C3%B1o.jpg"
+        );
         request.insert(header::RANGE, HeaderValue::from_static("bytes=2-5"));
-        let part = file_response(&path, &Method::GET, &request, "text/plain", None).await.unwrap();
+        let part = file_response(&path, &Method::GET, &request, "text/plain", None)
+            .await
+            .unwrap();
         assert_eq!(part.status(), StatusCode::PARTIAL_CONTENT);
         assert_eq!(part.headers()["content-range"], "bytes 2-5/16");
         let bytes = axum::body::to_bytes(part.into_body(), usize::MAX).await.unwrap();
         assert_eq!(&bytes[..], b"2345");
         request.insert(header::RANGE, HeaderValue::from_static("bytes=99-"));
-        let unsatisfiable = file_response(&path, &Method::GET, &request, "text/plain", None).await.unwrap();
+        let unsatisfiable = file_response(&path, &Method::GET, &request, "text/plain", None)
+            .await
+            .unwrap();
         assert_eq!(unsatisfiable.status(), StatusCode::RANGE_NOT_SATISFIABLE);
         assert_eq!(unsatisfiable.headers()["content-range"], "bytes */16");
         let sniffed = _sniff_image_media_type(&path, "image/jpeg").await;

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use bento_domain::assets::{Asset, AssetMode};
-use bento_domain::drive::{next_pin_position, Folder, PinnedFolder};
+use bento_domain::drive::{Folder, PinnedFolder, next_pin_position};
 use bento_domain::errors::DomainError;
 use bento_ports::repositories::{PinnedFolderRepositoryPort, RecentAssetsPort};
 
@@ -67,8 +67,14 @@ impl DriveQuickAccessUseCases {
     pub async fn quick_access(&self, recent_limit: i64, starred_limit: i64) -> Result<QuickAccess, DomainError> {
         Ok(QuickAccess {
             pinned: self.folders.list_pinned().await?,
-            recent: self.assets.list_recent(AssetMode::Drive, clamp_quick_access_limit(recent_limit), false).await?,
-            starred: self.assets.list_recent(AssetMode::Drive, clamp_quick_access_limit(starred_limit), true).await?,
+            recent: self
+                .assets
+                .list_recent(AssetMode::Drive, clamp_quick_access_limit(recent_limit), false)
+                .await?,
+            starred: self
+                .assets
+                .list_recent(AssetMode::Drive, clamp_quick_access_limit(starred_limit), true)
+                .await?,
         })
     }
 
@@ -120,7 +126,13 @@ mod tests {
     #[async_trait]
     impl PinnedFolderRepositoryPort for FakeFolders {
         async fn get(&self, folder_id: &str) -> Result<Option<Folder>, DomainError> {
-            Ok(self.rows.lock().unwrap().get(folder_id).filter(|row| !row.is_deleted()).cloned())
+            Ok(self
+                .rows
+                .lock()
+                .unwrap()
+                .get(folder_id)
+                .filter(|row| !row.is_deleted())
+                .cloned())
         }
 
         async fn save(&self, folder: &Folder) -> Result<(), DomainError> {
@@ -130,7 +142,13 @@ mod tests {
         }
 
         async fn max_pin_position(&self) -> Result<Option<f64>, DomainError> {
-            Ok(self.rows.lock().unwrap().values().filter_map(|row| row.pin_position).reduce(f64::max))
+            Ok(self
+                .rows
+                .lock()
+                .unwrap()
+                .values()
+                .filter_map(|row| row.pin_position)
+                .reduce(f64::max))
         }
 
         async fn list_pinned(&self) -> Result<Vec<PinnedFolder>, DomainError> {
@@ -143,9 +161,15 @@ mod tests {
                 .cloned()
                 .collect();
             live.sort_by(|a, b| {
-                a.pin_position.partial_cmp(&b.pin_position).unwrap().then_with(|| a.id.cmp(&b.id))
+                a.pin_position
+                    .partial_cmp(&b.pin_position)
+                    .unwrap()
+                    .then_with(|| a.id.cmp(&b.id))
             });
-            Ok(live.into_iter().map(|folder| PinnedFolder { folder, item_count: 0 }).collect())
+            Ok(live
+                .into_iter()
+                .map(|folder| PinnedFolder { folder, item_count: 0 })
+                .collect())
         }
     }
 
@@ -156,7 +180,12 @@ mod tests {
 
     #[async_trait]
     impl RecentAssetsPort for FakeAssets {
-        async fn list_recent(&self, mode: AssetMode, limit: i64, favorite_only: bool) -> Result<Vec<Asset>, DomainError> {
+        async fn list_recent(
+            &self,
+            mode: AssetMode,
+            limit: i64,
+            favorite_only: bool,
+        ) -> Result<Vec<Asset>, DomainError> {
             self.calls.lock().unwrap().push((mode, limit, favorite_only));
             Ok(Vec::new())
         }
@@ -164,7 +193,10 @@ mod tests {
 
     #[tokio::test]
     async fn pin_without_position_goes_last_and_is_idempotent() {
-        let trashed = Folder { pin_position: Some(7.0), ..folder("folder_t").mark_deleted(now()) };
+        let trashed = Folder {
+            pin_position: Some(7.0),
+            ..folder("folder_t").mark_deleted(now())
+        };
         let folders = FakeFolders::with(vec![folder("folder_a"), folder("folder_b"), trashed]);
         let use_cases = DriveQuickAccessUseCases::new(folders.clone(), Arc::new(FakeAssets::default()));
 
@@ -174,13 +206,28 @@ mod tests {
         let saves = folders.saves();
         assert_eq!(use_cases.pin("folder_a", None).await.unwrap().pin_position, Some(8.0));
         assert_eq!(folders.saves(), saves);
-        assert_eq!(use_cases.pin("folder_b", Some(7.5)).await.unwrap().pin_position, Some(7.5));
+        assert_eq!(
+            use_cases.pin("folder_b", Some(7.5)).await.unwrap().pin_position,
+            Some(7.5)
+        );
         let pinned = folders.list_pinned().await.unwrap();
-        assert_eq!(pinned.iter().map(|item| item.folder.id.as_str()).collect::<Vec<_>>(), ["folder_b", "folder_a"]);
+        assert_eq!(
+            pinned.iter().map(|item| item.folder.id.as_str()).collect::<Vec<_>>(),
+            ["folder_b", "folder_a"]
+        );
         assert_eq!(use_cases.unpin("folder_b").await.unwrap().pin_position, None);
-        assert_eq!(use_cases.pin("folder_t", None).await.unwrap_err().code, "folder_not_found");
-        assert_eq!(use_cases.unpin("folder_missing").await.unwrap_err().code, "folder_not_found");
-        assert_eq!(use_cases.pin("folder_a", Some(f64::NAN)).await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            use_cases.pin("folder_t", None).await.unwrap_err().code,
+            "folder_not_found"
+        );
+        assert_eq!(
+            use_cases.unpin("folder_missing").await.unwrap_err().code,
+            "folder_not_found"
+        );
+        assert_eq!(
+            use_cases.pin("folder_a", Some(f64::NAN)).await.unwrap_err().code,
+            "validation_failed"
+        );
     }
 
     #[tokio::test]
@@ -190,7 +237,10 @@ mod tests {
 
         use_cases.quick_access(0, 500).await.unwrap();
 
-        assert_eq!(*assets.calls.lock().unwrap(), vec![(AssetMode::Drive, 1, false), (AssetMode::Drive, 50, true)]);
+        assert_eq!(
+            *assets.calls.lock().unwrap(),
+            vec![(AssetMode::Drive, 1, false), (AssetMode::Drive, 50, true)]
+        );
         assert_eq!(clamp_quick_access_limit(8), 8);
     }
 }

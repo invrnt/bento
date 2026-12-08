@@ -209,8 +209,10 @@ class RustServer:
         code = self.process.poll()
         self.stop()
         state = f"exited with {code}" if code is not None else f"not ready after {timeout:.0f}s"
+        tail = self.log_tail()
+        self.discard_workdir()
         # RuntimeError, like a Python create_app that refuses its configuration; the message carries the engine's.
-        raise RuntimeError(f"bento-sidecar {state}: {self.log_tail()}")
+        raise RuntimeError(f"bento-sidecar {state}: {tail}")
 
     def log_tail(self, limit: int = 4000) -> str:
         try:

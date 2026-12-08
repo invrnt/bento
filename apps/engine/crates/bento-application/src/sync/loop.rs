@@ -12,7 +12,7 @@ use std::time::Duration as StdDuration;
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use parking_lot::Mutex;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -30,10 +30,14 @@ use bento_ports::vault::{VaultContext, VaultSessionPort};
 
 use crate::sync::engine::{PullResult, SyncEngine};
 use crate::sync::ports::SyncStateStorePort;
-use crate::sync::state::{format_timestamp, SyncStateValues};
+use crate::sync::state::{SyncStateValues, format_timestamp};
 use crate::work_budget::seconds_to_duration;
 
-const PAUSED_ACCOUNT_CODES: &[&str] = &[TELEGRAM_NOT_AUTHORIZED, TELEGRAM_LOGIN_EXPIRED, TELEGRAM_SESSION_TOO_NEW];
+const PAUSED_ACCOUNT_CODES: &[&str] = &[
+    TELEGRAM_NOT_AUTHORIZED,
+    TELEGRAM_LOGIN_EXPIRED,
+    TELEGRAM_SESSION_TOO_NEW,
+];
 
 /// Python default jitter: `random.random`.
 pub type JitterFn = Arc<dyn Fn() -> f64 + Send + Sync>;
@@ -216,8 +220,11 @@ impl SyncLoop {
                         tracing::warn!("Sync cycle failed: {}", safe(&failure));
                     }
                     self.report(state, None, Some(&failure)).await?;
-                    let wait =
-                        if state != SyncState::Paused { backoff } else { self.policy.not_ready_poll_seconds };
+                    let wait = if state != SyncState::Paused {
+                        backoff
+                    } else {
+                        self.policy.not_ready_poll_seconds
+                    };
                     self.idle(&stop, wait, true).await?;
                     backoff = (backoff * 2.0).min(self.policy.backoff_max_seconds);
                 }
@@ -229,15 +236,18 @@ impl SyncLoop {
     /// One pass of Python's `try` body: a completed cycle resets the backoff before waiting for work.
     async fn attempt(&self, stop: &CancellationToken, backoff: &mut f64) -> Result<(), SyncFailure> {
         let timeout = seconds_to_duration(self.policy.cycle_timeout_seconds);
-        let context = tokio::time::timeout(timeout, self.vault.current()).await.map_err(|_| SyncFailure::Timeout)??;
+        let context = tokio::time::timeout(timeout, self.vault.current())
+            .await
+            .map_err(|_| SyncFailure::Timeout)??;
         let Some(context) = context else {
             let state = self.not_ready_state().await;
             self.report(state, None, None).await?;
             self.idle(stop, self.policy.not_ready_poll_seconds, true).await?;
             return Ok(());
         };
-        let context =
-            tokio::time::timeout(timeout, self.run_cycle(context)).await.map_err(|_| SyncFailure::Timeout)??;
+        let context = tokio::time::timeout(timeout, self.run_cycle(context))
+            .await
+            .map_err(|_| SyncFailure::Timeout)??;
         *backoff = self.policy.backoff_initial_seconds;
         self.wait_for_work(stop, &context).await?;
         Ok(())
@@ -247,7 +257,9 @@ impl SyncLoop {
         self.report(SyncState::Syncing, None, None).await?;
         let requested = self.take_request().await?;
         let context = self.engine.prepare(context).await?;
-        self.engine.flush(&context, requested, Some(self.policy.flush_budget_seconds)).await?;
+        self.engine
+            .flush(&context, requested, Some(self.policy.flush_budget_seconds))
+            .await?;
         let (context, _) = self.engine.pull(context).await?;
         self.engine.maybe_snapshot(&context, false).await?;
         self.report(SyncState::Idle, None, None).await?;
@@ -256,7 +268,9 @@ impl SyncLoop {
 
     async fn wait_for_work(&self, stop: &CancellationToken, context: &VaultContext) -> Result<(), DomainError> {
         // Dropping the future cancels the wait (Python cancels the task in `finally`).
-        let activity = self.transport.wait_for_activity(&context.layout, self.policy.activity_timeout_seconds);
+        let activity = self
+            .transport
+            .wait_for_activity(&context.layout, self.policy.activity_timeout_seconds);
         tokio::pin!(activity);
         let tick = seconds_to_duration(self.policy.tick_seconds);
         loop {
@@ -362,7 +376,9 @@ impl SyncLoop {
         let error = match code {
             None => Value::Null,
             Some(code) => {
-                let message = message.filter(|message| !message.is_empty()).unwrap_or_else(|| code.clone());
+                let message = message
+                    .filter(|message| !message.is_empty())
+                    .unwrap_or_else(|| code.clone());
                 json!({"code": code, "message": message})
             }
         };

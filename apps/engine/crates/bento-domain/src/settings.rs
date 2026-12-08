@@ -189,6 +189,9 @@ mod tests {
                 ),
             ]),
         };
-        assert_eq!(snapshot.plain_values(), HashMap::from([("a".to_string(), Value::from(1))]));
+        assert_eq!(
+            snapshot.plain_values(),
+            HashMap::from([("a".to_string(), Value::from(1))])
+        );
     }
 }

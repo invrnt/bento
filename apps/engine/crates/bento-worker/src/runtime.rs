@@ -20,14 +20,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
-use bento_adapters::runtime::power_state::{power_state_from_environment, PowerStateFile};
-use bento_adapters::sync::store::SQLiteSyncStateStore;
+use bento_adapters::runtime::power_state::{PowerStateFile, power_state_from_environment};
 use bento_adapters::sync::configure_change_capture;
+use bento_adapters::sync::store::SQLiteSyncStateStore;
 use bento_application::work_budget::{self, MonotonicFn};
 use bento_domain::activity::WORKER_FAILURE_KEY;
 use bento_domain::device::{DeviceConditions, JobClass, JobDeferral, WaitReason};
@@ -66,7 +66,12 @@ pub fn monotonic_clock() -> SecondsClock {
 
 /// `time.time`.
 pub fn wall_clock() -> SecondsClock {
-    Arc::new(|| SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_secs_f64()).unwrap_or(0.0))
+    Arc::new(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs_f64())
+            .unwrap_or(0.0)
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -179,8 +184,9 @@ impl WorkerRuntime {
                 &services,
             )?),
         };
-        let eligibility =
-            options.eligibility.unwrap_or_else(|| with_power_state(services.job_eligibility.clone(), None));
+        let eligibility = options
+            .eligibility
+            .unwrap_or_else(|| with_power_state(services.job_eligibility.clone(), None));
         Ok(Self {
             settings,
             mode,
@@ -204,7 +210,11 @@ impl WorkerRuntime {
         let runtime = Arc::new(Self::new(services, WorkerMode::Full, WorkerRuntimeOptions::default())?);
         let stop = CancellationToken::new();
         let task = tokio::spawn(crate::main_module::run_worker_with(runtime.clone(), stop.clone()));
-        Ok(WorkerHandle { runtime, stop, task: Some(task) })
+        Ok(WorkerHandle {
+            runtime,
+            stop,
+            task: Some(task),
+        })
     }
 
     pub fn dispatcher(&self) -> &Arc<WorkerDispatcher> {
@@ -214,7 +224,12 @@ impl WorkerRuntime {
     /// Re-check the queue and the watched folders now (new conditions, new media).
     pub fn wake(&self) {
         self._wake_jobs();
-        if let Some(poke) = self._pipeline_poke.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        if let Some(poke) = self
+            ._pipeline_poke
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+        {
             poke.notify_one();
         }
     }
@@ -287,7 +302,9 @@ impl WorkerRuntime {
         if self.mode == WorkerMode::Full {
             let runtime = self.clone();
             let lane_stop = stop.clone();
-            tasks.push(tokio::spawn(async move { runtime._upload_lane(lane_types, lane_stop).await }));
+            tasks.push(tokio::spawn(async move {
+                runtime._upload_lane(lane_types, lane_stop).await
+            }));
         }
         {
             let runtime = self.clone();
@@ -381,7 +398,11 @@ impl WorkerRuntime {
     /// Uploads drain in their own lane beside the other jobs (see [`_split_lanes`]). Each lane keeps waiting while
     /// the other still works (uploads free staging space that lets backup ingestion continue, ingestion queues
     /// uploads), and a job due within `SHORT_WAIT_SECONDS` is waited for instead of ending the run.
-    pub async fn run_until(self: &Arc<Self>, deadline_epoch_ms: i64, kinds: Option<&[String]>) -> anyhow::Result<RunResult> {
+    pub async fn run_until(
+        self: &Arc<Self>,
+        deadline_epoch_ms: i64,
+        kinds: Option<&[String]>,
+    ) -> anyhow::Result<RunResult> {
         let types = _job_types(kinds)?;
         let (main_types, lane_types) = _split_lanes(types.as_ref());
         let deadline = (self._clock)() + (deadline_epoch_ms as f64 / 1000.0 - (self._wall_clock)()).max(0.0);
@@ -395,8 +416,7 @@ impl WorkerRuntime {
         let mut reason = StoppedReason::Idle;
         let outcome: anyhow::Result<()> = async {
             loop {
-                let (lanes_ran, lanes_reason) =
-                    self._run_lanes(main_types.clone(), lane_types.clone(), deadline).await;
+                let (lanes_ran, lanes_reason) = self._run_lanes(main_types.clone(), lane_types.clone(), deadline).await;
                 ran += lanes_ran;
                 reason = lanes_reason;
                 if reason != StoppedReason::Idle {
@@ -434,7 +454,11 @@ impl WorkerRuntime {
             remaining: backlog.remaining(),
             next_eligible_at: backlog.next_run_after,
             stopped_reason: reason,
-            waiting: backlog.deferred.iter().map(|(key, value)| (key.as_str().to_owned(), *value)).collect(),
+            waiting: backlog
+                .deferred
+                .iter()
+                .map(|(key, value)| (key.as_str().to_owned(), *value))
+                .collect(),
         })
     }
 
@@ -595,7 +619,10 @@ impl WorkerRuntime {
     pub async fn backlog(&self, types: Option<HashSet<JobType>>) -> Result<JobBacklog, DomainError> {
         self.dispatcher
             .jobs
-            .backlog(ClaimOptions { types, deferral: Some(self._eligibility.current()) })
+            .backlog(ClaimOptions {
+                types,
+                deferral: Some(self._eligibility.current()),
+            })
             .await
     }
 
@@ -657,7 +684,9 @@ impl WorkerHandle {
     /// the running jobs back to the queue and wait for the loops to exit.
     pub async fn shutdown(mut self) -> anyhow::Result<()> {
         self.stop.cancel();
-        let Some(mut task) = self.task.take() else { return Ok(()) };
+        let Some(mut task) = self.task.take() else {
+            return Ok(());
+        };
         match tokio::time::timeout(Duration::from_secs_f64(SHUTDOWN_GRACE_SECONDS), &mut task).await {
             Ok(joined) => joined?,
             Err(_) => {
@@ -705,7 +734,10 @@ pub struct PowerAwareEligibility {
 
 impl PowerAwareEligibility {
     pub fn new(inner: Arc<dyn JobEligibilitySource>, power: Arc<dyn LowBatteryPort>) -> Self {
-        Self { _inner: inner, _power: power }
+        Self {
+            _inner: inner,
+            _power: power,
+        }
     }
 }
 
@@ -719,7 +751,10 @@ impl JobEligibilitySource for PowerAwareEligibility {
         }
         let mut reasons = base.reasons.clone();
         reasons.insert(JobClass::Indexing, WaitReason::Battery);
-        JobDeferral { reasons, wifi_override_before: base.wifi_override_before }
+        JobDeferral {
+            reasons,
+            wifi_override_before: base.wifi_override_before,
+        }
     }
 
     fn conditions(&self) -> DeviceConditions {
@@ -745,7 +780,16 @@ pub fn with_power_state(
 pub fn _split_lanes(types: Option<&HashSet<JobType>>) -> (Option<HashSet<JobType>>, HashSet<JobType>) {
     let upload: HashSet<JobType> = UPLOAD_LANE_TYPES.iter().copied().collect();
     match types {
-        None => (Some(JobType::ALL.iter().copied().filter(|kind| !upload.contains(kind)).collect()), upload),
+        None => (
+            Some(
+                JobType::ALL
+                    .iter()
+                    .copied()
+                    .filter(|kind| !upload.contains(kind))
+                    .collect(),
+            ),
+            upload,
+        ),
         Some(types) => (
             Some(types.difference(&upload).copied().collect()),
             types.intersection(&upload).copied().collect(),
@@ -785,7 +829,10 @@ mod tests {
     fn worker_modes_parse_like_python() {
         assert_eq!("full".parse::<WorkerMode>(), Ok(WorkerMode::Full));
         assert_eq!("drain".parse::<WorkerMode>(), Ok(WorkerMode::Drain));
-        assert_eq!("turbo".parse::<WorkerMode>(), Err("Unknown worker mode: turbo".to_owned()));
+        assert_eq!(
+            "turbo".parse::<WorkerMode>(),
+            Err("Unknown worker mode: turbo".to_owned())
+        );
     }
 
     #[test]
@@ -814,7 +861,12 @@ mod tests {
             Some(HashSet::from([JobType::Ocr, JobType::RemoteUpload]))
         );
         let bad = vec!["nope".to_owned()];
-        assert!(_job_types(Some(&bad)).unwrap_err().to_string().starts_with("Unknown job kind"));
+        assert!(
+            _job_types(Some(&bad))
+                .unwrap_err()
+                .to_string()
+                .starts_with("Unknown job kind")
+        );
     }
 
     #[test]
@@ -844,7 +896,11 @@ mod tests {
                 "waiting": {"battery": 3},
             })
         );
-        let idle = RunResult { next_eligible_at: None, stopped_reason: StoppedReason::Idle, ..result };
+        let idle = RunResult {
+            next_eligible_at: None,
+            stopped_reason: StoppedReason::Idle,
+            ..result
+        };
         assert_eq!(idle.as_dict()["next_eligible_at"], Value::Null);
     }
 
@@ -870,7 +926,10 @@ mod tests {
 
     #[test]
     fn low_battery_defers_indexing_only() {
-        let base = JobDeferral { reasons: Default::default(), wifi_override_before: None };
+        let base = JobDeferral {
+            reasons: Default::default(),
+            wifi_override_before: None,
+        };
         let battery = Arc::new(Battery(AtomicBool::new(false)));
         let eligibility = PowerAwareEligibility::new(Arc::new(Fixed(base.clone())), battery.clone());
         assert_eq!(eligibility.current(), base);
@@ -889,7 +948,10 @@ mod tests {
 
     #[test]
     fn no_power_state_file_keeps_the_eligibility() {
-        let base = JobDeferral { reasons: Default::default(), wifi_override_before: None };
+        let base = JobDeferral {
+            reasons: Default::default(),
+            wifi_override_before: None,
+        };
         let inner: Arc<dyn JobEligibilitySource> = Arc::new(Fixed(base.clone()));
         let wrapped = with_power_state(inner, Some(&HashMap::new()));
         assert_eq!(wrapped.current(), base);

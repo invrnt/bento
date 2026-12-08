@@ -61,7 +61,11 @@ impl From<LlamaServerError> for DomainError {
             LlamaServerError::Unavailable(_) => LLAMA_SERVER_UNAVAILABLE,
             LlamaServerError::Start(_) | LlamaServerError::InvalidArgument(_) => LLAMA_SERVER_START_FAILED,
         };
-        DomainError { code: code.to_string(), message: err.to_string(), details: Map::new() }
+        DomainError {
+            code: code.to_string(),
+            message: err.to_string(),
+            details: Map::new(),
+        }
     }
 }
 
@@ -96,7 +100,9 @@ pub fn resolve_llama_server_binary(
     };
     let root = match options.frozen_root {
         Some(root) => Some(root),
-        None => std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)),
+        None => std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf)),
     };
     let bundled = bundled_binary(root.as_deref(), is_windows);
     let downloaded = downloaded_binary(options.data_dir.as_deref(), is_windows);
@@ -111,15 +117,29 @@ pub fn resolve_llama_server_binary(
 
 fn bundled_binary(root: Option<&Path>, windows: bool) -> Option<String> {
     let root = root.filter(|r| !r.as_os_str().is_empty())?;
-    let name = if windows { format!("{BINARY_NAME}.exe") } else { BINARY_NAME.to_string() };
+    let name = if windows {
+        format!("{BINARY_NAME}.exe")
+    } else {
+        BINARY_NAME.to_string()
+    };
     Some(root.join(BINARY_NAME).join(name).to_string_lossy().into_owned())
 }
 
 fn downloaded_binary(data_dir: Option<&Path>, windows: bool) -> Option<String> {
     let data_dir = data_dir.filter(|d| !d.as_os_str().is_empty())?;
-    let name = if windows { format!("{BINARY_NAME}.exe") } else { BINARY_NAME.to_string() };
+    let name = if windows {
+        format!("{BINARY_NAME}.exe")
+    } else {
+        BINARY_NAME.to_string()
+    };
     let base = crate::models::filesystem_store::resolve_lenient(&expand_user(data_dir));
-    Some(base.join("runtimes").join(BINARY_NAME).join(name).to_string_lossy().into_owned())
+    Some(
+        base.join("runtimes")
+            .join(BINARY_NAME)
+            .join(name)
+            .to_string_lossy()
+            .into_owned(),
+    )
 }
 
 fn expand_user(path: &Path) -> PathBuf {
@@ -149,7 +169,9 @@ pub(crate) fn is_executable(path: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(path).map(|m| m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+        std::fs::metadata(path)
+            .map(|m| m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
     }
     #[cfg(not(unix))]
     {
@@ -305,7 +327,9 @@ impl LlamaServerProcess {
         options: LlamaServerProcessOptions,
     ) -> Result<Self, LlamaServerError> {
         if threads < 1 {
-            return Err(LlamaServerError::InvalidArgument("threads must be positive".to_string()));
+            return Err(LlamaServerError::InvalidArgument(
+                "threads must be positive".to_string(),
+            ));
         }
         Ok(Self {
             run_dir: crate::models::filesystem_store::resolve_lenient(&expand_user(run_dir)),
@@ -321,7 +345,10 @@ impl LlamaServerProcess {
             monotonic: options.monotonic,
             environ: options.environ,
             ensure_binary: options.ensure_binary,
-            state: tokio::sync::Mutex::new(ProcessState { binary, ..ProcessState::default() }),
+            state: tokio::sync::Mutex::new(ProcessState {
+                binary,
+                ..ProcessState::default()
+            }),
             current: parking_lot::Mutex::new(None),
             pid: parking_lot::Mutex::new(None),
             failures: AtomicI64::new(0),
@@ -361,7 +388,10 @@ impl LlamaServerProcess {
                 if probe(&current.base_url).await {
                     if current.space_id != space.id {
                         // another Matryoshka dims of the same model
-                        let updated = EndpointInfo { space_id: space.id.clone(), ..current };
+                        let updated = EndpointInfo {
+                            space_id: space.id.clone(),
+                            ..current
+                        };
                         *self.current.lock() = Some(updated.clone());
                         return Ok(updated);
                     }
@@ -380,7 +410,9 @@ impl LlamaServerProcess {
     pub async fn health(&self) -> bool {
         let mut state = self.state.lock().await;
         let Some(current) = self.endpoint() else { return false };
-        let Some(child) = state.child.as_mut() else { return false };
+        let Some(child) = state.child.as_mut() else {
+            return false;
+        };
         if let Ok(Some(status)) = child.try_wait() {
             tracing::warn!(target: LOGGER, "The embedding server exited unexpectedly (code {:?})", status.code());
             self.failures.fetch_add(1, Ordering::SeqCst);
@@ -442,13 +474,17 @@ impl LlamaServerProcess {
             return Err(LlamaServerError::Unavailable("llama-server was not found".to_string()));
         };
         if !weights.is_file() {
-            return Err(LlamaServerError::Unavailable("The embedding model file is missing".to_string()));
+            return Err(LlamaServerError::Unavailable(
+                "The embedding model file is missing".to_string(),
+            ));
         }
         loop {
             let failures = self.failures();
             if failures > 0 {
                 if failures as usize > self.backoff.len() {
-                    return Err(LlamaServerError::Start("The embedding server could not be started".to_string()));
+                    return Err(LlamaServerError::Start(
+                        "The embedding server could not be started".to_string(),
+                    ));
                 }
                 let delay = self.backoff[failures as usize - 1];
                 tracing::warn!(
@@ -492,7 +528,10 @@ impl LlamaServerProcess {
                 Ok(path) => path,
                 Err(err) => {
                     cleanup_files(state);
-                    return Err(LlamaServerError::Start(format!("could not prepare the socket ({:?})", err.kind())));
+                    return Err(LlamaServerError::Start(format!(
+                        "could not prepare the socket ({:?})",
+                        err.kind()
+                    )));
                 }
             };
             state.socket_path = Some(socket_path.clone());
@@ -508,7 +547,16 @@ impl LlamaServerProcess {
             };
             ("127.0.0.1".to_string(), Some(port), format!("http://127.0.0.1:{port}"))
         };
-        let argv = build_argv(binary, spec, weights, self.threads, &host, port, &key_file, &self.prefix);
+        let argv = build_argv(
+            binary,
+            spec,
+            weights,
+            self.threads,
+            &host,
+            port,
+            &key_file,
+            &self.prefix,
+        );
         let mut command = tokio::process::Command::new(&argv[0]);
         command
             .args(&argv[1..])
@@ -528,7 +576,10 @@ impl LlamaServerProcess {
             Ok(child) => child,
             Err(err) => {
                 cleanup_files(state);
-                return Err(LlamaServerError::Start(format!("could not run llama-server ({:?})", err.kind())));
+                return Err(LlamaServerError::Start(format!(
+                    "could not run llama-server ({:?})",
+                    err.kind()
+                )));
             }
         };
         let pid = child.id().map(i64::from);
@@ -564,7 +615,10 @@ impl LlamaServerProcess {
             };
             if let Some(status) = exited {
                 self.terminate(state).await;
-                let code = status.code().map(|c| c.to_string()).unwrap_or_else(|| "None".to_string());
+                let code = status
+                    .code()
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| "None".to_string());
                 return Err(LlamaServerError::Start(format!("llama-server exited with code {code}")));
             }
             if probe(base_url).await {
@@ -572,7 +626,9 @@ impl LlamaServerProcess {
             }
             if (self.monotonic)() >= deadline {
                 self.terminate(state).await;
-                return Err(LlamaServerError::Start("llama-server did not become ready in time".to_string()));
+                return Err(LlamaServerError::Start(
+                    "llama-server did not become ready in time".to_string(),
+                ));
             }
             tokio::time::sleep(Duration::from_secs_f64(self.poll_interval.max(0.001))).await;
         }
@@ -613,8 +669,15 @@ impl LlamaServerProcess {
 
 #[async_trait]
 impl EmbeddingRuntimePort for LlamaServerProcess {
-    async fn ensure(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Result<EndpointInfo, DomainError> {
-        LlamaServerProcess::ensure(self, spec, space, weights).await.map_err(DomainError::from)
+    async fn ensure(
+        &self,
+        spec: &ModelSpec,
+        space: &EmbeddingSpace,
+        weights: &Path,
+    ) -> Result<EndpointInfo, DomainError> {
+        LlamaServerProcess::ensure(self, spec, space, weights)
+            .await
+            .map_err(DomainError::from)
     }
 
     async fn stop(&self) -> Result<(), DomainError> {
@@ -646,7 +709,11 @@ impl ExternalEmbeddingServer {
     }
 
     pub fn with_timeout(base_url: impl Into<String>, timeout_seconds: f64) -> Self {
-        Self { base_url: base_url.into(), timeout: timeout_seconds, current: parking_lot::Mutex::new(None) }
+        Self {
+            base_url: base_url.into(),
+            timeout: timeout_seconds,
+            current: parking_lot::Mutex::new(None),
+        }
     }
 
     pub fn base_url(&self) -> &str {
@@ -660,7 +727,9 @@ impl ExternalEmbeddingServer {
         _weights: &Path,
     ) -> Result<EndpointInfo, LlamaServerError> {
         if !self.health_of(&self.base_url).await {
-            return Err(LlamaServerError::Start("The configured embedding server is not reachable".to_string()));
+            return Err(LlamaServerError::Start(
+                "The configured embedding server is not reachable".to_string(),
+            ));
         }
         let mut current = self.current.lock();
         let stale = current.as_ref().is_none_or(|info| info.space_id != space.id);
@@ -673,7 +742,9 @@ impl ExternalEmbeddingServer {
                 started_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false),
             });
         }
-        current.clone().ok_or_else(|| LlamaServerError::Start("The configured embedding server is not reachable".into()))
+        current
+            .clone()
+            .ok_or_else(|| LlamaServerError::Start("The configured embedding server is not reachable".into()))
     }
 
     pub async fn stop(&self) {
@@ -700,8 +771,15 @@ impl ExternalEmbeddingServer {
 
 #[async_trait]
 impl EmbeddingRuntimePort for ExternalEmbeddingServer {
-    async fn ensure(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Result<EndpointInfo, DomainError> {
-        ExternalEmbeddingServer::ensure(self, spec, space, weights).await.map_err(DomainError::from)
+    async fn ensure(
+        &self,
+        spec: &ModelSpec,
+        space: &EmbeddingSpace,
+        weights: &Path,
+    ) -> Result<EndpointInfo, DomainError> {
+        ExternalEmbeddingServer::ensure(self, spec, space, weights)
+            .await
+            .map_err(DomainError::from)
     }
 
     async fn stop(&self) -> Result<(), DomainError> {
@@ -749,7 +827,9 @@ fn cleanup_files(state: &mut ProcessState) {
 /// SIGTERM on Unix (TerminateProcess on Windows) through sysinfo; `false` when the process is gone.
 fn send_terminate(pid: i64) -> bool {
     let Ok(pid) = u32::try_from(pid) else { return false };
-    let Ok(mut system) = sysinfo::System::new() else { return false };
+    let Ok(mut system) = sysinfo::System::new() else {
+        return false;
+    };
     let target = sysinfo::Pid::from_u32(pid);
     system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[target]), true);
     match system.process(target) {
@@ -830,7 +910,12 @@ mod tests {
             Value::Object(map) => map,
             _ => panic!("object"),
         };
-        parse_manifest(&map).expect("manifest").0.into_iter().next().expect("spec")
+        parse_manifest(&map)
+            .expect("manifest")
+            .0
+            .into_iter()
+            .next()
+            .expect("spec")
     }
 
     fn flag<'a>(argv: &'a [String], name: &str) -> &'a str {
@@ -855,7 +940,10 @@ mod tests {
         assert!(argv.iter().any(|a| a == "--embeddings") && argv.iter().any(|a| a == "--offline"));
         assert!(argv.iter().any(|a| a == "--no-ui") && !argv.iter().any(|a| a == "--no-webui"));
         assert_eq!(flag(&argv, "--pooling"), "mean");
-        assert_eq!((flag(&argv, "-c"), flag(&argv, "-ub"), flag(&argv, "-b")), ("2048", "2048", "2048"));
+        assert_eq!(
+            (flag(&argv, "-c"), flag(&argv, "-ub"), flag(&argv, "-b")),
+            ("2048", "2048", "2048")
+        );
         assert_eq!(flag(&argv, "-np"), "1");
         assert_eq!((flag(&argv, "-t"), flag(&argv, "-tb")), ("2", "2"));
         assert!(!argv.iter().any(|a| a == "--port"));
@@ -876,9 +964,18 @@ mod tests {
     #[test]
     fn normalize_server_url_cases() {
         assert_eq!(normalize_server_url(Some("")), None);
-        assert_eq!(normalize_server_url(Some("http://127.0.0.1:8080/v1/embeddings")).as_deref(), Some("http://127.0.0.1:8080"));
-        assert_eq!(normalize_server_url(Some("http://127.0.0.1:8080/v1/")).as_deref(), Some("http://127.0.0.1:8080"));
-        assert_eq!(normalize_server_url(Some("http://llama:8080/proxy")).as_deref(), Some("http://llama:8080/proxy"));
+        assert_eq!(
+            normalize_server_url(Some("http://127.0.0.1:8080/v1/embeddings")).as_deref(),
+            Some("http://127.0.0.1:8080")
+        );
+        assert_eq!(
+            normalize_server_url(Some("http://127.0.0.1:8080/v1/")).as_deref(),
+            Some("http://127.0.0.1:8080")
+        );
+        assert_eq!(
+            normalize_server_url(Some("http://llama:8080/proxy")).as_deref(),
+            Some("http://llama:8080/proxy")
+        );
     }
 
     #[cfg(unix)]
@@ -924,10 +1021,19 @@ mod tests {
         assert_eq!(resolve(None, &env, &frozen), Some(packaged.clone()));
         assert_eq!(resolve(None, &path_only, &frozen), Some(bundled));
         assert_eq!(resolve(None, &path_only, &empty_root), Some(on_path.clone()));
-        assert_eq!(resolve(Some("relative/llama-server"), &path_only, &empty_root), Some(on_path));
+        assert_eq!(
+            resolve(Some("relative/llama-server"), &path_only, &empty_root),
+            Some(on_path)
+        );
         let plain = not_executable.display().to_string();
-        let neither = HashMap::from([(PACKAGED_BINARY_ENV.to_string(), plain), ("PATH".to_string(), String::new())]);
-        assert_eq!(resolve(Some(&not_executable.display().to_string()), &neither, &empty_root), None);
+        let neither = HashMap::from([
+            (PACKAGED_BINARY_ENV.to_string(), plain),
+            ("PATH".to_string(), String::new()),
+        ]);
+        assert_eq!(
+            resolve(Some(&not_executable.display().to_string()), &neither, &empty_root),
+            None
+        );
     }
 
     #[test]
@@ -972,9 +1078,15 @@ mod tests {
         let weights = dir.path().join("eg2.gguf");
         std::fs::write(&weights, b"GGUF").expect("write");
         let (sleep, delays) = recording_sleep();
-        let options = LlamaServerProcessOptions { backoff_sleep: sleep, ..Default::default() };
+        let options = LlamaServerProcessOptions {
+            backoff_sleep: sleep,
+            ..Default::default()
+        };
         let no_binary = LlamaServerProcess::new(&dir.path().join("run"), None, 2, options.clone()).expect("process");
-        assert!(matches!(no_binary.ensure(&spec, &space, &weights).await, Err(LlamaServerError::Unavailable(_))));
+        assert!(matches!(
+            no_binary.ensure(&spec, &space, &weights).await,
+            Err(LlamaServerError::Unavailable(_))
+        ));
         let binary = dir.path().join("llama-server");
         std::fs::write(&binary, b"").expect("write");
         let missing = LlamaServerProcess::new(&dir.path().join("run"), Some(binary), 2, options).expect("process");
@@ -1009,7 +1121,10 @@ mod tests {
     }
 
     fn short_run_dir() -> tempfile::TempDir {
-        tempfile::Builder::new().prefix("bento-run-").tempdir_in("/tmp").expect("run dir")
+        tempfile::Builder::new()
+            .prefix("bento-run-")
+            .tempdir_in("/tmp")
+            .expect("run dir")
     }
 
     #[cfg(unix)]
@@ -1043,8 +1158,12 @@ mod tests {
         let space = spec.space(None, false).expect("space");
         let info = runtime.ensure(&spec, &space, &weights).await.expect("ensure");
         let launch = launches(&weights).into_iter().next().expect("launch");
-        let argv: Vec<String> =
-            launch["argv"].as_array().expect("argv").iter().filter_map(|a| a.as_str().map(str::to_string)).collect();
+        let argv: Vec<String> = launch["argv"]
+            .as_array()
+            .expect("argv")
+            .iter()
+            .filter_map(|a| a.as_str().map(str::to_string))
+            .collect();
         let key_file = PathBuf::from(flag(&argv, "--api-key-file"));
         assert_eq!(key_file.parent(), Some(runtime.run_dir()));
         assert_eq!(info.api_key_file, key_file);
@@ -1053,7 +1172,12 @@ mod tests {
         let host = flag(&argv, "--host").to_string();
         assert!(host.ends_with(".sock"));
         assert_eq!(info.base_url, format!("http+unix://{host}"));
-        let env_keys: Vec<&str> = launch["env_keys"].as_array().expect("env").iter().filter_map(Value::as_str).collect();
+        let env_keys: Vec<&str> = launch["env_keys"]
+            .as_array()
+            .expect("env")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
         assert!(!env_keys.contains(&"BENTO_SECRET_SENTINEL"));
         assert_eq!(info.space_id, space.id);
         assert_eq!(info.pid, runtime.pid());
@@ -1086,7 +1210,9 @@ mod tests {
         )
         .expect("process");
         let spec = eg2();
-        let result = runtime.ensure(&spec, &spec.space(None, false).expect("space"), &weights).await;
+        let result = runtime
+            .ensure(&spec, &spec.space(None, false).expect("space"), &weights)
+            .await;
         assert!(matches!(result, Err(LlamaServerError::Start(_))));
         assert_eq!(*delays.lock(), BACKOFF_SECONDS.to_vec());
         assert_eq!(launches(&weights).len(), 6);
@@ -1115,12 +1241,19 @@ mod tests {
         let spec = eg2();
         let space = spec.space(None, false).expect("space");
         let runtime = ExternalEmbeddingServer::new(format!("http://127.0.0.1:{port}"));
-        let info = runtime.ensure(&spec, &space, Path::new("/unused.gguf")).await.expect("ensure");
+        let info = runtime
+            .ensure(&spec, &space, Path::new("/unused.gguf"))
+            .await
+            .expect("ensure");
         assert_eq!(info.base_url, format!("http://127.0.0.1:{port}"));
         assert!(info.pid.is_none() && info.api_key_file.as_os_str().is_empty());
         assert!(runtime.health().await);
 
-        let dead = std::net::TcpListener::bind("127.0.0.1:0").expect("bind").local_addr().expect("addr").port();
+        let dead = std::net::TcpListener::bind("127.0.0.1:0")
+            .expect("bind")
+            .local_addr()
+            .expect("addr")
+            .port();
         let result = ExternalEmbeddingServer::with_timeout(format!("http://127.0.0.1:{dead}"), 1.0)
             .ensure(&spec, &space, Path::new("/x"))
             .await;

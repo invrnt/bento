@@ -63,12 +63,18 @@ impl SQLiteStorageBackendPreference {
     pub async fn prefer_telegram(&self) -> Result<(), DomainError> {
         for _ in 0..3 {
             let persisted = self.settings.load().await?;
-            let Some(raw) = persisted.values.get("storage_backend") else { return Ok(()) };
+            let Some(raw) = persisted.values.get("storage_backend") else {
+                return Ok(());
+            };
             if !decoded_is(raw, "local") {
                 return Ok(());
             }
             let values = HashMap::from([("storage_backend".to_string(), serde_json::json!("telegram").to_string())]);
-            match self.settings.compare_and_set(persisted.revision, &values, &HashMap::new()).await {
+            match self
+                .settings
+                .compare_and_set(persisted.revision, &values, &HashMap::new())
+                .await
+            {
                 Ok(_) => return Ok(()),
                 Err(error) if error.code == SETTINGS_REVISION_CONFLICT => continue,
                 Err(error) => return Err(error),
@@ -169,17 +175,32 @@ impl SQLiteInboxItems {
 type RawInboxRow = (i64, String, Option<String>, Option<String>, String, Option<String>);
 
 fn raw_row(row: &Row<'_>) -> rusqlite::Result<RawInboxRow> {
-    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?))
+    Ok((
+        row.get(0)?,
+        row.get(1)?,
+        row.get(2)?,
+        row.get(3)?,
+        row.get(4)?,
+        row.get(5)?,
+    ))
 }
 
 fn record(row: RawInboxRow) -> Result<InboxRecord, DbError> {
     let (message_id, state, asset_id, error_code, created_at, updated_at) = row;
-    let state: InboxState =
-        state.parse().map_err(|_| DbError::invalid(format!("unknown inbox state {state:?}")))?;
+    let state: InboxState = state
+        .parse()
+        .map_err(|_| DbError::invalid(format!("unknown inbox state {state:?}")))?;
     let created_at =
         parse_datetime(&created_at).ok_or_else(|| DbError::invalid(format!("invalid datetime {created_at:?}")))?;
     let updated_at = updated_at.as_deref().and_then(parse_datetime).unwrap_or(created_at);
-    Ok(InboxRecord { message_id, state, created_at, updated_at, asset_id, error_code })
+    Ok(InboxRecord {
+        message_id,
+        state,
+        created_at,
+        updated_at,
+        asset_id,
+        error_code,
+    })
 }
 
 #[cfg(test)]

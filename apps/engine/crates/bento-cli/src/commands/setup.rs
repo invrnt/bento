@@ -10,9 +10,9 @@ use serde_json::{Map, Value, json};
 
 use crate::catalog::{ArgOptions, Command, arg};
 use crate::commands::account::{LoginFlowOptions, login_flow};
+use crate::commands::common::obj;
 use crate::commands::pairing::{follow_guest, join_flow};
 use crate::commands::vault::{create_vault, unlock_vault};
-use crate::commands::common::obj;
 use crate::context::Context;
 use crate::errors::CliError;
 use crate::output::Output;
@@ -24,7 +24,11 @@ pub fn next_commands(step: &str) -> Vec<&'static str> {
     match step {
         "telegram_login" => vec!["bento login", "bento join CODE"],
         "create_vault" => vec!["bento vault create"],
-        "join_vault" => vec!["bento join CODE", "bento pair request", "bento vault unlock --recovery-code CODE"],
+        "join_vault" => vec![
+            "bento join CODE",
+            "bento pair request",
+            "bento vault unlock --recovery-code CODE",
+        ],
         _ => vec![],
     }
 }
@@ -53,7 +57,11 @@ fn choose_unlock(ctx: &mut Context) -> Result<String, CliError> {
 }
 
 fn items(value: &Value) -> Vec<Value> {
-    value.get("items").and_then(Value::as_array).cloned().unwrap_or_default()
+    value
+        .get("items")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
 }
 
 async fn offer_backups(ctx: &mut Context) -> Result<Vec<Value>, CliError> {
@@ -67,7 +75,10 @@ async fn offer_backups(ctx: &mut Context) -> Result<Vec<Value>, CliError> {
         Ok(data) => data,
         Err(_) => return Ok(added),
     };
-    let existing: Vec<Value> = items(&sources).iter().map(|source| source.get("path").cloned().unwrap_or(Value::Null)).collect();
+    let existing: Vec<Value> = items(&sources)
+        .iter()
+        .map(|source| source.get("path").cloned().unwrap_or(Value::Null))
+        .collect();
     let suggestions_doc = match api.get("/backup/suggestions", None).await {
         Ok(data) => data,
         Err(_) => return Ok(added),
@@ -114,12 +125,18 @@ pub async fn setup(ctx: &mut Context) -> Result<i32, CliError> {
     let mut done: Vec<String> = Vec::new();
     let mut document = Map::new();
     document.insert("target".into(), target.public());
-    document.insert("storage_backend".into(), health.get("storage_backend").cloned().unwrap_or(Value::Null));
+    document.insert(
+        "storage_backend".into(),
+        health.get("storage_backend").cloned().unwrap_or(Value::Null),
+    );
     if interactive(ctx) {
         ctx.out.line(&t.t("setup.welcome"));
         ctx.out.line(&t.t_with(
             "setup.target",
-            &[("kind", t.t(&format!("target.{}", target.kind))), ("url", target.url.clone())],
+            &[
+                ("kind", t.t(&format!("target.{}", target.kind))),
+                ("url", target.url.clone()),
+            ],
         ));
     }
     if health.get("storage_backend").and_then(Value::as_str) == Some("local") {
@@ -129,10 +146,11 @@ pub async fn setup(ctx: &mut Context) -> Result<i32, CliError> {
         document.insert("complete".into(), json!(true));
         document.insert("next".into(), json!([]));
         document.insert("vault".into(), vault);
-        ctx.out.result(&Value::Object(document), |out: &mut Output, _data: &Value| {
-            let text = out.t.t("setup.local_only");
-            out.line(&text);
-        });
+        ctx.out
+            .result(&Value::Object(document), |out: &mut Output, _data: &Value| {
+                let text = out.t.t("setup.local_only");
+                out.line(&text);
+            });
         return Ok(0);
     }
 
@@ -251,7 +269,15 @@ fn render(out: &mut Output, data: &Value) {
 
 pub fn commands() -> Vec<Command> {
     let value = |flag: &'static str, en: &'static str, es: &'static str, metavar: &'static str| {
-        arg(&[flag], en, es, ArgOptions { metavar: Some(metavar), ..Default::default() })
+        arg(
+            &[flag],
+            en,
+            es,
+            ArgOptions {
+                metavar: Some(metavar),
+                ..Default::default()
+            },
+        )
     };
     vec![Command {
         path: vec!["setup"],
@@ -265,14 +291,32 @@ pub fn commands() -> Vec<Command> {
                 "Inicia sesión con este teléfono en vez del QR",
                 "NUMBER",
             ),
-            value("--code", "Telegram login code (with --phone)", "Código de Telegram (con --phone)", "CODE"),
-            value("--join", "Pairing code from another device", "Código de vinculación de otro dispositivo", "CODE"),
-            value("--recovery-code", "Unlock with the recovery code", "Desbloquea con el código de recuperación", "CODE"),
+            value(
+                "--code",
+                "Telegram login code (with --phone)",
+                "Código de Telegram (con --phone)",
+                "CODE",
+            ),
+            value(
+                "--join",
+                "Pairing code from another device",
+                "Código de vinculación de otro dispositivo",
+                "CODE",
+            ),
+            value(
+                "--recovery-code",
+                "Unlock with the recovery code",
+                "Desbloquea con el código de recuperación",
+                "CODE",
+            ),
             arg(
                 &["--no-backup"],
                 "Do not offer backup folders",
                 "No ofrece carpetas para respaldar",
-                ArgOptions { action: Some("store_true"), ..Default::default() },
+                ArgOptions {
+                    action: Some("store_true"),
+                    ..Default::default()
+                },
             ),
         ],
         output: "SetupState",
@@ -297,6 +341,9 @@ mod tests {
     fn setup_catalog_has_the_python_flags() {
         let all = commands();
         let flags: Vec<&str> = all[0].args.iter().map(|item| item.flags[0]).collect();
-        assert_eq!(flags, vec!["--phone", "--code", "--join", "--recovery-code", "--no-backup"]);
+        assert_eq!(
+            flags,
+            vec!["--phone", "--code", "--join", "--recovery-code", "--no-backup"]
+        );
     }
 }

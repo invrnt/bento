@@ -227,7 +227,14 @@ mod tests {
             assert_eq!(parsed.as_str(), value);
             assert_eq!(serde_json::to_value(parsed).unwrap(), serde_json::Value::from(value));
         }
-        for value in ["downloading", "paused", "verifying", "installed", "error", "update_downloading"] {
+        for value in [
+            "downloading",
+            "paused",
+            "verifying",
+            "installed",
+            "error",
+            "update_downloading",
+        ] {
             let parsed: InstallState = value.parse().unwrap();
             assert_eq!(parsed.as_str(), value);
             assert_eq!(serde_json::to_value(parsed).unwrap(), serde_json::Value::from(value));

@@ -93,7 +93,9 @@ pub struct ImportRequest {
 impl Validate for ImportRequest {
     fn validate(&self, issues: &mut Vec<ValidationIssue>) {
         if let Some(ids) = &self.message_ids {
-            check_list_len(issues, "message_ids", ids.len(), None, Some(1000), || serde_json::json!(ids));
+            check_list_len(issues, "message_ids", ids.len(), None, Some(1000), || {
+                serde_json::json!(ids)
+            });
         }
         check_opt_str_len(issues, "space_id", self.space_id.as_deref(), None, Some(64));
     }
@@ -140,7 +142,11 @@ pub async fn share_asset(
     headers: HeaderMap,
     ValidJson(body): ValidJson<ShareRequest>,
 ) -> Response {
-    match _dependencies(&state).sharing.share(&asset_id, body.chat_id, body.caption.as_deref()).await {
+    match _dependencies(&state)
+        .sharing
+        .share(&asset_id, body.chat_id, body.caption.as_deref())
+        .await
+    {
         Ok(()) => ok_json(&ShareResponse { sent: true }),
         Err(error) => domain_error_response(&headers, &error),
     }
@@ -151,7 +157,10 @@ pub async fn list_import_media(State(state): State<AppState>, query: QueryParams
     let chat_id = match query.integer("chat_id") {
         Ok(Some(chat_id)) => Some(chat_id),
         Ok(None) => {
-            issues.push(ValidationIssue::missing(vec![Value::from("query"), Value::from("chat_id")]));
+            issues.push(ValidationIssue::missing(vec![
+                Value::from("query"),
+                Value::from("chat_id"),
+            ]));
             None
         }
         Err(issue) => {
@@ -164,7 +173,11 @@ pub async fn list_import_media(State(state): State<AppState>, query: QueryParams
     };
     let cursor = query.string("cursor");
     let kind = query.string("kind").unwrap_or_else(|| "all".to_string());
-    match _dependencies(&state).imports.list_media(chat_id, cursor.as_deref(), &kind).await {
+    match _dependencies(&state)
+        .imports
+        .list_media(chat_id, cursor.as_deref(), &kind)
+        .await
+    {
         Ok(page) => ok_json(&TelegramMediaPageResponse {
             items: page
                 .items
@@ -191,18 +204,26 @@ pub async fn import_media(
     let result = async {
         resolve_space(body.space_id.as_deref(), false)?;
         let message_ids = body.message_ids.clone().unwrap_or_default();
-        _dependencies(&state).imports.enqueue(body.chat_id, &message_ids, body.all).await
+        _dependencies(&state)
+            .imports
+            .enqueue(body.chat_id, &message_ids, body.all)
+            .await
     }
     .await;
     match result {
-        Ok(queued) => ok_json(&ImportResponse { job_id: queued.job_id, queued: queued.queued }),
+        Ok(queued) => ok_json(&ImportResponse {
+            job_id: queued.job_id,
+            queued: queued.queued,
+        }),
         Err(error) => domain_error_response(&headers, &error),
     }
 }
 
 /// Built once per app: the API process only lists, enqueues and shares (the worker runs the imports).
 pub fn _dependencies(state: &AppState) -> Arc<TelegramRouteDependencies> {
-    state.cache.get_or_init(TELEGRAM_ROUTE_DEPENDENCIES_KEY, || Arc::new(_build_dependencies(state)))
+    state
+        .cache
+        .get_or_init(TELEGRAM_ROUTE_DEPENDENCIES_KEY, || Arc::new(_build_dependencies(state)))
 }
 
 fn _build_dependencies(state: &AppState) -> TelegramRouteDependencies {
@@ -225,7 +246,10 @@ fn _build_dependencies(state: &AppState) -> TelegramRouteDependencies {
         cache
             .upgrade()
             .and_then(|cache| {
-                cache.storage_pipeline.get().map(|components| components.content.clone() as Arc<dyn AssetContentPort>)
+                cache
+                    .storage_pipeline
+                    .get()
+                    .map(|components| components.content.clone() as Arc<dyn AssetContentPort>)
             })
             .unwrap_or_else(|| fallback_content.clone())
     });
@@ -246,16 +270,31 @@ mod tests {
     #[test]
     fn import_request_limits() {
         let mut issues: Vec<ValidationIssue> = Vec::new();
-        ImportRequest { chat_id: 1, message_ids: Some(vec![1; 1001]), all: false, space_id: None }
-            .validate(&mut issues);
+        ImportRequest {
+            chat_id: 1,
+            message_ids: Some(vec![1; 1001]),
+            all: false,
+            space_id: None,
+        }
+        .validate(&mut issues);
         assert_eq!(issues[0].type_, "too_long");
         issues.clear();
-        ImportRequest { chat_id: 1, message_ids: None, all: true, space_id: Some("s".repeat(65)) }
-            .validate(&mut issues);
+        ImportRequest {
+            chat_id: 1,
+            message_ids: None,
+            all: true,
+            space_id: Some("s".repeat(65)),
+        }
+        .validate(&mut issues);
         assert_eq!(issues[0].type_, "string_too_long");
         issues.clear();
-        ImportRequest { chat_id: 1, message_ids: Some(vec![1, 2]), all: false, space_id: Some("personal".into()) }
-            .validate(&mut issues);
+        ImportRequest {
+            chat_id: 1,
+            message_ids: Some(vec![1, 2]),
+            all: false,
+            space_id: Some("personal".into()),
+        }
+        .validate(&mut issues);
         assert!(issues.is_empty());
     }
 

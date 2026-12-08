@@ -77,7 +77,11 @@ fn clap_arg(item: &Arg, lang: &str, global: bool) -> clap::Arg {
                 built = if long_set { built.alias(long) } else { built.long(long) };
                 long_set = true;
             } else if let Some(short) = flag.strip_prefix('-').and_then(|rest| rest.chars().next()) {
-                built = if short_set { built.short_alias(short) } else { built.short(short) };
+                built = if short_set {
+                    built.short_alias(short)
+                } else {
+                    built.short(short)
+                };
                 short_set = true;
             }
         }
@@ -112,8 +116,12 @@ fn clap_arg(item: &Arg, lang: &str, global: bool) -> clap::Arg {
             built = built.value_parser(PossibleValuesParser::new(choices.clone()));
         } else {
             built = match value_kind(item) {
-                "int" => built.value_parser(clap::value_parser!(i64)).allow_negative_numbers(true),
-                "float" => built.value_parser(clap::value_parser!(f64)).allow_negative_numbers(true),
+                "int" => built
+                    .value_parser(clap::value_parser!(i64))
+                    .allow_negative_numbers(true),
+                "float" => built
+                    .value_parser(clap::value_parser!(f64))
+                    .allow_negative_numbers(true),
                 _ => built,
             };
         }
@@ -122,7 +130,9 @@ fn clap_arg(item: &Arg, lang: &str, global: bool) -> clap::Arg {
 }
 
 fn children<'a>(all: &'a [Command], path: &[&'static str]) -> Vec<&'a Command> {
-    all.iter().filter(|command| command.path.len() == path.len() + 1 && command.path[..path.len()] == *path).collect()
+    all.iter()
+        .filter(|command| command.path.len() == path.len() + 1 && command.path[..path.len()] == *path)
+        .collect()
 }
 
 fn find_in<'a>(all: &'a [Command], path: &[&str]) -> Option<&'a Command> {
@@ -132,7 +142,10 @@ fn find_in<'a>(all: &'a [Command], path: &[&str]) -> Option<&'a Command> {
 fn build_command(all: &[Command], command: &Command, lang: &str, translator: &Translator) -> clap::Command {
     let summary = command.summary(lang);
     let name = command.path.last().copied().unwrap_or("bento");
-    let mut built = clap::Command::new(name).about(summary).hide(command.hidden).disable_help_subcommand(true);
+    let mut built = clap::Command::new(name)
+        .about(summary)
+        .hide(command.hidden)
+        .disable_help_subcommand(true);
     let mut own_flags: Vec<&str> = Vec::new();
     for item in &command.args {
         own_flags.extend(item.flags.iter().copied());
@@ -192,11 +205,21 @@ fn extract_single(matches: &ArgMatches, id: &str, kind: &str) -> Option<Value> {
 
 fn extract_many(matches: &ArgMatches, id: &str, kind: &str) -> Option<Value> {
     match kind {
-        "int" => matches.try_get_many::<i64>(id).ok().flatten().map(|values| json!(values.copied().collect::<Vec<_>>())),
-        "float" => {
-            matches.try_get_many::<f64>(id).ok().flatten().map(|values| json!(values.copied().collect::<Vec<_>>()))
-        }
-        _ => matches.try_get_many::<String>(id).ok().flatten().map(|values| json!(values.cloned().collect::<Vec<_>>())),
+        "int" => matches
+            .try_get_many::<i64>(id)
+            .ok()
+            .flatten()
+            .map(|values| json!(values.copied().collect::<Vec<_>>())),
+        "float" => matches
+            .try_get_many::<f64>(id)
+            .ok()
+            .flatten()
+            .map(|values| json!(values.copied().collect::<Vec<_>>())),
+        _ => matches
+            .try_get_many::<String>(id)
+            .ok()
+            .flatten()
+            .map(|values| json!(values.cloned().collect::<Vec<_>>())),
     }
 }
 
@@ -205,17 +228,37 @@ pub fn arg_value(matches: &ArgMatches, item: &Arg) -> Value {
     let dest = item.dest();
     let kind = value_kind(item);
     let present = matches.try_contains_id(&dest).unwrap_or(false)
-        && matches.value_source(&dest).is_some_and(|source| source != clap::parser::ValueSource::DefaultValue);
+        && matches
+            .value_source(&dest)
+            .is_some_and(|source| source != clap::parser::ValueSource::DefaultValue);
     match item.options.action {
         Some("store_true") => {
-            return Value::Bool(matches.try_get_one::<bool>(&dest).ok().flatten().copied().unwrap_or(false));
+            return Value::Bool(
+                matches
+                    .try_get_one::<bool>(&dest)
+                    .ok()
+                    .flatten()
+                    .copied()
+                    .unwrap_or(false),
+            );
         }
         Some("store_false") => {
-            return Value::Bool(matches.try_get_one::<bool>(&dest).ok().flatten().copied().unwrap_or(true));
+            return Value::Bool(
+                matches
+                    .try_get_one::<bool>(&dest)
+                    .ok()
+                    .flatten()
+                    .copied()
+                    .unwrap_or(true),
+            );
         }
         Some("count") => {
             let count = matches.try_get_one::<u8>(&dest).ok().flatten().copied().unwrap_or(0);
-            return if count == 0 { item.options.default.clone().unwrap_or(Value::Null) } else { json!(count) };
+            return if count == 0 {
+                item.options.default.clone().unwrap_or(Value::Null)
+            } else {
+                json!(count)
+            };
         }
         _ => {}
     }
@@ -269,11 +312,14 @@ pub fn namespace(all: &[Command], path: &[String], leaf: &ArgMatches) -> Map<Str
                 for item in &child_command.args {
                     if !args.contains_key(&item.dest()) {
                         let value = if item.positional() {
-                            item.options.default.clone().unwrap_or(if item.options.nargs == Some("*") {
-                                json!([])
-                            } else {
-                                Value::Null
-                            })
+                            item.options
+                                .default
+                                .clone()
+                                .unwrap_or(if item.options.nargs == Some("*") {
+                                    json!([])
+                                } else {
+                                    Value::Null
+                                })
                         } else {
                             arg_value(leaf, item)
                         };
@@ -317,7 +363,12 @@ pub fn prescan(argv: &[String], flag: &str) -> Option<String> {
 
 pub fn config_file(argv: &[String], environ: &HashMap<String, String>) -> Option<PathBuf> {
     let name = prescan(argv, "--profile")
-        .or_else(|| environ.get("BENTO_PROFILE").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()))
+        .or_else(|| {
+            environ
+                .get("BENTO_PROFILE")
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        })
         .unwrap_or_else(|| "default".into());
     if !is_valid_profile_name(&name) {
         return None;
@@ -338,7 +389,9 @@ fn deepest_known(all: &[Command], argv: &[String]) -> Vec<&'static str> {
     let mut path: Vec<&'static str> = Vec::new();
     for word in argv.iter().filter(|word| !word.starts_with('-')) {
         let depth = path.len();
-        let found = all.iter().find(|c| c.path.len() == depth + 1 && c.path[..depth] == path[..] && c.path[depth] == word.as_str());
+        let found = all
+            .iter()
+            .find(|c| c.path.len() == depth + 1 && c.path[..depth] == path[..] && c.path[depth] == word.as_str());
         if let Some(found) = found {
             path.push(found.path[depth]);
         }
@@ -371,7 +424,11 @@ fn usage_error(root: &mut clap::Command, all: &[Command], argv: &[String], error
 
 pub async fn run(argv: Vec<String>, options: RunOptions) -> i32 {
     let environ = options.environ.unwrap_or_else(|| std::env::vars().collect());
-    let lang = detect_lang(prescan(&argv, "--lang").as_deref(), &environ, config_file(&argv, &environ).as_deref());
+    let lang = detect_lang(
+        prescan(&argv, "--lang").as_deref(),
+        &environ,
+        config_file(&argv, &environ).as_deref(),
+    );
     let translator = Translator::new(lang);
     let quiet = argv.iter().any(|arg| arg == "-q" || arg == "--quiet");
     let streams = options.streams.unwrap_or_else(Streams::process);
@@ -412,7 +469,12 @@ pub async fn run(argv: Vec<String>, options: RunOptions) -> i32 {
         }
         let mut details = Map::new();
         details.insert("command".into(), Value::String(path.join(" ")));
-        let error = CliError::new("usage_error", &translator.t("app.subcommand_required"), details, Some(EXIT_USAGE));
+        let error = CliError::new(
+            "usage_error",
+            &translator.t("app.subcommand_required"),
+            details,
+            Some(EXIT_USAGE),
+        );
         out.error(&error);
         return error.exit_code;
     };
@@ -423,8 +485,15 @@ pub async fn run(argv: Vec<String>, options: RunOptions) -> i32 {
             return error.exit_code;
         }
     };
-    let mut ctx =
-        Context::with_profile(args, out, environ, profile, profile_explicit, options.start_daemon, options.check);
+    let mut ctx = Context::with_profile(
+        args,
+        out,
+        environ,
+        profile,
+        profile_explicit,
+        options.start_daemon,
+        options.check,
+    );
     let handler_refs: Vec<&str> = handler.iter().map(String::as_str).collect();
     // `daemon run` handles SIGINT itself (orderly stop); everything else is interrupted like Python's
     // KeyboardInterrupt.
@@ -444,7 +513,12 @@ pub async fn run(argv: Vec<String>, options: RunOptions) -> i32 {
             error.exit_code
         }
         None => {
-            let error = CliError::new("interrupted", &translator.t("app.interrupted"), Map::new(), Some(EXIT_INTERRUPTED));
+            let error = CliError::new(
+                "interrupted",
+                &translator.t("app.interrupted"),
+                Map::new(),
+                Some(EXIT_INTERRUPTED),
+            );
             ctx.out.error(&error);
             EXIT_INTERRUPTED
         }
@@ -491,8 +565,20 @@ pub mod testing {
     pub async fn invoke(args: &[&str], environ: HashMap<String, String>, stdin: &str) -> CliResult {
         let (streams, stdout, stderr) = Streams::captured(stdin);
         let argv: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
-        let code = run(argv, RunOptions { streams: Some(streams), environ: Some(environ), ..RunOptions::default() }).await;
-        CliResult { code, stdout: stdout.contents(), stderr: stderr.contents() }
+        let code = run(
+            argv,
+            RunOptions {
+                streams: Some(streams),
+                environ: Some(environ),
+                ..RunOptions::default()
+            },
+        )
+        .await;
+        CliResult {
+            code,
+            stdout: stdout.contents(),
+            stderr: stderr.contents(),
+        }
     }
 }
 
@@ -503,13 +589,27 @@ mod tests {
 
     fn sample() -> Vec<Command> {
         vec![
-            Command { path: vec!["devices"], summary_en: "Devices", summary_es: "Dispositivos", default_child: Some("ls"), ..Command::default() },
+            Command {
+                path: vec!["devices"],
+                summary_en: "Devices",
+                summary_es: "Dispositivos",
+                default_child: Some("ls"),
+                ..Command::default()
+            },
             Command {
                 path: vec!["devices", "ls"],
                 summary_en: "List",
                 summary_es: "Lista",
                 runnable: true,
-                args: vec![arg(&["--all"], "a", "a", ArgOptions { action: Some("store_true"), ..ArgOptions::default() })],
+                args: vec![arg(
+                    &["--all"],
+                    "a",
+                    "a",
+                    ArgOptions {
+                        action: Some("store_true"),
+                        ..ArgOptions::default()
+                    },
+                )],
                 ..Command::default()
             },
             Command {
@@ -518,16 +618,69 @@ mod tests {
                 summary_es: "Subir",
                 runnable: true,
                 args: vec![
-                    arg(&["local"], "l", "l", ArgOptions { nargs: Some("+"), metavar: Some("LOCAL"), ..ArgOptions::default() }),
-                    arg(&["--to"], "t", "t", ArgOptions { metavar: Some("PATH"), ..ArgOptions::default() }),
-                    arg(&["--jobs"], "j", "j", ArgOptions { type_: Some("int"), default: Some(json!(2)), ..ArgOptions::default() }),
-                    arg(&["--exclude"], "e", "e", ArgOptions { action: Some("append"), ..ArgOptions::default() }),
-                    arg(&["--from"], "f", "f", ArgOptions { dest: Some("date_from"), ..ArgOptions::default() }),
+                    arg(
+                        &["local"],
+                        "l",
+                        "l",
+                        ArgOptions {
+                            nargs: Some("+"),
+                            metavar: Some("LOCAL"),
+                            ..ArgOptions::default()
+                        },
+                    ),
+                    arg(
+                        &["--to"],
+                        "t",
+                        "t",
+                        ArgOptions {
+                            metavar: Some("PATH"),
+                            ..ArgOptions::default()
+                        },
+                    ),
+                    arg(
+                        &["--jobs"],
+                        "j",
+                        "j",
+                        ArgOptions {
+                            type_: Some("int"),
+                            default: Some(json!(2)),
+                            ..ArgOptions::default()
+                        },
+                    ),
+                    arg(
+                        &["--exclude"],
+                        "e",
+                        "e",
+                        ArgOptions {
+                            action: Some("append"),
+                            ..ArgOptions::default()
+                        },
+                    ),
+                    arg(
+                        &["--from"],
+                        "f",
+                        "f",
+                        ArgOptions {
+                            dest: Some("date_from"),
+                            ..ArgOptions::default()
+                        },
+                    ),
                 ],
                 ..Command::default()
             },
-            Command { path: vec!["vault"], summary_en: "Vault", summary_es: "Bóveda", ..Command::default() },
-            Command { path: vec!["vault", "status"], summary_en: "S", summary_es: "S", runnable: true, ..Command::default() },
+            Command {
+                path: vec!["vault"],
+                summary_en: "Vault",
+                summary_es: "Bóveda",
+                ..Command::default()
+            },
+            Command {
+                path: vec!["vault", "status"],
+                summary_en: "S",
+                summary_es: "S",
+                runnable: true,
+                ..Command::default()
+            },
         ]
     }
 
@@ -543,7 +696,10 @@ mod tests {
     #[test]
     fn global_flags_work_before_and_after_the_command() {
         let all = sample();
-        for args in [vec!["--json", "--profile", "work", "vault", "status"], vec!["vault", "status", "--json", "--profile", "work"]] {
+        for args in [
+            vec!["--json", "--profile", "work", "vault", "status"],
+            vec!["vault", "status", "--json", "--profile", "work"],
+        ] {
             let (path, ns) = parse(&all, &args).unwrap();
             assert_eq!(path, vec!["vault", "status"]);
             assert_eq!(ns["json"], true);
@@ -556,9 +712,25 @@ mod tests {
     #[test]
     fn subcommand_specific_values() {
         let all = sample();
-        let (path, ns) =
-            parse(&all, &["upload", "a", "b", "--to", "/X", "--jobs", "4", "--exclude", "*.tmp", "--exclude", "sub", "--from", "2024"])
-                .unwrap();
+        let (path, ns) = parse(
+            &all,
+            &[
+                "upload",
+                "a",
+                "b",
+                "--to",
+                "/X",
+                "--jobs",
+                "4",
+                "--exclude",
+                "*.tmp",
+                "--exclude",
+                "sub",
+                "--from",
+                "2024",
+            ],
+        )
+        .unwrap();
         assert_eq!(path, vec!["upload"]);
         assert_eq!(ns["local"], json!(["a", "b"]));
         assert_eq!(ns["to"], "/X");
@@ -579,14 +751,20 @@ mod tests {
         let (path, ns) = parse(&all, &["devices", "--all"]).unwrap();
         assert_eq!(path, vec!["devices"]);
         assert_eq!(ns["all"], true);
-        assert_eq!(handler_path(&all, &path), Some(vec!["devices".to_string(), "ls".to_string()]));
+        assert_eq!(
+            handler_path(&all, &path),
+            Some(vec!["devices".to_string(), "ls".to_string()])
+        );
         let (vault, _) = parse(&all, &["vault"]).unwrap();
         assert_eq!(handler_path(&all, &vault), None);
     }
 
     #[test]
     fn prescan_and_json_detection() {
-        let argv: Vec<String> = ["--lang=en", "--profile", "work"].iter().map(|s| s.to_string()).collect();
+        let argv: Vec<String> = ["--lang=en", "--profile", "work"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         assert_eq!(prescan(&argv, "--lang").as_deref(), Some("en"));
         assert_eq!(prescan(&argv, "--profile").as_deref(), Some("work"));
         let mut env = HashMap::new();
@@ -600,7 +778,9 @@ mod tests {
     #[test]
     fn version_is_the_crate_version() {
         assert_eq!(cli_version(), env!("CARGO_PKG_VERSION"));
-        let error = build_parser_for(&sample(), "en").try_get_matches_from(["bento", "--version"]).unwrap_err();
+        let error = build_parser_for(&sample(), "en")
+            .try_get_matches_from(["bento", "--version"])
+            .unwrap_err();
         assert_eq!(error.kind(), ErrorKind::DisplayVersion);
         assert!(error.render().to_string().contains(cli_version()));
     }

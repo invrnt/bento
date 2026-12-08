@@ -14,10 +14,10 @@ use bento_domain::photos::{MemoryDay, TimelineFilter, TimelineFilterSpec, Timeli
 use bento_ports::repositories::AssetRepositoryPort;
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{parse_datetime, python_json_dumps, query_model, query_models, AssetModel, Model, PyJsonStyle};
+use crate::db::models::{AssetModel, Model, PyJsonStyle, parse_datetime, python_json_dumps, query_model, query_models};
 use crate::repositories::batching::{chunks, in_condition, parent_conditions};
 use crate::repositories::ids::new_id;
-use crate::repositories::mappers::{asset_from_model, asset_to_model, ASSET_UNMAPPED};
+use crate::repositories::mappers::{ASSET_UNMAPPED, asset_from_model, asset_to_model};
 
 #[derive(Clone)]
 pub struct SQLiteAssetRepository {
@@ -48,7 +48,10 @@ impl SQLiteAssetRepository {
     pub fn get_sync(&self, asset_id: &str) -> Result<Option<Asset>, DbError> {
         self.db.with_conn(|conn| {
             let sql = select_assets("WHERE assets.id = ? AND assets.deleted_at IS NULL");
-            query_model::<AssetModel>(conn, &sql, &[text(asset_id)])?.as_ref().map(asset_from_model).transpose()
+            query_model::<AssetModel>(conn, &sql, &[text(asset_id)])?
+                .as_ref()
+                .map(asset_from_model)
+                .transpose()
         })
     }
 
@@ -115,11 +118,13 @@ impl SQLiteAssetRepository {
     }
 
     pub fn add_sync(&self, asset: &Asset) -> Result<(), DbError> {
-        self.db.transaction(|session| session.insert_model(&asset_to_model(asset)))
+        self.db
+            .transaction(|session| session.insert_model(&asset_to_model(asset)))
     }
 
     pub fn save_sync(&self, asset: &Asset) -> Result<(), DbError> {
-        self.db.transaction(|session| session.merge_model_without(&asset_to_model(asset), ASSET_UNMAPPED))
+        self.db
+            .transaction(|session| session.merge_model_without(&asset_to_model(asset), ASSET_UNMAPPED))
     }
 
     /// Non-trashed assets in id order, after `after_id` (keyset pages for whole-library jobs).
@@ -145,7 +150,11 @@ impl SQLiteAssetRepository {
                 "WHERE assets.mode = ? AND assets.deleted_at IS NULL{favorite} \
                  ORDER BY assets.updated_at DESC, assets.id DESC LIMIT ?"
             ));
-            to_assets(&query_models::<AssetModel>(conn, &sql, &[text(mode.as_str()), Value::Integer(limit.max(1))])?)
+            to_assets(&query_models::<AssetModel>(
+                conn,
+                &sql,
+                &[text(mode.as_str()), Value::Integer(limit.max(1))],
+            )?)
         })
     }
 
@@ -166,8 +175,9 @@ impl SQLiteAssetRepository {
                 None => ("folder_id IS NULL", vec![]),
                 Some(folder_id) => ("folder_id = ?", vec![text(folder_id)]),
             };
-            let mut statement =
-                conn.prepare(&format!("SELECT filename FROM assets WHERE {condition} AND deleted_at IS NULL"))?;
+            let mut statement = conn.prepare(&format!(
+                "SELECT filename FROM assets WHERE {condition} AND deleted_at IS NULL"
+            ))?;
             let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, String>(0))?;
             Ok(rows.collect::<rusqlite::Result<HashSet<String>>>()?)
         })
@@ -226,7 +236,13 @@ impl SQLiteAssetRepository {
             }
             _ => None,
         };
-        Ok((groups.into_iter().map(|(day, asset_ids)| TimelineGroup { day, asset_ids }).collect(), next_cursor))
+        Ok((
+            groups
+                .into_iter()
+                .map(|(day, asset_ids)| TimelineGroup { day, asset_ids })
+                .collect(),
+            next_cursor,
+        ))
     }
 
     /// Local months newest first with counts and the cursor of each month's first item: one grouped query.
@@ -247,7 +263,11 @@ impl SQLiteAssetRepository {
             for row in rows {
                 let (month, count) = row?;
                 if let Some(month) = month.filter(|month| !month.is_empty()) {
-                    months.push(TimelineMonth { first_cursor: prefix_cursor(&month), month, count });
+                    months.push(TimelineMonth {
+                        first_cursor: prefix_cursor(&month),
+                        month,
+                        count,
+                    });
                 }
             }
             Ok(months)
@@ -285,7 +305,12 @@ impl SQLiteAssetRepository {
 
     /// Photo-mode days with the same local `MM-DD` in the `limit_years` years before `before_year`, newest year
     /// first. `cover_asset_id` is the day's first item in timeline order.
-    pub fn on_this_day_sync(&self, month_day: &str, before_year: i64, limit_years: i64) -> Result<Vec<MemoryDay>, DomainError> {
+    pub fn on_this_day_sync(
+        &self,
+        month_day: &str,
+        before_year: i64,
+        limit_years: i64,
+    ) -> Result<Vec<MemoryDay>, DomainError> {
         let bytes = month_day.as_bytes();
         let valid = month_day.chars().count() == 5
             && bytes.len() == 5
@@ -298,7 +323,10 @@ impl SQLiteAssetRepository {
             ));
         }
         let oldest = (before_year - limit_years.max(0)).max(0);
-        let (_, mut conditions, mut params) = filter_sql(&TimelineFilterSpec { kind: TimelineFilter::All, value: None });
+        let (_, mut conditions, mut params) = filter_sql(&TimelineFilterSpec {
+            kind: TimelineFilter::All,
+            value: None,
+        });
         conditions.push("substr(assets.taken_local, 6, 5) = ?".into());
         params.push(text(month_day));
         conditions.push("substr(assets.taken_local, 1, 4) < ?".into());
@@ -352,11 +380,16 @@ pub fn prefix_cursor(prefix: &str) -> String {
 /// `k.` + unpadded urlsafe base64 of the compact JSON `[taken_local, asset_id]` (Python `json.dumps`).
 pub fn encode_timeline_cursor(taken_local: Option<&str>, asset_id: &str) -> String {
     let value = JsonValue::Array(vec![
-        taken_local.map(|value| JsonValue::String(value.to_string())).unwrap_or(JsonValue::Null),
+        taken_local
+            .map(|value| JsonValue::String(value.to_string()))
+            .unwrap_or(JsonValue::Null),
         JsonValue::String(asset_id.to_string()),
     ]);
     let raw = python_json_dumps(&value, PyJsonStyle::COMPACT);
-    format!("k.{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw.as_bytes()))
+    format!(
+        "k.{}",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw.as_bytes())
+    )
 }
 
 fn invalid_cursor(cursor: &str) -> DbError {
@@ -393,9 +426,13 @@ pub fn decode_timeline_cursor(cursor: Option<&str>) -> Result<Option<(Option<Str
 /// Rows after the keyset position in `taken_local DESC, id DESC` order (NULL capture times sort last).
 fn before(taken_local: Option<&str>, asset_id: &str) -> (String, Vec<Value>) {
     match taken_local {
-        None => ("(assets.taken_local IS NULL AND assets.id < ?)".into(), vec![text(asset_id)]),
+        None => (
+            "(assets.taken_local IS NULL AND assets.id < ?)".into(),
+            vec![text(asset_id)],
+        ),
         Some(taken_local) => (
-            "(assets.taken_local < ? OR (assets.taken_local = ? AND assets.id < ?) OR assets.taken_local IS NULL)".into(),
+            "(assets.taken_local < ? OR (assets.taken_local = ? AND assets.id < ?) OR assets.taken_local IS NULL)"
+                .into(),
             vec![text(taken_local), text(taken_local), text(asset_id)],
         ),
     }
@@ -432,7 +469,10 @@ fn filter_sql(spec: &TimelineFilterSpec) -> (String, Vec<String>, Vec<Value>) {
             params.push(Value::Text(value));
         }
         TimelineFilter::Device => {
-            conditions.push("assets.id IN (SELECT asset_sources.asset_id FROM asset_sources WHERE asset_sources.device_id = ?)".into());
+            conditions.push(
+                "assets.id IN (SELECT asset_sources.asset_id FROM asset_sources WHERE asset_sources.device_id = ?)"
+                    .into(),
+            );
             params.push(Value::Text(value));
         }
         TimelineFilter::All => {}
@@ -500,7 +540,12 @@ impl AssetRepositoryPort for SQLiteAssetRepository {
         Ok(self.photo_ids_in_range_sync(filter, local_from, local_to, limit)?)
     }
 
-    async fn on_this_day(&self, month_day: &str, before_year: i64, limit_years: i64) -> Result<Vec<MemoryDay>, DomainError> {
+    async fn on_this_day(
+        &self,
+        month_day: &str,
+        before_year: i64,
+        limit_years: i64,
+    ) -> Result<Vec<MemoryDay>, DomainError> {
         self.on_this_day_sync(month_day, before_year, limit_years)
     }
 }
@@ -508,16 +553,26 @@ impl AssetRepositoryPort for SQLiteAssetRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::{make_asset, make_named_asset, migrated_database, now, SHA};
+    use crate::db::test_support::{SHA, make_asset, make_named_asset, migrated_database, now};
 
     fn photo(id: &str, taken_local: Option<&str>) -> Asset {
-        let mut asset = make_named_asset(id, &format!("{id}.jpg"), &format!("{id:0>64}"), None, AssetKind::Image, AssetMode::Photos);
+        let mut asset = make_named_asset(
+            id,
+            &format!("{id}.jpg"),
+            &format!("{id:0>64}"),
+            None,
+            AssetKind::Image,
+            AssetMode::Photos,
+        );
         asset.metadata.taken_local = taken_local.map(str::to_string);
         asset
     }
 
     fn all() -> TimelineFilterSpec {
-        TimelineFilterSpec { kind: TimelineFilter::All, value: None }
+        TimelineFilterSpec {
+            kind: TimelineFilter::All,
+            value: None,
+        }
     }
 
     #[tokio::test]
@@ -557,24 +612,48 @@ mod tests {
         assert_eq!(groups[0].asset_ids, vec!["a1", "a2"]);
         assert_eq!(groups[0].day, NaiveDate::from_ymd_opt(2026, 3, 2).unwrap());
         let (groups, cursor) = assets.list_photos_timeline(&all(), cursor.as_deref(), 2).await.unwrap();
-        assert_eq!(groups.iter().flat_map(|group| group.asset_ids.clone()).collect::<Vec<_>>(), vec!["a3", "a4"]);
+        assert_eq!(
+            groups
+                .iter()
+                .flat_map(|group| group.asset_ids.clone())
+                .collect::<Vec<_>>(),
+            vec!["a3", "a4"]
+        );
         assert_eq!(groups[1].day, now().date_naive());
         assert_eq!(cursor, None);
 
         let months = assets.photos_month_index(&all()).await.unwrap();
-        assert_eq!(months.iter().map(|month| (month.month.as_str(), month.count)).collect::<Vec<_>>(), vec![("2026-03", 2), ("2026-02", 1)]);
-        let (from_month, _) = assets.list_photos_timeline(&all(), Some(&months[1].first_cursor), 10).await.unwrap();
+        assert_eq!(
+            months
+                .iter()
+                .map(|month| (month.month.as_str(), month.count))
+                .collect::<Vec<_>>(),
+            vec![("2026-03", 2), ("2026-02", 1)]
+        );
+        let (from_month, _) = assets
+            .list_photos_timeline(&all(), Some(&months[1].first_cursor), 10)
+            .await
+            .unwrap();
         assert_eq!(from_month[0].asset_ids, vec!["a3"]);
 
-        let ids = assets.photo_ids_in_range(&all(), Some("2026-03"), None, 10).await.unwrap();
+        let ids = assets
+            .photo_ids_in_range(&all(), Some("2026-03"), None, 10)
+            .await
+            .unwrap();
         assert_eq!(ids, vec!["a1", "a2"]);
         assert!(assets.list_photos_timeline(&all(), Some("12"), 2).await.is_err());
     }
 
     #[test]
     fn cursors_match_python_encoding() {
-        assert_eq!(encode_timeline_cursor(Some("2026-01-01T00:00:00.000000"), "a"), "k.WyIyMDI2LTAxLTAxVDAwOjAwOjAwLjAwMDAwMCIsImEiXQ");
-        assert_eq!(prefix_cursor("2026-03"), encode_timeline_cursor(Some("2026-03\u{7f}"), ""));
+        assert_eq!(
+            encode_timeline_cursor(Some("2026-01-01T00:00:00.000000"), "a"),
+            "k.WyIyMDI2LTAxLTAxVDAwOjAwOjAwLjAwMDAwMCIsImEiXQ"
+        );
+        assert_eq!(
+            prefix_cursor("2026-03"),
+            encode_timeline_cursor(Some("2026-03\u{7f}"), "")
+        );
         assert!(prefix_cursor("2026-03").starts_with("k.WyIyMDI2LTAzXHUwMDdmIiwiIl0"));
         let decoded = decode_timeline_cursor(Some(&encode_timeline_cursor(None, "x"))).unwrap();
         assert_eq!(decoded, Some((None, "x".to_string())));
@@ -585,11 +664,25 @@ mod tests {
     async fn on_this_day_lists_previous_years() {
         let (_dir, db) = migrated_database();
         let assets = SQLiteAssetRepository::new(db);
-        assets.add(&photo("old", Some("2024-12-08T10:00:00.000000"))).await.unwrap();
-        assets.add(&photo("older", Some("2023-12-08T11:00:00.000000"))).await.unwrap();
-        assets.add(&photo("this_year", Some("2026-12-08T10:00:00.000000"))).await.unwrap();
+        assets
+            .add(&photo("old", Some("2024-12-08T10:00:00.000000")))
+            .await
+            .unwrap();
+        assets
+            .add(&photo("older", Some("2023-12-08T11:00:00.000000")))
+            .await
+            .unwrap();
+        assets
+            .add(&photo("this_year", Some("2026-12-08T10:00:00.000000")))
+            .await
+            .unwrap();
         let days = assets.on_this_day("12-08", 2026, 10).await.unwrap();
-        assert_eq!(days.iter().map(|day| (day.years_ago, day.cover_asset_id.as_str())).collect::<Vec<_>>(), vec![(2, "old"), (3, "older")]);
+        assert_eq!(
+            days.iter()
+                .map(|day| (day.years_ago, day.cover_asset_id.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(2, "old"), (3, "older")]
+        );
         assert!(assets.on_this_day("1208", 2026, 10).await.is_err());
     }
 
@@ -609,16 +702,34 @@ mod tests {
         assets.add(&starred).await.unwrap();
         assets.add(&drive("asset_new", 3)).await.unwrap();
         assets.add(&drive("asset_gone", 4).mark_deleted(at(4))).await.unwrap();
-        let mut photo = make_asset("asset_photo", &"f".repeat(64), None, AssetKind::Image, AssetMode::Photos);
+        let mut photo = make_asset(
+            "asset_photo",
+            &"f".repeat(64),
+            None,
+            AssetKind::Image,
+            AssetMode::Photos,
+        );
         photo.updated_at = at(5);
         photo.favorite = true;
         assets.add(&photo).await.unwrap();
 
         let ids = |list: Vec<Asset>| list.into_iter().map(|asset| asset.id).collect::<Vec<_>>();
-        assert_eq!(ids(assets.list_recent_sync(AssetMode::Drive, 10, false).unwrap()), ["asset_new", "asset_star", "asset_old"]);
-        assert_eq!(ids(assets.list_recent_sync(AssetMode::Drive, 1, false).unwrap()), ["asset_new"]);
-        assert_eq!(ids(assets.list_recent_sync(AssetMode::Drive, 0, true).unwrap()), ["asset_star"]);
-        assert_eq!(ids(assets.list_recent_sync(AssetMode::Photos, 10, true).unwrap()), ["asset_photo"]);
+        assert_eq!(
+            ids(assets.list_recent_sync(AssetMode::Drive, 10, false).unwrap()),
+            ["asset_new", "asset_star", "asset_old"]
+        );
+        assert_eq!(
+            ids(assets.list_recent_sync(AssetMode::Drive, 1, false).unwrap()),
+            ["asset_new"]
+        );
+        assert_eq!(
+            ids(assets.list_recent_sync(AssetMode::Drive, 0, true).unwrap()),
+            ["asset_star"]
+        );
+        assert_eq!(
+            ids(assets.list_recent_sync(AssetMode::Photos, 10, true).unwrap()),
+            ["asset_photo"]
+        );
     }
 }
 

@@ -31,7 +31,7 @@ use bento_domain::sync::{SyncEntity, SyncOpKind};
 use bento_domain::sync_codec::py_truthy;
 
 use crate::db::engine::{
-    DbError, Database, RowChange, RowOp, Session, SessionFactoryHook, SessionHook, add_session_factory_hook,
+    Database, DbError, RowChange, RowOp, Session, SessionFactoryHook, SessionHook, add_session_factory_hook,
     remove_session_factory_hook,
 };
 use crate::db::models::primary_key_of;
@@ -47,7 +47,8 @@ use super::records::{CaptureConfig, Now, NowMs, OpWriter, load_capture_config, s
 pub const SYNC_APPLY: &str = "sync_apply";
 
 static DEFAULT_CAPTURE: Lazy<Arc<dyn SessionHook>> = Lazy::new(|| Arc::new(ChangeCapture::default()));
-static FACTORY_HOOK: Lazy<SessionFactoryHook> = Lazy::new(|| Arc::new(|database: &Database| install_change_capture(database)));
+static FACTORY_HOOK: Lazy<SessionFactoryHook> =
+    Lazy::new(|| Arc::new(|database: &Database| install_change_capture(database)));
 
 /// Child entities without a `space_id` column → (parent table, synced field holding the parent id).
 fn parent_of(tracked: &TrackedModel) -> Option<(&'static str, &'static str)> {
@@ -91,7 +92,10 @@ impl Touches {
         let mut touches = Touches::default();
         let mut parts: HashSet<String> = HashSet::new();
         for change in changes {
-            let before = change.before.as_ref().map(|values| values.iter().cloned().collect::<Row>());
+            let before = change
+                .before
+                .as_ref()
+                .map(|values| values.iter().cloned().collect::<Row>());
             if change.table == BLOB_PARTS_TABLE {
                 let mut ids: Vec<String> = Vec::new();
                 if let Some(SqlValue::Text(blob_id)) = change.key.first() {
@@ -135,7 +139,9 @@ impl Touches {
     }
 
     fn old(&self, table: &str, key: &str) -> Option<&Row> {
-        self.index.get(&(table.to_owned(), key.to_owned())).and_then(|position| self.rows[*position].old.as_ref())
+        self.index
+            .get(&(table.to_owned(), key.to_owned()))
+            .and_then(|position| self.rows[*position].old.as_ref())
     }
 }
 
@@ -158,7 +164,10 @@ pub struct ChangeCapture {
 
 impl Default for ChangeCapture {
     fn default() -> Self {
-        Self { now_ms: system_now_ms_fn(), now: system_now_fn() }
+        Self {
+            now_ms: system_now_ms_fn(),
+            now: system_now_fn(),
+        }
     }
 }
 
@@ -193,8 +202,10 @@ impl ChangeCapture {
         let planned = plan(conn, &touches)?;
         let routed = resolve_spaces(conn, &touches, planned)?;
         let captured = captured_spaces(Some(&config));
-        let mut routed: Vec<(String, Planned)> =
-            routed.into_iter().filter(|(space_id, _)| captured.contains(space_id.as_str())).collect();
+        let mut routed: Vec<(String, Planned)> = routed
+            .into_iter()
+            .filter(|(space_id, _)| captured.contains(space_id.as_str()))
+            .collect();
         if routed.is_empty() {
             return Ok(());
         }
@@ -233,7 +244,11 @@ pub fn configure_change_capture(enabled: bool) {
 ///
 /// Shared spaces cannot be mounted yet, so their ops are dropped.
 fn captured_spaces(config: Option<&CaptureConfig>) -> HashSet<&'static str> {
-    if config.is_some() { HashSet::from([PERSONAL_SPACE_ID]) } else { HashSet::new() }
+    if config.is_some() {
+        HashSet::from([PERSONAL_SPACE_ID])
+    } else {
+        HashSet::new()
+    }
 }
 
 // Planning
@@ -243,7 +258,11 @@ fn backend_is_remote(row: &Row) -> bool {
 }
 
 /// The blob ref is stored in Telegram (now, or before this transaction deleted it); `local_*` refs never are.
-fn is_remote_thumbnail_blob(conn: &Connection, touches: &Touches, blob_ref_id: Option<&str>) -> Result<bool, DomainError> {
+fn is_remote_thumbnail_blob(
+    conn: &Connection,
+    touches: &Touches,
+    blob_ref_id: Option<&str>,
+) -> Result<bool, DomainError> {
     let Some(blob_id) = blob_ref_id.filter(|value| !value.is_empty() && !value.starts_with("local_")) else {
         return Ok(false);
     };
@@ -253,10 +272,21 @@ fn is_remote_thumbnail_blob(conn: &Connection, touches: &Touches, blob_ref_id: O
     Ok(touches.old(BLOB.table, blob_id).is_some_and(backend_is_remote))
 }
 
-fn full_fields(conn: &Connection, tracked: &TrackedModel, key: &str, row: &Row) -> Result<Map<String, Value>, DomainError> {
-    let parts = if tracked.entity == SyncEntity::Blob { load_parts(conn, key)? } else { Vec::new() };
+fn full_fields(
+    conn: &Connection,
+    tracked: &TrackedModel,
+    key: &str,
+    row: &Row,
+) -> Result<Map<String, Value>, DomainError> {
+    let parts = if tracked.entity == SyncEntity::Blob {
+        load_parts(conn, key)?
+    } else {
+        Vec::new()
+    };
     let entries = if tracked.entity == SyncEntity::ThumbnailPack {
-        load_pack_asset_ids(conn, &[key.to_owned()])?.remove(key).unwrap_or_default()
+        load_pack_asset_ids(conn, &[key.to_owned()])?
+            .remove(key)
+            .unwrap_or_default()
     } else {
         Vec::new()
     };
@@ -275,9 +305,22 @@ fn row_space(tracked: &TrackedModel, row: &Row) -> (Option<String>, Option<Strin
     (Some(PERSONAL_SPACE_ID.to_owned()), None)
 }
 
-fn planned(tracked: &'static TrackedModel, key: &str, kind: SyncOpKind, fields: Map<String, Value>, row: &Row) -> Planned {
+fn planned(
+    tracked: &'static TrackedModel,
+    key: &str,
+    kind: SyncOpKind,
+    fields: Map<String, Value>,
+    row: &Row,
+) -> Planned {
     let (space_id, parent_id) = row_space(tracked, row);
-    Planned { tracked, key: key.to_owned(), kind, fields, space_id, parent_id }
+    Planned {
+        tracked,
+        key: key.to_owned(),
+        kind,
+        fields,
+        space_id,
+        parent_id,
+    }
 }
 
 fn deletion(tracked: &'static TrackedModel, key: &str, row: &Row) -> Planned {
@@ -410,7 +453,10 @@ fn plan(conn: &Connection, touches: &Touches) -> Result<Vec<Planned>, DomainErro
         }
         let mut fields = Map::new();
         fields.insert(PARTS_FIELD.to_owned(), parts_to_wire(&load_parts(conn, blob_id)?));
-        fields.insert("asset_id".to_owned(), to_wire(&BLOB, "asset_id", col(&blob, "asset_id")));
+        fields.insert(
+            "asset_id".to_owned(),
+            to_wire(&BLOB, "asset_id", col(&blob, "asset_id")),
+        );
         fields.insert("kind".to_owned(), to_wire(&BLOB, "kind", col(&blob, "kind")));
         result.push(planned(&BLOB, blob_id, SyncOpKind::Upsert, fields, &blob));
     }
@@ -420,7 +466,11 @@ fn plan(conn: &Connection, touches: &Touches) -> Result<Vec<Planned>, DomainErro
 // Spaces
 
 /// Each op with its space; child rows take their parent's (one query per parent table).
-fn resolve_spaces(conn: &Connection, touches: &Touches, planned: Vec<Planned>) -> Result<Vec<(String, Planned)>, DomainError> {
+fn resolve_spaces(
+    conn: &Connection,
+    touches: &Touches,
+    planned: Vec<Planned>,
+) -> Result<Vec<(String, Planned)>, DomainError> {
     let mut wanted: HashMap<&'static str, HashSet<String>> = HashMap::new();
     for item in &planned {
         if item.space_id.is_none() {
@@ -518,11 +568,17 @@ mod tests {
         let test = setup();
         test.write(|session| add_folder(session, "folder_1", "Docs"));
         let rename = |session: &mut Session<'_>| {
-            session.update_where("folders", &[("name", text("Papeles"))], "id = ?", &[text("folder_1")]).map(|_| ())
+            session
+                .update_where("folders", &[("name", text("Papeles"))], "id = ?", &[text("folder_1")])
+                .map(|_| ())
         };
         test.write(rename);
         test.write(rename); // unchanged values: no op
-        test.write(|session| session.delete_where("folders", "id = ?", &[text("folder_1")]).map(|_| ()));
+        test.write(|session| {
+            session
+                .delete_where("folders", "id = ?", &[text("folder_1")])
+                .map(|_| ())
+        });
         assert_eq!(
             test.outbox(),
             vec![
@@ -531,8 +587,14 @@ mod tests {
                 op("folder", "folder_1", "purge", Map::new()),
             ]
         );
-        assert_eq!(test.count("SELECT count(*) FROM sync_purged WHERE space_id = 'personal' AND entity_id = 'folder_1'"), 1);
-        assert_eq!(test.count("SELECT count(*) FROM sync_field_clocks WHERE entity_id = 'folder_1'"), 0);
+        assert_eq!(
+            test.count("SELECT count(*) FROM sync_purged WHERE space_id = 'personal' AND entity_id = 'folder_1'"),
+            1
+        );
+        assert_eq!(
+            test.count("SELECT count(*) FROM sync_field_clocks WHERE entity_id = 'folder_1'"),
+            0
+        );
     }
 
     #[test]
@@ -555,9 +617,19 @@ mod tests {
                 .map(|_| ())
         });
         test.write(|session| {
-            session.update_where("assets", &[("favorite", SqlValue::Integer(1))], "id = ?", &[text("asset_1")]).map(|_| ())
+            session
+                .update_where(
+                    "assets",
+                    &[("favorite", SqlValue::Integer(1))],
+                    "id = ?",
+                    &[text("asset_1")],
+                )
+                .map(|_| ())
         });
-        assert_eq!(test.outbox(), vec![op("asset", "asset_1", "upsert", fields(json!({"favorite": true})))]);
+        assert_eq!(
+            test.outbox(),
+            vec![op("asset", "asset_1", "upsert", fields(json!({"favorite": true})))]
+        );
     }
 
     #[test]
@@ -565,15 +637,26 @@ mod tests {
         let test = setup();
         test.write(|session| add_folder(session, "folder_1", "A"));
         test.write(|session| {
-            session.update_where("folders", &[("name", text("B"))], "id = ?", &[text("folder_1")]).map(|_| ())
+            session
+                .update_where("folders", &[("name", text("B"))], "id = ?", &[text("folder_1")])
+                .map(|_| ())
         });
         let hlcs = test.strings("SELECT hlc FROM sync_outbox ORDER BY seq");
         assert_eq!(hlcs.len(), 2);
         assert!(hlcs[0] < hlcs[1]);
         assert!(hlcs.iter().all(|hlc| hlc.ends_with(DEVICE)));
-        assert_eq!(test.strings("SELECT hlc FROM sync_field_clocks WHERE field = 'name'"), vec![hlcs[1].clone()]);
-        assert_eq!(test.strings("SELECT hlc FROM sync_field_clocks WHERE field = 'parent_id'"), vec![hlcs[0].clone()]);
-        assert_eq!(test.strings("SELECT value FROM sync_state WHERE key = 'last_hlc'"), vec![hlcs[1].clone()]);
+        assert_eq!(
+            test.strings("SELECT hlc FROM sync_field_clocks WHERE field = 'name'"),
+            vec![hlcs[1].clone()]
+        );
+        assert_eq!(
+            test.strings("SELECT hlc FROM sync_field_clocks WHERE field = 'parent_id'"),
+            vec![hlcs[0].clone()]
+        );
+        assert_eq!(
+            test.strings("SELECT value FROM sync_state WHERE key = 'last_hlc'"),
+            vec![hlcs[1].clone()]
+        );
     }
 
     #[test]
@@ -584,7 +667,12 @@ mod tests {
         test.write(|session| add_blob(session, "blob_1", "asset_1", "local", "original", 0));
         assert!(test.outbox().is_empty());
         test.write(|session| {
-            session.update_where("blob_refs", &[("backend", text("telegram"))], "id = ?", &[text("blob_1")])?;
+            session.update_where(
+                "blob_refs",
+                &[("backend", text("telegram"))],
+                "id = ?",
+                &[text("blob_1")],
+            )?;
             set_parts(session, "blob_1", 2)
         });
         test.write(|session| set_parts(session, "blob_1", 3));
@@ -628,9 +716,10 @@ mod tests {
         });
         test.clear_outbox();
         test.write(|session| {
-            session
-                .conn()
-                .execute("UPDATE blob_refs SET cipher_header_sha256 = ? WHERE id = 'blob_1'", [&"h".repeat(43)])?;
+            session.conn().execute(
+                "UPDATE blob_refs SET cipher_header_sha256 = ? WHERE id = 'blob_1'",
+                [&"h".repeat(43)],
+            )?;
             Ok(())
         });
         assert!(test.outbox().is_empty());
@@ -646,7 +735,9 @@ mod tests {
         });
         test.clear_outbox();
         test.write(|session| {
-            session.delete_where("blob_refs", "id IN ('blob_remote', 'blob_local')", &[]).map(|_| ())
+            session
+                .delete_where("blob_refs", "id IN ('blob_remote', 'blob_local')", &[])
+                .map(|_| ())
         });
         assert_eq!(test.outbox(), vec![op("blob", "blob_remote", "purge", Map::new())]);
     }
@@ -726,8 +817,15 @@ mod tests {
         assert!(test.outbox().is_empty());
         test.write(|session| {
             add_blob(session, "blob_t_remote", "asset_1", "telegram", "thumbnail", 1)?;
-            session.update_where("thumbnails", &[("blob_ref_id", text("blob_t_remote"))], "id = ?", &[text("thumb_1")])?;
-            session.delete_where("blob_refs", "id = ?", &[text("local_thumbnail_t")]).map(|_| ())
+            session.update_where(
+                "thumbnails",
+                &[("blob_ref_id", text("blob_t_remote"))],
+                "id = ?",
+                &[text("thumb_1")],
+            )?;
+            session
+                .delete_where("blob_refs", "id = ?", &[text("local_thumbnail_t")])
+                .map(|_| ())
         });
         let thumbs: Vec<_> = test.outbox().into_iter().filter(|item| item.0 == "thumbnail").collect();
         assert_eq!(
@@ -769,7 +867,12 @@ mod tests {
         test.write(|session| {
             add_asset(session, "asset_imported")?;
             session
-                .update_where("assets", &[("origin", text("telegram_import"))], "id = ?", &[text("asset_imported")])
+                .update_where(
+                    "assets",
+                    &[("origin", text("telegram_import"))],
+                    "id = ?",
+                    &[text("asset_imported")],
+                )
                 .map(|_| ())
         });
         let captured = test.outbox();
@@ -782,9 +885,14 @@ mod tests {
         let test = setup();
         test.write(|session| {
             add_folder(session, "folder_1", "A")?;
-            session.update_where("folders", &[("name", text("B"))], "id = ?", &[text("folder_1")]).map(|_| ())
+            session
+                .update_where("folders", &[("name", text("B"))], "id = ?", &[text("folder_1")])
+                .map(|_| ())
         });
-        assert_eq!(test.outbox(), vec![op("folder", "folder_1", "upsert", folder_fields("B"))]);
+        assert_eq!(
+            test.outbox(),
+            vec![op("folder", "folder_1", "upsert", folder_fields("B"))]
+        );
     }
 
     #[test]
@@ -799,7 +907,10 @@ mod tests {
         });
         assert!(failed.is_err());
         test.write(|session| add_folder(session, "folder_3", "C"));
-        assert_eq!(test.outbox(), vec![op("folder", "folder_3", "upsert", folder_fields("C"))]);
+        assert_eq!(
+            test.outbox(),
+            vec![op("folder", "folder_3", "upsert", folder_fields("C"))]
+        );
         assert_eq!(test.count("SELECT count(*) FROM sync_purged"), 0);
         assert_eq!(test.count("SELECT count(*) FROM folders WHERE id = 'folder_1'"), 1);
     }
@@ -813,7 +924,11 @@ mod tests {
             add_album_item(session, "album_1", "asset_a", &now_text())
         });
         test.clear_outbox();
-        test.write(|session| session.delete_where("album_assets", "album_id = ?", &[text("album_1")]).map(|_| ()));
+        test.write(|session| {
+            session
+                .delete_where("album_assets", "album_id = ?", &[text("album_1")])
+                .map(|_| ())
+        });
         assert_eq!(
             test.outbox(),
             vec![op(
@@ -830,9 +945,19 @@ mod tests {
         let test = setup();
         test.write(|session| {
             add_folder(session, "folder_shared", "Familia")?;
-            session.update_where("folders", &[("space_id", text("spc_family"))], "id = ?", &[text("folder_shared")])?;
+            session.update_where(
+                "folders",
+                &[("space_id", text("spc_family"))],
+                "id = ?",
+                &[text("folder_shared")],
+            )?;
             add_asset(session, "asset_shared")?;
-            session.update_where("assets", &[("space_id", text("spc_family"))], "id = ?", &[text("asset_shared")])?;
+            session.update_where(
+                "assets",
+                &[("space_id", text("spc_family"))],
+                "id = ?",
+                &[text("asset_shared")],
+            )?;
             session.insert(
                 "asset_sources",
                 &[
@@ -860,8 +985,14 @@ mod tests {
         test.clear_outbox();
         folders.save(&folder.pin(1.5).unwrap()).await.unwrap();
         folders.save(&folder.pin(1.5).unwrap().unpin()).await.unwrap();
-        let pinned = Folder::new("folder_2", "Fijada", None, *NOW, *NOW).unwrap().pin(3.0).unwrap();
+        let pinned = Folder::new("folder_2", "Fijada", None, *NOW, *NOW)
+            .unwrap()
+            .pin(3.0)
+            .unwrap();
         folders.add(&pinned).await.unwrap();
-        assert_eq!(test.outbox(), vec![op("folder", "folder_2", "upsert", folder_fields("Fijada"))]);
+        assert_eq!(
+            test.outbox(),
+            vec![op("folder", "folder_2", "upsert", folder_fields("Fijada"))]
+        );
     }
 }

@@ -28,7 +28,10 @@ pub struct SearchAssetsQuery {
 
 impl SearchAssetsQuery {
     pub fn new(text: impl Into<String>) -> Self {
-        Self { text: text.into(), ..Self::default() }
+        Self {
+            text: text.into(),
+            ..Self::default()
+        }
     }
 }
 

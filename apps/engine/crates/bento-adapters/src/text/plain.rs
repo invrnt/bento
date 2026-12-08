@@ -49,7 +49,10 @@ pub struct PlainTextExtractor {
 
 impl Default for PlainTextExtractor {
     fn default() -> Self {
-        Self { max_bytes: MAX_TEXT_FILE_BYTES, max_chars: MAX_DOCUMENT_TEXT_CHARS }
+        Self {
+            max_bytes: MAX_TEXT_FILE_BYTES,
+            max_chars: MAX_DOCUMENT_TEXT_CHARS,
+        }
     }
 }
 
@@ -85,10 +88,24 @@ impl TextExtractorPort for PlainTextExtractor {
             .map_err(|_| DomainError::validation_failed("The file could not be opened for text extraction", None))??;
         let text = decode_text(&data, truncated);
         let Some(text) = text.filter(|text| !py_strip(text).is_empty()) else {
-            return Ok(ExtractedText { pages: Vec::new(), pages_read: 1, truncated });
+            return Ok(ExtractedText {
+                pages: Vec::new(),
+                pages_read: 1,
+                truncated,
+            });
         };
-        let (pages, cut) = cap_extracted_pages(vec![ExtractedPage { text, page_number: None }], self.max_chars);
-        Ok(ExtractedText { pages, pages_read: 1, truncated: truncated || cut })
+        let (pages, cut) = cap_extracted_pages(
+            vec![ExtractedPage {
+                text,
+                page_number: None,
+            }],
+            self.max_chars,
+        );
+        Ok(ExtractedText {
+            pages,
+            pages_read: 1,
+            truncated: truncated || cut,
+        })
     }
 }
 
@@ -108,7 +125,10 @@ pub fn read_capped(path: &Path, max_bytes: i64) -> Result<(Vec<u8>, bool), Domai
     let file = File::open(path).map_err(|_| open_error())?;
     let opened = file.metadata().map_err(|_| open_error())?;
     if !opened.file_type().is_file() || !link.file_type().is_file() {
-        return Err(DomainError::validation_failed("Only regular files are read for text extraction", None));
+        return Err(DomainError::validation_failed(
+            "Only regular files are read for text extraction",
+            None,
+        ));
     }
     #[cfg(unix)]
     {
@@ -160,8 +180,10 @@ pub fn decode_text(data: &[u8], truncated: bool) -> Option<String> {
 
 fn looks_binary(data: &[u8]) -> bool {
     let sample = &data[..data.len().min(64 * 1024)];
-    let controls =
-        sample.iter().filter(|byte| (**byte < 0x20 || **byte == 0x7F) && !ALLOWED_CONTROLS.contains(byte)).count();
+    let controls = sample
+        .iter()
+        .filter(|byte| (**byte < 0x20 || **byte == 0x7F) && !ALLOWED_CONTROLS.contains(byte))
+        .count();
     controls as f64 > sample.len() as f64 * MAX_CONTROL_RATIO
 }
 
@@ -191,8 +213,9 @@ fn decode_with_replacement(body: &[u8], encoding: Bom) -> String {
                 Bom::Utf16Le => u16::from_le_bytes([pair[0], pair[1]]),
                 _ => u16::from_be_bytes([pair[0], pair[1]]),
             });
-            let mut text: String =
-                char::decode_utf16(units).map(|unit| unit.unwrap_or(char::REPLACEMENT_CHARACTER)).collect();
+            let mut text: String = char::decode_utf16(units)
+                .map(|unit| unit.unwrap_or(char::REPLACEMENT_CHARACTER))
+                .collect();
             if body.len() % 2 != 0 {
                 text.push(char::REPLACEMENT_CHARACTER);
             }
@@ -292,20 +315,27 @@ mod tests {
     #[tokio::test]
     async fn plain_text_encodings() {
         let cases: Vec<(Vec<u8>, &str)> = vec![
-            ("Factura de la luz: 45,20 € — añadido".as_bytes().to_vec(), "Factura de la luz: 45,20 € — añadido"),
+            (
+                "Factura de la luz: 45,20 € — añadido".as_bytes().to_vec(),
+                "Factura de la luz: 45,20 € — añadido",
+            ),
             (b"\xef\xbb\xbfcon BOM \xc3\xb1".to_vec(), "con BOM ñ"),
             (utf16("\u{feff}UTF-16 «niño»", true), "UTF-16 «niño»"),
             (utf16("\u{feff}big endian ü", false), "big endian ü"),
             (latin1("Año pequeño, canción"), "Año pequeño, canción"),
             (b"Precio: 10 \x80 \x93oferta\x94".to_vec(), "Precio: 10 € “oferta”"),
-            (b"linea 1\r\nlinea 2\rlinea 3\x00\n".to_vec(), "linea 1\nlinea 2\nlinea 3\n"),
+            (
+                b"linea 1\r\nlinea 2\rlinea 3\x00\n".to_vec(),
+                "linea 1\nlinea 2\nlinea 3\n",
+            ),
         ];
         let dir = tempfile::tempdir().unwrap();
         for (data, expected) in cases {
             assert_eq!(decode_text(&data, false).as_deref(), Some(expected));
             let path = write(dir.path(), "nota.txt", &data);
-            let result =
-                extract(&PlainTextExtractor::default(), &path, "text/plain; charset=utf-8").await.unwrap();
+            let result = extract(&PlainTextExtractor::default(), &path, "text/plain; charset=utf-8")
+                .await
+                .unwrap();
             assert_eq!(result.pages[0].text, expected);
             assert!(result.pages_read == 1 && !result.truncated);
         }
@@ -313,7 +343,9 @@ mod tests {
 
     #[tokio::test]
     async fn binary_or_garbage_content_yields_no_text() {
-        let garbage: Vec<u8> = (0..32 * 1024u32).map(|index| (index.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+        let garbage: Vec<u8> = (0..32 * 1024u32)
+            .map(|index| (index.wrapping_mul(2_654_435_761) >> 13) as u8)
+            .collect();
         let mut png_like = b"\x89PNG\r\n\x1a\n".to_vec();
         for _ in 0..200 {
             png_like.extend_from_slice(b"\x00\x00\x00\rIHDR");
@@ -321,8 +353,13 @@ mod tests {
         assert_eq!(decode_text(&garbage, false), None);
         assert_eq!(decode_text(&png_like, false), None);
         let dir = tempfile::tempdir().unwrap();
-        let result =
-            extract(&PlainTextExtractor::default(), &write(dir.path(), "falso.txt", &garbage), "text/plain").await.unwrap();
+        let result = extract(
+            &PlainTextExtractor::default(),
+            &write(dir.path(), "falso.txt", &garbage),
+            "text/plain",
+        )
+        .await
+        .unwrap();
         assert!(result.empty() && result.pages.is_empty());
     }
 
@@ -330,12 +367,20 @@ mod tests {
     async fn markdown_and_csv_are_plain_text() {
         let dir = tempfile::tempdir().unwrap();
         let extractor = PlainTextExtractor::default();
-        let md = extract(&extractor, &write(dir.path(), "notas.md", b"# Receta\n\n- pasta\n"), "text/markdown")
-            .await
-            .unwrap();
-        let csv = extract(&extractor, &write(dir.path(), "gastos.csv", b"concepto;importe\nluz;45,20\n"), "text/csv")
-            .await
-            .unwrap();
+        let md = extract(
+            &extractor,
+            &write(dir.path(), "notas.md", b"# Receta\n\n- pasta\n"),
+            "text/markdown",
+        )
+        .await
+        .unwrap();
+        let csv = extract(
+            &extractor,
+            &write(dir.path(), "gastos.csv", b"concepto;importe\nluz;45,20\n"),
+            "text/csv",
+        )
+        .await
+        .unwrap();
         assert_eq!(md.pages[0].text, "# Receta\n\n- pasta\n");
         assert!(csv.text().contains("luz;45,20"));
         assert!(!extractor.supports("text/html") && !extractor.supports("application/pdf"));
@@ -346,9 +391,13 @@ mod tests {
         // "ñ" is two bytes in UTF-8: a cap of 7 bytes cuts the fourth one in half.
         let dir = tempfile::tempdir().unwrap();
         let path = write(dir.path(), "grande.txt", "ññññññññ".as_bytes());
-        let result = extract(&PlainTextExtractor::new(7, MAX_DOCUMENT_TEXT_CHARS).unwrap(), &path, "text/plain")
-            .await
-            .unwrap();
+        let result = extract(
+            &PlainTextExtractor::new(7, MAX_DOCUMENT_TEXT_CHARS).unwrap(),
+            &path,
+            "text/plain",
+        )
+        .await
+        .unwrap();
         assert_eq!(result.text(), "ñññ");
         assert!(result.truncated);
     }
@@ -357,8 +406,13 @@ mod tests {
     async fn the_character_cap_applies_after_decoding() {
         let dir = tempfile::tempdir().unwrap();
         let path = write(dir.path(), "largo.txt", b"abcdefghij");
-        let result =
-            extract(&PlainTextExtractor::new(MAX_TEXT_FILE_BYTES, 5).unwrap(), &path, "text/plain").await.unwrap();
+        let result = extract(
+            &PlainTextExtractor::new(MAX_TEXT_FILE_BYTES, 5).unwrap(),
+            &path,
+            "text/plain",
+        )
+        .await
+        .unwrap();
         assert_eq!(result.text(), "abcde");
         assert!(result.truncated);
     }
@@ -371,15 +425,26 @@ mod tests {
         let link = dir.path().join("enlace.txt");
         std::os::unix::fs::symlink(&secret, &link).unwrap();
         let extractor = PlainTextExtractor::default();
-        assert_eq!(extract(&extractor, &link, "text/plain").await.unwrap_err().code, "validation_failed");
-        assert_eq!(extract(&extractor, dir.path(), "text/plain").await.unwrap_err().code, "validation_failed");
+        assert_eq!(
+            extract(&extractor, &link, "text/plain").await.unwrap_err().code,
+            "validation_failed"
+        );
+        assert_eq!(
+            extract(&extractor, dir.path(), "text/plain").await.unwrap_err().code,
+            "validation_failed"
+        );
     }
 
     #[tokio::test]
     async fn an_empty_text_file_has_no_text() {
         let dir = tempfile::tempdir().unwrap();
         let path = write(dir.path(), "vacio.txt", b"");
-        assert!(extract(&PlainTextExtractor::default(), &path, "text/plain").await.unwrap().empty());
+        assert!(
+            extract(&PlainTextExtractor::default(), &path, "text/plain")
+                .await
+                .unwrap()
+                .empty()
+        );
     }
 
     #[test]

@@ -39,7 +39,10 @@ fn render_daemon(out: &mut Output, data: &Value) {
             Some(url) if truthy(url) => py_str(Some(url)),
             _ => "?".to_string(),
         };
-        out.line(&t.t_with("daemon.running", &[("profile", profile), ("url", url), ("pid", py_str(data.get("pid")))]));
+        out.line(&t.t_with(
+            "daemon.running",
+            &[("profile", profile), ("url", url), ("pid", py_str(data.get("pid")))],
+        ));
         if !data.get("healthy").is_some_and(truthy) {
             out.line(&t.t("daemon.unhealthy"));
         }
@@ -68,7 +71,11 @@ pub async fn d_stop(ctx: &mut Context) -> Result<i32, CliError> {
     };
     data.insert("stopped".into(), json!(stopped));
     ctx.out.result(&Value::Object(data), |out: &mut Output, doc: &Value| {
-        let key = if doc.get("stopped").is_some_and(truthy) { "daemon.stop_done" } else { "daemon.not_running" };
+        let key = if doc.get("stopped").is_some_and(truthy) {
+            "daemon.stop_done"
+        } else {
+            "daemon.not_running"
+        };
         let text = out.t.t_with(key, &[("profile", py_str(doc.get("profile")))]);
         out.line(&text);
     });
@@ -125,7 +132,13 @@ pub fn tail(path: &Path, lines: i64) -> Vec<String> {
     let all = split_lines(&String::from_utf8_lossy(&data));
     // Python `[-n:]`: n <= 0 keeps everything for 0 and drops from the front for negatives.
     let count = all.len() as i64;
-    let start = if lines > 0 { (count - lines).max(0) } else if lines == 0 { 0 } else { (-lines).min(count) };
+    let start = if lines > 0 {
+        (count - lines).max(0)
+    } else if lines == 0 {
+        0
+    } else {
+        (-lines).min(count)
+    };
     all[start as usize..].to_vec()
 }
 
@@ -133,9 +146,15 @@ pub async fn d_logs(ctx: &mut Context) -> Result<i32, CliError> {
     let name = ctx.flag_str("name").unwrap_or_else(|| "all".to_string());
     let lines = ctx.flag_i64("lines").unwrap_or(50);
     let follow = ctx.flag_bool("follow");
-    let names: Vec<String> =
-        if name == "all" { LOG_NAMES.iter().map(|item| item.to_string()).collect() } else { vec![name] };
-    let files: Vec<(String, PathBuf)> = names.iter().map(|item| (item.clone(), ctx.profile.log_file(item))).collect();
+    let names: Vec<String> = if name == "all" {
+        LOG_NAMES.iter().map(|item| item.to_string()).collect()
+    } else {
+        vec![name]
+    };
+    let files: Vec<(String, PathBuf)> = names
+        .iter()
+        .map(|item| (item.clone(), ctx.profile.log_file(item)))
+        .collect();
     if ctx.out.json_mode && !follow {
         let mut document = Map::new();
         for (item, path) in &files {
@@ -156,8 +175,10 @@ pub async fn d_logs(ctx: &mut Context) -> Result<i32, CliError> {
     if !follow {
         return Ok(0);
     }
-    let mut offsets: Vec<u64> =
-        files.iter().map(|(_, path)| std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0)).collect();
+    let mut offsets: Vec<u64> = files
+        .iter()
+        .map(|(_, path)| std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0))
+        .collect();
     loop {
         for (index, (item, path)) in files.iter().enumerate() {
             let Ok(meta) = std::fs::metadata(path) else { continue };
@@ -203,7 +224,12 @@ pub async fn d_install(ctx: &mut Context) -> Result<i32, CliError> {
         let t = out.t;
         out.line(&t.t_with("service.written", &[("path", py_str(doc.get("path")))]));
         out.line(&t.t("service.run_these"));
-        for command in doc.get("commands").and_then(Value::as_array).cloned().unwrap_or_default() {
+        for command in doc
+            .get("commands")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+        {
             out.line(&format!("  {}", py_str(Some(&command))));
         }
     });
@@ -224,9 +250,18 @@ pub async fn d_uninstall(ctx: &mut Context) -> Result<i32, CliError> {
     });
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
         let t = out.t;
-        let key = if doc.get("removed").is_some_and(truthy) { "service.removed" } else { "service.absent" };
+        let key = if doc.get("removed").is_some_and(truthy) {
+            "service.removed"
+        } else {
+            "service.absent"
+        };
         out.line(&t.t_with(key, &[("path", py_str(doc.get("path")))]));
-        for command in doc.get("commands").and_then(Value::as_array).cloned().unwrap_or_default() {
+        for command in doc
+            .get("commands")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+        {
             out.line(&format!("  {}", py_str(Some(&command))));
         }
     });
@@ -267,7 +302,10 @@ pub async fn version(ctx: &mut Context) -> Result<i32, CliError> {
             let kind = doc.get("target").and_then(|target| target.get("kind"));
             out.line(&t.t_with(
                 "version.api",
-                &[("version", py_str(api.get("version"))), ("kind", t.t(&format!("target.{}", py_str(kind))))],
+                &[
+                    ("version", py_str(api.get("version"))),
+                    ("kind", t.t(&format!("target.{}", py_str(kind)))),
+                ],
             ));
         }
     });
@@ -284,7 +322,11 @@ fn check(name: &str, status: &str, detail: &str) -> Map<String, Value> {
 
 /// Worst status of a report: error > warning > ok.
 pub fn worst_status(checks: &[Map<String, Value>]) -> &'static str {
-    let has = |status: &str| checks.iter().any(|item| item.get("status").and_then(Value::as_str) == Some(status));
+    let has = |status: &str| {
+        checks
+            .iter()
+            .any(|item| item.get("status").and_then(Value::as_str) == Some(status))
+    };
     if has("error") {
         "error"
     } else if has("warning") {
@@ -312,7 +354,11 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
                 for (name, path) in [("version", "/version"), ("health", "/health")] {
                     match api.get(path, None).await {
                         Ok(data) => {
-                            let detail = if name == "version" { data.get("version") } else { data.get("storage_backend") };
+                            let detail = if name == "version" {
+                                data.get("version")
+                            } else {
+                                data.get("storage_backend")
+                            };
                             checks.push(check(name, "ok", &py_str(detail)));
                         }
                         Err(error) => checks.push(check(name, "error", &error.code)),
@@ -321,17 +367,29 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
                 match api.get("/account", None).await {
                     Ok(account) => {
                         let step = py_str(account.get("step"));
-                        checks.push(check("telegram", if step == "authorized" { "ok" } else { "warning" }, &step));
+                        checks.push(check(
+                            "telegram",
+                            if step == "authorized" { "ok" } else { "warning" },
+                            &step,
+                        ));
                     }
                     Err(error) => {
-                        let status = if error.code == "telegram_not_configured" { "warning" } else { "error" };
+                        let status = if error.code == "telegram_not_configured" {
+                            "warning"
+                        } else {
+                            "error"
+                        };
                         checks.push(check("telegram", status, &error.code));
                     }
                 }
                 match api.get("/vault", None).await {
                     Ok(vault) => {
                         let state = py_str(vault.get("state"));
-                        let status = if state == "ready" || state == "local_only" { "ok" } else { "warning" };
+                        let status = if state == "ready" || state == "local_only" {
+                            "ok"
+                        } else {
+                            "warning"
+                        };
                         checks.push(check("vault", status, &state));
                     }
                     Err(error) => checks.push(check("vault", "error", &error.code)),
@@ -346,7 +404,11 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
                             },
                             None => py_str(sync.get("state")),
                         };
-                        checks.push(check("sync", if error_info.is_some() { "warning" } else { "ok" }, &detail));
+                        checks.push(check(
+                            "sync",
+                            if error_info.is_some() { "warning" } else { "ok" },
+                            &detail,
+                        ));
                     }
                     Err(error) => checks.push(check("sync", "error", &error.code)),
                 }
@@ -374,7 +436,11 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
         if data_dir.exists() {
             if let Ok(free) = fs4::available_space(&data_dir) {
                 let status = if free > 2 * 1024 * 1024 * 1024 { "ok" } else { "warning" };
-                let mut item = check("disk", status, &format!("{} free", human_size(Some(free as i64), ctx.out.lang())));
+                let mut item = check(
+                    "disk",
+                    status,
+                    &format!("{} free", human_size(Some(free as i64), ctx.out.lang())),
+                );
                 item.insert("free_bytes".into(), json!(free));
                 checks.push(item);
             }
@@ -400,9 +466,15 @@ pub async fn doctor(ctx: &mut Context) -> Result<i32, CliError> {
                 _ => "✗",
             };
             let detail = py_str(item.get("detail"));
-            let shown =
-                if DOCTOR_DETAILS.contains(&detail.as_str()) { t.t(&format!("doctor.detail.{detail}")) } else { detail };
-            out.line(&format!("{mark} {}: {shown}", t.t(&format!("doctor.{}", py_str(item.get("name"))))));
+            let shown = if DOCTOR_DETAILS.contains(&detail.as_str()) {
+                t.t(&format!("doctor.detail.{detail}"))
+            } else {
+                detail
+            };
+            out.line(&format!(
+                "{mark} {}: {shown}",
+                t.t(&format!("doctor.{}", py_str(item.get("name"))))
+            ));
         }
     });
     Ok(if worst == "error" { 1 } else { 0 })
@@ -436,7 +508,11 @@ pub async fn config_lang(ctx: &mut Context) -> Result<i32, CliError> {
 }
 
 pub fn commands() -> Vec<Command> {
-    let command = |path: &[&'static str], en: &'static str, es: &'static str, args: Vec<crate::catalog::Arg>, output: &'static str| Command {
+    let command = |path: &[&'static str],
+                   en: &'static str,
+                   es: &'static str,
+                   args: Vec<crate::catalog::Arg>,
+                   output: &'static str| Command {
         path: path.to_vec(),
         summary_en: en,
         summary_es: es,
@@ -459,7 +535,13 @@ pub fn commands() -> Vec<Command> {
             hidden: false,
             default_child: Some("status"),
         },
-        command(&["daemon", "status"], "Is the daemon running?", "¿Está el daemon en marcha?", vec![], "DaemonStatus"),
+        command(
+            &["daemon", "status"],
+            "Is the daemon running?",
+            "¿Está el daemon en marcha?",
+            vec![],
+            "DaemonStatus",
+        ),
         command(
             &["daemon", "start"],
             "Start the daemon in the background",
@@ -467,8 +549,20 @@ pub fn commands() -> Vec<Command> {
             vec![],
             "DaemonStatus",
         ),
-        command(&["daemon", "stop"], "Stop the daemon", "Detiene el daemon", vec![], "DaemonStatus"),
-        command(&["daemon", "restart"], "Restart the daemon", "Reinicia el daemon", vec![], "DaemonStatus"),
+        command(
+            &["daemon", "stop"],
+            "Stop the daemon",
+            "Detiene el daemon",
+            vec![],
+            "DaemonStatus",
+        ),
+        command(
+            &["daemon", "restart"],
+            "Restart the daemon",
+            "Reinicia el daemon",
+            vec![],
+            "DaemonStatus",
+        ),
         command(
             &["daemon", "run"],
             "Run the supervisor in the foreground (services)",
@@ -485,19 +579,30 @@ pub fn commands() -> Vec<Command> {
                     &["-f", "--follow"],
                     "Keep following",
                     "Sigue mostrando",
-                    ArgOptions { action: Some("store_true"), ..Default::default() },
+                    ArgOptions {
+                        action: Some("store_true"),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["-n", "--lines"],
                     "Lines per file",
                     "Líneas por archivo",
-                    ArgOptions { type_: Some("int"), default: Some(json!(50)), ..Default::default() },
+                    ArgOptions {
+                        type_: Some("int"),
+                        default: Some(json!(50)),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["--name"],
                     "Which log",
                     "Qué registro",
-                    ArgOptions { choices: Some(log_choices), default: Some(json!("all")), ..Default::default() },
+                    ArgOptions {
+                        choices: Some(log_choices),
+                        default: Some(json!("all")),
+                        ..Default::default()
+                    },
                 ),
             ],
             "DaemonLogs",
@@ -523,12 +628,26 @@ pub fn commands() -> Vec<Command> {
             vec![],
             "DoctorReport",
         ),
-        command(&["version"], "CLI and API versions", "Versiones de la CLI y la API", vec![], "Version"),
+        command(
+            &["version"],
+            "CLI and API versions",
+            "Versiones de la CLI y la API",
+            vec![],
+            "Version",
+        ),
         command(
             &["completion"],
             "Print a shell completion script",
             "Imprime el script de autocompletado",
-            vec![arg(&["shell"], "Shell", "Shell", ArgOptions { choices: Some(SHELLS.to_vec()), ..Default::default() })],
+            vec![arg(
+                &["shell"],
+                "Shell",
+                "Shell",
+                ArgOptions {
+                    choices: Some(SHELLS.to_vec()),
+                    ..Default::default()
+                },
+            )],
             "text",
         ),
         Command {
@@ -545,7 +664,15 @@ pub fn commands() -> Vec<Command> {
             &["config", "lang"],
             "Default language for this profile",
             "Idioma por defecto para este perfil",
-            vec![arg(&["value"], "Language", "Idioma", ArgOptions { choices: Some(vec!["es", "en"]), ..Default::default() })],
+            vec![arg(
+                &["value"],
+                "Language",
+                "Idioma",
+                ArgOptions {
+                    choices: Some(vec!["es", "en"]),
+                    ..Default::default()
+                },
+            )],
             "CliConfig",
         ),
     ]

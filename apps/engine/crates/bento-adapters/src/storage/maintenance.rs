@@ -26,8 +26,9 @@ impl SQLiteStorageInventory {
 
     pub async fn summarize(&self) -> Result<StorageInventory, DomainError> {
         let counts: Vec<(String, i64)> = self.db.read(|conn| {
-            let mut statement =
-                conn.prepare("SELECT backend, COUNT(*) FROM blob_refs GROUP BY backend").map_err(sql_err)?;
+            let mut statement = conn
+                .prepare("SELECT backend, COUNT(*) FROM blob_refs GROUP BY backend")
+                .map_err(sql_err)?;
             let rows = statement
                 .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
                 .map_err(sql_err)?
@@ -36,7 +37,11 @@ impl SQLiteStorageInventory {
             Ok(rows)
         })?;
         let count_of = |backend: StorageBackend| {
-            counts.iter().filter(|(name, _)| name == backend.as_str()).map(|(_, count)| *count).sum::<i64>()
+            counts
+                .iter()
+                .filter(|(name, _)| name == backend.as_str())
+                .map(|(_, count)| *count)
+                .sum::<i64>()
         };
         Ok(StorageInventory {
             total_blobs: counts.iter().map(|(_, count)| *count).sum(),
@@ -91,7 +96,10 @@ impl LocalEphemeralCache {
 
     fn usage_sync(&self) -> CacheUsage {
         let files = self.files();
-        CacheUsage { bytes: files.iter().map(|path| safe_size(path)).sum(), files: files.len() as i64 }
+        CacheUsage {
+            bytes: files.iter().map(|path| safe_size(path)).sum(),
+            files: files.len() as i64,
+        }
     }
 
     fn reclaim_sync(&self) -> CacheReclaimResult {
@@ -132,7 +140,12 @@ impl LocalEphemeralCache {
             if !is_real_dir(root) {
                 continue;
             }
-            for entry in walkdir::WalkDir::new(root).min_depth(1).follow_links(false).into_iter().flatten() {
+            for entry in walkdir::WalkDir::new(root)
+                .min_depth(1)
+                .follow_links(false)
+                .into_iter()
+                .flatten()
+            {
                 if entry.file_type().is_file() {
                     files.push(entry.into_path());
                 }
@@ -175,11 +188,15 @@ impl EphemeralCachePort for LocalEphemeralCache {
 
 /// A directory that is not itself a symlink (`root.is_dir() and not root.is_symlink()`).
 fn is_real_dir(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).map(|info| info.is_dir()).unwrap_or(false)
+    std::fs::symlink_metadata(path)
+        .map(|info| info.is_dir())
+        .unwrap_or(false)
 }
 
 fn safe_size(path: &Path) -> i64 {
-    std::fs::symlink_metadata(path).map(|info| i64::try_from(info.len()).unwrap_or(i64::MAX)).unwrap_or(0)
+    std::fs::symlink_metadata(path)
+        .map(|info| i64::try_from(info.len()).unwrap_or(i64::MAX))
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -222,7 +239,13 @@ mod tests {
         assert!(recent_download.is_file());
         assert!(bot_api_data.is_file());
         assert!(database.is_file());
-        assert_eq!(result.retained, CacheUsage { bytes: b"active".len() as i64, files: 1 });
+        assert_eq!(
+            result.retained,
+            CacheUsage {
+                bytes: b"active".len() as i64,
+                files: 1
+            }
+        );
     }
 
     #[cfg(unix)]

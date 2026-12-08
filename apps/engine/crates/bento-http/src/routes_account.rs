@@ -187,8 +187,12 @@ pub async fn avatar(State(state): State<AppState>, headers: HeaderMap) -> Respon
         return domain_error_response(&headers, &error);
     };
     let mut response = Response::new(Body::from(jpeg));
-    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=300"));
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=300"));
     response
 }
 
@@ -231,7 +235,9 @@ pub fn account_status_response(status: &AccountStatus) -> AccountStatusResponse 
 pub fn domain_error_response(headers: &HeaderMap, error: &DomainError) -> Response {
     let body = error_body(&error.code, &error.message, &error.details, &request_id(headers));
     let mut response = json_response(_status_code(&error.code), &body);
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     if error.code == "telegram_flood_wait"
         && let Some(retry_after) = error.details.get("retry_after_seconds").and_then(Value::as_i64)
         && let Ok(value) = HeaderValue::from_str(&retry_after.to_string())
@@ -288,7 +294,10 @@ mod tests {
             let error = _bounded(value, 16, "code").unwrap_err();
             assert_eq!(error.code, "validation_failed");
             assert_eq!(error.message, "Invalid value");
-            assert_eq!(Value::Object(error.details.clone()), serde_json::json!({"field": "code"}));
+            assert_eq!(
+                Value::Object(error.details.clone()),
+                serde_json::json!({"field": "code"})
+            );
         }
     }
 

@@ -20,7 +20,9 @@ use bento_domain::security::{EncryptionMetadata, EncryptionMode};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::storage::{BlobKind, BlobPart, BlobRef, StorageBackend};
 use bento_ports::blob_store::{BlobStorePort, RemoteBlobStorePort, RemoteBlobUpload, StoreOptions};
-use bento_ports::jobs::{ActiveJobsPort, ClaimOptions, EnqueueOptions, JobBacklog, JobQueuePort, SelectiveJobQueuePort};
+use bento_ports::jobs::{
+    ActiveJobsPort, ClaimOptions, EnqueueOptions, JobBacklog, JobQueuePort, SelectiveJobQueuePort,
+};
 use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 
@@ -47,7 +49,11 @@ pub fn make_asset(id: &str, kind: AssetKind, state: ProcessingState) -> Asset {
     Asset {
         id: id.to_string(),
         kind,
-        mode: if matches!(kind, AssetKind::Image | AssetKind::Video) { AssetMode::Photos } else { AssetMode::Drive },
+        mode: if matches!(kind, AssetKind::Image | AssetKind::Video) {
+            AssetMode::Photos
+        } else {
+            AssetMode::Drive
+        },
         folder_id: None,
         filename: filename.to_string(),
         metadata: metadata(filename, mime),
@@ -66,7 +72,12 @@ pub fn make_asset(id: &str, kind: AssetKind, state: ProcessingState) -> Asset {
 
 pub fn make_ref(id: &str, asset_id: Option<&str>, kind: BlobKind, backend: StorageBackend) -> BlobRef {
     let parts = if backend == StorageBackend::Telegram {
-        vec![BlobPart { index: 0, channel_id: "100".into(), message_id: "1".into(), size_bytes: 10 }]
+        vec![BlobPart {
+            index: 0,
+            channel_id: "100".into(),
+            message_id: "1".into(),
+            size_bytes: 10,
+        }]
     } else {
         Vec::new()
     };
@@ -169,7 +180,12 @@ impl AssetRepositoryPort for FakeAssets {
     }
 
     async fn get_by_sha256(&self, sha256: &str) -> Result<Option<Asset>, DomainError> {
-        Ok(self.assets.lock().values().find(|asset| asset.metadata.sha256 == sha256 && !asset.is_deleted()).cloned())
+        Ok(self
+            .assets
+            .lock()
+            .values()
+            .find(|asset| asset.metadata.sha256 == sha256 && !asset.is_deleted())
+            .cloned())
     }
 
     async fn add(&self, asset: &Asset) -> Result<(), DomainError> {
@@ -184,7 +200,12 @@ impl AssetRepositoryPort for FakeAssets {
     }
 
     async fn get_by_sha256_any(&self, sha256: &str) -> Result<Option<Asset>, DomainError> {
-        Ok(self.assets.lock().values().find(|asset| asset.metadata.sha256 == sha256).cloned())
+        Ok(self
+            .assets
+            .lock()
+            .values()
+            .find(|asset| asset.metadata.sha256 == sha256)
+            .cloned())
     }
 
     async fn names_in_folder(&self, folder_id: Option<&str>) -> Result<HashSet<String>, DomainError> {
@@ -288,7 +309,11 @@ pub struct FakeJobs {
 impl FakeJobs {
     /// `(type, payload, asset_id)` of every enqueued job, in order.
     pub fn calls(&self) -> Vec<(JobType, Map<String, Value>, Option<String>)> {
-        self.queued.lock().iter().map(|job| (job.type_, job.payload.clone(), job.asset_id.clone())).collect()
+        self.queued
+            .lock()
+            .iter()
+            .map(|job| (job.type_, job.payload.clone(), job.asset_id.clone()))
+            .collect()
     }
 }
 
@@ -340,7 +365,10 @@ impl SelectiveJobQueuePort for FakeJobs {
             .iter()
             .filter(|job| options.types.as_ref().is_none_or(|types| types.contains(&job.type_)))
             .count();
-        Ok(JobBacklog { runnable: runnable as i64, ..JobBacklog::default() })
+        Ok(JobBacklog {
+            runnable: runnable as i64,
+            ..JobBacklog::default()
+        })
     }
 }
 
@@ -352,7 +380,11 @@ impl ActiveJobsPort for FakeJobs {
         types: &HashSet<JobType>,
         _exclude_job_id: Option<&str>,
     ) -> Result<bool, DomainError> {
-        let per_asset = self.busy_assets.lock().iter().any(|(id, busy)| id == asset_id && types.contains(busy));
+        let per_asset = self
+            .busy_assets
+            .lock()
+            .iter()
+            .any(|(id, busy)| id == asset_id && types.contains(busy));
         Ok(per_asset || self.busy.lock().iter().any(|busy| types.contains(busy)))
     }
 }
@@ -377,7 +409,11 @@ pub struct FakeBlobStore {
 impl FakeBlobStore {
     fn next_ref(&self, asset_id: Option<&str>, kind: BlobKind, space_id: &str) -> BlobRef {
         let count = self.stored.lock().len();
-        let backend = if *self.local_refs.lock() { StorageBackend::Local } else { StorageBackend::Telegram };
+        let backend = if *self.local_refs.lock() {
+            StorageBackend::Local
+        } else {
+            StorageBackend::Telegram
+        };
         let mut blob_ref = make_ref(&format!("remote_{count}"), asset_id, kind, backend);
         blob_ref.space_id = space_id.to_string();
         blob_ref
@@ -446,7 +482,10 @@ impl RemoteBlobStorePort for FakeBlobStore {
                     upload.asset_id.as_deref(),
                     upload.kind,
                     &upload.metadata,
-                    StoreOptions { encryption: None, space_id: upload.space_id.clone() },
+                    StoreOptions {
+                        encryption: None,
+                        space_id: upload.space_id.clone(),
+                    },
                 )
                 .await?,
             );
@@ -532,7 +571,9 @@ impl crate::sync::ports::AssetIndexRecorderPort for FakeRecorder {
         if *self.fail.lock() {
             return Err(DomainError::storage_unavailable("telegram"));
         }
-        self.ocr.lock().push((asset_id.to_string(), ocr_text.to_string(), pdf_pages.to_vec()));
+        self.ocr
+            .lock()
+            .push((asset_id.to_string(), ocr_text.to_string(), pdf_pages.to_vec()));
         Ok(())
     }
 
@@ -586,7 +627,10 @@ impl bento_ports::indexing::AssetSourceKindsPort for FakeSourceKinds {
         asset_ids: &[String],
     ) -> Result<HashMap<String, HashSet<bento_domain::asset_sources::AssetSourceKind>>, DomainError> {
         let kinds = self.kinds.lock();
-        Ok(asset_ids.iter().filter_map(|id| kinds.get(id).map(|found| (id.clone(), found.clone()))).collect())
+        Ok(asset_ids
+            .iter()
+            .filter_map(|id| kinds.get(id).map(|found| (id.clone(), found.clone())))
+            .collect())
     }
 }
 

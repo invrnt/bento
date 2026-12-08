@@ -84,7 +84,11 @@ impl DocCache {
         self.order += 1;
         self.entries.insert(key, (now, self.order, document));
         while self.entries.len() > DOC_CACHE_MAX_ENTRIES {
-            let Some(oldest) = self.entries.iter().min_by_key(|(_, (_, order, _))| *order).map(|(key, _)| *key)
+            let Some(oldest) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, (_, order, _))| *order)
+                .map(|(key, _)| *key)
             else {
                 break;
             };
@@ -232,7 +236,11 @@ impl MtprotoRemotePartStore {
         let channel_id = layout.files_channel_id;
         for document in self.recent_messages(channel_id).await? {
             if is_part(&document, filename, size_bytes) {
-                return Ok(Some(RemotePart { channel_id, message_id: document.message_id, size_bytes }));
+                return Ok(Some(RemotePart {
+                    channel_id,
+                    message_id: document.message_id,
+                    size_bytes,
+                }));
             }
         }
         Ok(None)
@@ -260,7 +268,10 @@ impl MtprotoRemotePartStore {
             })
             .await?;
         let documents: Vec<RecentDocument> = messages.iter().filter_map(recent_document).collect();
-        self.0.recent.lock().insert(channel_id, (Instant::now(), documents.clone()));
+        self.0
+            .recent
+            .lock()
+            .insert(channel_id, (Instant::now(), documents.clone()));
         Ok(documents)
     }
 
@@ -278,12 +289,17 @@ impl MtprotoRemotePartStore {
         // Resolve documents before acquiring a transfer slot so a burst of grid thumbnails coalesces into one
         // `get_messages(ids=[...])` RPC instead of being throttled to the 3-slot stream concurrency.
         let prefetched = if fast_lane {
-            self.resolve_document(part.channel_id, part.message_id, false, true).await?
+            self.resolve_document(part.channel_id, part.message_id, false, true)
+                .await?
         } else {
             None
         };
         let transfers = &self.0.session.transfers;
-        let _slot = if fast_lane { transfers.thumbnail_slot().await } else { transfers.download_slot().await };
+        let _slot = if fast_lane {
+            transfers.thumbnail_slot().await
+        } else {
+            transfers.download_slot().await
+        };
         let mut file = std::fs::File::create(destination).map_err(io_error)?;
         let streamed = {
             use std::io::Write;
@@ -326,7 +342,12 @@ impl MtprotoRemotePartStore {
         for _ in 0..=FILE_REFERENCE_RETRIES {
             if document.is_none() || force_refresh {
                 document = self
-                    .resolve_document(part.channel_id, part.message_id, force_refresh, coalesce && !force_refresh)
+                    .resolve_document(
+                        part.channel_id,
+                        part.message_id,
+                        force_refresh,
+                        coalesce && !force_refresh,
+                    )
                     .await?;
             }
             let Some(source) = document.clone() else {
@@ -370,7 +391,11 @@ impl MtprotoRemotePartStore {
         coalesce: bool,
     ) -> Result<Option<Document>, DomainError> {
         let key = (channel_id, message_id);
-        let cached = if force_refresh { None } else { self.0.doc_cache.lock().get(key, Instant::now()) };
+        let cached = if force_refresh {
+            None
+        } else {
+            self.0.doc_cache.lock().get(key, Instant::now())
+        };
         if let Some(document) = cached {
             return Ok(Some(document));
         }
@@ -443,7 +468,9 @@ impl Inner {
             Ok(resolved) => {
                 for ((message_id, waiters), document) in batch.waiters.into_iter().zip(resolved) {
                     if let Some(document) = &document {
-                        self.doc_cache.lock().put((channel_id, message_id), document.clone(), Instant::now());
+                        self.doc_cache
+                            .lock()
+                            .put((channel_id, message_id), document.clone(), Instant::now());
                     }
                     for waiter in waiters {
                         let _ = waiter.send(Ok(document.clone()));
@@ -468,7 +495,11 @@ impl Inner {
         Ok(messages
             .iter()
             .map(|message| {
-                message.as_ref().and_then(RawMessage::regular).and_then(message_document).cloned()
+                message
+                    .as_ref()
+                    .and_then(RawMessage::regular)
+                    .and_then(message_document)
+                    .cloned()
             })
             .collect())
     }
@@ -476,7 +507,12 @@ impl Inner {
 
 #[async_trait]
 impl RemotePartStorePort for MtprotoRemotePartStore {
-    async fn upload_part(&self, layout: &VaultLayout, source: &Path, filename: &str) -> Result<RemotePart, DomainError> {
+    async fn upload_part(
+        &self,
+        layout: &VaultLayout,
+        source: &Path,
+        filename: &str,
+    ) -> Result<RemotePart, DomainError> {
         let _slot = self.0.session.transfers.upload_slot().await;
         let session = &self.0.session;
         let transfers = Arc::clone(&self.0.session.transfers);
@@ -498,7 +534,16 @@ impl RemotePartStorePort for MtprotoRemotePartStore {
                     )
                     .await;
                     upload_meter::finish(token);
-                    send_document(&client, &channel, handle?, filename, "application/octet-stream", "", true).await
+                    send_document(
+                        &client,
+                        &channel,
+                        handle?,
+                        filename,
+                        "application/octet-stream",
+                        "",
+                        true,
+                    )
+                    .await
                 }
             })
             .await;
@@ -513,7 +558,10 @@ impl RemotePartStorePort for MtprotoRemotePartStore {
 
     async fn read_part_range(&self, part: &RemotePart, offset: i64, length: i64) -> Result<Vec<u8>, DomainError> {
         if offset < 0 || length < 0 {
-            return Err(DomainError::validation_failed("Range offset and length cannot be negative", None));
+            return Err(DomainError::validation_failed(
+                "Range offset and length cannot be negative",
+                None,
+            ));
         }
         if length == 0 || offset >= part.size_bytes {
             return Ok(Vec::new());
@@ -537,7 +585,10 @@ impl RemotePartStorePort for MtprotoRemotePartStore {
     async fn delete_parts(&self, parts: &[RemotePart]) -> Result<(), DomainError> {
         let mut by_channel: Vec<(i64, Vec<i32>)> = Vec::new();
         for part in parts {
-            match by_channel.iter_mut().find(|(channel_id, _)| *channel_id == part.channel_id) {
+            match by_channel
+                .iter_mut()
+                .find(|(channel_id, _)| *channel_id == part.channel_id)
+            {
                 Some((_, ids)) => ids.push(part.message_id as i32),
                 None => by_channel.push((part.channel_id, vec![part.message_id as i32])),
             }
@@ -615,8 +666,14 @@ fn progress(token: Option<i64>, transfers: &Arc<dyn TransferLimiter>) -> Progres
 
 fn part(channel_id: i64, message: &RawMessage) -> Result<RemotePart, DomainError> {
     let regular = message.regular().ok_or_else(storage_unavailable)?;
-    let size = message_file(regular).and_then(|file| file.size).ok_or_else(storage_unavailable)?;
-    Ok(RemotePart { channel_id, message_id: i64::from(regular.id), size_bytes: size })
+    let size = message_file(regular)
+        .and_then(|file| file.size)
+        .ok_or_else(storage_unavailable)?;
+    Ok(RemotePart {
+        channel_id,
+        message_id: i64::from(regular.id),
+        size_bytes: size,
+    })
 }
 
 fn recent_document(message: &RawMessage) -> Option<RecentDocument> {
@@ -636,17 +693,25 @@ fn is_part(document: &RecentDocument, filename: &str, size_bytes: i64) -> bool {
 }
 
 fn file_name(path: &Path) -> String {
-    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// `source` reachable under `filename` (albums take document names from paths).
 fn named(staging: &Path, index: usize, source: &Path, filename: &str) -> std::io::Result<PathBuf> {
-    if source.file_name().is_some_and(|name| name.to_string_lossy() == filename) {
+    if source
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy() == filename)
+    {
         return Ok(source.to_path_buf());
     }
     let directory = staging.join(index.to_string());
     std::fs::create_dir(&directory)?;
-    let leaf = Path::new(filename).file_name().map(PathBuf::from).unwrap_or_else(|| PathBuf::from(filename));
+    let leaf = Path::new(filename)
+        .file_name()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(filename));
     let target = directory.join(leaf);
     if std::fs::hard_link(source, &target).is_err() {
         std::fs::copy(source, &target)?;
@@ -712,7 +777,12 @@ mod tests {
 
     #[test]
     fn parts_match_by_name_and_size_unless_edited() {
-        let sent = RecentDocument { message_id: 7, name: Some("p-1".into()), size: Some(42), edited: false };
+        let sent = RecentDocument {
+            message_id: 7,
+            name: Some("p-1".into()),
+            size: Some(42),
+            edited: false,
+        };
         assert!(is_part(&sent, "p-1", 42));
         assert!(!is_part(&sent, "p-1", 41));
         assert!(!is_part(&sent, "p-2", 42));

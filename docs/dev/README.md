@@ -17,6 +17,7 @@ Everything a maintainer needs to build, configure and ship the Telegram-first Be
 | [Local CI](local-ci.md)                             | `scripts/local-ci.sh`: reproducing CI locally, emulator journeys, RAM budget, the evidence log for releases, reaching `main`.                                            |
 | [Releasing](releasing.md)                           | Versions and tags, the changelog, the local release tool, signing, SBOMs, Windows/macOS builds, publishing.                                                            |
 | [Smart search](smart-search.md)                     | The pinned embedding model and llama.cpp build, how `llama-server` is built, packaged and found, the model mirror (`bento-release models`) and how to bump either pin. |
+| [Rust differential suite](rust-differential.md)     | Running the Python API tests against the Rust engine (`scripts/rust-differential.sh`) and which tests stay Python-only. |
 
 ## Code style
 

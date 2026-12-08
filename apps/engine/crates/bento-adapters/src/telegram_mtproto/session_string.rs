@@ -103,7 +103,12 @@ pub fn decode_string_session(value: &str) -> Result<Option<TelethonSession>, Ses
     let mut auth_key = [0u8; AUTH_KEY_BYTES];
     auth_key.copy_from_slice(&raw[port_at + 2..]);
     raw.zeroize();
-    Ok(Some(TelethonSession { dc_id, server_address, port, auth_key }))
+    Ok(Some(TelethonSession {
+        dc_id,
+        server_address,
+        port,
+        auth_key,
+    }))
 }
 
 /// Telethon `StringSession.save()`: byte-identical to what Python writes (padded URL-safe base64).
@@ -164,12 +169,16 @@ pub fn memory_session(telethon: Option<&TelethonSession>) -> MemorySession {
     let mut data = SessionData::default();
     if let Some(telethon) = telethon {
         data.home_dc = telethon.dc_id;
-        let mut option = data.dc_options.get(&telethon.dc_id).cloned().unwrap_or_else(|| DcOption {
-            id: telethon.dc_id,
-            ipv4: SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, telethon.port),
-            ipv6: SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, telethon.port, 0, 0),
-            auth_key: None,
-        });
+        let mut option = data
+            .dc_options
+            .get(&telethon.dc_id)
+            .cloned()
+            .unwrap_or_else(|| DcOption {
+                id: telethon.dc_id,
+                ipv4: SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, telethon.port),
+                ipv6: SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, telethon.port, 0, 0),
+                auth_key: None,
+            });
         match telethon.server_address {
             IpAddr::V4(ip) => {
                 option.ipv4 = SocketAddrV4::new(ip, telethon.port);
@@ -196,13 +205,20 @@ pub fn telethon_from_memory(session: &MemorySession, prefer_ipv6: bool) -> Optio
     } else {
         (IpAddr::V4(*option.ipv4.ip()), option.ipv4.port())
     };
-    Some(TelethonSession { dc_id, server_address, port, auth_key })
+    Some(TelethonSession {
+        dc_id,
+        server_address,
+        port,
+        auth_key,
+    })
 }
 
 /// `StringSession.save()` of a grammers session; empty when nothing is authorized yet (Telethon saved `""` for
 /// a session without an auth key).
 pub fn save_memory_session(session: &MemorySession, prefer_ipv6: bool) -> String {
-    telethon_from_memory(session, prefer_ipv6).map(|value| encode_string_session(&value)).unwrap_or_default()
+    telethon_from_memory(session, prefer_ipv6)
+        .map(|value| encode_string_session(&value))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -214,7 +230,12 @@ mod tests {
         for (index, byte) in auth_key.iter_mut().enumerate() {
             *byte = (index * 7 % 251) as u8;
         }
-        TelethonSession { dc_id: 2, server_address: address, port: 443, auth_key }
+        TelethonSession {
+            dc_id: 2,
+            server_address: address,
+            port: 443,
+            auth_key,
+        }
     }
 
     #[test]

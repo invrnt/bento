@@ -26,9 +26,9 @@ use regex::Regex;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use super::image_formats::{identify, open_formats, SourceFormat};
+use super::image_formats::{SourceFormat, identify, open_formats};
 use super::video_tags::{FfprobeVideoTagReader, VideoTagReaderPort, VideoTags};
-use super::xmp::{detect_motion_photo, parse_xmp_facts, read_xmp_packet, XMP_SCAN_BYTES};
+use super::xmp::{XMP_SCAN_BYTES, detect_motion_photo, parse_xmp_facts, read_xmp_packet};
 
 pub const HEADER_BYTES: usize = 512;
 const HEIC_BRANDS: [&[u8]; 6] = [b"heic", b"heix", b"hevc", b"heim", b"heis", b"hevx"];
@@ -36,8 +36,18 @@ const HEIF_BRANDS: [&[u8]; 2] = [b"mif1", b"msf1"];
 const AVIF_BRANDS: [&[u8]; 2] = [b"avif", b"avis"];
 const MOTION_PHOTO_MIME_TYPES: [&str; 3] = ["image/jpeg", "image/heic", "image/heif"];
 /// Long/short side ratios of phone, tablet and desktop screens (PNG screenshots carry no camera EXIF).
-const SCREEN_RATIOS: [f64; 10] =
-    [16.0 / 9.0, 18.0 / 9.0, 18.5 / 9.0, 19.0 / 9.0, 19.5 / 9.0, 20.0 / 9.0, 21.0 / 9.0, 16.0 / 10.0, 4.0 / 3.0, 3.0 / 2.0];
+const SCREEN_RATIOS: [f64; 10] = [
+    16.0 / 9.0,
+    18.0 / 9.0,
+    18.5 / 9.0,
+    19.0 / 9.0,
+    19.5 / 9.0,
+    20.0 / 9.0,
+    21.0 / 9.0,
+    16.0 / 10.0,
+    4.0 / 3.0,
+    3.0 / 2.0,
+];
 static SCREENSHOT_NAME: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)screenshot|captura").expect("valid regex"));
 static SCREEN_RECORDING_NAME: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?i)screen[ _-]?record|grabaci[oó]n de pantalla").expect("valid regex"));
@@ -56,7 +66,9 @@ impl Default for LocalUploadMetadataExtractor {
 
 impl LocalUploadMetadataExtractor {
     pub fn new(video_tags: Option<Arc<dyn VideoTagReaderPort>>) -> Self {
-        Self { video_tags: video_tags.unwrap_or_else(|| Arc::new(FfprobeVideoTagReader::default())) }
+        Self {
+            video_tags: video_tags.unwrap_or_else(|| Arc::new(FfprobeVideoTagReader::default())),
+        }
     }
 
     pub async fn extract(
@@ -102,8 +114,9 @@ impl LocalUploadMetadataExtractor {
             mediastore_taken_ms: None,
             file_mtime: None,
         };
-        let has_camera_exif =
-            summary.as_ref().is_some_and(|summary| summary.camera_make.is_some() || summary.camera_model.is_some());
+        let has_camera_exif = summary
+            .as_ref()
+            .is_some_and(|summary| summary.camera_make.is_some() || summary.camera_model.is_some());
         let subtype = media_subtype(
             &filename,
             &mime_type,
@@ -133,7 +146,9 @@ impl LocalUploadMetadataExtractor {
             gps_lat: summary.as_ref().and_then(|summary| summary.latitude),
             gps_lon: summary.as_ref().and_then(|summary| summary.longitude),
             camera_make: summary.as_ref().and_then(|summary| cap(summary.camera_make.as_deref())),
-            camera_model: summary.as_ref().and_then(|summary| cap(summary.camera_model.as_deref())),
+            camera_model: summary
+                .as_ref()
+                .and_then(|summary| cap(summary.camera_model.as_deref())),
             media_subtype: subtype,
             motion_video_bytes,
         })
@@ -141,7 +156,9 @@ impl LocalUploadMetadataExtractor {
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, DomainError> {
-    tokio::task::spawn_blocking(work).await.map_err(|error| super::runtime_error(error.to_string()))
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| super::runtime_error(error.to_string()))
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -273,7 +290,9 @@ fn screen_sized(width: Option<i64>, height: Option<i64>) -> bool {
         return false;
     }
     let ratio = width.max(height) as f64 / width.min(height) as f64;
-    SCREEN_RATIOS.iter().any(|screen| (ratio - screen).abs() / screen <= 0.01)
+    SCREEN_RATIOS
+        .iter()
+        .any(|screen| (ratio - screen).abs() / screen <= 0.01)
 }
 
 /// Size, hex SHA-256 and the first `XMP_SCAN_BYTES` of a file, in one streaming pass.
@@ -370,8 +389,17 @@ pub fn gps_datetime_utc(date_stamp: Option<&Value>, time_stamp: Option<&Value>) 
         return None;
     }
     let whole = seconds.trunc() as u32;
-    let micros = if whole < 60 { 999_999f64.min(((seconds - f64::from(whole)) * 1_000_000.0).round_ties_even()) } else { 0.0 };
-    let naive = day.and_hms_micro_opt(hours.trunc() as u32, minutes.trunc() as u32, whole.min(59), micros as u32)?;
+    let micros = if whole < 60 {
+        999_999f64.min(((seconds - f64::from(whole)) * 1_000_000.0).round_ties_even())
+    } else {
+        0.0
+    };
+    let naive = day.and_hms_micro_opt(
+        hours.trunc() as u32,
+        minutes.trunc() as u32,
+        whole.min(59),
+        micros as u32,
+    )?;
     Some(Utc.from_utc_datetime(&naive))
 }
 
@@ -419,7 +447,10 @@ fn read_exif_mapping(path: &Path) -> Map<String, Value> {
     };
     // IFD0, then the Exif sub-IFD, then GPS: later names overwrite earlier ones, like the Python dict.
     for context in [exif::Context::Tiff, exif::Context::Exif, exif::Context::Gps] {
-        for field in exif.fields().filter(|field| field.ifd_num == exif::In::PRIMARY && field.tag.context() == context) {
+        for field in exif
+            .fields()
+            .filter(|field| field.ifd_num == exif::In::PRIMARY && field.tag.context() == context)
+        {
             let number = field.tag.number();
             let name = tag_name(context, number);
             if let Some(value) = pillow_value(context, number, &field.value) {
@@ -431,7 +462,11 @@ fn read_exif_mapping(path: &Path) -> Map<String, Value> {
 }
 
 fn tag_name(context: exif::Context, number: u16) -> String {
-    let table = if context == exif::Context::Gps { PIL_GPS_TAGS } else { PIL_EXIF_TAGS };
+    let table = if context == exif::Context::Gps {
+        PIL_GPS_TAGS
+    } else {
+        PIL_EXIF_TAGS
+    };
     match table.binary_search_by_key(&number, |(tag, _)| *tag) {
         Ok(index) => table[index].1.to_string(),
         Err(_) if context == exif::Context::Gps => format!("GPS{number}"),
@@ -445,7 +480,10 @@ fn tag_length(context: exif::Context, number: u16) -> Option<u32> {
         exif::Context::Exif => PIL_EXIF_TAG_LENGTHS,
         _ => PIL_IFD0_TAG_LENGTHS,
     };
-    table.binary_search_by_key(&number, |(tag, _)| *tag).ok().map(|index| table[index].1)
+    table
+        .binary_search_by_key(&number, |(tag, _)| *tag)
+        .ok()
+        .map(|index| table[index].1)
 }
 
 /// Pillow's decoded value (scalar or tuple by its tag lengths), then `_json_safe_exif_value`.
@@ -467,12 +505,14 @@ fn pillow_value(context: exif::Context, number: u16, value: &exif::Value) -> Opt
         V::SByte(items) => items.iter().map(|item| ExifScalar::Int(i64::from(*item))).collect(),
         V::SShort(items) => items.iter().map(|item| ExifScalar::Int(i64::from(*item))).collect(),
         V::SLong(items) => items.iter().map(|item| ExifScalar::Int(i64::from(*item))).collect(),
-        V::Rational(items) => {
-            items.iter().map(|item| ExifScalar::Ratio(i64::from(item.num), i64::from(item.denom))).collect()
-        }
-        V::SRational(items) => {
-            items.iter().map(|item| ExifScalar::Ratio(i64::from(item.num), i64::from(item.denom))).collect()
-        }
+        V::Rational(items) => items
+            .iter()
+            .map(|item| ExifScalar::Ratio(i64::from(item.num), i64::from(item.denom)))
+            .collect(),
+        V::SRational(items) => items
+            .iter()
+            .map(|item| ExifScalar::Ratio(i64::from(item.num), i64::from(item.denom)))
+            .collect(),
         V::Float(items) => items.iter().map(|item| ExifScalar::Float(f64::from(*item))).collect(),
         V::Double(items) => items.iter().map(|item| ExifScalar::Float(*item)).collect(),
         V::Unknown(..) => return None,
@@ -910,12 +950,7 @@ const PIL_IFD0_TAG_LENGTHS: &[(u16, u32)] = &[
 ];
 
 /// Pillow `TiffTags.lookup(tag, 34665).length` where known (absent: variable count).
-const PIL_EXIF_TAG_LENGTHS: &[(u16, u32)] = &[
-    (0x9000, 1),
-    (0xA000, 1),
-    (0xA005, 1),
-    (0xA302, 1),
-];
+const PIL_EXIF_TAG_LENGTHS: &[(u16, u32)] = &[(0x9000, 1), (0xA000, 1), (0xA005, 1), (0xA302, 1)];
 
 /// Pillow `TiffTags.lookup(tag, 34853).length` where known (absent: variable count).
 const PIL_GPS_TAG_LENGTHS: &[(u16, u32)] = &[
@@ -995,7 +1030,11 @@ mod tests {
             (b"plain text".to_vec(), None),
         ];
         for (header, expected) in cases {
-            assert_eq!(sniff_mime_type(&header[..header.len().min(512)]), expected, "{header:?}");
+            assert_eq!(
+                sniff_mime_type(&header[..header.len().min(512)]),
+                expected,
+                "{header:?}"
+            );
         }
     }
 
@@ -1004,10 +1043,26 @@ mod tests {
         let time = serde_json::json!([23.0, 59.0, 59.9999999]);
         assert_eq!(
             gps_datetime_utc(Some(&Value::from("2024:03:05")), Some(&time)),
-            Some(Utc.from_utc_datetime(&NaiveDate::from_ymd_opt(2024, 3, 5).unwrap().and_hms_micro_opt(23, 59, 59, 999_999).unwrap()))
+            Some(
+                Utc.from_utc_datetime(
+                    &NaiveDate::from_ymd_opt(2024, 3, 5)
+                        .unwrap()
+                        .and_hms_micro_opt(23, 59, 59, 999_999)
+                        .unwrap()
+                )
+            )
         );
-        assert_eq!(gps_datetime_utc(Some(&Value::from("2024:03:05")), Some(&serde_json::json!([25.0, 0.0, 0.0]))), None);
-        assert_eq!(gps_datetime_utc(Some(&Value::from("garbage")), Some(&serde_json::json!([1.0, 2.0, 3.0]))), None);
+        assert_eq!(
+            gps_datetime_utc(
+                Some(&Value::from("2024:03:05")),
+                Some(&serde_json::json!([25.0, 0.0, 0.0]))
+            ),
+            None
+        );
+        assert_eq!(
+            gps_datetime_utc(Some(&Value::from("garbage")), Some(&serde_json::json!([1.0, 2.0, 3.0]))),
+            None
+        );
         assert_eq!(gps_datetime_utc(Some(&Value::from("2024:03:05")), None), None);
     }
 
@@ -1023,16 +1078,31 @@ mod tests {
         assert_eq!(jpeg("IMG_BURST_1.jpg"), Some(MediaSubtype::Burst));
         let video = |name: &str| media_subtype(name, "video/mp4", false, false, false, None, None);
         assert_eq!(video("VID_1.mp4"), Some(MediaSubtype::Video));
-        assert_eq!(video("Screen_Recording_20240305.mp4"), Some(MediaSubtype::ScreenRecording));
-        assert_eq!(media_subtype("a.pdf", "application/pdf", false, false, false, None, None), None);
+        assert_eq!(
+            video("Screen_Recording_20240305.mp4"),
+            Some(MediaSubtype::ScreenRecording)
+        );
+        assert_eq!(
+            media_subtype("a.pdf", "application/pdf", false, false, false, None, None),
+            None
+        );
     }
 
     #[test]
     fn detect_mime_type_prefers_sniffing_then_extension_then_declared() {
-        assert_eq!(detect_mime_type("scan.bin", Some("application/octet-stream"), b"%PDF-1.4"), "application/pdf");
+        assert_eq!(
+            detect_mime_type("scan.bin", Some("application/octet-stream"), b"%PDF-1.4"),
+            "application/pdf"
+        );
         assert_eq!(detect_mime_type("notes.txt", None, b"hello"), "text/plain");
-        assert_eq!(detect_mime_type("blob", Some("application/x-custom"), b"??"), "application/x-custom");
-        assert_eq!(detect_mime_type("blob", Some("application/octet-stream"), b"??"), "application/octet-stream");
+        assert_eq!(
+            detect_mime_type("blob", Some("application/x-custom"), b"??"),
+            "application/x-custom"
+        );
+        assert_eq!(
+            detect_mime_type("blob", Some("application/octet-stream"), b"??"),
+            "application/octet-stream"
+        );
     }
 
     #[test]
@@ -1040,7 +1110,11 @@ mod tests {
         use exif::{Context, Rational, Value as V};
         // FNumber (Exif IFD, length 1) is a float; GPSLatitude (length 3) a list; ISOSpeedRatings (variable)
         // with one value a list too; an unknown tag with one value a scalar; bytes become hex.
-        let f_number = pillow_value(Context::Exif, 0x829D, &V::Rational(vec![Rational { num: 28, denom: 10 }]));
+        let f_number = pillow_value(
+            Context::Exif,
+            0x829D,
+            &V::Rational(vec![Rational { num: 28, denom: 10 }]),
+        );
         assert_eq!(f_number, Some(serde_json::json!(2.8)));
         let latitude = pillow_value(
             Context::Gps,
@@ -1052,9 +1126,18 @@ mod tests {
             ]),
         );
         assert_eq!(latitude, Some(serde_json::json!([33.0, 52.0, 0.0])));
-        assert_eq!(pillow_value(Context::Tiff, 0xEEEE, &V::Short(vec![7])), Some(serde_json::json!(7)));
-        assert_eq!(pillow_value(Context::Gps, 0, &V::Byte(vec![2, 2, 0, 0])), Some(serde_json::json!("02020000")));
-        assert_eq!(pillow_value(Context::Exif, 0x829A, &V::Rational(vec![Rational { num: 1, denom: 0 }])), None);
+        assert_eq!(
+            pillow_value(Context::Tiff, 0xEEEE, &V::Short(vec![7])),
+            Some(serde_json::json!(7))
+        );
+        assert_eq!(
+            pillow_value(Context::Gps, 0, &V::Byte(vec![2, 2, 0, 0])),
+            Some(serde_json::json!("02020000"))
+        );
+        assert_eq!(
+            pillow_value(Context::Exif, 0x829A, &V::Rational(vec![Rational { num: 1, denom: 0 }])),
+            None
+        );
         assert_eq!(tag_name(Context::Exif, 0x9003), "DateTimeOriginal");
         assert_eq!(tag_name(Context::Gps, 1), "GPSLatitudeRef");
         assert_eq!(tag_name(Context::Gps, 999), "GPS999");
@@ -1091,13 +1174,20 @@ mod tests {
             .encode_image(&image::RgbImage::new(64, 48))
             .unwrap();
         let path = dir.join("photo.jpg");
-        std::fs::write(&path, super::super::image_formats::tests::insert_orientation_app1(&jpeg, 6)).unwrap();
+        std::fs::write(
+            &path,
+            super::super::image_formats::tests::insert_orientation_app1(&jpeg, 6),
+        )
+        .unwrap();
 
         let facts = read_image_facts(&path);
 
         assert_eq!(facts.orientation, Some(6));
         assert_eq!((facts.width, facts.height), (Some(48), Some(64)));
-        assert_eq!(facts.exif.as_ref().and_then(|exif| exif.get("Orientation")), Some(&Value::from(6)));
+        assert_eq!(
+            facts.exif.as_ref().and_then(|exif| exif.get("Orientation")),
+            Some(&Value::from(6))
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }

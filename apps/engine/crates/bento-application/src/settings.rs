@@ -13,14 +13,14 @@ use serde_json::{Map, Value};
 use bento_domain::errors::DomainError;
 use bento_domain::settings::{
     EffectiveSetting, EffectiveSettingsSnapshot, FieldIssue, PersistedSettings, ProbeResult, PublicSettings,
-    RestartPlan, SecretReferenceMutation, SettingApplyMode, SettingDefinition, SettingSource,
-    SettingsValidationResult, SettingValueType,
+    RestartPlan, SecretReferenceMutation, SettingApplyMode, SettingDefinition, SettingSource, SettingValueType,
+    SettingsValidationResult,
 };
 use bento_domain::settings_registry::{
-    embeddings_provider_choices, platform_default, LEGACY_CUSTOM_MODEL_PATH, MANAGED_MODEL_DIMS, SETTINGS_BY_ALIAS,
-    SETTINGS_BY_KEY, SETTINGS_REGISTRY,
+    LEGACY_CUSTOM_MODEL_PATH, MANAGED_MODEL_DIMS, SETTINGS_BY_ALIAS, SETTINGS_BY_KEY, SETTINGS_REGISTRY,
+    embeddings_provider_choices, platform_default,
 };
-use bento_domain::smart_search::{migrate_embeddings_provider, EMBEDDINGS_PROVIDER_CHOICES};
+use bento_domain::smart_search::{EMBEDDINGS_PROVIDER_CHOICES, migrate_embeddings_provider};
 use bento_ports::models::ModelCatalogPort;
 use bento_ports::settings::SettingsRepositoryPort;
 
@@ -36,7 +36,9 @@ fn apply_rank(mode: &SettingApplyMode) -> u8 {
 
 /// The registry definition of `key`. Every key used here is in the registry (checked by its own tests).
 fn definition(key: &str) -> &'static SettingDefinition {
-    SETTINGS_BY_KEY.get(key).unwrap_or_else(|| panic!("setting {key} is not in the registry"))
+    SETTINGS_BY_KEY
+        .get(key)
+        .unwrap_or_else(|| panic!("setting {key} is not in the registry"))
 }
 
 /// Whether `value` is one of `items` (works for `&[&str]`, `Vec<String>` and friends).
@@ -104,13 +106,21 @@ fn python_float_repr(value: f64) -> String {
         return "nan".to_string();
     }
     if value.is_infinite() {
-        return if value > 0.0 { "inf".to_string() } else { "-inf".to_string() };
+        return if value > 0.0 {
+            "inf".to_string()
+        } else {
+            "-inf".to_string()
+        };
     }
     if value == value.trunc() && value.abs() < 1e16 {
         return format!("{value:.1}");
     }
     let text = format!("{value}");
-    if text.contains('e') || text.contains('.') { text } else { format!("{text}.0") }
+    if text.contains('e') || text.contains('.') {
+        text
+    } else {
+        format!("{text}.0")
+    }
 }
 
 /// `str(values.get(key) or default)`.
@@ -127,10 +137,18 @@ pub fn format_g(value: f64) -> String {
         return "nan".to_string();
     }
     if value.is_infinite() {
-        return if value > 0.0 { "inf".to_string() } else { "-inf".to_string() };
+        return if value > 0.0 {
+            "inf".to_string()
+        } else {
+            "-inf".to_string()
+        };
     }
     if value == 0.0 {
-        return if value.is_sign_negative() { "-0".to_string() } else { "0".to_string() };
+        return if value.is_sign_negative() {
+            "-0".to_string()
+        } else {
+            "0".to_string()
+        };
     }
     let scientific = format!("{value:.5e}");
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((scientific.as_str(), "0"));
@@ -259,7 +277,11 @@ pub fn resolve_effective_settings(
         let (raw, mut source, mut locked) = if let Some(value) = policy.get(key) {
             (value.clone(), SettingSource::Policy, true)
         } else if runtime_mode == "headless" && environment_value.is_some() {
-            (Value::String(environment_value.clone().unwrap_or_default()), SettingSource::Environment, true)
+            (
+                Value::String(environment_value.clone().unwrap_or_default()),
+                SettingSource::Environment,
+                true,
+            )
         } else if let (Some(saved), false) = (saved, definition.secret) {
             (deserialize(saved), SettingSource::Saved, false)
         } else {
@@ -267,7 +289,9 @@ pub fn resolve_effective_settings(
         };
 
         if definition.secret {
-            let environment_configured = environment_value.as_deref().is_some_and(|value| !value.trim().is_empty());
+            let environment_configured = environment_value
+                .as_deref()
+                .is_some_and(|value| !value.trim().is_empty());
             let reference_configured = secret_reference.is_some_and(|reference| reference.configured);
             let configured = environment_configured || reference_configured;
             if environment_configured {
@@ -280,7 +304,13 @@ pub fn resolve_effective_settings(
             order.push(key.to_string());
             values.insert(
                 key.to_string(),
-                EffectiveSetting { key: key.to_string(), value: None, source, locked, configured: Some(configured) },
+                EffectiveSetting {
+                    key: key.to_string(),
+                    value: None,
+                    source,
+                    locked,
+                    configured: Some(configured),
+                },
             );
             continue;
         }
@@ -296,7 +326,13 @@ pub fn resolve_effective_settings(
         order.push(key.to_string());
         values.insert(
             key.to_string(),
-            EffectiveSetting { key: key.to_string(), value: some_value(parsed), source, locked, configured: None },
+            EffectiveSetting {
+                key: key.to_string(),
+                value: some_value(parsed),
+                source,
+                locked,
+                configured: None,
+            },
         );
     }
     normalize_smart_search(&mut values, &platform);
@@ -304,7 +340,10 @@ pub fn resolve_effective_settings(
         .into_iter()
         .filter_map(|key| values.remove(&key).map(|item| (key, item)))
         .collect();
-    EffectiveSettingsSnapshot { revision: persisted.revision, values }
+    EffectiveSettingsSnapshot {
+        revision: persisted.revision,
+        values,
+    }
 }
 
 /// Values older builds may still hold (a `.env`, a row the `0009` migration has not rewritten yet).
@@ -324,8 +363,11 @@ fn normalize_smart_search(values: &mut HashMap<String, EffectiveSetting>, platfo
             .filter(truthy)
             .map(|value| python_str(&value).trim().to_string())
             .unwrap_or_default();
-        let candidate_path =
-            if configured_path.is_empty() { LEGACY_CUSTOM_MODEL_PATH.to_string() } else { configured_path.clone() };
+        let candidate_path = if configured_path.is_empty() {
+            LEGACY_CUSTOM_MODEL_PATH.to_string()
+        } else {
+            configured_path.clone()
+        };
         let data_dir = values
             .get("data_dir")
             .map(|item| value_or_null(&item.value))
@@ -333,17 +375,27 @@ fn normalize_smart_search(values: &mut HashMap<String, EffectiveSetting>, platfo
             .map(|value| python_str(&value))
             .unwrap_or_default();
         let exists = resolve_model_path(&candidate_path, &data_dir).is_file();
-        let previous = if truthy(&provider_value) { python_str(&provider_value) } else { String::new() };
+        let previous = if truthy(&provider_value) {
+            python_str(&provider_value)
+        } else {
+            String::new()
+        };
         let migrated = migrate_embeddings_provider(&previous, exists).to_string();
         values.insert(
             "embeddings_provider".to_string(),
-            EffectiveSetting { value: Some(Value::String(migrated)), ..provider.clone() },
+            EffectiveSetting {
+                value: Some(Value::String(migrated)),
+                ..provider.clone()
+            },
         );
         if exists && configured_path.is_empty() {
             if let Some(model) = model {
                 values.insert(
                     "custom_model_path".to_string(),
-                    EffectiveSetting { value: Some(Value::String(candidate_path)), ..model },
+                    EffectiveSetting {
+                        value: Some(Value::String(candidate_path)),
+                        ..model
+                    },
                 );
             }
         }
@@ -352,16 +404,25 @@ fn normalize_smart_search(values: &mut HashMap<String, EffectiveSetting>, platfo
         if !value_in_choices(embeddings_provider_choices(platform), &value_or_null(&current.value)) {
             values.insert(
                 "embeddings_provider".to_string(),
-                EffectiveSetting { value: Some(Value::String("disabled".to_string())), ..current },
+                EffectiveSetting {
+                    value: Some(Value::String("disabled".to_string())),
+                    ..current
+                },
             );
         }
     }
     if let Some(model_choice) = values.get("smart_search_model").cloned() {
-        if !value_in_choices(definition("smart_search_model").choices.iter(), &value_or_null(&model_choice.value)) {
+        if !value_in_choices(
+            definition("smart_search_model").choices.iter(),
+            &value_or_null(&model_choice.value),
+        ) {
             let fallback = platform_default("smart_search_model", platform).clone();
             values.insert(
                 "smart_search_model".to_string(),
-                EffectiveSetting { value: some_value(fallback), ..model_choice },
+                EffectiveSetting {
+                    value: some_value(fallback),
+                    ..model_choice
+                },
             );
         }
     }
@@ -449,7 +510,12 @@ impl EditableSettingsService {
                 secret_references: persisted.secret_references.clone(),
             };
         }
-        Ok(resolve_effective_settings(&persisted, &self.environ, &self.runtime_mode, Some(&self.policy_values)))
+        Ok(resolve_effective_settings(
+            &persisted,
+            &self.environ,
+            &self.runtime_mode,
+            Some(&self.policy_values),
+        ))
     }
 
     pub async fn validate(
@@ -470,12 +536,20 @@ impl EditableSettingsService {
                 continue;
             };
             if definition.secret {
-                errors.push(issue(key, "secret_plaintext_forbidden", "Secret values are not accepted by this API"));
+                errors.push(issue(
+                    key,
+                    "secret_plaintext_forbidden",
+                    "Secret values are not accepted by this API",
+                ));
                 continue;
             }
             let locked = snapshot.values.get(key.as_str()).is_some_and(|item| item.locked);
             if locked || !definition.editable {
-                errors.push(issue(key, "settings_source_locked", "Setting is controlled by its source"));
+                errors.push(issue(
+                    key,
+                    "settings_source_locked",
+                    "Setting is controlled by its source",
+                ));
                 continue;
             }
             match coerce(&definition.value_type, raw).and_then(|value| {
@@ -497,14 +571,26 @@ impl EditableSettingsService {
             };
             let locked = snapshot.values.get(key.as_str()).is_some_and(|item| item.locked);
             if locked || !definition.editable {
-                errors.push(issue(key, "settings_source_locked", "Secret is controlled by its source"));
+                errors.push(issue(
+                    key,
+                    "settings_source_locked",
+                    "Secret is controlled by its source",
+                ));
                 continue;
             }
             if mutation.configured && !valid_secret_reference(mutation.reference.as_deref()) {
-                errors.push(issue(key, "invalid_secret_reference", "Configured secrets require an opaque reference"));
+                errors.push(issue(
+                    key,
+                    "invalid_secret_reference",
+                    "Configured secrets require an opaque reference",
+                ));
             }
             if !mutation.configured && mutation.reference.is_some() {
-                errors.push(issue(key, "invalid_secret_reference", "Missing secrets cannot retain a reference"));
+                errors.push(issue(
+                    key,
+                    "invalid_secret_reference",
+                    "Missing secrets cannot retain a reference",
+                ));
             }
         }
 
@@ -520,18 +606,33 @@ impl EditableSettingsService {
             .iter()
             .filter_map(|(key, item)| item.configured.map(|flag| (key.to_string(), flag)))
             .collect();
-        configured.extend(references.iter().map(|(key, mutation)| (key.clone(), mutation.configured)));
+        configured.extend(
+            references
+                .iter()
+                .map(|(key, mutation)| (key.clone(), mutation.configured)),
+        );
         errors.extend(cross_validate(&candidate, &configured, self.model_catalog.as_deref()));
         warnings.extend(cross_warnings(&candidate, &configured));
-        let probes = if run_probes && errors.is_empty() { run_probes_for(&normalized, &candidate) } else { Vec::new() };
-        errors.extend(
-            probes
-                .iter()
-                .filter(|probe| probe.status == "failed")
-                .map(|probe| issue(&probe.key, "settings_probe_failed", probe.message.as_deref().unwrap_or("Probe failed"))),
-        );
+        let probes = if run_probes && errors.is_empty() {
+            run_probes_for(&normalized, &candidate)
+        } else {
+            Vec::new()
+        };
+        errors.extend(probes.iter().filter(|probe| probe.status == "failed").map(|probe| {
+            issue(
+                &probe.key,
+                "settings_probe_failed",
+                probe.message.as_deref().unwrap_or("Probe failed"),
+            )
+        }));
         let restart_plan = restart_plan(&snapshot, &normalized, references);
-        Ok(SettingsValidationResult { valid: errors.is_empty(), errors, warnings, probes, restart_plan })
+        Ok(SettingsValidationResult {
+            valid: errors.is_empty(),
+            errors,
+            warnings,
+            probes,
+            restart_plan,
+        })
     }
 
     pub async fn apply(
@@ -567,7 +668,9 @@ impl EditableSettingsService {
                 .map_err(|error| DomainError::validation_failed(error.0, None))?;
             serialized.insert(key.clone(), serialize(&coerced));
         }
-        self.repository.compare_and_set(expected_revision, &serialized, &references).await?;
+        self.repository
+            .compare_and_set(expected_revision, &serialized, &references)
+            .await?;
         Ok((self.snapshot().await?, result.restart_plan))
     }
 
@@ -587,7 +690,10 @@ impl EditableSettingsService {
             item.insert("key".to_string(), Value::String(key.to_string()));
             item.insert("secret".to_string(), Value::Bool(definition.secret));
             item.insert("locked".to_string(), Value::Bool(locked));
-            item.insert("status".to_string(), Value::String(if locked { "locked" } else { "ready" }.to_string()));
+            item.insert(
+                "status".to_string(),
+                Value::String(if locked { "locked" } else { "ready" }.to_string()),
+            );
             if definition.secret {
                 item.insert("configured".to_string(), Value::Bool(!raw.trim().is_empty()));
             } else {
@@ -607,7 +713,10 @@ impl EditableSettingsService {
         let mut result = Map::new();
         result.insert("revision".to_string(), Value::from(snapshot.revision));
         result.insert("items".to_string(), Value::Array(items));
-        result.insert("unknown_keys".to_string(), Value::Array(unknown.into_iter().map(Value::String).collect()));
+        result.insert(
+            "unknown_keys".to_string(),
+            Value::Array(unknown.into_iter().map(Value::String).collect()),
+        );
         Ok(result)
     }
 
@@ -633,7 +742,11 @@ impl EditableSettingsService {
 }
 
 fn issue(key: &str, code: &str, message: &str) -> FieldIssue {
-    FieldIssue { key: key.to_string(), code: code.to_string(), message: message.to_string() }
+    FieldIssue {
+        key: key.to_string(),
+        code: code.to_string(),
+        message: message.to_string(),
+    }
 }
 
 /// The first alias present in `environ` (exact case, like the Python mapping lookup).
@@ -642,7 +755,9 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    aliases.into_iter().find_map(|alias| environ.get(alias.as_ref()).cloned())
+    aliases
+        .into_iter()
+        .find_map(|alias| environ.get(alias.as_ref()).cloned())
 }
 
 /// A failed coercion or constraint (Python `TypeError`/`ValueError`); the text is the Python message.
@@ -701,14 +816,19 @@ fn parse_python_float(text: &str) -> Option<f64> {
     if matches!(unsigned, "inf" | "infinity" | "nan") {
         return lowered.parse().ok();
     }
-    if !cleaned.chars().all(|character| character.is_ascii_digit() || matches!(character, '.' | 'e' | 'E' | '+' | '-')) {
+    if !cleaned
+        .chars()
+        .all(|character| character.is_ascii_digit() || matches!(character, '.' | 'e' | 'E' | '+' | '-'))
+    {
         return None;
     }
     cleaned.parse().ok()
 }
 
 fn float_value(value: f64) -> Value {
-    serde_json::Number::from_f64(value).map(Value::Number).unwrap_or(Value::Null)
+    serde_json::Number::from_f64(value)
+        .map(Value::Number)
+        .unwrap_or(Value::Null)
 }
 
 /// `_coerce`: `None` (JSON null) stays null; integers and numbers parse like Python `int()`/`float()`; booleans
@@ -740,7 +860,10 @@ pub fn coerce(value_type: &SettingValueType, raw: &Value) -> Result<Value, Coerc
                 }
             }
             Value::String(text) => parse_python_int(text).map(Value::from).ok_or_else(|| {
-                CoerceError(format!("invalid literal for int() with base 10: {}", python_repr_str(text)))
+                CoerceError(format!(
+                    "invalid literal for int() with base 10: {}",
+                    python_repr_str(text)
+                ))
             }),
             other => Err(CoerceError(format!(
                 "int() argument must be a string, a bytes-like object or a real number, not '{}'",
@@ -775,7 +898,11 @@ pub fn coerce(value_type: &SettingValueType, raw: &Value) -> Result<Value, Coerc
 
 fn validate_constraints(definition: &SettingDefinition, value: &Value) -> Result<(), CoerceError> {
     if !definition.choices.is_empty() && !value_in_choices(definition.choices.iter(), value) {
-        let choices: Vec<String> = definition.choices.iter().map(|choice| AsRef::<str>::as_ref(choice).to_string()).collect();
+        let choices: Vec<String> = definition
+            .choices
+            .iter()
+            .map(|choice| AsRef::<str>::as_ref(choice).to_string())
+            .collect();
         return Err(CoerceError(format!("Expected one of: {}", choices.join(", "))));
     }
     if let Some(minimum) = definition.minimum {
@@ -807,8 +934,9 @@ fn validate_constraints(definition: &SettingDefinition, value: &Value) -> Result
 fn cross_warnings(values: &HashMap<String, Value>, configured: &HashMap<String, bool>) -> Vec<FieldIssue> {
     let mut warnings = Vec::new();
     let telegram = values.get("storage_backend").and_then(Value::as_str) == Some("telegram");
-    let credentials =
-        ["telegram_api_id", "telegram_api_hash"].iter().all(|key| configured.get(*key).copied().unwrap_or(false));
+    let credentials = ["telegram_api_id", "telegram_api_hash"]
+        .iter()
+        .all(|key| configured.get(*key).copied().unwrap_or(false));
     if telegram && !credentials {
         warnings.push(issue(
             "storage_backend",
@@ -816,12 +944,21 @@ fn cross_warnings(values: &HashMap<String, Value>, configured: &HashMap<String, 
             "This build has no Telegram application credentials",
         ));
     }
-    let server_url = values.get("embedding_server_url").filter(|value| truthy(value)).map(python_str);
+    let server_url = values
+        .get("embedding_server_url")
+        .filter(|value| truthy(value))
+        .map(python_str);
     let server_url = server_url.unwrap_or_default().trim().to_string();
-    if !server_url.is_empty() && matches!(url_scheme(&server_url).as_str(), "http" | "https") && !is_loopback_url(&server_url)
+    if !server_url.is_empty()
+        && matches!(url_scheme(&server_url).as_str(), "http" | "https")
+        && !is_loopback_url(&server_url)
     {
         // File text is sent to this server to be embedded; outside this device it leaves unencrypted.
-        warnings.push(issue("embedding_server_url", "embedding_server_not_local", "The embedding server is not on this device"));
+        warnings.push(issue(
+            "embedding_server_url",
+            "embedding_server_not_local",
+            "The embedding server is not on this device",
+        ));
     }
     warnings
 }
@@ -837,7 +974,10 @@ pub(crate) fn url_scheme(url: &str) -> String {
         Some(first) if first.is_ascii_alphabetic() => {}
         _ => return String::new(),
     }
-    if candidate.chars().all(|character| character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.')) {
+    if candidate
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.'))
+    {
         candidate.to_ascii_lowercase()
     } else {
         String::new()
@@ -847,7 +987,11 @@ pub(crate) fn url_scheme(url: &str) -> String {
 /// `urlparse(url).hostname`: lowercase, IPv6 brackets removed; `None` without a network location.
 pub(crate) fn url_hostname(url: &str) -> Option<String> {
     let scheme = url_scheme(url);
-    let rest = if scheme.is_empty() { url } else { &url[scheme.len() + 1..] };
+    let rest = if scheme.is_empty() {
+        url
+    } else {
+        &url[scheme.len() + 1..]
+    };
     let rest = rest.strip_prefix("//")?;
     let netloc_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let netloc = &rest[..netloc_end];
@@ -857,7 +1001,11 @@ pub(crate) fn url_hostname(url: &str) -> Option<String> {
     } else {
         host_port.split_once(':').map_or(host_port, |(host, _)| host)
     };
-    if host.is_empty() { None } else { Some(host.to_lowercase()) }
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_lowercase())
+    }
 }
 
 fn is_loopback_url(url: &str) -> bool {
@@ -865,7 +1013,8 @@ fn is_loopback_url(url: &str) -> bool {
     if host == "localhost" {
         return true;
     }
-    host.parse::<std::net::IpAddr>().is_ok_and(|address| address.is_loopback())
+    host.parse::<std::net::IpAddr>()
+        .is_ok_and(|address| address.is_loopback())
 }
 
 /// Python `Path(p) == Path(Path(p).anchor)`: the path is a filesystem root (or empty, which pathlib reads as `.`).
@@ -885,15 +1034,27 @@ fn cross_validate(
     if values.get("storage_backend").and_then(Value::as_str) == Some("fake")
         && values.get("environment").and_then(Value::as_str) == Some("production")
     {
-        issues.push(issue("storage_backend", "storage_backend_unavailable", "The simulated Telegram is not available"));
+        issues.push(issue(
+            "storage_backend",
+            "storage_backend_unavailable",
+            "The simulated Telegram is not available",
+        ));
     }
     let data_dir = str_or(values, "data_dir", "");
     if is_filesystem_root(&data_dir) {
-        issues.push(issue("data_dir", "filesystem_root_forbidden", "The data directory cannot be a filesystem root"));
+        issues.push(issue(
+            "data_dir",
+            "filesystem_root_forbidden",
+            "The data directory cannot be a filesystem root",
+        ));
     }
     let server_url = str_or(values, "embedding_server_url", "").trim().to_string();
     if !server_url.is_empty() && !matches!(url_scheme(&server_url).as_str(), "http" | "https") {
-        issues.push(issue("embedding_server_url", "invalid_url", "Expected an HTTP or HTTPS URL"));
+        issues.push(issue(
+            "embedding_server_url",
+            "invalid_url",
+            "Expected an HTTP or HTTPS URL",
+        ));
     }
     issues.extend(smart_search_issues(values, &server_url, model_catalog));
     issues
@@ -916,9 +1077,14 @@ fn smart_search_issues(
         }
     }
     let provider = provider.and_then(Value::as_str);
-    if provider == Some("custom") && server_url.is_empty() && str_or(values, "custom_model_path", "").trim().is_empty() {
+    if provider == Some("custom") && server_url.is_empty() && str_or(values, "custom_model_path", "").trim().is_empty()
+    {
         // An external server (`embedding_server_url`) brings its own model.
-        return vec![issue("custom_model_path", "model_path_required", "A model path is required")];
+        return vec![issue(
+            "custom_model_path",
+            "model_path_required",
+            "A model path is required",
+        )];
     }
     if provider != Some("managed") {
         return Vec::new();
@@ -935,21 +1101,35 @@ fn smart_search_issues(
             None => i64::from(spec.default_dims),
         };
         if let Err(error) = spec.validate_dims(requested) {
-            let allowed = error.details.get("allowed").cloned().unwrap_or(Value::Array(Vec::new()));
+            let allowed = error
+                .details
+                .get("allowed")
+                .cloned()
+                .unwrap_or(Value::Array(Vec::new()));
             return vec![issue("embedding_dimensions", &error.code, &dims_message(&allowed))];
         }
         return Vec::new();
     }
     let allowed = MANAGED_MODEL_DIMS.get(model_id.as_str());
     let Some(allowed) = allowed.filter(|_| model_catalog.is_none()) else {
-        return vec![issue("smart_search_model", "invalid_model_spec", "Unknown smart search model")];
+        return vec![issue(
+            "smart_search_model",
+            "invalid_model_spec",
+            "Unknown smart search model",
+        )];
     };
     let allowed: Vec<i64> = allowed.iter().map(|dim| i64::from(*dim)).collect();
     if let Some(dims) = dims {
-        let matches = dims.as_f64().is_some_and(|value| allowed.iter().any(|dim| *dim as f64 == value));
+        let matches = dims
+            .as_f64()
+            .is_some_and(|value| allowed.iter().any(|dim| *dim as f64 == value));
         if !matches {
             let allowed = Value::Array(allowed.iter().map(|dim| Value::from(*dim)).collect());
-            return vec![issue("embedding_dimensions", "invalid_model_spec", &dims_message(&allowed))];
+            return vec![issue(
+                "embedding_dimensions",
+                "invalid_model_spec",
+                &dims_message(&allowed),
+            )];
         }
     }
     Vec::new()
@@ -1006,7 +1186,11 @@ fn run_probes_for(changed: &HashMap<String, Value>, candidate: &HashMap<String, 
     let mut results = Vec::new();
     if changed.contains_key("data_dir") {
         let path = expand_user(&candidate.get("data_dir").map(python_str).unwrap_or_default());
-        let parent = if path.exists() { path.clone() } else { python_parent(&path) };
+        let parent = if path.exists() {
+            path.clone()
+        } else {
+            python_parent(&path)
+        };
         let passed = parent.exists() && directory_writable(&parent);
         results.push(probe("data_dir", passed, "Directory is not writable"));
     }
@@ -1025,7 +1209,11 @@ fn run_probes_for(changed: &HashMap<String, Value>, candidate: &HashMap<String, 
     if changed.contains_key("llama_server_path") && !server_path.is_empty() {
         let path = resolve_model_path(&server_path, &data_dir);
         let passed = path.is_file() && executable(&path);
-        results.push(probe("llama_server_path", passed, "The llama-server program was not found"));
+        results.push(probe(
+            "llama_server_path",
+            passed,
+            "The llama-server program was not found",
+        ));
     }
     results
 }
@@ -1047,7 +1235,12 @@ fn restart_plan(
         .map(|(key, _)| key.clone())
         .collect();
     // Supplying a secret mutation also covers rotation, where presence remains true.
-    changed.extend(references.keys().filter(|key| snapshot.values.get(key.as_str()).is_some()).cloned());
+    changed.extend(
+        references
+            .keys()
+            .filter(|key| snapshot.values.get(key.as_str()).is_some())
+            .cloned(),
+    );
     let changed: Vec<String> = changed.into_iter().collect::<HashSet<_>>().into_iter().collect();
     let mut changed = changed;
     changed.sort();
@@ -1067,7 +1260,11 @@ fn restart_plan(
     .into_iter()
     .map(str::to_string)
     .collect();
-    RestartPlan { mode, affected_keys: changed, services }
+    RestartPlan {
+        mode,
+        affected_keys: changed,
+        services,
+    }
 }
 
 fn valid_secret_reference(reference: Option<&str>) -> bool {
@@ -1081,12 +1278,16 @@ fn valid_secret_reference(reference: Option<&str>) -> bool {
     if !(reference.starts_with("secure:") || reference.starts_with("desktop-secret:")) {
         return false;
     }
-    reference.chars().all(|character| character.is_alphanumeric() || "-_:/.".contains(character))
+    reference
+        .chars()
+        .all(|character| character.is_alphanumeric() || "-_:/.".contains(character))
 }
 
 /// Python `str.splitlines()` line boundaries.
 fn split_lines(content: &str) -> impl Iterator<Item = &str> {
-    content.split(['\n', '\r', '\u{0b}', '\u{0c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}'])
+    content.split([
+        '\n', '\r', '\u{0b}', '\u{0c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
+    ])
 }
 
 /// `KEY=value` lines of a `.env` text (comments, blank lines and lines without `=` skipped; `export ` and one
@@ -1140,7 +1341,9 @@ mod tests {
 
     impl MemorySettingsRepository {
         fn new(persisted: PersistedSettings) -> Arc<Self> {
-            Arc::new(Self { persisted: Mutex::new(persisted) })
+            Arc::new(Self {
+                persisted: Mutex::new(persisted),
+            })
         }
     }
 
@@ -1161,9 +1364,16 @@ mod tests {
             let mut merged = persisted.values.clone();
             merged.extend(values.iter().map(|(key, value)| (key.clone(), value.clone())));
             let mut references = persisted.secret_references.clone();
-            references.extend(secret_references.iter().map(|(key, value)| (key.clone(), value.clone())));
-            *persisted =
-                PersistedSettings { revision: expected_revision + 1, values: merged, secret_references: references };
+            references.extend(
+                secret_references
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone())),
+            );
+            *persisted = PersistedSettings {
+                revision: expected_revision + 1,
+                values: merged,
+                secret_references: references,
+            };
             Ok(persisted.clone())
         }
 
@@ -1180,13 +1390,19 @@ mod tests {
     fn persisted(values: &[(&str, Value)]) -> PersistedSettings {
         PersistedSettings {
             revision: 0,
-            values: values.iter().map(|(key, value)| (key.to_string(), serialize(value))).collect(),
+            values: values
+                .iter()
+                .map(|(key, value)| (key.to_string(), serialize(value)))
+                .collect(),
             secret_references: Default::default(),
         }
     }
 
     fn environ(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-        pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
     }
 
     fn map(value: Value) -> Map<String, Value> {
@@ -1208,8 +1424,17 @@ mod tests {
     fn registry_aliases_are_unique_and_present() {
         let mut aliases: Vec<String> = Vec::new();
         for definition in SETTINGS_REGISTRY.iter() {
-            assert!(!definition.env_aliases.is_empty(), "{} has no alias", AsRef::<str>::as_ref(&definition.key));
-            aliases.extend(definition.env_aliases.iter().map(|alias| AsRef::<str>::as_ref(alias).to_string()));
+            assert!(
+                !definition.env_aliases.is_empty(),
+                "{} has no alias",
+                AsRef::<str>::as_ref(&definition.key)
+            );
+            aliases.extend(
+                definition
+                    .env_aliases
+                    .iter()
+                    .map(|alias| AsRef::<str>::as_ref(alias).to_string()),
+            );
         }
         let unique: HashSet<&String> = aliases.iter().collect();
         assert_eq!(unique.len(), aliases.len());
@@ -1237,14 +1462,21 @@ mod tests {
         let service = service(repository, "desktop");
 
         let result = service
-            .validate(&map(json!({"worker_concurrency": 2, "ocr_provider": "rapidocr"})), None, false)
+            .validate(
+                &map(json!({"worker_concurrency": 2, "ocr_provider": "rapidocr"})),
+                None,
+                false,
+            )
             .await
             .unwrap();
         assert!(result.valid, "{:?}", result.errors);
         assert_eq!(result.restart_plan.mode, SettingApplyMode::RestartWorker);
         assert_eq!(result.restart_plan.services, vec!["worker".to_string()]);
 
-        let invalid = service.validate(&map(json!({"worker_concurrency": 0})), None, false).await.unwrap();
+        let invalid = service
+            .validate(&map(json!({"worker_concurrency": 0})), None, false)
+            .await
+            .unwrap();
         assert!(!invalid.valid);
         assert_eq!(invalid.errors[0].key, "worker_concurrency");
         assert_eq!(invalid.errors[0].message, "Must be at least 1");
@@ -1270,7 +1502,10 @@ mod tests {
         assert!(!format!("{preview:?}").contains("top-secret-value"));
         assert_eq!(preview["unknown_keys"], json!(["UNKNOWN_THING"]));
 
-        service.apply(0, &map(json!({"worker_concurrency": 2})), None).await.unwrap();
+        service
+            .apply(0, &map(json!({"worker_concurrency": 2})), None)
+            .await
+            .unwrap();
         let exported = service.export().await.unwrap();
         assert_eq!(exported["values"]["worker_concurrency"], json!(2));
         assert!(exported["values"].get("telegram_api_hash").is_none());
@@ -1286,14 +1521,23 @@ mod tests {
                 ..Default::default()
             },
         );
-        let locked = service.apply(0, &map(json!({"worker_concurrency": 2})), None).await.unwrap_err();
+        let locked = service
+            .apply(0, &map(json!({"worker_concurrency": 2})), None)
+            .await
+            .unwrap_err();
         assert_eq!(locked.code, "settings_source_locked");
         assert_eq!(locked.details["keys"], json!(["worker_concurrency"]));
 
-        let invalid = service.apply(0, &map(json!({"trash_retention_days": "x"})), None).await.unwrap_err();
+        let invalid = service
+            .apply(0, &map(json!({"trash_retention_days": "x"})), None)
+            .await
+            .unwrap_err();
         assert_eq!(invalid.code, "validation_failed");
         assert_eq!(invalid.details["fields"][0]["code"], json!("invalid_value"));
-        assert_eq!(invalid.details["fields"][0]["message"], json!("invalid literal for int() with base 10: 'x'"));
+        assert_eq!(
+            invalid.details["fields"][0]["message"],
+            json!("invalid literal for int() with base 10: 'x'")
+        );
     }
 
     #[test]
@@ -1301,7 +1545,10 @@ mod tests {
         let mut saved = PersistedSettings::default();
         saved.secret_references.insert(
             "telegram_api_hash".to_string(),
-            SecretReferenceMutation { reference: Some("secure:telegram-hash".to_string()), configured: true },
+            SecretReferenceMutation {
+                reference: Some("secure:telegram-hash".to_string()),
+                configured: true,
+            },
         );
         let snapshot = resolve_effective_settings(&saved, &HashMap::new(), "desktop", None);
         let secret = snapshot.values.get("telegram_api_hash").unwrap();
@@ -1322,19 +1569,28 @@ mod tests {
             .collect()
         };
         let issues = cross_validate(&base("production"), &HashMap::new(), None);
-        assert_eq!(issues.iter().map(|issue| issue.code.as_str()).collect::<Vec<_>>(), vec!["storage_backend_unavailable"]);
+        assert_eq!(
+            issues.iter().map(|issue| issue.code.as_str()).collect::<Vec<_>>(),
+            vec!["storage_backend_unavailable"]
+        );
         assert!(cross_validate(&base("local"), &HashMap::new(), None).is_empty());
     }
 
     #[test]
     fn data_dir_root_and_embedding_server_url_are_checked() {
         let values = |data_dir: &str, url: &str| -> HashMap<String, Value> {
-            [("data_dir".to_string(), json!(data_dir)), ("embedding_server_url".to_string(), json!(url))]
-                .into_iter()
-                .collect()
+            [
+                ("data_dir".to_string(), json!(data_dir)),
+                ("embedding_server_url".to_string(), json!(url)),
+            ]
+            .into_iter()
+            .collect()
         };
         let codes = |data_dir: &str, url: &str| -> Vec<String> {
-            cross_validate(&values(data_dir, url), &HashMap::new(), None).into_iter().map(|issue| issue.code).collect()
+            cross_validate(&values(data_dir, url), &HashMap::new(), None)
+                .into_iter()
+                .map(|issue| issue.code)
+                .collect()
         };
         assert_eq!(codes("/", ""), vec!["filesystem_root_forbidden"]);
         assert_eq!(codes("", ""), vec!["filesystem_root_forbidden"]);
@@ -1401,37 +1657,61 @@ mod tests {
             ("data_dir", json!("/nonexistent-bento/data")),
         ]);
         let snapshot = resolve_effective_settings(&saved, &HashMap::new(), "desktop", None);
-        assert_eq!(snapshot.values.get("embeddings_provider").unwrap().value, Some(json!("disabled")));
+        assert_eq!(
+            snapshot.values.get("embeddings_provider").unwrap().value,
+            Some(json!("disabled"))
+        );
         let model = snapshot.values.get("smart_search_model").unwrap();
-        assert_eq!(model.value.clone().map(|value| python_str(&value)), Some(platform_default("smart_search_model", "auto").clone()).map(|value| python_str(&value)));
+        assert_eq!(
+            model.value.clone().map(|value| python_str(&value)),
+            Some(platform_default("smart_search_model", "auto").clone()).map(|value| python_str(&value))
+        );
     }
 
     #[test]
     fn android_platform_never_offers_managed() {
         let saved = persisted(&[("embeddings_provider", json!("managed"))]);
-        let snapshot =
-            resolve_effective_settings(&saved, &environ(&[("BENTO_PLATFORM", "android")]), "desktop", None);
-        assert_eq!(snapshot.values.get("embeddings_provider").unwrap().value, Some(json!("disabled")));
+        let snapshot = resolve_effective_settings(&saved, &environ(&[("BENTO_PLATFORM", "android")]), "desktop", None);
+        assert_eq!(
+            snapshot.values.get("embeddings_provider").unwrap().value,
+            Some(json!("disabled"))
+        );
         assert_eq!(snapshot.values.get("ocr_provider").unwrap().value, Some(json!("mlkit")));
     }
 
     #[test]
     fn restart_plan_takes_the_strongest_mode() {
         let snapshot = resolve_effective_settings(&PersistedSettings::default(), &HashMap::new(), "desktop", None);
-        let values: HashMap<String, Value> =
-            [("worker_concurrency".to_string(), json!(2)), ("data_dir".to_string(), json!("/srv/x"))].into_iter().collect();
+        let values: HashMap<String, Value> = [
+            ("worker_concurrency".to_string(), json!(2)),
+            ("data_dir".to_string(), json!("/srv/x")),
+        ]
+        .into_iter()
+        .collect();
         let plan = restart_plan(&snapshot, &values, &HashMap::new());
         assert_eq!(plan.mode, SettingApplyMode::RestartApp);
-        assert_eq!(plan.affected_keys, vec!["data_dir".to_string(), "worker_concurrency".to_string()]);
-        assert_eq!(plan.services, vec!["desktop".to_string(), "api".to_string(), "worker".to_string()]);
+        assert_eq!(
+            plan.affected_keys,
+            vec!["data_dir".to_string(), "worker_concurrency".to_string()]
+        );
+        assert_eq!(
+            plan.services,
+            vec!["desktop".to_string(), "api".to_string(), "worker".to_string()]
+        );
         let unchanged: HashMap<String, Value> = [("worker_concurrency".to_string(), json!(1))].into_iter().collect();
-        assert_eq!(restart_plan(&snapshot, &unchanged, &HashMap::new()).mode, SettingApplyMode::Live);
+        assert_eq!(
+            restart_plan(&snapshot, &unchanged, &HashMap::new()).mode,
+            SettingApplyMode::Live
+        );
     }
 
     #[test]
     fn relative_model_paths_hang_off_the_data_dir_parent() {
         let resolved = resolve_model_path("models/m.gguf", "/srv/bento/data");
         assert!(resolved.ends_with("srv/bento/models/m.gguf"));
-        assert_eq!(resolve_model_path("/abs/m.gguf", "/srv/data"), PathBuf::from("/abs/m.gguf"));
+        assert_eq!(
+            resolve_model_path("/abs/m.gguf", "/srv/data"),
+            PathBuf::from("/abs/m.gguf")
+        );
     }
 }

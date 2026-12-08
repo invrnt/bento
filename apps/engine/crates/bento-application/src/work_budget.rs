@@ -103,7 +103,10 @@ tokio::task_local! {
 }
 
 fn make_deadline(deadline: Option<f64>, clock: Option<MonotonicFn>) -> Option<Deadline> {
-    deadline.map(|at| Deadline { at, clock: clock.unwrap_or_else(default_monotonic) })
+    deadline.map(|at| Deadline {
+        at,
+        clock: clock.unwrap_or_else(default_monotonic),
+    })
 }
 
 /// Run `future` under `deadline` (a `clock()` value, default clock [`monotonic`]); `None` means unbounded.

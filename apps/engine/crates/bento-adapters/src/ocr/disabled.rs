@@ -26,6 +26,12 @@ mod tests {
     #[tokio::test]
     async fn disabled_adapter_reads_nothing() {
         assert!(!DisabledOCRAdapter.is_enabled().await.unwrap());
-        assert!(DisabledOCRAdapter.extract_text("asset_1", "/x.png").await.unwrap().is_empty());
+        assert!(
+            DisabledOCRAdapter
+                .extract_text("asset_1", "/x.png")
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 }

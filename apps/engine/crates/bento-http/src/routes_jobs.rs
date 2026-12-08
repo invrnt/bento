@@ -3,13 +3,13 @@
 
 use std::collections::{HashMap, HashSet};
 
+use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Uri};
 use axum::response::Response;
 use axum::routing::{get, post};
-use axum::Router;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use bento_adapters::jobs::sqlite_queue::job_class;
 use bento_application::jobs::ListJobsQuery;
@@ -71,21 +71,31 @@ async fn list_jobs(State(state): State<AppState>, headers: HeaderMap, uri: Uri) 
     let result = async {
         let result = _product_dependencies(&state)
             .jobs
-            .list_jobs(&ListJobsQuery { cursor: params.cursor.clone(), limit: _safe_limit(params.limit.unwrap_or(50)) })
+            .list_jobs(&ListJobsQuery {
+                cursor: params.cursor.clone(),
+                limit: _safe_limit(params.limit.unwrap_or(50)),
+            })
             .await?;
         let mut items: Vec<JobResponse> = result.items.iter().map(_job_response).collect();
         let reasons = _wait_reasons(&state, &result.items)?;
         for item in items.iter_mut() {
             item.wait_reason = reasons.get(&item.id).cloned();
         }
-        Ok::<_, DomainError>(JobsResponse { items, next_cursor: result.next_cursor.clone() })
+        Ok::<_, DomainError>(JobsResponse {
+            items,
+            next_cursor: result.next_cursor.clone(),
+        })
     }
     .await;
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
 async fn retry_job(State(state): State<AppState>, Path(job_id): Path<String>, headers: HeaderMap) -> Response {
-    let result = _product_dependencies(&state).jobs.retry_failed_job(&job_id).await.map(|job| _job_response(&job));
+    let result = _product_dependencies(&state)
+        .jobs
+        .retry_failed_job(&job_id)
+        .await
+        .map(|job| _job_response(&job));
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
@@ -94,22 +104,38 @@ async fn enqueue_reindex(State(state): State<AppState>, headers: HeaderMap) -> R
     payload.insert("scope".to_owned(), json!("all"));
     let result = _product_dependencies(&state)
         .jobs_queue
-        .enqueue(JobType::Reindex, 4, payload, EnqueueOptions { asset_id: None, ..EnqueueOptions::default() })
+        .enqueue(
+            JobType::Reindex,
+            4,
+            payload,
+            EnqueueOptions {
+                asset_id: None,
+                ..EnqueueOptions::default()
+            },
+        )
         .await
-        .map(|job| ReindexResponse { enqueued: 1, job_ids: vec![job.id] });
+        .map(|job| ReindexResponse {
+            enqueued: 1,
+            job_ids: vec![job.id],
+        });
     respond(result, |error| _domain_error_response(&headers, error))
 }
 
 /// Why each queued/retrying job is held back now (device conditions), by job id; empty off Android.
 pub fn _wait_reasons(state: &AppState, jobs: &[Job]) -> Result<HashMap<String, String>, DomainError> {
     let deferral = state.services.job_eligibility.current();
-    let waiting: Vec<&Job> =
-        jobs.iter().filter(|job| matches!(job.status, JobStatus::Queued | JobStatus::Retrying)).collect();
+    let waiting: Vec<&Job> = jobs
+        .iter()
+        .filter(|job| matches!(job.status, JobStatus::Queued | JobStatus::Retrying))
+        .collect();
     if deferral.empty() || waiting.is_empty() {
         return Ok(HashMap::new());
     }
     let asset_ids: Vec<String> = waiting.iter().filter_map(|job| job.asset_id.clone()).collect();
-    let videos: HashSet<String> = _photo_details(state)?.video_asset_ids(&asset_ids)?.into_iter().collect();
+    let videos: HashSet<String> = _photo_details(state)?
+        .video_asset_ids(&asset_ids)?
+        .into_iter()
+        .collect();
     let mut reasons = HashMap::new();
     for job in waiting {
         let is_video = job.asset_id.as_ref().is_some_and(|asset_id| videos.contains(asset_id));
@@ -117,7 +143,10 @@ pub fn _wait_reasons(state: &AppState, jobs: &[Job]) -> Result<HashMap<String, S
             continue;
         };
         let lifted = reason.as_str() == "wifi"
-            && deferral.wifi_override_before.as_ref().is_some_and(|cutoff| job.created_at <= *cutoff);
+            && deferral
+                .wifi_override_before
+                .as_ref()
+                .is_some_and(|cutoff| job.created_at <= *cutoff);
         if !lifted {
             reasons.insert(job.id.clone(), reason.as_str().to_owned());
         }

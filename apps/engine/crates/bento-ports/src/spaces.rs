@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use bento_domain::account::TelegramAccount;
 use bento_domain::errors::DomainError;
 use bento_domain::security::{DeviceIdentity, VaultKeyring};
-use bento_domain::spaces::{SpaceInfo, SpaceKind, PERSONAL_SPACE_ID};
+use bento_domain::spaces::{PERSONAL_SPACE_ID, SpaceInfo, SpaceKind};
 use bento_domain::vault::VaultLayout;
 
 /// The member signer and registry reader of a shared space (Stage 34). Python types it as `object`; the shared

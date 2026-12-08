@@ -21,7 +21,8 @@ crate::str_enum! {
     }
 }
 
-pub const UNFINISHED_ITEM_STATUSES: &[&str] = &[ImportItemStatus::Pending.as_str(), ImportItemStatus::Importing.as_str()];
+pub const UNFINISHED_ITEM_STATUSES: &[&str] =
+    &[ImportItemStatus::Pending.as_str(), ImportItemStatus::Importing.as_str()];
 
 /// One item of an import. `status` stays a string (Python stores the enum value) so unknown values round-trip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,7 +42,12 @@ fn pending() -> String {
 
 impl ImportItemState {
     pub fn new(client_index: i64) -> Self {
-        Self { client_index, status: pending(), asset_id: None, error: None }
+        Self {
+            client_index,
+            status: pending(),
+            asset_id: None,
+            error: None,
+        }
     }
 }
 
@@ -61,7 +67,14 @@ pub struct ContentImport {
 
 impl ContentImport {
     pub fn new(id: impl Into<String>, items: Vec<ImportItemState>) -> Self {
-        Self { id: id.into(), items, folder_id: None, album_id: None, done: false, dismissed: false }
+        Self {
+            id: id.into(),
+            items,
+            folder_id: None,
+            album_id: None,
+            done: false,
+            dismissed: false,
+        }
     }
 
     /// Items per status. Python returns a dict in first-seen order; this map is sorted by status.
@@ -74,7 +87,10 @@ impl ContentImport {
     }
 
     pub fn failed(&self) -> i64 {
-        self.items.iter().filter(|item| item.status == ImportItemStatus::Failed.as_str()).count() as i64
+        self.items
+            .iter()
+            .filter(|item| item.status == ImportItemStatus::Failed.as_str())
+            .count() as i64
     }
 
     /// Fails every unfinished item with `import_interrupted`; returns how many.

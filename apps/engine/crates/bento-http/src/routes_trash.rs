@@ -25,7 +25,9 @@ pub struct TrashIdsRequest {
 
 impl Validate for TrashIdsRequest {
     fn validate(&self, issues: &mut Vec<ValidationIssue>) {
-        check_list_len(issues, "ids", self.ids.len(), None, Some(500), || serde_json::json!(self.ids));
+        check_list_len(issues, "ids", self.ids.len(), None, Some(500), || {
+            serde_json::json!(self.ids)
+        });
     }
 }
 
@@ -75,13 +77,17 @@ pub async fn list_trash(State(state): State<AppState>, query: QueryParams, heade
     let space = query.string("space");
     let result = async {
         resolve_space(space.as_deref(), false)?;
-        pipeline(&state)?.trash.list(cursor.as_deref(), limit.clamp(1, 200)).await
+        pipeline(&state)?
+            .trash
+            .list(cursor.as_deref(), limit.clamp(1, 200))
+            .await
     }
     .await;
     match result {
-        Ok((entries, next_cursor)) => {
-            ok_json(&TrashListResponse { items: entries.iter().map(_entry).collect(), next_cursor })
-        }
+        Ok((entries, next_cursor)) => ok_json(&TrashListResponse {
+            items: entries.iter().map(_entry).collect(),
+            next_cursor,
+        }),
         Err(error) => error_response(&headers, &error),
     }
 }
@@ -102,7 +108,10 @@ pub async fn purge_trash(
     headers: HeaderMap,
     ValidJson(body): ValidJson<TrashIdsRequest>,
 ) -> Response {
-    _purge_reply(&headers, async { pipeline(&state)?.trash.purge(&body.ids, true).await }.await)
+    _purge_reply(
+        &headers,
+        async { pipeline(&state)?.trash.purge(&body.ids, true).await }.await,
+    )
 }
 
 pub async fn empty_trash(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -111,7 +120,10 @@ pub async fn empty_trash(State(state): State<AppState>, headers: HeaderMap) -> R
 
 fn _purge_reply(headers: &HeaderMap, result: Result<PurgeResult, DomainError>) -> Response {
     match result {
-        Ok(result) => ok_json(&TrashPurgeResponse { purged: result.purged, deferred: result.deferred }),
+        Ok(result) => ok_json(&TrashPurgeResponse {
+            purged: result.purged,
+            deferred: result.deferred,
+        }),
         Err(error) => error_response(headers, &error),
     }
 }
@@ -125,7 +137,9 @@ pub fn _entry(entry: &TrashEntry) -> TrashItemResponse {
         size_bytes: item.size_bytes,
         deleted_at: isoformat(&item.deleted_at),
         purge_at: isoformat(&item.purge_at),
-        thumbnail_url: entry.has_thumbnail.then(|| format!("/api/assets/{}/thumbnail", item.id)),
+        thumbnail_url: entry
+            .has_thumbnail
+            .then(|| format!("/api/assets/{}/thumbnail", item.id)),
     }
 }
 
@@ -149,7 +163,10 @@ mod tests {
 
     #[test]
     fn folder_entries_have_no_thumbnail() {
-        let entry = TrashEntry { item: item("folder_1", TrashItemType::Folder), has_thumbnail: false };
+        let entry = TrashEntry {
+            item: item("folder_1", TrashItemType::Folder),
+            has_thumbnail: false,
+        };
         assert_eq!(
             serde_json::to_value(_entry(&entry)).unwrap(),
             json!({
@@ -166,24 +183,42 @@ mod tests {
 
     #[test]
     fn asset_entries_with_a_thumbnail_link_to_it() {
-        let entry = TrashEntry { item: item("asset_1", TrashItemType::Asset), has_thumbnail: true };
-        assert_eq!(_entry(&entry).thumbnail_url.as_deref(), Some("/api/assets/asset_1/thumbnail"));
+        let entry = TrashEntry {
+            item: item("asset_1", TrashItemType::Asset),
+            has_thumbnail: true,
+        };
+        assert_eq!(
+            _entry(&entry).thumbnail_url.as_deref(),
+            Some("/api/assets/asset_1/thumbnail")
+        );
     }
 
     #[test]
     fn ids_are_capped_at_500() {
         let mut issues = Vec::new();
-        TrashIdsRequest { ids: vec!["a".into(); 501] }.validate(&mut issues);
+        TrashIdsRequest {
+            ids: vec!["a".into(); 501],
+        }
+        .validate(&mut issues);
         assert_eq!(issues[0].type_, "too_long");
         issues.clear();
-        TrashIdsRequest { ids: vec!["a".into(); 500] }.validate(&mut issues);
+        TrashIdsRequest {
+            ids: vec!["a".into(); 500],
+        }
+        .validate(&mut issues);
         assert!(issues.is_empty());
     }
 
     #[test]
     fn empty_listing_shape() {
-        let listing = TrashListResponse { items: Vec::new(), next_cursor: None };
-        assert_eq!(serde_json::to_value(listing).unwrap(), json!({"items": [], "next_cursor": null}));
+        let listing = TrashListResponse {
+            items: Vec::new(),
+            next_cursor: None,
+        };
+        assert_eq!(
+            serde_json::to_value(listing).unwrap(),
+            json!({"items": [], "next_cursor": null})
+        );
     }
 
     #[tokio::test]

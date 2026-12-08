@@ -41,7 +41,11 @@ fn guard<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 fn not_authorized() -> DomainError {
-    account_error("telegram_not_authorized", "This device is not signed in to Telegram", Map::new())
+    account_error(
+        "telegram_not_authorized",
+        "This device is not signed in to Telegram",
+        Map::new(),
+    )
 }
 
 impl FakeTelegramSession {
@@ -65,7 +69,10 @@ impl FakeTelegramSession {
     pub async fn announced_options(&self) -> FakeTelegramOptions {
         match &self.device_model {
             None => self.options.clone(),
-            Some(provider) => FakeTelegramOptions { device_model: provider().await, ..self.options.clone() },
+            Some(provider) => FakeTelegramOptions {
+                device_model: provider().await,
+                ..self.options.clone()
+            },
         }
     }
 
@@ -110,7 +117,10 @@ impl FakeTelegramSession {
             return Ok(cached);
         }
         let lookup = authorization_id.clone();
-        let record = self.run(move |cloud| cloud.authorization(&lookup)).await?.ok_or_else(not_authorized)?;
+        let record = self
+            .run(move |cloud| cloud.authorization(&lookup))
+            .await?
+            .ok_or_else(not_authorized)?;
         guard(&self.actors).insert(authorization_id, record.user_id);
         Ok(record.user_id)
     }
@@ -122,7 +132,11 @@ impl FakeTelegramSession {
         if kind == "flood_wait" {
             return Err(flood_wait((remaining.ceil() as i64).max(1)));
         }
-        Err(account_error("telegram_network", "Telegram could not be reached", Map::new()))
+        Err(account_error(
+            "telegram_network",
+            "Telegram could not be reached",
+            Map::new(),
+        ))
     }
 
     pub async fn store(&self, authorization_id: &str) -> Result<(), DomainError> {
@@ -144,7 +158,13 @@ impl FakeTelegramSession {
         let cloud = Arc::clone(&self.cloud);
         tokio::task::spawn_blocking(move || function(cloud.as_ref()))
             .await
-            .map_err(|error| domain_error("fake_server_error", &format!("fake cloud task failed: {error}"), Map::new()))?
+            .map_err(|error| {
+                domain_error(
+                    "fake_server_error",
+                    &format!("fake cloud task failed: {error}"),
+                    Map::new(),
+                )
+            })?
     }
 
     pub async fn call<T, F>(&self, function: F) -> Result<T, DomainError>
@@ -199,14 +219,25 @@ pub(crate) mod tests {
         let cloud: Arc<dyn FakeCloud> = Arc::new(super::super::cloud::FakeTelegramCloud::new(directory.path()));
         let key_store = Arc::new(MemoryKeyStore::default());
         key_store.put(TELEGRAM_SESSION, b"telethon-session").await.unwrap();
-        let session = FakeTelegramSession::new(Arc::clone(&cloud), key_store.clone(), FakeTelegramOptions::default(), None);
+        let session = FakeTelegramSession::new(
+            Arc::clone(&cloud),
+            key_store.clone(),
+            FakeTelegramOptions::default(),
+            None,
+        );
         assert_eq!(session.authorization_id().await.unwrap(), None);
         assert_eq!(session.require().await.unwrap_err().code, "telegram_not_authorized");
         let options = FakeTelegramOptions::default();
-        let created = session.run(move |cloud| cloud.create_authorization(&options, None)).await.unwrap();
+        let created = session
+            .run(move |cloud| cloud.create_authorization(&options, None))
+            .await
+            .unwrap();
         session.store(&created.id).await.unwrap();
         assert_eq!(session.actor().await.unwrap(), super::super::people::DEFAULT_USER_ID);
-        session.run(|cloud| cloud.inject_fault("flood_wait", 30.0)).await.unwrap();
+        session
+            .run(|cloud| cloud.inject_fault("flood_wait", 30.0))
+            .await
+            .unwrap();
         let error = session.require().await.unwrap_err();
         assert_eq!(error.code, "telegram_flood_wait");
         session.run(|cloud| cloud.inject_fault("network", 30.0)).await.unwrap();

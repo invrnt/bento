@@ -107,7 +107,10 @@ pub fn build_model_download_handler(
     let mut activation = SmartSearchActivationService::new(
         Arc::new(packaged_model_catalog()?),
         store,
-        Arc::new(SQLiteSmartSearchStatusRepository::new(options.session_factory, options.clock)),
+        Arc::new(SQLiteSmartSearchStatusRepository::new(
+            options.session_factory,
+            options.clock,
+        )),
         options.jobs,
         Arc::new(_WorkerProviderSwitch),
     );

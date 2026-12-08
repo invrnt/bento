@@ -10,8 +10,8 @@ use rusqlite::OptionalExtension;
 use rusqlite::types::Value;
 
 use super::sql::{
-    DbExt, JOB_COLUMNS, db_err, asset_metadata_from_row, get_blob_ref, job_from_row, placeholders, query_blob_refs, sql_err,
-    text_values, to_db_time, update_job, upsert_blob_ref,
+    DbExt, JOB_COLUMNS, asset_metadata_from_row, db_err, get_blob_ref, job_from_row, placeholders, query_blob_refs,
+    sql_err, text_values, to_db_time, update_job, upsert_blob_ref,
 };
 use crate::db::Database;
 
@@ -26,7 +26,10 @@ pub fn job_payload_value(key: &str) -> String {
 }
 
 pub(crate) fn status_values(statuses: &[JobStatus]) -> Vec<Value> {
-    statuses.iter().map(|status| Value::Text(status.as_str().to_owned())).collect()
+    statuses
+        .iter()
+        .map(|status| Value::Text(status.as_str().to_owned()))
+        .collect()
 }
 
 pub struct SQLitePipelineCatalog {
@@ -53,9 +56,11 @@ impl SQLitePipelineCatalog {
     pub async fn replace_with_remote(&self, local_blob_id: &str, remote: &BlobRef) -> Result<bool, DomainError> {
         self.db.write(|conn| {
             let local: Option<(String, String)> = conn
-                .query_row("SELECT backend, created_at FROM blob_refs WHERE id = ?", [local_blob_id], |row| {
-                    Ok((row.get(0)?, row.get(1)?))
-                })
+                .query_row(
+                    "SELECT backend, created_at FROM blob_refs WHERE id = ?",
+                    [local_blob_id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
                 .optional()
                 .map_err(sql_err)?;
             let Some((backend, created_at)) = local else {
@@ -69,9 +74,15 @@ impl SQLitePipelineCatalog {
                 return Ok(true);
             }
             let local = [Value::Text(local_blob_id.to_owned())];
-            conn.update_where("thumbnails", &[("blob_ref_id", Value::Text(remote.id.clone()))], "blob_ref_id = ?", &local)
+            conn.update_where(
+                "thumbnails",
+                &[("blob_ref_id", Value::Text(remote.id.clone()))],
+                "blob_ref_id = ?",
+                &local,
+            )
+            .map_err(db_err)?;
+            conn.delete_where("blob_parts", "blob_ref_id = ?", &local)
                 .map_err(db_err)?;
-            conn.delete_where("blob_parts", "blob_ref_id = ?", &local).map_err(db_err)?;
             conn.delete_where("blob_refs", "id = ?", &local).map_err(db_err)?;
             Ok(true)
         })
@@ -116,7 +127,8 @@ impl SQLitePipelineCatalog {
         params.push(Value::Text(BlobKind::Thumbnail.as_str().to_owned()));
         params.push(Value::Text(BlobKind::Original.as_str().to_owned()));
         params.push(Value::Integer(limit.max(1)));
-        self.db.read(|conn| query_blob_refs(conn, &from_where, &params).map_err(sql_err))
+        self.db
+            .read(|conn| query_blob_refs(conn, &from_where, &params).map_err(sql_err))
     }
 
     pub async fn claim_pending_uploads(

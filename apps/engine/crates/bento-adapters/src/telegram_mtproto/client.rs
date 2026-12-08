@@ -73,7 +73,11 @@ pub fn marked_input_peer_id(peer: &tl::enums::InputPeer) -> Option<i64> {
 pub fn input_channel(peer: &tl::enums::InputPeer) -> Option<tl::enums::InputChannel> {
     match peer {
         tl::enums::InputPeer::Channel(channel) => Some(
-            tl::types::InputChannel { channel_id: channel.channel_id, access_hash: channel.access_hash }.into(),
+            tl::types::InputChannel {
+                channel_id: channel.channel_id,
+                access_hash: channel.access_hash,
+            }
+            .into(),
         ),
         tl::enums::InputPeer::ChannelFromMessage(channel) => Some(
             tl::types::InputChannelFromMessage {
@@ -90,21 +94,31 @@ pub fn input_channel(peer: &tl::enums::InputPeer) -> Option<tl::enums::InputChan
 /// Input peer of a chat object (`utils.get_input_peer`), `None` for min/empty entities without an access hash.
 pub fn input_peer_of_chat(chat: &tl::enums::Chat) -> Option<(i64, tl::enums::InputPeer)> {
     match chat {
-        tl::enums::Chat::Chat(chat) => {
-            Some((marked_chat_id(chat.id), tl::types::InputPeerChat { chat_id: chat.id }.into()))
-        }
-        tl::enums::Chat::Forbidden(chat) => {
-            Some((marked_chat_id(chat.id), tl::types::InputPeerChat { chat_id: chat.id }.into()))
-        }
+        tl::enums::Chat::Chat(chat) => Some((
+            marked_chat_id(chat.id),
+            tl::types::InputPeerChat { chat_id: chat.id }.into(),
+        )),
+        tl::enums::Chat::Forbidden(chat) => Some((
+            marked_chat_id(chat.id),
+            tl::types::InputPeerChat { chat_id: chat.id }.into(),
+        )),
         tl::enums::Chat::Channel(channel) if !channel.min => channel.access_hash.map(|access_hash| {
             (
                 marked_channel_id(channel.id),
-                tl::types::InputPeerChannel { channel_id: channel.id, access_hash }.into(),
+                tl::types::InputPeerChannel {
+                    channel_id: channel.id,
+                    access_hash,
+                }
+                .into(),
             )
         }),
         tl::enums::Chat::ChannelForbidden(channel) => Some((
             marked_channel_id(channel.id),
-            tl::types::InputPeerChannel { channel_id: channel.id, access_hash: channel.access_hash }.into(),
+            tl::types::InputPeerChannel {
+                channel_id: channel.id,
+                access_hash: channel.access_hash,
+            }
+            .into(),
         )),
         _ => None,
     }
@@ -117,7 +131,11 @@ pub fn input_peer_of_user(user: &tl::enums::User) -> Option<(i64, tl::enums::Inp
             let peer: tl::enums::InputPeer = if user.is_self {
                 tl::enums::InputPeer::PeerSelf
             } else {
-                tl::types::InputPeerUser { user_id: user.id, access_hash }.into()
+                tl::types::InputPeerUser {
+                    user_id: user.id,
+                    access_hash,
+                }
+                .into()
             };
             (user.id, peer)
         }),
@@ -221,8 +239,11 @@ impl MtprotoClient {
             }),
             ..ConnectionParams::default()
         };
-        let SenderPool { runner, handle, updates } =
-            SenderPool::with_configuration(Arc::clone(&session), options.api_id, params);
+        let SenderPool {
+            runner,
+            handle,
+            updates,
+        } = SenderPool::with_configuration(Arc::clone(&session), options.api_id, params);
         let thin = handle.thin.clone();
         let client = Client::new(handle);
         let pool_task = tokio::spawn(runner.run());
@@ -267,7 +288,9 @@ impl MtprotoClient {
     /// as in use; the first request carries the bounded timeout instead.
     pub async fn connect(&self) -> Result<(), MtprotoError> {
         if self.0.pool_task.is_finished() {
-            return Err(MtprotoError::Invocation(InvocationError::Dropped("the connection pool stopped")));
+            return Err(MtprotoError::Invocation(InvocationError::Dropped(
+                "the connection pool stopped",
+            )));
         }
         self.0.connected.store(true, Ordering::SeqCst);
         Ok(())
@@ -295,11 +318,15 @@ impl MtprotoClient {
             Ok(value) => Ok(value),
             Err(InvocationError::Rpc(error))
                 if error.code == 303
-                    && matches!(error.name.as_str(), "PHONE_MIGRATE" | "NETWORK_MIGRATE" | "USER_MIGRATE") =>
+                    && matches!(
+                        error.name.as_str(),
+                        "PHONE_MIGRATE" | "NETWORK_MIGRATE" | "USER_MIGRATE"
+                    ) =>
             {
-                let new_dc = error.value.map(|value| value as i32).ok_or(MtprotoError::Invocation(
-                    InvocationError::Rpc(error.clone()),
-                ))?;
+                let new_dc = error
+                    .value
+                    .map(|value| value as i32)
+                    .ok_or(MtprotoError::Invocation(InvocationError::Rpc(error.clone())))?;
                 self.switch_dc(new_dc).await?;
                 Ok(self.0.client.invoke(request).await?)
             }
@@ -351,7 +378,10 @@ impl MtprotoClient {
             .client
             .invoke_in_dc(
                 dc_id,
-                &tl::functions::auth::ImportAuthorization { id: authorization.id, bytes: authorization.bytes },
+                &tl::functions::auth::ImportAuthorization {
+                    id: authorization.id,
+                    bytes: authorization.bytes,
+                },
             )
             .await?;
         exported.insert(dc_id);
@@ -371,7 +401,9 @@ impl MtprotoClient {
     /// Telethon `get_me()`: `None` when the key is not signed in.
     pub async fn get_me(&self) -> Result<Option<tl::types::User>, MtprotoError> {
         let users = match self
-            .invoke(&tl::functions::users::GetUsers { id: vec![tl::enums::InputUser::UserSelf] })
+            .invoke(&tl::functions::users::GetUsers {
+                id: vec![tl::enums::InputUser::UserSelf],
+            })
             .await
         {
             Ok(users) => users,
@@ -413,7 +445,11 @@ impl MtprotoClient {
     }
 
     pub fn remove_channel_listener(&self, id: u64) {
-        self.0.signals.listeners.lock().retain(|(listener, _, _)| *listener != id);
+        self.0
+            .signals
+            .listeners
+            .lock()
+            .retain(|(listener, _, _)| *listener != id);
     }
 
     /// Resolves after the next `updateLoginToken` (or immediately if one arrived since the last wait).
@@ -427,10 +463,13 @@ async fn read_updates(mut updates: mpsc::Receiver<UpdatesLike>, signals: Arc<Upd
         match batch {
             UpdatesLike::Updates(updates) => match updates {
                 tl::enums::Updates::UpdateShort(short) => handle_update(&short.update, &signals),
-                tl::enums::Updates::Combined(combined) => {
-                    combined.updates.iter().for_each(|update| handle_update(update, &signals))
+                tl::enums::Updates::Combined(combined) => combined
+                    .updates
+                    .iter()
+                    .for_each(|update| handle_update(update, &signals)),
+                tl::enums::Updates::Updates(full) => {
+                    full.updates.iter().for_each(|update| handle_update(update, &signals))
                 }
-                tl::enums::Updates::Updates(full) => full.updates.iter().for_each(|update| handle_update(update, &signals)),
                 tl::enums::Updates::TooLong => signals.gap(),
                 _ => {}
             },
@@ -472,8 +511,15 @@ mod tests {
         assert_eq!(marked_channel_id(1234567890), -1001234567890);
         assert_eq!(marked_chat_id(42), -42);
         assert_eq!(marked_peer_id(&tl::types::PeerUser { user_id: 7 }.into()), 7);
-        assert_eq!(marked_peer_id(&tl::types::PeerChannel { channel_id: 5 }.into()), -1000000000005);
-        let peer: tl::enums::InputPeer = tl::types::InputPeerChannel { channel_id: 5, access_hash: 9 }.into();
+        assert_eq!(
+            marked_peer_id(&tl::types::PeerChannel { channel_id: 5 }.into()),
+            -1000000000005
+        );
+        let peer: tl::enums::InputPeer = tl::types::InputPeerChannel {
+            channel_id: 5,
+            access_hash: 9,
+        }
+        .into();
         assert_eq!(marked_input_peer_id(&peer), Some(-1000000000005));
         assert!(matches!(input_channel(&peer), Some(tl::enums::InputChannel::Channel(c)) if c.access_hash == 9));
         assert_eq!(marked_input_peer_id(&tl::enums::InputPeer::PeerSelf), None);
@@ -483,12 +529,20 @@ mod tests {
     fn listeners_are_woken_for_their_channels_only() {
         let signals = UpdateSignals::default();
         let notify = Arc::new(Notify::new());
-        signals.listeners.lock().push((1, HashSet::from([-1000000000005]), Arc::clone(&notify)));
+        signals
+            .listeners
+            .lock()
+            .push((1, HashSet::from([-1000000000005]), Arc::clone(&notify)));
         signals.new_channel_message(-1000000000006);
         signals.new_channel_message(-1000000000005);
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let woke = runtime.block_on(async {
-            tokio::time::timeout(Duration::from_millis(50), notify.notified()).await.is_ok()
+            tokio::time::timeout(Duration::from_millis(50), notify.notified())
+                .await
+                .is_ok()
         });
         assert!(woke);
     }

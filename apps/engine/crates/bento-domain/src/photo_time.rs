@@ -51,12 +51,18 @@ crate::str_enum! {
 impl CaptureSource {
     /// Guessed rather than recorded by the camera: file name, file time or upload time.
     pub fn estimated(self) -> bool {
-        matches!(self, CaptureSource::Filename | CaptureSource::FileMtime | CaptureSource::Upload)
+        matches!(
+            self,
+            CaptureSource::Filename | CaptureSource::FileMtime | CaptureSource::Upload
+        )
     }
 
     /// Priority: 0 (`user`) is the most trusted.
     pub fn rank(self) -> i64 {
-        CaptureSource::ALL.iter().position(|source| *source == self).unwrap_or(CaptureSource::ALL.len()) as i64
+        CaptureSource::ALL
+            .iter()
+            .position(|source| *source == self)
+            .unwrap_or(CaptureSource::ALL.len()) as i64
     }
 }
 
@@ -165,8 +171,15 @@ pub fn shift_capture_time(current: &CaptureTime, delta: TimeDelta) -> Result<Cap
         )
     };
     let local = parse_iso_datetime(&current.taken_local).ok_or_else(invalid)?;
-    let local = local.checked_add_signed(delta).filter(|value| in_python_range(value.year())).ok_or_else(invalid)?;
-    let taken_at = current.taken_at.checked_add_signed(delta).filter(|v| in_python_range(v.year())).ok_or_else(invalid)?;
+    let local = local
+        .checked_add_signed(delta)
+        .filter(|value| in_python_range(value.year()))
+        .ok_or_else(invalid)?;
+    let taken_at = current
+        .taken_at
+        .checked_add_signed(delta)
+        .filter(|v| in_python_range(v.year()))
+        .ok_or_else(invalid)?;
     Ok(CaptureTime {
         taken_at,
         offset_min: current.offset_min,
@@ -179,10 +192,15 @@ pub fn resolve_capture_time(evidence: &CaptureEvidence) -> CaptureTime {
     let uploaded_at = evidence.uploaded_at;
     let zone = evidence.zone.as_deref().and_then(tz::load);
     let zone = zone.as_deref();
-    let latest = uploaded_at.checked_add_signed(future_tolerance()).unwrap_or(DateTime::<Utc>::MAX_UTC);
+    let latest = uploaded_at
+        .checked_add_signed(future_tolerance())
+        .unwrap_or(DateTime::<Utc>::MAX_UTC);
     let plausible = |instant: DateTime<Utc>| instant.year() >= MIN_PLAUSIBLE_YEAR && instant <= latest;
 
-    let exif_local = parse_exif_datetime(evidence.exif_datetime_original.as_deref(), evidence.exif_subsec.as_deref());
+    let exif_local = parse_exif_datetime(
+        evidence.exif_datetime_original.as_deref(),
+        evidence.exif_subsec.as_deref(),
+    );
     if let Some(exif_local) = exif_local.filter(|value| value.year() >= MIN_PLAUSIBLE_YEAR) {
         if let Some(exif_offset) = parse_exif_offset(evidence.exif_offset.as_deref()) {
             if let Some(capture) = from_local(exif_local, Some(exif_offset), CaptureSource::ExifOffset) {
@@ -239,7 +257,11 @@ pub fn resolve_capture_time(evidence: &CaptureEvidence) -> CaptureTime {
             let instant = parsed.value.and_utc();
             from_instant(instant, zone_offset_at(zone, instant), CaptureSource::Filename)
         } else {
-            from_local(parsed.value, zone_offset_at_local(zone, parsed.value), CaptureSource::Filename)
+            from_local(
+                parsed.value,
+                zone_offset_at_local(zone, parsed.value),
+                CaptureSource::Filename,
+            )
         };
         if let Some(capture) = capture.filter(|capture| plausible(capture.taken_at)) {
             return capture;
@@ -247,7 +269,9 @@ pub fn resolve_capture_time(evidence: &CaptureEvidence) -> CaptureTime {
     }
 
     if let Some(mtime) = evidence.file_mtime {
-        let fresh_after = uploaded_at.checked_sub_signed(mtime_fresh_copy_window()).unwrap_or(DateTime::<Utc>::MIN_UTC);
+        let fresh_after = uploaded_at
+            .checked_sub_signed(mtime_fresh_copy_window())
+            .unwrap_or(DateTime::<Utc>::MIN_UTC);
         if mtime < fresh_after && plausible(mtime) {
             if let Some(capture) = from_instant(mtime, zone_offset_at(zone, mtime), CaptureSource::FileMtime) {
                 return capture;
@@ -283,15 +307,30 @@ static FILENAME_PATTERNS: Lazy<Vec<FilenamePattern>> = Lazy::new(|| {
     };
     // (pattern with groups Y M D [h m s [ms]], is_utc, date_only)
     vec![
-        pattern(r"(?i)^PXL_([0-9]{4})([0-9]{2})([0-9]{2})_([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{3})", true, false, true),
-        pattern(r"(?i)^(?:IMG|VID)-([0-9]{4})([0-9]{2})([0-9]{2})-WA[0-9]+", false, true, false),
+        pattern(
+            r"(?i)^PXL_([0-9]{4})([0-9]{2})([0-9]{2})_([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{3})",
+            true,
+            false,
+            true,
+        ),
+        pattern(
+            r"(?i)^(?:IMG|VID)-([0-9]{4})([0-9]{2})([0-9]{2})-WA[0-9]+",
+            false,
+            true,
+            false,
+        ),
         pattern(
             r"(?i)^(?:IMG|VID|PANO|MVIMG|BURST)_?([0-9]{4})([0-9]{2})([0-9]{2})_([0-9]{2})([0-9]{2})([0-9]{2})",
             false,
             false,
             true,
         ),
-        pattern(r"(?i)_BURST([0-9]{4})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})", false, false, true),
+        pattern(
+            r"(?i)_BURST([0-9]{4})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})",
+            false,
+            false,
+            true,
+        ),
         pattern(
             r"(?i)^Screenshot_([0-9]{4})-([0-9]{2})-([0-9]{2})-([0-9]{2})-([0-9]{2})-([0-9]{2})",
             false,
@@ -310,7 +349,12 @@ static FILENAME_PATTERNS: Lazy<Vec<FilenamePattern>> = Lazy::new(|| {
             false,
             true,
         ),
-        pattern(r"^([0-9]{4})([0-9]{2})([0-9]{2})_([0-9]{2})([0-9]{2})([0-9]{2})", false, false, true),
+        pattern(
+            r"^([0-9]{4})([0-9]{2})([0-9]{2})_([0-9]{2})([0-9]{2})([0-9]{2})",
+            false,
+            false,
+            true,
+        ),
     ]
 });
 
@@ -341,7 +385,10 @@ fn search_groups(pattern: &FilenamePattern, name: &str) -> Option<Vec<i64>> {
 
 /// Last component of a POSIX path (`PurePosixPath(path).name`).
 fn posix_name(path: &str) -> &str {
-    path.split('/').filter(|part| !part.is_empty() && *part != ".").last().unwrap_or("")
+    path.split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .last()
+        .unwrap_or("")
 }
 
 fn in_python_range(year: i32) -> bool {
@@ -351,7 +398,9 @@ fn in_python_range(year: i32) -> bool {
 /// Python `datetime(y, m, d, h, mi, s, us)`; `None` where Python raises `ValueError`.
 fn make_datetime(parts: &[i64], micro: i64) -> Option<NaiveDateTime> {
     let field = |index: usize| -> Option<u32> { u32::try_from(*parts.get(index)?).ok() };
-    let year = i32::try_from(*parts.first()?).ok().filter(|year| in_python_range(*year))?;
+    let year = i32::try_from(*parts.first()?)
+        .ok()
+        .filter(|year| in_python_range(*year))?;
     let date = NaiveDate::from_ymd_opt(year, field(1)?, field(2)?)?;
     let time = NaiveTime::from_hms_micro_opt(field(3)?, field(4)?, field(5)?, u32::try_from(micro).ok()?)?;
     if field(3)? > 23 || field(4)? > 59 || field(5)? > 59 || micro >= 1_000_000 {
@@ -377,7 +426,11 @@ pub fn parse_filename_datetime(filename: &str) -> Option<FilenameDate> {
         if value.year() > MAX_PARSED_YEAR {
             return None;
         }
-        return Some(FilenameDate { value, is_utc: pattern.is_utc, date_only: pattern.date_only });
+        return Some(FilenameDate {
+            value,
+            is_utc: pattern.is_utc,
+            date_only: pattern.date_only,
+        });
     }
     None
 }
@@ -398,8 +451,11 @@ fn clean(raw: Option<&str>) -> String {
 fn parse_exif_datetime(raw: Option<&str>, subsec: Option<&str>) -> Option<NaiveDateTime> {
     let cleaned = clean(raw);
     let captures = EXIF_DATETIME.captures(&cleaned)?;
-    let parts: Vec<i64> =
-        captures.iter().skip(1).map(|group| group.and_then(|g| g.as_str().parse().ok())).collect::<Option<_>>()?;
+    let parts: Vec<i64> = captures
+        .iter()
+        .skip(1)
+        .map(|group| group.and_then(|g| g.as_str().parse().ok()))
+        .collect::<Option<_>>()?;
     let value = make_datetime(&parts, 0)?;
     if value.year() > MAX_PARSED_YEAR {
         return None;
@@ -458,19 +514,33 @@ fn from_ms(ms: Option<i64>) -> Option<DateTime<Utc>> {
 }
 
 fn from_local(local: NaiveDateTime, offset_min: Option<i64>, source: CaptureSource) -> Option<CaptureTime> {
-    let instant = local.and_utc().checked_sub_signed(TimeDelta::minutes(offset_min.unwrap_or(0)))?;
+    let instant = local
+        .and_utc()
+        .checked_sub_signed(TimeDelta::minutes(offset_min.unwrap_or(0)))?;
     if !in_python_range(instant.year()) {
         return None;
     }
-    Some(CaptureTime { taken_at: instant, offset_min, taken_local: format_taken_local(local), source })
+    Some(CaptureTime {
+        taken_at: instant,
+        offset_min,
+        taken_local: format_taken_local(local),
+        source,
+    })
 }
 
 fn from_instant(instant: DateTime<Utc>, offset_min: Option<i64>, source: CaptureSource) -> Option<CaptureTime> {
-    let local = instant.checked_add_signed(TimeDelta::minutes(offset_min.unwrap_or(0)))?.naive_utc();
+    let local = instant
+        .checked_add_signed(TimeDelta::minutes(offset_min.unwrap_or(0)))?
+        .naive_utc();
     if !in_python_range(local.year()) {
         return None;
     }
-    Some(CaptureTime { taken_at: instant, offset_min, taken_local: format_taken_local(local), source })
+    Some(CaptureTime {
+        taken_at: instant,
+        offset_min,
+        taken_local: format_taken_local(local),
+        source,
+    })
 }
 
 fn parse_iso_date(text: &str) -> Option<NaiveDate> {
@@ -480,9 +550,15 @@ fn parse_iso_date(text: &str) -> Option<NaiveDate> {
     }
     let digits = |range: std::ops::Range<usize>| -> Option<u32> {
         let part = text.get(range)?;
-        if part.chars().all(|c| c.is_ascii_digit()) { part.parse().ok() } else { None }
+        if part.chars().all(|c| c.is_ascii_digit()) {
+            part.parse().ok()
+        } else {
+            None
+        }
     };
-    let year = i32::try_from(digits(0..4)?).ok().filter(|year| in_python_range(*year))?;
+    let year = i32::try_from(digits(0..4)?)
+        .ok()
+        .filter(|year| in_python_range(*year))?;
     NaiveDate::from_ymd_opt(year, digits(5..7)?, digits(8..10)?)
 }
 
@@ -498,7 +574,12 @@ fn parse_iso_datetime(text: &str) -> Option<NaiveDateTime> {
         None => (rest, None),
     };
     let fields: Vec<&str> = clock.split(':').collect();
-    if fields.len() < 2 || fields.len() > 3 || fields.iter().any(|f| f.len() != 2 || !f.chars().all(|c| c.is_ascii_digit())) {
+    if fields.len() < 2
+        || fields.len() > 3
+        || fields
+            .iter()
+            .any(|f| f.len() != 2 || !f.chars().all(|c| c.is_ascii_digit()))
+    {
         return None;
     }
     let hour: u32 = fields[0].parse().ok()?;
@@ -533,8 +614,12 @@ mod tz {
     use once_cell::sync::Lazy;
 
     const MAX_CACHED_ZONES: usize = 256;
-    const DEFAULT_TZ_DIRS: &[&str] =
-        &["/usr/share/zoneinfo", "/usr/lib/zoneinfo", "/usr/share/lib/zoneinfo", "/etc/zoneinfo"];
+    const DEFAULT_TZ_DIRS: &[&str] = &[
+        "/usr/share/zoneinfo",
+        "/usr/lib/zoneinfo",
+        "/usr/share/lib/zoneinfo",
+        "/etc/zoneinfo",
+    ];
     const ANDROID_TZDATA: &[&str] = &[
         "/apex/com.android.tzdata/etc/tz/tzdata",
         "/apex/com.android.runtime/etc/tz/tzdata",
@@ -568,8 +653,12 @@ mod tz {
         !key.is_empty()
             && key.len() <= 255
             && !key.starts_with('/')
-            && key.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
-            && key.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '+'))
+            && key
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != "..")
+            && key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '+'))
     }
 
     fn tz_dirs() -> Vec<PathBuf> {
@@ -677,7 +766,9 @@ mod tz {
     }
 
     fn utc_year(ts: i64) -> i32 {
-        DateTime::from_timestamp(ts, 0).map(|value| value.year()).unwrap_or(1970)
+        DateTime::from_timestamp(ts, 0)
+            .map(|value| value.year())
+            .unwrap_or(1970)
     }
 
     impl PosixTz {
@@ -700,7 +791,8 @@ mod tz {
                 return self.std;
             };
             let year = utc_year(ts);
-            let (Some(mut start), Some(mut end)) = (start_rule.local_seconds(year), end_rule.local_seconds(year)) else {
+            let (Some(mut start), Some(mut end)) = (start_rule.local_seconds(year), end_rule.local_seconds(year))
+            else {
                 return self.std;
             };
             let dst_diff = dst - self.std;
@@ -714,7 +806,11 @@ mod tz {
     }
 
     fn is_dst(ts: i64, start: i64, end: i64) -> bool {
-        if start < end { start <= ts && ts < end } else { !(end <= ts && ts < start) }
+        if start < end {
+            start <= ts && ts < end
+        } else {
+            !(end <= ts && ts < start)
+        }
     }
 
     struct Parser<'a> {
@@ -811,19 +907,40 @@ mod tz {
 
     /// Parses a POSIX TZ string such as `CET-1CEST,M3.5.0,M10.5.0/3`.
     pub(super) fn parse_posix_tz(text: &str) -> Option<PosixTz> {
-        let mut parser = Parser { text: text.as_bytes(), pos: 0 };
+        let mut parser = Parser {
+            text: text.as_bytes(),
+            pos: 0,
+        };
         parser.name()?;
         let std = -parser.duration()?;
         if parser.done() {
             return Some(PosixTz { std, dst: None });
         }
         parser.name()?;
-        let dst = if parser.done() || parser.peek() == Some(b',') { std + 3600 } else { -parser.duration()? };
+        let dst = if parser.done() || parser.peek() == Some(b',') {
+            std + 3600
+        } else {
+            -parser.duration()?
+        };
         let (start, end) = if parser.done() {
             // POSIX leaves the default rules to the implementation; glibc uses the US rules.
             (
-                Rule { date: RuleDate::Month { month: 3, week: 2, weekday: 0 }, time: 7200 },
-                Rule { date: RuleDate::Month { month: 11, week: 1, weekday: 0 }, time: 7200 },
+                Rule {
+                    date: RuleDate::Month {
+                        month: 3,
+                        week: 2,
+                        weekday: 0,
+                    },
+                    time: 7200,
+                },
+                Rule {
+                    date: RuleDate::Month {
+                        month: 11,
+                        week: 1,
+                        weekday: 0,
+                    },
+                    time: 7200,
+                },
             )
         } else {
             if !parser.eat(b',') {
@@ -839,7 +956,10 @@ mod tz {
             }
             (start, end)
         };
-        Some(PosixTz { std, dst: Some((dst, start, end)) })
+        Some(PosixTz {
+            std,
+            dst: Some((dst, start, end)),
+        })
     }
 
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -900,7 +1020,13 @@ mod tz {
         /// A zone made of a POSIX rule only (no transitions).
         #[cfg(test)]
         pub(super) fn from_posix(rule: PosixTz) -> Self {
-            Self { trans_utc: Vec::new(), trans_wall: Vec::new(), offsets: Vec::new(), before: rule.std, after: After::Rule(rule) }
+            Self {
+                trans_utc: Vec::new(),
+                trans_wall: Vec::new(),
+                offsets: Vec::new(),
+                before: rule.std,
+                after: After::Rule(rule),
+            }
         }
     }
 
@@ -925,7 +1051,13 @@ mod tz {
     }
 
     fn block_len(c: &Counts, time_size: usize) -> usize {
-        c.timecnt * time_size + c.timecnt + c.typecnt * 6 + c.charcnt + c.leapcnt * (time_size + 4) + c.isstdcnt + c.isutcnt
+        c.timecnt * time_size
+            + c.timecnt
+            + c.typecnt * 6
+            + c.charcnt
+            + c.leapcnt * (time_size + 4)
+            + c.isstdcnt
+            + c.isutcnt
     }
 
     pub(super) fn parse_tzif(data: &[u8]) -> Option<TzData> {
@@ -974,19 +1106,35 @@ mod tz {
             None
         };
 
-        let offsets: Vec<i64> =
-            indices.iter().map(|index| types.get(*index as usize).map(|t| t.0)).collect::<Option<_>>()?;
+        let offsets: Vec<i64> = indices
+            .iter()
+            .map(|index| types.get(*index as usize).map(|t| t.0))
+            .collect::<Option<_>>()?;
         let mut trans_wall = Vec::with_capacity(trans_utc.len());
         for (index, utc) in trans_utc.iter().enumerate() {
             let previous = if index == 0 { types[0].0 } else { offsets[index - 1] };
             trans_wall.push(utc + previous.max(offsets[index]));
         }
-        let before = types.iter().find(|(_, is_dst)| !is_dst).map(|t| t.0).unwrap_or(types[0].0);
-        let after = match footer.as_deref().filter(|text| !text.is_empty()).and_then(parse_posix_tz) {
+        let before = types
+            .iter()
+            .find(|(_, is_dst)| !is_dst)
+            .map(|t| t.0)
+            .unwrap_or(types[0].0);
+        let after = match footer
+            .as_deref()
+            .filter(|text| !text.is_empty())
+            .and_then(parse_posix_tz)
+        {
             Some(rule) => After::Rule(rule),
             None => After::Fixed(offsets.last().copied().unwrap_or(types[0].0)),
         };
-        Some(TzData { trans_utc, trans_wall, offsets, before, after })
+        Some(TzData {
+            trans_utc,
+            trans_wall,
+            offsets,
+            before,
+            after,
+        })
     }
 }
 
@@ -1004,7 +1152,10 @@ mod tests {
     }
 
     fn naive(y: i32, mo: u32, d: u32, h: u32, mi: u32, s: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(y, mo, d).unwrap().and_hms_opt(h, mi, s).unwrap()
+        NaiveDate::from_ymd_opt(y, mo, d)
+            .unwrap()
+            .and_hms_opt(h, mi, s)
+            .unwrap()
     }
 
     fn uploaded() -> DateTime<Utc> {
@@ -1047,74 +1198,729 @@ mod tests {
 
     use CaptureSource as S;
 
-    fn resolve_cases() -> Vec<(&'static str, Ev, DateTime<Utc>, Option<i64>, &'static str, CaptureSource)> {
-        let x = |exif, offset| Ev { exif: Some(exif), offset: Some(offset), ..Default::default() };
+    fn resolve_cases() -> Vec<(
+        &'static str,
+        Ev,
+        DateTime<Utc>,
+        Option<i64>,
+        &'static str,
+        CaptureSource,
+    )> {
+        let x = |exif, offset| Ev {
+            exif: Some(exif),
+            offset: Some(offset),
+            ..Default::default()
+        };
         vec![
-            ("exif-offset-plus", x("2024:06:15 10:00:00", "+05:00"), utc(2024, 6, 15, 5, 0, 0), Some(300), "2024-06-15T10:00:00.000000", S::ExifOffset),
-            ("exif-offset-minus", x("2024:06:15 10:00:00", "-03:00"), utc(2024, 6, 15, 13, 0, 0), Some(-180), "2024-06-15T10:00:00.000000", S::ExifOffset),
-            ("exif-offset-z", x("2024:06:15 10:00:00", "Z"), utc(2024, 6, 15, 10, 0, 0), Some(0), "2024-06-15T10:00:00.000000", S::ExifOffset),
-            ("exif-trailing-nul", x("2024:06:15 10:00:00\u{0}", "+05:00\u{0} "), utc(2024, 6, 15, 5, 0, 0), Some(300), "2024-06-15T10:00:00.000000", S::ExifOffset),
-            ("exif-trailing-spaces", x(" 2024:06:15 10:00:00  ", " -05:00 "), utc(2024, 6, 15, 15, 0, 0), Some(-300), "2024-06-15T10:00:00.000000", S::ExifOffset),
-            ("exif-subsec-3", Ev { subsec: Some("123"), ..x("2024:06:15 10:00:00", "+05:00") }, utc_micro(2024, 6, 15, 5, 0, 0, 123000), Some(300), "2024-06-15T10:00:00.123000", S::ExifOffset),
-            ("exif-subsec-1", Ev { subsec: Some("5\u{0}"), ..x("2024:06:15 10:00:00", "Z") }, utc_micro(2024, 6, 15, 10, 0, 0, 500000), Some(0), "2024-06-15T10:00:00.500000", S::ExifOffset),
-            ("exif-subsec-garbage", Ev { subsec: Some("ab"), ..x("2024:06:15 10:00:00", "Z") }, utc(2024, 6, 15, 10, 0, 0), Some(0), "2024-06-15T10:00:00.000000", S::ExifOffset),
-            ("exif-offset-plus-14", x("2024:06:15 10:00:00", "+14:00"), utc(2024, 6, 14, 20, 0, 0), Some(840), "2024-06-15T10:00:00.000000", S::ExifOffset),
-            ("exif-offset-minus-14", x("2024:06:15 10:00:00", "-14:00"), utc(2024, 6, 16, 0, 0, 0), Some(-840), "2024-06-15T10:00:00.000000", S::ExifOffset),
-            ("exif-offset-india", x("2024:06:15 10:00:00", "+05:30"), utc(2024, 6, 15, 4, 30, 0), Some(330), "2024-06-15T10:00:00.000000", S::ExifOffset),
-            ("exif-offset-nepal-compact", x("2024:06:15 10:00:00", "+0545"), utc(2024, 6, 15, 4, 15, 0), Some(345), "2024-06-15T10:00:00.000000", S::ExifOffset),
-            ("exif-offset-beyond-14-falls-to-zone", Ev { zone: Some("America/Bogota"), ..x("2024:06:15 10:00:00", "+14:15") }, utc(2024, 6, 15, 15, 0, 0), Some(-300), "2024-06-15T10:00:00.000000", S::ExifZone),
-            ("exif-offset-garbage-no-zone", x("2024:06:15 10:00:00", "garbage"), utc(2024, 6, 15, 10, 0, 0), None, "2024-06-15T10:00:00.000000", S::ExifZone),
-            ("exif-offset-bad-minutes", x("2024:06:15 10:00:00", "+05:75"), utc(2024, 6, 15, 10, 0, 0), None, "2024-06-15T10:00:00.000000", S::ExifZone),
-            ("exif-mediastore-bogota", Ev { exif: Some("2024:06:15 10:00:00"), mediastore: Some(ms(utc(2024, 6, 15, 15, 0, 3))), ..Default::default() }, utc(2024, 6, 15, 15, 0, 3), Some(-300), "2024-06-15T10:00:03.000000", S::ExifMediastore),
-            ("exif-mediastore-rounds-15", Ev { exif: Some("2024:06:15 10:00:00"), mediastore: Some(ms(utc(2024, 6, 15, 4, 37, 0))), ..Default::default() }, utc(2024, 6, 15, 4, 37, 0), Some(330), "2024-06-15T10:07:00.000000", S::ExifMediastore),
-            ("exif-mediastore-plus-14-edge", Ev { exif: Some("2024:06:15 10:00:00"), mediastore: Some(ms(utc(2024, 6, 14, 20, 0, 0))), ..Default::default() }, utc(2024, 6, 14, 20, 0, 0), Some(840), "2024-06-15T10:00:00.000000", S::ExifMediastore),
-            ("exif-mediastore-out-of-range-falls-to-zone", Ev { exif: Some("2024:06:15 10:00:00"), mediastore: Some(ms(utc(2024, 6, 14, 19, 0, 0))), zone: Some("Europe/Madrid"), ..Default::default() }, utc(2024, 6, 15, 8, 0, 0), Some(120), "2024-06-15T10:00:00.000000", S::ExifZone),
-            ("exif-gps", Ev { exif: Some("2024:06:15 22:00:00"), gps: Some(utc(2024, 6, 15, 20, 7, 0)), ..Default::default() }, utc(2024, 6, 15, 20, 7, 0), Some(120), "2024-06-15T22:07:00.000000", S::ExifGps),
-            ("exif-mediastore-bad-then-gps", Ev { exif: Some("2024:06:15 22:00:00"), mediastore: Some(ms(utc(2024, 6, 1, 0, 0, 0))), gps: Some(utc(2024, 6, 16, 1, 0, 0)), ..Default::default() }, utc(2024, 6, 16, 1, 0, 0), Some(-180), "2024-06-15T22:00:00.000000", S::ExifGps),
-            ("exif-gps-out-of-range-no-zone", Ev { exif: Some("2024:06:15 22:00:00"), gps: Some(utc(2024, 6, 17, 0, 0, 0)), ..Default::default() }, utc(2024, 6, 15, 22, 0, 0), None, "2024-06-15T22:00:00.000000", S::ExifZone),
-            ("exif-zone-madrid-summer", Ev { exif: Some("2024:07:01 12:00:00"), zone: Some("Europe/Madrid"), ..Default::default() }, utc(2024, 7, 1, 10, 0, 0), Some(120), "2024-07-01T12:00:00.000000", S::ExifZone),
-            ("exif-zone-madrid-winter", Ev { exif: Some("2024:01:15 12:00:00"), zone: Some("Europe/Madrid"), ..Default::default() }, utc(2024, 1, 15, 11, 0, 0), Some(60), "2024-01-15T12:00:00.000000", S::ExifZone),
-            ("exif-zone-madrid-gap", Ev { exif: Some("2024:03:31 02:30:00"), zone: Some("Europe/Madrid"), ..Default::default() }, utc(2024, 3, 31, 1, 30, 0), Some(60), "2024-03-31T02:30:00.000000", S::ExifZone),
-            ("exif-zone-madrid-after-spring", Ev { exif: Some("2024:03:31 03:00:00"), zone: Some("Europe/Madrid"), ..Default::default() }, utc(2024, 3, 31, 1, 0, 0), Some(120), "2024-03-31T03:00:00.000000", S::ExifZone),
-            ("exif-zone-madrid-ambiguous", Ev { exif: Some("2024:10:27 02:30:00"), zone: Some("Europe/Madrid"), ..Default::default() }, utc(2024, 10, 27, 0, 30, 0), Some(120), "2024-10-27T02:30:00.000000", S::ExifZone),
-            ("exif-zone-ny-gap", Ev { exif: Some("2024:03:10 02:30:00"), zone: Some("America/New_York"), ..Default::default() }, utc(2024, 3, 10, 7, 30, 0), Some(-300), "2024-03-10T02:30:00.000000", S::ExifZone),
-            ("exif-zone-ny-after-spring", Ev { exif: Some("2024:03:10 03:00:00"), zone: Some("America/New_York"), ..Default::default() }, utc(2024, 3, 10, 7, 0, 0), Some(-240), "2024-03-10T03:00:00.000000", S::ExifZone),
-            ("exif-zone-ny-ambiguous", Ev { exif: Some("2024:11:03 01:30:00"), zone: Some("America/New_York"), ..Default::default() }, utc(2024, 11, 3, 5, 30, 0), Some(-240), "2024-11-03T01:30:00.000000", S::ExifZone),
-            ("exif-zone-ny-after-fall", Ev { exif: Some("2024:11:03 02:00:00"), zone: Some("America/New_York"), ..Default::default() }, utc(2024, 11, 3, 7, 0, 0), Some(-300), "2024-11-03T02:00:00.000000", S::ExifZone),
-            ("exif-zone-bogota-evening", Ev { exif: Some("2024:06:15 21:30:00"), zone: Some("America/Bogota"), ..Default::default() }, utc(2024, 6, 16, 2, 30, 0), Some(-300), "2024-06-15T21:30:00.000000", S::ExifZone),
-            ("exif-zone-dashes", Ev { exif: Some("2024-06-15 21:30:00"), zone: Some("America/Bogota"), ..Default::default() }, utc(2024, 6, 16, 2, 30, 0), Some(-300), "2024-06-15T21:30:00.000000", S::ExifZone),
-            ("exif-zone-invalid-zone", Ev { exif: Some("2024:06:15 21:30:00"), zone: Some("Mars/Olympus"), ..Default::default() }, utc(2024, 6, 15, 21, 30, 0), None, "2024-06-15T21:30:00.000000", S::ExifZone),
-            ("video-tag-offset", Ev { video: Some(utc(2024, 6, 16, 2, 30, 0)), video_offset: Some(-300), ..Default::default() }, utc(2024, 6, 16, 2, 30, 0), Some(-300), "2024-06-15T21:30:00.000000", S::VideoTag),
-            ("video-utc-zone-madrid", Ev { video: Some(utc(2024, 7, 1, 10, 0, 0)), zone: Some("Europe/Madrid"), ..Default::default() }, utc(2024, 7, 1, 10, 0, 0), Some(120), "2024-07-01T12:00:00.000000", S::VideoTag),
-            ("video-invalid-offset-uses-zone", Ev { video: Some(utc(2024, 1, 15, 17, 0, 0)), video_offset: Some(900), zone: Some("America/New_York"), ..Default::default() }, utc(2024, 1, 15, 17, 0, 0), Some(-300), "2024-01-15T12:00:00.000000", S::VideoTag),
-            ("video-no-zone", Ev { video: Some(utc(2024, 1, 15, 17, 0, 0)), ..Default::default() }, utc(2024, 1, 15, 17, 0, 0), None, "2024-01-15T17:00:00.000000", S::VideoTag),
-            ("video-sentinel-1970", Ev { video: Some(utc(1970, 1, 1, 0, 0, 0)), mediastore: Some(ms(utc(2024, 1, 15, 17, 0, 0))), ..Default::default() }, utc(2024, 1, 15, 17, 0, 0), None, "2024-01-15T17:00:00.000000", S::Mediastore),
-            ("mediastore-ny-winter", Ev { mediastore: Some(ms(utc(2024, 1, 15, 17, 0, 0))), zone: Some("America/New_York"), ..Default::default() }, utc(2024, 1, 15, 17, 0, 0), Some(-300), "2024-01-15T12:00:00.000000", S::Mediastore),
-            ("mediastore-bogota-evening", Ev { mediastore: Some(ms(utc(2024, 6, 16, 2, 30, 0))), zone: Some("America/Bogota"), ..Default::default() }, utc(2024, 6, 16, 2, 30, 0), Some(-300), "2024-06-15T21:30:00.000000", S::Mediastore),
-            ("mediastore-ms-precision", Ev { mediastore: Some(ms(utc(2024, 1, 15, 17, 0, 0)) + 250), ..Default::default() }, utc_micro(2024, 1, 15, 17, 0, 0, 250000), None, "2024-01-15T17:00:00.250000", S::Mediastore),
-            ("mediastore-zero-sentinel", Ev { mediastore: Some(0), ..Default::default() }, uploaded(), None, "2026-11-29T12:00:00.000000", S::Upload),
-            ("mediastore-future-falls-to-filename", Ev { mediastore: Some(ms(uploaded() + TimeDelta::days(3))), filename: Some("IMG_20240615_103045.jpg"), ..Default::default() }, utc(2024, 6, 15, 10, 30, 45), None, "2024-06-15T10:30:45.000000", S::Filename),
-            ("exif-all-zero", Ev { exif: Some("0000:00:00 00:00:00"), mediastore: Some(ms(utc(2024, 1, 15, 17, 0, 0))), ..Default::default() }, utc(2024, 1, 15, 17, 0, 0), None, "2024-01-15T17:00:00.000000", S::Mediastore),
-            ("exif-before-1990", Ev { filename: Some("IMG_20240101_101010.jpg"), ..x("1985:01:01 00:00:00", "+01:00") }, utc(2024, 1, 1, 10, 10, 10), None, "2024-01-01T10:10:10.000000", S::Filename),
-            ("exif-blank", Ev { exif: Some("    :  :     :  :  "), ..Default::default() }, uploaded(), None, "2026-11-29T12:00:00.000000", S::Upload),
-            ("exif-future", x("2027:06:01 10:00:00", "Z"), uploaded(), None, "2026-11-29T12:00:00.000000", S::Upload),
-            ("exif-within-one-day", x("2026:11:30 11:00:00", "Z"), utc(2026, 11, 30, 11, 0, 0), Some(0), "2026-11-30T11:00:00.000000", S::ExifOffset),
-            ("exif-invalid-date", Ev { exif: Some("2024:02:30 10:00:00"), zone: Some("America/Bogota"), ..Default::default() }, uploaded(), Some(-300), "2026-11-29T07:00:00.000000", S::Upload),
-            ("filename-pxl-utc", Ev { filename: Some("PXL_20240615_023045123.jpg"), zone: Some("America/Bogota"), ..Default::default() }, utc_micro(2024, 6, 15, 2, 30, 45, 123000), Some(-300), "2024-06-14T21:30:45.123000", S::Filename),
-            ("filename-pxl-mp", Ev { filename: Some("PXL_20240615_023045123.MP.jpg"), ..Default::default() }, utc_micro(2024, 6, 15, 2, 30, 45, 123000), None, "2024-06-15T02:30:45.123000", S::Filename),
-            ("filename-img-madrid", Ev { filename: Some("IMG_20240615_103045.jpg"), zone: Some("Europe/Madrid"), ..Default::default() }, utc(2024, 6, 15, 8, 30, 45), Some(120), "2024-06-15T10:30:45.000000", S::Filename),
-            ("filename-whatsapp-noon", Ev { filename: Some("IMG-20240615-WA0003.jpg"), zone: Some("America/Bogota"), ..Default::default() }, utc(2024, 6, 15, 17, 0, 0), Some(-300), "2024-06-15T12:00:00.000000", S::Filename),
-            ("filename-before-1990", Ev { filename: Some("IMG_19800101_101010.jpg"), ..Default::default() }, uploaded(), None, "2026-11-29T12:00:00.000000", S::Upload),
-            ("filename-future", Ev { filename: Some("IMG_20300101_101010.jpg"), mtime: Some(utc(2024, 1, 1, 0, 0, 0)), ..Default::default() }, utc(2024, 1, 1, 0, 0, 0), None, "2024-01-01T00:00:00.000000", S::FileMtime),
-            ("mtime-accepted", Ev { mtime: Some(uploaded() - TimeDelta::days(1)), zone: Some("America/Bogota"), ..Default::default() }, uploaded() - TimeDelta::days(1), Some(-300), "2026-11-28T07:00:00.000000", S::FileMtime),
-            ("mtime-fresh-copy", Ev { mtime: Some(uploaded() - TimeDelta::seconds(30)), ..Default::default() }, uploaded(), None, "2026-11-29T12:00:00.000000", S::Upload),
-            ("mtime-exactly-60s", Ev { mtime: Some(uploaded() - TimeDelta::seconds(60)), ..Default::default() }, uploaded(), None, "2026-11-29T12:00:00.000000", S::Upload),
-            ("mtime-61s", Ev { mtime: Some(uploaded() - TimeDelta::seconds(61)), ..Default::default() }, uploaded() - TimeDelta::seconds(61), None, "2026-11-29T11:58:59.000000", S::FileMtime),
-            ("mtime-future", Ev { mtime: Some(uploaded() + TimeDelta::days(5)), ..Default::default() }, uploaded(), None, "2026-11-29T12:00:00.000000", S::Upload),
-            ("mtime-before-1990", Ev { mtime: Some(utc(1980, 1, 1, 0, 0, 0)), ..Default::default() }, uploaded(), None, "2026-11-29T12:00:00.000000", S::Upload),
-            ("upload-bogota", Ev { zone: Some("America/Bogota"), ..Default::default() }, uploaded(), Some(-300), "2026-11-29T07:00:00.000000", S::Upload),
-            ("upload-no-zone", Ev::default(), uploaded(), None, "2026-11-29T12:00:00.000000", S::Upload),
-            ("upload-madrid-winter", Ev { zone: Some("Europe/Madrid"), ..Default::default() }, uploaded(), Some(60), "2026-11-29T13:00:00.000000", S::Upload),
+            (
+                "exif-offset-plus",
+                x("2024:06:15 10:00:00", "+05:00"),
+                utc(2024, 6, 15, 5, 0, 0),
+                Some(300),
+                "2024-06-15T10:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-offset-minus",
+                x("2024:06:15 10:00:00", "-03:00"),
+                utc(2024, 6, 15, 13, 0, 0),
+                Some(-180),
+                "2024-06-15T10:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-offset-z",
+                x("2024:06:15 10:00:00", "Z"),
+                utc(2024, 6, 15, 10, 0, 0),
+                Some(0),
+                "2024-06-15T10:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-trailing-nul",
+                x("2024:06:15 10:00:00\u{0}", "+05:00\u{0} "),
+                utc(2024, 6, 15, 5, 0, 0),
+                Some(300),
+                "2024-06-15T10:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-trailing-spaces",
+                x(" 2024:06:15 10:00:00  ", " -05:00 "),
+                utc(2024, 6, 15, 15, 0, 0),
+                Some(-300),
+                "2024-06-15T10:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-subsec-3",
+                Ev {
+                    subsec: Some("123"),
+                    ..x("2024:06:15 10:00:00", "+05:00")
+                },
+                utc_micro(2024, 6, 15, 5, 0, 0, 123000),
+                Some(300),
+                "2024-06-15T10:00:00.123000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-subsec-1",
+                Ev {
+                    subsec: Some("5\u{0}"),
+                    ..x("2024:06:15 10:00:00", "Z")
+                },
+                utc_micro(2024, 6, 15, 10, 0, 0, 500000),
+                Some(0),
+                "2024-06-15T10:00:00.500000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-subsec-garbage",
+                Ev {
+                    subsec: Some("ab"),
+                    ..x("2024:06:15 10:00:00", "Z")
+                },
+                utc(2024, 6, 15, 10, 0, 0),
+                Some(0),
+                "2024-06-15T10:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-offset-plus-14",
+                x("2024:06:15 10:00:00", "+14:00"),
+                utc(2024, 6, 14, 20, 0, 0),
+                Some(840),
+                "2024-06-15T10:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-offset-minus-14",
+                x("2024:06:15 10:00:00", "-14:00"),
+                utc(2024, 6, 16, 0, 0, 0),
+                Some(-840),
+                "2024-06-15T10:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-offset-india",
+                x("2024:06:15 10:00:00", "+05:30"),
+                utc(2024, 6, 15, 4, 30, 0),
+                Some(330),
+                "2024-06-15T10:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-offset-nepal-compact",
+                x("2024:06:15 10:00:00", "+0545"),
+                utc(2024, 6, 15, 4, 15, 0),
+                Some(345),
+                "2024-06-15T10:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-offset-beyond-14-falls-to-zone",
+                Ev {
+                    zone: Some("America/Bogota"),
+                    ..x("2024:06:15 10:00:00", "+14:15")
+                },
+                utc(2024, 6, 15, 15, 0, 0),
+                Some(-300),
+                "2024-06-15T10:00:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-offset-garbage-no-zone",
+                x("2024:06:15 10:00:00", "garbage"),
+                utc(2024, 6, 15, 10, 0, 0),
+                None,
+                "2024-06-15T10:00:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-offset-bad-minutes",
+                x("2024:06:15 10:00:00", "+05:75"),
+                utc(2024, 6, 15, 10, 0, 0),
+                None,
+                "2024-06-15T10:00:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-mediastore-bogota",
+                Ev {
+                    exif: Some("2024:06:15 10:00:00"),
+                    mediastore: Some(ms(utc(2024, 6, 15, 15, 0, 3))),
+                    ..Default::default()
+                },
+                utc(2024, 6, 15, 15, 0, 3),
+                Some(-300),
+                "2024-06-15T10:00:03.000000",
+                S::ExifMediastore,
+            ),
+            (
+                "exif-mediastore-rounds-15",
+                Ev {
+                    exif: Some("2024:06:15 10:00:00"),
+                    mediastore: Some(ms(utc(2024, 6, 15, 4, 37, 0))),
+                    ..Default::default()
+                },
+                utc(2024, 6, 15, 4, 37, 0),
+                Some(330),
+                "2024-06-15T10:07:00.000000",
+                S::ExifMediastore,
+            ),
+            (
+                "exif-mediastore-plus-14-edge",
+                Ev {
+                    exif: Some("2024:06:15 10:00:00"),
+                    mediastore: Some(ms(utc(2024, 6, 14, 20, 0, 0))),
+                    ..Default::default()
+                },
+                utc(2024, 6, 14, 20, 0, 0),
+                Some(840),
+                "2024-06-15T10:00:00.000000",
+                S::ExifMediastore,
+            ),
+            (
+                "exif-mediastore-out-of-range-falls-to-zone",
+                Ev {
+                    exif: Some("2024:06:15 10:00:00"),
+                    mediastore: Some(ms(utc(2024, 6, 14, 19, 0, 0))),
+                    zone: Some("Europe/Madrid"),
+                    ..Default::default()
+                },
+                utc(2024, 6, 15, 8, 0, 0),
+                Some(120),
+                "2024-06-15T10:00:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-gps",
+                Ev {
+                    exif: Some("2024:06:15 22:00:00"),
+                    gps: Some(utc(2024, 6, 15, 20, 7, 0)),
+                    ..Default::default()
+                },
+                utc(2024, 6, 15, 20, 7, 0),
+                Some(120),
+                "2024-06-15T22:07:00.000000",
+                S::ExifGps,
+            ),
+            (
+                "exif-mediastore-bad-then-gps",
+                Ev {
+                    exif: Some("2024:06:15 22:00:00"),
+                    mediastore: Some(ms(utc(2024, 6, 1, 0, 0, 0))),
+                    gps: Some(utc(2024, 6, 16, 1, 0, 0)),
+                    ..Default::default()
+                },
+                utc(2024, 6, 16, 1, 0, 0),
+                Some(-180),
+                "2024-06-15T22:00:00.000000",
+                S::ExifGps,
+            ),
+            (
+                "exif-gps-out-of-range-no-zone",
+                Ev {
+                    exif: Some("2024:06:15 22:00:00"),
+                    gps: Some(utc(2024, 6, 17, 0, 0, 0)),
+                    ..Default::default()
+                },
+                utc(2024, 6, 15, 22, 0, 0),
+                None,
+                "2024-06-15T22:00:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-madrid-summer",
+                Ev {
+                    exif: Some("2024:07:01 12:00:00"),
+                    zone: Some("Europe/Madrid"),
+                    ..Default::default()
+                },
+                utc(2024, 7, 1, 10, 0, 0),
+                Some(120),
+                "2024-07-01T12:00:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-madrid-winter",
+                Ev {
+                    exif: Some("2024:01:15 12:00:00"),
+                    zone: Some("Europe/Madrid"),
+                    ..Default::default()
+                },
+                utc(2024, 1, 15, 11, 0, 0),
+                Some(60),
+                "2024-01-15T12:00:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-madrid-gap",
+                Ev {
+                    exif: Some("2024:03:31 02:30:00"),
+                    zone: Some("Europe/Madrid"),
+                    ..Default::default()
+                },
+                utc(2024, 3, 31, 1, 30, 0),
+                Some(60),
+                "2024-03-31T02:30:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-madrid-after-spring",
+                Ev {
+                    exif: Some("2024:03:31 03:00:00"),
+                    zone: Some("Europe/Madrid"),
+                    ..Default::default()
+                },
+                utc(2024, 3, 31, 1, 0, 0),
+                Some(120),
+                "2024-03-31T03:00:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-madrid-ambiguous",
+                Ev {
+                    exif: Some("2024:10:27 02:30:00"),
+                    zone: Some("Europe/Madrid"),
+                    ..Default::default()
+                },
+                utc(2024, 10, 27, 0, 30, 0),
+                Some(120),
+                "2024-10-27T02:30:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-ny-gap",
+                Ev {
+                    exif: Some("2024:03:10 02:30:00"),
+                    zone: Some("America/New_York"),
+                    ..Default::default()
+                },
+                utc(2024, 3, 10, 7, 30, 0),
+                Some(-300),
+                "2024-03-10T02:30:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-ny-after-spring",
+                Ev {
+                    exif: Some("2024:03:10 03:00:00"),
+                    zone: Some("America/New_York"),
+                    ..Default::default()
+                },
+                utc(2024, 3, 10, 7, 0, 0),
+                Some(-240),
+                "2024-03-10T03:00:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-ny-ambiguous",
+                Ev {
+                    exif: Some("2024:11:03 01:30:00"),
+                    zone: Some("America/New_York"),
+                    ..Default::default()
+                },
+                utc(2024, 11, 3, 5, 30, 0),
+                Some(-240),
+                "2024-11-03T01:30:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-ny-after-fall",
+                Ev {
+                    exif: Some("2024:11:03 02:00:00"),
+                    zone: Some("America/New_York"),
+                    ..Default::default()
+                },
+                utc(2024, 11, 3, 7, 0, 0),
+                Some(-300),
+                "2024-11-03T02:00:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-bogota-evening",
+                Ev {
+                    exif: Some("2024:06:15 21:30:00"),
+                    zone: Some("America/Bogota"),
+                    ..Default::default()
+                },
+                utc(2024, 6, 16, 2, 30, 0),
+                Some(-300),
+                "2024-06-15T21:30:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-dashes",
+                Ev {
+                    exif: Some("2024-06-15 21:30:00"),
+                    zone: Some("America/Bogota"),
+                    ..Default::default()
+                },
+                utc(2024, 6, 16, 2, 30, 0),
+                Some(-300),
+                "2024-06-15T21:30:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "exif-zone-invalid-zone",
+                Ev {
+                    exif: Some("2024:06:15 21:30:00"),
+                    zone: Some("Mars/Olympus"),
+                    ..Default::default()
+                },
+                utc(2024, 6, 15, 21, 30, 0),
+                None,
+                "2024-06-15T21:30:00.000000",
+                S::ExifZone,
+            ),
+            (
+                "video-tag-offset",
+                Ev {
+                    video: Some(utc(2024, 6, 16, 2, 30, 0)),
+                    video_offset: Some(-300),
+                    ..Default::default()
+                },
+                utc(2024, 6, 16, 2, 30, 0),
+                Some(-300),
+                "2024-06-15T21:30:00.000000",
+                S::VideoTag,
+            ),
+            (
+                "video-utc-zone-madrid",
+                Ev {
+                    video: Some(utc(2024, 7, 1, 10, 0, 0)),
+                    zone: Some("Europe/Madrid"),
+                    ..Default::default()
+                },
+                utc(2024, 7, 1, 10, 0, 0),
+                Some(120),
+                "2024-07-01T12:00:00.000000",
+                S::VideoTag,
+            ),
+            (
+                "video-invalid-offset-uses-zone",
+                Ev {
+                    video: Some(utc(2024, 1, 15, 17, 0, 0)),
+                    video_offset: Some(900),
+                    zone: Some("America/New_York"),
+                    ..Default::default()
+                },
+                utc(2024, 1, 15, 17, 0, 0),
+                Some(-300),
+                "2024-01-15T12:00:00.000000",
+                S::VideoTag,
+            ),
+            (
+                "video-no-zone",
+                Ev {
+                    video: Some(utc(2024, 1, 15, 17, 0, 0)),
+                    ..Default::default()
+                },
+                utc(2024, 1, 15, 17, 0, 0),
+                None,
+                "2024-01-15T17:00:00.000000",
+                S::VideoTag,
+            ),
+            (
+                "video-sentinel-1970",
+                Ev {
+                    video: Some(utc(1970, 1, 1, 0, 0, 0)),
+                    mediastore: Some(ms(utc(2024, 1, 15, 17, 0, 0))),
+                    ..Default::default()
+                },
+                utc(2024, 1, 15, 17, 0, 0),
+                None,
+                "2024-01-15T17:00:00.000000",
+                S::Mediastore,
+            ),
+            (
+                "mediastore-ny-winter",
+                Ev {
+                    mediastore: Some(ms(utc(2024, 1, 15, 17, 0, 0))),
+                    zone: Some("America/New_York"),
+                    ..Default::default()
+                },
+                utc(2024, 1, 15, 17, 0, 0),
+                Some(-300),
+                "2024-01-15T12:00:00.000000",
+                S::Mediastore,
+            ),
+            (
+                "mediastore-bogota-evening",
+                Ev {
+                    mediastore: Some(ms(utc(2024, 6, 16, 2, 30, 0))),
+                    zone: Some("America/Bogota"),
+                    ..Default::default()
+                },
+                utc(2024, 6, 16, 2, 30, 0),
+                Some(-300),
+                "2024-06-15T21:30:00.000000",
+                S::Mediastore,
+            ),
+            (
+                "mediastore-ms-precision",
+                Ev {
+                    mediastore: Some(ms(utc(2024, 1, 15, 17, 0, 0)) + 250),
+                    ..Default::default()
+                },
+                utc_micro(2024, 1, 15, 17, 0, 0, 250000),
+                None,
+                "2024-01-15T17:00:00.250000",
+                S::Mediastore,
+            ),
+            (
+                "mediastore-zero-sentinel",
+                Ev {
+                    mediastore: Some(0),
+                    ..Default::default()
+                },
+                uploaded(),
+                None,
+                "2026-11-29T12:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "mediastore-future-falls-to-filename",
+                Ev {
+                    mediastore: Some(ms(uploaded() + TimeDelta::days(3))),
+                    filename: Some("IMG_20240615_103045.jpg"),
+                    ..Default::default()
+                },
+                utc(2024, 6, 15, 10, 30, 45),
+                None,
+                "2024-06-15T10:30:45.000000",
+                S::Filename,
+            ),
+            (
+                "exif-all-zero",
+                Ev {
+                    exif: Some("0000:00:00 00:00:00"),
+                    mediastore: Some(ms(utc(2024, 1, 15, 17, 0, 0))),
+                    ..Default::default()
+                },
+                utc(2024, 1, 15, 17, 0, 0),
+                None,
+                "2024-01-15T17:00:00.000000",
+                S::Mediastore,
+            ),
+            (
+                "exif-before-1990",
+                Ev {
+                    filename: Some("IMG_20240101_101010.jpg"),
+                    ..x("1985:01:01 00:00:00", "+01:00")
+                },
+                utc(2024, 1, 1, 10, 10, 10),
+                None,
+                "2024-01-01T10:10:10.000000",
+                S::Filename,
+            ),
+            (
+                "exif-blank",
+                Ev {
+                    exif: Some("    :  :     :  :  "),
+                    ..Default::default()
+                },
+                uploaded(),
+                None,
+                "2026-11-29T12:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "exif-future",
+                x("2027:06:01 10:00:00", "Z"),
+                uploaded(),
+                None,
+                "2026-11-29T12:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "exif-within-one-day",
+                x("2026:11:30 11:00:00", "Z"),
+                utc(2026, 11, 30, 11, 0, 0),
+                Some(0),
+                "2026-11-30T11:00:00.000000",
+                S::ExifOffset,
+            ),
+            (
+                "exif-invalid-date",
+                Ev {
+                    exif: Some("2024:02:30 10:00:00"),
+                    zone: Some("America/Bogota"),
+                    ..Default::default()
+                },
+                uploaded(),
+                Some(-300),
+                "2026-11-29T07:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "filename-pxl-utc",
+                Ev {
+                    filename: Some("PXL_20240615_023045123.jpg"),
+                    zone: Some("America/Bogota"),
+                    ..Default::default()
+                },
+                utc_micro(2024, 6, 15, 2, 30, 45, 123000),
+                Some(-300),
+                "2024-06-14T21:30:45.123000",
+                S::Filename,
+            ),
+            (
+                "filename-pxl-mp",
+                Ev {
+                    filename: Some("PXL_20240615_023045123.MP.jpg"),
+                    ..Default::default()
+                },
+                utc_micro(2024, 6, 15, 2, 30, 45, 123000),
+                None,
+                "2024-06-15T02:30:45.123000",
+                S::Filename,
+            ),
+            (
+                "filename-img-madrid",
+                Ev {
+                    filename: Some("IMG_20240615_103045.jpg"),
+                    zone: Some("Europe/Madrid"),
+                    ..Default::default()
+                },
+                utc(2024, 6, 15, 8, 30, 45),
+                Some(120),
+                "2024-06-15T10:30:45.000000",
+                S::Filename,
+            ),
+            (
+                "filename-whatsapp-noon",
+                Ev {
+                    filename: Some("IMG-20240615-WA0003.jpg"),
+                    zone: Some("America/Bogota"),
+                    ..Default::default()
+                },
+                utc(2024, 6, 15, 17, 0, 0),
+                Some(-300),
+                "2024-06-15T12:00:00.000000",
+                S::Filename,
+            ),
+            (
+                "filename-before-1990",
+                Ev {
+                    filename: Some("IMG_19800101_101010.jpg"),
+                    ..Default::default()
+                },
+                uploaded(),
+                None,
+                "2026-11-29T12:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "filename-future",
+                Ev {
+                    filename: Some("IMG_20300101_101010.jpg"),
+                    mtime: Some(utc(2024, 1, 1, 0, 0, 0)),
+                    ..Default::default()
+                },
+                utc(2024, 1, 1, 0, 0, 0),
+                None,
+                "2024-01-01T00:00:00.000000",
+                S::FileMtime,
+            ),
+            (
+                "mtime-accepted",
+                Ev {
+                    mtime: Some(uploaded() - TimeDelta::days(1)),
+                    zone: Some("America/Bogota"),
+                    ..Default::default()
+                },
+                uploaded() - TimeDelta::days(1),
+                Some(-300),
+                "2026-11-28T07:00:00.000000",
+                S::FileMtime,
+            ),
+            (
+                "mtime-fresh-copy",
+                Ev {
+                    mtime: Some(uploaded() - TimeDelta::seconds(30)),
+                    ..Default::default()
+                },
+                uploaded(),
+                None,
+                "2026-11-29T12:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "mtime-exactly-60s",
+                Ev {
+                    mtime: Some(uploaded() - TimeDelta::seconds(60)),
+                    ..Default::default()
+                },
+                uploaded(),
+                None,
+                "2026-11-29T12:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "mtime-61s",
+                Ev {
+                    mtime: Some(uploaded() - TimeDelta::seconds(61)),
+                    ..Default::default()
+                },
+                uploaded() - TimeDelta::seconds(61),
+                None,
+                "2026-11-29T11:58:59.000000",
+                S::FileMtime,
+            ),
+            (
+                "mtime-future",
+                Ev {
+                    mtime: Some(uploaded() + TimeDelta::days(5)),
+                    ..Default::default()
+                },
+                uploaded(),
+                None,
+                "2026-11-29T12:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "mtime-before-1990",
+                Ev {
+                    mtime: Some(utc(1980, 1, 1, 0, 0, 0)),
+                    ..Default::default()
+                },
+                uploaded(),
+                None,
+                "2026-11-29T12:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "upload-bogota",
+                Ev {
+                    zone: Some("America/Bogota"),
+                    ..Default::default()
+                },
+                uploaded(),
+                Some(-300),
+                "2026-11-29T07:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "upload-no-zone",
+                Ev::default(),
+                uploaded(),
+                None,
+                "2026-11-29T12:00:00.000000",
+                S::Upload,
+            ),
+            (
+                "upload-madrid-winter",
+                Ev {
+                    zone: Some("Europe/Madrid"),
+                    ..Default::default()
+                },
+                uploaded(),
+                Some(60),
+                "2026-11-29T13:00:00.000000",
+                S::Upload,
+            ),
         ]
     }
 
@@ -1124,12 +1930,21 @@ mod tests {
             let result = resolve_capture_time(&evidence(ev));
             assert_eq!(
                 result,
-                CaptureTime { taken_at, offset_min, taken_local: taken_local.into(), source },
+                CaptureTime {
+                    taken_at,
+                    offset_min,
+                    taken_local: taken_local.into(),
+                    source
+                },
                 "{id}"
             );
             assert_eq!(result.taken_local.len(), 26, "{id}");
             let local = parse_iso_datetime(&result.taken_local).unwrap();
-            assert_eq!(local, result.taken_at.naive_utc() + TimeDelta::minutes(result.offset_min.unwrap_or(0)), "{id}");
+            assert_eq!(
+                local,
+                result.taken_at.naive_utc() + TimeDelta::minutes(result.offset_min.unwrap_or(0)),
+                "{id}"
+            );
         }
     }
 
@@ -1139,7 +1954,10 @@ mod tests {
         evidence.zone = Some("America/Bogota".into());
         evidence.exif_datetime_original = Some("2024:06:15 21:30:00".into());
         let result = resolve_capture_time(&evidence);
-        assert_eq!(result.taken_at.date_naive(), NaiveDate::from_ymd_opt(2024, 6, 16).unwrap());
+        assert_eq!(
+            result.taken_at.date_naive(),
+            NaiveDate::from_ymd_opt(2024, 6, 16).unwrap()
+        );
         assert_eq!(result.local_date(), NaiveDate::from_ymd_opt(2024, 6, 15));
     }
 
@@ -1174,7 +1992,12 @@ mod tests {
             ("Screenshot_20240615-103045_Chrome.png", plain, false, false),
             ("Screenshot_20240615_103045.png", plain, false, false),
             ("Screenshot_2024-06-15-10-30-45.png", plain, false, false),
-            ("Screenshot_2024-06-15-10-30-45-123_com.whatsapp.jpg", plain, false, false),
+            (
+                "Screenshot_2024-06-15-10-30-45-123_com.whatsapp.jpg",
+                plain,
+                false,
+                false,
+            ),
             ("IMG-20240615-WA0003.jpg", noon, false, true),
             ("VID-20240615-WA0003.mp4", noon, false, true),
             ("IMG-20240615-WA0003~2.jpg", noon, false, true),
@@ -1188,7 +2011,15 @@ mod tests {
     #[test]
     fn parse_filename_datetime_cases() {
         for (filename, value, is_utc, date_only) in filename_cases() {
-            assert_eq!(parse_filename_datetime(filename), Some(FilenameDate { value, is_utc, date_only }), "{filename}");
+            assert_eq!(
+                parse_filename_datetime(filename),
+                Some(FilenameDate {
+                    value,
+                    is_utc,
+                    date_only
+                }),
+                "{filename}"
+            );
         }
     }
 
@@ -1225,10 +2056,19 @@ mod tests {
 
     #[test]
     fn format_taken_local_cases() {
-        assert_eq!(format_taken_local(naive(2024, 6, 15, 10, 30, 45)), "2024-06-15T10:30:45.000000");
-        let micro = NaiveDate::from_ymd_opt(2024, 6, 15).unwrap().and_hms_micro_opt(10, 30, 45, 7).unwrap();
+        assert_eq!(
+            format_taken_local(naive(2024, 6, 15, 10, 30, 45)),
+            "2024-06-15T10:30:45.000000"
+        );
+        let micro = NaiveDate::from_ymd_opt(2024, 6, 15)
+            .unwrap()
+            .and_hms_micro_opt(10, 30, 45, 7)
+            .unwrap();
         assert_eq!(format_taken_local(micro), "2024-06-15T10:30:45.000007");
-        assert_eq!(format_taken_local(naive(999, 1, 2, 3, 4, 5)), "0999-01-02T03:04:05.000000");
+        assert_eq!(
+            format_taken_local(naive(999, 1, 2, 3, 4, 5)),
+            "0999-01-02T03:04:05.000000"
+        );
     }
 
     #[test]
@@ -1243,7 +2083,12 @@ mod tests {
             let result = user_capture_time(local, offset).unwrap();
             assert_eq!(
                 result,
-                CaptureTime { taken_at, offset_min: offset, taken_local: format_taken_local(local), source: S::User }
+                CaptureTime {
+                    taken_at,
+                    offset_min: offset,
+                    taken_local: format_taken_local(local),
+                    source: S::User
+                }
             );
             assert_eq!(result.local_date(), NaiveDate::from_ymd_opt(2024, 6, 15));
         }
@@ -1259,14 +2104,35 @@ mod tests {
         evidence.exif_offset = Some("-05:00".into());
         let current = resolve_capture_time(&evidence);
         for (delta, taken_local, taken_at) in [
-            (TimeDelta::hours(3), "2024-06-16T00:30:00.000000", utc(2024, 6, 16, 5, 30, 0)),
-            (TimeDelta::hours(-22), "2024-06-14T23:30:00.000000", utc(2024, 6, 15, 4, 30, 0)),
-            (TimeDelta::days(365), "2025-06-15T21:30:00.000000", utc(2025, 6, 16, 2, 30, 0)),
-            (TimeDelta::zero(), "2024-06-15T21:30:00.000000", utc(2024, 6, 16, 2, 30, 0)),
+            (
+                TimeDelta::hours(3),
+                "2024-06-16T00:30:00.000000",
+                utc(2024, 6, 16, 5, 30, 0),
+            ),
+            (
+                TimeDelta::hours(-22),
+                "2024-06-14T23:30:00.000000",
+                utc(2024, 6, 15, 4, 30, 0),
+            ),
+            (
+                TimeDelta::days(365),
+                "2025-06-15T21:30:00.000000",
+                utc(2025, 6, 16, 2, 30, 0),
+            ),
+            (
+                TimeDelta::zero(),
+                "2024-06-15T21:30:00.000000",
+                utc(2024, 6, 16, 2, 30, 0),
+            ),
         ] {
             assert_eq!(
                 shift_capture_time(&current, delta).unwrap(),
-                CaptureTime { taken_at, offset_min: Some(-300), taken_local: taken_local.into(), source: S::User }
+                CaptureTime {
+                    taken_at,
+                    offset_min: Some(-300),
+                    taken_local: taken_local.into(),
+                    source: S::User
+                }
             );
         }
     }
@@ -1283,9 +2149,15 @@ mod tests {
 
     #[test]
     fn iso_parsing() {
-        assert_eq!(parse_iso_datetime("2026-05-12T18:30:45"), Some(naive(2026, 5, 12, 18, 30, 45)));
+        assert_eq!(
+            parse_iso_datetime("2026-05-12T18:30:45"),
+            Some(naive(2026, 5, 12, 18, 30, 45))
+        );
         assert_eq!(parse_iso_datetime("2026-05-12"), Some(naive(2026, 5, 12, 0, 0, 0)));
-        assert_eq!(parse_iso_datetime("2026-05-12T18:30"), Some(naive(2026, 5, 12, 18, 30, 0)));
+        assert_eq!(
+            parse_iso_datetime("2026-05-12T18:30"),
+            Some(naive(2026, 5, 12, 18, 30, 0))
+        );
         assert_eq!(parse_iso_datetime("2026-13-12T18:30"), None);
         assert_eq!(parse_iso_datetime("nope"), None);
     }
@@ -1306,7 +2178,13 @@ mod tests {
         assert_eq!(instant(utc(2024, 10, 27, 0, 59, 59)), 120);
         assert_eq!(instant(utc(2024, 10, 27, 1, 0, 0)), 60);
         let bogota = tz::parse_posix_tz("<-05>5").unwrap();
-        assert_eq!(bogota, tz::PosixTz { std: -5 * 3600, dst: None });
+        assert_eq!(
+            bogota,
+            tz::PosixTz {
+                std: -5 * 3600,
+                dst: None
+            }
+        );
         assert!(tz::parse_posix_tz("").is_none());
     }
 

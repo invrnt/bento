@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use bento_domain::device::{DeviceConditions, PERMISSIVE_CONDITIONS};
 use bento_ports::device::{DeviceConditionsCallback, DeviceConditionsPort, Unsubscribe};
 
-use crate::android::bridge::{call_json, BridgeException, TimeZoneBridge};
+use crate::android::bridge::{BridgeException, TimeZoneBridge, call_json};
 
 const LOGGER: &str = "bento.android.conditions";
 pub const SNAPSHOT_TTL_SECONDS: f64 = 5.0;
@@ -127,7 +127,15 @@ impl BridgeDeviceConditions {
             let changed = inner.current.as_ref() != Some(&conditions);
             inner.current = Some(conditions.clone());
             inner.read_at = (self.clock)();
-            if changed { inner.subscribers.iter().map(|(_, callback)| Arc::clone(callback)).collect() } else { Vec::new() }
+            if changed {
+                inner
+                    .subscribers
+                    .iter()
+                    .map(|(_, callback)| Arc::clone(callback))
+                    .collect()
+            } else {
+                Vec::new()
+            }
         };
         for callback in subscribers {
             let delivered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| callback(conditions.clone())));
@@ -163,7 +171,10 @@ mod tests {
 
     impl FakeDeviceConditions {
         fn new(payload: Value) -> Self {
-            Self { payload: payload.to_string(), calls: AtomicUsize::new(0) }
+            Self {
+                payload: payload.to_string(),
+                calls: AtomicUsize::new(0),
+            }
         }
     }
 
@@ -222,6 +233,9 @@ mod tests {
         assert_eq!(bridge.calls.load(Ordering::SeqCst), 2);
         assert_eq!(seen.lock().len(), 2);
 
-        assert_eq!(BridgeDeviceConditions::new(Arc::new(Failing)).snapshot(), PERMISSIVE_CONDITIONS.clone());
+        assert_eq!(
+            BridgeDeviceConditions::new(Arc::new(Failing)).snapshot(),
+            PERMISSIVE_CONDITIONS.clone()
+        );
     }
 }

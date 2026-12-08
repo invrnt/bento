@@ -165,7 +165,11 @@ pub(crate) fn py_round(value: f64, digits: usize) -> f64 {
 /// Python `f"{value:g}"` (6 significant digits, trailing zeros removed).
 pub(crate) fn format_g(value: f64) -> String {
     if value == 0.0 {
-        return if value.is_sign_negative() { "-0".into() } else { "0".into() };
+        return if value.is_sign_negative() {
+            "-0".into()
+        } else {
+            "0".into()
+        };
     }
     if !value.is_finite() {
         return if value.is_nan() {
@@ -189,7 +193,11 @@ pub(crate) fn format_g(value: f64) -> String {
 }
 
 fn strip_zeros(text: &str) -> String {
-    if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text.to_string() }
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        text.to_string()
+    }
 }
 
 fn exposure_display(seconds: f64) -> String {
@@ -272,7 +280,10 @@ mod tests {
     #[test]
     fn summary_drops_malformed_values() {
         assert_eq!(summarize_exif(None), None);
-        assert_eq!(summarize_exif(Some(&map(json!({"DateTime": "2024:01:01 00:00:00"})))), None);
+        assert_eq!(
+            summarize_exif(Some(&map(json!({"DateTime": "2024:01:01 00:00:00"})))),
+            None
+        );
         let exif = map(json!({
             "Model": "X",
             "GPSLatitude": [95.0, 0, 0],

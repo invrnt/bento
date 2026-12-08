@@ -52,7 +52,14 @@ impl SQLiteFTSSearchIndex {
             )
             .map_err(sql_err)?;
             if !metadata_text.is_empty() {
-                insert_asset_text(conn, &new_id("text"), asset_id, METADATA_TEXT_SOURCE, metadata_text, &now)?;
+                insert_asset_text(
+                    conn,
+                    &new_id("text"),
+                    asset_id,
+                    METADATA_TEXT_SOURCE,
+                    metadata_text,
+                    &now,
+                )?;
             }
             rebuild_asset_fts(conn, asset_id)
         })
@@ -70,12 +77,22 @@ impl SQLiteFTSSearchIndex {
                      text = excluded.text,
                      confidence = excluded.confidence,
                      created_at = excluded.created_at",
-                params![block.id, block.asset_id, block.page_number, block.text, block.confidence, now],
+                params![
+                    block.id,
+                    block.asset_id,
+                    block.page_number,
+                    block.text,
+                    block.confidence,
+                    now
+                ],
             )
             .map_err(sql_err)?;
             let text_id = format!("text_{}", block.id);
-            conn.execute("DELETE FROM asset_text WHERE id = ?1 AND source = ?2", params![text_id, OCR_TEXT_SOURCE])
-                .map_err(sql_err)?;
+            conn.execute(
+                "DELETE FROM asset_text WHERE id = ?1 AND source = ?2",
+                params![text_id, OCR_TEXT_SOURCE],
+            )
+            .map_err(sql_err)?;
             insert_asset_text(conn, &text_id, &block.asset_id, OCR_TEXT_SOURCE, &block.text, &now)?;
             rebuild_asset_fts(conn, &block.asset_id)
         })
@@ -173,11 +190,20 @@ impl SQLiteFTSSearchIndex {
         let fts = fts_query(&query.text);
         let fts = match fts {
             Some(value)
-                if !matches!(query.result_type, Some(SearchResultType::Folder) | Some(SearchResultType::Album)) =>
+                if !matches!(
+                    query.result_type,
+                    Some(SearchResultType::Folder) | Some(SearchResultType::Album)
+                ) =>
             {
                 value
             }
-            _ => return Ok(SearchResults { items: Vec::new(), facets: Vec::new(), next_cursor: None }),
+            _ => {
+                return Ok(SearchResults {
+                    items: Vec::new(),
+                    facets: Vec::new(),
+                    next_cursor: None,
+                });
+            }
         };
 
         let offset = decode_offset_cursor(query.cursor.as_deref());
@@ -239,11 +265,22 @@ impl SQLiteFTSSearchIndex {
         })?;
 
         let has_more = rows.len() as i64 > limit;
-        let hits: Vec<SearchHit> =
-            rows.iter().take(limit as usize).map(|row| hit_from_row(row, query.result_type.as_ref())).collect();
+        let hits: Vec<SearchHit> = rows
+            .iter()
+            .take(limit as usize)
+            .map(|row| hit_from_row(row, query.result_type.as_ref()))
+            .collect();
         let facets = count_facets(hits.iter().map(|hit| hit.type_.clone()));
-        let next_cursor = if has_more { Some((offset + limit).to_string()) } else { None };
-        Ok(SearchResults { items: hits, facets, next_cursor })
+        let next_cursor = if has_more {
+            Some((offset + limit).to_string())
+        } else {
+            None
+        };
+        Ok(SearchResults {
+            items: hits,
+            facets,
+            next_cursor,
+        })
     }
 }
 
@@ -289,7 +326,10 @@ pub(crate) fn count_facets(types: impl Iterator<Item = SearchResultType>) -> Vec
             None => counts.push((result_type, 1)),
         }
     }
-    counts.into_iter().map(|(type_, count)| SearchFacet { type_, count }).collect()
+    counts
+        .into_iter()
+        .map(|(type_, count)| SearchFacet { type_, count })
+        .collect()
 }
 
 fn insert_asset_text(
@@ -315,13 +355,16 @@ pub(crate) fn asset_text_rows(conn: &Connection, asset_id: &str) -> Result<Vec<(
         .prepare("SELECT source, text FROM asset_text WHERE asset_id = ?1 ORDER BY source ASC, id ASC")
         .map_err(sql_err)?;
     let rows = statement
-        .query_map(params![asset_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .query_map(params![asset_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
         .map_err(sql_err)?;
     rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
 }
 
 fn rebuild_asset_fts(conn: &Connection, asset_id: &str) -> Result<(), DomainError> {
-    conn.execute("DELETE FROM asset_fts WHERE asset_id = ?1", params![asset_id]).map_err(sql_err)?;
+    conn.execute("DELETE FROM asset_fts WHERE asset_id = ?1", params![asset_id])
+        .map_err(sql_err)?;
     let asset: Option<(String, String, String, Option<String>, Option<String>)> = conn
         .query_row(
             "SELECT filename, original_filename, mime_type, exif, deleted_at FROM assets WHERE id = ?1",
@@ -377,13 +420,20 @@ pub fn document_text_id(asset_id: &str, page: i64) -> String {
 /// An asset's `(source, text)` rows without its OCR text when it has document text (the text layer wins).
 pub fn preferred_text_rows(rows: &[(String, String)]) -> Vec<(String, String)> {
     if rows.iter().any(|(source, _)| source == DOCUMENT_TEXT_SOURCE) {
-        return rows.iter().filter(|(source, _)| source != OCR_TEXT_SOURCE).cloned().collect();
+        return rows
+            .iter()
+            .filter(|(source, _)| source != OCR_TEXT_SOURCE)
+            .cloned()
+            .collect();
     }
     rows.to_vec()
 }
 
 fn asset_metadata_text(asset: &Asset) -> String {
-    let mut parts: Vec<String> = vec![asset.metadata.original_filename.clone(), asset.metadata.mime_type.clone()];
+    let mut parts: Vec<String> = vec![
+        asset.metadata.original_filename.clone(),
+        asset.metadata.mime_type.clone(),
+    ];
     if let Some(exif) = &asset.metadata.exif {
         if !exif.is_empty() {
             parts.push(python_json_dumps(&serde_json::Value::Object(exif.clone())));
@@ -401,7 +451,12 @@ fn model_metadata_text(original_filename: &str, mime_type: &str, exif: Option<&s
 }
 
 pub(crate) fn join_non_empty(parts: &[String]) -> String {
-    parts.iter().filter(|part| !part.is_empty()).map(String::as_str).collect::<Vec<_>>().join(" ")
+    parts
+        .iter()
+        .filter(|part| !part.is_empty())
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// FTS5 query: every content word (stop words dropped, `domain/search_terms.py`) and every quoted phrase,
@@ -411,7 +466,14 @@ fn fts_query(raw: &str) -> Option<String> {
     if phrases.is_empty() {
         return None;
     }
-    Some(phrases.iter().take(16).map(|words| format!("\"{}\"", words.join(" "))).collect::<Vec<_>>().join(" "))
+    Some(
+        phrases
+            .iter()
+            .take(16)
+            .map(|words| format!("\"{}\"", words.join(" ")))
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
 }
 
 fn kind_filter(result_type: Option<&SearchResultType>) -> Option<AssetKind> {
@@ -425,14 +487,20 @@ fn kind_filter(result_type: Option<&SearchResultType>) -> Option<AssetKind> {
 }
 
 fn hit_from_row(row: &FtsRow, requested_type: Option<&SearchResultType>) -> SearchHit {
-    let result_type = requested_type.cloned().unwrap_or_else(|| result_type_for_kind(&row.kind));
+    let result_type = requested_type
+        .cloned()
+        .unwrap_or_else(|| result_type_for_kind(&row.kind));
     let snippet = row.snippet_text.as_deref().unwrap_or("").trim().to_string();
     SearchHit {
         id: row.asset_id.clone(),
         type_: result_type,
         title: row.filename.clone(),
         score: row.rank.unwrap_or(0.0) * -1.0,
-        reason: if snippet.is_empty() { "filename or indexed text match".to_string() } else { snippet },
+        reason: if snippet.is_empty() {
+            "filename or indexed text match".to_string()
+        } else {
+            snippet
+        },
         asset_id: Some(row.asset_id.clone()),
         subtitle: Some(row.mime_type.clone()),
         thumbnail_url: None,
@@ -486,7 +554,12 @@ fn sha1(data: &[u8]) -> [u8; 20] {
                 40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
                 _ => (b ^ c ^ d, 0xCA62C1D6),
             };
-            let temp = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(*word);
+            let temp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(*word);
             e = d;
             d = c;
             c = b.rotate_left(30);
@@ -635,11 +708,20 @@ pub(crate) mod tests {
     }
 
     fn page(text: &str, page_number: i64) -> ExtractedPage {
-        ExtractedPage { text: text.to_string(), page_number: Some(page_number) }
+        ExtractedPage {
+            text: text.to_string(),
+            page_number: Some(page_number),
+        }
     }
 
     async fn hits(fts: &SQLiteFTSSearchIndex, text: &str) -> Vec<String> {
-        fts.search(&query(text)).await.unwrap().items.into_iter().map(|hit| hit.asset_id.unwrap_or_default()).collect()
+        fts.search(&query(text))
+            .await
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|hit| hit.asset_id.unwrap_or_default())
+            .collect()
     }
 
     fn document_texts(db: &Database, asset_id: &str) -> Vec<String> {
@@ -692,11 +774,15 @@ pub(crate) mod tests {
         let (_dir, db) = test_db();
         let fts = SQLiteFTSSearchIndex::new(db.clone(), clock());
         add_assets(&db, &["asset_1"]);
-        fts.index_ocr(&ocr_block("ocr_1", "asset_1", "ocr garabato", Some(1))).await.unwrap();
+        fts.index_ocr(&ocr_block("ocr_1", "asset_1", "ocr garabato", Some(1)))
+            .await
+            .unwrap();
         assert_eq!(hits(&fts, "garabato").await, vec!["asset_1"]);
 
-        let pages: Vec<ExtractedPage> =
-            [10, 2, 1].iter().map(|number| page(&format!("página {number} alquiler"), *number)).collect();
+        let pages: Vec<ExtractedPage> = [10, 2, 1]
+            .iter()
+            .map(|number| page(&format!("página {number} alquiler"), *number))
+            .collect();
         fts.replace_document_text("asset_1", &pages).await.unwrap();
 
         assert!(fts.has_document_text("asset_1").await.unwrap());

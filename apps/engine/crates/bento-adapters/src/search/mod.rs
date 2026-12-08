@@ -22,18 +22,27 @@ pub(crate) fn session<T>(
     db: &Database,
     f: impl FnOnce(&Connection) -> Result<T, DomainError>,
 ) -> Result<T, DomainError> {
-    db.transaction(|session| f(session.conn()).map_err(DbError::Domain)).map_err(DomainError::from)
+    db.transaction(|session| f(session.conn()).map_err(DbError::Domain))
+        .map_err(DomainError::from)
 }
 
 /// A SQLite failure as a domain error (Python let SQLAlchemy errors surface as 500s).
 pub(crate) fn sql_err(error: rusqlite::Error) -> DomainError {
     tracing::warn!(error = %error, "Search index database error");
-    DomainError { code: "internal_error".to_string(), message: "Database error".to_string(), details: Default::default() }
+    DomainError {
+        code: "internal_error".to_string(),
+        message: "Database error".to_string(),
+        details: Default::default(),
+    }
 }
 
 /// `ValueError` / `RuntimeError` of the Python adapters, as a domain error with the same message.
 pub(crate) fn value_error(message: impl Into<String>) -> DomainError {
-    DomainError { code: "validation_failed".to_string(), message: message.into(), details: Default::default() }
+    DomainError {
+        code: "validation_failed".to_string(),
+        message: message.into(),
+        details: Default::default(),
+    }
 }
 
 /// SQLAlchemy's SQLite `DateTime` storage format (`2026-01-01 12:00:00.000000`, UTC wall time, no offset).
@@ -146,10 +155,18 @@ pub(crate) fn python_float_repr(value: f64) -> String {
         return "NaN".to_string();
     }
     if value.is_infinite() {
-        return if value > 0.0 { "Infinity".to_string() } else { "-Infinity".to_string() };
+        return if value > 0.0 {
+            "Infinity".to_string()
+        } else {
+            "-Infinity".to_string()
+        };
     }
     if value == 0.0 {
-        return if value.is_sign_negative() { "-0.0".to_string() } else { "0.0".to_string() };
+        return if value.is_sign_negative() {
+            "-0.0".to_string()
+        } else {
+            "0.0".to_string()
+        };
     }
     let scientific = format!("{value:e}");
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((scientific.as_str(), "0"));
@@ -168,8 +185,11 @@ pub(crate) fn python_float_repr(value: f64) -> String {
         };
         format!("{sign}{body}")
     } else {
-        let mantissa_text =
-            if digits.len() > 1 { format!("{}.{}", &digits[..1], &digits[1..]) } else { digits.clone() };
+        let mantissa_text = if digits.len() > 1 {
+            format!("{}.{}", &digits[..1], &digits[1..])
+        } else {
+            digits.clone()
+        };
         let exponent_sign = if exponent < 0 { "-" } else { "+" };
         format!("{sign}{mantissa_text}e{exponent_sign}{:02}", exponent.abs())
     }
@@ -184,7 +204,10 @@ mod tests {
     #[test]
     fn json_dumps_matches_python() {
         let value = json!({"b": 1, "a": {"z": [1.5, "ñ\n"], "y": null}, "c": true});
-        assert_eq!(python_json_dumps(&value), r#"{"a": {"y": null, "z": [1.5, "ñ\n"]}, "b": 1, "c": true}"#);
+        assert_eq!(
+            python_json_dumps(&value),
+            r#"{"a": {"y": null, "z": [1.5, "ñ\n"]}, "b": 1, "c": true}"#
+        );
     }
 
     #[test]

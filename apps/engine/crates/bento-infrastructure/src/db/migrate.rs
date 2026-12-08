@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use rusqlite::{Connection, OpenFlags};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
-use bento_adapters::db::engine::{self as db_engine, register_sqlite_vec, upgrade, DbError};
+use bento_adapters::db::engine::{self as db_engine, DbError, register_sqlite_vec, upgrade};
 
-use crate::settings::{settings_database_path, Settings};
+use crate::settings::{Settings, settings_database_path};
 
 /// Same layout `make setup` creates (see scripts/doctor), so `make doctor` accepts launcher-created data directories.
 pub const DATA_DIR_LAYOUT: [&str; 6] = ["db", "cache", "uploads", "models", "journal", "config"];
@@ -66,7 +66,11 @@ pub fn current_revision(database_path: &Path) -> Option<String> {
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
     .ok()?;
-    connection.query_row("SELECT version_num FROM alembic_version", [], |row| row.get::<_, String>(0)).ok()
+    connection
+        .query_row("SELECT version_num FROM alembic_version", [], |row| {
+            row.get::<_, String>(0)
+        })
+        .ok()
 }
 
 /// Create `path` owner-only (0700) when missing; an existing directory keeps its mode, and missing parents get the
@@ -119,7 +123,12 @@ pub fn run_migrations(settings: &Settings) -> Result<MigrationResult, MigrationL
     let head = head_revision().to_string();
     let before = current_revision(&database_path);
     if before.as_deref() == Some(head.as_str()) {
-        return Ok(MigrationResult { from_revision: before, to_revision: head, ran: false, ms: elapsed_ms(started) });
+        return Ok(MigrationResult {
+            from_revision: before,
+            to_revision: head,
+            ran: false,
+            ms: elapsed_ms(started),
+        });
     }
     register_sqlite_vec();
     let mut connection = Connection::open(&database_path)?;
@@ -129,9 +138,17 @@ pub fn run_migrations(settings: &Settings) -> Result<MigrationResult, MigrationL
     drop(connection);
     let after = current_revision(&database_path);
     if after.as_deref() != Some(head.as_str()) {
-        return Err(MigrationLayoutError::Stopped { found: after, expected: head });
+        return Err(MigrationLayoutError::Stopped {
+            found: after,
+            expected: head,
+        });
     }
-    Ok(MigrationResult { from_revision: before, to_revision: head, ran: true, ms: elapsed_ms(started) })
+    Ok(MigrationResult {
+        from_revision: before,
+        to_revision: head,
+        ran: true,
+        ms: elapsed_ms(started),
+    })
 }
 
 fn elapsed_ms(started: Instant) -> f64 {
@@ -143,7 +160,10 @@ mod tests {
     use super::*;
 
     fn settings_for(data_dir: &Path) -> Settings {
-        Settings { data_dir: data_dir.to_string_lossy().into_owned(), ..Settings::default() }
+        Settings {
+            data_dir: data_dir.to_string_lossy().into_owned(),
+            ..Settings::default()
+        }
     }
 
     #[cfg(unix)]
@@ -190,7 +210,10 @@ mod tests {
         assert_eq!(second.from_revision.as_deref(), Some(head_revision()));
         assert!(!second.ran);
         assert_eq!(second.as_dict()["ran"], json!(false));
-        assert_eq!(current_revision(&settings_database_path(&settings)).as_deref(), Some(head_revision()));
+        assert_eq!(
+            current_revision(&settings_database_path(&settings)).as_deref(),
+            Some(head_revision())
+        );
     }
 
     #[test]
@@ -201,7 +224,10 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let settings = settings_for(&tmp.path().join("data"));
         let database_path = prepare_data_dir(&settings).unwrap();
-        Connection::open(&database_path).unwrap().execute_batch(&std::fs::read_to_string(fixture).unwrap()).unwrap();
+        Connection::open(&database_path)
+            .unwrap()
+            .execute_batch(&std::fs::read_to_string(fixture).unwrap())
+            .unwrap();
 
         let result = run_migrations(&settings).unwrap();
 

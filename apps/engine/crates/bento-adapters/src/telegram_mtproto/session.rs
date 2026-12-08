@@ -170,12 +170,15 @@ impl MtprotoSession {
     }
 
     pub fn set_short_request_timeout_seconds(&self, seconds: f64) {
-        self.short_request_timeout_ms.store((seconds.max(0.0) * 1000.0) as u64, Ordering::SeqCst);
+        self.short_request_timeout_ms
+            .store((seconds.max(0.0) * 1000.0) as u64, Ordering::SeqCst);
     }
 
     async fn stored_session(&self) -> Result<String, DomainError> {
         let raw = self.key_store.get(TELEGRAM_SESSION).await?;
-        Ok(raw.map(|value| String::from_utf8_lossy(&value).into_owned()).unwrap_or_default())
+        Ok(raw
+            .map(|value| String::from_utf8_lossy(&value).into_owned())
+            .unwrap_or_default())
     }
 
     /// The connected client for the currently stored session (signed in or not).
@@ -403,10 +406,16 @@ impl MtprotoSession {
 }
 
 pub fn account_from_user(user: &tl::types::User) -> TelegramAccount {
-    let names: Vec<&str> =
-        [user.first_name.as_deref(), user.last_name.as_deref()].into_iter().flatten().filter(|part| !part.is_empty()).collect();
+    let names: Vec<&str> = [user.first_name.as_deref(), user.last_name.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.is_empty())
+        .collect();
     let display = if names.is_empty() {
-        user.username.clone().filter(|name| !name.is_empty()).unwrap_or_else(|| "Telegram".to_string())
+        user.username
+            .clone()
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "Telegram".to_string())
     } else {
         names.join(" ")
     };
@@ -442,7 +451,10 @@ mod tests {
 
     #[test]
     fn direct_policy_never_retries() {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let attempts = std::sync::atomic::AtomicU32::new(0);
         let result: Result<(), MtprotoError> = runtime.block_on(run_with_policy(&DirectPolicy, || {
             attempts.fetch_add(1, Ordering::SeqCst);
@@ -454,7 +466,10 @@ mod tests {
 
     #[test]
     fn unlimited_transfers_never_block() {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         runtime.block_on(async {
             let limits = UnlimitedTransfers;
             let _a = limits.upload_slot().await;

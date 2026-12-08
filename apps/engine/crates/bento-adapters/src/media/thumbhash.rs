@@ -69,7 +69,9 @@ pub fn rgba_to_thumbhash(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>, ThumbHa
         for cy in 0..ny {
             let mut cx = 0usize;
             while cx * ny < nx * (ny - cy) {
-                let fx: Vec<f64> = (0..w).map(|x| (PI / w as f64 * cx as f64 * (x as f64 + 0.5)).cos()).collect();
+                let fx: Vec<f64> = (0..w)
+                    .map(|x| (PI / w as f64 * cx as f64 * (x as f64 + 0.5)).cos())
+                    .collect();
                 let mut f = 0.0;
                 for y in 0..h {
                     let fy = (PI / h as f64 * cy as f64 * (y as f64 + 0.5)).cos();
@@ -97,7 +99,11 @@ pub fn rgba_to_thumbhash(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>, ThumbHa
     let (l_dc, l_ac, l_scale) = encode_channel(&lum, lx.max(3), ly.max(3));
     let (p_dc, p_ac, p_scale) = encode_channel(&p, 3, 3);
     let (q_dc, q_ac, q_scale) = encode_channel(&q, 3, 3);
-    let (a_dc, a_ac, a_scale) = if has_alpha { encode_channel(&a, 5, 5) } else { (0.0, Vec::new(), 0.0) };
+    let (a_dc, a_ac, a_scale) = if has_alpha {
+        encode_channel(&a, 5, 5)
+    } else {
+        (0.0, Vec::new(), 0.0)
+    };
 
     let is_landscape = w > h;
     let header24: i64 = round_half_up(63.0 * l_dc)
@@ -121,8 +127,11 @@ pub fn rgba_to_thumbhash(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>, ThumbHa
     }
     let ac_start = out.len();
     let mut ac_index = 0usize;
-    let channels: Vec<&Vec<f64>> =
-        if has_alpha { vec![&l_ac, &p_ac, &q_ac, &a_ac] } else { vec![&l_ac, &p_ac, &q_ac] };
+    let channels: Vec<&Vec<f64>> = if has_alpha {
+        vec![&l_ac, &p_ac, &q_ac, &a_ac]
+    } else {
+        vec![&l_ac, &p_ac, &q_ac]
+    };
     for channel_ac in channels {
         for value in channel_ac {
             let position = ac_start + (ac_index >> 1);
@@ -175,8 +184,18 @@ mod tests {
         let header = hash[3];
         let has_alpha = hash[2] & 0x80 != 0;
         let is_landscape = hash[4] & 0x80 != 0;
-        let lx = if is_landscape { if has_alpha { 5 } else { 7 } } else { header & 7 };
-        let ly = if is_landscape { header & 7 } else if has_alpha { 5 } else { 7 };
+        let lx = if is_landscape {
+            if has_alpha { 5 } else { 7 }
+        } else {
+            header & 7
+        };
+        let ly = if is_landscape {
+            header & 7
+        } else if has_alpha {
+            5
+        } else {
+            7
+        };
         f64::from(lx) / f64::from(ly)
     }
 
@@ -197,7 +216,10 @@ mod tests {
     #[test]
     fn gradient_matches_the_python_vector() {
         let encoded = rgba_to_thumbhash(40, 20, &image(40, 20, gradient)).unwrap();
-        assert_eq!(base64::engine::general_purpose::STANDARD.encode(&encoded), GRADIENT_VECTOR);
+        assert_eq!(
+            base64::engine::general_purpose::STANDARD.encode(&encoded),
+            GRADIENT_VECTOR
+        );
         assert!(encoded.len() <= 32);
         assert!((approximate_aspect_ratio(&encoded) - 7.0 / 4.0).abs() < 1e-9);
     }

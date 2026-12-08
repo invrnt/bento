@@ -19,19 +19,19 @@ use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use async_trait::async_trait;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use bento_domain::details;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{JobPriority, JobType};
 use bento_domain::smart_search::{
-    parse_space_id, suggest_in_onboarding as domain_suggest_in_onboarding, transition, EmbeddingSpace,
-    EmbeddingSpaceState, ModelSpec, SmartSearchErrorCode, SmartSearchEvent, SmartSearchEventKind, SmartSearchState,
-    SmartSearchStatus,
+    EmbeddingSpace, EmbeddingSpaceState, ModelSpec, SmartSearchErrorCode, SmartSearchEvent, SmartSearchEventKind,
+    SmartSearchState, SmartSearchStatus, parse_space_id, suggest_in_onboarding as domain_suggest_in_onboarding,
+    transition,
 };
 use bento_ports::jobs::{EnqueueOptions, JobQueuePort, JobWakePort};
 use bento_ports::models::{
@@ -40,11 +40,11 @@ use bento_ports::models::{
 };
 
 use crate::work_budget::{
-    check_safe_boundary, current_deadline, default_sleep, seconds_to_duration, spawn_blocking_with_deadline,
-    Deadline, SleepFn,
+    Deadline, SleepFn, check_safe_boundary, current_deadline, default_sleep, seconds_to_duration,
+    spawn_blocking_with_deadline,
 };
 
-pub use bento_ports::models::{SmartSearchStatusRepositoryPort, EmbeddingSpaceRegistryPort};
+pub use bento_ports::models::{EmbeddingSpaceRegistryPort, SmartSearchStatusRepositoryPort};
 
 const LOG_TARGET: &str = "bento.smart_search.activation";
 
@@ -239,8 +239,7 @@ pub trait SmartSearchHooksPort: Send + Sync {
     async fn starting(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Result<(), DomainError>;
 
     /// A newer revision is downloaded and verified; build its space blue/green.
-    async fn update_ready(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path)
-        -> Result<(), DomainError>;
+    async fn update_ready(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Result<(), DomainError>;
 
     /// Cancel/remove: stop the runtime and drop the space's vectors.
     async fn stopped(&self, space_id: Option<&str>) -> Result<(), DomainError>;
@@ -312,7 +311,11 @@ impl SmartSearchStatusView {
             .urls
             .first()
             .and_then(|raw| url::Url::parse(raw).ok())
-            .and_then(|parsed| parsed.host_str().map(|host| host.trim_matches(|c| c == '[' || c == ']').to_lowercase()))
+            .and_then(|parsed| {
+                parsed
+                    .host_str()
+                    .map(|host| host.trim_matches(|c| c == '[' || c == ']').to_lowercase())
+            })
             .unwrap_or_default()
     }
 
@@ -511,7 +514,9 @@ impl SmartSearchActivationService {
         activate.bytes_total = spec.weights().size_bytes;
         self.provider_switch.enable().await?;
         self.apply(&activate).await?;
-        self.repository.save_install(&record(&spec, InstallState::Downloading, 0, None)).await?;
+        self.repository
+            .save_install(&record(&spec, InstallState::Downloading, 0, None))
+            .await?;
         self.enqueue(&spec, &space, DownloadPurpose::Activate).await?;
         self.status().await
     }
@@ -588,7 +593,9 @@ impl SmartSearchActivationService {
         }
         let space = newer.space(Some(dims_or_default(current.space_id.as_deref(), &newer)), false)?;
         self.check_space(&newer, 0)?;
-        self.repository.save_install(&record(&newer, InstallState::UpdateDownloading, 0, None)).await?;
+        self.repository
+            .save_install(&record(&newer, InstallState::UpdateDownloading, 0, None))
+            .await?;
         self.enqueue(&newer, &space, DownloadPurpose::Update).await?;
         self.status().await
     }
@@ -599,13 +606,19 @@ impl SmartSearchActivationService {
         let installs = self.repository.installs().await?;
         let space_id = self.pending_reembed_space(&current, &installs).await?;
         let (Some(space_id), Some(reembed)) = (space_id, self.reembed.as_ref()) else {
-            return Err(SmartSearchStateConflictError::new(current.state.as_str(), USE_NOW_EVENT));
+            return Err(SmartSearchStateConflictError::new(
+                current.state.as_str(),
+                USE_NOW_EVENT,
+            ));
         };
         let dropped = match reembed.use_now(&space_id).await {
             Ok(dropped) => dropped,
             // Retired or dropped by a concurrent flip.
             Err(error) if error.code == INVALID_EMBEDDING_SPACE => {
-                return Err(SmartSearchStateConflictError::new(current.state.as_str(), USE_NOW_EVENT));
+                return Err(SmartSearchStateConflictError::new(
+                    current.state.as_str(),
+                    USE_NOW_EVENT,
+                ));
             }
             Err(error) => return Err(error),
         };
@@ -724,7 +737,9 @@ impl SmartSearchActivationService {
         final_attempt: bool,
     ) -> Result<DownloadJobResult, ModelDownloadJobError> {
         if self.downloader.is_none() {
-            return Err(ModelDownloadJobError::Runtime("No model downloader configured".to_string()));
+            return Err(ModelDownloadJobError::Runtime(
+                "No model downloader configured".to_string(),
+            ));
         }
         let (model_id, revision, space_id, purpose) = parse_payload(payload)?;
         let Some(spec) = self.catalog.get(&model_id, Some(&revision)) else {
@@ -745,8 +760,9 @@ impl SmartSearchActivationService {
             let Some(result) = self.download_with_retries(&spec, &space_id, purpose).await? else {
                 return Ok(DownloadJobResult::Skipped);
             };
-            if let Some(handled) =
-                self.handle_download_result(&spec, &space_id, purpose, &result, final_attempt).await?
+            if let Some(handled) = self
+                .handle_download_result(&spec, &space_id, purpose, &result, final_attempt)
+                .await?
             {
                 return Ok(handled);
             }
@@ -764,7 +780,11 @@ impl SmartSearchActivationService {
         let mut start = self.bytes_done(spec, space_id, purpose).await?;
         let free = self.store.free_bytes()?;
         if free < (size - start).max(0) {
-            return Ok(Some(DownloadOutcome { result: DownloadResult::NoSpace, bytes_done: start, url_used: None }));
+            return Ok(Some(DownloadOutcome {
+                result: DownloadResult::NoSpace,
+                bytes_done: start,
+                url_used: None,
+            }));
         }
         let delays = self.network_retry_delays.clone();
         let mut attempt = 0usize;
@@ -783,7 +803,8 @@ impl SmartSearchActivationService {
             }
             start = start.max(outcome.bytes_done);
             if purpose == DownloadPurpose::Activate {
-                self.advance(space_id, &event(SmartSearchEventKind::NetworkLost)).await?;
+                self.advance(space_id, &event(SmartSearchEventKind::NetworkLost))
+                    .await?;
             }
             (self.sleep)(delays[attempt]).await;
             attempt += 1;
@@ -802,7 +823,9 @@ impl SmartSearchActivationService {
         start: i64,
     ) -> Result<DownloadOutcome, ModelDownloadJobError> {
         let Some(downloader) = self.downloader.clone() else {
-            return Err(ModelDownloadJobError::Runtime("No model downloader configured".to_string()));
+            return Err(ModelDownloadJobError::Runtime(
+                "No model downloader configured".to_string(),
+            ));
         };
         let file = spec.weights().clone();
         let part = self.store.part_path_for(spec, &file);
@@ -832,7 +855,8 @@ impl SmartSearchActivationService {
             check_safe_boundary()?;
         }
         let outcome = outcome?;
-        self.persist_progress(spec, space_id, purpose, outcome.bytes_done).await?;
+        self.persist_progress(spec, space_id, purpose, outcome.bytes_done)
+            .await?;
         Ok(outcome)
     }
 
@@ -865,7 +889,8 @@ impl SmartSearchActivationService {
                     }
                     if status.waiting_network && done > start && !restored {
                         restored = true;
-                        self.advance(space_id, &event(SmartSearchEventKind::NetworkRestored)).await?;
+                        self.advance(space_id, &event(SmartSearchEventKind::NetworkRestored))
+                            .await?;
                     }
                 } else if status.state == SmartSearchState::Off {
                     return Ok(true);
@@ -907,7 +932,8 @@ impl SmartSearchActivationService {
         }
         if result == DownloadResult::Network && !final_attempt {
             if purpose == DownloadPurpose::Activate {
-                self.advance(space_id, &event(SmartSearchEventKind::NetworkLost)).await?;
+                self.advance(space_id, &event(SmartSearchEventKind::NetworkLost))
+                    .await?;
             }
             return Err(ModelDownloadRetryLater.into());
         }
@@ -916,7 +942,12 @@ impl SmartSearchActivationService {
             DownloadResult::NoSpace => SmartSearchErrorCode::Space,
             _ => SmartSearchErrorCode::Download,
         };
-        let failed = record(spec, InstallState::Error, outcome.bytes_done, Some(code.as_str().to_string()));
+        let failed = record(
+            spec,
+            InstallState::Error,
+            outcome.bytes_done,
+            Some(code.as_str().to_string()),
+        );
         if purpose == DownloadPurpose::Update {
             self.repository.save_install(&failed).await?;
             return Ok(Some(DownloadJobResult::Failed));
@@ -938,8 +969,14 @@ impl SmartSearchActivationService {
     ) -> Result<DownloadJobResult, DomainError> {
         let weights = self.store.path_for(spec, &spec.weights());
         let size = spec.weights().size_bytes;
-        let checksum_error =
-            || record(spec, InstallState::Error, 0, Some(SmartSearchErrorCode::Checksum.as_str().to_string()));
+        let checksum_error = || {
+            record(
+                spec,
+                InstallState::Error,
+                0,
+                Some(SmartSearchErrorCode::Checksum.as_str().to_string()),
+            )
+        };
         if purpose == DownloadPurpose::Update {
             if !self.store_verify(spec).await? {
                 self.store_remove(spec).await?;
@@ -947,16 +984,24 @@ impl SmartSearchActivationService {
                 return Ok(DownloadJobResult::Failed);
             }
             self.license(spec);
-            self.repository.save_install(&record(spec, InstallState::Installed, size, None)).await?;
+            self.repository
+                .save_install(&record(spec, InstallState::Installed, size, None))
+                .await?;
             self.hooks.update_ready(spec, space, &weights).await?;
             self.build_space(space).await?;
             return Ok(DownloadJobResult::UpdateReady);
         }
 
-        if self.advance(&space.id, &event(SmartSearchEventKind::Downloaded)).await?.is_none() {
+        if self
+            .advance(&space.id, &event(SmartSearchEventKind::Downloaded))
+            .await?
+            .is_none()
+        {
             return Ok(DownloadJobResult::Skipped);
         }
-        self.repository.save_install(&record(spec, InstallState::Verifying, size, None)).await?;
+        self.repository
+            .save_install(&record(spec, InstallState::Verifying, size, None))
+            .await?;
         if !self.store_verify(spec).await? {
             self.store_remove(spec).await?;
             self.fail(&space.id, SmartSearchErrorCode::Checksum).await?;
@@ -964,10 +1009,16 @@ impl SmartSearchActivationService {
             return Ok(DownloadJobResult::Failed);
         }
         self.license(spec);
-        if self.advance(&space.id, &event(SmartSearchEventKind::Verified)).await?.is_none() {
+        if self
+            .advance(&space.id, &event(SmartSearchEventKind::Verified))
+            .await?
+            .is_none()
+        {
             return Ok(DownloadJobResult::Skipped);
         }
-        self.repository.save_install(&record(spec, InstallState::Installed, size, None)).await?;
+        self.repository
+            .save_install(&record(spec, InstallState::Installed, size, None))
+            .await?;
         self.hooks.starting(spec, space, &weights).await?;
         Ok(DownloadJobResult::Starting)
     }
@@ -1023,7 +1074,11 @@ impl SmartSearchActivationService {
                     && item.state == InstallState::Installed
             });
             if installed {
-                candidates.push(newer.space(Some(dims_or_default(status.space_id.as_deref(), &newer)), false)?.id);
+                candidates.push(
+                    newer
+                        .space(Some(dims_or_default(status.space_id.as_deref(), &newer)), false)?
+                        .id,
+                );
             }
         }
         if let Some(space_id) = status.space_id.as_ref().filter(|id| !id.is_empty()) {
@@ -1052,9 +1107,9 @@ impl SmartSearchActivationService {
 
     fn installed(&self, spec: &ModelSpec) -> bool {
         match self.store.installed() {
-            Ok(installed) => {
-                installed.iter().any(|item| item.model_id == spec.model_id && item.revision == spec.revision)
-            }
+            Ok(installed) => installed
+                .iter()
+                .any(|item| item.model_id == spec.model_id && item.revision == spec.revision),
             Err(_) => false,
         }
     }
@@ -1087,7 +1142,9 @@ impl SmartSearchActivationService {
                     continue;
                 }
             };
-            self.repository.delete_installs(&old.model_id, Some(&old.revision)).await?;
+            self.repository
+                .delete_installs(&old.model_id, Some(&old.revision))
+                .await?;
             tracing::info!(target: LOG_TARGET, "Deleted an old smart search model's files ({freed} bytes)");
         }
         Ok(())
@@ -1108,7 +1165,10 @@ impl SmartSearchActivationService {
             let new = match transition(&current, event.clone()) {
                 Ok(new) => new,
                 Err(error) if error.code == ILLEGAL_SMART_SEARCH_TRANSITION => {
-                    return Err(SmartSearchStateConflictError::new(current.state.as_str(), event.kind.as_str()));
+                    return Err(SmartSearchStateConflictError::new(
+                        current.state.as_str(),
+                        event.kind.as_str(),
+                    ));
                 }
                 Err(error) => return Err(error),
             };
@@ -1117,7 +1177,10 @@ impl SmartSearchActivationService {
             }
             current = self.repository.load().await?;
         }
-        Err(SmartSearchStateConflictError::new(current.state.as_str(), event.kind.as_str()))
+        Err(SmartSearchStateConflictError::new(
+            current.state.as_str(),
+            event.kind.as_str(),
+        ))
     }
 
     async fn fail(&self, space_id: &str, code: SmartSearchErrorCode) -> Result<(), DomainError> {
@@ -1136,7 +1199,10 @@ impl SmartSearchActivationService {
             specs.push(spec);
         }
         for item in self.repository.installs().await? {
-            if specs.iter().any(|known| known.model_id == item.model_id && known.revision == item.revision) {
+            if specs
+                .iter()
+                .any(|known| known.model_id == item.model_id && known.revision == item.revision)
+            {
                 continue;
             }
             let known = self
@@ -1152,14 +1218,21 @@ impl SmartSearchActivationService {
                 continue;
             }
             freed += self.store_remove(item).await?;
-            self.repository.delete_installs(&item.model_id, Some(&item.revision)).await?;
+            self.repository
+                .delete_installs(&item.model_id, Some(&item.revision))
+                .await?;
         }
         self.hooks.stopped(previous.space_id.as_deref()).await?;
         self.provider_switch.disable().await?;
         Ok(freed)
     }
 
-    async fn enqueue(&self, spec: &ModelSpec, space: &EmbeddingSpace, purpose: DownloadPurpose) -> Result<(), DomainError> {
+    async fn enqueue(
+        &self,
+        spec: &ModelSpec,
+        space: &EmbeddingSpace,
+        purpose: DownloadPurpose,
+    ) -> Result<(), DomainError> {
         let payload = details! {
             "model_id" => spec.model_id,
             "revision" => spec.revision,
@@ -1171,7 +1244,10 @@ impl SmartSearchActivationService {
                 JobType::ModelDownload,
                 JobPriority::Embedding as i64,
                 payload,
-                EnqueueOptions { asset_id: None, max_attempts: MODEL_DOWNLOAD_MAX_ATTEMPTS },
+                EnqueueOptions {
+                    asset_id: None,
+                    max_attempts: MODEL_DOWNLOAD_MAX_ATTEMPTS,
+                },
             )
             .await?;
         Ok(())
@@ -1180,7 +1256,9 @@ impl SmartSearchActivationService {
     async fn mark_install(&self, status: &SmartSearchStatus, state: InstallState) -> Result<(), DomainError> {
         let (spec, _) = self.spec_and_space(status);
         if let Some(spec) = spec {
-            self.repository.save_install(&record(&spec, state, status.bytes_done, None)).await?;
+            self.repository
+                .save_install(&record(&spec, state, status.bytes_done, None))
+                .await?;
         }
         Ok(())
     }
@@ -1193,7 +1271,11 @@ impl SmartSearchActivationService {
     async fn bytes_done(&self, spec: &ModelSpec, space_id: &str, purpose: DownloadPurpose) -> Result<i64, DomainError> {
         if purpose == DownloadPurpose::Activate {
             let status = self.repository.load().await?;
-            return Ok(if status.space_id.as_deref() == Some(space_id) { status.bytes_done } else { 0 });
+            return Ok(if status.space_id.as_deref() == Some(space_id) {
+                status.bytes_done
+            } else {
+                0
+            });
         }
         let weights_name = spec.weights().name.clone();
         for item in self.repository.installs().await? {
@@ -1214,7 +1296,9 @@ impl SmartSearchActivationService {
         if purpose == DownloadPurpose::Activate {
             self.repository.set_download_progress(space_id, done).await?;
         } else {
-            self.repository.save_install(&record(spec, InstallState::UpdateDownloading, done, None)).await?;
+            self.repository
+                .save_install(&record(spec, InstallState::UpdateDownloading, done, None))
+                .await?;
         }
         Ok(())
     }
@@ -1257,7 +1341,11 @@ impl SmartSearchActivationService {
             .get(&model_id, Some(&revision))
             .or_else(|| spec_at(self.catalog.get(&model_id, None), &revision))
             .unwrap_or(default);
-        let dims = if spec.matryoshka_dims.contains(&dims) { dims } else { spec.default_dims };
+        let dims = if spec.matryoshka_dims.contains(&dims) {
+            dims
+        } else {
+            spec.default_dims
+        };
         (spec, dims)
     }
 
@@ -1298,14 +1386,18 @@ impl SmartSearchActivationService {
     async fn store_verify(&self, spec: &ModelSpec) -> Result<bool, DomainError> {
         let store = Arc::clone(&self.store);
         let spec = spec.clone();
-        spawn_blocking_with_deadline(move || store.verify(&spec)).await.map_err(join_error)?
+        spawn_blocking_with_deadline(move || store.verify(&spec))
+            .await
+            .map_err(join_error)?
     }
 
     /// `asyncio.to_thread(self.store.remove, spec)`.
     async fn store_remove(&self, spec: &ModelSpec) -> Result<i64, DomainError> {
         let store = Arc::clone(&self.store);
         let spec = spec.clone();
-        spawn_blocking_with_deadline(move || store.remove(&spec)).await.map_err(join_error)?
+        spawn_blocking_with_deadline(move || store.remove(&spec))
+            .await
+            .map_err(join_error)?
     }
 }
 
@@ -1314,11 +1406,20 @@ fn join_error(error: tokio::task::JoinError) -> DomainError {
 }
 
 fn event(kind: SmartSearchEventKind) -> SmartSearchEvent {
-    SmartSearchEvent { kind, error_code: None, backlog: 0, bytes_total: 0, space_id: None }
+    SmartSearchEvent {
+        kind,
+        error_code: None,
+        backlog: 0,
+        bytes_total: 0,
+        space_id: None,
+    }
 }
 
 fn fail_event(code: SmartSearchErrorCode) -> SmartSearchEvent {
-    SmartSearchEvent { error_code: Some(code), ..event(SmartSearchEventKind::Fail) }
+    SmartSearchEvent {
+        error_code: Some(code),
+        ..event(SmartSearchEventKind::Fail)
+    }
 }
 
 fn update_progress(installs: &[ModelInstallRecord], update: Option<&ModelSpec>) -> Option<UpdateProgress> {
@@ -1350,7 +1451,10 @@ fn record(spec: &ModelSpec, state: InstallState, bytes_done: i64, error_code: Op
 
 /// `ModelSpec` accepts only hex commit ids as revisions (`domain/smart_search.py` `_REVISION_RE`).
 fn is_revision(revision: &str) -> bool {
-    (7..=40).contains(&revision.len()) && revision.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    (7..=40).contains(&revision.len())
+        && revision
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// The same model at an older revision the manifest no longer lists (only used to find its files: the store
@@ -1396,7 +1500,9 @@ fn value_text(value: &Value) -> String {
     }
 }
 
-fn parse_payload(payload: &Map<String, Value>) -> Result<(String, String, String, DownloadPurpose), ModelDownloadJobError> {
+fn parse_payload(
+    payload: &Map<String, Value>,
+) -> Result<(String, String, String, DownloadPurpose), ModelDownloadJobError> {
     let malformed = || ModelDownloadJobError::Runtime("model_download job has a malformed payload".to_string());
     let model_id = payload.get("model_id").map(value_text).ok_or_else(malformed)?;
     let revision = payload.get("revision").map(value_text).ok_or_else(malformed)?;
@@ -1420,7 +1526,7 @@ mod tests {
     use std::path::PathBuf;
 
     use bento_domain::jobs::{Job, JobStatus};
-    use bento_domain::smart_search::{space_id_for, Modality, ModelFile, ModelFileRole, Pooling};
+    use bento_domain::smart_search::{Modality, ModelFile, ModelFileRole, Pooling, space_id_for};
     use bento_ports::jobs::ClaimOptions;
     use bento_ports::models::InstalledModel;
     use chrono::{TimeZone, Utc};
@@ -1514,7 +1620,10 @@ mod tests {
         }
 
         fn path_for(&self, spec: &ModelSpec, file: &ModelFile) -> PathBuf {
-            PathBuf::from("/models").join(&spec.model_id).join(&spec.revision).join(&file.name)
+            PathBuf::from("/models")
+                .join(&spec.model_id)
+                .join(&spec.revision)
+                .join(&file.name)
         }
 
         fn part_path_for(&self, spec: &ModelSpec, file: &ModelFile) -> PathBuf {
@@ -1567,9 +1676,17 @@ mod tests {
             self.starts.lock().push(start);
             let step = {
                 let mut steps = self.steps.lock();
-                if steps.is_empty() { Step::Complete } else { steps.remove(0) }
+                if steps.is_empty() {
+                    Step::Complete
+                } else {
+                    steps.remove(0)
+                }
             };
-            let outcome = |result, bytes_done| DownloadOutcome { result, bytes_done, url_used: None };
+            let outcome = |result, bytes_done| DownloadOutcome {
+                result,
+                bytes_done,
+                url_used: None,
+            };
             match step {
                 Step::Complete => {
                     self.store.parts.lock().remove(&self.spec_key);
@@ -1616,9 +1733,17 @@ mod tests {
 
         async fn replace(&self, expected: &SmartSearchStatus, new: &SmartSearchStatus) -> Result<bool, DomainError> {
             let mut current = self.status.lock();
-            if (current.state, &current.space_id, current.error_code, current.waiting_network)
-                != (expected.state, &expected.space_id, expected.error_code, expected.waiting_network)
-            {
+            if (
+                current.state,
+                &current.space_id,
+                current.error_code,
+                current.waiting_network,
+            ) != (
+                expected.state,
+                &expected.space_id,
+                expected.error_code,
+                expected.waiting_network,
+            ) {
                 return Ok(false);
             }
             *current = new.clone();
@@ -1816,7 +1941,9 @@ mod tests {
 
     impl Kit {
         async fn run_last_job(&self, final_attempt: bool) -> Result<DownloadJobResult, ModelDownloadJobError> {
-            self.service.run_download_job(&self.jobs.last_payload(), final_attempt).await
+            self.service
+                .run_download_job(&self.jobs.last_payload(), final_attempt)
+                .await
         }
     }
 
@@ -1844,12 +1971,20 @@ mod tests {
         );
         service.hooks = hooks.clone();
         service.downloader = Some(downloader.clone());
-        service.sleep = Arc::new(|_seconds: f64| -> futures::future::BoxFuture<'static, ()> {
-            Box::pin(tokio::task::yield_now())
-        });
+        service.sleep =
+            Arc::new(|_seconds: f64| -> futures::future::BoxFuture<'static, ()> { Box::pin(tokio::task::yield_now()) });
         service.poll_interval_seconds = 0.001;
         service.network_retry_delays = retry_delays;
-        Kit { service, repository, jobs, switch, hooks, store, downloader, spec }
+        Kit {
+            service,
+            repository,
+            jobs,
+            switch,
+            hooks,
+            store,
+            downloader,
+            spec,
+        }
     }
 
     fn kit() -> Kit {
@@ -1857,7 +1992,11 @@ mod tests {
     }
 
     fn status(state: SmartSearchState, space_id: &str) -> SmartSearchStatus {
-        SmartSearchStatus { state, space_id: Some(space_id.to_string()), ..SmartSearchStatus::default() }
+        SmartSearchStatus {
+            state,
+            space_id: Some(space_id.to_string()),
+            ..SmartSearchStatus::default()
+        }
     }
 
     #[tokio::test]
@@ -1911,7 +2050,10 @@ mod tests {
         assert_eq!(view.status.space_id, Some(space_id_for(MODEL_ID, REVISION, 256)));
         let conflict = kit.service.activate(None, None).await.unwrap_err();
         assert_eq!(conflict.code, SMART_SEARCH_STATE_CONFLICT);
-        assert_eq!(Value::Object(conflict.details), json!({"state": "downloading", "event": "activate"}));
+        assert_eq!(
+            Value::Object(conflict.details),
+            json!({"state": "downloading", "event": "activate"})
+        );
     }
 
     #[tokio::test]
@@ -1920,13 +2062,19 @@ mod tests {
         let kit = make_kit(vec![spec_with(REVISION, BLOB_SIZE)], required - 1, vec![0.0]);
         let error = kit.service.activate(None, None).await.unwrap_err();
         assert_eq!(error.code, SMART_SEARCH_NO_SPACE);
-        assert_eq!(Value::Object(error.details), json!({"required_bytes": required, "free_bytes": required - 1}));
+        assert_eq!(
+            Value::Object(error.details),
+            json!({"required_bytes": required, "free_bytes": required - 1})
+        );
         assert_eq!(kit.repository.load().await.unwrap().state, SmartSearchState::Off);
         assert!(kit.jobs.jobs.lock().is_empty());
         assert!(kit.switch.changes.lock().is_empty());
 
         *kit.store.free.lock() = required;
-        assert_eq!(kit.service.activate(None, None).await.unwrap().status.state, SmartSearchState::Downloading);
+        assert_eq!(
+            kit.service.activate(None, None).await.unwrap().status.state,
+            SmartSearchState::Downloading
+        );
     }
 
     #[tokio::test]
@@ -1985,7 +2133,10 @@ mod tests {
     #[tokio::test]
     async fn an_outage_without_progress_ends_the_in_job_waits_and_asks_for_a_later_retry() {
         let kit = make_kit(vec![spec_with(REVISION, BLOB_SIZE)], 10 * BLOB_SIZE, vec![0.0, 0.0]);
-        kit.downloader.steps.lock().extend([Step::Drop(512 * 1024), Step::Drop(512 * 1024), Step::Drop(512 * 1024)]);
+        kit.downloader
+            .steps
+            .lock()
+            .extend([Step::Drop(512 * 1024), Step::Drop(512 * 1024), Step::Drop(512 * 1024)]);
         kit.service.activate(None, None).await.unwrap();
 
         let error = kit.run_last_job(false).await.unwrap_err();
@@ -2018,11 +2169,19 @@ mod tests {
     #[tokio::test]
     async fn retry_while_waiting_for_the_network_wakes_the_waiting_job_without_a_transition() {
         let mut kit = make_kit(vec![spec_with(REVISION, BLOB_SIZE)], 10 * BLOB_SIZE, vec![0.0]);
-        kit.downloader.steps.lock().extend([Step::Drop(512 * 1024), Step::Drop(512 * 1024)]);
-        let wake = Arc::new(RecordingWake { woken: Mutex::new(Vec::new()) });
+        kit.downloader
+            .steps
+            .lock()
+            .extend([Step::Drop(512 * 1024), Step::Drop(512 * 1024)]);
+        let wake = Arc::new(RecordingWake {
+            woken: Mutex::new(Vec::new()),
+        });
         kit.service.wake = Some(wake.clone());
         kit.service.activate(None, None).await.unwrap();
-        assert!(matches!(kit.run_last_job(false).await, Err(ModelDownloadJobError::RetryLater(_))));
+        assert!(matches!(
+            kit.run_last_job(false).await,
+            Err(ModelDownloadJobError::RetryLater(_))
+        ));
 
         let view = kit.service.retry().await.unwrap();
 
@@ -2148,7 +2307,10 @@ mod tests {
         let view = kit.service.status().await.unwrap();
         assert_eq!(view.body()["indexing"], json!({"done": 5, "total": 20}));
         assert!(view.status.search_available());
-        assert_eq!(kit.service.indexed(&space_id).await.unwrap().unwrap().state, SmartSearchState::Ready);
+        assert_eq!(
+            kit.service.indexed(&space_id).await.unwrap().unwrap().state,
+            SmartSearchState::Ready
+        );
         assert!(kit.service.runtime_ready("other@abc1234/512").await.unwrap().is_none());
 
         let failed = kit.service.runtime_failed(&space_id).await.unwrap().unwrap();
@@ -2181,7 +2343,10 @@ mod tests {
         assert_eq!(kit.repository.load().await.unwrap().state, SmartSearchState::Ready);
         assert_eq!(*kit.hooks.updates.lock(), vec![new_space]);
         let records = kit.repository.installs().await.unwrap();
-        assert_eq!((records[0].revision.as_str(), records[0].state), ("bbbbbbb2", InstallState::Installed));
+        assert_eq!(
+            (records[0].revision.as_str(), records[0].state),
+            ("bbbbbbb2", InstallState::Installed)
+        );
 
         let (_, freed) = kit.service.remove().await.unwrap();
         assert!(freed >= BLOB_SIZE);
@@ -2197,7 +2362,10 @@ mod tests {
         let space_id = kit.spec.space(None, false).unwrap().id;
         *kit.repository.status.lock() = status(SmartSearchState::Ready, &space_id);
         assert!(kit.service.status().await.unwrap().update.is_none());
-        assert_eq!(kit.service.update().await.unwrap_err().code, SMART_SEARCH_STATE_CONFLICT);
+        assert_eq!(
+            kit.service.update().await.unwrap_err().code,
+            SMART_SEARCH_STATE_CONFLICT
+        );
     }
 
     #[tokio::test]
@@ -2223,7 +2391,10 @@ mod tests {
         let old_space = space_id_for(MODEL_ID, "aaaaaaa1", 768);
         let new_space = space_id_for(MODEL_ID, "bbbbbbb2", 768);
         *kit.repository.status.lock() = status(SmartSearchState::Ready, &old_space);
-        kit.store.finals.lock().insert((MODEL_ID.to_string(), "aaaaaaa1".to_string()), BLOB_SIZE);
+        kit.store
+            .finals
+            .lock()
+            .insert((MODEL_ID.to_string(), "aaaaaaa1".to_string()), BLOB_SIZE);
 
         let moved = kit.service.space_activated(&new_space, &[]).await.unwrap().unwrap();
 

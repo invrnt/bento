@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::errors::DomainError;
-use crate::str_enum;
 use crate::security::EncryptionMetadata;
 use crate::spaces::PERSONAL_SPACE_ID;
+use crate::str_enum;
 use crate::telegram::RemotePart;
 
 str_enum! {
@@ -44,20 +44,33 @@ impl BlobPart {
         message_id: impl Into<String>,
         size_bytes: i64,
     ) -> Result<Self, DomainError> {
-        let part = Self { index, channel_id: channel_id.into(), message_id: message_id.into(), size_bytes };
+        let part = Self {
+            index,
+            channel_id: channel_id.into(),
+            message_id: message_id.into(),
+            size_bytes,
+        };
         part.validate()?;
         Ok(part)
     }
 
     pub fn validate(&self) -> Result<(), DomainError> {
         if self.index < 0 || self.size_bytes < 0 {
-            return Err(DomainError::validation_failed("Blob part index and size cannot be negative", None));
+            return Err(DomainError::validation_failed(
+                "Blob part index and size cannot be negative",
+                None,
+            ));
         }
         Ok(())
     }
 
     pub fn from_remote(index: i64, part: &RemotePart) -> Result<Self, DomainError> {
-        Self::new(index, part.channel_id.to_string(), part.message_id.to_string(), part.size_bytes)
+        Self::new(
+            index,
+            part.channel_id.to_string(),
+            part.message_id.to_string(),
+            part.size_bytes,
+        )
     }
 
     /// The Telegram location of this part (Python `int()` of the stored ids).
@@ -142,17 +155,32 @@ impl BlobRef {
         if self.size_bytes < 0 {
             let mut details = Map::new();
             details.insert("size_bytes".into(), Value::from(self.size_bytes));
-            return Err(DomainError::validation_failed("Blob size cannot be negative", Some(details)));
+            return Err(DomainError::validation_failed(
+                "Blob size cannot be negative",
+                Some(details),
+            ));
         }
-        if self.parts.iter().enumerate().any(|(position, part)| part.index != position as i64) {
-            return Err(DomainError::validation_failed("Blob parts must be contiguous and ordered", None));
+        if self
+            .parts
+            .iter()
+            .enumerate()
+            .any(|(position, part)| part.index != position as i64)
+        {
+            return Err(DomainError::validation_failed(
+                "Blob parts must be contiguous and ordered",
+                None,
+            ));
         }
         Ok(())
     }
 }
 
-pub const UPLOADABLE_KINDS: &[BlobKind] =
-    &[BlobKind::Original, BlobKind::Thumbnail, BlobKind::ThumbnailPack, BlobKind::Preview];
+pub const UPLOADABLE_KINDS: &[BlobKind] = &[
+    BlobKind::Original,
+    BlobKind::Thumbnail,
+    BlobKind::ThumbnailPack,
+    BlobKind::Preview,
+];
 
 #[cfg(test)]
 mod tests {
@@ -163,8 +191,19 @@ mod tests {
     }
 
     fn reference(indexes: &[i64]) -> Result<BlobRef, DomainError> {
-        let base = BlobRef::new("blob_1", None, StorageBackend::Telegram, BlobKind::Original, "vault/blob_1", 10)?;
-        BlobRef { parts: indexes.iter().map(|index| part(*index)).collect(), ..base }.checked()
+        let base = BlobRef::new(
+            "blob_1",
+            None,
+            StorageBackend::Telegram,
+            BlobKind::Original,
+            "vault/blob_1",
+            10,
+        )?;
+        BlobRef {
+            parts: indexes.iter().map(|index| part(*index)).collect(),
+            ..base
+        }
+        .checked()
     }
 
     #[test]
@@ -179,7 +218,11 @@ mod tests {
 
     #[test]
     fn blob_part_converts_to_and_from_remote_parts() {
-        let remote = RemotePart { channel_id: -1001000000001, message_id: 42, size_bytes: 512 };
+        let remote = RemotePart {
+            channel_id: -1001000000001,
+            message_id: 42,
+            size_bytes: 512,
+        };
         let part = BlobPart::from_remote(3, &remote).unwrap();
         assert_eq!(part, BlobPart::new(3, "-1001000000001", "42", 512).unwrap());
         assert_eq!(part.remote().unwrap(), remote);

@@ -25,11 +25,11 @@ use bento_adapters::jobs::SQLiteJobQueue;
 use bento_adapters::search::sqlite_vec::SQLiteVecSearchIndex;
 use bento_application::smart_search::activation::{SmartSearchActivationService, SmartSearchHooksPort};
 use bento_application::smart_search::reembed::{ReembedObserverPort, ReembedService};
-use bento_application::smart_search::runtime::{RuntimeStatusSinkPort, SmartSearchRuntimeHooks, CUSTOM_MODEL_ID};
+use bento_application::smart_search::runtime::{CUSTOM_MODEL_ID, RuntimeStatusSinkPort, SmartSearchRuntimeHooks};
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{Job, JobType};
 use bento_domain::smart_search::{
-    parse_space_id, EmbeddingSpace, EmbeddingSpaceState, ModelSpec, SmartSearchState, SmartSearchStatus,
+    EmbeddingSpace, EmbeddingSpaceState, ModelSpec, SmartSearchState, SmartSearchStatus, parse_space_id,
 };
 use bento_ports::jobs::{ClaimOptions, SelectiveJobQueuePort};
 
@@ -165,8 +165,14 @@ pub trait PendingJobsPort: Send + Sync {
 #[async_trait]
 impl PendingJobsPort for SQLiteJobQueue {
     async fn remaining(&self, types: HashSet<JobType>) -> Result<i64, DomainError> {
-        let backlog =
-            SelectiveJobQueuePort::backlog(self, ClaimOptions { types: Some(types), deferral: None }).await?;
+        let backlog = SelectiveJobQueuePort::backlog(
+            self,
+            ClaimOptions {
+                types: Some(types),
+                deferral: None,
+            },
+        )
+        .await?;
         Ok(backlog.remaining())
     }
 }
@@ -176,8 +182,7 @@ impl PendingJobsPort for SQLiteJobQueue {
 pub trait RuntimeHooksPort: Send + Sync {
     async fn starting(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Result<(), DomainError>;
 
-    async fn update_ready(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path)
-        -> Result<(), DomainError>;
+    async fn update_ready(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Result<(), DomainError>;
 
     async fn stopped(&self, space_id: Option<&str>) -> Result<(), DomainError>;
 }
@@ -188,12 +193,7 @@ impl RuntimeHooksPort for SmartSearchRuntimeHooks {
         <Self as SmartSearchHooksPort>::starting(self, spec, space, weights).await
     }
 
-    async fn update_ready(
-        &self,
-        spec: &ModelSpec,
-        space: &EmbeddingSpace,
-        weights: &Path,
-    ) -> Result<(), DomainError> {
+    async fn update_ready(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Result<(), DomainError> {
         <Self as SmartSearchHooksPort>::update_ready(self, spec, space, weights).await
     }
 
@@ -373,7 +373,10 @@ impl RuntimeStatusRelay {
     async fn _reembed_waiting(&self) -> bool {
         let Some(jobs) = &self.jobs else { return false };
         // When unsure, queue: the job is idempotent.
-        jobs.remaining(_reembed_types()).await.map(|remaining| remaining > 0).unwrap_or(false)
+        jobs.remaining(_reembed_types())
+            .await
+            .map(|remaining| remaining > 0)
+            .unwrap_or(false)
     }
 }
 
@@ -414,12 +417,7 @@ impl SmartSearchHooksPort for WorkerSmartSearchHooks {
         Ok(())
     }
 
-    async fn update_ready(
-        &self,
-        spec: &ModelSpec,
-        space: &EmbeddingSpace,
-        weights: &Path,
-    ) -> Result<(), DomainError> {
+    async fn update_ready(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Result<(), DomainError> {
         if let Some(runtime) = &self.runtime {
             runtime.update_ready(spec, space, weights).await?;
         }
@@ -451,7 +449,11 @@ impl SmartSearchSpaceJanitor {
     }
 
     pub fn with_interval(load_status: StatusLoader, spaces: Arc<dyn SpaceRegistryPort>, interval_seconds: f64) -> Self {
-        Self { load_status, spaces, interval: Duration::from_secs_f64(interval_seconds.max(0.0)) }
+        Self {
+            load_status,
+            spaces,
+            interval: Duration::from_secs_f64(interval_seconds.max(0.0)),
+        }
     }
 
     /// Retire every registered managed space while smart search is off. Returns the retired space ids.
@@ -503,8 +505,13 @@ mod tests {
     const REVISION: &str = "6ea3e3a309d12a4779cfda98b8c19800d2d5da71";
 
     fn managed() -> EmbeddingSpace {
-        EmbeddingSpace::text(space_id_for("embeddinggemma-2-q8_0", REVISION, 512), "embeddinggemma-2-q8_0", REVISION, 512)
-            .expect("space")
+        EmbeddingSpace::text(
+            space_id_for("embeddinggemma-2-q8_0", REVISION, 512),
+            "embeddinggemma-2-q8_0",
+            REVISION,
+            512,
+        )
+        .expect("space")
     }
 
     fn custom() -> String {
@@ -519,7 +526,9 @@ mod tests {
 
     impl FakeActivation {
         fn record(&self, call: &[&str]) {
-            self.calls.lock().push(call.iter().map(|part| (*part).to_owned()).collect());
+            self.calls
+                .lock()
+                .push(call.iter().map(|part| (*part).to_owned()).collect());
         }
 
         fn calls(&self) -> Vec<Vec<String>> {
@@ -616,7 +625,9 @@ mod tests {
 
         async fn retire_space(&self, space_id: &str) -> Result<(), DomainError> {
             self.retired.lock().push(space_id.to_owned());
-            self.states.lock().insert(space_id.to_owned(), EmbeddingSpaceState::Retired);
+            self.states
+                .lock()
+                .insert(space_id.to_owned(), EmbeddingSpaceState::Retired);
             Ok(())
         }
     }
@@ -669,7 +680,11 @@ mod tests {
     }
 
     fn status(state: SmartSearchState, space_id: Option<&str>) -> SmartSearchStatus {
-        SmartSearchStatus { state, space_id: space_id.map(Into::into), ..Default::default() }
+        SmartSearchStatus {
+            state,
+            space_id: space_id.map(Into::into),
+            ..Default::default()
+        }
     }
 
     fn loader(value: SmartSearchStatus) -> StatusLoader {
@@ -707,8 +722,11 @@ mod tests {
 
     #[tokio::test]
     async fn runtime_ready_of_a_new_managed_space_registers_it_and_queues_reembed() {
-        let (activation, spaces, reembed) =
-            (Arc::new(FakeActivation::default()), Arc::new(FakeSpaces::default()), Arc::new(FakeReembed::default()));
+        let (activation, spaces, reembed) = (
+            Arc::new(FakeActivation::default()),
+            Arc::new(FakeSpaces::default()),
+            Arc::new(FakeReembed::default()),
+        );
         let id = managed().id;
         let sink = relay(
             activation.clone(),
@@ -721,9 +739,15 @@ mod tests {
         sink.runtime_ready(&id).await.expect("ready");
         sink.runtime_ready(&id).await.expect("ready again"); // a restart of the same space queues nothing more
 
-        assert_eq!(activation.calls(), vec![vec!["runtime_ready".to_owned(), id.clone()]; 2]);
+        assert_eq!(
+            activation.calls(),
+            vec![vec!["runtime_ready".to_owned(), id.clone()]; 2]
+        );
         let registered = spaces.registered.lock().clone();
-        assert_eq!(registered.iter().map(|space| space.id.clone()).collect::<Vec<_>>(), vec![id.clone()]);
+        assert_eq!(
+            registered.iter().map(|space| space.id.clone()).collect::<Vec<_>>(),
+            vec![id.clone()]
+        );
         assert_eq!(registered[0].dims, 512);
         assert_eq!(registered[0].revision, REVISION);
         assert_eq!(*reembed.started.lock(), vec![id]);
@@ -765,7 +789,10 @@ mod tests {
         .expect("ready");
         assert_eq!(*resumed.started.lock(), vec![id.clone()]);
 
-        let jobs = Arc::new(FakeJobs { waiting: 1, ..Default::default() });
+        let jobs = Arc::new(FakeJobs {
+            waiting: 1,
+            ..Default::default()
+        });
         let waiting = Arc::new(FakeReembed::default());
         relay(
             Arc::new(FakeActivation::default()),
@@ -783,8 +810,11 @@ mod tests {
 
     #[tokio::test]
     async fn custom_and_failed_runtimes_never_touch_spaces() {
-        let (activation, spaces, reembed) =
-            (Arc::new(FakeActivation::default()), Arc::new(FakeSpaces::default()), Arc::new(FakeReembed::default()));
+        let (activation, spaces, reembed) = (
+            Arc::new(FakeActivation::default()),
+            Arc::new(FakeSpaces::default()),
+            Arc::new(FakeReembed::default()),
+        );
         let custom = custom();
         let sink = relay(
             activation.clone(),
@@ -799,7 +829,10 @@ mod tests {
 
         assert_eq!(
             activation.calls(),
-            vec![vec!["runtime_ready".to_owned(), custom], vec!["runtime_failed".to_owned(), managed().id]]
+            vec![
+                vec!["runtime_ready".to_owned(), custom],
+                vec!["runtime_failed".to_owned(), managed().id]
+            ]
         );
         assert!(spaces.registered.lock().is_empty());
         assert!(reembed.started.lock().is_empty());
@@ -829,7 +862,10 @@ mod tests {
 
     #[tokio::test]
     async fn reembed_observer_never_fails_the_job() {
-        let broken = Arc::new(FakeActivation { broken_progress: true, ..Default::default() });
+        let broken = Arc::new(FakeActivation {
+            broken_progress: true,
+            ..Default::default()
+        });
         ReembedStatusObserver::new(broken).progress(&managed().id, 1, 2).await;
     }
 
@@ -840,7 +876,12 @@ mod tests {
 
     #[async_trait]
     impl RuntimeHooksPort for FakeRuntimeHooks {
-        async fn starting(&self, _spec: &ModelSpec, space: &EmbeddingSpace, _weights: &Path) -> Result<(), DomainError> {
+        async fn starting(
+            &self,
+            _spec: &ModelSpec,
+            space: &EmbeddingSpace,
+            _weights: &Path,
+        ) -> Result<(), DomainError> {
             self.calls.lock().push(("starting".into(), Some(space.id.clone())));
             Ok(())
         }
@@ -871,12 +912,18 @@ mod tests {
         hooks.stopped(Some(&id)).await.expect("stopped");
         hooks.stopped(None).await.expect("stopped");
 
-        assert_eq!(*runtime.calls.lock(), vec![("stopped".to_owned(), Some(id.clone())), ("stopped".to_owned(), None)]);
+        assert_eq!(
+            *runtime.calls.lock(),
+            vec![("stopped".to_owned(), Some(id.clone())), ("stopped".to_owned(), None)]
+        );
         assert_eq!(*spaces.retired.lock(), vec![id.clone()]);
 
         // Without a runtime (smart search off in this worker) the vectors still go.
         let bare = Arc::new(FakeSpaces::with(&[(&id, EmbeddingSpaceState::Active)]));
-        WorkerSmartSearchHooks::new(None, bare.clone()).stopped(Some(&id)).await.expect("stopped");
+        WorkerSmartSearchHooks::new(None, bare.clone())
+            .stopped(Some(&id))
+            .await
+            .expect("stopped");
         assert_eq!(*bare.retired.lock(), vec![id]);
     }
 
@@ -903,11 +950,19 @@ mod tests {
     async fn janitor_loop_survives_errors_and_stops() {
         let broken: StatusLoader = Arc::new(|| {
             Box::pin(async {
-                Err(DomainError { code: "no_such_table".into(), message: "no such table".into(), details: Default::default() })
+                Err(DomainError {
+                    code: "no_such_table".into(),
+                    message: "no such table".into(),
+                    details: Default::default(),
+                })
             })
         });
         let stop = CancellationToken::new();
-        let janitor = Arc::new(SmartSearchSpaceJanitor::with_interval(broken, Arc::new(FakeSpaces::default()), 0.01));
+        let janitor = Arc::new(SmartSearchSpaceJanitor::with_interval(
+            broken,
+            Arc::new(FakeSpaces::default()),
+            0.01,
+        ));
         let task = tokio::spawn({
             let janitor = janitor.clone();
             let stop = stop.clone();
@@ -915,7 +970,10 @@ mod tests {
         });
         tokio::time::sleep(Duration::from_millis(50)).await;
         stop.cancel();
-        tokio::time::timeout(Duration::from_secs(1), task).await.expect("stopped in time").expect("join");
+        tokio::time::timeout(Duration::from_secs(1), task)
+            .await
+            .expect("stopped in time")
+            .expect("join");
     }
 
     #[tokio::test]

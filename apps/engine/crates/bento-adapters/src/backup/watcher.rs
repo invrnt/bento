@@ -46,7 +46,10 @@ impl Default for WatchdogFolderWatcher {
 
 impl WatchdogFolderWatcher {
     pub fn new(factory: Option<WatcherFactory>) -> Self {
-        Self { factory, watches: Mutex::new(HashMap::new()) }
+        Self {
+            factory,
+            watches: Mutex::new(HashMap::new()),
+        }
     }
 
     pub fn watch(&self, source_id: &str, path: &str, on_change: FolderChangeCallback) -> Result<(), DomainError> {
@@ -62,13 +65,25 @@ impl WatchdogFolderWatcher {
         }
         .map_err(watch_error)?;
         // A missing folder or exhausted inotify watches fails here so the caller retries later.
-        watcher.watch(Path::new(path), RecursiveMode::Recursive).map_err(watch_error)?;
-        watches.insert(source_id.to_owned(), Watch { path: path.to_owned(), _watcher: watcher });
+        watcher
+            .watch(Path::new(path), RecursiveMode::Recursive)
+            .map_err(watch_error)?;
+        watches.insert(
+            source_id.to_owned(),
+            Watch {
+                path: path.to_owned(),
+                _watcher: watcher,
+            },
+        );
         Ok(())
     }
 
     pub fn unwatch(&self, source_id: &str) {
-        let removed = self.watches.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(source_id);
+        let removed = self
+            .watches
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(source_id);
         // Dropped outside the lock: stopping a backend thread may block briefly.
         drop(removed);
     }
@@ -81,8 +96,10 @@ impl WatchdogFolderWatcher {
     /// Source ids currently watched (for diagnostics and tests).
     pub fn watched(&self) -> Vec<(String, String)> {
         let watches = self.watches.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let mut result: Vec<(String, String)> =
-            watches.iter().map(|(source_id, watch)| (source_id.clone(), watch.path.clone())).collect();
+        let mut result: Vec<(String, String)> = watches
+            .iter()
+            .map(|(source_id, watch)| (source_id.clone(), watch.path.clone()))
+            .collect();
         result.sort();
         result
     }
@@ -118,7 +135,10 @@ pub fn changed_paths(event: &Event) -> Vec<String> {
         .iter()
         .filter(|path| !path.as_os_str().is_empty())
         .filter(|path| {
-            let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
             !is_ignored_name(&name)
         })
         .map(|path| path.to_string_lossy().into_owned())
@@ -171,16 +191,26 @@ mod tests {
     #[test]
     fn opens_and_reads_are_ignored_but_writes_are_not() {
         assert!(is_ignored_event(&EventKind::Access(AccessKind::Open(AccessMode::Any))));
-        assert!(is_ignored_event(&EventKind::Access(AccessKind::Close(AccessMode::Read))));
+        assert!(is_ignored_event(&EventKind::Access(AccessKind::Close(
+            AccessMode::Read
+        ))));
         assert!(is_ignored_event(&EventKind::Access(AccessKind::Read)));
-        assert!(!is_ignored_event(&EventKind::Access(AccessKind::Close(AccessMode::Write))));
+        assert!(!is_ignored_event(&EventKind::Access(AccessKind::Close(
+            AccessMode::Write
+        ))));
         assert!(!is_ignored_event(&EventKind::Create(CreateKind::File)));
     }
 
     #[test]
     fn renames_report_both_paths_and_skip_ignored_names() {
-        let renamed = event(EventKind::Modify(ModifyKind::Name(RenameMode::Both)), &["/p/a.jpg", "/p/b.jpg"]);
-        assert_eq!(changed_paths(&renamed), vec!["/p/a.jpg".to_owned(), "/p/b.jpg".to_owned()]);
+        let renamed = event(
+            EventKind::Modify(ModifyKind::Name(RenameMode::Both)),
+            &["/p/a.jpg", "/p/b.jpg"],
+        );
+        assert_eq!(
+            changed_paths(&renamed),
+            vec!["/p/a.jpg".to_owned(), "/p/b.jpg".to_owned()]
+        );
         let partial = event(EventKind::Create(CreateKind::File), &["/p/video.part", "/p/Thumbs.db"]);
         assert!(changed_paths(&partial).is_empty());
     }
@@ -190,7 +220,9 @@ mod tests {
         let watcher = WatchdogFolderWatcher::default();
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("missing");
-        let error = watcher.watch("src", missing.to_str().unwrap(), Arc::new(|_, _| {})).unwrap_err();
+        let error = watcher
+            .watch("src", missing.to_str().unwrap(), Arc::new(|_, _| {}))
+            .unwrap_err();
         assert_eq!(error.code, FOLDER_WATCH_FAILED);
         assert!(watcher.watched().is_empty());
     }
@@ -228,7 +260,9 @@ mod tests {
         let on_change: FolderChangeCallback = Arc::new(move |source_id, path| {
             let _ = sender.lock().unwrap().send((source_id, path));
         });
-        watcher.watch("photos", dir.path().to_str().unwrap(), on_change).unwrap();
+        watcher
+            .watch("photos", dir.path().to_str().unwrap(), on_change)
+            .unwrap();
         let file = dir.path().join("new.jpg");
         std::fs::write(&file, b"jpeg").unwrap();
         let expected = file.to_string_lossy().into_owned();

@@ -27,7 +27,12 @@ impl FakeRemotePartStore {
         Self { session }
     }
 
-    pub async fn upload_part(&self, layout: &VaultLayout, source: &Path, filename: &str) -> Result<RemotePart, DomainError> {
+    pub async fn upload_part(
+        &self,
+        layout: &VaultLayout,
+        source: &Path,
+        filename: &str,
+    ) -> Result<RemotePart, DomainError> {
         let channel_id = layout.files_channel_id;
         let options = PostMessageOptions {
             document: Some(
@@ -37,40 +42,65 @@ impl FakeRemotePartStore {
             ),
             ..PostMessageOptions::default()
         };
-        let message = self.session.call_as(move |cloud, actor| cloud.post_message(channel_id, &options, Some(actor))).await?;
+        let message = self
+            .session
+            .call_as(move |cloud, actor| cloud.post_message(channel_id, &options, Some(actor)))
+            .await?;
         let size_bytes = message.media.map(|media| media.size_bytes).unwrap_or(0);
-        Ok(RemotePart { channel_id, message_id: message.id, size_bytes })
+        Ok(RemotePart {
+            channel_id,
+            message_id: message.id,
+            size_bytes,
+        })
     }
 
     pub async fn download_part(&self, part: &RemotePart, destination: &Path) -> Result<PathBuf, DomainError> {
         let (channel_id, message_id) = (part.channel_id, part.message_id);
-        let path = self.session.call_as(move |cloud, actor| cloud.document_path(channel_id, message_id, Some(actor))).await?;
+        let path = self
+            .session
+            .call_as(move |cloud, actor| cloud.document_path(channel_id, message_id, Some(actor)))
+            .await?;
         let target = destination.to_path_buf();
         let copied = target.clone();
-        self.session.run(move |_| store::copy_file(&path, &copied).map_err(io_error)).await?;
+        self.session
+            .run(move |_| store::copy_file(&path, &copied).map_err(io_error))
+            .await?;
         Ok(target)
     }
 
     pub async fn read_part_range(&self, part: &RemotePart, offset: i64, length: i64) -> Result<Vec<u8>, DomainError> {
         if offset < 0 || length < 0 {
-            return Err(validation_failed("Range offset and length cannot be negative", Map::new()));
+            return Err(validation_failed(
+                "Range offset and length cannot be negative",
+                Map::new(),
+            ));
         }
         let (channel_id, message_id) = (part.channel_id, part.message_id);
-        let path = self.session.call_as(move |cloud, actor| cloud.document_path(channel_id, message_id, Some(actor))).await?;
-        self.session.run(move |_| read_range(&path, offset as u64, length as u64)).await
+        let path = self
+            .session
+            .call_as(move |cloud, actor| cloud.document_path(channel_id, message_id, Some(actor)))
+            .await?;
+        self.session
+            .run(move |_| read_range(&path, offset as u64, length as u64))
+            .await
     }
 
     pub async fn delete_parts(&self, parts: &[RemotePart]) -> Result<(), DomainError> {
         let actor = self.session.actor().await?;
         let mut by_channel: Vec<(i64, Vec<i64>)> = Vec::new();
         for part in parts {
-            match by_channel.iter_mut().find(|(channel_id, _)| *channel_id == part.channel_id) {
+            match by_channel
+                .iter_mut()
+                .find(|(channel_id, _)| *channel_id == part.channel_id)
+            {
                 Some((_, ids)) => ids.push(part.message_id),
                 None => by_channel.push((part.channel_id, vec![part.message_id])),
             }
         }
         for (channel_id, message_ids) in by_channel {
-            self.session.run(move |cloud| cloud.delete_messages(channel_id, &message_ids, Some(actor))).await?;
+            self.session
+                .run(move |cloud| cloud.delete_messages(channel_id, &message_ids, Some(actor)))
+                .await?;
         }
         Ok(())
     }
@@ -86,7 +116,12 @@ fn read_range(path: &Path, offset: u64, length: u64) -> Result<Vec<u8>, DomainEr
 
 #[async_trait]
 impl RemotePartStorePort for FakeRemotePartStore {
-    async fn upload_part(&self, layout: &VaultLayout, source: &Path, filename: &str) -> Result<RemotePart, DomainError> {
+    async fn upload_part(
+        &self,
+        layout: &VaultLayout,
+        source: &Path,
+        filename: &str,
+    ) -> Result<RemotePart, DomainError> {
         FakeRemotePartStore::upload_part(self, layout, source, filename).await
     }
     async fn download_part(&self, part: &RemotePart, destination: &Path) -> Result<PathBuf, DomainError> {

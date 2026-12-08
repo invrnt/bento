@@ -72,7 +72,11 @@ impl Album {
         if title.trim().is_empty() {
             return Err(DomainError::invalid("Album title is required"));
         }
-        Ok(Album { title: title.to_string(), updated_at: at, ..self.clone() })
+        Ok(Album {
+            title: title.to_string(),
+            updated_at: at,
+            ..self.clone()
+        })
     }
 
     pub fn add_asset(&self, asset_id: &str, at: DateTime<Utc>) -> Result<Album, DomainError> {
@@ -81,14 +85,27 @@ impl Album {
         }
         let mut asset_ids = self.asset_ids.clone();
         asset_ids.insert(asset_id.to_string());
-        Ok(Album { asset_ids, updated_at: at, ..self.clone() })
+        Ok(Album {
+            asset_ids,
+            updated_at: at,
+            ..self.clone()
+        })
     }
 
     pub fn remove_asset(&self, asset_id: &str, at: DateTime<Utc>) -> Album {
         let mut asset_ids = self.asset_ids.clone();
         asset_ids.remove(asset_id);
-        let cover = if self.cover_asset_id.as_deref() == Some(asset_id) { None } else { self.cover_asset_id.clone() };
-        Album { asset_ids, cover_asset_id: cover, updated_at: at, ..self.clone() }
+        let cover = if self.cover_asset_id.as_deref() == Some(asset_id) {
+            None
+        } else {
+            self.cover_asset_id.clone()
+        };
+        Album {
+            asset_ids,
+            cover_asset_id: cover,
+            updated_at: at,
+            ..self.clone()
+        }
     }
 
     pub fn with_cover(&self, asset_id: Option<&str>, at: DateTime<Utc>) -> Result<Album, DomainError> {
@@ -100,11 +117,19 @@ impl Album {
                 ));
             }
         }
-        Ok(Album { cover_asset_id: asset_id.map(str::to_string), updated_at: at, ..self.clone() })
+        Ok(Album {
+            cover_asset_id: asset_id.map(str::to_string),
+            updated_at: at,
+            ..self.clone()
+        })
     }
 
     pub fn mark_deleted(&self, at: DateTime<Utc>) -> Album {
-        Album { deleted_at: Some(at), updated_at: at, ..self.clone() }
+        Album {
+            deleted_at: Some(at),
+            updated_at: at,
+            ..self.clone()
+        }
     }
 }
 
@@ -189,7 +214,10 @@ impl TimelineFilterSpec {
             DomainError::validation_failed("Unknown timeline filter", crate::details! {"filter" => raw})
         })?;
         if kind.valued() != separator {
-            return Err(DomainError::validation_failed("Invalid timeline filter", crate::details! {"filter" => raw}));
+            return Err(DomainError::validation_failed(
+                "Invalid timeline filter",
+                crate::details! {"filter" => raw},
+            ));
         }
         TimelineFilterSpec::new(kind, if separator { Some(value.to_string()) } else { None })
     }

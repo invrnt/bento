@@ -178,7 +178,13 @@ impl RequestGate for LocalRequestGuard {
             .map(|value| latin1(value.as_bytes()))
             .and_then(|value| host_name(&value));
         if !host.is_some_and(|host| self.hosts.contains(&host)) {
-            return Some(reject(request, StatusCode::BAD_REQUEST, "host_not_allowed", "Host is not allowed", false));
+            return Some(reject(
+                request,
+                StatusCode::BAD_REQUEST,
+                "host_not_allowed",
+                "Host is not allowed",
+                false,
+            ));
         }
         if let Some(token) = &self.token {
             let accepted = bearer_credential(headers).is_some_and(|credential| compare_digest(&credential, token));
@@ -195,7 +201,11 @@ impl RequestGate for LocalRequestGuard {
             return None;
         }
         if !request.websocket && !SAFE_METHODS.contains(&request.method.as_str().to_ascii_uppercase().as_str()) {
-            let values: Vec<&[u8]> = headers.get_all(CLIENT_HEADER).iter().map(HeaderValue::as_bytes).collect();
+            let values: Vec<&[u8]> = headers
+                .get_all(CLIENT_HEADER)
+                .iter()
+                .map(HeaderValue::as_bytes)
+                .collect();
             if values != [CLIENT_HEADER_VALUE] {
                 return Some(reject(
                     request,
@@ -230,9 +240,13 @@ fn reject(request: &GateRequest<'_>, status: StatusCode, code: &str, message: &s
     let bytes = serde_json::to_vec(&body).unwrap_or_default();
     let mut response = Response::new(Body::from(bytes));
     *response.status_mut() = status;
-    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     if authenticate {
-        response.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        response
+            .headers_mut()
+            .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
     }
     response
 }
@@ -248,7 +262,11 @@ pub fn websocket_denial() -> Response {
 /// read the rejections).
 pub async fn gate_middleware(State(gate): State<Arc<dyn RequestGate>>, request: Request, next: Next) -> Response {
     let websocket = is_websocket_request(request.method(), request.headers());
-    let verdict = gate.check(&GateRequest { method: request.method(), headers: request.headers(), websocket });
+    let verdict = gate.check(&GateRequest {
+        method: request.method(),
+        headers: request.headers(),
+        websocket,
+    });
     match verdict {
         Some(rejection) => rejection.into_response(),
         None => next.run(request).await,
@@ -268,7 +286,10 @@ mod tests {
         let gate: Arc<dyn RequestGate> = Arc::new(gate);
         Router::new()
             .route("/api/health", get(|| async { "ok" }))
-            .route("/api/pairing/host", post(|| async { (StatusCode::SERVICE_UNAVAILABLE, "past the guard") }))
+            .route(
+                "/api/pairing/host",
+                post(|| async { (StatusCode::SERVICE_UNAVAILABLE, "past the guard") }),
+            )
             .route("/ws", get(|| async { "upgraded" }))
             .layer(axum::middleware::from_fn_with_state(gate, gate_middleware))
     }
@@ -287,7 +308,11 @@ mod tests {
     }
 
     async fn status(app: &Router, method: &str, uri: &str, headers: &[(&str, &str)]) -> StatusCode {
-        app.clone().oneshot(request(method, uri, headers)).await.unwrap().status()
+        app.clone()
+            .oneshot(request(method, uri, headers))
+            .await
+            .unwrap()
+            .status()
     }
 
     async fn json(response: Response) -> serde_json::Value {
@@ -300,7 +325,17 @@ mod tests {
         assert_eq!(host_name("LocalHost:8000").as_deref(), Some("localhost"));
         assert_eq!(host_name("[::1]:8000").as_deref(), Some("[::1]"));
         assert_eq!(host_name("[::1]").as_deref(), Some("[::1]"));
-        for malformed in ["", ":8000", "localhost:", "localhost:80a", "localhost:８０", "[::1", "::1", "[::1]x", "a:1:2"] {
+        for malformed in [
+            "",
+            ":8000",
+            "localhost:",
+            "localhost:80a",
+            "localhost:８０",
+            "[::1",
+            "::1",
+            "[::1]x",
+            "a:1:2",
+        ] {
             assert_eq!(host_name(malformed), None, "{malformed}");
         }
         assert_eq!(allowed_hosts_from_environ(&HashMap::new()), loopback_hosts());
@@ -314,27 +349,58 @@ mod tests {
     async fn unsafe_methods_need_the_web_client_header() {
         let app = app(LocalRequestGuard::new(loopback_hosts(), None));
         for method in ["POST", "PUT", "PATCH", "DELETE"] {
-            let response = app.clone().oneshot(request(method, "/api/pairing/host", &[])).await.unwrap();
+            let response = app
+                .clone()
+                .oneshot(request(method, "/api/pairing/host", &[]))
+                .await
+                .unwrap();
             assert_eq!(response.status(), StatusCode::FORBIDDEN, "{method}");
             let body = json(response).await;
             assert_eq!(body["error"]["code"], "csrf_header_missing");
             assert!(body["error"]["request_id"].as_str().is_some_and(|id| !id.is_empty()));
         }
-        assert_eq!(status(&app, "POST", "/api/pairing/host", &[("X-Bento-Client", "other")]).await, 403);
-        assert_eq!(status(&app, "POST", "/api/pairing/host", &[("X-Bento-Client", "web")]).await, 503);
+        assert_eq!(
+            status(&app, "POST", "/api/pairing/host", &[("X-Bento-Client", "other")]).await,
+            403
+        );
+        assert_eq!(
+            status(&app, "POST", "/api/pairing/host", &[("X-Bento-Client", "web")]).await,
+            503
+        );
         assert_eq!(status(&app, "GET", "/api/health", &[]).await, 200);
     }
 
     #[tokio::test]
     async fn loopback_hosts_are_allowed_and_others_rejected() {
         let app = app(LocalRequestGuard::new(loopback_hosts(), None));
-        for host in ["127.0.0.1:8000", "localhost:5173", "LOCALHOST", "[::1]:8000", "[::1]", "127.0.0.1"] {
-            assert_eq!(status(&app, "GET", "/api/health", &[("host", host)]).await, 200, "{host}");
+        for host in [
+            "127.0.0.1:8000",
+            "localhost:5173",
+            "LOCALHOST",
+            "[::1]:8000",
+            "[::1]",
+            "127.0.0.1",
+        ] {
+            assert_eq!(
+                status(&app, "GET", "/api/health", &[("host", host)]).await,
+                200,
+                "{host}"
+            );
             let headers = [("host", host), ("X-Bento-Client", "web")];
             assert_eq!(status(&app, "POST", "/api/pairing/host", &headers).await, 503, "{host}");
         }
-        for host in ["evil.example", "evil.example:8000", "127.0.0.1.evil.example", "localhost.", "0.0.0.0:8000"] {
-            let response = app.clone().oneshot(request("GET", "/api/health", &[("host", host)])).await.unwrap();
+        for host in [
+            "evil.example",
+            "evil.example:8000",
+            "127.0.0.1.evil.example",
+            "localhost.",
+            "0.0.0.0:8000",
+        ] {
+            let response = app
+                .clone()
+                .oneshot(request("GET", "/api/health", &[("host", host)]))
+                .await
+                .unwrap();
             assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{host}");
             assert_eq!(json(response).await["error"]["code"], "host_not_allowed");
         }
@@ -342,12 +408,22 @@ mod tests {
 
     #[tokio::test]
     async fn extra_hosts_come_from_the_environment() {
-        let environ = HashMap::from([(ALLOWED_HOSTS_ENV.to_string(), " nas.local , Bento.Home:8000,,".to_string())]);
+        let environ = HashMap::from([(
+            ALLOWED_HOSTS_ENV.to_string(),
+            " nas.local , Bento.Home:8000,,".to_string(),
+        )]);
         let app = app(LocalRequestGuard::new(allowed_hosts_from_environ(&environ), None));
         for host in ["nas.local", "nas.local:8000", "bento.home:9000"] {
-            assert_eq!(status(&app, "GET", "/api/health", &[("host", host)]).await, 200, "{host}");
+            assert_eq!(
+                status(&app, "GET", "/api/health", &[("host", host)]).await,
+                200,
+                "{host}"
+            );
         }
-        assert_eq!(status(&app, "GET", "/api/health", &[("host", "other.local")]).await, 400);
+        assert_eq!(
+            status(&app, "GET", "/api/health", &[("host", "other.local")]).await,
+            400
+        );
     }
 
     #[tokio::test]
@@ -356,21 +432,33 @@ mod tests {
         let wrong_suffix = format!("Bearer {API_TOKEN}x");
         let basic = format!("Basic {API_TOKEN}");
         for (method, path) in [("GET", "/api/health"), ("POST", "/api/pairing/host")] {
-            for authorization in [None, Some("Bearer wrong"), Some(basic.as_str()), Some(wrong_suffix.as_str()), Some("Bearer")]
-            {
+            for authorization in [
+                None,
+                Some("Bearer wrong"),
+                Some(basic.as_str()),
+                Some(wrong_suffix.as_str()),
+                Some("Bearer"),
+            ] {
                 let mut headers = vec![("X-Bento-Client", "web")];
                 if let Some(value) = authorization {
                     headers.push(("Authorization", value));
                 }
                 let response = app.clone().oneshot(request(method, path, &headers)).await.unwrap();
-                assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{method} {authorization:?}");
+                assert_eq!(
+                    response.status(),
+                    StatusCode::UNAUTHORIZED,
+                    "{method} {authorization:?}"
+                );
                 assert_eq!(response.headers()["www-authenticate"], "Bearer");
                 let body = json(response).await;
                 assert_eq!(body["error"]["code"], "api_token_required");
             }
         }
         let bearer = format!("Bearer {API_TOKEN}");
-        assert_eq!(status(&app, "GET", "/api/health", &[("Authorization", &bearer)]).await, 200);
+        assert_eq!(
+            status(&app, "GET", "/api/health", &[("Authorization", &bearer)]).await,
+            200
+        );
     }
 
     #[tokio::test]
@@ -378,11 +466,21 @@ mod tests {
         let app = app(LocalRequestGuard::new(loopback_hosts(), Some(API_TOKEN.to_string())));
         let bearer = format!("Bearer {API_TOKEN}");
         let lower = format!("bearer {API_TOKEN}");
-        assert_eq!(status(&app, "POST", "/api/pairing/host", &[("Authorization", &bearer)]).await, 503);
-        assert_eq!(status(&app, "POST", "/api/pairing/host", &[("authorization", &lower)]).await, 503);
+        assert_eq!(
+            status(&app, "POST", "/api/pairing/host", &[("Authorization", &bearer)]).await,
+            503
+        );
+        assert_eq!(
+            status(&app, "POST", "/api/pairing/host", &[("authorization", &lower)]).await,
+            503
+        );
         let response = app
             .clone()
-            .oneshot(request("GET", "/api/health", &[("Authorization", &bearer), ("host", "evil.example")]))
+            .oneshot(request(
+                "GET",
+                "/api/health",
+                &[("Authorization", &bearer), ("host", "evil.example")],
+            ))
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);

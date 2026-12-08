@@ -54,7 +54,9 @@ fn request_ttl(core: &PairingCore) -> chrono::Duration {
 
 impl PairingService {
     pub fn new(deps: PairingDeps) -> Self {
-        Self { core: PairingCore::new(deps) }
+        Self {
+            core: PairingCore::new(deps),
+        }
     }
 
     // Host (relay) -----------------------------------------------------------------------------
@@ -93,8 +95,11 @@ impl PairingService {
         let code = PairingCode::parse(code_text)?;
         let context = core.vault.require().await?;
         core.cancel_active(PairingRole::Host, Some(PairingTransport::Relay));
-        let channel: Channel =
-            Arc::from(core.relay.open_room(&code.nameplate, PairingRole::Host, Some(RoomMode::Join)).await?);
+        let channel: Channel = Arc::from(
+            core.relay
+                .open_room(&code.nameplate, PairingRole::Host, Some(RoomMode::Join))
+                .await?,
+        );
         let session = core.new_session(
             PairingRole::Host,
             PairingTransport::Relay,
@@ -118,7 +123,8 @@ impl PairingService {
         if session.role != PairingRole::Host || session.state() != PairingState::AwaitingApproval {
             return Err(state_conflict("This pairing cannot be approved now"));
         }
-        core.set(&session, PairingState::Approving, None).map_err(|_| state_conflict("This pairing cannot be approved now"))?;
+        core.set(&session, PairingState::Approving, None)
+            .map_err(|_| state_conflict("This pairing cannot be approved now"))?;
         session.push(Event::Command(CommandKind::Approve));
         Ok(core.view(&session))
     }
@@ -155,7 +161,8 @@ impl PairingService {
             return Err(state_conflict("This pairing cannot be confirmed now"));
         }
         session.data.lock().confirmed = true;
-        core.set(&session, PairingState::Approving, None).map_err(|_| state_conflict("This pairing cannot be confirmed now"))?;
+        core.set(&session, PairingState::Approving, None)
+            .map_err(|_| state_conflict("This pairing cannot be confirmed now"))?;
         session.push(Event::Command(CommandKind::Confirm));
         Ok(core.view(&session))
     }
@@ -194,8 +201,14 @@ impl PairingService {
         core.require_not_paired().await?;
         core.cancel_active(PairingRole::Guest, None);
         let channel: Channel = Arc::from(core.relay.open_room(&code.nameplate, PairingRole::Guest, None).await?);
-        let session =
-            core.new_session(PairingRole::Guest, PairingTransport::Relay, core.timeouts.session_ttl, None, None, false);
+        let session = core.new_session(
+            PairingRole::Guest,
+            PairingTransport::Relay,
+            core.timeouts.session_ttl,
+            None,
+            None,
+            false,
+        );
         session.data.lock().channel = Some(Arc::clone(&channel));
         let (flow_core, flow_session) = (core.arc(), Arc::clone(&session));
         core.start(
@@ -250,7 +263,10 @@ impl PairingService {
         core.prune();
         let login = core.account.status().await?;
         if !login.authorized() {
-            return Err(domain_error("telegram_not_authorized", "Sign in to Telegram before asking for access"));
+            return Err(domain_error(
+                "telegram_not_authorized",
+                "Sign in to Telegram before asking for access",
+            ));
         }
         core.require_not_paired().await?;
         let (layout, header) = core.discover_layout().await?;
@@ -262,8 +278,14 @@ impl PairingService {
         fields.insert("device_id".to_owned(), Value::from(identity.device_id.clone()));
         fields.insert("device_name".to_owned(), Value::from(info.name.clone()));
         fields.insert("platform".to_owned(), Value::from(info.platform.as_str()));
-        fields.insert("public_key".to_owned(), Value::from(b64url_encode(&identity.public_key)));
-        fields.insert("commitment".to_owned(), Value::from(keys.commitment(&identity.public_key, &request_id)));
+        fields.insert(
+            "public_key".to_owned(),
+            Value::from(b64url_encode(&identity.public_key)),
+        );
+        fields.insert(
+            "commitment".to_owned(),
+            Value::from(keys.commitment(&identity.public_key, &request_id)),
+        );
         let payload = fallback_payload(FallbackKind::Request, &request_id, fields);
         core.cancel_active(PairingRole::Guest, None);
         let reference = core.post_fallback(&layout, payload).await?;
@@ -279,14 +301,19 @@ impl PairingService {
             let mut data = session.data.lock();
             data.cleanup_layout = Some(layout.clone());
             data.cleanup_ids.insert(reference.message_id);
-            data.vault = Some(PairingVaultInfo { created_at: Some(header.created_at), devices_count: None });
+            data.vault = Some(PairingVaultInfo {
+                created_at: Some(header.created_at),
+                devices_count: None,
+            });
         }
         let (flow_core, flow_session) = (core.arc(), Arc::clone(&session));
         let message_id = reference.message_id;
         core.start(
             &session,
             Box::pin(async move {
-                flow_core.guest_fallback(flow_session, layout, header, keys, identity, request_id, message_id).await
+                flow_core
+                    .guest_fallback(flow_session, layout, header, keys, identity, request_id, message_id)
+                    .await
             }),
         );
         Ok(core.view(&session))
@@ -331,23 +358,38 @@ impl PairingService {
             let index = core.index.lock();
             match index.requests.get(request_id) {
                 Some(request) if !index.answered.contains(request_id) => request.clone(),
-                _ => return Err(pairing_error_with("pairing_request_not_found", "Pairing request not found")),
+                _ => {
+                    return Err(pairing_error_with(
+                        "pairing_request_not_found",
+                        "Pairing request not found",
+                    ));
+                }
             }
         };
         let remaining = (request.created_at + request_ttl(core) - core.clock_now()).num_milliseconds() as f64 / 1000.0;
         if remaining <= 0.0 {
             return Err(pairing_error("pairing_request_expired"));
         }
-        if let Err(error) = core.check_new_device(&request.device_id, &request.public_key, &context).await {
+        if let Err(error) = core
+            .check_new_device(&request.device_id, &request.public_key, &context)
+            .await
+        {
             if error.code == "pairing_device_removed" {
-                core.post_reject(&context.layout, request_id, Some(DEVICE_REMOVED_REASON)).await;
+                core.post_reject(&context.layout, request_id, Some(DEVICE_REMOVED_REASON))
+                    .await;
             }
             return Err(error);
         }
         let keys: FallbackKeys = Arc::from(core.crypto.fallback_keys());
         let mut offer_fields = Map::new();
         offer_fields.insert("eph_pub".to_owned(), Value::from(b64url_encode(&keys.public_key())));
-        let devices_count = core.devices.list(false).await?.iter().filter(|device| device.active()).count();
+        let devices_count = core
+            .devices
+            .list(false)
+            .await?
+            .iter()
+            .filter(|device| device.active())
+            .count();
         if devices_count > 0 {
             offer_fields.insert("devices".to_owned(), Value::from(devices_count as i64));
         }
@@ -359,8 +401,10 @@ impl PairingService {
             Some(request_id.to_owned()),
             false,
         );
-        session.data.lock().peer =
-            Some(PairingPeer { device_name: request.device_name.clone(), platform: request.platform.as_str().to_owned() });
+        session.data.lock().peer = Some(PairingPeer {
+            device_name: request.device_name.clone(),
+            platform: request.platform.as_str().to_owned(),
+        });
         let revealed = {
             let mut index = core.index.lock();
             index.subscribers.insert(request_id.to_owned(), Arc::clone(&session));
@@ -376,7 +420,10 @@ impl PairingService {
             return Ok(core.view(&session));
         }
         let offer = match core
-            .post_fallback(&context.layout, fallback_payload(FallbackKind::Offer, request_id, offer_fields))
+            .post_fallback(
+                &context.layout,
+                fallback_payload(FallbackKind::Offer, request_id, offer_fields),
+            )
             .await
         {
             Ok(offer) => offer,
@@ -392,7 +439,11 @@ impl PairingService {
         let offer_message_id = offer.message_id;
         core.start(
             &session,
-            Box::pin(async move { flow_core.host_fallback(flow_session, context, request, keys, offer_message_id).await }),
+            Box::pin(async move {
+                flow_core
+                    .host_fallback(flow_session, context, request, keys, offer_message_id)
+                    .await
+            }),
         );
         let _ = tokio::time::timeout(seconds(core.timeouts.review_wait), changed.changed()).await;
         Ok(core.view(&session))
@@ -416,7 +467,10 @@ impl PairingService {
         let context = core.vault.require().await?;
         let request = core.index.lock().requests.get(request_id).cloned();
         if request.is_none() && session.is_none() {
-            return Err(pairing_error_with("pairing_request_not_found", "Pairing request not found"));
+            return Err(pairing_error_with(
+                "pairing_request_not_found",
+                "Pairing request not found",
+            ));
         }
         core.post_reject(&context.layout, request_id, None).await;
         let session = match (session, request) {
@@ -498,7 +552,10 @@ mod tests {
     }
 
     fn host_options() -> UnitDeviceOptions {
-        UnitDeviceOptions { keyring: Some(keyring()), ..UnitDeviceOptions::default() }
+        UnitDeviceOptions {
+            keyring: Some(keyring()),
+            ..UnitDeviceOptions::default()
+        }
     }
 
     async fn until<F, Fut>(get: F, states: &[PairingState]) -> PairingView
@@ -528,17 +585,26 @@ mod tests {
         let host = make_unit_device(Arc::clone(&relay), host_options());
         let guest = make_unit_device(
             Arc::clone(&relay),
-            UnitDeviceOptions { authorized: false, name: "Nuevo · Linux".to_owned(), ..UnitDeviceOptions::default() },
+            UnitDeviceOptions {
+                authorized: false,
+                name: "Nuevo · Linux".to_owned(),
+                ..UnitDeviceOptions::default()
+            },
         );
         let guest_account = Arc::clone(&guest.account);
-        host.account.on_accept(Arc::new(move |_token: &[u8]| guest_account.set_authorized(true)));
+        host.account
+            .on_accept(Arc::new(move |_token: &[u8]| guest_account.set_authorized(true)));
 
         let hosted = host.service.host().await.unwrap();
         let code = hosted.session.code.clone().expect("the host shows its code");
         let joined = guest.service.join(&code.format()).await.unwrap();
         assert!(joined.session.code.is_none());
 
-        let waiting = until(|| host.service.get(&hosted.session.id), &[PairingState::AwaitingApproval]).await;
+        let waiting = until(
+            || host.service.get(&hosted.session.id),
+            &[PairingState::AwaitingApproval],
+        )
+        .await;
         assert_eq!(waiting.session.peer.as_ref().unwrap().device_name, "Nuevo · Linux");
         assert_eq!(waiting.session.sas.as_ref().map(Vec::len), Some(4));
         host.service.approve(&hosted.session.id).await.unwrap();
@@ -560,7 +626,15 @@ mod tests {
         let guest = make_unit_device(Arc::clone(&relay), UnitDeviceOptions::default());
         let hosted = host.service.host().await.unwrap();
         let code = hosted.session.code.clone().unwrap();
-        let wrong = format!("{}-{}", code.nameplate, if code.secret == "00000000" { "11111111" } else { "00000000" });
+        let wrong = format!(
+            "{}-{}",
+            code.nameplate,
+            if code.secret == "00000000" {
+                "11111111"
+            } else {
+                "00000000"
+            }
+        );
         let joined = guest.service.join(&wrong).await.unwrap();
         let failed = until(|| guest.service.get(&joined.session.id), &[PairingState::Failed]).await;
         assert_eq!(failed.session.error_code.as_deref(), Some("pairing_code_mismatch"));
@@ -575,8 +649,16 @@ mod tests {
         let host = make_unit_device(Arc::clone(&relay), host_options());
         let guest = make_unit_device(Arc::clone(&relay), UnitDeviceOptions::default());
         let hosted = host.service.host().await.unwrap();
-        let joined = guest.service.join(&hosted.session.code.clone().unwrap().format()).await.unwrap();
-        until(|| host.service.get(&hosted.session.id), &[PairingState::AwaitingApproval]).await;
+        let joined = guest
+            .service
+            .join(&hosted.session.code.clone().unwrap().format())
+            .await
+            .unwrap();
+        until(
+            || host.service.get(&hosted.session.id),
+            &[PairingState::AwaitingApproval],
+        )
+        .await;
         host.service.reject(&hosted.session.id).await.unwrap();
         until(|| host.service.get(&hosted.session.id), &[PairingState::Rejected]).await;
         until(|| guest.service.get(&joined.session.id), &[PairingState::Rejected]).await;
@@ -587,7 +669,13 @@ mod tests {
         let relay = Arc::new(MemoryRelay::default());
         let host = make_unit_device(
             Arc::clone(&relay),
-            UnitDeviceOptions { timeouts: PairingTimeouts { session_ttl: 0.1, ..unit_timeouts() }, ..host_options() },
+            UnitDeviceOptions {
+                timeouts: PairingTimeouts {
+                    session_ttl: 0.1,
+                    ..unit_timeouts()
+                },
+                ..host_options()
+            },
         );
         let hosted = host.service.host().await.unwrap();
         let expired = until(|| host.service.get(&hosted.session.id), &[PairingState::Expired]).await;
@@ -601,7 +689,13 @@ mod tests {
         let relay = Arc::new(MemoryRelay::default());
         let guest = make_unit_device(
             Arc::clone(&relay),
-            UnitDeviceOptions { timeouts: PairingTimeouts { step: 0.1, ..unit_timeouts() }, ..UnitDeviceOptions::default() },
+            UnitDeviceOptions {
+                timeouts: PairingTimeouts {
+                    step: 0.1,
+                    ..unit_timeouts()
+                },
+                ..UnitDeviceOptions::default()
+            },
         );
         let _host_channel = relay.open_room("K7Q2", PairingRole::Host, None).await.unwrap();
         let joined = guest.service.join("K7Q2-MXR9-T4WA").await.unwrap();
@@ -615,13 +709,25 @@ mod tests {
         let relay = Arc::new(MemoryRelay::default());
         let host = make_unit_device(Arc::clone(&relay), host_options());
         let hosted = host.service.host().await.unwrap();
-        assert_eq!(host.service.approve(&hosted.session.id).await.unwrap_err().code, "pairing_state_conflict");
-        assert_eq!(host.service.reject(&hosted.session.id).await.unwrap_err().code, "pairing_state_conflict");
-        assert_eq!(host.service.get("pair_missing").await.unwrap_err().code, "pairing_not_found");
+        assert_eq!(
+            host.service.approve(&hosted.session.id).await.unwrap_err().code,
+            "pairing_state_conflict"
+        );
+        assert_eq!(
+            host.service.reject(&hosted.session.id).await.unwrap_err().code,
+            "pairing_state_conflict"
+        );
+        assert_eq!(
+            host.service.get("pair_missing").await.unwrap_err().code,
+            "pairing_not_found"
+        );
         let cancelled = host.service.cancel(&hosted.session.id).await.unwrap();
         assert_eq!(cancelled.session.state, PairingState::Cancelled);
         assert!(cancelled.session.error_code.is_none());
-        assert_eq!(host.service.cancel(&hosted.session.id).await.unwrap().session.state, PairingState::Cancelled);
+        assert_eq!(
+            host.service.cancel(&hosted.session.id).await.unwrap().session.state,
+            PairingState::Cancelled
+        );
     }
 
     #[tokio::test]
@@ -631,12 +737,24 @@ mod tests {
         let first = host.service.host().await.unwrap();
         assert_eq!(relay.opened.lock().len(), 3);
         let second = host.service.host().await.unwrap();
-        assert_eq!(host.service.get(&first.session.id).await.unwrap().session.state, PairingState::Cancelled);
-        assert_eq!(host.service.get(&second.session.id).await.unwrap().session.state, PairingState::Waiting);
+        assert_eq!(
+            host.service.get(&first.session.id).await.unwrap().session.state,
+            PairingState::Cancelled
+        );
+        assert_eq!(
+            host.service.get(&second.session.id).await.unwrap().session.state,
+            PairingState::Waiting
+        );
         let exhausted = make_unit_device(Arc::new(MemoryRelay::new(99, true)), host_options());
-        assert_eq!(exhausted.service.host().await.unwrap_err().code, "pairing_relay_unavailable");
+        assert_eq!(
+            exhausted.service.host().await.unwrap_err().code,
+            "pairing_relay_unavailable"
+        );
         host.service.close().await;
-        assert_eq!(host.service.get(&second.session.id).await.unwrap().session.state, PairingState::Cancelled);
+        assert_eq!(
+            host.service.get(&second.session.id).await.unwrap().session.state,
+            PairingState::Cancelled
+        );
     }
 
     #[tokio::test]
@@ -645,8 +763,14 @@ mod tests {
         let locked = make_unit_device(Arc::clone(&relay), UnitDeviceOptions::default());
         assert_eq!(locked.service.host().await.unwrap_err().code, "vault_locked");
         let paired = make_unit_device(Arc::clone(&relay), host_options());
-        assert_eq!(paired.service.join("K7Q2-MXR9-T4WA").await.unwrap_err().code, "pairing_already_paired");
-        assert_eq!(locked.service.join("not a code").await.unwrap_err().code, "pairing_code_invalid");
+        assert_eq!(
+            paired.service.join("K7Q2-MXR9-T4WA").await.unwrap_err().code,
+            "pairing_already_paired"
+        );
+        assert_eq!(
+            locked.service.join("not a code").await.unwrap_err().code,
+            "pairing_code_invalid"
+        );
     }
 
     #[tokio::test]
@@ -666,8 +790,15 @@ mod tests {
         let shown = guest.service.show_code().await.unwrap();
         let code = shown.session.code.clone().expect("the new device shows its code");
         let added = host.service.add_device(&code.format()).await.unwrap();
-        assert!(added.session.code.is_none(), "a host that scanned the code never echoes it");
-        until(|| host.service.get(&added.session.id), &[PairingState::AwaitingApproval]).await;
+        assert!(
+            added.session.code.is_none(),
+            "a host that scanned the code never echoes it"
+        );
+        until(
+            || host.service.get(&added.session.id),
+            &[PairingState::AwaitingApproval],
+        )
+        .await;
         host.service.approve(&added.session.id).await.unwrap();
         until(|| guest.service.get(&shown.session.id), &[PairingState::Completed]).await;
         assert_eq!(guest.vault.keyring(), host.vault.keyring());
@@ -676,7 +807,13 @@ mod tests {
     fn removed_device(device_id: &str, public_key: &[u8]) -> Device {
         Device {
             removed_at: Some(Utc::now()),
-            ..Device::new(device_id, "Viejo", DevicePlatform::Linux, b64url_encode(public_key), Utc::now())
+            ..Device::new(
+                device_id,
+                "Viejo",
+                DevicePlatform::Linux,
+                b64url_encode(public_key),
+                Utc::now(),
+            )
         }
     }
 
@@ -687,7 +824,10 @@ mod tests {
             let sync_state = Arc::new(MemorySyncState::default());
             let host = make_unit_device(
                 Arc::clone(&relay),
-                UnitDeviceOptions { sync_state: Some(Arc::clone(&sync_state)), ..host_options() },
+                UnitDeviceOptions {
+                    sync_state: Some(Arc::clone(&sync_state)),
+                    ..host_options()
+                },
             );
             let guest = make_unit_device(Arc::clone(&relay), UnitDeviceOptions::default());
             let identity = guest.vault.identity();
@@ -703,21 +843,41 @@ mod tests {
                 _ => {}
             }
             let hosted = host.service.host().await.unwrap();
-            let joined = guest.service.join(&hosted.session.code.clone().unwrap().format()).await.unwrap();
+            let joined = guest
+                .service
+                .join(&hosted.session.code.clone().unwrap().format())
+                .await
+                .unwrap();
             if known_as == "removed_while_approving" {
-                until(|| host.service.get(&hosted.session.id), &[PairingState::AwaitingApproval]).await;
+                until(
+                    || host.service.get(&hosted.session.id),
+                    &[PairingState::AwaitingApproval],
+                )
+                .await;
                 host.devices.save(&removed).await.unwrap();
                 host.service.approve(&hosted.session.id).await.unwrap();
             }
             let failed = until(|| host.service.get(&hosted.session.id), &[PairingState::Failed]).await;
-            assert_eq!(failed.session.error_code.as_deref(), Some("pairing_device_removed"), "{known_as}");
+            assert_eq!(
+                failed.session.error_code.as_deref(),
+                Some("pairing_device_removed"),
+                "{known_as}"
+            );
             let told = until(|| guest.service.get(&joined.session.id), &[PairingState::Failed]).await;
-            assert_eq!(told.session.error_code.as_deref(), Some("pairing_device_removed"), "{known_as}");
+            assert_eq!(
+                told.session.error_code.as_deref(),
+                Some("pairing_device_removed"),
+                "{known_as}"
+            );
             assert!(guest.vault.installed.lock().is_empty());
             if known_as == "remembered_by_keys_message" {
                 assert!(host.devices.item(&identity.device_id).is_none());
             } else {
-                assert_eq!(host.devices.item(&identity.device_id), Some(removed), "pairing never clears removed_at");
+                assert_eq!(
+                    host.devices.item(&identity.device_id),
+                    Some(removed),
+                    "pairing never clears removed_at"
+                );
             }
         }
     }
@@ -729,7 +889,9 @@ mod tests {
             created_at: Utc::now(),
             layout: layout(),
             current_epoch: keyring.current_epoch,
-            recovery: crypto.wrap_for_recovery(keyring, &crypto.generate_recovery_code()).unwrap(),
+            recovery: crypto
+                .wrap_for_recovery(keyring, &crypto.generate_recovery_code())
+                .unwrap(),
             snapshot: None,
             mac: None,
         };
@@ -743,7 +905,10 @@ mod tests {
         let host_keyring = keyring();
         let host = make_unit_device(
             Arc::clone(&relay),
-            UnitDeviceOptions { keyring: Some(host_keyring.clone()), ..UnitDeviceOptions::default() },
+            UnitDeviceOptions {
+                keyring: Some(host_keyring.clone()),
+                ..UnitDeviceOptions::default()
+            },
         );
         *host.transport.header_text.lock() = Some(pinned_header(&host_keyring));
         let guest = make_unit_device(
@@ -764,17 +929,30 @@ mod tests {
         host.service.review_request(&requests[0].id).await.unwrap();
         let host_session_id = host.service.core.request_session(&requests[0].id).unwrap().id.clone();
         let host_view = until(|| host.service.get(&host_session_id), &[PairingState::AwaitingApproval]).await;
-        let guest_view = until(|| guest.service.get(&requested.session.id), &[PairingState::AwaitingApproval]).await;
-        assert_eq!(host_view.session.sas, guest_view.session.sas, "both devices show the same emojis");
+        let guest_view = until(
+            || guest.service.get(&requested.session.id),
+            &[PairingState::AwaitingApproval],
+        )
+        .await;
+        assert_eq!(
+            host_view.session.sas, guest_view.session.sas,
+            "both devices show the same emojis"
+        );
 
         host.service.approve_request(&requests[0].id).await.unwrap();
         until(|| host.service.get(&host_view.session.id), &[PairingState::Completed]).await;
-        assert!(guest.vault.installed.lock().is_empty(), "no grant is opened before the user confirms");
+        assert!(
+            guest.vault.installed.lock().is_empty(),
+            "no grant is opened before the user confirms"
+        );
         guest.service.confirm(&requested.session.id).await.unwrap();
         until(|| guest.service.get(&requested.session.id), &[PairingState::Completed]).await;
         assert_eq!(guest.vault.keyring(), Some(host_keyring));
         assert!(host.service.list_requests().await.unwrap().is_empty());
-        assert!(!host.transport.deleted.lock().is_empty(), "the guest cleans up its pairing messages");
+        assert!(
+            !host.transport.deleted.lock().is_empty(),
+            "the guest cleans up its pairing messages"
+        );
     }
 
     #[tokio::test]
@@ -783,12 +961,18 @@ mod tests {
         let host_keyring = keyring();
         let host = make_unit_device(
             Arc::clone(&relay),
-            UnitDeviceOptions { keyring: Some(host_keyring.clone()), ..UnitDeviceOptions::default() },
+            UnitDeviceOptions {
+                keyring: Some(host_keyring.clone()),
+                ..UnitDeviceOptions::default()
+            },
         );
         *host.transport.header_text.lock() = Some(pinned_header(&host_keyring));
         let guest = make_unit_device(
             Arc::clone(&relay),
-            UnitDeviceOptions { transport: Some(Arc::clone(&host.transport)), ..UnitDeviceOptions::default() },
+            UnitDeviceOptions {
+                transport: Some(Arc::clone(&host.transport)),
+                ..UnitDeviceOptions::default()
+            },
         );
         let requested = guest.service.request_access().await.unwrap();
         let requests = host.service.list_requests().await.unwrap();
@@ -796,7 +980,11 @@ mod tests {
         assert_eq!(rejected.session.state, PairingState::Rejected);
         until(|| guest.service.get(&requested.session.id), &[PairingState::Rejected]).await;
         assert_eq!(
-            host.service.reject_request("r_unknown_request_id").await.unwrap_err().code,
+            host.service
+                .reject_request("r_unknown_request_id")
+                .await
+                .unwrap_err()
+                .code,
             "pairing_request_not_found"
         );
     }
@@ -805,8 +993,14 @@ mod tests {
     async fn signed_out_guests_cannot_request_access() {
         let guest = make_unit_device(
             Arc::new(MemoryRelay::default()),
-            UnitDeviceOptions { authorized: false, ..UnitDeviceOptions::default() },
+            UnitDeviceOptions {
+                authorized: false,
+                ..UnitDeviceOptions::default()
+            },
         );
-        assert_eq!(guest.service.request_access().await.unwrap_err().code, "telegram_not_authorized");
+        assert_eq!(
+            guest.service.request_access().await.unwrap_err().code,
+            "telegram_not_authorized"
+        );
     }
 }

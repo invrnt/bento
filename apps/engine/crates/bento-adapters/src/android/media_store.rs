@@ -11,15 +11,14 @@ use serde_json::Value;
 
 use bento_domain::backup::{BackupSuggestion, BackupSuggestionKind, MediaAccess, MediaBucket, MediaItem};
 use bento_domain::errors::DomainError;
-use bento_domain::media_buckets::{classify_bucket, BucketKind, RECOMMENDED_BUCKET_KINDS};
+use bento_domain::media_buckets::{BucketKind, RECOMMENDED_BUCKET_KINDS, classify_bucket};
 use bento_ports::backup::{
     BackupSuggestionsPort, FolderChangeCallback, FolderWatcherPort, MediaChanges, MediaItemIter, MediaLibraryPort,
     MediaRead,
 };
 
 use crate::android::bridge::{
-    adopt_descriptor, call, call_json, json_int, json_str, json_str_or_empty, json_truthy, BridgeError,
-    BridgeException,
+    BridgeError, BridgeException, adopt_descriptor, call, call_json, json_int, json_str, json_str_or_empty, json_truthy,
 };
 
 pub const SCAN_PAGE: i64 = 500;
@@ -101,7 +100,13 @@ impl BridgeMediaLibrary {
 
     /// Every visible item of the bucket, one bridge page at a time.
     pub fn scan(&self, bucket_id: &str) -> ScanPages<'_> {
-        ScanPages { library: self, bucket_id: bucket_id.to_string(), after: 0, page: Vec::new(), done: false }
+        ScanPages {
+            library: self,
+            bucket_id: bucket_id.to_string(),
+            after: 0,
+            page: Vec::new(),
+            done: false,
+        }
     }
 
     fn scan_page(&self, bucket_id: &str, after: i64) -> Result<(Vec<MediaItem>, Option<i64>), BridgeError> {
@@ -122,7 +127,9 @@ impl BridgeMediaLibrary {
         let Value::Object(page) = page else {
             return Err(BridgeError::io("media_changes returned malformed JSON"));
         };
-        let generation = json_int(page.get("generation")).unwrap_or(since_generation).max(since_generation);
+        let generation = json_int(page.get("generation"))
+            .unwrap_or(since_generation)
+            .max(since_generation);
         let deleted_ids = match page.get("deleted_ids") {
             Some(Value::Array(values)) => values.iter().filter(|value| !value.is_null()).map(json_str).collect(),
             _ => Vec::new(),
@@ -158,7 +165,8 @@ impl BridgeMediaLibrary {
         if descriptor < 0 {
             return Err(BridgeError::io("openFd returned no descriptor"));
         }
-        let file = adopt_descriptor(descriptor).map_err(|_| BridgeError::io("openFd returned an invalid descriptor"))?;
+        let file =
+            adopt_descriptor(descriptor).map_err(|_| BridgeError::io("openFd returned an invalid descriptor"))?;
         Ok(BufReader::with_capacity(OPEN_BUFFER_BYTES, file))
     }
 }
@@ -217,8 +225,16 @@ pub fn media_item(raw: &Value) -> Option<MediaItem> {
     Some(MediaItem {
         uri: uri.to_string(),
         bucket_id: json_str_or_empty(raw.get("bucket_id")),
-        display_name: if display_name.is_empty() { media_id.clone() } else { display_name },
-        mime_type: if mime_type.is_empty() { "application/octet-stream".to_string() } else { mime_type },
+        display_name: if display_name.is_empty() {
+            media_id.clone()
+        } else {
+            display_name
+        },
+        mime_type: if mime_type.is_empty() {
+            "application/octet-stream".to_string()
+        } else {
+            mime_type
+        },
         size_bytes: json_int(raw.get("size_bytes")).unwrap_or(0),
         generation: json_int(raw.get("generation")).unwrap_or(0),
         date_taken_ms: json_int(raw.get("date_taken_ms")),
@@ -346,7 +362,9 @@ impl MediaStoreWatcher {
     }
 
     pub fn watch(&self, source_id: &str, path: &str, on_change: FolderChangeCallback) {
-        self.watches.lock().insert(source_id.to_string(), (path.to_string(), on_change));
+        self.watches
+            .lock()
+            .insert(source_id.to_string(), (path.to_string(), on_change));
     }
 
     pub fn unwatch(&self, source_id: &str) {
@@ -423,11 +441,18 @@ pub(crate) mod tests {
 
     impl FakeMediaStoreSource {
         pub(crate) fn new(root: PathBuf) -> Self {
-            Self { root, buckets: Mutex::default(), items: Mutex::default(), calls: Mutex::default() }
+            Self {
+                root,
+                buckets: Mutex::default(),
+                items: Mutex::default(),
+                calls: Mutex::default(),
+            }
         }
 
         pub(crate) fn add_bucket(&self, bucket_id: &str, name: &str, relative_path: &str) {
-            self.buckets.lock().push((bucket_id.into(), name.into(), relative_path.into()));
+            self.buckets
+                .lock()
+                .push((bucket_id.into(), name.into(), relative_path.into()));
         }
 
         pub(crate) fn add(&self, bucket_id: &str, name: &str, content: &[u8]) -> i64 {
@@ -450,7 +475,12 @@ pub(crate) mod tests {
         }
 
         fn relative_path(&self, bucket_id: &str) -> String {
-            self.buckets.lock().iter().find(|bucket| bucket.0 == bucket_id).map(|b| b.2.clone()).unwrap_or_default()
+            self.buckets
+                .lock()
+                .iter()
+                .find(|bucket| bucket.0 == bucket_id)
+                .map(|b| b.2.clone())
+                .unwrap_or_default()
         }
 
         fn item_json(&self, item: &FakeItem) -> Value {
@@ -497,24 +527,36 @@ pub(crate) mod tests {
                 .filter(|item| item.bucket == bucket_id && item.id > after)
                 .take(limit as usize)
                 .collect();
-            let next_after = if page.len() as i64 == limit { page.last().map(|item| item.id) } else { None };
+            let next_after = if page.len() as i64 == limit {
+                page.last().map(|item| item.id)
+            } else {
+                None
+            };
             let rendered: Vec<Value> = page.iter().map(|item| self.item_json(item)).collect();
             Ok(json!({"items": rendered, "next_after": next_after}).to_string())
         }
 
         fn media_changes(&self, since_generation: i64) -> Result<String, BridgeException> {
             let items = self.items.lock();
-            let changed: Vec<Value> =
-                items.iter().filter(|item| item.id > since_generation).map(|item| self.item_json(item)).collect();
+            let changed: Vec<Value> = items
+                .iter()
+                .filter(|item| item.id > since_generation)
+                .map(|item| self.item_json(item))
+                .collect();
             let generation = items.iter().map(|item| item.id).max().unwrap_or(since_generation);
-            Ok(json!({"generation": generation, "volume_version": "v1", "items": changed, "deleted_ids": []})
-                .to_string())
+            Ok(
+                json!({"generation": generation, "volume_version": "v1", "items": changed, "deleted_ids": []})
+                    .to_string(),
+            )
         }
 
         fn exists(&self, ids_json: String) -> Result<String, BridgeException> {
             let ids: Vec<i64> = serde_json::from_str(&ids_json).map_err(|_| BridgeException::new("io", ""))?;
             let items = self.items.lock();
-            let present: Vec<i64> = ids.into_iter().filter(|id| items.iter().any(|item| item.id == *id)).collect();
+            let present: Vec<i64> = ids
+                .into_iter()
+                .filter(|id| items.iter().any(|item| item.id == *id))
+                .collect();
             Ok(json!(present).to_string())
         }
 
@@ -523,7 +565,10 @@ pub(crate) mod tests {
             use std::os::fd::IntoRawFd;
             let id: i64 = uri.rsplit('/').next().and_then(|id| id.parse().ok()).unwrap_or(-1);
             let items = self.items.lock();
-            let item = items.iter().find(|item| item.id == id).ok_or_else(|| BridgeException::new("not_found", ""))?;
+            let item = items
+                .iter()
+                .find(|item| item.id == id)
+                .ok_or_else(|| BridgeException::new("not_found", ""))?;
             let file = std::fs::File::open(&item.path).map_err(|_| BridgeException::new("io", ""))?;
             Ok(i64::from(file.into_raw_fd()))
         }
@@ -540,11 +585,24 @@ pub(crate) mod tests {
         let bridge = Arc::new(FakeMediaStoreSource::new(dir.path().to_path_buf()));
         bridge.add_bucket("cam", "Camera", "DCIM/Camera/");
         bridge.add_bucket("dl", "Download", "Download/");
-        let ids: Vec<i64> = (0..7).map(|index| bridge.add("cam", &format!("IMG_{index}.jpg"), format!("photo {index}").as_bytes())).collect();
+        let ids: Vec<i64> = (0..7)
+            .map(|index| bridge.add("cam", &format!("IMG_{index}.jpg"), format!("photo {index}").as_bytes()))
+            .collect();
         let library = Arc::new(BridgeMediaLibrary::with_page_size(bridge.clone(), 3));
         let items: Vec<MediaItem> = library.scan("cam").collect::<Result<_, _>>().unwrap();
-        assert_eq!(items.iter().map(|item| item.media_id.clone()).collect::<Vec<_>>(), ids.iter().map(|id| id.to_string()).collect::<Vec<_>>());
-        assert_eq!(bridge.calls.lock().iter().filter(|call| call.starts_with("scan:cam")).count(), 3);
+        assert_eq!(
+            items.iter().map(|item| item.media_id.clone()).collect::<Vec<_>>(),
+            ids.iter().map(|id| id.to_string()).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            bridge
+                .calls
+                .lock()
+                .iter()
+                .filter(|call| call.starts_with("scan:cam"))
+                .count(),
+            3
+        );
         assert_eq!(items[0].generation, ids[0]);
         assert_eq!(items[0].relative_path, "DCIM/Camera/");
         bridge.remove(ids[0]);
@@ -559,7 +617,10 @@ pub(crate) mod tests {
         assert!(library.access().unwrap().location);
         let buckets = library.buckets().unwrap();
         assert_eq!(
-            buckets.iter().map(|bucket| (bucket.name.clone(), bucket.count)).collect::<Vec<_>>(),
+            buckets
+                .iter()
+                .map(|bucket| (bucket.name.clone(), bucket.count))
+                .collect::<Vec<_>>(),
             vec![("Camera".to_string(), 6), ("Download".to_string(), 0)]
         );
         let expected_size: i64 = (1..7).map(|index| format!("photo {index}").len() as i64).sum();
@@ -623,7 +684,10 @@ pub(crate) mod tests {
         let watcher = MediaStoreWatcher::new();
         let changes = Arc::new(Mutex::new(Vec::new()));
         watcher.watch(MEDIA_SYNC_PATH, MEDIA_SYNC_PATH, recorder(&changes));
-        assert_eq!(watcher.notify(Some(&HashSet::from(["new-camera-bucket".to_string()]))), 1);
+        assert_eq!(
+            watcher.notify(Some(&HashSet::from(["new-camera-bucket".to_string()]))),
+            1
+        );
         assert_eq!(watcher.notify(None), 1);
         assert_eq!(changes.lock().len(), 2);
     }

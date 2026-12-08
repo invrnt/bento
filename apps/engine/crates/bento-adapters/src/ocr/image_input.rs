@@ -10,7 +10,7 @@ use std::path::Path;
 use bento_domain::errors::DomainError;
 use image::DynamicImage;
 
-use crate::media::image_formats::{identify, open_formats, open_image, ImageOpenError};
+use crate::media::image_formats::{ImageOpenError, identify, open_formats, open_image};
 use crate::media::runtime_error;
 
 pub const UNIDENTIFIED_MEDIA_TYPE: &str = "application/octet-stream";
@@ -34,7 +34,10 @@ pub fn ensure_ocr_image_format(path: &Path) -> Result<(), DomainError> {
 pub fn load_ocr_image(path: &Path) -> Result<DynamicImage, DomainError> {
     let image = open_image(path, &open_formats(), true).map_err(open_error)?.image;
     Ok(match image {
-        DynamicImage::ImageRgb8(_) | DynamicImage::ImageRgba8(_) | DynamicImage::ImageLuma8(_) | DynamicImage::ImageLumaA8(_) => image,
+        DynamicImage::ImageRgb8(_)
+        | DynamicImage::ImageRgba8(_)
+        | DynamicImage::ImageLuma8(_)
+        | DynamicImage::ImageLumaA8(_) => image,
         other if other.color().has_alpha() => DynamicImage::ImageRgba8(other.to_rgba8()),
         other => DynamicImage::ImageRgb8(other.to_rgb8()),
     })
@@ -64,7 +67,9 @@ mod tests {
     fn sixteen_bit_images_become_a_mode_the_engine_understands() {
         let dir = temp_dir();
         let path = dir.join("deep.png");
-        image::ImageBuffer::<image::Rgba<u16>, Vec<u16>>::new(4, 4).save(&path).unwrap();
+        image::ImageBuffer::<image::Rgba<u16>, Vec<u16>>::new(4, 4)
+            .save(&path)
+            .unwrap();
         assert!(matches!(load_ocr_image(&path).unwrap(), DynamicImage::ImageRgba8(_)));
         std::fs::remove_dir_all(dir).ok();
     }

@@ -13,9 +13,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::errors::DomainError;
-use crate::str_enum;
 use crate::search_terms::{py_splitlines, py_strip};
 use crate::security::RecoveryWrap;
+use crate::str_enum;
 use crate::sync_codec::{py_eq_int, py_float_repr, py_int, py_str};
 
 pub const VAULT_HEADER_MARKER: &str = "vault-header";
@@ -56,7 +56,10 @@ str_enum! {
 
 /// The title of the channel of `role` (`CHANNEL_TITLES`).
 pub fn channel_title(role: VaultChannelRole) -> &'static str {
-    CHANNEL_TITLES.iter().find(|(key, _)| *key == role).map_or(VAULT_TITLE_PREFIX, |(_, title)| title)
+    CHANNEL_TITLES
+        .iter()
+        .find(|(key, _)| *key == role)
+        .map_or(VAULT_TITLE_PREFIX, |(_, title)| title)
 }
 
 pub fn channel_marker(role: VaultChannelRole, vault_id: &str) -> String {
@@ -90,9 +93,7 @@ pub struct VaultChannelCandidate {
 /// Discovery rules: creator-owned channels titled `Bento…` whose about carries a marker; complete vaults only.
 ///
 /// The first candidate wins when a role is duplicated; layouts keep the order in which vaults were first seen.
-pub fn discover_vault_layouts<'a>(
-    candidates: impl IntoIterator<Item = &'a VaultChannelCandidate>,
-) -> Vec<VaultLayout> {
+pub fn discover_vault_layouts<'a>(candidates: impl IntoIterator<Item = &'a VaultChannelCandidate>) -> Vec<VaultLayout> {
     let mut order: Vec<String> = Vec::new();
     let mut roles: HashMap<String, HashMap<VaultChannelRole, i64>> = HashMap::new();
     for candidate in candidates {
@@ -105,7 +106,11 @@ pub fn discover_vault_layouts<'a>(
         if !roles.contains_key(&vault_id) {
             order.push(vault_id.clone());
         }
-        roles.entry(vault_id).or_default().entry(role).or_insert(candidate.channel_id);
+        roles
+            .entry(vault_id)
+            .or_default()
+            .entry(role)
+            .or_insert(candidate.channel_id);
     }
     order
         .into_iter()
@@ -179,7 +184,9 @@ impl VaultHeader {
         payload.insert("recovery".into(), Value::Object(recovery_payload(&self.recovery)));
         payload.insert(
             "snapshot".into(),
-            self.snapshot.as_ref().map_or(Value::Null, |snapshot| Value::Object(snapshot_payload(snapshot))),
+            self.snapshot
+                .as_ref()
+                .map_or(Value::Null, |snapshot| Value::Object(snapshot_payload(snapshot))),
         );
         payload
     }
@@ -241,7 +248,15 @@ impl VaultHeader {
             Some(Value::String(mac)) => Some(mac.clone()),
             Some(_) => return None,
         };
-        Some(Self { vault_id, created_at, layout, current_epoch, recovery, snapshot, mac })
+        Some(Self {
+            vault_id,
+            created_at,
+            layout,
+            current_epoch,
+            recovery,
+            snapshot,
+            mac,
+        })
     }
 }
 
@@ -316,14 +331,21 @@ impl VaultCreationProgress {
     pub fn started() -> Self {
         Self {
             state: VaultCreationState::Running,
-            steps: VaultCreationStep::ALL.iter().map(|step| (*step, VaultCreationState::Pending)).collect(),
+            steps: VaultCreationStep::ALL
+                .iter()
+                .map(|step| (*step, VaultCreationState::Pending))
+                .collect(),
             error_code: None,
         }
     }
 
     pub fn mark(&self, step: VaultCreationStep, state: VaultCreationState) -> Self {
         Self {
-            steps: self.steps.iter().map(|(name, value)| (*name, if *name == step { state } else { *value })).collect(),
+            steps: self
+                .steps
+                .iter()
+                .map(|(name, value)| (*name, if *name == step { state } else { *value }))
+                .collect(),
             ..self.clone()
         }
     }
@@ -331,7 +353,11 @@ impl VaultCreationProgress {
     pub fn finished(&self) -> Self {
         Self {
             state: VaultCreationState::Done,
-            steps: self.steps.iter().map(|(name, _)| (*name, VaultCreationState::Done)).collect(),
+            steps: self
+                .steps
+                .iter()
+                .map(|(name, _)| (*name, VaultCreationState::Done))
+                .collect(),
             ..self.clone()
         }
     }
@@ -341,10 +367,21 @@ impl VaultCreationProgress {
             .steps
             .iter()
             .map(|(name, value)| {
-                (*name, if *value == VaultCreationState::Running { VaultCreationState::Failed } else { *value })
+                (
+                    *name,
+                    if *value == VaultCreationState::Running {
+                        VaultCreationState::Failed
+                    } else {
+                        *value
+                    },
+                )
             })
             .collect();
-        Self { state: VaultCreationState::Failed, steps, error_code: Some(error_code.into()) }
+        Self {
+            state: VaultCreationState::Failed,
+            steps,
+            error_code: Some(error_code.into()),
+        }
     }
 }
 
@@ -366,7 +403,10 @@ fn recovery_payload(recovery: &RecoveryWrap) -> Map<String, Value> {
 fn snapshot_payload(snapshot: &SnapshotPointer) -> Map<String, Value> {
     let mut payload = Map::new();
     payload.insert("message_id".into(), Value::from(snapshot.message_id));
-    payload.insert("covers_through_message_id".into(), Value::from(snapshot.covers_through_message_id));
+    payload.insert(
+        "covers_through_message_id".into(),
+        Value::from(snapshot.covers_through_message_id),
+    );
     payload.insert("created_at".into(), Value::from(isoformat(&snapshot.created_at)));
     // Omitted only for pointers written before the field existed, so their MAC still verifies.
     if let Some(sha256) = &snapshot.sha256 {
@@ -443,7 +483,11 @@ fn parse_offset(text: &str) -> Option<FixedOffset> {
         match rest.len() {
             2 => (parse_fixed_digits(rest)?, 0, 0),
             4 => (parse_fixed_digits(&rest[..2])?, parse_fixed_digits(&rest[2..])?, 0),
-            6 => (parse_fixed_digits(&rest[..2])?, parse_fixed_digits(&rest[2..4])?, parse_fixed_digits(&rest[4..])?),
+            6 => (
+                parse_fixed_digits(&rest[..2])?,
+                parse_fixed_digits(&rest[2..4])?,
+                parse_fixed_digits(&rest[4..])?,
+            ),
             _ => return None,
         }
     };
@@ -461,7 +505,11 @@ fn parse_time(text: &str) -> Option<NaiveTime> {
     let parts: Vec<&str> = if clock.contains(':') {
         clock.split(':').collect()
     } else {
-        clock.as_bytes().chunks(2).map(|chunk| std::str::from_utf8(chunk).unwrap_or("")).collect()
+        clock
+            .as_bytes()
+            .chunks(2)
+            .map(|chunk| std::str::from_utf8(chunk).unwrap_or(""))
+            .collect()
     };
     if parts.is_empty() || parts.len() > 3 || parts.iter().any(|part| part.len() != 2) {
         return None;
@@ -520,12 +568,22 @@ pub struct JsonDumpOptions {
 
 impl JsonDumpOptions {
     /// `json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))`.
-    pub const CANONICAL: Self = Self { sort_keys: true, ensure_ascii: false, item_separator: ",", key_separator: ":" };
+    pub const CANONICAL: Self = Self {
+        sort_keys: true,
+        ensure_ascii: false,
+        item_separator: ",",
+        key_separator: ":",
+    };
 }
 
 impl Default for JsonDumpOptions {
     fn default() -> Self {
-        Self { sort_keys: false, ensure_ascii: true, item_separator: ", ", key_separator: ": " }
+        Self {
+            sort_keys: false,
+            ensure_ascii: true,
+            item_separator: ", ",
+            key_separator: ": ",
+        }
     }
 }
 
@@ -671,7 +729,10 @@ mod tests {
             let payload: Value = serde_json::from_str(&text).unwrap();
             assert_eq!(payload["bento"], "vault-header");
             assert_eq!(payload["v"], 1);
-            assert_eq!(payload["layout"], json!({"files": -1001, "sync": -1002, "inbox": -1003}));
+            assert_eq!(
+                payload["layout"],
+                json!({"files": -1001, "sync": -1002, "inbox": -1003})
+            );
             assert!(text.len() <= 4096);
         }
     }
@@ -695,7 +756,10 @@ mod tests {
         assert_eq!(other_mac.canonical_unsigned_bytes(), header.canonical_unsigned_bytes());
         let mut other_epoch = header.clone();
         other_epoch.current_epoch = 3;
-        assert_ne!(other_epoch.canonical_unsigned_bytes(), header.canonical_unsigned_bytes());
+        assert_ne!(
+            other_epoch.canonical_unsigned_bytes(),
+            header.canonical_unsigned_bytes()
+        );
         assert!(header.to_json().ends_with(r#""mac":"bWFj","recovery":{"alg":"hkdf-aesgcm-v1","nonce":"bm9uY2U","wrapped_keyring":"d3JhcHBlZA"},"snapshot":{"covers_through_message_id":456,"created_at":"2026-10-02T00:00:00+00:00","message_id":123},"v":1,"vault_id":"vlt_abc"}"#));
     }
 
@@ -716,8 +780,14 @@ mod tests {
     #[test]
     fn channel_markers_round_trip() {
         let about = channel_about(VaultChannelRole::Inbox, "vlt_abc");
-        assert_eq!(py_splitlines(&about), vec!["bento:v1:inbox:vlt_abc", CHANNEL_ABOUT_NOTICE]);
-        assert_eq!(parse_channel_marker(&about), Some((VaultChannelRole::Inbox, "vlt_abc".into())));
+        assert_eq!(
+            py_splitlines(&about),
+            vec!["bento:v1:inbox:vlt_abc", CHANNEL_ABOUT_NOTICE]
+        );
+        assert_eq!(
+            parse_channel_marker(&about),
+            Some((VaultChannelRole::Inbox, "vlt_abc".into()))
+        );
         assert_eq!(
             parse_channel_marker("Creado por Bento\n  bento:v1:files:vlt_x  "),
             Some((VaultChannelRole::Files, "vlt_x".into()))
@@ -750,7 +820,12 @@ mod tests {
             renamed,
             candidate(-32, VaultChannelRole::Sync, "vlt_renamed"),
             candidate(-33, VaultChannelRole::Inbox, "vlt_renamed"),
-            VaultChannelCandidate { channel_id: -41, title: "Bento fans".into(), about: "Un canal".into(), creator: true },
+            VaultChannelCandidate {
+                channel_id: -41,
+                title: "Bento fans".into(),
+                about: "Un canal".into(),
+                creator: true,
+            },
         ];
         assert_eq!(
             discover_vault_layouts(&candidates),
@@ -761,7 +836,10 @@ mod tests {
                 inbox_channel_id: -13
             }]
         );
-        assert_eq!(channel_marker(VaultChannelRole::Sync, "vlt_new"), "bento:v1:sync:vlt_new");
+        assert_eq!(
+            channel_marker(VaultChannelRole::Sync, "vlt_new"),
+            "bento:v1:sync:vlt_new"
+        );
     }
 
     const DIGEST: &str = "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE";
@@ -780,7 +858,14 @@ mod tests {
         let legacy = make_header();
         let payload: Value = serde_json::from_str(&legacy.to_json()).unwrap();
         assert!(payload["snapshot"].get("sha256").is_none());
-        assert_eq!(VaultHeader::from_json(&legacy.to_json()).unwrap().snapshot.unwrap().sha256, None);
+        assert_eq!(
+            VaultHeader::from_json(&legacy.to_json())
+                .unwrap()
+                .snapshot
+                .unwrap()
+                .sha256,
+            None
+        );
     }
 
     #[test]
@@ -803,10 +888,19 @@ mod tests {
     #[test]
     fn progress_marks_steps_and_fails_the_running_one() {
         let states = |progress: &VaultCreationProgress| -> Vec<(&'static str, &'static str)> {
-            progress.steps.iter().map(|(step, state)| (step.as_str(), state.as_str())).collect()
+            progress
+                .steps
+                .iter()
+                .map(|(step, state)| (step.as_str(), state.as_str()))
+                .collect()
         };
         let progress = VaultCreationProgress::started();
-        assert!(progress.steps.iter().all(|(_, state)| *state == VaultCreationState::Pending));
+        assert!(
+            progress
+                .steps
+                .iter()
+                .all(|(_, state)| *state == VaultCreationState::Pending)
+        );
         let progress = progress
             .mark(VaultCreationStep::Files, VaultCreationState::Done)
             .mark(VaultCreationStep::Sync, VaultCreationState::Running);
@@ -823,7 +917,13 @@ mod tests {
                 ("device", "pending")
             ]
         );
-        assert!(progress.finished().steps.iter().all(|(_, state)| *state == VaultCreationState::Done));
+        assert!(
+            progress
+                .finished()
+                .steps
+                .iter()
+                .all(|(_, state)| *state == VaultCreationState::Done)
+        );
     }
 
     #[test]
@@ -844,7 +944,10 @@ mod tests {
             String::from_utf8(canonical_json(&value)).unwrap(),
             "{\"a\":{\"y\":true,\"z\":null},\"b\":[1,2.5,\"ñ\\n\\u0001\"],\"e\":\"😀\"}"
         );
-        let options = JsonDumpOptions { sort_keys: true, ..JsonDumpOptions::default() };
+        let options = JsonDumpOptions {
+            sort_keys: true,
+            ..JsonDumpOptions::default()
+        };
         assert_eq!(
             json_dumps(&value, &options),
             "{\"a\": {\"y\": true, \"z\": null}, \"b\": [1, 2.5, \"\\u00f1\\n\\u0001\"], \"e\": \"\\ud83d\\ude00\"}"

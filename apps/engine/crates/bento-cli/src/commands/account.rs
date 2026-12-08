@@ -5,14 +5,14 @@
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
-use crate::catalog::{arg, ArgOptions, Command};
+use crate::catalog::{ArgOptions, Command, arg};
 use crate::commands::common::{field, get_truthy, map_of, obj, require_value, s, truthy};
 use crate::context::Context;
-use crate::errors::{setup_next, usage, CliError, EXIT_SETUP_REQUIRED, EXIT_UNREACHABLE};
+use crate::errors::{CliError, EXIT_SETUP_REQUIRED, EXIT_UNREACHABLE, setup_next, usage};
 use crate::i18n::py_str;
-use crate::output::{human_size, Output};
+use crate::output::{Output, human_size};
 use crate::qr::render_qr;
 
 /// Seconds between QR login polls (0 in tests, like the Python suite's monkeypatch).
@@ -27,7 +27,11 @@ pub fn show_qr(ctx: &mut Context, qr: Option<&Value>, title: &str, hint: Option<
         return;
     };
     let to_stderr = ctx.out.json_mode;
-    let tty = if to_stderr { ctx.out.stderr_tty() } else { ctx.out.stdout_tty() };
+    let tty = if to_stderr {
+        ctx.out.stderr_tty()
+    } else {
+        ctx.out.stdout_tty()
+    };
     if ctx.out.json_mode && !tty {
         return;
     }
@@ -101,7 +105,11 @@ pub async fn status(ctx: &mut Context) -> Result<i32, CliError> {
     let health = ctx.api().await?.get("/health", None).await?;
     let version = safe(ctx, "/version").await?;
     let local = health.get("storage_backend").and_then(Value::as_str) == Some("local");
-    let account = if local { Value::Null } else { safe(ctx, "/account").await? };
+    let account = if local {
+        Value::Null
+    } else {
+        safe(ctx, "/account").await?
+    };
     let vault = safe(ctx, "/vault").await?;
     let sync = safe(ctx, "/sync/status").await?;
     let activity = safe(ctx, "/activity").await?;
@@ -111,7 +119,10 @@ pub async fn status(ctx: &mut Context) -> Result<i32, CliError> {
     let document = Value::Object(map_of(vec![
         ("target", target),
         ("version", version),
-        ("storage_backend", health.get("storage_backend").cloned().unwrap_or(Value::Null)),
+        (
+            "storage_backend",
+            health.get("storage_backend").cloned().unwrap_or(Value::Null),
+        ),
         ("account", account),
         ("vault", vault),
         ("sync", sync),
@@ -123,7 +134,10 @@ pub async fn status(ctx: &mut Context) -> Result<i32, CliError> {
 }
 
 fn section(data: &Value, key: &str) -> Value {
-    data.get(key).filter(|value| truthy(value)).cloned().unwrap_or_else(|| json!({}))
+    data.get(key)
+        .filter(|value| truthy(value))
+        .cloned()
+        .unwrap_or_else(|| json!({}))
 }
 
 fn render_status(out: &mut Output, data: &Value) {
@@ -137,7 +151,13 @@ fn render_status(out: &mut Output, data: &Value) {
     let url = target.get("url").map(py_str).unwrap_or_default();
     let version_text = version.get("version").map_or_else(|| "?".to_owned(), py_str);
     let mut pairs: Vec<(String, Option<String>)> = vec![
-        (out.t.t("status.target"), Some(format!("{} · {url} · v{version_text}", out.t.t(&format!("target.{kind}"))))),
+        (
+            out.t.t("status.target"),
+            Some(format!(
+                "{} · {url} · v{version_text}",
+                out.t.t(&format!("target.{kind}"))
+            )),
+        ),
         (out.t.t("status.storage"), Some(out.t.t(&format!("storage.{backend}")))),
     ];
     if backend != "local" {
@@ -158,7 +178,10 @@ fn render_status(out: &mut Output, data: &Value) {
         if state == "ready" {
             let files = usage_info.get("files").map_or_else(|| "0".to_owned(), py_str);
             let bytes = usage_info.get("bytes").and_then(Value::as_i64).or(Some(0));
-            pairs.push((out.t.t("status.files"), Some(format!("{files} · {}", human_size(bytes, out.lang())))));
+            pairs.push((
+                out.t.t("status.files"),
+                Some(format!("{files} · {}", human_size(bytes, out.lang()))),
+            ));
             pairs.push((out.t.t("status.devices"), field(vault.get("devices_count"))));
         }
     }
@@ -189,7 +212,11 @@ fn account_error(status: &Value) -> CliError {
     let error = section(status, "error");
     let code = get_truthy(&error, "code").map_or_else(|| "telegram_login_failed".to_owned(), py_str);
     let message = get_truthy(&error, "message").map_or_else(|| "Telegram sign-in failed".to_owned(), py_str);
-    let details = error.get("details").and_then(Value::as_object).cloned().unwrap_or_default();
+    let details = error
+        .get("details")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
     CliError::new(&code, &message, details, None)
 }
 
@@ -201,7 +228,12 @@ pub fn parse_iso(text: &str) -> Option<DateTime<Utc>> {
     if let Ok(parsed) = chrono::DateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f%:z") {
         return Some(parsed.with_timezone(&Utc));
     }
-    for format in ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"] {
+    for format in [
+        "%Y-%m-%dT%H:%M:%S%.f",
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%dT%H:%M",
+        "%Y-%m-%d %H:%M",
+    ] {
         if let Ok(parsed) = NaiveDateTime::parse_from_str(text, format) {
             return Some(parsed.and_utc());
         }
@@ -231,7 +263,11 @@ async fn password(ctx: &mut Context, status: &Value, from_stdin: bool) -> Result
         }
         require_value(ctx, None, "login.password_prompt", "--password-stdin", true)?
     };
-    let result = ctx.api().await?.post("/account/login/password", Some(json!({ "password": password }))).await?;
+    let result = ctx
+        .api()
+        .await?
+        .post("/account/login/password", Some(json!({ "password": password })))
+        .await?;
     Ok(Value::Object(obj(result)))
 }
 
@@ -247,7 +283,13 @@ pub struct LoginFlowOptions {
 
 impl Default for LoginFlowOptions {
     fn default() -> Self {
-        Self { phone: None, code: None, password_stdin: false, wait: true, timeout: None }
+        Self {
+            phone: None,
+            code: None,
+            password_stdin: false,
+            wait: true,
+            timeout: None,
+        }
     }
 }
 
@@ -258,7 +300,10 @@ fn step(status: &Value) -> Option<&str> {
 fn qr_event(status: &Value) -> Value {
     Value::Object(map_of(vec![
         ("qr_url", status.get("qr_url").cloned().unwrap_or(Value::Null)),
-        ("qr_expires_at", status.get("qr_expires_at").cloned().unwrap_or(Value::Null)),
+        (
+            "qr_expires_at",
+            status.get("qr_expires_at").cloned().unwrap_or(Value::Null),
+        ),
     ]))
 }
 
@@ -271,7 +316,13 @@ async fn post_account(ctx: &mut Context, path: &str, body: Option<Value>) -> Res
 }
 
 pub async fn login_flow(ctx: &mut Context, options: LoginFlowOptions) -> Result<Map<String, Value>, CliError> {
-    let LoginFlowOptions { phone, code, password_stdin, wait, timeout } = options;
+    let LoginFlowOptions {
+        phone,
+        code,
+        password_stdin,
+        wait,
+        timeout,
+    } = options;
     let phone = phone.filter(|phone| !phone.is_empty());
     let code = code.filter(|code| !code.is_empty());
     let mut status = get_account(ctx).await?;
@@ -290,7 +341,8 @@ pub async fn login_flow(ctx: &mut Context, options: LoginFlowOptions) -> Result<
         }
     } else {
         // Resume a QR login that is still valid (e.g. after `login --no-wait`) instead of replacing it.
-        let resumable = step(&status) == Some("qr_pending") && get_truthy(&status, "qr_url").is_some() && !expired(&status);
+        let resumable =
+            step(&status) == Some("qr_pending") && get_truthy(&status, "qr_url").is_some() && !expired(&status);
         if !resumable {
             status = post_account(ctx, "/account/login/qr", None).await?;
         }
@@ -334,7 +386,9 @@ pub async fn login_flow(ctx: &mut Context, options: LoginFlowOptions) -> Result<
     if step(&status) == Some("password_required") {
         status = password(ctx, &status.clone(), password_stdin).await?;
     }
-    if step(&status) == Some("failed") || (get_truthy(&status, "error").is_some() && step(&status) != Some("authorized")) {
+    if step(&status) == Some("failed")
+        || (get_truthy(&status, "error").is_some() && step(&status) != Some("authorized"))
+    {
         return Err(account_error(&status));
     }
     if step(&status) == Some("code_required") {
@@ -376,7 +430,8 @@ pub async fn login(ctx: &mut Context) -> Result<i32, CliError> {
 
 fn render_login(out: &mut Output, status: &Value) {
     let text = if step(status) == Some("authorized") {
-        out.t.t_with("login.done", &[("account", account_label(status.get("account")))])
+        out.t
+            .t_with("login.done", &[("account", account_label(status.get("account")))])
     } else {
         let step = status.get("step").map_or_else(|| "None".to_owned(), py_str);
         out.t.t_with("login.pending", &[("step", step)])
@@ -398,7 +453,12 @@ pub async fn logout(ctx: &mut Context) -> Result<i32, CliError> {
 pub async fn whoami(ctx: &mut Context) -> Result<i32, CliError> {
     let status = ctx.api().await?.get("/account", None).await?;
     if step(&status) != Some("authorized") || get_truthy(&status, "account").is_none() {
-        return Err(CliError::new("signed_out", "This Bento is not signed in to Telegram", Map::new(), None));
+        return Err(CliError::new(
+            "signed_out",
+            "This Bento is not signed in to Telegram",
+            Map::new(),
+            None,
+        ));
     }
     let account = status.get("account").cloned().unwrap_or(Value::Null);
     ctx.out.result(&account, |out, account| {
@@ -409,7 +469,11 @@ pub async fn whoami(ctx: &mut Context) -> Result<i32, CliError> {
 }
 
 pub fn commands() -> Vec<Command> {
-    let flag = |action: Option<&'static str>, metavar: Option<&'static str>| ArgOptions { action, metavar, ..Default::default() };
+    let flag = |action: Option<&'static str>, metavar: Option<&'static str>| ArgOptions {
+        action,
+        metavar,
+        ..Default::default()
+    };
     vec![
         Command {
             path: vec!["status"],
@@ -427,8 +491,18 @@ pub fn commands() -> Vec<Command> {
             summary_es: "Inicia sesión en Telegram (QR por defecto, o --phone)",
             runnable: true,
             args: vec![
-                arg(&["--phone"], "Phone number with country code", "Teléfono con código de país", flag(None, Some("NUMBER"))),
-                arg(&["--code"], "Login code Telegram sent you", "Código que te envió Telegram", flag(None, Some("CODE"))),
+                arg(
+                    &["--phone"],
+                    "Phone number with country code",
+                    "Teléfono con código de país",
+                    flag(None, Some("NUMBER")),
+                ),
+                arg(
+                    &["--code"],
+                    "Login code Telegram sent you",
+                    "Código que te envió Telegram",
+                    flag(None, Some("CODE")),
+                ),
                 arg(
                     &["--password-stdin"],
                     "Read the 2FA password from stdin",
@@ -487,16 +561,30 @@ mod tests {
     #[test]
     fn setup_state_reasons() {
         let telegram = json!({"storage_backend": "telegram"});
-        assert_eq!(setup_state(&json!({"storage_backend": "local"}), &Value::Null, &json!({"state": "no_vault"}))["required"], json!(false));
+        assert_eq!(
+            setup_state(
+                &json!({"storage_backend": "local"}),
+                &Value::Null,
+                &json!({"state": "no_vault"})
+            )["required"],
+            json!(false)
+        );
         assert_eq!(
             setup_state(&telegram, &Value::Null, &json!({"state": "locked"})),
             json!({"required": true, "reason": "locked", "next": "bento join CODE"})
         );
         assert_eq!(
-            setup_state(&telegram, &json!({"error": {"code": "telegram_not_available"}}), &json!({}))["next"],
+            setup_state(
+                &telegram,
+                &json!({"error": {"code": "telegram_not_available"}}),
+                &json!({})
+            )["next"],
             json!("bento doctor")
         );
-        assert_eq!(setup_state(&telegram, &json!({}), &json!({"state": "ready"}))["required"], json!(false));
+        assert_eq!(
+            setup_state(&telegram, &json!({}), &json!({"state": "ready"}))["required"],
+            json!(false)
+        );
     }
 
     #[test]
@@ -508,8 +596,16 @@ mod tests {
     }
 
     pub(crate) fn status_api(api: &FakeApi, vault_state: &str, account_step: &str) {
-        api.on("GET", "/health", vec![json!({"status": "ok", "storage_backend": "telegram", "telegram_configured": true}).into()]);
-        api.on("GET", "/version", vec![json!({"name": "Bento", "version": "0.3.0", "environment": "local"}).into()]);
+        api.on(
+            "GET",
+            "/health",
+            vec![json!({"status": "ok", "storage_backend": "telegram", "telegram_configured": true}).into()],
+        );
+        api.on(
+            "GET",
+            "/version",
+            vec![json!({"name": "Bento", "version": "0.3.0", "environment": "local"}).into()],
+        );
         let account = if account_step == "authorized" {
             json!({"user_id": 1, "display_name": "Ana", "username": "ana", "phone_masked": "+57 ••• 12", "premium": false})
         } else {
@@ -518,31 +614,41 @@ mod tests {
         api.on(
             "GET",
             "/account",
-            vec![json!({
-                "step": account_step, "account": account, "qr_url": null, "qr": null,
-                "qr_expires_at": null, "password_hint": null, "error": null
-            })
-            .into()],
+            vec![
+                json!({
+                    "step": account_step, "account": account, "qr_url": null, "qr": null,
+                    "qr_expires_at": null, "password_hint": null, "error": null
+                })
+                .into(),
+            ],
         );
         api.on(
             "GET",
             "/vault",
-            vec![json!({
-                "state": vault_state, "vault_id": null, "created_at": null, "recovery_kit_saved": false,
-                "devices_count": 1, "usage": {"files": 0, "bytes": 0}, "other_vaults": 0
-            })
-            .into()],
+            vec![
+                json!({
+                    "state": vault_state, "vault_id": null, "created_at": null, "recovery_kit_saved": false,
+                    "devices_count": 1, "usage": {"files": 0, "bytes": 0}, "other_vaults": 0
+                })
+                .into(),
+            ],
         );
         api.on(
             "GET",
             "/sync/status",
-            vec![json!({
-                "state": "idle", "pending_ops": 0, "last_push_at": null, "last_pull_at": null,
-                "bootstrap": null, "waiting_until": null, "error": null
-            })
-            .into()],
+            vec![
+                json!({
+                    "state": "idle", "pending_ops": 0, "last_push_at": null, "last_pull_at": null,
+                    "bootstrap": null, "waiting_until": null, "error": null
+                })
+                .into(),
+            ],
         );
-        api.on("GET", "/activity", vec![json!({"summary": "up_to_date", "uploads": {}, "downloads": {}, "attention": []}).into()]);
+        api.on(
+            "GET",
+            "/activity",
+            vec![json!({"summary": "up_to_date", "uploads": {}, "downloads": {}, "attention": []}).into()],
+        );
     }
 
     fn account_doc(step: &str, extra: Value) -> Responder {
@@ -564,12 +670,19 @@ mod tests {
 
     #[tokio::test]
     async fn status_exits_6_when_setup_is_required() {
-        for (state, next) in [("no_vault", "bento setup"), ("locked", "bento join CODE"), ("signed_out", "bento setup")] {
+        for (state, next) in [
+            ("no_vault", "bento setup"),
+            ("locked", "bento join CODE"),
+            ("signed_out", "bento setup"),
+        ] {
             let api = FakeApi::start().await;
             status_api(&api, state, "authorized");
             let result = api.cli(&["status", "--json"], "").await;
             assert_eq!(result.code, 6, "{}", result.stderr);
-            assert_eq!(result.json()["setup"], json!({"required": true, "reason": state, "next": next}));
+            assert_eq!(
+                result.json()["setup"],
+                json!({"required": true, "reason": state, "next": next})
+            );
             let human = api.cli(&["status", "--lang", "es"], "").await;
             assert_eq!(human.code, 6);
             assert!(human.stdout.contains("Siguiente paso"), "{}", human.stdout);
@@ -606,8 +719,14 @@ mod tests {
             "POST",
             "/account/login/qr",
             vec![
-                account_doc("qr_pending", json!({"qr_url": "tg://login?token=a", "qr": qr, "qr_expires_at": "2999-01-01T00:00:00+00:00"})),
-                account_doc("qr_pending", json!({"qr_url": "tg://login?token=b", "qr": qr, "qr_expires_at": "2999-01-01T00:00:00+00:00"})),
+                account_doc(
+                    "qr_pending",
+                    json!({"qr_url": "tg://login?token=a", "qr": qr, "qr_expires_at": "2999-01-01T00:00:00+00:00"}),
+                ),
+                account_doc(
+                    "qr_pending",
+                    json!({"qr_url": "tg://login?token=b", "qr": qr, "qr_expires_at": "2999-01-01T00:00:00+00:00"}),
+                ),
             ],
         );
         let result = api.cli(&["login", "--json"], "").await;
@@ -620,14 +739,40 @@ mod tests {
     async fn phone_login_with_code_and_password_from_stdin() {
         let api = FakeApi::start().await;
         api.on("GET", "/account", vec![account_doc("signed_out", json!({}))]);
-        api.on("POST", "/account/login/phone", vec![account_doc("code_required", json!({}))]);
-        api.on("POST", "/account/login/code", vec![account_doc("password_required", json!({"password_hint": "gato"}))]);
-        api.on("POST", "/account/login/password", vec![account_doc("authorized", json!({"account": ana()}))]);
+        api.on(
+            "POST",
+            "/account/login/phone",
+            vec![account_doc("code_required", json!({}))],
+        );
+        api.on(
+            "POST",
+            "/account/login/code",
+            vec![account_doc("password_required", json!({"password_hint": "gato"}))],
+        );
+        api.on(
+            "POST",
+            "/account/login/password",
+            vec![account_doc("authorized", json!({"account": ana()}))],
+        );
         let result = api
-            .cli(&["login", "--phone", "+573001112233", "--code", "12345", "--password-stdin", "--json"], "hunter2\n")
+            .cli(
+                &[
+                    "login",
+                    "--phone",
+                    "+573001112233",
+                    "--code",
+                    "12345",
+                    "--password-stdin",
+                    "--json",
+                ],
+                "hunter2\n",
+            )
             .await;
         assert_eq!(result.code, 0, "{}", result.stderr);
-        assert_eq!(api.calls("POST", "/account/login/password")[0].json(), json!({"password": "hunter2"}));
+        assert_eq!(
+            api.calls("POST", "/account/login/password")[0].json(),
+            json!({"password": "hunter2"})
+        );
         assert!(!format!("{}{}", result.stdout, result.stderr).contains("hunter2"));
     }
 
@@ -635,13 +780,21 @@ mod tests {
     async fn phone_login_without_code_off_a_tty_is_a_usage_error() {
         let api = FakeApi::start().await;
         api.on("GET", "/account", vec![account_doc("signed_out", json!({}))]);
-        api.on("POST", "/account/login/phone", vec![account_doc("code_required", json!({}))]);
+        api.on(
+            "POST",
+            "/account/login/phone",
+            vec![account_doc("code_required", json!({}))],
+        );
         let result = api.cli(&["login", "--phone", "+573001112233", "--json"], "").await;
         assert_eq!(result.code, 2);
         assert_eq!(result.error()["details"]["flag"], json!("--code"));
         let resume = FakeApi::start().await;
         resume.on("GET", "/account", vec![account_doc("code_required", json!({}))]);
-        resume.on("POST", "/account/login/code", vec![account_doc("authorized", json!({"account": ana()}))]);
+        resume.on(
+            "POST",
+            "/account/login/code",
+            vec![account_doc("authorized", json!({"account": ana()}))],
+        );
         assert_eq!(resume.cli(&["login", "--code", "12345", "--json"], "").await.code, 0);
     }
 
@@ -649,11 +802,18 @@ mod tests {
     async fn login_failure_maps_the_error() {
         let api = FakeApi::start().await;
         api.on("GET", "/account", vec![account_doc("signed_out", json!({}))]);
-        api.on("POST", "/account/login/phone", vec![account_doc("code_required", json!({}))]);
+        api.on(
+            "POST",
+            "/account/login/phone",
+            vec![account_doc("code_required", json!({}))],
+        );
         api.on(
             "POST",
             "/account/login/code",
-            vec![account_doc("failed", json!({"error": {"code": "telegram_code_invalid", "message": "bad", "details": {}}}))],
+            vec![account_doc(
+                "failed",
+                json!({"error": {"code": "telegram_code_invalid", "message": "bad", "details": {}}}),
+            )],
         );
         let result = api.cli(&["login", "--phone", "+1", "--code", "1", "--json"], "").await;
         assert_eq!(result.error()["code"], json!("telegram_code_invalid"));
@@ -665,6 +825,10 @@ mod tests {
         let result = api.cli(&["logout", "--json"], "").await;
         assert_eq!(result.code, 2);
         assert_eq!(result.error()["code"], json!("confirmation_required"));
-        assert!(api.requests().iter().all(|request| request.method != "POST" && request.method != "DELETE"));
+        assert!(
+            api.requests()
+                .iter()
+                .all(|request| request.method != "POST" && request.method != "DELETE")
+        );
     }
 }

@@ -39,7 +39,11 @@ pub fn parent_pid_from(environ: &HashMap<String, String>) -> Option<u32> {
         return None;
     }
     let pid: u32 = raw.parse().ok()?;
-    if pid > 1 && pid != std::process::id() { Some(pid) } else { None }
+    if pid > 1 && pid != std::process::id() {
+        Some(pid)
+    } else {
+        None
+    }
 }
 
 /// Bind to the parent now, so a later PID reuse cannot pass for the original parent: the probe remembers the
@@ -169,7 +173,9 @@ mod tests {
     use super::*;
 
     fn env(value: Option<&str>) -> HashMap<String, String> {
-        value.map(|value| HashMap::from([(PARENT_PID_ENV.to_string(), value.to_string())])).unwrap_or_default()
+        value
+            .map(|value| HashMap::from([(PARENT_PID_ENV.to_string(), value.to_string())]))
+            .unwrap_or_default()
     }
 
     #[test]
@@ -200,7 +206,10 @@ mod tests {
                 sleep: Box::new(move |seconds| sleeps.lock().push(format!("sleep {seconds:.1}"))),
             },
         );
-        assert_eq!(*events.lock(), vec!["sleep 0.5", "sleep 0.5", "graceful", "sleep 5.0", "hard"]);
+        assert_eq!(
+            *events.lock(),
+            vec!["sleep 0.5", "sleep 0.5", "graceful", "sleep 5.0", "hard"]
+        );
     }
 
     #[test]

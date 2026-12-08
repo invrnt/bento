@@ -27,8 +27,8 @@ use bento_infrastructure::services;
 
 use crate::main_module::AppState;
 use crate::routes_common::{
-    ValidJson, Validate, ValidationIssue, _check_parent_space, _product_dependencies, check_int_range,
-    check_list_len, check_opt_str_len, json_response,
+    _check_parent_space, _product_dependencies, ValidJson, Validate, ValidationIssue, check_int_range, check_list_len,
+    check_opt_str_len, json_response,
 };
 use crate::routes_content::{error_response, pipeline};
 
@@ -61,8 +61,20 @@ impl Validate for ImportRequest {
         for (index, item) in self.items.iter().enumerate() {
             let mut item_issues = Vec::new();
             check_int_range(&mut item_issues, "fd_handle", item.fd_handle, Some(0), None);
-            check_opt_str_len(&mut item_issues, "display_name", item.display_name.as_deref(), None, Some(1024));
-            check_opt_str_len(&mut item_issues, "mime_type", item.mime_type.as_deref(), None, Some(255));
+            check_opt_str_len(
+                &mut item_issues,
+                "display_name",
+                item.display_name.as_deref(),
+                None,
+                Some(1024),
+            );
+            check_opt_str_len(
+                &mut item_issues,
+                "mime_type",
+                item.mime_type.as_deref(),
+                None,
+                Some(255),
+            );
             if let Some(size) = item.size_bytes {
                 check_int_range(&mut item_issues, "size_bytes", size, Some(0), None);
             }
@@ -119,7 +131,9 @@ pub async fn start_import(
                 size_bytes: item.size_bytes,
             })
             .collect();
-        _service(&state)?.start(items, body.folder_id.clone(), body.album_id.clone()).await
+        _service(&state)?
+            .start(items, body.folder_id.clone(), body.album_id.clone())
+            .await
     }
     .await;
     match result {
@@ -245,7 +259,10 @@ mod tests {
         let mut issues = Vec::new();
         body.validate(&mut issues);
         assert_eq!(issues[0].type_, "greater_than_equal");
-        assert_eq!(issues[0].loc, vec![json!("body"), json!("items"), json!(0), json!("fd_handle")]);
+        assert_eq!(
+            issues[0].loc,
+            vec![json!("body"), json!("items"), json!(0), json!("fd_handle")]
+        );
     }
 
     #[test]

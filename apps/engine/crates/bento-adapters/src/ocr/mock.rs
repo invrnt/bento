@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use bento_domain::errors::DomainError;
-use bento_domain::indexing::{ocr_block_id, OCRBlock};
+use bento_domain::indexing::{OCRBlock, ocr_block_id};
 use bento_ports::providers::OCRProviderPort;
 
 /// The text a source yields: one string (Python `str`) or several blocks (Python `tuple[str, ...]`).
@@ -40,7 +40,10 @@ pub struct MockOCRAdapter {
 
 impl MockOCRAdapter {
     pub fn new(text_by_source: Option<HashMap<String, MockOCRText>>, default_text: impl Into<String>) -> Self {
-        Self { text_by_source: text_by_source.unwrap_or_default(), default_text: default_text.into() }
+        Self {
+            text_by_source: text_by_source.unwrap_or_default(),
+            default_text: default_text.into(),
+        }
     }
 }
 
@@ -80,10 +83,16 @@ mod tests {
     #[tokio::test]
     async fn mock_returns_configured_blocks_with_stable_ids() {
         let mut by_source = HashMap::new();
-        by_source.insert("a.png".to_string(), MockOCRText::Many(vec!["uno".into(), String::new(), "dos".into()]));
+        by_source.insert(
+            "a.png".to_string(),
+            MockOCRText::Many(vec!["uno".into(), String::new(), "dos".into()]),
+        );
         let adapter = MockOCRAdapter::new(Some(by_source), "");
         let blocks = adapter.extract_text("asset_1", "a.png").await.unwrap();
-        assert_eq!(blocks.iter().map(|block| block.text.as_str()).collect::<Vec<_>>(), ["uno", "dos"]);
+        assert_eq!(
+            blocks.iter().map(|block| block.text.as_str()).collect::<Vec<_>>(),
+            ["uno", "dos"]
+        );
         assert_eq!(blocks[0].id, ocr_block_id("asset_1", "a.png", 0));
         assert_eq!(blocks[0].confidence, Some(1.0));
         assert!(adapter.extract_text("asset_1", "other.png").await.unwrap().is_empty());

@@ -75,7 +75,12 @@ pub fn parse_ref(text: &str) -> Result<BentoRef, CliError> {
     let body = raw.strip_prefix('/').unwrap_or(raw);
     let body = body.strip_suffix('/').unwrap_or(body);
     if body.is_empty() {
-        return Ok(BentoRef { text: "/".into(), item_id: None, segments: Vec::new(), must_be_folder: false });
+        return Ok(BentoRef {
+            text: "/".into(),
+            item_id: None,
+            segments: Vec::new(),
+            must_be_folder: false,
+        });
     }
     let segments: Vec<String> = body.split('/').map(|part| part.nfc().collect::<String>()).collect();
     for segment in &segments {
@@ -93,18 +98,35 @@ pub fn parse_ref(text: &str) -> Result<BentoRef, CliError> {
     if must_be_folder {
         canonical.push('/');
     }
-    Ok(BentoRef { text: canonical, item_id: None, segments, must_be_folder })
+    Ok(BentoRef {
+        text: canonical,
+        item_id: None,
+        segments,
+        must_be_folder,
+    })
 }
 
 pub fn path_ref(segments: &[String]) -> BentoRef {
-    BentoRef { text: format_segments(segments), item_id: None, segments: segments.to_vec(), must_be_folder: false }
+    BentoRef {
+        text: format_segments(segments),
+        item_id: None,
+        segments: segments.to_vec(),
+        must_be_folder: false,
+    }
 }
 
 pub fn format_segments(segments: &[String]) -> String {
     if segments.is_empty() {
         return "/".into();
     }
-    format!("/{}", segments.iter().map(|segment| escape_name(segment)).collect::<Vec<_>>().join("/"))
+    format!(
+        "/{}",
+        segments
+            .iter()
+            .map(|segment| escape_name(segment))
+            .collect::<Vec<_>>()
+            .join("/")
+    )
 }
 
 /// Display form of a name inside a path: a literal `/` is rendered as `\/` (address it by `id:`).
@@ -114,7 +136,11 @@ pub fn escape_name(name: &str) -> String {
 
 /// Child path of a canonical parent path (as returned by the API) and a raw item name.
 pub fn join_path(parent: &str, name: &str) -> String {
-    let base = if parent != "/" { parent.trim_end_matches('/') } else { "" };
+    let base = if parent != "/" {
+        parent.trim_end_matches('/')
+    } else {
+        ""
+    };
     format!("{base}/{}", escape_name(name))
 }
 
@@ -147,7 +173,12 @@ mod tests {
             ("/", &[], false, "/"),
             ("", &[], false, "/"),
             ("Fotos/Viaje", &["Fotos", "Viaje"], false, "/Fotos/Viaje"),
-            ("/Documentos/Facturas/2024/", &["Documentos", "Facturas", "2024"], true, "/Documentos/Facturas/2024"),
+            (
+                "/Documentos/Facturas/2024/",
+                &["Documentos", "Facturas", "2024"],
+                true,
+                "/Documentos/Facturas/2024",
+            ),
             ("/Café", &["Café"], false, "/Café"),
         ];
         for (text, segments, folder, canonical) in cases {

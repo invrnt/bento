@@ -3,18 +3,18 @@
 use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
-use rusqlite::types::Value;
 use rusqlite::Connection;
+use rusqlite::types::Value;
 
-use bento_domain::drive::{sort_drive_items, DriveItem, DriveItemType, DriveSort, Folder, PinnedFolder, SortOrder};
+use bento_domain::drive::{DriveItem, DriveItemType, DriveSort, Folder, PinnedFolder, SortOrder, sort_drive_items};
 use bento_domain::errors::DomainError;
 use bento_ports::repositories::{FolderRepositoryPort, ListItemsOptions};
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{query_model, query_models, AssetModel, FolderModel, Model};
+use crate::db::models::{AssetModel, FolderModel, Model, query_model, query_models};
 use crate::repositories::batching::{chunks, in_condition, parent_conditions};
 use crate::repositories::ids::new_id;
-use crate::repositories::mappers::{asset_from_model, folder_from_model, folder_to_model, FOLDER_UNMAPPED};
+use crate::repositories::mappers::{FOLDER_UNMAPPED, asset_from_model, folder_from_model, folder_to_model};
 use crate::repositories::pagination::decode_offset_cursor;
 
 #[derive(Clone)]
@@ -29,17 +29,26 @@ impl SQLiteFolderRepository {
 
     pub fn get_sync(&self, folder_id: &str) -> Result<Option<Folder>, DbError> {
         self.db.with_conn(|conn| {
-            let sql = format!("{} WHERE folders.id = ? AND folders.deleted_at IS NULL", FolderModel::select_sql());
-            Ok(query_model::<FolderModel>(conn, &sql, &[Value::Text(folder_id.to_string())])?.as_ref().map(folder_from_model))
+            let sql = format!(
+                "{} WHERE folders.id = ? AND folders.deleted_at IS NULL",
+                FolderModel::select_sql()
+            );
+            Ok(
+                query_model::<FolderModel>(conn, &sql, &[Value::Text(folder_id.to_string())])?
+                    .as_ref()
+                    .map(folder_from_model),
+            )
         })
     }
 
     pub fn add_sync(&self, folder: &Folder) -> Result<(), DbError> {
-        self.db.transaction(|session| session.insert_model(&folder_to_model(folder)))
+        self.db
+            .transaction(|session| session.insert_model(&folder_to_model(folder)))
     }
 
     pub fn save_sync(&self, folder: &Folder) -> Result<(), DbError> {
-        self.db.transaction(|session| session.merge_model_without(&folder_to_model(folder), FOLDER_UNMAPPED))
+        self.db
+            .transaction(|session| session.merge_model_without(&folder_to_model(folder), FOLDER_UNMAPPED))
     }
 
     pub fn descendant_ids_sync(&self, folder_id: &str) -> Result<HashSet<String>, DbError> {
@@ -50,15 +59,19 @@ impl SQLiteFolderRepository {
                 let mut children = Vec::new();
                 for chunk in chunks(&frontier) {
                     let (condition, params) = in_condition("parent_id", &chunk);
-                    let mut statement =
-                        conn.prepare(&format!("SELECT id FROM folders WHERE {condition} AND deleted_at IS NULL"))?;
-                    let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, String>(0))?;
+                    let mut statement = conn.prepare(&format!(
+                        "SELECT id FROM folders WHERE {condition} AND deleted_at IS NULL"
+                    ))?;
+                    let rows = statement
+                        .query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, String>(0))?;
                     for row in rows {
                         children.push(row?);
                     }
                 }
-                let new_children: Vec<String> =
-                    children.into_iter().filter(|child| !descendants.contains(child)).collect();
+                let new_children: Vec<String> = children
+                    .into_iter()
+                    .filter(|child| !descendants.contains(child))
+                    .collect();
                 descendants.extend(new_children.iter().cloned());
                 frontier = new_children;
             }
@@ -71,7 +84,10 @@ impl SQLiteFolderRepository {
             let mut found = HashMap::new();
             for chunk in chunks(folder_ids) {
                 let (condition, params) = in_condition("folders.id", &chunk);
-                let sql = format!("{} WHERE {condition} AND folders.deleted_at IS NULL", FolderModel::select_sql());
+                let sql = format!(
+                    "{} WHERE {condition} AND folders.deleted_at IS NULL",
+                    FolderModel::select_sql()
+                );
                 for model in query_models::<FolderModel>(conn, &sql, &params)? {
                     found.insert(model.id.clone(), folder_from_model(&model));
                 }
@@ -88,7 +104,11 @@ impl SQLiteFolderRepository {
                     "{} WHERE {condition} AND folders.deleted_at IS NULL ORDER BY folders.parent_id, folders.id",
                     FolderModel::select_sql()
                 );
-                children.extend(query_models::<FolderModel>(conn, &sql, &params)?.iter().map(folder_from_model));
+                children.extend(
+                    query_models::<FolderModel>(conn, &sql, &params)?
+                        .iter()
+                        .map(folder_from_model),
+                );
             }
             Ok(children)
         })
@@ -107,8 +127,9 @@ impl SQLiteFolderRepository {
                     let mut statement = conn.prepare(&format!(
                         "SELECT DISTINCT {column} FROM {table} WHERE {condition} AND deleted_at IS NULL"
                     ))?;
-                    let rows = statement
-                        .query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, Option<String>>(0))?;
+                    let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| {
+                        row.get::<_, Option<String>>(0)
+                    })?;
                     for row in rows {
                         if let Some(parent_id) = row? {
                             found.insert(parent_id);
@@ -123,7 +144,9 @@ impl SQLiteFolderRepository {
     /// Highest pin position of any folder, trashed ones included (a restore brings their pin back).
     pub fn max_pin_position_sync(&self) -> Result<Option<f64>, DbError> {
         self.db.with_conn(|conn| {
-            Ok(conn.query_row("SELECT max(pin_position) FROM folders", [], |row| row.get::<_, Option<f64>>(0))?)
+            Ok(conn.query_row("SELECT max(pin_position) FROM folders", [], |row| {
+                row.get::<_, Option<f64>>(0)
+            })?)
         })
     }
 
@@ -158,18 +181,26 @@ impl SQLiteFolderRepository {
         let (folder_models, asset_models, counts) = self.db.with_conn(|conn| {
             let (folder_condition, asset_condition, params) = match folder_id {
                 None => ("folders.parent_id IS NULL", "assets.folder_id IS NULL", vec![]),
-                Some(folder_id) => {
-                    ("folders.parent_id = ?", "assets.folder_id = ?", vec![Value::Text(folder_id.to_string())])
-                }
+                Some(folder_id) => (
+                    "folders.parent_id = ?",
+                    "assets.folder_id = ?",
+                    vec![Value::Text(folder_id.to_string())],
+                ),
             };
             let folders = query_models::<FolderModel>(
                 conn,
-                &format!("{} WHERE {folder_condition} AND folders.deleted_at IS NULL", FolderModel::select_sql()),
+                &format!(
+                    "{} WHERE {folder_condition} AND folders.deleted_at IS NULL",
+                    FolderModel::select_sql()
+                ),
                 &params,
             )?;
             let assets = query_models::<AssetModel>(
                 conn,
-                &format!("{} WHERE {asset_condition} AND assets.deleted_at IS NULL", AssetModel::select_sql()),
+                &format!(
+                    "{} WHERE {asset_condition} AND assets.deleted_at IS NULL",
+                    AssetModel::select_sql()
+                ),
                 &params,
             )?;
             let ids: Vec<String> = folders.iter().map(|model| model.id.clone()).collect();
@@ -205,7 +236,11 @@ impl SQLiteFolderRepository {
         let items = sort_drive_items(&items, options.sort, options.order);
         let start = (offset.max(0) as usize).min(items.len());
         let end = (start + limit.max(0) as usize).min(items.len());
-        let next_cursor = if items.len() as i64 > offset + limit { Some((offset + limit).to_string()) } else { None };
+        let next_cursor = if items.len() as i64 > offset + limit {
+            Some((offset + limit).to_string())
+        } else {
+            None
+        };
         Ok((items[start..end].to_vec(), next_cursor))
     }
 }
@@ -295,14 +330,18 @@ impl bento_ports::drive_paths::FolderTreeQueryPort for SQLiteFolderRepository {
         folder_ids: &[String],
         include_assets: bool,
     ) -> Result<HashSet<String>, DomainError> {
-        Ok(SQLiteFolderRepository::ids_with_children(self, folder_ids, include_assets)?)
+        Ok(SQLiteFolderRepository::ids_with_children(
+            self,
+            folder_ids,
+            include_assets,
+        )?)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::{make_asset, migrated_database, now, SHA};
+    use crate::db::test_support::{SHA, make_asset, migrated_database, now};
     use crate::repositories::assets::SQLiteAssetRepository;
     use bento_domain::assets::{AssetKind, AssetMode};
     use bento_domain::spaces::PERSONAL_SPACE_ID;
@@ -350,16 +389,33 @@ mod tests {
         let asset = make_asset("asset_1", SHA, Some("folder_root"), AssetKind::Pdf, AssetMode::Drive);
         assets.add(&asset).await.unwrap();
 
-        let (items, next) = folders.list_items(Some("folder_root"), ListItemsOptions::default()).await.unwrap();
+        let (items, next) = folders
+            .list_items(Some("folder_root"), ListItemsOptions::default())
+            .await
+            .unwrap();
         assert_eq!(next, None);
-        assert_eq!(items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), vec!["asset_1"]);
+        assert_eq!(
+            items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
+            vec!["asset_1"]
+        );
         let (root_items, _) = folders.list_items(None, ListItemsOptions::default()).await.unwrap();
         assert_eq!(root_items[0].item_count, Some(1));
-        assert_eq!(folders.ids_with_children(&["folder_root".to_string()], true).unwrap(), HashSet::from(["folder_root".to_string()]));
-        assert!(folders.ids_with_children(&["folder_root".to_string()], false).unwrap().is_empty());
+        assert_eq!(
+            folders.ids_with_children(&["folder_root".to_string()], true).unwrap(),
+            HashSet::from(["folder_root".to_string()])
+        );
+        assert!(
+            folders
+                .ids_with_children(&["folder_root".to_string()], false)
+                .unwrap()
+                .is_empty()
+        );
 
         assets.save(&asset.mark_deleted(now())).await.unwrap();
-        let (items, _) = folders.list_items(Some("folder_root"), ListItemsOptions::default()).await.unwrap();
+        let (items, _) = folders
+            .list_items(Some("folder_root"), ListItemsOptions::default())
+            .await
+            .unwrap();
         assert!(items.is_empty());
     }
 
@@ -375,13 +431,25 @@ mod tests {
         let trashed = folder("folder_t", None).pin(9.0).unwrap().mark_deleted(now());
         folders.add(&trashed).await.unwrap();
 
-        let pinned = bento_ports::repositories::PinnedFolderRepositoryPort::list_pinned(&folders).await.unwrap();
-        let listed: Vec<(&str, i64)> = pinned.iter().map(|item| (item.folder.id.as_str(), item.item_count)).collect();
+        let pinned = bento_ports::repositories::PinnedFolderRepositoryPort::list_pinned(&folders)
+            .await
+            .unwrap();
+        let listed: Vec<(&str, i64)> = pinned
+            .iter()
+            .map(|item| (item.folder.id.as_str(), item.item_count))
+            .collect();
         assert_eq!(listed, vec![("folder_c", 0), ("folder_a", 1), ("folder_b", 0)]);
         assert_eq!(pinned[0].folder.pin_position, Some(0.5));
         // Trashed folders keep their pin, so they still count for the next position.
-        assert_eq!(bento_ports::repositories::PinnedFolderRepositoryPort::max_pin_position(&folders).await.unwrap(), Some(9.0));
-        FolderRepositoryPort::save(&folders, &folder("folder_c", None)).await.unwrap();
+        assert_eq!(
+            bento_ports::repositories::PinnedFolderRepositoryPort::max_pin_position(&folders)
+                .await
+                .unwrap(),
+            Some(9.0)
+        );
+        FolderRepositoryPort::save(&folders, &folder("folder_c", None))
+            .await
+            .unwrap();
         assert_eq!(folders.list_pinned_sync().unwrap().len(), 2);
     }
 }

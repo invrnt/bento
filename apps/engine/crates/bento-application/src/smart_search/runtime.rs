@@ -23,8 +23,8 @@ use tokio_util::sync::CancellationToken;
 
 use bento_domain::errors::DomainError;
 use bento_domain::smart_search::{
-    parse_space_id, EmbeddingSpace, Modality, ModelFile, ModelFileRole, ModelSpec, Pooling, SmartSearchState,
-    SmartSearchStatus, DEFAULT_CHUNK_TOKENS,
+    DEFAULT_CHUNK_TOKENS, EmbeddingSpace, Modality, ModelFile, ModelFileRole, ModelSpec, Pooling, SmartSearchState,
+    SmartSearchStatus, parse_space_id,
 };
 use bento_ports::models::{EmbeddingRuntimePort, EndpointInfo, ModelCatalogPort, ModelStorePort};
 
@@ -112,7 +112,10 @@ pub trait RuntimeStatusSinkPort: Send + Sync {
 }
 
 pub fn is_serving_state(state: SmartSearchState) -> bool {
-    matches!(state, SmartSearchState::Starting | SmartSearchState::Indexing | SmartSearchState::Ready)
+    matches!(
+        state,
+        SmartSearchState::Starting | SmartSearchState::Indexing | SmartSearchState::Ready
+    )
 }
 
 pub type LoadStatusFn = Arc<dyn Fn() -> BoxFuture<'static, Result<SmartSearchStatus, DomainError>> + Send + Sync>;
@@ -129,7 +132,11 @@ pub struct StatusRuntimeTargets {
 
 impl StatusRuntimeTargets {
     pub fn new(catalog: Arc<dyn ModelCatalogPort>, store: Arc<dyn ModelStorePort>, load_status: LoadStatusFn) -> Self {
-        Self { catalog, store, load_status }
+        Self {
+            catalog,
+            store,
+            load_status,
+        }
     }
 }
 
@@ -216,7 +223,10 @@ pub fn write_endpoint_file(path: &Path, info: &EndpointInfo) -> std::io::Result<
         info.pid.map(Value::from).unwrap_or(Value::Null),
         Value::from(info.started_at.clone()),
     );
-    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let temporary = parent.join(format!(".{name}.{}.tmp", std::process::id()));
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
@@ -303,7 +313,10 @@ pub struct EndpointFileReader {
 
 impl EndpointFileReader {
     pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self { path: path.into(), cache: Mutex::new(ReaderCache::default()) }
+        Self {
+            path: path.into(),
+            cache: Mutex::new(ReaderCache::default()),
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -332,16 +345,23 @@ pub struct EndpointFileRuntime {
 
 impl EndpointFileRuntime {
     pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self { reader: EndpointFileReader::new(path) }
+        Self {
+            reader: EndpointFileReader::new(path),
+        }
     }
 }
 
 #[async_trait]
 impl EmbeddingRuntimePort for EndpointFileRuntime {
-    async fn ensure(&self, _spec: &ModelSpec, space: &EmbeddingSpace, _weights: &Path) -> Result<EndpointInfo, DomainError> {
-        self.reader
-            .call()
-            .ok_or_else(|| EmbeddingRuntimeUnavailableError(format!("No embedding server is running for {}", space.id)).into())
+    async fn ensure(
+        &self,
+        _spec: &ModelSpec,
+        space: &EmbeddingSpace,
+        _weights: &Path,
+    ) -> Result<EndpointInfo, DomainError> {
+        self.reader.call().ok_or_else(|| {
+            EmbeddingRuntimeUnavailableError(format!("No embedding server is running for {}", space.id)).into()
+        })
     }
 
     async fn stop(&self) -> Result<(), DomainError> {
@@ -439,8 +459,16 @@ pub fn custom_model_spec(options: CustomModelSpecOptions) -> ModelSpec {
         pooling: chosen_pooling,
         context_tokens: options.context_tokens,
         ubatch_tokens: options.ubatch_tokens,
-        query_template: if query.contains("{q}") { query } else { format!("{query}{{q}}") },
-        document_template: if document.contains("{text}") { document } else { format!("{document}{{text}}") },
+        query_template: if query.contains("{q}") {
+            query
+        } else {
+            format!("{query}{{q}}")
+        },
+        document_template: if document.contains("{text}") {
+            document
+        } else {
+            format!("{document}{{text}}")
+        },
         modalities: [Modality::Text].into_iter().collect(),
         chunk_tokens: options.chunk_tokens,
         min_similarity: Vec::new(),
@@ -463,7 +491,11 @@ pub struct SmartSearchRuntimeServiceOptions {
 
 impl Default for SmartSearchRuntimeServiceOptions {
     fn default() -> Self {
-        Self { status: None, stale_cleanup: None, interval_seconds: SUPERVISE_INTERVAL_SECONDS }
+        Self {
+            status: None,
+            stale_cleanup: None,
+            interval_seconds: SUPERVISE_INTERVAL_SECONDS,
+        }
     }
 }
 
@@ -550,14 +582,19 @@ impl SmartSearchRuntimeService {
     /// Used by the worker's provider before embedding: start the server now if needed.
     pub async fn ensure_running(&self) -> Result<EndpointInfo, SmartSearchRuntimeError> {
         let Some(target) = self.targets.target().await? else {
-            return Err(EmbeddingRuntimeUnavailableError("Smart search has no installed model to serve".to_string()).into());
+            return Err(
+                EmbeddingRuntimeUnavailableError("Smart search has no installed model to serve".to_string()).into(),
+            );
         };
         let _guard = self.guard.lock().await;
         self.clean_stale_once();
         if self.failed_space().as_deref() == Some(target.space.id.as_str()) {
             return Err(EmbeddingRuntimeFailedError("The embedding server could not be started".to_string()).into());
         }
-        if let Some(serving) = self.current_endpoint().filter(|serving| serving.space_id == target.space.id) {
+        if let Some(serving) = self
+            .current_endpoint()
+            .filter(|serving| serving.space_id == target.space.id)
+        {
             if self.runtime.health().await? {
                 return Ok(serving);
             }
@@ -590,7 +627,10 @@ impl SmartSearchRuntimeService {
         if self.failed_space().as_deref() == Some(target.space.id.as_str()) {
             return Ok(());
         }
-        if self.current_endpoint().is_some_and(|serving| serving.space_id == target.space.id) {
+        if self
+            .current_endpoint()
+            .is_some_and(|serving| serving.space_id == target.space.id)
+        {
             if self.runtime.health().await? {
                 return Ok(());
             }
@@ -670,7 +710,9 @@ impl SmartSearchRuntimeService {
                 }
                 remove_endpoint_file(&self.endpoint_file);
                 self.notify(true, &target.space.id).await;
-                return Err(EmbeddingRuntimeFailedError("The embedding server could not be started".to_string()).into());
+                return Err(
+                    EmbeddingRuntimeFailedError("The embedding server could not be started".to_string()).into(),
+                );
             }
         };
         let changed = {
@@ -680,7 +722,11 @@ impl SmartSearchRuntimeService {
         };
         if changed {
             if let Err(error) = write_endpoint_file(&self.endpoint_file, &info) {
-                return Err(DomainError::simple("internal_error", format!("Could not write the endpoint file: {}", error.kind())).into());
+                return Err(DomainError::simple(
+                    "internal_error",
+                    format!("Could not write the endpoint file: {}", error.kind()),
+                )
+                .into());
             }
             self.state.lock().serving = Some(info.clone());
             self.notify(false, &target.space.id).await;
@@ -703,7 +749,11 @@ impl SmartSearchRuntimeService {
         let Some(status) = self.status.lock().clone() else {
             return;
         };
-        let result = if failed { status.runtime_failed(space_id).await } else { status.runtime_ready(space_id).await };
+        let result = if failed {
+            status.runtime_failed(space_id).await
+        } else {
+            status.runtime_ready(space_id).await
+        };
         // Status bookkeeping never breaks the runtime.
         if let Err(error) = result {
             tracing::warn!(target: LOG_TARGET, "Could not record the smart search runtime state: {}", error.code);
@@ -743,7 +793,11 @@ impl SmartSearchRuntimeHooks {
 #[async_trait]
 impl SmartSearchHooksPort for SmartSearchRuntimeHooks {
     async fn starting(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Result<(), DomainError> {
-        let target = RuntimeTarget { spec: spec.clone(), space: space.clone(), weights: weights.to_path_buf() };
+        let target = RuntimeTarget {
+            spec: spec.clone(),
+            space: space.clone(),
+            weights: weights.to_path_buf(),
+        };
         Ok(self.service.start_now(&target).await?)
     }
 
@@ -841,7 +895,12 @@ mod tests {
 
     #[async_trait]
     impl EmbeddingRuntimePort for FakeRuntime {
-        async fn ensure(&self, _spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Result<EndpointInfo, DomainError> {
+        async fn ensure(
+            &self,
+            _spec: &ModelSpec,
+            space: &EmbeddingSpace,
+            weights: &Path,
+        ) -> Result<EndpointInfo, DomainError> {
             self.ensure_calls.lock().push(space.id.clone());
             if *self.fail.lock() {
                 return Err(DomainError::simple("no_start", "no start"));
@@ -854,7 +913,10 @@ mod tests {
             Ok(EndpointInfo {
                 space_id: space.id.clone(),
                 base_url: format!("http+unix:///run/embedder-{launches}.sock"),
-                api_key_file: weights.parent().unwrap_or(Path::new("")).join(format!("embedder-{launches}.key")),
+                api_key_file: weights
+                    .parent()
+                    .unwrap_or(Path::new(""))
+                    .join(format!("embedder-{launches}.key")),
                 pid: Some(1000 + launches),
                 started_at: "2026-11-26T00:00:00+00:00".to_string(),
             })
@@ -908,7 +970,11 @@ mod tests {
     }
 
     fn target_for(dir: &Path, spec: ModelSpec) -> RuntimeTarget {
-        RuntimeTarget { space: space(&spec, None), weights: dir.join(&spec.weights().name), spec }
+        RuntimeTarget {
+            space: space(&spec, None),
+            weights: dir.join(&spec.weights().name),
+            spec,
+        }
     }
 
     fn service_for(
@@ -936,7 +1002,12 @@ mod tests {
     async fn tick_starts_the_server_and_publishes_embedder_json() {
         let dir = tempfile::tempdir().unwrap();
         let (runtime, status) = (fake_runtime(false), Arc::new(FakeStatus::default()));
-        let service = service_for(dir.path(), runtime, targets(Some(target_for(dir.path(), eg2()))), Some(status.clone()));
+        let service = service_for(
+            dir.path(),
+            runtime,
+            targets(Some(target_for(dir.path(), eg2()))),
+            Some(status.clone()),
+        );
 
         service.tick().await.unwrap();
 
@@ -957,7 +1028,10 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
-        assert_eq!(*status.events.lock(), vec![("ready".to_string(), space(&eg2(), None).id)]);
+        assert_eq!(
+            *status.events.lock(),
+            vec![("ready".to_string(), space(&eg2(), None).id)]
+        );
         assert_eq!(service.current_endpoint(), read_endpoint_file(&path));
     }
 
@@ -965,7 +1039,12 @@ mod tests {
     async fn healthy_server_is_left_alone() {
         let dir = tempfile::tempdir().unwrap();
         let runtime = fake_runtime(false);
-        let service = service_for(dir.path(), runtime.clone(), targets(Some(target_for(dir.path(), eg2()))), None);
+        let service = service_for(
+            dir.path(),
+            runtime.clone(),
+            targets(Some(target_for(dir.path(), eg2()))),
+            None,
+        );
 
         service.tick().await.unwrap();
         service.tick().await.unwrap();
@@ -977,8 +1056,12 @@ mod tests {
     async fn unhealthy_server_is_restarted_and_the_file_rewritten() {
         let dir = tempfile::tempdir().unwrap();
         let (runtime, status) = (fake_runtime(false), Arc::new(FakeStatus::default()));
-        let service =
-            service_for(dir.path(), runtime.clone(), targets(Some(target_for(dir.path(), eg2()))), Some(status.clone()));
+        let service = service_for(
+            dir.path(),
+            runtime.clone(),
+            targets(Some(target_for(dir.path(), eg2()))),
+            Some(status.clone()),
+        );
         service.tick().await.unwrap();
 
         *runtime.healthy.lock() = false;
@@ -1018,16 +1101,26 @@ mod tests {
         *source.0.lock() = Some(target_for(dir.path(), qwen()));
         service.tick().await.unwrap();
 
-        assert_eq!(*runtime.ensure_calls.lock(), vec![space(&eg2(), None).id, space(&qwen(), None).id]);
-        assert_eq!(read_endpoint_file(service.endpoint_file()).unwrap().space_id, space(&qwen(), None).id);
+        assert_eq!(
+            *runtime.ensure_calls.lock(),
+            vec![space(&eg2(), None).id, space(&qwen(), None).id]
+        );
+        assert_eq!(
+            read_endpoint_file(service.endpoint_file()).unwrap().space_id,
+            space(&qwen(), None).id
+        );
     }
 
     #[tokio::test]
     async fn start_failure_is_error_runtime_until_retry() {
         let dir = tempfile::tempdir().unwrap();
         let (runtime, status) = (fake_runtime(true), Arc::new(FakeStatus::default()));
-        let service =
-            service_for(dir.path(), runtime.clone(), targets(Some(target_for(dir.path(), eg2()))), Some(status.clone()));
+        let service = service_for(
+            dir.path(),
+            runtime.clone(),
+            targets(Some(target_for(dir.path(), eg2()))),
+            Some(status.clone()),
+        );
         let id = space(&eg2(), None).id;
 
         service.tick().await.unwrap();
@@ -1038,7 +1131,10 @@ mod tests {
         assert_eq!(*status.events.lock(), vec![("failed".to_string(), id.clone())]);
         assert!(!service.endpoint_file().exists());
         assert!(!service.available().await.unwrap());
-        assert!(matches!(service.ensure_running().await, Err(SmartSearchRuntimeError::Failed(_))));
+        assert!(matches!(
+            service.ensure_running().await,
+            Err(SmartSearchRuntimeError::Failed(_))
+        ));
 
         *runtime.fail.lock() = false;
         service.retry().await.unwrap();
@@ -1055,7 +1151,10 @@ mod tests {
         let runtime = fake_runtime(false);
         let source = targets(None);
         let service = service_for(dir.path(), runtime.clone(), source.clone(), None);
-        assert!(matches!(service.ensure_running().await, Err(SmartSearchRuntimeError::Unavailable(_))));
+        assert!(matches!(
+            service.ensure_running().await,
+            Err(SmartSearchRuntimeError::Unavailable(_))
+        ));
 
         *source.0.lock() = Some(target_for(dir.path(), eg2()));
         let first = service.ensure_running().await.unwrap();
@@ -1073,7 +1172,10 @@ mod tests {
             runtime.clone(),
             targets(Some(target_for(dir.path(), eg2()))),
             endpoint_file_path(&dir.path().join("data")),
-            SmartSearchRuntimeServiceOptions { interval_seconds: 0.01, ..SmartSearchRuntimeServiceOptions::default() },
+            SmartSearchRuntimeServiceOptions {
+                interval_seconds: 0.01,
+                ..SmartSearchRuntimeServiceOptions::default()
+            },
         ));
         let stop = CancellationToken::new();
         let task = {
@@ -1118,7 +1220,10 @@ mod tests {
             fake_runtime(false),
             targets(None),
             path.clone(),
-            SmartSearchRuntimeServiceOptions { stale_cleanup: Some(cleanup), ..SmartSearchRuntimeServiceOptions::default() },
+            SmartSearchRuntimeServiceOptions {
+                stale_cleanup: Some(cleanup),
+                ..SmartSearchRuntimeServiceOptions::default()
+            },
         );
 
         service.tick().await.unwrap();
@@ -1175,7 +1280,9 @@ mod tests {
         let runtime_view = EndpointFileRuntime::new(path.clone());
         assert!(reader.call().is_none());
         assert!(!runtime_view.health().await.unwrap());
-        let unavailable = runtime_view.ensure(&eg2(), &space(&eg2(), None), &dir.path().join("w.gguf")).await;
+        let unavailable = runtime_view
+            .ensure(&eg2(), &space(&eg2(), None), &dir.path().join("w.gguf"))
+            .await;
         assert_eq!(unavailable.unwrap_err().code, EMBEDDING_RUNTIME_UNAVAILABLE);
 
         let id = space(&eg2(), None).id;
@@ -1253,7 +1360,10 @@ mod tests {
             dims: 8,
             ..CustomModelSpecOptions::default()
         };
-        let changed = custom_model_spec(CustomModelSpecOptions { mtime_ns: 2, ..base.clone() });
+        let changed = custom_model_spec(CustomModelSpecOptions {
+            mtime_ns: 2,
+            ..base.clone()
+        });
         let same = custom_model_spec(CustomModelSpecOptions { mtime_ns: 1, ..base });
         assert_ne!(changed.revision, same.revision);
     }
@@ -1314,16 +1424,25 @@ mod tests {
     }
 
     fn status_targets(dir: &Path, status: SmartSearchStatus) -> (StatusRuntimeTargets, Arc<LayoutStore>) {
-        let store = Arc::new(LayoutStore { root: dir.join("models") });
+        let store = Arc::new(LayoutStore {
+            root: dir.join("models"),
+        });
         let load: LoadStatusFn = Arc::new(move || {
             let status = status.clone();
             Box::pin(async move { Ok(status) })
         });
-        (StatusRuntimeTargets::new(Arc::new(OneModelCatalog), store.clone(), load), store)
+        (
+            StatusRuntimeTargets::new(Arc::new(OneModelCatalog), store.clone(), load),
+            store,
+        )
     }
 
     fn with_space(state: SmartSearchState, space_id: &str) -> SmartSearchStatus {
-        SmartSearchStatus { state, space_id: Some(space_id.to_string()), ..SmartSearchStatus::default() }
+        SmartSearchStatus {
+            state,
+            space_id: Some(space_id.to_string()),
+            ..SmartSearchStatus::default()
+        }
     }
 
     fn install_weights(store: &LayoutStore) -> PathBuf {
@@ -1353,7 +1472,11 @@ mod tests {
     async fn only_serving_states_have_a_target() {
         let dir = tempfile::tempdir().unwrap();
         let space_id = space(&small_eg2(), None).id;
-        for state in [SmartSearchState::Starting, SmartSearchState::Indexing, SmartSearchState::Ready] {
+        for state in [
+            SmartSearchState::Starting,
+            SmartSearchState::Indexing,
+            SmartSearchState::Ready,
+        ] {
             let (source, store) = status_targets(dir.path(), with_space(state, &space_id));
             install_weights(&store);
             assert!(source.target().await.unwrap().is_some(), "{state:?}");
@@ -1368,7 +1491,10 @@ mod tests {
                 ..with_space(SmartSearchState::Error, &space_id)
             },
             with_space(SmartSearchState::Ready, "legacy:jina/768"),
-            with_space(SmartSearchState::Ready, &space_id_for(&qwen().model_id, &qwen().revision, 1024)),
+            with_space(
+                SmartSearchState::Ready,
+                &space_id_for(&qwen().model_id, &qwen().revision, 1024),
+            ),
         ];
         for status in others {
             let (source, _) = status_targets(dir.path(), status.clone());
@@ -1385,14 +1511,20 @@ mod tests {
         let hooks = SmartSearchRuntimeHooks::new(service.clone());
         let small = space(&eg2(), Some(256));
 
-        hooks.starting(&eg2(), &small, &dir.path().join("w.gguf")).await.unwrap();
+        hooks
+            .starting(&eg2(), &small, &dir.path().join("w.gguf"))
+            .await
+            .unwrap();
 
         assert_eq!(*runtime.ensure_calls.lock(), vec![small.id.clone()]);
         assert_eq!(*status.events.lock(), vec![("ready".to_string(), small.id.clone())]);
         assert_eq!(service.current_model(), Some((eg2(), small.clone())));
         assert!(service.endpoint_file().exists());
 
-        hooks.update_ready(&qwen(), &space(&qwen(), None), &dir.path().join("q.gguf")).await.unwrap();
+        hooks
+            .update_ready(&qwen(), &space(&qwen(), None), &dir.path().join("q.gguf"))
+            .await
+            .unwrap();
         assert_eq!(runtime.ensure_calls.lock().len(), 1);
 
         hooks.stopped(Some(&small.id)).await.unwrap();
@@ -1406,12 +1538,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let runtime = fake_runtime(true);
         let target = target_for(dir.path(), eg2());
-        let service = Arc::new(service_for(dir.path(), runtime.clone(), targets(Some(target.clone())), None));
+        let service = Arc::new(service_for(
+            dir.path(),
+            runtime.clone(),
+            targets(Some(target.clone())),
+            None,
+        ));
         service.tick().await.unwrap();
         assert_eq!(service.failed_space(), Some(target.space.id.clone()));
 
         *runtime.fail.lock() = false;
-        SmartSearchRuntimeHooks::new(service.clone()).starting(&target.spec, &target.space, &target.weights).await.unwrap();
+        SmartSearchRuntimeHooks::new(service.clone())
+            .starting(&target.spec, &target.space, &target.weights)
+            .await
+            .unwrap();
 
         assert!(service.failed_space().is_none());
         assert!(service.current_endpoint().is_some());

@@ -13,7 +13,7 @@ use bento_domain::jobs::{JobStatus, JobType};
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
 
 use crate::db::engine::{Database, DbError};
-use crate::db::models::{read_column, BlobRefModel, Model};
+use crate::db::models::{BlobRefModel, Model, read_column};
 use crate::repositories::batching::{chunks, in_condition};
 use crate::repositories::mappers::blob_refs_with_parts;
 
@@ -63,7 +63,11 @@ fn text(value: &str) -> Value {
 }
 
 fn status_list(statuses: &[JobStatus]) -> String {
-    statuses.iter().map(|status| format!("'{}'", status.as_str())).collect::<Vec<_>>().join(", ")
+    statuses
+        .iter()
+        .map(|status| format!("'{}'", status.as_str()))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 impl SQLitePhotoDetails {
@@ -171,10 +175,25 @@ impl SQLitePhotoDetails {
             let remote_state = if remote.contains(asset_id) {
                 "remote".to_string()
             } else {
-                states.get(asset_id).cloned().unwrap_or_else(|| "local_only".to_string())
+                states
+                    .get(asset_id)
+                    .cloned()
+                    .unwrap_or_else(|| "local_only".to_string())
             };
-            let thumbnail_etag = if ids.is_empty() { None } else { Some(sha1_hex(ids.join("|").as_bytes())[..16].to_string()) };
-            result.insert(asset_id.clone(), PhotoItemDetails { width, height, remote_state, thumbnail_etag });
+            let thumbnail_etag = if ids.is_empty() {
+                None
+            } else {
+                Some(sha1_hex(ids.join("|").as_bytes())[..16].to_string())
+            };
+            result.insert(
+                asset_id.clone(),
+                PhotoItemDetails {
+                    width,
+                    height,
+                    remote_state,
+                    thumbnail_etag,
+                },
+            );
         }
         Ok(result)
     }
@@ -191,9 +210,15 @@ impl SQLitePhotoDetails {
             for chunk in chunks(asset_ids) {
                 let (condition, mut params) = in_condition("asset_id", &chunk);
                 params.push(text(BlobKind::Original.as_str()));
-                let mut statement = conn.prepare(&format!("SELECT asset_id, id, backend FROM blob_refs WHERE {condition} AND kind = ?"))?;
+                let mut statement = conn.prepare(&format!(
+                    "SELECT asset_id, id, backend FROM blob_refs WHERE {condition} AND kind = ?"
+                ))?;
                 let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
                 })?;
                 for row in rows {
                     originals.push(row?);
@@ -201,9 +226,12 @@ impl SQLitePhotoDetails {
 
                 let (condition, mut params) = in_condition("asset_id", &chunk);
                 params.push(text(BackupFileState::Done.as_str()));
-                let mut statement =
-                    conn.prepare(&format!("SELECT asset_id FROM backup_files WHERE {condition} AND state = ?"))?;
-                let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, Option<String>>(0))?;
+                let mut statement = conn.prepare(&format!(
+                    "SELECT asset_id FROM backup_files WHERE {condition} AND state = ?"
+                ))?;
+                let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| {
+                    row.get::<_, Option<String>>(0)
+                })?;
                 for row in rows {
                     if let Some(asset_id) = row? {
                         in_sources.insert(asset_id);
@@ -213,7 +241,9 @@ impl SQLitePhotoDetails {
             let blob_ids: Vec<String> = originals.iter().map(|(_, blob_id, _)| blob_id.clone()).collect();
             for chunk in chunks(&blob_ids) {
                 let (condition, params) = in_condition("blob_ref_id", &chunk);
-                let mut statement = conn.prepare(&format!("SELECT blob_ref_id, pinned FROM cache_entries WHERE {condition}"))?;
+                let mut statement = conn.prepare(&format!(
+                    "SELECT blob_ref_id, pinned FROM cache_entries WHERE {condition}"
+                ))?;
                 let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| {
                     Ok((row.get::<_, String>(0)?, read_column::<bool>(row, 1)?))
                 })?;
@@ -239,7 +269,10 @@ impl SQLitePhotoDetails {
             .map(|asset_id| {
                 (
                     asset_id.clone(),
-                    LocalOriginalState { offline_pinned: pinned.contains(asset_id), locally_available: local.contains(asset_id) },
+                    LocalOriginalState {
+                        offline_pinned: pinned.contains(asset_id),
+                        locally_available: local.contains(asset_id),
+                    },
                 )
             })
             .collect())
@@ -253,8 +286,10 @@ impl SQLitePhotoDetails {
             let mut found = HashSet::new();
             for chunk in chunks(asset_ids) {
                 let (condition, params) = in_condition("id", &chunk);
-                let mut statement = conn.prepare(&format!("SELECT id FROM assets WHERE {condition} AND kind = 'video'"))?;
-                let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, String>(0))?;
+                let mut statement =
+                    conn.prepare(&format!("SELECT id FROM assets WHERE {condition} AND kind = 'video'"))?;
+                let rows =
+                    statement.query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, String>(0))?;
                 for row in rows {
                     found.insert(row?);
                 }
@@ -266,17 +301,18 @@ impl SQLitePhotoDetails {
     /// Bytes of thumbnails and previews stored on this device (they are kept, never evicted).
     pub fn thumbnail_bytes(&self) -> Result<i64, DbError> {
         self.db.with_conn(|conn| {
-            Ok(conn.query_row(
-                "SELECT coalesce(sum(size_bytes), 0) FROM blob_refs WHERE kind IN (?, ?, ?) AND backend = ?",
-                [
-                    BlobKind::Thumbnail.as_str(),
-                    BlobKind::ThumbnailPack.as_str(),
-                    BlobKind::Preview.as_str(),
-                    StorageBackend::Local.as_str(),
-                ],
-                |row| row.get::<_, Option<i64>>(0),
-            )?
-            .unwrap_or(0))
+            Ok(conn
+                .query_row(
+                    "SELECT coalesce(sum(size_bytes), 0) FROM blob_refs WHERE kind IN (?, ?, ?) AND backend = ?",
+                    [
+                        BlobKind::Thumbnail.as_str(),
+                        BlobKind::ThumbnailPack.as_str(),
+                        BlobKind::Preview.as_str(),
+                        StorageBackend::Local.as_str(),
+                    ],
+                    |row| row.get::<_, Option<i64>>(0),
+                )?
+                .unwrap_or(0))
         })
     }
 
@@ -304,7 +340,9 @@ impl SQLitePhotoDetails {
             Ok(rows
                 .into_iter()
                 .zip(refs)
-                .map(|((_, width, height, created_at), blob)| (width.unwrap_or(0).max(height.unwrap_or(0)), created_at, blob))
+                .map(|((_, width, height, created_at), blob)| {
+                    (width.unwrap_or(0).max(height.unwrap_or(0)), created_at, blob)
+                })
                 .collect())
         })?;
         let Some(newest) = candidates.iter().map(|(_, created, _)| *created).max() else {
@@ -393,11 +431,17 @@ impl SQLitePhotoDetails {
                  LEFT OUTER JOIN devices ON devices.id = asset_sources.device_id \
                  WHERE assets.deleted_at IS NULL GROUP BY asset_sources.device_id, devices.name",
             )?;
-            let rows = statement.query_map([], |row| Ok(SourceDevice { id: row.get(0)?, name: row.get(1)? }))?;
+            let rows = statement.query_map([], |row| {
+                Ok(SourceDevice {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                })
+            })?;
             Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
         })?;
         devices.sort_by(|left, right| {
-            (casefold(left.name.as_deref().unwrap_or("")), &left.id).cmp(&(casefold(right.name.as_deref().unwrap_or("")), &right.id))
+            (casefold(left.name.as_deref().unwrap_or("")), &left.id)
+                .cmp(&(casefold(right.name.as_deref().unwrap_or("")), &right.id))
         });
         Ok(devices)
     }
@@ -434,7 +478,12 @@ pub fn sha1_hex(data: &[u8]) -> String {
                 40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
                 _ => (b ^ c ^ d, 0xCA62C1D6),
             };
-            let temp = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(*word);
+            let temp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(*word);
             e = d;
             d = c;
             c = b.rotate_left(30);
@@ -453,7 +502,7 @@ pub fn sha1_hex(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::test_support::{make_asset, migrated_database, now, SHA};
+    use crate::db::test_support::{SHA, make_asset, migrated_database, now};
     use crate::repositories::assets::SQLiteAssetRepository;
     use bento_domain::assets::{AssetKind, AssetMode};
     use bento_ports::repositories::AssetRepositoryPort;
@@ -468,7 +517,10 @@ mod tests {
     async fn details_report_dimensions_etags_and_local_state() {
         let (_dir, db) = migrated_database();
         let assets = SQLiteAssetRepository::new(db.clone());
-        assets.add(&make_asset("asset_1", SHA, None, AssetKind::Image, AssetMode::Photos)).await.unwrap();
+        assets
+            .add(&make_asset("asset_1", SHA, None, AssetKind::Image, AssetMode::Photos))
+            .await
+            .unwrap();
         db.with_conn(|conn| {
             let at = crate::db::models::format_datetime(&now());
             conn.execute(
@@ -489,13 +541,19 @@ mod tests {
         let found = details.details(&ids).unwrap();
         assert_eq!(found["asset_1"].width, Some(256));
         assert_eq!(found["asset_1"].remote_state, "local_only");
-        assert_eq!(found["asset_1"].thumbnail_etag.as_deref(), Some(&sha1_hex(b"blob_t")[..16]));
+        assert_eq!(
+            found["asset_1"].thumbnail_etag.as_deref(),
+            Some(&sha1_hex(b"blob_t")[..16])
+        );
         assert_eq!(found["missing"].thumbnail_etag, None);
         let local = details.local_states(&ids).unwrap();
         assert!(local["asset_1"].locally_available);
         assert!(!local["missing"].locally_available);
         assert_eq!(details.thumbnail_bytes().unwrap(), 10);
-        assert_eq!(details.thumbnail_for_size("asset_1", 512).unwrap().unwrap().id, "blob_t");
+        assert_eq!(
+            details.thumbnail_for_size("asset_1", 512).unwrap().unwrap().id,
+            "blob_t"
+        );
         assert_eq!(details.video_asset_ids(&ids).unwrap(), HashSet::new());
         assert_eq!(details.current_device_id().unwrap(), None);
     }

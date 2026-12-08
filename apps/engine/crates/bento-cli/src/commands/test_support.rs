@@ -9,9 +9,9 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
 use percent_encoding::percent_decode_str;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::app::testing::{invoke, CliResult};
+use crate::app::testing::{CliResult, invoke};
 
 /// A recorded request.
 #[derive(Clone, Debug)]
@@ -31,7 +31,10 @@ impl Recorded {
     }
 
     pub fn param(&self, name: &str) -> Option<String> {
-        self.query.iter().find(|(key, _)| key == name).map(|(_, value)| value.clone())
+        self.query
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.clone())
     }
 }
 
@@ -41,7 +44,11 @@ pub enum Responder {
     /// `200` with this JSON body.
     Json(Value),
     /// Any status, JSON body and extra headers.
-    Response { status: u16, body: Value, headers: Vec<(String, String)> },
+    Response {
+        status: u16,
+        body: Value,
+        headers: Vec<(String, String)>,
+    },
     /// Computed from the request.
     Func(Arc<dyn Fn(&Recorded) -> Responder + Send + Sync>),
 }
@@ -100,7 +107,10 @@ impl FakeApi {
 
     /// Answers for `(method, path)` (path without `/api`): one per call, the last one repeats.
     pub fn on(&self, method: &str, path: &str, responses: Vec<Responder>) {
-        self.routes.lock().expect("routes").insert((method.to_owned(), path.to_owned()), responses);
+        self.routes
+            .lock()
+            .expect("routes")
+            .insert((method.to_owned(), path.to_owned()), responses);
     }
 
     /// Prepend-free replacement helper: a responder computed from the request.
@@ -114,7 +124,10 @@ impl FakeApi {
 
     pub fn calls(&self, method: &str, path: &str) -> Vec<Recorded> {
         let full = format!("/api{path}");
-        self.requests().into_iter().filter(|request| request.method == method && request.path == full).collect()
+        self.requests()
+            .into_iter()
+            .filter(|request| request.method == method && request.path == full)
+            .collect()
     }
 
     /// The `cli_env` fixture plus `BENTO_API_URL`.
@@ -122,7 +135,10 @@ impl FakeApi {
         let home = self.home.path();
         let mut env: HashMap<String, String> = [
             ("BENTO_HOME", home.join("cli-home").to_string_lossy().into_owned()),
-            ("BENTO_DESKTOP_USER_DATA", home.join("no-desktop").to_string_lossy().into_owned()),
+            (
+                "BENTO_DESKTOP_USER_DATA",
+                home.join("no-desktop").to_string_lossy().into_owned(),
+            ),
             ("BENTO_LANG", "en".to_owned()),
             ("PATH", "/usr/bin:/bin".to_owned()),
             ("BENTO_API_URL", self.url.clone()),
@@ -150,14 +166,23 @@ fn serve(stream: TcpStream, routes: &Mutex<Routes>, requests: &Mutex<Vec<Recorde
     let mut reader = BufReader::new(read_half);
     let mut writer = stream;
     loop {
-        let Some(request) = read_request(&mut reader) else { return };
+        let Some(request) = read_request(&mut reader) else {
+            return;
+        };
         requests.lock().expect("requests").push(request.clone());
-        let key = (request.method.clone(), request.path.strip_prefix("/api").unwrap_or(&request.path).to_owned());
+        let key = (
+            request.method.clone(),
+            request.path.strip_prefix("/api").unwrap_or(&request.path).to_owned(),
+        );
         let responder = {
             let mut routes = routes.lock().expect("routes");
             match routes.get_mut(&key) {
                 Some(list) if !list.is_empty() => {
-                    if list.len() > 1 { Some(list.remove(0)) } else { Some(list[0].clone()) }
+                    if list.len() > 1 {
+                        Some(list.remove(0))
+                    } else {
+                        Some(list[0].clone())
+                    }
                 }
                 _ => None,
             }
@@ -208,7 +233,9 @@ fn reason(status: u16) -> &'static str {
 }
 
 fn decode(text: &str) -> String {
-    percent_decode_str(&text.replace('+', " ")).decode_utf8_lossy().into_owned()
+    percent_decode_str(&text.replace('+', " "))
+        .decode_utf8_lossy()
+        .into_owned()
 }
 
 fn read_request(reader: &mut BufReader<TcpStream>) -> Option<Recorded> {
@@ -234,10 +261,16 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> Option<Recorded> {
         }
     }
     let mut body = Vec::new();
-    if let Some(length) = headers.get("content-length").and_then(|value| value.parse::<usize>().ok()) {
+    if let Some(length) = headers
+        .get("content-length")
+        .and_then(|value| value.parse::<usize>().ok())
+    {
         body.resize(length, 0);
         reader.read_exact(&mut body).ok()?;
-    } else if headers.get("transfer-encoding").is_some_and(|value| value.eq_ignore_ascii_case("chunked")) {
+    } else if headers
+        .get("transfer-encoding")
+        .is_some_and(|value| value.eq_ignore_ascii_case("chunked"))
+    {
         loop {
             let mut size_line = String::new();
             reader.read_line(&mut size_line).ok()?;
@@ -259,5 +292,11 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> Option<Recorded> {
             (decode(key), decode(value))
         })
         .collect();
-    Some(Recorded { method, path: decode(path), query, headers, body })
+    Some(Recorded {
+        method,
+        path: decode(path),
+        query,
+        headers,
+        body,
+    })
 }

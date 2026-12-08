@@ -80,7 +80,9 @@ pub struct SyncNowResponse {
 }
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/sync/status", get(sync_status)).route("/sync/now", post(sync_now))
+    Router::new()
+        .route("/sync/status", get(sync_status))
+        .route("/sync/now", post(sync_now))
 }
 
 pub async fn sync_status(State(state): State<AppState>) -> Response {
@@ -103,8 +105,18 @@ async fn _waiting(state: &AppState) -> Result<BTreeMap<String, i64>, DomainError
     if deferral.empty() {
         return Ok(BTreeMap::new());
     }
-    let backlog = pipeline(state)?.jobs.backlog(ClaimOptions { types: None, deferral: Some(deferral) }).await?;
-    Ok(backlog.deferred.iter().map(|(reason, count)| (reason.as_str().to_string(), *count)).collect())
+    let backlog = pipeline(state)?
+        .jobs
+        .backlog(ClaimOptions {
+            types: None,
+            deferral: Some(deferral),
+        })
+        .await?;
+    Ok(backlog
+        .deferred
+        .iter()
+        .map(|(reason, count)| (reason.as_str().to_string(), *count))
+        .collect())
 }
 
 pub async fn sync_now(State(state): State<AppState>) -> Response {
@@ -118,10 +130,10 @@ pub async fn sync_now(State(state): State<AppState>) -> Response {
 }
 
 pub fn _status_response(status: &SyncStatus) -> SyncStatusResponse {
-    let bootstrap = status
-        .bootstrap
-        .as_ref()
-        .map(|progress| SyncBootstrapResponse { done: progress.done, total: progress.total });
+    let bootstrap = status.bootstrap.as_ref().map(|progress| SyncBootstrapResponse {
+        done: progress.done,
+        total: progress.total,
+    });
     let error = status.error_code.as_ref().map(|code| SyncErrorResponse {
         code: code.clone(),
         message: _error_message(code).unwrap_or("Sync failed; it will retry").to_string(),
@@ -153,7 +165,10 @@ pub fn _error_details(status: &SyncStatus) -> Map<String, Value> {
     let (Some("clock_skew"), Some(skew_ms)) = (status.error_code.as_deref(), status.clock_skew_ms) else {
         return details;
     };
-    details.insert("direction".into(), Value::from(if skew_ms > 0 { "ahead" } else { "behind" }));
+    details.insert(
+        "direction".into(),
+        Value::from(if skew_ms > 0 { "ahead" } else { "behind" }),
+    );
     details.insert("skew_seconds".into(), Value::from(skew_ms.abs() / 1000));
     details
 }
@@ -184,7 +199,11 @@ pub(crate) mod test_app {
             storage_backend: storage_backend.to_string(),
             ..Settings::default()
         };
-        let options = CreateAppOptions { guard_environ: Some(HashMap::new()), openapi: false, ..Default::default() };
+        let options = CreateAppOptions {
+            guard_environ: Some(HashMap::new()),
+            openapi: false,
+            ..Default::default()
+        };
         create_app(Some(Arc::new(settings)), options).expect("app")
     }
 
@@ -202,9 +221,15 @@ pub(crate) mod test_app {
             }
             None => Body::empty(),
         };
-        let response = app.clone().oneshot(builder.body(body).expect("request")).await.expect("response");
+        let response = app
+            .clone()
+            .oneshot(builder.body(body).expect("request"))
+            .await
+            .expect("response");
         let status = response.status();
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.expect("body");
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
         (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
     }
 }
@@ -269,7 +294,10 @@ mod tests {
     fn unknown_errors_get_the_generic_message() {
         let mut current = status(SyncState::Error);
         current.error_code = Some("something_else".into());
-        assert_eq!(_status_response(&current).error.unwrap().message, "Sync failed; it will retry");
+        assert_eq!(
+            _status_response(&current).error.unwrap().message,
+            "Sync failed; it will retry"
+        );
     }
 
     #[test]
@@ -279,9 +307,15 @@ mod tests {
         current.clock_skew_ms = Some(754_321);
         let error = _status_response(&current).error.unwrap();
         assert!(error.message.contains("clock"));
-        assert_eq!(Value::Object(error.details), json!({"direction": "ahead", "skew_seconds": 754}));
+        assert_eq!(
+            Value::Object(error.details),
+            json!({"direction": "ahead", "skew_seconds": 754})
+        );
         current.clock_skew_ms = Some(-1_500);
-        assert_eq!(Value::Object(_error_details(&current)), json!({"direction": "behind", "skew_seconds": 1}));
+        assert_eq!(
+            Value::Object(_error_details(&current)),
+            json!({"direction": "behind", "skew_seconds": 1})
+        );
         current.error_code = Some("device_removed".into());
         assert!(_error_details(&current).is_empty());
     }

@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 
-use bento_domain::device::{job_deferral, DeviceConditions, DevicePolicy, JobDeferral, NO_DEFERRAL, PERMISSIVE_CONDITIONS};
+use bento_domain::device::{
+    DeviceConditions, DevicePolicy, JobDeferral, NO_DEFERRAL, PERMISSIVE_CONDITIONS, job_deferral,
+};
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::Job;
 use bento_ports::device::DeviceConditionsPort;
@@ -19,7 +21,10 @@ pub struct ListJobsQuery {
 
 impl Default for ListJobsQuery {
     fn default() -> Self {
-        Self { cursor: None, limit: 50 }
+        Self {
+            cursor: None,
+            limit: 50,
+        }
     }
 }
 
@@ -45,7 +50,11 @@ impl JobsUseCases {
     }
 
     pub async fn retry_failed_job(&self, job_id: &str) -> Result<Job, DomainError> {
-        let job = self.jobs.get(job_id).await?.ok_or_else(|| DomainError::job_not_found(job_id))?;
+        let job = self
+            .jobs
+            .get(job_id)
+            .await?
+            .ok_or_else(|| DomainError::job_not_found(job_id))?;
         let updated = job.retry(self.clock.now())?;
         self.jobs.save(&updated).await?;
         Ok(updated)
@@ -76,7 +85,11 @@ pub struct JobEligibility {
 impl JobEligibility {
     /// `run_now` defaults to "no override" (Python `lambda: None`).
     pub fn new(conditions: Arc<dyn DeviceConditionsPort>, policy: DevicePolicyFn, run_now: Option<RunNowFn>) -> Self {
-        Self { conditions, policy, run_now: run_now.unwrap_or_else(|| Arc::new(|| None)) }
+        Self {
+            conditions,
+            policy,
+            run_now: run_now.unwrap_or_else(|| Arc::new(|| None)),
+        }
     }
 
     pub fn current(&self) -> JobDeferral {
@@ -156,9 +169,15 @@ mod tests {
 
     #[test]
     fn real_conditions_go_through_the_policy() {
-        let offline = DeviceConditions { online: false, ..DeviceConditions::default() };
+        let offline = DeviceConditions {
+            online: false,
+            ..DeviceConditions::default()
+        };
         let conditions = Arc::new(FixedConditions(Mutex::new(offline)));
         let eligibility = JobEligibility::new(conditions, Arc::new(DevicePolicy::default), None);
-        assert_eq!(eligibility.current(), job_deferral(&offline, &DevicePolicy::default(), None));
+        assert_eq!(
+            eligibility.current(),
+            job_deferral(&offline, &DevicePolicy::default(), None)
+        );
     }
 }

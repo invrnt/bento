@@ -98,7 +98,10 @@ pub struct PairingCode {
 impl PairingCode {
     /// A validated code (Python constructor + `__post_init__`).
     pub fn new(nameplate: impl Into<String>, secret: impl Into<String>) -> Result<Self, DomainError> {
-        let code = PairingCode { nameplate: nameplate.into(), secret: secret.into() };
+        let code = PairingCode {
+            nameplate: nameplate.into(),
+            secret: secret.into(),
+        };
         code.validate()?;
         Ok(code)
     }
@@ -165,7 +168,10 @@ impl PairingCode {
         if chars.len() != 12 {
             return Err(DomainError::pairing_code_invalid());
         }
-        PairingCode::new(chars[..4].iter().collect::<String>(), chars[4..].iter().collect::<String>())
+        PairingCode::new(
+            chars[..4].iter().collect::<String>(),
+            chars[4..].iter().collect::<String>(),
+        )
     }
 }
 
@@ -313,7 +319,10 @@ mod tests {
         assert_eq!(code.format(), "K7Q2-MXR9-T4WA");
         assert_eq!(code.link(), "bento://join?v=1&c=K7Q2-MXR9-T4WA");
         assert_eq!(code.add_link(), "bento://add?v=1&c=K7Q2-MXR9-T4WA");
-        assert_eq!(code.web_link("https://bento.example/"), "https://bento.example/join#v=1&c=K7Q2-MXR9-T4WA");
+        assert_eq!(
+            code.web_link("https://bento.example/"),
+            "https://bento.example/join#v=1&c=K7Q2-MXR9-T4WA"
+        );
         assert_eq!(code.password(), b"MXR9T4WA".to_vec());
     }
 
@@ -356,7 +365,10 @@ mod tests {
     #[test]
     fn pairing_state_transitions() {
         assert!(can_transition(PairingState::Waiting, PairingState::Connected));
-        assert!(can_transition(PairingState::Approving, PairingState::NeedsTelegramLogin));
+        assert!(can_transition(
+            PairingState::Approving,
+            PairingState::NeedsTelegramLogin
+        ));
         assert!(can_transition(PairingState::Bootstrapping, PairingState::Completed));
         assert!(!can_transition(PairingState::Waiting, PairingState::Approving));
         assert!(!can_transition(PairingState::Completed, PairingState::Waiting));

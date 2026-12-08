@@ -20,22 +20,22 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 
 use bento_adapters::jobs::SQLiteJobQueue;
+use bento_adapters::media::LocalBlobPathResolver;
 use bento_adapters::repositories::photo_details::SQLitePhotoDetails;
 use bento_adapters::repositories::{SQLiteAssetRepository, SQLiteFolderRepository};
-use bento_adapters::media::LocalBlobPathResolver;
 use bento_adapters::storage::local_blob_store::LocalBlobStoreAdapter;
 use bento_application::drive::DriveUseCases;
+use bento_application::drive_quick_access::DriveQuickAccessUseCases;
 use bento_application::ingestion::{AssetFileQueryService, AssetIngestionService};
 use bento_application::jobs::JobsUseCases;
-use bento_application::drive_quick_access::DriveQuickAccessUseCases;
 use bento_application::photos::PhotosUseCases;
 use bento_domain::assets::{Asset, AssetKind, MediaSubtype};
 use bento_domain::drive::Folder;
 use bento_domain::errors::DomainError;
 use bento_domain::exif::summarize_exif;
 use bento_domain::spaces::PERSONAL_SPACE_ID;
-use bento_ports::repositories::FolderRepositoryPort;
 use bento_infrastructure::settings::Settings;
+use bento_ports::repositories::FolderRepositoryPort;
 
 use crate::main_module::AppState;
 use crate::routes_content::pipeline as storage_pipeline;
@@ -47,7 +47,11 @@ use crate::routes_content::pipeline as storage_pipeline;
 pub fn isoformat(moment: &DateTime<Utc>) -> String {
     let micros = moment.nanosecond() / 1_000 % 1_000_000;
     let base = moment.format("%Y-%m-%dT%H:%M:%S");
-    if micros == 0 { format!("{base}+00:00") } else { format!("{base}.{micros:06}+00:00") }
+    if micros == 0 {
+        format!("{base}+00:00")
+    } else {
+        format!("{base}.{micros:06}+00:00")
+    }
 }
 
 pub fn isoformat_opt(moment: Option<&DateTime<Utc>>) -> Option<String> {
@@ -59,7 +63,11 @@ pub fn isoformat_opt(moment: Option<&DateTime<Utc>>) -> Option<String> {
 pub fn pydantic_datetime(moment: &DateTime<Utc>) -> String {
     let micros = moment.nanosecond() / 1_000 % 1_000_000;
     let base = moment.format("%Y-%m-%dT%H:%M:%S");
-    if micros == 0 { format!("{base}Z") } else { format!("{base}.{micros:06}Z") }
+    if micros == 0 {
+        format!("{base}Z")
+    } else {
+        format!("{base}.{micros:06}Z")
+    }
 }
 
 /// `serialize_with` for `DateTime<Utc>` fields rendered like Pydantic.
@@ -87,7 +95,13 @@ pub fn quote(value: &str) -> String {
 pub fn request_id(headers: &HeaderMap) -> String {
     headers
         .get("x-request-id")
-        .map(|value| value.as_bytes().iter().map(|byte| char::from(*byte)).collect::<String>())
+        .map(|value| {
+            value
+                .as_bytes()
+                .iter()
+                .map(|byte| char::from(*byte))
+                .collect::<String>()
+        })
         .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string())
 }
 
@@ -108,7 +122,9 @@ pub fn json_response<T: Serialize + ?Sized>(status: StatusCode, value: &T) -> Re
         Ok(bytes) => {
             let mut response = Response::new(axum::body::Body::from(bytes));
             *response.status_mut() = status;
-            response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+            response
+                .headers_mut()
+                .insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
             response
         }
         Err(error) => {
@@ -136,8 +152,13 @@ pub fn _domain_error_response(headers: &HeaderMap, error: &DomainError) -> Respo
 
 pub fn _status_code(error: &DomainError) -> StatusCode {
     match error.code.as_str() {
-        "asset_not_found" | "folder_not_found" | "album_not_found" | "job_not_found" | "path_not_found"
-        | "selection_not_found" | "space_not_found" => StatusCode::NOT_FOUND,
+        "asset_not_found"
+        | "folder_not_found"
+        | "album_not_found"
+        | "job_not_found"
+        | "path_not_found"
+        | "selection_not_found"
+        | "space_not_found" => StatusCode::NOT_FOUND,
         "duplicate_asset" | "invalid_folder_move" | "job_not_retryable" | "path_ambiguous" => StatusCode::CONFLICT,
         "upload_too_large" => StatusCode::PAYLOAD_TOO_LARGE,
         "unsupported_media_type" => StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -187,7 +208,13 @@ pub struct ValidationIssue {
 
 impl ValidationIssue {
     pub fn new(type_: &str, loc: Vec<Value>, msg: impl Into<String>, input: Value) -> Self {
-        Self { type_: type_.into(), loc, msg: msg.into(), input, ctx: None }
+        Self {
+            type_: type_.into(),
+            loc,
+            msg: msg.into(),
+            input,
+            ctx: None,
+        }
     }
 
     pub fn with_ctx(mut self, ctx: Value) -> Self {
@@ -214,7 +241,13 @@ pub trait Validate {
     fn validate(&self, _issues: &mut Vec<ValidationIssue>) {}
 }
 
-pub fn check_str_len(issues: &mut Vec<ValidationIssue>, field: &str, value: &str, min: Option<usize>, max: Option<usize>) {
+pub fn check_str_len(
+    issues: &mut Vec<ValidationIssue>,
+    field: &str,
+    value: &str,
+    min: Option<usize>,
+    max: Option<usize>,
+) {
     let length = value.chars().count();
     if let Some(min) = min
         && length < min
@@ -362,7 +395,10 @@ fn parse_body<T: DeserializeOwned + Validate>(bytes: &[u8]) -> Result<T, Vec<Val
     }
     let parsed: T = serde_json::from_value(raw.clone()).map_err(|error| {
         let message = error.to_string();
-        let issue = match message.strip_prefix("missing field `").and_then(|rest| rest.split('`').next()) {
+        let issue = match message
+            .strip_prefix("missing field `")
+            .and_then(|rest| rest.split('`').next())
+        {
             Some(field) => ValidationIssue::missing(body_loc(field)),
             // The input is not echoed: bodies may carry secrets (login codes, passwords, recovery codes).
             None => ValidationIssue::new("value_error", vec![Value::from("body")], message, Value::Null),
@@ -386,8 +422,12 @@ where
     type Rejection = Response;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
-        let bytes = Bytes::from_request(request, state).await.map_err(IntoResponse::into_response)?;
-        parse_body(&bytes).map(ValidJson).map_err(|issues| request_validation_response(&issues))
+        let bytes = Bytes::from_request(request, state)
+            .await
+            .map_err(IntoResponse::into_response)?;
+        parse_body(&bytes)
+            .map(ValidJson)
+            .map_err(|issues| request_validation_response(&issues))
     }
 }
 
@@ -403,11 +443,15 @@ where
     type Rejection = Response;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
-        let bytes = Bytes::from_request(request, state).await.map_err(IntoResponse::into_response)?;
+        let bytes = Bytes::from_request(request, state)
+            .await
+            .map_err(IntoResponse::into_response)?;
         if bytes.iter().all(u8::is_ascii_whitespace) || bytes.as_ref() == b"null" {
             return Ok(OptionalValidJson(None));
         }
-        parse_body(&bytes).map(|value| OptionalValidJson(Some(value))).map_err(|issues| request_validation_response(&issues))
+        parse_body(&bytes)
+            .map(|value| OptionalValidJson(Some(value)))
+            .map_err(|issues| request_validation_response(&issues))
     }
 }
 
@@ -425,11 +469,19 @@ impl QueryParams {
     }
 
     pub fn get(&self, name: &str) -> Option<&str> {
-        self.0.iter().rev().find(|(key, _)| key == name).map(|(_, value)| value.as_str())
+        self.0
+            .iter()
+            .rev()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
     }
 
     pub fn get_all(&self, name: &str) -> Vec<&str> {
-        self.0.iter().filter(|(key, _)| key == name).map(|(_, value)| value.as_str()).collect()
+        self.0
+            .iter()
+            .filter(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+            .collect()
     }
 
     /// `name: str | None = None`.
@@ -668,7 +720,9 @@ pub async fn _check_parent_space(
 }
 
 pub fn _photo_details(state: &AppState) -> Result<SQLitePhotoDetails, DomainError> {
-    Ok(SQLitePhotoDetails::new(storage_pipeline(state)?.session_factory.clone()))
+    Ok(SQLitePhotoDetails::new(
+        storage_pipeline(state)?.session_factory.clone(),
+    ))
 }
 
 pub fn _asset_dependencies(state: &AppState) -> Result<Arc<AssetRouteDependencies>, DomainError> {
@@ -683,7 +737,11 @@ pub fn _asset_dependencies(state: &AppState) -> Result<Arc<AssetRouteDependencie
         data_dir: components.data_dir.clone(),
         resolver: components.local_resolver.clone(),
     });
-    Ok(state.cache.asset_route_dependencies.get_or_init(|| dependencies).clone())
+    Ok(state
+        .cache
+        .asset_route_dependencies
+        .get_or_init(|| dependencies)
+        .clone())
 }
 
 /// The product route dependencies. Python built them from `create_app_session_factory(settings)`; the Rust
@@ -747,7 +805,10 @@ pub fn _asset_response(asset: &Asset, duplicate: bool) -> AssetResponse {
         taken_local: metadata.taken_local.clone(),
         taken_source: metadata.taken_source.as_ref().map(|source| source.as_str().to_string()),
         date_estimated: metadata.taken_source.as_ref().is_some_and(|source| source.estimated()),
-        media_subtype: metadata.media_subtype.as_ref().map(|subtype| subtype.as_str().to_string()),
+        media_subtype: metadata
+            .media_subtype
+            .as_ref()
+            .map(|subtype| subtype.as_str().to_string()),
         thumbhash: metadata.thumbhash.clone(),
         rotation: asset.rotation,
         placement: asset.placement.as_str().to_string(),
@@ -821,7 +882,9 @@ pub fn _apply_local_states(
 /// One asset with its local states (`_apply_local_states(request, [response])[0]`).
 pub fn _apply_local_state(state: &AppState, response: AssetResponse) -> Result<AssetResponse, DomainError> {
     let mut responses = _apply_local_states(state, vec![response])?;
-    responses.pop().ok_or_else(|| DomainError::new("internal_error", "Empty response page", Map::new()))
+    responses
+        .pop()
+        .ok_or_else(|| DomainError::new("internal_error", "Empty response page", Map::new()))
 }
 
 pub fn _folder_response(folder: &Folder) -> FolderResponse {
@@ -853,16 +916,36 @@ mod tests {
 
     #[test]
     fn status_codes_follow_the_error_model() {
-        for code in ["asset_not_found", "folder_not_found", "path_not_found", "space_not_found", "selection_not_found"] {
+        for code in [
+            "asset_not_found",
+            "folder_not_found",
+            "path_not_found",
+            "space_not_found",
+            "selection_not_found",
+        ] {
             assert_eq!(_status_code(&error(code)), StatusCode::NOT_FOUND, "{code}");
         }
-        for code in ["duplicate_asset", "invalid_folder_move", "job_not_retryable", "path_ambiguous"] {
+        for code in [
+            "duplicate_asset",
+            "invalid_folder_move",
+            "job_not_retryable",
+            "path_ambiguous",
+        ] {
             assert_eq!(_status_code(&error(code)), StatusCode::CONFLICT, "{code}");
         }
         assert_eq!(_status_code(&error("upload_too_large")), StatusCode::PAYLOAD_TOO_LARGE);
-        assert_eq!(_status_code(&error("unsupported_media_type")), StatusCode::UNSUPPORTED_MEDIA_TYPE);
-        assert_eq!(_status_code(&error("storage_unavailable")), StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(_status_code(&error("telegram_not_configured")), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            _status_code(&error("unsupported_media_type")),
+            StatusCode::UNSUPPORTED_MEDIA_TYPE
+        );
+        assert_eq!(
+            _status_code(&error("storage_unavailable")),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            _status_code(&error("telegram_not_configured")),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
         assert_eq!(_status_code(&error("validation_failed")), StatusCode::BAD_REQUEST);
         assert_eq!(_status_code(&error("space_mismatch")), StatusCode::BAD_REQUEST);
     }
@@ -873,7 +956,10 @@ mod tests {
         headers.insert("x-request-id", HeaderValue::from_static("req-1"));
         let mut details = Map::new();
         details.insert("asset_id".into(), Value::from("a1"));
-        let response = _domain_error_response(&headers, &DomainError::new("asset_not_found", "Asset not found", details));
+        let response = _domain_error_response(
+            &headers,
+            &DomainError::new("asset_not_found", "Asset not found", details),
+        );
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let body: Value = serde_json::from_slice(&bytes).unwrap();
@@ -946,6 +1032,9 @@ mod tests {
         assert_eq!(query.string("space").as_deref(), Some("a b"));
         assert_eq!(query.integer("bad").unwrap_err().type_, "int_parsing");
         assert_eq!(query.boolean("bad", false).unwrap_err().type_, "bool_parsing");
-        assert_eq!(query.bounded_integer("size", 3, Some(1), Some(20)).unwrap_err().type_, "less_than_equal");
+        assert_eq!(
+            query.bounded_integer("size", 3, Some(1), Some(20)).unwrap_err().type_,
+            "less_than_equal"
+        );
     }
 }

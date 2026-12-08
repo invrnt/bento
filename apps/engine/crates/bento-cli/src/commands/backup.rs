@@ -4,12 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
-use crate::catalog::{arg, Arg, ArgOptions, Command};
+use crate::catalog::{Arg, ArgOptions, Command, arg};
 use crate::commands::common::{cell, date_text, list, map_of, merged, obj, s, size_text, truthy};
 use crate::context::Context;
-use crate::errors::{usage, CliError};
+use crate::errors::{CliError, usage};
 use crate::i18n::py_str;
 use crate::output::Output;
 
@@ -31,7 +31,9 @@ pub fn resolve_path(path: &Path) -> PathBuf {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
-        std::env::current_dir().map(|cwd| cwd.join(path)).unwrap_or_else(|_| path.to_path_buf())
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
     };
     if let Ok(canonical) = absolute.canonicalize() {
         return canonical;
@@ -46,7 +48,10 @@ pub fn resolve_path(path: &Path) -> PathBuf {
             }
             return result;
         }
-        match (current.file_name().map(ToOwned::to_owned), current.parent().map(Path::to_path_buf)) {
+        match (
+            current.file_name().map(ToOwned::to_owned),
+            current.parent().map(Path::to_path_buf),
+        ) {
             (Some(name), Some(parent)) => {
                 tail.push(name);
                 current = parent;
@@ -57,7 +62,10 @@ pub fn resolve_path(path: &Path) -> PathBuf {
 }
 
 fn file_name(path: &str) -> String {
-    Path::new(path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+    Path::new(path)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 fn render_sources(out: &mut Output, data: &Value) {
@@ -115,7 +123,9 @@ pub async fn add(ctx: &mut Context) -> Result<i32, CliError> {
     let absolute = resolve_path(&directory).to_string_lossy().into_owned();
     let label = ctx.flag_str("label").filter(|label| !label.is_empty());
     let sources = ctx.api().await?.get("/backup/sources", None).await?;
-    let existing = list(&sources, "items").into_iter().find(|source| same(source.get("path"), &absolute));
+    let existing = list(&sources, "items")
+        .into_iter()
+        .find(|source| same(source.get("path"), &absolute));
     if let Some(mut existing) = existing {
         if let Some(label) = &label {
             if existing.get("label").and_then(Value::as_str) != Some(label.as_str()) {
@@ -135,7 +145,11 @@ pub async fn add(ctx: &mut Context) -> Result<i32, CliError> {
     if let Some(label) = label {
         body.insert("label".to_owned(), s(label));
     }
-    let source = ctx.api().await?.post("/backup/sources", Some(Value::Object(body))).await?;
+    let source = ctx
+        .api()
+        .await?
+        .post("/backup/sources", Some(Value::Object(body)))
+        .await?;
     let document = Value::Object(merged(obj(source), map_of(vec![("existing", Value::Bool(false))])));
     ctx.out.result(&document, render_source);
     let hint = ctx.t.t("backup.added_hint");
@@ -163,7 +177,11 @@ pub async fn remove(ctx: &mut Context) -> Result<i32, CliError> {
 
 async fn set_enabled(ctx: &mut Context, enabled: bool) -> Result<i32, CliError> {
     let id = ctx.flag_str("id").unwrap_or_default();
-    let source = ctx.api().await?.patch(&format!("/backup/sources/{id}"), Some(json!({ "enabled": enabled }))).await?;
+    let source = ctx
+        .api()
+        .await?
+        .patch(&format!("/backup/sources/{id}"), Some(json!({ "enabled": enabled })))
+        .await?;
     ctx.out.result(&source, render_source);
     Ok(0)
 }
@@ -178,7 +196,11 @@ pub async fn disable(ctx: &mut Context) -> Result<i32, CliError> {
 
 pub async fn scan(ctx: &mut Context) -> Result<i32, CliError> {
     let id = ctx.flag_str("id").unwrap_or_default();
-    let source = ctx.api().await?.post(&format!("/backup/sources/{id}/scan"), None).await?;
+    let source = ctx
+        .api()
+        .await?
+        .post(&format!("/backup/sources/{id}/scan"), None)
+        .await?;
     ctx.out.result(&source, render_source);
     Ok(0)
 }
@@ -227,7 +249,11 @@ pub async fn policy(ctx: &mut Context) -> Result<i32, CliError> {
     };
     ctx.out.result(&data, |out, doc| {
         let yes_no = |out: &Output, key: &str| {
-            if doc.get(key).is_some_and(truthy) { out.t.t("yes") } else { out.t.t("no") }
+            if doc.get(key).is_some_and(truthy) {
+                out.t.t("yes")
+            } else {
+                out.t.t("no")
+            }
         };
         let limit = doc.get("bandwidth_limit_kbps").filter(|value| truthy(value));
         let bandwidth = match limit {
@@ -241,7 +267,10 @@ pub async fn policy(ctx: &mut Context) -> Result<i32, CliError> {
         };
         let pairs = vec![
             (out.t.t("backup.policy.paused"), Some(yes_no(out, "paused"))),
-            (out.t.t("backup.policy.pause_on_battery"), Some(yes_no(out, "pause_on_battery"))),
+            (
+                out.t.t("backup.policy.pause_on_battery"),
+                Some(yes_no(out, "pause_on_battery")),
+            ),
             (out.t.t("backup.policy.bandwidth"), Some(bandwidth)),
             (out.t.t("backup.policy.on_battery"), Some(yes_no(out, "on_battery"))),
             (out.t.t("backup.policy.effective"), Some(effective)),
@@ -252,7 +281,15 @@ pub async fn policy(ctx: &mut Context) -> Result<i32, CliError> {
 }
 
 fn id_arg() -> Arg {
-    arg(&["id"], "Backup source id", "Id de la carpeta respaldada", ArgOptions { metavar: Some("ID"), ..Default::default() })
+    arg(
+        &["id"],
+        "Backup source id",
+        "Id de la carpeta respaldada",
+        ArgOptions {
+            metavar: Some("ID"),
+            ..Default::default()
+        },
+    )
 }
 
 fn command(
@@ -262,7 +299,16 @@ fn command(
     args: Vec<Arg>,
     output: &'static str,
 ) -> Command {
-    Command { path, summary_en, summary_es, runnable: true, args, output, hidden: false, default_child: None }
+    Command {
+        path,
+        summary_en,
+        summary_es,
+        runnable: true,
+        args,
+        output,
+        hidden: false,
+        default_child: None,
+    }
 }
 
 pub fn commands() -> Vec<Command> {
@@ -277,14 +323,36 @@ pub fn commands() -> Vec<Command> {
             hidden: false,
             default_child: Some("ls"),
         },
-        command(vec!["backup", "ls"], "List backed-up folders", "Lista las carpetas respaldadas", vec![], "BackupSources"),
+        command(
+            vec!["backup", "ls"],
+            "List backed-up folders",
+            "Lista las carpetas respaldadas",
+            vec![],
+            "BackupSources",
+        ),
         command(
             vec!["backup", "add"],
             "Back up a local folder (idempotent)",
             "Respalda una carpeta local (idempotente)",
             vec![
-                arg(&["directory"], "Local directory", "Carpeta local", ArgOptions { metavar: Some("DIR"), ..Default::default() }),
-                arg(&["--label"], "Display name", "Nombre visible", ArgOptions { metavar: Some("L"), ..Default::default() }),
+                arg(
+                    &["directory"],
+                    "Local directory",
+                    "Carpeta local",
+                    ArgOptions {
+                        metavar: Some("DIR"),
+                        ..Default::default()
+                    },
+                ),
+                arg(
+                    &["--label"],
+                    "Display name",
+                    "Nombre visible",
+                    ArgOptions {
+                        metavar: Some("L"),
+                        ..Default::default()
+                    },
+                ),
             ],
             "BackupSource",
         ),
@@ -295,9 +363,27 @@ pub fn commands() -> Vec<Command> {
             vec![id_arg()],
             "BackupRemoved",
         ),
-        command(vec!["backup", "enable"], "Resume a backed-up folder", "Reactiva una carpeta respaldada", vec![id_arg()], "BackupSource"),
-        command(vec!["backup", "disable"], "Pause a backed-up folder", "Pausa una carpeta respaldada", vec![id_arg()], "BackupSource"),
-        command(vec!["backup", "scan"], "Rescan a backed-up folder now", "Vuelve a revisar una carpeta ahora", vec![id_arg()], "BackupSource"),
+        command(
+            vec!["backup", "enable"],
+            "Resume a backed-up folder",
+            "Reactiva una carpeta respaldada",
+            vec![id_arg()],
+            "BackupSource",
+        ),
+        command(
+            vec!["backup", "disable"],
+            "Pause a backed-up folder",
+            "Pausa una carpeta respaldada",
+            vec![id_arg()],
+            "BackupSource",
+        ),
+        command(
+            vec!["backup", "scan"],
+            "Rescan a backed-up folder now",
+            "Vuelve a revisar una carpeta ahora",
+            vec![id_arg()],
+            "BackupSource",
+        ),
         command(
             vec!["backup", "suggestions"],
             "Suggested folders (Pictures, Documents…)",
@@ -310,19 +396,42 @@ pub fn commands() -> Vec<Command> {
             "Show or change the backup policy",
             "Muestra o cambia la política de respaldo",
             vec![
-                arg(&["--pause"], "Pause all backups", "Pausa todos los respaldos", ArgOptions { action: Some("store_true"), ..Default::default() }),
-                arg(&["--resume"], "Resume backups", "Reanuda los respaldos", ArgOptions { action: Some("store_true"), ..Default::default() }),
+                arg(
+                    &["--pause"],
+                    "Pause all backups",
+                    "Pausa todos los respaldos",
+                    ArgOptions {
+                        action: Some("store_true"),
+                        ..Default::default()
+                    },
+                ),
+                arg(
+                    &["--resume"],
+                    "Resume backups",
+                    "Reanuda los respaldos",
+                    ArgOptions {
+                        action: Some("store_true"),
+                        ..Default::default()
+                    },
+                ),
                 arg(
                     &["--pause-on-battery"],
                     "Pause on battery",
                     "Pausar con batería",
-                    ArgOptions { choices: Some(vec!["on", "off"]), ..Default::default() },
+                    ArgOptions {
+                        choices: Some(vec!["on", "off"]),
+                        ..Default::default()
+                    },
                 ),
                 arg(
                     &["--bandwidth-kbps"],
                     "Upload limit in kbps (0 = unlimited)",
                     "Límite de subida en kbps (0 = sin límite)",
-                    ArgOptions { type_: Some("int"), metavar: Some("N"), ..Default::default() },
+                    ArgOptions {
+                        type_: Some("int"),
+                        metavar: Some("N"),
+                        ..Default::default()
+                    },
                 ),
             ],
             "BackupPolicy",
@@ -377,7 +486,9 @@ mod tests {
     #[tokio::test]
     async fn policy_rejects_pause_and_resume_together() {
         let api = crate::commands::test_support::FakeApi::start().await;
-        let result = api.cli(&["backup", "policy", "--pause", "--resume", "--json"], "").await;
+        let result = api
+            .cli(&["backup", "policy", "--pause", "--resume", "--json"], "")
+            .await;
         assert_eq!(result.code, 2);
         assert!(api.requests().is_empty());
     }

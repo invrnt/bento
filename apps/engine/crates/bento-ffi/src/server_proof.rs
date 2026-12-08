@@ -62,7 +62,10 @@ pub struct ServerProofMiddleware {
 
 impl std::fmt::Debug for ServerProofMiddleware {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ServerProofMiddleware").field("key", &"<redacted>").field("port", &self.port).finish()
+        f.debug_struct("ServerProofMiddleware")
+            .field("key", &"<redacted>")
+            .field("port", &self.port)
+            .finish()
     }
 }
 
@@ -71,7 +74,10 @@ impl ServerProofMiddleware {
         if key.chars().count() < MIN_KEY_LENGTH {
             return Err(ServerKeyTooShort);
         }
-        Ok(Self { key: Arc::from(key), port })
+        Ok(Self {
+            key: Arc::from(key),
+            port,
+        })
     }
 
     /// Wraps `app` so that every response passes through [`ServerProofMiddleware::sign`]. Call it after every other
@@ -100,7 +106,11 @@ impl ServerProofMiddleware {
     }
 }
 
-async fn server_proof_layer(State(middleware): State<Arc<ServerProofMiddleware>>, request: Request, next: Next) -> Response {
+async fn server_proof_layer(
+    State(middleware): State<Arc<ServerProofMiddleware>>,
+    request: Request,
+    next: Next,
+) -> Response {
     let proof = middleware.proof_for(request.headers());
     let mut response = next.run(request).await;
     if let Some(proof) = proof {

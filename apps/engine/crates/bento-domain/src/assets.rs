@@ -84,7 +84,14 @@ impl ProcessingState {
             Created => &[BlobStored, Failed],
             // Files without thumbnails (text, office documents) stay in `blob_stored` until their first indexing
             // step, so OCR and embeddings must be able to start from here.
-            BlobStored => &[MetadataExtracted, ThumbnailPending, OcrPending, EmbeddingPending, Indexed, FailedPartial],
+            BlobStored => &[
+                MetadataExtracted,
+                ThumbnailPending,
+                OcrPending,
+                EmbeddingPending,
+                Indexed,
+                FailedPartial,
+            ],
             MetadataExtracted => &[ThumbnailPending, OcrPending, EmbeddingPending, Indexed, FailedPartial],
             // A thumbnail job waiting for a retry must not block the asset's embedding job.
             ThumbnailPending => &[ThumbnailReady, OcrPending, EmbeddingPending, Indexed, FailedPartial],
@@ -107,7 +114,10 @@ impl ProcessingState {
 
     /// `indexed`, `failed_partial` or `failed`.
     pub fn settled(self) -> bool {
-        matches!(self, ProcessingState::Indexed | ProcessingState::FailedPartial | ProcessingState::Failed)
+        matches!(
+            self,
+            ProcessingState::Indexed | ProcessingState::FailedPartial | ProcessingState::Failed
+        )
     }
 }
 
@@ -260,8 +270,14 @@ impl AssetMetadata {
 fn is_python_hex(text: &str) -> bool {
     let trimmed = text.trim();
     let unsigned = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
-    let digits = unsigned.strip_prefix("0x").or_else(|| unsigned.strip_prefix("0X")).unwrap_or(unsigned);
-    let digits = digits.strip_prefix('_').filter(|_| digits.len() != unsigned.len()).unwrap_or(digits);
+    let digits = unsigned
+        .strip_prefix("0x")
+        .or_else(|| unsigned.strip_prefix("0X"))
+        .unwrap_or(unsigned);
+    let digits = digits
+        .strip_prefix('_')
+        .filter(|_| digits.len() != unsigned.len())
+        .unwrap_or(digits);
     !digits.is_empty()
         && !digits.starts_with('_')
         && !digits.ends_with('_')
@@ -385,16 +401,27 @@ impl Asset {
         if self.processing_state.settled() {
             return self.clone();
         }
-        let target = if failed { ProcessingState::FailedPartial } else { ProcessingState::Indexed };
+        let target = if failed {
+            ProcessingState::FailedPartial
+        } else {
+            ProcessingState::Indexed
+        };
         if !self.processing_state.can_transition_to(target) {
             return self.clone();
         }
-        Asset { processing_state: target, updated_at: at, ..self.clone() }
+        Asset {
+            processing_state: target,
+            updated_at: at,
+            ..self.clone()
+        }
     }
 
     pub fn transition_to(&self, state: ProcessingState, at: DateTime<Utc>) -> Result<Asset, DomainError> {
         if state == self.processing_state {
-            return Ok(Asset { updated_at: at, ..self.clone() });
+            return Ok(Asset {
+                updated_at: at,
+                ..self.clone()
+            });
         }
         if !self.processing_state.can_transition_to(state) {
             return Err(DomainError::validation_failed(
@@ -402,23 +429,40 @@ impl Asset {
                 crate::details! {"from" => self.processing_state.as_str(), "to" => state.as_str()},
             ));
         }
-        Ok(Asset { processing_state: state, updated_at: at, ..self.clone() })
+        Ok(Asset {
+            processing_state: state,
+            updated_at: at,
+            ..self.clone()
+        })
     }
 
     pub fn rename(&self, filename: &str, at: DateTime<Utc>) -> Result<Asset, DomainError> {
         if filename.trim().is_empty() {
             return Err(DomainError::invalid("Asset filename is required"));
         }
-        Ok(Asset { filename: filename.to_string(), updated_at: at, ..self.clone() })
+        Ok(Asset {
+            filename: filename.to_string(),
+            updated_at: at,
+            ..self.clone()
+        })
     }
 
     /// Python default `placement=Placement.MANUAL`.
     pub fn move_to(&self, folder_id: Option<String>, at: DateTime<Utc>, placement: Placement) -> Asset {
-        Asset { folder_id, placement, updated_at: at, ..self.clone() }
+        Asset {
+            folder_id,
+            placement,
+            updated_at: at,
+            ..self.clone()
+        }
     }
 
     pub fn edit_capture(&self, capture: &CaptureTime, at: DateTime<Utc>) -> Asset {
-        Asset { metadata: self.metadata.with_capture(capture), updated_at: at, ..self.clone() }
+        Asset {
+            metadata: self.metadata.with_capture(capture),
+            updated_at: at,
+            ..self.clone()
+        }
     }
 
     pub fn rotate(&self, degrees: i64, at: DateTime<Utc>) -> Result<Asset, DomainError> {
@@ -428,15 +472,27 @@ impl Asset {
                 crate::details! {"degrees" => degrees},
             ));
         }
-        Ok(Asset { rotation: (self.rotation + degrees).rem_euclid(360), updated_at: at, ..self.clone() })
+        Ok(Asset {
+            rotation: (self.rotation + degrees).rem_euclid(360),
+            updated_at: at,
+            ..self.clone()
+        })
     }
 
     pub fn toggle_favorite(&self, at: DateTime<Utc>) -> Asset {
-        Asset { favorite: !self.favorite, updated_at: at, ..self.clone() }
+        Asset {
+            favorite: !self.favorite,
+            updated_at: at,
+            ..self.clone()
+        }
     }
 
     pub fn mark_deleted(&self, at: DateTime<Utc>) -> Asset {
-        Asset { deleted_at: Some(at), updated_at: at, ..self.clone() }
+        Asset {
+            deleted_at: Some(at),
+            updated_at: at,
+            ..self.clone()
+        }
     }
 }
 
@@ -468,7 +524,11 @@ pub fn supports_ocr(kind: AssetKind) -> bool {
 }
 
 pub fn infer_asset_mode(kind: AssetKind) -> AssetMode {
-    if matches!(kind, AssetKind::Image | AssetKind::Video) { AssetMode::Photos } else { AssetMode::Drive }
+    if matches!(kind, AssetKind::Image | AssetKind::Video) {
+        AssetMode::Photos
+    } else {
+        AssetMode::Drive
+    }
 }
 
 #[cfg(test)]
@@ -527,7 +587,10 @@ mod tests {
     fn processing_state_transition_rejects_out_of_order_jump() {
         let error = asset().transition_to(ProcessingState::Indexed, now()).unwrap_err();
         assert_eq!(error.code, "validation_failed");
-        assert_eq!(Value::Object(error.details), json!({"from": "created", "to": "indexed"}));
+        assert_eq!(
+            Value::Object(error.details),
+            json!({"from": "created", "to": "indexed"})
+        );
     }
 
     #[test]
@@ -543,10 +606,22 @@ mod tests {
         assert!(asset.origin == Some(AssetOrigin::Device) && asset.ai_indexing_allowed());
         for origin in [AssetOrigin::TelegramInbox, AssetOrigin::TelegramImport] {
             assert!(origin.from_telegram());
-            assert!(!Asset { origin: Some(origin), ..asset.clone() }.ai_indexing_allowed());
+            assert!(
+                !Asset {
+                    origin: Some(origin),
+                    ..asset.clone()
+                }
+                .ai_indexing_allowed()
+            );
         }
         assert!(!AssetOrigin::Device.from_telegram());
-        assert!(!Asset { origin: None, ..asset.clone() }.ai_indexing_allowed());
+        assert!(
+            !Asset {
+                origin: None,
+                ..asset.clone()
+            }
+            .ai_indexing_allowed()
+        );
     }
 
     #[test]
@@ -554,10 +629,22 @@ mod tests {
         let stored = asset().transition_to(ProcessingState::BlobStored, now()).unwrap();
         let pending = stored.transition_to(ProcessingState::ThumbnailPending, now()).unwrap();
         let ready = pending.transition_to(ProcessingState::ThumbnailReady, now()).unwrap();
-        assert_eq!(stored.finish_processing(now(), false).processing_state, ProcessingState::Indexed);
-        assert_eq!(pending.finish_processing(now(), false).processing_state, ProcessingState::Indexed);
-        assert_eq!(ready.finish_processing(now(), false).processing_state, ProcessingState::Indexed);
-        assert_eq!(pending.finish_processing(now(), true).processing_state, ProcessingState::FailedPartial);
+        assert_eq!(
+            stored.finish_processing(now(), false).processing_state,
+            ProcessingState::Indexed
+        );
+        assert_eq!(
+            pending.finish_processing(now(), false).processing_state,
+            ProcessingState::Indexed
+        );
+        assert_eq!(
+            ready.finish_processing(now(), false).processing_state,
+            ProcessingState::Indexed
+        );
+        assert_eq!(
+            pending.finish_processing(now(), true).processing_state,
+            ProcessingState::FailedPartial
+        );
         let partial = pending.transition_to(ProcessingState::FailedPartial, now()).unwrap();
         assert_eq!(partial.finish_processing(now(), false), partial);
         let indexed = ready.transition_to(ProcessingState::Indexed, now()).unwrap();
@@ -605,7 +692,15 @@ mod tests {
         let asset = asset();
         assert_eq!(asset.rotate(90, later()).unwrap().rotation, 90);
         assert_eq!(asset.rotate(-90, later()).unwrap().rotation, 270);
-        assert_eq!(asset.rotate(180, later()).unwrap().rotate(180, later()).unwrap().rotation, 0);
+        assert_eq!(
+            asset
+                .rotate(180, later())
+                .unwrap()
+                .rotate(180, later())
+                .unwrap()
+                .rotation,
+            0
+        );
         assert_eq!(asset.rotate(90, later()).unwrap().updated_at, later());
         for degrees in [0, 45, 270, 360, -180] {
             assert!(asset.rotate(degrees, later()).is_err(), "{degrees}");
@@ -614,7 +709,14 @@ mod tests {
 
     #[test]
     fn rotation_must_be_a_right_angle() {
-        assert!(Asset { rotation: 45, ..asset() }.checked().is_err());
+        assert!(
+            Asset {
+                rotation: 45,
+                ..asset()
+            }
+            .checked()
+            .is_err()
+        );
     }
 
     #[test]
@@ -624,11 +726,11 @@ mod tests {
             (moved.folder_id.as_deref(), moved.placement, moved.updated_at),
             (Some("folder_x"), Placement::Manual, later())
         );
-        let placed = Asset { placement: Placement::Manual, ..asset() }.move_to(
-            Some("folder_y".into()),
-            later(),
-            Placement::Auto,
-        );
+        let placed = Asset {
+            placement: Placement::Manual,
+            ..asset()
+        }
+        .move_to(Some("folder_y".into()), later(), Placement::Auto);
         assert_eq!(placed.placement, Placement::Auto);
     }
 
@@ -646,11 +748,22 @@ mod tests {
 
     #[test]
     fn media_subtype_values() {
-        assert_eq!("motion_photo".parse::<MediaSubtype>().unwrap(), MediaSubtype::MotionPhoto);
+        assert_eq!(
+            "motion_photo".parse::<MediaSubtype>().unwrap(),
+            MediaSubtype::MotionPhoto
+        );
         let values: Vec<&str> = MediaSubtype::ALL.iter().map(|subtype| subtype.as_str()).collect();
         assert_eq!(
             values,
-            vec!["photo", "video", "motion_photo", "screenshot", "screen_recording", "panorama", "burst"]
+            vec![
+                "photo",
+                "video",
+                "motion_photo",
+                "screenshot",
+                "screen_recording",
+                "panorama",
+                "burst"
+            ]
         );
     }
 

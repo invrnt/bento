@@ -8,11 +8,18 @@ use crate::android::conditions::{BridgeDeviceConditions, DeviceConditionsBridge}
 use crate::android::content_imports::{BridgeContentImports, ContentImportsBridge};
 use crate::android::media_store::{BridgeMediaLibrary, MediaStoreBridge, MediaStoreSuggestions, MediaStoreWatcher};
 use crate::android::media_tools::MediaToolsBridge;
-use crate::android::notifier::{android_notifier, NotifierBridge};
+use crate::android::notifier::{NotifierBridge, android_notifier};
 use crate::android::ocr_mlkit::OcrBridge;
 use crate::device::RateLimitedNotifier;
 
-pub const BRIDGE_KEYS: [&str; 6] = ["media_tools", "ocr", "media_store", "conditions", "notifier", "content_imports"];
+pub const BRIDGE_KEYS: [&str; 6] = [
+    "media_tools",
+    "ocr",
+    "media_store",
+    "conditions",
+    "notifier",
+    "content_imports",
+];
 
 /// The Kotlin bridges the host passed to `engine.configure` (Python `config["bridges"]`); absent ones are `None`.
 #[derive(Clone, Default)]
@@ -36,7 +43,12 @@ impl AndroidBridges {
             self.notifier.is_some(),
             self.content_imports.is_some(),
         ];
-        BRIDGE_KEYS.iter().zip(present).filter(|(_, present)| *present).map(|(key, _)| *key).collect()
+        BRIDGE_KEYS
+            .iter()
+            .zip(present)
+            .filter(|(_, present)| *present)
+            .map(|(key, _)| *key)
+            .collect()
     }
 }
 
@@ -65,12 +77,26 @@ pub struct AndroidHost {
 
 impl AndroidHost {
     pub fn from_bridges(bridges: AndroidBridges) -> Self {
-        let library = bridges.media_store.clone().map(|bridge| Arc::new(BridgeMediaLibrary::new(bridge)));
+        let library = bridges
+            .media_store
+            .clone()
+            .map(|bridge| Arc::new(BridgeMediaLibrary::new(bridge)));
         Self {
-            conditions: bridges.conditions.clone().map(|bridge| Arc::new(BridgeDeviceConditions::new(bridge))),
-            notifier: bridges.notifier.clone().map(|bridge| Arc::new(android_notifier(bridge))),
-            content_imports: bridges.content_imports.clone().map(|bridge| Arc::new(BridgeContentImports::new(bridge))),
-            suggestions: library.clone().map(|library| Arc::new(MediaStoreSuggestions::new(library))),
+            conditions: bridges
+                .conditions
+                .clone()
+                .map(|bridge| Arc::new(BridgeDeviceConditions::new(bridge))),
+            notifier: bridges
+                .notifier
+                .clone()
+                .map(|bridge| Arc::new(android_notifier(bridge))),
+            content_imports: bridges
+                .content_imports
+                .clone()
+                .map(|bridge| Arc::new(BridgeContentImports::new(bridge))),
+            suggestions: library
+                .clone()
+                .map(|library| Arc::new(MediaStoreSuggestions::new(library))),
             media_library: library,
             watcher: Arc::new(MediaStoreWatcher::new()),
             bridges,

@@ -64,7 +64,11 @@ pub enum HttpModelDownloaderError {
 
 impl From<HttpModelDownloaderError> for DomainError {
     fn from(err: HttpModelDownloaderError) -> Self {
-        DomainError { code: "invalid_argument".to_string(), message: err.to_string(), details: Map::new() }
+        DomainError {
+            code: "invalid_argument".to_string(),
+            message: err.to_string(),
+            details: Map::new(),
+        }
     }
 }
 
@@ -198,13 +202,19 @@ impl HttpModelDownloader {
             if should_stop() {
                 return Ok(outcome(DownloadResult::Stopped, size_of(dest_part), None));
             }
-            let attempt = self.from_url(url, file, dest_part, &final_path, &mut progress, &should_stop).await;
+            let attempt = self
+                .from_url(url, file, dest_part, &final_path, &mut progress, &should_stop)
+                .await;
             if let Some(found) = attempt.outcome {
                 return Ok(found);
             }
             transient = transient || attempt.transient;
         }
-        let result = if transient { DownloadResult::Network } else { DownloadResult::Failed };
+        let result = if transient {
+            DownloadResult::Network
+        } else {
+            DownloadResult::Failed
+        };
         Ok(outcome(result, size_of(dest_part), None))
     }
 
@@ -223,7 +233,10 @@ impl HttpModelDownloader {
             Some(rewrite) => rewrite(url),
             None => url.to_string(),
         };
-        let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or("?".into());
+        let host = url::Url::parse(url)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_string))
+            .unwrap_or("?".into());
         if !url_allowed(&target, self.allow_http_loopback) {
             tracing::warn!(target: LOGGER, "Model download URL rejected for {}", host);
             return UrlAttempt::default();
@@ -236,10 +249,17 @@ impl HttpModelDownloader {
                 offset = 0;
             }
             if offset == file.size_bytes {
-                return UrlAttempt { outcome: Some(self.finalize(file, part, final_path, progress, url).await), transient: false };
+                return UrlAttempt {
+                    outcome: Some(self.finalize(file, part, final_path, progress, url).await),
+                    transient: false,
+                };
             }
             let meta = read_meta(part);
-            let etag = if offset > 0 { meta.get("etag").and_then(Value::as_str).map(str::to_string) } else { None };
+            let etag = if offset > 0 {
+                meta.get("etag").and_then(Value::as_str).map(str::to_string)
+            } else {
+                None
+            };
             let response = match self.open(&target, offset, etag.as_deref()).await {
                 Ok(response) => response,
                 Err(err) => {
@@ -248,7 +268,10 @@ impl HttpModelDownloader {
                         return UrlAttempt::default();
                     }
                     tracing::info!(target: LOGGER, "Model download from {} could not connect ({})", host, error_kind(&err));
-                    return UrlAttempt { outcome: None, transient: true };
+                    return UrlAttempt {
+                        outcome: None,
+                        transient: true,
+                    };
                 }
             };
             let status = response.status().as_u16();
@@ -259,14 +282,38 @@ impl HttpModelDownloader {
                     continue;
                 }
                 tracing::info!(target: LOGGER, "Model download from {} answered HTTP {}", host, status);
-                return UrlAttempt { outcome: None, transient: status >= 500 || status == 429 };
+                return UrlAttempt {
+                    outcome: None,
+                    transient: status >= 500 || status == 429,
+                };
             }
-            match self.consume(response, url, file, part, final_path, offset, &meta, progress, should_stop).await {
-                Ok(found) => return UrlAttempt { outcome: found, transient: false },
+            match self
+                .consume(
+                    response,
+                    url,
+                    file,
+                    part,
+                    final_path,
+                    offset,
+                    &meta,
+                    progress,
+                    should_stop,
+                )
+                .await
+            {
+                Ok(found) => {
+                    return UrlAttempt {
+                        outcome: found,
+                        transient: false,
+                    };
+                }
                 Err(Restart) => {
                     if restarted {
                         tracing::info!(target: LOGGER, "Model download from {} keeps answering with a different file", host);
-                        return UrlAttempt { outcome: None, transient: true };
+                        return UrlAttempt {
+                            outcome: None,
+                            transient: true,
+                        };
                     }
                     discard(part);
                     restarted = true;
@@ -309,10 +356,17 @@ impl HttpModelDownloader {
         should_stop: &StopCheck,
     ) -> Result<Option<DownloadOutcome>, Restart> {
         let status = response.status().as_u16();
-        let etag = response.headers().get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).map(str::to_string);
+        let etag = response
+            .headers()
+            .get(reqwest::header::ETAG)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
         let mut start = 0;
         if status == 206 {
-            let header = response.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok());
+            let header = response
+                .headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok());
             match range_start(header, file.size_bytes) {
                 Some(found) if found == offset || found == 0 => start = found,
                 _ => return Err(Restart),
@@ -336,7 +390,12 @@ impl HttpModelDownloader {
         let opened = if offset > 0 {
             tokio::fs::OpenOptions::new().read(true).write(true).open(part).await
         } else {
-            tokio::fs::OpenOptions::new().write(true).create(true).truncate(true).open(part).await
+            tokio::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(part)
+                .await
         };
         let mut handle = match opened {
             Ok(handle) => handle,
@@ -418,7 +477,9 @@ impl HttpModelDownloader {
         }
         drop(handle);
         let actual = hex::encode(digest.finalize());
-        Ok(Some(self.complete(&actual, file, part, final_path, progress, url).await))
+        Ok(Some(
+            self.complete(&actual, file, part, final_path, progress, url).await,
+        ))
     }
 
     /// The `.part` already holds every byte (a stop right at the end, or a kill before the rename).
@@ -486,14 +547,20 @@ impl ModelDownloaderPort for HttpModelDownloader {
         on_progress: ProgressCallback,
         should_stop: StopCheck,
     ) -> Result<DownloadOutcome, DomainError> {
-        HttpModelDownloader::download(self, file, dest_part, on_progress, should_stop).await.map_err(DomainError::from)
+        HttpModelDownloader::download(self, file, dest_part, on_progress, should_stop)
+            .await
+            .map_err(DomainError::from)
     }
 }
 
 // ---------------------------------------------------------------------------------------
 
 fn outcome(result: DownloadResult, bytes_done: i64, url_used: Option<&str>) -> DownloadOutcome {
-    DownloadOutcome { result, bytes_done, url_used: url_used.map(str::to_string) }
+    DownloadOutcome {
+        result,
+        bytes_done,
+        url_used: url_used.map(str::to_string),
+    }
 }
 
 fn url_allowed(url: &str, allow_http_loopback: bool) -> bool {
@@ -553,7 +620,9 @@ fn meta_path(part: &Path) -> PathBuf {
 }
 
 fn read_meta(part: &Path) -> Map<String, Value> {
-    let Ok(text) = std::fs::read_to_string(meta_path(part)) else { return Map::new() };
+    let Ok(text) = std::fs::read_to_string(meta_path(part)) else {
+        return Map::new();
+    };
     match serde_json::from_str::<Value>(&text) {
         Ok(Value::Object(map)) => map,
         _ => Map::new(),
@@ -653,17 +722,27 @@ mod tests {
             let blob: Vec<u8> = (0..BLOB_SIZE).map(|i| ((i * 31 + 7) % 253) as u8).collect();
             let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
             let port = listener.local_addr().expect("addr").port();
-            let behavior = Arc::new(Mutex::new(Behavior { etag: Some("\"tiny-v1\"".into()), ..Default::default() }));
+            let behavior = Arc::new(Mutex::new(Behavior {
+                etag: Some("\"tiny-v1\"".into()),
+                ..Default::default()
+            }));
             let seen = Arc::new(Mutex::new(Vec::new()));
             let (b, s, data) = (behavior.clone(), seen.clone(), blob.clone());
             tokio::spawn(async move {
                 loop {
-                    let Ok((stream, _)) = listener.accept().await else { break };
+                    let Ok((stream, _)) = listener.accept().await else {
+                        break;
+                    };
                     let (b, s, data) = (b.clone(), s.clone(), data.clone());
                     tokio::spawn(async move { serve(stream, b, s, data).await });
                 }
             });
-            Self { port, blob, behavior, seen }
+            Self {
+                port,
+                blob,
+                behavior,
+                seen,
+            }
         }
 
         fn rewrite(&self) -> RewriteUrl {
@@ -680,7 +759,10 @@ mod tests {
         }
 
         fn fail_primary(&self) {
-            self.behavior.lock().missing.push(format!("/{}", PRIMARY_URL.trim_start_matches("https://")));
+            self.behavior
+                .lock()
+                .missing
+                .push(format!("/{}", PRIMARY_URL.trim_start_matches("https://")));
         }
 
         fn file(&self, urls: &[&str]) -> ModelFile {
@@ -740,17 +822,27 @@ mod tests {
         if b.missing.contains(&path) {
             record.status = 404;
             seen.lock().push(record);
-            let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+            let _ = stream
+                .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await;
             return;
         }
-        let body: Vec<u8> = if b.wrong_body { blob.iter().map(|x| x.wrapping_add(1)).collect() } else { blob.clone() };
+        let body: Vec<u8> = if b.wrong_body {
+            blob.iter().map(|x| x.wrapping_add(1)).collect()
+        } else {
+            blob.clone()
+        };
         let etag = b.etag.clone().unwrap_or_default();
         let mut start = 0usize;
         if let Some(range) = &record.range
             && !b.ignore_range
             && record.if_range.as_ref().is_none_or(|tag| *tag == etag)
         {
-            start = range.trim_start_matches("bytes=").trim_end_matches('-').parse().unwrap_or(0);
+            start = range
+                .trim_start_matches("bytes=")
+                .trim_end_matches('-')
+                .parse()
+                .unwrap_or(0);
         }
         let head = if start > 0 {
             record.status = 206;
@@ -763,7 +855,11 @@ mod tests {
                 etag
             )
         } else {
-            format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nETag: {}\r\nConnection: close\r\n\r\n", body.len(), etag)
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nETag: {}\r\nConnection: close\r\n\r\n",
+                body.len(),
+                etag
+            )
         };
         seen.lock().push(record);
         if stream.write_all(head.as_bytes()).await.is_err() {
@@ -781,7 +877,10 @@ mod tests {
     }
 
     fn part_path(dir: &Path) -> PathBuf {
-        dir.join("models").join("m").join("abc1234").join("tiny-model.gguf.part")
+        dir.join("models")
+            .join("m")
+            .join("abc1234")
+            .join("tiny-model.gguf.part")
     }
 
     fn quiet() -> ProgressCallback {
@@ -801,16 +900,27 @@ mod tests {
         let sink = progress.clone();
         let result = host
             .downloader()
-            .download(&host.file(&[PRIMARY_URL, MIRROR_URL]), &part, Arc::new(move |d, t| sink.lock().push((d, t))), never_stop())
+            .download(
+                &host.file(&[PRIMARY_URL, MIRROR_URL]),
+                &part,
+                Arc::new(move |d, t| sink.lock().push((d, t))),
+                never_stop(),
+            )
             .await
             .expect("download");
         assert_eq!(result.result, DownloadResult::Completed);
         assert_eq!(result.bytes_done, BLOB_SIZE as i64);
         assert_eq!(result.url_used.as_deref(), Some(PRIMARY_URL));
-        assert_eq!(std::fs::read(part.with_file_name("tiny-model.gguf")).expect("final"), host.blob);
+        assert_eq!(
+            std::fs::read(part.with_file_name("tiny-model.gguf")).expect("final"),
+            host.blob
+        );
         assert!(!part.exists());
         assert!(!meta_path(&part).exists());
-        assert_eq!(*progress.lock().last().expect("progress"), (BLOB_SIZE as i64, BLOB_SIZE as i64));
+        assert_eq!(
+            *progress.lock().last().expect("progress"),
+            (BLOB_SIZE as i64, BLOB_SIZE as i64)
+        );
         let request = &host.requests_for(PRIMARY_URL)[0];
         assert_eq!(request.user_agent.as_deref(), Some("Bento/0.0.0-test"));
         assert!(request.authorization.is_none());
@@ -824,15 +934,26 @@ mod tests {
         let part = part_path(dir.path());
         let file = host.file(&[PRIMARY_URL]);
         host.behavior.lock().drop_at = Some(1024 * 1024);
-        let first = host.downloader().download(&file, &part, quiet(), never_stop()).await.expect("first");
+        let first = host
+            .downloader()
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("first");
         assert_eq!(first.result, DownloadResult::Network);
         assert_eq!(first.bytes_done, 1024 * 1024);
         assert_eq!(size_of(&part), 1024 * 1024);
 
         host.behavior.lock().drop_at = None;
-        let second = host.downloader().download(&file, &part, quiet(), never_stop()).await.expect("second");
+        let second = host
+            .downloader()
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("second");
         assert_eq!(second.result, DownloadResult::Completed);
-        assert_eq!(std::fs::read(part.with_file_name("tiny-model.gguf")).expect("final"), host.blob);
+        assert_eq!(
+            std::fs::read(part.with_file_name("tiny-model.gguf")).expect("final"),
+            host.blob
+        );
         let resumed = host.requests_for(PRIMARY_URL).last().cloned().expect("request");
         assert_eq!(resumed.range, Some(format!("bytes={}-", 1024 * 1024)));
         assert_eq!(resumed.if_range.as_deref(), Some("\"tiny-v1\""));
@@ -846,13 +967,20 @@ mod tests {
         let part = part_path(dir.path());
         let file = host.file(&[PRIMARY_URL]);
         host.behavior.lock().drop_at = Some(512 * 1024);
-        host.downloader().download(&file, &part, quiet(), never_stop()).await.expect("first");
+        host.downloader()
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("first");
         {
             let mut b = host.behavior.lock();
             b.drop_at = None;
             b.etag = Some("\"tiny-v2\"".into());
         }
-        let result = host.downloader().download(&file, &part, quiet(), never_stop()).await.expect("second");
+        let result = host
+            .downloader()
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("second");
         assert_eq!(result.result, DownloadResult::Completed);
         assert_eq!(host.requests_for(PRIMARY_URL).last().expect("request").status, 200);
     }
@@ -864,17 +992,27 @@ mod tests {
         let part = part_path(dir.path());
         let file = host.file(&[PRIMARY_URL]);
         host.behavior.lock().drop_at = Some(700 * 1024);
-        host.downloader().download(&file, &part, quiet(), never_stop()).await.expect("first");
+        host.downloader()
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("first");
         {
             let mut b = host.behavior.lock();
             b.drop_at = None;
             b.ignore_range = true;
         }
-        let result = host.downloader().download(&file, &part, quiet(), never_stop()).await.expect("second");
+        let result = host
+            .downloader()
+            .download(&file, &part, quiet(), never_stop())
+            .await
+            .expect("second");
         let last = host.requests_for(PRIMARY_URL).last().cloned().expect("request");
         assert!(last.range.is_some() && last.status == 200);
         assert_eq!(result.result, DownloadResult::Completed);
-        assert_eq!(std::fs::read(part.with_file_name("tiny-model.gguf")).expect("final"), host.blob);
+        assert_eq!(
+            std::fs::read(part.with_file_name("tiny-model.gguf")).expect("final"),
+            host.blob
+        );
     }
 
     #[tokio::test]
@@ -884,7 +1022,12 @@ mod tests {
         host.fail_primary();
         let result = host
             .downloader()
-            .download(&host.file(&[PRIMARY_URL, MIRROR_URL]), &part_path(dir.path()), quiet(), never_stop())
+            .download(
+                &host.file(&[PRIMARY_URL, MIRROR_URL]),
+                &part_path(dir.path()),
+                quiet(),
+                never_stop(),
+            )
             .await
             .expect("download");
         assert_eq!(result.result, DownloadResult::Completed);
@@ -892,10 +1035,18 @@ mod tests {
         assert_eq!(host.requests_for(PRIMARY_URL)[0].status, 404);
 
         let other = tempfile::tempdir().expect("tempdir");
-        host.behavior.lock().missing.push(format!("/{}", MIRROR_URL.trim_start_matches("https://")));
+        host.behavior
+            .lock()
+            .missing
+            .push(format!("/{}", MIRROR_URL.trim_start_matches("https://")));
         let failed = host
             .downloader()
-            .download(&host.file(&[PRIMARY_URL, MIRROR_URL]), &part_path(other.path()), quiet(), never_stop())
+            .download(
+                &host.file(&[PRIMARY_URL, MIRROR_URL]),
+                &part_path(other.path()),
+                quiet(),
+                never_stop(),
+            )
             .await
             .expect("download");
         assert_eq!(failed.result, DownloadResult::Failed);
@@ -907,8 +1058,11 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let part = part_path(dir.path());
         host.behavior.lock().wrong_body = true;
-        let result =
-            host.downloader().download(&host.file(&[PRIMARY_URL]), &part, quiet(), never_stop()).await.expect("dl");
+        let result = host
+            .downloader()
+            .download(&host.file(&[PRIMARY_URL]), &part, quiet(), never_stop())
+            .await
+            .expect("dl");
         assert_eq!(result.result, DownloadResult::Checksum);
         assert!(!part.exists());
         assert!(!part.with_file_name("tiny-model.gguf").exists());
@@ -945,8 +1099,11 @@ mod tests {
         let part = part_path(dir.path());
         std::fs::create_dir_all(part.parent().expect("parent")).expect("mkdir");
         std::fs::write(&part, &host.blob).expect("write");
-        let result =
-            host.downloader().download(&host.file(&[PRIMARY_URL]), &part, quiet(), never_stop()).await.expect("dl");
+        let result = host
+            .downloader()
+            .download(&host.file(&[PRIMARY_URL]), &part, quiet(), never_stop())
+            .await
+            .expect("dl");
         assert_eq!(result.result, DownloadResult::Completed);
         assert!(host.seen.lock().is_empty());
     }
@@ -954,7 +1111,11 @@ mod tests {
     #[tokio::test]
     async fn an_unreachable_host_is_a_network_outcome() {
         let host = FakeHost::start().await;
-        let closed_port = std::net::TcpListener::bind("127.0.0.1:0").expect("bind").local_addr().expect("a").port();
+        let closed_port = std::net::TcpListener::bind("127.0.0.1:0")
+            .expect("bind")
+            .local_addr()
+            .expect("a")
+            .port();
         let downloader = HttpModelDownloader::new(HttpModelDownloaderOptions {
             timeout_seconds: 2.0,
             rewrite_url: Some(Arc::new(move |_: &str| format!("http://127.0.0.1:{closed_port}/x"))),
@@ -963,8 +1124,14 @@ mod tests {
         })
         .expect("downloader");
         let dir = tempfile::tempdir().expect("tempdir");
-        let result =
-            downloader.download(&host.file(&[PRIMARY_URL]), &part_path(dir.path()), quiet(), never_stop()).await;
+        let result = downloader
+            .download(
+                &host.file(&[PRIMARY_URL]),
+                &part_path(dir.path()),
+                quiet(),
+                never_stop(),
+            )
+            .await;
         assert_eq!(result.expect("dl").result, DownloadResult::Network);
     }
 
@@ -978,8 +1145,14 @@ mod tests {
         })
         .expect("downloader");
         let dir = tempfile::tempdir().expect("tempdir");
-        let result =
-            downloader.download(&host.file(&[PRIMARY_URL]), &part_path(dir.path()), quiet(), never_stop()).await;
+        let result = downloader
+            .download(
+                &host.file(&[PRIMARY_URL]),
+                &part_path(dir.path()),
+                quiet(),
+                never_stop(),
+            )
+            .await;
         assert_eq!(result.expect("dl").result, DownloadResult::Failed);
         assert!(host.seen.lock().is_empty());
     }

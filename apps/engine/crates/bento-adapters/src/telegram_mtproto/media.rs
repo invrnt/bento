@@ -68,7 +68,12 @@ pub fn media_of(message: &tl::types::Message) -> Option<MessageMedia> {
     } else {
         kind_for_mime(&mime_type)
     };
-    Some(MessageMedia { kind, filename: name, mime_type, size_bytes: file.size })
+    Some(MessageMedia {
+        kind,
+        filename: name,
+        mime_type,
+        size_bytes: file.size,
+    })
 }
 
 pub fn kind_for_mime(mime_type: &str) -> TelegramMediaKind {

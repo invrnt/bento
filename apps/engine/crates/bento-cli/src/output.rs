@@ -79,7 +79,11 @@ pub fn human_size(value: Option<i64>, lang: &str) -> String {
     let mut size = value as f64;
     for unit in ["B", "KB", "MB", "GB", "TB"] {
         if size < 1024.0 || unit == "TB" {
-            let text = if unit == "B" { format!("{} {unit}", size as i64) } else { format!("{size:.1} {unit}") };
+            let text = if unit == "B" {
+                format!("{} {unit}", size as i64)
+            } else {
+                format!("{size:.1} {unit}")
+            };
             return if lang == "es" { text.replace('.', ",") } else { text };
         }
         size /= 1024.0;
@@ -95,7 +99,13 @@ pub fn human_date(value: Option<&str>) -> String {
     if let Ok(parsed) = DateTime::<FixedOffset>::parse_from_rfc3339(value) {
         return parsed.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string();
     }
-    for format in ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M"] {
+    for format in [
+        "%Y-%m-%dT%H:%M:%S%.f",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%dT%H:%M",
+    ] {
         if let Ok(parsed) = NaiveDateTime::parse_from_str(value, format) {
             return parsed.format("%Y-%m-%d %H:%M").to_string();
         }
@@ -126,7 +136,10 @@ impl SharedBuffer {
 
 impl Write for SharedBuffer {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap_or_else(|poison| poison.into_inner()).extend_from_slice(buf);
+        self.0
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .extend_from_slice(buf);
         Ok(buf.len())
     }
 
@@ -457,8 +470,15 @@ impl Output {
     }
 
     pub fn confirm(&mut self, question: &str, default: bool) -> Result<bool, CliError> {
-        let suffix = if default { self.t.t("prompt.yes_no_default_yes") } else { self.t.t("prompt.yes_no") };
-        let answer = self.prompt(&format!("{question} {suffix}"), false)?.trim().to_lowercase();
+        let suffix = if default {
+            self.t.t("prompt.yes_no_default_yes")
+        } else {
+            self.t.t("prompt.yes_no")
+        };
+        let answer = self
+            .prompt(&format!("{question} {suffix}"), false)?
+            .trim()
+            .to_lowercase();
         if answer.is_empty() {
             return Ok(default);
         }
@@ -561,7 +581,11 @@ pub struct Progress {
 impl Progress {
     pub fn new(total: i64, label: &str, enabled: bool, lang: &'static str) -> Self {
         Self {
-            state: Arc::new(Mutex::new(ProgressState { total: total.max(0), done: 0, last: None })),
+            state: Arc::new(Mutex::new(ProgressState {
+                total: total.max(0),
+                done: 0,
+                last: None,
+            })),
             label: label.to_string(),
             enabled,
             lang,
@@ -609,7 +633,11 @@ impl Progress {
         }
         state.last = Some(now);
         let columns = columns();
-        let ratio = if state.total == 0 { 1.0 } else { (state.done as f64 / state.total as f64).min(1.0) };
+        let ratio = if state.total == 0 {
+            1.0
+        } else {
+            (state.done as f64 / state.total as f64).min(1.0)
+        };
         let bar_width = (columns.saturating_sub(40)).clamp(10, 30);
         let filled = (bar_width as f64 * ratio) as usize;
         let bar = format!("{}{}", "█".repeat(filled), "░".repeat(bar_width - filled));
@@ -639,7 +667,11 @@ impl Progress {
 }
 
 fn columns() -> usize {
-    std::env::var("COLUMNS").ok().and_then(|value| value.trim().parse::<usize>().ok()).filter(|c| *c > 0).unwrap_or(80)
+    std::env::var("COLUMNS")
+        .ok()
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        .filter(|c| *c > 0)
+        .unwrap_or(80)
 }
 
 #[cfg(test)]
@@ -649,7 +681,11 @@ mod tests {
 
     fn output(json_mode: bool, lang: &str) -> (Output, SharedBuffer, SharedBuffer) {
         let (streams, stdout, stderr) = Streams::captured("");
-        (Output::with_streams(json_mode, false, Translator::new(lang), streams), stdout, stderr)
+        (
+            Output::with_streams(json_mode, false, Translator::new(lang), streams),
+            stdout,
+            stderr,
+        )
     }
 
     #[test]
@@ -698,7 +734,12 @@ mod tests {
     #[test]
     fn json_errors_go_to_stderr() {
         let (mut out, stdout, stderr) = output(true, "en");
-        out.error(&CliError::from_json("path_not_found", "Path not found", json!({"path": "/x"}), None));
+        out.error(&CliError::from_json(
+            "path_not_found",
+            "Path not found",
+            json!({"path": "/x"}),
+            None,
+        ));
         assert_eq!(stdout.contents(), "");
         let document: Value = serde_json::from_str(stderr.contents().trim()).unwrap();
         assert_eq!(document["error"]["code"], "path_not_found");
@@ -707,7 +748,10 @@ mod tests {
 
     #[test]
     fn compact_dumps_match_python_separators() {
-        assert_eq!(dumps(&json!({"a": [1, "é"], "b": null}), true), r#"{"a": [1, "é"], "b": null}"#);
+        assert_eq!(
+            dumps(&json!({"a": [1, "é"], "b": null}), true),
+            r#"{"a": [1, "é"], "b": null}"#
+        );
     }
 
     #[test]

@@ -39,7 +39,10 @@ impl HostBridgeError {
 impl From<uniffi::UnexpectedUniFFICallbackError> for HostBridgeError {
     /// A Kotlin exception that is not a `HostBridgeException` (a bug or a runtime failure): treated as `io`.
     fn from(_: uniffi::UnexpectedUniFFICallbackError) -> Self {
-        Self::Failed { code: "io".to_owned(), reason: String::new() }
+        Self::Failed {
+            code: "io".to_owned(),
+            reason: String::new(),
+        }
     }
 }
 
@@ -157,8 +160,12 @@ impl std::fmt::Debug for HostBridges {
 impl HostBridges {
     /// Keys of the bridges that are present, sorted (the `bridges` field of the configure summary).
     pub fn present(&self) -> Vec<&'static str> {
-        let mut keys: Vec<&'static str> =
-            self.identities().into_iter().filter(|(_, id)| id.is_some()).map(|(key, _)| key).collect();
+        let mut keys: Vec<&'static str> = self
+            .identities()
+            .into_iter()
+            .filter(|(_, id)| id.is_some())
+            .map(|(key, _)| key)
+            .collect();
         keys.sort_unstable();
         keys
     }
@@ -185,7 +192,10 @@ impl HostBridges {
                 .media_tools
                 .clone()
                 .map(|bridge| Arc::new(ForeignMediaTools(bridge)) as Arc<dyn MediaToolsBridge>),
-            ocr: self.ocr.clone().map(|bridge| Arc::new(ForeignOcr(bridge)) as Arc<dyn OcrBridge>),
+            ocr: self
+                .ocr
+                .clone()
+                .map(|bridge| Arc::new(ForeignOcr(bridge)) as Arc<dyn OcrBridge>),
             media_store: self
                 .media_store
                 .clone()
@@ -194,7 +204,10 @@ impl HostBridges {
                 .conditions
                 .clone()
                 .map(|bridge| Arc::new(ForeignConditions(bridge)) as Arc<dyn DeviceConditionsBridge>),
-            notifier: self.notifier.clone().map(|bridge| Arc::new(ForeignNotifier(bridge)) as Arc<dyn NotifierBridge>),
+            notifier: self
+                .notifier
+                .clone()
+                .map(|bridge| Arc::new(ForeignNotifier(bridge)) as Arc<dyn NotifierBridge>),
             content_imports: self
                 .content_imports
                 .clone()
@@ -215,7 +228,9 @@ impl MediaToolsBridge for ForeignMediaTools {
         quality: i64,
         format: String,
     ) -> Result<String, BridgeException> {
-        self.0.thumbnail(source, output, clamp_i32(max_side), clamp_i32(quality), format).map_err(bridge_exception)
+        self.0
+            .thumbnail(source, output, clamp_i32(max_side), clamp_i32(quality), format)
+            .map_err(bridge_exception)
     }
 
     fn video_frame(
@@ -226,11 +241,15 @@ impl MediaToolsBridge for ForeignMediaTools {
         quality: i64,
         at_ms: i64,
     ) -> Result<String, BridgeException> {
-        self.0.video_frame(source, output, clamp_i32(max_side), clamp_i32(quality), at_ms).map_err(bridge_exception)
+        self.0
+            .video_frame(source, output, clamp_i32(max_side), clamp_i32(quality), at_ms)
+            .map_err(bridge_exception)
     }
 
     fn pdf_page(&self, source: String, output: String, index: i64, max_side: i64) -> Result<String, BridgeException> {
-        self.0.pdf_page(source, output, clamp_i32(index), clamp_i32(max_side)).map_err(bridge_exception)
+        self.0
+            .pdf_page(source, output, clamp_i32(index), clamp_i32(max_side))
+            .map_err(bridge_exception)
     }
 
     fn metadata(&self, source: String, mime_type: String) -> Result<String, BridgeException> {
@@ -247,7 +266,9 @@ impl OcrBridge for ForeignOcr {
     }
 
     fn recognize(&self, source_ref: String, max_side: i64) -> Result<String, BridgeException> {
-        self.0.recognize(source_ref, clamp_i32(max_side)).map_err(bridge_exception)
+        self.0
+            .recognize(source_ref, clamp_i32(max_side))
+            .map_err(bridge_exception)
     }
 }
 
@@ -265,7 +286,9 @@ impl MediaStoreBridge for ForeignMediaStore {
     }
 
     fn scan(&self, bucket_id: String, after: i64, limit: i64) -> Result<String, BridgeException> {
-        self.0.scan(bucket_id, after, clamp_i32(limit)).map_err(bridge_exception)
+        self.0
+            .scan(bucket_id, after, clamp_i32(limit))
+            .map_err(bridge_exception)
     }
 
     fn media_changes(&self, since_generation: i64) -> Result<String, BridgeException> {
@@ -277,7 +300,10 @@ impl MediaStoreBridge for ForeignMediaStore {
     }
 
     fn open_fd(&self, uri: String, require_original: bool) -> Result<i64, BridgeException> {
-        self.0.open_fd(uri, require_original).map(i64::from).map_err(bridge_exception)
+        self.0
+            .open_fd(uri, require_original)
+            .map(i64::from)
+            .map_err(bridge_exception)
     }
 }
 
@@ -330,7 +356,10 @@ mod tests {
     struct FakeNotifier;
     impl Notifier for FakeNotifier {
         fn emit(&self, _event: String, _payload_json: String) -> Result<(), HostBridgeError> {
-            Err(HostBridgeError::Failed { code: "permission_denied".into(), reason: "/secret/path".into() })
+            Err(HostBridgeError::Failed {
+                code: "permission_denied".into(),
+                reason: "/secret/path".into(),
+            })
         }
     }
 
@@ -358,9 +387,18 @@ mod tests {
     #[test]
     fn identities_follow_the_instances() {
         let ocr: Arc<dyn Ocr> = Arc::new(FakeOcr);
-        let first = HostBridges { ocr: Some(ocr.clone()), ..HostBridges::default() };
-        let same = HostBridges { ocr: Some(ocr), ..HostBridges::default() };
-        let other = HostBridges { ocr: Some(Arc::new(FakeOcr)), ..HostBridges::default() };
+        let first = HostBridges {
+            ocr: Some(ocr.clone()),
+            ..HostBridges::default()
+        };
+        let same = HostBridges {
+            ocr: Some(ocr),
+            ..HostBridges::default()
+        };
+        let other = HostBridges {
+            ocr: Some(Arc::new(FakeOcr)),
+            ..HostBridges::default()
+        };
         assert_eq!(first.identities(), same.identities());
         assert_ne!(first.identities(), other.identities());
     }
@@ -381,7 +419,10 @@ mod tests {
     fn unexpected_kotlin_exceptions_are_io() {
         let error = HostBridgeError::from(uniffi::UnexpectedUniFFICallbackError::new("boom"));
         assert_eq!(error.code(), "io");
-        let untyped = bridge_exception(HostBridgeError::Failed { code: String::new(), reason: "x".into() });
+        let untyped = bridge_exception(HostBridgeError::Failed {
+            code: String::new(),
+            reason: "x".into(),
+        });
         assert_eq!(untyped.code, None);
     }
 

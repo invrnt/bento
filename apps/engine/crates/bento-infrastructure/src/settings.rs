@@ -20,10 +20,12 @@ use serde_json::{Map, Value};
 use bento_application::settings::{expand_user, python_str, resolve_effective_settings, resolve_model_path};
 use bento_domain::settings::{EffectiveSettingsSnapshot, PersistedSettings, SecretReferenceMutation};
 use bento_domain::settings_registry::{
-    embeddings_provider_choices, DEFAULT_EMBEDDING_DIMENSIONS, DEFAULT_SMART_SEARCH_MODEL_ID,
-    LEGACY_CUSTOM_MODEL_PATH, SETTINGS_BY_KEY, SETTINGS_REGISTRY,
+    DEFAULT_EMBEDDING_DIMENSIONS, DEFAULT_SMART_SEARCH_MODEL_ID, LEGACY_CUSTOM_MODEL_PATH, SETTINGS_BY_KEY,
+    SETTINGS_REGISTRY, embeddings_provider_choices,
 };
-use bento_domain::smart_search::{follows_smart_search_status, migrate_embeddings_provider, EMBEDDINGS_PROVIDER_CHOICES};
+use bento_domain::smart_search::{
+    EMBEDDINGS_PROVIDER_CHOICES, follows_smart_search_status, migrate_embeddings_provider,
+};
 
 /// Settings that fail validation (pydantic `ValidationError`/`ValueError`), or an unknown setting key (`KeyError`).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -134,22 +136,45 @@ const fn field(name: &'static str, aliases: &'static [&'static str], kind: Field
     FieldSpec { name, aliases, kind }
 }
 
-const INT_PORT: FieldKind = FieldKind::Int { minimum: 1, maximum: 65535 };
+const INT_PORT: FieldKind = FieldKind::Int {
+    minimum: 1,
+    maximum: 65535,
+};
 
 const FIELDS: &[FieldSpec] = &[
     field("app_name", &[], FieldKind::Str),
     field("app_version", &[], FieldKind::Str),
     field("environment", &[], FieldKind::Str),
-    field("runtime_mode", &["BENTO_RUNTIME_MODE", "runtime_mode"], FieldKind::Literal(&["headless", "desktop"])),
-    field("platform", &["BENTO_PLATFORM", "platform"], FieldKind::Literal(&["auto", "android"])),
+    field(
+        "runtime_mode",
+        &["BENTO_RUNTIME_MODE", "runtime_mode"],
+        FieldKind::Literal(&["headless", "desktop"]),
+    ),
+    field(
+        "platform",
+        &["BENTO_PLATFORM", "platform"],
+        FieldKind::Literal(&["auto", "android"]),
+    ),
     field("device_name", &["BENTO_DEVICE_NAME", "device_name"], FieldKind::Str),
-    field("storage_backend", &[], FieldKind::Literal(&["local", "telegram", "fake"])),
+    field(
+        "storage_backend",
+        &[],
+        FieldKind::Literal(&["local", "telegram", "fake"]),
+    ),
     field("host", &[], FieldKind::Str),
     field("api_port", &[], INT_PORT),
     field("web_port", &[], INT_PORT),
     field("worker_concurrency", &[], FieldKind::Int { minimum: 1, maximum: 8 }),
-    field("telegram_api_id", &["BENTO_TELEGRAM_API_ID", "telegram_api_id"], FieldKind::OptionalStr),
-    field("telegram_api_hash", &["BENTO_TELEGRAM_API_HASH", "telegram_api_hash"], FieldKind::OptionalStr),
+    field(
+        "telegram_api_id",
+        &["BENTO_TELEGRAM_API_ID", "telegram_api_id"],
+        FieldKind::OptionalStr,
+    ),
+    field(
+        "telegram_api_hash",
+        &["BENTO_TELEGRAM_API_HASH", "telegram_api_hash"],
+        FieldKind::OptionalStr,
+    ),
     field(
         "ocr_provider",
         &["OCR_PROVIDER", "BENTO_OCR_PROVIDER", "ocr_provider"],
@@ -160,15 +185,37 @@ const FIELDS: &[FieldSpec] = &[
         &["EMBEDDINGS_PROVIDER", "BENTO_EMBEDDING_PROVIDER", "embeddings_provider"],
         FieldKind::Literal(&["disabled", "managed", "custom", "mock"]),
     ),
-    field("smart_search_model", &["BENTO_SMART_SEARCH_MODEL", "smart_search_model"], FieldKind::Str),
     field(
-        "custom_model_path",
-        &["BENTO_CUSTOM_MODEL_PATH", "JINA_MODEL_PATH", "BENTO_EMBEDDING_MODEL_PATH", "custom_model_path", "jina_model_path"],
+        "smart_search_model",
+        &["BENTO_SMART_SEARCH_MODEL", "smart_search_model"],
         FieldKind::Str,
     ),
-    field("custom_mmproj_path", &["BENTO_CUSTOM_MMPROJ_PATH", "custom_mmproj_path"], FieldKind::Str),
-    field("custom_query_prefix", &["BENTO_CUSTOM_QUERY_PREFIX", "custom_query_prefix"], FieldKind::Str),
-    field("custom_document_prefix", &["BENTO_CUSTOM_DOCUMENT_PREFIX", "custom_document_prefix"], FieldKind::Str),
+    field(
+        "custom_model_path",
+        &[
+            "BENTO_CUSTOM_MODEL_PATH",
+            "JINA_MODEL_PATH",
+            "BENTO_EMBEDDING_MODEL_PATH",
+            "custom_model_path",
+            "jina_model_path",
+        ],
+        FieldKind::Str,
+    ),
+    field(
+        "custom_mmproj_path",
+        &["BENTO_CUSTOM_MMPROJ_PATH", "custom_mmproj_path"],
+        FieldKind::Str,
+    ),
+    field(
+        "custom_query_prefix",
+        &["BENTO_CUSTOM_QUERY_PREFIX", "custom_query_prefix"],
+        FieldKind::Str,
+    ),
+    field(
+        "custom_document_prefix",
+        &["BENTO_CUSTOM_DOCUMENT_PREFIX", "custom_document_prefix"],
+        FieldKind::Str,
+    ),
     field(
         "custom_pooling",
         &["BENTO_CUSTOM_POOLING", "custom_pooling"],
@@ -177,14 +224,28 @@ const FIELDS: &[FieldSpec] = &[
     field(
         "embedding_dimensions",
         &["BENTO_EMBEDDING_DIMENSIONS", "embedding_dimensions"],
-        FieldKind::Int { minimum: 1, maximum: 65536 },
+        FieldKind::Int {
+            minimum: 1,
+            maximum: 65536,
+        },
     ),
-    field("llama_server_path", &["BENTO_LLAMA_SERVER_BINARY", "llama_server_path"], FieldKind::Str),
-    field("embedding_server_url", &["BENTO_EMBEDDING_SERVER_URL", "embedding_server_url"], FieldKind::Str),
+    field(
+        "llama_server_path",
+        &["BENTO_LLAMA_SERVER_BINARY", "llama_server_path"],
+        FieldKind::Str,
+    ),
+    field(
+        "embedding_server_url",
+        &["BENTO_EMBEDDING_SERVER_URL", "embedding_server_url"],
+        FieldKind::Str,
+    ),
     field(
         "embedding_threads",
         &["BENTO_EMBEDDING_THREADS", "embedding_threads"],
-        FieldKind::Int { minimum: 1, maximum: 64 },
+        FieldKind::Int {
+            minimum: 1,
+            maximum: 64,
+        },
     ),
     field("data_dir", &[], FieldKind::Str),
     field(
@@ -195,30 +256,89 @@ const FIELDS: &[FieldSpec] = &[
     field(
         "telegram_part_size_mb",
         &["BENTO_TELEGRAM_PART_SIZE_MB", "telegram_part_size_mb"],
-        FieldKind::Int { minimum: 64, maximum: 1950 },
+        FieldKind::Int {
+            minimum: 64,
+            maximum: 1950,
+        },
     ),
     field("relay_url", &["BENTO_RELAY_URL", "relay_url"], FieldKind::Str),
-    field("public_site_url", &["BENTO_PUBLIC_SITE_URL", "public_site_url"], FieldKind::Str),
-    field("inbox_keep_hours", &["BENTO_INBOX_KEEP_HOURS", "inbox_keep_hours"], FieldKind::Int { minimum: 0, maximum: 720 }),
+    field(
+        "public_site_url",
+        &["BENTO_PUBLIC_SITE_URL", "public_site_url"],
+        FieldKind::Str,
+    ),
+    field(
+        "inbox_keep_hours",
+        &["BENTO_INBOX_KEEP_HOURS", "inbox_keep_hours"],
+        FieldKind::Int {
+            minimum: 0,
+            maximum: 720,
+        },
+    ),
     field(
         "trash_retention_days",
         &["BENTO_TRASH_RETENTION_DAYS", "trash_retention_days"],
-        FieldKind::Int { minimum: 1, maximum: 365 },
+        FieldKind::Int {
+            minimum: 1,
+            maximum: 365,
+        },
     ),
-    field("cache_max_gb", &["BENTO_CACHE_MAX_GB", "cache_max_gb"], FieldKind::Float { minimum: 1.0, maximum: 2048.0 }),
-    field("backup_pause_on_battery", &["BENTO_BACKUP_PAUSE_ON_BATTERY", "backup_pause_on_battery"], FieldKind::Bool),
+    field(
+        "cache_max_gb",
+        &["BENTO_CACHE_MAX_GB", "cache_max_gb"],
+        FieldKind::Float {
+            minimum: 1.0,
+            maximum: 2048.0,
+        },
+    ),
+    field(
+        "backup_pause_on_battery",
+        &["BENTO_BACKUP_PAUSE_ON_BATTERY", "backup_pause_on_battery"],
+        FieldKind::Bool,
+    ),
     field(
         "backup_bandwidth_limit_kbps",
         &["BENTO_BACKUP_BANDWIDTH_LIMIT_KBPS", "backup_bandwidth_limit_kbps"],
-        FieldKind::Int { minimum: 0, maximum: 1_000_000 },
+        FieldKind::Int {
+            minimum: 0,
+            maximum: 1_000_000,
+        },
     ),
-    field("backup_wifi_only", &["BENTO_BACKUP_WIFI_ONLY", "backup_wifi_only"], FieldKind::Bool),
-    field("backup_videos_on_metered", &["BENTO_BACKUP_VIDEOS_ON_METERED", "backup_videos_on_metered"], FieldKind::Bool),
-    field("backup_only_charging", &["BENTO_BACKUP_ONLY_CHARGING", "backup_only_charging"], FieldKind::Bool),
-    field("ocr_requires_charging", &["BENTO_OCR_REQUIRES_CHARGING", "ocr_requires_charging"], FieldKind::Bool),
-    field("index_peer_assets", &["BENTO_INDEX_PEER_ASSETS", "index_peer_assets"], FieldKind::Bool),
-    field("fake_telegram_dir", &["BENTO_FAKE_TELEGRAM_DIR", "fake_telegram_dir"], FieldKind::Str),
-    field("fake_telegram_url", &["BENTO_FAKE_TELEGRAM_URL", "fake_telegram_url"], FieldKind::Str),
+    field(
+        "backup_wifi_only",
+        &["BENTO_BACKUP_WIFI_ONLY", "backup_wifi_only"],
+        FieldKind::Bool,
+    ),
+    field(
+        "backup_videos_on_metered",
+        &["BENTO_BACKUP_VIDEOS_ON_METERED", "backup_videos_on_metered"],
+        FieldKind::Bool,
+    ),
+    field(
+        "backup_only_charging",
+        &["BENTO_BACKUP_ONLY_CHARGING", "backup_only_charging"],
+        FieldKind::Bool,
+    ),
+    field(
+        "ocr_requires_charging",
+        &["BENTO_OCR_REQUIRES_CHARGING", "ocr_requires_charging"],
+        FieldKind::Bool,
+    ),
+    field(
+        "index_peer_assets",
+        &["BENTO_INDEX_PEER_ASSETS", "index_peer_assets"],
+        FieldKind::Bool,
+    ),
+    field(
+        "fake_telegram_dir",
+        &["BENTO_FAKE_TELEGRAM_DIR", "fake_telegram_dir"],
+        FieldKind::Str,
+    ),
+    field(
+        "fake_telegram_url",
+        &["BENTO_FAKE_TELEGRAM_URL", "fake_telegram_url"],
+        FieldKind::Str,
+    ),
 ];
 
 /// The default of a field (the Python class defaults; `embedding_threads` follows the registry's CPU rule).
@@ -264,12 +384,19 @@ pub fn settings_field_names() -> Vec<&'static str> {
 }
 
 fn env_names(spec: &FieldSpec) -> Vec<&'static str> {
-    if spec.aliases.is_empty() { vec![spec.name] } else { spec.aliases.to_vec() }
+    if spec.aliases.is_empty() {
+        vec![spec.name]
+    } else {
+        spec.aliases.to_vec()
+    }
 }
 
 /// pydantic-settings reads the environment case-insensitively.
 fn lowercase_environment(environ: &HashMap<String, String>) -> HashMap<String, String> {
-    environ.iter().map(|(key, value)| (key.to_lowercase(), value.clone())).collect()
+    environ
+        .iter()
+        .map(|(key, value)| (key.to_lowercase(), value.clone()))
+        .collect()
 }
 
 /// Init keyword arguments by field name (`populate_by_name`) or by any alias.
@@ -287,7 +414,11 @@ fn python_int_text(text: &str) -> Option<i64> {
     }
     // pydantic accepts `"8000.0"`-style integers.
     let value: f64 = trimmed.parse().ok()?;
-    if value.is_finite() && value == value.trunc() { Some(value as i64) } else { None }
+    if value.is_finite() && value == value.trunc() {
+        Some(value as i64)
+    } else {
+        None
+    }
 }
 
 fn validate_field(spec: &FieldSpec, raw: &Value) -> Result<Value, String> {
@@ -306,14 +437,21 @@ fn validate_field(spec: &FieldSpec, raw: &Value) -> Result<Value, String> {
             Value::String(text) if choices.contains(&text.as_str()) => Ok(Value::String(text.clone())),
             _ => Err(format!(
                 "{name}: Input should be {}",
-                choices.iter().map(|choice| format!("'{choice}'")).collect::<Vec<_>>().join(" or ")
+                choices
+                    .iter()
+                    .map(|choice| format!("'{choice}'"))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
             )),
         },
         FieldKind::Int { minimum, maximum } => {
             let value = match raw {
                 Value::Bool(flag) => Some(i64::from(*flag)),
                 Value::Number(number) => number.as_i64().or_else(|| {
-                    number.as_f64().filter(|value| value.is_finite() && *value == value.trunc()).map(|value| value as i64)
+                    number
+                        .as_f64()
+                        .filter(|value| value.is_finite() && *value == value.trunc())
+                        .map(|value| value as i64)
                 }),
                 Value::String(text) => python_int_text(text),
                 _ => None,
@@ -345,7 +483,9 @@ fn validate_field(spec: &FieldSpec, raw: &Value) -> Result<Value, String> {
             if value > maximum {
                 return Err(format!("{name}: Input should be less than or equal to {maximum}"));
             }
-            Ok(serde_json::Number::from_f64(value).map(Value::Number).unwrap_or(Value::Null))
+            Ok(serde_json::Number::from_f64(value)
+                .map(Value::Number)
+                .unwrap_or(Value::Null))
         }
         FieldKind::Bool => {
             let value = match raw {
@@ -362,7 +502,9 @@ fn validate_field(spec: &FieldSpec, raw: &Value) -> Result<Value, String> {
                 },
                 _ => None,
             };
-            value.map(Value::Bool).ok_or_else(|| format!("{name}: Input should be a valid boolean"))
+            value
+                .map(Value::Bool)
+                .ok_or_else(|| format!("{name}: Input should be a valid boolean"))
         }
     }
 }
@@ -383,20 +525,31 @@ fn legacy_embeddings_provider(data: &mut Map<String, Value>) {
         .filter(|value| !value.is_null())
         .map(|value| python_str(value).trim().to_string())
         .unwrap_or_default();
-    let candidate = if configured.is_empty() { LEGACY_CUSTOM_MODEL_PATH.to_string() } else { configured.clone() };
+    let candidate = if configured.is_empty() {
+        LEGACY_CUSTOM_MODEL_PATH.to_string()
+    } else {
+        configured.clone()
+    };
     let data_dir = data
         .get("data_dir")
         .filter(|value| !value.is_null() && python_str(value) != "")
         .map(python_str)
         .unwrap_or_else(|| "/app/data".to_string());
     let exists = resolve_model_path(&candidate, &data_dir).is_file();
-    let previous = if provider.is_null() { String::new() } else { python_str(&provider) };
+    let previous = if provider.is_null() {
+        String::new()
+    } else {
+        python_str(&provider)
+    };
     data.insert(
         "embeddings_provider".to_string(),
         Value::String(migrate_embeddings_provider(&previous, exists).to_string()),
     );
     if exists && configured.is_empty() {
-        data.insert("custom_model_path".to_string(), Value::String(LEGACY_CUSTOM_MODEL_PATH.to_string()));
+        data.insert(
+            "custom_model_path".to_string(),
+            Value::String(LEGACY_CUSTOM_MODEL_PATH.to_string()),
+        );
     }
 }
 
@@ -411,7 +564,9 @@ impl Settings {
                 data.insert(spec.name.to_string(), value.clone());
                 continue;
             }
-            let from_env = env_names(spec).into_iter().find_map(|alias| lowered.get(&alias.to_lowercase()));
+            let from_env = env_names(spec)
+                .into_iter()
+                .find_map(|alias| lowered.get(&alias.to_lowercase()));
             if let Some(value) = from_env {
                 data.insert(spec.name.to_string(), Value::String(value.clone()));
             }
@@ -430,15 +585,28 @@ impl Settings {
             }
         }
         if !messages.is_empty() {
-            return Err(SettingsError::Validation { count: messages.len(), messages });
+            return Err(SettingsError::Validation {
+                count: messages.len(),
+                messages,
+            });
         }
         // `_known_smart_search_model`
-        let model = validated.get("smart_search_model").and_then(Value::as_str).unwrap_or_default().to_string();
-        let known_model = SETTINGS_BY_KEY
+        let model = validated
             .get("smart_search_model")
-            .is_some_and(|definition| definition.choices.iter().any(|choice| AsRef::<str>::as_ref(choice) == model));
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let known_model = SETTINGS_BY_KEY.get("smart_search_model").is_some_and(|definition| {
+            definition
+                .choices
+                .iter()
+                .any(|choice| AsRef::<str>::as_ref(choice) == model)
+        });
         if !known_model {
-            validated.insert("smart_search_model".to_string(), Value::from(DEFAULT_SMART_SEARCH_MODEL_ID.to_string()));
+            validated.insert(
+                "smart_search_model".to_string(),
+                Value::from(DEFAULT_SMART_SEARCH_MODEL_ID.to_string()),
+            );
         }
         let settings: Settings = serde_json::from_value(Value::Object(validated))
             .map_err(|error| SettingsError::Invalid(error.to_string()))?;
@@ -458,10 +626,14 @@ impl Settings {
 
     fn fake_backend_is_development_only(&self) -> Result<(), SettingsError> {
         if self.storage_backend == "fake" && self.environment == "production" {
-            return Err(SettingsError::Invalid("The fake Telegram backend cannot be used in production".to_string()));
+            return Err(SettingsError::Invalid(
+                "The fake Telegram backend cannot be used in production".to_string(),
+            ));
         }
         if !self.fake_telegram_url.trim().is_empty() && self.environment == "production" {
-            return Err(SettingsError::Invalid("The remote fake Telegram cloud cannot be used in production".to_string()));
+            return Err(SettingsError::Invalid(
+                "The remote fake Telegram cloud cannot be used in production".to_string(),
+            ));
         }
         Ok(())
     }
@@ -528,7 +700,9 @@ pub fn settings_database_path(settings: &Settings) -> PathBuf {
 
 fn table_names(connection: &Connection) -> rusqlite::Result<HashSet<String>> {
     let mut statement = connection.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?;
-    let names = statement.query_map([], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<HashSet<_>>>()?;
+    let names = statement
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<HashSet<_>>>()?;
     Ok(names)
 }
 
@@ -574,7 +748,13 @@ fn read_persisted_settings(database_path: &Path) -> rusqlite::Result<PersistedSe
             let key: String = row.get(0)?;
             let reference: Option<String> = row.get(1)?;
             let configured: Option<i64> = row.get(2)?;
-            references.insert(key, SecretReferenceMutation { reference, configured: configured.unwrap_or(0) != 0 });
+            references.insert(
+                key,
+                SecretReferenceMutation {
+                    reference,
+                    configured: configured.unwrap_or(0) != 0,
+                },
+            );
         }
     }
     Ok(PersistedSettings {
@@ -604,9 +784,14 @@ pub fn load_persisted_setting(database_path: &Path, key: &str) -> Option<String>
     if !database_path.is_file() {
         return None;
     }
-    let path = database_path.canonicalize().unwrap_or_else(|_| database_path.to_path_buf());
-    let connection =
-        Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
+    let path = database_path
+        .canonicalize()
+        .unwrap_or_else(|_| database_path.to_path_buf());
+    let connection = Connection::open_with_flags(
+        &path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok()?;
     let mut statement = connection.prepare("SELECT value FROM settings WHERE key = ?1").ok()?;
     let mut rows = statement.query([key]).ok()?;
     let row = rows.next().ok()??;
@@ -636,7 +821,9 @@ pub fn live_embeddings_provider(settings: &Settings) -> LiveSetting<String> {
         };
         match deserialize_setting_value("embeddings_provider", &raw) {
             Ok(Value::String(value))
-                if EMBEDDINGS_PROVIDER_CHOICES.iter().any(|choice| AsRef::<str>::as_ref(choice) == value) =>
+                if EMBEDDINGS_PROVIDER_CHOICES
+                    .iter()
+                    .any(|choice| AsRef::<str>::as_ref(choice) == value) =>
             {
                 value
             }
@@ -669,8 +856,10 @@ pub fn live_index_peer_assets(settings: &Settings) -> LiveSetting<bool> {
 
 /// Non-secret build configuration that desktop main forwards from `resources/build-config.json`
 /// (setting key, environment name).
-pub const DESKTOP_BUILD_SETTINGS: &[(&str, &str)] =
-    &[("relay_url", "BENTO_RELAY_URL"), ("public_site_url", "BENTO_PUBLIC_SITE_URL")];
+pub const DESKTOP_BUILD_SETTINGS: &[(&str, &str)] = &[
+    ("relay_url", "BENTO_RELAY_URL"),
+    ("public_site_url", "BENTO_PUBLIC_SITE_URL"),
+];
 
 /// Desktop reads no other environment, so these become policy (locked) when the build provides them.
 ///
@@ -711,8 +900,15 @@ pub fn load_effective_settings_with(
     let mut saved = persisted.unwrap_or_else(|| load_persisted_settings(&settings_database_path(&initial)));
     if initial.runtime_mode == "desktop" {
         let mut values = saved.values.clone();
-        values.insert("data_dir".to_string(), serialize_setting_value("data_dir", &Value::from(initial.data_dir.clone()))?);
-        saved = PersistedSettings { revision: saved.revision, values, secret_references: saved.secret_references.clone() };
+        values.insert(
+            "data_dir".to_string(),
+            serialize_setting_value("data_dir", &Value::from(initial.data_dir.clone()))?,
+        );
+        saved = PersistedSettings {
+            revision: saved.revision,
+            values,
+            secret_references: saved.secret_references.clone(),
+        };
     }
     let environment = environ.unwrap_or(process_env);
     let mut policy_values = Map::new();
@@ -881,7 +1077,8 @@ pub fn parse_dotenv_values(content: &str, environ: &HashMap<String, String>) -> 
                 index += 1;
             }
         } else {
-            while index < length && !matches!(characters[index], '=' | '\n' | '#') && !characters[index].is_whitespace() {
+            while index < length && !matches!(characters[index], '=' | '\n' | '#') && !characters[index].is_whitespace()
+            {
                 key.push(characters[index]);
                 index += 1;
             }
@@ -1012,13 +1209,18 @@ mod tests {
     use serde_json::json;
 
     fn environ(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-        pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
     }
 
     #[test]
     fn registry_covers_settings_model() {
-        let registry: HashSet<String> =
-            SETTINGS_REGISTRY.iter().map(|definition| AsRef::<str>::as_ref(&definition.key).to_string()).collect();
+        let registry: HashSet<String> = SETTINGS_REGISTRY
+            .iter()
+            .map(|definition| AsRef::<str>::as_ref(&definition.key).to_string())
+            .collect();
         let fields: HashSet<String> = settings_field_names().into_iter().map(str::to_string).collect();
         assert_eq!(registry, fields);
     }
@@ -1041,7 +1243,11 @@ mod tests {
     fn environment_aliases_are_case_insensitive_and_validated() {
         let settings = Settings::from_sources(
             &Map::new(),
-            &environ(&[("bento_ocr_provider", "mock"), ("WORKER_CONCURRENCY", " 3 "), ("BENTO_BACKUP_WIFI_ONLY", "yes")]),
+            &environ(&[
+                ("bento_ocr_provider", "mock"),
+                ("WORKER_CONCURRENCY", " 3 "),
+                ("BENTO_BACKUP_WIFI_ONLY", "yes"),
+            ]),
         )
         .unwrap();
         assert_eq!(settings.ocr_provider, "mock");
@@ -1053,7 +1259,12 @@ mod tests {
         assert!(Settings::from_sources(&Map::new(), &environ(&[("STORAGE_BACKEND", "s3")])).is_err());
         // Init keyword arguments win over the environment.
         let init = json!({"worker_concurrency": 2}).as_object().cloned().unwrap();
-        assert_eq!(Settings::from_sources(&init, &environ(&[("WORKER_CONCURRENCY", "3")])).unwrap().worker_concurrency, 2);
+        assert_eq!(
+            Settings::from_sources(&init, &environ(&[("WORKER_CONCURRENCY", "3")]))
+                .unwrap()
+                .worker_concurrency,
+            2
+        );
     }
 
     #[test]
@@ -1086,8 +1297,11 @@ mod tests {
 
     #[test]
     fn debug_never_prints_build_credentials() {
-        let settings =
-            Settings::from_sources(&Map::new(), &environ(&[("BENTO_TELEGRAM_API_HASH", "very-secret-hash")])).unwrap();
+        let settings = Settings::from_sources(
+            &Map::new(),
+            &environ(&[("BENTO_TELEGRAM_API_HASH", "very-secret-hash")]),
+        )
+        .unwrap();
         assert_eq!(settings.telegram_api_hash.as_deref(), Some("very-secret-hash"));
         assert!(!format!("{settings:?}").contains("very-secret-hash"));
     }
@@ -1124,7 +1338,10 @@ mod tests {
         assert_eq!(api_settings.worker_concurrency, 3);
         assert_eq!(api_settings.storage_backend, "local");
         assert_eq!(api_settings.ocr_provider, "mock");
-        assert_eq!(snapshot.values.get("worker_concurrency").unwrap().source, SettingSource::Environment);
+        assert_eq!(
+            snapshot.values.get("worker_concurrency").unwrap().source,
+            SettingSource::Environment
+        );
     }
 
     #[test]
@@ -1133,7 +1350,10 @@ mod tests {
             "BENTO_RUNTIME_MODE=desktop\nSTORAGE_BACKEND=local\nBENTO_TELEGRAM_API_HASH=must-not-load",
             &HashMap::new(),
         );
-        let process = environ(&[("BENTO_RUNTIME_MODE", "desktop"), ("DATA_DIR", "/nonexistent-bento/data")]);
+        let process = environ(&[
+            ("BENTO_RUNTIME_MODE", "desktop"),
+            ("DATA_DIR", "/nonexistent-bento/data"),
+        ]);
         let settings = build_settings(&process, &dotenv).unwrap();
         assert_eq!(settings.storage_backend, "telegram");
         assert_eq!(settings.telegram_api_hash, None);
@@ -1165,7 +1385,10 @@ mod tests {
 
     #[test]
     fn desktop_without_build_config_keeps_relay_unset() {
-        let process = environ(&[("BENTO_RUNTIME_MODE", "desktop"), ("DATA_DIR", "/nonexistent-bento/data")]);
+        let process = environ(&[
+            ("BENTO_RUNTIME_MODE", "desktop"),
+            ("DATA_DIR", "/nonexistent-bento/data"),
+        ]);
         assert_eq!(build_settings(&process, &HashMap::new()).unwrap().relay_url, "");
     }
 
@@ -1188,9 +1411,15 @@ mod tests {
         drop(connection);
         let loaded = load_persisted_settings(&path);
         assert_eq!(loaded.revision, 7);
-        assert_eq!(loaded.values.get("index_peer_assets").map(String::as_str), Some("false"));
+        assert_eq!(
+            loaded.values.get("index_peer_assets").map(String::as_str),
+            Some("false")
+        );
         assert!(loaded.secret_references.get("telegram_api_hash").unwrap().configured);
-        assert_eq!(load_persisted_setting(&path, "index_peer_assets").as_deref(), Some("false"));
+        assert_eq!(
+            load_persisted_setting(&path, "index_peer_assets").as_deref(),
+            Some("false")
+        );
         assert_eq!(load_persisted_setting(&path, "missing"), None);
     }
 
@@ -1199,7 +1428,10 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let data_dir = directory.path().join("data");
         std::fs::create_dir_all(data_dir.join("db")).unwrap();
-        let init = json!({"data_dir": data_dir.to_string_lossy()}).as_object().cloned().unwrap();
+        let init = json!({"data_dir": data_dir.to_string_lossy()})
+            .as_object()
+            .cloned()
+            .unwrap();
         let settings = Settings::from_sources(&init, &HashMap::new()).unwrap();
         let live = live_index_peer_assets(&settings);
         assert!(live());
@@ -1212,7 +1444,10 @@ mod tests {
             .unwrap();
         assert!(!live());
         let android = Settings::from_sources(
-            &json!({"data_dir": data_dir.to_string_lossy(), "platform": "android"}).as_object().cloned().unwrap(),
+            &json!({"data_dir": data_dir.to_string_lossy(), "platform": "android"})
+                .as_object()
+                .cloned()
+                .unwrap(),
             &HashMap::new(),
         )
         .unwrap();
@@ -1221,10 +1456,16 @@ mod tests {
 
     #[test]
     fn setting_values_serialize_like_json_dumps() {
-        assert_eq!(serialize_setting_value("data_dir", &json!("/srv/ñ")).unwrap(), "\"/srv/ñ\"");
+        assert_eq!(
+            serialize_setting_value("data_dir", &json!("/srv/ñ")).unwrap(),
+            "\"/srv/ñ\""
+        );
         assert!(serialize_setting_value("nope", &json!(1)).is_err());
         assert_eq!(deserialize_setting_value("worker_concurrency", "2").unwrap(), json!(2));
-        assert_eq!(deserialize_setting_value("data_dir", "/plain").unwrap(), json!("/plain"));
+        assert_eq!(
+            deserialize_setting_value("data_dir", "/plain").unwrap(),
+            json!("/plain")
+        );
     }
 
     #[test]
@@ -1250,7 +1491,13 @@ mod tests {
             &HashMap::new(),
         )
         .unwrap();
-        assert_eq!(fake_telegram_directory(&settings), PathBuf::from("/srv/bento/fake-telegram"));
-        assert_eq!(settings_database_path(&settings), PathBuf::from("/srv/bento/db/bento.sqlite3"));
+        assert_eq!(
+            fake_telegram_directory(&settings),
+            PathBuf::from("/srv/bento/fake-telegram")
+        );
+        assert_eq!(
+            settings_database_path(&settings),
+            PathBuf::from("/srv/bento/db/bento.sqlite3")
+        );
     }
 }

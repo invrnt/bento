@@ -66,7 +66,13 @@ impl StorageMaintenanceService {
         cache: Arc<dyn EphemeralCachePort>,
         blob_cache: Option<Arc<dyn BlobCacheMaintenancePort>>,
     ) -> Self {
-        Self { storage_backend, remote_store, inventory, cache, blob_cache }
+        Self {
+            storage_backend,
+            remote_store,
+            inventory,
+            cache,
+            blob_cache,
+        }
     }
 
     pub async fn status(&self) -> Result<StorageMaintenanceStatus, DomainError> {
@@ -150,7 +156,10 @@ mod tests {
     impl EphemeralCachePort for FakeEphemeral {
         async fn usage(&self) -> Result<CacheUsage, DomainError> {
             let bytes = *self.bytes.lock();
-            Ok(CacheUsage { bytes, files: i64::from(bytes > 0) })
+            Ok(CacheUsage {
+                bytes,
+                files: i64::from(bytes > 0),
+            })
         }
 
         async fn reclaim(&self) -> Result<CacheReclaimResult, DomainError> {
@@ -188,7 +197,9 @@ mod tests {
             backend,
             remote,
             Arc::new(StaticInventory(inventory)),
-            Arc::new(FakeEphemeral { bytes: Mutex::new(bytes) }),
+            Arc::new(FakeEphemeral {
+                bytes: Mutex::new(bytes),
+            }),
             None,
         )
     }
@@ -198,7 +209,11 @@ mod tests {
         let service = service(
             StorageBackend::Telegram,
             connected(),
-            StorageInventory { total_blobs: 4, telegram_blobs: 4, local_blobs: 0 },
+            StorageInventory {
+                total_blobs: 4,
+                telegram_blobs: 4,
+                local_blobs: 0,
+            },
             7,
         );
         let status = service.status().await.unwrap();
@@ -217,7 +232,11 @@ mod tests {
             let unavailable = service(
                 StorageBackend::Telegram,
                 remote,
-                StorageInventory { total_blobs: 1, telegram_blobs: 1, local_blobs: 0 },
+                StorageInventory {
+                    total_blobs: 1,
+                    telegram_blobs: 1,
+                    local_blobs: 0,
+                },
                 0,
             );
             assert_eq!(unavailable.status().await.unwrap().connection_state, "unavailable");
@@ -227,7 +246,11 @@ mod tests {
         let mixed = service(
             StorageBackend::Telegram,
             connected(),
-            StorageInventory { total_blobs: 2, telegram_blobs: 1, local_blobs: 1 },
+            StorageInventory {
+                total_blobs: 2,
+                telegram_blobs: 1,
+                local_blobs: 1,
+            },
             0,
         );
         let status = mixed.status().await.unwrap();
@@ -238,7 +261,11 @@ mod tests {
         let local = service(
             StorageBackend::Local,
             Arc::new(|| None),
-            StorageInventory { total_blobs: 1, telegram_blobs: 0, local_blobs: 1 },
+            StorageInventory {
+                total_blobs: 1,
+                telegram_blobs: 0,
+                local_blobs: 1,
+            },
             0,
         );
         assert_eq!(local.status().await.unwrap().connection_state, "not_configured");

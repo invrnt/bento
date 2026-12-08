@@ -50,7 +50,13 @@ pub const MAX_DOCUMENT_BYTES: u64 = 2000 * 1024 * 1024;
 const CHANNEL_ID_BASE: i64 = 1_001_000_000_000;
 const LOGIN_TOKEN_GRACE_MINUTES: i64 = 5;
 pub const FAULT_KINDS: [&str; 2] = ["flood_wait", "network"];
-const PALETTE: [media::Rgb; 5] = [(244, 162, 97), (231, 111, 81), (42, 157, 143), (38, 70, 83), (233, 196, 106)];
+const PALETTE: [media::Rgb; 5] = [
+    (244, 162, 97),
+    (231, 111, 81),
+    (42, 157, 143),
+    (38, 70, 83),
+    (233, 196, 106),
+];
 const AVATAR_COLORS: [media::Rgb; 4] = [(42, 157, 143), (233, 196, 106), (244, 162, 97), (231, 111, 81)];
 const CARLOS: i64 = 777000002;
 const BETO: i64 = 777000003;
@@ -60,12 +66,18 @@ const FAMILY_GROUP_ID: i64 = -400000001;
 pub type Clock = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 pub fn system_clock() -> Clock {
-    Arc::new(|| SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_secs_f64()).unwrap_or(0.0))
+    Arc::new(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs_f64())
+            .unwrap_or(0.0)
+    })
 }
 
 /// `datetime.fromtimestamp(seconds, UTC)`.
 pub fn datetime_from_seconds(seconds: f64) -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp_micros((seconds * 1_000_000.0).round() as i64).unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
+    DateTime::<Utc>::from_timestamp_micros((seconds * 1_000_000.0).round() as i64)
+        .unwrap_or(DateTime::<Utc>::UNIX_EPOCH)
 }
 
 /// `timedelta(seconds=value)`.
@@ -93,7 +105,9 @@ pub struct CloudLock<'a> {
 
 impl<'a> CloudLock<'a> {
     pub fn new<T: 'a>(hold: T) -> Self {
-        Self { _hold: Some(Box::new(hold)) }
+        Self {
+            _hold: Some(Box::new(hold)),
+        }
     }
 
     /// A section that holds nothing (already inside an outer section).
@@ -123,7 +137,13 @@ pub struct AddAccountOptions {
 
 impl Default for AddAccountOptions {
     fn default() -> Self {
-        Self { name: None, username: None, phone: None, contacts: Vec::new(), photo: true }
+        Self {
+            name: None,
+            username: None,
+            phone: None,
+            contacts: Vec::new(),
+            photo: true,
+        }
     }
 }
 
@@ -190,8 +210,13 @@ pub trait FakeCloud: Send + Sync {
     fn read_chat(&self, chat_id: i64, actor: Option<i64>) -> Result<(FakeChat, Vec<FakeMessage>), DomainError>;
     fn message(&self, chat_id: i64, message_id: i64, actor: Option<i64>) -> Result<Option<FakeMessage>, DomainError>;
     fn last_message_id(&self, chat_id: i64, actor: Option<i64>) -> Result<i64, DomainError>;
-    fn create_channel(&self, title: &str, about: &str, creator: bool, actor: Option<i64>)
-    -> Result<FakeChat, DomainError>;
+    fn create_channel(
+        &self,
+        title: &str,
+        about: &str,
+        creator: bool,
+        actor: Option<i64>,
+    ) -> Result<FakeChat, DomainError>;
     fn update_chat(
         &self,
         chat_id: i64,
@@ -217,8 +242,7 @@ pub trait FakeCloud: Send + Sync {
     ) -> Result<FakeMessage, DomainError>;
     fn delete_messages(&self, chat_id: i64, message_ids: &[i64], actor: Option<i64>) -> Result<i64, DomainError>;
     fn pin_message(&self, chat_id: i64, message_id: Option<i64>, actor: Option<i64>) -> Result<(), DomainError>;
-    fn set_reaction(&self, chat_id: i64, message_id: i64, emoji: &str, actor: Option<i64>)
-    -> Result<(), DomainError>;
+    fn set_reaction(&self, chat_id: i64, message_id: i64, emoji: &str, actor: Option<i64>) -> Result<(), DomainError>;
 
     // Membership
     fn participants(&self, chat_id: i64, actor: Option<i64>) -> Result<Vec<FakeParticipant>, DomainError>;
@@ -230,8 +254,13 @@ pub trait FakeCloud: Send + Sync {
         rights: Option<&FakeAdminRights>,
         actor: Option<i64>,
     ) -> Result<FakeParticipant, DomainError>;
-    fn edit_banned(&self, chat_id: i64, user_id: i64, view_messages: bool, actor: Option<i64>)
-    -> Result<(), DomainError>;
+    fn edit_banned(
+        &self,
+        chat_id: i64,
+        user_id: i64,
+        view_messages: bool,
+        actor: Option<i64>,
+    ) -> Result<(), DomainError>;
     fn leave_channel(&self, chat_id: i64, actor: Option<i64>) -> Result<(), DomainError>;
     fn delete_channel(&self, chat_id: i64, actor: Option<i64>) -> Result<(), DomainError>;
     fn export_chat_invite(
@@ -240,8 +269,12 @@ pub trait FakeCloud: Send + Sync {
         options: &ExportInviteOptions,
         actor: Option<i64>,
     ) -> Result<FakeInvite, DomainError>;
-    fn revoke_chat_invite(&self, chat_id: i64, invite_hash: &str, actor: Option<i64>)
-    -> Result<FakeInvite, DomainError>;
+    fn revoke_chat_invite(
+        &self,
+        chat_id: i64,
+        invite_hash: &str,
+        actor: Option<i64>,
+    ) -> Result<FakeInvite, DomainError>;
     fn chat_invites(&self, chat_id: i64, revoked: bool, actor: Option<i64>) -> Result<Vec<FakeInvite>, DomainError>;
     fn check_chat_invite(&self, invite_hash: &str, actor: Option<i64>) -> Result<FakeInviteCheck, DomainError>;
     fn import_chat_invite(&self, invite_hash: &str, actor: Option<i64>) -> Result<FakeChat, DomainError>;
@@ -260,8 +293,13 @@ pub trait FakeCloud: Send + Sync {
     ) -> Result<Vec<FakeInviteImporter>, DomainError> {
         self.invite_importers(chat_id, true, invite_hash, actor)
     }
-    fn hide_join_request(&self, chat_id: i64, user_id: i64, approved: bool, actor: Option<i64>)
-    -> Result<(), DomainError>;
+    fn hide_join_request(
+        &self,
+        chat_id: i64,
+        user_id: i64,
+        approved: bool,
+        actor: Option<i64>,
+    ) -> Result<(), DomainError>;
 
     // Fault injection (tests and manual UI checks)
     fn inject_fault(&self, kind: &str, seconds: f64) -> Result<(), DomainError>;
@@ -279,7 +317,10 @@ pub struct FakeTelegramCloud {
 
 impl std::fmt::Debug for FakeTelegramCloud {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("FakeTelegramCloud").field("root", &self.root).finish_non_exhaustive()
+        formatter
+            .debug_struct("FakeTelegramCloud")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
     }
 }
 
@@ -387,7 +428,9 @@ impl FakeTelegramCloud {
                 accounts
                     .iter()
                     .filter_map(|(key, value)| {
-                        value.as_object().map(|record| people::person_from_json(key.parse().unwrap_or(0), record))
+                        value
+                            .as_object()
+                            .map(|record| people::person_from_json(key.parse().unwrap_or(0), record))
                     })
                     .collect()
             })
@@ -396,7 +439,10 @@ impl FakeTelegramCloud {
 
     pub fn person(&self, user_id: i64) -> Result<FakePerson, DomainError> {
         let state = self.read_cloud()?;
-        match accounts(&state).and_then(|accounts| accounts.get(&user_id.to_string())).and_then(Value::as_object) {
+        match accounts(&state)
+            .and_then(|accounts| accounts.get(&user_id.to_string()))
+            .and_then(Value::as_object)
+        {
             Some(record) => Ok(people::person_from_json(user_id, record)),
             None => Err(unknown_account(&user_id.to_string())),
         }
@@ -469,8 +515,16 @@ impl FakeTelegramCloud {
         let person = FakePerson {
             user_id,
             short: key.clone(),
-            name: options.name.clone().filter(|name| !name.is_empty()).unwrap_or_else(|| capitalize(&key)),
-            username: options.username.clone().filter(|name| !name.is_empty()).unwrap_or_else(|| key.clone()),
+            name: options
+                .name
+                .clone()
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| capitalize(&key)),
+            username: options
+                .username
+                .clone()
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| key.clone()),
             phone: options
                 .phone
                 .clone()
@@ -512,7 +566,9 @@ impl FakeTelegramCloud {
         let shift = (person.user_id - DEFAULT_USER_ID).rem_euclid(AVATAR_COLORS.len() as i64) as usize;
         let mut colors = AVATAR_COLORS[shift..].to_vec();
         colors.extend_from_slice(&AVATAR_COLORS[..shift]);
-        media::jpeg_bytes(96, 96, &colors).map(Some).map_err(|message| validation_failed(&message, Map::new()))
+        media::jpeg_bytes(96, 96, &colors)
+            .map(Some)
+            .map_err(|message| validation_failed(&message, Map::new()))
     }
 
     // Authorizations
@@ -572,8 +628,8 @@ impl FakeTelegramCloud {
                 return false;
             }
             let id_matches = authorization_id.is_some() && item.get("id").and_then(Value::as_str) == authorization_id;
-            let hash_matches = authorization_hash
-                .is_some_and(|hash| hash != 0 && item.get("hash").map(json_int) == Some(hash));
+            let hash_matches =
+                authorization_hash.is_some_and(|hash| hash != 0 && item.get("hash").map(json_int) == Some(hash));
             id_matches || hash_matches
         });
         let Some(index) = position else { return Ok(None) };
@@ -622,7 +678,10 @@ impl FakeTelegramCloud {
         rand::fill(&mut token[..]);
         let mut record = Map::new();
         record.insert("created_at".to_owned(), Value::from(isoformat(&now)));
-        record.insert("expires_at".to_owned(), Value::from(isoformat(&(now + seconds(options.qr_ttl_seconds)))));
+        record.insert(
+            "expires_at".to_owned(),
+            Value::from(isoformat(&(now + seconds(options.qr_ttl_seconds)))),
+        );
         record.insert("approved_authorization_id".to_owned(), Value::Null);
         record.insert("device_model".to_owned(), Value::from(options.device_model.clone()));
         record.insert("platform".to_owned(), Value::from(options.platform.clone()));
@@ -647,7 +706,9 @@ impl FakeTelegramCloud {
         let _lock = self.locked()?;
         let mut state = self.read_cloud()?;
         let key = encode_token(token);
-        let record = chatstate::object(&state, "login_tokens").and_then(|tokens| tokens.get(&key)).cloned();
+        let record = chatstate::object(&state, "login_tokens")
+            .and_then(|tokens| tokens.get(&key))
+            .cloned();
         let Some(approver) = approver_account(&state, approver_id) else {
             return Err(account_error(
                 "telegram_not_authorized",
@@ -672,7 +733,10 @@ impl FakeTelegramCloud {
         };
         let authorization = self.new_authorization(&mut state, &options, approver);
         if let Some(Value::Object(stored)) = object_mut(&mut state, "login_tokens").get_mut(&key) {
-            stored.insert("approved_authorization_id".to_owned(), authorization.get("id").cloned().unwrap_or(Value::Null));
+            stored.insert(
+                "approved_authorization_id".to_owned(),
+                authorization.get("id").cloned().unwrap_or(Value::Null),
+            );
         }
         self.write_cloud(&state)?;
         Ok(authorization_from_json(&authorization))
@@ -691,7 +755,12 @@ impl FakeTelegramCloud {
                 json_opt_str(record.get("approved_authorization_id")).is_none()
                     && chatstate::date_of(record.get("expires_at")) > now
             })
-            .map(|(token, record)| (token.clone(), chatstate::json_opt_int(record.get("user_id")).unwrap_or(DEFAULT_USER_ID)))
+            .map(|(token, record)| {
+                (
+                    token.clone(),
+                    chatstate::json_opt_int(record.get("user_id")).unwrap_or(DEFAULT_USER_ID),
+                )
+            })
             .collect();
         for (token, user_id) in &pending {
             let raw = decode_token(token).ok_or_else(|| login_token_error("invalid"))?;
@@ -706,7 +775,9 @@ impl FakeTelegramCloud {
         let mut state = self.read_cloud()?;
         let key = encode_token(token);
         let tokens = object_mut(&mut state, "login_tokens");
-        let approved = tokens.get(&key).and_then(|record| json_opt_str(record.get("approved_authorization_id")));
+        let approved = tokens
+            .get(&key)
+            .and_then(|record| json_opt_str(record.get("approved_authorization_id")));
         let Some(approved) = approved else { return Ok(None) };
         tokens.remove(&key);
         self.write_cloud(&state)?;
@@ -716,7 +787,10 @@ impl FakeTelegramCloud {
     pub fn discard_login_token(&self, token: &[u8]) -> Result<(), DomainError> {
         let _lock = self.locked()?;
         let mut state = self.read_cloud()?;
-        if object_mut(&mut state, "login_tokens").remove(&encode_token(token)).is_some() {
+        if object_mut(&mut state, "login_tokens")
+            .remove(&encode_token(token))
+            .is_some()
+        {
             self.write_cloud(&state)?;
         }
         Ok(())
@@ -730,7 +804,10 @@ impl FakeTelegramCloud {
         self.ensure_ready()?;
         let chats_dir = self.root.join("chats");
         let mut names: Vec<String> = match fs::read_dir(&chats_dir) {
-            Ok(entries) => entries.filter_map(Result::ok).map(|entry| entry.file_name().to_string_lossy().into_owned()).collect(),
+            Ok(entries) => entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect(),
             Err(_) => Vec::new(),
         };
         names.sort();
@@ -739,7 +816,9 @@ impl FakeTelegramCloud {
             if !name.starts_with('-') && !own_private_dir(&name, viewer) {
                 continue;
             }
-            let Some(payload) = load(&chats_dir.join(&name).join("chat.json"))? else { continue };
+            let Some(payload) = load(&chats_dir.join(&name).join("chat.json"))? else {
+                continue;
+            };
             if chatstate::is_deleted(&payload) || chatstate::member(&payload, viewer).is_none() {
                 continue;
             }
@@ -756,12 +835,25 @@ impl FakeTelegramCloud {
     pub fn read_chat(&self, chat_id: i64, actor: Option<i64>) -> Result<(FakeChat, Vec<FakeMessage>), DomainError> {
         let viewer = actor_of(actor);
         let payload = self.visible_payload(chat_id, viewer)?;
-        let messages = array(&payload, "messages").iter().filter_map(Value::as_object).map(chatstate::message_view).collect();
+        let messages = array(&payload, "messages")
+            .iter()
+            .filter_map(Value::as_object)
+            .map(chatstate::message_view)
+            .collect();
         Ok((chatstate::chat_view(&payload, viewer), messages))
     }
 
-    pub fn message(&self, chat_id: i64, message_id: i64, actor: Option<i64>) -> Result<Option<FakeMessage>, DomainError> {
-        Ok(self.read_chat(chat_id, actor)?.1.into_iter().find(|item| item.id == message_id))
+    pub fn message(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        actor: Option<i64>,
+    ) -> Result<Option<FakeMessage>, DomainError> {
+        Ok(self
+            .read_chat(chat_id, actor)?
+            .1
+            .into_iter()
+            .find(|item| item.id == message_id))
     }
 
     pub fn last_message_id(&self, chat_id: i64, actor: Option<i64>) -> Result<i64, DomainError> {
@@ -769,7 +861,13 @@ impl FakeTelegramCloud {
     }
 
     /// A broadcast channel `actor` creates; with `creator=false` someone else's channel `actor` follows.
-    pub fn create_channel(&self, title: &str, about: &str, creator: bool, actor: Option<i64>) -> Result<FakeChat, DomainError> {
+    pub fn create_channel(
+        &self,
+        title: &str,
+        about: &str,
+        creator: bool,
+        actor: Option<i64>,
+    ) -> Result<FakeChat, DomainError> {
         let viewer = actor_of(actor);
         let _lock = self.locked()?;
         let mut state = self.read_cloud()?;
@@ -777,7 +875,11 @@ impl FakeTelegramCloud {
         state.insert("next_channel_seq".to_owned(), Value::from(sequence + 1));
         let chat_id = -(CHANNEL_ID_BASE + sequence);
         let owner = if creator { viewer } else { people::EXTERNAL_CREATOR_ID };
-        let others: Vec<(i64, ChatRole)> = if creator { Vec::new() } else { vec![(viewer, ChatRole::Subscriber)] };
+        let others: Vec<(i64, ChatRole)> = if creator {
+            Vec::new()
+        } else {
+            vec![(viewer, ChatRole::Subscriber)]
+        };
         self.write_chat(&chatstate::new_chat(
             chat_id,
             TelegramChatKind::Channel,
@@ -840,12 +942,24 @@ impl FakeTelegramCloud {
         let record = account_record(&mut state, actor_of(actor))?;
         Ok(object_mut(record, "folders")
             .iter()
-            .map(|(title, ids)| (title.clone(), ids.as_array().map(|ids| ids.iter().map(json_int).collect()).unwrap_or_default()))
+            .map(|(title, ids)| {
+                (
+                    title.clone(),
+                    ids.as_array()
+                        .map(|ids| ids.iter().map(json_int).collect())
+                        .unwrap_or_default(),
+                )
+            })
             .collect())
     }
 
     /// Broadcast channels accept posts from the creator and admins with `post`; pinning also needs `edit`.
-    pub fn post_message(&self, chat_id: i64, options: &PostMessageOptions, actor: Option<i64>) -> Result<FakeMessage, DomainError> {
+    pub fn post_message(
+        &self,
+        chat_id: i64,
+        options: &PostMessageOptions,
+        actor: Option<i64>,
+    ) -> Result<FakeMessage, DomainError> {
         let viewer = actor_of(actor);
         let pin = options.pin;
         let check = move |payload: &Payload| -> Result<(), DomainError> {
@@ -888,7 +1002,10 @@ impl FakeTelegramCloud {
         let mut payload = self.visible_payload(chat_id, viewer)?;
         let snapshot = payload.clone();
         let messages = array_mut(&mut payload, "messages");
-        let Some(Value::Object(record)) = messages.iter_mut().find(|item| item.get("id").map(json_int) == Some(message_id)) else {
+        let Some(Value::Object(record)) = messages
+            .iter_mut()
+            .find(|item| item.get("id").map(json_int) == Some(message_id))
+        else {
             return Err(missing_remote());
         };
         if !chatstate::can_edit_message(&snapshot, viewer, record) {
@@ -914,12 +1031,18 @@ impl FakeTelegramCloud {
             let _lock = self.locked()?;
             let mut payload = self.visible_payload(chat_id, viewer)?;
             let targeted = |item: &Value| item.get("id").map(json_int).is_some_and(|id| message_ids.contains(&id));
-            let removed: Vec<Map<String, Value>> =
-                array(&payload, "messages").iter().filter(|item| targeted(item)).filter_map(|item| item.as_object().cloned()).collect();
+            let removed: Vec<Map<String, Value>> = array(&payload, "messages")
+                .iter()
+                .filter(|item| targeted(item))
+                .filter_map(|item| item.as_object().cloned())
+                .collect();
             if removed.is_empty() {
                 return Ok(0);
             }
-            if !removed.iter().all(|item| chatstate::can_delete_message(&payload, viewer, item)) {
+            if !removed
+                .iter()
+                .all(|item| chatstate::can_delete_message(&payload, viewer, item))
+            {
                 return Err(telegram_error(MESSAGE_DELETE_FORBIDDEN));
             }
             array_mut(&mut payload, "messages").retain(|item| !targeted(item));
@@ -927,7 +1050,10 @@ impl FakeTelegramCloud {
                 payload.insert("pinned_message_id".to_owned(), Value::Null);
             }
             self.write_chat(&payload)?;
-            removed.iter().map(|item| item.get("id").map(json_int).unwrap_or(0)).collect()
+            removed
+                .iter()
+                .map(|item| item.get("id").map(json_int).unwrap_or(0))
+                .collect()
         };
         for message_id in &removed {
             let _ = fs::remove_file(self.document_file(chat_id, *message_id, viewer));
@@ -944,16 +1070,27 @@ impl FakeTelegramCloud {
             return Err(telegram_error(CHAT_ADMIN_REQUIRED));
         }
         if let Some(message_id) = message_id
-            && !array(&payload, "messages").iter().any(|item| item.get("id").map(json_int) == Some(message_id))
+            && !array(&payload, "messages")
+                .iter()
+                .any(|item| item.get("id").map(json_int) == Some(message_id))
         {
             return Err(missing_remote());
         }
-        payload.insert("pinned_message_id".to_owned(), message_id.map(Value::from).unwrap_or(Value::Null));
+        payload.insert(
+            "pinned_message_id".to_owned(),
+            message_id.map(Value::from).unwrap_or(Value::Null),
+        );
         self.write_chat(&payload)
     }
 
     /// `actor`'s reaction (one per account; an empty emoji removes it). Subscribers may react.
-    pub fn set_reaction(&self, chat_id: i64, message_id: i64, emoji: &str, actor: Option<i64>) -> Result<(), DomainError> {
+    pub fn set_reaction(
+        &self,
+        chat_id: i64,
+        message_id: i64,
+        emoji: &str,
+        actor: Option<i64>,
+    ) -> Result<(), DomainError> {
         let viewer = actor_of(actor);
         let _lock = self.locked()?;
         let mut payload = self.visible_payload(chat_id, viewer)?;
@@ -985,7 +1122,10 @@ impl FakeTelegramCloud {
     /// `telegram_network`, like an unreachable Telegram.
     pub fn inject_fault(&self, kind: &str, seconds: f64) -> Result<(), DomainError> {
         if !FAULT_KINDS.contains(&kind) {
-            return Err(validation_failed("Unknown fault kind", details(&[("kind", Value::from(kind))])));
+            return Err(validation_failed(
+                "Unknown fault kind",
+                details(&[("kind", Value::from(kind))]),
+            ));
         }
         self.ensure_ready()?;
         let mut payload = Map::new();
@@ -1010,7 +1150,11 @@ impl FakeTelegramCloud {
         let until = payload.get("until").and_then(Value::as_f64).unwrap_or(0.0);
         let remaining = until - self.clock_seconds();
         let kind = chatstate::json_str(payload.get("kind"));
-        Ok(if remaining > 0.0 && FAULT_KINDS.contains(&kind.as_str()) { Some((kind, remaining)) } else { None })
+        Ok(if remaining > 0.0 && FAULT_KINDS.contains(&kind.as_str()) {
+            Some((kind, remaining))
+        } else {
+            None
+        })
     }
 
     // Internals
@@ -1032,12 +1176,16 @@ impl FakeTelegramCloud {
     }
 
     fn document_file(&self, chat_id: i64, message_id: i64, viewer: i64) -> PathBuf {
-        self.chat_dir(chat_id, viewer).join("docs").join(format!("{message_id}.bin"))
+        self.chat_dir(chat_id, viewer)
+            .join("docs")
+            .join(format!("{message_id}.bin"))
     }
 
     pub(crate) fn read_cloud(&self) -> Result<Map<String, Value>, DomainError> {
         self.ensure_ready()?;
-        let mut state = store::read_json(&self.cloud_path()).map_err(io_error)?.ok_or_else(missing_remote)?;
+        let mut state = store::read_json(&self.cloud_path())
+            .map_err(io_error)?
+            .ok_or_else(missing_remote)?;
         people::upgrade_state(&mut state);
         Ok(state)
     }
@@ -1056,7 +1204,9 @@ impl FakeTelegramCloud {
     }
 
     pub(crate) fn write_chat(&self, payload: &Payload) -> Result<(), DomainError> {
-        let owner = chatstate::json_opt_int(payload.get("owner_id")).filter(|owner| *owner != 0).unwrap_or(DEFAULT_USER_ID);
+        let owner = chatstate::json_opt_int(payload.get("owner_id"))
+            .filter(|owner| *owner != 0)
+            .unwrap_or(DEFAULT_USER_ID);
         let chat_id = payload.get("id").map(json_int).unwrap_or(0);
         store::write_json(&self.chat_dir(chat_id, owner).join("chat.json"), payload).map_err(io_error)
     }
@@ -1073,7 +1223,10 @@ impl FakeTelegramCloud {
         }
         let size = fs::metadata(staged.path()).map_err(io_error)?.len();
         if size > MAX_DOCUMENT_BYTES {
-            return Err(validation_failed("Telegram documents are limited to 2000 MiB", Map::new()));
+            return Err(validation_failed(
+                "Telegram documents are limited to 2000 MiB",
+                Map::new(),
+            ));
         }
         Ok(staged)
     }
@@ -1092,7 +1245,10 @@ impl FakeTelegramCloud {
     ) -> Result<FakeMessage, DomainError> {
         check_length(text, document.is_some())?;
         if text.is_none() && document.is_none() {
-            return Err(validation_failed("Telegram messages need text or a document", Map::new()));
+            return Err(validation_failed(
+                "Telegram messages need text or a document",
+                Map::new(),
+            ));
         }
         let staged = match document {
             Some(document) => Some(self.stage(document)?),
@@ -1105,13 +1261,19 @@ impl FakeTelegramCloud {
                 check(&payload)?;
                 payload
             }
-            None => self.read_chat_payload(chat_id, viewer)?.filter(|payload| !payload.is_empty()).ok_or_else(missing_remote)?,
+            None => self
+                .read_chat_payload(chat_id, viewer)?
+                .filter(|payload| !payload.is_empty())
+                .ok_or_else(missing_remote)?,
         };
         let message_id = payload.get("next_message_id").map(json_int).unwrap_or(1);
         payload.insert("next_message_id".to_owned(), Value::from(message_id + 1));
         let mut record = Map::new();
         record.insert("id".to_owned(), Value::from(message_id));
-        record.insert("date".to_owned(), Value::from(isoformat(&date.unwrap_or_else(|| self.now()))));
+        record.insert(
+            "date".to_owned(),
+            Value::from(isoformat(&date.unwrap_or_else(|| self.now()))),
+        );
         record.insert("text".to_owned(), text.map(Value::from).unwrap_or(Value::Null));
         record.insert("media".to_owned(), Value::Null);
         record.insert("from_id".to_owned(), Value::from(from_id));
@@ -1129,7 +1291,12 @@ impl FakeTelegramCloud {
         Ok(message)
     }
 
-    fn new_authorization(&self, state: &mut Map<String, Value>, options: &FakeTelegramOptions, user_id: i64) -> Map<String, Value> {
+    fn new_authorization(
+        &self,
+        state: &mut Map<String, Value>,
+        options: &FakeTelegramOptions,
+        user_id: i64,
+    ) -> Map<String, Value> {
         let now = isoformat(&self.now());
         let mut id_bytes = [0_u8; 12];
         rand::fill(&mut id_bytes[..]);
@@ -1160,10 +1327,27 @@ impl FakeTelegramCloud {
         if self.chat_dir(user_id, user_id).join("chat.json").is_file() {
             return Ok(());
         }
-        self.write_chat(&Self::private_chat(user_id, user_id, TelegramChatKind::Saved, "Saved Messages"))?;
+        self.write_chat(&Self::private_chat(
+            user_id,
+            user_id,
+            TelegramChatKind::Saved,
+            "Saved Messages",
+        ))?;
         if user_id != DEFAULT_USER_ID {
-            let greeting = format!("Notas de {}", name.map(str::to_owned).unwrap_or_else(|| seed_name(user_id)));
-            self.insert_message(user_id, user_id, user_id, Some(&greeting), None, false, Some(seed_date()), None)?;
+            let greeting = format!(
+                "Notas de {}",
+                name.map(str::to_owned).unwrap_or_else(|| seed_name(user_id))
+            );
+            self.insert_message(
+                user_id,
+                user_id,
+                user_id,
+                Some(&greeting),
+                None,
+                false,
+                Some(seed_date()),
+                None,
+            )?;
         }
         Ok(())
     }
@@ -1183,8 +1367,19 @@ impl FakeTelegramCloud {
                 ana,
                 vec![
                     (ana, Some("Lista de compras: pan, café, fruta"), None),
-                    (ana, None, Some(DocumentUpload::from_bytes(media::pdf_bytes("Recibo de cafe - 12.500 COP"), "recibo-cafe.pdf"))),
-                    (ana, None, Some(DocumentUpload::from_bytes(jpeg(96, 64, &PALETTE)?, "atardecer.jpg"))),
+                    (
+                        ana,
+                        None,
+                        Some(DocumentUpload::from_bytes(
+                            media::pdf_bytes("Recibo de cafe - 12.500 COP"),
+                            "recibo-cafe.pdf",
+                        )),
+                    ),
+                    (
+                        ana,
+                        None,
+                        Some(DocumentUpload::from_bytes(jpeg(96, 64, &PALETTE)?, "atardecer.jpg")),
+                    ),
                 ],
             ),
             (
@@ -1192,8 +1387,19 @@ impl FakeTelegramCloud {
                 ana,
                 vec![
                     (CARLOS, Some("¡Mira las fotos del viaje!"), None),
-                    (CARLOS, None, Some(DocumentUpload::from_bytes(media::png_bytes(80, 48, &reversed), "playa.png"))),
-                    (CARLOS, Some("El video del paseo"), Some(DocumentUpload::from_bytes(media::mp4_bytes(), "paseo.mp4"))),
+                    (
+                        CARLOS,
+                        None,
+                        Some(DocumentUpload::from_bytes(
+                            media::png_bytes(80, 48, &reversed),
+                            "playa.png",
+                        )),
+                    ),
+                    (
+                        CARLOS,
+                        Some("El video del paseo"),
+                        Some(DocumentUpload::from_bytes(media::mp4_bytes(), "paseo.mp4")),
+                    ),
                 ],
             ),
             (
@@ -1208,8 +1414,22 @@ impl FakeTelegramCloud {
                 ),
                 ana,
                 vec![
-                    (CARLOS, None, Some(DocumentUpload::from_bytes(jpeg(64, 64, &PALETTE[1..])?, "cumpleanos.jpg"))),
-                    (BETO, None, Some(DocumentUpload::from_bytes(b"Turnos de la semana\n".to_vec(), "notas.txt"))),
+                    (
+                        CARLOS,
+                        None,
+                        Some(DocumentUpload::from_bytes(
+                            jpeg(64, 64, &PALETTE[1..])?,
+                            "cumpleanos.jpg",
+                        )),
+                    ),
+                    (
+                        BETO,
+                        None,
+                        Some(DocumentUpload::from_bytes(
+                            b"Turnos de la semana\n".to_vec(),
+                            "notas.txt",
+                        )),
+                    ),
                 ],
             ),
             (
@@ -1223,7 +1443,16 @@ impl FakeTelegramCloud {
             let chat_id = payload.get("id").map(json_int).unwrap_or(0);
             for (hour, (sender, text, document)) in messages.into_iter().enumerate() {
                 let when = seed_date() + Duration::days(day as i64) + Duration::hours(hour as i64);
-                self.insert_message(chat_id, viewer, sender, text, document.as_ref(), false, Some(when), None)?;
+                self.insert_message(
+                    chat_id,
+                    viewer,
+                    sender,
+                    text,
+                    document.as_ref(),
+                    false,
+                    Some(when),
+                    None,
+                )?;
             }
         }
         for person in people::SEEDED_PEOPLE.iter() {
@@ -1282,7 +1511,11 @@ impl FakeCloud for FakeTelegramCloud {
     fn authorization(&self, authorization_id: &str) -> Result<Option<FakeAuthorization>, DomainError> {
         FakeTelegramCloud::authorization(self, authorization_id)
     }
-    fn create_authorization(&self, options: &FakeTelegramOptions, user_id: Option<i64>) -> Result<FakeAuthorization, DomainError> {
+    fn create_authorization(
+        &self,
+        options: &FakeTelegramOptions,
+        user_id: Option<i64>,
+    ) -> Result<FakeAuthorization, DomainError> {
         FakeTelegramCloud::create_authorization(self, options, user_id)
     }
     fn remove_authorization(
@@ -1329,10 +1562,22 @@ impl FakeCloud for FakeTelegramCloud {
     fn last_message_id(&self, chat_id: i64, actor: Option<i64>) -> Result<i64, DomainError> {
         FakeTelegramCloud::last_message_id(self, chat_id, actor)
     }
-    fn create_channel(&self, title: &str, about: &str, creator: bool, actor: Option<i64>) -> Result<FakeChat, DomainError> {
+    fn create_channel(
+        &self,
+        title: &str,
+        about: &str,
+        creator: bool,
+        actor: Option<i64>,
+    ) -> Result<FakeChat, DomainError> {
         FakeTelegramCloud::create_channel(self, title, about, creator, actor)
     }
-    fn update_chat(&self, chat_id: i64, muted: Option<bool>, archived: Option<bool>, actor: Option<i64>) -> Result<FakeChat, DomainError> {
+    fn update_chat(
+        &self,
+        chat_id: i64,
+        muted: Option<bool>,
+        archived: Option<bool>,
+        actor: Option<i64>,
+    ) -> Result<FakeChat, DomainError> {
         FakeTelegramCloud::update_chat(self, chat_id, muted, archived, actor)
     }
     fn add_to_folder(&self, title: &str, chat_ids: &[i64], actor: Option<i64>) -> Result<(), DomainError> {
@@ -1341,7 +1586,12 @@ impl FakeCloud for FakeTelegramCloud {
     fn folders(&self, actor: Option<i64>) -> Result<BTreeMap<String, Vec<i64>>, DomainError> {
         FakeTelegramCloud::folders(self, actor)
     }
-    fn post_message(&self, chat_id: i64, options: &PostMessageOptions, actor: Option<i64>) -> Result<FakeMessage, DomainError> {
+    fn post_message(
+        &self,
+        chat_id: i64,
+        options: &PostMessageOptions,
+        actor: Option<i64>,
+    ) -> Result<FakeMessage, DomainError> {
         FakeTelegramCloud::post_message(self, chat_id, options, actor)
     }
     fn edit_message(
@@ -1369,10 +1619,22 @@ impl FakeCloud for FakeTelegramCloud {
     fn invite_to_channel(&self, chat_id: i64, user_ids: &[i64], actor: Option<i64>) -> Result<FakeChat, DomainError> {
         FakeTelegramCloud::invite_to_channel(self, chat_id, user_ids, actor)
     }
-    fn edit_admin(&self, chat_id: i64, user_id: i64, rights: Option<&FakeAdminRights>, actor: Option<i64>) -> Result<FakeParticipant, DomainError> {
+    fn edit_admin(
+        &self,
+        chat_id: i64,
+        user_id: i64,
+        rights: Option<&FakeAdminRights>,
+        actor: Option<i64>,
+    ) -> Result<FakeParticipant, DomainError> {
         FakeTelegramCloud::edit_admin(self, chat_id, user_id, rights, actor)
     }
-    fn edit_banned(&self, chat_id: i64, user_id: i64, view_messages: bool, actor: Option<i64>) -> Result<(), DomainError> {
+    fn edit_banned(
+        &self,
+        chat_id: i64,
+        user_id: i64,
+        view_messages: bool,
+        actor: Option<i64>,
+    ) -> Result<(), DomainError> {
         FakeTelegramCloud::edit_banned(self, chat_id, user_id, view_messages, actor)
     }
     fn leave_channel(&self, chat_id: i64, actor: Option<i64>) -> Result<(), DomainError> {
@@ -1381,10 +1643,20 @@ impl FakeCloud for FakeTelegramCloud {
     fn delete_channel(&self, chat_id: i64, actor: Option<i64>) -> Result<(), DomainError> {
         FakeTelegramCloud::delete_channel(self, chat_id, actor)
     }
-    fn export_chat_invite(&self, chat_id: i64, options: &ExportInviteOptions, actor: Option<i64>) -> Result<FakeInvite, DomainError> {
+    fn export_chat_invite(
+        &self,
+        chat_id: i64,
+        options: &ExportInviteOptions,
+        actor: Option<i64>,
+    ) -> Result<FakeInvite, DomainError> {
         FakeTelegramCloud::export_chat_invite(self, chat_id, options, actor)
     }
-    fn revoke_chat_invite(&self, chat_id: i64, invite_hash: &str, actor: Option<i64>) -> Result<FakeInvite, DomainError> {
+    fn revoke_chat_invite(
+        &self,
+        chat_id: i64,
+        invite_hash: &str,
+        actor: Option<i64>,
+    ) -> Result<FakeInvite, DomainError> {
         FakeTelegramCloud::revoke_chat_invite(self, chat_id, invite_hash, actor)
     }
     fn chat_invites(&self, chat_id: i64, revoked: bool, actor: Option<i64>) -> Result<Vec<FakeInvite>, DomainError> {
@@ -1405,7 +1677,13 @@ impl FakeCloud for FakeTelegramCloud {
     ) -> Result<Vec<FakeInviteImporter>, DomainError> {
         FakeTelegramCloud::invite_importers(self, chat_id, requested, invite_hash, actor)
     }
-    fn hide_join_request(&self, chat_id: i64, user_id: i64, approved: bool, actor: Option<i64>) -> Result<(), DomainError> {
+    fn hide_join_request(
+        &self,
+        chat_id: i64,
+        user_id: i64,
+        approved: bool,
+        actor: Option<i64>,
+    ) -> Result<(), DomainError> {
         FakeTelegramCloud::hide_join_request(self, chat_id, user_id, approved, actor)
     }
     fn inject_fault(&self, kind: &str, seconds: f64) -> Result<(), DomainError> {
@@ -1429,7 +1707,10 @@ pub(crate) fn accounts(state: &Map<String, Value>) -> Option<&Map<String, Value>
 }
 
 pub(crate) fn unknown_account(account: &str) -> DomainError {
-    validation_failed("Unknown fake Telegram account", details(&[("account", Value::from(account))]))
+    validation_failed(
+        "Unknown fake Telegram account",
+        details(&[("account", Value::from(account))]),
+    )
 }
 
 fn account_record(state: &mut Map<String, Value>, user_id: i64) -> Result<&mut Map<String, Value>, DomainError> {
@@ -1447,7 +1728,11 @@ fn record_user(record: &Map<String, Value>) -> i64 {
 }
 
 fn check_length(text: Option<&str>, with_document: bool) -> Result<(), DomainError> {
-    let limit = if with_document { MAX_CAPTION_CHARS } else { MAX_TEXT_CHARS };
+    let limit = if with_document {
+        MAX_CAPTION_CHARS
+    } else {
+        MAX_TEXT_CHARS
+    };
     match text {
         Some(text) if text.chars().count() > limit => Err(validation_failed(
             "Telegram message is too long",
@@ -1486,7 +1771,10 @@ fn own_private_dir(name: &str, viewer: i64) -> bool {
 }
 
 fn media_record(document: &DocumentUpload, staged: &Path) -> Result<Value, DomainError> {
-    let mime_type = document.mime_type.clone().unwrap_or_else(|| guess_mime(&document.filename));
+    let mime_type = document
+        .mime_type
+        .clone()
+        .unwrap_or_else(|| guess_mime(&document.filename));
     let kind = document.kind.unwrap_or_else(|| media_kind_for(&mime_type));
     let size = fs::metadata(staged).map_err(io_error)?.len();
     let mut record = Map::new();
@@ -1545,7 +1833,10 @@ fn login_token_error(reason: &str) -> DomainError {
 }
 
 fn guess_mime(filename: &str) -> String {
-    mime_guess::from_path(filename).first_raw().unwrap_or("application/octet-stream").to_owned()
+    mime_guess::from_path(filename)
+        .first_raw()
+        .unwrap_or("application/octet-stream")
+        .to_owned()
 }
 
 #[cfg(test)]
@@ -1584,7 +1875,10 @@ pub(crate) mod tests {
     }
 
     pub fn text(value: &str) -> PostMessageOptions {
-        PostMessageOptions { text: Some(value.to_owned()), ..PostMessageOptions::default() }
+        PostMessageOptions {
+            text: Some(value.to_owned()),
+            ..PostMessageOptions::default()
+        }
     }
 
     pub fn note(name: &str) -> PostMessageOptions {
@@ -1622,8 +1916,18 @@ pub(crate) mod tests {
         // Carlos sees his own chat with Ana, stored per account.
         let (carlos_view, carlos_messages) = cloud.read_chat(ANA, Some(CARLOS)).unwrap();
         assert_eq!(carlos_view.title, "Ana Demo");
-        assert_eq!(carlos_messages[0].text.as_deref(), Some("¿Me pasas las fotos del paseo?"));
-        assert!(directory.path().join("chats").join(format!("u{CARLOS}_{ANA}")).join("chat.json").is_file());
+        assert_eq!(
+            carlos_messages[0].text.as_deref(),
+            Some("¿Me pasas las fotos del paseo?")
+        );
+        assert!(
+            directory
+                .path()
+                .join("chats")
+                .join(format!("u{CARLOS}_{ANA}"))
+                .join("chat.json")
+                .is_file()
+        );
         let (_, dani_notes) = cloud.read_chat(DANI, Some(DANI)).unwrap();
         assert_eq!(dani_notes[0].text.as_deref(), Some("Notas de Dani Torres"));
     }
@@ -1637,7 +1941,10 @@ pub(crate) mod tests {
         assert_eq!(cloud.resolve_account(Some("Carlos")).unwrap(), CARLOS);
         assert_eq!(cloud.resolve_account(Some("@betogomez")).unwrap(), BETO);
         assert_eq!(cloud.resolve_account(Some("777000004")).unwrap(), DANI);
-        assert_eq!(cloud.resolve_account(Some("nadie")).unwrap_err().code, "validation_failed");
+        assert_eq!(
+            cloud.resolve_account(Some("nadie")).unwrap_err().code,
+            "validation_failed"
+        );
         assert_eq!(cloud.account_for_phone("+57 300 000 0002").unwrap(), Some(CARLOS));
         assert_eq!(cloud.account_for_phone("+1 555").unwrap(), None);
     }
@@ -1654,7 +1961,12 @@ pub(crate) mod tests {
         assert!(cloud.add_account("no válido!", &AddAccountOptions::default()).is_err());
         let (_, notes) = cloud.read_chat(eva.user_id, Some(eva.user_id)).unwrap();
         assert_eq!(notes[0].text.as_deref(), Some("Notas de Eva"));
-        assert!(cloud.authorization(&phone_authorization_id(eva.user_id)).unwrap().is_some());
+        assert!(
+            cloud
+                .authorization(&phone_authorization_id(eva.user_id))
+                .unwrap()
+                .is_some()
+        );
         cloud.add_contact(eva.user_id, ANA).unwrap();
         cloud.add_contact(eva.user_id, ANA).unwrap();
         assert_eq!(cloud.person(eva.user_id).unwrap().contacts, vec![ANA]);
@@ -1673,7 +1985,10 @@ pub(crate) mod tests {
     fn login_tokens_are_approved_claimed_and_expire() {
         let directory = tempfile::tempdir().unwrap();
         let (cloud, clock) = cloud_at(directory.path());
-        let options = FakeTelegramOptions { account: "carlos".to_owned(), ..FakeTelegramOptions::default() };
+        let options = FakeTelegramOptions {
+            account: "carlos".to_owned(),
+            ..FakeTelegramOptions::default()
+        };
         let token = cloud.issue_login_token(&options).unwrap();
         assert!(token.url().starts_with("tg://login?token="));
         assert_eq!(cloud.claim_login_token(&token.token).unwrap(), None);
@@ -1683,7 +1998,9 @@ pub(crate) mod tests {
         assert_eq!(cloud.login_token(&token.token).unwrap(), None);
         let expired = cloud.issue_login_token(&FakeTelegramOptions::default()).unwrap();
         clock.advance(31.0);
-        let error = cloud.approve_login_token(&expired.token, PHONE_AUTHORIZATION_ID).unwrap_err();
+        let error = cloud
+            .approve_login_token(&expired.token, PHONE_AUTHORIZATION_ID)
+            .unwrap_err();
         assert_eq!(error.code, "telegram_login_expired");
         assert_eq!(error.details.get("reason"), Some(&Value::from("expired")));
         let error = cloud.approve_login_token(&expired.token, "auth_unknown").unwrap_err();
@@ -1695,14 +2012,40 @@ pub(crate) mod tests {
     fn authorizations_are_per_account_and_removed_by_id_or_hash() {
         let directory = tempfile::tempdir().unwrap();
         let (cloud, _) = cloud_at(directory.path());
-        let options = FakeTelegramOptions { device_model: "laptop".to_owned(), ..FakeTelegramOptions::default() };
+        let options = FakeTelegramOptions {
+            device_model: "laptop".to_owned(),
+            ..FakeTelegramOptions::default()
+        };
         let ana = cloud.create_authorization(&options, None).unwrap();
         let beto = cloud.create_authorization(&options, Some(BETO)).unwrap();
         assert_eq!(cloud.authorizations(None).unwrap().len(), 2);
-        assert!(cloud.authorizations(Some(BETO)).unwrap().iter().any(|item| item.id == beto.id));
-        assert_eq!(cloud.remove_authorization(None, Some(beto.hash), Some(ANA)).unwrap(), None);
-        assert_eq!(cloud.remove_authorization(None, Some(beto.hash), Some(BETO)).unwrap().unwrap().id, beto.id);
-        assert_eq!(cloud.remove_authorization(Some(&ana.id), None, None).unwrap().unwrap().id, ana.id);
+        assert!(
+            cloud
+                .authorizations(Some(BETO))
+                .unwrap()
+                .iter()
+                .any(|item| item.id == beto.id)
+        );
+        assert_eq!(
+            cloud.remove_authorization(None, Some(beto.hash), Some(ANA)).unwrap(),
+            None
+        );
+        assert_eq!(
+            cloud
+                .remove_authorization(None, Some(beto.hash), Some(BETO))
+                .unwrap()
+                .unwrap()
+                .id,
+            beto.id
+        );
+        assert_eq!(
+            cloud
+                .remove_authorization(Some(&ana.id), None, None)
+                .unwrap()
+                .unwrap()
+                .id,
+            ana.id
+        );
         assert_eq!(cloud.remove_authorization(None, Some(0), None).unwrap(), None);
     }
 
@@ -1715,23 +2058,49 @@ pub(crate) mod tests {
         assert!(chat.creator && chat.broadcast);
         let first = cloud.post_message(chat.id, &text("hola"), None).unwrap();
         let pinned = cloud
-            .post_message(chat.id, &PostMessageOptions { pin: true, ..text("cabecera") }, None)
+            .post_message(
+                chat.id,
+                &PostMessageOptions {
+                    pin: true,
+                    ..text("cabecera")
+                },
+                None,
+            )
             .unwrap();
         let document = cloud.post_message(chat.id, &note("a.bin"), None).unwrap();
         assert_eq!((first.id, pinned.id, document.id), (1, 2, 3));
         assert_eq!(cloud.chat(chat.id, None).unwrap().pinned_message_id, Some(2));
-        let edited = cloud.edit_message(chat.id, first.id, Some("editado"), None, None).unwrap();
+        let edited = cloud
+            .edit_message(chat.id, first.id, Some("editado"), None, None)
+            .unwrap();
         assert!(edited.edit_date.is_some());
         let long = "x".repeat(MAX_TEXT_CHARS + 1);
-        assert_eq!(cloud.post_message(chat.id, &text(&long), None).unwrap_err().code, "validation_failed");
-        assert_eq!(cloud.post_message(chat.id, &PostMessageOptions::default(), None).unwrap_err().code, "validation_failed");
+        assert_eq!(
+            cloud.post_message(chat.id, &text(&long), None).unwrap_err().code,
+            "validation_failed"
+        );
+        assert_eq!(
+            cloud
+                .post_message(chat.id, &PostMessageOptions::default(), None)
+                .unwrap_err()
+                .code,
+            "validation_failed"
+        );
         let path = cloud.document_path(chat.id, document.id, None).unwrap();
-        assert_eq!(cloud.delete_messages(chat.id, &[pinned.id, document.id, 99], None).unwrap(), 2);
+        assert_eq!(
+            cloud
+                .delete_messages(chat.id, &[pinned.id, document.id, 99], None)
+                .unwrap(),
+            2
+        );
         assert!(!path.exists());
         assert_eq!(cloud.chat(chat.id, None).unwrap().pinned_message_id, None);
         assert_eq!(cloud.delete_messages(chat.id, &[99], None).unwrap(), 0);
         assert_eq!(cloud.last_message_id(chat.id, None).unwrap(), 3);
-        assert_eq!(cloud.document_path(chat.id, first.id, None).unwrap_err().code, "storage_unavailable");
+        assert_eq!(
+            cloud.document_path(chat.id, first.id, None).unwrap_err().code,
+            "storage_unavailable"
+        );
         cloud.pin_message(chat.id, Some(first.id), None).unwrap();
         assert!(cloud.pin_message(chat.id, Some(42), None).is_err());
         cloud.pin_message(chat.id, None, None).unwrap();
@@ -1789,23 +2158,37 @@ pub(crate) mod tests {
         assert!(chat.creator);
         let persisted = store::read_json(&directory.path().join("cloud.json")).unwrap().unwrap();
         assert_eq!(persisted["version"], Value::from(2));
-        assert_eq!(cloud.folders(None).unwrap().get("Bento"), Some(&vec![-1_001_000_000_001]));
+        assert_eq!(
+            cloud.folders(None).unwrap().get("Bento"),
+            Some(&vec![-1_001_000_000_001])
+        );
         assert!(cloud.read_chat(BETO, Some(BETO)).is_ok());
-        assert_eq!(cloud.create_channel("Nuevo", "", true, None).unwrap().id, -1_001_000_000_002);
+        assert_eq!(
+            cloud.create_channel("Nuevo", "", true, None).unwrap().id,
+            -1_001_000_000_002
+        );
     }
 
     #[test]
     fn concurrent_writers_get_unique_increasing_message_ids() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().to_path_buf();
-        let chat_id = FakeTelegramCloud::new(&root).create_channel("Bento · Sync", "", true, None).unwrap().id;
+        let chat_id = FakeTelegramCloud::new(&root)
+            .create_channel("Bento · Sync", "", true, None)
+            .unwrap()
+            .id;
         let handles: Vec<_> = (0..4)
             .map(|worker| {
                 let root = root.clone();
                 std::thread::spawn(move || {
                     let cloud = FakeTelegramCloud::new(&root);
                     (0..10)
-                        .map(|index| cloud.post_message(chat_id, &text(&format!("{worker}-{index}")), None).unwrap().id)
+                        .map(|index| {
+                            cloud
+                                .post_message(chat_id, &text(&format!("{worker}-{index}")), None)
+                                .unwrap()
+                                .id
+                        })
                         .collect::<Vec<_>>()
                 })
             })

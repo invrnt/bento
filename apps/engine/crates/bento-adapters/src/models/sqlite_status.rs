@@ -47,8 +47,7 @@ impl SQLiteSmartSearchStatusRepository {
                 let sql = format!("SELECT {STATUS_COLUMNS} FROM smart_search_status WHERE id = ?1");
                 let row = conn
                     .query_row(&sql, params![STATUS_ROW_ID], |row| Ok(status_from_row(row)))
-                    .optional()
-                    ?;
+                    .optional()?;
                 Ok(row.unwrap_or_default())
             })
         })
@@ -65,33 +64,31 @@ impl SQLiteSmartSearchStatusRepository {
             database.transaction(|tx| {
                 ensure_row(tx, &now)?;
                 let values = StatusValues::of(&new);
-                let changed = tx
-                    .execute(
-                        "UPDATE smart_search_status SET state = ?1, space_id = ?2, bytes_done = ?3, bytes_total = ?4, \
+                let changed = tx.execute(
+                    "UPDATE smart_search_status SET state = ?1, space_id = ?2, bytes_done = ?3, bytes_total = ?4, \
                          waiting_network = ?5, indexed_done = ?6, indexed_total = ?7, error_code = ?8, \
                          failed_step = ?9, was_ready = ?10, updated_at = ?11 \
                          WHERE id = ?12 AND state = ?13 AND space_id IS ?14 AND error_code IS ?15 \
                          AND waiting_network = ?16",
-                        params![
-                            values.state,
-                            values.space_id,
-                            values.bytes_done,
-                            values.bytes_total,
-                            values.waiting_network,
-                            values.indexed_done,
-                            values.indexed_total,
-                            values.error_code,
-                            values.failed_step,
-                            values.was_ready,
-                            now,
-                            STATUS_ROW_ID,
-                            expected.state.as_str(),
-                            expected.space_id,
-                            code(expected.error_code.as_ref()),
-                            expected.waiting_network,
-                        ],
-                    )
-                    ?;
+                    params![
+                        values.state,
+                        values.space_id,
+                        values.bytes_done,
+                        values.bytes_total,
+                        values.waiting_network,
+                        values.indexed_done,
+                        values.indexed_total,
+                        values.error_code,
+                        values.failed_step,
+                        values.was_ready,
+                        now,
+                        STATUS_ROW_ID,
+                        expected.state.as_str(),
+                        expected.space_id,
+                        code(expected.error_code.as_ref()),
+                        expected.waiting_network,
+                    ],
+                )?;
                 Ok(changed == 1)
             })
         })
@@ -104,20 +101,18 @@ impl SQLiteSmartSearchStatusRepository {
         let space_id = space_id.to_string();
         run_blocking(move || {
             database.transaction(|tx| {
-                let changed = tx
-                    .execute(
-                        "UPDATE smart_search_status SET bytes_done = ?1, updated_at = ?2 \
+                let changed = tx.execute(
+                    "UPDATE smart_search_status SET bytes_done = ?1, updated_at = ?2 \
                          WHERE id = ?3 AND space_id = ?4 AND state IN (?5, ?6)",
-                        params![
-                            bytes_done.max(0),
-                            now,
-                            STATUS_ROW_ID,
-                            space_id,
-                            SmartSearchState::Downloading.as_str(),
-                            SmartSearchState::Paused.as_str(),
-                        ],
-                    )
-                    ?;
+                    params![
+                        bytes_done.max(0),
+                        now,
+                        STATUS_ROW_ID,
+                        space_id,
+                        SmartSearchState::Downloading.as_str(),
+                        SmartSearchState::Paused.as_str(),
+                    ],
+                )?;
                 Ok(changed == 1)
             })
         })
@@ -132,13 +127,18 @@ impl SQLiteSmartSearchStatusRepository {
         let done = done.min(total).max(0);
         run_blocking(move || {
             database.transaction(|tx| {
-                let changed = tx
-                    .execute(
-                        "UPDATE smart_search_status SET indexed_done = ?1, indexed_total = ?2, updated_at = ?3 \
+                let changed = tx.execute(
+                    "UPDATE smart_search_status SET indexed_done = ?1, indexed_total = ?2, updated_at = ?3 \
                          WHERE id = ?4 AND space_id = ?5 AND state = ?6",
-                        params![done, total, now, STATUS_ROW_ID, space_id, SmartSearchState::Indexing.as_str()],
-                    )
-                    ?;
+                    params![
+                        done,
+                        total,
+                        now,
+                        STATUS_ROW_ID,
+                        space_id,
+                        SmartSearchState::Indexing.as_str()
+                    ],
+                )?;
                 Ok(changed == 1)
             })
         })
@@ -151,23 +151,21 @@ impl SQLiteSmartSearchStatusRepository {
         let record = record.clone();
         run_blocking(move || {
             database.transaction(|tx| {
-                let changed = tx
-                    .execute(
-                        "UPDATE model_installs SET bytes_total = ?1, bytes_done = ?2, sha256 = ?3, state = ?4, \
+                let changed = tx.execute(
+                    "UPDATE model_installs SET bytes_total = ?1, bytes_done = ?2, sha256 = ?3, state = ?4, \
                          error_code = ?5, updated_at = ?6 WHERE model_id = ?7 AND revision = ?8 AND file = ?9",
-                        params![
-                            record.bytes_total,
-                            record.bytes_done,
-                            record.sha256,
-                            record.state.as_str(),
-                            record.error_code,
-                            now,
-                            record.model_id,
-                            record.revision,
-                            record.file,
-                        ],
-                    )
-                    ?;
+                    params![
+                        record.bytes_total,
+                        record.bytes_done,
+                        record.sha256,
+                        record.state.as_str(),
+                        record.error_code,
+                        now,
+                        record.model_id,
+                        record.revision,
+                        record.file,
+                    ],
+                )?;
                 if changed == 0 {
                     tx.execute(
                         "INSERT INTO model_installs (model_id, revision, file, bytes_total, bytes_done, sha256, \
@@ -183,8 +181,7 @@ impl SQLiteSmartSearchStatusRepository {
                             record.error_code,
                             now,
                         ],
-                    )
-                    ?;
+                    )?;
                 }
                 Ok(())
             })
@@ -196,12 +193,10 @@ impl SQLiteSmartSearchStatusRepository {
         let database = self.database.clone();
         run_blocking(move || {
             database.with_conn(|conn| {
-                let mut statement = conn
-                    .prepare(
-                        "SELECT model_id, revision, file, bytes_total, bytes_done, sha256, state, error_code \
+                let mut statement = conn.prepare(
+                    "SELECT model_id, revision, file, bytes_total, bytes_done, sha256, state, error_code \
                          FROM model_installs ORDER BY model_id, revision, file",
-                    )
-                    ?;
+                )?;
                 let rows = statement.query_map([], install_from_row)?;
                 rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
             })
@@ -221,8 +216,7 @@ impl SQLiteSmartSearchStatusRepository {
                         params![model_id, revision],
                     ),
                     None => tx.execute("DELETE FROM model_installs WHERE model_id = ?1", params![model_id]),
-                }
-                ?;
+                }?;
                 Ok(())
             })
         })
@@ -264,9 +258,12 @@ impl StatusValues {
 
 fn ensure_row(tx: &rusqlite::Connection, now: &str) -> Result<(), DbError> {
     let exists: Option<i64> = tx
-        .query_row("SELECT id FROM smart_search_status WHERE id = ?1", params![STATUS_ROW_ID], |row| row.get(0))
-        .optional()
-        ?;
+        .query_row(
+            "SELECT id FROM smart_search_status WHERE id = ?1",
+            params![STATUS_ROW_ID],
+            |row| row.get(0),
+        )
+        .optional()?;
     if exists.is_none() {
         let values = StatusValues::of(&SmartSearchStatus::default());
         tx.execute(
@@ -287,8 +284,7 @@ fn ensure_row(tx: &rusqlite::Connection, now: &str) -> Result<(), DbError> {
                 values.was_ready,
                 now,
             ],
-        )
-        ?;
+        )?;
     }
     Ok(())
 }
@@ -298,7 +294,10 @@ fn code(value: Option<&SmartSearchErrorCode>) -> Option<&'static str> {
 }
 
 fn opt_text(row: &Row<'_>, index: usize) -> Option<String> {
-    row.get::<_, Option<String>>(index).ok().flatten().filter(|text| !text.is_empty())
+    row.get::<_, Option<String>>(index)
+        .ok()
+        .flatten()
+        .filter(|text| !text.is_empty())
 }
 
 fn opt_int(row: &Row<'_>, index: usize) -> i64 {
@@ -386,7 +385,9 @@ mod tests {
 
     impl ClockPort for FixedClock {
         fn now(&self) -> DateTime<Utc> {
-            DateTime::parse_from_rfc3339("2026-11-26T12:00:00Z").expect("time").with_timezone(&Utc)
+            DateTime::parse_from_rfc3339("2026-11-26T12:00:00Z")
+                .expect("time")
+                .with_timezone(&Utc)
         }
     }
 
@@ -420,10 +421,18 @@ mod tests {
         assert!(!repo.replace(&off, &downloading).await.expect("replace"));
 
         assert!(repo.set_download_progress(SPACE, 400).await.expect("progress"));
-        assert!(!repo.set_download_progress("other@abc1234/512", 900).await.expect("progress"));
+        assert!(
+            !repo
+                .set_download_progress("other@abc1234/512", 900)
+                .await
+                .expect("progress")
+        );
         assert_eq!(repo.load().await.expect("load").bytes_done, 400);
 
-        let paused = SmartSearchStatus { state: SmartSearchState::Paused, ..repo.load().await.expect("load") };
+        let paused = SmartSearchStatus {
+            state: SmartSearchState::Paused,
+            ..repo.load().await.expect("load")
+        };
         let loaded = repo.load().await.expect("load");
         assert!(repo.replace(&loaded, &paused).await.expect("replace"));
         assert!(repo.set_download_progress(SPACE, 500).await.expect("progress"));
@@ -460,7 +469,12 @@ mod tests {
         assert!(repo.set_index_progress(SPACE, 30, 20).await.expect("progress"));
         let loaded = repo.load().await.expect("load");
         assert_eq!((loaded.indexed_done, loaded.indexed_total), (20, 20));
-        assert!(!repo.set_index_progress("other@abc1234/512", 1, 2).await.expect("progress"));
+        assert!(
+            !repo
+                .set_index_progress("other@abc1234/512", 1, 2)
+                .await
+                .expect("progress")
+        );
     }
 
     #[tokio::test]
@@ -495,20 +509,30 @@ mod tests {
         .expect("save");
 
         let installs = repo.installs().await.expect("installs");
-        let summary: Vec<(String, InstallState, i64)> =
-            installs.iter().map(|item| (item.revision.clone(), item.state.clone(), item.bytes_done)).collect();
+        let summary: Vec<(String, InstallState, i64)> = installs
+            .iter()
+            .map(|item| (item.revision.clone(), item.state.clone(), item.bytes_done))
+            .collect();
         assert_eq!(
             summary,
             vec![
                 ("0123456789abcdef".to_string(), InstallState::Error, 0),
-                ("6ea3e3a309d12a4779cfda98b8c19800d2d5da71".to_string(), InstallState::UpdateDownloading, 1024),
+                (
+                    "6ea3e3a309d12a4779cfda98b8c19800d2d5da71".to_string(),
+                    InstallState::UpdateDownloading,
+                    1024
+                ),
             ]
         );
         assert_eq!(installs[0].error_code.as_deref(), Some("checksum"));
 
-        repo.delete_installs("embeddinggemma-2-q8_0", Some("0123456789abcdef")).await.expect("delete");
+        repo.delete_installs("embeddinggemma-2-q8_0", Some("0123456789abcdef"))
+            .await
+            .expect("delete");
         assert_eq!(repo.installs().await.expect("installs").len(), 1);
-        repo.delete_installs("embeddinggemma-2-q8_0", None).await.expect("delete");
+        repo.delete_installs("embeddinggemma-2-q8_0", None)
+            .await
+            .expect("delete");
         assert!(repo.installs().await.expect("installs").is_empty());
     }
 }

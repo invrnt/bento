@@ -49,7 +49,11 @@ pub fn server_filter(kind: &str) -> Option<tl::enums::MessagesFilter> {
 
 /// Messages scanned without a server filter (filtering happens locally then).
 pub fn scan_cap(kind: &str, wanted: usize) -> Option<usize> {
-    if server_filter(kind).is_some() { None } else { Some((wanted * 10).max(600)) }
+    if server_filter(kind).is_some() {
+        None
+    } else {
+        Some((wanted * 10).max(600))
+    }
 }
 
 pub struct MtprotoTelegramChats {
@@ -66,7 +70,11 @@ impl MtprotoTelegramChats {
         if let Some(peer) = &dialog.input_peer {
             self.session.remember_peer(peer_id, peer.clone());
         }
-        let titled = |kind| TelegramChat { id: peer_id, title: dialog.name.clone(), kind };
+        let titled = |kind| TelegramChat {
+            id: peer_id,
+            title: dialog.name.clone(),
+            kind,
+        };
         Ok(match &dialog.entity {
             DialogEntity::User { is_self: true } => Some(TelegramChat {
                 id: peer_id,
@@ -74,7 +82,11 @@ impl MtprotoTelegramChats {
                 kind: TelegramChatKind::Saved,
             }),
             DialogEntity::User { is_self: false } => Some(titled(TelegramChatKind::User)),
-            DialogEntity::Channel { broadcast: true, creator, title } => {
+            DialogEntity::Channel {
+                broadcast: true,
+                creator,
+                title,
+            } => {
                 if *creator
                     && title.starts_with(VAULT_TITLE_PREFIX)
                     && let Some(peer) = &dialog.input_peer
@@ -86,7 +98,9 @@ impl MtprotoTelegramChats {
                 }
                 Some(titled(TelegramChatKind::Channel))
             }
-            DialogEntity::Channel { broadcast: false, .. } | DialogEntity::Chat => Some(titled(TelegramChatKind::Group)),
+            DialogEntity::Channel { broadcast: false, .. } | DialogEntity::Chat => {
+                Some(titled(TelegramChatKind::Group))
+            }
             DialogEntity::Other => None,
         })
     }
@@ -100,7 +114,9 @@ impl MtprotoTelegramChats {
         let mut saved: Vec<TelegramChat> = Vec::new();
         let mut others: Vec<TelegramChat> = Vec::new();
         for dialog in iter_dialogs(client, Some(DIALOG_SCAN_LIMIT)).await? {
-            let Some(chat) = self.chat(client, &dialog).await? else { continue };
+            let Some(chat) = self.chat(client, &dialog).await? else {
+                continue;
+            };
             if !casefold(&chat.title).contains(needle) {
                 continue;
             }
@@ -135,7 +151,9 @@ impl TelegramChatsPort for MtprotoTelegramChats {
         let needle = casefold(query.unwrap_or("").trim());
         let wanted = limit.max(0) as usize;
         let needle = needle.as_str();
-        self.session.call(|client| async move { self.scan_chats(&client, needle, wanted).await }).await
+        self.session
+            .call(|client| async move { self.scan_chats(&client, needle, wanted).await })
+            .await
     }
 
     async fn send_file(
@@ -161,7 +179,16 @@ impl TelegramChatsPort for MtprotoTelegramChats {
                 let peer = session.input_peer(&client, chat_id).await?;
                 let _slot = session.transfers.upload_slot().await;
                 let handle = upload_input_file(&client, source, Some(filename), PARALLEL_PARTS, None).await?;
-                send_document(&client, &peer, handle, filename, mime_type, caption.unwrap_or(""), false).await?;
+                send_document(
+                    &client,
+                    &peer,
+                    handle,
+                    filename,
+                    mime_type,
+                    caption.unwrap_or(""),
+                    false,
+                )
+                .await?;
                 Ok(())
             })
             .await
@@ -209,7 +236,9 @@ impl TelegramChatsPort for MtprotoTelegramChats {
                     scanned += received;
                     for message in &page {
                         offset_id = message.id();
-                        let Some(media) = message_media(Some(message)) else { continue };
+                        let Some(media) = message_media(Some(message)) else {
+                            continue;
+                        };
                         if kind != "all" && media.kind.as_str() != kind {
                             continue;
                         }
@@ -274,8 +303,14 @@ mod tests {
 
     #[test]
     fn server_filters_skip_the_local_scan_cap() {
-        assert!(matches!(server_filter("photo"), Some(tl::enums::MessagesFilter::InputMessagesFilterPhotos)));
-        assert!(matches!(server_filter("audio"), Some(tl::enums::MessagesFilter::InputMessagesFilterMusic)));
+        assert!(matches!(
+            server_filter("photo"),
+            Some(tl::enums::MessagesFilter::InputMessagesFilterPhotos)
+        ));
+        assert!(matches!(
+            server_filter("audio"),
+            Some(tl::enums::MessagesFilter::InputMessagesFilterMusic)
+        ));
         assert!(server_filter("all").is_none());
         assert_eq!(scan_cap("photo", 60), None);
         assert_eq!(scan_cap("all", 30), Some(600));

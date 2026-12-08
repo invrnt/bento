@@ -4,8 +4,8 @@ use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use once_cell::sync::Lazy;
 use regex::Regex;
 
-use crate::str_enum;
 use crate::search_terms::{PY_WORD_CLASS, py_isdigit, py_strip};
+use crate::str_enum;
 
 str_enum! {
     pub enum QueryIntent {
@@ -32,13 +32,45 @@ impl ParsedSearchQuery {
 }
 
 pub const DOCUMENT_TERMS: &[&str] = &[
-    "cedula", "factura", "contrato", "pasaporte", "recibo", "invoice", "receipt", "contract", "passport", "documento",
-    "pdf", "doc", "docx", "xls", "xlsx", "txt",
+    "cedula",
+    "factura",
+    "contrato",
+    "pasaporte",
+    "recibo",
+    "invoice",
+    "receipt",
+    "contract",
+    "passport",
+    "documento",
+    "pdf",
+    "doc",
+    "docx",
+    "xls",
+    "xlsx",
+    "txt",
 ];
 
 pub const SCENE_TERMS: &[&str] = &[
-    "playa", "cielo", "montana", "paisaje", "persona", "carro", "comida", "atardecer", "sunset", "beach", "mountain",
-    "landscape", "people", "person", "photo", "image", "scene", "blue", "red", "verde",
+    "playa",
+    "cielo",
+    "montana",
+    "paisaje",
+    "persona",
+    "carro",
+    "comida",
+    "atardecer",
+    "sunset",
+    "beach",
+    "mountain",
+    "landscape",
+    "people",
+    "person",
+    "photo",
+    "image",
+    "scene",
+    "blue",
+    "red",
+    "verde",
 ];
 
 /// Month names in Python dict order: the first name found (in this order, not in text order) wins.
@@ -95,7 +127,13 @@ pub fn parse_search_query(raw_text: &str) -> ParsedSearchQuery {
     let tokens = tokens(&normalized);
     let (date_from, date_to) = date_range(&normalized);
     let intent = intent(&normalized, &tokens, date_from.is_some());
-    ParsedSearchQuery { raw_text: normalized, tokens, intent, date_from, date_to }
+    ParsedSearchQuery {
+        raw_text: normalized,
+        tokens,
+        intent,
+        date_from,
+        date_to,
+    }
 }
 
 fn tokens(value: &str) -> Vec<String> {
@@ -120,7 +158,10 @@ fn intent(raw_text: &str, tokens: &[String], has_date: bool) -> QueryIntent {
     if lowered.chars().any(py_isdigit) || EMAIL_RE.is_match(&lowered) || DOCUMENT_NAME_RE.is_match(&lowered) {
         return QueryIntent::Document;
     }
-    let scene_terms = tokens.iter().filter(|token| SCENE_TERMS.contains(&token.as_str())).count();
+    let scene_terms = tokens
+        .iter()
+        .filter(|token| SCENE_TERMS.contains(&token.as_str()))
+        .count();
     if scene_terms > 0 || (tokens.len() >= 3 && !tokens.iter().any(is_document_term)) {
         return QueryIntent::Scene;
     }
@@ -136,7 +177,11 @@ fn utc(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32, mic
 fn date_range(raw_text: &str) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) {
     let lowered = raw_text.to_lowercase();
     if let Some(caps) = ISO_DATE_RE.captures(&lowered) {
-        let part = |index: usize| caps.get(index).and_then(|m| m.as_str().parse::<u32>().ok()).unwrap_or(0);
+        let part = |index: usize| {
+            caps.get(index)
+                .and_then(|m| m.as_str().parse::<u32>().ok())
+                .unwrap_or(0)
+        };
         // An impossible day (2026-02-31) makes Python raise; here the query keeps looking for a month or year.
         if let Some(start) = utc(part(1) as i32, part(2), part(3), 0, 0, 0, 0) {
             let end = utc(part(1) as i32, part(2), part(3), 23, 59, 59, 999_999);
@@ -160,10 +205,18 @@ fn date_range(raw_text: &str) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) 
 }
 
 fn month_range(year: i32, month: u32) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) {
-    let next_month_start =
-        if month == 12 { NaiveDate::from_ymd_opt(year + 1, 1, 1) } else { NaiveDate::from_ymd_opt(year, month + 1, 1) };
-    let last_day = next_month_start.and_then(|date| date.pred_opt()).map_or(28, |date| chrono::Datelike::day(&date));
-    (utc(year, month, 1, 0, 0, 0, 0), utc(year, month, last_day, 23, 59, 59, 999_999))
+    let next_month_start = if month == 12 {
+        NaiveDate::from_ymd_opt(year + 1, 1, 1)
+    } else {
+        NaiveDate::from_ymd_opt(year, month + 1, 1)
+    };
+    let last_day = next_month_start
+        .and_then(|date| date.pred_opt())
+        .map_or(28, |date| chrono::Datelike::day(&date));
+    (
+        utc(year, month, 1, 0, 0, 0, 0),
+        utc(year, month, last_day, 23, 59, 59, 999_999),
+    )
 }
 
 #[cfg(test)]
@@ -180,7 +233,10 @@ mod tests {
 
         let dated = parse_search_query("marzo 2026");
         assert_eq!(dated.intent, QueryIntent::Date);
-        assert_eq!(dated.date_from, Some(Utc.with_ymd_and_hms(2026, 3, 1, 0, 0, 0).unwrap()));
+        assert_eq!(
+            dated.date_from,
+            Some(Utc.with_ymd_and_hms(2026, 3, 1, 0, 0, 0).unwrap())
+        );
         assert_eq!(dated.date_to, utc(2026, 3, 31, 23, 59, 59, 999_999));
     }
 
@@ -192,7 +248,10 @@ mod tests {
         let year = parse_search_query("viaje 1999");
         assert_eq!(year.date_from, utc(1999, 1, 1, 0, 0, 0, 0));
         assert_eq!(year.date_to, utc(1999, 12, 31, 23, 59, 59, 999_999));
-        assert_eq!(parse_search_query("febrero 2024").date_to, utc(2024, 2, 29, 23, 59, 59, 999_999));
+        assert_eq!(
+            parse_search_query("febrero 2024").date_to,
+            utc(2024, 2, 29, 23, 59, 59, 999_999)
+        );
         assert_eq!(parse_search_query("hola").intent, QueryIntent::General);
         assert_eq!(parse_search_query("  _Hola_ mundo- ").tokens, vec!["hola", "mundo"]);
         assert_eq!(parse_search_query("notas.pdf").intent, QueryIntent::Document);

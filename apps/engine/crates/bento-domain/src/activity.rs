@@ -82,7 +82,13 @@ pub struct AttentionItem {
 
 impl AttentionItem {
     pub fn new(id: impl Into<String>, kind: AttentionKind, title_key: impl Into<String>) -> Self {
-        Self { id: id.into(), kind, title_key: title_key.into(), action: AttentionAction::None, params: Map::new() }
+        Self {
+            id: id.into(),
+            kind,
+            title_key: title_key.into(),
+            action: AttentionAction::None,
+            params: Map::new(),
+        }
     }
 }
 
@@ -99,7 +105,12 @@ pub struct Activity {
 
 impl Activity {
     pub fn new(summary: ActivitySummary) -> Self {
-        Self { summary, uploads: TransferStats::default(), downloads: TransferStats::default(), attention: Vec::new() }
+        Self {
+            summary,
+            uploads: TransferStats::default(),
+            downloads: TransferStats::default(),
+            attention: Vec::new(),
+        }
     }
 }
 

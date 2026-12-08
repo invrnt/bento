@@ -27,12 +27,17 @@ pub const CONTENT_SECURITY_POLICY: &str =
     "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox";
 
 /// Sent on every response that carries user file bytes, so a crafted file can never run as a page on the API origin.
-pub const FILE_HARDENING_HEADERS: [(&str, &str); 2] =
-    [("Content-Security-Policy", CONTENT_SECURITY_POLICY), ("X-Content-Type-Options", "nosniff")];
+pub const FILE_HARDENING_HEADERS: [(&str, &str); 2] = [
+    ("Content-Security-Policy", CONTENT_SECURITY_POLICY),
+    ("X-Content-Type-Options", "nosniff"),
+];
 
 pub fn apply_file_hardening_headers(headers: &mut HeaderMap) {
     for (name, value) in FILE_HARDENING_HEADERS {
-        headers.insert(HeaderName::from_static(lowercase_static(name)), HeaderValue::from_static(value));
+        headers.insert(
+            HeaderName::from_static(lowercase_static(name)),
+            HeaderValue::from_static(value),
+        );
     }
 }
 
@@ -86,7 +91,11 @@ pub fn parse_byte_range(header: Option<&str>, size: i64) -> Result<Option<(i64, 
         return Ok(Some(((size - suffix).max(0), size - 1)));
     }
     let start: i64 = first.parse().unwrap_or(i64::MAX);
-    let end: i64 = if last.is_empty() { size - 1 } else { last.parse().unwrap_or(i64::MAX) };
+    let end: i64 = if last.is_empty() {
+        size - 1
+    } else {
+        last.parse().unwrap_or(i64::MAX)
+    };
     if end < start || start >= size {
         return Err(unsatisfiable());
     }
@@ -96,9 +105,19 @@ pub fn parse_byte_range(header: Option<&str>, size: i64) -> Result<Option<(i64, 
 pub fn inline_disposition(filename: &str) -> String {
     let fallback: String = filename
         .chars()
-        .map(|ch| if (32..127).contains(&(ch as u32)) && !"\"\\;".contains(ch) { ch } else { '_' })
+        .map(|ch| {
+            if (32..127).contains(&(ch as u32)) && !"\"\\;".contains(ch) {
+                ch
+            } else {
+                '_'
+            }
+        })
         .collect();
-    let fallback = if fallback.is_empty() { "file".to_string() } else { fallback };
+    let fallback = if fallback.is_empty() {
+        "file".to_string()
+    } else {
+        fallback
+    };
     format!("inline; filename=\"{fallback}\"; filename*=UTF-8''{}", quote(filename))
 }
 
@@ -124,7 +143,10 @@ pub fn _status_code(error: &DomainError) -> StatusCode {
     match code {
         "settings_source_locked" | "settings_revision_conflict" | "duplicate_asset" => StatusCode::CONFLICT,
         "unsupported_media_type" => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-        "storage_unavailable" | "vault_locked" | "vault_not_found" | "telegram_not_authorized"
+        "storage_unavailable"
+        | "vault_locked"
+        | "vault_not_found"
+        | "telegram_not_authorized"
         | "telegram_flood_wait" => StatusCode::SERVICE_UNAVAILABLE,
         "integrity_failed" => StatusCode::BAD_GATEWAY,
         _ => StatusCode::BAD_REQUEST,
@@ -155,7 +177,17 @@ pub async fn asset_content(
     let size = source.size_bytes;
     let media_type = source.asset.metadata.mime_type.clone();
     let filename = source.asset.filename.clone();
-    _range_response(&method, &headers, content, Arc::new(source), 0, size, &media_type, &filename).await
+    _range_response(
+        &method,
+        &headers,
+        content,
+        Arc::new(source),
+        0,
+        size,
+        &media_type,
+        &filename,
+    )
+    .await
 }
 
 /// The MP4 trailing a Motion Photo's original (its last `motion_video_bytes`), range-capable; 404 otherwise.
@@ -178,10 +210,28 @@ pub async fn asset_motion_video(
     if metadata.media_subtype != Some(MediaSubtype::MotionPhoto) || length <= 0 || length > source.size_bytes {
         return error_response(&headers, &DomainError::asset_not_found(&asset_id));
     }
-    let stem = source.asset.filename.rsplit_once('.').map_or(source.asset.filename.as_str(), |(stem, _)| stem);
-    let filename = if stem.is_empty() { "motion.mp4".to_string() } else { format!("{stem}.mp4") };
+    let stem = source
+        .asset
+        .filename
+        .rsplit_once('.')
+        .map_or(source.asset.filename.as_str(), |(stem, _)| stem);
+    let filename = if stem.is_empty() {
+        "motion.mp4".to_string()
+    } else {
+        format!("{stem}.mp4")
+    };
     let base = source.size_bytes - length;
-    _range_response(&method, &headers, content, Arc::new(source), base, length, "video/mp4", &filename).await
+    _range_response(
+        &method,
+        &headers,
+        content,
+        Arc::new(source),
+        base,
+        length,
+        "video/mp4",
+        &filename,
+    )
+    .await
 }
 
 /// Serves `size` bytes of `source` starting at `base`, honouring a single `Range` relative to that window.
@@ -202,7 +252,11 @@ pub async fn _range_response(
         Err(_) => {
             let mut response = Response::new(Body::empty());
             *response.status_mut() = StatusCode::RANGE_NOT_SATISFIABLE;
-            insert(response.headers_mut(), header::CONTENT_RANGE, &format!("bytes */{size}"));
+            insert(
+                response.headers_mut(),
+                header::CONTENT_RANGE,
+                &format!("bytes */{size}"),
+            );
             insert(response.headers_mut(), header::ACCEPT_RANGES, "bytes");
             return response;
         }
@@ -217,7 +271,11 @@ pub async fn _range_response(
     if let Some((range_start, range_end)) = byte_range {
         (start, end) = (range_start, range_end);
         status = StatusCode::PARTIAL_CONTENT;
-        insert(&mut headers, header::CONTENT_RANGE, &format!("bytes {start}-{end}/{size}"));
+        insert(
+            &mut headers,
+            header::CONTENT_RANGE,
+            &format!("bytes {start}-{end}/{size}"),
+        );
     }
     let length = (end - start + 1).max(0);
     insert(&mut headers, header::CONTENT_LENGTH, &length.to_string());
@@ -256,7 +314,14 @@ pub fn _stream(
         remaining: i64,
         exhausted: bool,
     }
-    let cursor = Cursor { content, source, first: Some(first), position: start, remaining: length, exhausted: false };
+    let cursor = Cursor {
+        content,
+        source,
+        first: Some(first),
+        position: start,
+        remaining: length,
+        exhausted: false,
+    };
     stream::unfold(cursor, |mut cursor| async move {
         if let Some(first) = cursor.first.take() {
             let read = first.len() as i64;
@@ -269,7 +334,11 @@ pub fn _stream(
             return None;
         }
         let wanted = cursor.remaining.min(IO_CHUNK_BYTES as i64);
-        match cursor.content.read_source_range(&cursor.source, cursor.position, wanted).await {
+        match cursor
+            .content
+            .read_source_range(&cursor.source, cursor.position, wanted)
+            .await
+        {
             Ok(chunk) if chunk.is_empty() => None,
             Ok(chunk) => {
                 let read = chunk.len() as i64;
@@ -321,7 +390,15 @@ mod tests {
         assert_eq!(range("bytes=0-1,4-5", 16), Ok(None));
         assert_eq!(range("items=0-1", 16), Ok(None));
         assert_eq!(range(" BYTES = 1-2 ", 16), Ok(Some((1, 2))));
-        for invalid in ["bytes=16-", "bytes=9-3", "bytes=x-1", "bytes=-0", "bytes=-", "bytes=5", "bytes=+1-2"] {
+        for invalid in [
+            "bytes=16-",
+            "bytes=9-3",
+            "bytes=x-1",
+            "bytes=-0",
+            "bytes=-",
+            "bytes=5",
+            "bytes=+1-2",
+        ] {
             assert!(range(invalid, 16).is_err(), "{invalid}");
         }
         assert!(range("bytes=-1", 0).is_err());
@@ -329,7 +406,10 @@ mod tests {
 
     #[test]
     fn inline_disposition_has_an_ascii_fallback_and_utf8_name() {
-        assert_eq!(inline_disposition("nota.txt"), "inline; filename=\"nota.txt\"; filename*=UTF-8''nota.txt");
+        assert_eq!(
+            inline_disposition("nota.txt"),
+            "inline; filename=\"nota.txt\"; filename*=UTF-8''nota.txt"
+        );
         assert_eq!(
             inline_disposition("año \"x\";.pdf"),
             "inline; filename=\"a_o _x__.pdf\"; filename*=UTF-8''a%C3%B1o%20%22x%22%3B.pdf"
@@ -345,7 +425,10 @@ mod tests {
         assert_eq!(_status_code(&error("vault_not_found")), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(_status_code(&error("duplicate_asset")), StatusCode::CONFLICT);
         assert_eq!(_status_code(&error("integrity_failed")), StatusCode::BAD_GATEWAY);
-        assert_eq!(_status_code(&error("unsupported_media_type")), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(
+            _status_code(&error("unsupported_media_type")),
+            StatusCode::UNSUPPORTED_MEDIA_TYPE
+        );
         assert_eq!(_status_code(&error("backup_source_invalid")), StatusCode::BAD_REQUEST);
     }
 

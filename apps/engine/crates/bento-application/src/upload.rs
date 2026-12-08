@@ -13,15 +13,15 @@ use serde_json::{Map, Value};
 
 use bento_domain::asset_sources::{AssetSource, AssetSourceKind};
 use bento_domain::assets::{
-    infer_asset_kind, infer_asset_mode, supports_ocr, Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin,
-    ProcessingState,
+    Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin, ProcessingState, infer_asset_kind, infer_asset_mode,
+    supports_ocr,
 };
 use bento_domain::errors::DomainError;
 use bento_domain::indexing::supports_text_extraction;
 use bento_domain::jobs::{JobPriority, JobType, TEXT_EXTRACT_PRIORITY};
 use bento_domain::manifest::{ManifestEntityType, ManifestEventType};
 use bento_domain::media_buckets::BucketKind;
-use bento_domain::photo_layout::{unique_filename, Placement};
+use bento_domain::photo_layout::{Placement, unique_filename};
 use bento_domain::photo_time::CaptureTime;
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::storage::{BlobKind, BlobRef};
@@ -226,10 +226,19 @@ impl UploadAssetUseCase {
         let metadata = metadata(&command);
         let blob_ref = self
             .blob_store
-            .store(&command.source_ref, Some(&asset_id), BlobKind::Original, &metadata, StoreOptions::default())
+            .store(
+                &command.source_ref,
+                Some(&asset_id),
+                BlobKind::Original,
+                &metadata,
+                StoreOptions::default(),
+            )
             .await?;
-        let initial_state =
-            if can_generate_media(&kind) { ProcessingState::ThumbnailPending } else { ProcessingState::BlobStored };
+        let initial_state = if can_generate_media(&kind) {
+            ProcessingState::ThumbnailPending
+        } else {
+            ProcessingState::BlobStored
+        };
         let asset = Asset {
             id: asset_id.clone(),
             kind: kind.clone(),
@@ -289,19 +298,26 @@ impl UploadAssetUseCase {
             )
             .await?;
         if can_generate_media(&kind) {
-            self.enqueue(JobType::Thumbnail, JobPriority::Thumbnail.value(), &asset.id).await?;
+            self.enqueue(JobType::Thumbnail, JobPriority::Thumbnail.value(), &asset.id)
+                .await?;
         }
         if extract_text {
-            self.enqueue(JobType::TextExtract, TEXT_EXTRACT_PRIORITY, &asset.id).await?;
+            self.enqueue(JobType::TextExtract, TEXT_EXTRACT_PRIORITY, &asset.id)
+                .await?;
         }
         if index_text {
             self.enqueue(JobType::Ocr, JobPriority::Ocr.value(), &asset.id).await?;
         }
         if embed {
-            self.enqueue(JobType::Embedding, JobPriority::Embedding.value(), &asset.id).await?;
+            self.enqueue(JobType::Embedding, JobPriority::Embedding.value(), &asset.id)
+                .await?;
         }
         self.record_source(&asset, command.source.as_ref()).await?;
-        Ok(UploadAssetResult { asset, blob_ref: Some(blob_ref), duplicate: false })
+        Ok(UploadAssetResult {
+            asset,
+            blob_ref: Some(blob_ref),
+            duplicate: false,
+        })
     }
 
     async fn enqueue(&self, job_type: JobType, priority: i64, asset_id: &str) -> Result<(), DomainError> {
@@ -310,7 +326,10 @@ impl UploadAssetUseCase {
                 job_type,
                 priority,
                 payload(serde_json::json!({"asset_id": asset_id})),
-                EnqueueOptions { asset_id: Some(asset_id.to_string()), ..EnqueueOptions::default() },
+                EnqueueOptions {
+                    asset_id: Some(asset_id.to_string()),
+                    ..EnqueueOptions::default()
+                },
             )
             .await?;
         Ok(())
@@ -324,7 +343,10 @@ impl UploadAssetUseCase {
     ) -> Result<(Option<String>, Placement), DomainError> {
         if let Some(folder_id) = &command.folder_id {
             self.require_folder(folder_id).await?;
-            return Ok((Some(folder_id.clone()), command.placement.clone().unwrap_or(Placement::Manual)));
+            return Ok((
+                Some(folder_id.clone()),
+                command.placement.clone().unwrap_or(Placement::Manual),
+            ));
         }
         if let Some(resolver) = &command.folder_resolver {
             if let Some(resolved) = resolver(mode).await? {
@@ -348,25 +370,48 @@ impl UploadAssetUseCase {
                 return Err(DomainError::duplicate_asset(command.sha256.clone()));
             }
             self.record_source(&existing, command.source.as_ref()).await?;
-            return Ok(UploadAssetResult { asset: existing, blob_ref: None, duplicate: true });
+            return Ok(UploadAssetResult {
+                asset: existing,
+                blob_ref: None,
+                duplicate: true,
+            });
         }
-        if command.source.as_ref().is_some_and(|source| is_backup_source_kind(&source.kind)) {
+        if command
+            .source
+            .as_ref()
+            .is_some_and(|source| is_backup_source_kind(&source.kind))
+        {
             // Backups never bring back what the person deleted, and never store it twice.
             self.record_source(&existing, command.source.as_ref()).await?;
-            return Ok(UploadAssetResult { asset: existing, blob_ref: None, duplicate: true });
+            return Ok(UploadAssetResult {
+                asset: existing,
+                blob_ref: None,
+                duplicate: true,
+            });
         }
         let restored = self.restore(existing).await?;
         self.record_source(&restored, command.source.as_ref()).await?;
-        Ok(UploadAssetResult { asset: restored, blob_ref: None, duplicate: true })
+        Ok(UploadAssetResult {
+            asset: restored,
+            blob_ref: None,
+            duplicate: true,
+        })
     }
 
     /// Bring a trashed asset back (as the trash restore does): its folder if still there, else re-placed.
     async fn restore(&self, asset: Asset) -> Result<Asset, DomainError> {
         let now = self.clock.now();
-        let mut restored = Asset { deleted_at: None, updated_at: now, ..asset };
+        let mut restored = Asset {
+            deleted_at: None,
+            updated_at: now,
+            ..asset
+        };
         if let Some(folder_id) = restored.folder_id.clone() {
             if self.folders.get(&folder_id).await?.is_none() {
-                restored = Asset { folder_id: None, ..restored };
+                restored = Asset {
+                    folder_id: None,
+                    ..restored
+                };
             }
         }
         if restored.folder_id.is_none() {
@@ -400,7 +445,9 @@ impl UploadAssetUseCase {
                 Some(resolver) => resolver().await?,
                 None => None,
             };
-            device_id = resolved.filter(|value| !value.is_empty()).unwrap_or_else(|| LOCAL_DEVICE_ID.to_string());
+            device_id = resolved
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| LOCAL_DEVICE_ID.to_string());
         }
         let recorded = AssetSource {
             asset_id: asset.id.clone(),
@@ -458,7 +505,7 @@ mod tests {
     use bento_domain::photo_time::CaptureSource;
     use bento_domain::storage::StorageBackend;
 
-    use crate::photo_placement::test_fakes::{at, Assets, Clock, Folders, Manifest, Sources};
+    use crate::photo_placement::test_fakes::{Assets, Clock, Folders, Manifest, Sources, at};
 
     const SHA: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
 
@@ -626,7 +673,10 @@ mod tests {
     }
 
     fn command() -> UploadAssetCommand {
-        UploadAssetCommand { capture: Some(capture()), ..UploadAssetCommand::new("/tmp/x", "IMG_1.jpg", "image/jpeg", 10, SHA) }
+        UploadAssetCommand {
+            capture: Some(capture()),
+            ..UploadAssetCommand::new("/tmp/x", "IMG_1.jpg", "image/jpeg", 10, SHA)
+        }
     }
 
     fn folder(id: &str, name: &str) -> Folder {
@@ -669,9 +719,15 @@ mod tests {
         assert!(!result.duplicate);
         assert!(asset.folder_id.is_some());
         assert_eq!(asset.placement, Placement::Auto);
-        assert_eq!(asset.metadata.taken_local.as_deref(), Some("2026-03-01T22:00:00.000000"));
+        assert_eq!(
+            asset.metadata.taken_local.as_deref(),
+            Some("2026-03-01T22:00:00.000000")
+        );
         assert_eq!(asset.metadata.taken_source, Some(CaptureSource::ExifOffset));
-        assert_eq!((asset.metadata.width, asset.metadata.camera_model.as_deref()), (Some(4000), Some("Pixel 8")));
+        assert_eq!(
+            (asset.metadata.width, asset.metadata.camera_model.as_deref()),
+            (Some(4000), Some("Pixel 8"))
+        );
         assert_eq!(
             world.sources.rows.lock().clone(),
             vec![AssetSource {
@@ -688,13 +744,21 @@ mod tests {
     #[tokio::test]
     async fn folder_given_is_manual_with_unique_name() {
         let world = World::new();
-        world.folders.by_id.lock().insert("folder_mine".to_string(), folder("folder_mine", "Mías"));
+        world
+            .folders
+            .by_id
+            .lock()
+            .insert("folder_mine".to_string(), folder("folder_mine", "Mías"));
         let in_folder = |sha: &str| UploadAssetCommand {
             folder_id: Some("folder_mine".to_string()),
             sha256: sha.to_string(),
             ..command()
         };
-        world.use_case(Some("dev-1")).execute(in_folder(&"d".repeat(64))).await.unwrap();
+        world
+            .use_case(Some("dev-1"))
+            .execute(in_folder(&"d".repeat(64)))
+            .await
+            .unwrap();
         let result = world.use_case(Some("dev-1")).execute(in_folder(SHA)).await.unwrap();
         assert_eq!(result.asset.folder_id.as_deref(), Some("folder_mine"));
         assert_eq!(result.asset.placement, Placement::Manual);
@@ -722,7 +786,10 @@ mod tests {
         let world = World::new();
         let error = world
             .use_case(None)
-            .execute(UploadAssetCommand { max_size_bytes: Some(5), ..command() })
+            .execute(UploadAssetCommand {
+                max_size_bytes: Some(5),
+                ..command()
+            })
             .await
             .unwrap_err();
         assert_eq!(error.code, "upload_too_large");
@@ -746,7 +813,10 @@ mod tests {
         assert_eq!(world.sources.rows.lock().last().unwrap().device_id, LOCAL_DEVICE_ID);
         let error = world
             .use_case(Some("dev-1"))
-            .execute(UploadAssetCommand { allow_duplicate: false, ..command() })
+            .execute(UploadAssetCommand {
+                allow_duplicate: false,
+                ..command()
+            })
             .await
             .unwrap_err();
         assert_eq!(error.code, "duplicate_asset");
@@ -757,15 +827,17 @@ mod tests {
         for kind in [AssetSourceKind::Upload, AssetSourceKind::Share] {
             let world = World::new();
             let first = world.use_case(Some("dev-1")).execute(command()).await.unwrap();
-            world
-                .assets
-                .by_id
-                .lock()
-                .insert(first.asset.id.clone(), first.asset.mark_deleted(now() - Duration::days(1)));
+            world.assets.by_id.lock().insert(
+                first.asset.id.clone(),
+                first.asset.mark_deleted(now() - Duration::days(1)),
+            );
 
             let result = world
                 .use_case(Some("dev-1"))
-                .execute(UploadAssetCommand { source: Some(source_hint(kind, None, None, "")), ..command() })
+                .execute(UploadAssetCommand {
+                    source: Some(source_hint(kind, None, None, "")),
+                    ..command()
+                })
                 .await
                 .unwrap();
 
@@ -773,7 +845,10 @@ mod tests {
             assert_eq!(result.asset.id, first.asset.id);
             assert_eq!(result.asset.deleted_at, None);
             assert_eq!(world.assets.get_now(&first.asset.id).unwrap().deleted_at, None);
-            assert_eq!(world.manifest.events.lock().last().unwrap().0, ManifestEventType::AssetUpdated);
+            assert_eq!(
+                world.manifest.events.lock().last().unwrap().0,
+                ManifestEventType::AssetUpdated
+            );
             assert_eq!(world.sources.rows.lock().last().unwrap().kind, kind);
         }
     }
@@ -784,7 +859,11 @@ mod tests {
             let world = World::new();
             let first = world.use_case(Some("dev-1")).execute(command()).await.unwrap();
             let trashed = first.asset.mark_deleted(now());
-            world.assets.by_id.lock().insert(first.asset.id.clone(), trashed.clone());
+            world
+                .assets
+                .by_id
+                .lock()
+                .insert(first.asset.id.clone(), trashed.clone());
 
             let result = world
                 .use_case(Some("dev-1"))
@@ -798,7 +877,10 @@ mod tests {
             assert!(result.duplicate && result.asset.is_deleted());
             assert_eq!(world.assets.get_now(&first.asset.id).unwrap(), trashed);
             assert_eq!(world.assets.by_id.lock().len(), 1);
-            assert_eq!(world.sources.rows.lock().last().unwrap().label.as_deref(), Some("Cámara"));
+            assert_eq!(
+                world.sources.rows.lock().last().unwrap().label.as_deref(),
+                Some("Cámara")
+            );
         }
     }
 
@@ -807,7 +889,10 @@ mod tests {
         let world = World::new();
         let first = world.use_case(Some("dev-1")).execute(command()).await.unwrap();
         let placed_folder = first.asset.folder_id.clone();
-        let gone = Asset { folder_id: Some("folder_gone".to_string()), ..first.asset.mark_deleted(now()) };
+        let gone = Asset {
+            folder_id: Some("folder_gone".to_string()),
+            ..first.asset.mark_deleted(now())
+        };
         world.assets.by_id.lock().insert(first.asset.id.clone(), gone);
         let result = world.use_case(Some("dev-1")).execute(command()).await.unwrap();
         assert_eq!(result.asset.folder_id, placed_folder);

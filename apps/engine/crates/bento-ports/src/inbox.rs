@@ -67,10 +67,19 @@ mod tests {
 
     #[test]
     fn inbox_state_round_trips() {
-        let all = [InboxState::Queued, InboxState::Done, InboxState::Failed, InboxState::Skipped, InboxState::Deleted];
+        let all = [
+            InboxState::Queued,
+            InboxState::Done,
+            InboxState::Failed,
+            InboxState::Skipped,
+            InboxState::Deleted,
+        ];
         for state in all {
             assert_eq!(state.as_str().parse::<InboxState>().unwrap(), state);
-            assert_eq!(serde_json::to_value(state).unwrap(), serde_json::Value::from(state.as_str()));
+            assert_eq!(
+                serde_json::to_value(state).unwrap(),
+                serde_json::Value::from(state.as_str())
+            );
         }
         assert!("nope".parse::<InboxState>().is_err());
     }

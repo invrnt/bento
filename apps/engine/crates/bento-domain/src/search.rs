@@ -80,7 +80,10 @@ pub struct SearchQuery {
 
 impl SearchQuery {
     pub fn new(text: impl Into<String>) -> Self {
-        Self { text: text.into(), ..Self::default() }
+        Self {
+            text: text.into(),
+            ..Self::default()
+        }
     }
 }
 
@@ -211,7 +214,10 @@ pub fn build_snippet_with_radius<S: AsRef<str>>(
         }
     }
     needles.sort_by(|a, b| b.len().cmp(&a.len()));
-    let first = needles.iter().filter_map(|needle| find_chars(&lowered, needle, 0)).min()?;
+    let first = needles
+        .iter()
+        .filter_map(|needle| find_chars(&lowered, needle, 0))
+        .min()?;
     let mut start = first.saturating_sub(radius);
     let mut end = (first + radius * 2).min(flat.len());
     if start > 0 {
@@ -253,10 +259,17 @@ pub fn build_snippet_with_radius<S: AsRef<str>>(
     let highlights = merged
         .into_iter()
         .map(|(span_start, span_end)| {
-            (offset + utf16_length(&excerpt[..span_start]), offset + utf16_length(&excerpt[..span_end]))
+            (
+                offset + utf16_length(&excerpt[..span_start]),
+                offset + utf16_length(&excerpt[..span_end]),
+            )
         })
         .collect();
-    Some(SearchSnippet { text: shown, highlights, source })
+    Some(SearchSnippet {
+        text: shown,
+        highlights,
+        source,
+    })
 }
 
 #[cfg(test)]
@@ -289,7 +302,10 @@ mod tests {
     fn enums_round_trip_their_python_values() {
         assert_eq!("pdf_page".parse::<SearchResultType>(), Ok(SearchResultType::PdfPage));
         assert_eq!(MatchReason::ExifDate.as_str(), "exif_date");
-        assert_eq!(serde_json::to_value(SearchOrigin::TelegramInbox).expect("json"), "telegram_inbox");
+        assert_eq!(
+            serde_json::to_value(SearchOrigin::TelegramInbox).expect("json"),
+            "telegram_inbox"
+        );
         assert!("nope".parse::<MatchReason>().is_err());
         assert_eq!(MATCH_REASON_ORDER.first(), Some(&MatchReason::OcrText));
     }

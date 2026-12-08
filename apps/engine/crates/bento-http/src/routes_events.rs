@@ -8,12 +8,12 @@ use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::sync::Arc;
 
+use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::State;
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode, Uri};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
 use futures::stream::{self, Stream, StreamExt};
 use serde::Deserialize;
 use serde_json::json;
@@ -21,7 +21,7 @@ use tokio_stream::wrappers::ReceiverStream;
 
 use bento_adapters::repositories::change_signatures::SQLiteChangeSignatures;
 use bento_application::events::{
-    ChangeEvent, LibraryEventsOptions, LibraryEventsService, StreamOptions, MAX_STREAM_SECONDS,
+    ChangeEvent, LibraryEventsOptions, LibraryEventsService, MAX_STREAM_SECONDS, StreamOptions,
 };
 use bento_domain::errors::DomainError;
 use bento_domain::events::ChangeTopic;
@@ -58,8 +58,12 @@ async fn library_events(State(state): State<AppState>, headers: HeaderMap, uri: 
         return response;
     }
     let max_seconds = params.max_seconds.unwrap_or(MAX_STREAM_SECONDS as i64);
-    if let Err(response) = check_range(&["query", "max_seconds"], max_seconds, Some(1), Some(MAX_STREAM_SECONDS as i64))
-    {
+    if let Err(response) = check_range(
+        &["query", "max_seconds"],
+        max_seconds,
+        Some(1),
+        Some(MAX_STREAM_SECONDS as i64),
+    ) {
         return response;
     }
     let watched = match _topics(params.topics.as_deref()) {
@@ -71,12 +75,18 @@ async fn library_events(State(state): State<AppState>, headers: HeaderMap, uri: 
         Err(error) => return error_response(&headers, &error),
     };
     let topics = watched.map(|topics| topics.into_iter().collect::<Vec<ChangeTopic>>());
-    let options = StreamOptions { max_seconds: max_seconds as f64, disconnected: None };
+    let options = StreamOptions {
+        max_seconds: max_seconds as f64,
+        disconnected: None,
+    };
     let events = ReceiverStream::new(service.subscribe(topics, options));
     let body = Body::from_stream(_encode(events));
     let mut response = (StatusCode::OK, body).into_response();
     let response_headers = response.headers_mut();
-    response_headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream; charset=utf-8"));
+    response_headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/event-stream; charset=utf-8"),
+    );
     response_headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response_headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
     response
@@ -112,7 +122,11 @@ fn _frame(event: &ChangeEvent) -> String {
     // `json.dumps` default separators: `{"topics": ["library"]}`.
     let data = format!(
         "{{\"topics\": [{}]}}",
-        topics.iter().map(|topic| json!(topic).to_string()).collect::<Vec<_>>().join(", ")
+        topics
+            .iter()
+            .map(|topic| json!(topic).to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
     );
     format!("event: {}\ndata: {data}\n\n", event.kind)
 }
@@ -162,22 +176,40 @@ mod tests {
 
     #[test]
     fn frames_follow_the_sse_format() {
-        let heartbeat = ChangeEvent { kind: "heartbeat".to_owned(), topics: Vec::new() };
+        let heartbeat = ChangeEvent {
+            kind: "heartbeat".to_owned(),
+            topics: Vec::new(),
+        };
         assert_eq!(_frame(&heartbeat), ": ping\n\n");
-        let change = ChangeEvent { kind: "change".to_owned(), topics: vec![ChangeTopic::Library, ChangeTopic::Jobs] };
-        assert_eq!(_frame(&change), "event: change\ndata: {\"topics\": [\"library\", \"jobs\"]}\n\n");
+        let change = ChangeEvent {
+            kind: "change".to_owned(),
+            topics: vec![ChangeTopic::Library, ChangeTopic::Jobs],
+        };
+        assert_eq!(
+            _frame(&change),
+            "event: change\ndata: {\"topics\": [\"library\", \"jobs\"]}\n\n"
+        );
     }
 
     #[tokio::test]
     async fn encode_starts_with_retry_and_stops_on_error() {
         let events = stream::iter(vec![
-            Ok(ChangeEvent { kind: "ready".to_owned(), topics: vec![ChangeTopic::Sync] }),
+            Ok(ChangeEvent {
+                kind: "ready".to_owned(),
+                topics: vec![ChangeTopic::Sync],
+            }),
             Err(DomainError::validation_failed("boom", None)),
-            Ok(ChangeEvent { kind: "change".to_owned(), topics: vec![ChangeTopic::Sync] }),
+            Ok(ChangeEvent {
+                kind: "change".to_owned(),
+                topics: vec![ChangeTopic::Sync],
+            }),
         ]);
         let chunks: Vec<Bytes> = _encode(events).map(|chunk| chunk.unwrap()).collect().await;
         assert_eq!(chunks.len(), 2);
         assert_eq!(chunks[0], Bytes::from("retry: 3000\n\n"));
-        assert_eq!(chunks[1], Bytes::from("event: ready\ndata: {\"topics\": [\"sync\"]}\n\n"));
+        assert_eq!(
+            chunks[1],
+            Bytes::from("event: ready\ndata: {\"topics\": [\"sync\"]}\n\n")
+        );
     }
 }

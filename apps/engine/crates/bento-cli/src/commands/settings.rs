@@ -21,12 +21,19 @@ fn truthy(value: Option<&Value>) -> bool {
 }
 
 fn details(pairs: &[(&str, Value)]) -> Map<String, Value> {
-    pairs.iter().map(|(key, value)| ((*key).to_string(), value.clone())).collect()
+    pairs
+        .iter()
+        .map(|(key, value)| ((*key).to_string(), value.clone()))
+        .collect()
 }
 
 fn display(entry: &Value) -> String {
     if entry.get("configured").is_some() {
-        return if truthy(entry.get("configured")) { "•••".to_string() } else { "-".to_string() };
+        return if truthy(entry.get("configured")) {
+            "•••".to_string()
+        } else {
+            "-".to_string()
+        };
     }
     match entry.get("value") {
         None | Some(Value::Null) => "-".to_string(),
@@ -40,7 +47,11 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
     ctx.out.result(&data, |out: &mut Output, doc: &Value| {
         let t = out.t;
         // serde_json maps iterate in key order, like Python's `sorted(...)`.
-        let values = doc.get("values").and_then(Value::as_object).cloned().unwrap_or_default();
+        let values = doc
+            .get("values")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
         let mut keys: Vec<&String> = values.keys().collect();
         keys.sort();
         let rows: Vec<Vec<String>> = keys
@@ -51,11 +62,19 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
                     key.clone(),
                     display(entry),
                     entry.get("source").map(|value| py_str(Some(value))).unwrap_or_default(),
-                    if truthy(entry.get("locked")) { t.t("yes") } else { String::new() },
+                    if truthy(entry.get("locked")) {
+                        t.t("yes")
+                    } else {
+                        String::new()
+                    },
                 ]
             })
             .collect();
-        out.table(&[t.t("col.key"), t.t("col.value"), t.t("col.source"), t.t("col.locked")], &rows, None);
+        out.table(
+            &[t.t("col.key"), t.t("col.value"), t.t("col.source"), t.t("col.locked")],
+            &rows,
+            None,
+        );
     });
     Ok(0)
 }
@@ -63,8 +82,17 @@ pub async fn ls(ctx: &mut Context) -> Result<i32, CliError> {
 pub async fn get(ctx: &mut Context) -> Result<i32, CliError> {
     let key = ctx.flag_str("key").unwrap_or_default();
     let data = ctx.api().await?.get("/settings/values", None).await?;
-    let Some(entry) = data.get("values").and_then(|values| values.get(&key)).filter(|entry| !entry.is_null()) else {
-        return Err(CliError::new("setting_not_found", "Unknown setting", details(&[("key", json!(key))]), None));
+    let Some(entry) = data
+        .get("values")
+        .and_then(|values| values.get(&key))
+        .filter(|entry| !entry.is_null())
+    else {
+        return Err(CliError::new(
+            "setting_not_found",
+            "Unknown setting",
+            details(&[("key", json!(key))]),
+            None,
+        ));
     };
     let mut document = Map::new();
     document.insert("key".into(), json!(key));
@@ -72,7 +100,10 @@ pub async fn get(ctx: &mut Context) -> Result<i32, CliError> {
         document.insert(name, value);
     }
     document.insert("revision".into(), data.get("revision").cloned().unwrap_or(Value::Null));
-    ctx.out.result(&Value::Object(document), |out: &mut Output, doc: &Value| out.line(&display(doc)));
+    ctx.out
+        .result(&Value::Object(document), |out: &mut Output, doc: &Value| {
+            out.line(&display(doc))
+        });
     Ok(0)
 }
 
@@ -111,7 +142,10 @@ pub fn coerce(raw: &str, field: &Value) -> Result<Value, CliError> {
             if FALSE_WORDS.contains(&lower.as_str()) {
                 return Ok(json!(false));
             }
-            Err(usage("Expected true/false", details(&[("key", key), ("value", json!(raw))])))
+            Err(usage(
+                "Expected true/false",
+                details(&[("key", key), ("value", json!(raw))]),
+            ))
         }
         Some("integer") => parse_python_int(text)
             .map(|value| json!(value))
@@ -119,7 +153,10 @@ pub fn coerce(raw: &str, field: &Value) -> Result<Value, CliError> {
         Some("number") => match parse_python_float(text) {
             Some(value) if value.is_finite() => Ok(json!(value)),
             // JSON cannot carry inf/nan; the server would reject it anyway.
-            Some(_) | None => Err(usage("Expected a number", details(&[("key", key), ("value", json!(raw))]))),
+            Some(_) | None => Err(usage(
+                "Expected a number",
+                details(&[("key", key), ("value", json!(raw))]),
+            )),
         },
         _ => Ok(json!(raw)),
     }
@@ -146,10 +183,18 @@ pub fn parse_assignments(values: &[String], schema: &Value) -> Result<Map<String
             return Err(usage("Use KEY=VALUE", details(&[("value", json!(item))])));
         }
         let Some(field) = fields.get(key) else {
-            return Err(CliError::new("setting_not_found", "Unknown setting", details(&[("key", json!(key))]), None));
+            return Err(CliError::new(
+                "setting_not_found",
+                "Unknown setting",
+                details(&[("key", json!(key))]),
+                None,
+            ));
         };
         if truthy(field.get("secret")) {
-            return Err(usage("Secrets cannot be set from the CLI", details(&[("key", json!(key))])));
+            return Err(usage(
+                "Secrets cannot be set from the CLI",
+                details(&[("key", json!(key))]),
+            ));
         }
         parsed.insert(key.to_string(), coerce(raw, field)?);
     }
@@ -176,7 +221,12 @@ pub async fn set_values(ctx: &mut Context) -> Result<i32, CliError> {
     }
     let current = api.get("/settings/values", None).await?;
     let revision = current.get("revision").cloned().unwrap_or(json!(0));
-    let data = api.patch("/settings/values", Some(json!({"values": values, "revision": revision}))).await?;
+    let data = api
+        .patch(
+            "/settings/values",
+            Some(json!({"values": values, "revision": revision})),
+        )
+        .await?;
     let mut changed: Vec<String> = values.keys().cloned().collect();
     changed.sort();
     let warnings = match validation.get("warnings") {
@@ -186,27 +236,37 @@ pub async fn set_values(ctx: &mut Context) -> Result<i32, CliError> {
     let mut document = obj(data);
     document.insert("changed".into(), json!(changed));
     document.insert("warnings".into(), warnings);
-    ctx.out.result(&Value::Object(document), |out: &mut Output, doc: &Value| {
-        let t = out.t;
-        let changed: Vec<String> = doc
-            .get("changed")
-            .and_then(Value::as_array)
-            .map(|keys| keys.iter().map(|key| py_str(Some(key))).collect())
-            .unwrap_or_default();
-        out.line(&t.t_with("settings.saved", &[("keys", changed.join(", "))]));
-        let services: Vec<String> = doc
-            .get("restart_plan")
-            .and_then(|plan| plan.get("services"))
-            .and_then(Value::as_array)
-            .map(|items| items.iter().map(|item| py_str(Some(item))).collect())
-            .unwrap_or_default();
-        if !services.is_empty() {
-            out.line(&t.t_with("settings.restart", &[("services", services.join(", "))]));
-        }
-        for warning in doc.get("warnings").and_then(Value::as_array).cloned().unwrap_or_default() {
-            out.line(&format!("! {}: {}", py_str(warning.get("key")), py_str(warning.get("message"))));
-        }
-    });
+    ctx.out
+        .result(&Value::Object(document), |out: &mut Output, doc: &Value| {
+            let t = out.t;
+            let changed: Vec<String> = doc
+                .get("changed")
+                .and_then(Value::as_array)
+                .map(|keys| keys.iter().map(|key| py_str(Some(key))).collect())
+                .unwrap_or_default();
+            out.line(&t.t_with("settings.saved", &[("keys", changed.join(", "))]));
+            let services: Vec<String> = doc
+                .get("restart_plan")
+                .and_then(|plan| plan.get("services"))
+                .and_then(Value::as_array)
+                .map(|items| items.iter().map(|item| py_str(Some(item))).collect())
+                .unwrap_or_default();
+            if !services.is_empty() {
+                out.line(&t.t_with("settings.restart", &[("services", services.join(", "))]));
+            }
+            for warning in doc
+                .get("warnings")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+            {
+                out.line(&format!(
+                    "! {}: {}",
+                    py_str(warning.get("key")),
+                    py_str(warning.get("message"))
+                ));
+            }
+        });
     Ok(0)
 }
 
@@ -232,18 +292,31 @@ pub async fn schema(ctx: &mut Context) -> Result<i32, CliError> {
                             .and_then(Value::as_array)
                             .map(|items| items.iter().map(|item| py_str(Some(item))).collect())
                             .unwrap_or_default();
-                        vec![py_str(field.get("key")), py_str(field.get("type")), default, choices.join(",")]
+                        vec![
+                            py_str(field.get("key")),
+                            py_str(field.get("type")),
+                            default,
+                            choices.join(","),
+                        ]
                     })
                     .collect()
             })
             .unwrap_or_default();
-        out.table(&[t.t("col.key"), t.t("col.type"), t.t("col.default"), t.t("col.choices")], &rows, None);
+        out.table(
+            &[t.t("col.key"), t.t("col.type"), t.t("col.default"), t.t("col.choices")],
+            &rows,
+            None,
+        );
     });
     Ok(0)
 }
 
 pub fn commands() -> Vec<Command> {
-    let command = |path: &[&'static str], en: &'static str, es: &'static str, args: Vec<crate::catalog::Arg>, output: &'static str| Command {
+    let command = |path: &[&'static str],
+                   en: &'static str,
+                   es: &'static str,
+                   args: Vec<crate::catalog::Arg>,
+                   output: &'static str| Command {
         path: path.to_vec(),
         summary_en: en,
         summary_es: es,
@@ -264,12 +337,26 @@ pub fn commands() -> Vec<Command> {
             hidden: false,
             default_child: Some("ls"),
         },
-        command(&["settings", "ls"], "Show effective settings", "Muestra la configuración efectiva", vec![], "SettingsValues"),
+        command(
+            &["settings", "ls"],
+            "Show effective settings",
+            "Muestra la configuración efectiva",
+            vec![],
+            "SettingsValues",
+        ),
         command(
             &["settings", "get"],
             "Show one setting",
             "Muestra un ajuste",
-            vec![arg(&["key"], "Setting key", "Clave", ArgOptions { metavar: Some("KEY"), ..Default::default() })],
+            vec![arg(
+                &["key"],
+                "Setting key",
+                "Clave",
+                ArgOptions {
+                    metavar: Some("KEY"),
+                    ..Default::default()
+                },
+            )],
             "SettingValue",
         ),
         command(
@@ -280,11 +367,21 @@ pub fn commands() -> Vec<Command> {
                 &["assignments"],
                 "KEY=VALUE pairs",
                 "Pares CLAVE=VALOR",
-                ArgOptions { nargs: Some("+"), metavar: Some("KEY=VALUE"), ..Default::default() },
+                ArgOptions {
+                    nargs: Some("+"),
+                    metavar: Some("KEY=VALUE"),
+                    ..Default::default()
+                },
             )],
             "SettingsValues",
         ),
-        command(&["settings", "schema"], "Editable settings and their types", "Ajustes editables y sus tipos", vec![], "SettingsSchema"),
+        command(
+            &["settings", "schema"],
+            "Editable settings and their types",
+            "Ajustes editables y sus tipos",
+            vec![],
+            "SettingsSchema",
+        ),
     ]
 }
 
