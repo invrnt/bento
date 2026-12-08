@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Backend**: when a smart search model download was cut by a connection reset, up to the last 64 KiB received were
+  thrown away, and a reset in the first 64 KiB of a request kept nothing, so a flaky link could stop the download from
+  making progress. Every byte that arrives is now kept for the resume.
+
 ## [0.1.1] - 2026-12-07
 
 ### Fixed

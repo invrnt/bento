@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import http.client
+import io
 import socket
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from tests.fakes.model_host import (
@@ -14,6 +18,7 @@ from tests.fakes.model_host import (
     FakeModelHost,
     running_model_host,
     sha256_hex,
+    synthetic_blob,
 )
 from tests.unit.models.model_fakes import TEST_BLOCK_BYTES, fake_host_downloader
 
@@ -295,6 +300,57 @@ def test_a_connection_reset_keeps_the_bytes_and_the_next_call_resumes_there(
     assert 0 < first.bytes_done <= 1024 * 1024
     assert second.result is DownloadResult.COMPLETED
     assert host.requests_for(MIRROR_URL)[-1].range == f"bytes={first.bytes_done}-"
+
+
+class _ResetAfterBytes(io.RawIOBase):
+    """A socket stream that hands out `data`, then fails the next read with a reset (#145)."""
+
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        if not self._data:
+            raise ConnectionResetError("reset by peer")
+        count = min(len(buffer), len(self._data))
+        buffer[:count] = self._data[:count]
+        self._data = self._data[count:]
+        return count
+
+
+class _ResettingSocket:
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    def makefile(self, mode: str) -> io.BufferedReader:
+        return io.BufferedReader(_ResetAfterBytes(self._data))
+
+
+def test_a_reset_in_the_middle_of_a_read_keeps_the_bytes_that_arrived_before_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    blob = synthetic_blob(256 * 1024)
+    file = ModelFile(
+        name="tiny-model.gguf",
+        role=ModelFileRole.WEIGHTS,
+        urls=(MIRROR_URL,),
+        size_bytes=len(blob),
+        sha256=sha256_hex(blob),
+    )
+    head = f'HTTP/1.1 200 OK\r\nContent-Length: {len(blob)}\r\nETag: "tiny-v1"\r\n\r\n'.encode()
+    response = http.client.HTTPResponse(_ResettingSocket(head + blob[:1000]))
+    response.begin()
+    downloader = HttpModelDownloader()
+    monkeypatch.setattr(downloader, "_opener", SimpleNamespace(open=lambda *_args, **_kwargs: response))
+    part = part_path(tmp_path)
+
+    outcome = downloader.download_blocking(file, part, lambda *_: None, never_stop)
+
+    assert outcome.result is DownloadResult.NETWORK
+    assert outcome.bytes_done == 1000 == size_of(part)
+    assert part.read_bytes() == blob[:1000]
 
 
 def test_a_silent_connection_hits_the_read_timeout_instead_of_hanging(tmp_path: Path, host: FakeModelHost) -> None:
