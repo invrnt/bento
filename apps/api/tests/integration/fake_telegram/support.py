@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypeVar
 
-from bento.adapters.fake_telegram import FAKE_LOGIN_CODE, FakeTelegramOptions
+from bento.adapters.fake_telegram import FAKE_LOGIN_CODE, SEEDED_PEOPLE, FakeTelegramOptions
 from bento.infrastructure.runtime import TelegramRuntime, create_fake_telegram_runtime
 
 T = TypeVar("T")
@@ -61,7 +61,25 @@ def make_device(
     return Device(runtime=runtime, key_store=key_store)
 
 
-async def sign_in(device: Device) -> None:
-    await device.runtime.account.start_phone_login("+57 300 000 0001")
+def make_person_device(
+    directory: Path,
+    person: str,
+    *,
+    clock: ManualClock | None = None,
+    name: str | None = None,
+    **option_overrides: Any,
+) -> Device:
+    """A device whose QR signs in to `person`'s account (`ana`, `carlos`, `beto`, `dani` or an added one)."""
+    return make_device(directory, clock=clock, name=name or person, account=person, **option_overrides)
+
+
+def phone_of(person: str) -> str:
+    """The phone number of a seeded person; a phone login with it signs in to that account."""
+    return next(seeded.phone for seeded in SEEDED_PEOPLE if seeded.short == person)
+
+
+async def sign_in(device: Device, phone: str | None = None) -> None:
+    """Phone login with code `12345`; the default number is Ana's."""
+    await device.runtime.account.start_phone_login(phone or "+57 300 000 0001")
     status = await device.runtime.account.submit_code(FAKE_LOGIN_CODE)
     assert status.authorized

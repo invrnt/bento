@@ -3,9 +3,10 @@
 Each `Device` runs the production entrypoints in subprocesses, exactly as Docker and the dev guide do:
 `python -m bento.interfaces.desktop.launcher migrate`, `python -m bento.interfaces.http.main` and
 `python -m bento.interfaces.worker.main`, with its own `DATA_DIR` and API port. Only
-`BENTO_FAKE_TELEGRAM_DIR` (and `BENTO_RELAY_URL`) are shared. Everything is driven over HTTP.
+`BENTO_FAKE_TELEGRAM_DIR` (and `BENTO_RELAY_URL`) are shared; `BENTO_FAKE_TELEGRAM_ACCOUNT` picks the account a
+device signs in to. Everything is driven over HTTP.
 
-Used by `tests/e2e` and by `scripts/smoke/two_devices.py`.
+Used by `tests/e2e`, `scripts/smoke/two_devices.py` and `scripts/smoke/two_people.py`.
 """
 
 from __future__ import annotations
@@ -96,6 +97,8 @@ class Device:
     port: int = field(default_factory=free_port)
     web_port: int = 5173
     manual_login: bool = False
+    # Fake account this device's QR signs in to (`ana`, `carlos`, ... or a user id); empty: the default account.
+    account: str = ""
     extra_env: dict[str, str] = field(default_factory=dict)
     python: str = sys.executable
     api: subprocess.Popen[bytes] | None = None
@@ -129,6 +132,8 @@ class Device:
         }
         if self.manual_login:
             values["BENTO_FAKE_TELEGRAM_MANUAL_LOGIN"] = "1"
+        if self.account:
+            values["BENTO_FAKE_TELEGRAM_ACCOUNT"] = self.account
         values.update(self.extra_env)
         return device_environ(**values)
 
@@ -317,20 +322,25 @@ def _terminate(process: subprocess.Popen[bytes] | None, timeout: float = 15.0) -
 
 @dataclass
 class World:
-    """One simulated Telegram account (fake cloud directory), an optional relay, and its devices."""
+    """One fake Telegram cloud with several accounts (seeded: ana, carlos, beto, dani), an optional relay, and the
+    devices of the people using it. `device(name)` is a device of the default account (Ana);
+    `person("carlos").device("laptop")` is one of Carlos's."""
 
     root: Path
     relay_url: str = ""
     devices: dict[str, Device] = field(default_factory=dict)
+    people: dict[str, Person] = field(default_factory=dict)
 
     @property
     def cloud_dir(self) -> Path:
         return self.root / "fake-telegram"
 
-    def device(self, name: str, *, start: bool = True, relay: bool = True, **options: Any) -> Device:
+    def device(
+        self, name: str, *, start: bool = True, relay: bool = True, root: Path | None = None, **options: Any
+    ) -> Device:
         device = Device(
             name=name,
-            root=self.root / name,
+            root=root or self.root / name,
             cloud_dir=self.cloud_dir,
             relay_url=self.relay_url if relay else "",
             **options,
@@ -339,6 +349,17 @@ class World:
         if start:
             device.start()
         return device
+
+    def person(self, name: str) -> Person:
+        """A person with their own account in the shared cloud; names that are not seeded are added to it."""
+        person = self.people.get(name)
+        if person is None:
+            from bento.adapters.fake_telegram import SEEDED_PEOPLE, FakeTelegramCloud
+
+            if name not in {seeded.short for seeded in SEEDED_PEOPLE}:
+                FakeTelegramCloud(self.cloud_dir).add_account(name)
+            person = self.people[name] = Person(self, name)
+        return person
 
     def stop(self) -> None:
         for device in self.devices.values():
@@ -353,6 +374,20 @@ class World:
                 if tail:
                     sections.append(f"----- {device.name} {role} -----\n{tail}")
         return "\n".join(sections)
+
+
+@dataclass
+class Person:
+    """Someone with their own fake Telegram account; each of their devices signs in to it."""
+
+    world: World = field(repr=False, compare=False)
+    name: str
+
+    def device(self, device_name: str, **options: Any) -> Device:
+        """`World.device` named `<person>-<device>`, with its data under `<root>/<person>/<device>`."""
+        return self.world.device(
+            f"{self.name}-{device_name}", root=self.world.root / self.name / device_name, account=self.name, **options
+        )
 
 
 @contextlib.contextmanager

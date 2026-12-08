@@ -1,20 +1,23 @@
 # Multi-device development with the fake Telegram cloud
 
-`STORAGE_BACKEND=fake` replaces Telegram with a directory on disk that simulates one Telegram account: channels, messages, documents, pinned messages, chats and sign-in. Two Bento instances that share the same directory behave like two devices of the same user, so you can develop sync, pairing, recovery, inbox, sharing and import without a real account, network access or `FLOOD_WAIT`.
+`STORAGE_BACKEND=fake` replaces Telegram with a directory on disk that simulates Telegram with several accounts: channels, messages, documents, pinned messages, chats, channel members and sign-in. Two Bento instances that share the same directory and account behave like two devices of the same user; instances signed in to different accounts behave like different people. You can develop sync, pairing, recovery, inbox, sharing and import without a real account, network access or `FLOOD_WAIT`.
 
 The fake is rejected when `ENVIRONMENT=production` and is never selectable in packaged release builds.
 
-## What the fake account provides
+## What the fake cloud provides
 
-- One simulated user, “Ana Demo”. Each Bento instance is a separate authorization (visible to the other instances like Telegram sessions).
+- Four seeded people: `ana` “Ana Demo” (+57 300 000 0001, the default), `carlos` “Carlos Ruiz” (…0002), `beto` “Beto Gómez” (…0003) and `dani` “Dani Torres” (…0004, no photo, no contacts). `BENTO_FAKE_TELEGRAM_ACCOUNT=carlos` (a short name, username or user id) makes an instance's QR sign in to that account; without it, the QR signs in to Ana. Each instance is a separate authorization of its account (visible to that account's other instances like Telegram sessions).
+- Each account has its own chats, Saved Messages, folders, and mute/archive state. Channels have members (creator, admins with rights, subscribers), invite links and join requests, checked the way Telegram checks them.
 - QR sign-in approves itself after about 2 seconds. Set `BENTO_FAKE_TELEGRAM_MANUAL_LOGIN=1` to approve by hand instead:
 
   ```sh
   curl -X POST -H 'X-Bento-Client: web' http://127.0.0.1:8000/api/dev/fake-telegram/approve-login
   ```
 
-- Phone sign-in accepts the code `12345`. With `BENTO_FAKE_TELEGRAM_2FA=1` the account also asks for the password `bento-demo`.
-- Saved Messages and two seeded chats with a few generated media items, for the import and share flows.
+  It approves every pending QR with the phone of the account that asked for it.
+
+- Phone sign-in accepts the code `12345`; a seeded number signs in to that person's account. With `BENTO_FAKE_TELEGRAM_2FA=1` the account also asks for the password `bento-demo`.
+- Saved Messages, a chat with Carlos and the Familia group with a few generated media items, for the import and share flows.
 
 ## Run two instances
 
@@ -100,6 +103,19 @@ uv run --project apps/api python scripts/smoke/two_devices.py fault clear
 uv run --project apps/api python scripts/smoke/two_devices.py inbox ~/Pictures/foto.jpg
 ```
 
+### Scripted: two people
+
+`scripts/smoke/two_people.py` (`make two-people`) starts one instance per person, `ana` and `carlos`, under `data/dev/smoke-people/<person>/laptop`, on one shared fake cloud and without a relay. Each instance runs with `BENTO_FAKE_TELEGRAM_ACCOUNT=<person>`; the script prints each person's account, API URL and Vite command:
+
+```sh
+uv run --project apps/api python scripts/smoke/two_people.py                     # ana (API 8000) and carlos (8001), signed out
+uv run --project apps/api python scripts/smoke/two_people.py --setup vaults      # each signs in and creates a personal vault
+uv run --project apps/api python scripts/smoke/two_people.py --people 4 --web    # also beto and dani, with their UIs
+uv run --project apps/api python scripts/smoke/two_people.py people              # accounts and the channels each is in
+```
+
+Other options: `--setup signed-in`, `--reset`, `--api-port`, `--web-port`; `fault` works as in `two_devices.py`. To run two people by hand, follow the steps above and add `export BENTO_FAKE_TELEGRAM_ACCOUNT=carlos` to device B's terminals.
+
 ## A journey to try
 
 1. On A: **Empezar** → the QR approves itself → Bento creates the vault and shows the recovery code.
@@ -122,4 +138,4 @@ The fake cloud has its own contract and multi-process tests under `apps/api/test
 cd apps/api && uv run pytest -m e2e      # or: make e2e
 ```
 
-Set `BENTO_E2E_TRACE=1` to print how long each wait took; a failing journey attaches the device logs to its report and skips the journeys that build on it.
+In the harness (`tests/e2e/harness.py`), `world.device("a")` is a device of Ana; `world.person("carlos").device("laptop")` is a device named `carlos-laptop` that signs in to Carlos's account (names that are not seeded are added to the cloud). Set `BENTO_E2E_TRACE=1` to print how long each wait took; a failing journey attaches the device logs to its report and skips the journeys that build on it.

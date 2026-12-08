@@ -280,7 +280,7 @@ A signed-in device with the recovery code unwraps the keyring from the header. T
 
 ## Fake Telegram Cloud
 
-`adapters/fake_telegram/` implements every Telegram port on a directory (`BENTO_FAKE_TELEGRAM_DIR`, default `data/fake-telegram`): JSON message logs per channel, document files, pinned ids, chats, and an account. QR login auto-approves after 2 s (or immediately via `POST /api/dev/fake-telegram/approve-login` when `environment != production`). Two Bento instances pointing to the same directory behave like two devices of one account. It powers UI development, demos, and multi-device integration tests.
+`adapters/fake_telegram/` implements every Telegram port on a directory (`BENTO_FAKE_TELEGRAM_DIR`, default `data/fake-telegram`): JSON message logs per channel, document files, pinned ids, chats, and several accounts (Ana, the default, plus Carlos, Beto and Dani; `BENTO_FAKE_TELEGRAM_ACCOUNT` picks one per instance) with per-account dialogs, channel members, admin rights, invite links and join requests ([details](../design/telegram-first.md#fake-telegram-cloud-and-contract-notes)). QR login auto-approves after 2 s (or immediately via `POST /api/dev/fake-telegram/approve-login` when `environment != production`). Two Bento instances pointing to the same directory behave like two devices of one account, or like two people when they sign in to different accounts. It powers UI development, demos, and multi-device integration tests.
 
 ## Module Ownership Map (backend)
 

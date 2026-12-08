@@ -28,17 +28,24 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from bento.adapters.fake_telegram.cloud import (
-    FAKE_USER,
+from bento.adapters.fake_telegram.cloud import FakeTelegramCloud
+from bento.adapters.fake_telegram.model import (
+    ChatRole,
     DocumentUpload,
+    FakeAdminRights,
     FakeAuthorization,
     FakeChat,
+    FakeInvite,
+    FakeInviteCheck,
+    FakeInviteImporter,
     FakeLoginToken,
     FakeMedia,
     FakeMessage,
-    FakeTelegramCloud,
+    FakeParticipant,
+    FakePerson,
 )
 from bento.adapters.fake_telegram.options import FakeTelegramOptions
+from bento.adapters.fake_telegram.people import FAKE_USER
 from bento.domain import errors as domain_errors
 from bento.domain.account import TelegramAccount
 from bento.domain.errors import DomainError, StorageUnavailableError
@@ -59,9 +66,15 @@ _DATACLASSES: dict[str, type] = {
         DocumentUpload,
         TelegramAccount,
         FakeTelegramOptions,
+        FakeAdminRights,
+        FakeParticipant,
+        FakeInvite,
+        FakeInviteCheck,
+        FakeInviteImporter,
+        FakePerson,
     )
 }
-_ENUMS: dict[str, type[Enum]] = {cls.__name__: cls for cls in (TelegramChatKind, TelegramMediaKind)}
+_ENUMS: dict[str, type[Enum]] = {cls.__name__: cls for cls in (TelegramChatKind, TelegramMediaKind, ChatRole)}
 # Every method a remote client may call (all of `FakeTelegramCloud`'s public data operations).
 REMOTE_METHODS = frozenset(
     {
@@ -89,6 +102,29 @@ REMOTE_METHODS = frozenset(
         "edit_message",
         "delete_messages",
         "set_reaction",
+        "pin_message",
+        "people",
+        "person",
+        "account",
+        "resolve_account",
+        "account_for_phone",
+        "add_account",
+        "add_contact",
+        "profile_photo",
+        "participants",
+        "invite_to_channel",
+        "edit_admin",
+        "edit_banned",
+        "leave_channel",
+        "delete_channel",
+        "export_chat_invite",
+        "revoke_chat_invite",
+        "chat_invites",
+        "check_chat_invite",
+        "import_chat_invite",
+        "invite_importers",
+        "join_requests",
+        "hide_join_request",
         "inject_fault",
         "clear_fault",
         "active_fault",
@@ -203,9 +239,9 @@ class FakeTelegramServer:
                 self._lease = None
                 self._condition.notify_all()
 
-    def document(self, chat_id: int, message_id: int) -> Path:
+    def document(self, chat_id: int, message_id: int, actor: int | None = None) -> Path:
         with self.cloud.locked():
-            return self.cloud.document_path(chat_id, message_id)
+            return self.cloud.document_path(chat_id, message_id, actor=actor)
 
     def _enter(self, lease: str | None) -> None:
         with self._condition:
@@ -274,7 +310,8 @@ def make_http_server(directory: Path | str, *, host: str = "127.0.0.1", port: in
                 return
             query = parse_qs(parsed.query)
             try:
-                path = backend.document(int(query["chat_id"][0]), int(query["message_id"][0]))
+                actor = int(query["actor"][0]) if query.get("actor") else None
+                path = backend.document(int(query["chat_id"][0]), int(query["message_id"][0]), actor)
             except DomainError as exc:
                 self._send(200, {"error": _encode_error(exc)})
                 return
@@ -321,7 +358,7 @@ class RemoteFakeTelegramCloud:
 
     @property
     def user(self) -> TelegramAccount:
-        return FAKE_USER  # the simulated account is a constant of the fake cloud
+        return FAKE_USER  # the default account is a constant of the fake cloud
 
     @contextmanager
     def locked(self) -> Iterator[None]:
@@ -336,11 +373,14 @@ class RemoteFakeTelegramCloud:
             self._local.lease = None
             self._post("/release", {"lease": lease})
 
-    def document_path(self, chat_id: int, message_id: int) -> Path:
-        target = self.root / "documents" / str(chat_id) / str(message_id)
+    def document_path(self, chat_id: int, message_id: int, *, actor: int | None = None) -> Path:
+        owner = "default" if actor is None else str(int(actor))
+        target = self.root / "documents" / owner / str(chat_id) / str(message_id)
         target.parent.mkdir(parents=True, exist_ok=True)
         staged = target.with_name(f".{target.name}.{uuid.uuid4().hex}.partial")
         url = f"{self.url}/document?chat_id={int(chat_id)}&message_id={int(message_id)}"
+        if actor is not None:
+            url += f"&actor={int(actor)}"
         try:
             with urllib.request.urlopen(url, timeout=self._timeout) as response:  # noqa: S310  url is the configured fake-server base
                 if response.headers.get("Content-Type", "").startswith("application/json"):
@@ -356,7 +396,7 @@ class RemoteFakeTelegramCloud:
             staged.unlink(missing_ok=True)
         return target
 
-    def chat_log_path(self, chat_id: int) -> Path:
+    def chat_log_path(self, chat_id: int, *, actor: int | None = None) -> Path:
         raise NotImplementedError("Remote fake clouds expose chat_signature() instead of chat files")
 
     def __getattr__(self, name: str) -> Callable[..., Any]:

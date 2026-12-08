@@ -8,26 +8,27 @@ from bento.adapters.fake_telegram.cloud import DocumentUpload, FakeChat
 from bento.adapters.fake_telegram.session import FakeTelegramSession
 from bento.domain.errors import ValidationFailedError
 from bento.domain.telegram import TelegramChat, TelegramChatKind, TelegramMediaItem, TelegramMediaKind
-from bento.domain.vault import parse_channel_marker
 
 _MEDIA_FILTERS = {"all", *(kind.value for kind in TelegramMediaKind)}
 _EPOCH = datetime.min.replace(tzinfo=UTC)
+_MARKER_PREFIX = "bento:v1:"
 
 
 class FakeTelegramChats:
-    """Dialogs the user may pick for sharing/import. Bento's own vault channels are never offered."""
+    """Dialogs the user may pick for sharing/import. Channels with any Bento marker (vaults and shared spaces,
+    owned or not) are never offered."""
 
     def __init__(self, session: FakeTelegramSession) -> None:
         self._session = session
         self._cloud = session.cloud
 
     async def list_chats(self, *, query: str | None = None, limit: int = 30) -> tuple[TelegramChat, ...]:
-        dialogs = await self._session.call(self._cloud.dialogs)
+        dialogs = await self._session.call_as(self._cloud.dialogs)
         needle = (query or "").strip().casefold()
         visible = [
             chat
             for chat in dialogs
-            if not (chat.kind == TelegramChatKind.CHANNEL and parse_channel_marker(chat.about) is not None)
+            if not (chat.kind == TelegramChatKind.CHANNEL and _has_bento_marker(chat.about))
             and needle in chat.title.casefold()
         ]
         visible.sort(key=_dialog_order)
@@ -35,14 +36,14 @@ class FakeTelegramChats:
 
     async def send_file(self, chat_id: int, source: Path, *, filename: str, caption: str | None = None) -> None:
         upload = DocumentUpload(Path(source), filename, kind=TelegramMediaKind.DOCUMENT)
-        await self._session.call(self._cloud.post_message, chat_id, text=caption, document=upload)
+        await self._session.call_as(self._cloud.post_message, chat_id, text=caption, document=upload)
 
     async def list_media(
         self, chat_id: int, *, before_message_id: int | None = None, limit: int = 60, kind: str = "all"
     ) -> tuple[TelegramMediaItem, ...]:
         if kind not in _MEDIA_FILTERS:
             raise ValidationFailedError("Unknown media kind", {"kind": kind})
-        _, messages = await self._session.call(self._cloud.read_chat, chat_id)
+        _, messages = await self._session.call_as(self._cloud.read_chat, chat_id)
         items = [
             TelegramMediaItem(
                 chat_id=chat_id,
@@ -61,9 +62,13 @@ class FakeTelegramChats:
         return tuple(items[: max(0, limit)])
 
     async def download_media(self, chat_id: int, message_id: int, destination: Path) -> Path:
-        path = await self._session.call(self._cloud.document_path, chat_id, message_id)
+        path = await self._session.call_as(self._cloud.document_path, chat_id, message_id)
         await self._session.run(store.copy_file, path, Path(destination))
         return Path(destination)
+
+
+def _has_bento_marker(about: str) -> bool:
+    return any(line.strip().startswith(_MARKER_PREFIX) for line in about.splitlines())
 
 
 def _dialog_order(chat: FakeChat) -> tuple[bool, float]:
