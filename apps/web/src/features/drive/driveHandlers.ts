@@ -1,0 +1,141 @@
+import type { DriveApi, DriveBreadcrumb } from "../../api/drive";
+import type { MenuItem } from "../../components/Menu";
+import { formatMessage, formatNumber } from "../../lib/format";
+import type { ShareTarget } from "../share/ShareToTelegramDialog";
+import { downloadDriveEntries } from "./bulkOperations";
+import type { DriveDragItem } from "./dragMove";
+import { dragItemFromEntry } from "./dragMove";
+import { breadcrumbFolderIds, entryKey, openInNewTab } from "./driveBrowserModel";
+import type { DriveMenuActions, DriveSelectionActions, FolderRef } from "./driveMenus";
+import { driveEntryMenu, driveFolderMenu, driveSelectionMenu, folderHref, isMediaEntry } from "./driveMenus";
+import type { DriveEntry } from "./driveModel";
+import type { DriveActionDialog } from "./useDriveActionDialog";
+import type { DriveAlbums } from "./useDriveAlbums";
+import type { DriveMutations } from "./useDriveMutations";
+import type { DriveSelection } from "./useDriveSelection";
+
+/** Everything an item card can do; built once per render by `DriveBrowser`. */
+export type EntryHandlers = DriveMenuActions & {
+  /** Right-click title: the selection count when `entry` is part of a multi-selection. */
+  contextHeading: (entry: DriveEntry) => string | undefined;
+  /** Right-click entries: the whole selection when `entry` is part of a multi-selection. */
+  contextItems: (entry: DriveEntry) => MenuItem[];
+  /** What dragging `entry` carries: the whole selection when it is selected. */
+  dragItems: (entry: DriveEntry) => DriveDragItem[];
+  /** Ancestors of the listed folders, for refusing a drop of a folder into its own subtree. */
+  folderPath: readonly string[];
+  /** Fetches the albums once, for the "Añadir a álbum" submenu. */
+  loadAlbums: () => void;
+  moveInto: (items: DriveDragItem[], target: { id: string | null; name: string }) => void;
+  /** Right-click outside the selection drops the selection; media entries also fetch the albums. */
+  onContextOpen: (entry: DriveEntry) => void;
+  /** Delete key: the whole selection when `entry` is part of a multi-selection. */
+  removeFromKeyboard: (entry: DriveEntry) => void;
+};
+
+export type DriveHandlersInput = {
+  albums: DriveAlbums;
+  api: DriveApi;
+  breadcrumbs: DriveBreadcrumb[];
+  browserTabs: boolean;
+  dialog: DriveActionDialog;
+  mutations: DriveMutations;
+  navigate: (folderId: string | null) => void;
+  openQuickLook: (id: string) => void;
+  selection: DriveSelection;
+  share: (target: ShareTarget) => void;
+  /** Search results come from many folders, so drops on them skip the ancestor check. */
+  showingSearch: boolean;
+};
+
+export type DriveHandlers = {
+  entryHandlers: EntryHandlers;
+  folderMenu: (folder: FolderRef) => MenuItem[];
+  menuActions: DriveMenuActions;
+  selectionActions: DriveSelectionActions;
+};
+
+/** Wires the entry, selection, tree and breadcrumb menus (and the item cards) to the Drive hooks. */
+export function buildDriveHandlers({
+  albums,
+  api,
+  breadcrumbs,
+  browserTabs,
+  dialog,
+  mutations,
+  navigate,
+  openQuickLook,
+  selection,
+  share,
+  showingSearch,
+}: DriveHandlersInput): DriveHandlers {
+  const { selectedEntries, selectedKeys } = selection;
+
+  const menuActions: DriveMenuActions = {
+    addToAlbum: (entry, album) => void albums.addToAlbum(entry, album),
+    albums: albums.albums,
+    browserTabs,
+    copyLink: (id) =>
+      void mutations.copyWithToast(`${window.location.origin}${folderHref(id)}`, "drive.menu.linkCopied"),
+    copyName: (entry) => void mutations.copyWithToast(entry.name, "drive.menu.nameCopied"),
+    createAlbum: (entry) => dialog.open({ entry, type: "create-album" }),
+    createFolder: (parent: FolderRef) =>
+      dialog.open({ parentId: parent.id, parentName: parent.name, type: "create-folder" }),
+    delete: (entry) => void mutations.removeEntry(entry),
+    download: (entry) => openInNewTab(api.downloadUrl(entry.id)),
+    isSelected: selection.isSelected,
+    move: (entry) => dialog.open({ entry, type: "move" }),
+    navigate,
+    openInNewTab: (id) => openInNewTab(folderHref(id)),
+    quickLook: (entry) => openQuickLook(entry.id),
+    rename: (entry) => dialog.open({ entry, type: "rename" }),
+    share: (entry) => share({ id: entry.id, name: entry.name }),
+    toggleFavorite: (entry) => void mutations.toggleFavorite(entry),
+    toggleSelection: selection.toggle,
+  };
+
+  const selectionActions: DriveSelectionActions = {
+    clear: selection.clear,
+    delete: () => {
+      selection.clear();
+      void mutations.removeEntries(selectedEntries);
+    },
+    download: () => downloadDriveEntries(api, selectedEntries, openInNewTab),
+    move: () => dialog.open({ entries: selectedEntries, type: "bulk-move" }),
+  };
+
+  const inMultiSelection = (entry: DriveEntry) => selectedEntries.length > 1 && selectedKeys.has(entryKey(entry));
+
+  const entryHandlers: EntryHandlers = {
+    ...menuActions,
+    contextHeading: (entry) =>
+      inMultiSelection(entry)
+        ? formatMessage("drive.menu.selectionHeading", { count: formatNumber(selectedEntries.length) })
+        : undefined,
+    contextItems: (entry) =>
+      inMultiSelection(entry)
+        ? driveSelectionMenu(selectedEntries, selectionActions)
+        : driveEntryMenu(entry, menuActions),
+    dragItems: (entry) => (selectedKeys.has(entryKey(entry)) ? selectedEntries : [entry]).map(dragItemFromEntry),
+    folderPath: showingSearch ? [] : breadcrumbFolderIds(breadcrumbs),
+    loadAlbums: albums.loadAlbums,
+    moveInto: (items, target) => void mutations.moveItems(items, target),
+    onContextOpen: (entry) => {
+      if (selectedKeys.size > 0 && !selectedKeys.has(entryKey(entry))) {
+        selection.clear();
+      }
+      if (isMediaEntry(entry)) {
+        albums.loadAlbums();
+      }
+    },
+    removeFromKeyboard: (entry) =>
+      inMultiSelection(entry) ? selectionActions.delete() : void mutations.removeEntries([entry]),
+  };
+
+  return {
+    entryHandlers,
+    folderMenu: (folder) => driveFolderMenu(folder, menuActions),
+    menuActions,
+    selectionActions,
+  };
+}
