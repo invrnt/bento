@@ -84,7 +84,6 @@ jobs:
       AVD: bento_spike_api35
       BENTO_EMULATOR_GPU: swiftshader_indirect
       EMU_MEMORY: "3072"
-      OUT: ${{ runner.temp }}/journeys-${{ matrix.id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,6 +156,7 @@ jobs:
       - name: Run ${{ matrix.id }}
         env:
           LANE: ${{ matrix.id }}
+          OUT: ${{ runner.temp }}/journeys-${{ matrix.id }}
           UV_NO_SYNC: "1"
         run: |
           set -euo pipefail
@@ -250,4 +250,4 @@ jobs:
           name: android-journeys-${{ matrix.id }}-logs
           retention-days: 7
           if-no-files-found: ignore
-          path: ${{ env.OUT }}
+          path: ${{ runner.temp }}/journeys-${{ matrix.id }}
