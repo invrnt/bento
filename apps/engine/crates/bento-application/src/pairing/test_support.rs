@@ -260,7 +260,7 @@ impl PairingRelayPort for MemoryRelay {
         }
         let channel = Self::new_channel(&room, role);
         *room.slot(role).lock() = Some(Arc::clone(&channel));
-        let _ = room.joined.send(true);
+        room.joined.send_replace(true);
         Ok(Box::new(ChannelHandle(channel)))
     }
 }

@@ -291,7 +291,7 @@ impl PairingCore {
         let role = session.role;
         tokio::spawn(async move {
             core.run(&session, flow).await;
-            let _ = session.task_done.send(true);
+            session.task_done.send_replace(true);
             tracing::trace!(target: LOG_TARGET, "pairing-{} task ended", role.as_str());
         });
     }
