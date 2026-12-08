@@ -298,11 +298,11 @@ A signed-in device with the recovery code unwraps the keyring from the header. T
   `ports/` `telegram.py` (account, vault transport, chats), `sync.py`, `pairing.py`, `backup.py`, `trash.py`,
   `blob_store.py`.
 - Crypto: `domain/security.py`, `ports/security.py`, `ports/key_store.py`, `adapters/security/`.
-- MTProto: `adapters/telegram_mtproto/`, `infrastructure/mtproto/`, `application/account.py`, `application/vault.py`,
+- MTProto: `adapters/telegram_mtproto/`, `infrastructure/mtproto/`, `application/account.py`, `application/vault/`,
   `application/sharing.py`, `application/telegram_import.py`, `application/inbox.py`.
 - Sync: `adapters/sync/`, `application/sync/`.
 - Pairing and devices: `adapters/pairing/`, `application/pairing/`, `application/devices.py` (recovery unlock lives in
-  `application/vault.py`).
+  `application/vault/`).
 - Backup and trash: `adapters/backup/`, `application/backup/`, `application/trash.py`.
 - Development fake cloud: `adapters/fake_telegram/`.
 - See `design/telegram-first.md` for the feature design.
