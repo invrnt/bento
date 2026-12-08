@@ -2,7 +2,7 @@
 
 GitHub Actions runs the merge checks on every pull request and push to `main` ([continuous integration](ci.md)); the aggregate `CI result` check is what `main` requires. `scripts/local-ci.sh` runs the same checks on your machine, in a throwaway worktree and within a RAM budget, and it is the only place for what Actions does not do:
 
-- the Android emulator journeys and benchmarks (`--journeys`, `--benchmarks`, `--full`);
+- the Android emulator journeys and benchmarks locally (`--journeys`, `--benchmarks`, `--full`; journeys also run in `android-journeys.yml` on GitHub Actions);
 - the linux-x64 desktop package (`--desktop-native`) on demand, without waiting for a runner;
 - a quick check before pushing;
 - the recorded `PASS` evidence that `bento-release build --release` requires before a signed release ([evidence log](#4-evidence-log)).
@@ -24,7 +24,8 @@ Linting is part of CI too: run `make lint` (Ruff for Python, Biome for TypeScrip
 | `--android-fast`                         | `Android` (only when Android, backend or design tokens change; always on `main`)  |
 | `--android-full`                         | `android.yml` (Android lint, build-logic tests, both ABIs, instrumented-test APK) |
 | `--desktop-native`                       | `desktop-native.yml` (also Windows and macOS)                                     |
-| `--journeys`, `--benchmarks`             | none: they need the emulator and run only locally                                 |
+| `--journeys`                             | `android-journeys.yml` (6 parallel KVM emulator jobs on `ubuntu-24.04`)           |
+| `--benchmarks`                           | none: benchmarks run only locally                                                 |
 | none                                     | `DCO`, CodeQL, Scorecard, dependency review                                       |
 
 Git LFS is required: the Android Roborazzi screenshot goldens are LFS files, and `scripts/local-ci.sh` refuses to start without `git lfs` (run `git lfs install`).
@@ -62,7 +63,7 @@ Toolchain the script pins:
 What the script does not cover, and where it is covered instead:
 
 - Windows and macOS desktop packages cannot be built on a Linux machine. `desktop-native.yml` builds and smoke-tests them on GitHub-hosted runners; release packages for those systems come from `release-build.yml` or from those machines (see [releasing](releasing.md)).
-- The emulator runs one API level (35 in the defaults), not a matrix, and only here: no Actions job runs the emulator.
+- The emulator runs one API level (35 in the defaults), not a matrix. `android-journeys.yml` runs the 6 journey lanes on GitHub-hosted `ubuntu-24.04` KVM runners; benchmarks (`--benchmarks`) stay local.
 - Nothing local runs on a schedule; the weekly Android, desktop-native and Scorecard runs happen in Actions ([continuous integration](ci.md)).
 
 ## 2. Running within a RAM budget and caching
@@ -71,7 +72,7 @@ By default (`--parallel`, turn off with `--serial`), `local-ci.sh` uses a **2-wa
 
 - **Wave 1 (fast lanes, CPU-budgeted):** `backend` (`pytest -n min(8, max(2, CPUs/2)) --dist worksteal`) and `release` run in parallel with the TS lane (`web`, `desktop`, `site`, `relay`, each running tests with capped Vitest workers alongside build/typecheck so total threads stay within the CPU core budget with zero starvation).
 - **Wave 2 (heavy lanes):** Android (`android-affected` / `android-fast` / `android-full` / `journeys` / `benchmarks`) and `desktop-native` run once Wave 1 finishes so Gradle/PyInstaller get the full RAM and CPU budget without swap thrashing. If `MemAvailable >= BENTO_CI_OVERLAP_MIN_MB` (default `12000` MB), Wave 1 and Wave 2 overlap automatically.
-- **Cross-run coordination:** Wave 2 holds `~/.cache/bento-local-ci/heavy.lock` so concurrent agents or worktrees queue cleanly instead of OOMing each other.
+- **Cross-run coordination:** Wave 2 holds `~/.cache/bento-local-ci/heavy.lock` so concurrent agents or worktrees queue cleanly instead of OOMing each other. Every step closes the script's lock file descriptors (`6`–`9`: `node_modules` cache, heavy lane, Android slot, emulator) before spawning children so background daemons (`adb`, Gradle, `emulator`, `aapt2`) cannot inherit locks, and waiting runs log the PID and command holding the lock.
 
 Caching (bypass both with `--no-cache`):
 
@@ -111,7 +112,7 @@ Presets: `--light` (backend web desktop site relay release), `--merge` (light + 
 | While iterating on a branch     | Only what your change touches                                                                | `scripts/local-ci.sh --auto origin/main`          |
 | Docs-only change                | Site lane (runs the docs link checker)                                                       | `scripts/local-ci.sh --site`                      |
 | Before opening a PR (optional)  | `--light` for web/backend/desktop/relay changes; `--merge` when Android or `apps/api` changed | `scripts/local-ci.sh --merge`                     |
-| Android change with UI journeys | Emulator journeys, which Actions does not run                                                | `scripts/local-ci.sh --android-fast --journeys`   |
+| Android change with UI journeys | Emulator journeys (also run on `main` and via `workflow_dispatch` in `android-journeys.yml`) | `scripts/local-ci.sh --android-fast --journeys`   |
 | Release candidate               | Full run with journeys (and `--desktop-native` / `--benchmarks` when relevant), recorded      | `scripts/local-ci.sh --full --record …`           |
 
 Android work: `--android-fast` is the quick lane (generators, drift, lint, unit and Roborazzi tests, debug build); `--android-full` adds Android lint, both ABIs and the instrumented-test APK; `--journeys` and `--benchmarks` need the emulator.

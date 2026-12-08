@@ -7,7 +7,7 @@ import datetime as _dt
 import sys
 from pathlib import Path
 
-from bento_release import build, changelog, inventory, models, publish, signing, versioning
+from bento_release import build, changelog, inventory, models, publish, remote, signing, versioning
 from bento_release.runner import say
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -165,6 +165,27 @@ def cmd_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_publish_remote(args: argparse.Namespace) -> int:
+    version = _version(args)
+    allow = set(filter(None, (args.allow_missing or "").split(",")))
+    unknown = allow - {t.id for t in inventory.TARGETS}
+    if unknown:
+        raise build.ReleaseError(f"unknown target(s) for --allow-missing: {', '.join(sorted(unknown))}")
+    remote.publish_remote(
+        ROOT,
+        _out(args, version),
+        version,
+        _channels(args.channel),
+        run_id=args.run_id,
+        signing_key=publish.default_signing_key(args.signing_key),
+        allow_missing=allow,
+        skip_ci_evidence=args.skip_ci_evidence,
+        assume_yes=args.yes,
+        remote=args.remote,
+    )
+    return 0
+
+
 def cmd_models(args: argparse.Namespace) -> int:
     manifest = Path(args.manifest).expanduser().resolve() if args.manifest else None
     out = Path(args.out).expanduser().resolve() if args.out else ROOT / models.STAGE
@@ -278,6 +299,22 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--remote", default="origin")
     p.add_argument("--yes", action="store_true", help="skip the typed confirmation")
     p.set_defaults(func=cmd_publish)
+
+    p = sub.add_parser(
+        "publish-remote",
+        help="thin-signer release: verify cloud-built draft digests, sign locally, and publish",
+    )
+    common(p)
+    p.add_argument("--run-id", help="release-build.yml workflow run id (defaults to latest successful run for HEAD)")
+    p.add_argument("--channel", choices=["product", "android", "all"], default="all")
+    p.add_argument(
+        "--signing-key", help="SSH key that signs SHA256SUMS (or BENTO_RELEASE_SIGNING_KEY); a .pub uses ssh-agent"
+    )
+    p.add_argument("--allow-missing", help="comma-separated target ids knowingly left out of this release")
+    p.add_argument("--skip-ci-evidence", action="store_true", help="do not require local or Actions CI PASS for HEAD")
+    p.add_argument("--remote", default="origin")
+    p.add_argument("--yes", action="store_true", help="skip the typed confirmation")
+    p.set_defaults(func=cmd_publish_remote)
 
     p = sub.add_parser(
         "models", help="smart search model mirror (D3): plan, stage or publish the GitHub release copies"

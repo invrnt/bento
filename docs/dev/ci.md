@@ -1,8 +1,8 @@
 # Continuous integration
 
 The repository is public, so GitHub Actions runs for free. Every pull request and every push to `main` gets the
-merge checks automatically; heavier and scheduled checks run in separate workflows. `scripts/local-ci.sh` remains
-for reproducing the checks locally and for what Actions does not do, such as the Android emulator journeys and the
+merge checks automatically; heavier, emulator and scheduled checks run in separate workflows. `scripts/local-ci.sh`
+remains for reproducing checks locally and for what Actions does not do, such as Android benchmarks and the
 evidence a signed release needs ([local CI](local-ci.md)).
 
 Run times are not documented here: look at a recent run on the
@@ -14,7 +14,8 @@ Run times are not documented here: look at a recent run on the
 | --- | --- | --- | --- |
 | CI | `ci.yml` | every pull request, every push to `main`, manual | yes, through `CI result` |
 | Android | `android.yml` | pushes to `main` that touch Android or the backend, weekly, manual | no |
-| Desktop native | `desktop-native.yml` | pull requests and pushes that touch desktop packaging or the backend, weekly, manual | no |
+| Android Journeys | `android-journeys.yml` | pushes to `main` that touch Android or the backend, manual | no |
+| Desktop native | `desktop-native.yml` | pull requests and pushes that touch desktop packaging, CLI or runtime backend code, weekly, manual | no |
 | Release build | `release-build.yml` | manual only, dispatched on a `v*` tag | no |
 | CodeQL | `codeql.yml` | pull requests, pushes to `main`, weekly | no |
 | Scorecard | `scorecard.yml` | weekly and on pushes to `main` | no |
@@ -50,21 +51,50 @@ It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
 | `DCO` | pull requests only: every commit has a `Signed-off-by` line (bot commits are exempt) | `git rebase --signoff main` adds missing lines |
 | `CI result` | aggregates the jobs above | none |
 
-`Android` runs only when the change touches Android, the backend or the design tokens, and always on `main`. A job
-that is skipped because nothing it covers changed counts as passing in `CI result`.
+`Android` is path-scoped on pull requests and skipped on pushes to `main` (where `android.yml` already runs the
+fuller superset):
+
+- Pull requests touching Android, design tokens, `.github/actions/android-setup` or `ci.yml` (and manual dispatches)
+  pull the Git LFS screenshot goldens and run the full fast Android check above.
+- Pull requests touching only `apps/api/src/**`, `pyproject.toml` or `uv.lock` skip Git LFS and run only the
+  API-coupled Android checks (`:core:api:checkOpenApiDrift`, `:core:api:testDebugUnitTest`,
+  `:core:engine:testDebugUnitTest` and `:app:assembleDebug`).
+- All other pull requests, draft pull requests (until marked ready for review) and pushes to `main` skip `Android`; a
+  skipped job counts as passing in `CI result` (GitHub blocks merging drafts natively, and `ready_for_review` re-runs
+  CI with `Android` enabled).
 
 ### Android (`android.yml`)
 
-The fuller Android check, still without an emulator: the build-logic tests, `check` (Android lint included), and
-debug, unsigned release and instrumented-test builds for both ABIs. Local equivalent:
-`scripts/local-ci.sh --android-full`. The emulator journeys and benchmarks (`--journeys`, `--benchmarks`) run only
-locally.
+The fuller Android check, still without an emulator, split into two parallel jobs:
+
+- `checks` (with Git LFS goldens): generator tests, build-logic tests, `check` (Android lint included) and
+  design-system lint tests.
+- `assemble` (without Git LFS): debug, unsigned release and instrumented-test APKs for both ABIs (`arm64-v8a`,
+  `x86_64`).
+
+Local equivalent: `scripts/local-ci.sh --android-full`. The emulator journeys run in `android-journeys.yml` (and
+locally via `--journeys`); benchmarks (`--benchmarks`) run only locally.
+
+### Android Journeys (`android-journeys.yml`)
+
+Runs the Android emulator journeys on GitHub-hosted `ubuntu-24.04` KVM runners, mirroring
+`scripts/local-ci.sh --journeys`. `build-apks` builds the `x86_64` debug, `androidTest` and `:smoke` APKs once
+(without pulling Git LFS screenshot goldens) and uploads them as a short-lived artifact. `journeys` then fans out
+6 parallel emulator jobs (`connected`, `smoke`, `backup`, `photo-backup`, `trust`, `files`) on a fresh API 35
+`google_apis` `x86_64` AVD (`bento_spike_api35`, software GPU `swiftshader_indirect`). `connected` and `smoke` run
+directly through `adb install` and `am instrument` without Gradle; the four feature lanes install `uv` and run their
+`e2e/run_journeys.sh` host harnesses. Any failing lane uploads its logs and screenshots as a workflow artifact.
 
 ### Desktop native (`desktop-native.yml`)
 
-Unsigned desktop packages on linux-x64, windows-x64, macos-x64 and macos-arm64, each with the backend, web and
-desktop tests and a smoke test of the packaged app. It catches PyInstaller hidden imports and Windows or macOS path
-problems that a Linux machine cannot. Local equivalent for linux-x64: `scripts/local-ci.sh --desktop-native`.
+Unsigned desktop packages on `linux-x64`, `windows-x64`, `macos-x64` and `macos-arm64`, each with the desktop tests,
+PyInstaller sidecar, Electron Forge makers, a smoke test of the packaged app and artifact verification. Draft pull
+requests skip this workflow until marked ready for review (`ready_for_review`). On ready pull
+requests and pushes to `main` (scoped to `apps/desktop`, packaging, scripts, CLI, desktop sidecar and runtime backend
+paths), it runs the OS-sensitive, CLI, runtime and packaging backend tests; the weekly schedule and manual dispatches
+run the full cross-OS backend test suite. OS-independent web tests stay in `ci.yml`. It catches PyInstaller hidden
+imports and Windows or macOS path problems that a Linux machine cannot. Local equivalent for `linux-x64`:
+`scripts/local-ci.sh --desktop-native`.
 The smoke starts the app twice on one new profile and prints each run's time and how long the API sidecar took to
 report its port; when a run fails it prints which one and the redacted tail of the profile's `desktop.jsonl`, which
 holds the sidecars' output.
@@ -96,8 +126,11 @@ push. The other workflows report status but do not block merging.
   build scripts, and built with the NDK only on a cache miss.
 - Git LFS: the Roborazzi goldens are cached, keyed by the list of LFS objects, so screenshot tests do not download
   them on every run.
+- Android emulator system image: `android-journeys.yml` caches `system-images;android-35;google_apis;x86_64` across
+  runs.
 
-The Android setup shared by `ci.yml` and `android.yml` lives in `.github/actions/android-setup`.
+The Android setup shared by `ci.yml`, `android.yml` and `android-journeys.yml` lives in
+`.github/actions/android-setup`.
 
 A cache miss only makes a run slower; no job depends on a cache being present.
 
