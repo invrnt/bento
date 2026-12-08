@@ -1,4 +1,4 @@
-package dev.bento.feature.pairing
+package dev.bento.trust
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector

@@ -23,11 +23,8 @@ roborazzi {
 }
 
 dependencies {
-    implementation(libs.camerax.camera2)
-    implementation(libs.camerax.lifecycle)
-    implementation(libs.camerax.compose)
-    implementation(libs.mlkit.barcode.scanning)
     api(project(":core:designsystem"))
+    api(project(":core:trust"))
     implementation(project(":core:data"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

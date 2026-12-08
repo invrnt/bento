@@ -9,8 +9,8 @@ plugins {
 
 val abis = providers.gradleProperty("bentoAbis").get().split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
-// Release identity (agent 42): `-PbentoVersion=X.Y.Z`, else the exact `android-vX.Y.Z` tag at HEAD, else the
-// repository's VERSION file (the product version, docs/dev/releasing.md).
+// Release identity (docs/dev/android-release.md): `-PbentoVersion=X.Y.Z`, else the exact `android-vX.Y.Z` tag at
+// HEAD, else the repository's VERSION file (the product version, docs/dev/releasing.md).
 // versionCode = X·10⁶ + Y·10³ + Z (same formula as core/update ManifestParser.versionCode); both APKs share it.
 val bentoVersion: String = providers.gradleProperty("bentoVersion").orNull?.trim()?.takeIf { it.isNotEmpty() }
     ?: providers.exec {
@@ -144,6 +144,7 @@ dependencies {
     implementation(project(":core:background"))
     implementation(project(":core:update"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:trust"))
     implementation(project(":feature:recovery"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:pairing"))
@@ -192,7 +193,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.kotlinx.coroutines.test)
-    // Trust journeys (agent 38): Compose UI driven end to end against the real embedded engine.
+    // Trust journeys (docs/testing/android-journeys.md): Compose UI driven end to end against the real embedded engine.
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
 }

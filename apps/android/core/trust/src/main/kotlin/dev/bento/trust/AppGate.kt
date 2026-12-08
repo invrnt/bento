@@ -1,11 +1,10 @@
-package dev.bento.feature.onboarding
+package dev.bento.trust
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.bento.api.generated.VaultStatusResponse
-import dev.bento.feature.recovery.Outcome
-import dev.bento.feature.recovery.VaultRepository
-import dev.bento.feature.recovery.attempt
+import dev.bento.data.Outcome
+import dev.bento.data.attempt
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.delay

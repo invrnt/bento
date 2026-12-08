@@ -11,9 +11,8 @@ import dev.bento.api.di.LoopbackClient
 import dev.bento.api.generated.BentoEndpoints
 import dev.bento.data.DriveRepository
 import dev.bento.data.Invalidations
+import dev.bento.data.OfflinePins
 import dev.bento.data.UiCache
-import dev.bento.data.upload.UploadCoordinator
-import dev.bento.data.upload.UploadFailures
 import dev.bento.engine.BentoEngine
 import dev.bento.engine.bridge.AndroidDeviceConditions
 import dev.bento.feature.files.AndroidPdfSource
@@ -22,9 +21,9 @@ import dev.bento.feature.files.AudioPlayer
 import dev.bento.feature.files.Connectivity
 import dev.bento.feature.files.ContentFiles
 import dev.bento.feature.files.DocumentTreeReader
+import dev.bento.feature.files.FilesOfflinePins
 import dev.bento.feature.files.FilesPreferences
 import dev.bento.feature.files.FilesRepository
-import dev.bento.feature.files.ImportFailureLog
 import dev.bento.feature.files.PdfOpener
 import dev.bento.feature.files.SharedFilesPreferences
 import dev.bento.feature.files.TreeReader
@@ -61,14 +60,9 @@ object FilesModule {
         ContentFiles(http, File(context.cacheDir, "share"), onExpired = { file -> revokeSharedFile(context, file) })
             .also { it.prune(everything = true) }
 
+    /** Ajustes › Espacio lists and releases offline pins through this port. */
     @Provides
-    @Singleton
-    fun failures(@ApplicationContext context: Context): ImportFailureLog = ImportFailureLog(File(context.filesDir, "bento/imports"))
-
-    /** The shared [UploadCoordinator] (core/data) reports failures to Archivos' persisted log. */
-    @Provides
-    @Singleton
-    fun uploadFailures(log: ImportFailureLog): UploadFailures = log
+    fun offlinePins(files: FilesRepository, preferences: FilesPreferences): OfflinePins = FilesOfflinePins(files, preferences)
 
     @Provides
     fun pdfOpener(): PdfOpener = PdfOpener { file, onClose -> AndroidPdfSource(file, onClose) }

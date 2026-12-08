@@ -15,6 +15,7 @@ import dev.bento.designsystem.R as DesignR
 import dev.bento.designsystem.component.QrMatrix
 import dev.bento.designsystem.generated.BentoTokens
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.TrustDates
 import java.io.OutputStream
 import java.time.Instant
 import java.util.Locale

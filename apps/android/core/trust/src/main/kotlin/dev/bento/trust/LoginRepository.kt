@@ -1,4 +1,4 @@
-package dev.bento.feature.onboarding
+package dev.bento.trust
 
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap

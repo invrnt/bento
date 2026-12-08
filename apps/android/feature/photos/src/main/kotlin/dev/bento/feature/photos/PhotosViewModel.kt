@@ -10,6 +10,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.generated.AssetResponse
 import dev.bento.api.generated.PhotoMemoryResponse
 import dev.bento.data.BackupLiveProgress
+import dev.bento.data.MemoriesPreferences
 import dev.bento.data.PhoneFoldersRepository
 import dev.bento.data.SessionRepository
 import dev.bento.data.TimelineFilter
@@ -52,7 +53,7 @@ sealed interface PhotosCard {
     data object BackupOff : PhotosCard
 }
 
-/** Avatar + status line source for the top bar (the full Cuenta y actividad sheet is agent 41's). */
+/** Avatar + status line source for the top bar (the full Cuenta y actividad sheet is feature/activity). */
 data class AccountSummary(val name: String?, val status: AvatarStatus)
 
 /** Pure card priority: sign-in > kit > partial access > backup off (dismissed for 7 days with "Ahora no"). */

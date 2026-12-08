@@ -252,7 +252,7 @@ fun AlbumCard(album: AlbumResponse, onClick: () -> Unit, modifier: Modifier = Mo
     Column(
         modifier
             .clip(BentoShapes.lg)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = stringResource(StringsR.string.collections_album_open), role = Role.Button, onClick = onClick)
             .padding(4.dp)
             .testTag(CollectionsTestTags.album(album.id))
             .semantics(mergeDescendants = true) {}

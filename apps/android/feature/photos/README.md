@@ -1,4 +1,4 @@
-# Fotos, Visor, Colecciones (agent 39)
+# Fotos, Visor, Colecciones
 
 | Module | What |
 |---|---|
@@ -18,7 +18,7 @@ Days are the local day of `taken_local` and "Hoy"/"Ayer" use the phone's zone. D
 Dense → Month → Year (year headers, 12 micro tiles). Selecting a day, a month or everything that is not all loaded
 asks for a server token (`SelectionResolver` → `TimelineRepository.select`); `SelectionState` then holds explicit ids
 plus tokens, and the bulk bar goes through `POST /photos/bulk`. `date.EditDateSheet` (single/bulk, shift/set) is shared
-with the viewer. Recuerdos: one compact `MemoryCard`; `MemoriesPreferences` holds the off switch and the per-day dismiss.
+with the viewer. Recuerdos: one compact `MemoryCard`; `MemoriesPreferences` (core/data, shared with Ajustes) holds the off switch and the per-day dismiss.
 
 ## Commands
 

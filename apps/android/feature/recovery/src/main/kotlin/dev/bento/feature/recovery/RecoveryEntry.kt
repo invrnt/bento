@@ -25,6 +25,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.bento.data.ApiProblem
+import dev.bento.data.Outcome
+import dev.bento.data.attempt
 import dev.bento.designsystem.component.BentoAnnounce
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonSize
@@ -36,6 +39,16 @@ import dev.bento.designsystem.component.CodeField
 import dev.bento.designsystem.component.CrockfordCode
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.CameraSlot
+import dev.bento.trust.CameraXSlot
+import dev.bento.trust.Hero
+import dev.bento.trust.ObscuredTouchGuard
+import dev.bento.trust.QrScannerPanel
+import dev.bento.trust.SecureWindow
+import dev.bento.trust.SensitiveClipboard
+import dev.bento.trust.SetupScaffold
+import dev.bento.trust.VaultRepository
+import dev.bento.trust.rememberCameraPermission
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

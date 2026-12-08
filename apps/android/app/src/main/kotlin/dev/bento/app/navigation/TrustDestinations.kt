@@ -6,7 +6,7 @@ import dev.bento.feature.devices.DevicesScreen
 import dev.bento.feature.onboarding.OnboardingScreen
 import dev.bento.feature.pairing.JoinScreen
 
-/** Navigation glue for agent 38's destinations: features only expose callbacks, the shell decides where they lead. */
+/** Navigation glue for the trust destinations: features expose callbacks and slots, the shell decides where they lead. */
 @Composable
 internal fun OnboardingDestination(navigator: Navigator, reconnect: Boolean) {
     OnboardingScreen(
@@ -20,7 +20,8 @@ internal fun OnboardingDestination(navigator: Navigator, reconnect: Boolean) {
         onFinished = { navigator.reset(Route.Photos) },
         onExit = { if (!navigator.back()) navigator.reset(Route.Photos) },
         // Removing a device closes its Telegram session first, so the removal is only found after signing in again.
-        onRemoved = { navigator.reset(Route.Photos, Route.DeviceRemoved) }
+        onRemoved = { navigator.reset(Route.Photos, Route.DeviceRemoved) },
+        recoveryKit = recoveryKitSlot
     )
 }
 
@@ -31,7 +32,9 @@ internal fun JoinDestination(navigator: Navigator, key: Route.Join) {
         startAtChoice = key.choose,
         onDone = { navigator.reset(Route.Photos) },
         onCreateVault = { navigator.reset(Route.Onboarding) },
-        onExit = { if (!navigator.back()) navigator.reset(Route.Onboarding) }
+        onExit = { if (!navigator.back()) navigator.reset(Route.Onboarding) },
+        signIn = telegramSignInSlot,
+        recoveryEntry = recoveryEntrySlot
     )
 }
 
@@ -41,7 +44,8 @@ internal fun DevicesDestination(navigator: Navigator) {
         onBack = { navigator.back() },
         onAddDevice = { navigator.navigate(Route.AddDevice) },
         onReviewRequest = { navigator.navigate(Route.PairingRequest(it)) },
-        onConnectTelegram = { navigator.navigate(Route.Reconnect) }
+        onConnectTelegram = { navigator.navigate(Route.Reconnect) },
+        recoveryKit = recoveryKitSlot
     )
 }
 

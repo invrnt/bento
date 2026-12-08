@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cuenta y actividad, Quick Settings tile, launcher shortcuts and notification copy (agent 41; product/android.md §7-§8). -->
+<!-- Cuenta y actividad, Quick Settings tile, launcher shortcuts and notification copy (product/android.md §7-§8). -->
 <resources>
     <!-- Quick Settings tile -->
     <string name="activity_tile_label">Bento backup</string>

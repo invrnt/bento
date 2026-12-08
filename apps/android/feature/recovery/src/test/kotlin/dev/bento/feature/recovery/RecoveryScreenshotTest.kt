@@ -4,6 +4,9 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.ui.test.junit4.createComposeRule
 import dev.bento.testing.BentoScreenshots
 import dev.bento.testing.TrustFixtures
+import dev.bento.trust.CameraAccess
+import dev.bento.trust.KitOccasion
+import dev.bento.trust.QrScannerPanel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

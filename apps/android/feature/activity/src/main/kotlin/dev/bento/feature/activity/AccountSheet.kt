@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bento.data.upload.ImportFailureLog
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonSize
 import dev.bento.designsystem.component.BentoIcon
@@ -41,7 +42,6 @@ import dev.bento.designsystem.component.StatusAvatar
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
-import dev.bento.feature.files.ImportFailureLog
 import dev.bento.feature.settings.BackupCopy
 import dev.bento.feature.settings.BackupHeader
 import dev.bento.feature.settings.MediaAccess
@@ -66,7 +66,7 @@ data class ActivityActions(
     val onPause: (Boolean) -> Unit = {},
     val onRetry: (String) -> Unit = {},
     val onRetrySync: () -> Unit = {},
-    val onDismissImport: (dev.bento.feature.files.ImportFailure) -> Unit = {},
+    val onDismissImport: (dev.bento.data.upload.ImportFailure) -> Unit = {},
     val onDismissStall: () -> Unit = {}
 )
 

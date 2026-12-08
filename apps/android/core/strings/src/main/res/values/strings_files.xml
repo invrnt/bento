@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/files (agent 40): Archivos, + Nuevo, openers, item menu, selection, move, uploads (product/android.md §4.5, §4.6, §11). -->
+<!-- feature/files: Archivos, + Nuevo, openers, item menu, selection, move, uploads (product/android.md §4.5, §4.6, §11). -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="files_title">Archivos</string>
     <string name="files_account">Cuenta y actividad</string>

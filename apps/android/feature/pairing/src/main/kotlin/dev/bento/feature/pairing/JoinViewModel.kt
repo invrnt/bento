@@ -5,11 +5,12 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.generated.AccountStatusResponse
 import dev.bento.api.generated.PairingResponse
-import dev.bento.feature.onboarding.AppGateResolver
-import dev.bento.feature.onboarding.LoginRepository
-import dev.bento.feature.recovery.Outcome
-import dev.bento.feature.recovery.VaultRepository
-import dev.bento.feature.recovery.attempt
+import dev.bento.data.Outcome
+import dev.bento.data.attempt
+import dev.bento.trust.AppGateResolver
+import dev.bento.trust.LoginRepository
+import dev.bento.trust.PairingRepository
+import dev.bento.trust.VaultRepository
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel

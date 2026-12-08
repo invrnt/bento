@@ -1,4 +1,4 @@
-package dev.bento.feature.recovery
+package dev.bento.trust
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement

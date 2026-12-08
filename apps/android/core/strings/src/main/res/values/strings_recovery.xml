@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/recovery (agent 38): recovery kit, code entry, kit management, in-app QR scanner. -->
+<!-- feature/recovery: recovery kit, code entry, kit management, in-app QR scanner. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <!-- Kit (product/android.md §4.1 step 5). -->
     <string name="recovery_kit_title">Guarda tu kit de recuperación</string>

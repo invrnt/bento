@@ -270,9 +270,15 @@ fun FileTile(
             .clip(BentoShapes.lg)
             .background(if (selected) c.accentSoft else c.raised)
             .secondaryClick { callbacks.onMenu(item) }
-            .combinedClickable(interaction, ripple(), role = Role.Button, onLongClick = {
-                callbacks.onSelect(item)
-            }) { callbacks.onOpen(item) }
+            .combinedClickable(
+                interaction,
+                ripple(),
+                role = Role.Button,
+                onClickLabel = stringResource(
+                    if (item.folder != null) StringsR.string.files_open_folder else StringsR.string.files_open_file
+                ),
+                onLongClick = { callbacks.onSelect(item) }
+            ) { callbacks.onOpen(item) }
             .bentoFocusRing(interaction, BentoShapes.lg)
             .itemSemantics(item, callbacks, badges)
             .semantics(mergeDescendants = true) { if (selected) this.selected = true }
@@ -333,6 +339,7 @@ fun Breadcrumbs(
             Box {
                 Box(
                     Modifier.size(48.dp).clip(BentoShapes.full).combinedClickable(
+                        role = Role.Button,
                         onClickLabel = stringResource(StringsR.string.files_up),
                         onLongClickLabel = stringResource(StringsR.string.files_path_menu),
                         onLongClick = { menu = true }

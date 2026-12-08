@@ -13,7 +13,7 @@ import dev.bento.feature.settings.SettingsScreen
 import dev.bento.feature.settings.SettingsSection
 import dev.bento.feature.settings.StallDetector
 
-/** Navigation glue for agent 41's destinations: features expose callbacks, the shell decides where they lead. */
+/** Navigation glue for Ajustes and Cuenta y actividad: features expose callbacks, the shell decides where they lead. */
 @Composable
 internal fun activityNavigation(navigator: Navigator): ActivityNavigation {
     val context = LocalContext.current
@@ -54,7 +54,7 @@ internal fun SettingsDestination(navigator: Navigator, key: Route.Settings) {
             onDevices = { navigator.navigate(Route.Devices) },
             onRecovery = { navigator.navigate(Route.Recovery) },
             onReconnect = { navigator.navigate(Route.Reconnect) },
-            // Importar de Telegram lives in Colecciones (agent 39).
+            // Importar de Telegram lives in Colecciones.
             onImportTelegram = { navigator.navigate(Route.Collections) },
             onSignedOut = { navigator.reset(Route.Photos, Route.Reconnect) }
         ),

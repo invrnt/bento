@@ -50,8 +50,8 @@ import dev.bento.designsystem.component.SettingsRow
 import dev.bento.designsystem.component.SwitchRow
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
-import dev.bento.feature.recovery.findActivity
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.findActivity
 
 /** Everything the backup screens can do; defaults are no-ops so previews and screenshots pass only what they show. */
 data class BackupActions(

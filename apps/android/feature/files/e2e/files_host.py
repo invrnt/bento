@@ -1,4 +1,4 @@
-"""Host side of the Archivos / Buscar / Compartir journeys (agent 40; testing/android-journeys.md 6, 8, 9).
+"""Host side of the Archivos / Buscar / Compartir journeys (testing/android-journeys.md 6, 8, 9).
 
 Runs on the development machine, bound to 127.0.0.1 (exposed to the emulator with `adb reverse`):
 

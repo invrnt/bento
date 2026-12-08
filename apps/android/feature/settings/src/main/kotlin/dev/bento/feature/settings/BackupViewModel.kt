@@ -11,9 +11,9 @@ import dev.bento.api.generated.FreeUpSpacePreviewResponse
 import dev.bento.background.BackupPrefsMirror
 import dev.bento.background.TransferScheduler
 import dev.bento.data.Invalidations
+import dev.bento.data.Outcome
+import dev.bento.data.attempt
 import dev.bento.engine.BentoEngine
-import dev.bento.feature.recovery.Outcome
-import dev.bento.feature.recovery.attempt
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers

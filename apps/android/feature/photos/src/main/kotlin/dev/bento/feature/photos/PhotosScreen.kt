@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -271,7 +272,13 @@ fun PhotosContent(
         {
             Column(Modifier.fillMaxWidth()) {
                 backupProgress?.let {
-                    PhotosBackupBanner(it, onClick = if (it.isWaiting) navigation.openBackupSettings else navigation.openAccount)
+                    PhotosBackupBanner(
+                        it,
+                        onClick = if (it.isWaiting) navigation.openBackupSettings else navigation.openAccount,
+                        onClickLabel = stringResource(
+                            if (it.isWaiting) StringsR.string.photos_backup_open_settings else StringsR.string.photos_backup_open_activity
+                        )
+                    )
                 }
                 card?.let { PhotosCardView(it, navigation, onDismissBackupCard) }
                 memory?.let { m -> MemoryCard(m, onOpen = { onOpenMemory(m) }, onDismiss = onDismissMemory) }
@@ -644,7 +651,7 @@ private fun FirstBackupEmptyState(
 }
 
 @Composable
-private fun PhotosBackupBanner(progress: BackupLiveProgress, onClick: () -> Unit) {
+private fun PhotosBackupBanner(progress: BackupLiveProgress, onClick: () -> Unit, onClickLabel: String) {
     val c = BentoTheme.colors
     val title = backupTitle(progress)
     val detail = backupDetail(progress)
@@ -659,7 +666,7 @@ private fun PhotosBackupBanner(progress: BackupLiveProgress, onClick: () -> Unit
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .clip(BentoShapes.lg)
             .background(c.raised)
-            .clickable(onClick = onClick)
+            .clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

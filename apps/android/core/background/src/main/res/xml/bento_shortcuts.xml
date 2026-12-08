@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher shortcuts (product/android.md §7), owned by agent 41. Debug builds override this file in
+<!-- Launcher shortcuts (product/android.md §7). Debug builds override this file in
      app/src/debug/res/xml/bento_shortcuts.xml with the same four plus the kitchen sink (kept in sync by a test). -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut

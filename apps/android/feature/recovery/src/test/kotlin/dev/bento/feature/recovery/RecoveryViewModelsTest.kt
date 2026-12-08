@@ -3,6 +3,7 @@ package dev.bento.feature.recovery
 import dev.bento.testing.FakeApiTransport
 import dev.bento.testing.MainDispatcherRule
 import dev.bento.testing.TrustFixtures
+import dev.bento.trust.VaultRepository
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

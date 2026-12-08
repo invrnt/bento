@@ -1,4 +1,4 @@
-package dev.bento.feature.recovery
+package dev.bento.trust
 
 import android.content.ClipData
 import android.content.ClipDescription
@@ -34,7 +34,7 @@ object SensitiveClipboard {
         }.isSuccess
     }
 
-    internal fun clearIfOurs(manager: ClipboardManager, token: String) {
+    fun clearIfOurs(manager: ClipboardManager, token: String) {
         val current = runCatching { manager.primaryClipDescription?.label?.toString() }.getOrNull()
         if (current == token) runCatching { manager.clearPrimaryClip() }
     }

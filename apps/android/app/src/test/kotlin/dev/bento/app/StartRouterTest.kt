@@ -3,7 +3,7 @@ package dev.bento.app
 import dev.bento.app.navigation.Navigator
 import dev.bento.app.navigation.Route
 import dev.bento.app.navigation.StartRouter
-import dev.bento.feature.onboarding.Gate
+import dev.bento.trust.Gate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

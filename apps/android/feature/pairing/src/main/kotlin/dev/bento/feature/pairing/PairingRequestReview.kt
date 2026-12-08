@@ -17,6 +17,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bento.api.generated.PairingRequestItem
 import dev.bento.api.generated.PairingResponse
+import dev.bento.data.Outcome
+import dev.bento.data.attempt
 import dev.bento.designsystem.component.BentoAnnounce
 import dev.bento.designsystem.component.BentoButton
 import dev.bento.designsystem.component.BentoButtonSize
@@ -25,12 +27,12 @@ import dev.bento.designsystem.component.Callout
 import dev.bento.designsystem.component.CalloutTone
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
-import dev.bento.feature.recovery.Hero
-import dev.bento.feature.recovery.HeroTone
-import dev.bento.feature.recovery.Outcome
-import dev.bento.feature.recovery.SetupScaffold
-import dev.bento.feature.recovery.attempt
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.Hero
+import dev.bento.trust.HeroTone
+import dev.bento.trust.PairingRepository
+import dev.bento.trust.SetupScaffold
+import dev.bento.trust.deviceDisplayName
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

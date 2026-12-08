@@ -98,7 +98,7 @@ internal class Journey(val compose: ComposeTestRule) {
         return flags and WindowManager.LayoutParams.FLAG_SECURE != 0
     }
 
-    /** Ajustes is another agent's screen; journeys open Dispositivos the way its row will. */
+    /** Opens Dispositivos the way the Ajustes row does. */
     fun navigate(route: Route) {
         scenario!!.onActivity { activity ->
             val field = MainActivity::class.java.getDeclaredField("navigator").apply { isAccessible = true }

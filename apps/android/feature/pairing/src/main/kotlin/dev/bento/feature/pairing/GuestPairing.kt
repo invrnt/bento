@@ -26,12 +26,14 @@ import dev.bento.designsystem.component.CalloutTone
 import dev.bento.designsystem.component.QrView
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoTheme
-import dev.bento.feature.recovery.Hero
-import dev.bento.feature.recovery.HeroTone
-import dev.bento.feature.recovery.SecureWindow
-import dev.bento.feature.recovery.SetupScaffold
-import dev.bento.feature.recovery.toMatrix
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.DeviceLabels
+import dev.bento.trust.Hero
+import dev.bento.trust.HeroTone
+import dev.bento.trust.PairingRepository
+import dev.bento.trust.SecureWindow
+import dev.bento.trust.SetupScaffold
+import dev.bento.trust.toMatrix
 
 /** Every guest pairing state, relay and Sync-channel fallback (apps/web `PairingStep`, phone copy). */
 @Suppress("CyclomaticComplexMethod", "LongMethod")

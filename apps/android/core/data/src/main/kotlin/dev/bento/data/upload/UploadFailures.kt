@@ -2,7 +2,7 @@ package dev.bento.data.upload
 
 /**
  * Where [UploadCoordinator] reports items that did not make it into Bento and journals batches in flight (so a process
- * death is reported on the next start). Implemented by Archivos' persisted `ImportFailureLog`, read by Activity.
+ * death is reported on the next start). Implemented by the persisted [ImportFailureLog], read by Activity.
  */
 interface UploadFailures {
     fun record(name: String, reason: String)

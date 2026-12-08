@@ -74,7 +74,7 @@ class TrustJourneysTest {
         journey.signInWithPhone()
         journey.waitText("Creando tu nube", 30_000)
         journey.capture("j01-3-creating")
-        // Respalda este teléfono (agent 41): left off here; BackupJourneysTest turns it on with full media access.
+        // Respalda este teléfono: left off here; BackupJourneysTest turns it on with full media access.
         journey.tap("Ahora no", 90_000)
         val spoken = journey.description("Código de recuperación: ")
         assertTrue("FLAG_SECURE on the kit", journey.secure())

@@ -13,6 +13,7 @@ dependencies {
     // UploadCoordinator's transfer job (TransferScheduler); core:background does not depend on core:data.
     implementation(project(":core:background"))
     api(libs.androidx.paging.runtime)
+    implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(project(":core:testing"))

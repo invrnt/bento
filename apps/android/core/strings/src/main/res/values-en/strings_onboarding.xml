@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- feature/onboarding (agent 38): first run, Telegram sign-in, cloud creation, reconnect (product/android.md §4.1, §11). -->
+<!-- feature/onboarding: first run, Telegram sign-in, cloud creation, reconnect (product/android.md §4.1, §11). -->
 <resources>
     <string name="onboarding_welcome_title">Your private cloud, in order.</string>
     <string name="onboarding_welcome_point_space">Unlimited space, in your own Telegram</string>

@@ -4,6 +4,7 @@ import dev.bento.api.BentoJson
 import dev.bento.api.generated.BentoInterfacesHttpRoutesAndroidImportRequest
 import dev.bento.data.Invalidations
 import dev.bento.data.upload.ContentHandles
+import dev.bento.data.upload.ImportFailureLog
 import dev.bento.data.upload.PickedContent
 import dev.bento.data.upload.TransferControl
 import dev.bento.data.upload.UploadCoordinator

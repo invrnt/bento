@@ -2,10 +2,14 @@ package dev.bento.feature.onboarding
 
 import androidx.test.core.app.ApplicationProvider
 import dev.bento.api.BentoHttp
-import dev.bento.feature.recovery.VaultRepository
 import dev.bento.testing.FakeApiTransport
 import dev.bento.testing.MainDispatcherRule
 import dev.bento.testing.TrustFixtures
+import dev.bento.trust.AppGateResolver
+import dev.bento.trust.Gate
+import dev.bento.trust.GateStore
+import dev.bento.trust.LoginRepository
+import dev.bento.trust.VaultRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle

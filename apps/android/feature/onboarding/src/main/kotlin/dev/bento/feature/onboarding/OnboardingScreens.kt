@@ -59,12 +59,14 @@ import dev.bento.designsystem.format.formatCount
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
-import dev.bento.feature.recovery.Hero
-import dev.bento.feature.recovery.HeroTone
-import dev.bento.feature.recovery.KitOccasion
-import dev.bento.feature.recovery.RecoveryKitScreen
-import dev.bento.feature.recovery.SetupScaffold
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.Hero
+import dev.bento.trust.HeroTone
+import dev.bento.trust.KitOccasion
+import dev.bento.trust.RecoveryKitRequest
+import dev.bento.trust.RecoveryKitSlot
+import dev.bento.trust.SetupScaffold
+import dev.bento.trust.SignInCopy
 
 /**
  * The first-run flow (product/android.md §4.1) as one destination. [reconnect] starts on "Bento se desconectó de
@@ -79,6 +81,7 @@ fun OnboardingScreen(
     onBackupSetup: () -> Unit,
     onFinished: () -> Unit,
     onExit: () -> Unit,
+    recoveryKit: RecoveryKitSlot,
     modifier: Modifier = Modifier,
     onRemoved: () -> Unit = onExistingVault,
     viewModel: OnboardingViewModel = hiltViewModel()
@@ -129,15 +132,17 @@ fun OnboardingScreen(
         OnboardingStep.Notifications -> NotificationsStep(onDone = viewModel::notificationsDone, modifier = modifier)
 
         OnboardingStep.Kit -> state.kit?.let { kit ->
-            RecoveryKitScreen(
-                code = kit.code,
-                qr = kit.qr,
-                occasion = KitOccasion.FirstRun,
-                accountName = state.account?.displayName,
-                vaultCreatedAt = kit.createdAt,
-                onConfirmed = viewModel::kitDone,
-                onLater = viewModel::kitDone,
-                modifier = modifier
+            recoveryKit(
+                RecoveryKitRequest(
+                    code = kit.code,
+                    qr = kit.qr,
+                    occasion = KitOccasion.FirstRun,
+                    onConfirmed = viewModel::kitDone,
+                    accountName = state.account?.displayName,
+                    vaultCreatedAt = kit.createdAt,
+                    onLater = viewModel::kitDone
+                ),
+                modifier
             )
         } ?: LaunchedEffect(Unit) { viewModel.kitDone() }
 

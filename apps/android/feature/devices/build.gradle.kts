@@ -23,8 +23,7 @@ roborazzi {
 }
 
 dependencies {
-    api(project(":feature:recovery"))
-    api(project(":feature:pairing"))
+    api(project(":core:trust"))
     api(project(":core:designsystem"))
     implementation(project(":core:data"))
     implementation(libs.androidx.core.ktx)

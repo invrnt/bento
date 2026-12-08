@@ -4,7 +4,7 @@ plugins {
 }
 
 // Instrumentation in its own process, driving the app like a user/the system would: cold starts
-// (Macrobenchmark smoke) and SIGKILL during an upload. Agent 42 moves the benchmarks into benchmark/.
+// (Macrobenchmark smoke) and SIGKILL during an upload. The full benchmarks live in :benchmark.
 android {
     namespace = "dev.bento.smoke"
     compileSdk = libs.versions.compileSdk.get().toInt()

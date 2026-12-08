@@ -13,7 +13,7 @@ dependencies {
     implementation(project(":core:designsystem"))
     api(libs.androidx.work.runtime)
     implementation(libs.androidx.core.ktx)
-    // Launcher shortcuts (agent 41): photo picker and on-device document scanner trampolines.
+    // Launcher shortcuts (product/android.md §7): photo picker and on-device document scanner trampolines.
     implementation(libs.androidx.activity.compose)
     implementation(libs.mlkit.document.scanner)
     implementation(libs.androidx.hilt.work)

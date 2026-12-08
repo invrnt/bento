@@ -53,7 +53,7 @@ sealed interface Route : NavKey {
 
     @Serializable data class TelegramChat(val chatId: Long, val title: String) : Route
 
-    /** Cuenta y actividad (avatar); PLACEHOLDER until agent 41 lands the sheet. */
+    /** Cuenta y actividad, the full-screen form of the sheet the avatar opens. */
     @Serializable data object Account : Route
 
     @Serializable data object Trash : Route
@@ -93,7 +93,7 @@ sealed interface Route : NavKey {
     /** The Telegram session of this phone was closed: reconnect, the library stays visible behind. */
     @Serializable data object Reconnect : Route
 
-    /** Phone-backup setup (feature/settings, agent 41); onboarding hands off here and continues on return. */
+    /** Phone-backup setup (feature/settings); onboarding hands off here and continues on return. */
     @Serializable data object BackupSetup : Route
 }
 

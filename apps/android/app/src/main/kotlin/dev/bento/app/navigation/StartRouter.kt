@@ -1,6 +1,6 @@
 package dev.bento.app.navigation
 
-import dev.bento.feature.onboarding.Gate
+import dev.bento.trust.Gate
 
 /**
  * App start routing (first run vs library, product/android.md §1 "Instant", §4.1, §11). The first frame uses the

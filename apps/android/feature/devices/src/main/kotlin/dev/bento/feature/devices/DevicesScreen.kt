@@ -50,15 +50,16 @@ import dev.bento.designsystem.component.SectionHeader
 import dev.bento.designsystem.generated.BentoIcons
 import dev.bento.designsystem.theme.BentoShapes
 import dev.bento.designsystem.theme.BentoTheme
-import dev.bento.feature.pairing.DeviceLabels
-import dev.bento.feature.pairing.deviceDisplayName
-import dev.bento.feature.pairing.platformLabel
-import dev.bento.feature.recovery.KitOccasion
-import dev.bento.feature.recovery.ObscuredTouchGuard
-import dev.bento.feature.recovery.RecoveryKitScreen
-import dev.bento.feature.recovery.SetupScaffold
-import dev.bento.feature.recovery.TrustDates
 import dev.bento.strings.R as StringsR
+import dev.bento.trust.DeviceLabels
+import dev.bento.trust.KitOccasion
+import dev.bento.trust.ObscuredTouchGuard
+import dev.bento.trust.RecoveryKitRequest
+import dev.bento.trust.RecoveryKitSlot
+import dev.bento.trust.SetupScaffold
+import dev.bento.trust.TrustDates
+import dev.bento.trust.deviceDisplayName
+import dev.bento.trust.platformLabel
 
 /**
  * Ajustes › Dispositivos (product/android.md §9): pending reviews and join requests at the top, then every device
@@ -71,6 +72,7 @@ fun DevicesScreen(
     onAddDevice: () -> Unit,
     onReviewRequest: (String) -> Unit,
     onConnectTelegram: () -> Unit,
+    recoveryKit: RecoveryKitSlot,
     modifier: Modifier = Modifier,
     viewModel: DevicesViewModel = hiltViewModel()
 ) {
@@ -82,13 +84,15 @@ fun DevicesScreen(
     }
     val result = state.result
     if (result != null) {
-        RecoveryKitScreen(
-            code = result.code,
-            qr = result.qr,
-            occasion = KitOccasion.NewAfterRemoval,
-            vaultCreatedAt = state.vaultCreatedAt,
-            onConfirmed = viewModel::kitSaved,
-            modifier = modifier
+        recoveryKit(
+            RecoveryKitRequest(
+                code = result.code,
+                qr = result.qr,
+                occasion = KitOccasion.NewAfterRemoval,
+                onConfirmed = viewModel::kitSaved,
+                vaultCreatedAt = state.vaultCreatedAt
+            ),
+            modifier
         )
         return
     }

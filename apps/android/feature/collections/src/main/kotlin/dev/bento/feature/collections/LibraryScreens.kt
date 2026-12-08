@@ -104,7 +104,7 @@ fun DocumentsRoute(navigation: CollectionsNavigation) {
     MediaSheetHost(sheet, vm.actions, onClose = { sheet = null })
 }
 
-/** A thin documents list (agent 40's file list component can replace the rows later). */
+/** A thin documents list (Archivos' file list component can replace the rows later). */
 @Composable
 fun DocumentsContent(
     state: Loadable<dev.bento.data.DocumentsRepository.Result>,

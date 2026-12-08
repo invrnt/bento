@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -324,7 +325,7 @@ private fun PageRail(source: PdfSource, current: Int, onPick: (Int) -> Unit) {
                 Box(
                     Modifier.height(72.dp).aspectRatio(source.aspect(page)).background(c.white)
                         .border(if (page == current) 2.dp else 1.dp, if (page == current) c.accent else c.line)
-                        .clickable(onClickLabel = label) { onPick(page) }
+                        .clickable(onClickLabel = label, role = Role.Button) { onPick(page) }
                         .semantics { contentDescription = label }
                 ) {
                     thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }

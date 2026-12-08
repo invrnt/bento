@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Pure rules of agent 41's settings: permissions per SDK, status header, stall card, lock timing, parsing, copy guards. */
+/** Pure rules of Ajustes: permissions per SDK, status header, stall card, lock timing, parsing, copy guards. */
 class SettingsLogicTest {
     private fun granted(vararg names: String): (String) -> Boolean = { it in names }
 
