@@ -40,7 +40,7 @@ From another of your computers, in Settings › Devices, remove the one you lost
 
 ## What if I lose my recovery kit?
 
-As long as you have a computer with Bento, create a new one in Settings › Account and cloud; the old one stops working. If you lose **all your computers and the kit too**, nobody, not even Bento, can open your cloud again. More in [Recovery kit](recovery-kit.md).
+As long as you have a computer with Bento, create a new one in Settings › Account and cloud; Bento deletes the copy of your keys that the old one opened, so it stops working. If you lose **all your computers and the kit too**, nobody, not even Bento, can open your cloud again. More in [Recovery kit](recovery-kit.md).
 
 ## Do I need Telegram Premium?
 

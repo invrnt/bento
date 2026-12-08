@@ -14,8 +14,9 @@ Bento has one product version for the desktop app, the `bento` CLI, the backend 
 | Earlier releases | No: update to the latest release |
 | Unreleased code on `main` or other branches | Best effort, reports welcome |
 
-No version has been published yet; this table applies from the first release, `0.1.0`. While Bento is `0.y.z`,
-fixes ship only in a new release, not as backports.
+While Bento is `0.y.z`, fixes ship only in a new release, not as backports.
+
+What Bento protects against, and what it does not, is in the [threat model](docs/security/threat-model.md).
 
 ## Reporting a vulnerability
 
@@ -23,7 +24,8 @@ fixes ship only in a new release, not as backports.
 
 Use GitHub's private vulnerability reporting:
 [**Report a vulnerability**](https://github.com/invrnt/bento/security/advisories/new)
-(the repository's *Security* tab → *Report a vulnerability*). Only the maintainers see the report.
+(the repository's *Security* tab → *Report a vulnerability*). Only the maintainers see the report. If you cannot
+use GitHub, email `security@bentocloud.app`.
 
 Include what you can: the affected component and version (`bento --version`, Ajustes › Acerca de, or the
 release tag), the platform, steps to reproduce or a proof of concept, and the impact you expect. Never include

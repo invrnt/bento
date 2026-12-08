@@ -40,7 +40,7 @@ Desde otro de tus equipos, en Ajustes › Dispositivos, quita el que perdiste: B
 
 ## ¿Qué pasa si pierdo el kit de recuperación?
 
-Mientras tengas un equipo con Bento, crea uno nuevo en Ajustes › Cuenta y nube; el anterior deja de funcionar. Si pierdes **todos tus equipos y también el kit**, nadie, ni siquiera Bento, puede volver a abrir tu nube. Más en [Kit de recuperación](kit-de-recuperacion.md).
+Mientras tengas un equipo con Bento, crea uno nuevo en Ajustes › Cuenta y nube; Bento borra la copia de tus llaves que abría el anterior, así que deja de funcionar. Si pierdes **todos tus equipos y también el kit**, nadie, ni siquiera Bento, puede volver a abrir tu nube. Más en [Kit de recuperación](kit-de-recuperacion.md).
 
 ## ¿Necesito Telegram Premium?
 

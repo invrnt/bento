@@ -59,7 +59,7 @@ So two devices can find each other while pairing, Bento uses a relay: a small se
 
 - **It sees** the IP addresses of both devices (Cloudflare processes them to deliver the connection), the first four characters of the code, which name the “room”, the time, and how many encrypted messages pass and how large they are.
 - **It does not see** the other eight characters of the code, which never leave your devices, or the contents of the messages, which are end-to-end encrypted. Nor can it impersonate one of your devices: without those eight characters every attempt fails and the code is cancelled.
-- **It keeps nothing**: each room lasts at most 10 minutes and is then erased. Its logs contain only event names, counts and error codes. To prevent abuse it uses a fingerprint of your IP, never the IP itself.
+- **It keeps nothing**: each room lasts at most 10 minutes and is then erased. Its logs contain only event names, counts and error codes. To limit abuse it counts attempts per hashed IP address and never writes the IP or its hash to a log.
 
 ## Pairing devices safely
 
@@ -76,7 +76,7 @@ A pairing code such as `K7Q2-MXR9-T4WA` has two parts: the first four characters
 - It is a 36-character code in 9 groups, with 160 random bits and a checksum that catches typing mistakes.
 - Your cloud in Telegram keeps a copy of your keys encrypted with that code. Without the code, that copy is useless: it cannot be guessed.
 - With your Telegram account and the code, anyone can open your cloud. Keep it away from your computers: printed or in a password manager.
-- Your devices do not store the code. If you lose it, create a new one from any computer with Bento; the old one stops working.
+- Your devices do not store the code. If you lose it, create a new one from any computer with Bento; Bento deletes the copy of your keys that the old one opened, so it stops working.
 - Bento cannot recover or reset it for you.
 
 ## Removing a device
@@ -87,7 +87,7 @@ When you remove a device in Settings › Devices:
 2. It creates new keys for your cloud and gives them only to the remaining devices.
 3. It shows you a new recovery kit; the old one stops working.
 
-Whatever the removed device had already downloaded stays on that device: it cannot be erased remotely.
+Whatever the removed device had already downloaded stays on that device: it cannot be erased remotely. The new keys protect what you add from then on; what was already in your cloud is not encrypted again, so a removed device that still reaches your Telegram could read it. Check Telegram › Settings › Devices and end any session you don’t recognise. Details in the [threat model](../../security/threat-model.md).
 
 ## Your devices
 

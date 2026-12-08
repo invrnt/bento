@@ -30,7 +30,7 @@ Bento no guarda el código en tus equipos ni en ningún servidor. Nadie, ni siqu
 En Ajustes › Cuenta y nube › Kit de recuperación puedes:
 
 - **Verificar** que el código que tienes guardado es el correcto.
-- **Crear uno nuevo**, por ejemplo si crees que alguien lo ha visto. El anterior deja de funcionar al momento.
+- **Crear uno nuevo**, por ejemplo si crees que alguien lo ha visto. Bento borra la copia de tus llaves que abría el anterior, así que deja de funcionar. Un kit nuevo no cambia las llaves en sí; si alguien pudo entrar también a tu Telegram, mira el [modelo de amenazas](../../security/threat-model.md) (en inglés).
 
 Bento también crea un kit nuevo, obligatoriamente, cada vez que [quitas un dispositivo](anadir-dispositivo.md#quitar-un-dispositivo), porque cambia las llaves de tu nube.
 
