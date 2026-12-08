@@ -81,7 +81,7 @@ passes the differential suite; Juan validates the app end to end after the last 
 | 0 | done | workspace, crate skeleton mirroring Python, pinned dependencies, `contracts/openapi.json`, this document |
 | 1 | done 2026-12-08 | 28 writing agents in parallel, ownership below; nobody compiles |
 | 2 | done 2026-12-08 | whole workspace compiles; 1,547 unit tests pass. Application-layer port traits that adapters implement moved to `bento-ports` (re-exported from the old paths) |
-| 3 | next | differential suite: Python `tests/api` against the Rust server (harness: [rust-differential.md](../dev/rust-differential.md)); mixed Python/Rust devices in one vault; desktop sidecar swap; packaging; CI job |
+| 3 | in progress | differential suite: Python `tests/api` against the Rust server (harness: [rust-differential.md](../dev/rust-differential.md)); mixed Python/Rust devices in one vault; desktop sidecar swap; packaging; CI job |
 | 4 | next | Android engine through uniffi (replaces Chaquopy), emulator journeys |
 | 5 | last | RAM/size measurements (node01), docs, Juan's end-to-end test, decision to remove Python |
 
@@ -129,3 +129,10 @@ Shared seams decided here:
 - Single process: `bento daemon run` / `bento-sidecar api` start the HTTP server and the worker loops as tokio tasks
   in one runtime (`bento_worker::runtime::WorkerRuntime`). `bento-sidecar` keeps the Python CLI surface (`api`,
   `worker`, `migrate`, `probe`) so the desktop can swap binaries in wave 3.
+
+## Measurements
+
+- 2026-12-08, laptop (x86_64 Linux), release build: `bento` 33 MB, `bento-sidecar` 31 MB (dynamically linked to
+  libheif/libde265). Headless `bento-sidecar api --migrate` with the in-process worker, local storage, after ~60
+  requests and 15 s idle: **29 MB RSS**, 17 threads (Python: ~220 MB across three processes). Differential suite:
+  117 passed, 0 failed, 78 skipped (`python_only`).
