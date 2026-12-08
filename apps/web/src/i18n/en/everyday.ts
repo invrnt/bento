@@ -1,7 +1,7 @@
-import type { MessageKey } from "../dictionary";
+import type { esEveryday } from "../es/everyday";
 
 // English strings owned by the Stage 16 web-everyday agent. Labels match docs/user/en/**.
-export const enEveryday: Partial<Record<MessageKey, string>> = {
+export const enEveryday: Record<keyof typeof esEveryday, string> = {
   "nav.trash": "Trash",
   "route.activity.body": "Uploads, downloads and alerts from your cloud.",
   "route.activity.title": "Activity",

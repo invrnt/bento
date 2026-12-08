@@ -26,6 +26,7 @@ import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import type { MessageKey } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
+import { formatDate } from "../../lib/format";
 
 export type JobsPageProps = {
   error?: Error | null;
@@ -240,10 +241,10 @@ function JobRow({
         )}
       </td>
       <td className={cx(cellClasses, "whitespace-nowrap text-sm tabular-nums text-ink-muted")}>
-        {formatDate(job.created_at)}
+        {formatJobDate(job.created_at)}
       </td>
       <td className={cx(cellClasses, "whitespace-nowrap text-sm tabular-nums text-ink-muted")}>
-        {formatDate(job.updated_at)}
+        {formatJobDate(job.updated_at)}
       </td>
       <td className={cx(cellClasses, "text-right")}>
         {failed ? (
@@ -293,15 +294,6 @@ function jobTypeLabel(type: JobType): string {
   return t(typeLabels[type] ?? "common.unknown");
 }
 
-function formatDate(value: string): string {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return t("common.unknown");
-  }
-
-  return new Intl.DateTimeFormat(t("app.locale"), {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(date);
+function formatJobDate(value: string): string {
+  return formatDate(value, { dateStyle: "short", timeStyle: "short" }, t("common.unknown"));
 }

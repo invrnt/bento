@@ -1,8 +1,7 @@
-import type { MessageKey } from "../dictionary";
 import type { esOnboarding } from "../es/onboarding";
 
 // English strings owned by the Stage 16 web-onboarding agent. Every key in `esOnboarding` must exist here.
-export const enOnboarding: Record<keyof typeof esOnboarding, string> & Partial<Record<MessageKey, string>> = {
+export const enOnboarding: Record<keyof typeof esOnboarding, string> = {
   "backup.kind.pictures": "Pictures",
   "backup.kind.documents": "Documents",
   "backup.kind.desktop": "Desktop",

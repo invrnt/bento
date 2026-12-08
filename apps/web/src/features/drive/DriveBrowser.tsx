@@ -52,7 +52,7 @@ import type { MessageKey } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
 import { copyText } from "../../lib/clipboard";
 import { cx } from "../../lib/cx";
-import { formatMessage, formatNumber, formatPlural } from "../../lib/format";
+import { formatDate, formatMessage, formatNumber, formatPlural } from "../../lib/format";
 import type { ImportApi } from "../import/ImportFromTelegramDialog";
 import { ImportFromTelegramDialog } from "../import/ImportFromTelegramDialog";
 import { errorCode } from "../onboarding/apiErrors";
@@ -1492,16 +1492,6 @@ function entryMeta(entry: DriveEntry): string {
   }
 
   return [entryKindLabel(entry), formatBytes(entry.sizeBytes)].filter(Boolean).join(" · ");
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-
-  if (!value || Number.isNaN(date.getTime())) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat(t("app.locale"), { dateStyle: "medium" }).format(date);
 }
 
 function entryKey(entry: DriveEntry): string {

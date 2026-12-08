@@ -1,7 +1,7 @@
-import type { MessageKey } from "../dictionary";
+import type { esMenusDrive } from "../es/menusDrive";
 
 // English context-menu copy for drive. Keep parity with ../es/menusDrive.ts.
-export const enMenusDrive: Partial<Record<MessageKey, string>> = {
+export const enMenusDrive: Record<keyof typeof esMenusDrive, string> = {
   "drive.menu.addedToAlbum": "“{name}” added to “{album}”",
   "drive.menu.albumFailed": "Couldn't add it to the album.",
   "drive.menu.background": "Actions for this folder",

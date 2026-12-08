@@ -12,6 +12,7 @@ import { ProgressBar } from "../../components/ProgressBar";
 import { Spinner } from "../../components/Spinner";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
+import { formatBytes, formatPercent } from "../../lib/format";
 import { useUpdateController } from "./useUpdateController";
 
 export function UpdatePanel({ desktop }: { desktop: DesktopPlatform }) {
@@ -202,7 +203,7 @@ function DownloadProgress({ state }: { state: UpdateState }) {
           {formatBytes(progress?.transferredBytes ?? 0)} {t("settings.update.of")}{" "}
           {formatBytes(progress?.totalBytes ?? 0)}
         </span>
-        <span>{new Intl.NumberFormat("es", { maximumFractionDigits: 1 }).format(percent)}%</span>
+        <span>{formatPercent(percent)}</span>
       </div>
     </div>
   );
@@ -229,13 +230,6 @@ function updateErrorBody(code?: string): string {
   if (/development|platform_unsupported|install_unsupported/u.test(code)) return t("settings.update.errorUnsupported");
   if (/install|updater|package_manager/u.test(code)) return t("settings.update.errorInstall");
   return t("settings.update.errorBody");
-}
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  return `${new Intl.NumberFormat("es", { maximumFractionDigits: 1 }).format(bytes / 1024 ** exponent)} ${units[exponent]}`;
 }
 
 function clamp(value: number, min: number, max: number) {
