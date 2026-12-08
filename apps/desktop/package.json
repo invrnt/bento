@@ -58,6 +58,17 @@
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
+  "overrides": {
+    "node-gyp": {
+      "tar": "8.1.5"
+    },
+    "electron-winstaller": {
+      "@electron/asar": "4.3.4"
+    },
+    "electron-installer-common": {
+      "@electron/asar": "4.3.4"
+    }
+  },
   "allowScripts": {
     "esbuild": true,
     "electron-winstaller@5.4.4": true
