@@ -120,7 +120,8 @@ export interface UpdateControllerOptions {
   /**
    * Ed25519 key embedded at build time (base64 of the raw 32 bytes). When present, every manifest
    * must carry a valid `<manifest>.sig`; `null` means a key was configured but is unusable, which
-   * fails closed. Absent keeps hash-only verification and warns once.
+   * fails closed. Absent also fails closed in a packaged build: checks are refused (and logged once) because
+   * GitHub digests alone cannot prove where a manifest came from.
    */
   updatePublicKey?: string | null;
   warn?: (message: string) => void;
@@ -139,7 +140,7 @@ export class UpdateController extends EventEmitter {
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly now: () => number;
   private readonly trust: { key: KeyObject } | { key: null; configured: boolean };
-  private warnedUnsigned = false;
+  private warnedMissingKey = false;
 
   constructor(private readonly options: UpdateControllerOptions) {
     super();
@@ -189,6 +190,7 @@ export class UpdateController extends EventEmitter {
       if (!this.options.isPackaged) throw updaterError("updates_development_build");
       if (!supportedPlatform(this.options.platform, this.options.arch))
         throw updaterError("updates_platform_unsupported");
+      this.requireTrustKey();
       const release = await this.fetchJson<GitHubRelease>(API_URL, 2 * MAX_MANIFEST_BYTES, "api");
       const candidate = await this.validateRelease(release);
       if (compareSemver(candidate.version, this.options.currentVersion) <= 0) {
@@ -350,6 +352,17 @@ export class UpdateController extends EventEmitter {
     return { version, artifact, asset, release, expectedSha1: validated.squirrel?.nupkg.sha1 };
   }
 
+  /** Refuses to look for updates without a usable manifest key; nothing is fetched. */
+  private requireTrustKey(): KeyObject {
+    if (this.trust.key) return this.trust.key;
+    if (this.trust.configured) throw updaterError("updates_signature_key_invalid");
+    if (!this.warnedMissingKey) {
+      this.warnedMissingKey = true;
+      this.options.warn?.("update checks are disabled: this packaged build has no update public key");
+    }
+    throw updaterError("updates_signature_key_missing");
+  }
+
   /** Signature check before the manifest is parsed; GitHub digests alone do not survive a release takeover. */
   private async verifyManifestSignature(
     release: GitHubRelease,
@@ -357,14 +370,7 @@ export class UpdateController extends EventEmitter {
     version: string,
     manifestBytes: Uint8Array,
   ): Promise<void> {
-    if (!this.trust.key) {
-      if (this.trust.configured) throw updaterError("updates_signature_key_invalid");
-      if (!this.warnedUnsigned) {
-        this.warnedUnsigned = true;
-        this.options.warn?.("update manifest signatures are not verified: this build has no update public key");
-      }
-      return;
-    }
+    const key = this.requireTrustKey();
     const signatureName = `${manifest}${UPDATE_SIGNATURE_SUFFIX}`;
     const matches = release.assets.filter((item) => item?.name === signatureName && item.state === "uploaded");
     if (matches.length !== 1) throw updaterError("updates_signature_missing");
@@ -373,7 +379,7 @@ export class UpdateController extends EventEmitter {
     const signature = await this.fetchBytes(asset.browser_download_url, MAX_UPDATE_SIGNATURE_BYTES, "asset");
     if (
       sha256(signature) !== githubDigest(asset.digest) ||
-      !verifyUpdateManifestSignature(manifestBytes, signature, this.trust.key)
+      !verifyUpdateManifestSignature(manifestBytes, signature, key)
     ) {
       throw updaterError("updates_signature_invalid");
     }

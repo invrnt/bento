@@ -3,9 +3,14 @@ import { pathToFileURL } from "node:url";
 import { net, type Protocol } from "electron";
 import { BENTO_ORIGIN } from "../shared/contracts";
 
+/**
+ * Scripts only from the Vite bundle directory: the same origin also proxies /api/*, which serves vault files with
+ * their stored MIME type, so `'self'` would let a stored `x.js` run.
+ */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  `script-src ${BENTO_ORIGIN}/assets/`,
+  "worker-src 'none'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",

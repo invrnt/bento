@@ -50,7 +50,8 @@ export function DocumentPreview({ item }: { item: QuickLookItem }) {
           return;
         }
 
-        const blob = await response.blob();
+        // Pin the type: the blob: URL must never inherit a server Content-Type that could render as HTML.
+        const blob = new Blob([await response.arrayBuffer()], { type: "application/pdf" });
         if (typeof URL.createObjectURL !== "function") {
           throw new Error("Inline PDF preview is not supported here");
         }

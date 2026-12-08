@@ -224,9 +224,10 @@ function releaseDetails(state: UpdateState) {
 function updateErrorBody(code?: string): string {
   if (!code) return t("settings.update.errorBody");
   if (/network|download|response/u.test(code)) return t("settings.update.errorNetwork");
+  if (/development|platform_unsupported|install_unsupported|signature_key_missing/u.test(code))
+    return t("settings.update.errorUnsupported");
   if (/checksum|digest|metadata|size|verif|signature|manifest|hash/u.test(code))
     return t("settings.update.errorVerification");
-  if (/development|platform_unsupported|install_unsupported/u.test(code)) return t("settings.update.errorUnsupported");
   if (/install|updater|package_manager/u.test(code)) return t("settings.update.errorInstall");
   return t("settings.update.errorBody");
 }

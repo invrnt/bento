@@ -107,7 +107,7 @@ Los hashes publicados por GitHub solo prueban que un archivo no cambió dentro d
 
 - Firma: `bento-update-<destino>.json.sig`, JSON `{"schemaVersion":1,"algorithm":"ed25519","signatures":[{"keyId","signature"}]}` sobre `"bento-update-manifest:v1" || 0x00 || bytes exactos del manifiesto`. `keyId` son los primeros 16 hex de SHA-256 de la clave pública. Admite hasta cuatro firmas para rotar claves.
 - Con clave pública embebida, falta de `.sig`, firma inválida, firma de otra clave o clave embebida inválida fallan cerrado (`updates_signature_missing`, `updates_signature_invalid`, `updates_signature_key_invalid`); no se descarga nada.
-- Sin clave embebida se conserva la verificación por hash y el log registra una advertencia una sola vez.
+- Un build empaquetado sin clave embebida rechaza toda comprobación de actualizaciones (`updates_signature_key_missing`), sin hacer ninguna petición de red, y lo registra una sola vez en el log. Los builds de desarrollo sin empaquetar siguen sin actualizador (`updates_development_build`). `write-build-config.mjs --require-telegram` (builds de producción) también exige `BENTO_UPDATE_PUBLIC_KEY`; sin esa opción solo avisa.
 - `bento-release build --release` (Linux) e `import` (Windows y macOS) firman los manifiestos en la máquina del mantenedor con `BENTO_UPDATE_SIGNING_KEY_FILE`; la clave privada nunca llega a GitHub Actions. `npm --prefix apps/desktop run release:manifest` también firma si `BENTO_UPDATE_SIGNING_KEY` está en el entorno. El script nunca imprime material privado y se niega a firmar si `BENTO_UPDATE_PUBLIC_KEY` no corresponde a ninguna de las claves.
 
 ### Generar la clave (una vez)

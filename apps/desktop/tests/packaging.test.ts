@@ -24,6 +24,7 @@ describe("native packaging scaffold", () => {
     expect(forgeSource).toMatch(/EnableEmbeddedAsarIntegrityValidation\]: true/u);
     expect(forgeSource).toMatch(/OnlyLoadAppFromAsar\]: true/u);
     expect(forgeSource).toMatch(/EnableCookieEncryption\]: true/u);
+    expect(forgeSource).toMatch(/GrantFileProtocolExtraPrivileges\]: false/u);
   });
 
   it("declares native makers without pretending to cross-compile sidecars", async () => {

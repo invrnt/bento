@@ -35,10 +35,11 @@ describe("controlled desktop updater", () => {
       availableVersion: "0.2.0",
       installMode: "manual",
     });
-    expect(fixture.fetch).toHaveBeenCalledTimes(2);
+    expect(fixture.fetch).toHaveBeenCalledTimes(3);
     expect(fixture.fetch.mock.calls.map((call) => call[0])).toEqual([
       expect.stringContaining("api.github.com/repos/invrnt/bento"),
       manifestUrl,
+      fixture.signatureUrl,
     ]);
     expect(fixture.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
   });
@@ -55,7 +56,7 @@ describe("controlled desktop updater", () => {
       transferredBytes: artifactBytes.length,
       totalBytes: artifactBytes.length,
     });
-    expect(fixture.fetch).toHaveBeenCalledTimes(3);
+    expect(fixture.fetch).toHaveBeenCalledTimes(4);
     expect(await readFile(path.join(fixture.root, "0.2.0", artifactName))).toEqual(artifactBytes);
     expect(states).toContain("downloading");
     const metadata = await stat(path.join(fixture.root, "0.2.0", "download.json"));
