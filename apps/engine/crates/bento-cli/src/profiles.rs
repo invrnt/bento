@@ -296,7 +296,9 @@ pub fn pid_alive(pid: Option<i64>) -> bool {
         return false;
     };
     let target = sysinfo::Pid::from_u32(pid as u32);
-    let mut system = sysinfo::System::new();
+    let Ok(mut system) = sysinfo::System::new() else {
+        return false;
+    };
     system.refresh_processes_specifics(
         sysinfo::ProcessesToUpdate::Some(&[target]),
         true,

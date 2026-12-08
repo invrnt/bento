@@ -208,7 +208,7 @@ pub struct MigrationSummary {
 /// Upgrade the catalog of `settings` to head (blocking).
 pub fn migrate(settings: &Settings) -> Result<MigrationSummary, String> {
     let started = Instant::now();
-    let result = bento_infrastructure::db::migrate::run_migrations(settings, None).map_err(|error| error.to_string())?;
+    let result = bento_infrastructure::db::migrate::run_migrations(settings).map_err(|error| error.to_string())?;
     let ms = (started.elapsed().as_secs_f64() * 10_000.0).round() / 10.0;
     Ok(MigrationSummary { ran: result.ran, ms })
 }

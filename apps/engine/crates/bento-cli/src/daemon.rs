@@ -620,7 +620,9 @@ pub async fn start_daemon_with(
 
 fn signal_pid(pid: i64, kill: bool) -> bool {
     let target = sysinfo::Pid::from_u32(pid as u32);
-    let mut system = sysinfo::System::new();
+    let Ok(mut system) = sysinfo::System::new() else {
+        return false;
+    };
     system.refresh_processes_specifics(
         sysinfo::ProcessesToUpdate::Some(&[target]),
         true,

@@ -38,12 +38,13 @@ use bento_adapters::android::host::AndroidHost;
 use bento_adapters::process_secrets;
 use bento_adapters::security::key_store::WRAPPING_KEY_ENV;
 use bento_adapters::security::primitives::{b64url_decode, b64url_encode};
+use bento_domain::errors::DomainError;
 use bento_http::main_module::{CreateAppOptions, create_app};
 use bento_http::request_guard::{API_TOKEN_ENV, MIN_TOKEN_LENGTH};
-use bento_infrastructure::db::migrate::{create_private_dir, run_migrations};
+use bento_infrastructure::db::migrate::{MigrationLayoutError, create_private_dir, run_migrations};
 use bento_infrastructure::loopback::bind_loopback_listener;
 use bento_infrastructure::mtproto::wiring;
-use bento_infrastructure::services;
+use bento_infrastructure::services::{self, Services};
 use bento_infrastructure::settings::{Settings, SettingsError, install_settings, load_effective_settings_with};
 use bento_worker::runtime::{WorkerRuntime, WorkerRuntimeOptions};
 
@@ -589,8 +590,12 @@ pub fn migrate() -> Result<MigrationReport, EngineError> {
         let engine = ENGINE.lock();
         (engine.require_settings()?, engine.migrations_dir.clone())
     };
-    let result = run_migrations(&settings, migrations_dir.as_deref())
-        .map_err(|error| EngineError::runtime(format!("migration_failed:{}", error.code)))?;
+    if let Some(dir) = migrations_dir {
+        // The Rust engine embeds its schema; Python's extracted Alembic directory is not needed.
+        tracing::debug!(target: LOG_TARGET, "Ignoring migrations_dir {}", dir.display());
+    }
+    let result = run_migrations(&settings)
+        .map_err(|error| EngineError::runtime(format!("migration_failed:{}", migration_error_code(&error))))?;
     let dict = result.as_dict();
     Ok(MigrationReport {
         from_revision: dict.get("from").and_then(Value::as_str).map(str::to_owned),
@@ -598,6 +603,21 @@ pub fn migrate() -> Result<MigrationReport, EngineError> {
         ran: dict.get("ran").and_then(Value::as_bool).unwrap_or(false),
         ms: dict.get("ms").and_then(Value::as_f64).unwrap_or(0.0),
     })
+}
+
+/// A stable, secret-free code for a failed upgrade (Python surfaced the exception type).
+fn migration_error_code(error: &MigrationLayoutError) -> &'static str {
+    match error {
+        MigrationLayoutError::Stopped { .. } => "stopped",
+        MigrationLayoutError::Database(_) => "database",
+        MigrationLayoutError::Sqlite(_) => "sqlite",
+        MigrationLayoutError::Io(_) => "io",
+    }
+}
+
+/// The error code of a worker failure: the `DomainError` code when there is one, else `internal`.
+fn worker_error_code(error: &anyhow::Error) -> String {
+    error.downcast_ref::<DomainError>().map(|error| error.code.clone()).unwrap_or_else(|| "internal".to_owned())
 }
 
 // API ------------------------------------------------------------------------------------------------------
@@ -731,7 +751,7 @@ async fn serve_api(
         }
     };
     let _ = ready.send(Ok(()));
-    let result = axum::serve(listener, app).with_graceful_shutdown(shutdown.cancelled_owned()).await;
+    let result = axum::serve(listener, app).with_graceful_shutdown(shutdown.clone().cancelled_owned()).await;
     if let Err(error) = result {
         tracing::error!(target: LOG_TARGET, "API server crashed ({:?})", error.kind());
         record_error("api", "io");
@@ -793,11 +813,10 @@ pub fn start_worker(mode: WorkerMode) -> Result<WorkerStartReport, EngineError> 
         let mut engine = ENGINE.lock();
         let settings = engine.require_settings()?;
         engine.stopping = false;
-        let options = WorkerRuntimeOptions {
-            mode: mode.as_str().parse().map_err(|_| EngineError::config("mode must be 'full' or 'drain'"))?,
-            ..WorkerRuntimeOptions::default()
-        };
-        let worker_runtime = WorkerRuntime::new((*settings).clone(), options)
+        let worker_mode = mode.as_str().parse().map_err(|_| EngineError::config("mode must be 'full' or 'drain'"))?;
+        let services = Services::shared((*settings).clone())
+            .map_err(|error| EngineError::runtime(format!("worker:{}", error.code)))?;
+        let worker_runtime = WorkerRuntime::new(services, worker_mode, WorkerRuntimeOptions::default())
             .map_err(|error| EngineError::runtime(format!("worker:{}", error.code)))?;
         let worker_runtime = Arc::new(worker_runtime);
         let stop = CancellationToken::new();
@@ -820,8 +839,9 @@ async fn worker_main(runtime: Arc<WorkerRuntime>, stop: CancellationToken, gener
         let crashed = match outcome {
             Ok(Ok(())) => false,
             Ok(Err(error)) => {
-                tracing::error!(target: LOG_TARGET, "Worker loop crashed ({})", error.code);
-                record_error("worker", &error.code);
+                let code = worker_error_code(&error);
+                tracing::error!(target: LOG_TARGET, "Worker loop crashed ({code})");
+                record_error("worker", &code);
                 true
             }
             Err(join_error) => {
@@ -867,7 +887,7 @@ pub fn run_worker_until(deadline_epoch_ms: i64, kinds: Option<Vec<String>>) -> R
     };
     let runtime = runtime()?;
     let budget = (deadline_epoch_ms as f64 / 1000.0 - epoch_seconds()).max(0.0);
-    let mut task = runtime.spawn(async move { worker_runtime.run_until(deadline_epoch_ms, kinds).await });
+    let mut task = runtime.spawn(async move { worker_runtime.run_until(deadline_epoch_ms, kinds.as_deref()).await });
     let outcome = runtime.block_on(async {
         tokio::time::timeout(Duration::from_secs_f64(budget + 60.0), &mut task).await
     });
@@ -880,8 +900,11 @@ pub fn run_worker_until(deadline_epoch_ms: i64, kinds: Option<Vec<String>>) -> R
             record_error("worker", "run_until");
             Ok(WorkerRunReport::error())
         }
-        Ok(Ok(Err(error))) => Err(EngineError::runtime(format!("worker:{}", error.code))),
-        Ok(Ok(Ok(result))) => Ok(WorkerRunReport::from_dict(&result.as_dict())),
+        Ok(Ok(Err(error))) => Err(EngineError::runtime(format!("worker:{}", worker_error_code(&error)))),
+        Ok(Ok(Ok(result))) => match result.as_dict() {
+            Value::Object(dict) => Ok(WorkerRunReport::from_dict(&dict)),
+            _ => Ok(WorkerRunReport::error()),
+        },
     }
 }
 
@@ -1044,12 +1067,11 @@ fn telegram_state(settings: Option<&Settings>, worker: &str) -> &'static str {
     if !settings.telegram_configured() {
         return "signed_out";
     }
-    match wiring::vault_installed(settings) {
-        Err(_) => "disconnected",
-        Ok(false) => "signed_out",
-        Ok(true) if worker != "stopped" => "connected",
-        Ok(true) => "disconnected",
+    // Unlike Python, `vault_installed` cannot fail: an unreadable catalog reads as not installed (`signed_out`).
+    if !wiring::vault_installed(settings) {
+        return "signed_out";
     }
+    if worker != "stopped" { "connected" } else { "disconnected" }
 }
 
 // helpers --------------------------------------------------------------------------------------------------
