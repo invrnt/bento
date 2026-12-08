@@ -245,7 +245,8 @@ tool, either on GitHub-hosted runners (`release-build.yml`) or on your own machi
 7. **Check** `dist/release/X.Y.Z/REPORT.md`: every target present, `SHA256SUMS signed: yes`, no unsigned update
    manifest. Verify as a user would: `bento-release verify dist/release/X.Y.Z/vX.Y.Z`.
 8. **Publish** (explicit; see [Publishing](#publishing)).
-9. **Site**: update [`apps/site/site.config.json`](site.md#download-links) (see [After publishing](#after-publishing)).
+9. **Site**: nothing to do. Publishing triggers `site-deploy.yml`, which points the site at the new release and
+   deploys it (see [After publishing](#after-publishing)).
 
 ### Building on Windows and macOS
 
@@ -376,12 +377,12 @@ it is wrong, and run `publish` again; the tag stays.
 1. Open both release pages and check the asset list and the notes.
 2. Verify from a clean folder as a user: download `SHA256SUMS`, `SHA256SUMS.sig` and one installer and follow
    [verify downloads](../user/en/verify-downloads.md).
-3. Point the site buttons at the exact files: in `apps/site/site.config.json` set `release` to the tag and the
-   five desktop asset names (`windows-x64`: `Bento-X.Y.Z-Setup.exe`, `macos-arm64`: `Bento-X.Y.Z-arm64.dmg`,
-   `macos-x64`: `Bento-X.Y.Z-x64.dmg`, `linux-x64-deb`: the `.deb` name, `linux-x64-zip`:
-   `Bento-linux-x64-X.Y.Z.zip`) and `android.release` to the APK names, their SHA-256 values and
-   `SHA256SUMS-android-X.Y.Z.txt` ([site](site.md#download-links)). Run `npm test` in `apps/site`, commit and
-   deploy. Without this the buttons open the latest release page, which always works.
+3. Check that the **Site deploy** workflow (`site-deploy.yml`) ran for each published release and that
+   [bentocloud.app](https://bentocloud.app) links the new files. It reads the file names and the APK SHA-256 values
+   from the published releases (refusing an APK whose GitHub digest disagrees with `SHA256SUMS-android-X.Y.Z.txt`)
+   and deploys, so nothing is copied by hand ([site](site.md#download-links)). If it failed, rerun it with
+   `gh workflow run site-deploy.yml`. The committed `site.config.json` is only a fallback for local builds; refresh it
+   with `npm --prefix apps/site run sync-release` when convenient.
 4. Point the Arch recipe at the release: `packaging/arch/update-pkgbuild.sh X.Y.Z` downloads the release's
    `SHA256SUMS` and `SHA256SUMS.sig`, verifies the signature against `allowed_signers` and writes `pkgver` and the
    real SHA-256 of `Bento-linux-x64-X.Y.Z.tar.xz` into `packaging/arch/PKGBUILD` (pass the local release folder

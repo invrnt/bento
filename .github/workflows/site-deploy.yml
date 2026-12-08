@@ -1,0 +1,62 @@
+# Deploys bentocloud.app (apps/site) to Cloudflare Pages. It runs when a release is published, so the download
+# buttons and APK hashes follow every release, and when the site changes on main. It always deploys the site from
+# main and points it at the newest published vX.Y.Z and android-vX.Y.Z releases (scripts/sync-release.mjs).
+# The only secret is a Cloudflare token limited to Pages: Edit, in the `site-deploy` environment. No signing key.
+# See docs/dev/site.md.
+name: Site deploy
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths:
+      - "apps/site/**"
+      - ".github/workflows/site-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-deploy
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "24"
+
+jobs:
+  deploy:
+    name: Deploy bentocloud.app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: site-deploy
+      url: https://bentocloud.app
+    steps:
+      # A release event checks out the tag by default; the site always deploys from main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Point the downloads at the newest published releases
+        working-directory: apps/site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/sync-release.mjs
+      - name: Test
+        working-directory: apps/site
+        run: npm test
+      - name: Build, deploy and ping IndexNow
+        working-directory: apps/site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          node scripts/build.mjs --production &&
+          node scripts/check-placeholders.mjs &&
+          npx --yes wrangler@4.151.3 pages deploy --branch main &&
+          node scripts/indexnow.mjs
