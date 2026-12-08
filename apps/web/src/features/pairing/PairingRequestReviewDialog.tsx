@@ -1,0 +1,98 @@
+import { CircleCheck, MonitorSmartphone, TriangleAlert } from "lucide-react";
+import type { ApiClient } from "../../api/client";
+import type { PairingRequest } from "../../api/pairing";
+import { Button } from "../../components/Button";
+import { Callout } from "../../components/Callout";
+import { Dialog } from "../../components/Dialog";
+import { LoadingState } from "../../components/States";
+import { t } from "../../i18n/dictionary";
+import { deviceDisplayName } from "../devices/deviceLabels";
+import { tf } from "../onboarding/format";
+import { SasEmojis, SasHint } from "./SasEmojis";
+import { reviewProblemKey, reviewStatus, usePairingRequestReview } from "./usePairingRequests";
+
+/** "¿Añadir «…»?" for a join request: the emojis to compare, then approve or reject. */
+export function PairingRequestReviewDialog({
+  client,
+  onClose,
+  pollIntervalMs,
+  request,
+}: {
+  client: ApiClient;
+  onClose: (handled: boolean) => void;
+  pollIntervalMs: number;
+  request: PairingRequest;
+}) {
+  const review = usePairingRequestReview(client, request, pollIntervalMs, () => onClose(true));
+  const { acting, decide, failure, loading, pairing } = review;
+  const name = deviceDisplayName(request.device_name, request.platform);
+  const state = pairing?.state;
+  const { done, ended, working } = reviewStatus(state);
+
+  return (
+    <Dialog
+      actions={
+        done ? (
+          <Button data-autofocus onClick={() => onClose(true)} variant="primary">
+            {t("hostPair.done")}
+          </Button>
+        ) : ended ? (
+          <Button data-autofocus onClick={() => onClose(true)} variant="primary">
+            {t("common.close")}
+          </Button>
+        ) : (
+          <>
+            <Button
+              disabled={acting !== null || loading || working}
+              loading={acting === "reject"}
+              onClick={() => void decide(false)}
+            >
+              {t("hostPair.approve.reject")}
+            </Button>
+            <Button
+              data-autofocus
+              disabled={acting !== null || loading || working || !pairing?.sas}
+              loading={acting === "approve" || working}
+              onClick={() => void decide(true)}
+              variant="primary"
+            >
+              {t("hostPair.approve.accept")}
+            </Button>
+          </>
+        )
+      }
+      icon={<MonitorSmartphone />}
+      onOpenChange={(open) => !open && onClose(done)}
+      open
+      size="md"
+      title={tf("hostPair.approve.title", { name })}
+    >
+      <div aria-live="polite" className="grid gap-4">
+        {loading ? <LoadingState label={t("pairReq.loading")} /> : null}
+        {!loading && pairing?.sas && !done && !ended ? (
+          <>
+            <p className="text-center text-base text-ink-muted">{t("hostPair.approve.body")}</p>
+            <SasEmojis emojis={pairing.sas} />
+            <SasHint />
+          </>
+        ) : null}
+        {done ? (
+          <Callout icon={<CircleCheck />} role="status" title={t("hostPair.completed.title")} tone="success">
+            {tf("hostPair.completed.body", { name })}
+          </Callout>
+        ) : null}
+        {pairing && ended && state !== "rejected" ? (
+          // Includes `pairing_request_taken`: someone answered first, maybe not one of this person's devices.
+          <Callout icon={<TriangleAlert />} role="alert" title={t("hostPair.failed.title")} tone="danger">
+            {t(state === "expired" ? "pairReq.expired" : reviewProblemKey(pairing.error?.code))}
+          </Callout>
+        ) : null}
+        {failure ? (
+          <Callout role="alert" tone="danger">
+            {t(failure)}
+          </Callout>
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}
