@@ -42,6 +42,10 @@ class BlobCipherPort(Protocol):
         """b64url SHA-256 of the v2 header these params produce (`cipher_header_sha256` of the blob ref)."""
         ...
 
+    async def read_header_digest(self, source: Path) -> str | None:
+        """`header_digest` of the v2 header that starts the ciphertext file `source`; `None` for legacy v1."""
+        ...
+
     async def decrypt_file(
         self, source: Path, destination: Path, *, keyring: VaultKeyring, expected_header_sha256: str | None = None
     ) -> str:

@@ -75,6 +75,9 @@ class NoCatalog:
     async def get(self, blob_id: str) -> BlobRef | None:
         return None
 
+    async def pin_cipher_header(self, blob_id: str, cipher_header_sha256: str) -> bool:
+        return False
+
 
 class World:
     def __init__(self, tmp_path: Path) -> None:

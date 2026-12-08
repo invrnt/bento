@@ -180,6 +180,22 @@ def test_local_blob_refs_are_ignored_until_they_become_remote_with_parts_folded(
     assert set(update_only) == {"parts", "asset_id", "kind"} and len(update_only["parts"]) == 3
 
 
+def test_pinning_a_missing_cipher_header_is_local_and_never_overwrites(factory: sessionmaker[Session]) -> None:
+    async def scenario() -> None:
+        await SQLiteAssetRepository(factory).add(make_asset("asset_1"))
+        catalog = SQLiteBlobRefCatalog(factory, FixedClock())
+        await catalog.add(remote_blob("asset_1"))
+        clear(factory)
+        assert await catalog.pin_cipher_header("blob_1", "h" * 43) is True
+        assert await catalog.pin_cipher_header("blob_1", "x" * 43) is False
+        assert await catalog.pin_cipher_header("blob_missing", "h" * 43) is False
+        stored = await catalog.get("blob_1")
+        assert stored is not None and stored.encryption.cipher_header_sha256 == "h" * 43
+
+    asyncio.run(scenario())
+    assert ops(factory) == []
+
+
 def test_deleting_blob_refs_purges_only_remote_ones(factory: sessionmaker[Session]) -> None:
     async def scenario() -> None:
         await SQLiteAssetRepository(factory).add(make_asset("asset_1"))

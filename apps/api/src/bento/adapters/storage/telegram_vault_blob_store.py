@@ -98,6 +98,10 @@ class UploadSessionStorePort(Protocol):
 class BlobRefLookupPort(Protocol):
     async def get(self, blob_id: str) -> BlobRef | None: ...
 
+    async def pin_cipher_header(self, blob_id: str, cipher_header_sha256: str) -> bool:
+        """Store the header digest of a ref that has none (local only, no sync op); never overwrite a set one."""
+        ...
+
 
 @runtime_checkable
 class PartBatchUploader(Protocol):
@@ -285,15 +289,19 @@ class TelegramVaultBlobStore:
             expected = sum(part.size_bytes for part in blob_ref.parts)
             if await asyncio.to_thread(lambda: ciphertext.stat().st_size) != expected:
                 raise IntegrityError("blob")
+            pinned = await self._pinned_header(blob_ref)
             digest = await self._cipher.decrypt_file(
-                ciphertext,
-                destination,
-                keyring=context.keyring,
-                expected_header_sha256=blob_ref.encryption.cipher_header_sha256,
+                ciphertext, destination, keyring=context.keyring, expected_header_sha256=pinned
             )
-        if blob_ref.sha256 is not None and digest != blob_ref.sha256:
-            destination.unlink(missing_ok=True)
-            raise IntegrityError("blob")
+            if blob_ref.sha256 is not None and digest != blob_ref.sha256:
+                destination.unlink(missing_ok=True)
+                raise IntegrityError("blob")
+            if pinned is None and blob_ref.sha256 is not None:
+                # Every segment authenticated and the plaintext is the expected content: pin this ciphertext's
+                # header so later range reads (which never see the plaintext sha256) reject a swapped file.
+                header_digest = await self._cipher.read_header_digest(ciphertext)
+                if header_digest is not None:
+                    await self._catalog.pin_cipher_header(blob_ref.id, header_digest)
         return destination
 
     async def read_range(self, blob_ref: BlobRef, start: int, length: int) -> bytes:
@@ -320,7 +328,7 @@ class TelegramVaultBlobStore:
             start=start,
             length=length,
             keyring=context.keyring,
-            expected_header_sha256=blob_ref.encryption.cipher_header_sha256,
+            expected_header_sha256=await self._pinned_header(blob_ref),
         )
 
     async def delete(self, blob_id: str) -> None:
@@ -335,6 +343,13 @@ class TelegramVaultBlobStore:
         await self._sessions.delete_for_blob(blob_ref.id)
 
     # Internals
+
+    async def _pinned_header(self, blob_ref: BlobRef) -> str | None:
+        """The ref's header digest, or the one a full download backfilled for a ref synced before the field existed."""
+        if blob_ref.encryption.cipher_header_sha256 is not None:
+            return blob_ref.encryption.cipher_header_sha256
+        stored = await self._catalog.get(blob_ref.id)
+        return stored.encryption.cipher_header_sha256 if stored is not None else None
 
     async def _download_part(self, part: RemotePart, destination: Path, *, fast_lane: bool) -> Path:
         if fast_lane and isinstance(self._parts, FastLanePartDownloader):

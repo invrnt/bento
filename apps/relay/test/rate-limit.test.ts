@@ -143,6 +143,39 @@ describe("per-nameplate connection limit", () => {
     host.close();
   });
 
+  it("does not charge opens of a taken nameplate, so open spam cannot block the real join", async () => {
+    const nameplate = freshNameplate();
+    const host = await openHost(nameplate);
+    for (let i = 0; i < NAMEPLATE_ATTEMPT_LIMIT * 2; i += 1) {
+      await expectError(await connect(nameplate, "host", randomIp()), "nameplate_taken");
+      await expectError(await connect(nameplate, "guest", randomIp(), "open"), "nameplate_taken");
+    }
+    const attempts = await runInDurableObject(roomStub(nameplate), (_instance, ctx) =>
+      ctx.storage.kv.get<AttemptWindow>(ATTEMPTS_KEY),
+    );
+    expect(attempts?.count).toBe(1);
+
+    const guest = await connect(nameplate, "guest", randomIp());
+    expect(await guest.nextJson()).toMatchObject({ type: "welcome", role: "guest" });
+    expect(await guest.nextJson()).toEqual({ type: "peer_joined" });
+    expect(await host.nextJson()).toEqual({ type: "peer_joined" });
+    host.close();
+    guest.close();
+  });
+
+  it("still charges every join attempt against a live room", async () => {
+    const nameplate = freshNameplate();
+    const host = await openHost(nameplate);
+    // Wrong-role joins against the live room (room_not_found) spend the budget like any join.
+    for (let i = 1; i < NAMEPLATE_ATTEMPT_LIMIT; i += 1) {
+      await expectError(await connect(nameplate, "host", randomIp(), "join"), "room_not_found");
+    }
+    await expectError(await connect(nameplate, "guest", randomIp()), "rate_limited");
+    // Opens are still refused for free while the room lives.
+    await expectError(await connect(nameplate, "host", randomIp()), "nameplate_taken");
+    host.close();
+  });
+
   it("keeps counting across room expiry so a nameplate cannot be squatted again at once", async () => {
     const nameplate = freshNameplate();
     const stub = roomStub(nameplate);

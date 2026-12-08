@@ -139,6 +139,9 @@ class StreamingBlobCipher:
     def header_digest(self, params: BlobCipherParams) -> str:
         return blob_header_digest(encode_blob_header(params))
 
+    async def read_header_digest(self, source: Path) -> str | None:
+        return await asyncio.to_thread(self._read_header_digest, Path(source))
+
     def ciphertext_size(self, plaintext_size: int, segment_size: int = DEFAULT_SEGMENT_SIZE) -> int:
         if plaintext_size < 0:
             raise ValidationFailedError("Plaintext size cannot be negative")
@@ -269,6 +272,13 @@ class StreamingBlobCipher:
             if reader.read(1):
                 raise IntegrityError("blob")
         return digest.hexdigest()
+
+    def _read_header_digest(self, source: Path) -> str | None:
+        with source.open("rb") as reader:
+            raw = _read_up_to(reader, HEADER_SIZE)
+        if raw[: len(BLOB_V2_MAGIC)] != BLOB_V2_MAGIC:
+            return None
+        return blob_header_digest(_parse_header(raw).raw)
 
     def _decrypt_v1(self, reader: BinaryIO, destination: Path) -> str:
         try:

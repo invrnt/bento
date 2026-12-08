@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from tests.integration.telegram_vault.support import VaultDevice, make_vault_device
 
+from bento.adapters.media.catalog import SQLiteBlobRefCatalog
 from bento.adapters.storage.telegram_vault_blob_store import (
     MAX_PART_BYTES,
     PREMIUM_MAX_PART_BYTES,
@@ -346,3 +347,51 @@ def test_ciphertext_is_bound_to_its_blob_ref_by_the_header_digest(tmp_path: Path
         assert await store.read_range(ref, 0, 16) == video.read_bytes()[:16]
 
     run(scenario())
+
+
+def test_a_full_download_pins_the_header_of_a_ref_synced_without_one(tmp_path: Path) -> None:
+    """A NULL-digest ref gets the digest of the ciphertext it fully authenticated, so range reads catch swaps."""
+
+    async def scenario() -> None:
+        device = await _ready_device(tmp_path)
+        store = device.blob_store(part_size_bytes=64 * 1024)
+        catalog = SQLiteBlobRefCatalog(device.sessions, device.clock)
+        video, video_meta = _source(tmp_path, 40_000, "video.mp4")
+        other, other_meta = _source(tmp_path, 40_000, "other.mp4")
+        ref = await store.store(str(video), asset_id=None, kind=BlobKind.ORIGINAL, metadata=video_meta)
+        other_ref = await store.store(str(other), asset_id=None, kind=BlobKind.ORIGINAL, metadata=other_meta)
+        digest = ref.encryption.cipher_header_sha256
+        legacy = replace(ref, encryption=replace(ref.encryption, cipher_header_sha256=None))
+        await catalog.add(legacy)
+        swapped = replace(legacy, parts=other_ref.parts)
+
+        # Before the backfill a swap is invisible to range reads (no plaintext sha256 to compare).
+        assert await store.read_range(swapped, 0, 16) == other.read_bytes()[:16]
+        # A swapped full download fails the plaintext sha256 and pins nothing.
+        with pytest.raises(IntegrityError):
+            await store.download(swapped, tmp_path / "swapped.bin")
+        assert (await _stored_header(catalog, ref.id)) is None
+
+        await store.download(legacy, tmp_path / "video.out")
+        assert (tmp_path / "video.out").read_bytes() == video.read_bytes()
+        assert (await _stored_header(catalog, ref.id)) == digest
+
+        # The in-memory ref still says NULL; the store uses the pinned digest.
+        assert await store.read_range(legacy, 0, 16) == video.read_bytes()[:16]
+        with pytest.raises(IntegrityError) as raised:
+            await store.read_range(swapped, 0, 16)
+        assert raised.value.details["what"] == "blob_header"
+        with pytest.raises(IntegrityError):
+            await store.download(swapped, tmp_path / "swapped.bin")
+
+        # A set digest is never overwritten.
+        assert await catalog.pin_cipher_header(ref.id, other_ref.encryption.cipher_header_sha256 or "") is False
+        assert (await _stored_header(catalog, ref.id)) == digest
+
+    run(scenario())
+
+
+async def _stored_header(catalog: SQLiteBlobRefCatalog, blob_id: str) -> str | None:
+    stored = await catalog.get(blob_id)
+    assert stored is not None
+    return stored.encryption.cipher_header_sha256
