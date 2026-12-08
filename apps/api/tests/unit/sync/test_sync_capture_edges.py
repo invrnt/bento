@@ -81,7 +81,7 @@ def test_bulk_deletes_committed_without_a_flush_are_purged(factory: sessionmaker
 
     assert ops(factory) == [("folder", "folder_1", "purge", {})]
     with session_scope(factory) as session:
-        assert session.get(SyncPurgedModel, ("folder", "folder_1")) is not None
+        assert session.get(SyncPurgedModel, ("personal", "folder", "folder_1")) is not None
 
 
 def test_a_rollback_drops_its_ops_and_its_pending_bulk_changes(factory: sessionmaker[Session]) -> None:
@@ -104,7 +104,7 @@ def test_a_rollback_drops_its_ops_and_its_pending_bulk_changes(factory: sessionm
     with session_scope(factory) as check:
         assert check.get(FolderModel, "folder_1") is not None
         assert check.get(FolderModel, "folder_2") is None
-        assert check.get(SyncPurgedModel, ("folder", "folder_1")) is None
+        assert check.get(SyncPurgedModel, ("personal", "folder", "folder_1")) is None
 
 
 def test_bulk_album_item_deletes_are_published_as_removals(factory: sessionmaker[Session]) -> None:
