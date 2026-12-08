@@ -157,12 +157,13 @@ Mitigations: a new-device review prompt, and the option to exclude unknown devic
 1. File sizes and upload timing are visible to Telegram; there is no padding.
 2. Key rotation does not re-encrypt old data. Removed devices keep read access to everything uploaded before their
    removal, as long as they can reach the account.
-3. A new recovery code does not rotate vault keys.
+3. A new recovery code does not rotate vault keys ([#153](https://github.com/invrnt/bento/issues/153)).
 4. Sync has no hash chain, so Telegram or any account session can drop messages undetected (denial of service and
    rollback of recent changes, not disclosure).
 5. Approving a device grants it a full Telegram account session. Pairing is vulnerable to "scan my code" social
    engineering, and in the fallback flow to careless emoji confirmation.
-6. Headless and file-mode installs keep the wrapping key next to the data. Backups of the data folder are sensitive.
+6. Headless and file-mode installs keep the wrapping key next to the data. Backups of the data folder are sensitive
+   ([#155](https://github.com/invrnt/bento/issues/155)).
 7. Availability depends entirely on Telegram: no SLA, possible bans, possible revocation of the API id, and account
    deletion after inactivity.
 8. Desktop builds for Windows and macOS are not code-signed yet; verify them with the signed `SHA256SUMS`.
