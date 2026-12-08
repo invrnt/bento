@@ -1,0 +1,34 @@
+//! Port of `bento/interfaces/http`. Module tree mirrors the Python package 1:1 (docs/architecture/rust-migration.md).
+#![allow(dead_code, unused_imports, unused_variables)]
+
+pub mod export_openapi;
+pub mod host_resources;
+#[path = "main.rs"]
+pub mod main_module;
+pub mod qr;
+pub mod request_guard;
+pub mod routes;
+pub mod routes_account;
+pub mod routes_activity;
+pub mod routes_addons;
+pub mod routes_android;
+pub mod routes_assets;
+pub mod routes_backup;
+pub mod routes_common;
+pub mod routes_content;
+pub mod routes_dev;
+pub mod routes_devices;
+pub mod routes_drive;
+pub mod routes_drive_paths;
+pub mod routes_events;
+pub mod routes_jobs;
+pub mod routes_pairing;
+pub mod routes_photos;
+pub mod routes_search;
+pub mod routes_settings;
+pub mod routes_smart_search;
+pub mod routes_sync;
+pub mod routes_system;
+pub mod routes_telegram;
+pub mod routes_trash;
+pub mod routes_vault;

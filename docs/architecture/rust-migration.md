@@ -1,0 +1,129 @@
+# Rust migration of the backend
+
+Status: in progress on `feature/rust-migration`. Owner decision 2026-12-08. The Python backend
+(`apps/api/src/bento`, ~58k lines) is ported to Rust in `apps/engine` (Cargo workspace). Goals: one process instead of
+three (API + worker as tokio tasks), ~20-40 MB RSS for the headless daemon instead of ~220 MB, a single static-ish
+binary, and later an Android engine through uniffi instead of Chaquopy. Python stays the reference until the Rust engine
+passes the differential suite; Juan validates the app end to end after the last wave.
+
+## Invariants (must not change)
+
+- HTTP API: byte-compatible with `apps/engine/contracts/openapi.json` (exported from Python at the branch point; same
+  paths, methods, status codes, JSON field names, error model `docs/api/error-model.md`). The web, desktop and Android
+  clients are not changed.
+- On-disk data: open an existing `DATA_DIR` created by Python (SQLite schema at Alembic head `0015_spaces`, blob cache,
+  `secure/`, settings files) without migration of user data.
+- Wire formats: everything stored in Telegram (vault, sync log, envelopes, thumbnail packs, stream AEAD segments) and
+  the pairing protocol (SPAKE2 Ed25519 group, confirmations, relay messages) are bit-identical. Checked with conformance
+  vectors exported from Python (`apps/engine/conformance/`).
+- Telegram session: reuse the Telethon session (auth key, DC) so devices do not sign in again.
+- Security rules of AGENTS.md: loopback only, no secrets in logs, path/MIME validation.
+
+## Layout
+
+| Python | Rust crate | Notes |
+|---|---|---|
+| `domain/` | `bento-domain` | no IO, no async |
+| `ports/` | `bento-ports` | traits |
+| `adapters/` | `bento-adapters` | one module dir per adapter package |
+| `application/` | `bento-application` | depends on domain + ports only |
+| `infrastructure/` | `bento-infrastructure` | composition root (`services.rs`), settings, runtime |
+| `interfaces/http/` | `bento-http` | axum |
+| `interfaces/worker/` | `bento-worker` | tokio tasks in the same process |
+| `interfaces/cli/` + `interfaces/desktop/` | `bento-cli` | bins `bento` and `bento-sidecar` (drop-in for the desktop) |
+| `interfaces/android/` | `bento-ffi` | uniffi (later wave) |
+
+## Porting conventions (every agent follows these, so modules written in parallel fit together)
+
+1. **Paths mirror Python 1:1.** `bento/<layer>/a/b.py` → `<crate>/src/a/b.rs`; a package `a/` → `a/mod.rs` (its
+   `__init__.py` content and `pub mod` lines for its children). `main.py` is `main.rs` declared as
+   `#[path = "main.rs"] pub mod main_module;`. The crate `lib.rs` files are owned by the orchestrator; the `mod.rs` of a
+   package belongs to the agent that owns that package.
+2. **Names mirror Python.** Class `FooBar` → `FooBar`; function/method `do_it` → `do_it`; constant `MAX_X` → `MAX_X`;
+   module-level function stays a free function. Cross-module references use the full path of the Python import, e.g.
+   `from bento.application.sync.engine import SyncEngine` → `use bento_application::sync::engine::SyncEngine;`.
+   Reserved words get raw identifiers (`r#type`) or a trailing underscore for fields (`type_`) with
+   `#[serde(rename = "type")]`.
+3. **Types.** `@dataclass` → `struct` with `pub` fields, `#[derive(Debug, Clone, PartialEq)]` (+ `Serialize,
+   Deserialize` when it crosses JSON/SQLite/Telegram; `Eq/Hash` when used as keys). `str` → `String`, `int` → `i64`
+   (sizes/counters `i64` too, to match SQLite), `float` → `f64`, `bytes` → `Vec<u8>`, `X | None` → `Option<X>`,
+   `list` → `Vec`, `dict[str, Any]` → `serde_json::Map<String, Value>`, `datetime` → `chrono::DateTime<Utc>`, `Path` →
+   `PathBuf`, `StrEnum` → `enum` with `#[serde(rename_all = "snake_case")]` or explicit renames to the exact Python
+   strings plus `fn as_str(&self) -> &'static str` and `FromStr`. Keyword-only args with defaults → a `…Options`
+   struct with `Default`, or plain params when there are ≤ 3.
+4. **Async.** A function/method is `async` in Rust iff it is `async def` in Python. Traits for ports are
+   `#[async_trait::async_trait] pub trait FooPort: Send + Sync`, injected as `Arc<dyn FooPort>`. Python
+   `asyncio.to_thread(f)` → `tokio::task::spawn_blocking`. `asyncio.Event/Lock/Queue` → tokio equivalents.
+5. **Errors.** `bento_domain::errors::DomainError { code: String, message: String, details: serde_json::Map<String,
+   Value> }` implements `std::error::Error`. Each Python subclass `FooError(DomainError)` → a constructor
+   `DomainError::foo(...)` (snake_case of the class name without `Error`, e.g. `DomainError::asset_not_found(id)`) and
+   a `pub const FOO: &str` code; callers match on `err.code`. Other exception classes defined in a module become a
+   `thiserror` enum/struct in that module, with `impl From<…> for DomainError` when Python let them surface as domain
+   errors. Fallible functions return `Result<T, DomainError>` unless the module defines its own error. No panics for
+   expected failures; no `unwrap()` outside tests and invariants that cannot fail.
+6. **Persistence.** SQLite through `rusqlite` (bundled; FTS5 enabled; `sqlite-vec` registered at connection open).
+   `bento_adapters::db` owns the `Database` handle (connection pool, `with_conn`, `transaction`, pragmas, schema
+   creation/upgrade, the Alembic revision check). Repositories take `&Database`/`Database` (cheap `Clone`). Async code
+   calls blocking DB work through `spawn_blocking` where Python awaited it.
+7. **Logging.** `tracing` with the same messages and levels; never log secrets (see AGENTS.md).
+8. **Tests.** Port the Python unit tests of the module you own into `#[cfg(test)] mod tests` at the bottom of the same
+   file (or `tests/` helpers in your own module dir). Use the conformance vectors for crypto and wire formats.
+9. **Dependencies.** Only what `apps/engine/Cargo.toml` `[workspace.dependencies]` and your crate's `Cargo.toml` list.
+   Need another crate? Say so in your report; do not edit `Cargo.toml` or `lib.rs`.
+10. **Comments.** Keep the useful Python docstrings as `///` docs; no "ported from" noise beyond the file header.
+
+## Waves
+
+| Wave | When | Content |
+|---|---|---|
+| 0 | done | workspace, crate skeleton mirroring Python, pinned dependencies, `contracts/openapi.json`, this document |
+| 1 | 2026-12-08 | ~27 writing agents in parallel, ownership below; nobody compiles |
+| 2 | after wave 1 | orchestrator runs `cargo check`/`cargo test` in bursts; fix agents per crate in parallel; repeat |
+| 3 | next | differential suite: Python `tests/api` against the Rust server (base-URL mode); mixed Python/Rust devices in one vault; desktop sidecar swap; packaging; CI job |
+| 4 | next | Android engine through uniffi (replaces Chaquopy), emulator journeys |
+| 5 | last | RAM/size measurements (node01), docs, Juan's end-to-end test, decision to remove Python |
+
+## Wave 1 ownership
+
+Each agent owns the Rust files that mirror the Python paths listed (and nothing else).
+
+| Agent | Python source it ports |
+|---|---|
+| A01 | `domain/`: account, activity, asset_sources, assets, backup, device, devices, drive_paths, drive, errors, events, exif, file_io, filenames, imports, indexing, jobs, manifest, media_buckets, pairing, photo_layout, photos, photo_time |
+| A02 | `domain/`: search, search_parser, search_scoring, search_terms, security, settings, settings_registry, smart_search, spaces, storage, sync, sync_codec, sync_index, sync_merge, sync_state, telegram, thumbnail_pack, trash, vault |
+| A03 | `ports/` (all) |
+| A04 | `adapters/security/` + conformance vectors exporter (`apps/api/scripts/export_conformance.py` → `apps/engine/conformance/*.json`) |
+| A05 | `adapters/db/`, `adapters/repositories/`, `adapters/jobs/`, `adapters/settings/`, `adapters/manifest/`, `infrastructure/db/` + `bento-adapters/src/db/schema.sql` (Alembic head) |
+| A06 | `adapters/storage/`, `adapters/backup/` |
+| A07 | `adapters/sync/` |
+| A08 | `adapters/search/`, `adapters/text/` |
+| A09 | `adapters/media/`, `adapters/ocr/`, `adapters/embeddings/` |
+| A10 | `adapters/models/`, `adapters/runtime/`, `infrastructure/models/`, `infrastructure/embedding_setup.py`, `infrastructure/runtime.py` |
+| A11 | `adapters/telegram_mtproto/`, `infrastructure/mtproto/`, `infrastructure/telegram/` (grammers) + gap report |
+| A12 | `adapters/fake_telegram/` |
+| A13 | `adapters/pairing/`, `adapters/android/`, `infrastructure/loopback.py`, `infrastructure/parent_watch.py` |
+| A14 | `application/sync/`, `application/events.py`, `application/jobs.py`, `application/activity.py`, `application/work_budget.py` |
+| A15 | `application/pairing/`, `application/devices.py`, `application/account.py` |
+| A16 | `application/vault.py`, `application/trash.py`, `application/sharing.py`, `application/inbox.py`, `application/telegram_import.py`, `application/spaces.py` |
+| A17 | `application/backup.py` (or `backup/` if split upstream), `application/photos.py`, `photo_placement.py`, `photo_selection.py`, `photo_versions.py` |
+| A18 | `application/smart_search/`, `application/search/` |
+| A19 | `application/indexing/`, `ingestion/`, `media/`, `thumbnail_packs.py`, `storage_pipeline.py`, `storage_maintenance.py`, `infrastructure/storage_pipeline.py`, `infrastructure/storage/` |
+| A20 | `application/settings.py`, `content.py`, `content_imports.py`, `upload.py`, `drive.py`, `drive_paths.py`, `infrastructure/settings.py` |
+| A21 | `infrastructure/services.py` (composition root) + `interfaces/worker/` |
+| A22 | `interfaces/http/`: main, request_guard, host_resources, qr, export_openapi, routes, routes_common, routes_account, routes_activity, routes_addons, routes_android, routes_assets, routes_backup, routes_content, routes_dev, routes_devices |
+| A23 | `interfaces/http/`: routes_drive, routes_drive_paths, routes_events, routes_jobs, routes_pairing, routes_photos, routes_search, routes_settings, routes_smart_search, routes_sync, routes_system, routes_telegram, routes_trash, routes_vault |
+| A24 | `interfaces/cli/` core (app, catalog, client, completion, context, daemon, errors, local_files, main, output, paths, profiles, qr, target, transfer, `__main__`) + `interfaces/desktop/` + `src/bin/*.rs` |
+| A25 | `interfaces/cli/i18n.py` + `cli/commands/`: `__init__`, common, account, addons, agent, backup, devices, drive |
+| A26 | `cli/commands/`: pairing, photos, runtime, search, settings, setup, sync, telegram, transfer_cmds, trash, vault |
+| A27 | `interfaces/android/` → `bento-ffi` (uniffi surface equivalent to `engine.py`) |
+
+Shared seams decided here:
+
+- `bento_http::main_module::AppState` (A22) is the axum state: `Arc<bento_infrastructure::services::Services>` plus
+  runtime settings and the request-guard tokens. A23 routers are `pub fn router() -> axum::Router<AppState>` per
+  `routes_*` module, merged by A22 in `routes.rs`.
+- `bento_infrastructure::services::Services` (A21) holds every application service and adapter as fields named like
+  the Python container attributes.
+- Single process: `bento daemon run` / `bento-sidecar api` start the HTTP server and the worker loops as tokio tasks
+  in one runtime (`bento_worker::runtime::WorkerRuntime`). `bento-sidecar` keeps the Python CLI surface (`api`,
+  `worker`, `migrate`, `probe`) so the desktop can swap binaries in wave 3.

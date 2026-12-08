@@ -1,0 +1,32 @@
+[package]
+name = "bento-worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autobins = false
+
+[dependencies]
+bento-domain = { path = "../bento-domain" }
+bento-ports = { path = "../bento-ports" }
+bento-adapters = { path = "../bento-adapters" }
+bento-application = { path = "../bento-application" }
+bento-infrastructure = { path = "../bento-infrastructure" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+rand = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

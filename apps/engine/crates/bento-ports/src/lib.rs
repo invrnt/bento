@@ -1,0 +1,31 @@
+//! Port of `bento/ports`. Module tree mirrors the Python package 1:1 (docs/architecture/rust-migration.md).
+#![allow(dead_code, unused_imports, unused_variables)]
+
+pub mod activity;
+pub mod backup;
+pub mod blob_store;
+pub mod content;
+pub mod device;
+pub mod drive_paths;
+pub mod imports;
+pub mod inbox;
+pub mod indexing;
+pub mod ingestion;
+pub mod jobs;
+pub mod key_store;
+pub mod manifest;
+pub mod media;
+pub mod models;
+pub mod pairing;
+pub mod providers;
+pub mod repositories;
+pub mod search;
+pub mod security;
+pub mod settings;
+pub mod spaces;
+pub mod storage_maintenance;
+pub mod sync;
+pub mod telegram;
+pub mod thumbnail_packs;
+pub mod trash;
+pub mod vault;

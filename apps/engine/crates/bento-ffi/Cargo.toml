@@ -1,0 +1,32 @@
+[package]
+name = "bento-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autobins = false
+
+[dependencies]
+bento-domain = { path = "../bento-domain" }
+bento-ports = { path = "../bento-ports" }
+bento-adapters = { path = "../bento-adapters" }
+bento-application = { path = "../bento-application" }
+bento-infrastructure = { path = "../bento-infrastructure" }
+bento-http = { path = "../bento-http" }
+bento-worker = { path = "../bento-worker" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uniffi = { workspace = true }
+parking_lot = { workspace = true }
+once_cell = { workspace = true }
+regex = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

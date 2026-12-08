@@ -1,0 +1,45 @@
+[package]
+name = "bento-http"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autobins = false
+
+[dependencies]
+bento-domain = { path = "../bento-domain" }
+bento-ports = { path = "../bento-ports" }
+bento-adapters = { path = "../bento-adapters" }
+bento-application = { path = "../bento-application" }
+bento-infrastructure = { path = "../bento-infrastructure" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tokio-stream = { workspace = true }
+tracing = { workspace = true }
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+once_cell = { workspace = true }
+base64 = { workspace = true }
+hex = { workspace = true }
+subtle = { workspace = true }
+rand = { workspace = true }
+url = { workspace = true }
+percent-encoding = { workspace = true }
+mime_guess = { workspace = true }
+tokio-tungstenite = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

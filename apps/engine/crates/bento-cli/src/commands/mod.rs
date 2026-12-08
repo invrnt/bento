@@ -1,0 +1,19 @@
+//! Port of `bento/interfaces/cli/commands/`.
+pub mod account;
+pub mod addons;
+pub mod agent;
+pub mod backup;
+pub mod common;
+pub mod devices;
+pub mod drive;
+pub mod pairing;
+pub mod photos;
+pub mod runtime;
+pub mod search;
+pub mod settings;
+pub mod setup;
+pub mod sync;
+pub mod telegram;
+pub mod transfer_cmds;
+pub mod trash;
+pub mod vault;

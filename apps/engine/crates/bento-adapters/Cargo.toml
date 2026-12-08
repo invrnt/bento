@@ -1,0 +1,70 @@
+[package]
+name = "bento-adapters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autobins = false
+
+[dependencies]
+bento-domain = { path = "../bento-domain" }
+bento-ports = { path = "../bento-ports" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tokio-stream = { workspace = true }
+tracing = { workspace = true }
+regex = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true }
+base64 = { workspace = true }
+hex = { workspace = true }
+subtle = { workspace = true }
+zeroize = { workspace = true }
+sha2 = { workspace = true }
+hmac = { workspace = true }
+hkdf = { workspace = true }
+aes-gcm = { workspace = true }
+x25519-dalek = { workspace = true }
+spake2 = { workspace = true }
+rand = { workspace = true }
+rusqlite = { workspace = true }
+sqlite-vec = { workspace = true }
+image = { workspace = true }
+kamadak-exif = { workspace = true }
+pdfium-render = { workspace = true }
+libheif-rs = { workspace = true, optional = true }
+reqwest = { workspace = true }
+tokio-tungstenite = { workspace = true }
+url = { workspace = true }
+percent-encoding = { workspace = true }
+mime_guess = { workspace = true }
+walkdir = { workspace = true }
+notify = { workspace = true }
+fs4 = { workspace = true }
+sysinfo = { workspace = true }
+dirs = { workspace = true }
+grammers-client = { workspace = true }
+grammers-session = { workspace = true }
+grammers-mtsender = { workspace = true }
+grammers-tl-types = { workspace = true }
+unicode-normalization = { workspace = true }
+qrcode = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
+
+[features]
+default = ["heif"]
+heif = ["dep:libheif-rs"]
