@@ -5,8 +5,6 @@ import { Button } from "../../components/Button";
 import { CheckboxBox } from "../../components/Checkbox";
 import { IconButton } from "../../components/IconButton";
 import { t } from "../../i18n/dictionary";
-import { cx } from "../../lib/cx";
-import { listColumns } from "./driveBrowserModel";
 
 export function SelectAllBar({
   allVisibleSelected,
@@ -42,25 +40,6 @@ export function SelectAllBar({
       <span className="text-sm tabular-nums text-ink-subtle">
         {count} {t(count === 1 ? "drive.count.one" : "drive.count.many")}
       </span>
-    </div>
-  );
-}
-
-export function ListHeader() {
-  return (
-    <div
-      aria-hidden="true"
-      className={cx(
-        "hidden h-9 items-center gap-3 border-b border-line px-3 text-xs font-medium text-ink-subtle sm:grid",
-        listColumns,
-      )}
-    >
-      <span />
-      <span className="pl-12">{t("drive.column.name")}</span>
-      <span className="hidden sm:block">{t("drive.column.kind")}</span>
-      <span className="hidden text-right sm:block">{t("drive.column.size")}</span>
-      <span className="hidden lg:block">{t("drive.column.modified")}</span>
-      <span />
     </div>
   );
 }

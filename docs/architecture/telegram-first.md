@@ -172,6 +172,8 @@ The vault is stored locally as the **space `personal`** ([`shared-spaces.md`](sh
 - **Clock skew warning**: Telegram dates every message when it receives it. Right after posting a batch or snapshot, `wall clock before the post − message date` measures this device's clock against Telegram's; a listed message dated more than 5 min after the local clock proves it is behind, and one dated within 5 min of it proves it is not ahead. Beyond 5 min either way (ahead: peers drop this device's ops; behind: it drops theirs) the worker stores `sync_state.clock_skew = {skew_ms, message_id, at}` (`skew_ms > 0` ahead). `/sync/status` then reports `error.code = "clock_skew"` (with `details {direction, skew_seconds}`) unless the loop reports another error, and Activity shows a `clock_skew` item (action `none`: the person fixes the device clock). The next own post within bounds clears it, and so does a recent listed message while the flag says ahead. Ops published while the clock ran ahead stay dropped by peers.
 - **Repair**: a stored field clock or device HLC that is malformed or beyond `local clock + 5 min` (written before the bound existed) counts as absent: the next genuine remote or local op overwrites it, and local ticks clamp the device HLC to the wall clock, so local writes never fail on a bad stored clock. A device whose wall clock jumps back by more than 5 minutes resets its HLC to wall time (peers would reject its old clocks anyway).
 - **Merge**: last-writer-wins per field. A field is applied only if `op.hlc > field_clock(entity, id, field)`. Deletion is the `deleted_at` field (trash), so a concurrent rename and delete both apply; restore sets `deleted_at = null` with a newer HLC.
+- **Unknown fields** (forward compatibility): received ops and snapshot states drop fields (and their clocks) that this release does not know, instead of rejecting the batch or snapshot; local ops are still validated strictly against `SYNCED_FIELDS`. Unknown entity kinds still invalidate the batch. Releases before this rule skip a whole batch on an unknown field (and advance the cursor, so unrelated ops in it are lost there for good) and fall back from such a snapshot to a full replay, so a new synced field ships in two phases: (1) a release that tolerates unknown fields, keeping the new column device-local; (2) once every supported release tolerates them, the field joins `SYNCED_FIELDS` and the mapping.
+- **Pending phase 2**: folder pins (`folders.pin_position`, migration `0016`, `docs/design/drive-explorer.md`) are device-local for now; change capture ignores them. They join `SYNCED_FIELDS[folder]` (last writer wins like `name`) once every supported release tolerates unknown fields.
 - **Purge** is terminal: removes the entity locally, records `(space, entity, id, hlc)` in `sync_purged`, and ignores any later op for it.
 - **Folder cycles**: applying a `parent_id` that would create a cycle (or points to a purged/missing folder) moves the folder to the root and records a local notice; the op still advances clocks so every device converges identically.
 - **Duplicate content**: two devices uploading the same sha256 concurrently produce two assets; nothing is merged automatically and there is no duplicate cleanup.
@@ -298,12 +300,12 @@ A signed-in device with the recovery code unwraps the keyring from the header. T
   `ports/` `telegram.py` (account, vault transport, chats), `sync.py`, `pairing.py`, `backup.py`, `trash.py`,
   `blob_store.py`.
 - Crypto: `domain/security.py`, `ports/security.py`, `ports/key_store.py`, `adapters/security/`.
-- MTProto: `adapters/telegram_mtproto/`, `infrastructure/mtproto/`, `application/account.py`, `application/vault.py`,
+- MTProto: `adapters/telegram_mtproto/`, `infrastructure/mtproto/`, `application/account.py`, `application/vault/`,
   `application/sharing.py`, `application/telegram_import.py`, `application/inbox.py`.
 - Sync: `adapters/sync/`, `application/sync/`.
 - Pairing and devices: `adapters/pairing/`, `application/pairing/`, `application/devices.py` (recovery unlock lives in
-  `application/vault.py`).
-- Backup and trash: `adapters/backup/`, `application/backup.py`, `application/trash.py`.
+  `application/vault/`).
+- Backup and trash: `adapters/backup/`, `application/backup/`, `application/trash.py`.
 - Development fake cloud: `adapters/fake_telegram/`.
 - See `design/telegram-first.md` for the feature design.
 

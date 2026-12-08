@@ -15,6 +15,8 @@ type FolderTreeProps = {
   api: DriveApi;
   breadcrumbs: DriveBreadcrumb[];
   currentFolderId: string | null;
+  /** Hosted by the navigation pane: no own `<aside>`, border, title, scroll area or footer. */
+  embedded?: boolean;
   /** Right-click menu entries for a tree row; `id` null is Root. Without it the rows have no context menu. */
   folderMenu?: (folder: { id: string | null; name: string }) => MenuItem[];
   /** Drag and drop: moves the dragged entries into `target`. */
@@ -27,6 +29,7 @@ export function FolderTree({
   api,
   breadcrumbs,
   currentFolderId,
+  embedded = false,
   folderMenu,
   onMoveItems,
   onNavigate,
@@ -70,6 +73,33 @@ export function FolderTree({
     }
   }
 
+  const rootNode = (
+    <FolderNode
+      ancestorIds={new Set()}
+      childrenByParent={children}
+      currentFolderId={currentFolderId}
+      depth={0}
+      expanded={expanded}
+      failed={failed}
+      folder={null}
+      folderMenu={folderMenu}
+      label={t("drive.root")}
+      loading={loading}
+      onLoad={loadChildren}
+      onMoveItems={onMoveItems}
+      onNavigate={onNavigate}
+      onToggle={toggle}
+    />
+  );
+
+  if (embedded) {
+    return (
+      <div aria-label={t("drive.tree.label")} role="tree">
+        {rootNode}
+      </div>
+    );
+  }
+
   return (
     <aside
       aria-label={t("drive.tree.label")}
@@ -80,22 +110,7 @@ export function FolderTree({
       </h2>
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-0 overflow-auto px-2 pb-2" role="tree">
-          <FolderNode
-            ancestorIds={new Set()}
-            childrenByParent={children}
-            currentFolderId={currentFolderId}
-            depth={0}
-            expanded={expanded}
-            failed={failed}
-            folder={null}
-            folderMenu={folderMenu}
-            label={t("drive.root")}
-            loading={loading}
-            onLoad={loadChildren}
-            onMoveItems={onMoveItems}
-            onNavigate={onNavigate}
-            onToggle={toggle}
-          />
+          {rootNode}
         </div>
       </div>
       <p className="flex shrink-0 gap-2 border-t border-line px-4 py-3 text-xs text-ink-subtle">

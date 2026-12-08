@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-
 import type { DriveApi, DriveFolder, DriveItemsResponse } from "../../api/drive";
 import type { MenuItem } from "../../components/Menu";
 import { FolderTree } from "../../features/drive/FolderTree";
+import { explorerApiFakes } from "./explorerApiFakes";
 
 const folder: DriveFolder = {
   created_at: "2026-01-01T00:00:00Z",
@@ -28,6 +28,7 @@ function createApi(): DriveApi {
     ),
     moveAsset: vi.fn(),
     moveFolder: vi.fn(),
+    ...explorerApiFakes(),
     previewUrl: (assetId) => `/api/assets/${assetId}/preview`,
     renameAsset: vi.fn(),
     renameFolder: vi.fn(),

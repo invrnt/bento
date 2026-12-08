@@ -35,6 +35,7 @@ class FolderModel(Base):
         Index("ix_folders_parent_id", "parent_id"),
         Index("ix_folders_deleted_at", "deleted_at"),
         Index("ix_folders_space_id", "space_id"),
+        Index("ix_folders_pin_position", "pin_position"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -47,6 +48,8 @@ class FolderModel(Base):
     added_by_user_id: Mapped[int | None] = mapped_column(BigInteger)
     """Telegram user who added it to a shared space; always null in the personal space."""
     deleted_by_user_id: Mapped[int | None] = mapped_column(BigInteger)
+    pin_position: Mapped[float | None] = mapped_column(Float)
+    """NULL = not pinned; pinned folders sort ascending. Device-local until pins sync (phase 2)."""
 
 
 class AssetModel(Base):

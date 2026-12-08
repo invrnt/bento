@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-
 import type { DriveApi, DriveAsset, DriveFolder, DriveItemsResponse } from "../../api/drive";
 import { selectionFromDataTransfer, selectionFromFiles, uploadSelection } from "../../features/drive/folderUpload";
+import { explorerApiFakes } from "./explorerApiFakes";
 
 describe("folder upload", () => {
   it("keeps the full relative hierarchy from a folder picker", () => {
@@ -148,6 +148,7 @@ function driveApiMock(overrides: Partial<DriveApi> = {}): DriveApi {
     listItems: vi.fn(async () => ({ breadcrumbs: [], items: [], next_cursor: null })),
     moveAsset: vi.fn(),
     moveFolder: vi.fn(),
+    ...explorerApiFakes(),
     previewUrl: vi.fn(),
     renameAsset: vi.fn(),
     renameFolder: vi.fn(),

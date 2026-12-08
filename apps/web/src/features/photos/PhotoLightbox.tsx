@@ -9,6 +9,7 @@ import { Tooltip } from "../../components/Tooltip";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatMessage } from "../../lib/format";
+import { isEditableTarget } from "../../lib/shortcuts";
 import { contentUrl } from "../quicklook/quickLookModel";
 import { ProcessingStateBadge } from "./ProcessingStateBadge";
 import { EditDateDialog } from "./viewer/EditDateDialog";
@@ -108,7 +109,13 @@ function PhotoViewer({
         return;
       }
 
-      if (target instanceof HTMLMediaElement || isEditable(target) || event.altKey || event.ctrlKey || event.metaKey) {
+      if (
+        target instanceof HTMLMediaElement ||
+        isEditableTarget(target) ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      ) {
         return;
       }
 
@@ -396,11 +403,4 @@ function trapFocus(event: KeyboardEvent, root: HTMLElement) {
 
 function isDocumentLevel(target: Node): boolean {
   return target === document || target === document.body || target === document.documentElement;
-}
-
-function isEditable(target: Node | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))
-  );
 }

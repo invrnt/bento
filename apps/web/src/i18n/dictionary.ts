@@ -1,4 +1,11 @@
 import { enBase } from "./en/base";
+import { enDriveFilters } from "./en/driveFilters";
+import { enDriveNav } from "./en/driveNav";
+import { enDrivePane } from "./en/drivePane";
+import { enDriveQuick } from "./en/driveQuick";
+import { enDriveRename } from "./en/driveRename";
+import { enDriveTable } from "./en/driveTable";
+import { enDriveToolbar } from "./en/driveToolbar";
 import { enEveryday } from "./en/everyday";
 import { enMenusAlbums } from "./en/menusAlbums";
 import { enMenusDrive } from "./en/menusDrive";
@@ -6,6 +13,14 @@ import { enMenusLists } from "./en/menusLists";
 import { enMenusPhotos } from "./en/menusPhotos";
 import { enOnboarding } from "./en/onboarding";
 import { enPhotos } from "./en/photos";
+import { enShortcuts } from "./en/shortcuts";
+import { esDriveFilters } from "./es/driveFilters";
+import { esDriveNav } from "./es/driveNav";
+import { esDrivePane } from "./es/drivePane";
+import { esDriveQuick } from "./es/driveQuick";
+import { esDriveRename } from "./es/driveRename";
+import { esDriveTable } from "./es/driveTable";
+import { esDriveToolbar } from "./es/driveToolbar";
 import { esEveryday } from "./es/everyday";
 import { esMenusAlbums } from "./es/menusAlbums";
 import { esMenusDrive } from "./es/menusDrive";
@@ -13,6 +28,7 @@ import { esMenusLists } from "./es/menusLists";
 import { esMenusPhotos } from "./es/menusPhotos";
 import { esOnboarding } from "./es/onboarding";
 import { esPhotos } from "./es/photos";
+import { esShortcuts } from "./es/shortcuts";
 import { detectLocale } from "./locale";
 
 export const esBase = {
@@ -679,6 +695,14 @@ export const es = {
   ...esMenusPhotos,
   ...esMenusAlbums,
   ...esMenusLists,
+  ...esDriveNav,
+  ...esDriveToolbar,
+  ...esDriveFilters,
+  ...esDriveTable,
+  ...esDrivePane,
+  ...esDriveQuick,
+  ...esDriveRename,
+  ...esShortcuts,
 } as const;
 
 export type MessageKey = keyof typeof es;
@@ -694,6 +718,14 @@ export const en: Record<MessageKey, string> = {
   ...enMenusPhotos,
   ...enMenusAlbums,
   ...enMenusLists,
+  ...enDriveNav,
+  ...enDriveToolbar,
+  ...enDriveFilters,
+  ...enDriveTable,
+  ...enDrivePane,
+  ...enDriveQuick,
+  ...enDriveRename,
+  ...enShortcuts,
 };
 
 export const dictionaries: Record<Locale, Partial<Record<MessageKey, string>>> = {

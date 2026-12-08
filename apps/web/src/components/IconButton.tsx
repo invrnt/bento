@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 
 import { cx } from "../lib/cx";
-import type { TooltipSide } from "./Tooltip";
+import type { TooltipAlign, TooltipSide } from "./Tooltip";
 import { Tooltip } from "./Tooltip";
 
 export type IconButtonVariant = "ghost" | "secondary" | "overlay";
@@ -24,6 +24,7 @@ export type IconButtonProps = Omit<ComponentProps<"button">, "children"> & {
   icon: ReactNode;
   label: string;
   size?: IconButtonSize;
+  tooltipAlign?: TooltipAlign;
   tooltipSide?: TooltipSide;
   variant?: IconButtonVariant;
 };
@@ -33,13 +34,14 @@ export function IconButton({
   icon,
   label,
   size = "md",
+  tooltipAlign,
   tooltipSide = "top",
   type = "button",
   variant = "ghost",
   ...props
 }: IconButtonProps) {
   return (
-    <Tooltip label={label} side={tooltipSide}>
+    <Tooltip align={tooltipAlign} label={label} side={tooltipSide}>
       <button
         aria-label={label}
         className={cx(

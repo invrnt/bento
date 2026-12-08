@@ -1,7 +1,6 @@
 import { FolderOpen, SearchX, X } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { DriveItemsResponse, DriveSearchResponse } from "../../api/drive";
 import { ActionContextMenu } from "../../components/ActionContextMenu";
 import { Button } from "../../components/Button";
 import type { MenuItem } from "../../components/Menu";
@@ -10,59 +9,90 @@ import { VirtualGrid } from "../../components/VirtualGrid";
 import { VirtualList } from "../../components/VirtualList";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
-import { DriveGridCard, DriveListRow } from "./DriveEntryCards";
-import { ListHeader, SelectAllBar } from "./DriveSelectionBars";
-import type { LayoutMode } from "./driveBrowserModel";
-import { gridMarqueeLayout, listMarqueeLayout } from "./driveBrowserModel";
+import { DriveGridCard } from "./DriveEntryCards";
+import { SelectAllBar } from "./DriveSelectionBars";
+import { entryKey } from "./driveBrowserModel";
 import type { EntryHandlers } from "./driveHandlers";
 import type { DriveEntry } from "./driveModel";
-import type { AsyncState } from "./useDriveQueries";
+import { DriveDetailsHeader } from "./explorer/DriveDetailsHeader";
+import { DriveDetailsRow } from "./explorer/DriveDetailsRow";
+import { DriveFilterChips } from "./explorer/DriveFilterChips";
+import type { DriveDensity, DriveLayout, DriveSortState } from "./explorer/types";
+import { emptyDriveFilters } from "./explorer/types";
+import type { DriveFocus } from "./useDriveFocus";
+import type { DriveListing } from "./useDriveListing";
 import type { DriveSelection } from "./useDriveSelection";
+import type { InlineRename } from "./useInlineRename";
 
 type DriveEntriesProps = {
   backgroundMenu: () => MenuItem[];
+  /** `entryKey`s cut with Mod+X: shown dimmed. */
+  cutKeys: Set<string>;
+  density: DriveDensity;
   /** The empty folder's ways to fill it. */
   emptyActions: ReactNode;
+  focus: DriveFocus;
+  /** Below the listing: the status bar. */
+  footer: ReactNode;
+  gridLayout: { gap: number; minColumnWidth: number; rowHeight: number };
   handlers: EntryHandlers;
-  itemsState: AsyncState<DriveItemsResponse>;
-  layout: LayoutMode;
+  /** Above the listing: the root's "Acceso rápido". */
+  header?: ReactNode;
+  isPinned: (folderId: string) => boolean;
+  layout: DriveLayout;
+  listRowHeight: number;
+  listing: DriveListing;
   onClearSearch: () => void;
-  searchState: AsyncState<DriveSearchResponse>;
+  onSortChange: (sort: DriveSortState) => void;
+  rename: InlineRename;
   selection: DriveSelection;
-  showingSearch: boolean;
-  visibleEntries: DriveEntry[];
 };
 
-/** The listing column: loading and error states, the empty state, or the grid or list of entries. */
+/** The listing column: filters, loading and error states, the empty state, and the grid or details view. */
 export function DriveEntries({
   backgroundMenu,
+  cutKeys,
+  density,
   emptyActions,
+  focus,
+  footer,
+  gridLayout,
   handlers,
-  itemsState,
+  header,
+  isPinned,
   layout,
+  listRowHeight,
+  listing,
   onClearSearch,
-  searchState,
+  onSortChange,
+  rename,
   selection,
-  showingSearch,
-  visibleEntries,
 }: DriveEntriesProps) {
+  const { hiddenByFilters, itemsState, searchState, showingSearch, visibleEntries } = listing;
   const { marquee } = selection;
-  const renderCard = (entry: DriveEntry) => {
-    const Card = layout === "grid" ? DriveGridCard : DriveListRow;
-    return (
-      <Card
-        entry={entry}
-        handlers={handlers}
-        onToggleSelection={selection.toggle}
-        searchMode={showingSearch}
-        selected={selection.isSelected(entry)}
-        selectionMode={selection.selectionMode}
-      />
-    );
-  };
+  const filtered = hiddenByFilters > 0;
+
+  const cardProps = (entry: DriveEntry, index: number) => ({
+    cut: cutKeys.has(entryKey(entry)),
+    density,
+    entry,
+    handlers,
+    index,
+    onRenameCancel: () => rename.cancel(entry),
+    onRenameSubmit: (name: string) => void rename.submit(entry, name),
+    onToggleSelection: selection.toggle,
+    renaming: rename.renamingKey === entryKey(entry),
+    searchMode: showingSearch,
+    selected: selection.isSelected(entry),
+    selectionMode: selection.selectionMode,
+  });
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2">
+      {header}
+      {listing.listedEntries.length > 0 ? (
+        <DriveFilterChips filters={listing.filters} onChange={listing.setFilters} />
+      ) : null}
       {itemsState.loading && !itemsState.data ? <LoadingState label={t("drive.loading")} /> : null}
       {itemsState.error ? (
         <ErrorState
@@ -85,7 +115,11 @@ export function DriveEntries({
           <div className="flex flex-1 flex-col" data-testid="drive-empty">
             <EmptyState
               action={
-                showingSearch ? (
+                filtered ? (
+                  <Button leadingIcon={<X />} onClick={() => listing.setFilters(emptyDriveFilters)}>
+                    {t("drive.empty.clearFilters")}
+                  </Button>
+                ) : showingSearch ? (
                   <Button leadingIcon={<X />} onClick={onClearSearch}>
                     {t("drive.search.clear")}
                   </Button>
@@ -93,10 +127,22 @@ export function DriveEntries({
                   emptyActions
                 )
               }
-              body={showingSearch ? t("drive.empty.searchBody") : t("drive.empty.body")}
+              body={
+                filtered
+                  ? t("drive.empty.filteredBody")
+                  : showingSearch
+                    ? t("drive.empty.searchBody")
+                    : t("drive.empty.body")
+              }
               className="flex-1"
-              icon={showingSearch ? <SearchX /> : <FolderOpen />}
-              title={showingSearch ? t("drive.empty.searchTitle") : t("drive.empty.title")}
+              icon={showingSearch || filtered ? <SearchX /> : <FolderOpen />}
+              title={
+                filtered
+                  ? t("drive.empty.filteredTitle")
+                  : showingSearch
+                    ? t("drive.empty.searchTitle")
+                    : t("drive.empty.title")
+              }
             />
           </div>
         </ActionContextMenu>
@@ -104,37 +150,53 @@ export function DriveEntries({
 
       {visibleEntries.length > 0 ? (
         <>
-          <SelectAllBar
-            allVisibleSelected={selection.allVisibleSelected}
-            count={visibleEntries.length}
-            onToggleAll={selection.toggleAllVisible}
-            someVisibleSelected={selection.someVisibleSelected}
-          />
-          {layout === "list" ? <ListHeader /> : null}
+          {layout === "list" ? (
+            <DriveDetailsHeader
+              allSelected={selection.allVisibleSelected}
+              onSortChange={onSortChange}
+              onToggleAll={selection.toggleAllVisible}
+              searchMode={showingSearch}
+              someSelected={selection.someVisibleSelected}
+              sort={listing.activeSort}
+            />
+          ) : (
+            <SelectAllBar
+              allVisibleSelected={selection.allVisibleSelected}
+              count={visibleEntries.length}
+              onToggleAll={selection.toggleAllVisible}
+              someVisibleSelected={selection.someVisibleSelected}
+            />
+          )}
           <ActionContextMenu disabled={showingSearch} items={backgroundMenu} label={t("drive.menu.background")}>
             <div
               className={cx("relative min-h-[26rem] flex-1", marquee.box && "select-none")}
               data-testid="drive-entries"
+              onFocusCapture={focus.onFocusCapture}
               onPointerDown={marquee.onPointerDown}
               ref={selection.areaRef}
             >
               {layout === "grid" ? (
                 <VirtualGrid
                   fill
-                  gap={gridMarqueeLayout.gap}
+                  gap={gridLayout.gap}
                   getKey={(entry) => `${entry.kind}-${entry.id}`}
                   items={visibleEntries}
-                  minColumnWidth={gridMarqueeLayout.minColumnWidth}
-                  renderItem={renderCard}
-                  rowHeight={gridMarqueeLayout.rowHeight}
+                  minColumnWidth={gridLayout.minColumnWidth}
+                  renderItem={(entry, index) => (
+                    <DriveGridCard
+                      {...cardProps(entry, index)}
+                      pinned={entry.kind === "folder" && isPinned(entry.id)}
+                    />
+                  )}
+                  rowHeight={gridLayout.rowHeight}
                 />
               ) : (
                 <VirtualList
-                  estimateSize={listMarqueeLayout.rowHeight}
+                  estimateSize={listRowHeight}
                   fill
                   getKey={(entry) => `${entry.kind}-${entry.id}`}
                   items={visibleEntries}
-                  renderItem={renderCard}
+                  renderItem={(entry, index) => <DriveDetailsRow {...cardProps(entry, index)} />}
                 />
               )}
               {marquee.box ? (
@@ -149,6 +211,7 @@ export function DriveEntries({
           </ActionContextMenu>
         </>
       ) : null}
+      {footer}
     </div>
   );
 }

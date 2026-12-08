@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -24,16 +26,33 @@ class Folder:
     deleted_at: datetime | None = None
     space_id: str = PERSONAL_SPACE_ID
     """Library space of the item (`domain/spaces.py`); local, never synced."""
+    pin_position: float | None = None
+    """`None` = not pinned; pinned folders sort ascending. Trashing keeps it, so a restore brings the pin back."""
 
     def __post_init__(self) -> None:
         if not self.id.strip():
             raise ValidationFailedError("Folder id is required")
         if not self.name.strip():
             raise ValidationFailedError("Folder name is required")
+        if self.pin_position is not None:
+            validate_pin_position(self.pin_position)
 
     @property
     def is_deleted(self) -> bool:
         return self.deleted_at is not None
+
+    @property
+    def is_pinned(self) -> bool:
+        return self.pin_position is not None
+
+    def pin(self, position: float) -> Folder:
+        """Pinning is navigation, not an edit of the folder: `updated_at` (the "modified" sort) stays."""
+        if self.is_deleted:
+            raise ValidationFailedError("A deleted folder cannot be pinned")
+        return replace(self, pin_position=validate_pin_position(position))
+
+    def unpin(self) -> Folder:
+        return replace(self, pin_position=None)
 
     def assert_can_move_to(self, parent_id: str | None, descendant_ids: set[str]) -> None:
         if parent_id == self.id or (parent_id is not None and parent_id in descendant_ids):
@@ -50,6 +69,25 @@ class Folder:
 
     def mark_deleted(self, at: datetime) -> Folder:
         return replace(self, deleted_at=at, updated_at=at)
+
+
+def validate_pin_position(position: float) -> float:
+    if isinstance(position, bool) or not isinstance(position, int | float) or not math.isfinite(position):
+        raise ValidationFailedError("Pin position must be a finite number")
+    return float(position)
+
+
+def next_pin_position(positions: Iterable[float]) -> float:
+    """Position after the last pinned folder: `max + 1`, or `1.0` when nothing is pinned."""
+    highest = max(positions, default=None)
+    return 1.0 if highest is None else highest + 1.0
+
+
+@dataclass(frozen=True, slots=True)
+class PinnedFolder:
+    folder: Folder
+    item_count: int
+    """Live direct children (subfolders and files), like `DriveItem.item_count`."""
 
 
 @dataclass(frozen=True, slots=True)

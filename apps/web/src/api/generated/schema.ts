@@ -336,12 +336,17 @@ export type FolderPatchRequest = {
   parent_id?: string | null;
 };
 
+export type FolderPinRequest = {
+  position?: number | null;
+};
+
 export type FolderResponse = {
   created_at: string;
   deleted_at: string | null;
   id: string;
   name: string;
   parent_id: string | null;
+  pin_position: number | null;
   space_id: string;
   updated_at: string;
 };
@@ -560,6 +565,17 @@ export type QrMatrix = {
   logo_modules: number;
   rows: string[];
   size: number;
+};
+
+export type QuickAccessFolderResponse = {
+  folder: FolderResponse;
+  item_count: number;
+};
+
+export type QuickAccessResponse = {
+  pinned: QuickAccessFolderResponse[];
+  recent: AssetResponse[];
+  starred: AssetResponse[];
 };
 
 export type RecoveryCodeRequest = {

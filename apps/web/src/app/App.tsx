@@ -11,6 +11,7 @@ import { chooseLocalMode, forgetLocalMode } from "../features/onboarding/localMo
 import { useAppGate } from "../features/onboarding/useAppGate";
 import { JoinScreen } from "../features/pairing/JoinScreen";
 import { PairingRequestsBanner } from "../features/pairing/PairingRequestsBanner";
+import { KeyboardShortcutsHelp } from "../features/shortcuts/KeyboardShortcutsDialog";
 import { t } from "../i18n/dictionary";
 import { ActivityRoute } from "../routes/activity";
 import { AlbumsRoute } from "../routes/albums";
@@ -194,6 +195,7 @@ export function App() {
         search={location.search}
         urlKey={`${pathname}${location.search}`}
       />
+      <KeyboardShortcutsHelp />
     </AppShell>
   );
 }

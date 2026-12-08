@@ -16,13 +16,14 @@ from bento.application.drive import (
     RenameFolderCommand,
     UpdateAssetCommand,
 )
+from bento.application.drive_quick_access import QUICK_ACCESS_DEFAULT_LIMIT
 from bento.domain.drive import DriveItem, DriveSort, Folder, SortOrder
 from bento.domain.errors import DomainError, ValidationFailedError
 from bento.domain.spaces import resolve_space
 from bento.interfaces.http.routes_common import (
     AssetResponse,
     FolderResponse,
-    _apply_local_states,
+    _apply_grid_details,
     _asset_response,
     _check_parent_space,
     _domain_error_response,
@@ -68,6 +69,22 @@ class FolderPatchRequest(BaseModel):
     parent_id: str | None = None
 
 
+class FolderPinRequest(BaseModel):
+    position: float | None = Field(default=None, allow_inf_nan=False)
+    """Without it the folder goes after the last pinned one (an already pinned folder keeps its place)."""
+
+
+class QuickAccessFolderResponse(BaseModel):
+    folder: FolderResponse
+    item_count: int
+
+
+class QuickAccessResponse(BaseModel):
+    pinned: list[QuickAccessFolderResponse]
+    recent: list[AssetResponse]
+    starred: list[AssetResponse]
+
+
 class AssetPatchRequest(BaseModel):
     name: str
 
@@ -95,7 +112,8 @@ async def drive_items(
             ListDriveItemsQuery(folder_id=folder_id, cursor=cursor, limit=_safe_limit(limit), sort=sort, order=order)
         )
         items = [_drive_item_response(item) for item in result.items]
-        _apply_local_states(request, [item.asset for item in items if item.asset is not None])
+        # Remote state, thumbnail etag and local states for the page's files: batched queries, not per item.
+        _apply_grid_details(request, [item.asset for item in items if item.asset is not None])
         return DriveItemsResponse(
             breadcrumbs=await _drive_breadcrumbs(dependencies.folders, folder_id),
             items=items,
@@ -139,6 +157,56 @@ async def delete_folder(folder_id: str, request: Request) -> FolderResponse | JS
     try:
         folder = await _product_dependencies(request).drive.delete_folder(folder_id)
         return _folder_response(folder)
+    except DomainError as exc:
+        return _domain_error_response(request, exc)
+
+
+@router.put("/drive/folders/{folder_id}/pin", response_model=FolderResponse)
+async def pin_folder(
+    folder_id: str, request: Request, body: FolderPinRequest | None = None
+) -> FolderResponse | JSONResponse:
+    """Pins a live folder at `position` (fractional: the client sends the midpoint between neighbours to reorder).
+    The pin belongs to the folder, so it acts in the folder's space."""
+    try:
+        folder = await _product_dependencies(request).quick_access.pin(
+            folder_id, body.position if body is not None else None
+        )
+        return _folder_response(folder)
+    except DomainError as exc:
+        return _domain_error_response(request, exc)
+
+
+@router.delete("/drive/folders/{folder_id}/pin", response_model=FolderResponse)
+async def unpin_folder(folder_id: str, request: Request) -> FolderResponse | JSONResponse:
+    try:
+        return _folder_response(await _product_dependencies(request).quick_access.unpin(folder_id))
+    except DomainError as exc:
+        return _domain_error_response(request, exc)
+
+
+@router.get("/drive/quick-access", response_model=QuickAccessResponse)
+async def drive_quick_access(
+    request: Request,
+    recent_limit: int = QUICK_ACCESS_DEFAULT_LIMIT,
+    starred_limit: int = QUICK_ACCESS_DEFAULT_LIMIT,
+    space: str | None = None,
+) -> QuickAccessResponse | JSONResponse:
+    """Live pinned folders by `pin_position` with child counts; live `mode=drive` assets by `updated_at` desc
+    (`starred`: favorites only), with `remote_state` and local states like `/drive/items`. Limits: 1..50.
+    `space` scopes it like `/drive/items` (only `personal` while shared spaces are not mounted)."""
+    try:
+        resolve_space(space)
+        result = await _product_dependencies(request).quick_access.quick_access(
+            recent_limit=recent_limit, starred_limit=starred_limit
+        )
+        return QuickAccessResponse(
+            pinned=[
+                QuickAccessFolderResponse(folder=_folder_response(item.folder), item_count=item.item_count)
+                for item in result.pinned
+            ],
+            recent=_apply_grid_details(request, [_asset_response(asset) for asset in result.recent]),
+            starred=_apply_grid_details(request, [_asset_response(asset) for asset in result.starred]),
+        )
     except DomainError as exc:
         return _domain_error_response(request, exc)
 

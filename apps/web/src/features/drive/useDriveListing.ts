@@ -1,62 +1,113 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { DriveApi, DriveBreadcrumb, DriveItemsResponse, DriveSearchResponse } from "../../api/drive";
 import { normalizeBreadcrumbs } from "./driveBrowserModel";
 import type { DriveEntry } from "./driveModel";
 import { entryFromItem, entryFromSearchItem } from "./driveModel";
+import { applyDriveFilters } from "./explorer/driveFilters";
+import { sortDriveEntries } from "./explorer/driveSort";
+import type { DriveFilters, DriveSortState, SearchScope } from "./explorer/types";
+import { emptyDriveFilters } from "./explorer/types";
 import type { AsyncState } from "./useDriveQueries";
 import { useDriveItems, useDriveSearch } from "./useDriveQueries";
 
+export type UseDriveListingOptions = {
+  api: DriveApi;
+  initialFolderId: string | null;
+  /** Another folder is shown (navigation or the URL changed): drop what belonged to the old one. */
+  onFolderShown?: () => void;
+  onNavigate?: (folderId: string | null) => void;
+  /** The folder listing's sort (a preference); results keep their relevance order unless sorted while shown. */
+  sort: DriveSortState;
+};
+
 export type DriveListing = {
+  /** The sort the listing shows: the search's own while results are showing and one was chosen. */
+  activeSort: DriveSortState;
   breadcrumbs: DriveBreadcrumb[];
   /** Re-runs the listing through the reload key only (a refetch would read the folder of this render). */
   bumpReloadKey: () => void;
-  canSubmitSearch: boolean;
   /** Empties the search box and the submitted query. */
   clearSearch: () => void;
+  /** The open folder's entries, unfiltered (the details pane's folder summary). */
+  entries: DriveEntry[];
+  filters: DriveFilters;
   folderId: string | null;
+  /** Listed entries the filters hide. */
+  hiddenByFilters: number;
   itemsState: AsyncState<DriveItemsResponse>;
-  /** Opens a folder, drops the search and tells `onNavigate`. */
+  /** The search results while a search is shown, else the folder listing; before the filters. */
+  listedEntries: DriveEntry[];
+  /** Opens a folder, drops the search and filters, and tells `onNavigate`. */
   navigate: (folderId: string | null) => void;
   query: string;
   reload: () => Promise<void>;
   reloadKey: number;
+  searchScope: SearchScope;
   searchState: AsyncState<DriveSearchResponse>;
+  setFilters: (filters: DriveFilters) => void;
   setQuery: (query: string) => void;
+  setSearchScope: (scope: SearchScope) => void;
+  /** Sorts the results while a search is showing (a session choice, not the folder preference). */
+  setSearchSort: (sort: DriveSortState) => void;
   showingSearch: boolean;
   /** Runs the search box text as the submitted query. */
   submitSearch: () => void;
-  /** The search results while a search is shown, else the folder listing. */
+  /** `listedEntries` after the filters: what the grid or details view shows. */
   visibleEntries: DriveEntry[];
 };
 
-/** The open folder, its listing and breadcrumbs, and the search over it. */
-export function useDriveListing(
-  api: DriveApi,
-  initialFolderId: string | null,
-  onNavigate?: (folderId: string | null) => void,
-): DriveListing {
+/** The open folder, its sorted and filtered listing and breadcrumbs, and the search over it or over all of Drive. */
+export function useDriveListing({
+  api,
+  initialFolderId,
+  onFolderShown,
+  onNavigate,
+  sort,
+}: UseDriveListingOptions): DriveListing {
   const [folderId, setFolderId] = useState<string | null>(initialFolderId);
   const [reloadKey, setReloadKey] = useState(0);
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
+  const [filters, setFilters] = useState<DriveFilters>(emptyDriveFilters);
+  const [searchScope, setSearchScope] = useState<SearchScope>("folder");
+  const [searchSort, setSearchSort] = useState<DriveSortState | null>(null);
+  const onFolderShownRef = useRef(onFolderShown);
+  onFolderShownRef.current = onFolderShown;
 
-  const itemsState = useDriveItems(api, folderId, reloadKey);
-  const searchState = useDriveSearch(api, folderId, submittedQuery, reloadKey);
+  const itemsState = useDriveItems(api, folderId, reloadKey, sort);
+  const searchState = useDriveSearch(api, searchScope === "everywhere" ? null : folderId, submittedQuery, reloadKey);
   const entries = useMemo(() => (itemsState.data?.items ?? []).map(entryFromItem), [itemsState.data]);
   const searchEntries = useMemo(() => (searchState.data?.items ?? []).map(entryFromSearchItem), [searchState.data]);
   const showingSearch = submittedQuery.trim().length > 0;
+  const listedEntries = useMemo(
+    () => (showingSearch ? (searchSort ? sortDriveEntries(searchEntries, searchSort) : searchEntries) : entries),
+    [entries, searchEntries, searchSort, showingSearch],
+  );
+  const visibleEntries = useMemo(() => applyDriveFilters(listedEntries, filters), [filters, listedEntries]);
   const breadcrumbs = useMemo(
     () => normalizeBreadcrumbs(itemsState.data?.breadcrumbs, folderId),
     [folderId, itemsState.data?.breadcrumbs],
   );
 
-  function navigate(nextFolderId: string | null) {
+  function showFolder(nextFolderId: string | null) {
     setFolderId(nextFolderId);
     setSubmittedQuery("");
     setQuery("");
-    onNavigate?.(nextFolderId);
+    setSearchSort(null);
+    setFilters(emptyDriveFilters);
+    onFolderShownRef.current?.();
   }
+
+  // The browser's back/forward (or a link) changed the URL: follow it without pushing another entry.
+  const folderIdRef = useRef(folderId);
+  folderIdRef.current = folderId;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new URL folder should re-run this
+  useEffect(() => {
+    if (initialFolderId !== folderIdRef.current) {
+      showFolder(initialFolderId);
+    }
+  }, [initialFolderId]);
 
   async function reload() {
     setReloadKey((current) => current + 1);
@@ -67,23 +118,38 @@ export function useDriveListing(
   }
 
   return {
+    activeSort: showingSearch ? (searchSort ?? sort) : sort,
     breadcrumbs,
     bumpReloadKey: () => setReloadKey((current) => current + 1),
-    canSubmitSearch: query.trim().length > 0 && query.trim() !== submittedQuery.trim(),
     clearSearch: () => {
       setQuery("");
       setSubmittedQuery("");
+      setSearchSort(null);
     },
+    entries,
+    filters,
     folderId,
+    hiddenByFilters: listedEntries.length - visibleEntries.length,
     itemsState,
-    navigate,
+    listedEntries,
+    navigate: (nextFolderId) => {
+      showFolder(nextFolderId);
+      onNavigate?.(nextFolderId);
+    },
     query,
     reload,
     reloadKey,
+    searchScope,
     searchState,
+    setFilters,
     setQuery,
+    setSearchScope,
+    setSearchSort,
     showingSearch,
-    submitSearch: () => setSubmittedQuery(query),
-    visibleEntries: showingSearch ? searchEntries : entries,
+    submitSearch: () => {
+      setSearchSort(null);
+      setSubmittedQuery(query);
+    },
+    visibleEntries,
   };
 }

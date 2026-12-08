@@ -136,6 +136,34 @@ def test_sync_operation_validation() -> None:
         )
 
 
+def test_received_ops_drop_fields_from_newer_peers_while_local_ops_stay_strict() -> None:
+    payload = {
+        "op": "op-1",
+        "hlc": HLC_A,
+        "device": "dev_aa",
+        "entity": "folder",
+        "id": "folder_1",
+        "kind": "upsert",
+        "fields": {"name": "Viajes", "pin_position": 2.5, "future_field": True},  # fields of a newer release
+    }
+
+    received = SyncOperation.from_dict(payload)
+
+    assert received.fields == {"name": "Viajes"}
+    batch = SyncBatch.from_dict({"bento": "sync-batch", "v": 1, "batch": "b", "device": "dev_aa", "ops": [payload]})
+    assert batch.ops == (received,)
+    with pytest.raises(ValidationFailedError):
+        SyncOperation(
+            op_id="op-2",
+            hlc=HLC_A,
+            device_id="dev_aa",
+            entity=SyncEntity.FOLDER,
+            entity_id="folder_1",
+            kind=SyncOpKind.UPSERT,
+            fields={"future_field": True},
+        )
+
+
 def test_sync_batch_round_trips_through_json() -> None:
     op = SyncOperation(
         op_id="op-1",

@@ -21,6 +21,7 @@ from bento.interfaces.http.main import create_app
 LISTING_ROUTES = (
     ("/api/drive/items", {}),
     ("/api/drive/tree", {}),
+    ("/api/drive/quick-access", {}),
     ("/api/photos/timeline", {}),
     ("/api/photos/timeline/index", {}),
     ("/api/photos/memories", {"today": "2026-12-08"}),

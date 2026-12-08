@@ -99,6 +99,15 @@ class SQLiteAssetRepository:
             models = session.scalars(statement.order_by(AssetModel.id.asc()).limit(max(limit, 1)))
             return tuple(asset_from_model(model) for model in models)
 
+    async def list_recent(self, *, mode: AssetMode, limit: int, favorite_only: bool = False) -> tuple[Asset, ...]:
+        """Live assets of one mode, most recently updated first (ties by id)."""
+        statement = select(AssetModel).where(AssetModel.mode == mode.value, AssetModel.deleted_at.is_(None))
+        if favorite_only:
+            statement = statement.where(AssetModel.favorite.is_(True))
+        statement = statement.order_by(AssetModel.updated_at.desc(), AssetModel.id.desc()).limit(max(limit, 1))
+        with session_scope(self._session_factory) as session:
+            return tuple(asset_from_model(model) for model in session.scalars(statement))
+
     async def get_by_sha256_any(self, sha256: str) -> Asset | None:
         """Includes trashed assets; a live one wins over a trashed one."""
         with session_scope(self._session_factory) as session:
