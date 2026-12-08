@@ -1,1 +1,238 @@
-//! Port of `bento/interfaces/http/routes_drive_paths.py`. Owner: see docs/architecture/rust-migration.md.
+//! Port of `bento/interfaces/http/routes_drive_paths.py`: path-addressed Drive routes for the CLI
+//! (`api/cli-endpoints.md`). Rules live in `application/drive_paths`.
+
+use std::sync::Arc;
+
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::{HeaderMap, Uri};
+use axum::response::Response;
+use axum::routing::{get, post};
+use axum::Router;
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+
+use bento_application::drive_paths::{
+    DrivePathUseCases, DriveTreeNode, ResolvedDriveItem, DEFAULT_TREE_DEPTH, DEFAULT_TREE_NODES,
+};
+use bento_domain::drive_paths::{parse_drive_ref, DriveNodeKind, ROOT_PATH};
+use bento_domain::errors::DomainError;
+use bento_domain::spaces::resolve_space;
+
+use crate::main_module::AppState;
+use crate::routes_common::{
+    AssetResponse, _apply_local_states, _asset_response, _domain_error_response, _folder_response,
+    _product_dependencies,
+};
+use crate::routes_system::support::{app_cached, isoformat, parse_body, parse_query, respond};
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct EnsureFolderRequest {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+pub struct DrivePathsRequest {
+    #[serde(default)]
+    pub ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+pub struct AssetLookupRequest {
+    #[serde(default)]
+    pub sha256: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct ResolveParams {
+    path: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct TreeParams {
+    path: Option<String>,
+    depth: Option<i64>,
+    include_assets: Option<bool>,
+    max_nodes: Option<i64>,
+    space: Option<String>,
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/drive/resolve", get(resolve_drive_path))
+        .route("/drive/folders/ensure", post(ensure_drive_folder))
+        .route("/drive/tree", get(drive_tree))
+        .route("/drive/paths", post(drive_paths))
+        .route("/assets/lookup", post(lookup_assets))
+}
+
+async fn resolve_drive_path(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
+    let params: ResolveParams = match parse_query(&uri) {
+        Ok(params) => params,
+        Err(response) => return response,
+    };
+    let path = params.path.unwrap_or_else(|| ROOT_PATH.to_owned());
+    let result = async {
+        let use_cases = drive_path_use_cases(&state);
+        let item = use_cases.resolve(parse_drive_ref(&path)?).await?;
+        Ok::<_, DomainError>(_resolved(&state, &item))
+    }
+    .await;
+    _handle(&headers, result)
+}
+
+async fn ensure_drive_folder(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let body: EnsureFolderRequest = match parse_body(&body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
+    let result = async {
+        let result = drive_path_use_cases(&state).ensure_folder(parse_drive_ref(&body.path)?).await?;
+        Ok::<_, DomainError>(json!({
+            "folder": result.folder.as_ref().map(|folder| to_value(&_folder_response(folder))),
+            "path": result.path,
+            "created": result.created.iter().cloned().collect::<Vec<String>>(),
+        }))
+    }
+    .await;
+    _handle(&headers, result)
+}
+
+async fn drive_tree(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
+    let params: TreeParams = match parse_query(&uri) {
+        Ok(params) => params,
+        Err(response) => return response,
+    };
+    let result = async {
+        resolve_space(params.space.as_deref(), false)?;
+        let path = params.path.clone().unwrap_or_else(|| ROOT_PATH.to_owned());
+        let result = drive_path_use_cases(&state)
+            .tree(
+                parse_drive_ref(&path)?,
+                params.depth.unwrap_or(DEFAULT_TREE_DEPTH as i64),
+                params.include_assets.unwrap_or(true),
+                params.max_nodes.unwrap_or(DEFAULT_TREE_NODES as i64),
+            )
+            .await?;
+        Ok::<_, DomainError>(json!({
+            "root": _tree_node(&result.root),
+            "truncated": result.truncated,
+            "nodes": result.nodes,
+        }))
+    }
+    .await;
+    _handle(&headers, result)
+}
+
+async fn drive_paths(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let body: DrivePathsRequest = match parse_body(&body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
+    let result = async {
+        let result = drive_path_use_cases(&state).paths_for_ids(&body.ids).await?;
+        let paths: Map<String, Value> =
+            result.paths.iter().map(|(id, path)| (id.clone(), Value::String(path.clone()))).collect();
+        Ok::<_, DomainError>(json!({
+            "paths": paths,
+            "missing": result.missing.iter().cloned().collect::<Vec<String>>(),
+        }))
+    }
+    .await;
+    _handle(&headers, result)
+}
+
+async fn lookup_assets(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let body: AssetLookupRequest = match parse_body(&body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
+    let result = async {
+        let matches = drive_path_use_cases(&state).lookup_sha256(&body.sha256).await?;
+        let ordered: Vec<(String, String, AssetResponse)> = matches
+            .iter()
+            .map(|(sha256, found)| (sha256.clone(), found.path.clone(), _asset_response(&found.asset, false)))
+            .collect();
+        let mut responses: Vec<AssetResponse> = ordered.iter().map(|(_, _, response)| response.clone()).collect();
+        _apply_local_states(&state, &mut responses);
+        let mut items = Map::new();
+        for ((sha256, path, _), response) in ordered.into_iter().zip(responses) {
+            items.insert(sha256, json!({"asset": to_value(&response), "path": path}));
+        }
+        Ok::<_, DomainError>(json!({ "items": items }))
+    }
+    .await;
+    _handle(&headers, result)
+}
+
+/// The path use cases over the product repositories, built once per app.
+pub fn drive_path_use_cases(state: &AppState) -> Arc<DrivePathUseCases> {
+    app_cached(state, || {
+        let product = _product_dependencies(state);
+        DrivePathUseCases::new(product.folders.clone(), product.assets.clone(), product.drive.clone())
+    })
+}
+
+fn _handle(headers: &HeaderMap, result: Result<Value, DomainError>) -> Response {
+    respond(result, |error| _domain_error_response(headers, error))
+}
+
+fn to_value<T: serde::Serialize>(value: &T) -> Value {
+    serde_json::to_value(value).unwrap_or(Value::Null)
+}
+
+fn _resolved(state: &AppState, item: &ResolvedDriveItem) -> Value {
+    let asset = item.asset.as_ref().map(|asset| {
+        let mut responses = vec![_asset_response(asset, false)];
+        _apply_local_states(state, &mut responses);
+        responses.remove(0)
+    });
+    json!({
+        "kind": item.kind.as_str(),
+        "path": item.path,
+        "folder": item.folder.as_ref().map(|folder| to_value(&_folder_response(folder))),
+        "asset": asset.as_ref().map(to_value),
+        "breadcrumbs": item
+            .breadcrumbs
+            .iter()
+            .map(|folder| json!({"id": folder.id, "name": folder.name}))
+            .collect::<Vec<Value>>(),
+    })
+}
+
+fn _tree_node(node: &DriveTreeNode) -> Value {
+    let mut body = Map::new();
+    body.insert("kind".to_owned(), Value::String(node.kind.as_str().to_owned()));
+    body.insert("id".to_owned(), node.id().map(Value::String).unwrap_or(Value::Null));
+    body.insert("name".to_owned(), Value::String(node.name.clone()));
+    body.insert("path".to_owned(), Value::String(node.path.clone()));
+    if let Some(asset) = &node.asset {
+        body.insert("size_bytes".to_owned(), json!(asset.metadata.size_bytes));
+        body.insert("mime_type".to_owned(), json!(asset.metadata.mime_type));
+        body.insert("created_at".to_owned(), json!(isoformat(&asset.created_at)));
+    } else if let Some(folder) = &node.folder {
+        body.insert("created_at".to_owned(), json!(isoformat(&folder.created_at)));
+    }
+    if node.kind != DriveNodeKind::Asset {
+        if let Some(children) = &node.children {
+            body.insert("children".to_owned(), Value::Array(children.iter().map(_tree_node).collect()));
+        }
+    }
+    if node.has_more {
+        body.insert("has_more".to_owned(), Value::Bool(true));
+    }
+    Value::Object(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn request_bodies_default_to_empty_lists() {
+        let paths: DrivePathsRequest = serde_json::from_str("{}").unwrap();
+        assert!(paths.ids.is_empty());
+        let lookup: AssetLookupRequest = serde_json::from_str(r#"{"sha256":["ab"]}"#).unwrap();
+        assert_eq!(lookup.sha256, vec!["ab".to_owned()]);
+    }
+}

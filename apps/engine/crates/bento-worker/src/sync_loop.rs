@@ -1,1 +1,267 @@
-//! Port of `bento/interfaces/worker/sync_loop.py`. Owner: see docs/architecture/rust-migration.md.
+//! Port of `bento/interfaces/worker/sync_loop.py`: worker composition of the sync loops (one per mounted space), the
+//! `asset_index` recorder, and the `sync_snapshot` job handler.
+//!
+//! Python builds these from `Settings` with fresh session factories; the Rust worker runs in the API process, so it
+//! builds them from the shared [`Services`] (one database handle, one vault session).
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::future::join_all;
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+
+use bento_adapters::db::clock::SystemClock;
+use bento_adapters::db::Database;
+use bento_adapters::jobs::SQLiteJobQueue;
+use bento_adapters::media::SQLiteBlobRefCatalog;
+use bento_adapters::ocr::SQLiteOCRCompletionStore;
+use bento_adapters::repositories::devices::SQLiteDeviceRepository;
+use bento_adapters::repositories::{SQLiteAssetRepository, SqlAssetSourceRepository};
+use bento_adapters::search::sqlite_vec::SQLiteVecSearchIndex;
+use bento_adapters::sync::{
+    ActiveSpaceResolver, SQLiteHlcSource, SQLiteSyncAdapters, SQLiteSyncAdaptersOptions, SQLiteSyncOutbox,
+    SQLiteSyncStateStore,
+};
+use bento_application::indexing::peer_sync::SyncPeerIndexingTrigger;
+use bento_application::sync::state::format_timestamp;
+use bento_application::sync::{AssetIndexRecorder, SyncEngine, SyncEngineOptions, SyncLoop};
+use bento_domain::errors::DomainError;
+use bento_domain::jobs::Job;
+use bento_domain::spaces::{job_space_id, SpaceInfo, SpaceKind, PERSONAL_SPACE};
+use bento_domain::sync_state::SNAPSHOT_REQUESTED_AT;
+use bento_infrastructure::runtime::get_telegram_runtime;
+use bento_infrastructure::services::{get_key_store, get_notifier, get_vault_crypto, get_vault_session, Services};
+use bento_infrastructure::settings::{live_embeddings_provider, live_index_peer_assets, Settings};
+use bento_ports::repositories::ClockPort;
+use bento_ports::sync::SyncStateRepositoryPort;
+
+const LOGGER: &str = "bento.worker.sync";
+
+/// The personal space's sync loop; `None` for local storage, or when this build cannot reach Telegram yet.
+pub fn create_sync_loop(services: &Services) -> Option<Arc<SyncLoop>> {
+    create_sync_loops(services, &[PERSONAL_SPACE.clone()]).into_iter().next()
+}
+
+/// One sync loop per mounted space, personal first (it can mount, re-key or unmount the others).
+///
+/// Only the personal space can be mounted until shared spaces ship (Stage 34); other spaces are skipped.
+pub fn create_sync_loops(services: &Services, spaces: &[SpaceInfo]) -> Vec<Arc<SyncLoop>> {
+    let mut loops = Vec::new();
+    for space in spaces {
+        if space.kind != SpaceKind::Personal {
+            tracing::warn!(
+                target: LOGGER,
+                "Sync loop not started for an unsupported space kind: {}",
+                space.kind.as_str()
+            );
+            continue;
+        }
+        match _create_space_loop(services, &space.space_id) {
+            Some(space_loop) => loops.push(space_loop),
+            None => return Vec::new(),
+        }
+    }
+    loops
+}
+
+fn _create_space_loop(services: &Services, space_id: &str) -> Option<Arc<SyncLoop>> {
+    let settings: &Settings = &services.settings;
+    if settings.storage_backend.as_str() == "local" {
+        return None;
+    }
+    let wiring = (|| -> Result<_, DomainError> {
+        let key_store = get_key_store(settings)?;
+        let vault = get_vault_session(settings);
+        let crypto = get_vault_crypto();
+        let runtime = get_telegram_runtime(settings, key_store)?;
+        Ok((vault, crypto, runtime))
+    })();
+    let (vault, crypto, runtime) = match wiring {
+        Ok(parts) => parts,
+        Err(error) => {
+            tracing::warn!(target: LOGGER, "Sync loop disabled: {}", error.code);
+            return None;
+        }
+    };
+    let runtime = runtime?;
+    let clock: Arc<dyn ClockPort> = Arc::new(SystemClock::default());
+    let session_factory = services.database.clone();
+    let active_space = _worker_active_space(settings);
+    let jobs = Arc::new(SQLiteJobQueue::new(session_factory.clone(), clock.clone()));
+    let vec_index = Arc::new(SQLiteVecSearchIndex::new(
+        session_factory.clone(),
+        clock.clone(),
+        Some(settings.embedding_dimensions),
+    ));
+    let embeddings_provider = live_embeddings_provider(settings);
+    let enabled_provider = embeddings_provider.clone();
+    let ocr_on = settings.ocr_provider.as_str() != "disabled";
+    let trigger = Arc::new(SyncPeerIndexingTrigger::new(
+        Arc::new(SQLiteAssetRepository::new(session_factory.clone())),
+        Arc::new(SqlAssetSourceRepository::new(session_factory.clone())),
+        Arc::new(SQLiteOCRCompletionStore::new(session_factory.clone())),
+        Arc::new(SQLiteBlobRefCatalog::new(session_factory.clone(), clock.clone())),
+        jobs.clone(),
+        jobs,
+        live_index_peer_assets(settings),
+        Arc::new(move || ocr_on),
+        Arc::new(move || enabled_provider() != "disabled"),
+        Some(vec_index.clone()),
+        Some(vec_index),
+        active_space.clone(),
+        Some(embeddings_provider),
+    ));
+    let adapters = SQLiteSyncAdapters::create(
+        session_factory.clone(),
+        clock.clone(),
+        SQLiteSyncAdaptersOptions {
+            space_id: space_id.to_owned(),
+            vector_dimensions: Some(settings.embedding_dimensions),
+            legacy_provider: legacy_embedding_provider(settings),
+            active_space,
+            on_applied: Some(trigger),
+            ..Default::default()
+        },
+    );
+    let engine = Arc::new(SyncEngine::new(
+        vault.clone(),
+        runtime.transport.clone(),
+        crypto,
+        adapters.outbox.clone(),
+        adapters.state.clone(),
+        adapters.applier.clone(),
+        adapters.snapshots.clone(),
+        adapters.hlc.clone(),
+        adapters.holds.clone(),
+        adapters.publisher.clone(),
+        Arc::new(SQLiteDeviceRepository::new(session_factory)),
+        clock.clone(),
+        SyncEngineOptions { notifier: Some(get_notifier(settings)), ..Default::default() },
+    ));
+    Some(Arc::new(SyncLoop::new(
+        engine,
+        vault,
+        runtime.transport.clone(),
+        adapters.state.clone(),
+        clock,
+        Default::default(),
+    )))
+}
+
+/// Pre-space providers keep their vectors in `legacy:<provider>/<dims>`: today only `mock`.
+pub fn legacy_embedding_provider(settings: &Settings) -> Option<String> {
+    let provider = settings.embeddings_provider.as_str();
+    (provider == "mock").then(|| provider.to_owned())
+}
+
+/// The space this worker embeds into when no managed space is active yet (`custom` models, or a managed model whose
+/// space is not registered yet): peers' vectors in it are indexed, not only stored.
+fn _worker_active_space(settings: &Settings) -> Option<ActiveSpaceResolver> {
+    if !matches!(settings.embeddings_provider.as_str(), "managed" | "custom") {
+        return None;
+    }
+    let settings = settings.clone();
+    let resolver: ActiveSpaceResolver = Arc::new(move || {
+        let space = crate::main_module::worker_space_id(&settings);
+        Box::pin(async move { space })
+    });
+    Some(resolver)
+}
+
+/// One task running the sync loop of every mounted space.
+pub fn start_sync_loop(services: &Services, stop: CancellationToken) -> Option<JoinHandle<()>> {
+    let loops = create_sync_loops(services, &[PERSONAL_SPACE.clone()]);
+    if loops.is_empty() {
+        return None;
+    }
+    tracing::info!(target: LOGGER, "Sync loops started for {} space(s)", loops.len());
+    Some(tokio::spawn(_run_loops(loops, stop)))
+}
+
+async fn _run_loops(loops: Vec<Arc<SyncLoop>>, stop: CancellationToken) {
+    join_all(loops.iter().map(|space_loop| space_loop.run(stop.clone()))).await;
+}
+
+/// Wait up to `timeout_seconds` (Python default 10 s) for the loops to notice the stop, then abort them.
+pub async fn stop_sync_loop(task: Option<JoinHandle<()>>, timeout_seconds: f64) {
+    let Some(mut task) = task else { return };
+    if tokio::time::timeout(Duration::from_secs_f64(timeout_seconds), &mut task).await.is_err() {
+        task.abort();
+        let _ = task.await;
+    }
+}
+
+pub fn create_asset_index_recorder(settings: &Settings, session_factory: &Database) -> Option<Arc<AssetIndexRecorder>> {
+    if settings.storage_backend.as_str() == "local" {
+        return None;
+    }
+    Some(Arc::new(AssetIndexRecorder::new(
+        Arc::new(SQLiteSyncOutbox::new(session_factory.clone())),
+        Arc::new(SQLiteHlcSource::new(session_factory.clone())),
+        Arc::new(SQLiteSyncStateStore::new(session_factory.clone())),
+    )))
+}
+
+/// `sync_snapshot` jobs ask the job's space's sync loop for a snapshot on its next caught-up cycle.
+pub struct SyncSnapshotJobHandler {
+    _session_factory: Database,
+    _clock: SystemClock,
+}
+
+impl SyncSnapshotJobHandler {
+    pub fn new(session_factory: Database) -> Self {
+        Self { _session_factory: session_factory, _clock: SystemClock::default() }
+    }
+
+    /// Python's `__call__`.
+    pub async fn call(&self, job: &Job) -> anyhow::Result<()> {
+        let state = SQLiteSyncStateStore::for_space(self._session_factory.clone(), &job_space_id(&job.payload));
+        state.set_value(SNAPSHOT_REQUESTED_AT, &format_timestamp(self._clock.now())).await?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_mock_is_a_legacy_embedding_provider() {
+        let mut settings = Settings::default();
+        settings.embeddings_provider = "mock".parse().expect("provider");
+        assert_eq!(legacy_embedding_provider(&settings).as_deref(), Some("mock"));
+        settings.embeddings_provider = "managed".parse().expect("provider");
+        assert_eq!(legacy_embedding_provider(&settings), None);
+        settings.embeddings_provider = "disabled".parse().expect("provider");
+        assert_eq!(legacy_embedding_provider(&settings), None);
+    }
+
+    #[test]
+    fn local_storage_has_no_asset_index_recorder() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut settings = Settings::default();
+        settings.data_dir = dir.path().to_string_lossy().into_owned().into();
+        settings.storage_backend = "local".parse().expect("backend");
+        let database = bento_infrastructure::db::engine::create_app_session_factory(&settings);
+        assert!(create_asset_index_recorder(&settings, &database).is_none());
+    }
+
+    #[test]
+    fn only_smart_providers_resolve_an_active_space() {
+        let mut settings = Settings::default();
+        settings.embeddings_provider = "disabled".parse().expect("provider");
+        assert!(_worker_active_space(&settings).is_none());
+        settings.embeddings_provider = "mock".parse().expect("provider");
+        assert!(_worker_active_space(&settings).is_none());
+        settings.embeddings_provider = "custom".parse().expect("provider");
+        assert!(_worker_active_space(&settings).is_some());
+    }
+
+    #[tokio::test]
+    async fn stopping_no_sync_loop_is_a_no_op() {
+        stop_sync_loop(None, 0.01).await;
+        let task = tokio::spawn(std::future::pending::<()>());
+        stop_sync_loop(Some(task), 0.01).await;
+    }
+}

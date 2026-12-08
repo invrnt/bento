@@ -1,1 +1,631 @@
-//! Port of `bento/interfaces/worker/dispatch.py`. Owner: see docs/architecture/rust-migration.md.
+//! Port of `bento/interfaces/worker/dispatch.py`: claim one job and route it to its handler.
+//!
+//! Python duck-types every handler; Rust names the slice each handler needs as a small trait in this module
+//! (`MediaJobHandler`, `OcrJobHandler`, ...), implemented for the application services, so the dispatcher can be
+//! tested with fakes like the Python tests do.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use tokio_util::sync::CancellationToken;
+
+use bento_adapters::jobs::SQLiteJobQueue;
+use bento_application::indexing::embedding::EmbeddingIndexingService;
+use bento_application::indexing::reindex::ReindexService;
+use bento_application::indexing::text::TextExtractionService;
+use bento_application::indexing::OCRIndexingService;
+use bento_application::media::{MediaProcessingService, ProcessingCompletionService, PROCESSING_JOB_TYPES};
+use bento_application::smart_search::reembed::{ReembedProgress, ReembedService};
+use bento_application::work_budget::WorkBudgetExceeded;
+use bento_domain::device::JobDeferral;
+use bento_domain::errors::DomainError;
+use bento_domain::jobs::{Job, JobStatus, JobType};
+use bento_ports::jobs::{ClaimOptions, JobBacklog, JobQueuePort, SelectiveJobQueuePort};
+use bento_ports::repositories::ClockPort;
+
+use crate::handlers_models::ModelDownloadJobHandler;
+use crate::storage_pipeline::StoragePipelineJobHandler;
+use crate::sync_loop::SyncSnapshotJobHandler;
+use crate::telegram::TelegramJobHandlers;
+
+const LOGGER: &str = "bento.worker.dispatch";
+
+/// Code a `DomainError` carries when a bounded run's deadline passed at a safe boundary (if the application layer
+/// reports `WorkBudgetExceeded` as a domain error instead of its own type).
+pub const WORK_BUDGET_EXCEEDED_CODE: &str = "work_budget_exceeded";
+
+/// Why `process_one` did not finish normally.
+#[derive(Debug, thiserror::Error)]
+pub enum DispatchError {
+    /// The job stopped at a safe boundary past its deadline; it was requeued without spending an attempt.
+    #[error("work budget exceeded")]
+    WorkBudgetExceeded,
+    /// The run was cancelled (shutdown, or the host cancelling a bounded run); the job was handed back.
+    #[error("cancelled")]
+    Cancelled,
+    /// The queue itself failed (claim, save, release).
+    #[error(transparent)]
+    Queue(#[from] DomainError),
+}
+
+/// The job queue as the worker uses it: selective claiming, saves, abandoned-job recovery and the backlog.
+#[async_trait]
+pub trait WorkerJobQueue: Send + Sync {
+    async fn claim_next(&self, worker_id: &str, options: ClaimOptions) -> Result<Option<Job>, DomainError>;
+
+    async fn save(&self, job: &Job) -> Result<(), DomainError>;
+
+    async fn release_abandoned(&self, worker_id: &str) -> Result<Vec<Job>, DomainError>;
+
+    /// Python reads `backlog` with `getattr`: queues without one report an empty backlog.
+    async fn backlog(&self, options: ClaimOptions) -> Result<JobBacklog, DomainError> {
+        let _ = options;
+        Ok(JobBacklog::default())
+    }
+}
+
+#[async_trait]
+impl WorkerJobQueue for SQLiteJobQueue {
+    async fn claim_next(&self, worker_id: &str, options: ClaimOptions) -> Result<Option<Job>, DomainError> {
+        JobQueuePort::claim_next(self, worker_id, options).await
+    }
+
+    async fn save(&self, job: &Job) -> Result<(), DomainError> {
+        JobQueuePort::save(self, job).await
+    }
+
+    async fn release_abandoned(&self, worker_id: &str) -> Result<Vec<Job>, DomainError> {
+        JobQueuePort::release_abandoned(self, worker_id).await
+    }
+
+    async fn backlog(&self, options: ClaimOptions) -> Result<JobBacklog, DomainError> {
+        SelectiveJobQueuePort::backlog(self, options).await
+    }
+}
+
+#[async_trait]
+pub trait MediaJobHandler: Send + Sync {
+    async fn process_asset_media(&self, asset_id: &str) -> anyhow::Result<()>;
+}
+
+#[async_trait]
+impl MediaJobHandler for MediaProcessingService {
+    async fn process_asset_media(&self, asset_id: &str) -> anyhow::Result<()> {
+        MediaProcessingService::process_asset_media(self, asset_id).await?;
+        Ok(())
+    }
+}
+
+#[async_trait]
+pub trait TextJobHandler: Send + Sync {
+    async fn process_asset_text(&self, asset_id: &str) -> anyhow::Result<()>;
+}
+
+#[async_trait]
+impl TextJobHandler for TextExtractionService {
+    async fn process_asset_text(&self, asset_id: &str) -> anyhow::Result<()> {
+        TextExtractionService::process_asset_text(self, asset_id).await?;
+        Ok(())
+    }
+}
+
+#[async_trait]
+pub trait OcrJobHandler: Send + Sync {
+    async fn process_asset_ocr(&self, asset_id: &str) -> anyhow::Result<()>;
+}
+
+#[async_trait]
+impl OcrJobHandler for OCRIndexingService {
+    async fn process_asset_ocr(&self, asset_id: &str) -> anyhow::Result<()> {
+        OCRIndexingService::process_asset_ocr(self, asset_id).await?;
+        Ok(())
+    }
+}
+
+#[async_trait]
+pub trait EmbeddingJobHandler: Send + Sync {
+    async fn process_asset_embedding(&self, asset_id: &str) -> anyhow::Result<()>;
+}
+
+#[async_trait]
+impl EmbeddingJobHandler for EmbeddingIndexingService {
+    async fn process_asset_embedding(&self, asset_id: &str) -> anyhow::Result<()> {
+        EmbeddingIndexingService::process_asset_embedding(self, asset_id).await?;
+        Ok(())
+    }
+}
+
+/// `ProcessingCompletionService.settle`: after the last media/indexing job of an asset, its terminal state.
+#[async_trait]
+pub trait ProcessingSettler: Send + Sync {
+    async fn settle(&self, asset_id: &str, finished_job_id: Option<&str>, failed: bool) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+impl ProcessingSettler for ProcessingCompletionService {
+    async fn settle(&self, asset_id: &str, finished_job_id: Option<&str>, failed: bool) -> Result<(), DomainError> {
+        ProcessingCompletionService::settle(self, asset_id, finished_job_id, failed).await?;
+        Ok(())
+    }
+}
+
+#[async_trait]
+pub trait ReindexJobHandler: Send + Sync {
+    /// Returns how many indexing jobs were queued.
+    async fn run(&self, missing_only: bool, text_only: bool) -> anyhow::Result<i64>;
+}
+
+#[async_trait]
+impl ReindexJobHandler for ReindexService {
+    async fn run(&self, missing_only: bool, text_only: bool) -> anyhow::Result<i64> {
+        Ok(ReindexService::run(self, missing_only, text_only).await?)
+    }
+}
+
+#[async_trait]
+pub trait ReembedJobHandler: Send + Sync {
+    async fn handle(&self, job: &Job) -> anyhow::Result<ReembedProgress>;
+
+    async fn embedding_finished(&self, asset_id: &str) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+impl ReembedJobHandler for ReembedService {
+    async fn handle(&self, job: &Job) -> anyhow::Result<ReembedProgress> {
+        Ok(ReembedService::handle(self, job).await?)
+    }
+
+    async fn embedding_finished(&self, asset_id: &str) -> Result<(), DomainError> {
+        ReembedService::embedding_finished(self, asset_id).await
+    }
+}
+
+/// Routes claimed jobs to their handlers. Optional handlers mirror the Python dataclass defaults (`None`).
+#[derive(Clone)]
+pub struct WorkerDispatcher {
+    pub jobs: Arc<dyn WorkerJobQueue>,
+    pub media: Arc<dyn MediaJobHandler>,
+    pub clock: Arc<dyn ClockPort>,
+    pub worker_id: String,
+    pub ocr: Option<Arc<dyn OcrJobHandler>>,
+    pub embedding: Option<Arc<dyn EmbeddingJobHandler>>,
+    pub telegram: Option<Arc<TelegramJobHandlers>>,
+    pub storage_pipeline: Option<Arc<StoragePipelineJobHandler>>,
+    pub sync_snapshot: Option<Arc<SyncSnapshotJobHandler>>,
+    pub processing: Option<Arc<dyn ProcessingSettler>>,
+    pub reindex: Option<Arc<dyn ReindexJobHandler>>,
+    pub model_download: Option<Arc<ModelDownloadJobHandler>>,
+    pub reembed: Option<Arc<dyn ReembedJobHandler>>,
+    pub text: Option<Arc<dyn TextJobHandler>>,
+}
+
+/// Keyword arguments of `process_one` (all default to "not set").
+#[derive(Debug, Clone, Default)]
+pub struct ProcessOptions {
+    /// Only claim these job types.
+    pub types: Option<HashSet<JobType>>,
+    /// Skip job classes held back by device conditions (only passed on when not empty).
+    pub deferral: Option<JobDeferral>,
+    /// Cancelling it hands the running job back to the queue (Python's `asyncio.CancelledError`).
+    pub cancel: Option<CancellationToken>,
+}
+
+impl WorkerDispatcher {
+    /// A dispatcher with only the required handlers (the Python dataclass with its defaults).
+    pub fn new(
+        jobs: Arc<dyn WorkerJobQueue>,
+        media: Arc<dyn MediaJobHandler>,
+        clock: Arc<dyn ClockPort>,
+        worker_id: impl Into<String>,
+    ) -> Self {
+        Self {
+            jobs,
+            media,
+            clock,
+            worker_id: worker_id.into(),
+            ocr: None,
+            embedding: None,
+            telegram: None,
+            storage_pipeline: None,
+            sync_snapshot: None,
+            processing: None,
+            reindex: None,
+            model_download: None,
+            reembed: None,
+            text: None,
+        }
+    }
+
+    /// Claim and run one job. `types`/`deferral` narrow what may be claimed. Returns
+    /// `Err(DispatchError::WorkBudgetExceeded)` after requeueing a job that stopped at a safe boundary past its
+    /// deadline, and `Err(DispatchError::Cancelled)` after handing back a job whose run was cancelled.
+    pub async fn process_one(&self, options: ProcessOptions) -> Result<bool, DispatchError> {
+        let selection = ClaimOptions {
+            types: options.types,
+            deferral: options.deferral.filter(|deferral| !deferral.empty()),
+        };
+        let Some(job) = self.jobs.claim_next(&self.worker_id, selection).await? else {
+            return Ok(false);
+        };
+        let outcome = match &options.cancel {
+            Some(cancel) => {
+                tokio::select! {
+                    biased;
+                    () = cancel.cancelled() => None,
+                    result = self._handle(&job) => Some(result),
+                }
+            }
+            None => Some(self._handle(&job).await),
+        };
+        let Some(result) = outcome else {
+            // A clean stop (Android cancelling a bounded run, shutdown): hand the job back now so the next start
+            // does not count it as abandoned by a dead worker.
+            self._release_cancelled(&job).await;
+            return Err(DispatchError::Cancelled);
+        };
+        match result {
+            Ok(()) => {
+                self.jobs.save(&job.complete(self.clock.now())).await?;
+                self._settle(&job, false).await;
+                self._embedding_finished(&job).await;
+            }
+            Err(error) if is_work_budget_exceeded(&error) => {
+                self.jobs.save(&job.release(self.clock.now())).await?;
+                return Err(DispatchError::WorkBudgetExceeded);
+            }
+            Err(error) => {
+                // Job isolation: any handler failure marks the job failed/retried.
+                let safe_error = _safe_error(&error);
+                tracing::warn!(target: LOGGER, "Job {} failed: {}", job.id, safe_error);
+                let failed = job.fail(&safe_error, self.clock.now());
+                self.jobs.save(&failed).await?;
+                if failed.status == JobStatus::Failed {
+                    self._settle(&job, true).await;
+                    self._embedding_finished(&job).await;
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// At start: recover the jobs a dead worker left running. A job abandoned too often (it keeps killing the
+    /// worker) comes back failed; settle it like any other final failure so its asset leaves `processing`.
+    pub async fn recover_abandoned(&self) -> Result<Vec<Job>, DomainError> {
+        let recovered = self.jobs.release_abandoned(&self.worker_id).await?;
+        for job in &recovered {
+            if job.status == JobStatus::Failed {
+                tracing::warn!(
+                    target: LOGGER,
+                    "Job {} failed: the worker stopped during it {} times",
+                    job.id,
+                    job.abandoned
+                );
+                self._settle(job, true).await;
+                self._embedding_finished(job).await;
+            }
+        }
+        Ok(recovered)
+    }
+
+    async fn _release_cancelled(&self, job: &Job) {
+        if let Err(error) = self.jobs.save(&job.release(self.clock.now())).await {
+            tracing::warn!(target: LOGGER, "Could not release cancelled job {}: {}", job.id, error.code);
+        }
+    }
+
+    /// Live re-embed progress: count an embedding job once it ended for good (not on a retried attempt).
+    async fn _embedding_finished(&self, job: &Job) {
+        let Some(reembed) = &self.reembed else { return };
+        if job.type_ != JobType::Embedding {
+            return;
+        }
+        let Some(asset_id) = job_asset_id(job) else { return };
+        if let Err(error) = reembed.embedding_finished(&asset_id).await {
+            // Progress is bookkeeping; it never fails the job.
+            tracing::warn!(target: LOGGER, "Could not record the re-embedding progress: {}", error.code);
+        }
+    }
+
+    /// After the last thumbnail/OCR/embedding job of an asset, move it to its terminal processing state.
+    async fn _settle(&self, job: &Job, failed: bool) {
+        let Some(processing) = &self.processing else { return };
+        if !PROCESSING_JOB_TYPES.contains(&job.type_) {
+            return;
+        }
+        let Some(asset_id) = job_asset_id(job) else { return };
+        if let Err(error) = processing.settle(&asset_id, Some(&job.id), failed).await {
+            // Settling is bookkeeping; it never fails the job.
+            tracing::warn!(target: LOGGER, "Could not settle the processing state of {}: {}", asset_id, error.code);
+        }
+    }
+
+    async fn _handle(&self, job: &Job) -> anyhow::Result<()> {
+        if let Some(telegram) = &self.telegram {
+            if telegram.handles(job) {
+                return telegram.handle(job).await;
+            }
+        }
+        if let Some(pipeline) = &self.storage_pipeline {
+            if pipeline.handles(job.type_) {
+                return pipeline.handle(job).await;
+            }
+        }
+        match job.type_ {
+            JobType::Thumbnail | JobType::PdfThumbnail | JobType::VideoThumbnail => {
+                let asset_id = media_asset_id(job)?;
+                return self.media.process_asset_media(&asset_id).await;
+            }
+            JobType::TextExtract => {
+                let text = self.text.as_ref().ok_or_else(|| anyhow::anyhow!("No text extraction handler registered"))?;
+                let asset_id = media_asset_id(job)?;
+                return text.process_asset_text(&asset_id).await;
+            }
+            JobType::Ocr => {
+                let ocr = self.ocr.as_ref().ok_or_else(|| anyhow::anyhow!("No OCR handler registered"))?;
+                let asset_id = media_asset_id(job)?;
+                return ocr.process_asset_ocr(&asset_id).await;
+            }
+            JobType::Embedding => {
+                let embedding =
+                    self.embedding.as_ref().ok_or_else(|| anyhow::anyhow!("No embedding handler registered"))?;
+                let asset_id = media_asset_id(job)?;
+                return embedding.process_asset_embedding(&asset_id).await;
+            }
+            _ => {}
+        }
+        if job.type_ == JobType::SyncSnapshot {
+            if let Some(snapshot) = &self.sync_snapshot {
+                return snapshot.call(job).await;
+            }
+        }
+        if let Some(models) = &self.model_download {
+            if models.handles(job.type_) {
+                models.handle(job).await?;
+                return Ok(());
+            }
+        }
+        if job.type_ == JobType::Reindex {
+            if let Some(reindex) = &self.reindex {
+                let missing_only = job.payload.get("missing_only") == Some(&serde_json::Value::Bool(true));
+                let text_only = job.payload.get("text_only") == Some(&serde_json::Value::Bool(true));
+                let queued = reindex.run(missing_only, text_only).await?;
+                tracing::info!(target: LOGGER, "Reindex queued {} indexing jobs", queued);
+                return Ok(());
+            }
+        }
+        if job.type_ == JobType::Reembed {
+            if let Some(reembed) = &self.reembed {
+                let progress = reembed.handle(job).await?;
+                tracing::info!(
+                    target: LOGGER,
+                    "Re-embedding: {} of {} files, {} jobs queued",
+                    progress.done,
+                    progress.total,
+                    progress.queued
+                );
+                return Ok(());
+            }
+        }
+        anyhow::bail!("No handler registered for job type {}", job.type_.as_str())
+    }
+}
+
+/// `job.asset_id or job.payload.get("asset_id")`, when it is a non-empty string.
+fn job_asset_id(job: &Job) -> Option<String> {
+    if let Some(asset_id) = job.asset_id.as_deref().filter(|id| !id.is_empty()) {
+        return Some(asset_id.to_owned());
+    }
+    match job.payload.get("asset_id") {
+        Some(serde_json::Value::String(asset_id)) if !asset_id.is_empty() => Some(asset_id.clone()),
+        _ => None,
+    }
+}
+
+/// `job.asset_id or _payload_asset_id(job)`.
+fn media_asset_id(job: &Job) -> anyhow::Result<String> {
+    if let Some(asset_id) = job.asset_id.as_deref().filter(|id| !id.is_empty()) {
+        return Ok(asset_id.to_owned());
+    }
+    _payload_asset_id(job)
+}
+
+fn _payload_asset_id(job: &Job) -> anyhow::Result<String> {
+    match job.payload.get("asset_id") {
+        Some(serde_json::Value::String(asset_id)) if !asset_id.is_empty() => Ok(asset_id.clone()),
+        _ => anyhow::bail!("Media job missing asset_id"),
+    }
+}
+
+/// Whether a handler failure is the bounded run's deadline signal (`WorkBudgetExceeded`).
+pub fn is_work_budget_exceeded(error: &anyhow::Error) -> bool {
+    if error.downcast_ref::<WorkBudgetExceeded>().is_some() {
+        return true;
+    }
+    error.chain().any(|cause| {
+        cause.downcast_ref::<WorkBudgetExceeded>().is_some()
+            || cause.downcast_ref::<DomainError>().is_some_and(|domain| domain.code == WORK_BUDGET_EXCEEDED_CODE)
+    })
+}
+
+/// The message (or the error type when it has none), whitespace collapsed, at most 500 characters.
+pub(crate) fn _safe_error(error: &anyhow::Error) -> String {
+    let message = error.to_string();
+    let message = if message.trim().is_empty() { "Error".to_owned() } else { message };
+    message.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(500).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bento_domain::jobs::{JOB_ABANDONED_REPEATEDLY, MAX_ABANDONED_RUNS};
+    use chrono::{DateTime, TimeZone, Utc};
+    use serde_json::{json, Map, Value};
+    use std::sync::Mutex;
+
+    fn now() -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, 7, 0, 0, 0).unwrap()
+    }
+
+    fn job(id: &str, status: JobStatus, asset_id: &str) -> Job {
+        let mut payload = Map::new();
+        payload.insert("asset_id".into(), Value::String(asset_id.into()));
+        Job {
+            id: id.into(),
+            type_: JobType::Thumbnail,
+            status,
+            priority: 1,
+            payload,
+            attempts: 0,
+            max_attempts: 3,
+            created_at: now(),
+            updated_at: now(),
+            asset_id: Some(asset_id.into()),
+            locked_by: Some("worker_1".into()),
+            locked_at: None,
+            run_after: None,
+            error: None,
+            abandoned: 0,
+        }
+    }
+
+    struct FakeClock;
+
+    impl ClockPort for FakeClock {
+        fn now(&self) -> DateTime<Utc> {
+            now()
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeJobs {
+        claimable: Mutex<Option<Job>>,
+        recovered: Vec<Job>,
+        saved: Mutex<Vec<Job>>,
+    }
+
+    #[async_trait]
+    impl WorkerJobQueue for FakeJobs {
+        async fn claim_next(&self, _worker_id: &str, _options: ClaimOptions) -> Result<Option<Job>, DomainError> {
+            Ok(self.claimable.lock().unwrap().take())
+        }
+
+        async fn save(&self, job: &Job) -> Result<(), DomainError> {
+            self.saved.lock().unwrap().push(job.clone());
+            Ok(())
+        }
+
+        async fn release_abandoned(&self, _worker_id: &str) -> Result<Vec<Job>, DomainError> {
+            Ok(self.recovered.clone())
+        }
+    }
+
+    struct BlockingMedia;
+
+    #[async_trait]
+    impl MediaJobHandler for BlockingMedia {
+        async fn process_asset_media(&self, _asset_id: &str) -> anyhow::Result<()> {
+            std::future::pending::<()>().await;
+            Ok(())
+        }
+    }
+
+    struct FailingMedia(&'static str);
+
+    #[async_trait]
+    impl MediaJobHandler for FailingMedia {
+        async fn process_asset_media(&self, _asset_id: &str) -> anyhow::Result<()> {
+            anyhow::bail!("{}", self.0)
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeProcessing {
+        settled: Mutex<Vec<(String, Option<String>, bool)>>,
+    }
+
+    #[async_trait]
+    impl ProcessingSettler for FakeProcessing {
+        async fn settle(&self, asset_id: &str, finished_job_id: Option<&str>, failed: bool) -> Result<(), DomainError> {
+            self.settled.lock().unwrap().push((asset_id.into(), finished_job_id.map(Into::into), failed));
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_job_is_released_not_left_running() {
+        let jobs = Arc::new(FakeJobs::default());
+        *jobs.claimable.lock().unwrap() = Some(job("job_1", JobStatus::Running, "asset_1"));
+        let dispatcher = WorkerDispatcher::new(jobs.clone(), Arc::new(BlockingMedia), Arc::new(FakeClock), "worker_1");
+        let cancel = CancellationToken::new();
+        let options = ProcessOptions { cancel: Some(cancel.clone()), ..Default::default() };
+        let task = tokio::spawn(async move { dispatcher.process_one(options).await });
+        tokio::task::yield_now().await;
+        tokio::task::yield_now().await;
+        cancel.cancel();
+        let result = task.await.expect("join");
+        assert!(matches!(result, Err(DispatchError::Cancelled)));
+
+        let released = jobs.saved.lock().unwrap().last().cloned().expect("released job");
+        assert_eq!(released.status, JobStatus::Retrying);
+        assert_eq!(released.locked_by, None);
+        assert_eq!(released.abandoned, 0);
+        assert_eq!(released.attempts, 0);
+    }
+
+    #[tokio::test]
+    async fn recover_abandoned_settles_jobs_that_failed_for_good() {
+        let mut failed = job("job_1", JobStatus::Failed, "asset_1");
+        failed.locked_by = None;
+        failed.abandoned = MAX_ABANDONED_RUNS;
+        failed.error = Some(JOB_ABANDONED_REPEATEDLY.into());
+        let mut requeued = job("job_2", JobStatus::Retrying, "asset_2");
+        requeued.locked_by = None;
+        requeued.abandoned = 1;
+        let jobs = Arc::new(FakeJobs { recovered: vec![failed.clone(), requeued.clone()], ..Default::default() });
+        let processing = Arc::new(FakeProcessing::default());
+        let mut dispatcher =
+            WorkerDispatcher::new(jobs, Arc::new(BlockingMedia), Arc::new(FakeClock), "worker_1");
+        dispatcher.processing = Some(processing.clone());
+
+        assert_eq!(dispatcher.recover_abandoned().await.expect("recover"), vec![failed, requeued]);
+        assert_eq!(*processing.settled.lock().unwrap(), vec![("asset_1".to_owned(), Some("job_1".to_owned()), true)]);
+    }
+
+    #[tokio::test]
+    async fn a_failing_handler_marks_the_job_for_retry_with_a_safe_error() {
+        let jobs = Arc::new(FakeJobs::default());
+        *jobs.claimable.lock().unwrap() = Some(job("job_1", JobStatus::Running, "asset_1"));
+        let dispatcher =
+            WorkerDispatcher::new(jobs.clone(), Arc::new(FailingMedia("boom\n  twice")), Arc::new(FakeClock), "w");
+        assert!(dispatcher.process_one(ProcessOptions::default()).await.expect("processed"));
+        let saved = jobs.saved.lock().unwrap().last().cloned().expect("saved");
+        assert_eq!(saved.error.as_deref(), Some("boom twice"));
+        assert_ne!(saved.status, JobStatus::Running);
+    }
+
+    #[tokio::test]
+    async fn an_empty_queue_processes_nothing() {
+        let dispatcher =
+            WorkerDispatcher::new(Arc::new(FakeJobs::default()), Arc::new(BlockingMedia), Arc::new(FakeClock), "w");
+        assert!(!dispatcher.process_one(ProcessOptions::default()).await.expect("idle"));
+    }
+
+    #[test]
+    fn payload_asset_id_is_required_for_media_jobs() {
+        let mut bare = job("job_1", JobStatus::Running, "asset_1");
+        bare.asset_id = None;
+        assert_eq!(media_asset_id(&bare).expect("payload id"), "asset_1");
+        bare.payload = Map::new();
+        assert_eq!(media_asset_id(&bare).unwrap_err().to_string(), "Media job missing asset_id");
+        bare.payload.insert("asset_id".into(), json!(""));
+        assert!(job_asset_id(&bare).is_none());
+    }
+
+    #[test]
+    fn safe_error_collapses_whitespace_and_truncates() {
+        let long = anyhow::anyhow!("{}", "x".repeat(600));
+        assert_eq!(_safe_error(&long).len(), 500);
+        assert_eq!(_safe_error(&anyhow::anyhow!("a \n\t b")), "a b");
+    }
+}

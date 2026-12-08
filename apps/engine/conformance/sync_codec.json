@@ -1,0 +1,129 @@
+{
+  "b64url_decode": [
+    {
+      "ok": "",
+      "text": ""
+    },
+    {
+      "ok": "00",
+      "text": "AA"
+    },
+    {
+      "ok": "0000",
+      "text": "AAA"
+    },
+    {
+      "ok": "000000",
+      "text": "AAAA"
+    },
+    {
+      "error": "validation_failed",
+      "text": "AA=="
+    },
+    {
+      "error": "validation_failed",
+      "text": "A"
+    },
+    {
+      "error": "validation_failed",
+      "text": "AB"
+    },
+    {
+      "ok": "ffeffe",
+      "text": "_-_-"
+    },
+    {
+      "error": "validation_failed",
+      "text": "+/+/"
+    },
+    {
+      "error": "validation_failed",
+      "text": "ñ"
+    },
+    {
+      "ok": "41424344",
+      "text": "QUJDRA"
+    },
+    {
+      "ok": "fbff",
+      "text": "-_8"
+    }
+  ],
+  "b64url_encode": [
+    {
+      "data": "",
+      "text": ""
+    },
+    {
+      "data": "00",
+      "text": "AA"
+    },
+    {
+      "data": "fbffbf",
+      "text": "-_-_"
+    },
+    {
+      "data": "00010203040506070809",
+      "text": "AAECAwQFBgcICQ"
+    }
+  ],
+  "decode_vector": [
+    {
+      "dimensions": 2,
+      "ok": [
+        1.0,
+        2.0
+      ],
+      "text": "AACAPwAAAEA"
+    },
+    {
+      "dimensions": 3,
+      "error": "validation_failed",
+      "text": "AACAPwAAAEA"
+    },
+    {
+      "dimensions": 0,
+      "error": "validation_failed",
+      "text": "AACAPw"
+    },
+    {
+      "dimensions": 1,
+      "error": "validation_failed",
+      "text": "AADAfw"
+    },
+    {
+      "dimensions": 1,
+      "error": "validation_failed",
+      "text": "AACAfw"
+    },
+    {
+      "dimensions": 1,
+      "error": "validation_failed",
+      "text": "AA=="
+    }
+  ],
+  "encode_vector": [
+    {
+      "text": "AAAAAA",
+      "vector": [
+        0.0
+      ]
+    },
+    {
+      "text": "AACAPwAAIMDNzMw9",
+      "vector": [
+        1.0,
+        -2.5,
+        0.1
+      ]
+    },
+    {
+      "text": "__9_fwAAAIABAAAA",
+      "vector": [
+        3.4028234663852886e+38,
+        -0.0,
+        1e-45
+      ]
+    }
+  ]
+}

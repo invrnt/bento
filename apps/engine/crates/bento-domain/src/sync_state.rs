@@ -1,1 +1,110 @@
-//! Port of `bento/domain/sync_state.py`. Owner: see docs/architecture/rust-migration.md.
+//! Port of `bento/domain/sync_state.py`: `sync_state` keys owned by the sync engine.
+
+/// Last hybrid logical clock issued or observed by this device (`Hlc::format()`).
+pub const LAST_HLC: &str = "last_hlc";
+/// `{"vault_id", "device_id"}` once the vault is ready on this device; change capture is off without it.
+pub const CAPTURE: &str = "capture";
+/// Vault id whose full-state publish already ran on this device.
+pub const INITIAL_PUBLISH: &str = "initial_publish";
+/// Highest Sync channel message id processed (applied, skipped, or rejected).
+pub const CURSOR: &str = "last_applied_message_id";
+/// `{"epoch", "message_id"}`: envelopes sealed below `epoch` and posted after `message_id` are rejected.
+pub const EPOCH_FLOOR: &str = "epoch_floor";
+/// Sorted device ids listed as removed by an accepted keys message; their grants are rejected from then on.
+pub const REMOVED_DEVICES: &str = "removed_device_ids";
+pub const LAST_PUSH_AT: &str = "last_push_at";
+pub const LAST_PULL_AT: &str = "last_pull_at";
+pub const OPS_SINCE_SNAPSHOT: &str = "ops_since_snapshot";
+pub const LAST_SNAPSHOT_AT: &str = "last_snapshot_at";
+/// `{"done", "total"}` while this device bootstraps; removed once it reaches the tip.
+pub const BOOTSTRAP: &str = "bootstrap";
+/// `{"state", "waiting_until", "error", "updated_at"}` written by the worker's sync loop.
+pub const LOOP: &str = "loop";
+/// Cross-process "sync now" marker written by the API and consumed by the worker loop.
+pub const SYNC_REQUESTED_AT: &str = "sync_requested_at";
+/// Marker from the `sync_snapshot` job: create a snapshot on the next caught-up cycle.
+pub const SNAPSHOT_REQUESTED_AT: &str = "snapshot_requested_at";
+/// Latest local merge notice (folder moved to the root after a cycle or a purged parent).
+pub const LAST_NOTICE: &str = "last_notice";
+/// Search index writes accepted by an applied batch and not yet written (crash recovery).
+pub const PENDING_INDEX_PREFIX: &str = "pending_index:";
+/// Count of Sync messages passed over as permanently invalid (too large, malformed, unauthenticated, below floor).
+pub const SKIPPED_MESSAGES: &str = "skipped_messages";
+/// `{"message_id", "kind", "reason", "at"}` of the latest skipped Sync message.
+pub const LAST_SKIPPED: &str = "last_skipped";
+/// Count of remote ops dropped because their clock ran ahead of the message date or the local clock.
+pub const SKIPPED_OPS: &str = "skipped_ops";
+/// `{"device_id", "epoch", "message_id", "by", "at"}` once an authenticated keys message rotated the vault keys
+/// without this device (or listed it as removed). The vault reports `locked` (`reason: device_removed`), sync is
+/// paused, and re-joining installs a fresh device identity.
+pub const DEVICE_REMOVED: &str = "device_removed";
+/// Message ids of batches this device posted and has not pulled yet (re-published if they land below the floor).
+pub const OWN_BATCHES: &str = "own_batch_message_ids";
+/// `{"skew_ms", "message_id", "at"}` while this device's wall clock is more than 5 minutes ahead of Telegram's
+/// (`skew_ms > 0`, peers drop its ops) or behind it (`skew_ms < 0`, it drops peers' ops).
+pub const CLOCK_SKEW: &str = "clock_skew";
+
+/// Keys reset when this device is attached to a different vault.
+pub const VAULT_SCOPED_KEYS: &[&str] = &[
+    INITIAL_PUBLISH,
+    CURSOR,
+    EPOCH_FLOOR,
+    REMOVED_DEVICES,
+    LAST_PUSH_AT,
+    LAST_PULL_AT,
+    OPS_SINCE_SNAPSHOT,
+    LAST_SNAPSHOT_AT,
+    BOOTSTRAP,
+    SNAPSHOT_REQUESTED_AT,
+    SKIPPED_MESSAGES,
+    LAST_SKIPPED,
+    SKIPPED_OPS,
+    OWN_BATCHES,
+];
+
+/// Keys stored per space in `space_sync_state` (migration 0015): the vault-scoped engine keys and the loop state
+/// (one sync loop per mounted space).
+pub const SPACE_SCOPED_KEYS: &[&str] = &[
+    INITIAL_PUBLISH,
+    CURSOR,
+    EPOCH_FLOOR,
+    REMOVED_DEVICES,
+    LAST_PUSH_AT,
+    LAST_PULL_AT,
+    OPS_SINCE_SNAPSHOT,
+    LAST_SNAPSHOT_AT,
+    BOOTSTRAP,
+    SNAPSHOT_REQUESTED_AT,
+    SKIPPED_MESSAGES,
+    LAST_SKIPPED,
+    SKIPPED_OPS,
+    OWN_BATCHES,
+    LOOP,
+];
+
+/// Vault session keys (`vault.layout`, `vault.created_at`, `vault.keyring_revision`, the recovery kit marks,
+/// `vault.header_cleanup_after.<vault_id>`, ...) and the per-vault Inbox cursors belong to the personal space.
+pub const SPACE_SCOPED_PREFIXES: &[&str] = &["vault.", "inbox.cursor."];
+
+/// Whether `key` lives in `space_sync_state` (per space) rather than in the device-wide `sync_state`.
+///
+/// Device-wide keys stay in `sync_state`: the device HLC, `capture` (the personal space's attach marker), the
+/// removed-device mark, clock skew, merge notices, the "sync now" marker, pending index journals, and the backup,
+/// flood wait, worker failure and activity keys of other modules.
+pub fn is_space_scoped(key: &str) -> bool {
+    SPACE_SCOPED_KEYS.contains(&key) || SPACE_SCOPED_PREFIXES.iter().any(|prefix| key.starts_with(prefix))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn space_scoped_keys_are_the_vault_keys_the_loop_and_vault_prefixes() {
+        assert!(VAULT_SCOPED_KEYS.iter().all(|key| SPACE_SCOPED_KEYS.contains(key)));
+        assert_eq!(SPACE_SCOPED_KEYS.len(), VAULT_SCOPED_KEYS.len() + 1);
+        assert!(is_space_scoped(LOOP) && is_space_scoped(CURSOR));
+        assert!(is_space_scoped("vault.layout") && is_space_scoped("inbox.cursor.vlt_a"));
+        assert!(!is_space_scoped(LAST_HLC) && !is_space_scoped(CAPTURE) && !is_space_scoped(CLOCK_SKEW));
+    }
+}
