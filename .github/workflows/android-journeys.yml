@@ -82,6 +82,7 @@ jobs:
             needs_host: true
     env:
       AVD: bento_spike_api35
+      ANDROID_AVD_HOME: /home/runner/.android/avd
       BENTO_EMULATOR_GPU: swiftshader_indirect
       EMU_MEMORY: "3072"
     steps:
@@ -91,10 +92,7 @@ jobs:
 
       - name: Enable KVM
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
 
       - name: Locate Android SDK
@@ -119,12 +117,15 @@ jobs:
 
       - name: Create AVD
         run: |
+          mkdir -p "$ANDROID_AVD_HOME"
           echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --force \
             --name "$AVD" \
+            --path "$ANDROID_AVD_HOME/$AVD.avd" \
             --package "system-images;android-35;google_apis;x86_64" \
             --device pixel_7
-          cfg="$HOME/.android/avd/$AVD.avd/config.ini"
+          cfg="$ANDROID_AVD_HOME/$AVD.avd/config.ini"
+          test -f "$cfg"
           (grep -vE '^(hw\.cpu\.ncore|hw\.ramSize|disk\.dataPartition\.size|sdcard\.size)=' "$cfg" || true) > "$cfg.tmp"
           {
             cat "$cfg.tmp"
