@@ -173,6 +173,7 @@ ignore_imports = [
   "bento.interfaces.http.routes_smart_search -> bento.adapters.repositories",
   "bento.interfaces.http.routes_telegram -> bento.adapters.jobs",
   "bento.interfaces.http.routes_telegram -> bento.adapters.repositories",
+  "bento.interfaces.ocr_helper.__main__ -> bento.adapters.ocr.image_input",
   "bento.interfaces.worker.handlers_models -> bento.adapters.models.http_downloader",
   "bento.interfaces.worker.handlers_models -> bento.adapters.models.sqlite_status",
   "bento.interfaces.worker.main -> bento.adapters.embeddings",
