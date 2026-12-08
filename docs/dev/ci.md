@@ -17,6 +17,7 @@ Run times are not documented here: look at a recent run on the
 | Android Journeys | `android-journeys.yml` | pushes to `main` that touch Android or the backend, manual | no |
 | Desktop native | `desktop-native.yml` | pull requests and pushes that touch desktop packaging, CLI or runtime backend code, weekly, manual | no |
 | Release build | `release-build.yml` | manual only, dispatched on a `v*` tag | no |
+| Site deploy | `site-deploy.yml` | every published release, pushes to `main` that touch `apps/site`, manual | no |
 | CodeQL | `codeql.yml` | pull requests, pushes to `main`, weekly | no |
 | Scorecard | `scorecard.yml` | weekly and on pushes to `main` | no |
 | Dependency review | `dependency-review.yml` | pull requests | no |
@@ -150,6 +151,16 @@ The Android setup shared by `ci.yml`, `android.yml` and `android-journeys.yml` l
 
 A cache miss only makes a run slower; no job depends on a cache being present.
 
+### Site deploy (`site-deploy.yml`)
+
+Deploys [bentocloud.app](site.md) to Cloudflare Pages whenever a release is published (`release: published`, so both
+`vX.Y.Z` and `android-vX.Y.Z`), whenever `apps/site` changes on `main`, and on demand
+(`gh workflow run site-deploy.yml`). It always checks out `main`, runs `scripts/sync-release.mjs` to point the
+download buttons and APK hashes at the newest published releases, runs the site tests, then builds with
+`--production`, deploys with `wrangler pages deploy` and pings IndexNow. Runs never overlap. Its only secrets,
+`CLOUDFLARE_API_TOKEN` (an API token limited to *Cloudflare Pages: Edit*) and `CLOUDFLARE_ACCOUNT_ID`, belong to the
+GitHub environment `site-deploy`, which only `main` and `v*`/`android-v*` tags may use.
+
 ## Security
 
 - Every workflow declares least-privilege `permissions`, read-only by default; a job gets write access only to what
@@ -160,8 +171,9 @@ A cache miss only makes a run slower; no job depends on a cache being present.
 - No workflow uses `pull_request_target`, which GitHub turns off by default on public repositories. Pull requests
   from forks and Dependabot get a read-only token, so the labeler labels them from an hourly run on `main` that
   never checks out or runs their code.
-- The repository has no repository-level Actions secrets. The only secrets, the Telegram `api_id`/`api_hash`,
-  belong to the GitHub environment `release-build`, which only `v*` tags may use. Pull requests, including those
+- The repository has no repository-level Actions secrets. The Telegram `api_id`/`api_hash` belong to the GitHub
+  environment `release-build`, which only `v*` tags may use, and the Cloudflare Pages token to `site-deploy`, which
+  only `main` and release tags may use. Pull requests, including those
   from forks, get no secrets. First-time contributors' workflow runs wait for a maintainer's approval.
 - **Signing keys never go into GitHub Actions of this public repository.** The release SSH key (signs
   `SHA256SUMS`), the update-manifest Ed25519 key, the Android keystore and any future Apple or Windows

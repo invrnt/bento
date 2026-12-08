@@ -52,7 +52,9 @@ Both home pages declare Open Graph and Twitter card tags with a 1200×630 image 
 
 Desktop release files carry the version in their names (for example `Bento-0.2.0-Setup.exe`), so GitHub’s `releases/latest/download/<name>` cannot give permanent links. By default every download button opens the [latest release page](https://github.com/invrnt/bento/releases/latest), which always works.
 
-After a release is published, you can point the buttons at the exact files. Copy the file names from the release page into `site.config.json`:
+The buttons point at the exact files of the newest published release instead, and **this is automatic**: `scripts/sync-release.mjs` reads the published `vX.Y.Z` and `android-vX.Y.Z` releases from the GitHub API (drafts and pre-releases are ignored; the highest version wins) and rewrites the `release` and `android.release` blocks of `site.config.json`. The [Site deploy workflow](ci.md#site-deploy-site-deployyml) runs it before every deploy, and every published release triggers that workflow, so a release updates the site with no commit and no manual step. `npm run deploy` runs it too. To refresh the committed copy (the fallback for local builds): `npm --prefix apps/site run sync-release` (`-- --check` only reports whether it is behind). The script refuses a release that lacks one of the downloads below.
+
+The resulting block looks like this:
 
 ```json
 {
@@ -70,7 +72,7 @@ After a release is published, you can point the buttons at the exact files. Copy
 }
 ```
 
-The names above are examples; use the real ones. The build rewrites every anchor marked `data-asset` / `data-checksums` (checksums link to `SHA256SUMS-<target>`), validates the configuration and fails if an asset is missing. Run the tests, commit and deploy. Set `release` back to `null` to return to the latest-release page.
+The build rewrites every anchor marked `data-asset` / `data-checksums` (checksums link to `SHA256SUMS-<target>`), validates the configuration and fails if an asset is missing. Run the tests, commit and deploy. Set `release` back to `null` to return to the latest-release page.
 
 ## Android App Links and downloads
 
@@ -94,7 +96,7 @@ The build writes it from the `android` block of `site.config.json`:
 
 ### APK download links
 
-The Android page, the Android card on the home page and the “Instala Bento” block of `/join` mark their anchors with `data-android-asset` (`android-arm64`, `android-universal`), the checksum link with `data-android-checksums`, and the hashes with `<code data-android-sha256="…">`. With `android.release` set to `null` they open the latest-release page and say the hash is in the release. After publishing APKs, fill:
+The Android page, the Android card on the home page and the “Instala Bento” block of `/join` mark their anchors with `data-android-asset` (`android-arm64`, `android-universal`), the checksum link with `data-android-checksums`, and the hashes with `<code data-android-sha256="…">`. With `android.release` set to `null` they open the latest-release page and say the hash is in the release. `sync-release.mjs` fills `android.release` from the newest published `android-vX.Y.Z` release: the SHA-256 values are GitHub's own digests of the uploaded APKs, and the script refuses them unless they match the release's `SHA256SUMS-android-X.Y.Z.txt`. The block looks like this:
 
 ```json
 "release": {
@@ -151,15 +153,18 @@ In the Cloudflare dashboard: Workers & Pages › `bento-site` › Custom domains
 
 The CSP blocks third-party scripts, so anything Cloudflare injects would only fail and clutter the console. For this project and its zone, keep these off: Web Analytics automatic setup (Pages project › Metrics), Rocket Loader, Email Address Obfuscation and Zaraz. Do not add analytics: the privacy policy says the site has none.
 
-### From CI
+### From CI (the normal way)
 
-Wrangler runs non-interactively with `CLOUDFLARE_API_TOKEN` (a token with the *Cloudflare Pages: Edit* permission) and `CLOUDFLARE_ACCOUNT_ID` in the environment:
+[`site-deploy.yml`](ci.md#site-deploy-site-deployyml) deploys on every published release, on every push to `main` that touches `apps/site`, and on demand (`gh workflow run site-deploy.yml`). Wrangler runs non-interactively with two secrets of the GitHub environment `site-deploy` (deployment branches and tags: `main`, `v*`, `android-v*`):
+
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token with only **Account › Cloudflare Pages › Edit** on the account that owns `bento-site`. Create it in the Cloudflare dashboard (My Profile › API Tokens › Create Custom Token) and store it with `gh secret set CLOUDFLARE_API_TOKEN --env site-deploy`. To rotate it, create a new token, set the secret again and delete the old token.
+- `CLOUDFLARE_ACCOUNT_ID`: that account's ID (`npx --yes wrangler@4.151.3 whoami`).
+
+No `npm ci` is required. The same command works from any machine with those two variables set:
 
 ```sh
 CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… npm --prefix apps/site run deploy
-```
-
-A GitHub Actions job only needs Node 22+, those two secrets and that command; no `npm ci` is required. (A Pages project created for Direct Upload cannot be switched to Git integration later. If you prefer Git integration, create the project from the dashboard instead with root directory `apps/site`, build command `npm run build` and output directory `dist`; the placeholder guard then needs to run in your CI before merging.)
+``` (A Pages project created for Direct Upload cannot be switched to Git integration later. If you prefer Git integration, create the project from the dashboard instead with root directory `apps/site`, build command `npm run build` and output directory `dist`; the placeholder guard then needs to run in your CI before merging.)
 
 ## Search engines
 
