@@ -26,6 +26,14 @@ WEBP_PREVIEW_QUALITY = 78
 WEBP_VIDEO_PREVIEW_QUALITY = 75
 JPEG_MICRO_QUALITY = 72
 JPEG_PREVIEW_QUALITY = 80
+# Pre-optimization PDF render scale (pdfium points to pixels); pages are scaled down so the longest side fits
+# PREVIEW_IMAGE_MAX_SIDE, so a 200-inch page no longer renders a multi-gigabyte bitmap.
+PDF_MAX_RENDER_SCALE = 2.0
+# JPEG DCT-domain decode keeps at least this multiple of the largest output side, like `Image.thumbnail`'s default
+# `reducing_gap`, so thumbnails and previews look the same while a 100-megapixel JPEG decodes at up to 1/8 scale.
+JPEG_DRAFT_REDUCING_GAP = 2
+# ffmpeg/ffprobe wall-clock limit: a hostile or truncated stream must not pin the worker forever.
+MEDIA_TOOL_TIMEOUT_S = 300.0
 
 
 def _webp_supported() -> bool:
@@ -88,6 +96,9 @@ class LocalMediaGenerator:
         webp = _webp_supported()
         generated: list[GeneratedMediaFile] = []
         with Image.open(source_path, formats=open_formats()) as opened:
+            if opened.format == "JPEG":
+                draft_side = PREVIEW_IMAGE_MAX_SIDE * JPEG_DRAFT_REDUCING_GAP
+                opened.draft(None, (draft_side, draft_side))  # keeps both sides >= draft_side; EXIF untouched
             image = ImageOps.exif_transpose(opened)
             specs = (
                 ("thumb-sm", MICRO_THUMB_MAX_SIDE, BlobKind.THUMBNAIL, WEBP_MICRO_QUALITY, JPEG_MICRO_QUALITY),
@@ -128,7 +139,7 @@ class LocalMediaGenerator:
             if len(document) < 1:
                 raise UnsupportedMediaTypeError(asset.metadata.mime_type)
             page = document[0]
-            bitmap = page.render(scale=2)
+            bitmap = page.render(scale=pdf_render_scale(page.get_size()))
             pil_image: Image.Image = bitmap.to_pil()
             preview_img = pil_image.copy()
             preview_img.thumbnail((PREVIEW_IMAGE_MAX_SIDE, PREVIEW_IMAGE_MAX_SIDE))
@@ -187,6 +198,7 @@ class LocalMediaGenerator:
         timestamp = min(1.0, duration * 0.1) if duration and duration > 0 else 0.0
         command = [
             ffmpeg,
+            "-nostdin",
             "-hide_banner",
             "-loglevel",
             "error",
@@ -201,7 +213,7 @@ class LocalMediaGenerator:
             "-y",
             str(frame_path),
         ]
-        completed = _run_tool(command, target_dir)
+        completed = _run_tool("ffmpeg", command, target_dir)
         if completed.returncode != 0:
             raise RuntimeError(_safe_process_error("ffmpeg", completed.stderr))
         try:
@@ -271,17 +283,33 @@ class LocalMediaGenerator:
         return target_dir
 
 
-def _run_tool(command: list[str], working_directory: Path) -> subprocess.CompletedProcess[str]:
-    """Run with an allowlisted environment and a Bento-owned working directory (no DLL planting)."""
-    return subprocess.run(
-        command,
-        check=False,
-        capture_output=True,
-        text=True,
-        env=child_environment(),
-        cwd=working_directory,
-        stdin=subprocess.DEVNULL,
-    )
+def pdf_render_scale(page_size: tuple[float, float]) -> float:
+    """pdfium scale that renders the page's longest side at most PREVIEW_IMAGE_MAX_SIDE px, never above 2x."""
+    longest = max(page_size)
+    if longest <= 0:
+        return PDF_MAX_RENDER_SCALE
+    return min(PDF_MAX_RENDER_SCALE, PREVIEW_IMAGE_MAX_SIDE / longest)
+
+
+def _run_tool(
+    tool: str, command: list[str], working_directory: Path, *, timeout_s: float = MEDIA_TOOL_TIMEOUT_S
+) -> subprocess.CompletedProcess[str]:
+    """Run with an allowlisted environment and a Bento-owned working directory (no DLL planting).
+
+    Past `timeout_s` the child is killed and a RuntimeError fails the job like any other tool failure."""
+    try:
+        return subprocess.run(
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            env=child_environment(),
+            cwd=working_directory,
+            stdin=subprocess.DEVNULL,
+            timeout=timeout_s,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"{tool} timed out after {timeout_s:g} s") from None
 
 
 def _video_duration_seconds(ffprobe: str, source_path: Path, working_directory: Path) -> float | None:
@@ -295,7 +323,7 @@ def _video_duration_seconds(ffprobe: str, source_path: Path, working_directory: 
         "json",
         str(source_path),
     ]
-    completed = _run_tool(command, working_directory)
+    completed = _run_tool("ffprobe", command, working_directory)
     if completed.returncode != 0:
         return None
     try:

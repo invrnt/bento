@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from bento.adapters.ocr.rapid import RapidOCRAdapter
 from bento.adapters.runtime.addon_manager import (
@@ -236,7 +237,9 @@ def test_rapid_ocr_adapter_delegates_to_downloaded_helper(monkeypatch: pytest.Mo
     monkeypatch.setattr(adapter, "_load_engine", lambda: (_ for _ in ()).throw(ModuleNotFoundError("rapidocr")))
 
     assert asyncio.run(adapter.is_enabled()) is True
-    blocks = asyncio.run(adapter.extract_text("ast_1", str(tmp_path / "img.jpg")))
+    image = tmp_path / "img.jpg"
+    Image.new("RGB", (8, 8)).save(image, format="JPEG")
+    blocks = asyncio.run(adapter.extract_text("ast_1", str(image)))
     assert len(blocks) == 1
     assert blocks[0].text == "Factura 2026"
     assert blocks[0].confidence == pytest.approx(0.98)

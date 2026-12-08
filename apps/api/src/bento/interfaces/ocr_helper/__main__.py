@@ -1,7 +1,8 @@
 """Standalone `bento-ocr` helper binary for the downloadable OCR addon.
 
 Accepts an image path as argv[1] and prints JSON `{"lines": [{"text": "...", "confidence": 0.99}]}`
-to stdout. Built into a standalone PyInstaller bundle (`apps/api/packaging/bento-ocr.spec`) so the
+to stdout. The image is decoded through Bento's format allowlist (`bento.adapters.ocr.image_input`) before RapidOCR
+sees it; any other format prints `{"error": "unsupported_image"}` and exits with `HELPER_UNSUPPORTED_EXIT_CODE`. Built into a standalone PyInstaller bundle (`apps/api/packaging/bento-ocr.spec`) so the
 base Bento app stays slim without shipping RapidOCR/OpenCV/onnxruntime/numpy.
 """
 
@@ -30,11 +31,19 @@ def main(argv: list[str] | None = None) -> int:
     if not image_path.is_file():
         print(json.dumps({"error": "file_not_found", "lines": []}))  # noqa: T201 - CLI stdout JSON protocol
         return 2
+    from bento.adapters.ocr.image_input import HELPER_UNSUPPORTED_EXIT_CODE, load_ocr_image
+    from bento.domain.errors import UnsupportedMediaTypeError
+
+    try:
+        image = load_ocr_image(image_path)
+    except UnsupportedMediaTypeError:
+        print(json.dumps({"error": "unsupported_image", "lines": []}))  # noqa: T201 - CLI stdout JSON protocol
+        return HELPER_UNSUPPORTED_EXIT_CODE
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         from rapidocr import RapidOCR
 
         engine = RapidOCR()
-        result = engine(str(image_path))
+        result = engine(image)
     lines: list[dict[str, object]] = []
     txts = getattr(result, "txts", None)
     scores = getattr(result, "scores", None)

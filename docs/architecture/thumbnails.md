@@ -31,6 +31,7 @@ Rules:
 - **Desktop / Python (`LocalMediaGenerator`):**
   - Checks `PIL.features.check("webp")`; writes WebP (`method=4`) when supported, otherwise falls back to optimized JPEG (`quality=72` for micro, `quality=80` for preview).
   - Video posters via `ffmpeg` output 256 px WebP (`libwebp` when available, else JPEG) for `thumbnail` and 1024 px WebP/JPEG for `preview`.
+  - Decoding is bounded for hostile files without changing normal output: images open only through the format allowlist (`adapters/media/image_formats.py`); JPEGs are draft-decoded (DCT scaling) to no less than 2 x 1600 px per side; the first PDF page renders at `min(2, 1600 / longest page side in points)`, so a huge page never produces a bitmap larger than the preview; `ffmpeg` runs with `-nostdin`, and `ffmpeg`/`ffprobe` are killed after 300 s (the job then fails and retries like any tool failure).
 
 ## 2. Upload Priority, Backup Ordering, and Sync Hold Rule
 
