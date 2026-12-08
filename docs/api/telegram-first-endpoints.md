@@ -187,8 +187,8 @@ Security attention items:
 |---|---|---|---|
 | GET | `/trash` | `?cursor&limit` | `{items: [{id, type: "asset|folder", name, size_bytes, deleted_at, purge_at, thumbnail_url}], next_cursor}` |
 | POST | `/trash/restore` | `{ids}` | `{restored}` |
-| POST | `/trash/purge` | `{ids}` | `{purged}` deletes remote blobs (all parts) and local copies |
-| POST | `/trash/empty` | – | `{purged}` |
+| POST | `/trash/purge` | `{ids}` | `{purged, deferred}` deletes remote blobs (all parts) and local copies; `deferred` lists the ids whose remote delete failed, retried by a `trash_purge` job |
+| POST | `/trash/empty` | – | `{purged, deferred}` (same shape; a single retry job covers all deferred ids) |
 
 Existing `DELETE /assets/{id}` and folder delete move items to trash. A worker job purges items older than `trash_retention_days`.
 
@@ -207,7 +207,7 @@ Existing `DELETE /assets/{id}` and folder delete move items to trash. A worker j
 
 ## Development only
 
-`POST /dev/fake-telegram/approve-login` approves the pending fake QR login. Registered only when `storage_backend=fake` and `environment != "production"`.
+`POST /dev/fake-telegram/approve-login` approves the pending fake QR login. The router is always mounted (hidden from the OpenAPI schema), but the route answers 404 unless `storage_backend=fake` and `environment != "production"`.
 
 ## Removed
 

@@ -294,6 +294,7 @@ if [[ -n "$AUTO_BASE" ]]; then
       apps/web/package.json|apps/web/package-lock.json) want web desktop release ;;
       apps/web/*) want web desktop ;;
       apps/desktop/package.json|apps/desktop/package-lock.json) want desktop release ;;
+      apps/desktop/src/shared/contracts.ts) want desktop web ;;
       apps/desktop/*) want desktop ;;
       apps/site/*|docs/*|README.md|*/README.md) want site ;;
       apps/relay/*) want relay ;;
@@ -496,7 +497,7 @@ component_fingerprint() {
       payload="c=$comp|rel=$(git_obj scripts/release)|ver=$(git_obj VERSION)|chg=$(git_obj CHANGELOG.md)|py=$(git_obj apps/api/pyproject.toml)|web=$(git_obj apps/web/package.json)|desk=$(git_obj apps/desktop/package.json)|and=$(git_obj apps/android/app/build.gradle.kts)|self=$SELF_HASH"
       ;;
     web)
-      payload="c=$comp|web=$(git_obj apps/web)|node=$NODE_VER|self=$SELF_HASH"
+      payload="c=$comp|web=$(git_obj apps/web)|bridge=$(git_obj apps/desktop/src/shared/contracts.ts)|node=$NODE_VER|self=$SELF_HASH"
       ;;
     desktop)
       payload="c=$comp|desk=$(git_obj apps/desktop)|web=$(git_obj apps/web)|node=$NODE_VER|self=$SELF_HASH"

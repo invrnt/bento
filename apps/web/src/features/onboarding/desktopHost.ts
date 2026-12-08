@@ -1,3 +1,9 @@
+import type {
+  BentoDesktopBridge,
+  DeepLink,
+  DesktopPreferences,
+  SavePdfResult,
+} from "../../../../desktop/src/shared/contracts";
 import type { DesktopPlatform } from "../../api/settingsDesktop";
 import { desktopBridge } from "../../api/settingsDesktop";
 
@@ -8,25 +14,16 @@ import { desktopBridge } from "../../api/settingsDesktop";
  * Notification navigation (`onNavigate`) is handled once by `useDesktopNavigation` in app/status.tsx.
  */
 
-export type DesktopPreferences = {
-  autoDownloadUpdates: boolean;
-  keepRunningInBackground: boolean;
-  launchAtLogin: boolean;
-};
+export type { DeepLink, DesktopPreferences, SavePdfResult };
 
-export type DeepLink = { code: string; kind: "join" };
-export type SavePdfResult = { fileName?: string; saved: boolean };
-
-type TelegramFirstBridge = {
-  onDeepLink?: (listener: (link: DeepLink) => void) => () => void;
-  pickDirectory?: (options?: { title?: string }) => Promise<{ canceled: boolean; path?: string }>;
-  preferences?: {
-    get(): Promise<DesktopPreferences>;
-    set(patch: Partial<DesktopPreferences>): Promise<DesktopPreferences>;
-  };
-  savePageAsPdf?: (request?: { suggestedName?: string }) => Promise<SavePdfResult>;
-  openRepository?: () => Promise<void>;
-};
+/**
+ * The bridge members this module wraps, all optional because older desktop builds and browser mode lack them. The
+ * types come from the desktop host's contract (type-only and erased at build time: nothing from apps/desktop is
+ * bundled).
+ */
+type TelegramFirstBridge = Partial<
+  Pick<BentoDesktopBridge, "onDeepLink" | "openRepository" | "pickDirectory" | "preferences" | "savePageAsPdf">
+>;
 
 const pairingCodePattern = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
 const noop = () => undefined;

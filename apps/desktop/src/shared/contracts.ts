@@ -1,3 +1,7 @@
+/**
+ * The desktop host contract shared by main, preload and the web renderer. apps/web imports the bridge types from this
+ * file with `import type` (apps/web/src/features/onboarding/desktopHost.ts), so keep it free of runtime imports.
+ */
 export const BENTO_ORIGIN = "bento://app" as const;
 
 /** The only external page the renderer may ask the host to open (the one-time GitHub star invitation). */
