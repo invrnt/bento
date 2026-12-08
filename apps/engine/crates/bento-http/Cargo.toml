@@ -10,7 +10,7 @@ autobins = false
 qrcode = { workspace = true }
 bento-domain = { path = "../bento-domain" }
 bento-ports = { path = "../bento-ports" }
-bento-adapters = { path = "../bento-adapters" }
+bento-adapters = { path = "../bento-adapters", default-features = false }
 bento-application = { path = "../bento-application" }
 bento-infrastructure = { path = "../bento-infrastructure" }
 serde = { workspace = true }

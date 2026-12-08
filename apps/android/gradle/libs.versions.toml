@@ -8,6 +8,8 @@ chaquopy = "17.2.0"
 python = "3.13"
 jdk = "17"
 ndk = "27.1.12297006"
+# Kotlin bindings of the Rust engine (uniffi 0.33, apps/engine/crates/bento-ffi) load libbento_ffi.so through JNA.
+jna = "5.17.0"
 compileSdk = "37"
 compileSdkMinor = "2"
 targetSdk = "36"
@@ -71,6 +73,7 @@ androidx-test-uiautomator = "2.4.1"
 androidx-benchmark = "1.5.0"
 
 [libraries]
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 # Build-logic classpath
 android-gradle-plugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }

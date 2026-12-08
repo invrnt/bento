@@ -81,8 +81,8 @@ passes the differential suite; Juan validates the app end to end after the last 
 | 0 | done | workspace, crate skeleton mirroring Python, pinned dependencies, `contracts/openapi.json`, this document |
 | 1 | done 2026-12-08 | 28 writing agents in parallel, ownership below; nobody compiles |
 | 2 | done 2026-12-08 | whole workspace compiles; 1,547 unit tests pass. Application-layer port traits that adapters implement moved to `bento-ports` (re-exported from the old paths) |
-| 3 | in progress | differential suite: Python `tests/api` against the Rust server (harness: [rust-differential.md](../dev/rust-differential.md)); mixed Python/Rust devices in one vault; desktop sidecar swap; packaging; CI job |
-| 4 | next | Android engine through uniffi (replaces Chaquopy), emulator journeys |
+| 3 | in progress (desktop sidecar swap, differential 148/0, mixed-engine vault done) | differential suite: Python `tests/api` against the Rust server (harness: [rust-differential.md](../dev/rust-differential.md)); mixed Python/Rust devices in one vault; desktop sidecar swap; packaging; CI job |
+| 4 | in progress | Android engine through uniffi (replaces Chaquopy), emulator journeys |
 | 5 | last | RAM/size measurements (node01), docs, Juan's end-to-end test, decision to remove Python |
 
 ## Wave 1 ownership
@@ -130,9 +130,34 @@ Shared seams decided here:
   in one runtime (`bento_worker::runtime::WorkerRuntime`). `bento-sidecar` keeps the Python CLI surface (`api`,
   `worker`, `migrate`, `probe`) so the desktop can swap binaries in wave 3.
 
+## Wave 4 contracts (Android)
+
+- `bento-ffi` is the Android engine: a `cdylib` built per ABI with `cargo ndk` (`arm64-v8a`, `x86_64`, API 26) and
+  loaded through JNA by uniffi 0.33's Kotlin bindings. `bento-adapters`' `heif` feature is off for it (only
+  `bento-cli` enables it); Android decodes HEIC through the `MediaTools` bridge as before. PDFium is not bundled.
+- Bindings: `cargo run -p bento-ffi --features bindgen --bin uniffi-bindgen -- generate --library
+  <host or ABI libbento_ffi.so built without strip> --language kotlin --out-dir <dir>`. Release `.so` files are
+  stripped, so bindings come from the host debug library. Package `dev.bento.engine.ffi` (`crates/bento-ffi/uniffi.toml`).
+- The Kotlin side keeps `EngineRuntime` unchanged. `RustEngineRuntime` implements it on the generated functions
+  (`warmUp`, `configure`, `migrate`, `startApi`, `startWorker`, `runWorkerUntil`, `stop`, `onEvent`, `status`), and the
+  Kotlin bridges are handed to Rust as the `bento-ffi` foreign traits (`MediaTools`, `Ocr`, `MediaStoreSource`,
+  `DeviceConditions`, `Notifier`, `ContentImports`).
+- Gradle property `bentoEngine` = `python` | `rust` selects the runtime (`BuildConfig.ENGINE_KIND`). With `rust` the
+  Chaquopy plugin, the Python source sync and the wheels are not applied. The default flips to `rust` once the
+  emulator journeys pass on it.
+- Migrations are embedded in the Rust binary: `EngineConfig.migrationsDir` is ignored by the Rust runtime.
+
 ## Measurements
 
 - 2026-12-08, laptop (x86_64 Linux), release build: `bento` 33 MB, `bento-sidecar` 31 MB (dynamically linked to
   libheif/libde265). Headless `bento-sidecar api --migrate` with the in-process worker, local storage, after ~60
   requests and 15 s idle: **29 MB RSS**, 17 threads (Python: ~220 MB across three processes). Differential suite:
   117 passed, 0 failed, 78 skipped (`python_only`).
+- 2026-12-08, node01 (Debian 13, 4.8 GB RAM, libheif 1.23 from apt): release build 10.5 min at `CARGO_BUILD_JOBS=2`,
+  peak ~2.4 GB. Idle daemon (`bento daemon run`, fake backend, 5 min): Python 3 processes, 218 MB RSS / 168 MB PSS,
+  ready in ~2.1 s; Rust 1 process, **28 MB RSS / 26 MB PSS**, 6 threads, ready in 0.14 s. A copy of the node01 Python
+  data dir (2062 assets, at 0013) upgraded to 0016 with counts unchanged and served `status`, `ls`, `devices`, `photos`.
+- 2026-12-08, laptop desktop app on the Rust sidecar with the real library (2046 files, 21.8 GB, real Telegram):
+  one ~62 MB process, API ready 31 ms after spawn. Differential: 148 passed, 0 failed, 47 skipped.
+- 2026-12-08, Android: `bento-ffi` for arm64-v8a (API 26, NDK 28, release, thin LTO, stripped): 24.8 MB `.so`,
+  NEEDED only libc/libm/libdl.

@@ -9,6 +9,14 @@ autobins = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
 [dependencies]
 axum = { workspace = true }
 hmac = { workspace = true }
@@ -18,7 +26,7 @@ tracing-subscriber = { workspace = true }
 tempfile = { workspace = true }
 bento-domain = { path = "../bento-domain" }
 bento-ports = { path = "../bento-ports" }
-bento-adapters = { path = "../bento-adapters" }
+bento-adapters = { path = "../bento-adapters", default-features = false }
 bento-application = { path = "../bento-application" }
 bento-infrastructure = { path = "../bento-infrastructure" }
 bento-http = { path = "../bento-http" }

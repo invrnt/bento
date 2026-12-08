@@ -13,7 +13,7 @@ path = "src/bin/bento.rs"
 [dependencies]
 bento-domain = { path = "../bento-domain" }
 bento-ports = { path = "../bento-ports" }
-bento-adapters = { path = "../bento-adapters" }
+bento-adapters = { path = "../bento-adapters", features = ["heif"] }
 bento-application = { path = "../bento-application" }
 bento-infrastructure = { path = "../bento-infrastructure" }
 bento-http = { path = "../bento-http" }
