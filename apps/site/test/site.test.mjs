@@ -149,6 +149,30 @@ describe("links", () => {
     assert.deepEqual(problems, []);
   });
 
+  it("shows a labelled GitHub star button in the hero of both home pages", async () => {
+    const { repository } = JSON.parse(await readFile(path.join(root, "site.config.json"), "utf8"));
+    const expectations = {
+      "/": {
+        text: "Danos una estrella en GitHub",
+        label: "Danos una estrella en GitHub (se abre en una pestaña nueva)",
+      },
+      "/en/": { text: "Star us on GitHub", label: "Star us on GitHub (opens in a new tab)" },
+    };
+    for (const [urlPath, expected] of Object.entries(expectations)) {
+      const page = [...pages.values()].find((candidate) => candidate.urlPath === urlPath);
+      assert.ok(page, urlPath);
+      const [hero] = elementText(page.html, "section");
+      const link = tags(hero).find((tag) => tag.name === "a" && tag.attrs.href === `https://github.com/${repository}`);
+      assert.ok(link, `${urlPath}: hero links to the repository`);
+      assert.match(link.attrs.class, /\bbutton\b/u, urlPath);
+      assert.equal(link.attrs.target, "_blank", urlPath);
+      assert.deepEqual(link.attrs.rel.split(/\s+/u).sort(), ["noopener", "noreferrer"], urlPath);
+      assert.equal(link.attrs["aria-label"], expected.label, urlPath);
+      const star = elementText(hero, "a").find((body) => textContent(body).includes(expected.text));
+      assert.ok(star?.includes('<span aria-hidden="true">★</span>'), `${urlPath}: visible star label`);
+    }
+  });
+
   it("keeps ids unique on every page", () => {
     for (const page of pages.values()) {
       assert.equal(page.ids.size, page.idList.length, `duplicate id on ${page.urlPath}`);

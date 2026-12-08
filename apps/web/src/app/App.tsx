@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AppShell } from "../components/AppShell";
 import { ErrorState, LoadingState } from "../components/States";
+import { useStarPrompt } from "../features/feedback/starPrompt";
 import { BootstrapBanner } from "../features/onboarding/BootstrapProgress";
 import { onDeepLink } from "../features/onboarding/desktopHost";
 import type { FirstRunProps } from "../features/onboarding/FirstRun";
@@ -63,6 +64,7 @@ export function App() {
   useDesktopNavigation(navigate);
 
   const showingFirstRun = gate.kind === "first-run" && !onJoinRoute;
+  useStarPrompt(gate.kind === "app" && !onJoinRoute);
 
   // What the window decided to show; the packaged desktop smoke reads it to prove a new profile reaches setup.
   useEffect(() => {

@@ -30,6 +30,7 @@ describe("preload allowlisted bridge", () => {
       "lifecycle",
       "onDeepLink",
       "onNavigate",
+      "openRepository",
       "pickDirectory",
       "pickFile",
       "platform",
@@ -72,6 +73,7 @@ describe("preload allowlisted bridge", () => {
     await bridge.preferences.set({ launchAtLogin: true });
     await bridge.savePageAsPdf();
     await bridge.savePageAsPdf({ suggestedName: "Kit.pdf" });
+    await bridge.openRepository();
 
     expect(electron.invoke.mock.calls).toEqual([
       [IPC_CHANNELS.platform],
@@ -88,6 +90,7 @@ describe("preload allowlisted bridge", () => {
       [IPC_CHANNELS.preferencesSet, { launchAtLogin: true }],
       [IPC_CHANNELS.savePageAsPdf, {}],
       [IPC_CHANNELS.savePageAsPdf, { suggestedName: "Kit.pdf" }],
+      [IPC_CHANNELS.openRepository],
     ]);
   });
 

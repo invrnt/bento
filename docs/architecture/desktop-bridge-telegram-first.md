@@ -57,6 +57,7 @@ interface BentoDesktopBridge {
   onDeepLink(listener: (link: DeepLink) => void): () => void;
   onNavigate(listener: (request: NavigateRequest) => void): () => void;
   savePageAsPdf(request?: SavePdfRequest): Promise<SavePdfResult>;
+  openRepository(): Promise<void>;
 }
 ```
 
@@ -67,6 +68,7 @@ interface BentoDesktopBridge {
 | `onDeepLink` | event `bento:deep-link`; commands `bento:deep-link-subscribe` / `-unsubscribe` | no payload; sender must be the main window's top-level frame |
 | `onNavigate` | event `bento:navigate`; commands `bento:navigate-subscribe` / `-unsubscribe` | same as above |
 | `savePageAsPdf` | `bento:save-page-as-pdf` | optional `suggestedName` only: 1–120 chars, no path separators, control or reserved characters, no leading dot, not a Windows reserved name |
+| `openRepository` | `bento:open-repository` | no payload |
 
 All channels also require the `bento://app` origin (existing rule).
 
@@ -110,6 +112,12 @@ Unknown targets from a newer desktop build should fall back to Actividad.
 - The renderer never supplies HTML, URLs, or paths.
 
 **Renderer must:** render the recovery kit as a dedicated print view before calling it (A4 `@page` rules, `@media print` hiding app chrome, kit title, account name, vault date, code in 9 groups, QR of `bento-recovery:<code>`, warning copy from `product/telegram-first-experience.md`), then restore the normal view. Offer `Imprimir` (`window.print()`) as the browser/headless alternative.
+
+### `openRepository`
+
+- Opens `https://github.com/invrnt/bento` (`BENTO_REPOSITORY_URL`, a main-process constant) in the default browser with `shell.openExternal`. The renderer never supplies a URL; any payload is a `TypeError`. The window still denies `window.open` and external navigation.
+
+**Renderer uses it for:** the one-time GitHub star invitation (`apps/web/src/features/feedback/starPrompt.tsx`): a single toast (20 s, paused on hover, with its own close button) shown at most once per device, only in the desktop app, from the third app start, at least three days after the first one and a minute into the session, never during onboarding. Showing it records it as answered in `localStorage` (`bento.starPrompt`).
 
 ### `updates` (behavior change, same API)
 

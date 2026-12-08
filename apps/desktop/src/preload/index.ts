@@ -46,6 +46,7 @@ export const IPC_CHANNELS: typeof SharedChannels = {
   navigateUnsubscribe: "bento:navigate-unsubscribe",
   navigateRequested: "bento:navigate",
   savePageAsPdf: "bento:save-page-as-pdf",
+  openRepository: "bento:open-repository",
 };
 
 interface NarrowIpcRenderer {
@@ -119,6 +120,7 @@ export function createBentoBridge(ipc: NarrowIpcRenderer): BentoDesktopBridge {
     ),
     savePageAsPdf: (request: SavePdfRequest = {}) =>
       ipc.invoke(IPC_CHANNELS.savePageAsPdf, request) as Promise<SavePdfResult>,
+    openRepository: () => ipc.invoke(IPC_CHANNELS.openRepository) as Promise<void>,
   });
 }
 

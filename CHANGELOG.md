@@ -15,6 +15,12 @@ turns `[Unreleased]` into the dated release section.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop**: after a few days of use, Bento asks once, with a small notice that goes away on its own, whether you
+  would like to star the project on GitHub. It never asks again.
+- **Site**: a button in the landing page hero to open the GitHub repository and star it.
+
 ### Fixed
 
 - **Backend**: when a smart search model download was cut by a connection reset, up to the last 64 KiB received were
