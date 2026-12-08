@@ -18,6 +18,7 @@ Linting is part of CI too: run `make lint` (Ruff for Python, Biome for TypeScrip
 | `--web`                                  | `Web`                                                                             |
 | `--desktop`                              | `Desktop`                                                                         |
 | `--relay`                                | `Relay`                                                                           |
+| `--engine`                               | `Engine (Rust)` (only when `apps/engine` changes; always on `main`)               |
 | `--site`                                 | `Site and docs`                                                                   |
 | `--release`                              | `Release tool`                                                                    |
 | `uv run scripts/readme/build.py --check` | `README`                                                                          |
@@ -43,6 +44,7 @@ Git LFS is required: the Android Roborazzi screenshot goldens are LFS files, and
 | `--desktop-native` | `write-build-config.mjs`; `npm --prefix apps/desktop run make`; `smoke:packaged`; `verify:artifacts` (linux-x64 unsigned package)                                                                                                                              | 4G                | ~10–20 min                                  |
 | `--site`           | `node scripts/build.mjs && node --test test/*.test.mjs` (includes the docs link checker)                                                                                                                                                                       | 2G                | seconds                                     |
 | `--relay`          | cached/clean `node_modules`; `npm run typecheck` + `npm test` in parallel                                                                                                                                                                                      | 2G                | ~8–15 s                                     |
+| `--engine`         | `cargo fmt --all --check`; `cargo check --workspace --all-targets --locked`; `cargo test --workspace --locked` in `apps/engine`, with a persistent target dir (`~/.cache/bento-local-ci/cargo-target/engine`, `BENTO_CI_CARGO_TARGET_DIR`) and `BENTO_CI_CARGO_JOBS` jobs (CPUs/4, 2 to 4) | 6G | minutes cold, ~1 min warm |
 | `--release`        | release tool: unittest suite, version and CHANGELOG checks (`scripts/release`)                                                                                                                                                                                 | -                 | seconds                                     |
 | `--android-affected` | fast branch check: drift checks, ktlint/detekt/unit/Roborazzi only for changed modules + `:app:assembleDebug` (falls back to `--android-fast` when core/build files change)                                                                                  | 5.5G              | ~30–90 s warm                               |
 | `--android-fast`   | generators; `:core:designsystem:verifyBentoGenerated :core:api:checkOpenApiDrift ktlintCheck detekt testDebugUnitTest verifyRoborazziDebug :app:assembleDebug`                                                                                                 | 5.5G              | ~1.5–3 min warm                             |
@@ -50,11 +52,13 @@ Git LFS is required: the Android Roborazzi screenshot goldens are LFS files, and
 | `--journeys`       | under the emulator flock: boot the AVD if none is attached, `:app:connectedDebugAndroidTest` (without the journey classes) and then, in a separate Gradle run so the two never share the device, `:smoke:connectedCheck` (without `StartupBenchmark`); then each feature's `e2e/run_journeys.sh` (backup, photo backup, trust, files), which clears the app and starts its host harness per journey and boots its own AVD; outputs in `<run>/journeys-*` | 7G (AVD included) | ~40–60 min + lock wait |
 | `--benchmarks`     | `:smoke:connectedCheck` with `StartupBenchmark`; `:feature:photos-benchmark:connectedCheck`                                                                                                                                                                    | 7G                | ~15–25 min                                  |
 
-Every step also has a timeout (`--step-timeout`, default 45 min; 2 h for Android, emulator and desktop-native steps). Under memory pressure vitest/workerd can report errors and then hang instead of exiting, and a hung step must not hold the emulator lock forever.
+Every step also has a timeout (`--step-timeout`, default 45 min; 2 h for Android, emulator, desktop-native and engine steps). Under memory pressure vitest/workerd can report errors and then hang instead of exiting, and a hung step must not hold the emulator lock forever.
 
 Toolchain the script pins:
 
 - Node 24 (default `~/.local/share/mise/installs/node/24`, override with `BENTO_CI_NODE_DIR`). Desktop's `engines` is `<26`.
+- For `--engine`: a Rust toolchain on `PATH` (rustup stable; CI pins the version in `ci.yml`) and libheif >= 1.17 with
+  its headers found by pkg-config (Debian/Ubuntu: `pkg-config libheif-dev`; Arch: `libheif`; macOS: `brew install libheif`).
 - `uv` with `--frozen`.
 - JDK 17 temurin (`BENTO_JAVA17`) and `-PbentoBuildPython` = uv's CPython 3.13 (`BENTO_BUILD_PYTHON`).
 - Gradle with `--no-daemon` inside the systemd memory scope (so no idle daemon holds RAM or keeps the scope open; set `BENTO_CI_GRADLE_DAEMON=1` only when running without scopes), `--max-workers` scaled to host CPUs (up to 6 in Wave 2, 3 when overlapping), `-XX:+UseParallelGC` (`-Xmx3g` on >=14 GB hosts, `-Xmx2g` below), and `-Pkotlin.compiler.execution.strategy=in-process`.
@@ -71,7 +75,7 @@ What the script does not cover, and where it is covered instead:
 By default (`--parallel`, turn off with `--serial`), `local-ci.sh` uses a **2-wave adaptive scheduler**:
 
 - **Wave 1 (fast lanes, CPU-budgeted):** `backend` (`pytest -n min(8, max(2, CPUs/2)) --dist worksteal`) and `release` run in parallel with the TS lane (`web`, `desktop`, `site`, `relay`, each running tests with capped Vitest workers alongside build/typecheck so total threads stay within the CPU core budget with zero starvation).
-- **Wave 2 (heavy lanes):** Android (`android-affected` / `android-fast` / `android-full` / `journeys` / `benchmarks`) and `desktop-native` run once Wave 1 finishes so Gradle/PyInstaller get the full RAM and CPU budget without swap thrashing. If `MemAvailable >= BENTO_CI_OVERLAP_MIN_MB` (default `12000` MB), Wave 1 and Wave 2 overlap automatically.
+- **Wave 2 (heavy lanes):** Android (`android-affected` / `android-fast` / `android-full` / `journeys` / `benchmarks`) and `desktop-native` and `engine` run once Wave 1 finishes so Gradle/PyInstaller/Cargo get the full RAM and CPU budget without swap thrashing. If `MemAvailable >= BENTO_CI_OVERLAP_MIN_MB` (default `12000` MB), Wave 1 and Wave 2 overlap automatically.
 - **Cross-run coordination:** Wave 2 holds `~/.cache/bento-local-ci/heavy.lock` so concurrent agents or worktrees queue cleanly instead of OOMing each other. Every step closes the script's lock file descriptors (`6`–`9`: `node_modules` cache, heavy lane, Android slot, emulator) before spawning children so background daemons (`adb`, Gradle, `emulator`, `aapt2`) cannot inherit locks, and waiting runs log the PID and command holding the lock.
 
 Caching (bypass both with `--no-cache`):
@@ -104,7 +108,7 @@ Rules of thumb on a machine with 16 GB RAM:
 
 ## 3. What runs when
 
-Presets: `--light` (backend web desktop site relay release), `--merge` (light + android-fast), `--full` (light + android-full + journeys). `--auto <base>` picks components from the paths changed in `<base>...<ref>`; a backend source change also selects android-fast, because of OpenAPI drift and the embedded engine. With no component flags the script runs `--auto origin/main`. `--dry-run` prints the plan without running anything.
+Presets: `--light` (backend web desktop site relay release), `--merge` (light + android-fast), `--full` (light + android-full + journeys). Every preset adds `engine` when `apps/engine` or `ci.yml` changed since `origin/main` (the path filter of the `Engine (Rust)` job); pass `--engine` to run it anyway. `--auto <base>` picks components from the paths changed in `<base>...<ref>`; a backend source change also selects android-fast, because of OpenAPI drift and the embedded engine. With no component flags the script runs `--auto origin/main`. `--dry-run` prints the plan without running anything.
 
 | Moment                          | Check                                                                                        | Command                                           |
 | ------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |

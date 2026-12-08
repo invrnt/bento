@@ -15,6 +15,23 @@ Electron main
   -> worker sidecar using the same data directory and settings snapshot
 ```
 
+### Backend engine
+
+While the backend is ported to Rust ([rust migration](rust-migration.md)), main can run either engine behind the same
+`bento-sidecar` command surface (`api [--migrate]`, `worker`, `migrate`, `probe`), readiness line and environment:
+
+| Engine | Selected by | Processes |
+| --- | --- | --- |
+| `python` (default) | no setting | `api` (FastAPI) and a separate `worker` process |
+| `rust` | development: `BENTO_ENGINE=rust`; packaged: `"engine": "rust"` in `resources/build-config.json` | one `api` process that runs the worker loops as tokio tasks; no `worker` process is spawned |
+
+Packaged builds read the engine only from `build-config.json` (written by `write-build-config.mjs` from
+`BENTO_ENGINE` at build time) and ignore the environment, like `BENTO_SIDECAR_PATH`. With `rust`, a settings change
+whose restart plan names only `worker` restarts the API, and crash recovery has only the API to watch. In development
+the Rust sidecar is the newest local Cargo build (`apps/engine/target/release/bento-sidecar`, then `target/debug/`);
+main never compiles it, so build it first (`cargo build -p bento-cli` in `apps/engine`, or `scripts/build-engine.sh`).
+`BENTO_SIDECAR_PATH` still overrides the executable for either engine.
+
 Electron main is an interface/infrastructure host, not a domain layer. It may manage windows, native dialogs, secure storage, child processes, logs, restarts, and desktop updates. Product rules remain in Python application/domain modules and React renders state returned by typed contracts.
 
 ## Startup And Shutdown
@@ -102,6 +119,18 @@ Browser/headless UI may edit non-secret settings through the API. Secret editing
 
 - Build renderer once and consume the same typed API client in web and desktop modes.
 - Build platform-specific Python sidecars in CI; never cross-compile them from another OS.
+- Engine selection is a build-time option: `BENTO_ENGINE=rust npm --prefix apps/desktop run make` makes
+  `build-sidecar.mjs` run `scripts/build-engine.sh --sidecar-only` (`cargo build --release -p bento-cli --locked` for
+  the host) and copy the binary to `resources/sidecars/<platform>-<arch>/bento-sidecar/bento-sidecar[.exe]`, the path
+  the PyInstaller bundle uses, and makes `write-build-config.mjs` record `"engine": "rust"` (`--keep-existing` fails if
+  a kept file names another engine). Native libraries of the Rust engine: libheif is linked at build time
+  (bento-adapters' default `heif` feature; `libheif-rs` is pinned to the libheif 1.17 API, so libheif >= 1.17 through
+  pkg-config, or vcpkg on Windows). Hosts with an older one (Ubuntu 22.04 ships 1.12) install a newer libheif under a
+  prefix and pass `--libheif-prefix DIR` (or `BENTO_LIBHEIF_PREFIX`), which copies `libheif` next to the binary with an
+  `$ORIGIN`/`@loader_path` rpath; libheif's HEVC decoder `libde265` stays a system library. PDFium is optional at run
+  time: `pdfium-render` loads `libpdfium.so`/`libpdfium.dylib`/`pdfium.dll` from the executable's directory, then the
+  system library path (`--pdfium FILE` or `BENTO_PDFIUM_LIBRARY` bundles one); without it PDF previews and PDF text
+  extraction are skipped.
 - Artifacts: Windows Squirrel installer, macOS DMG and zip, Linux `.deb` and zip.
 - Bundle or verify ffmpeg and required native libraries per platform. Large embedding models remain optional downloads with checksum, progress, cancellation, and resumability.
 - Publish signed checksums, SBOM, provenance, and one immutable updater manifest per supported platform/architecture. macOS and Windows code signing is not in place yet ([#67](https://github.com/invrnt/bento/issues/67)). A remote update check reads metadata only; main downloads and verifies exact HTTPS assets by hash/size before serving any Squirrel feed from loopback. Installation is explicit and fails closed on signature, schema, target, hash, size, or feed mismatch.

@@ -11,8 +11,10 @@ passes the differential suite; Juan validates the app end to end after the last 
 - HTTP API: byte-compatible with `apps/engine/contracts/openapi.json` (exported from Python at the branch point; same
   paths, methods, status codes, JSON field names, error model `docs/api/error-model.md`). The web, desktop and Android
   clients are not changed.
-- On-disk data: open an existing `DATA_DIR` created by Python (SQLite schema at Alembic head `0015_spaces`, blob cache,
-  `secure/`, settings files) without migration of user data.
+- On-disk data: open an existing `DATA_DIR` created by Python (blob cache, `secure/`, settings files). The engine
+  upgrades a catalog from any Alembic revision (`0001` onward; released builds ship `0013`) to head
+  `0016_folder_pin_position` in place, with the same SQL Alembic runs, and keeps `alembic_version` current so Python
+  can still open it.
 - Wire formats: everything stored in Telegram (vault, sync log, envelopes, thumbnail packs, stream AEAD segments) and
   the pairing protocol (SPAKE2 Ed25519 group, confirmations, relay messages) are bit-identical. Checked with conformance
   vectors exported from Python (`apps/engine/conformance/`).

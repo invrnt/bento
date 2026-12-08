@@ -33,6 +33,7 @@ jobs:
       android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.android == 'true' }}
       api: ${{ steps.filter.outputs.api == 'true' }}
       backend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.backend == 'true' }}
+      engine: ${{ github.event_name != 'pull_request' || steps.filter.outputs.engine == 'true' }}
     steps:
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,6 +56,9 @@ jobs:
             backend:
               - 'apps/api/**'
               - 'apps/android/python-wheels/requirements-android.txt'
+              - '.github/workflows/ci.yml'
+            engine:
+              - 'apps/engine/**'
               - '.github/workflows/ci.yml'
 
   lint:
@@ -171,6 +175,46 @@ jobs:
       - run: npm --prefix apps/desktop test
       - name: Main process (tsc)
         run: npm --prefix apps/desktop run build:main
+
+  # The Rust engine (apps/engine). Path-scoped on pull requests, always on pushes to main and manual runs.
+  # Clippy with -D warnings is not a gate yet; `cargo check --all-targets` keeps tests and benches compiling.
+  engine:
+    name: Engine (Rust)
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RUST_TOOLCHAIN: "1.98.0"
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt
+          rustup default "$RUST_TOOLCHAIN"
+      # libheif-rs is pinned to the libheif 1.17 API (`v1_17`), so Ubuntu 24.04's libheif works; no bindgen.
+      - name: Native build dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends pkg-config libheif-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/engine -> target
+          # Pull requests restore the cache that main saves; they never write their own.
+          save-if: ${{ github.event_name != 'pull_request' }}
+      - name: cargo fmt
+        working-directory: apps/engine
+        run: cargo fmt --all --check
+      - name: cargo check
+        working-directory: apps/engine
+        run: cargo check --workspace --all-targets --locked
+      - name: cargo test
+        working-directory: apps/engine
+        run: cargo test --workspace --locked
 
   relay:
     name: Relay
@@ -329,7 +373,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [lint, backend, backend-py313, web, desktop, relay, site, release-tool, readme, android, dco]
+    needs: [lint, backend, backend-py313, web, desktop, engine, relay, site, release-tool, readme, android, dco]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

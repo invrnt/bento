@@ -192,4 +192,18 @@ describe("native packaging scaffold", () => {
     }
     expect(packageJson.scripts["release:sign-manifest"]).toBe("node scripts/sign-update-manifest.mjs");
   });
+
+  it("bundles the Rust engine at the PyInstaller sidecar path when BENTO_ENGINE=rust", async () => {
+    const repositoryRoot = path.resolve(desktopRoot, "../..");
+    const buildSidecar = await readFile(path.join(desktopRoot, "scripts", "build-sidecar.mjs"), "utf8");
+    expect(buildSidecar).toContain("process.env.BENTO_ENGINE");
+    expect(buildSidecar).toContain('"build-engine.sh"');
+    expect(buildSidecar).toContain('"--sidecar-only"');
+    expect(buildSidecar).toContain('resolve(output, "bento-sidecar")');
+    const writer = await readFile(path.join(desktopRoot, "scripts", "write-build-config.mjs"), "utf8");
+    expect(writer).toContain("ENGINE_ENV");
+    expect(writer).toContain("ENGINE_FIELD");
+    const buildEngine = await readFile(path.join(repositoryRoot, "scripts", "build-engine.sh"), "utf8");
+    expect(buildEngine).toContain("build --release -p bento-cli --locked");
+  });
 });

@@ -461,6 +461,8 @@ model! {
         /// Telegram user who added it to a shared space; always null in the personal space.
         added_by_user_id: Option<i64>,
         deleted_by_user_id: Option<i64>,
+        /// Device-local pin order (0016); NULL when the folder is not pinned.
+        pin_position: Option<f64>,
     }
 }
 

@@ -10,9 +10,10 @@
 //! same transaction right before it commits: the counterpart of SQLAlchemy's `before_flush`/`before_commit`
 //! listeners. Raw SQL executed on the connection is not captured, exactly like `text()` statements in Python.
 //!
-//! The schema comes from `schema.sql` (Alembic head `0015_spaces`). A new database is created from it and stamped
-//! with that revision; an existing one opens when its `alembic_version` is the head, or is upgraded through
-//! [`MIGRATIONS`] (revisions after 0015 are written in Rust); anything else is a clear error.
+//! The schema comes from `schema.sql` (Alembic head `0016_folder_pin_position`). A new database is created from it
+//! and stamped with that revision; an existing one opens when its `alembic_version` is the head, or is upgraded in
+//! place through [`MIGRATIONS`] (every Alembic revision from `0001_initial_sqlite_schema`, ported in
+//! `db::migrations`), with the same result as `alembic upgrade head`; an unknown (newer) revision is a clear error.
 
 use std::any::Any;
 use std::collections::HashMap;
@@ -31,7 +32,7 @@ use bento_domain::errors::DomainError;
 use crate::db::models::{primary_key_of, quote_ident, Model, ModelValues};
 
 /// Alembic revision that `schema.sql` describes.
-pub const ALEMBIC_HEAD: &str = "0015_spaces";
+pub const ALEMBIC_HEAD: &str = "0016_folder_pin_position";
 
 /// The catalog schema at [`ALEMBIC_HEAD`] (tables, indexes, FTS5 table, seed rows).
 pub const SCHEMA_SQL: &str = include_str!("schema.sql");
@@ -676,15 +677,14 @@ fn key_from_values(table: &str, values: &[(&str, Value)]) -> Vec<Value> {
         .collect()
 }
 
-/// One schema step after Alembic head: `from` → `to`, applied inside a transaction.
+/// One Alembic revision step: `from` → `to`, applied inside a transaction that also moves `alembic_version`.
 pub struct Migration {
     pub from: &'static str,
     pub to: &'static str,
     pub apply: fn(&Connection) -> Result<(), DbError>,
 }
 
-/// Rust migrations after `0015_spaces`, in order (0016+). Each `from` is the previous `to`.
-pub const MIGRATIONS: &[Migration] = &[];
+pub use crate::db::migrations::MIGRATIONS;
 
 /// The revision a fully upgraded catalog has.
 pub fn head_revision() -> &'static str {
@@ -709,10 +709,11 @@ pub fn current_revision(connection: &Connection) -> Result<Option<String>, DbErr
     }
 }
 
-/// Whether the database has no tables at all (a new file).
+/// Whether the database has no tables at all (a new file; an unstamped `alembic_version` does not count).
 pub fn is_empty_database(connection: &Connection) -> Result<bool, DbError> {
     let tables: i64 = connection.query_row(
-        "SELECT count(*) FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'",
+        "SELECT count(*) FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' \
+         AND name <> 'alembic_version'",
         [],
         |row| row.get(0),
     )?;
@@ -722,11 +723,16 @@ pub fn is_empty_database(connection: &Connection) -> Result<bool, DbError> {
 /// Create the schema at [`ALEMBIC_HEAD`] (no migrations applied).
 pub fn create_schema(connection: &mut Connection) -> Result<(), DbError> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    transaction.execute_batch(SCHEMA_SQL)?;
-    transaction.execute_batch(ALEMBIC_VERSION_DDL)?;
-    transaction.execute("DELETE FROM alembic_version", [])?;
-    transaction.execute("INSERT INTO alembic_version (version_num) VALUES (?1)", [ALEMBIC_HEAD])?;
+    create_schema_in(&transaction)?;
     transaction.commit()?;
+    Ok(())
+}
+
+fn create_schema_in(connection: &Connection) -> Result<(), DbError> {
+    connection.execute_batch(SCHEMA_SQL)?;
+    connection.execute_batch(ALEMBIC_VERSION_DDL)?;
+    connection.execute("DELETE FROM alembic_version", [])?;
+    connection.execute("INSERT INTO alembic_version (version_num) VALUES (?1)", [ALEMBIC_HEAD])?;
     Ok(())
 }
 
@@ -738,36 +744,59 @@ pub struct UpgradeOutcome {
     pub ran: bool,
 }
 
-/// Bring the catalog to [`head_revision`]: create it when empty, apply pending Rust migrations, and refuse
-/// databases at an unknown revision (an older Python schema needs `bento-api migrate` first, a newer one a
-/// newer Bento).
+/// Bring the catalog to [`head_revision`]: create it when empty, apply the pending Alembic revision steps, and refuse
+/// databases at an unknown revision (a newer Bento wrote them) or with tables but no revision.
+///
+/// Like Alembic's own connection, the steps run with `foreign_keys` off: batch-mode table copies drop and recreate
+/// parents (`blob_refs`, `assets`, `jobs`), which must not cascade into their children. Each step is one IMMEDIATE
+/// transaction that re-reads `alembic_version`, applies the step and moves the revision, so a failure rolls the step
+/// back whole and a concurrent upgrader never applies a step twice.
 pub fn upgrade(connection: &mut Connection) -> Result<UpgradeOutcome, DbError> {
     let before = current_revision(connection)?;
     let head = head_revision();
-    let mut revision = match before.clone() {
-        Some(revision) => revision,
-        None => {
-            if !is_empty_database(connection)? {
-                return Err(DbError::SchemaRevision { found: None, expected: head.to_string() });
+    if before.as_deref() == Some(head) {
+        return Ok(UpgradeOutcome { from_revision: before, to_revision: head.to_string(), ran: false });
+    }
+    let foreign_keys: i64 = connection.query_row("PRAGMA foreign_keys", [], |row| row.get(0))?;
+    if foreign_keys != 0 {
+        connection.pragma_update(None, "foreign_keys", "OFF")?;
+    }
+    let result = apply_pending(connection, head);
+    if foreign_keys != 0 {
+        connection.pragma_update(None, "foreign_keys", "ON")?;
+    }
+    let ran = result?;
+    Ok(UpgradeOutcome { from_revision: before, to_revision: head.to_string(), ran })
+}
+
+fn apply_pending(connection: &mut Connection, head: &str) -> Result<bool, DbError> {
+    let mut ran = false;
+    loop {
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let revision = match current_revision(&transaction)? {
+            Some(revision) => revision,
+            None => {
+                if !is_empty_database(&transaction)? {
+                    return Err(DbError::SchemaRevision { found: None, expected: head.to_string() });
+                }
+                create_schema_in(&transaction)?;
+                transaction.commit()?;
+                ran = true;
+                continue;
             }
-            create_schema(connection)?;
-            ALEMBIC_HEAD.to_string()
+        };
+        if revision == head {
+            return Ok(ran);
         }
-    };
-    let mut ran = before.is_none();
-    while revision != head {
         let Some(migration) = MIGRATIONS.iter().find(|migration| migration.from == revision) else {
             return Err(DbError::SchemaRevision { found: Some(revision), expected: head.to_string() });
         };
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         (migration.apply)(&transaction)?;
         transaction.execute("UPDATE alembic_version SET version_num = ?1", [migration.to])?;
         transaction.commit()?;
         tracing::info!(from = migration.from, to = migration.to, "catalog migrated");
-        revision = migration.to.to_string();
         ran = true;
     }
-    Ok(UpgradeOutcome { from_revision: before, to_revision: revision, ran })
 }
 
 /// Whether FTS5 is available (it is compiled into the bundled SQLite).
@@ -816,11 +845,11 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             conn.execute_batch(ALEMBIC_VERSION_DDL).unwrap();
-            conn.execute("INSERT INTO alembic_version VALUES ('0014_job_abandoned_count')", []).unwrap();
+            conn.execute("INSERT INTO alembic_version VALUES ('0099_from_the_future')", []).unwrap();
         }
         match Database::open(&path) {
             Err(DbError::SchemaRevision { found, expected }) => {
-                assert_eq!(found.as_deref(), Some("0014_job_abandoned_count"));
+                assert_eq!(found.as_deref(), Some("0099_from_the_future"));
                 assert_eq!(expected, ALEMBIC_HEAD);
             }
             other => panic!("unexpected {other:?}"),

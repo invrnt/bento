@@ -34,6 +34,7 @@ import { BootstrapStore } from "./bootstrap";
 import {
   buildConfigRedactions,
   loadBuildConfig,
+  sidecarEngine,
   sidecarRuntimeEnvironment,
   UPDATE_PUBLIC_KEY_FIELD,
 } from "./build-config";
@@ -209,8 +210,19 @@ async function startDesktop(): Promise<void> {
     buildConfig: buildConfig.config,
     environment: process.env,
   });
+  // Packaged: the engine bundled at build time (build-config.json); development: BENTO_ENGINE (default python).
+  const engine = sidecarEngine(buildConfig);
+  log.write("info", "desktop backend engine", { engine });
   supervisor = new SidecarSupervisor({
-    command: resolveSidecarCommand(process.resourcesPath, app.isPackaged, path.resolve(app.getAppPath(), "../api")),
+    command: resolveSidecarCommand(
+      process.resourcesPath,
+      app.isPackaged,
+      path.resolve(app.getAppPath(), "../api"),
+      process.env,
+      process.platform,
+      { engine, engineProjectPath: path.resolve(app.getAppPath(), "../engine") },
+    ),
+    engine,
     dataDir: bootstrap.dataDir,
     secretEnvironment: secretValues,
     runtimeEnvironment: runtimeEnvironment.set,
@@ -236,7 +248,7 @@ async function startDesktop(): Promise<void> {
   // Development keeps Electron's default menu (reload, developer tools).
   if (app.isPackaged)
     Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenuTemplate(process.platform, strings.appMenu)));
-  // Start the Python sidecar in parallel with window creation so Chromium loads the UI while Python boots.
+  // Start the backend sidecar in parallel with window creation so Chromium loads the UI while the backend boots.
   const sidecarsReady = sidecars.start();
   const transaction = new SettingsTransaction(sidecars, secretStore, bootstrapStore, bootstrap);
   const updates = new UpdateController({

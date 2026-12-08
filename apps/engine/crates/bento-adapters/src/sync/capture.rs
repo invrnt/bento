@@ -846,4 +846,22 @@ mod tests {
         });
         assert!(test.outbox().is_empty());
     }
+
+    #[tokio::test]
+    async fn folder_pins_stay_on_this_device_until_they_join_the_synced_fields() {
+        use crate::repositories::folders::SQLiteFolderRepository;
+        use bento_domain::drive::Folder;
+        use bento_ports::repositories::FolderRepositoryPort;
+
+        let test = setup();
+        let folders = SQLiteFolderRepository::new(test.db.clone());
+        let folder = Folder::new("folder_1", "Docs", None, *NOW, *NOW).unwrap();
+        folders.add(&folder).await.unwrap();
+        test.clear_outbox();
+        folders.save(&folder.pin(1.5).unwrap()).await.unwrap();
+        folders.save(&folder.pin(1.5).unwrap().unpin()).await.unwrap();
+        let pinned = Folder::new("folder_2", "Fijada", None, *NOW, *NOW).unwrap().pin(3.0).unwrap();
+        folders.add(&pinned).await.unwrap();
+        assert_eq!(test.outbox(), vec![op("folder", "folder_2", "upsert", folder_fields("Fijada"))]);
+    }
 }

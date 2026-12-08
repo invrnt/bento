@@ -16,13 +16,15 @@
 #   --site             node build + node --test (includes the docs link checker)
 #   --relay            cached/clean node_modules; typecheck + vitest (parallel)
 #   --release          release tool: unittest suite, version/CHANGELOG checks (scripts/release, seconds)
+#   --engine           apps/engine (Rust): cargo fmt --check, cargo check --all-targets, cargo test (heavy lane)
 #   --android-affected fast branch check: drift checks, ktlint/detekt/unit/Roborazzi for changed modules + assembleDebug
 #   --android-fast     generators, drift (tokens/icons/OpenAPI), ktlint, detekt, unit + Roborazzi, assembleDebug
 #   --android-full     CI "checks" job: build-logic tests, check (incl. lint) + assembleDebug/Release both ABIs + androidTest
 #   --journeys         instrumented app + smoke on the shared AVD, under the emulator flock
 #   --benchmarks       Macrobenchmark StartupBenchmark + photos journeys/benchmarks (emulator, slow)
 # Presets:
-#   --light            backend web desktop site relay release
+#   --light            backend web desktop site relay release, plus engine when apps/engine or ci.yml changed
+#                      since origin/main (the path filter of ci.yml's Engine job; --merge/--full too)
 #   --merge            light + android-fast
 #   --full             light + android-full + journeys (disables pass-cache unless --cache is also given)
 #   --auto <base>      pick components from the paths changed in <base>...<ref>
@@ -52,12 +54,13 @@
 # Environment overrides: BENTO_CI_ENV, BENTO_JAVA17, BENTO_BUILD_PYTHON, BENTO_ANDROID_WHEELS,
 # BENTO_CI_NODE_DIR, ANDROID_HOME, ANDROID_AVD_HOME, BENTO_AVD, BENTO_EMULATOR_GPU, BENTO_EMULATOR_SNAPSHOT,
 # BENTO_EMULATOR_LOCK, BENTO_EMULATOR_LOCK_WAIT, BENTO_CI_ROOT, BENTO_CI_OVERLAP_MIN_MB,
-# BENTO_CI_MEM_{BACKEND,TS,GRADLE,EMULATOR,DESKTOP_NATIVE}, BENTO_CI_PYTEST_WORKERS,
-# BENTO_CI_GRADLE_{DAEMON,IDLE_MS,WORKERS,JVMARGS,TEST_FORKS}, BENTO_PYINSTALLER_WORK_DIR.
+# BENTO_CI_MEM_{BACKEND,TS,GRADLE,EMULATOR,DESKTOP_NATIVE,ENGINE}, BENTO_CI_PYTEST_WORKERS,
+# BENTO_CI_GRADLE_{DAEMON,IDLE_MS,WORKERS,JVMARGS,TEST_FORKS}, BENTO_PYINSTALLER_WORK_DIR,
+# BENTO_CI_CARGO_TARGET_DIR, BENTO_CI_CARGO_JOBS.
 set -uo pipefail
 
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
-COMPONENT_ORDER=(backend backend-smoke release web desktop desktop-native site relay android-affected android-fast android-full journeys benchmarks)
+COMPONENT_ORDER=(backend backend-smoke release web desktop desktop-native site relay engine android-affected android-fast android-full journeys benchmarks)
 
 die() { printf 'local-ci: %s\n' "$*" >&2; exit 2; }
 log() { printf '[local-ci %s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
@@ -139,6 +142,14 @@ GRADLE_TEST_FORKS="${BENTO_CI_GRADLE_TEST_FORKS:-}"
 MEM_BACKEND="${BENTO_CI_MEM_BACKEND:-4G}" MEM_TS="${BENTO_CI_MEM_TS:-2G}"
 MEM_GRADLE="${BENTO_CI_MEM_GRADLE:-5500M}" MEM_EMULATOR="${BENTO_CI_MEM_EMULATOR:-7G}"
 MEM_DESKTOP_NATIVE="${BENTO_CI_MEM_DESKTOP_NATIVE:-4G}"
+MEM_ENGINE="${BENTO_CI_MEM_ENGINE:-6G}"
+# Persistent Cargo target dir: the throwaway worktree would otherwise compile the whole engine cold every run.
+CARGO_TARGET="${BENTO_CI_CARGO_TARGET_DIR:-$CI_ROOT/cargo-target/engine}"
+# rustc peaks at ~1 GB per job on the engine's larger crates; keep the 6G scope from OOM-killing the build.
+DEFAULT_CARGO_JOBS=$(( CPUS / 4 ))
+(( DEFAULT_CARGO_JOBS > 4 )) && DEFAULT_CARGO_JOBS=4
+(( DEFAULT_CARGO_JOBS < 2 )) && DEFAULT_CARGO_JOBS=2
+CARGO_JOBS="${BENTO_CI_CARGO_JOBS:-$DEFAULT_CARGO_JOBS}"
 # Overlap Wave 1 (TS+Python) with Wave 2 (Android) only on high-RAM hosts with >=12 GB free.
 OVERLAP_MIN_MB="${BENTO_CI_OVERLAP_MIN_MB:-12000}"
 DEFAULT_TS_WORKERS=$(( CPUS / 4 ))
@@ -226,7 +237,7 @@ if [[ "${1:-}" == "__journey-script" ]]; then shift; journey_script "$@"; exit $
 # ---------------------------------------------------------------- arguments
 STEP_TIMEOUT="${BENTO_CI_STEP_TIMEOUT:-2700}" STEP_TIMEOUT_LONG="${BENTO_CI_STEP_TIMEOUT_LONG:-7200}"
 REF=HEAD DRY_RUN=0 PARALLEL=1 KEEP=0 RECORD="" LOG_DIR="" AUTO_BASE="" MIN_FREE_MB="" MEM_WAIT=600
-FRESH_ANDROID=0 USE_CACHE=1 EXPLICIT_CACHE=0 USE_NM_CACHE=1 FAIL_FAST=0
+FRESH_ANDROID=0 USE_CACHE=1 EXPLICIT_CACHE=0 USE_NM_CACHE=1 FAIL_FAST=0 ENGINE_IF_CHANGED=0
 DEFAULT_PYTEST_WORKERS=$(( CPUS / 2 ))
 (( DEFAULT_PYTEST_WORKERS > 8 )) && DEFAULT_PYTEST_WORKERS=8
 (( DEFAULT_PYTEST_WORKERS < 2 )) && DEFAULT_PYTEST_WORKERS=2
@@ -241,12 +252,13 @@ want() { local c; for c in "$@"; do WANT[$c]=1; done; }
 while (( $# )); do
   case "$1" in
     --ref) REF="${2:?}"; shift ;;
-    --backend|--backend-smoke|--release|--web|--desktop|--desktop-native|--site|--relay|--android-affected|--android-fast|--android-full|--journeys|--benchmarks)
+    --backend|--backend-smoke|--release|--web|--desktop|--desktop-native|--site|--relay|--engine|--android-affected|--android-fast|--android-full|--journeys|--benchmarks)
       want "${1#--}" ;;
-    --light) want backend web desktop site relay release ;;
-    --merge) want backend web desktop site relay release android-fast ;;
+    --light) want backend web desktop site relay release; ENGINE_IF_CHANGED=1 ;;
+    --merge) want backend web desktop site relay release android-fast; ENGINE_IF_CHANGED=1 ;;
     --full)
       want backend web desktop site relay release android-full journeys
+      ENGINE_IF_CHANGED=1
       (( ! EXPLICIT_CACHE )) && USE_CACHE=0
       ;;
     --auto) AUTO_BASE="${2:?}"; shift ;;
@@ -298,14 +310,29 @@ if [[ -n "$AUTO_BASE" ]]; then
       apps/desktop/*) want desktop ;;
       apps/site/*|docs/*|README.md|*/README.md) want site ;;
       apps/relay/*) want relay ;;
+      apps/engine/*) want engine ;;
       apps/android/app/build.gradle.kts) want android-fast release ;;
       apps/android/core/api/openapi.json) want web android-fast ;;
       apps/android/*) want android-fast ;;
       scripts/release/*|VERSION|CHANGELOG.md) want release ;;
+      .github/workflows/ci.yml) want backend web desktop site relay release engine ;;
       scripts/local-ci.sh|.github/*|Makefile|.pre-commit-config.yaml) want backend web desktop site relay release ;;
+      scripts/build-engine.sh) want engine ;;
       scripts/*) want backend ;;
     esac
   done < <(git -C "$REPO" diff --name-only "$BASE_SHA" "$SHA")
+fi
+# Presets run the Rust engine only when it (or ci.yml) changed since origin/main, like ci.yml's path filter.
+if (( ENGINE_IF_CHANGED )) && [[ -z "${WANT[engine]:-}" ]]; then
+  if ENGINE_BASE="$(git -C "$REPO" merge-base origin/main "$SHA" 2>/dev/null)"; then
+    if [[ -n "$(git -C "$REPO" diff --name-only "$ENGINE_BASE" "$SHA" -- apps/engine .github/workflows/ci.yml)" ]]; then
+      want engine
+    else
+      log "engine: apps/engine unchanged since origin/main, skipped (pass --engine to run it)"
+    fi
+  else
+    want engine
+  fi
 fi
 (( ${#WANT[@]} )) || die "no component selected: nothing under the auto rules changed (pass components, e.g. --light or --merge)"
 
@@ -326,6 +353,9 @@ fi
 NODE_DIR="$(node_dir)"
 if (( needs_node )) && [[ -z "$NODE_DIR" ]]; then
   die "Node 24 not found (CI uses 24; desktop refuses 26). Run: mise install node@24, or set BENTO_CI_NODE_DIR"
+fi
+if [[ -n "${WANT[engine]:-}" ]] && ! command -v cargo >/dev/null 2>&1; then
+  die "cargo not found: the engine component needs a Rust toolchain (rustup, stable; see docs/dev/local-ci.md)"
 fi
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -388,6 +418,9 @@ detail_from_log() {
   if [[ -z "$d" ]] && grep -aqE '^(#|ℹ) (pass|fail) ' "$f"; then
     d="node --test: $(grep -aE '^(#|ℹ) pass ' "$f" | awk '{s+=$3} END {print s+0}') pass, $(grep -aE '^(#|ℹ) fail ' "$f" | awk '{s+=$3} END {print s+0}') fail"
   fi
+  if [[ -z "$d" ]] && grep -aqE '^test result: ' "$f"; then
+    d="cargo test: $(grep -aE '^test result: ' "$f" | grep -aoE '[0-9]+ passed' | awk '{s+=$1} END {print s+0}') passed, $(grep -aE '^test result: ' "$f" | grep -aoE '[0-9]+ failed' | awk '{s+=$1} END {print s+0}') failed"
+  fi
   [[ -z "$d" ]] && d="$(grep -aE '^BUILD (SUCCESSFUL|FAILED) in' "$f" | tail -1)"
   [[ -z "$d" ]] && d="$(grep -aE '^Ran [0-9]+ tests? in' "$f" | tail -1)"
   if grep -aqE '^[0-9]+ tests completed' "$f"; then d="$d; $(grep -aE '^[0-9]+ tests completed' "$f" | tail -1)"; fi
@@ -409,7 +442,7 @@ step() {
   { printf '# %s/%s @ %s\n# cwd: %s\n# cmd: %s\n# mem: %s\n\n' "$comp" "$name" "$SHA" "$cwd" "$cmd" "$mem"; } >"$logf"
   local t0=$SECONDS rc
   local tmo=$STEP_TIMEOUT
-  case "$comp" in android-*|journeys|benchmarks|desktop-native) tmo=$STEP_TIMEOUT_LONG ;; esac
+  case "$comp" in android-*|journeys|benchmarks|desktop-native|engine) tmo=$STEP_TIMEOUT_LONG ;; esac
   LOCAL_CI_STEP_LOG="$logf" limited "$mem" timeout -k 30 "$tmo" bash -c "cd \"$cwd\" && $cmd" </dev/null >>"$logf" 2>&1 6>&- 7>&- 8>&- 9>&-
   rc=$?
   local dt=$((SECONDS - t0)) detail
@@ -511,6 +544,9 @@ component_fingerprint() {
       ;;
     relay)
       payload="c=$comp|relay=$(git_obj apps/relay)|node=$NODE_VER|self=$SELF_HASH"
+      ;;
+    engine)
+      payload="c=$comp|engine=$(git_obj apps/engine)|rust=$RUST_VER|self=$SELF_HASH"
       ;;
     android-fast|android-full)
       local wheels_sig="missing"
@@ -655,6 +691,13 @@ c_relay() {
     step relay vitest "$MEM_TS" apps/relay "$vitest_cmd"
   fi
 }
+c_engine() {
+  # Mirrors ci.yml's Engine job. Clippy with -D warnings is not a gate yet (see docs/dev/ci.md).
+  local cargo="CARGO_TARGET_DIR=\"$CARGO_TARGET\" CARGO_BUILD_JOBS=$CARGO_JOBS cargo"
+  step engine fmt "$MEM_TS" apps/engine 'cargo fmt --all --check' || return 1
+  step engine check "$MEM_ENGINE" apps/engine "$cargo check --workspace --all-targets --locked" || return 1
+  step engine test "$MEM_ENGINE" apps/engine "$cargo test --workspace --locked"
+}
 
 android_prepare() {
   (( DRY_RUN )) && { printf '  %-16s %-20s link python-wheels/dist -> %s; write local.properties\n' android prepare "$WHEELS"; return 0; }
@@ -792,6 +835,8 @@ if (( ! GRADLE_DAEMON )); then export GRADLE_OPTS="-Dorg.gradle.daemon=false"; f
 UV_VER="$(uv --version 2>/dev/null | awk '{print $2}')"
 NODE_VER="$(node -v 2>/dev/null || echo none)"
 JAVA_VER="$("$JAVA17/bin/java" -version 2>&1 | awk -F'"' '/version/ {print $2; exit}')"
+RUST_VER="$(rustc --version 2>/dev/null | awk '{print $2}')"
+RUST_VER="${RUST_VER:-none}"
 
 mkdir -p "$LOG_DIR"
 : >"$RESULTS"; : >"$NOTES"; : >"$META_LOCK"
@@ -840,7 +885,7 @@ for c in "${SELECTED[@]}"; do
   case "$c" in
     backend|backend-smoke|release) WAVE1_PY+=("$c") ;;
     web|desktop|site|relay) WAVE1_TS+=("$c") ;;
-    desktop-native) WAVE2_HEAVY+=("$c") ;;
+    desktop-native|engine) WAVE2_HEAVY+=("$c") ;;
     *) WAVE2_ANDROID+=("$c") ;;
   esac
 done
@@ -956,7 +1001,8 @@ SUMMARY="$LOG_DIR/summary.md"
     "$( (( PARALLEL )) && echo "$( (( OVERLAP )) && echo ' · overlapped waves' || echo ' · 2-wave parallel' )" || echo ' · serial' )" \
     "$( [[ -n "${WANT[backend]:-}" ]] && (( PYTEST_WORKERS > 0 )) && echo " · pytest -n $PYTEST_WORKERS" )" \
     "$( (( ! USE_CACHE )) && echo ' · no-cache' )"
-  printf -- '- Toolchain: uv %s · node %s · java %s · script `%s`\n' "$UV_VER" "$NODE_VER" "$JAVA_VER" "$SELF_HASH"
+  printf -- '- Toolchain: uv %s · node %s · java %s · rust %s · script `%s`\n' "$UV_VER" "$NODE_VER" "$JAVA_VER" \
+    "$RUST_VER" "$SELF_HASH"
   printf -- '- Logs: `%s`\n\n' "$LOG_DIR"
   printf '| Component | Step | Result | Time | Detail |\n|---|---|---|---|---|\n'
   for c in "${COMPONENT_ORDER[@]}"; do

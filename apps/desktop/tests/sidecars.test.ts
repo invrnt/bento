@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import { sidecarRuntimeEnvironment } from "../src/main/build-config";
+import { type SidecarEngine, sidecarRuntimeEnvironment } from "../src/main/build-config";
 import { RedactingLog } from "../src/main/redaction";
 import { LEGACY_SECRET_SETTING_KEYS } from "../src/main/secrets";
 import {
@@ -47,12 +47,13 @@ function sidecarBehaviour(command: string, child: FakeChild, port = API_PORT): v
   if (command === "api") queueMicrotask(() => child.stdout.write(`BENTO_API_READY {"port":${port}}\n`));
 }
 
-function setup() {
+function setup(engine?: SidecarEngine) {
   const launches: Array<{ command: string; args: string[]; child: FakeChild; env: NodeJS.ProcessEnv }> = [];
   const fetch = vi.fn(async () => jsonResponse({ status: "ready" }));
   const delay = vi.fn(async () => undefined);
   const supervisor = new SidecarSupervisor({
     command: { executable: "bento-sidecar", prefixArguments: [] },
+    ...(engine ? { engine } : {}),
     dataDir: "/tmp/bento-test-data",
     secretEnvironment: { legacy_bot_token: "legacy-secret" },
     randomToken: () => "unguessable-per-launch-token-1234567890",
@@ -626,5 +627,94 @@ describe("authenticated sidecar lifecycle", () => {
     expect(endpoints[1]).toBeNull();
     expect(supervisor.apiEndpoint).toBeNull();
     await supervisor.stop();
+  });
+});
+
+describe("rust engine", () => {
+  it("starts only the API, which hosts the worker in-process", async () => {
+    const { launches, supervisor } = setup("rust");
+    await supervisor.start();
+    expect(supervisor.engine).toBe("rust");
+    expect(launches.map((launch) => launch.command)).toEqual(["api"]);
+    expect(launches[0]?.args).toEqual(["--migrate"]);
+    expect(supervisor.status).toEqual({ state: "ready", recoveryMode: false });
+  });
+
+  it("defaults to the python engine with a separate worker", async () => {
+    const { launches, supervisor } = setup();
+    await supervisor.start();
+    expect(supervisor.engine).toBe("python");
+    expect(launches.map((launch) => launch.command)).toEqual(["api", "worker"]);
+  });
+
+  it("restarts the API when the worker must restart, and never spawns a worker", async () => {
+    const { launches, supervisor } = setup("rust");
+    await supervisor.start();
+    const originalApi = launches[0]!.child;
+
+    await supervisor.restart(["worker"]);
+    expect(originalApi.signals).toEqual(["SIGTERM"]);
+    expect(launches.map((launch) => launch.command)).toEqual(["api", "api"]);
+
+    await supervisor.restart(["api", "worker"]);
+    expect(launches.map((launch) => launch.command)).toEqual(["api", "api", "api"]);
+
+    await supervisor.restart([]);
+    expect(launches).toHaveLength(3);
+    expect(supervisor.status.state).toBe("ready");
+  });
+
+  it("recovers from an API crash without a worker and stops only the API", async () => {
+    const { launches, supervisor } = setup("rust");
+    await supervisor.start();
+    launches[0]!.child.exit(1);
+    await vi.waitFor(() => expect(launches).toHaveLength(2));
+    await vi.waitFor(() => expect(supervisor.status.state).toBe("ready"));
+    expect(launches.map((launch) => launch.command)).toEqual(["api", "api"]);
+
+    await supervisor.stop();
+    expect(launches[1]?.child.signals).toEqual(["SIGTERM"]);
+    await Promise.resolve();
+    expect(launches).toHaveLength(2);
+  });
+
+  it("runs probes through the same binary", async () => {
+    const { launches, supervisor } = setup("rust");
+    await supervisor.runProbe({ kind: "ffmpeg" });
+    expect(launches.map((launch) => launch.command)).toEqual(["probe"]);
+  });
+
+  it("resolves the bundled binary when packaged and a local Cargo build in development", () => {
+    const engine = "/src/engine";
+    const release = path.join(engine, "target", "release", "bento-sidecar");
+    const debug = path.join(engine, "target", "debug", "bento-sidecar");
+    const only = (...present: string[]) => ({
+      engine: "rust" as const,
+      engineProjectPath: engine,
+      exists: (candidate: string) => present.includes(candidate),
+    });
+
+    expect(resolveSidecarCommand("/opt/Bento/resources", true, "/src/api", {}, "linux", only())).toEqual({
+      executable: path.join("/opt/Bento/resources", "bento-sidecar", "bento-sidecar"),
+      prefixArguments: [],
+    });
+    expect(resolveSidecarCommand("", false, "/src/api", {}, "linux", only(release, debug))).toEqual({
+      executable: release,
+      prefixArguments: [],
+    });
+    expect(resolveSidecarCommand("", false, "/src/api", {}, "linux", only(debug)).executable).toBe(debug);
+    // Nothing built yet: the release path, so the spawn error names the binary to build.
+    expect(resolveSidecarCommand("", false, "/src/api", {}, "linux", only()).executable).toBe(release);
+    expect(resolveSidecarCommand("", false, "/src/api", {}, "win32", only(`${release}.exe`)).executable).toBe(
+      `${release}.exe`,
+    );
+    expect(
+      resolveSidecarCommand("", false, "/src/api", { BENTO_SIDECAR_PATH: "/tmp/sidecar" }, "linux", only(release)),
+    ).toEqual({ executable: "/tmp/sidecar", prefixArguments: [] });
+    // Defaults to apps/engine next to apps/api.
+    expect(
+      resolveSidecarCommand("", false, "/src/api", {}, "linux", { engine: "rust", exists: () => false }).executable,
+    ).toBe(path.join("/src/engine", "target", "release", "bento-sidecar"));
+    expect(resolveSidecarCommand("", false, "/src/api", {}, "linux", { engine: "python" }).executable).toBe("uv");
   });
 });

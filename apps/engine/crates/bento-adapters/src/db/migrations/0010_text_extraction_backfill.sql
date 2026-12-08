@@ -1,0 +1,3 @@
+-- `0009_smart_search` -> `0010_text_extraction_backfill`: the SQL `alembic upgrade` runs on SQLite, batch-mode table copies
+-- included (captured by tests/fixtures/alembic/generate_steps.py). `-- rust:` lines run Rust code.
+-- rust: queue_text_backfill

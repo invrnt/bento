@@ -1,6 +1,7 @@
--- SQLite schema of the Bento catalog at Alembic head `0015_spaces` (apps/api/migrations), generated from an
--- upgraded database. New databases are created from this file; `bento_adapters::db::engine` then stamps
--- `alembic_version`. FTS5 shadow tables and `sqlite_sequence` are created by SQLite itself.
+-- SQLite schema of the Bento catalog at Alembic head `0016_folder_pin_position` (apps/api/migrations), generated
+-- from a database upgraded by `alembic upgrade head`. New databases are created from this file;
+-- `bento_adapters::db::engine` then stamps `alembic_version`. Older catalogs are upgraded by
+-- `bento_adapters::db::migrations`. FTS5 shadow tables and `sqlite_sequence` are created by SQLite itself.
 
 CREATE TABLE folders (
 	id VARCHAR(64) NOT NULL, 
@@ -8,7 +9,7 @@ CREATE TABLE folders (
 	parent_id VARCHAR(64), 
 	created_at DATETIME NOT NULL, 
 	updated_at DATETIME NOT NULL, 
-	deleted_at DATETIME, space_id VARCHAR(64) DEFAULT 'personal' NOT NULL, added_by_user_id BIGINT, deleted_by_user_id BIGINT, 
+	deleted_at DATETIME, space_id VARCHAR(64) DEFAULT 'personal' NOT NULL, added_by_user_id BIGINT, deleted_by_user_id BIGINT, pin_position FLOAT, 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(parent_id) REFERENCES folders (id) ON DELETE SET NULL
 );
@@ -261,8 +262,8 @@ CREATE TABLE "asset_embeddings" (
 	PRIMARY KEY (id), 
 	FOREIGN KEY(asset_id) REFERENCES assets (id) ON DELETE CASCADE
 );
-CREATE INDEX ix_asset_embeddings_asset_id ON asset_embeddings (asset_id);
 CREATE INDEX ix_asset_embeddings_provider ON asset_embeddings (provider);
+CREATE INDEX ix_asset_embeddings_asset_id ON asset_embeddings (asset_id);
 CREATE INDEX ix_asset_embeddings_space_asset ON asset_embeddings (space_id, asset_id);
 CREATE TABLE asset_embedding_chunks (
 	space_id VARCHAR(160) NOT NULL, 
@@ -351,9 +352,9 @@ CREATE TABLE "assets" (
 	PRIMARY KEY (id), 
 	FOREIGN KEY(folder_id) REFERENCES folders (id) ON DELETE SET NULL
 );
+CREATE INDEX ix_assets_folder_id ON assets (folder_id);
 CREATE INDEX ix_assets_sha256 ON assets (sha256);
 CREATE INDEX ix_assets_mode_deleted ON assets (mode, deleted_at);
-CREATE INDEX ix_assets_folder_id ON assets (folder_id);
 CREATE INDEX ix_assets_timeline ON assets (mode, deleted_at, taken_local, id);
 CREATE INDEX ix_assets_subtype ON assets (media_subtype);
 CREATE TABLE asset_sources (
@@ -446,8 +447,8 @@ CREATE TABLE "jobs" (
 	PRIMARY KEY (id), 
 	FOREIGN KEY(asset_id) REFERENCES assets (id) ON DELETE SET NULL
 );
-CREATE INDEX ix_jobs_asset_id ON jobs (asset_id);
 CREATE INDEX ix_jobs_claim ON jobs (status, run_after, priority, created_at);
+CREATE INDEX ix_jobs_asset_id ON jobs (asset_id);
 CREATE TABLE spaces (
 	id VARCHAR(64) NOT NULL, 
 	kind VARCHAR(16) NOT NULL, 
@@ -571,8 +572,9 @@ CREATE TABLE "sync_applied_batches" (
 	applied_at DATETIME NOT NULL, 
 	PRIMARY KEY (space_id, batch_id)
 );
+CREATE INDEX ix_folders_pin_position ON folders (pin_position);
 
--- Seed rows written by the migrations (0003, 0009, 0015).
+-- Seed rows written by the migrations (0003, 0009, 0015). Python stores `spaces` timestamps with microseconds.
 INSERT INTO settings_meta (id, revision, updated_at) VALUES (1, 0, CURRENT_TIMESTAMP);
 INSERT INTO smart_search_status (id, state, updated_at) VALUES (1, 'off', CURRENT_TIMESTAMP);
-INSERT INTO spaces (id, kind, name, color, role, owner_user_id, files_channel_id, sync_channel_id, state, created_at, joined_at, ended_at, notify, updated_at) VALUES ('personal', 'personal', NULL, NULL, 'owner', NULL, NULL, NULL, 'active', CURRENT_TIMESTAMP, NULL, NULL, 1, CURRENT_TIMESTAMP);
+INSERT INTO spaces (id, kind, role, state, notify, created_at, updated_at) VALUES ('personal', 'personal', 'owner', 'active', 1, strftime('%Y-%m-%d %H:%M:%f000', 'now'), strftime('%Y-%m-%d %H:%M:%f000', 'now'));

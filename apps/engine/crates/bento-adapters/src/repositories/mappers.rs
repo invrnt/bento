@@ -187,6 +187,7 @@ pub fn folder_from_model(model: &FolderModel) -> Folder {
         updated_at: model.updated_at,
         deleted_at: model.deleted_at,
         space_id: non_empty_space(&model.space_id),
+        pin_position: model.pin_position,
     }
 }
 
@@ -201,6 +202,7 @@ pub fn folder_to_model(folder: &Folder) -> FolderModel {
         space_id: folder.space_id.clone(),
         added_by_user_id: None,
         deleted_by_user_id: None,
+        pin_position: folder.pin_position,
     }
 }
 

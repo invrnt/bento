@@ -1912,6 +1912,23 @@
         "title": "FolderPatchRequest",
         "type": "object"
       },
+      "FolderPinRequest": {
+        "properties": {
+          "position": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          }
+        },
+        "title": "FolderPinRequest",
+        "type": "object"
+      },
       "FolderResponse": {
         "properties": {
           "created_at": {
@@ -1947,6 +1964,17 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "pin_position": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pin Position"
           },
           "space_id": {
             "default": "personal",
@@ -3005,6 +3033,55 @@
           "rows"
         ],
         "title": "QrMatrix",
+        "type": "object"
+      },
+      "QuickAccessFolderResponse": {
+        "properties": {
+          "folder": {
+            "$ref": "#/components/schemas/FolderResponse"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "folder",
+          "item_count"
+        ],
+        "title": "QuickAccessFolderResponse",
+        "type": "object"
+      },
+      "QuickAccessResponse": {
+        "properties": {
+          "pinned": {
+            "items": {
+              "$ref": "#/components/schemas/QuickAccessFolderResponse"
+            },
+            "title": "Pinned",
+            "type": "array"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/AssetResponse"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "starred": {
+            "items": {
+              "$ref": "#/components/schemas/AssetResponse"
+            },
+            "title": "Starred",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pinned",
+          "recent",
+          "starred"
+        ],
+        "title": "QuickAccessResponse",
         "type": "object"
       },
       "RecoveryCodeRequest": {
@@ -6401,6 +6478,100 @@
         "summary": "Update Folder"
       }
     },
+    "/api/drive/folders/{folder_id}/pin": {
+      "delete": {
+        "operationId": "unpin_folder_api_drive_folders__folder_id__pin_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "title": "Folder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unpin Folder"
+      },
+      "put": {
+        "description": "Pins a live folder at `position` (fractional: the client sends the midpoint between neighbours to reorder).\nThe pin belongs to the folder, so it acts in the folder's space.",
+        "operationId": "pin_folder_api_drive_folders__folder_id__pin_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "folder_id",
+            "required": true,
+            "schema": {
+              "title": "Folder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/FolderPinRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pin Folder"
+      }
+    },
     "/api/drive/items": {
       "get": {
         "description": "`sort` (`name|modified|size|kind`) puts folders first; without it the listing is newest first, mixed.\n`order` defaults to `asc` (`desc` for `modified`). Keep the same `sort`/`order` across a cursor's pages.",
@@ -6654,6 +6825,73 @@
           }
         },
         "summary": "Drive Paths"
+      }
+    },
+    "/api/drive/quick-access": {
+      "get": {
+        "description": "Live pinned folders by `pin_position` with child counts; live `mode=drive` assets by `updated_at` desc\n(`starred`: favorites only), with `remote_state` and local states like `/drive/items`. Limits: 1..50.\n`space` scopes it like `/drive/items` (only `personal` while shared spaces are not mounted).",
+        "operationId": "drive_quick_access_api_drive_quick_access_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "recent_limit",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "title": "Recent Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "starred_limit",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "title": "Starred Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Space"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickAccessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Drive Quick Access"
       }
     },
     "/api/drive/resolve": {

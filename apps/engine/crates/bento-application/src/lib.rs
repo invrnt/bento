@@ -8,6 +8,7 @@ pub mod content;
 pub mod content_imports;
 pub mod devices;
 pub mod drive;
+pub mod drive_quick_access;
 pub mod drive_paths;
 pub mod events;
 pub mod inbox;

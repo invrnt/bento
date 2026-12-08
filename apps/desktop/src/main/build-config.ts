@@ -18,10 +18,27 @@ export type BuildConfig = Partial<Record<BuildConfigKey, string>>;
 export const UPDATE_PUBLIC_KEY_FIELD = "updatePublicKey";
 export const UPDATE_PUBLIC_KEY_ENV = "BENTO_UPDATE_PUBLIC_KEY";
 
+/**
+ * Desktop-main-only field selecting the backend engine behind `bento-sidecar`. `python` (default) runs the
+ * PyInstaller bundle as separate `api` and `worker` processes; `rust` runs the apps/engine binary, whose `api`
+ * hosts the worker in-process. Packaged builds read it from build-config.json only; development reads `BENTO_ENGINE`.
+ */
+export const ENGINE_FIELD = "engine";
+export const ENGINE_ENV = "BENTO_ENGINE";
+export const SIDECAR_ENGINES = ["python", "rust"] as const;
+export type SidecarEngine = (typeof SIDECAR_ENGINES)[number];
+export const DEFAULT_SIDECAR_ENGINE: SidecarEngine = "python";
+
+export function isSidecarEngine(value: unknown): value is SidecarEngine {
+  return typeof value === "string" && (SIDECAR_ENGINES as readonly string[]).includes(value);
+}
+
 export interface BuildConfigResult {
   config: BuildConfig;
   /** Present only when valid; an invalid value is listed in `rejected` instead. */
   updatePublicKey?: string;
+  /** Present only when set and valid; absent means `DEFAULT_SIDECAR_ENGINE`. */
+  engine?: SidecarEngine;
   /** Keys present but invalid; never contains values. */
   rejected: string[];
   source: "packaged" | "environment";
@@ -43,6 +60,7 @@ export function parseBuildConfig(value: unknown, options: ParseOptions): Omit<Bu
   const config: BuildConfig = {};
   const rejected: string[] = [];
   let updatePublicKey: string | undefined;
+  let engine: SidecarEngine | undefined;
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return { config, rejected: ["_document"] };
   }
@@ -50,6 +68,11 @@ export function parseBuildConfig(value: unknown, options: ParseOptions): Omit<Bu
     if (key === UPDATE_PUBLIC_KEY_FIELD) {
       if (typeof candidate === "string" && parseUpdatePublicKey(candidate)) updatePublicKey = candidate;
       else if (candidate !== undefined && candidate !== "") rejected.push(UPDATE_PUBLIC_KEY_FIELD);
+      continue;
+    }
+    if (key === ENGINE_FIELD) {
+      if (isSidecarEngine(candidate)) engine = candidate;
+      else if (candidate !== undefined && candidate !== "") rejected.push(ENGINE_FIELD);
       continue;
     }
     if (!(BUILD_CONFIG_KEYS as readonly string[]).includes(key)) {
@@ -64,7 +87,12 @@ export function parseBuildConfig(value: unknown, options: ParseOptions): Omit<Bu
     if (validBuildValue(typedKey, candidate, options)) config[typedKey] = candidate;
     else rejected.push(typedKey);
   }
-  return updatePublicKey ? { config, rejected, updatePublicKey } : { config, rejected };
+  return {
+    config,
+    rejected,
+    ...(updatePublicKey ? { updatePublicKey } : {}),
+    ...(engine ? { engine } : {}),
+  };
 }
 
 export function validBuildValue(key: BuildConfigKey, value: string, options: ParseOptions): boolean {
@@ -112,6 +140,8 @@ export async function loadBuildConfig(options: LoadBuildConfigOptions): Promise<
     );
     const updateKey = options.environment[UPDATE_PUBLIC_KEY_ENV];
     if (updateKey !== undefined) candidate[UPDATE_PUBLIC_KEY_FIELD] = updateKey;
+    const engine = options.environment[ENGINE_ENV]?.trim();
+    if (engine) candidate[ENGINE_FIELD] = engine;
     return { ...parseBuildConfig(candidate, { allowLoopbackInsecure: true }), source: "environment" };
   }
   const read = options.read ?? ((filePath: string) => readFile(filePath, "utf8"));
@@ -156,6 +186,11 @@ export function sidecarRuntimeEnvironment(options: {
     set.STORAGE_BACKEND = "fake";
   }
   return { set, strip };
+}
+
+/** The engine a launch uses: the validated build value, otherwise the Python default. */
+export function sidecarEngine(result: Pick<BuildConfigResult, "engine">): SidecarEngine {
+  return result.engine ?? DEFAULT_SIDECAR_ENGINE;
 }
 
 /** Values that must never appear in logs even though they are not user secrets. */

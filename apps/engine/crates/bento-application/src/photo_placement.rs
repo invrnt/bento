@@ -62,6 +62,7 @@ impl PhotoPlacementService {
                     updated_at: now,
                     deleted_at: None,
                     space_id: PERSONAL_SPACE_ID.to_string(),
+                    pin_position: None,
                 };
                 self.folders.save(&folder).await?;
                 self.manifest
@@ -625,6 +626,7 @@ mod tests {
             updated_at: now(),
             deleted_at: if deleted { Some(now()) } else { None },
             space_id: PERSONAL_SPACE_ID.to_string(),
+            pin_position: None,
         };
         let folders = Folders::with(vec![
             folder(&root_id, "Mis fotos", None, false),

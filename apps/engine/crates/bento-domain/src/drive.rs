@@ -22,7 +22,7 @@ fn personal_space() -> String {
     PERSONAL_SPACE_ID.to_string()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Folder {
     pub id: String,
     pub name: String,
@@ -34,6 +34,9 @@ pub struct Folder {
     /// Library space of the item (`domain/spaces.py`); local, never synced.
     #[serde(default = "personal_space")]
     pub space_id: String,
+    /// `None` = not pinned; pinned folders sort ascending. Trashing keeps it, so a restore brings the pin back.
+    #[serde(default)]
+    pub pin_position: Option<f64>,
 }
 
 impl Folder {
@@ -53,6 +56,7 @@ impl Folder {
             updated_at,
             deleted_at: None,
             space_id: personal_space(),
+            pin_position: None,
         }
         .checked()
     }
@@ -65,6 +69,9 @@ impl Folder {
         if self.name.trim().is_empty() {
             return Err(DomainError::invalid("Folder name is required"));
         }
+        if let Some(position) = self.pin_position {
+            validate_pin_position(position)?;
+        }
         Ok(())
     }
 
@@ -76,6 +83,22 @@ impl Folder {
 
     pub fn is_deleted(&self) -> bool {
         self.deleted_at.is_some()
+    }
+
+    pub fn is_pinned(&self) -> bool {
+        self.pin_position.is_some()
+    }
+
+    /// Pinning is navigation, not an edit of the folder: `updated_at` (the "modified" sort) stays.
+    pub fn pin(&self, position: f64) -> Result<Folder, DomainError> {
+        if self.is_deleted() {
+            return Err(DomainError::invalid("A deleted folder cannot be pinned"));
+        }
+        Ok(Folder { pin_position: Some(validate_pin_position(position)?), ..self.clone() })
+    }
+
+    pub fn unpin(&self) -> Folder {
+        Folder { pin_position: None, ..self.clone() }
     }
 
     pub fn assert_can_move_to(
@@ -113,6 +136,25 @@ impl Folder {
     pub fn mark_deleted(&self, at: DateTime<Utc>) -> Folder {
         Folder { deleted_at: Some(at), updated_at: at, ..self.clone() }
     }
+}
+
+pub fn validate_pin_position(position: f64) -> Result<f64, DomainError> {
+    if !position.is_finite() {
+        return Err(DomainError::invalid("Pin position must be a finite number"));
+    }
+    Ok(position)
+}
+
+/// Position after the last pinned folder: `max + 1`, or `1.0` when nothing is pinned.
+pub fn next_pin_position(positions: impl IntoIterator<Item = f64>) -> f64 {
+    positions.into_iter().reduce(f64::max).map_or(1.0, |highest| highest + 1.0)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PinnedFolder {
+    pub folder: Folder,
+    /// Live direct children (subfolders and files), like `DriveItem.item_count`.
+    pub item_count: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -318,5 +360,26 @@ mod tests {
         assert_eq!(error.code, "invalid_folder_move");
         let moved = folder.move_to(Some("other"), &descendants, t0()).unwrap();
         assert_eq!(moved.parent_id.as_deref(), Some("other"));
+    }
+
+    #[test]
+    fn domain_pin_rules() {
+        let plain = Folder::new("folder_a", "folder_a", None, t0(), t0()).unwrap();
+        let pinned = plain.pin(2.0).unwrap();
+        assert_eq!(pinned.pin_position, Some(2.0));
+        assert_eq!(pinned.updated_at, t0());
+        assert!(pinned.is_pinned());
+        assert_eq!(pinned.unpin().pin_position, None);
+        for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(plain.pin(invalid).unwrap_err().code, "validation_failed");
+        }
+        let trashed = plain.mark_deleted(t0());
+        assert_eq!(trashed.pin(1.0).unwrap_err().code, "validation_failed");
+        // Trashing keeps the position so a restore brings the pin back.
+        assert_eq!(plain.pin(3.0).unwrap().mark_deleted(t0()).pin_position, Some(3.0));
+        assert_eq!(next_pin_position([]), 1.0);
+        assert_eq!(next_pin_position([0.5, 2.25]), 3.25);
+        let invalid = Folder { pin_position: Some(f64::NAN), ..plain };
+        assert!(invalid.validate().is_err());
     }
 }

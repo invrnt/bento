@@ -44,6 +44,7 @@ It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
 | `Backend (Python 3.13)` | the same pytest run on CPython 3.13, the version Android embeds through Chaquopy | `UV_PYTHON=3.13 scripts/local-ci.sh --backend` |
 | `Web` | generated API types match the OpenAPI snapshot (`npm run check:api`), vitest and the production build of `apps/web` | `scripts/local-ci.sh --web` |
 | `Desktop` | vitest and the main-process `tsc` of `apps/desktop` | `scripts/local-ci.sh --desktop` |
+| `Engine (Rust)` | `cargo fmt --check`, `cargo check --workspace --all-targets --locked` and `cargo test --workspace --locked` in `apps/engine` | `scripts/local-ci.sh --engine` |
 | `Relay` | typecheck and vitest of `apps/relay` | `scripts/local-ci.sh --relay` |
 | `Site and docs` | site build and tests, including the docs link checker | `scripts/local-ci.sh --site` |
 | `Release tool` | release tool unittests, `bento-release version check`, `bento-release changelog check` | `scripts/local-ci.sh --release` |
@@ -58,6 +59,12 @@ Its version follows `python` in `apps/android/gradle/libs.versions.toml`. The ba
 `tests/unit/test_android_pins.py` fails when the Android pins (the `android` extra and Android-only pins in
 `apps/api/pyproject.toml`, and `requirements-android.txt`) differ from `apps/api/uv.lock`; deliberate deviations
 carry a `# DEVIATION (uv.lock X)` note written by `python-wheels/generate_requirements.py`.
+
+`Engine (Rust)` is path-scoped the same way: on pull requests it runs when they touch `apps/engine/**` or
+`ci.yml`, and always on pushes to `main` and manual runs. It pins the toolchain (`RUST_TOOLCHAIN` in the job) and
+installs `libheif-dev` and `pkg-config` from apt (`libheif-rs` is pinned to the libheif 1.17 API, which Ubuntu 24.04
+ships). Clippy with `-D warnings` is not a gate yet; `check --all-targets`
+keeps tests and examples compiling.
 
 `Android` is path-scoped on pull requests and skipped on pushes to `main` (where `android.yml` already runs the
 fuller superset):
@@ -150,6 +157,8 @@ push. The other workflows report status but do not block merging.
   them on every run.
 - Android emulator system image: `android-journeys.yml` caches `system-images;android-35;google_apis;x86_64` across
   runs.
+- Rust: `Swatinem/rust-cache` caches `~/.cargo` and `apps/engine/target`, keyed by the toolchain and `Cargo.lock`.
+  Only pushes to `main` and manual runs save it; pull requests restore it without writing their own.
 - `llama-server`: `release-build.yml`'s `addons` job caches `dist/llama-server` per platform and mode, keyed strictly
   by `scripts/build-llama-server.sh` and `scripts/build-llama-server.ps1` (no fallback restore key).
 

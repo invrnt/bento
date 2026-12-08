@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use rusqlite::types::Value;
 use rusqlite::Connection;
 
-use bento_domain::drive::{sort_drive_items, DriveItem, DriveItemType, DriveSort, Folder, SortOrder};
+use bento_domain::drive::{sort_drive_items, DriveItem, DriveItemType, DriveSort, Folder, PinnedFolder, SortOrder};
 use bento_domain::errors::DomainError;
 use bento_ports::repositories::{FolderRepositoryPort, ListItemsOptions};
 
@@ -117,6 +117,34 @@ impl SQLiteFolderRepository {
                 }
             }
             Ok(found)
+        })
+    }
+
+    /// Highest pin position of any folder, trashed ones included (a restore brings their pin back).
+    pub fn max_pin_position_sync(&self) -> Result<Option<f64>, DbError> {
+        self.db.with_conn(|conn| {
+            Ok(conn.query_row("SELECT max(pin_position) FROM folders", [], |row| row.get::<_, Option<f64>>(0))?)
+        })
+    }
+
+    /// Live pinned folders by `pin_position` (ties by id) with their live direct child counts.
+    pub fn list_pinned_sync(&self) -> Result<Vec<PinnedFolder>, DbError> {
+        self.db.with_conn(|conn| {
+            let sql = format!(
+                "{} WHERE folders.pin_position IS NOT NULL AND folders.deleted_at IS NULL \
+                 ORDER BY folders.pin_position, folders.id",
+                FolderModel::select_sql()
+            );
+            let models = query_models::<FolderModel>(conn, &sql, &[])?;
+            let ids: Vec<String> = models.iter().map(|model| model.id.clone()).collect();
+            let counts = child_counts(conn, &ids)?;
+            Ok(models
+                .iter()
+                .map(|model| PinnedFolder {
+                    folder: folder_from_model(model),
+                    item_count: counts.get(&model.id).copied().unwrap_or(0),
+                })
+                .collect())
         })
     }
 
@@ -234,6 +262,25 @@ impl FolderRepositoryPort for SQLiteFolderRepository {
 }
 
 #[async_trait]
+impl bento_ports::repositories::PinnedFolderRepositoryPort for SQLiteFolderRepository {
+    async fn get(&self, folder_id: &str) -> Result<Option<Folder>, DomainError> {
+        Ok(self.get_sync(folder_id)?)
+    }
+
+    async fn save(&self, folder: &Folder) -> Result<(), DomainError> {
+        Ok(self.save_sync(folder)?)
+    }
+
+    async fn max_pin_position(&self) -> Result<Option<f64>, DomainError> {
+        Ok(self.max_pin_position_sync()?)
+    }
+
+    async fn list_pinned(&self) -> Result<Vec<PinnedFolder>, DomainError> {
+        Ok(self.list_pinned_sync()?)
+    }
+}
+
+#[async_trait]
 impl bento_ports::drive_paths::FolderTreeQueryPort for SQLiteFolderRepository {
     async fn get_many(&self, folder_ids: &[String]) -> Result<HashMap<String, Folder>, DomainError> {
         Ok(SQLiteFolderRepository::get_many(self, folder_ids)?)
@@ -270,6 +317,7 @@ mod tests {
             updated_at: now(),
             deleted_at: None,
             space_id: PERSONAL_SPACE_ID.into(),
+            pin_position: None,
         }
     }
 
@@ -313,5 +361,27 @@ mod tests {
         assets.save(&asset.mark_deleted(now())).await.unwrap();
         let (items, _) = folders.list_items(Some("folder_root"), ListItemsOptions::default()).await.unwrap();
         assert!(items.is_empty());
+    }
+
+    #[tokio::test]
+    async fn pinned_folders_list_live_ones_by_position_with_child_counts() {
+        let (_dir, db) = migrated_database();
+        let folders = SQLiteFolderRepository::new(db);
+        assert_eq!(folders.max_pin_position_sync().unwrap(), None);
+        folders.add(&folder("folder_b", None).pin(2.0).unwrap()).await.unwrap();
+        folders.add(&folder("folder_a", None).pin(2.0).unwrap()).await.unwrap();
+        folders.add(&folder("folder_c", None).pin(0.5).unwrap()).await.unwrap();
+        folders.add(&folder("folder_child", Some("folder_a"))).await.unwrap();
+        let trashed = folder("folder_t", None).pin(9.0).unwrap().mark_deleted(now());
+        folders.add(&trashed).await.unwrap();
+
+        let pinned = bento_ports::repositories::PinnedFolderRepositoryPort::list_pinned(&folders).await.unwrap();
+        let listed: Vec<(&str, i64)> = pinned.iter().map(|item| (item.folder.id.as_str(), item.item_count)).collect();
+        assert_eq!(listed, vec![("folder_c", 0), ("folder_a", 1), ("folder_b", 0)]);
+        assert_eq!(pinned[0].folder.pin_position, Some(0.5));
+        // Trashed folders keep their pin, so they still count for the next position.
+        assert_eq!(bento_ports::repositories::PinnedFolderRepositoryPort::max_pin_position(&folders).await.unwrap(), Some(9.0));
+        FolderRepositoryPort::save(&folders, &folder("folder_c", None)).await.unwrap();
+        assert_eq!(folders.list_pinned_sync().unwrap().len(), 2);
     }
 }

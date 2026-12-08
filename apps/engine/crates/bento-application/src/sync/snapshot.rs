@@ -159,12 +159,21 @@ fn is_synced(entity: SyncEntity, name: &str) -> bool {
 fn parse_state(item: &Value) -> Option<EntityState> {
     let item = item.as_object()?;
     let entity: SyncEntity = item.get("entity")?.as_str()?.parse().ok()?;
-    let fields = item.get("fields")?.as_object()?.clone();
-    let clocks: BTreeMap<String, String> =
-        item.get("clocks")?.as_object()?.iter().map(|(name, value)| (name.clone(), python_str(value))).collect();
-    if !fields.keys().all(|name| is_synced(entity, name)) || !clocks.keys().all(|name| is_synced(entity, name)) {
-        return None;
-    }
+    // Fields a newer peer added are dropped with their clocks, not rejected (forward compatibility).
+    let fields: Map<String, Value> = item
+        .get("fields")?
+        .as_object()?
+        .iter()
+        .filter(|(name, _)| is_synced(entity, name))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    let clocks: BTreeMap<String, String> = item
+        .get("clocks")?
+        .as_object()?
+        .iter()
+        .filter(|(name, _)| is_synced(entity, name))
+        .map(|(name, value)| (name.clone(), python_str(value)))
+        .collect();
     let entity_id = python_str(item.get("id")?);
     if entity_id.is_empty() {
         return None;
@@ -196,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_payload_round_trips_and_rejects_unsynced_fields() {
+    fn snapshot_payload_round_trips_and_drops_fields_this_release_does_not_know() {
         let state = folder_state();
         let purged = vec![("asset".to_string(), "asset_9".to_string(), "0002-000000-dev_a".to_string())];
         let states = vec![state.clone()];
@@ -217,9 +226,10 @@ mod tests {
         assert_eq!(parsed.device_id.as_deref(), Some("dev_a"));
         assert_eq!(payload["created_at"], json!("2026-01-01T00:00:00+00:00"));
 
-        payload["states"][0]["fields"]["processing_state"] = json!("indexed");
-        let error = parse_snapshot(&payload).unwrap_err();
-        assert_eq!(error.code, "validation_failed");
+        // A newer peer's field (and its clock) is dropped; the rest of the state still applies.
+        payload["states"][0]["fields"]["future_field"] = json!("x");
+        payload["states"][0]["clocks"]["future_field"] = json!("0001-000000-dev_a");
+        assert_eq!(parse_snapshot(&payload).unwrap().states, vec![folder_state()]);
     }
 
     #[test]

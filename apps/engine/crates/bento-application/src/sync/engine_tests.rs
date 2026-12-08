@@ -519,10 +519,11 @@ fn bad_message(world: &EngineWorld, case: &str) -> (i64, &'static str, &'static 
             let document = seal_batch_payload(&world.keyring, &json!({"bento": "nope"}));
             (transport.add_document(SyncMessageKind::Batch, document, AddOptions::default()), "batch", "validation_failed")
         }
-        "unsynced_field" => {
+        "unknown_entity" => {
+            // Unknown fields are dropped (forward compatibility); an unknown entity kind still invalidates the batch.
             let mut payload =
                 Value::Object(SyncBatch { batch_id: "b".into(), device_id: PEER.into(), ops: vec![op] }.to_dict());
-            payload["ops"][0]["fields"] = json!({"secret": 1});
+            payload["ops"][0]["entity"] = json!("gadget");
             let document = seal_batch_payload(&world.keyring, &payload);
             (transport.add_document(SyncMessageKind::Batch, document, AddOptions::default()), "batch", "validation_failed")
         }
@@ -546,7 +547,7 @@ async fn invalid_messages_are_counted_and_passed_over_without_stopping_the_curso
         "not_an_envelope",
         "foreign_key",
         "not_a_batch",
-        "unsynced_field",
+        "unknown_entity",
         "garbage_keys",
         "edited_header",
     ] {

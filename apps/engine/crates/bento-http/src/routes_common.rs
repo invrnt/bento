@@ -27,6 +27,7 @@ use bento_adapters::storage::local_blob_store::LocalBlobStoreAdapter;
 use bento_application::drive::DriveUseCases;
 use bento_application::ingestion::{AssetFileQueryService, AssetIngestionService};
 use bento_application::jobs::JobsUseCases;
+use bento_application::drive_quick_access::DriveQuickAccessUseCases;
 use bento_application::photos::PhotosUseCases;
 use bento_domain::assets::{Asset, AssetKind, MediaSubtype};
 use bento_domain::drive::Folder;
@@ -602,6 +603,9 @@ pub struct FolderResponse {
     pub created_at: String,
     pub updated_at: String,
     pub deleted_at: Option<String>,
+    /// `null` = not pinned; pinned folders sort ascending. Per device (not synced yet).
+    #[serde(default)]
+    pub pin_position: Option<f64>,
 }
 
 // Route dependencies ----------------------------------------------------------------------------------------
@@ -623,6 +627,7 @@ pub struct ProductRouteDependencies {
     pub jobs: Arc<JobsUseCases>,
     pub jobs_queue: Arc<SQLiteJobQueue>,
     pub photos: Arc<PhotosUseCases>,
+    pub quick_access: Arc<DriveQuickAccessUseCases>,
 }
 
 pub fn _settings(state: &AppState) -> Arc<Settings> {
@@ -697,6 +702,10 @@ pub fn _product_dependencies(state: &AppState) -> Arc<ProductRouteDependencies> 
                 photos: services.photos.clone(),
                 jobs: services.jobs.clone(),
                 jobs_queue: services.jobs_queue.clone(),
+                quick_access: Arc::new(DriveQuickAccessUseCases::new(
+                    services.folders.clone(),
+                    services.assets.clone(),
+                )),
             })
         })
         .clone()
@@ -824,6 +833,7 @@ pub fn _folder_response(folder: &Folder) -> FolderResponse {
         created_at: isoformat(&folder.created_at),
         updated_at: isoformat(&folder.updated_at),
         deleted_at: folder.deleted_at.as_ref().map(isoformat),
+        pin_position: folder.pin_position,
     }
 }
 

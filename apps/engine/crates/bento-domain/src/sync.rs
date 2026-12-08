@@ -32,7 +32,9 @@ str_enum! {
     }
 }
 
-/// Fields each entity carries in sync ops (Python `SYNCED_FIELDS`).
+/// Fields each entity carries in sync ops (Python `SYNCED_FIELDS`): the ones this release reads and writes. Local
+/// ops must stay within them; received ops and snapshot states drop fields outside them (a newer peer's additions)
+/// instead of rejecting the whole batch or snapshot.
 pub const SYNCED_FIELDS: &[(SyncEntity, &[&str])] = &[
     (SyncEntity::Folder, &["name", "parent_id", "created_at", "deleted_at"]),
     (
@@ -98,6 +100,16 @@ pub const SYNCED_FIELDS: &[(SyncEntity, &[&str])] = &[
 /// The synced fields of `entity`.
 pub fn synced_fields(entity: SyncEntity) -> &'static [&'static str] {
     SYNCED_FIELDS.iter().find(|(key, _)| *key == entity).map_or(&[], |(_, fields)| fields)
+}
+
+/// `fields` without the ones this release does not know (forward compatibility with newer peers).
+pub fn known_fields(entity: SyncEntity, fields: &Map<String, Value>) -> Map<String, Value> {
+    let allowed = synced_fields(entity);
+    fields
+        .iter()
+        .filter(|(name, _)| allowed.contains(&name.as_str()))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
 }
 
 str_enum! {
@@ -329,6 +341,7 @@ impl SyncOperation {
         payload
     }
 
+    /// Received ops: fields unknown to this release (added by a newer peer) are dropped, not rejected.
     pub fn from_dict(payload: &Value) -> Result<Self, DomainError> {
         let invalid = || DomainError::validation_failed("Invalid sync operation", None);
         let payload = payload.as_object().ok_or_else(invalid)?;
@@ -342,7 +355,7 @@ impl SyncOperation {
         let fields = match payload.get("fields") {
             None => Map::new(),
             Some(value) if !py_truthy(value) => Map::new(),
-            Some(Value::Object(map)) => map.clone(),
+            Some(Value::Object(map)) => known_fields(entity, map),
             Some(_) => return Err(invalid()),
         };
         Self::new(op_id, hlc, device_id, entity, entity_id, kind, fields)
@@ -625,6 +638,36 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn received_ops_drop_fields_from_newer_peers_while_local_ops_stay_strict() {
+        let payload = json!({
+            "op": "op-1",
+            "hlc": HLC_A,
+            "device": "dev_aa",
+            "entity": "folder",
+            "id": "folder_1",
+            "kind": "upsert",
+            "fields": {"name": "Viajes", "pin_position": 2.5, "future_field": true},
+        });
+        let received = SyncOperation::from_dict(&payload).unwrap();
+        assert_eq!(Value::Object(received.fields.clone()), json!({"name": "Viajes"}));
+        let batch = SyncBatch::from_dict(
+            &json!({"bento": "sync-batch", "v": 1, "batch": "b", "device": "dev_aa", "ops": [payload]}),
+        )
+        .unwrap();
+        assert_eq!(batch.ops, vec![received]);
+        let local = SyncOperation::new(
+            "op-2",
+            HLC_A,
+            "dev_aa",
+            SyncEntity::Folder,
+            "folder_1",
+            SyncOpKind::Upsert,
+            map(json!({"future_field": true})),
+        );
+        assert_eq!(local.unwrap_err().code, "validation_failed");
     }
 
     #[test]

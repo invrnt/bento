@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use bento_domain::asset_sources::AssetSource;
-use bento_domain::assets::Asset;
-use bento_domain::drive::{DriveItem, DriveSort, Folder, SortOrder};
+use bento_domain::assets::{Asset, AssetMode};
+use bento_domain::drive::{DriveItem, DriveSort, Folder, PinnedFolder, SortOrder};
 use bento_domain::errors::DomainError;
 use bento_domain::photos::{Album, MemoryDay, TimelineFilterSpec, TimelineGroup, TimelineMonth};
 
@@ -100,6 +100,26 @@ pub trait FolderRepositoryPort: Send + Sync {
         folder_id: Option<&str>,
         options: ListItemsOptions,
     ) -> Result<(Vec<DriveItem>, Option<String>), DomainError>;
+}
+
+/// Folder access for pins and quick access (`application/drive_quick_access.rs`).
+#[async_trait]
+pub trait PinnedFolderRepositoryPort: Send + Sync {
+    /// Live folders only.
+    async fn get(&self, folder_id: &str) -> Result<Option<Folder>, DomainError>;
+
+    async fn save(&self, folder: &Folder) -> Result<(), DomainError>;
+
+    async fn max_pin_position(&self) -> Result<Option<f64>, DomainError>;
+
+    /// Live pinned folders ordered by `pin_position`.
+    async fn list_pinned(&self) -> Result<Vec<PinnedFolder>, DomainError>;
+}
+
+#[async_trait]
+pub trait RecentAssetsPort: Send + Sync {
+    /// Live assets of `mode`, `updated_at` descending. Python default: `favorite_only = false`.
+    async fn list_recent(&self, mode: AssetMode, limit: i64, favorite_only: bool) -> Result<Vec<Asset>, DomainError>;
 }
 
 #[async_trait]

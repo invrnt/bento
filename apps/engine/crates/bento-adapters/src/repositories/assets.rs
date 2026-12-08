@@ -137,6 +137,18 @@ impl SQLiteAssetRepository {
         })
     }
 
+    /// Live assets of one mode, most recently updated first (ties by id).
+    pub fn list_recent_sync(&self, mode: AssetMode, limit: i64, favorite_only: bool) -> Result<Vec<Asset>, DbError> {
+        self.db.with_conn(|conn| {
+            let favorite = if favorite_only { " AND assets.favorite IS 1" } else { "" };
+            let sql = select_assets(&format!(
+                "WHERE assets.mode = ? AND assets.deleted_at IS NULL{favorite} \
+                 ORDER BY assets.updated_at DESC, assets.id DESC LIMIT ?"
+            ));
+            to_assets(&query_models::<AssetModel>(conn, &sql, &[text(mode.as_str()), Value::Integer(limit.max(1))])?)
+        })
+    }
+
     /// Includes trashed assets; a live one wins over a trashed one.
     pub fn get_by_sha256_any_sync(&self, sha256: &str) -> Result<Option<Asset>, DbError> {
         self.db.with_conn(|conn| {
@@ -580,6 +592,34 @@ mod tests {
         assert_eq!(days.iter().map(|day| (day.years_ago, day.cover_asset_id.as_str())).collect::<Vec<_>>(), vec![(2, "old"), (3, "older")]);
         assert!(assets.on_this_day("1208", 2026, 10).await.is_err());
     }
+
+    #[tokio::test]
+    async fn recent_assets_are_live_ones_of_a_mode_newest_first() {
+        let (_dir, db) = migrated_database();
+        let assets = SQLiteAssetRepository::new(db);
+        let at = |minutes: i64| now() + chrono::Duration::minutes(minutes);
+        let drive = |id: &str, minutes: i64| {
+            let mut asset = make_asset(id, &format!("{:0>64}", minutes), None, AssetKind::Pdf, AssetMode::Drive);
+            asset.updated_at = at(minutes);
+            asset
+        };
+        assets.add(&drive("asset_old", 1)).await.unwrap();
+        let mut starred = drive("asset_star", 2);
+        starred.favorite = true;
+        assets.add(&starred).await.unwrap();
+        assets.add(&drive("asset_new", 3)).await.unwrap();
+        assets.add(&drive("asset_gone", 4).mark_deleted(at(4))).await.unwrap();
+        let mut photo = make_asset("asset_photo", &"f".repeat(64), None, AssetKind::Image, AssetMode::Photos);
+        photo.updated_at = at(5);
+        photo.favorite = true;
+        assets.add(&photo).await.unwrap();
+
+        let ids = |list: Vec<Asset>| list.into_iter().map(|asset| asset.id).collect::<Vec<_>>();
+        assert_eq!(ids(assets.list_recent_sync(AssetMode::Drive, 10, false).unwrap()), ["asset_new", "asset_star", "asset_old"]);
+        assert_eq!(ids(assets.list_recent_sync(AssetMode::Drive, 1, false).unwrap()), ["asset_new"]);
+        assert_eq!(ids(assets.list_recent_sync(AssetMode::Drive, 0, true).unwrap()), ["asset_star"]);
+        assert_eq!(ids(assets.list_recent_sync(AssetMode::Photos, 10, true).unwrap()), ["asset_photo"]);
+    }
 }
 
 #[async_trait]
@@ -612,5 +652,12 @@ impl bento_ports::drive_paths::AssetTreeQueryPort for SQLiteAssetRepository {
         limit: Option<i64>,
     ) -> Result<Vec<Asset>, DomainError> {
         Ok(SQLiteAssetRepository::list_in_folders(self, folder_ids, limit)?)
+    }
+}
+
+#[async_trait]
+impl bento_ports::repositories::RecentAssetsPort for SQLiteAssetRepository {
+    async fn list_recent(&self, mode: AssetMode, limit: i64, favorite_only: bool) -> Result<Vec<Asset>, DomainError> {
+        Ok(self.list_recent_sync(mode, limit, favorite_only)?)
     }
 }

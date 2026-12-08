@@ -11,6 +11,8 @@ Speedups applied uniformly in tests (zero production-code changes):
   catalogs; migration test files and `@pytest.mark.real_migrations` always run real Alembic upgrades.
 - Heavy suites (`tests/api`, `tests/integration`) scheduled ahead of fast unit tests so
   `pytest-xdist --dist worksteal` avoids a long tail.
+
+`BENTO_TEST_TARGET=rust` runs `tests/api` against the Rust engine instead (`tests/rust_target.py`).
 """
 
 from __future__ import annotations
@@ -119,6 +121,14 @@ def pytest_configure(config: pytest.Config) -> None:
         "markers",
         "real_migrations: run full Alembic migrations instead of cloning the per-worker template DB",
     )
+    config.addinivalue_line(
+        "markers",
+        "python_only: needs Python internals; skipped when BENTO_TEST_TARGET=rust (tests/rust_target.py)",
+    )
+    if os.environ.get("BENTO_TEST_TARGET", "").strip().lower() == "rust":
+        from tests import rust_target
+
+        rust_target.install(config, base_url=WEB_CLIENT_BASE_URL, headers=WEB_CLIENT_HEADERS)
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

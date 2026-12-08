@@ -2,8 +2,9 @@
 //!
 //! The schema and its migrations are compiled into the engine (`bento_adapters::db`), so there is no migrations
 //! directory to locate: `head_revision` is the compiled head, and `run_migrations` creates a new catalog at head or
-//! applies the pending Rust migrations. Catalogs older than the Alembic baseline (`0015_spaces`) are refused with a
-//! clear error; the Python `bento-api migrate` upgrades them first.
+//! upgrades one written by any released or current Python build (Alembic `0001_initial_sqlite_schema` onward) in
+//! place, with the same result as `alembic upgrade head`. `alembic_version` moves with every step, so Python can keep
+//! opening the catalog; a revision newer than the compiled head is refused with a clear error.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -190,5 +191,23 @@ mod tests {
         assert!(!second.ran);
         assert_eq!(second.as_dict()["ran"], json!(false));
         assert_eq!(current_revision(&settings_database_path(&settings)).as_deref(), Some(head_revision()));
+    }
+
+    #[test]
+    fn run_migrations_upgrades_a_released_python_catalog_in_place() {
+        // v0.1.0 / v0.1.1 shipped Alembic head `0013_thumbnail_packs`.
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../bento-adapters/tests/fixtures/alembic/0013_thumbnail_packs.sql");
+        let tmp = tempfile::tempdir().unwrap();
+        let settings = settings_for(&tmp.path().join("data"));
+        let database_path = prepare_data_dir(&settings).unwrap();
+        Connection::open(&database_path).unwrap().execute_batch(&std::fs::read_to_string(fixture).unwrap()).unwrap();
+
+        let result = run_migrations(&settings).unwrap();
+
+        assert_eq!(result.from_revision.as_deref(), Some("0013_thumbnail_packs"));
+        assert_eq!(result.to_revision, head_revision());
+        assert!(result.ran);
+        assert_eq!(current_revision(&database_path).as_deref(), Some(head_revision()));
     }
 }

@@ -638,6 +638,7 @@ mod tests {
             updated_at: now(),
             deleted_at: None,
             space_id: PERSONAL_SPACE_ID.to_string(),
+            pin_position: None,
         }
     }
 
