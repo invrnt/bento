@@ -72,7 +72,7 @@ describe("desktop update experience", () => {
     );
     const progress = screen.getByRole("progressbar", { name: "Progreso de descarga de la actualización" });
     expect(progress).toHaveAttribute("aria-valuenow", "43");
-    expect(screen.getByText("42,5%")).toBeInTheDocument();
+    expect(screen.getByText(/^42,5\s%$/u)).toBeInTheDocument();
     await act(async () => finishDownload?.(downloaded));
 
     fireEvent.click(await screen.findByRole("button", { name: "Reiniciar para actualizar" }));

@@ -1,16 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { navItems, routeDefinitions } from "../routes/routeConfig";
-import { en, hasMessage, t } from "./dictionary";
+import { esBase, hasMessage, t } from "./dictionary";
+import { enBase } from "./en/base";
+import { enEveryday } from "./en/everyday";
 import { enMenusAlbums } from "./en/menusAlbums";
 import { enMenusDrive } from "./en/menusDrive";
 import { enMenusLists } from "./en/menusLists";
 import { enMenusPhotos } from "./en/menusPhotos";
+import { enOnboarding } from "./en/onboarding";
 import { enPhotos } from "./en/photos";
+import { esEveryday } from "./es/everyday";
 import { esMenusAlbums } from "./es/menusAlbums";
 import { esMenusDrive } from "./es/menusDrive";
 import { esMenusLists } from "./es/menusLists";
 import { esMenusPhotos } from "./es/menusPhotos";
+import { esOnboarding } from "./es/onboarding";
 import { esPhotos } from "./es/photos";
+
+const groups: Array<[string, Record<string, string>, Record<string, string>]> = [
+  ["base", esBase, enBase],
+  ["onboarding", esOnboarding, enOnboarding],
+  ["everyday", esEveryday, enEveryday],
+  ["photos", esPhotos, enPhotos],
+  ["menusDrive", esMenusDrive, enMenusDrive],
+  ["menusPhotos", esMenusPhotos, enMenusPhotos],
+  ["menusAlbums", esMenusAlbums, enMenusAlbums],
+  ["menusLists", esMenusLists, enMenusLists],
+];
+
+const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
 
 describe("i18n dictionary", () => {
   it("contains all route placeholder keys", () => {
@@ -28,30 +46,11 @@ describe("i18n dictionary", () => {
     }
   });
 
-  it("keeps the photo backup copy in both languages with the same placeholders", () => {
-    const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
-    expect(Object.keys(enPhotos).sort()).toEqual(Object.keys(esPhotos).sort());
-    for (const [key, es] of Object.entries(esPhotos)) {
-      const english = en[key as keyof typeof esPhotos];
-      expect(english, key).toBeTruthy();
-      expect(placeholders(english ?? ""), key).toEqual(placeholders(es));
-    }
-  });
-
-  it("keeps the context-menu copy in both languages with the same placeholders", () => {
-    const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
-    const pairs: Array<[Record<string, string>, Partial<Record<string, string>>]> = [
-      [esMenusDrive, enMenusDrive],
-      [esMenusPhotos, enMenusPhotos],
-      [esMenusAlbums, enMenusAlbums],
-      [esMenusLists, enMenusLists],
-    ];
-    for (const [spanish, english] of pairs) {
-      expect(Object.keys(english).sort()).toEqual(Object.keys(spanish).sort());
-      for (const [key, text] of Object.entries(spanish)) {
-        expect(english[key], key).toBeTruthy();
-        expect(placeholders(english[key] ?? ""), key).toEqual(placeholders(text));
-      }
+  it.each(groups)("keeps the %s group in both languages with the same placeholders", (_name, spanish, english) => {
+    expect(Object.keys(english).sort()).toEqual(Object.keys(spanish).sort());
+    for (const [key, text] of Object.entries(spanish)) {
+      expect(english[key], key).toBeTruthy();
+      expect(placeholders(english[key] ?? ""), key).toEqual(placeholders(text));
     }
   });
 

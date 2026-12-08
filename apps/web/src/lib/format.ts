@@ -88,3 +88,28 @@ export function formatDay(value: string | null | undefined, now: Date = new Date
     ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
   }).format(date);
 }
+
+/**
+ * Locale date (`7 dic 2026` by default); pass `options` for other styles such as date and time.
+ * Returns `fallback` for missing or unparsable values.
+ */
+export function formatDate(
+  value: string | null | undefined,
+  options: Intl.DateTimeFormatOptions = { dateStyle: "medium" },
+  fallback = "—",
+): string {
+  const date = value ? new Date(value) : null;
+
+  if (!date || Number.isNaN(date.getTime())) {
+    return fallback;
+  }
+
+  return new Intl.DateTimeFormat(appLocale(), options).format(date);
+}
+
+/** Percentage from a 0–100 value with the locale's sign and spacing: `45,5 %` (es), `45.5%` (en). */
+export function formatPercent(value: number, maximumFractionDigits = 1): string {
+  return new Intl.NumberFormat(appLocale(), { style: "percent", maximumFractionDigits }).format(
+    Number.isFinite(value) ? value / 100 : 0,
+  );
+}

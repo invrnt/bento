@@ -1,7 +1,7 @@
-import type { MessageKey } from "../dictionary";
+import type { esMenusAlbums } from "../es/menusAlbums";
 
 // English context-menu copy for albums. Keep parity with ../es/menusAlbums.ts.
-export const enMenusAlbums: Partial<Record<MessageKey, string>> = {
+export const enMenusAlbums: Record<keyof typeof esMenusAlbums, string> = {
   "menus.albums.label": "Actions for album {album}",
   "menus.albums.rename": "Rename…",
   "menus.albums.copyName": "Copy name",

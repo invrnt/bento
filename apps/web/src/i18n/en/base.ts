@@ -1,7 +1,7 @@
-import type { MessageKey } from "../dictionary";
+import type { esBase } from "../dictionary";
 
-// English translations of the base dictionary. Missing keys fall back to Spanish.
-export const enBase: Partial<Record<MessageKey, string>> = {
+// English translations of the base dictionary. Every key in `esBase` must exist here.
+export const enBase: Record<keyof typeof esBase, string> = {
   "app.brand": "Bento",
   "app.locale": "en",
   "app.status.idle": "Ready",

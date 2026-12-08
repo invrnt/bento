@@ -15,7 +15,7 @@ import { esOnboarding } from "./es/onboarding";
 import { esPhotos } from "./es/photos";
 import { detectLocale } from "./locale";
 
-const esBase = {
+export const esBase = {
   "app.brand": "Bento",
   "app.locale": "es",
   "app.status.idle": "Listo",
@@ -682,7 +682,8 @@ export const es = {
 export type MessageKey = keyof typeof es;
 export type Locale = "es" | "en";
 
-export const en: Partial<Record<MessageKey, string>> = {
+// Typed as a full record so a missing English key fails the typecheck; `t()` still falls back to Spanish at runtime.
+export const en: Record<MessageKey, string> = {
   ...enBase,
   ...enOnboarding,
   ...enEveryday,

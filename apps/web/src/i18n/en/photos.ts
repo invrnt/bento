@@ -1,7 +1,7 @@
-import type { MessageKey } from "../dictionary";
+import type { esPhotos } from "../es/photos";
 
 // English strings for the photo backup and gallery program (Stages 27-30). Keep parity with ../es/photos.ts.
-export const enPhotos: Partial<Record<MessageKey, string>> = {
+export const enPhotos: Record<keyof typeof esPhotos, string> = {
   "backup.choose.title": "Choose what to back up",
   "backup.choose.recommended": "Recommended",
   "backup.choose.others": "Other folders",

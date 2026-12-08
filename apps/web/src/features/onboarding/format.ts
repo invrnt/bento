@@ -1,4 +1,4 @@
-import { appLocale } from "../../lib/format";
+import { appLocale, formatDate } from "../../lib/format";
 
 export type { MessageParams } from "../../lib/format";
 // Shared formatters live in lib/format.ts; `tf` is the short name used across the core flows.
@@ -14,10 +14,7 @@ export function formatCount(value: number): string {
 
 /** Full date with year, for the printed kit and device history: "31 de octubre de 2026". */
 export function formatLongDate(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(appLocale(), { dateStyle: "long" }).format(date);
+  return formatDate(iso, { dateStyle: "long" }, "");
 }
 
 const relativeSteps: Array<[Intl.RelativeTimeFormatUnit, number]> = [
