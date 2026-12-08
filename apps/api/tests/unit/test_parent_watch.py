@@ -3,9 +3,9 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import time
 
 import pytest
+from tests.fakes.waiting import wait_until
 
 from bento.infrastructure import parent_watch
 
@@ -76,10 +76,7 @@ def test_sidecar_process_stops_when_its_host_dies() -> None:
         host.kill()
         host.wait()
         # Well under poll interval + grace: the graceful SIGTERM path, not the hard exit, stops it.
-        deadline = time.monotonic() + 3
-        while time.monotonic() < deadline and _alive(sidecar_pid):
-            time.sleep(0.05)
-        assert not _alive(sidecar_pid)
+        wait_until(lambda: not _alive(sidecar_pid), timeout=3, interval=0.05, message="the sidecar to stop")
     finally:
         if host.poll() is None:
             host.kill()

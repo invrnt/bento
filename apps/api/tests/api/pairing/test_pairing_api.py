@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from tests.fakes.waiting import wait_until
 from tests.integration.pairing.pairing_support import PairingDevice, make_pairing_device
 from tests.integration.pairing.relay_double import RelayDouble, relay_in_thread
 
@@ -67,14 +68,14 @@ class Recorder:
         return result
 
     def until(self, pairing_id: str, *states: str, timeout: float = 15.0) -> dict[str, Any]:
-        deadline = time.monotonic() + timeout
-        while True:
+        def reached() -> dict[str, Any] | None:
             body = self.call("GET", f"/api/pairing/{pairing_id}")
             if body["state"] in states:
                 return body
             assert body["state"] not in {"completed", "rejected", "failed", "expired", "cancelled"}, body
-            assert time.monotonic() < deadline, body
-            time.sleep(0.02)
+            return None
+
+        return wait_until(reached, timeout=timeout, message=f"pairing {pairing_id} in {states}")
 
 
 def _secrets(*devices: PairingDevice) -> list[str]:

@@ -7,24 +7,16 @@ joins with the pairing code shown by the first (relay double) → it sees the fi
 from __future__ import annotations
 
 import threading
-import time
 from pathlib import Path
-from typing import Any
 
 import pytest
 from tests.cli.conftest import CliResult, invoke
 from tests.cli.test_cli_daemon import base_environ
+from tests.fakes.waiting import wait_until
 
 
 def wait_for(probe, timeout: float = 90.0, interval: float = 0.5):  # type: ignore[no-untyped-def]
-    deadline = time.monotonic() + timeout
-    last: Any = None
-    while time.monotonic() < deadline:
-        last = probe()
-        if last:
-            return last
-        time.sleep(interval)
-    raise AssertionError(f"timed out; last={last!r}")
+    return wait_until(probe, timeout=timeout, interval=interval)
 
 
 def test_two_devices_setup_pair_by_code_and_share_files(tmp_path: Path) -> None:

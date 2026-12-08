@@ -6,7 +6,6 @@ import io
 import json
 import socket
 import threading
-import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +13,7 @@ from typing import Any
 
 import httpx
 import pytest
+from tests.fakes.waiting import wait_until
 
 from bento.interfaces.cli.app import run
 
@@ -138,11 +138,7 @@ def live_api(tmp_path: Path, cli_env: dict[str, str]) -> Iterator[LiveApi]:
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
     thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started:
-        if time.monotonic() > deadline:
-            raise RuntimeError("API did not start")
-        time.sleep(0.02)
+    wait_until(lambda: server.started, timeout=15, message="the API to start")
     try:
         yield LiveApi(url=f"http://127.0.0.1:{port}", cli_env=cli_env)
     finally:
