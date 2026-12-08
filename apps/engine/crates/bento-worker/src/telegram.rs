@@ -14,13 +14,16 @@ use bento_adapters::jobs::SQLiteJobQueue;
 use bento_adapters::repositories::devices::SQLiteDeviceRepository;
 use bento_adapters::sync::store::SQLiteSyncStateStore;
 use bento_adapters::telegram_mtproto::vault_state::SQLiteInboxItems;
-use bento_application::inbox::InboxService;
-use bento_application::ingestion::AssetIngestionService;
+use bento_application::inbox::{InboxService, IngestionPort, TransportResolver};
+use bento_application::telegram_import::ChatsResolver;
+use bento_application::ingestion::{AssetIngestionService, UploadedAssetFile};
+use bento_application::upload::UploadAssetResult;
 use bento_application::telegram_import::TelegramImportService;
 use bento_domain::errors::{DomainError, TELEGRAM_FLOOD_WAIT, TELEGRAM_NOT_AVAILABLE};
 use bento_domain::jobs::{Job, JobType};
 use bento_infrastructure::mtproto::runtime::reload_telegram_session;
 use bento_infrastructure::mtproto::wiring;
+use bento_infrastructure::runtime::TelegramRuntime;
 use bento_infrastructure::settings::Settings;
 use bento_infrastructure::storage_pipeline::get_storage_pipeline;
 use bento_ports::repositories::ClockPort;
@@ -53,7 +56,7 @@ impl TelegramJobHandlers {
         match job.type_ {
             JobType::AccountReload => reload_account(&self._settings).await?,
             JobType::TelegramImport => {
-                let result = self.imports().run(job).await?;
+                let result = self.imports()?.run(job).await?;
                 tracing::info!(
                     target: LOGGER,
                     "Telegram import finished: {} imported, {} already present, {} failed",
@@ -63,19 +66,27 @@ impl TelegramJobHandlers {
                 );
             }
             JobType::InboxImport => {
-                self.inbox().import_item(job).await?;
+                self.inbox()?.import_item(job).await?;
             }
             other => anyhow::bail!("Not a Telegram job: {}", other.as_str()),
         }
         Ok(())
     }
 
-    pub fn inbox(&self) -> Arc<InboxService> {
-        self._inbox.get_or_init(|| Arc::new(create_inbox_service(&self._settings))).clone()
+    pub fn inbox(&self) -> Result<Arc<InboxService>, DomainError> {
+        if let Some(inbox) = self._inbox.get() {
+            return Ok(inbox.clone());
+        }
+        let created = Arc::new(create_inbox_service(&self._settings)?);
+        Ok(self._inbox.get_or_init(|| created).clone())
     }
 
-    pub fn imports(&self) -> Arc<TelegramImportService> {
-        self._imports.get_or_init(|| Arc::new(create_import_service(&self._settings))).clone()
+    pub fn imports(&self) -> Result<Arc<TelegramImportService>, DomainError> {
+        if let Some(imports) = self._imports.get() {
+            return Ok(imports.clone());
+        }
+        let created = Arc::new(create_import_service(&self._settings)?);
+        Ok(self._imports.get_or_init(|| created).clone())
     }
 }
 
@@ -147,9 +158,18 @@ async fn _run_inbox_loop(
         let scanner = match &inbox {
             Some(scanner) => scanner.clone(),
             None => {
-                let created: Arc<dyn InboxScanner> = Arc::new(create_inbox_service(&settings));
-                inbox = Some(created.clone());
-                created
+                match create_inbox_service(&settings) {
+                    Ok(service) => {
+                        let created: Arc<dyn InboxScanner> = Arc::new(service);
+                        inbox = Some(created.clone());
+                        created
+                    }
+                    Err(error) => {
+                        let delay = _backoff(&anyhow::Error::from(error), &mut failures);
+                        sleep(stop.clone(), delay).await;
+                        continue;
+                    }
+                }
             }
         };
         let outcome: anyhow::Result<()> = async {
@@ -198,44 +218,65 @@ fn _backoff(error: &anyhow::Error, failures: &mut i32) -> f64 {
     }
 }
 
-pub fn create_inbox_service(settings: &Settings) -> InboxService {
-    let sessions = wiring::session_factory(settings);
+pub fn create_inbox_service(settings: &Settings) -> Result<InboxService, DomainError> {
+    let sessions = wiring::try_session_factory(settings)?;
     let clock: Arc<dyn ClockPort> = Arc::new(SystemClock::default());
     let transport_settings = settings.clone();
-    let transport = Arc::new(move || -> Result<Option<Arc<dyn VaultTransportPort>>, DomainError> {
-        Ok(wiring::telegram_runtime(&transport_settings)?.map(|runtime| runtime.transport.clone()))
+    let transport: TransportResolver = Arc::new(move || -> Option<Arc<dyn VaultTransportPort>> {
+        _resolve_runtime(&transport_settings).map(|runtime| runtime.transport.clone())
     });
-    InboxService::new(
+    Ok(InboxService::new(
         wiring::vault_session(settings),
         transport,
-        Arc::new(SQLiteInboxItems::new(sessions.clone())),
-        Arc::new(SQLiteSyncStateStore::new(sessions.clone())),
+        Arc::new(wiring::WiredInboxItems(SQLiteInboxItems::new(sessions.clone()))),
+        Arc::new(wiring::WiredVaultState(Arc::new(wiring::LazyDatabase::new(settings.clone())))),
         Arc::new(SQLiteJobQueue::new(sessions.clone(), clock.clone())),
         Arc::new(SQLiteDeviceRepository::new(sessions)),
-        create_ingestion_service(settings),
+        create_ingestion_service(settings)?,
         clock,
         PathBuf::from(&settings.data_dir).join("cache").join("telegram").join("inbox"),
         settings.inbox_keep_hours,
-    )
+    ))
 }
 
-pub fn create_import_service(settings: &Settings) -> TelegramImportService {
+pub fn create_import_service(settings: &Settings) -> Result<TelegramImportService, DomainError> {
     let chats_settings = settings.clone();
-    let chats = Arc::new(move || -> Result<Option<Arc<dyn TelegramChatsPort>>, DomainError> {
-        Ok(wiring::telegram_runtime(&chats_settings)?.map(|runtime| runtime.chats.clone()))
+    let chats: ChatsResolver = Arc::new(move || -> Option<Arc<dyn TelegramChatsPort>> {
+        _resolve_runtime(&chats_settings).map(|runtime| runtime.chats.clone())
     });
     let clock: Arc<dyn ClockPort> = Arc::new(SystemClock::default());
-    TelegramImportService::new(
+    Ok(TelegramImportService::new(
         chats,
-        Arc::new(SQLiteJobQueue::new(wiring::session_factory(settings), clock)),
-        Some(create_ingestion_service(settings)),
+        Arc::new(SQLiteJobQueue::new(wiring::try_session_factory(settings)?, clock)),
+        Some(create_ingestion_service(settings)?),
         Some(PathBuf::from(&settings.data_dir).join("cache").join("telegram").join("import")),
-    )
+    ))
+}
+
+/// The resolvers cannot fail (`TransportResolver`, `ChatsResolver`): a runtime that cannot be built is "no Telegram".
+fn _resolve_runtime(settings: &Settings) -> Option<Arc<TelegramRuntime>> {
+    match wiring::telegram_runtime(settings) {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            tracing::debug!(target: LOGGER, "Telegram runtime unavailable: {}", error.code);
+            None
+        }
+    }
 }
 
 /// The upload endpoint's ingestion: local first, with the vault upload queued right away.
-pub fn create_ingestion_service(settings: &Settings) -> Arc<AssetIngestionService> {
-    get_storage_pipeline(settings).ingestion.clone()
+pub fn create_ingestion_service(settings: &Settings) -> Result<Arc<dyn IngestionPort>, DomainError> {
+    Ok(Arc::new(WorkerIngestion(get_storage_pipeline(settings)?.ingestion.clone())))
+}
+
+/// `AssetIngestionService` as the Inbox/import `IngestionPort` (Python duck-types the service).
+pub struct WorkerIngestion(pub Arc<AssetIngestionService>);
+
+#[async_trait]
+impl IngestionPort for WorkerIngestion {
+    async fn upload_file(&self, file: UploadedAssetFile) -> Result<UploadAssetResult, DomainError> {
+        self.0.upload_file(file).await
+    }
 }
 
 /// Until new Sync/Inbox activity, `INBOX_POLL_SECONDS`, or stop; a short pause while there is no vault.

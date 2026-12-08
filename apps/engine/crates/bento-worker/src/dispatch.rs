@@ -155,7 +155,7 @@ pub trait ReindexJobHandler: Send + Sync {
 #[async_trait]
 impl ReindexJobHandler for ReindexService {
     async fn run(&self, missing_only: bool, text_only: bool) -> anyhow::Result<i64> {
-        Ok(ReindexService::run(self, missing_only, text_only).await?)
+        Ok(ReindexService::run(self, None, missing_only, text_only).await?)
     }
 }
 

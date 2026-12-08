@@ -9,11 +9,11 @@ use serde_json::{Map, Value};
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
-use bento_application::backup::{EnqueueScanOptions, ScanDebouncer, ScanSourceOptions, BACKUP_UPLOAD_BATCH, MEDIA_SYNC_SOURCE_ID};
+use bento_application::backup::{ScanDebouncer, BACKUP_UPLOAD_BATCH, MEDIA_SYNC_SOURCE_ID};
 use bento_application::thumbnail_packs::{PREFETCH_MAX_BYTES, PREFETCH_MAX_PACKS};
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{default_base_delay, Job, JobType};
-use bento_domain::spaces::{job_space_id, with_space};
+use bento_domain::spaces::{job_space_id, with_space, PERSONAL_SPACE_ID};
 use bento_domain::storage::StorageBackend;
 use bento_infrastructure::storage_pipeline::StoragePipelineComponents;
 use bento_ports::backup::{FolderChangeCallback, FolderWatcherPort};
@@ -65,11 +65,9 @@ impl StoragePipelineJobHandler {
                     .backup
                     .scan_source(
                         &source_id,
-                        ScanSourceOptions {
-                            paths,
-                            retry_failed: truthy(payload.get("retry_failed")),
-                            full: truthy(payload.get("full")),
-                        },
+                        paths.as_deref(),
+                        truthy(payload.get("retry_failed")),
+                        truthy(payload.get("full")),
                     )
                     .await?;
             }
@@ -96,7 +94,7 @@ impl StoragePipelineJobHandler {
                 components.cache.evict(Some(max_bytes)).await?;
             }
             JobType::PackThumbnails => {
-                components.pack_builder.pack_pending(truthy(payload.get("force")), &job_space_id(payload)).await?;
+                components.pack_builder.pack_pending(truthy(payload.get("force")), &job_space_id(Some(payload))).await?;
             }
             other => anyhow::bail!("No storage pipeline handler for {}", other.as_str()),
         }
@@ -134,7 +132,7 @@ impl StoragePipelineJobHandler {
         blob_ids.extend(batch.iter().map(|(_, blob)| blob.clone()));
         let mut items: HashMap<String, Option<DomainError>> = pipeline
             .upload_many(&blob_ids)
-            .await
+            .await?
             .into_iter()
             .map(|item| (item.blob_id.clone(), item.error.clone()))
             .collect();
@@ -300,7 +298,7 @@ impl StoragePipelineLoop {
         let due = self.debouncer.lock().unwrap_or_else(PoisonError::into_inner).due();
         let queued_any = !due.is_empty();
         for (source_id, paths) in due {
-            backup.enqueue_scan(&source_id, EnqueueScanOptions { paths, ..Default::default() }).await?;
+            backup.enqueue_scan(&source_id, paths.as_deref(), false, false).await?;
         }
         if queued_any {
             if let Some(callback) = &self.on_scans_queued {
@@ -334,11 +332,11 @@ impl StoragePipelineLoop {
         }
         if ready
             && self._due("pack_thumbnails", self.pack_interval)
-            && !components.backup_jobs.has_waiting(JobType::PackThumbnails).await?
+            && !components.backup_jobs.has_waiting(JobType::PackThumbnails, None).await?
         {
             components
                 .jobs
-                .enqueue(JobType::PackThumbnails, 1, with_space(Map::new()), EnqueueOptions::default())
+                .enqueue(JobType::PackThumbnails, 1, with_space(&Map::new(), PERSONAL_SPACE_ID), EnqueueOptions::default())
                 .await?;
         }
         if became_ready || (ready && self._due("pack_prefetch", self.prefetch_interval)) {
@@ -356,16 +354,16 @@ impl StoragePipelineLoop {
         } else if self._due("errored", self.errored_rescan_interval) {
             for source in backup.list_sources().await? {
                 if source.enabled && source.error_code.is_some() {
-                    backup.enqueue_scan(&source.id, EnqueueScanOptions::default()).await?;
+                    backup.enqueue_scan(&source.id, None, false, false).await?;
                 }
             }
         }
         if self._due("retention", self.retention_interval)
-            && !components.backup_jobs.has_waiting(JobType::TrashPurge).await?
+            && !components.backup_jobs.has_waiting(JobType::TrashPurge, None).await?
         {
             let mut payload = Map::new();
             payload.insert("expired".to_owned(), Value::Bool(true));
-            components.jobs.enqueue(JobType::TrashPurge, 7, with_space(payload), EnqueueOptions::default()).await?;
+            components.jobs.enqueue(JobType::TrashPurge, 7, with_space(&payload, PERSONAL_SPACE_ID), EnqueueOptions::default()).await?;
         }
         if self._due("cache", self.cache_interval) {
             components.request_cache_eviction().await?;
@@ -426,7 +424,7 @@ impl StoragePipelineLoop {
             self._watch_failures.remove(&source_id);
             self._watched.insert(source_id.clone(), path);
             // Files created between the source's first scan and this watch would otherwise wait for the full scan.
-            backup.enqueue_scan(&source_id, EnqueueScanOptions::default()).await?;
+            backup.enqueue_scan(&source_id, None, false, false).await?;
         }
         Ok(())
     }

@@ -18,14 +18,16 @@ use bento_adapters::media::SQLiteBlobRefCatalog;
 use bento_adapters::ocr::SQLiteOCRCompletionStore;
 use bento_adapters::repositories::devices::SQLiteDeviceRepository;
 use bento_adapters::repositories::{SQLiteAssetRepository, SqlAssetSourceRepository};
-use bento_adapters::search::sqlite_vec::SQLiteVecSearchIndex;
+use bento_adapters::search::sqlite_vec::{SQLiteVecSearchIndex, SQLiteVecSearchIndexOptions};
 use bento_adapters::sync::{
     ActiveSpaceResolver, SQLiteHlcSource, SQLiteSyncAdapters, SQLiteSyncAdaptersOptions, SQLiteSyncOutbox,
     SQLiteSyncStateStore,
 };
-use bento_application::indexing::peer_sync::SyncPeerIndexingTrigger;
+use bento_application::indexing::peer_sync::{ActiveSpaceFallback, SyncPeerIndexingOptions, SyncPeerIndexingTrigger};
+use bento_application::sync::engine::{DeviceRemovalPort, SyncEngineDeps, SyncEngineOptions};
 use bento_application::sync::state::format_timestamp;
-use bento_application::sync::{AssetIndexRecorder, SyncEngine, SyncEngineOptions, SyncLoop};
+use bento_application::sync::{AssetIndexRecorder, SyncEngine, SyncLoop};
+use bento_application::vault::VaultService;
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::Job;
 use bento_domain::spaces::{job_space_id, SpaceInfo, SpaceKind, PERSONAL_SPACE};
@@ -89,28 +91,43 @@ fn _create_space_loop(services: &Services, space_id: &str) -> Option<Arc<SyncLoo
     let session_factory = services.database.clone();
     let active_space = _worker_active_space(settings);
     let jobs = Arc::new(SQLiteJobQueue::new(session_factory.clone(), clock.clone()));
-    let vec_index = Arc::new(SQLiteVecSearchIndex::new(
+    let vec_index = match SQLiteVecSearchIndex::new(
         session_factory.clone(),
         clock.clone(),
-        Some(settings.embedding_dimensions),
-    ));
+        SQLiteVecSearchIndexOptions { dimensions: Some(settings.embedding_dimensions), ..Default::default() },
+    ) {
+        Ok(index) => Arc::new(index),
+        Err(error) => {
+            tracing::warn!(target: LOGGER, "Sync loop disabled: {}", error.code);
+            return None;
+        }
+    };
     let embeddings_provider = live_embeddings_provider(settings);
     let enabled_provider = embeddings_provider.clone();
     let ocr_on = settings.ocr_provider.as_str() != "disabled";
+    let active_space_fallback: Option<ActiveSpaceFallback> = active_space.clone().map(|resolve| {
+        Arc::new(move || {
+            let pending = resolve();
+            Box::pin(async move { Ok(pending.await) }) as futures::future::BoxFuture<'static, _>
+        }) as ActiveSpaceFallback
+    });
     let trigger = Arc::new(SyncPeerIndexingTrigger::new(
         Arc::new(SQLiteAssetRepository::new(session_factory.clone())),
         Arc::new(SqlAssetSourceRepository::new(session_factory.clone())),
         Arc::new(SQLiteOCRCompletionStore::new(session_factory.clone())),
         Arc::new(SQLiteBlobRefCatalog::new(session_factory.clone(), clock.clone())),
         jobs.clone(),
-        jobs,
+        jobs.clone(),
         live_index_peer_assets(settings),
         Arc::new(move || ocr_on),
         Arc::new(move || enabled_provider() != "disabled"),
-        Some(vec_index.clone()),
-        Some(vec_index),
-        active_space.clone(),
-        Some(embeddings_provider),
+        SyncPeerIndexingOptions {
+            spaces: Some(vec_index.clone()),
+            vectors: Some(vec_index),
+            active_space_fallback,
+            embeddings_provider: Some(embeddings_provider),
+            backlog: Some(jobs),
+        },
     ));
     let adapters = SQLiteSyncAdapters::create(
         session_factory.clone(),
@@ -124,29 +141,40 @@ fn _create_space_loop(services: &Services, space_id: &str) -> Option<Arc<SyncLoo
             ..Default::default()
         },
     );
+    // Python checks `isinstance(vault, DeviceRemovalPort)`; the app's vault session is one.
+    let device_removal: Arc<dyn DeviceRemovalPort> = Arc::new(VaultDeviceRemoval(services.vault_session.clone()));
     let engine = Arc::new(SyncEngine::new(
-        vault.clone(),
-        runtime.transport.clone(),
-        crypto,
-        adapters.outbox.clone(),
-        adapters.state.clone(),
-        adapters.applier.clone(),
-        adapters.snapshots.clone(),
-        adapters.hlc.clone(),
-        adapters.holds.clone(),
-        adapters.publisher.clone(),
-        Arc::new(SQLiteDeviceRepository::new(session_factory)),
-        clock.clone(),
-        SyncEngineOptions { notifier: Some(get_notifier(settings)), ..Default::default() },
+        SyncEngineDeps {
+            vault: vault.clone(),
+            transport: runtime.transport.clone(),
+            crypto,
+            outbox: adapters.outbox.clone(),
+            state: adapters.state.clone(),
+            applier: adapters.applier.clone(),
+            snapshots: adapters.snapshots.clone(),
+            hlc: adapters.hlc.clone(),
+            holds: adapters.holds.clone(),
+            publisher: adapters.publisher.clone(),
+            devices: Arc::new(SQLiteDeviceRepository::new(session_factory)),
+            clock: clock.clone(),
+        },
+        SyncEngineOptions {
+            notifier: Some(get_notifier(settings)),
+            device_removal: Some(device_removal),
+            ..Default::default()
+        },
     ));
-    Some(Arc::new(SyncLoop::new(
-        engine,
-        vault,
-        runtime.transport.clone(),
-        adapters.state.clone(),
-        clock,
-        Default::default(),
-    )))
+    Some(Arc::new(SyncLoop::new(engine, vault, runtime.transport.clone(), adapters.state.clone(), clock, None, None)))
+}
+
+/// `VaultService` as the sync engine's `DeviceRemovalPort` (Python duck-types the vault session).
+struct VaultDeviceRemoval(Arc<VaultService>);
+
+#[async_trait::async_trait]
+impl DeviceRemovalPort for VaultDeviceRemoval {
+    async fn forget_keys_after_removal(&self) -> Result<(), DomainError> {
+        self.0.forget_keys_after_removal().await
+    }
 }
 
 /// Pre-space providers keep their vectors in `legacy:<provider>/<dims>`: today only `mock`.
@@ -216,7 +244,7 @@ impl SyncSnapshotJobHandler {
 
     /// Python's `__call__`.
     pub async fn call(&self, job: &Job) -> anyhow::Result<()> {
-        let state = SQLiteSyncStateStore::for_space(self._session_factory.clone(), &job_space_id(&job.payload));
+        let state = SQLiteSyncStateStore::for_space(self._session_factory.clone(), &job_space_id(Some(&job.payload)));
         state.set_value(SNAPSHOT_REQUESTED_AT, &format_timestamp(self._clock.now())).await?;
         Ok(())
     }
@@ -243,7 +271,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.data_dir = dir.path().to_string_lossy().into_owned().into();
         settings.storage_backend = "local".parse().expect("backend");
-        let database = bento_infrastructure::db::engine::create_app_session_factory(&settings);
+        let database = bento_infrastructure::db::engine::create_app_session_factory(&settings).expect("database");
         assert!(create_asset_index_recorder(&settings, &database).is_none());
     }
 

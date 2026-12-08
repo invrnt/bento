@@ -18,19 +18,29 @@ use bento_adapters::models::sqlite_status::SQLiteSmartSearchStatusRepository;
 use bento_adapters::ocr::{SQLiteOCRCompletionStore, SQLitePDFPageTextCatalog};
 use bento_adapters::repositories::{SQLiteAssetRepository, SqlAssetSourceRepository};
 use bento_adapters::search::sqlite_fts::SQLiteFTSSearchIndex;
-use bento_adapters::search::sqlite_vec::SQLiteVecSearchIndex;
-use bento_application::indexing::embedding::{EmbeddingIndexingService, EmbeddingIndexingServiceDeps};
-use bento_application::indexing::reindex::{ReindexService, ReindexServiceDeps};
-use bento_application::indexing::text::{TextExtractionService, TextExtractionServiceDeps};
-use bento_application::indexing::{OCRIndexingService, OCRIndexingServiceDeps};
-use bento_application::media::{MediaProcessingService, MediaProcessingServiceDeps, ProcessingCompletionService};
-use bento_application::smart_search::reembed::{ReembedService, ReembedServiceDeps};
+use bento_adapters::search::sqlite_vec::{SQLiteVecSearchIndex, SQLiteVecSearchIndexOptions};
+use bento_application::indexing::embedding::{
+    EmbeddingIndex, EmbeddingIndexingOptions, EmbeddingIndexingService,
+    EmbeddingProvider as IndexingEmbeddingProvider,
+};
+use bento_application::indexing::ocr::OCRIndexingOptions;
+use bento_application::indexing::reindex::{ReindexOptions, ReindexService};
+use bento_application::indexing::text::{TextExtractionOptions, TextExtractionService};
+use bento_application::indexing::{Flag, OCRIndexingService};
+use bento_adapters::storage::cache::CachedBlobSourceMaterializer;
+use bento_application::media::service::{BlobSourceMaterializerPort, MaterializedPath};
+use bento_application::media::{MediaProcessingService, ProcessingCompletionService};
+use bento_domain::storage::BlobRef;
+use bento_application::smart_search::reembed::{ReembedService, ReembedServiceOptions};
 use bento_domain::errors::DomainError;
 use bento_domain::settings_registry::embeddings_provider_choices;
-use bento_domain::smart_search::{follows_smart_search_status, legacy_space_id};
+use bento_domain::smart_search::{follows_smart_search_status, legacy_space_id, EmbeddingSpace};
 use bento_infrastructure::embedding_setup::{
-    build_worker_embedding, default_model_ports, BuildWorkerEmbeddingOptions, WorkerEmbedding,
+    build_worker_embedding, default_model_ports, BuildWorkerEmbeddingOptions, EmbeddingProvider, WorkerEmbedding,
 };
+use bento_infrastructure::mtproto::wiring::try_session_factory;
+use bento_ports::providers::EmbeddingProviderPort;
+use bento_ports::sync::AssetIndexRecorderPort;
 use bento_infrastructure::services::Services;
 use bento_infrastructure::settings::{get_settings, live_embeddings_provider, live_index_peer_assets, setting_locked, Settings};
 use bento_ports::repositories::ClockPort;
@@ -49,7 +59,7 @@ use crate::telegram::TelegramJobHandlers;
 const LOGGER: &str = "bento.worker";
 
 /// Start the worker as tokio tasks of the current runtime (the single-process daemon and `bento-sidecar api`).
-pub fn spawn_worker(services: Arc<Services>) -> WorkerHandle {
+pub fn spawn_worker(services: Arc<Services>) -> Result<WorkerHandle, DomainError> {
     WorkerRuntime::start(services)
 }
 
@@ -60,7 +70,7 @@ pub fn spawn_worker(services: Arc<Services>) -> WorkerHandle {
 /// search status every tick: activation starts the server and removal stops it, with no restart.
 pub async fn run_worker(services: Arc<Services>, stop: CancellationToken) -> anyhow::Result<()> {
     // The dispatcher is built first: it attaches the status relay before the supervisor's first tick.
-    let runtime = Arc::new(WorkerRuntime::new(services, WorkerMode::Full, WorkerRuntimeOptions::default()));
+    let runtime = Arc::new(WorkerRuntime::new(services, WorkerMode::Full, WorkerRuntimeOptions::default())?);
     run_worker_with(runtime, stop).await
 }
 
@@ -72,11 +82,15 @@ pub async fn run_worker_with(runtime: Arc<WorkerRuntime>, stop: CancellationToke
     let mut background = Vec::new();
     if let Some(embedding_runtime) = _worker_embedding(&settings).runtime.clone() {
         let embedding_stop = local.clone();
-        background.push(tokio::spawn(async move { embedding_runtime.run(embedding_stop).await }));
+        background.push(tokio::spawn(async move {
+            if let Err(error) = embedding_runtime.run(embedding_stop).await {
+                tracing::warn!(target: LOGGER, "The embedding runtime stopped: {error}");
+            }
+        }));
     }
     // Cancel/remove may run without reaching the worker hooks: once the status is `off`, drop the removed spaces'
     // vectors here.
-    let janitor = _space_janitor(&services);
+    let janitor = _space_janitor(&services)?;
     let janitor_stop = local.clone();
     background.push(tokio::spawn(async move { janitor.run(janitor_stop).await }));
     let result = runtime.run(local.clone()).await;
@@ -88,29 +102,35 @@ pub async fn run_worker_with(runtime: Arc<WorkerRuntime>, stop: CancellationToke
 }
 
 /// Build the dispatcher with every handler (Python `_create_dispatcher(worker_id, settings)`).
-pub fn _create_dispatcher(worker_id: &str, services: &Services) -> WorkerDispatcher {
+///
+/// Fails only when a vector index or the model download handler cannot be built (Python raised from the
+/// constructors too).
+pub fn _create_dispatcher(worker_id: &str, services: &Services) -> Result<WorkerDispatcher, DomainError> {
     let settings = services.settings.clone();
     let data_dir = PathBuf::from(&settings.data_dir);
     let clock: Arc<dyn ClockPort> = Arc::new(SystemClock::default());
     let session_factory = services.database.clone();
     let jobs = Arc::new(SQLiteJobQueue::new(session_factory.clone(), clock.clone()));
     let assets = Arc::new(SQLiteAssetRepository::new(session_factory.clone()));
-    let blob_refs = Arc::new(SQLiteBlobRefCatalog::new(session_factory.clone(), clock.clone()));
+    let blob_refs = SQLiteBlobRefCatalog::new(session_factory.clone(), clock.clone());
     let thumbnails = Arc::new(SQLiteThumbnailCatalog::new(session_factory.clone(), clock.clone(), blob_refs.clone()));
+    let blob_refs = Arc::new(blob_refs);
     let manifest = services.manifest.clone();
     let pipeline = services.storage_pipeline.clone();
     let resolver = pipeline.resolver.clone();
-    let media = MediaProcessingService::new(MediaProcessingServiceDeps {
-        assets: assets.clone(),
-        blob_refs: blob_refs.clone(),
+    let materializer: Arc<dyn BlobSourceMaterializerPort> =
+        Arc::new(WorkerBlobMaterializer(pipeline.materializer.clone()));
+    let media = MediaProcessingService::new(
+        assets.clone(),
+        blob_refs.clone(),
         thumbnails,
-        blob_store: pipeline.local_store.clone(),
-        materializer: pipeline.materializer.clone(),
-        generator: services.media_generator(&data_dir.join("cache").join("media")),
-        manifest: manifest.clone(),
-        clock: clock.clone(),
-        remote_uploads: Some(pipeline.pipeline.clone()),
-    });
+        pipeline.local_store.clone(),
+        materializer.clone(),
+        services.media_generator(&data_dir.join("cache").join("media")),
+        manifest.clone(),
+        clock.clone(),
+        Some(pipeline.pipeline.clone()),
+    );
     let provider = services.ocr_provider.clone();
     let text_index = Arc::new(SQLiteFTSSearchIndex::new(session_factory.clone(), clock.clone()));
     let pdf_pages = Arc::new(SQLitePDFPageTextCatalog::new(session_factory.clone(), clock.clone()));
@@ -120,68 +140,73 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> WorkerDispatc
     let allow_peer_assets = live_index_peer_assets(&settings);
     let ocr_on = settings.ocr_provider.as_str() != "disabled";
     let embeddings_provider = live_embeddings_provider(&settings);
-    let embeddings_on: Arc<dyn Fn() -> bool + Send + Sync> = {
+    let embeddings_on: Flag = {
         let provider = embeddings_provider.clone();
         Arc::new(move || provider() != "disabled")
     };
-    let ocr_enabled: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || ocr_on);
+    let ocr_enabled: Flag = Arc::new(move || ocr_on);
 
-    let ocr = OCRIndexingService::new(OCRIndexingServiceDeps {
-        assets: assets.clone(),
-        blob_refs: blob_refs.clone(),
-        resolver: resolver.clone(),
+    let ocr = OCRIndexingService::new(
+        assets.clone(),
+        blob_refs.clone(),
+        resolver.clone(),
         provider,
-        index: text_index.clone(),
-        manifest: manifest.clone(),
-        clock: clock.clone(),
-        pdf_renderer: Some(
-            services.pdf_page_renderer(&data_dir.join("cache").join("ocr").join("pdf-pages")),
-        ),
-        pdf_pages: Some(pdf_pages.clone()),
-        index_recorder: create_asset_index_recorder(&settings, &session_factory),
-        document_text: Some(text_index.clone()),
-        materializer: Some(pipeline.materializer.clone()),
-        source_kinds: Some(source_kinds.clone()),
-        ocr_status: Some(ocr_status.clone()),
-        allow_peer_assets: allow_peer_assets.clone(),
-        embeddings_enabled: embeddings_on.clone(),
-        jobs: Some(jobs.clone()),
-        active: Some(jobs.clone()),
-    });
-    let text = TextExtractionService::new(TextExtractionServiceDeps {
-        assets: assets.clone(),
-        blob_refs: blob_refs.clone(),
-        resolver: resolver.clone(),
-        extractor: services.text_extractor.clone(),
-        store: text_index,
-        ocr_enabled: ocr_enabled.clone(),
-        embeddings_enabled: embeddings_on.clone(),
-        jobs: jobs.clone(),
-        active: jobs.clone(),
-        pdf_pages: Some(pdf_pages),
-        index_recorder: create_asset_index_recorder(&settings, &session_factory),
-    });
+        text_index.clone(),
+        manifest.clone(),
+        clock.clone(),
+        OCRIndexingOptions {
+            pdf_renderer: Some(services.pdf_page_renderer(&data_dir.join("cache").join("ocr").join("pdf-pages"))),
+            pdf_pages: Some(pdf_pages.clone()),
+            index_recorder: index_recorder(&settings, &session_factory),
+            document_text: Some(text_index.clone()),
+            materializer: Some(materializer.clone()),
+            source_kinds: Some(source_kinds.clone()),
+            ocr_status: Some(ocr_status.clone()),
+            allow_peer_assets: allow_peer_assets.clone(),
+            embeddings_enabled: embeddings_on.clone(),
+            jobs: Some(jobs.clone()),
+            active: Some(jobs.clone()),
+        },
+    );
+    let text = TextExtractionService::new(
+        assets.clone(),
+        blob_refs.clone(),
+        resolver.clone(),
+        services.text_extractor.clone(),
+        text_index,
+        TextExtractionOptions {
+            ocr_enabled: ocr_enabled.clone(),
+            embeddings_enabled: embeddings_on.clone(),
+            jobs: Some(jobs.clone()),
+            active: Some(jobs.clone()),
+            pdf_pages: Some(pdf_pages),
+            index_recorder: index_recorder(&settings, &session_factory),
+        },
+    );
     let worker_embedding = _worker_embedding(&settings);
     let vec_index = Arc::new(SQLiteVecSearchIndex::new(
         session_factory.clone(),
         clock.clone(),
-        Some(worker_embedding.dimensions),
-    ));
-    let embedding = EmbeddingIndexingService::new(EmbeddingIndexingServiceDeps {
-        assets: assets.clone(),
-        blob_refs: blob_refs.clone(),
+        SQLiteVecSearchIndexOptions { dimensions: Some(worker_embedding.dimensions), ..Default::default() },
+    )?);
+    let embedding = EmbeddingIndexingService::new(
+        assets.clone(),
+        blob_refs.clone(),
         resolver,
-        provider: worker_embedding.provider.clone(),
-        index: vec_index.clone(),
+        indexing_provider(&worker_embedding.provider),
+        EmbeddingIndex { chunks: Some(vec_index.clone()), vectors: Some(vec_index.clone()) },
         manifest,
-        clock: clock.clone(),
-        text_catalog: Some(Arc::new(SQLiteEmbeddingTextCatalog::new(session_factory.clone()))),
-        index_recorder: create_asset_index_recorder(&settings, &session_factory),
-        chunk_tokens: worker_embedding.chunk_tokens,
-        source_kinds: Some(source_kinds.clone()),
-        allow_peer_assets: allow_peer_assets.clone(),
-        metadata_context: Some(metadata_context),
-    });
+        clock.clone(),
+        EmbeddingIndexingOptions {
+            text_catalog: Some(Arc::new(SQLiteEmbeddingTextCatalog::new(session_factory.clone()))),
+            index_recorder: index_recorder(&settings, &session_factory),
+            chunk_tokens: worker_embedding.chunk_tokens,
+            source_kinds: Some(source_kinds.clone()),
+            allow_peer_assets: allow_peer_assets.clone(),
+            metadata_context: Some(metadata_context),
+            ..Default::default()
+        },
+    );
     let runtime_hooks: Option<Arc<dyn RuntimeHooksPort>> =
         worker_embedding.hooks().map(|hooks| Arc::new(hooks) as Arc<dyn RuntimeHooksPort>);
     let model_download = Arc::new(build_model_download_handler(ModelDownloadHandlerOptions {
@@ -191,22 +216,25 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> WorkerDispatc
         jobs: jobs.clone(),
         app_version: &settings.app_version,
         hooks: Some(Arc::new(WorkerSmartSearchHooks::new(runtime_hooks, vec_index.clone()))),
-    }));
+    })?);
     let activation = model_download.activation.clone();
     let (catalog, store) = default_model_ports(&settings);
-    let reembed = Arc::new(ReembedService::new(ReembedServiceDeps {
-        assets: assets.clone(),
-        spaces: vec_index.clone(),
-        vectors: vec_index.clone(),
-        jobs: jobs.clone(),
-        active: jobs.clone(),
-        clock: clock.clone(),
-        catalog,
-        store,
-        observer: Some(Arc::new(ReembedStatusObserver::new(activation.clone()))),
-        source_kinds: Some(source_kinds.clone()),
-        allow_peer_assets: allow_peer_assets.clone(),
-    }));
+    let reembed = Arc::new(ReembedService::new(
+        assets.clone(),
+        vec_index.clone(),
+        vec_index.clone(),
+        jobs.clone(),
+        jobs.clone(),
+        clock.clone(),
+        ReembedServiceOptions {
+            catalog,
+            store,
+            observer: Some(Arc::new(ReembedStatusObserver::new(activation.clone()))),
+            source_kinds: Some(source_kinds.clone()),
+            allow_peer_assets: allow_peer_assets.clone(),
+            ..Default::default()
+        },
+    ));
     if let Some(runtime) = worker_embedding.runtime.clone() {
         let served = runtime.clone();
         let status_activation = activation.clone();
@@ -214,14 +242,14 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> WorkerDispatc
             let activation = status_activation.clone();
             Box::pin(async move { activation.repository.load().await })
         });
-        runtime.attach_status(Arc::new(RuntimeStatusRelay::new(RuntimeStatusRelayOptions {
+        runtime.attach_status(Some(Arc::new(RuntimeStatusRelay::new(RuntimeStatusRelayOptions {
             activation: activation.clone(),
             spaces: vec_index.clone(),
             reembed: reembed.clone(),
             load_status,
             served_model: Some(Arc::new(move || served.current_model())),
             jobs: Some(jobs.clone()),
-        })));
+        }))));
     }
 
     let mut dispatcher = WorkerDispatcher::new(jobs.clone(), Arc::new(media), clock.clone(), worker_id);
@@ -232,36 +260,72 @@ pub fn _create_dispatcher(worker_id: &str, services: &Services) -> WorkerDispatc
     dispatcher.storage_pipeline = Some(Arc::new(StoragePipelineJobHandler::new(pipeline)));
     dispatcher.sync_snapshot = Some(Arc::new(SyncSnapshotJobHandler::new(session_factory)));
     dispatcher.processing = Some(Arc::new(ProcessingCompletionService::new(assets.clone(), jobs.clone(), clock)));
-    dispatcher.reindex = Some(Arc::new(ReindexService::new(ReindexServiceDeps {
+    dispatcher.reindex = Some(Arc::new(ReindexService::new(
         assets,
-        jobs: jobs.clone(),
-        active: jobs,
+        jobs.clone(),
+        jobs,
         ocr_enabled,
-        embeddings_enabled: embeddings_on,
-        spaces: Some(vec_index.clone()),
-        vectors: Some(vec_index),
-        source_kinds: Some(source_kinds),
-        ocr_status: Some(ocr_status),
-        blob_refs: Some(blob_refs),
-        allow_peer_assets,
-    })));
+        embeddings_on,
+        ReindexOptions {
+            spaces: Some(vec_index.clone()),
+            vectors: Some(vec_index),
+            source_kinds: Some(source_kinds),
+            ocr_status: Some(ocr_status),
+            blob_refs: Some(blob_refs),
+            allow_peer_assets,
+            ..Default::default()
+        },
+    )));
     dispatcher.reembed = Some(reembed);
     dispatcher.text = Some(Arc::new(text));
-    dispatcher
+    Ok(dispatcher)
 }
 
-fn _space_janitor(services: &Services) -> SmartSearchSpaceJanitor {
+/// `CachedBlobSourceMaterializer` as the application's `BlobSourceMaterializerPort` (the trait lives in
+/// `bento-application`, which the adapter crate does not depend on). The cache lease lives as long as the result.
+pub struct WorkerBlobMaterializer(pub Arc<CachedBlobSourceMaterializer>);
+
+#[async_trait::async_trait]
+impl BlobSourceMaterializerPort for WorkerBlobMaterializer {
+    async fn materialize(&self, blob_ref: &BlobRef) -> Result<MaterializedPath, DomainError> {
+        let materialized = self.0.materialize(blob_ref).await?;
+        Ok(MaterializedPath::with_guard(materialized.path.clone(), Box::new(materialized)))
+    }
+}
+
+/// `create_asset_index_recorder` as the port the indexing services take.
+fn index_recorder(settings: &Settings, session_factory: &Database) -> Option<Arc<dyn AssetIndexRecorderPort>> {
+    create_asset_index_recorder(settings, session_factory).map(|recorder| recorder as Arc<dyn AssetIndexRecorderPort>)
+}
+
+/// The worker's provider as the indexing service takes it: smart search providers embed into a space, the others
+/// are the legacy (pre-space) providers.
+fn indexing_provider(provider: &EmbeddingProvider) -> IndexingEmbeddingProvider {
+    match provider {
+        EmbeddingProvider::LlamaCpp(llama) => IndexingEmbeddingProvider::Space(llama.clone()),
+        EmbeddingProvider::Mock(mock) => IndexingEmbeddingProvider::Legacy(mock.clone()),
+        EmbeddingProvider::Disabled(disabled) => IndexingEmbeddingProvider::Legacy(disabled.clone()),
+    }
+}
+
+/// Python `getattr(provider, "space", None)`: only the smart search provider has a space.
+fn provider_space(provider: &EmbeddingProvider) -> Option<EmbeddingSpace> {
+    match provider {
+        EmbeddingProvider::LlamaCpp(llama) => Some(llama.space()),
+        EmbeddingProvider::Mock(_) | EmbeddingProvider::Disabled(_) => None,
+    }
+}
+
+fn _space_janitor(services: &Services) -> Result<SmartSearchSpaceJanitor, DomainError> {
     let clock: Arc<dyn ClockPort> = Arc::new(SystemClock::default());
-    SmartSearchSpaceJanitor::new(
-        _status_loader(services.database.clone()),
-        Arc::new(SQLiteVecSearchIndex::new(services.database.clone(), clock, None)),
-    )
+    let spaces = SQLiteVecSearchIndex::new(services.database.clone(), clock, SQLiteVecSearchIndexOptions::default())?;
+    Ok(SmartSearchSpaceJanitor::new(_status_loader(&services.settings), Arc::new(spaces)))
 }
 
 /// The embedding space this worker writes: the served (or configured) smart search space, the legacy space of
 /// pre-space providers (`mock`), or `None` when embeddings are off. Used for peer vectors in sync.
 pub fn worker_space_id(settings: &Settings) -> Option<String> {
-    if let Some(space) = _worker_embedding(settings).provider_space() {
+    if let Some(space) = provider_space(&_worker_embedding(settings).provider) {
         return Some(space.id);
     }
     if settings.embeddings_provider.as_str() == "mock" {
@@ -309,13 +373,12 @@ pub fn _worker_embedding(settings: &Settings) -> Arc<WorkerEmbedding> {
         catalog = default_catalog;
         store = default_store;
     }
-    let database = bento_infrastructure::db::engine::create_app_session_factory(settings);
     let built = Arc::new(build_worker_embedding(
         settings,
         BuildWorkerEmbeddingOptions {
             catalog,
             store,
-            load_status: Some(_status_loader(database)),
+            load_status: Some(_status_loader(settings)),
             provider: Some(provider),
             ..Default::default()
         },
@@ -324,12 +387,16 @@ pub fn _worker_embedding(settings: &Settings) -> Arc<WorkerEmbedding> {
     built
 }
 
-/// The persisted smart search status decides which space the worker serves (`StatusRuntimeTargets`).
-fn _status_loader(database: Database) -> StatusLoader {
-    let repository = Arc::new(SQLiteSmartSearchStatusRepository::new(database, Arc::new(SystemClock::default())));
+/// The persisted smart search status decides which space the worker serves (`StatusRuntimeTargets`). Like Python,
+/// the database is opened on the first load, not when the loader is built.
+fn _status_loader(settings: &Settings) -> StatusLoader {
+    let settings = Arc::new(settings.clone());
     Arc::new(move || {
-        let repository = repository.clone();
-        Box::pin(async move { repository.load().await })
+        let settings = settings.clone();
+        Box::pin(async move {
+            let database = try_session_factory(&settings)?;
+            SQLiteSmartSearchStatusRepository::new(database, Arc::new(SystemClock::default())).load().await
+        })
     })
 }
 

@@ -12,11 +12,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use bento_adapters::db::Database;
-use bento_adapters::models::http_downloader::HttpModelDownloader;
+use bento_adapters::models::http_downloader::{HttpModelDownloader, HttpModelDownloaderOptions};
 use bento_adapters::models::sqlite_status::SQLiteSmartSearchStatusRepository;
 use bento_application::smart_search::activation::{
-    DownloadJobResult, NoopSmartSearchHooks, SmartSearchActivationOptions, SmartSearchActivationService,
-    SmartSearchHooksPort, SmartSearchProviderSwitchPort,
+    DownloadJobResult, NoopSmartSearchHooks, SmartSearchActivationService, SmartSearchHooksPort,
+    SmartSearchProviderSwitchPort,
 };
 use bento_domain::errors::DomainError;
 use bento_domain::jobs::{Job, JobType};
@@ -86,29 +86,35 @@ pub struct ModelDownloadHandlerOptions<'a> {
 }
 
 /// Composition for `main_module::_create_dispatcher` (`model_download = build_model_download_handler(...)`).
-pub fn build_model_download_handler(options: ModelDownloadHandlerOptions<'_>) -> ModelDownloadJobHandler {
+///
+/// Fails only when the packaged manifest is unreadable or the HTTP client cannot be built (Python raised at import or
+/// construction time).
+pub fn build_model_download_handler(
+    options: ModelDownloadHandlerOptions<'_>,
+) -> Result<ModelDownloadJobHandler, DomainError> {
     let store = Arc::new(model_store(options.data_dir));
     let license_store = store.clone();
     let write_license = Arc::new(move |spec: &ModelSpec| -> Result<(), DomainError> {
-        let license = license_text(&spec.license_spdx)?;
+        let license = license_text(&spec.license_spdx)
+            .map_err(|error| DomainError::new("license_not_found", error.to_string(), Default::default()))?;
         license_store.write_license(spec, &license, model_notice_text(&spec.model_id).as_deref())
     });
-    let hooks: Arc<dyn SmartSearchHooksPort> =
-        options.hooks.unwrap_or_else(|| Arc::new(NoopSmartSearchHooks::default()));
-    let activation = SmartSearchActivationService::new(
-        Arc::new(packaged_model_catalog()),
+    let hooks: Arc<dyn SmartSearchHooksPort> = options.hooks.unwrap_or_else(|| Arc::new(NoopSmartSearchHooks));
+    let downloader = HttpModelDownloader::new(HttpModelDownloaderOptions {
+        user_agent: download_user_agent(options.app_version),
+        ..Default::default()
+    })?;
+    let mut activation = SmartSearchActivationService::new(
+        Arc::new(packaged_model_catalog()?),
         store,
         Arc::new(SQLiteSmartSearchStatusRepository::new(options.session_factory, options.clock)),
         options.jobs,
         Arc::new(_WorkerProviderSwitch),
-        SmartSearchActivationOptions {
-            hooks: Some(hooks),
-            downloader: Some(Arc::new(HttpModelDownloader::new(download_user_agent(options.app_version)))),
-            write_license: Some(write_license),
-            ..Default::default()
-        },
     );
-    ModelDownloadJobHandler::new(Arc::new(activation))
+    activation.hooks = hooks;
+    activation.downloader = Some(Arc::new(downloader));
+    activation.write_license = Some(write_license);
+    Ok(ModelDownloadJobHandler::new(Arc::new(activation)))
 }
 
 #[cfg(test)]

@@ -169,14 +169,19 @@ pub struct WorkerRuntime {
 }
 
 impl WorkerRuntime {
-    pub fn new(services: Arc<Services>, mode: WorkerMode, options: WorkerRuntimeOptions) -> Self {
+    /// Fails only when the default dispatcher cannot be built (see `main_module::_create_dispatcher`).
+    pub fn new(services: Arc<Services>, mode: WorkerMode, options: WorkerRuntimeOptions) -> Result<Self, DomainError> {
         let settings = services.settings.clone();
-        let dispatcher = options.dispatcher.unwrap_or_else(|| {
-            Arc::new(crate::main_module::_create_dispatcher(&format!("worker-{}", std::process::id()), &services))
-        });
+        let dispatcher = match options.dispatcher {
+            Some(dispatcher) => dispatcher,
+            None => Arc::new(crate::main_module::_create_dispatcher(
+                &format!("worker-{}", std::process::id()),
+                &services,
+            )?),
+        };
         let eligibility =
             options.eligibility.unwrap_or_else(|| with_power_state(services.job_eligibility.clone(), None));
-        Self {
+        Ok(Self {
             settings,
             mode,
             dispatcher,
@@ -190,16 +195,16 @@ impl WorkerRuntime {
             _announced_at: Mutex::new(f64::NEG_INFINITY),
             _cancel_jobs: CancellationToken::new(),
             services,
-        }
+        })
     }
 
     /// Start the full worker (job loop, Inbox, housekeeping, sync, embedding runtime, space janitor) as tokio tasks
     /// in the current runtime. Stop it with [`WorkerHandle::shutdown`].
-    pub fn start(services: Arc<Services>) -> WorkerHandle {
-        let runtime = Arc::new(Self::new(services, WorkerMode::Full, WorkerRuntimeOptions::default()));
+    pub fn start(services: Arc<Services>) -> Result<WorkerHandle, DomainError> {
+        let runtime = Arc::new(Self::new(services, WorkerMode::Full, WorkerRuntimeOptions::default())?);
         let stop = CancellationToken::new();
         let task = tokio::spawn(crate::main_module::run_worker_with(runtime.clone(), stop.clone()));
-        WorkerHandle { runtime, stop, task: Some(task) }
+        Ok(WorkerHandle { runtime, stop, task: Some(task) })
     }
 
     pub fn dispatcher(&self) -> &Arc<WorkerDispatcher> {

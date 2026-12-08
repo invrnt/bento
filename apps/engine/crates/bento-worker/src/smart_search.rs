@@ -46,6 +46,12 @@ mod locks {
             self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
         }
     }
+
+    impl<T: Default> Default for Mutex<T> {
+        fn default() -> Self {
+            Self::new(T::default())
+        }
+    }
 }
 
 const LOGGER: &str = "bento.worker.smart_search";
@@ -122,7 +128,7 @@ pub trait SpaceRegistryPort: Send + Sync {
 #[async_trait]
 impl SpaceRegistryPort for SQLiteVecSearchIndex {
     async fn register_space(&self, space: &EmbeddingSpace) -> Result<(), DomainError> {
-        SQLiteVecSearchIndex::register_space(self, space).await
+        SQLiteVecSearchIndex::register_space(self, space, EmbeddingSpaceState::Building).await
     }
 
     async fn space_state(&self, space_id: &str) -> Result<Option<EmbeddingSpaceState>, DomainError> {
@@ -130,7 +136,7 @@ impl SpaceRegistryPort for SQLiteVecSearchIndex {
     }
 
     async fn registered_space_ids(&self) -> Result<Vec<String>, DomainError> {
-        SQLiteVecSearchIndex::registered_space_ids(self).await
+        SQLiteVecSearchIndex::registered_space_ids(self, false).await
     }
 
     async fn retire_space(&self, space_id: &str) -> Result<(), DomainError> {
@@ -179,7 +185,7 @@ pub trait RuntimeHooksPort: Send + Sync {
 #[async_trait]
 impl RuntimeHooksPort for SmartSearchRuntimeHooks {
     async fn starting(&self, spec: &ModelSpec, space: &EmbeddingSpace, weights: &Path) -> Result<(), DomainError> {
-        SmartSearchRuntimeHooks::starting(self, spec, space, weights).await
+        <Self as SmartSearchHooksPort>::starting(self, spec, space, weights).await
     }
 
     async fn update_ready(
@@ -188,11 +194,11 @@ impl RuntimeHooksPort for SmartSearchRuntimeHooks {
         space: &EmbeddingSpace,
         weights: &Path,
     ) -> Result<(), DomainError> {
-        SmartSearchRuntimeHooks::update_ready(self, spec, space, weights).await
+        <Self as SmartSearchHooksPort>::update_ready(self, spec, space, weights).await
     }
 
     async fn stopped(&self, space_id: Option<&str>) -> Result<(), DomainError> {
-        SmartSearchRuntimeHooks::stopped(self, space_id).await
+        <Self as SmartSearchHooksPort>::stopped(self, space_id).await
     }
 }
 
@@ -257,12 +263,14 @@ impl ReembedStatusObserver {
 
 #[async_trait]
 impl ReembedObserverPort for ReembedStatusObserver {
-    async fn progress(&self, space_id: &str, done: i64, total: i64) {
+    async fn progress(&self, space_id: &str, done: i64, total: i64) -> Result<(), DomainError> {
         ReembedStatusObserver::progress(self, space_id, done, total).await;
+        Ok(())
     }
 
-    async fn activated(&self, space_id: &str, dropped_space_ids: &[String]) {
+    async fn activated(&self, space_id: &str, dropped_space_ids: &[String]) -> Result<(), DomainError> {
         ReembedStatusObserver::activated(self, space_id, dropped_space_ids).await;
+        Ok(())
     }
 }
 
@@ -359,7 +367,7 @@ impl RuntimeStatusRelay {
             }
         }
         let (model_id, revision, dims) = parse_space_id(space_id)?;
-        Ok(EmbeddingSpace { id: space_id.to_owned(), model_id, revision, dims })
+        EmbeddingSpace::text(space_id, model_id, revision, dims)
     }
 
     async fn _reembed_waiting(&self) -> bool {
@@ -495,12 +503,8 @@ mod tests {
     const REVISION: &str = "6ea3e3a309d12a4779cfda98b8c19800d2d5da71";
 
     fn managed() -> EmbeddingSpace {
-        EmbeddingSpace {
-            id: space_id_for("embeddinggemma-2-q8_0", REVISION, 512),
-            model_id: "embeddinggemma-2-q8_0".into(),
-            revision: REVISION.into(),
-            dims: 512,
-        }
+        EmbeddingSpace::text(space_id_for("embeddinggemma-2-q8_0", REVISION, 512), "embeddinggemma-2-q8_0", REVISION, 512)
+            .expect("space")
     }
 
     fn custom() -> String {
