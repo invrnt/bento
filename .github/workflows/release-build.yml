@@ -33,6 +33,7 @@ concurrency:
 
 env:
   UV_VERSION: "0.12.5"
+  UV_PYTHON: "3.12"
 
 jobs:
   desktop-cli:
