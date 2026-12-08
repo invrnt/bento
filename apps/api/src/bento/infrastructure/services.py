@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from bento.ports.key_store import KeyStorePort
     from bento.ports.providers import OCRProviderPort, TextExtractorPort
     from bento.ports.security import BlobCipherPort, PairingCryptoFactoryPort, VaultCryptoPort
+    from bento.ports.spaces import SpaceSessionPort
     from bento.ports.sync import SyncStatusProviderPort
     from bento.ports.vault import VaultSessionPort
 
@@ -65,6 +66,13 @@ def get_vault_session(settings: Settings) -> VaultSessionPort:
     from bento.infrastructure.mtproto import wiring
 
     return wiring.vault_session(settings)
+
+
+def get_space_sessions(settings: Settings) -> SpaceSessionPort:
+    """The mounted spaces (personal first) over `get_vault_session`; cached per process, never raises."""
+    from bento.infrastructure.mtproto import wiring
+
+    return wiring.space_sessions(settings)
 
 
 def get_remote_blob_store(settings: Settings) -> RemoteBlobStorePort | None:

@@ -22,6 +22,7 @@ from bento.adapters.db.engine import session_scope
 from bento.adapters.db.models import (
     DeviceModel,
     FolderModel,
+    SpaceSyncStateModel,
     SyncFieldClockModel,
     SyncOutboxModel,
     SyncStateModel,
@@ -91,14 +92,14 @@ def apply(factory: sessionmaker[Session], *operations: SyncOperation, sender: st
 
 def clock_of(factory: sessionmaker[Session], entity: SyncEntity, entity_id: str, field: str) -> str | None:
     with session_scope(factory) as session:
-        row = session.get(SyncFieldClockModel, (entity.value, entity_id, field))
+        row = session.get(SyncFieldClockModel, ("personal", entity.value, entity_id, field))
         return row.hlc if row is not None else None
 
 
 def poison_clock(factory: sessionmaker[Session], entity: SyncEntity, entity_id: str, field: str) -> None:
     """A clock stored before remote clocks were bounded."""
     with session_scope(factory) as session:
-        row = session.get(SyncFieldClockModel, (entity.value, entity_id, field))
+        row = session.get(SyncFieldClockModel, ("personal", entity.value, entity_id, field))
         assert row is not None
         row.hlc = POISON
 
@@ -245,7 +246,11 @@ def test_devices_are_never_purged_or_reactivated_by_peers(factory: sessionmaker[
     assert device_row(factory, "dev_phone") is not None
 
     with session_scope(factory) as session:
-        session.add(SyncStateModel(key="removed_device_ids", value=json.dumps(["dev_phone"]), updated_at=NOW))
+        session.add(
+            SpaceSyncStateModel(
+                space_id="personal", key="removed_device_ids", value=json.dumps(["dev_phone"]), updated_at=NOW
+            )
+        )
     apply(factory, op(SyncEntity.DEVICE, "dev_phone", hlc(6), {"removed_at": ISO}))
     apply(
         factory,
@@ -275,7 +280,9 @@ def test_devices_first_seen_through_sync_need_review_unless_they_predate_this_de
     assert old is not None and old.introduced_by == "dev_peer" and not old.needs_review
 
     with session_scope(factory) as session:
-        session.add(SyncStateModel(key="bootstrap", value='{"done":0,"total":0}', updated_at=NOW))
+        session.add(
+            SpaceSyncStateModel(space_id="personal", key="bootstrap", value='{"done":0,"total":0}', updated_at=NOW)
+        )
     apply(factory, op(SyncEntity.DEVICE, "dev_during_bootstrap", hlc(1), device_fields()))
     during = asyncio.run(SQLiteDeviceRepository(factory).get("dev_during_bootstrap"))
     assert during is not None and not during.needs_review

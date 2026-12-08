@@ -5,6 +5,7 @@ from enum import StrEnum
 
 from bento.domain.errors import ValidationFailedError
 from bento.domain.security import EncryptionMetadata, EncryptionMode
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.domain.telegram import RemotePart
 
 
@@ -61,6 +62,8 @@ class BlobRef:
     file_unique_id: str | None = None
     encryption: EncryptionMetadata = field(default_factory=lambda: EncryptionMetadata(mode=EncryptionMode.NONE))
     parts: tuple[BlobPart, ...] = ()
+    space_id: str = PERSONAL_SPACE_ID
+    """Space whose keyring encrypts the blob (its asset's space)."""
 
     def __post_init__(self) -> None:
         if not self.id.strip():

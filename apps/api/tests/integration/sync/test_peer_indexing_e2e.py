@@ -484,7 +484,10 @@ def test_peer_sync_preview_only_ocr_embedding_and_reindex_idempotency(tmp_path: 
 
         # Confirm Asset B's empty ocr_text recorded its sync field clock
         with session_scope(node.factory) as session:
-            assert session.get(SyncFieldClockModel, (SyncEntity.ASSET_INDEX.value, "asset_b", "ocr_text")) is not None
+            assert (
+                session.get(SyncFieldClockModel, ("personal", SyncEntity.ASSET_INDEX.value, "asset_b", "ocr_text"))
+                is not None
+            )
 
         # Trigger enqueued OCR ONLY for Asset A, and EMBEDDING ONLY for Assets A and B
         assert _queued_asset_ids(node.factory, JobType.OCR) == ["asset_a"]

@@ -13,6 +13,11 @@ The device registry is the trust anchor of key grants (architecture § Devices):
 never changes, this device's own row only takes `removed_at` from peers, devices are never purged remotely,
 a device removed by an accepted keys message is never re-activated, and rows first seen through sync are
 flagged for review (`introduced_by`, `first_seen_at`, `reviewed_at` are device-local).
+
+An applier works for one space (`space_id`): its applied batches, field clocks, purge tombstones and space-scoped
+state are that space's, rows it creates belong to it, and `device` ops apply only in the personal space (the
+device registry is the personal vault's). An op that would change a local row of another space (or attach data
+to another space's asset or album) is a cross-space reference and is skipped without recording clocks.
 """
 
 from __future__ import annotations
@@ -73,6 +78,7 @@ from bento.adapters.sync.records import (
     HlcCursor,
     Now,
     NowMs,
+    get_state,
     load_capture_config,
     put_state,
     system_now,
@@ -81,6 +87,7 @@ from bento.adapters.sync.records import (
 )
 from bento.domain.assets import AssetKind, AssetMode, ProcessingState
 from bento.domain.devices import DevicePlatform
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.domain.storage import BlobKind
 from bento.domain.sync import SyncEntity, SyncOperation, SyncOpKind
 from bento.domain.sync_merge import cycle_breaker, find_folder_cycle
@@ -104,16 +111,34 @@ class SQLiteSyncApplier:
         self,
         session_factory: sessionmaker[Session],
         *,
+        space_id: str = PERSONAL_SPACE_ID,
         index: AssetIndexData | None = None,
         on_applied: SyncIndexTriggerPort | None = None,
         now_ms: NowMs = system_now_ms,
         now: Now = system_now,
     ) -> None:
         self._session_factory = session_factory
+        self._space_id = space_id
         self._index = index
         self._on_applied = on_applied
         self._now_ms = now_ms
         self._now = now
+
+    @property
+    def space_id(self) -> str:
+        return self._space_id
+
+    def _journal_key(self, name: str) -> str:
+        """Index journal key (device-wide `sync_state`); other spaces get their own names so concurrent loops
+        never overwrite each other's journals."""
+        if self._space_id == PERSONAL_SPACE_ID:
+            return f"{PENDING_INDEX_PREFIX}{name}"
+        return f"{PENDING_INDEX_PREFIX}{self._space_id}/{name}"
+
+    def _context(self, session: Session, source: str | None, *, reviewed: bool = False) -> _ApplyContext:
+        return _ApplyContext(
+            session, space_id=self._space_id, now_ms=self._now_ms, now=self._now, source=source, reviewed=reviewed
+        )
 
     async def apply_batch(
         self,
@@ -125,18 +150,23 @@ class SQLiteSyncApplier:
         sent_at: datetime | None = None,
     ) -> int:
         await self.recover_pending_index()
+        journal = self._journal_key(batch_id)
         with self._apply_session() as session:
-            if session.get(SyncAppliedBatchModel, batch_id) is not None:
+            if session.get(SyncAppliedBatchModel, (self._space_id, batch_id)) is not None:
                 return 0
-            context = _ApplyContext(session, now_ms=self._now_ms, now=self._now, source=sender)
+            context = self._context(session, sender)
             applied = 0
             for operation in sorted(operations, key=lambda item: item.hlc):
                 applied += context.apply_op(operation)
             if sender is not None:
                 context.mark_seen(sender, sent_at or context.now)
-            context.finish(journal_key=f"{PENDING_INDEX_PREFIX}{batch_id}")
-            session.add(SyncAppliedBatchModel(batch_id=batch_id, message_id=message_id, applied_at=self._now()))
-        await self._write_index(f"{PENDING_INDEX_PREFIX}{batch_id}", context.index_work, context.purged_assets)
+            context.finish(journal_key=journal)
+            session.add(
+                SyncAppliedBatchModel(
+                    space_id=self._space_id, batch_id=batch_id, message_id=message_id, applied_at=self._now()
+                )
+            )
+        await self._write_index(journal, context.index_work, context.purged_assets)
         if self._on_applied is not None and (
             context.touched_assets or context.preview_assets or context.text_updated_assets or context.embedded_assets
         ):
@@ -155,12 +185,13 @@ class SQLiteSyncApplier:
         self, states: AsyncIterator[EntityState], purged: tuple[tuple[str, str, str], ...], *, source: str | None = None
     ) -> int:
         await self.recover_pending_index()
+        journal = self._journal_key("snapshot-purged")
         with self._apply_session() as session:
-            context = _ApplyContext(session, now_ms=self._now_ms, now=self._now, source=source, reviewed=True)
+            context = self._context(session, source, reviewed=True)
             for entity, entity_id, hlc in purged:
                 context.apply_tombstone(SyncEntity(entity), entity_id, hlc)
-            context.finish(journal_key=f"{PENDING_INDEX_PREFIX}snapshot-purged")
-        await self._write_index(f"{PENDING_INDEX_PREFIX}snapshot-purged", context.index_work, context.purged_assets)
+            context.finish(journal_key=journal)
+        await self._write_index(journal, context.index_work, context.purged_assets)
 
         applied = 0
         chunk: list[EntityState] = []
@@ -179,16 +210,18 @@ class SQLiteSyncApplier:
         return applied
 
     async def _apply_states(self, states: list[EntityState], source: str | None) -> int:
-        journal = f"{PENDING_INDEX_PREFIX}snapshot"
+        journal = self._journal_key("snapshot")
         with self._apply_session() as session:
-            context = _ApplyContext(session, now_ms=self._now_ms, now=self._now, source=source, reviewed=True)
+            context = self._context(session, source, reviewed=True)
             applied = sum(context.apply_state(state) for state in states)
             context.finish(journal_key=journal)
         await self._write_index(journal, context.index_work, context.purged_assets)
         return applied
 
     async def recover_pending_index(self) -> None:
-        """Finish search index writes journaled by a batch whose process stopped right after committing."""
+        """Finish search index writes journaled by a batch whose process stopped right after committing.
+
+        Journals of every space are recovered: index writes are device-wide and idempotent."""
         with session_scope(self._session_factory) as session:
             rows = list(
                 session.scalars(select(SyncStateModel).where(SyncStateModel.key.startswith(PENDING_INDEX_PREFIX)))
@@ -237,9 +270,18 @@ class _ApplyContext:
     """State of one apply transaction."""
 
     def __init__(
-        self, session: Session, *, now_ms: NowMs, now: Now, source: str | None = None, reviewed: bool = False
+        self,
+        session: Session,
+        *,
+        space_id: str,
+        now_ms: NowMs,
+        now: Now,
+        source: str | None = None,
+        reviewed: bool = False,
     ) -> None:
         self.session = session
+        self.space_id = space_id
+        self._personal = space_id == PERSONAL_SPACE_ID
         self.now: datetime = now()
         self._now = now
         self._now_ms = now_ms
@@ -249,7 +291,7 @@ class _ApplyContext:
         self._hlc = HlcCursor(session, config.device_id, now_ms=now_ms, now=now) if config is not None else None
         self._source = source
         # Devices first seen in a snapshot or while bootstrapping predate this device: nothing to review.
-        self._reviewed = reviewed or session.get(SyncStateModel, BOOTSTRAP) is not None
+        self._reviewed = reviewed or get_state(session, BOOTSTRAP, space_id=space_id) is not None
         self._removed_devices: frozenset[str] | None = None
         self._clocks: dict[tuple[str, str], dict[str, SyncFieldClockModel]] = {}
         self._purged: dict[tuple[str, str], bool] = {}
@@ -266,6 +308,8 @@ class _ApplyContext:
     # Ops
 
     def apply_op(self, operation: SyncOperation) -> int:
+        if not self._in_scope(operation.entity):
+            return 0
         if not self._trusted(operation.hlc):
             LOGGER.warning("Integrity: skipped a %s op whose clock runs ahead of this device", operation.entity.value)
             return 0
@@ -289,6 +333,8 @@ class _ApplyContext:
         return len(written)
 
     def apply_state(self, state: EntityState) -> int:
+        if not self._in_scope(state.entity):
+            return 0
         snapshot_clocks = {name: clock for name, clock in state.clocks.items() if self._trusted(clock)}
         if len(snapshot_clocks) != len(state.clocks):
             LOGGER.warning("Integrity: skipped snapshot fields of a %s with untrusted clocks", state.entity.value)
@@ -321,9 +367,14 @@ class _ApplyContext:
             LOGGER.warning("Integrity: skipped a snapshot tombstone with an untrusted clock")
             return 0
         if entity == SyncEntity.DEVICE:
-            LOGGER.warning("Integrity: ignored a snapshot tombstone of a registered device")
+            if self._personal:
+                LOGGER.warning("Integrity: ignored a snapshot tombstone of a registered device")
             return 0
         return self.purge(entity, entity_id, hlc)
+
+    def _in_scope(self, entity: SyncEntity) -> bool:
+        """Device registry ops belong to the personal space; other spaces ignore them."""
+        return self._personal or entity != SyncEntity.DEVICE
 
     def mark_seen(self, device_id: str, at: datetime) -> None:
         """`last_seen_at` is device-local: only the time this device last received a batch from that peer."""
@@ -351,7 +402,7 @@ class _ApplyContext:
     def is_purged(self, entity: SyncEntity, entity_id: str) -> bool:
         key = (entity.value, entity_id)
         if key not in self._purged:
-            self._purged[key] = self.session.get(SyncPurgedModel, key) is not None
+            self._purged[key] = self.session.get(SyncPurgedModel, (self.space_id, *key)) is not None
         if self._purged[key]:
             return True
         if entity == SyncEntity.ASSET_INDEX:
@@ -362,12 +413,21 @@ class _ApplyContext:
         key = (entity.value, entity_id)
         if self.is_purged(entity, entity_id) and self._purged.get(key):
             return 0
+        if self._foreign_target(entity, entity_id):
+            LOGGER.warning("Integrity: ignored a %s purge that targets another space", entity.value)
+            return 0
         self._observe(hlc)
-        self.session.add(SyncPurgedModel(entity=entity.value, entity_id=entity_id, hlc=hlc, purged_at=self.now))
+        self.session.add(
+            SyncPurgedModel(
+                space_id=self.space_id, entity=entity.value, entity_id=entity_id, hlc=hlc, purged_at=self.now
+            )
+        )
         self._purged[key] = True
         self.session.execute(
             delete(SyncFieldClockModel).where(
-                SyncFieldClockModel.entity == entity.value, SyncFieldClockModel.entity_id == entity_id
+                SyncFieldClockModel.space_id == self.space_id,
+                SyncFieldClockModel.entity == entity.value,
+                SyncFieldClockModel.entity_id == entity_id,
             )
         )
         self._clocks.pop(key, None)
@@ -376,9 +436,18 @@ class _ApplyContext:
         return 1
 
     def _purge_folder(self, folder_id: str) -> None:
-        self.session.execute(update(FolderModel).where(FolderModel.parent_id == folder_id).values(parent_id=None))
-        self.session.execute(update(AssetModel).where(AssetModel.folder_id == folder_id).values(folder_id=None))
-        self.session.execute(delete(FolderModel).where(FolderModel.id == folder_id))
+        space = self.space_id
+        self.session.execute(
+            update(FolderModel)
+            .where(FolderModel.parent_id == folder_id, FolderModel.space_id == space)
+            .values(parent_id=None)
+        )
+        self.session.execute(
+            update(AssetModel)
+            .where(AssetModel.folder_id == folder_id, AssetModel.space_id == space)
+            .values(folder_id=None)
+        )
+        self.session.execute(delete(FolderModel).where(FolderModel.id == folder_id, FolderModel.space_id == space))
 
     def _purge_asset(self, asset_id: str) -> None:
         # Chunk vectors go explicitly, in every space: the FK cascade only runs with `PRAGMA foreign_keys` on.
@@ -395,9 +464,13 @@ class _ApplyContext:
             AssetEmbeddingModel,
         ):
             self.session.execute(delete(model).where(model.asset_id == asset_id))
-        self.session.execute(update(BlobRefModel).where(BlobRefModel.asset_id == asset_id).values(asset_id=None))
+        self.session.execute(
+            update(BlobRefModel)
+            .where(BlobRefModel.asset_id == asset_id, BlobRefModel.space_id == self.space_id)
+            .values(asset_id=None)
+        )
         self.session.execute(update(JobModel).where(JobModel.asset_id == asset_id).values(asset_id=None))
-        self.session.execute(delete(AssetModel).where(AssetModel.id == asset_id))
+        self.session.execute(delete(AssetModel).where(AssetModel.id == asset_id, AssetModel.space_id == self.space_id))
         self.purged_assets.append(asset_id)
         self.index_work.pop(asset_id, None)
         self.touched_assets.discard(asset_id)
@@ -407,7 +480,7 @@ class _ApplyContext:
 
     def _purge_album(self, album_id: str) -> None:
         self.session.execute(delete(AlbumAssetModel).where(AlbumAssetModel.album_id == album_id))
-        self.session.execute(delete(AlbumModel).where(AlbumModel.id == album_id))
+        self.session.execute(delete(AlbumModel).where(AlbumModel.id == album_id, AlbumModel.space_id == self.space_id))
 
     def _purge_album_item(self, key: str) -> None:
         try:
@@ -437,14 +510,20 @@ class _ApplyContext:
         self.session.execute(
             update(ThumbnailModel).where(ThumbnailModel.blob_ref_id == blob_id).values(blob_ref_id=None)
         )
-        self.session.execute(delete(BlobRefModel).where(BlobRefModel.id == blob_id))
+        self.session.execute(
+            delete(BlobRefModel).where(BlobRefModel.id == blob_id, BlobRefModel.space_id == self.space_id)
+        )
 
     def _purge_thumbnail(self, thumbnail_id: str) -> None:
         self.session.execute(delete(ThumbnailModel).where(ThumbnailModel.id == thumbnail_id))
 
     def _purge_thumbnail_pack(self, pack_id: str) -> None:
         self.session.execute(delete(ThumbnailPackEntryModel).where(ThumbnailPackEntryModel.pack_id == pack_id))
-        self.session.execute(delete(ThumbnailPackModel).where(ThumbnailPackModel.id == pack_id))
+        self.session.execute(
+            delete(ThumbnailPackModel).where(
+                ThumbnailPackModel.id == pack_id, ThumbnailPackModel.space_id == self.space_id
+            )
+        )
 
     def _purge_asset_index(self, asset_id: str) -> None:
         self.index_work.pop(asset_id, None)
@@ -457,6 +536,9 @@ class _ApplyContext:
 
     def _write(self, entity: SyncEntity, entity_id: str, fields: dict[str, Any]) -> set[str]:
         if entity == SyncEntity.ASSET_INDEX:
+            if self._foreign_asset(entity_id):
+                LOGGER.warning("Integrity: ignored an asset_index op for an asset of another space")
+                return set()
             self.index_work.setdefault(entity_id, {}).update(fields)
             if "ocr_text" in fields or "pdf_pages" in fields:
                 self.text_updated_assets.add(entity_id)
@@ -505,12 +587,20 @@ class _ApplyContext:
         if not values and parts is None and pack_entries is None:
             return set()
         scoped_asset = key_values.get("asset_id") or values.get("asset_id")
+        if isinstance(scoped_asset, str) and scoped_asset and self._foreign_asset(scoped_asset):
+            LOGGER.warning("Integrity: ignored a %s op that references an asset of another space", entity.value)
+            return set()
         if entity in _ASSET_SCOPED and self.is_purged(SyncEntity.ASSET, str(scoped_asset or "")):
             return set(values)
         row = self.session.get(tracked.model, _primary_key(tracked, entity_id, key_values))
+        if row is not None and self._foreign_row(row):
+            LOGGER.warning("Integrity: ignored a %s op for a row of another space", entity.value)
+            return set()
         created = row is None
         if row is None:
             row = _CREATORS[entity](entity_id, self.now)
+            if isinstance(row, _SPACED_MODELS):
+                row.space_id = self.space_id
             if isinstance(row, DeviceModel):
                 row.introduced_by = self._source or UNKNOWN_SOURCE
                 row.first_seen_at = self.now
@@ -564,6 +654,9 @@ class _ApplyContext:
                 written.add("created_at")
             except (TypeError, ValueError):
                 created_at = None
+        if self._foreign_album_item(album_id, asset_id):
+            LOGGER.warning("Integrity: ignored an album_item op that references another space")
+            return set()
         row = self.session.get(AlbumAssetModel, (album_id, asset_id))
         if removed is None:
             removed = row is None and REMOVED_FIELD in self._clock_rows(SyncEntity.ALBUM_ITEM, key)
@@ -601,15 +694,50 @@ class _ApplyContext:
 
     def _removed_device_ids(self) -> frozenset[str]:
         if self._removed_devices is None:
-            row = self.session.get(SyncStateModel, REMOVED_DEVICES)
+            value = get_state(self.session, REMOVED_DEVICES, space_id=self.space_id)
             try:
-                stored = json.loads(row.value) if row is not None else []
+                stored = json.loads(value) if value is not None else []
             except ValueError:
                 stored = []
             self._removed_devices = (
                 frozenset(item for item in stored if isinstance(item, str)) if isinstance(stored, list) else frozenset()
             )
         return self._removed_devices
+
+    # Cross-space references
+
+    def _foreign_asset(self, asset_id: str) -> bool:
+        """The asset exists here and belongs to another space (an unknown asset is not foreign)."""
+        row = self.session.get(AssetModel, asset_id)
+        return row is not None and row.space_id != self.space_id
+
+    def _foreign_row(self, row: Any) -> bool:
+        """A loaded row of another space: by its own `space_id`, else (thumbnails, asset sources) by its asset's."""
+        space_id = getattr(row, "space_id", None)
+        if isinstance(space_id, str):
+            return space_id != self.space_id
+        asset_id = getattr(row, "asset_id", None)
+        return isinstance(asset_id, str) and bool(asset_id) and self._foreign_asset(asset_id)
+
+    def _foreign_album_item(self, album_id: str, asset_id: str) -> bool:
+        album = self.session.get(AlbumModel, album_id)
+        return (album is not None and album.space_id != self.space_id) or self._foreign_asset(asset_id)
+
+    def _foreign_target(self, entity: SyncEntity, entity_id: str) -> bool:
+        """Whether a purge of this entity would remove rows of another space."""
+        if entity == SyncEntity.ASSET_INDEX:
+            return self._foreign_asset(entity_id)
+        if entity == SyncEntity.DEVICE:
+            return False
+        try:
+            if entity == SyncEntity.ALBUM_ITEM:
+                return self._foreign_album_item(*split_album_item_key(entity_id))
+            tracked = BY_ENTITY[entity]
+            key: Any = split_composite_key(tracked, entity_id) if tracked.key_fields else entity_id
+        except ValueError:
+            return False
+        row = self.session.get(tracked.model, key)
+        return row is not None and self._foreign_row(row)
 
     def _exists(self, entity: SyncEntity, entity_id: str) -> bool:
         if entity == SyncEntity.ASSET_INDEX:
@@ -637,7 +765,9 @@ class _ApplyContext:
                 row.field: row
                 for row in self.session.scalars(
                     select(SyncFieldClockModel).where(
-                        SyncFieldClockModel.entity == entity.value, SyncFieldClockModel.entity_id == entity_id
+                        SyncFieldClockModel.space_id == self.space_id,
+                        SyncFieldClockModel.entity == entity.value,
+                        SyncFieldClockModel.entity_id == entity_id,
                     )
                 )
             }
@@ -648,7 +778,9 @@ class _ApplyContext:
         clocks = self._clock_rows(entity, entity_id)
         row = clocks.get(name)
         if row is None:
-            row = SyncFieldClockModel(entity=entity.value, entity_id=entity_id, field=name, hlc=hlc)
+            row = SyncFieldClockModel(
+                space_id=self.space_id, entity=entity.value, entity_id=entity_id, field=name, hlc=hlc
+            )
             self.session.add(row)
             clocks[name] = row
         elif row.hlc < hlc or not self._trusted(row.hlc):
@@ -675,11 +807,11 @@ class _ApplyContext:
 
         def parent_of(folder_id: str) -> str | None:
             row = self.session.get(FolderModel, folder_id)
-            return row.parent_id if row is not None else None
+            return row.parent_id if row is not None and row.space_id == self.space_id else None
 
         for folder_id in sorted(self.touched_folders):
             row = self.session.get(FolderModel, folder_id)
-            if row is None or row.parent_id is None:
+            if row is None or row.parent_id is None or row.space_id != self.space_id:
                 continue
             if self.is_purged(SyncEntity.FOLDER, row.parent_id):
                 self._move_to_root(row, "purged_parent")
@@ -841,6 +973,9 @@ _CREATORS = {
     SyncEntity.DEVICE: _new_device,
     SyncEntity.ASSET_SOURCE: _new_asset_source,
 }
+
+_SPACED_MODELS = (FolderModel, AssetModel, AlbumModel, BlobRefModel, ThumbnailPackModel)
+"""Models whose rows carry `space_id` (the others follow their asset, album or the personal registry)."""
 
 _CASCADES = {
     SyncEntity.FOLDER: _ApplyContext._purge_folder,

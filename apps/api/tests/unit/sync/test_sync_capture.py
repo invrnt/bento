@@ -99,7 +99,7 @@ def test_insert_update_delete_produce_upsert_diff_and_purge(factory: sessionmake
         ("folder", "folder_1", "purge", {}),
     ]
     with session_scope(factory) as session:
-        assert session.get(SyncPurgedModel, ("folder", "folder_1")) is not None
+        assert session.get(SyncPurgedModel, ("personal", "folder", "folder_1")) is not None
         assert (
             list(session.scalars(select(SyncFieldClockModel).where(SyncFieldClockModel.entity_id == "folder_1"))) == []
         )

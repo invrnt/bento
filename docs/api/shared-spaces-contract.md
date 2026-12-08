@@ -36,12 +36,20 @@ Key store names: `space.<space_id>.keyring`, `space.<space_id>.member`, `space.i
 
 Job payloads that touch a space carry `space_id` (`remote_upload`, `sync_snapshot`, `pack_thumbnails`, `trash_purge`, `backup_upload`). New `JobType` values (append-only): `space_transfer`, `space_rekey`, `space_unmount`.
 
+Stage 32 implementation notes (personal space only; binding until amended):
+
+- Space-scoped state keys are decided by `domain/sync_state.py` `is_space_scoped`: the `VAULT_SCOPED_KEYS`, the loop state `loop` (one loop per space), every `vault.*` key (including `vault.other_vaults` and `vault.session_lost_at`, which only the personal vault writes) and `inbox.cursor.*`. `capture` (the personal space's attach marker, read by change capture), `device_removed`, `clock_skew`, `last_notice`, `sync_requested_at` and the `pending_index:` journals stay device-wide in `sync_state`. A shared space will get its own attach marker in `space_sync_state` (Stage 34).
+- Index journals of a non-personal space are keyed `pending_index:<space_id>/<batch>`; the personal ones keep their names.
+- The applier ignores an op that points at a row of another space (the row itself, its asset or its album) and records no clock or tombstone for it; `device` ops apply only in the personal space.
+- Upload session ids of the personal space keep their pre-0015 form (interrupted uploads resume after the upgrade); other spaces include the space id.
+
 ## 3. Scoping of existing routes
 
-- Listing and search routes take `space`: a space id, `personal` (default), or `all` where noted. Routes: `GET /assets`, the photo timeline routes, `GET /drive/items`, `GET /drive/tree`, `GET /albums`, `GET /favorites`, `GET /documents`, `GET /trash`, `GET /search` (`all` allowed; every hit then carries `space_id`), `GET /activity` (`all` is the default there).
-- Creating routes take `space_id` in the body or multipart form (`POST /assets/upload`, `POST /drive/folders`, `POST /albums`, `POST /android/imports`, `POST /telegram/import`). When a parent (`folder_id`, `album_id`) is given the space is the parent's and a different `space_id` is `400 space_mismatch`.
+- Listing and search routes take `space`: a space id, `personal` (default), or `all` where noted. Routes: the photo routes (`GET /photos/timeline`, `/photos/timeline/index`, `/photos/memories`, `/photos/albums`; favorites and documents are filters of these and of the drive), `GET /drive/items`, `GET /drive/tree`, `GET /trash`, `GET /search` (`all` allowed; every hit then carries `space_id`), `GET /activity` (`all` is the default there).
+- Creating routes take `space_id` in the body or multipart form (`POST /assets/upload`, `POST /drive/folders`, `POST /photos/albums`, `POST /android/imports`, `POST /telegram/import`). When a parent (`folder_id`, `album_id`) is given the space is the parent's and a different `space_id` is `400 space_mismatch`.
+- While only the personal space exists, `space` accepts `personal` (and `all` on `/search` and `/activity`, where it means the same); anything else is `404 space_not_found`.
 - Routes addressed by an entity id act in that entity's space. Mixing spaces in one request (moving an asset to a folder of another space, adding it to an album of another space) is `400 space_mismatch`; clients offer copy or move between spaces instead (§ 7).
-- Every asset, folder and album DTO gains `space_id`, and in shared spaces `added_by: {user_id, name} | null` and, in trash listings, `deleted_by: {user_id, name} | null`.
+- Every asset, folder and album DTO gains `space_id` (non-required in OpenAPI with default `personal`, so generated clients that build DTOs keep compiling), and in shared spaces `added_by: {user_id, name} | null` and, in trash listings, `deleted_by: {user_id, name} | null`.
 - `DELETE /trash/...` (purge) and `POST /trash/empty` skip what this person may not purge and report it: `{purged: n, kept: n}`. A single forbidden purge is `403 space_purge_not_allowed`.
 - `POST /backup/sources` and `PATCH /backup/sources/{id}` accept `space_id`; `BackupSource` returns it.
 - `GET /vault` is unchanged and describes the personal space. `GET /sync/status` gains `spaces: [{space_id, state, pending_ops, last_pull_at, bootstrap, error}]`; its top-level fields keep describing the personal space.
@@ -196,6 +204,8 @@ class SpaceTransportPort(Protocol):
     async def delete_channel(self, channel_id: int) -> None: ...
     async def profile_photo(self, user_id: int) -> bytes | None: ...
 ```
+
+Stage 32 ships `SpaceSessionPort` with `spaces`, `current`, `require` and `update_keyring`, all `async` like `VaultSessionPort` (the signatures above are otherwise binding); `install`, `update_member_keys` and `unmount` arrive with the types they take (Stage 34–35). `SpaceContext` lives in `ports/spaces.py` and `VaultContext` is an alias of it. `TelegramVaultBlobStore` takes a `SpaceSessionPort` and `RemoteBlobStorePort.store` takes `space_id`; deleting a blob's remote parts needs the space mounted, not unlocked.
 
 `VaultSessionPort` remains as the personal-space view (`current()` = `SpaceSessionPort.current("personal")`) so existing callers migrate one at a time.
 

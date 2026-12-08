@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from bento.application.sharing import SharingService
 from bento.application.telegram_import import TelegramImportService
 from bento.domain.errors import DomainError, StorageUnavailableError
+from bento.domain.spaces import resolve_space
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.routes_account import domain_error_response
 from bento.ports.telegram import TelegramChatsPort
@@ -61,6 +62,7 @@ class ImportRequest(BaseModel):
     chat_id: int
     message_ids: list[int] | None = Field(default=None, max_length=1000)
     all: bool = False
+    space_id: str | None = Field(default=None, max_length=64)
 
 
 class ImportResponse(BaseModel):
@@ -112,6 +114,7 @@ async def list_import_media(request: Request, chat_id: int, cursor: str | None =
 @router.post("/telegram/import", response_model=ImportResponse)
 async def import_media(request: Request, body: ImportRequest) -> ImportResponse | JSONResponse:
     try:
+        resolve_space(body.space_id)
         queued = await _dependencies(request).imports.enqueue(
             body.chat_id, message_ids=tuple(body.message_ids or ()), all_items=body.all
         )

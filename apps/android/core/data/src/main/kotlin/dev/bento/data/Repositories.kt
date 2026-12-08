@@ -191,7 +191,7 @@ class AlbumsRepository(private val api: BentoEndpoints, private val invalidation
     suspend fun page(cursor: String?, limit: Int = 100): CursorPage<AlbumResponse> =
         api.listAlbums(cursor = cursor, limit = limit.toLong()).let { CursorPage(it.items, it.nextCursor) }
 
-    suspend fun create(title: String): AlbumResponse = api.createAlbum(AlbumCreateRequest(title)).also {
+    suspend fun create(title: String): AlbumResponse = api.createAlbum(AlbumCreateRequest(title = title)).also {
         invalidations.invalidate(Topic.ALBUMS)
     }
 
@@ -237,7 +237,7 @@ class AlbumsRepository(private val api: BentoEndpoints, private val invalidation
 
     /** Nuevo álbum: create it, then add the picked photos. */
     suspend fun createWith(title: String, assetIds: List<String>): AlbumResponse {
-        val album = api.createAlbum(AlbumCreateRequest(title))
+        val album = api.createAlbum(AlbumCreateRequest(title = title))
         var latest = album
         assetIds.forEach { latest = api.addAlbumItem(album.id, AlbumItemRequest(it)) }
         invalidations.invalidate(*ALBUM_ITEMS)

@@ -29,6 +29,7 @@ from bento.domain.errors import (
 )
 from bento.domain.file_io import sha256_file
 from bento.domain.jobs import Job, JobStatus, JobType
+from bento.domain.spaces import with_space
 from bento.domain.storage import UPLOADABLE_KINDS, BlobKind, BlobRef, StorageBackend
 from bento.domain.telegram import ALBUM_MAX_DOCUMENTS
 from bento.ports.blob_store import RemoteBlobStorePort, RemoteBlobUpload
@@ -184,7 +185,11 @@ class StoragePipelineService:
         blob_ref = prepared.blob_ref
         try:
             remote_ref = await prepared.store.store(
-                str(prepared.path), asset_id=prepared.asset_id, kind=blob_ref.kind, metadata=prepared.metadata
+                str(prepared.path),
+                asset_id=prepared.asset_id,
+                kind=blob_ref.kind,
+                metadata=prepared.metadata,
+                space_id=blob_ref.space_id,
             )
         except TelegramFloodWaitError as exc:
             return await self._reschedule(blob_ref, exc)
@@ -251,7 +256,11 @@ class StoragePipelineService:
         store = pending[0].store
         uploads = [
             RemoteBlobUpload(
-                source_ref=str(item.path), asset_id=item.asset_id, kind=item.blob_ref.kind, metadata=item.metadata
+                source_ref=str(item.path),
+                asset_id=item.asset_id,
+                kind=item.blob_ref.kind,
+                metadata=item.metadata,
+                space_id=item.blob_ref.space_id,
             )
             for item in pending
         ]
@@ -320,7 +329,7 @@ class StoragePipelineService:
         blob_ref, path, store = prepared.blob_ref, prepared.path, prepared.store
         if remote_ref.backend != StorageBackend.TELEGRAM or not remote_ref.parts:
             raise ValidationFailedError("Remote store returned a blob without remote parts")
-        remote_ref = replace(remote_ref, asset_id=blob_ref.asset_id, kind=blob_ref.kind)
+        remote_ref = replace(remote_ref, asset_id=blob_ref.asset_id, kind=blob_ref.kind, space_id=blob_ref.space_id)
         if (
             not await self._catalog.replace_with_remote(blob_ref.id, remote_ref)
             and await self._catalog.get(remote_ref.id) is None
@@ -366,7 +375,7 @@ class StoragePipelineService:
         job = await self._jobs.enqueue(
             type=JobType.REMOTE_UPLOAD,
             priority=_upload_priority(blob_ref.kind),
-            payload=payload,
+            payload=with_space(payload, blob_ref.space_id),
             asset_id=blob_ref.asset_id,
             max_attempts=REMOTE_UPLOAD_MAX_ATTEMPTS,
         )

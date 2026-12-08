@@ -21,6 +21,7 @@ from bento.domain.errors import (
     VaultNotFoundError,
 )
 from bento.domain.jobs import JobType
+from bento.domain.spaces import with_space
 from bento.domain.storage import StorageBackend
 from bento.domain.trash import TrashItem
 from bento.ports.jobs import JobQueuePort
@@ -126,7 +127,7 @@ class TrashService:
             await self._jobs.enqueue(
                 type=JobType.TRASH_PURGE,
                 priority=TRASH_PURGE_PRIORITY,
-                payload={"ids": deferred},
+                payload=with_space({"ids": deferred}),
                 max_attempts=TRASH_PURGE_MAX_ATTEMPTS,
             )
         return PurgeResult(purged=purged, deferred=tuple(deferred))
@@ -147,7 +148,7 @@ class TrashService:
             await self._jobs.enqueue(
                 type=JobType.TRASH_PURGE,
                 priority=TRASH_PURGE_PRIORITY,
-                payload={"ids": deferred},
+                payload=with_space({"ids": deferred}),
                 max_attempts=TRASH_PURGE_MAX_ATTEMPTS,
             )
         return PurgeResult(purged=purged, deferred=tuple(deferred))

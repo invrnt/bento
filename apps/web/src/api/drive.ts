@@ -25,7 +25,7 @@ export type DriveAsset = Loose<
   "duplicate" | "preview_url" | "thumbnail_url"
 >;
 
-export type DriveFolder = Loose<Api.FolderResponse, "deleted_at">;
+export type DriveFolder = Loose<Api.FolderResponse, "deleted_at" | "space_id">;
 
 type DriveItemBase = Loose<Pick<Api.DriveItemResponse, "id" | "name" | "updated_at">, "id" | "name" | "updated_at">;
 

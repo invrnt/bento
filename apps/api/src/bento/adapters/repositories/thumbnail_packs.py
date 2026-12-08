@@ -16,6 +16,7 @@ from bento.adapters.db.models import (
     ThumbnailPackModel,
 )
 from bento.adapters.repositories.mappers import aware, blob_ref_from_model, blob_ref_to_model
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.domain.storage import BlobRef
 from bento.domain.thumbnail_pack import PackFormat, PackIndexEntry
 from bento.ports.thumbnail_packs import PackLookup, PackPrefetchCandidate, UnpackedThumbnailCandidate
@@ -53,8 +54,10 @@ class SQLiteThumbnailPackCatalog:
                 byte_length=entry.byte_length,
             )
 
-    async def unpacked_candidates(self, *, limit: int = 500) -> tuple[UnpackedThumbnailCandidate, ...]:
-        """Assets with a stored thumbnail not yet covered by any active pack, newest `taken_local` first."""
+    async def unpacked_candidates(
+        self, *, limit: int = 500, space_id: str = PERSONAL_SPACE_ID
+    ) -> tuple[UnpackedThumbnailCandidate, ...]:
+        """Assets of one space with a stored thumbnail not yet covered by any active pack, newest `taken_local` first."""
         packed_assets = (
             select(ThumbnailPackEntryModel.asset_id)
             .join(ThumbnailPackModel, ThumbnailPackModel.id == ThumbnailPackEntryModel.pack_id)
@@ -73,6 +76,7 @@ class SQLiteThumbnailPackCatalog:
                 .join(ThumbnailModel, ThumbnailModel.asset_id == AssetModel.id)
                 .join(BlobRefModel, BlobRefModel.id == ThumbnailModel.blob_ref_id)
                 .where(
+                    AssetModel.space_id == space_id,
                     AssetModel.deleted_at.is_(None),
                     AssetModel.id.not_in(packed_assets),
                 )
@@ -135,6 +139,7 @@ class SQLiteThumbnailPackCatalog:
                 max_taken_local=max_taken_local,
                 entry_count=len(entries),
                 created_at=created_at,
+                space_id=blob_ref.space_id,
             )
             session.add(pack)
             for item in entries:

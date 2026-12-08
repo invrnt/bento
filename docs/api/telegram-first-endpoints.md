@@ -64,7 +64,7 @@ Error codes: `telegram_not_available` (no build credentials), `telegram_login_ex
 
 | Method | Path | Response |
 |---|---|---|
-| GET | `/sync/status` | `{state: "disabled|idle|syncing|bootstrapping|offline|paused|waiting|error", pending_ops, last_push_at, last_pull_at, bootstrap: {done, total} | null, waiting_until: ISO | null, error: Error | null}` |
+| GET | `/sync/status` | `{state: "disabled|idle|syncing|bootstrapping|offline|paused|waiting|error", pending_ops, last_push_at, last_pull_at, bootstrap: {done, total} | null, waiting_until: ISO | null, error: Error | null, spaces: [{space_id, state, pending_ops, last_pull_at, bootstrap, error}]}` (top-level fields describe the personal space; `spaces` lists every mounted space, today only `personal`) |
 | | | A removed device reports `state: "paused"` with `error.code = "device_removed"` until it joins again. |
 | | | A device clock more than 5 min off Telegram's reports `error: {code: "clock_skew", message, details: {direction: "ahead" \| "behind", skew_seconds}}` while `state` stays what the loop reports (`idle`, `syncing`, …); a loop error (offline, flood wait, failure) is reported instead while it lasts. |
 | POST | `/sync/now` | `{accepted: true}` |

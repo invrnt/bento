@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from bento.application.content_imports import ContentImport, ContentImportItem, ContentImportService
 from bento.domain.errors import DomainError
+from bento.domain.spaces import resolve_space
 from bento.interfaces.http.routes_content import error_response, pipeline
 
 router = APIRouter()
@@ -26,6 +27,8 @@ class ImportRequest(BaseModel):
     items: list[ImportItemRequest] = Field(min_length=1, max_length=500)
     folder_id: str | None = Field(default=None, max_length=64)
     album_id: str | None = Field(default=None, max_length=64)
+    space_id: str | None = Field(default=None, max_length=64)
+    """Defaults to the space of `folder_id`/`album_id` (else `personal`); a different one is `space_mismatch`."""
 
 
 class ImportNotFoundError(DomainError):
@@ -36,6 +39,13 @@ class ImportNotFoundError(DomainError):
 @router.post("/android/imports", status_code=202, response_model=None)
 async def start_import(request: Request, body: ImportRequest) -> dict[str, Any] | JSONResponse:
     try:
+        space_id = resolve_space(body.space_id)
+        if body.space_id is not None and (body.folder_id is not None or body.album_id is not None):
+            from bento.interfaces.http.routes import _check_parent_space, _product_dependencies
+
+            await _check_parent_space(
+                _product_dependencies(request), space_id, folder_id=body.folder_id, album_id=body.album_id
+            )
         job = await _service(request).start(
             [ContentImportItem(**item.model_dump()) for item in body.items],
             folder_id=body.folder_id,

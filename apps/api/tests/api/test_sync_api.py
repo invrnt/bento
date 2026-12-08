@@ -39,6 +39,16 @@ def test_sync_is_disabled_for_local_storage(tmp_path: Path) -> None:
         "waiting_until": None,
         "error": None,
         "waiting": {},  # nothing is held back by device conditions off Android
+        "spaces": [
+            {
+                "space_id": "personal",
+                "state": "disabled",
+                "pending_ops": 0,
+                "last_pull_at": None,
+                "bootstrap": None,
+                "error": None,
+            }
+        ],
     }
     assert client.post("/api/sync/now").json() == {"accepted": False}
 

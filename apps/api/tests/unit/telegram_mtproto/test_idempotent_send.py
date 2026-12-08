@@ -21,6 +21,7 @@ from bento.adapters.storage.telegram_vault_blob_store import (
     _part_filename,
 )
 from bento.adapters.telegram_mtproto.parts import MtprotoRemotePartStore
+from bento.application.spaces import SpaceSessions
 from bento.domain.account import TelegramAccount
 from bento.domain.assets import AssetMetadata
 from bento.domain.errors import DomainError
@@ -95,7 +96,7 @@ class World:
             account=TelegramAccount(user_id=1, display_name="Ana"),
         )
         self.store = TelegramVaultBlobStore(
-            vault=Vault(context),  # type: ignore[arg-type]
+            spaces=SpaceSessions(Vault(context)),  # type: ignore[arg-type]
             parts=self.parts,  # type: ignore[arg-type]
             cipher=StreamingBlobCipher(),
             sessions=self.sessions,

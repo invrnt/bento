@@ -21,6 +21,12 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from bento.adapters.db.base import Base
 from bento.domain.smart_search import legacy_space_id
+from bento.domain.spaces import PERSONAL_SPACE_ID
+
+
+def _space_column() -> Mapped[str]:
+    """Library space of the row (`domain/spaces.py`); a local routing column, never a synced field."""
+    return mapped_column(String(64), nullable=False, default=PERSONAL_SPACE_ID, server_default=PERSONAL_SPACE_ID)
 
 
 class FolderModel(Base):
@@ -28,6 +34,7 @@ class FolderModel(Base):
     __table_args__ = (
         Index("ix_folders_parent_id", "parent_id"),
         Index("ix_folders_deleted_at", "deleted_at"),
+        Index("ix_folders_space_id", "space_id"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -36,6 +43,10 @@ class FolderModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    space_id: Mapped[str] = _space_column()
+    added_by_user_id: Mapped[int | None] = mapped_column(BigInteger)
+    """Telegram user who added it to a shared space; always null in the personal space."""
+    deleted_by_user_id: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class AssetModel(Base):
@@ -46,6 +57,7 @@ class AssetModel(Base):
         Index("ix_assets_mode_deleted", "mode", "deleted_at"),
         Index("ix_assets_timeline", "mode", "deleted_at", "taken_local", "id"),
         Index("ix_assets_subtype", "media_subtype"),
+        Index("ix_assets_space_id", "space_id"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -82,6 +94,9 @@ class AssetModel(Base):
     placement: Mapped[str] = mapped_column(String(8), nullable=False, default="auto", server_default="auto")
     rotation: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     replaced_by: Mapped[str | None] = mapped_column(String(64))
+    space_id: Mapped[str] = _space_column()
+    added_by_user_id: Mapped[int | None] = mapped_column(BigInteger)
+    deleted_by_user_id: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class AssetSourceModel(Base):
@@ -100,7 +115,7 @@ class AssetSourceModel(Base):
 
 class AlbumModel(Base):
     __tablename__ = "albums"
-    __table_args__ = (Index("ix_albums_deleted_at", "deleted_at"),)
+    __table_args__ = (Index("ix_albums_deleted_at", "deleted_at"), Index("ix_albums_space_id", "space_id"))
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -109,6 +124,9 @@ class AlbumModel(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cover_asset_id: Mapped[str | None] = mapped_column(String(64))
     """Device-local (not a synced `album` field)."""
+    space_id: Mapped[str] = _space_column()
+    added_by_user_id: Mapped[int | None] = mapped_column(BigInteger)
+    deleted_by_user_id: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class AlbumAssetModel(Base):
@@ -122,7 +140,7 @@ class AlbumAssetModel(Base):
 
 class BlobRefModel(Base):
     __tablename__ = "blob_refs"
-    __table_args__ = (Index("ix_blob_refs_asset_id", "asset_id"),)
+    __table_args__ = (Index("ix_blob_refs_asset_id", "asset_id"), Index("ix_blob_refs_space_id", "space_id"))
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     asset_id: Mapped[str | None] = mapped_column(ForeignKey("assets.id", ondelete="SET NULL"))
@@ -145,6 +163,8 @@ class BlobRefModel(Base):
     cipher_header_sha256: Mapped[str | None] = mapped_column(String(64))
     """b64url SHA-256 of the 36-byte blob v2 header; binds the remote ciphertext to this ref."""
     remote_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    space_id: Mapped[str] = _space_column()
+    """Space whose keyring encrypts the blob (the asset's space)."""
     parts: Mapped[list[BlobPartModel]] = relationship(
         order_by="BlobPartModel.part_index",
         cascade="all, delete-orphan",
@@ -177,7 +197,10 @@ class ThumbnailModel(Base):
 
 class ThumbnailPackModel(Base):
     __tablename__ = "thumbnail_packs"
-    __table_args__ = (Index("ix_thumbnail_packs_max_taken_local", "max_taken_local"),)
+    __table_args__ = (
+        Index("ix_thumbnail_packs_max_taken_local", "max_taken_local"),
+        Index("ix_thumbnail_packs_space_id", "space_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     blob_ref_id: Mapped[str | None] = mapped_column(ForeignKey("blob_refs.id", ondelete="SET NULL"))
@@ -186,6 +209,7 @@ class ThumbnailPackModel(Base):
     entry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    space_id: Mapped[str] = _space_column()
     entries: Mapped[list[ThumbnailPackEntryModel]] = relationship(
         order_by="ThumbnailPackEntryModel.asset_id",
         cascade="all, delete-orphan",
@@ -415,7 +439,10 @@ class SettingSecretReferenceModel(Base):
 
 class SyncOutboxModel(Base):
     __tablename__ = "sync_outbox"
-    __table_args__: ClassVar[dict[str, Any]] = {"sqlite_autoincrement": True}
+    __table_args__: ClassVar[tuple[Any, ...]] = (
+        Index("ix_sync_outbox_space_id", "space_id"),
+        {"sqlite_autoincrement": True},
+    )
 
     seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     op_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
@@ -426,11 +453,14 @@ class SyncOutboxModel(Base):
     fields_json: Mapped[dict[str, Any]] = mapped_column("fields", JSON, nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    space_id: Mapped[str] = _space_column()
+    """The space whose Sync log publishes the op."""
 
 
 class SyncFieldClockModel(Base):
     __tablename__ = "sync_field_clocks"
 
+    space_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     entity: Mapped[str] = mapped_column(String(32), primary_key=True)
     entity_id: Mapped[str] = mapped_column(String(160), primary_key=True)
     field: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -440,6 +470,7 @@ class SyncFieldClockModel(Base):
 class SyncPurgedModel(Base):
     __tablename__ = "sync_purged"
 
+    space_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     entity: Mapped[str] = mapped_column(String(32), primary_key=True)
     entity_id: Mapped[str] = mapped_column(String(160), primary_key=True)
     hlc: Mapped[str] = mapped_column(String(96), nullable=False)
@@ -449,17 +480,136 @@ class SyncPurgedModel(Base):
 class SyncAppliedBatchModel(Base):
     __tablename__ = "sync_applied_batches"
 
+    space_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     batch_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     message_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class SyncStateModel(Base):
+    """Device-wide sync and device state; per-space keys live in `space_sync_state` (`domain.sync_state`)."""
+
     __tablename__ = "sync_state"
 
     key: Mapped[str] = mapped_column(String(128), primary_key=True)
     value: Mapped[str] = mapped_column(Text, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SpaceSyncStateModel(Base):
+    """Sync state of one space: cursor, epoch floor, bootstrap, vault layout, keyring revision, ..."""
+
+    __tablename__ = "space_sync_state"
+
+    space_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SpaceModel(Base):
+    """Mounted spaces (contract `shared-spaces-contract.md` § 2). The `personal` row always exists."""
+
+    __tablename__ = "spaces"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(255))
+    color: Mapped[str | None] = mapped_column(String(16))
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    owner_user_id: Mapped[int | None] = mapped_column(BigInteger)
+    files_channel_id: Mapped[int | None] = mapped_column(BigInteger)
+    sync_channel_id: Mapped[int | None] = mapped_column(BigInteger)
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="active", server_default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notify: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("1"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SpaceMemberModel(Base):
+    __tablename__ = "space_members"
+
+    space_id: Mapped[str] = mapped_column(ForeignKey("spaces.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    username: Mapped[str | None] = mapped_column(String(64))
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    sign_pub: Mapped[str] = mapped_column(String(128), nullable=False)
+    box_pub: Mapped[str] = mapped_column(String(128), nullable=False)
+    key_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_fingerprint: Mapped[str | None] = mapped_column(String(128))
+    """Device-local."""
+    avatar_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Device-local."""
+
+
+class SpaceInviteModel(Base):
+    """Local view of the personal `space_invite` entity; the secret is in the key store (`space.invite.<id>`)."""
+
+    __tablename__ = "space_invites"
+    __table_args__ = (Index("ix_space_invites_space_id", "space_id"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    space_id: Mapped[str] = mapped_column(ForeignKey("spaces.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sync_link: Mapped[str | None] = mapped_column(String(255))
+    files_link: Mapped[str | None] = mapped_column(String(255))
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    approved_user_id: Mapped[int | None] = mapped_column(BigInteger)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SpaceInviteRequestModel(Base):
+    """Join requests of one invite (device-local, refreshed from Telegram)."""
+
+    __tablename__ = "space_invite_requests"
+
+    invite_id: Mapped[str] = mapped_column(ForeignKey("space_invites.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    username: Mapped[str | None] = mapped_column(String(64))
+    is_contact: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("0"))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+
+
+class SpaceJoinModel(Base):
+    """Joins this device started (device-local); the link secret and new member keys are in the key store."""
+
+    __tablename__ = "space_joins"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    space_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    invite_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    color: Mapped[str | None] = mapped_column(String(16))
+    owner_name: Mapped[str | None] = mapped_column(String(255))
+    owner_user_id: Mapped[int | None] = mapped_column(BigInteger)
+    state: Mapped[str] = mapped_column(String(24), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SpaceEventModel(Base):
+    """What other members did per day (device-local), for "Novedades" and notifications."""
+
+    __tablename__ = "space_events"
+
+    space_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sample_asset_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
 
 
 class DeviceModel(Base):
@@ -483,6 +633,7 @@ class DeviceModel(Base):
 
 class BackupSourceModel(Base):
     __tablename__ = "backup_sources"
+    __table_args__ = (Index("ix_backup_sources_space_id", "space_id"),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     path: Mapped[str] = mapped_column(String(4096), nullable=False, unique=True)
@@ -497,6 +648,8 @@ class BackupSourceModel(Base):
     since_ms: Mapped[int | None] = mapped_column(BigInteger)
     bucket_kind: Mapped[str | None] = mapped_column(String(24))
     one_shot: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("0"))
+    space_id: Mapped[str] = _space_column()
+    """Destination space of the backed-up files."""
 
 
 class BackupSeenBucketModel(Base):
@@ -540,6 +693,7 @@ class BackupFileModel(Base):
 
 class UploadSessionModel(Base):
     __tablename__ = "upload_sessions"
+    __table_args__ = (Index("ix_upload_sessions_space_id", "space_id"),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     asset_id: Mapped[str | None] = mapped_column(String(64))
@@ -557,6 +711,8 @@ class UploadSessionModel(Base):
     error_code: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    space_id: Mapped[str] = _space_column()
+    """Space whose keyring encrypts the upload."""
 
 
 class CacheEntryModel(Base):
@@ -585,7 +741,10 @@ class ContentImportModel(Base):
     """Android fd imports (`api/android-endpoints.md` §4), kept across process restarts. Device-local."""
 
     __tablename__ = "content_imports"
-    __table_args__ = (Index("ix_content_imports_finished_at", "finished_at"),)
+    __table_args__ = (
+        Index("ix_content_imports_finished_at", "finished_at"),
+        Index("ix_content_imports_space_id", "space_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     owner: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -595,6 +754,7 @@ class ContentImportModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    space_id: Mapped[str] = _space_column()
 
 
 class ContentImportItemModel(Base):

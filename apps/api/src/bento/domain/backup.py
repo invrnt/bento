@@ -5,6 +5,7 @@ from datetime import datetime
 from enum import StrEnum
 
 from bento.domain.media_buckets import BucketKind
+from bento.domain.spaces import PERSONAL_SPACE_ID
 
 
 class BackupSourceState(StrEnum):
@@ -60,6 +61,8 @@ class BackupSource:
     bucket_kind: BucketKind | None = None
     one_shot: bool = False
     """Desktop "Importar una carpeta una vez": scanned once, then the source is removed (files kept)."""
+    space_id: str = PERSONAL_SPACE_ID
+    """Destination space of the backed-up files."""
 
 
 @dataclass(frozen=True, slots=True)

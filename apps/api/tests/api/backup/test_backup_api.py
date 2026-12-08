@@ -43,7 +43,9 @@ def test_backup_sources_crud_and_validation(tmp_path: Path) -> None:
         "bucket_kind",
         "since_ms",
         "one_shot",
+        "space_id",
     }
+    assert body["space_id"] == "personal"
     assert body["kind"] == "folder" and body["bucket_id"] is None and body["one_shot"] is False
     assert body["label"] == "Imágenes" and body["enabled"] is True and body["state"] == "scanning"
 

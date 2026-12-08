@@ -49,6 +49,7 @@ from bento.application.sync.state import SyncStateValues, format_timestamp
 from bento.domain.devices import Device
 from bento.domain.errors import DomainError, IntegrityError, ValidationFailedError
 from bento.domain.security import SealPurpose, VaultKeyring
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.domain.sync import (
     MAX_CLOCK_SKEW_MS,
     SYNC_MESSAGE_EDITED,
@@ -211,19 +212,16 @@ class SyncEngine:
     # Attach, initial publish, bootstrap
 
     async def prepare(self, context: VaultContext) -> VaultContext:
-        """Enable capture for this vault, run the initial publish once, and bootstrap a device without cursor."""
+        """Enable capture for this vault, run the initial publish once, and bootstrap a device without cursor.
+
+        Every store of the engine belongs to one space (`context.space_id`). Only the personal space resets its
+        state when the personal vault id changes (this device joined another vault); the reset never touches
+        another space's outbox or state.
+        """
         async with self._lock:
             vault_id, device_id = context.layout.vault_id, context.device.device_id
-            capture = await self._values.get_json(CAPTURE)
-            if (
-                not isinstance(capture, dict)
-                or capture.get("vault_id") != vault_id
-                or capture.get("device_id") != device_id
-            ):
-                if isinstance(capture, dict) and capture.get("vault_id") != vault_id:
-                    await self._reset_vault_state()
-                # Capture first: changes committed from now on are captured, earlier ones are in the full state.
-                await self._values.set_json(CAPTURE, {"vault_id": vault_id, "device_id": device_id})
+            if context.space_id == PERSONAL_SPACE_ID:
+                await self._attach_personal(vault_id, device_id)
             if await self._state.get_value(INITIAL_PUBLISH) != vault_id:
                 count = await self._publisher.publish_full_state()
                 await self._state.set_value(INITIAL_PUBLISH, vault_id)
@@ -235,11 +233,22 @@ class SyncEngine:
                 await self._bootstrap(context)
             return context
 
+    async def _attach_personal(self, vault_id: str, device_id: str) -> None:
+        """`sync_state["capture"]` is the personal space's attach marker (device-wide, read by change capture)."""
+        capture = await self._values.get_json(CAPTURE)
+        if isinstance(capture, dict) and capture.get("vault_id") == vault_id and capture.get("device_id") == device_id:
+            return
+        if isinstance(capture, dict) and capture.get("vault_id") != vault_id:
+            await self._reset_vault_state()
+        # Capture first: changes committed from now on are captured, earlier ones are in the full state.
+        await self._values.set_json(CAPTURE, {"vault_id": vault_id, "device_id": device_id})
+
     async def device_removed(self) -> bool:
         """This device learned from an authenticated keys message that it was removed; sync stays paused."""
         return await self._state.get_value(DEVICE_REMOVED) is not None
 
     async def _reset_vault_state(self) -> None:
+        """Forget this space's sync progress and pending ops (the stores are scoped to the engine's space)."""
         for key in VAULT_SCOPED_KEYS:
             await self._values.delete(key)
         await self._outbox.clear()

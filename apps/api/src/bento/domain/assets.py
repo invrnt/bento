@@ -10,6 +10,7 @@ from typing import Any
 from bento.domain.errors import ValidationFailedError
 from bento.domain.photo_layout import Placement
 from bento.domain.photo_time import CaptureSource, CaptureTime
+from bento.domain.spaces import PERSONAL_SPACE_ID
 
 
 class AssetKind(StrEnum):
@@ -213,6 +214,8 @@ class Asset:
     """User rotation override in degrees (display only, the original is never re-encoded)."""
     replaced_by: str | None = None
     """Set on an old asset (in trash) replaced by its edited version (D4): id of the new asset."""
+    space_id: str = PERSONAL_SPACE_ID
+    """Library space of the item (`domain/spaces.py`); local, never synced."""
 
     def __post_init__(self) -> None:
         if not self.id.strip():

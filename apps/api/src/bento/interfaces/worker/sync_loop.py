@@ -1,10 +1,12 @@
-"""Worker composition of the sync loop, the `asset_index` recorder, and the `sync_snapshot` job handler."""
+"""Worker composition of the sync loops (one per mounted space), the `asset_index` recorder, and the
+`sync_snapshot` job handler."""
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
 import logging
+from collections.abc import Sequence
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -27,6 +29,7 @@ from bento.application.sync import AssetIndexRecorder, SyncEngine, SyncLoop
 from bento.application.sync.state import format_timestamp
 from bento.domain.errors import DomainError
 from bento.domain.jobs import Job
+from bento.domain.spaces import PERSONAL_SPACE, SpaceInfo, SpaceKind, job_space_id
 from bento.domain.sync_state import SNAPSHOT_REQUESTED_AT
 from bento.infrastructure.db.engine import create_app_session_factory
 from bento.infrastructure.runtime import get_telegram_runtime
@@ -36,7 +39,29 @@ LOGGER = logging.getLogger("bento.worker.sync")
 
 
 def create_sync_loop(settings: Settings) -> SyncLoop | None:
-    """None for local storage, or when this build cannot reach Telegram yet."""
+    """The personal space's sync loop; None for local storage, or when this build cannot reach Telegram yet."""
+    loops = create_sync_loops(settings)
+    return loops[0] if loops else None
+
+
+def create_sync_loops(settings: Settings, spaces: Sequence[SpaceInfo] = (PERSONAL_SPACE,)) -> list[SyncLoop]:
+    """One sync loop per mounted space, personal first (it can mount, re-key or unmount the others).
+
+    Only the personal space can be mounted until shared spaces ship (Stage 34); other spaces are skipped.
+    """
+    loops: list[SyncLoop] = []
+    for space in spaces:
+        if space.kind != SpaceKind.PERSONAL:
+            LOGGER.warning("Sync loop not started for an unsupported space kind: %s", space.kind.value)
+            continue
+        loop = _create_space_loop(settings, space.space_id)
+        if loop is None:
+            return []
+        loops.append(loop)
+    return loops
+
+
+def _create_space_loop(settings: Settings, space_id: str) -> SyncLoop | None:
     if settings.storage_backend == "local":
         return None
     from bento.infrastructure import services
@@ -75,6 +100,7 @@ def create_sync_loop(settings: Settings) -> SyncLoop | None:
     adapters = SQLiteSyncAdapters.create(
         session_factory,
         clock,
+        space_id=space_id,
         vector_dimensions=settings.embedding_dimensions,
         legacy_provider=legacy_embedding_provider(settings),
         active_space=active_space,
@@ -118,11 +144,16 @@ def _worker_active_space(settings: Settings) -> ActiveSpaceResolver | None:
 
 
 def start_sync_loop(settings: Settings, stop_event: asyncio.Event) -> asyncio.Task[None] | None:
-    sync_loop = create_sync_loop(settings)
-    if sync_loop is None:
+    """One task running the sync loop of every mounted space."""
+    loops = create_sync_loops(settings)
+    if not loops:
         return None
-    LOGGER.info("Sync loop started")
-    return asyncio.create_task(sync_loop.run(stop_event), name="bento-sync-loop")
+    LOGGER.info("Sync loops started for %s space(s)", len(loops))
+    return asyncio.create_task(_run_loops(loops, stop_event), name="bento-sync-loop")
+
+
+async def _run_loops(loops: Sequence[SyncLoop], stop_event: asyncio.Event) -> None:
+    await asyncio.gather(*(loop.run(stop_event) for loop in loops))
 
 
 async def stop_sync_loop(task: asyncio.Task[None] | None, *, timeout_seconds: float = 10.0) -> None:
@@ -149,12 +180,12 @@ def create_asset_index_recorder(
 
 
 class SyncSnapshotJobHandler:
-    """`sync_snapshot` jobs ask the sync loop for a snapshot on its next caught-up cycle."""
+    """`sync_snapshot` jobs ask the job's space's sync loop for a snapshot on its next caught-up cycle."""
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
-        self._state = SQLiteSyncStateStore(session_factory)
+        self._session_factory = session_factory
         self._clock = SystemClock()
 
     async def __call__(self, job: Job) -> None:
-        del job
-        await self._state.set_value(SNAPSHOT_REQUESTED_AT, format_timestamp(self._clock.now()))
+        state = SQLiteSyncStateStore(self._session_factory, space_id=job_space_id(job.payload))
+        await state.set_value(SNAPSHOT_REQUESTED_AT, format_timestamp(self._clock.now()))

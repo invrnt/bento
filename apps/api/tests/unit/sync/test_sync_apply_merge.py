@@ -112,7 +112,7 @@ def apply_snapshot(
 
 def clock_of(factory: sessionmaker[Session], entity: SyncEntity, entity_id: str, field: str) -> str | None:
     with session_scope(factory) as session:
-        row = session.get(SyncFieldClockModel, (entity.value, entity_id, field))
+        row = session.get(SyncFieldClockModel, ("personal", entity.value, entity_id, field))
         return row.hlc if row is not None else None
 
 
@@ -150,7 +150,7 @@ def test_a_purge_inside_a_batch_undoes_older_upserts_and_ignores_newer_ones(fact
     )
     with session_scope(factory) as session:
         assert session.get(AssetModel, "asset_1") is None
-        tombstone = session.get(SyncPurgedModel, ("asset", "asset_1"))
+        tombstone = session.get(SyncPurgedModel, ("personal", "asset", "asset_1"))
         assert tombstone is not None and tombstone.hlc == hlc(20)
 
 

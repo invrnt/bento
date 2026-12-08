@@ -7,11 +7,15 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from bento.application.search import SearchAssetsQuery, SearchUseCase
+from bento.domain.errors import DomainError
 from bento.domain.search import SearchFacet, SearchHit, SearchOrigin, SearchResultType
+from bento.domain.spaces import PERSONAL_SPACE_ID, resolve_space
 from bento.infrastructure.settings import Settings
+from bento.interfaces.http.routes_content import error_response
 from bento.interfaces.http.routes_smart_search import live_embedding_key
 
 router = APIRouter()
@@ -27,6 +31,7 @@ class SearchSnippetResponse(BaseModel):
 
 class SearchItemResponse(BaseModel):
     id: str
+    space_id: str = PERSONAL_SPACE_ID
     type: str
     asset_id: str | None
     title: str
@@ -84,10 +89,15 @@ async def search(
     cursor: Annotated[str | None, Query()] = None,
     origin: Annotated[SearchOrigin | None, Query()] = None,
     device_id: Annotated[str | None, Query(max_length=64)] = None,
-) -> SearchResponse:
+    space: Annotated[str | None, Query(max_length=64)] = None,
+) -> SearchResponse | JSONResponse:
     """`origin` keeps assets this device got a given way (`device`, `peer`, `telegram`, `telegram_inbox`,
     `telegram_import`); `device_id` keeps assets added from that device (`devices` lists the choices). Folders and
-    albums are left out while either is set."""
+    albums are left out while either is set. `space`: a space id, `personal` (default) or `all`."""
+    try:
+        resolve_space(space, allow_all=True)
+    except DomainError as exc:
+        return error_response(request, exc)
     dependencies = await _search_dependencies(request)
     results = await dependencies.search.execute(
         SearchAssetsQuery(
@@ -183,6 +193,7 @@ def _end_of_day(value: date | None) -> datetime | None:
 def _item_response(item: SearchHit) -> SearchItemResponse:
     return SearchItemResponse(
         id=item.id,
+        space_id=PERSONAL_SPACE_ID,  # every hit belongs to the personal space until shared spaces mount
         type=item.type.value,
         asset_id=item.asset_id,
         title=item.title,

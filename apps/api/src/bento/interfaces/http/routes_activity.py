@@ -7,14 +7,17 @@ from fastapi.responses import JSONResponse
 
 from bento.domain.activity import Activity, TransferStats
 from bento.domain.errors import DomainError
+from bento.domain.spaces import ALL_SPACES, resolve_space
 from bento.interfaces.http.routes_content import error_response, pipeline
 
 router = APIRouter()
 
 
 @router.get("/activity", response_model=None)
-async def get_activity(request: Request) -> dict[str, Any] | JSONResponse:
+async def get_activity(request: Request, space: str | None = None) -> dict[str, Any] | JSONResponse:
+    """`space`: a space id or `all` (default); with only the personal space mounted every value means the same."""
     try:
+        resolve_space(space or ALL_SPACES, allow_all=True)
         return activity_response(await pipeline(request).activity.current())
     except DomainError as exc:
         return error_response(request, exc)

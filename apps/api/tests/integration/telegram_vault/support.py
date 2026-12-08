@@ -18,9 +18,11 @@ from bento.adapters.settings import SQLiteSettingsRepository
 from bento.adapters.storage.telegram_vault_blob_store import SQLiteUploadSessionStore, TelegramVaultBlobStore
 from bento.adapters.sync.store import SQLiteSyncStateStore
 from bento.adapters.telegram_mtproto.vault_state import SQLiteStorageBackendPreference, SQLiteVaultUsage
+from bento.application.spaces import SpaceSessions
 from bento.application.vault import DeviceDescription, TelegramPorts, VaultService
 from bento.domain.devices import DevicePlatform
 from bento.infrastructure.runtime import TelegramRuntime, bento_device_model, create_fake_telegram_runtime
+from bento.ports.spaces import SpaceSessionPort
 from bento.ports.telegram import RemotePartStorePort
 
 START = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
@@ -61,10 +63,15 @@ class VaultDevice:
         assert status.authorized
 
     def blob_store(
-        self, *, parts: RemotePartStorePort | None = None, part_size_bytes: int = 64 * 1024, **kwargs: Any
+        self,
+        *,
+        parts: RemotePartStorePort | None = None,
+        part_size_bytes: int = 64 * 1024,
+        spaces: SpaceSessionPort | None = None,
+        **kwargs: Any,
     ) -> TelegramVaultBlobStore:
         return TelegramVaultBlobStore(
-            vault=self.vault,
+            spaces=spaces or SpaceSessions(self.vault),
             parts=parts or self.runtime.parts,
             cipher=StreamingBlobCipher(),
             sessions=SQLiteUploadSessionStore(self.sessions),

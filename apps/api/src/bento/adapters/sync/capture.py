@@ -5,6 +5,10 @@ advanced HLC to the same transaction. ORM bulk `update()`/`delete()` statements 
 recorded in `do_orm_execute` and emitted at the next flush (or before commit when nothing else flushes).
 Raw SQL text statements are not captured. Sessions with `info["sync_apply"]` (remote ops) are skipped, and
 nothing is captured until the vault is ready on this device (`sync_state["capture"]`).
+
+Every op goes to the outbox of its row's space (architecture/shared-spaces.md § Sync engine): the row's own
+`space_id`, or its parent's for album items (album), thumbnails and asset sources (asset); devices are personal.
+Ops of spaces this device does not capture are dropped.
 """
 
 from __future__ import annotations
@@ -17,12 +21,20 @@ from typing import Any
 
 from sqlalchemy import event, inspect, select, tuple_
 from sqlalchemy.orm import ORMExecuteState, Session, sessionmaker
+from sqlalchemy.orm.attributes import InstrumentedAttribute
 
 from bento.adapters.db.engine import add_session_factory_hook, remove_session_factory_hook
-from bento.adapters.db.models import BlobPartModel, BlobRefModel, ThumbnailPackEntryModel
+from bento.adapters.db.models import (
+    AlbumModel,
+    AssetModel,
+    BlobPartModel,
+    BlobRefModel,
+    ThumbnailPackEntryModel,
+)
 from bento.adapters.sync.mapping import (
     ALBUM_ITEM,
     ASSET_IDS_FIELD,
+    ASSET_SOURCE,
     BLOB,
     BLOB_PARTS_TABLE,
     BY_MODEL,
@@ -53,7 +65,8 @@ from bento.adapters.sync.records import (
     system_now,
     system_now_ms,
 )
-from bento.domain.sync import SyncOpKind
+from bento.domain.spaces import PERSONAL_SPACE_ID
+from bento.domain.sync import SyncEntity, SyncOpKind
 
 LOGGER = logging.getLogger("bento.sync.capture")
 
@@ -64,6 +77,16 @@ _INSTALLED: weakref.WeakSet[sessionmaker[Session]] = weakref.WeakSet()
 _PENDING = "_sync_capture_pending"
 _CONFIG = "_sync_capture_config"
 _UNSET = object()
+_BACKEND = "_backend"
+_SPACE = "_space"
+_PERSONAL_ONLY = frozenset({PERSONAL_SPACE_ID})
+
+_PARENTS: dict[SyncEntity, tuple[type[Any], str]] = {
+    ALBUM_ITEM.entity: (AlbumModel, "album_id"),
+    THUMBNAIL.entity: (AssetModel, "asset_id"),
+    ASSET_SOURCE.entity: (AssetModel, "asset_id"),
+}
+"""Child entities without a `space_id` column → (parent model, synced field holding the parent id)."""
 
 
 @dataclass(slots=True)
@@ -72,14 +95,24 @@ class _Planned:
     key: str
     kind: SyncOpKind
     fields: dict[str, Any]
+    space_id: str | None = None
+    """The row's own space; None for child rows, whose space is their parent's (`parent_id`), else personal."""
+    parent_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Deleted:
+    backend: str | None
+    """Committed backend of a blob ref (None for other tables)."""
+    space_id: str
 
 
 @dataclass(slots=True)
 class _Pending:
     """Bulk DML seen earlier in the transaction, not yet turned into ops."""
 
-    deleted: dict[str, dict[str, Any]] = field(default_factory=dict)
-    """Table → entity key → committed blob backend (blob refs) or None."""
+    deleted: dict[str, dict[str, _Deleted]] = field(default_factory=dict)
+    """Table → entity key → what the row was before the delete ran."""
     updates: list[_Planned] = field(default_factory=list)
     full_blobs: set[str] = field(default_factory=set)
     parts_touched: set[str] = field(default_factory=set)
@@ -145,7 +178,9 @@ class ChangeCapture:
             return None
         tracked = BY_TABLE[table]
         if state.is_delete:
-            pending.deleted.setdefault(tracked.table, {}).update(_bulk_delete_keys(session, tracked, where))
+            with session.no_autoflush:
+                deleted = _bulk_delete_keys(session, tracked, where)
+            pending.deleted.setdefault(tracked.table, {}).update(deleted)
             return None
         before = _bulk_rows(session, tracked, where)
         result = state.invoke_statement()
@@ -170,6 +205,12 @@ class ChangeCapture:
             session.info[_CONFIG] = cached
         return cached  # type: ignore[return-value]
 
+    def _captured_spaces(self, session: Session) -> frozenset[str]:
+        """Spaces whose changes this device captures: the personal one once the vault is ready here.
+
+        Shared spaces cannot be mounted yet, so their ops are dropped."""
+        return _PERSONAL_ONLY if self._config(session) is not None else frozenset()
+
     def _emit(self, session: Session, config: CaptureConfig, pending: _Pending, *, orm: bool) -> None:
         planned = list(pending.updates)
         with session.no_autoflush:
@@ -177,19 +218,22 @@ class ChangeCapture:
                 planned.extend(_orm_changes(session, pending))
             planned.extend(_pending_deletes(session, pending, planned))
             planned.extend(_pending_blob_updates(session, pending, planned))
-        if not planned:
+            routed = _resolve_spaces(session, planned)
+        captured = self._captured_spaces(session)
+        routed = [(space_id, item) for space_id, item in routed if space_id in captured]
+        if not routed:
             return
         writer = OpWriter(session, config, now_ms=self._now_ms, now=self._now)
-        for item in sorted(planned, key=lambda entry: ORDER[entry.tracked.entity]):
-            writer.emit(item.tracked.entity, item.key, item.kind, item.fields)
+        for space_id, item in sorted(routed, key=lambda entry: ORDER[entry[1].tracked.entity]):
+            writer.emit(item.tracked.entity, item.key, item.kind, item.fields, space_id=space_id)
 
     def _record_bulk_update(
         self, tracked: TrackedModel, key: str, old: dict[str, Any], new: dict[str, Any], pending: _Pending
     ) -> None:
         if tracked is BLOB:
-            if new["_backend"] != TELEGRAM_BACKEND:
+            if new[_BACKEND] != TELEGRAM_BACKEND:
                 return
-            if old["_backend"] != TELEGRAM_BACKEND:
+            if old[_BACKEND] != TELEGRAM_BACKEND:
                 pending.full_blobs.add(key)
                 return
         changed = {
@@ -198,7 +242,8 @@ class ChangeCapture:
         if changed:
             for name in tracked.identity_fields:
                 changed.setdefault(name, to_wire(tracked, name, new[name]))
-            pending.updates.append(_Planned(tracked, key, SyncOpKind.UPSERT, changed))
+            space_id, parent_id = _values_space(tracked, new)
+            pending.updates.append(_Planned(tracked, key, SyncOpKind.UPSERT, changed, space_id, parent_id))
 
 
 _capture = ChangeCapture()
@@ -260,7 +305,8 @@ def _orm_changes(session: Session, pending: _Pending) -> list[_Planned]:
                 continue
         if tracked in (THUMBNAIL, THUMBNAIL_PACK) and not _is_remote_thumbnail_blob(session, obj.blob_ref_id):
             continue
-        planned.append(_Planned(tracked, key, SyncOpKind.UPSERT, _full_fields(session, tracked, obj)))
+        fields = _full_fields(session, tracked, obj)
+        planned.append(_Planned(tracked, key, SyncOpKind.UPSERT, fields, *_row_space(tracked, obj)))
 
     for obj in list(session.dirty):
         if isinstance(obj, BlobPartModel):
@@ -275,7 +321,7 @@ def _orm_changes(session: Session, pending: _Pending) -> list[_Planned]:
             handled_blobs.add(key)
         fields = _update_fields(session, tracked, obj)
         if fields:
-            planned.append(_Planned(tracked, key, SyncOpKind.UPSERT, fields))
+            planned.append(_Planned(tracked, key, SyncOpKind.UPSERT, fields, *_row_space(tracked, obj)))
 
     for obj in list(session.deleted):
         if isinstance(obj, BlobPartModel):
@@ -295,7 +341,7 @@ def _orm_changes(session: Session, pending: _Pending) -> list[_Planned]:
             session, _committed(obj, "blob_ref_id")
         ):
             continue
-        planned.append(_deletion(tracked, key))
+        planned.append(_deletion(tracked, key, *_row_space(tracked, obj, deleted=True)))
 
     pending.parts_touched.update(parts_parents - handled_blobs)
     return planned
@@ -356,13 +402,12 @@ def _update_fields(session: Session, tracked: TrackedModel, obj: Any) -> dict[st
     return changed
 
 
-def _deletion(tracked: TrackedModel, key: str) -> _Planned:
+def _deletion(tracked: TrackedModel, key: str, space_id: str | None, parent_id: str | None = None) -> _Planned:
     if tracked is ALBUM_ITEM:
         album_id, _, asset_id = key.partition(":")
-        return _Planned(
-            tracked, key, SyncOpKind.UPSERT, {REMOVED_FIELD: True, "album_id": album_id, "asset_id": asset_id}
-        )
-    return _Planned(tracked, key, SyncOpKind.PURGE, {})
+        fields = {REMOVED_FIELD: True, "album_id": album_id, "asset_id": asset_id}
+        return _Planned(tracked, key, SyncOpKind.UPSERT, fields, space_id, parent_id)
+    return _Planned(tracked, key, SyncOpKind.PURGE, {}, space_id, parent_id)
 
 
 def _pending_deletes(session: Session, pending: _Pending, planned: list[_Planned]) -> list[_Planned]:
@@ -370,10 +415,10 @@ def _pending_deletes(session: Session, pending: _Pending, planned: list[_Planned
     deletions: list[_Planned] = []
     for table, keys in pending.deleted.items():
         tracked = BY_TABLE[table]
-        for key, backend in sorted(keys.items()):
-            if tracked is BLOB and backend != TELEGRAM_BACKEND:
+        for key, deleted in sorted(keys.items()):
+            if tracked is BLOB and deleted.backend != TELEGRAM_BACKEND:
                 continue
-            deletions.append(_deletion(tracked, key))
+            deletions.append(_deletion(tracked, key, deleted.space_id))
             if tracked is BLOB:
                 pending.parts_touched.discard(key)
                 pending.full_blobs.discard(key)
@@ -396,7 +441,7 @@ def _pending_blob_updates(session: Session, pending: _Pending, planned: list[_Pl
                 "asset_id": blob.asset_id,
                 "kind": blob.kind,
             }
-        updates.append(_Planned(BLOB, blob_id, SyncOpKind.UPSERT, fields))
+        updates.append(_Planned(BLOB, blob_id, SyncOpKind.UPSERT, fields, blob.space_id or PERSONAL_SPACE_ID))
     return updates
 
 
@@ -425,6 +470,77 @@ def _committed(obj: Any, attribute: str) -> Any:
     return getattr(obj, attribute)
 
 
+# Spaces
+
+
+def _own_space_column(tracked: TrackedModel) -> InstrumentedAttribute[str] | None:
+    column = getattr(tracked.model, "space_id", None)
+    return column if isinstance(column, InstrumentedAttribute) else None
+
+
+def _parent_column(tracked: TrackedModel) -> InstrumentedAttribute[Any] | None:
+    parent = _PARENTS.get(tracked.entity)
+    return getattr(tracked.model, tracked.columns[parent[1]]) if parent is not None else None
+
+
+def _row_space(tracked: TrackedModel, obj: Any, *, deleted: bool = False) -> tuple[str | None, str | None]:
+    """(space_id, parent_id) of an ORM row; a deleted row's committed values. A pending insert without a
+    `space_id` yet gets the column default (personal) at flush."""
+    parent = _PARENTS.get(tracked.entity)
+    if parent is not None:
+        attribute = tracked.columns[parent[1]]
+        parent_id = _committed(obj, attribute) if deleted else getattr(obj, attribute)
+        return None, (str(parent_id) if parent_id else None)
+    if _own_space_column(tracked) is not None:
+        space_id = _committed(obj, "space_id") if deleted else obj.space_id
+        return space_id or PERSONAL_SPACE_ID, None
+    return PERSONAL_SPACE_ID, None
+
+
+def _values_space(tracked: TrackedModel, values: dict[str, Any]) -> tuple[str | None, str | None]:
+    """(space_id, parent_id) of a row read by the bulk DML helpers (`_as_dict`)."""
+    parent = _PARENTS.get(tracked.entity)
+    if parent is not None:
+        parent_id = values.get(parent[1])
+        return None, (str(parent_id) if parent_id else None)
+    return values.get(_SPACE) or PERSONAL_SPACE_ID, None
+
+
+def _resolve_spaces(session: Session, planned: list[_Planned]) -> list[tuple[str, _Planned]]:
+    """Each op with its space; child rows take their parent's (one query per parent table)."""
+    wanted: dict[type[Any], set[str]] = {}
+    for item in planned:
+        if item.space_id is None and item.parent_id is not None:
+            wanted.setdefault(_PARENTS[item.tracked.entity][0], set()).add(item.parent_id)
+    found = {model: _parent_spaces(session, model, ids) for model, ids in wanted.items()}
+    routed: list[tuple[str, _Planned]] = []
+    for item in planned:
+        space_id = item.space_id
+        if space_id is None and item.parent_id is not None:
+            space_id = found[_PARENTS[item.tracked.entity][0]].get(item.parent_id)
+        routed.append((space_id or PERSONAL_SPACE_ID, item))
+    return routed
+
+
+def _parent_spaces(session: Session, model: type[Any], ids: set[str]) -> dict[str, str]:
+    """Space of each parent row: pending inserts and loaded rows of the session first, then the database."""
+    spaces: dict[str, str] = {}
+    for obj in session.new:
+        if type(obj) is model and obj.id in ids:
+            spaces[obj.id] = obj.space_id or PERSONAL_SPACE_ID
+    mapper = inspect(model)
+    for parent_id in ids - spaces.keys():
+        obj = session.identity_map.get(mapper.identity_key_from_primary_key((parent_id,)))
+        loaded = inspect(obj).dict.get("space_id") if obj is not None else None
+        if loaded:
+            spaces[parent_id] = loaded
+    missing = sorted(ids - spaces.keys())
+    for start in range(0, len(missing), 500):
+        statement = select(model.id, model.space_id).where(model.id.in_(missing[start : start + 500]))
+        spaces.update({str(row[0]): row[1] for row in session.execute(statement).all() if row[1]})
+    return spaces
+
+
 # Bulk DML helpers
 
 
@@ -447,26 +563,49 @@ def _select_values(session: Session, column: Any, where: Any) -> set[str]:
     return {str(value) for value in session.scalars(statement) if value is not None}
 
 
-def _bulk_delete_keys(session: Session, tracked: TrackedModel, where: Any) -> dict[str, Any]:
-    columns = (*_key_columns(tracked), *((BlobRefModel.backend,) if tracked is BLOB else ()))
-    statement = select(*columns)
+def _bulk_delete_keys(session: Session, tracked: TrackedModel, where: Any) -> dict[str, _Deleted]:
+    """Keys a bulk delete is about to remove, with each row's backend and space (read before it runs)."""
+    keys = _key_columns(tracked)
+    extra = _extra_columns(tracked)
+    parent = _parent_column(tracked)
+    statement = select(*keys, *extra.values(), *(() if parent is None else (parent,)))
     if where is not None:
         statement = statement.where(where)
-    with session.no_autoflush:
-        rows = session.execute(statement).all()
-    return {_row_key(tracked, row): (row[-1] if tracked is BLOB else None) for row in rows}
+    rows = session.execute(statement).all()
+    parents: dict[str, str] = {}
+    if parent is not None:
+        ids = {str(row[-1]) for row in rows if row[-1] is not None}
+        parents = _parent_spaces(session, _PARENTS[tracked.entity][0], ids) if ids else {}
+    deleted: dict[str, _Deleted] = {}
+    for row in rows:
+        values = dict(zip(extra, row[len(keys) : len(keys) + len(extra)], strict=True))
+        if parent is not None:
+            space_id = parents.get(str(row[-1])) if row[-1] is not None else None
+        else:
+            space_id = values.get(_SPACE)
+        deleted[_row_key(tracked, row)] = _Deleted(values.get(_BACKEND), space_id or PERSONAL_SPACE_ID)
+    return deleted
+
+
+def _extra_columns(tracked: TrackedModel) -> dict[str, Any]:
+    """Local columns the bulk helpers read besides synced fields: a blob's backend, the row's own space."""
+    extra: dict[str, Any] = {}
+    if tracked is BLOB:
+        extra[_BACKEND] = BlobRefModel.backend
+    space = _own_space_column(tracked)
+    if space is not None:
+        extra[_SPACE] = space
+    return extra
 
 
 def _synced_columns(tracked: TrackedModel) -> tuple[Any, ...]:
     columns = tuple(getattr(tracked.model, attribute) for attribute in tracked.columns.values())
-    return (*columns, BlobRefModel.backend) if tracked is BLOB else columns
+    return (*columns, *_extra_columns(tracked).values())
 
 
 def _as_dict(tracked: TrackedModel, row: Any, offset: int) -> dict[str, Any]:
-    values = dict(zip(tracked.columns, row[offset : offset + len(tracked.columns)], strict=True))
-    if tracked is BLOB:
-        values["_backend"] = row[-1]
-    return values
+    names = (*tracked.columns, *_extra_columns(tracked))
+    return dict(zip(names, row[offset : offset + len(names)], strict=True))
 
 
 def _bulk_rows(session: Session, tracked: TrackedModel, where: Any) -> dict[str, dict[str, Any]]:

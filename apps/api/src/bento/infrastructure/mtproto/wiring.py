@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from bento.adapters.db.clock import SystemClock
 from bento.adapters.db.engine import session_scope
-from bento.adapters.db.models import SyncStateModel
+from bento.adapters.db.models import SpaceSyncStateModel
 from bento.adapters.jobs import SQLiteJobQueue
 from bento.adapters.media.catalog import SQLiteBlobRefCatalog
 from bento.adapters.repositories.devices import SQLiteDeviceRepository
@@ -32,9 +32,11 @@ from bento.adapters.storage.telegram_vault_blob_store import MIB, SQLiteUploadSe
 from bento.adapters.sync.store import SQLiteSyncStateStore
 from bento.adapters.telegram_mtproto.vault_state import SQLiteStorageBackendPreference, SQLiteVaultUsage
 from bento.application.account import AccountService
+from bento.application.spaces import SpaceSessions
 from bento.application.vault import LAYOUT_KEY, DeviceDescription, TelegramPorts, VaultService
 from bento.domain.devices import DevicePlatform
 from bento.domain.errors import TelegramNotAvailableError
+from bento.domain.spaces import PERSONAL_SPACE_ID
 from bento.infrastructure.db.engine import create_app_session_factory
 from bento.infrastructure.runtime import TelegramRuntime, get_telegram_runtime
 from bento.infrastructure.settings import Settings, settings_database_path
@@ -45,6 +47,7 @@ _lock = threading.RLock()
 _key_stores: dict[str, KeyStorePort] = {}
 _session_factories: dict[str, sessionmaker[Session]] = {}
 _vault_sessions: dict[tuple[str, ...], VaultService] = {}
+_space_sessions: dict[tuple[str, ...], SpaceSessions] = {}
 _account_services: dict[tuple[str, ...], AccountService] = {}
 _singletons: dict[str, object] = {}
 
@@ -126,6 +129,17 @@ def vault_session(settings: Settings) -> VaultService:
         return service
 
 
+def space_sessions(settings: Settings) -> SpaceSessions:
+    """The mounted spaces over `vault_session` (Stage 32: the personal space only)."""
+    cache_key = _cache_key(settings)
+    with _lock:
+        spaces = _space_sessions.get(cache_key)
+        if spaces is None:
+            spaces = SpaceSessions(vault_session(settings))
+            _space_sessions[cache_key] = spaces
+        return spaces
+
+
 def account_service(settings: Settings) -> AccountService:
     cache_key = _cache_key(settings)
     with _lock:
@@ -163,7 +177,7 @@ def remote_blob_store(settings: Settings) -> TelegramVaultBlobStore | None:
     sessions = session_factory(settings)
     clock = SystemClock()
     return TelegramVaultBlobStore(
-        vault=vault_session(settings),
+        spaces=space_sessions(settings),
         parts=runtime.parts,
         cipher=blob_cipher(),
         sessions=SQLiteUploadSessionStore(sessions),
@@ -178,7 +192,7 @@ def vault_installed(settings: Settings) -> bool:
     """A layout is stored and the key store holds a keyring and a Telegram session."""
     try:
         with session_scope(session_factory(settings)) as session:
-            if session.get(SyncStateModel, LAYOUT_KEY) is None:
+            if session.get(SpaceSyncStateModel, (PERSONAL_SPACE_ID, LAYOUT_KEY)) is None:
                 return False
     except SQLAlchemyError:
         return False
@@ -211,6 +225,7 @@ def reset() -> None:
         _key_stores.clear()
         _session_factories.clear()
         _vault_sessions.clear()
+        _space_sessions.clear()
         _account_services.clear()
         _singletons.clear()
 

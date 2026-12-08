@@ -11,6 +11,7 @@ from bento.application.backup import UNSET
 from bento.domain.backup import BackupPolicy, BackupSource, BackupSuggestion
 from bento.domain.errors import BackupSourceInvalidError, DomainError
 from bento.domain.jobs import JobType
+from bento.domain.spaces import PERSONAL_SPACE_ID, resolve_space
 from bento.interfaces.http.routes_content import error_response, pipeline
 
 router = APIRouter()
@@ -28,6 +29,8 @@ class BackupSourceCreateRequest(BaseModel):
     label: str | None = Field(default=None, max_length=255)
     since_ms: int | None = Field(default=None, ge=0, le=_MAX_SINCE_MS)
     one_shot: bool = False
+    space_id: str | None = Field(default=None, max_length=64)
+    """The space new files go to; only `personal` until shared spaces ship."""
 
 
 class BackupImportOnceRequest(BaseModel):
@@ -40,6 +43,7 @@ class BackupSourcePatchRequest(BaseModel):
     label: str | None = Field(default=None, max_length=255)
     # Present with null = back up everything again; absent = unchanged.
     since_ms: int | None = Field(default=None, ge=0, le=_MAX_SINCE_MS)
+    space_id: str | None = Field(default=None, max_length=64)
 
 
 class BackupPolicyPatchRequest(BaseModel):
@@ -63,6 +67,7 @@ class FreeUpSpaceConfirmRequest(BaseModel):
 
 class BackupSourceResponse(BaseModel):
     id: str
+    space_id: str = PERSONAL_SPACE_ID
     kind: str
     bucket_id: str | None
     bucket_kind: str | None
@@ -163,6 +168,7 @@ async def list_backup_sources(request: Request) -> BackupSourcesResponse | JSONR
 @router.post("/backup/sources", response_model=BackupSourceResponse)
 async def add_backup_source(request: Request, body: BackupSourceCreateRequest) -> BackupSourceResponse | JSONResponse:
     try:
+        resolve_space(body.space_id)
         backup = pipeline(request).backup
         if body.kind == "media_store":
             if not body.bucket_id:
@@ -189,6 +195,7 @@ async def update_backup_source(
     source_id: str, request: Request, body: BackupSourcePatchRequest
 ) -> BackupSourceResponse | JSONResponse:
     try:
+        resolve_space(body.space_id)
         since = body.since_ms if "since_ms" in body.model_fields_set else UNSET
         source = await pipeline(request).backup.update_source(
             source_id, enabled=body.enabled, label=body.label, since_ms=since
@@ -354,6 +361,7 @@ def _suggestion(item: BackupSuggestion) -> BackupSuggestionResponse:
 def _source(source: BackupSource) -> BackupSourceResponse:
     return BackupSourceResponse(
         id=source.id,
+        space_id=source.space_id,
         kind=source.kind.value,
         bucket_id=source.bucket_id,
         bucket_kind=source.bucket_kind.value if source.bucket_kind is not None else None,
