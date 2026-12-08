@@ -4,6 +4,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -29,9 +30,11 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      android: ${{ github.event_name != 'pull_request' || steps.filter.outputs.android == 'true' }}
+      android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.android == 'true' }}
+      api: ${{ steps.filter.outputs.api == 'true' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: filter
@@ -41,12 +44,13 @@ jobs:
           filters: |
             android:
               - 'apps/android/**'
-              - 'apps/api/src/**'
-              - 'apps/api/pyproject.toml'
-              - 'apps/api/uv.lock'
               - 'apps/web/src/styles/tokens.css'
               - '.github/actions/android-setup/**'
               - '.github/workflows/ci.yml'
+            api:
+              - 'apps/api/src/**'
+              - 'apps/api/pyproject.toml'
+              - 'apps/api/uv.lock'
 
   lint:
     name: Lint
@@ -91,8 +95,6 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
-      - name: ffmpeg
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
       - run: uv sync --project apps/api --frozen --extra dev --extra desktop
       - name: pytest
         working-directory: apps/api
@@ -213,7 +215,12 @@ jobs:
   android:
     name: Android
     needs: changes
-    if: needs.changes.outputs.android == 'true'
+    # On push to main, android.yml already runs the fuller Android superset; skip here to avoid duplicate runs.
+    # Draft pull requests also skip Android until marked ready for review (ready_for_review re-triggers CI).
+    if: >-
+      github.event_name != 'push' &&
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+      (needs.changes.outputs.android == 'true' || needs.changes.outputs.api == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -226,9 +233,12 @@ jobs:
         uses: ./.github/actions/android-setup
         with:
           uv-version: ${{ env.UV_VERSION }}
+          lfs: ${{ needs.changes.outputs.android == 'true' && 'true' || 'false' }}
       - name: Generator tests
+        if: needs.changes.outputs.android == 'true'
         run: npm test --prefix apps/android/scripts
       - name: Drift, ktlint, detekt, unit and screenshot tests, debug build
+        if: needs.changes.outputs.android == 'true'
         working-directory: apps/android
         env:
           BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
@@ -237,11 +247,21 @@ jobs:
           :core:designsystem:verifyBentoGenerated :core:api:checkOpenApiDrift
           ktlintCheck detekt testDebugUnitTest verifyRoborazziDebug :app:assembleDebug
           -PbentoBuildPython="$BUILD_PYTHON"
+      - name: API-coupled Android checks (OpenAPI drift, api/engine unit tests, debug build)
+        if: needs.changes.outputs.android != 'true'
+        working-directory: apps/android
+        env:
+          BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
+        run: >-
+          ./gradlew --console=plain
+          :core:api:checkOpenApiDrift :core:api:testDebugUnitTest :core:engine:testDebugUnitTest :app:assembleDebug
+          -PbentoBuildPython="$BUILD_PYTHON"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-reports
           retention-days: 7
+          if-no-files-found: ignore
           path: |
             apps/android/**/build/reports
             apps/android/**/build/outputs/roborazzi

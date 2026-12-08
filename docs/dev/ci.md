@@ -15,7 +15,7 @@ Run times are not documented here: look at a recent run on the
 | CI | `ci.yml` | every pull request, every push to `main`, manual | yes, through `CI result` |
 | Android | `android.yml` | pushes to `main` that touch Android or the backend, weekly, manual | no |
 | Android Journeys | `android-journeys.yml` | pushes to `main` that touch Android or the backend, manual | no |
-| Desktop native | `desktop-native.yml` | pull requests and pushes that touch desktop packaging or the backend, weekly, manual | no |
+| Desktop native | `desktop-native.yml` | pull requests and pushes that touch desktop packaging, CLI or runtime backend code, weekly, manual | no |
 | Release build | `release-build.yml` | manual only, dispatched on a `v*` tag | no |
 | CodeQL | `codeql.yml` | pull requests, pushes to `main`, weekly | no |
 | Scorecard | `scorecard.yml` | weekly and on pushes to `main` | no |
@@ -51,15 +51,29 @@ It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
 | `DCO` | pull requests only: every commit has a `Signed-off-by` line (bot commits are exempt) | `git rebase --signoff main` adds missing lines |
 | `CI result` | aggregates the jobs above | none |
 
-`Android` runs only when the change touches Android, the backend or the design tokens, and always on `main`. A job
-that is skipped because nothing it covers changed counts as passing in `CI result`.
+`Android` is path-scoped on pull requests and skipped on pushes to `main` (where `android.yml` already runs the
+fuller superset):
+
+- Pull requests touching Android, design tokens, `.github/actions/android-setup` or `ci.yml` (and manual dispatches)
+  pull the Git LFS screenshot goldens and run the full fast Android check above.
+- Pull requests touching only `apps/api/src/**`, `pyproject.toml` or `uv.lock` skip Git LFS and run only the
+  API-coupled Android checks (`:core:api:checkOpenApiDrift`, `:core:api:testDebugUnitTest`,
+  `:core:engine:testDebugUnitTest` and `:app:assembleDebug`).
+- All other pull requests, draft pull requests (until marked ready for review) and pushes to `main` skip `Android`; a
+  skipped job counts as passing in `CI result` (GitHub blocks merging drafts natively, and `ready_for_review` re-runs
+  CI with `Android` enabled).
 
 ### Android (`android.yml`)
 
-The fuller Android check, still without an emulator: the build-logic tests, `check` (Android lint included), and
-debug, unsigned release and instrumented-test builds for both ABIs. Local equivalent:
-`scripts/local-ci.sh --android-full`. The emulator journeys run in `android-journeys.yml` (and locally via
-`--journeys`); benchmarks (`--benchmarks`) run only locally.
+The fuller Android check, still without an emulator, split into two parallel jobs:
+
+- `checks` (with Git LFS goldens): generator tests, build-logic tests, `check` (Android lint included) and
+  design-system lint tests.
+- `assemble` (without Git LFS): debug, unsigned release and instrumented-test APKs for both ABIs (`arm64-v8a`,
+  `x86_64`).
+
+Local equivalent: `scripts/local-ci.sh --android-full`. The emulator journeys run in `android-journeys.yml` (and
+locally via `--journeys`); benchmarks (`--benchmarks`) run only locally.
 
 ### Android Journeys (`android-journeys.yml`)
 
@@ -73,9 +87,14 @@ directly through `adb install` and `am instrument` without Gradle; the four feat
 
 ### Desktop native (`desktop-native.yml`)
 
-Unsigned desktop packages on linux-x64, windows-x64, macos-x64 and macos-arm64, each with the backend, web and
-desktop tests and a smoke test of the packaged app. It catches PyInstaller hidden imports and Windows or macOS path
-problems that a Linux machine cannot. Local equivalent for linux-x64: `scripts/local-ci.sh --desktop-native`.
+Unsigned desktop packages on `linux-x64`, `windows-x64`, `macos-x64` and `macos-arm64`, each with the desktop tests,
+PyInstaller sidecar, Electron Forge makers, a smoke test of the packaged app and artifact verification. Draft pull
+requests skip this workflow until marked ready for review (`ready_for_review`). On ready pull
+requests and pushes to `main` (scoped to `apps/desktop`, packaging, scripts, CLI, desktop sidecar and runtime backend
+paths), it runs the OS-sensitive, CLI, runtime and packaging backend tests; the weekly schedule and manual dispatches
+run the full cross-OS backend test suite. OS-independent web tests stay in `ci.yml`. It catches PyInstaller hidden
+imports and Windows or macOS path problems that a Linux machine cannot. Local equivalent for `linux-x64`:
+`scripts/local-ci.sh --desktop-native`.
 
 ### Release build (`release-build.yml`)
 
