@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from sqlalchemy import Select, desc, select
+from sqlalchemy import Select, desc, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from bento.adapters.db.engine import session_scope
@@ -32,6 +32,19 @@ class SQLiteBlobRefCatalog:
         with session_scope(self._session_factory) as session:
             model = session.get(BlobRefModel, blob_id)
             return blob_ref_from_model(model) if model is not None else None
+
+    async def pin_cipher_header(self, blob_id: str, cipher_header_sha256: str) -> bool:
+        """Backfill the header digest of a ref synced before the field existed; a set digest is never replaced.
+
+        Runs on the connection, below the ORM, so sync capture does not turn this local check into a `blob` op.
+        """
+        statement = (
+            update(BlobRefModel)
+            .where(BlobRefModel.id == blob_id, BlobRefModel.cipher_header_sha256.is_(None))
+            .values(cipher_header_sha256=cipher_header_sha256)
+        )
+        with session_scope(self._session_factory) as session:
+            return session.connection().execute(statement).rowcount > 0
 
     async def latest_for_asset(self, asset_id: str, kind: BlobKind) -> BlobRef | None:
         statement: Select[tuple[BlobRefModel]] = (

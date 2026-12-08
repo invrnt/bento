@@ -90,8 +90,13 @@ export class PairingRoom extends DurableObject<Env> {
     }
 
     const { 0: client, 1: server } = new WebSocketPair();
+    const now = Date.now();
     let rejection: ErrorCode | null;
-    if (!this.countAttempt(Date.now())) {
+    if (mode === "open" && this.roomIsTaken(now)) {
+      // Opening a taken nameplate cannot create a room or guess a code, so it is free: anyone who knows the
+      // nameplate could otherwise spend the joiner's budget and make the real join fail with `rate_limited`.
+      rejection = "nameplate_taken";
+    } else if (!this.countAttempt(now)) {
       // An opener simply picks another nameplate; a joiner has to wait.
       rejection = mode === "open" ? "nameplate_taken" : "rate_limited";
     } else {
@@ -322,6 +327,12 @@ export class PairingRoom extends DurableObject<Env> {
       return;
     }
     await this.ctx.storage.setAlarm(attempts.started_at + NAMEPLATE_ATTEMPT_WINDOW_MS);
+  }
+
+  /** A room (live or burned) holds the nameplate until it expires. */
+  private roomIsTaken(now: number): boolean {
+    const state = this.readState();
+    return state !== undefined && now < state.expires_at;
   }
 
   /** Counts one connection attempt; false once this window's budget is spent (not counted then). */

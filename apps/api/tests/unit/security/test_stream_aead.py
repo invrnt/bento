@@ -318,6 +318,7 @@ def test_legacy_v1_files_stay_decryptable(tmp_path: Path) -> None:
 
         digest = await cipher.decrypt_file(Path(encrypted), tmp_path / "out", keyring=_keyring())
         assert digest == hashlib.sha256(content).hexdigest()
+        assert await cipher.read_header_digest(Path(encrypted)) is None  # no v2 header to pin
         assert (tmp_path / "out").read_bytes() == content
 
         with pytest.raises(ValidationFailedError, match="key is not available"):
@@ -440,6 +441,7 @@ def test_expected_header_digest_is_checked_before_any_segment(tmp_path: Path) ->
     data = ciphertext.read_bytes()
     digest = cipher.header_digest(params)
     assert digest == b64url_encode(hashlib.sha256(data[:HEADER_SIZE]).digest())
+    assert asyncio.run(cipher.read_header_digest(ciphertext)) == digest
 
     async def read(offset: int, length: int) -> bytes:
         return data[offset : offset + length]
