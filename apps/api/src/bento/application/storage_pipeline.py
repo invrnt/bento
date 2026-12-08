@@ -8,7 +8,6 @@ previews that are waiting together go up in albums of up to 10 (`upload_many`), 
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
 import random
 from collections.abc import Callable, Sequence
@@ -28,6 +27,7 @@ from bento.domain.errors import (
     VaultLockedError,
     VaultNotFoundError,
 )
+from bento.domain.file_io import sha256_file
 from bento.domain.jobs import Job, JobStatus, JobType
 from bento.domain.storage import UPLOADABLE_KINDS, BlobKind, BlobRef, StorageBackend
 from bento.domain.telegram import ALBUM_MAX_DOCUMENTS
@@ -391,7 +391,7 @@ def _uploadable(blob_ref: BlobRef) -> bool:
 
 
 async def _upload_metadata(blob_ref: BlobRef, asset: AssetMetadata, path: Path) -> AssetMetadata:
-    sha256 = blob_ref.sha256 or await asyncio.to_thread(_sha256_file, path)
+    sha256 = blob_ref.sha256 or await asyncio.to_thread(sha256_file, path)
     if blob_ref.kind == BlobKind.ORIGINAL:
         return replace(asset, size_bytes=blob_ref.size_bytes, sha256=sha256)
     is_webp = blob_ref.object_key.lower().endswith(".webp") or path.suffix.lower() == ".webp"
@@ -410,14 +410,6 @@ async def _delete_orphan(store: RemoteBlobStorePort, remote_ref: BlobRef) -> Non
         await store.delete_ref(remote_ref)
     except DomainError as exc:
         LOGGER.warning("Could not delete orphaned remote blob %s: %s", remote_ref.id, exc.code)
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _is_offline(exc: Exception) -> bool:

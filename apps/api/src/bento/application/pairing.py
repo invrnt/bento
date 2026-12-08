@@ -54,6 +54,7 @@ from bento.domain.pairing import (
 )
 from bento.domain.security import DeviceIdentity, VaultKeyring
 from bento.domain.sync import SyncMessageKind, SyncMessageRef
+from bento.domain.sync_codec import b64url_encode
 from bento.domain.vault import VaultHeader, VaultLayout, VaultState, VaultStatus, canonical_json
 from bento.ports.device import NotifierPort, pairing_request
 from bento.ports.pairing import DeviceRepositoryPort, PairingChannelPort, PairingRelayPort
@@ -120,11 +121,6 @@ def pairing_error(code: str) -> PairingError:
 
 
 # Encoding helpers ---------------------------------------------------------------------------------
-
-
-def b64url_encode(data: bytes) -> str:
-    """Unpadded URL-safe base64, the encoding of every binary value in pairing messages and device rows."""
-    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
 
 
 def b64url_decode(value: object, *, max_bytes: int) -> bytes:

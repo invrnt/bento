@@ -7,6 +7,7 @@ from bento.adapters.db.engine import session_scope
 from bento.adapters.db.models import AlbumAssetModel, AlbumModel
 from bento.adapters.repositories.ids import new_id
 from bento.adapters.repositories.mappers import album_from_model, album_to_model
+from bento.adapters.repositories.pagination import decode_offset_cursor
 from bento.domain.photos import Album
 
 
@@ -35,7 +36,7 @@ class SQLiteAlbumRepository:
             _replace_album_assets(session, album)
 
     async def list(self, *, cursor: str | None = None, limit: int = 50) -> tuple[tuple[Album, ...], str | None]:
-        offset = _decode_cursor(cursor)
+        offset = decode_offset_cursor(cursor)
         with session_scope(self._session_factory) as session:
             models = list(
                 session.scalars(
@@ -62,13 +63,3 @@ def _replace_album_assets(session: Session, album: Album) -> None:
     session.execute(delete(AlbumAssetModel).where(AlbumAssetModel.album_id == album.id))
     for asset_id in sorted(album.asset_ids):
         session.add(AlbumAssetModel(album_id=album.id, asset_id=asset_id, created_at=album.updated_at))
-
-
-def _decode_cursor(cursor: str | None) -> int:
-    if cursor is None:
-        return 0
-    try:
-        value = int(cursor)
-    except ValueError:
-        return 0
-    return max(value, 0)

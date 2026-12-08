@@ -22,6 +22,7 @@ from bento.adapters.media.video_tags import FfprobeVideoTagReader, VideoTagReade
 from bento.adapters.media.xmp import XMP_SCAN_BYTES, detect_motion_photo, parse_xmp_facts, read_xmp_packet
 from bento.domain.assets import MediaSubtype
 from bento.domain.exif import summarize_exif
+from bento.domain.file_io import IO_CHUNK_BYTES
 from bento.domain.filenames import sanitize_filename
 from bento.domain.photo_time import CaptureEvidence
 from bento.ports.ingestion import UNSET_UPLOADED_AT, ExtractedUploadMetadata
@@ -208,7 +209,7 @@ def _file_size_sha256_head(path: Path) -> tuple[int, str, bytes]:
     size = 0
     head = bytearray()
     with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
+        while chunk := handle.read(IO_CHUNK_BYTES):
             if len(head) < XMP_SCAN_BYTES:
                 head.extend(chunk[: XMP_SCAN_BYTES - len(head)])
             size += len(chunk)

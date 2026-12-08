@@ -42,6 +42,7 @@ from bento.adapters.fake_telegram.options import FakeTelegramOptions
 from bento.domain import errors as domain_errors
 from bento.domain.account import TelegramAccount
 from bento.domain.errors import DomainError, StorageUnavailableError
+from bento.domain.file_io import IO_CHUNK_BYTES
 from bento.domain.storage import StorageBackend
 from bento.domain.telegram import TelegramChatKind, TelegramMediaKind
 
@@ -283,7 +284,7 @@ def make_http_server(directory: Path | str, *, host: str = "127.0.0.1", port: in
             self.send_header("Content-Length", str(size))
             self.end_headers()
             with path.open("rb") as handle:
-                while chunk := handle.read(1024 * 1024):
+                while chunk := handle.read(IO_CHUNK_BYTES):
                     self.wfile.write(chunk)
 
         def _send(self, status: int, payload: dict[str, Any]) -> None:
@@ -346,7 +347,7 @@ class RemoteFakeTelegramCloud:
                     payload = json.loads(response.read())
                     raise _decode_error(payload["error"])
                 with staged.open("wb") as handle:
-                    while chunk := response.read(1024 * 1024):
+                    while chunk := response.read(IO_CHUNK_BYTES):
                         handle.write(chunk)
             os.replace(staged, target)
         except urllib.error.URLError:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -23,6 +24,12 @@ class OCRBlock:
     text: str
     page_number: int | None = None
     confidence: float | None = None
+
+
+def ocr_block_id(asset_id: str, source_ref: str, index: int) -> str:
+    """Stable id of the `index`-th OCR block read from `source_ref`, so re-running OCR overwrites the same rows."""
+    digest = hashlib.sha1(f"{asset_id}:{source_ref}:{index}".encode(), usedforsecurity=False).hexdigest()[:16]
+    return f"ocr_{digest}"
 
 
 @dataclass(frozen=True, slots=True)

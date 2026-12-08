@@ -9,7 +9,6 @@ safely extracts it into `<data_dir>/runtimes/<addon_id>/`, and marks it executab
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import importlib.util
 import json
 import logging
@@ -25,6 +24,8 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
+
+from bento.domain.file_io import sha256_file
 
 if TYPE_CHECKING:
     import httpx
@@ -145,14 +146,6 @@ def _parse_sha256sums(text: str) -> dict[str, str]:
         if digest is not None:
             result[name] = digest
     return result
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _safe_extract_tar(archive: Path, target_dir: Path) -> None:
@@ -310,7 +303,7 @@ class RuntimeAddonManager:
                             )
 
             self._live[addon_id] = replace(self._live[addon_id], state="verifying")
-            actual_sha256 = await asyncio.to_thread(_sha256_file, archive_path)
+            actual_sha256 = await asyncio.to_thread(sha256_file, archive_path)
             if actual_sha256.lower() != digest_expected:
                 raise RuntimeError("Downloaded addon failed SHA-256 verification")
 

@@ -7,6 +7,7 @@ from bento.adapters.db.engine import session_scope
 from bento.adapters.db.models import AssetModel, JobModel
 from bento.adapters.repositories.ids import new_id
 from bento.adapters.repositories.mappers import aware, job_from_model, job_to_model
+from bento.adapters.repositories.pagination import decode_offset_cursor
 from bento.domain.device import JobClass, JobDeferral, WaitReason
 from bento.domain.jobs import Job, JobStatus, JobType
 from bento.ports.jobs import JobBacklog
@@ -59,7 +60,7 @@ class SQLiteJobQueue:
             session.merge(job_to_model(job))
 
     async def list(self, *, cursor: str | None = None, limit: int = 50) -> tuple[tuple[Job, ...], str | None]:
-        offset = _decode_cursor(cursor)
+        offset = decode_offset_cursor(cursor)
         with session_scope(self._session_factory) as session:
             models = list(
                 session.scalars(
@@ -206,16 +207,6 @@ class SQLiteJobQueue:
             for job in woken:
                 session.merge(job_to_model(job))
         return len(woken)
-
-
-def _decode_cursor(cursor: str | None) -> int:
-    if cursor is None:
-        return 0
-    try:
-        value = int(cursor)
-    except ValueError:
-        return 0
-    return max(value, 0)
 
 
 def _deferred_condition(deferral: JobDeferral) -> ColumnElement[bool]:

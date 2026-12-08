@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
-import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -15,6 +14,7 @@ from bento.adapters.media.thumbhash import MAX_SIDE as THUMBHASH_MAX_SIDE
 from bento.adapters.media.thumbhash import rgba_to_thumbhash
 from bento.domain.assets import Asset, AssetKind
 from bento.domain.errors import UnsupportedMediaTypeError
+from bento.domain.file_io import sha256_file
 from bento.domain.storage import BlobKind
 from bento.ports.media import GeneratedMediaFile
 
@@ -349,7 +349,7 @@ def _generated_file(
         filename=filename,
         mime_type=mime_type,
         size_bytes=path.stat().st_size,
-        sha256=_sha256(path),
+        sha256=sha256_file(path),
         width=width,
         height=height,
         thumbhash=thumbhash,
@@ -401,14 +401,6 @@ def transcode_micro_webp(path: Path) -> tuple[bytes, int, int, Any] | None:
             return buf.getvalue(), width, height, PackFormat.WEBP
     except Exception:  # noqa: BLE001 - transcoding is an optimization; fall back to original bytes
         return None
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _safe_process_error(command: str, stderr: str) -> str:

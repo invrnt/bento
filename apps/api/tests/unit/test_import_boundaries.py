@@ -3,14 +3,27 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+# Runtime dependencies (apps/api/pyproject.toml) the domain must never import; it uses the standard library only.
 FORBIDDEN_PREFIXES = {
-    "aiogram",
+    "alembic",
+    "cryptography",
     "fastapi",
+    "httpx",
+    "onnxruntime",
+    "PIL",
     "pydantic",
+    "pydantic_settings",
+    "pypdfium2",
     "rapidocr",
+    "segno",
+    "spake2",
     "sqlalchemy",
     "sqlite_vec",
+    "starlette",
+    "telethon",
     "uvicorn",
+    "watchdog",
+    "websockets",
 }
 FORBIDDEN_NAMES = {"ffmpeg"}
 

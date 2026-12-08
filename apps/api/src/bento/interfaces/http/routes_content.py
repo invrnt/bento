@@ -13,11 +13,11 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from bento.application.content import AssetContentService, ContentSource
 from bento.domain.assets import MediaSubtype
 from bento.domain.errors import AssetNotFoundError, DomainError
+from bento.domain.file_io import IO_CHUNK_BYTES
 from bento.infrastructure.storage_pipeline import StoragePipelineComponents, get_storage_pipeline
 
 router = APIRouter()
 
-STREAM_CHUNK_BYTES = 1024 * 1024
 CONTENT_SECURITY_POLICY = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox"
 # Sent on every response that carries user file bytes, so a crafted file can never run as a page on the API origin.
 FILE_HARDENING_HEADERS = {"Content-Security-Policy": CONTENT_SECURITY_POLICY, "X-Content-Type-Options": "nosniff"}
@@ -174,7 +174,7 @@ async def _range_response(
     if request.method == "HEAD" or length == 0:
         return Response(status_code=status, headers=headers, media_type=media_type)
     try:
-        first = await content.read_source_range(source, base + start, min(STREAM_CHUNK_BYTES, length))
+        first = await content.read_source_range(source, base + start, min(IO_CHUNK_BYTES, length))
     except DomainError as exc:
         return error_response(request, exc)
     return StreamingResponse(
@@ -192,7 +192,7 @@ async def _stream(
     position = start + len(first)
     remaining = length - len(first)
     while remaining > 0 and first:
-        chunk = await content.read_source_range(source, position, min(STREAM_CHUNK_BYTES, remaining))
+        chunk = await content.read_source_range(source, position, min(IO_CHUNK_BYTES, remaining))
         if not chunk:
             break
         yield chunk

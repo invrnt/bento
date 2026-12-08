@@ -15,10 +15,9 @@ from bento.adapters.db.engine import session_scope
 from bento.adapters.db.models import AssetModel, BackupFileModel, BlobRefModel
 from bento.adapters.repositories.mappers import aware
 from bento.domain.backup import BackupFile, BackupFileState
+from bento.domain.file_io import IO_CHUNK_BYTES
 from bento.domain.filenames import sanitize_filename
 from bento.domain.storage import BlobKind, StorageBackend
-
-CHUNK = 1024 * 1024
 
 
 class LocalMediaStaging:
@@ -39,7 +38,7 @@ class LocalMediaStaging:
         digest = hashlib.sha256()
         try:
             with open(descriptor, "wb") as target:
-                while chunk := stream.read(CHUNK):
+                while chunk := stream.read(IO_CHUNK_BYTES):
                     digest.update(chunk)
                     target.write(chunk)
         except BaseException:

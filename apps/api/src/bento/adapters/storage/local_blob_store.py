@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import shutil
 import tempfile
 from pathlib import Path
 
 from bento.domain.assets import AssetMetadata
 from bento.domain.errors import StorageUnavailableError, ValidationFailedError
+from bento.domain.file_io import sha256_file
 from bento.domain.security import EncryptionMetadata, EncryptionMode
 from bento.domain.storage import BlobKind, BlobRef, StorageBackend
 
@@ -34,7 +34,7 @@ class LocalBlobStoreAdapter:
         if not source_path.is_file():
             raise StorageUnavailableError(StorageBackend.LOCAL.value)
 
-        actual_sha256 = await asyncio.to_thread(_sha256_file, source_path)
+        actual_sha256 = await asyncio.to_thread(sha256_file, source_path)
         if actual_sha256 != metadata.sha256:
             raise ValidationFailedError("Blob sha256 does not match metadata")
 
@@ -121,14 +121,6 @@ def _parse_blob_id(blob_id: str) -> tuple[BlobKind, str]:
 
 def _object_key(kind: BlobKind, sha256: str) -> Path:
     return Path("blobs") / kind.value / sha256[:2] / sha256[2:4] / sha256
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _copy_atomic(source_path: Path, target_path: Path) -> None:

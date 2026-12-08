@@ -20,6 +20,7 @@ from bento.adapters.db.models import (
     OCRBlockModel,
     ThumbnailModel,
 )
+from bento.adapters.repositories.pagination import decode_offset_cursor
 from bento.adapters.search.sqlite_fts import (
     DOCUMENT_TEXT_SOURCE,
     OCR_TEXT_SOURCE,
@@ -154,7 +155,7 @@ class CompositeSearchIndex(SearchIndexPort):
         lexical = lexical_query(query.text)
         effective = _effective_query(query, parsed)
         limit = max(min(effective.limit, 100), 1)
-        offset = _decode_cursor(effective.cursor)
+        offset = decode_offset_cursor(effective.cursor)
         candidate_limit = min(max(limit + offset + 25, limit * 3), 200)
         candidates: dict[tuple[SearchResultType, str], _Candidate] = {}
 
@@ -911,13 +912,3 @@ def _reason(reasons: set[str]) -> str:
     if not selected:
         return "Coincidio con la busqueda"
     return f"Coincidio por {' y '.join(selected[:3])}"
-
-
-def _decode_cursor(cursor: str | None) -> int:
-    if cursor is None:
-        return 0
-    try:
-        value = int(cursor)
-    except ValueError:
-        return 0
-    return max(value, 0)

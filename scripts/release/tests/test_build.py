@@ -311,13 +311,17 @@ class RunnerTest(TempDirTest):
 
 
 def load_addon_manager():
-    """The backend's addon manager (stdlib only), loaded by path so the backend package is not imported."""
+    """The backend's addon manager, loaded by path so the backend's third-party dependencies are not needed: it uses
+    the standard library plus `bento.domain` (stdlib only), which is put on the path."""
     import importlib.util
+    import sys
 
+    source = str(REPO / "apps/api/src")
+    if source not in sys.path:
+        sys.path.insert(0, source)
     path = REPO / "apps/api/src/bento/adapters/runtime/addon_manager.py"
     spec = importlib.util.spec_from_file_location("bento_addon_manager_under_test", path)
     module = importlib.util.module_from_spec(spec)
-    import sys
 
     sys.modules[spec.name] = module  # dataclasses resolve annotations through sys.modules
     spec.loader.exec_module(module)

@@ -16,12 +16,12 @@ checked again here so nothing outside the root is ever written or deleted.
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import json
 import os
 import shutil
 from pathlib import Path
 
+from bento.domain.file_io import sha256_file
 from bento.domain.smart_search import ModelFile, ModelFileRole, ModelSpec
 from bento.ports.models import InstalledModel
 
@@ -30,7 +30,6 @@ META_SUFFIX = ".part.meta"
 MARKER_SUFFIX = ".verified"
 LICENSE_NAME = "LICENSE"
 NOTICE_NAME = "NOTICE"
-_HASH_BLOCK = 4 * 1024 * 1024
 
 
 class FilesystemModelStore:
@@ -167,14 +166,6 @@ class FilesystemModelStore:
         if resolved != root and root not in resolved.parents:
             raise ValueError("Model path escapes the models directory")
         return path
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while block := handle.read(_HASH_BLOCK):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _size(path: Path) -> int:
