@@ -11,7 +11,7 @@
 
 ## Room lifecycle
 
-`mode` says whether the connection opens the room (`open`) or joins it (`join`). It defaults to `open` for `role=host` and `join` for `role=guest`, which is the original flow (host shows the code). `role=guest&mode=open` / `role=host&mode=join` is the reverse flow: the new device shows the code and an existing device scans it. The SPAKE2 roles never change; only who opens the room does. Any other `mode` value → `400`.
+`mode` says whether the connection opens the room (`open`) or joins it (`join`). It defaults to `open` for `role=host` and `join` for `role=guest`, the default relay flow (host shows the code). `role=guest&mode=open` / `role=host&mode=join` is the reverse flow: the new device shows the code and an existing device scans it. The SPAKE2 roles never change; only who opens the room does. Any other `mode` value → `400`.
 
 1. The opener must connect first. If the room is open, was used in the last 10 minutes, or the nameplate's connection budget is spent (§ Limits and abuse) → `nameplate_taken`.
 2. A joiner connecting to a room that is not open, or whose opener has the same role as the joiner (a host joining a host's room, a guest joining a guest's room) → `room_not_found`. A third connection → `room_full`.

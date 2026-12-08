@@ -2,7 +2,7 @@
 
 Audience: AI agents (Claude Code, Codex, etc.) acting for a person, power users, and headless machines (Debian/Ubuntu servers, Raspberry Pi, macOS, Windows). Typical request: "here are 40 photos and 3 PDFs, put them where they belong in my Bento". Whatever the CLI changes reaches every device of the person within seconds, because the vault and the sync log live in their Telegram account.
 
-The CLI is a thin client of the local Bento API (`bento` executable, `bento.interfaces.cli`). It contains no business rules: every rule stays in `application/` and is reached over HTTP. Runtime (profiles, daemon, discovery, auth, packaging) is in `architecture/cli-runtime.md`; new endpoints are in `api/cli-endpoints.md`.
+The CLI is a thin client of the local Bento API (`bento` executable, `bento.interfaces.cli`). It contains no business rules: every rule stays in `application/` and is reached over HTTP. Runtime (profiles, daemon, discovery, auth, packaging) is in `architecture/cli-runtime.md`; CLI-specific endpoints are in `api/cli-endpoints.md`.
 
 ## Principles
 

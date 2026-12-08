@@ -24,7 +24,7 @@ Use consistent JSON errors:
 ## HTTP Status Mapping
 
 - `400`: validation or unsupported operation.
-- `401/403`: reserved for future local auth.
+- `401/403`: local request guards (`api_token_required`, `desktop_origin_rejected`; see `cli-endpoints.md`).
 - `404`: missing asset, folder, album, job, space.
 - `409`: duplicate conflict, invalid move cycle, state conflict.
 - `413`: upload too large.
@@ -54,9 +54,7 @@ Use consistent JSON errors:
 - `validation_failed`
 - `settings_revision_conflict`
 - `settings_probe_failed`
-- `settings_restart_failed`
 - `settings_source_locked`
-- `secret_store_unavailable`
 - `smart_search_state_conflict` (`409`, `details: {state, event}`): the smart search action is not allowed in the current state (maps the domain's `illegal_smart_search_transition`).
 - `smart_search_no_space` (`409`, `details: {required_bytes, free_bytes}`): less free disk than the model size plus 10 %.
 - `invalid_model_spec` (`400`): unknown smart search model id, unsupported dimensions, or a malformed model manifest.

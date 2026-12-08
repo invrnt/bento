@@ -1,6 +1,6 @@
 # Telegram-First HTTP Contract
 
-All routes live under `/api`, use the existing error model (`api/error-model.md`), and never accept or return plaintext Telegram sessions, keyrings, private keys, or wrapping keys. The only secret ever returned is a freshly generated recovery code, exactly once, in the response that created it.
+All routes live under `/api`, use the standard error model (`api/error-model.md`), and never accept or return plaintext Telegram sessions, keyrings, private keys, or wrapping keys. The only secret ever returned is a freshly generated recovery code, exactly once, in the response that created it.
 
 QR payloads are returned as a matrix so the renderer draws them without third-party libraries or HTML injection:
 
@@ -138,16 +138,17 @@ Pairing sessions live in API memory; restarting the API cancels them.
 |---|---|---|---|
 | GET | `/backup/sources` | – | `{items: [BackupSource]}` |
 | POST | `/backup/sources` | `{path, label?}` | `BackupSource` (validates existing readable directory, not filesystem root, not inside data dir, no duplicates/overlaps) |
-| PATCH | `/backup/sources/{id}` | `{enabled?, label?}` | `BackupSource` |
+| PATCH | `/backup/sources/{id}` | `{enabled?, label?, since_ms?}` | `BackupSource` |
 | DELETE | `/backup/sources/{id}` | – | `{removed: true}` (never deletes uploaded files) |
 | POST | `/backup/sources/{id}/scan` | – | `BackupSource` |
-| GET | `/backup/suggestions` | – | `{items: [{path, label, kind: "pictures|documents|desktop|downloads"}]}` existing folders only |
-| GET | `/backup/policy` | – | `{paused, pause_on_battery, bandwidth_limit_kbps, on_battery, effective_paused}` |
+| GET | `/backup/suggestions` | – | `{items: [{path, label, kind: "pictures|documents|desktop|downloads", recommended, is_new, ...}]}` existing folders only (full shape in `photo-backup-contract.md`) |
+| GET | `/backup/policy` | – | `{paused, pause_on_battery, bandwidth_limit_kbps, on_battery, effective_paused, camera_auto, include_videos}` |
 | PATCH | `/backup/policy` | partial | policy |
 | POST | `/backup/power` | `{on_battery}` | policy (desktop main reports power state) |
 | GET | `/activity` | – | `Activity` |
 
-`BackupSource`: `{id, path, label, enabled, state: "idle|scanning|uploading|paused|error", files_total, files_done, files_pending, bytes_pending, last_scan_at, error}`.
+`BackupSource`: `{id, kind, bucket_id, bucket_kind, path, label, enabled, state: "idle|scanning|uploading|paused|error", files_total, files_done, files_pending, bytes_pending, last_scan_at, error, since_ms, one_shot}`.
+MediaStore sources, one-shot imports, backup status, run-now and free-up-space: [`photo-backup-contract.md`](photo-backup-contract.md).
 
 `Activity`:
 
@@ -190,7 +191,7 @@ Security attention items:
 | POST | `/trash/purge` | `{ids}` | `{purged, deferred}` deletes remote blobs (all parts) and local copies; `deferred` lists the ids whose remote delete failed, retried by a `trash_purge` job |
 | POST | `/trash/empty` | – | `{purged, deferred}` (same shape; a single retry job covers all deferred ids) |
 
-Existing `DELETE /assets/{id}` and folder delete move items to trash. A worker job purges items older than `trash_retention_days`.
+`DELETE /assets/{id}` and folder delete move items to trash. The worker's periodic loop purges items older than `trash_retention_days` (default 30).
 
 ## Content streaming
 
@@ -208,7 +209,3 @@ Existing `DELETE /assets/{id}` and folder delete move items to trash. A worker j
 ## Development only
 
 `POST /dev/fake-telegram/approve-login` approves the pending fake QR login. The router is always mounted (hidden from the OpenAPI schema), but the route answers 404 unless `storage_backend=fake` and `environment != "production"`.
-
-## Removed
-
-`POST /telegram/webhook` and every Bot API setting have been removed.

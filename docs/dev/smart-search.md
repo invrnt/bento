@@ -1,6 +1,6 @@
 # Smart search: pins, packaging and bumps
 
-Smart search (búsqueda por significado) embeds documents and queries on the device with a pinned model run by a bundled `llama-server`. This page is the maintainer procedure: what is pinned where, how it is packaged, and how to move to a new model or a new llama.cpp build. The design and the decisions (D1-D9) are in [the smart search program](../design/smart-search.md); the model research is in [embedding-models-2026.md](../research/embedding-models-2026.md).
+Smart search (búsqueda por significado) embeds documents and queries on the device with a pinned model run by a bundled `llama-server`. This page is the maintainer procedure: what is pinned where, how it is packaged, and how to move to a new model or a new llama.cpp build. The design and the decisions (D1-D9) are in [the smart search design](../design/smart-search.md); the model research is in [embedding-models-2026.md](../research/embedding-models-2026.md).
 
 ## What is pinned, and where
 
@@ -80,7 +80,7 @@ scripts/release/bento-release models publish                              # draf
 
 ## Bumping the model
 
-1. Pick the new file in the research doc's terms (license, official GGUF, size, quality) and record the decision in the program doc.
+1. Pick the new file in the research doc's terms (license, official GGUF, size, quality) and record the decision in the [design doc](../design/smart-search.md).
 2. Pin it: the repo **commit** (not a branch), the file name, the size and the SHA-256 that Hugging Face shows for the LFS object. Download the file once and check `sha256sum` matches.
 3. Copy the license text (and NOTICE, if any) at that commit into `infrastructure/models/licenses/`. Check the card for use-policy lines (D2).
 4. Update `manifest.json` and its canonical test copy, including the mirror URL `https://github.com/invrnt/bento/releases/download/models-<name>-<revision[:8]>/<file>` (`bento-release models plan` must report no problem). A new revision is a new embedding space: the app re-indexes blue/green and never auto-downloads; Settings offers the update.

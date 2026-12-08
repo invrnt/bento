@@ -1,10 +1,8 @@
-> Telegram-first update: the Bot API sidecar and Telegram secret fields were removed; runtime secrets (Telegram session, vault keyring, device key) live in the backend key store wrapped by `BENTO_DEVICE_WRAPPING_KEY`. See `desktop-bridge-telegram-first.md` and `telegram-first.md`.
-
 # Desktop Runtime And Editable Settings
 
 ## Decision
 
-Use Electron as the desktop host because the existing React/Vite renderer can be reused and the main process can supervise the Python API and worker without moving business rules into JavaScript. Package Windows, macOS, and Linux artifacts with Electron Forge or an equivalent single approved packager selected during the implementation spike. Bundle the Python backend as platform-specific sidecars from the existing `bento` package.
+Use Electron as the desktop host because the existing React/Vite renderer can be reused and the main process can supervise the Python API and worker without moving business rules into JavaScript. Package Windows, macOS, and Linux artifacts with Electron Forge (`apps/desktop/forge.config.cjs`). Bundle the Python backend as platform-specific sidecars from the existing `bento` package.
 
 Docker Compose remains supported for development and headless installs. A desktop user must not need Docker, Python, Node, or a manually edited `.env` file.
 
@@ -41,7 +39,7 @@ Create one canonical registry in the backend. Every configurable field declares:
 - apply mode: `live`, `restart_worker`, `restart_services`, or `restart_app`;
 - validation and optional connection-test behavior.
 
-API, worker, doctor, `.env.example`, desktop forms, and documentation must consume or be checked against this registry. Direct feature-level `os.getenv` calls are migrated to the settings service.
+API, worker, doctor, `.env.example`, desktop forms, and documentation must consume or be checked against this registry. Features read configuration through the settings service, not `os.getenv`.
 
 ## Sources And Precedence
 
@@ -58,13 +56,16 @@ Headless/Docker mode:
 2. persisted non-secret setting;
 3. safe default.
 
-The API reports each effective value's source. An environment- or policy-controlled value is read-only in the UI with an explanation. On first desktop launch, a detected `.env` can be imported deliberately; Bento never keeps silently rereading it after migration. Import reports unknown keys and never echoes secret values.
+The API reports each effective value's source. An environment- or policy-controlled value is read-only in the UI with an explanation. On first desktop launch, a detected `.env` can be imported deliberately; Bento never keeps silently rereading it after import. Import reports unknown keys and never echoes secret values.
 
 ## Storage And Secrets
 
+- Runtime secrets (Telegram session, vault keyring, device keys) live in the backend key store, wrapped by
+  `BENTO_DEVICE_WRAPPING_KEY` (see `desktop-bridge-telegram-first.md` and `telegram-first.md`). The desktop secret
+  allowlist for settings is empty; there are no Telegram secret fields.
 - Non-secret settings and their revision persist in SQLite through `SettingsRepositoryPort`.
 - Secrets never appear in API responses, SQLite values, exported diagnostics, renderer storage, URLs, or logs.
-- Electron main stores secret material through `safeStorage` backed by the operating system and persists only encrypted payloads plus opaque references under its user-data directory.
+- Electron main stores its own secret material (the device wrapping key) through `safeStorage` backed by the operating system and persists only encrypted payloads plus opaque references under its user-data directory.
 - The backend receives required secret material only in the spawned process environment for the lifetime of that revision. A renderer cannot request the plaintext value; it sees only `configured`, `missing`, or `changed`.
 - Headless mode keeps secrets environment-only unless a separately reviewed `SecretStorePort` adapter is added.
 - Configuration export excludes secrets. Resetting a secret deletes its secure-store entry only after the new configuration commits successfully.
@@ -73,7 +74,7 @@ The API reports each effective value's source. An environment- or policy-control
 
 1. Renderer submits a draft and current revision to the desktop settings bridge.
 2. Electron main separates secret mutations from ordinary fields and asks the backend to validate ordinary fields plus secret presence markers, never plaintext secret echoes.
-3. Optional probes test writable paths, model files, ffmpeg, and Telegram connectivity before enabling dependent features. A probe that needs a newly entered secret runs as a one-shot packaged backend subprocess with a short-lived inherited environment; the secret is not sent through the HTTP API or written to disk.
+3. Optional probes test writable paths, model files, ffmpeg, and OCR before enabling dependent features.
 4. Backend commits non-secret settings with optimistic concurrency and returns a restart plan.
 5. Electron commits secure-secret mutations, creates a new effective snapshot, and restarts the smallest affected process group.
 6. Health checks confirm the revision. Failure restores the last-known-good revision and secret references, restarts once, and shows a recovery summary.
@@ -83,7 +84,7 @@ Browser/headless UI may edit non-secret settings through the API. Secret editing
 ## Desktop Bridge And Security
 
 - `contextIsolation: true`, renderer sandbox enabled, `nodeIntegration: false`.
-- Preload exposes a narrow, typed `window.bento` allowlist for settings apply, folder/file pickers, lifecycle status, and platform metadata.
+- Preload exposes a narrow, typed `window.bento` allowlist for settings apply, folder/file pickers, lifecycle status, platform metadata, updates, preferences, deep links, navigation and PDF export (`desktop-bridge-telegram-first.md`).
 - Validate every IPC payload on both sides; never expose generic filesystem, shell, process, or arbitrary IPC methods.
 - Block new-window creation, external navigation, remote code, and unapproved protocols. Use a strict CSP and only bundled renderer assets.
 - Sidecars bind to loopback on ephemeral ports and require the per-launch bearer token plus an expected desktop origin. Do not expose it in logs or persistent browser storage.
@@ -101,12 +102,12 @@ Browser/headless UI may edit non-secret settings through the API. Secret editing
 
 - Build renderer once and consume the same typed API client in web and desktop modes.
 - Build platform-specific Python sidecars in CI; never cross-compile them from another OS.
-- Initial artifacts: Windows installer, signed/notarized macOS DMG, Linux AppImage and/or `.deb` as supported by the selected packager.
+- Artifacts: Windows Squirrel installer, macOS DMG and zip, Linux `.deb` and zip.
 - Bundle or verify ffmpeg and required native libraries per platform. Large embedding models remain optional downloads with checksum, progress, cancellation, and resumability.
-- Code-sign/notarize release artifacts and publish checksums, SBOM, provenance, and one immutable updater manifest per supported platform/architecture. A remote update check reads metadata only; main downloads and verifies exact HTTPS assets by hash/size before serving any Squirrel feed from loopback. Installation is explicit and fails closed on signature, schema, target, hash, size, or feed mismatch.
-- Each per-target manifest is Ed25519-signed as `<manifest>.sig` (detached, up to four signatures for rotation). Builds embed the public key as `updatePublicKey` in `resources/build-config.json` (from `BENTO_UPDATE_PUBLIC_KEY`); with a key, a missing or invalid signature fails closed before the manifest is parsed, and without one the updater keeps hash-only checks and logs a warning once. Signing runs only in the dependency-free release publish job (`scripts/sign-update-manifest.mjs`, key from the `BENTO_UPDATE_SIGNING_KEY` secret). Key generation and rotation: `docs/desktop/releasing.md`.
+- Publish signed checksums, SBOM, provenance, and one immutable updater manifest per supported platform/architecture. macOS and Windows code signing is not in place yet ([#67](https://github.com/invrnt/bento/issues/67)). A remote update check reads metadata only; main downloads and verifies exact HTTPS assets by hash/size before serving any Squirrel feed from loopback. Installation is explicit and fails closed on signature, schema, target, hash, size, or feed mismatch.
+- Each per-target manifest is Ed25519-signed as `<manifest>.sig` (detached, up to four signatures for rotation). Builds embed the public key as `updatePublicKey` in `resources/build-config.json` (from `BENTO_UPDATE_PUBLIC_KEY`); with a key, a missing or invalid signature fails closed before the manifest is parsed, and without one the updater keeps hash-only checks and logs a warning once. Signing runs on a maintainer's machine during `bento-release` finalize (`apps/desktop/scripts/sign-update-manifest.mjs`, key from `BENTO_UPDATE_SIGNING_KEY_FILE`), never in GitHub Actions. Process: `docs/dev/releasing.md`; key generation and rotation: `docs/desktop/releasing.md`.
 
-## Definition Of Done
+## Invariants
 
 - A fresh desktop install opens without Docker or terminal use in local-storage mode.
 - Settings can replace normal `.env` editing, with clear source and restart behavior.

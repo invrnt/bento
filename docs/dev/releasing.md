@@ -32,8 +32,8 @@ document the migration in the changelog.
   reads `releases/latest`, and Android's in-app updater reads `android-v*` releases. Normally both tags point
   at the same commit. A version may ship on one channel only (for example an Android-only fix as
   `android-v0.1.1` with no `v0.1.1`); the changelog section says so.
-- The CLI used to have its own `cli-v*` tags. They were never published and are retired: CLI archives are
-  assets of `vX.Y.Z`, and `install.sh`/`install.ps1` read `releases/latest`.
+- CLI archives are assets of `vX.Y.Z` (there are no `cli-v*` tags), and `install.sh`/`install.ps1` read
+  `releases/latest`.
 - Tags are annotated and signed (`git tag -s`), are never moved or reused, and are created only on a
   reviewed commit of `main`.
 
@@ -45,10 +45,10 @@ scripts/release/bento-release version bump minor      # or major, patch, or an e
 
 It rewrites `VERSION` and every manifest (text edits: formatting and comments survive) and turns
 `## [Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - <today>` with updated compare links. It refuses if the
-manifests already disagree. For the first release (`0.1.0` is already the version) cut the changelog alone:
+manifests already disagree. When `VERSION` already holds the new version, cut the changelog alone:
 
 ```sh
-scripts/release/bento-release changelog cut            # [Unreleased] -> [0.1.0] - today
+scripts/release/bento-release changelog cut            # [Unreleased] -> [X.Y.Z] - today
 ```
 
 Commit the bump through a normal pull request.
@@ -70,7 +70,7 @@ that section plus a "Verify your download" block.
 | Release SSH key (Ed25519) | `SHA256SUMS` of each release (`SHA256SUMS.sig`) and, if you want, the git tags | your machine or a hardware token; never in the repository | `--signing-key <path>` or `BENTO_RELEASE_SIGNING_KEY=<path>`; a `.pub` path signs through ssh-agent |
 | Update-manifest key (Ed25519 PEM) | `bento-update-*.json.sig` checked by the desktop and Android updaters | outside the repository, mode 600 | `BENTO_UPDATE_SIGNING_KEY_FILE=<path>`; public half in `BENTO_UPDATE_PUBLIC_KEY` |
 | Android keystore | the APKs (v2/v3) | outside the repository | `BENTO_ANDROID_KEYSTORE*` ([Android release](android-release.md#one-time-owner-setup)) |
-| Apple Developer ID, Windows Authenticode | macOS / Windows packages | not bought yet; if they are, a maintainer's macOS / Windows machine | [desktop signing](../desktop/releasing.md) (`BENTO_MAC_SIGNING=1`, `BENTO_WINDOWS_SIGNING=1`) |
+| Apple Developer ID, Windows Authenticode | macOS / Windows packages | none yet ([#67](https://github.com/invrnt/bento/issues/67), [code signing policy](../../CODE_SIGNING.md)) | [desktop signing](../desktop/releasing.md) (`BENTO_MAC_SIGNING=1`, `BENTO_WINDOWS_SIGNING=1`) |
 
 The tool never generates, prints or copies a private key; it passes paths to `ssh-keygen`, and the update key
 reaches only the child process that signs manifests. Tests use throwaway keys in temporary directories. None of
@@ -90,7 +90,7 @@ ssh-keygen -t ed25519 -C "Bento release signing" -f ~/.ssh/bento_release_ed25519
 ```
 
 Then publish the public half: add one line to [`scripts/release/allowed_signers`](../../scripts/release/allowed_signers)
-in a reviewed commit and remove the `[[COMPLETAR]]` line:
+in a reviewed commit:
 
 ```sh
 printf 'bento-release namespaces="bento-release" %s\n' "$(cut -d' ' -f1,2 ~/.ssh/bento_release_ed25519.pub)"
@@ -140,7 +140,7 @@ downloads the CycloneDX plugin 3.6.1.
 | Backend wheel and sdist (`uv build`) | `backend` | `bento_api-X.Y.Z-py3-none-any.whl`, `bento_api-X.Y.Z.tar.gz` |
 | CLI (PyInstaller), smoke-tested (`--version`, daemon start/status/stop), `.deb`, installers | `cli` | `bento-cli-X.Y.Z-linux-x64.tar.gz`, `bento-cli_X.Y.Z_amd64.deb`, `install.sh`, `install.ps1` |
 | Runtime addons the slim desktop and CLI download on demand (see [Runtime addons](#runtime-addons)) | `addons` | `bento-ocr-linux-x64.tar.gz`, `bento-llama-server-linux-x64.tar.gz` |
-| Desktop Linux x64 (Electron Forge), smoke-tested, verified | `desktop` | `bento-desktop_X.Y.Z_amd64.deb` (Forge names it after the npm package; not yet built on this machine, see below), `Bento-linux-x64-X.Y.Z.zip`, `bento-update-linux-x64.json`, `SHA256SUMS-linux-x64` |
+| Desktop Linux x64 (Electron Forge), smoke-tested, verified | `desktop` | `bento-desktop_X.Y.Z_amd64.deb` (Forge names it after the npm package), `Bento-linux-x64-X.Y.Z.zip`, `Bento-linux-x64-X.Y.Z.tar.xz`, `bento-update-linux-x64.json`, `SHA256SUMS-linux-x64` |
 | Android APKs via [`apps/android/scripts/release.sh`](android-release.md) | `android` | `bento-android-X.Y.Z-{arm64-v8a,universal}.apk`, `bento-update-android-*.json(.sig)`, `SHA256SUMS-android-X.Y.Z.txt` |
 | Android SBOMs: Gradle (CycloneDX plugin 3.6.1 through an init script, `releaseRuntimeClasspath`) and the Android Python profile | `android-sbom` | `bento-X.Y.Z-android-{gradle,python}.cdx.json` |
 
@@ -184,9 +184,7 @@ the archives into `vX.Y.Z/`, where they are listed in the signed `SHA256SUMS` li
 `BENTO_SKIP_LLAMA_SERVER=1` builds only the OCR addon in a dry run; a release build refuses it.
 
 Without `dpkg-deb` and `fakeroot` a dry run builds the desktop `.zip` only (no `.deb`, so no Linux update
-manifest) and skips the CLI `.deb`, and says so in `REPORT.md`; a release build refuses. The `.deb` file names
-above are Forge's and `build_deb.sh`'s defaults and were not built during the tool's first dry run (no `dpkg` on
-that machine): check them on the first real build.
+manifest) and skips the CLI `.deb`, and says so in `REPORT.md`; a release build refuses.
 
 **Windows and macOS are not cross-built.** The desktop app embeds a PyInstaller sidecar, and PyInstaller
 only builds for the system it runs on; Squirrel.Windows also needs Windows (or Wine and Mono), and macOS
@@ -196,8 +194,8 @@ tool, either on GitHub-hosted runners (`release-build.yml`) or on your own machi
 
 ## Releasing, step by step
 
-1. **Changelog and version.** On a branch: `bento-release version bump <kind>` (or `changelog cut` for the
-   first release), review `CHANGELOG.md`, open the pull request and merge it.
+1. **Changelog and version.** On a branch: `bento-release version bump <kind>` (or `changelog cut`), review
+   `CHANGELOG.md`, open the pull request and merge it.
 2. **CI and local CI on the merged commit** of `main`. The CI workflow must be green on that commit
    (`gh run list --workflow ci.yml --branch main`). Then record the local run, which adds the emulator journeys
    and is the evidence the release build checks:
@@ -208,7 +206,8 @@ tool, either on GitHub-hosted runners (`release-build.yml`) or on your own machi
    ```
 
    The evidence log lives outside the repository (override with `BENTO_LOCAL_CI_LOG`); the release check
-   accepts a PASS for `HEAD` or for another commit with the same tree.
+   accepts a PASS for `HEAD` or for another commit with the same tree. Also run `make e2e` (the multi-process
+   journeys, a few minutes): neither CI nor local CI runs them ([multi-device](multi-device.md#automated-tests)).
 3. **Dry run** (default; needs no tag, no clean tree, no production credentials):
 
    ```sh
@@ -300,9 +299,9 @@ scripts/release/bento-release import ~/incoming/<run-id>/release-desktop-cli-* \
 The workflow receives only the public build values and the Telegram
 `api_id`/`api_hash`, which ship inside every binary anyway. Those two are secrets of the GitHub environment
 `release-build`, which only `v*` tags may use; the repository has no repository-level Actions secrets. No signing
-key or certificate is ever given to Actions. **These packages are unsigned**: there are no Apple Developer ID or Windows Authenticode
-certificates yet, so macOS Gatekeeper and Windows SmartScreen will warn. If certificates are bought, they will be
-used on a maintainer's macOS or Windows machine (the route below), not in Actions.
+key or certificate is ever given to Actions. **These packages are unsigned**: there are no Apple Developer ID or
+Windows Authenticode certificates yet ([#67](https://github.com/invrnt/bento/issues/67);
+[code signing policy](../../CODE_SIGNING.md)), so macOS Gatekeeper and Windows SmartScreen warn.
 
 To try the workflow before tagging, dispatch a dry run on any branch:
 `gh workflow run release-build.yml --ref main -f release=false`. It uses the empty `release-build-dry-run`
@@ -415,14 +414,11 @@ The repository is public, so GitHub Actions runs; every workflow is described in
   `stage-draft` (see [Building on Windows and macOS](#building-on-windows-and-macos)). `desktop-native.yml` builds and
   smoke-tests unsigned packages on every platform, but its output is never released.
 - **Signing keys never go into GitHub Actions of this public repository.** The release SSH key, the
-  update-manifest key, the Android keystore and any future Apple or Windows certificate stay on the maintainer's
+  update-manifest key, the Android keystore and any Apple or Windows certificate stay on the maintainer's
   machine; `bento-release sign`, `import`, local `build --release`, and Android APK signing (`release.sh --sign-only`)
   run there.
 - Nothing in Actions creates tags or publishes a release (`stage-draft` creates or replaces only a **Draft** release,
-  and refuses to touch any published release). `cli-release.yml` and `desktop-release.yml` were deleted
-  (`cli-v*` tags are retired, and releases are published only explicitly by a maintainer), as were
-  `desktop-version-bump.yml` and `apps/desktop/scripts/bump-version.mjs`, which bumped fewer files than
-  `bento-release version bump`.
+  and refuses to touch any published release).
 
 A repository ruleset on `main` requires the `CI result` check and linear history: pull requests are
 squash-merged, and maintainers may fast-forward a mechanical multi-commit pull request (admins can bypass the

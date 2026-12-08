@@ -1,8 +1,8 @@
 # Android development
 
-How to build, test and release `apps/android` locally: Kotlin + Jetpack Compose over the same `bento` Python backend embedded with Chaquopy. Contracts: [product](../product/android.md), [runtime](../architecture/android-runtime.md), [endpoints](../api/android-endpoints.md), [journeys](../testing/android-journeys.md). Module map: [apps/android/README.md](../../apps/android/README.md). Background on the embedding: [Android spike](android-spike.md).
+How to build, test and release `apps/android` locally: Kotlin + Jetpack Compose over the same `bento` Python backend embedded with Chaquopy. Contracts: [product](../product/android.md), [runtime](../architecture/android-runtime.md), [endpoints](../api/android-endpoints.md), [journeys](../testing/android-journeys.md). Module map: [apps/android/README.md](../../apps/android/README.md). Wheels and toolchain: [runtime §4](../architecture/android-runtime.md#4-python-package-on-android). Performance: [android-performance.md](android-performance.md).
 
-Everything here runs on a developer machine; no step needs GitHub Actions.
+Everything here runs on a developer machine; no step needs GitHub Actions ([CI](ci.md) runs the same checks).
 
 ## Setup
 
@@ -101,7 +101,7 @@ A debug build is only *verified* for a real domain whose `assetlinks.json` lists
 
 ## Release (local, signed)
 
-v1 ships as signed APKs attached to GitHub releases and linked from the site ([product §2](../product/android.md)): one `arm64-v8a` APK (recommended) and one universal APK. The local signed-release path is `apps/android/scripts/release.sh`; read its header for the exact arguments. In outline it:
+Releases ship as signed APKs attached to GitHub releases and linked from the site ([product §2](../product/android.md)): one `arm64-v8a` APK (recommended) and one universal APK. Full procedure: [android-release.md](android-release.md). The local signed-release path is `apps/android/scripts/release.sh`; read its header for the exact arguments. In outline it:
 
 1. builds the release variant with R8 for both outputs, with `BENTO_ENVIRONMENT=production` (no fake backend, no dev endpoints);
 2. signs them with the release keystore, which lives outside the repository and is passed through the environment (never commit it or its passwords);

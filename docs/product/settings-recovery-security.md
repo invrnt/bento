@@ -15,16 +15,9 @@ Settings UI/API must show and, where safe, edit:
 
 ## Settings Information Architecture
 
-Use a desktop-first two-pane layout with searchable categories:
-
-- `General`: language, launch behavior, update channel when available.
-- `Storage`: local/Telegram mode, data location, cache policy and current usage.
-- `Telegram`: guided connection fields, connection test, and channel readiness.
-- `AI e indexación`: OCR, embeddings, model state/download, and reindex consequences.
-- `Rendimiento`: worker concurrency and CPU-safe presets.
-- `Avanzado`: ports/source diagnostics, `.env` import, safe config export, logs, and reset.
-
-The landing section summarizes overall health and calls out only actionable problems. Environment variable names belong in Advanced/help text, not as primary labels.
+Sections (`apps/web/src/features/settings/sections.ts`): General, Cuenta y nube, Dispositivos, Respaldo, Búsqueda
+inteligente, Avanzado, Acerca de. Contents per section: `product/telegram-first-experience.md` § Settings information
+architecture. Environment variable names belong in Advanced/help text, not as primary labels.
 
 ## Editing UX
 
@@ -37,7 +30,7 @@ The landing section summarizes overall health and calls out only actionable prob
 - Telegram and model setup use guided tests before the related mode can be enabled.
 - Native folder pickers select data/model locations; typed paths remain an Advanced option.
 - Provide `Importar .env`, `Exportar configuración sin secretos`, and per-section restore defaults.
-- First run uses a short wizard: data location, local vs Telegram storage, optional local AI, review. Every choice remains editable later.
+- First run: `product/telegram-first-experience.md` § First run. Every choice remains editable later.
 
 Settings remain fully keyboard navigable, announce validation/status changes, preserve focus after saves, honor reduced motion, and use the Spanish i18n dictionary.
 
@@ -55,12 +48,15 @@ Settings remain fully keyboard navigable, announce validation/status changes, pr
 
 `make doctor` must detect:
 
-- Docker available.
-- Volumes writable.
+- Settings registry valid.
+- Data directories present and writable.
 - DB migrated.
+- Docker Compose available.
 - ffmpeg available.
+- Git LFS installed.
 - Model available or pending.
-- Telegram configured or local mode active.
+- Storage mode and Telegram configuration.
+- Key store usable.
 
 ## Recovery And Manifest
 
@@ -78,7 +74,8 @@ Required event types:
 - `ocr_indexed`
 - `embedding_indexed`
 
-Restore can be basic or partial in MVP.
+Restoring a library on a new device uses Telegram sign-in plus pairing or the recovery kit
+(`product/telegram-first-experience.md`).
 
 ## Security
 
@@ -87,7 +84,8 @@ Restore can be basic or partial in MVP.
 - No cloud AI.
 - No secrets in logs.
 - Upload validation and path traversal protections.
-- `EncryptionPort` required with `NoOpEncryptionAdapter`; AES-GCM optional.
+- Blobs stored in Telegram are always end-to-end encrypted (`architecture/telegram-first.md`); `NoOpEncryptionAdapter`
+  covers local-only blobs.
 
 ## Ownership
 

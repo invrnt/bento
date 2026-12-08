@@ -19,8 +19,7 @@ Browser ──► public site (static, /join hands codes to bento://)
 | `apps/desktop` | Electron host: secure window, sidecar supervision, tray, deep links, updates, key provisioning. |
 | `apps/relay` | Cloudflare Worker + SQLite-backed Durable Object that relays opaque pairing frames. |
 | `apps/site` | Static public website on Cloudflare Pages, including the `/join` handoff page. |
-| `docs/` | User guides, legal drafts, desktop docs and these developer docs. |
-| `docs/` | Binding implementation contracts (architecture, API, product, testing, execution). |
+| `docs/` | Binding contracts (architecture, API, product, testing), design records, user guides, legal and desktop docs, and these developer docs. |
 
 ## Storage backends
 

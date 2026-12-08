@@ -54,14 +54,14 @@ Event record:
 ## Event Sinks
 
 - SQLite `manifest_events`.
-- Local JSONL export in `data/journal`.
-- Telegram journal channel only when `STORAGE_BACKEND=telegram`.
+- Local JSONL mirror in `data/journal/manifest-events.jsonl`.
+
+The manifest is local only; devices replicate through the sync protocol (`architecture/telegram-first.md`).
 
 ## Required Behavior
 
 - Event write is part of successful use-case completion where practical.
 - JSONL export can be async but must be idempotent.
-- Telegram journal failure must not corrupt local state; record partial failure and retry.
 
 ## Change Stream
 

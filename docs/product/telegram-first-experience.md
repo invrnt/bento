@@ -18,7 +18,7 @@ Audience: non-technical people who want "una nube sin límite" using the Telegra
 5. **Guarda tu kit de recuperación** — explains in one sentence why; shows the code in 9 groups; buttons `Guardar PDF` (desktop) / `Imprimir`, `Copiar`; checkbox-free confirmation by typing the last group. `Más tarde` allowed but the app keeps a gentle attention item until saved.
 6. **Listo** — "Todo lo que guardes aquí estará también en tu Telegram, cifrado." Tips: Bandeja de Telegram, arrastrar archivos, atajo de búsqueda.
 
-AI/OCR choices and data location are not part of first run. OCR turns on automatically when the device has ≥ 4 CPU cores and ≥ 8 GB RAM; "Búsqueda inteligente" (embeddings) is an opt-in single toggle in Ajustes that downloads the model in the background.
+AI/OCR choices and data location are not part of first run. OCR turns on automatically when the device has ≥ 4 CPU cores and ≥ 8 GB RAM; "Búsqueda inteligente" (embeddings) is an opt-in single toggle in Ajustes that downloads the model in the background; on capable machines the **Listo** step suggests it, and nothing downloads without the person's confirmation (`design/smart-search.md` D8).
 
 ## Add another device
 
@@ -57,9 +57,9 @@ Fallback without relay: after Telegram sign-in the new device offers `Pedir acce
 - Kit PDF: title "Kit de recuperación de Bento", account name, vault creation date, the code, a QR of `bento-recovery:<code>`, instructions "Guárdalo fuera de este equipo. Con tu Telegram y este código puedes recuperar todo.", and a warning that anyone with both can open the vault.
 - Privacy page (in-app Ajustes › Acerca de and website): what is encrypted, what Telegram sees, that the relay only passes encrypted pairing messages for a few minutes, that Bento has no servers storing your files, that Bento uses the Telegram API and is not affiliated with Telegram.
 
-## Deferred (specified, not yet built)
+## Deferred (specified, not built)
 
-- **Mobile app**: Android is now specified in `product/android.md` (native Compose + embedded backend). iOS remains deferred.
+- **iOS app**. Android ships as a native app (`product/android.md`).
 - **Files on demand in the OS file manager** (Windows Cloud Files API, macOS File Provider, Linux FUSE).
 - **Public links** for non-Telegram recipients (needs a proxy that never sees keys: key in URL fragment, ciphertext served via a short-lived download proxy).
 - **Shared spaces** (the family cloud): now specified in [`product/shared-spaces.md`](shared-spaces.md) and planned in [`design/shared-spaces.md`](../design/shared-spaces.md); not built yet.

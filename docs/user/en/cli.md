@@ -26,7 +26,7 @@ It installs for your user only (in `~/.local/share/bento-cli`) and never asks fo
 **Debian, Ubuntu and Raspberry Pi OS (`.deb` package).** If you prefer a system package, download `bento-cli_<version>_amd64.deb` (or `_arm64.deb` for a Raspberry Pi and other ARM computers) from the [releases page](https://github.com/invrnt/bento/releases) and install it:
 
 ```sh
-sudo apt install ./bento-cli_0.1.0_amd64.deb
+sudo apt install ./bento-cli_*_amd64.deb
 ```
 
 **Windows.** Open PowerShell and paste:

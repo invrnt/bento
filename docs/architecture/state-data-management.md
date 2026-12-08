@@ -2,7 +2,7 @@
 
 ## SQLite Source Of Truth
 
-Initial tables:
+Core tables (the full schema is in `apps/api/migrations`):
 
 - `assets`
 - `folders`
@@ -17,6 +17,9 @@ Initial tables:
 - `jobs`
 - `manifest_events`
 - `settings`
+- `sync_outbox`, `sync_state`, `sync_field_clocks`, `sync_applied_batches`, `sync_purged` (replication, see
+  [`telegram-first.md`](telegram-first.md))
+- `blob_parts`, `upload_sessions`, `thumbnail_packs`, `thumbnail_pack_entries`
 
 Use SQLAlchemy 2 models and Alembic migrations. Keep DB models in adapters/infrastructure; do not expose them as domain entities.
 
@@ -61,9 +64,10 @@ Partial failures must preserve usable asset access whenever the original blob is
 
 ## Manifest Journal
 
-Each important change writes a `manifest_events` row. JSONL export writes to `data/journal`. Telegram journal publishing occurs only in Telegram storage mode.
+Each important change writes a `manifest_events` row, mirrored to `data/journal/manifest-events.jsonl`. The journal is
+local; replication between devices goes through the sync outbox, not the manifest.
 
-Required events:
+Events:
 
 - `asset_created`
 - `asset_updated`
@@ -75,18 +79,17 @@ Required events:
 - `ocr_indexed`
 - `embedding_indexed`
 
-Restore can remain basic or partial for MVP, but event writes and JSONL export are required.
-
 ## Frontend State
 
-- Use TanStack Query for server state.
+- Server state is loaded by feature data hooks over the typed API client (`apps/web/src/api`); there is no TanStack
+  Query.
 - Use local component state for UI-only state such as selected items, active layout, dialogs, and context menus.
-- Do not create a global client store unless a feature has cross-route UI state that TanStack Query cannot represent.
+- Do not create a global client store unless a feature has cross-route UI state that the data hooks cannot represent.
 
 ## Configuration State
 
 - SQLite stores versioned non-secret settings, their source metadata, and the last-known-good revision.
 - A settings registry defines validation and restart scope; do not duplicate these rules in React or Electron.
 - Secret values are held outside SQLite by the desktop secure store; SQLite may contain only opaque references and configured/missing state.
-- Settings drafts are local form state. TanStack Query owns schema, effective values, validation results, and apply progress returned by API/desktop bridge.
+- Settings drafts are local form state. The settings data hooks own schema, effective values, validation results, and apply progress returned by API/desktop bridge.
 - Applying settings uses optimistic concurrency. API and worker start from the same immutable effective snapshot for a revision.

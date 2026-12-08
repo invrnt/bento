@@ -79,7 +79,7 @@ These are per-query ranks of the first relevant document; only the queries whose
 
 ## Bugs found
 
-### 1. Activation never takes effect without restarting the API and the worker (blocker, not fixed)
+### 1. Activation never takes effect without restarting the API and the worker (blocker; fixed later in #13)
 
 `POST /api/smart-search/activate` writes `embeddings_provider = managed` through `EditableSettingsService`. That setting is `Apply.RESTART_SERVICES`, but no process restarts:
 
@@ -92,7 +92,7 @@ These are per-query ranks of the first relevant document; only the queries whose
   - Or have activate/remove return a `restart_plan` that the desktop host and the CLI daemon honour.
   - Add an API test that activates against a worker built while `disabled`.
 
-### 2. Indexing progress stays at "0 of N" until the end, and `ready` comes up to 60 s late (not fixed)
+### 2. Indexing progress stays at "0 of N" until the end, and `ready` comes up to 60 s late (fixed later in #13)
 
 `ReembedService` reports progress only when its `reembed` check job runs. The check has `REEMBED_PRIORITY = EMBEDDING + 1` and `run_after = now + 60 s`, and the SQLite queue claims jobs by priority first. So the check can only run after **every** queued embedding job has drained, and only after its 60 s delay.
 
@@ -104,7 +104,7 @@ Suggested fix: report progress from the embedding job completion (an increment o
 
 1. In headless mode `suggest_in_onboarding` was `true` on this 16-thread, 15 GiB machine, as specified by D8.
 2. The FTS-only ranking of «facturas de luz» matches on the stop word «de» and on prefixes. It ranked travel and recipe PDFs first and none of the electricity bills in its top 6. This is the existing text search; smart search hides it, but the FTS fallback is weak for Spanish queries with function words.
-3. Plain `.txt` content is never indexed, and PDF text layers are ignored. `OCRIndexingService` only handles images and PDFs, through OCR rendering, and `EmbeddingIndexingService` falls back to `filename + mime` when there is no OCR text. Text files are therefore searchable only by name, and with `OCR_PROVIDER=disabled` (the desktop default) PDFs are too. Smart search over documents effectively requires OCR on.
+3. (Fixed later in #14.) Plain `.txt` content is never indexed, and PDF text layers are ignored. `OCRIndexingService` only handles images and PDFs, through OCR rendering, and `EmbeddingIndexingService` falls back to `filename + mime` when there is no OCR text. Text files are therefore searchable only by name, and with `OCR_PROVIDER=disabled` (the desktop default) PDFs are too. Smart search over documents effectively requires OCR on.
 4. The UI label "296 MB" is 309,855,456 B shown in MiB (binary units under a "MB" label).
 5. After removal SQLite keeps the freed vector pages: 564 pages of 4 KiB for 36 assets. At 512 dims × 4 B per chunk, up to 16 chunks per asset, plus the `vec0` copy, a library of 10 k documents could keep tens to hundreds of MB in the DB file until a `VACUUM`. Consider `PRAGMA incremental_vacuum` or a `VACUUM` after a space is retired, if the "free {size}" promise should hold for the DB as well.
 6. The `.part`, the final GGUF, `LICENSE` and `NOTICE` are mode 0644 (not secrets). The socket is 0755 inside a 0700 `run/` directory.

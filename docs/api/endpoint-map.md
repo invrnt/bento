@@ -46,7 +46,7 @@ Path semantics, limits, and the headless `BENTO_API_TOKEN` / desktop `BENTO_DESK
 
 ## Photos
 
-- `GET /api/photos/timeline`: grouped photo/video timeline; keyset `cursor` (`k.…`, legacy numeric offsets still accepted) and `limit`; items add `width`, `height` (largest stored thumbnail), `duration_ms`, `remote_state` (`local_only|uploading|remote|failed`), `thumbnail_etag`.
+- `GET /api/photos/timeline`: grouped photo/video timeline; keyset `cursor` (`k.…` only) and `limit`; items add `width`, `height` (largest stored thumbnail), `duration_ms`, `remote_state` (`local_only|uploading|remote|failed`), `thumbnail_etag`.
 - `GET /api/photos/timeline/index`: `{months: [{month: "YYYY-MM", count, first_cursor}]}` (UTC months) for the fast scroller.
 - `POST /api/photos/selection`: server-side selection (day, month, whole `filter`) usable by `POST /api/photos/bulk` for 10 minutes.
 - `POST /api/photos/bulk`: applies an `action` to a selection and/or `asset_ids`; returns `count`.
@@ -98,9 +98,9 @@ Contracts in `telegram-first-endpoints.md`.
 ## Storage And Backup
 
 - `GET /api/storage/local`: `{cache_bytes, cache_files, pinned_bytes, pinned_count, cache_limit_bytes, thumbs_bytes}`.
-- `GET|POST /api/backup/sources`, `PATCH|DELETE /api/backup/sources/{source_id}`, `POST /api/backup/sources/{source_id}/scan`: folder sources; `POST` also takes `{kind: "media_store", bucket_id, label?}` (Android), ensuring `Del teléfono/<device>/<bucket>`. Sources report `kind` and `bucket_id`.
+- `GET|POST /api/backup/sources`, `PATCH|DELETE /api/backup/sources/{source_id}`, `POST /api/backup/sources/{source_id}/scan`: folder sources; `POST` also takes `{kind: "media_store", bucket_id, label?, since_ms?}` (Android). Sources report `kind`, `bucket_id` and `bucket_kind`; photo-mode media lands in the `Fotos/<YYYY>/<YYYY-MM mes>` layout (`photo-backup-contract.md`).
 - `POST /api/backup/import-once`: uploads a folder once without watching it; the source goes away when done.
-- `GET /api/backup/suggestions`: folders, or on Android MediaStore buckets `{id, kind: "media_store", name, count, sample_asset_hint, suggested}`.
+- `GET /api/backup/suggestions`: folders, or on Android MediaStore buckets: `{items: [{path, label, kind, bucket_id, bucket_kind, count, size_bytes, recommended, is_new}]}`.
 - `POST /api/backup/suggestions/ack`: marks every listed folder as no longer new.
 - `GET|PATCH /api/backup/policy`, `POST /api/backup/power`: backup rules and power state (`photo-backup-contract.md`).
 - `GET /api/backup/status`: `{pending, waiting: {offline, thermal, battery, charging, wifi}, uploaded_today, last_backup_at, partial_access, location_access}`.

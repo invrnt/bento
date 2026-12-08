@@ -1,6 +1,6 @@
 # Merge Gates
 
-The gate is GitHub Actions: every pull request runs `ci.yml`, and its `CI result` check must pass before a squash merge (see `dev/ci.md`). `scripts/local-ci.sh` reproduces those checks locally and adds what Actions does not run: the Android emulator journeys, benchmarks and the evidence a signed release needs (see `dev/local-ci.md`).
+The gate is GitHub Actions: every pull request runs `ci.yml`, and its `CI result` check must pass before a squash merge (see `dev/ci.md`). `scripts/local-ci.sh` reproduces those checks locally and adds what Actions does not run: Android benchmarks and the evidence a signed release needs (see `dev/local-ci.md`). The Android emulator journeys run in `android-journeys.yml` on pushes to `main`, not on pull requests.
 
 ## Per Change
 

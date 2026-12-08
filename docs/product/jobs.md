@@ -30,6 +30,9 @@ Jobs run progressive background work without blocking the UI.
 - `telegram_import`
 - `journal_export`
 - `model_download`, `reembed` (smart search)
+- `pack_thumbnails`
+- `account_reload`, `inbox_import`, `remote_upload`, `backup_scan`, `backup_upload`, `trash_purge`, `cache_evict`,
+  `sync_snapshot` (Telegram vault and sync)
 
 ## Statuses
 

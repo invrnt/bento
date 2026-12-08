@@ -1,6 +1,6 @@
 # CLI-Support HTTP Contract
 
-Additions needed by the CLI (`product/cli.md`). All under `/api`, existing error model (`api/error-model.md`). Business rules live in `application/drive_paths.py` (use cases) and `domain/drive_paths.py` (pure path parsing/normalization); the router is `interfaces/http/routes_drive_paths.py`.
+Endpoints and authentication used by the CLI (`product/cli.md`). All under `/api`, standard error model (`api/error-model.md`). Business rules live in `application/drive_paths.py` (use cases) and `domain/drive_paths.py` (pure path parsing/normalization); the router is `interfaces/http/routes_drive_paths.py`.
 
 ## Path model (domain)
 
@@ -22,7 +22,7 @@ Additions needed by the CLI (`product/cli.md`). All under `/api`, existing error
 | POST | `/drive/paths` | `{ids: [string]}` (≤ 500, folder or asset ids) | `{paths: {id: "/A/B/file.pdf"}, missing: [id]}` |
 | POST | `/assets/lookup` | `{sha256: [hex64]}` (≤ 500, lowercase hex) | `{items: {sha256: {asset: Asset, path}}}` only for existing non-deleted assets |
 
-`ResolvedItem`: `{kind: "root|folder|asset", path: "/A/B", folder: Folder | null, asset: Asset | null, breadcrumbs: [{id, name}]}`. `Folder` and `Asset` are the existing response models (`FolderResponse`, `AssetResponse`).
+`ResolvedItem`: `{kind: "root|folder|asset", path: "/A/B", folder: Folder | null, asset: Asset | null, breadcrumbs: [{id, name}]}`. `Folder` and `Asset` are the shared response models (`FolderResponse`, `AssetResponse`).
 
 `TreeNode`: `{kind: "root|folder|asset", id: string | null, name: string, path, size_bytes?: int, mime_type?: string, created_at?: ISO, children?: [TreeNode]}`. Folders before assets, each sorted by name (casefold) then id. `children` omitted at the depth limit for folders that have children, with `"has_more": true`.
 
@@ -30,17 +30,17 @@ Path strings in responses are canonical: leading `/`, NFC, no trailing `/`; root
 
 Validation errors: bad path syntax → `400 validation_failed` with `details.reason` (`empty_segment|dot_segment|too_long`); limits exceeded → `400 validation_failed`. Max path length 4096 characters, max 64 segments.
 
-## Authentication additions
+## Authentication
 
 ### Headless API token
 
-`BENTO_API_TOKEN` (≥ 32 chars). The launcher adopts it with `process_secrets.adopt_environment_secrets` (removed from `os.environ` so children don't inherit it). When set, `LocalRequestGuard` additionally requires `Authorization: Bearer <token>` on every HTTP and WebSocket request (constant-time compare) → otherwise `401 api_token_required` with `WWW-Authenticate: Bearer`. A request with a valid bearer token is exempt from the `X-Bento-Client: web` CSRF header (browsers cannot attach a bearer token cross-site without a preflight). The Host check still applies. When unset, behavior is unchanged (Docker / `make dev`): only the Host check and the CSRF header apply, which keep browsers out but not local processes or other OS users. The web client never sends a bearer token, so a token-protected headless API serves the CLI and scripts, not the browser UI. Risk and mitigation: `docs/security/threat-model.md`, adversary 9.
+`BENTO_API_TOKEN` (≥ 32 chars). The launcher adopts it with `process_secrets.adopt_environment_secrets` (removed from `os.environ` so children don't inherit it). When set, `LocalRequestGuard` additionally requires `Authorization: Bearer <token>` on every HTTP and WebSocket request (constant-time compare) → otherwise `401 api_token_required` with `WWW-Authenticate: Bearer`. A request with a valid bearer token is exempt from the `X-Bento-Client: web` CSRF header (browsers cannot attach a bearer token cross-site without a preflight). The Host check still applies. When unset (Docker / `make dev`), only the Host check and the CSRF header apply, which keep browsers out but not local processes or other OS users. The web client never sends a bearer token, so a token-protected headless API serves the CLI and scripts, not the browser UI. Risk and mitigation: `docs/security/threat-model.md`, adversary 9.
 
 ### Desktop CLI token
 
 `BENTO_DESKTOP_CLI_TOKEN` (≥ 32 chars, optional; adopted the same way). `DesktopSecurityMiddleware` accepts a request when either:
 
-1. existing rule: exact `Origin` + `Authorization: Bearer <desktop token>`, or
+1. exact `Origin` + `Authorization: Bearer <desktop token>` (renderer), or
 2. **no** `Origin` header and `Authorization: Bearer <cli token>` (non-browser client; a browser always sends `Origin` on cross-origin and on non-GET requests, so a page cannot use this path).
 
 A request with an `Origin` header and the CLI token is rejected (`403 desktop_origin_rejected`). WebSocket handshakes
@@ -49,7 +49,3 @@ follow the same rules; a rejected one is closed with code `1008` before accept.
 ### Launcher: ephemeral headless port
 
 `bento-sidecar api --ephemeral` (headless mode only): binds a loopback socket chosen by the OS (same code path as desktop: `bind_loopback_listener` + `announce_ready`) and prints `BENTO_API_READY {"port":N}` once accepting. Refused together with `--port` or a non-loopback host.
-
-## Ownership
-
-Backend maintainer: the CLI backend.

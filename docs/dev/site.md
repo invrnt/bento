@@ -65,7 +65,7 @@ The resulting block looks like this:
       "windows-x64": "Bento-0.2.0-Setup.exe",
       "macos-arm64": "Bento-0.2.0-arm64.dmg",
       "macos-x64": "Bento-0.2.0-x64.dmg",
-      "linux-x64-deb": "bento_0.2.0_amd64.deb",
+      "linux-x64-deb": "bento-desktop_0.2.0_amd64.deb",
       "linux-x64-zip": "Bento-linux-x64-0.2.0.zip"
     }
   }
@@ -90,7 +90,7 @@ The build writes it from the `android` block of `site.config.json`:
 
 - `package` must equal the app's `applicationId` (a test compares it with `apps/android/app/build.gradle.kts`).
 - `sha256CertFingerprints` lists every certificate allowed to open `https://<site>/join` links: the release certificate and, if you use one, the Play upload/app-signing certificate. Get them as described in [Android development](android.md#signing-certificate-fingerprint). Upper or lower case with colons is accepted; the file is written upper-case.
-- While the list holds the `[[COMPLETAR: …]]` placeholder, preview builds publish an empty fingerprint list (App Links stay unverified) and **`npm run deploy` fails** (`build.mjs --production`). `deploy:preview` still works.
+- If the list holds a `[[COMPLETAR: …]]` placeholder, preview builds publish an empty fingerprint list (App Links stay unverified) and **`npm run deploy` fails** (`build.mjs --production`). `deploy:preview` still works.
 - `_headers` serves it as `application/json`. Pages serves the file at that exact path with no redirect, which Android's verifier requires. After deploying, check `https://<domain>/.well-known/assetlinks.json` and Google's [statement list tester](https://developers.google.com/digital-asset-links/tools/generator).
 - The app's intent filter host comes from the Android build property `bentoSiteHost`; it must be the same domain.
 
@@ -132,7 +132,7 @@ Deploys use Wrangler pinned in the npm scripts (`npx --yes wrangler@4.151.3`), s
    npx --yes wrangler@4.151.3 pages project create bento-site --production-branch main
    ```
 
-3. Fill every `[[COMPLETAR: …]]` placeholder and finish the legal review (see [docs/legal](../legal/README.md)).
+3. Fill every `[[COMPLETAR: …]]` placeholder.
 4. Deploy:
 
    ```sh
@@ -177,10 +177,6 @@ Adding a page to `SITEMAP_PAIRS` puts it in both the sitemap and the IndexNow pi
 
 ## Configure Bento builds
 
-The pairing dialog offers a web link only when the build knows the site URL. Set the public origin, with no trailing slash, as a repository variable:
+The pairing dialog offers a web link only when the build knows the site URL (`BENTO_PUBLIC_SITE_URL`, the public origin with no trailing slash). `release-build.yml` sets it to `https://bentocloud.app`; local release builds read it from the [release environment](releasing.md#release-environment).
 
-```sh
-gh variable set BENTO_PUBLIC_SITE_URL --body "https://<your-domain>"
-```
-
-Bento builds links as `https://<your-domain>/join#v=1&c=K7Q2-MXR9-T4WA`. Pages serves `/join/` and redirects `/join` there; browsers keep the fragment across that redirect. The desktop release workflow writes the value into `resources/build-config.json`; headless and development runs read the `BENTO_PUBLIC_SITE_URL` environment variable.
+Bento builds links as `https://bentocloud.app/join#v=1&c=K7Q2-MXR9-T4WA`. Pages serves `/join/` and redirects `/join` there; browsers keep the fragment across that redirect. Release builds write the value into `resources/build-config.json`; headless and development runs read the `BENTO_PUBLIC_SITE_URL` environment variable.

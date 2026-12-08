@@ -61,4 +61,4 @@ No edites `bootstrap.json`, `secrets.json`, `secure/` ni SQLite mientras Bento e
 
 ## Telegram en escritorio
 
-Bento se conecta directamente a tu cuenta de Telegram desde los procesos locales; no necesita bots, el servidor Telegram Bot API ni ningún otro servicio aparte. La guía antigua basada en bots se retiró: ver [Configurar Telegram en Bento](../telegram-setup.md).
+Bento se conecta directamente a tu cuenta de Telegram desde los procesos locales; no necesita bots, el servidor Telegram Bot API ni ningún otro servicio aparte. Más en [Configurar Telegram en Bento](../telegram-setup.md).

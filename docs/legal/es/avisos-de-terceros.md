@@ -69,7 +69,7 @@ El sitio web incluye las tipografías Geist y Geist Mono (SIL Open Font License 
 
 ### Búsqueda inteligente
 
-La búsqueda inteligente (búsqueda por significado) está apagada hasta que la activas. El modelo no viene en los instaladores: Bento lo descarga solo cuando activas la función, desde el repositorio de Hugging Face de quien lo publica, fijado a un commit, o, si no está disponible, desde una copia en las versiones de Bento en GitHub. Las dos copias deben coincidir con el mismo SHA-256, fijado en la app. Bento muestra la licencia del modelo en Ajustes › Búsqueda inteligente antes de la descarga («Ver licencia») y guarda una copia junto al archivo descargado.
+La búsqueda inteligente (búsqueda por significado) está apagada hasta que la activas. El modelo no viene en los instaladores: Bento lo descarga solo cuando activas la función, desde el repositorio de Hugging Face de quien lo publica, fijado a un commit. El archivo debe coincidir con un SHA-256 fijado en la app. Bento muestra la licencia del modelo en Ajustes › Búsqueda inteligente antes de la descarga («Ver licencia») y guarda una copia junto al archivo descargado.
 
 | Componente | Qué es | Licencia |
 |---|---|---|

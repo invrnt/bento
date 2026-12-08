@@ -1,6 +1,7 @@
-# Peer Device Indexing Contract (Option 1: Previews + Enriched Metadata)
+# Peer Device Indexing Contract
 
-Status: active implementation contract. Supersedes the blanket "peer assets are never indexed locally" assumption while **preserving** the strict Telegram API terms prohibition on Telegram-sourced files.
+Desktop devices may index assets synced from other devices using previews and enriched metadata, never originals, and
+never Telegram-sourced files (Telegram API terms).
 
 ## Goals & Hard Invariants
 

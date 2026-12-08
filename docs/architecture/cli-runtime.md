@@ -6,7 +6,7 @@ How the `bento` CLI finds or starts a Bento instance, authenticates, and is pack
 
 - `bento.interfaces.cli` is an **interface** like `interfaces/http`: argument parsing, output rendering, HTTP client, local file walking/hashing, daemon supervision. It must not import `application/`, `adapters/`, or repositories; it talks to the API over HTTP only (so it works the same against the desktop app and the daemon, and a second process never opens the SQLite DB or the Telegram session).
 - Allowed imports from the backend package: `bento.interfaces.desktop.launcher` (to run sidecars inside the frozen binary), `bento.adapters.process_secrets`, and pure `bento.domain` helpers that have no IO (e.g. `domain/drive_paths.py` for client-side validation). Nothing else.
-- Dependencies: stdlib `argparse` for parsing (no new CLI framework), `httpx` (promoted from dev to runtime dependency) for HTTP with streaming uploads/downloads, `segno` (already a dependency) for the terminal QR. No other new dependency.
+- Dependencies: stdlib `argparse` for parsing (no new CLI framework), `httpx` for HTTP with streaming uploads/downloads, `segno` for the terminal QR.
 
 ## Modules (`apps/api/src/bento/interfaces/cli/`)
 
@@ -14,19 +14,22 @@ How the `bento` CLI finds or starts a Bento instance, authenticates, and is pack
 main.py            entry point `bento` (console script); `_sidecar` hidden subcommand delegates to launcher.main
 app.py             global flags, command registry, dispatch, exit codes
 catalog.py         command metadata used by argparse, `commands --json`, and completion
+completion.py      shell completion scripts
+context.py         per-invocation state: parsed flags, output, profile, lazily resolved API
 client.py          BentoClient: base URL, bearer token, X-Bento-Client header, error mapping, retries for idempotent GETs
 errors.py          CliError(code, message, details, exit_code) + mapping from API error codes
 output.py          JSON/human renderers, tables, sizes/dates, TTY detection, progress (stderr)
 i18n.py            es/en message dictionary (CLI strings only)
 paths.py           parse/format Bento paths and `id:` refs (wraps domain/drive_paths.py)
 profiles.py        profile directories, endpoint files, desktop endpoint discovery
+target.py          `--target` resolution (auto, desktop, daemon)
 daemon.py          start/stop/status/run supervisor for api + worker, service files
 qr.py              terminal QR rendering from the API's QR matrix
 local_files.py     local tree walking, filters, junk list, symlink policy, hashing
 transfer.py        upload/download engine (lookup, ensure folders, concurrent uploads, resume)
-commands/          one module per group: account.py, vault.py, pairing.py, devices.py, drive.py,
+commands/          one module per group: account.py, vault.py, setup.py, pairing.py, devices.py, drive.py,
                    transfer_cmds.py, search.py, photos.py, trash.py, backup.py, sync.py, telegram.py,
-                   settings.py, runtime.py, agent.py
+                   settings.py, addons.py, runtime.py, agent.py (shared helpers in common.py)
 guide.md           packaged agent guide (`bento guide`)
 ```
 
@@ -102,6 +105,8 @@ Every request carries `Authorization: Bearer <token>` (when the target has one),
 ## Packaging and distribution
 
 - **From source / Python:** `uv tool install ./apps/api` or `pipx install ./apps/api` installs the `bento` console script (`[project.scripts] bento = "bento.interfaces.cli.main:main"`). Requires Python ≥ 3.12.
-- **Standalone binary:** `apps/api/packaging/bento-cli.spec` (PyInstaller onedir, same hidden imports as the sidecar spec plus the CLI) built by `apps/api/scripts/build_cli.py`; the `_sidecar` subcommand lets the frozen binary run api/worker/migrations without Python installed. `build-config.json` (Telegram build credentials, relay URL, public site URL) is placed next to the executable at build time from CI secrets, exactly like the desktop build config; the CLI exports it to the daemon environment.
+- **Standalone binary:** `apps/api/packaging/bento-cli.spec` (PyInstaller onedir, same hidden imports as the sidecar spec plus the CLI) built by `apps/api/scripts/build_cli.py`; the `_sidecar` subcommand lets the frozen binary run api/worker/migrations without Python installed. `build-config.json` (Telegram build credentials, relay URL, public site URL) is placed next to the executable at build time, exactly like the desktop build config; the CLI exports it to the daemon environment.
 - **Archives:** `bento-cli-<version>-<os>-<arch>.tar.gz` (Linux, macOS) / `.zip` (Windows), plus `bento-cli_<version>_<arch>.deb` for Debian/Ubuntu (built with `dpkg-deb`, installs to `/opt/bento-cli` with `/usr/bin/bento` symlink). `scripts/install/install.sh` installs the right archive into `~/.local/share/bento-cli/app` with a `~/.local/bin/bento` symlink after verifying `SHA256SUMS.sig` against the embedded release key (when `ssh-keygen` 8.1+ is available) and the SHA-256 checksum; `scripts/install/install.ps1` for Windows.
-- **CI:** `.github/workflows/cli-release.yml` builds and smoke-tests (`bento --version`, `bento commands --json`, daemon start/stop with `STORAGE_BACKEND=local`) on linux-x64, linux-arm64, macos-x64, macos-arm64, windows-x64; release artifacts with checksums.
+- **CI:** `.github/workflows/release-build.yml` (`bento-release build --only cli`, job `desktop-cli`) builds and
+  smoke-tests (`bento --version`, daemon start/status/stop with `STORAGE_BACKEND=local`) on linux-x64, linux-arm64,
+  macos-x64, macos-arm64, windows-x64; artifacts are unsigned and signed locally (`docs/dev/releasing.md`).

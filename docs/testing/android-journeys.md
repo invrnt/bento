@@ -8,12 +8,14 @@
 | Kotlin unit                     | JUnit + Turbine + coroutines-test, fakes from `core/testing`                                                               | JVM, every PR                                       |
 | Compose UI                      | Compose UI test (Robolectric) per feature: states, semantics, actions                                                      | JVM, every PR                                       |
 | Screenshots                     | Roborazzi: light/dark, 200 % font, compact/expanded                                                                        | JVM, every PR; diffs reviewed in the pull request            |
-| Instrumented                    | AndroidX Test on emulator API 29 + latest, real embedded engine with `STORAGE_BACKEND=fake`                                | PR (smoke) and nightly (full)                       |
-| Multi-device e2e                | emulator app + host backend processes sharing the remote fake cloud (`api/android-endpoints.md` §9) + `wrangler dev` relay | nightly and before release                          |
-| Performance                     | Macrobenchmark + Baseline Profile generator                                                                                | nightly on emulator; physical matrix before release |
+| Instrumented                    | AndroidX Test on the API 35 emulator, real embedded engine with `STORAGE_BACKEND=fake`                                     | `android-journeys.yml` on pushes to `main`; `scripts/local-ci.sh --journeys` |
+| Multi-device e2e                | emulator app + host backend processes sharing the remote fake cloud (`api/android-endpoints.md` §9) + the Python relay double | `android-journeys.yml` on pushes to `main`; before release |
+| Performance                     | Macrobenchmark + Baseline Profile generator (`dev/android-performance.md`)                                                 | locally on the emulator; physical matrix before release |
 | Accessibility                   | Compose a11y checks (ATF) in UI tests + manual TalkBack/Switch Access pass                                                 | PR checks + release                                 |
 
 ## Critical journeys (each automated where marked ⚙, all manually verified on the matrix)
+
+Automated in `app/src/androidTest` (`j01`…`j16`, run by the `feature/*/e2e/run_journeys.sh` harnesses, `dev/android.md`) and `feature/photos/benchmark` `PhotosJourneysTest`.
 
 1. ⚙ First run, new vault: Bienvenida → Telegram (fake QR auto-approve / phone code) → nube creada → backup on with full media access → kit saved by typing last group → Fotos shows camera roll within 2 s, uploads start on Wi-Fi only.
 2. ⚙ Join from desktop by code: desktop host (host process) shows code → phone enters it → SAS shown on both → host approves → login token forwarded → phone signed in without number → library bootstraps progressively; a file uploaded on desktop appears on the phone ≤ 10 s while foreground.
@@ -30,11 +32,13 @@
 13. ⚙ Phone as host: Ajustes › Dispositivos › Añadir → second emulator/desktop joins.
 14. ⚙ Device removal from desktop: phone shows `device_removed`, library read-only, `Volver a unirme` works with a new identity.
 15. ⚙ Session revoked in Telegram: reconnect screen keeps the library visible; signing in again resumes.
-16. App lock: biometric gate, recents hidden, background sync continues while locked.
+16. ⚙ App lock: biometric gate, recents hidden, background sync continues while locked.
 17. TalkBack: complete journeys 1, 2, 7, 8 using TalkBack only; Switch Access for 7.
 18. 200 % font and landscape on journeys 1, 7, 8; tablet/foldable list-detail in Archivos and Ajustes.
 
 ## Photo backup journeys (`design/photo-backup.md`)
+
+Automated: P1-P3, P8, P9, P12 (`app` `PhotoBackupJourneysTest`).
 
 | # | Journey | Asserts |
 |---|---|---|
@@ -58,7 +62,7 @@ Pixel 8 or newer (latest Android), Pixel 7a (reference), Samsung Galaxy A35 (One
 
 ## Release gates
 
-- All automated layers green; nightly multi-device e2e green 3 nights in a row.
+- All automated layers green, including the emulator journeys (`android-journeys.yml` or `scripts/local-ci.sh --journeys`) on the release commit.
 - `product/android.md` §13 budgets met on the reference devices and the floor device (report attached).
 - Zero crashes/ANRs across the matrix runs; Accessibility Scanner and lint without unaddressed accessibility or security warnings.
 - Security review of the Android-specific surface (loopback token, Keystore wrapping, FileProvider, intents/deep links, `FLAG_SECURE`, backup exclusion, exported components) with every high/medium finding fixed.

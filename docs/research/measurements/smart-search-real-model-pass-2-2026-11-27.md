@@ -105,13 +105,13 @@ Fix: the query now applies the limit to rows whose `filename`, `original_filenam
 
 Not changed: images still have no `asset_fts` row while OCR is off, so FTS ranking does not see their names. That only affects ranking now. A fix would index metadata at upload, for example by calling `index_asset` from the completion path, with a backfill.
 
-### 2. Every asset becomes a `semantic` hit; there is no similarity floor (not fixed)
+### 2. Every asset becomes a `semantic` hit; there is no similarity floor (fixed later in #16)
 
 The vector search returns the `candidate_limit` nearest chunks with no minimum score, and each of them is flagged `semantic`. In a small library, every file shows up for every query. Fused scores for "beach holiday": 0.81 and 0.80 for the two beach files, 0.46 for both Spanish travel files, then 0.43-0.44 for a phone bill, an inventory and a warranty scan. A nonsense query ("zzzz quantum chromodynamics") returned 10 `semantic` hits at 0.41-0.44. With this model the noise floor is about 0.40-0.44, and real cross-language matches start at about 0.46. Those are close, so a single absolute cut-off needs care.
 
 Suggested fix (needs calibration, so not done here): drop semantic-only candidates below a floor taken from the real-model fixture, such as the 95th percentile of non-relevant similarities, or below a margin under the best vector hit. Measure it with `pytest -m real_model` at every dimension, then record the value in `research/embedding-models-2026.md`.
 
-### 3. FTS-side substring matches outrank relevant semantic hits (not fixed, as in the first pass)
+### 3. FTS-side substring matches outrank relevant semantic hits (fixed later in #16)
 
 `_metadata_match` uses `token in filename`, so «de» matches `i-de-as-regalos…` and `en-de-sa…`, «a» matches nearly every name, and "car" matches `carbonara`. These hits carry a `text_score` and sit above semantic-only hits: «facturas de luz» ranks `ideas-regalos-navidad.txt` #3, and "car brakes repair" ranks the carbonara recipe #1. The first pass noted the same pattern (its note 2). Suggested fix: match whole tokens or token prefixes of at least 3 characters on file names, and skip a small stop-word list (es/en) in name matching.
 

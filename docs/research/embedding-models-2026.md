@@ -143,7 +143,7 @@ The fixture is 200 synthetic documents shaped like Bento content: invoices for s
 **Conclusions**
 
 - **D1:** the numbers support EmbeddingGemma 2. On this machine it is better than the Qwen3 fallback on every axis: quality (+4.7 recall@5, +10 MRR points), query latency (3.7× faster), indexing (2.7× faster) and RAM (½). There is no reason to change the default.
-- **D9:** 512 shows no clear loss. The only change is one of four es→en queries, a single-query effect on a small set. Keep 512, and extend the cross-language part of the `real_model` fixture (≥ 20 cross-language queries) before release. If that shows a consistent gap at 512, recommend 768, at +50 % index size.
+- **D9:** 512 shows no clear loss. The only change is one of four es→en queries, a single-query effect on a small set. Keep 512, and extend the cross-language part of the `real_model` fixture (≥ 20 cross-language queries) before release. If that shows a consistent gap at 512, recommend 768, at +50 % index size. (Done 2026-11-27: the 30-query cross-language set showed that gap, so the default is 768; `design/smart-search.md` D9.)
 
 ## Recommendation
 
