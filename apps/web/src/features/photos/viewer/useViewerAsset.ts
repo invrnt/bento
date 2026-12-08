@@ -33,6 +33,7 @@ export function useViewerAsset(
   const [rotating, setRotating] = useState(false);
   const [actionError, setActionError] = useState(false);
   const asset = mergeViewerAsset(assetProp, override, detail);
+  const { getPhoto } = api;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: assetProp is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
@@ -49,8 +50,7 @@ export function useViewerAsset(
       return;
     }
     let active = true;
-    api
-      .getPhoto(asset.id)
+    getPhoto(asset.id)
       .then((response) => {
         if (active) {
           setDetail(response);
@@ -60,7 +60,7 @@ export function useViewerAsset(
     return () => {
       active = false;
     };
-  }, [api, asset.id, detail?.id, infoOpen]);
+  }, [getPhoto, asset.id, detail?.id, infoOpen]);
 
   function applyUpdate(updated: Asset) {
     setOverride(updated);

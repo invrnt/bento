@@ -13,6 +13,8 @@ export function usePhotoSearch(api: Pick<PhotosApi, "searchPhotos">, query: stri
   const [results, setResults] = useState<SearchPhotoResult[]>([]);
   const [state, setState] = useState<PhotoSearchState>("idle");
 
+  const { searchPhotos } = api;
+
   useEffect(() => {
     let active = true;
     const trimmed = query.trim();
@@ -24,8 +26,7 @@ export function usePhotoSearch(api: Pick<PhotosApi, "searchPhotos">, query: stri
       };
     }
     setState("loading");
-    api
-      .searchPhotos(trimmed)
+    searchPhotos(trimmed)
       .then((response) => {
         if (!active) return;
         setResults(response.items);
@@ -39,7 +40,7 @@ export function usePhotoSearch(api: Pick<PhotosApi, "searchPhotos">, query: stri
     return () => {
       active = false;
     };
-  }, [api, query]);
+  }, [searchPhotos, query]);
 
   return { results, state };
 }

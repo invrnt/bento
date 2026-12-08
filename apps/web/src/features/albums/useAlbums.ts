@@ -39,6 +39,7 @@ export type AlbumsList = {
 
 /** The Álbumes grid: list, create and local updates after rename/delete. */
 export function useAlbums(api: Pick<AlbumsApi, "createAlbum" | "listAlbums">): AlbumsList {
+  const { listAlbums } = api;
   const [albums, setAlbums] = useState<Album[]>([]);
   const [loadState, setLoadState] = useState<AlbumsLoadState>("idle");
   const [creating, setCreating] = useState(false);
@@ -53,7 +54,7 @@ export function useAlbums(api: Pick<AlbumsApi, "createAlbum" | "listAlbums">): A
       setLoadState("loading");
       setError(null);
       try {
-        const response = await api.listAlbums();
+        const response = await listAlbums();
         if (active) {
           setAlbums(response.albums);
           setLoadState("ready");
@@ -71,7 +72,7 @@ export function useAlbums(api: Pick<AlbumsApi, "createAlbum" | "listAlbums">): A
     return () => {
       active = false;
     };
-  }, [api, refreshKey]);
+  }, [listAlbums, refreshKey]);
 
   async function create(title: string): Promise<boolean> {
     const trimmed = title.trim();
@@ -112,6 +113,7 @@ export type AlbumResource = {
 
 /** One album for its timeline page. */
 export function useAlbum(api: Pick<AlbumsApi, "getAlbum">, albumId: string): AlbumResource {
+  const { getAlbum } = api;
   const [album, setAlbum] = useState<Album | null>(null);
   const [loadState, setLoadState] = useState<AlbumsLoadState>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -122,8 +124,7 @@ export function useAlbum(api: Pick<AlbumsApi, "getAlbum">, albumId: string): Alb
     let active = true;
     setLoadState("loading");
     setError(null);
-    api
-      .getAlbum(albumId)
+    getAlbum(albumId)
       .then((response) => {
         if (!active) return;
         setAlbum(response);
@@ -137,7 +138,7 @@ export function useAlbum(api: Pick<AlbumsApi, "getAlbum">, albumId: string): Alb
     return () => {
       active = false;
     };
-  }, [albumId, api, refreshKey]);
+  }, [albumId, getAlbum, refreshKey]);
 
   return {
     album,

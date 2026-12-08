@@ -15,13 +15,15 @@ export function usePhoto(api: Pick<PhotosApi, "getPhoto" | "toggleFavorite">, as
   const [asset, setAsset] = useState<Asset | null>(null);
   const [loadState, setLoadState] = useState<PhotoLoadState>("loading");
 
+  const { getPhoto } = api;
+
   useEffect(() => {
     let active = true;
 
     async function loadPhoto() {
       setLoadState("loading");
       try {
-        const response = await api.getPhoto(assetId);
+        const response = await getPhoto(assetId);
         if (active) {
           setAsset(response);
           setLoadState("ready");
@@ -38,7 +40,7 @@ export function usePhoto(api: Pick<PhotosApi, "getPhoto" | "toggleFavorite">, as
     return () => {
       active = false;
     };
-  }, [api, assetId]);
+  }, [getPhoto, assetId]);
 
   async function toggleFavorite(current: Asset) {
     const updated = await api.toggleFavorite(current.id, !current.favorite);
