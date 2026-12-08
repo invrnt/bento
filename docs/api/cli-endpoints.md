@@ -43,7 +43,8 @@ Validation errors: bad path syntax → `400 validation_failed` with `details.rea
 1. existing rule: exact `Origin` + `Authorization: Bearer <desktop token>`, or
 2. **no** `Origin` header and `Authorization: Bearer <cli token>` (non-browser client; a browser always sends `Origin` on cross-origin and on non-GET requests, so a page cannot use this path).
 
-A request with an `Origin` header and the CLI token is rejected (`403 desktop_origin_rejected`).
+A request with an `Origin` header and the CLI token is rejected (`403 desktop_origin_rejected`). WebSocket handshakes
+follow the same rules; a rejected one is closed with code `1008` before accept.
 
 ### Launcher: ephemeral headless port
 

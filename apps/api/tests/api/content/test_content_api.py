@@ -15,6 +15,7 @@ from tests.integration.storage_pipeline.support import (
 from bento.domain.storage import BlobKind, StorageBackend
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
+from bento.interfaces.http.routes_content import CONTENT_SECURITY_POLICY
 
 CONTENT = bytes(range(256)) * 600  # 153,600 bytes: many 4 KiB segments across several 8 KiB parts
 
@@ -101,6 +102,9 @@ def test_download_and_thumbnail_fetch_remote_blobs_lazily_into_the_cache(tmp_pat
     download = client.get(f"/api/assets/{asset_id}/download")
     assert download.status_code == 200 and download.content == b"%PDF-1.4 " + CONTENT
     assert download.headers["cache-control"] == "no-store"
+    assert download.headers["content-disposition"].startswith("attachment;")
+    assert download.headers["x-content-type-options"] == "nosniff"
+    assert download.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
     assert store.downloads == [blob_id]
     cached = asyncio.run(components.cache.lookup(blob_id))
     assert cached is not None and cached.is_relative_to(components.cache.directory)

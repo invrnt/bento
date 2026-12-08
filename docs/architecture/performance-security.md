@@ -24,6 +24,14 @@
 - Telegram adapters must not assume plaintext blobs; storage pipeline must allow `EncryptionPort`.
 - Desktop renderer has no Node.js access and communicates only through an allowlisted preload bridge.
 - Desktop sidecars use loopback-only ephemeral ports, per-launch authentication, and strict origin validation.
+  `DesktopSecurityMiddleware` applies the same origin and token checks to WebSocket handshakes (rejected with close
+  code `1008` before accept, which the server answers as `403`), passes `lifespan`, and refuses any other ASGI scope.
+- Every response carrying user file bytes (`/content`, `/motion`, `/download`, `/preview`, `/thumbnail`) sends
+  `X-Content-Type-Options: nosniff` and the sandboxing `Content-Security-Policy` (`FILE_HARDENING_HEADERS` in
+  `interfaces/http/routes_content.py`); each route keeps its own `Cache-Control` and `Content-Disposition`.
+- Bento creates the data directory (plaintext catalog and blob cache) and its layout subdirectories owner-only
+  (`0700`, `create_private_dir` in `infrastructure/db/migrate.py`). An existing directory keeps its mode; Windows
+  ignores the mode.
 - Settings marked secret must be redacted at schema, API, IPC, logging, diagnostics, crash-report, and export boundaries.
 - Desktop secure storage uses Electron `safeStorage`; verify encryption availability and never fall back silently to plaintext when the OS key store is unavailable.
 

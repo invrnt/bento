@@ -23,6 +23,7 @@ from bento.domain.storage import StorageBackend
 from bento.infrastructure import services
 from bento.infrastructure.settings import Settings
 from bento.interfaces.http.main import create_app
+from bento.interfaces.http.routes_content import CONTENT_SECURITY_POLICY
 
 
 @pytest.fixture
@@ -188,6 +189,9 @@ def test_thumbnail_sizes_etag_timeline_paging_index_and_item_fields(android) -> 
     medium = client.get(f"/api/assets/{ids[0]}/thumbnail", params={"size": 512})
     large = client.get(f"/api/assets/{ids[0]}/thumbnail", params={"size": 1024})
     assert medium.headers["etag"] == large.headers["etag"] == small.headers["etag"]  # only 256 micro-thumb stored
+    for thumbnail in (small, medium):  # packed and per-blob thumbnails alike
+        assert thumbnail.headers["x-content-type-options"] == "nosniff"
+        assert thumbnail.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
     cached = client.get(
         f"/api/assets/{ids[0]}/thumbnail", params={"size": 256}, headers={"If-None-Match": small.headers["etag"]}
     )

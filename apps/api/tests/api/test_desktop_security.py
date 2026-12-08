@@ -1,12 +1,18 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
+from starlette.applications import Starlette
+from starlette.routing import WebSocketRoute
+from starlette.websockets import WebSocket, WebSocketDisconnect
 from tests.integration.db.support import migrated_session_factory
 
 from bento import __version__
 from bento.adapters import process_secrets
 from bento.infrastructure.settings import Settings
+from bento.interfaces.desktop.security import DesktopSecurityConfig, DesktopSecurityMiddleware
 from bento.interfaces.http.main import create_app
 
 TOKEN = "desktop-test-token-with-more-than-32-characters"
@@ -198,3 +204,56 @@ def test_cli_token_is_read_from_the_process_private_holder(tmp_path) -> None:
         process_secrets.clear()
 
     assert TestClient(app).get("/api/health", headers={"Authorization": f"Bearer {CLI_TOKEN}"}).status_code == 200
+
+
+CLI_TOKEN = "desktop-cli-token-with-more-than-32-characters"
+
+
+def _desktop_websocket_client() -> TestClient:
+    async def echo(websocket: WebSocket) -> None:
+        await websocket.accept()
+        await websocket.send_text("ok")
+        await websocket.close()
+
+    config = DesktopSecurityConfig(token=TOKEN, origin=ORIGIN, cli_token=CLI_TOKEN)
+    app = DesktopSecurityMiddleware(Starlette(routes=[WebSocketRoute("/ws", echo)]), config=config)
+    return TestClient(app)
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Origin": ORIGIN},
+        {"Origin": ORIGIN, "Authorization": "Bearer wrong"},
+        {"Origin": "bento://hostile", "Authorization": f"Bearer {TOKEN}"},
+        {"Origin": ORIGIN, "Authorization": f"Bearer {CLI_TOKEN}"},
+        {"Authorization": f"Bearer {TOKEN}"},
+    ],
+)
+def test_desktop_websocket_handshake_needs_the_same_origin_and_token(headers: dict[str, str]) -> None:
+    client = _desktop_websocket_client()
+    with pytest.raises(WebSocketDisconnect) as closed, client.websocket_connect("/ws", headers=headers):
+        pass
+    assert closed.value.code == 1008
+
+
+def test_desktop_websocket_accepts_renderer_and_cli_credentials() -> None:
+    client = _desktop_websocket_client()
+    for headers in ({"Origin": ORIGIN, "Authorization": f"Bearer {TOKEN}"}, {"Authorization": f"Bearer {CLI_TOKEN}"}):
+        with client.websocket_connect("/ws", headers=headers) as websocket:
+            assert websocket.receive_text() == "ok"
+
+
+def test_desktop_middleware_rejects_unknown_scope_types() -> None:
+    config = DesktopSecurityConfig(token=TOKEN, origin=ORIGIN)
+    calls: list[str] = []
+
+    async def inner(scope, receive, send) -> None:
+        calls.append(scope["type"])
+
+    middleware = DesktopSecurityMiddleware(inner, config=config)
+    asyncio.run(middleware({"type": "lifespan"}, None, None))
+    with pytest.raises(RuntimeError, match="Unsupported ASGI scope type"):
+        asyncio.run(middleware({"type": "custom"}, None, None))
+    assert calls == ["lifespan"]

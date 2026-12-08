@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import sqlite3
+import stat
 import subprocess
 import sys
 import time
@@ -292,3 +293,14 @@ def test_headless_ephemeral_api_announces_its_port_and_requires_the_api_token(tm
         except subprocess.TimeoutExpired:
             api.kill()
             api.wait()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+def test_writable_directory_probe_creates_the_directory_owner_only(monkeypatch, capsys, tmp_path) -> None:
+    monkeypatch.setattr(launcher, "get_settings", Settings)
+    target = tmp_path / "new-data"
+
+    assert launcher.main(("probe", "writable-directory", "--path", str(target))) == 0
+
+    assert json.loads(capsys.readouterr().out)["status"] == "ok"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o700
