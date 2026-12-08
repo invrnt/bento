@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from bento.adapters import process_secrets
 from bento.infrastructure import services
+from bento.infrastructure.db.migrate import create_private_dir
 from bento.infrastructure.settings import Settings, install_settings, load_effective_settings
 
 if TYPE_CHECKING:
@@ -186,7 +187,7 @@ def configure(config: Mapping[str, Any]) -> dict[str, object]:
 
         environ = _settings_environ(config)
         data_dir = Path(str(config["data_dir"])).expanduser()
-        data_dir.mkdir(parents=True, exist_ok=True)
+        create_private_dir(data_dir)
         base = Settings(_env_file=None, data_dir=str(data_dir), runtime_mode="headless")  # type: ignore[call-arg]
         try:
             settings = load_effective_settings(base, environ=environ)

@@ -19,6 +19,8 @@ router = APIRouter()
 
 STREAM_CHUNK_BYTES = 1024 * 1024
 CONTENT_SECURITY_POLICY = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox"
+# Sent on every response that carries user file bytes, so a crafted file can never run as a page on the API origin.
+FILE_HARDENING_HEADERS = {"Content-Security-Policy": CONTENT_SECURITY_POLICY, "X-Content-Type-Options": "nosniff"}
 
 
 class RangeNotSatisfiableError(ValueError):
@@ -155,8 +157,7 @@ async def _range_response(
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, no-store",
         "Content-Disposition": inline_disposition(filename),
-        "Content-Security-Policy": CONTENT_SECURITY_POLICY,
-        "X-Content-Type-Options": "nosniff",
+        **FILE_HARDENING_HEADERS,
     }
     try:
         byte_range = parse_byte_range(request.headers.get("range"), size)

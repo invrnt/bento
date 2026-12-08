@@ -18,7 +18,7 @@ from bento.adapters import process_secrets
 from bento.adapters.child_processes import resolve_executable
 from bento.adapters.security.key_store import WRAPPING_KEY_ENV
 from bento.infrastructure import parent_watch
-from bento.infrastructure.db.migrate import DATA_DIR_LAYOUT, bundle_root, run_migrations
+from bento.infrastructure.db.migrate import DATA_DIR_LAYOUT, bundle_root, create_private_dir, run_migrations
 from bento.infrastructure.loopback import LOOPBACK_HOSTS as _LOOPBACK_HOSTS
 from bento.infrastructure.loopback import bind_loopback_listener
 from bento.infrastructure.settings import Settings, get_settings
@@ -216,7 +216,7 @@ def _probe_writable_directory(path: Path) -> dict[str, str]:
         resolved = path.expanduser().resolve()
         if resolved == Path(resolved.anchor):
             return _failed("writable-directory", "unsafe_path")
-        resolved.mkdir(parents=True, exist_ok=True)
+        create_private_dir(resolved)
         descriptor, temporary_path = tempfile.mkstemp(prefix=".bento-write-probe-", dir=resolved)
         os.close(descriptor)
         Path(temporary_path).unlink()

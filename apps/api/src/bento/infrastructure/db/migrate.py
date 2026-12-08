@@ -91,14 +91,20 @@ def current_revision(database_path: Path) -> str | None:
     return str(row[0]) if row else None
 
 
+def create_private_dir(path: Path) -> None:
+    """Create `path` owner-only (0700) when missing; an existing directory keeps its mode, and missing parents
+    get the default one. The data directory holds the plaintext catalog and blob cache. Windows ignores the mode."""
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+
+
 def prepare_data_dir(settings: Settings) -> Path:
     from bento.infrastructure.settings import settings_database_path
 
-    database_path = settings_database_path(settings)
-    database_path.parent.mkdir(parents=True, exist_ok=True)
+    data_dir = Path(settings.data_dir)
+    create_private_dir(data_dir)
     for child in DATA_DIR_LAYOUT:
-        (Path(settings.data_dir) / child).mkdir(parents=True, exist_ok=True)
-    return database_path
+        create_private_dir(data_dir / child)
+    return settings_database_path(settings)
 
 
 def run_migrations(settings: Settings, *, migrations_dir: Path | None = None) -> MigrationResult:

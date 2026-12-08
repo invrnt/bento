@@ -55,6 +55,7 @@ from bento.interfaces.http.routes_activity import router as activity_router
 from bento.interfaces.http.routes_addons import router as addons_router
 from bento.interfaces.http.routes_android import router as android_router
 from bento.interfaces.http.routes_backup import router as backup_router
+from bento.interfaces.http.routes_content import FILE_HARDENING_HEADERS
 from bento.interfaces.http.routes_content import pipeline as storage_pipeline
 from bento.interfaces.http.routes_content import router as content_router
 from bento.interfaces.http.routes_dev import router as dev_router
@@ -943,7 +944,7 @@ async def asset_thumbnail(asset_id: str, request: Request, size: int | None = No
                 return Response(
                     content=packed.data,
                     media_type=packed.mime_type,
-                    headers={"ETag": etag, "Cache-Control": cache_control},
+                    headers={"ETag": etag, "Cache-Control": cache_control, **FILE_HARDENING_HEADERS},
                 )
         blob_ref = _photo_details(request).thumbnail_for_size(asset_id, effective_size)
         if blob_ref is None:
@@ -1208,6 +1209,7 @@ async def _file_response(
         else media_type
     )
     response = FileResponse(path, media_type=resolved_media_type, filename=filename)
+    response.headers.update(FILE_HARDENING_HEADERS)
     response.headers["Cache-Control"] = (
         "private, max-age=3600" if blob_ref.kind in {BlobKind.THUMBNAIL, BlobKind.PREVIEW} else "no-store"
     )

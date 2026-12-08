@@ -38,7 +38,7 @@ class DesktopSecurityConfig:
 
 
 class DesktopSecurityMiddleware:
-    """Authenticate every desktop API request without retaining secrets in app state.
+    """Authenticate every desktop API request and WebSocket handshake without retaining secrets in app state.
 
     Accepted: the exact renderer `Origin` with the desktop token, or (when configured) **no** `Origin` header
     with the CLI token. Browsers always send `Origin` on cross-origin and non-GET requests, so a page cannot
@@ -52,9 +52,12 @@ class DesktopSecurityMiddleware:
         self._origin = config.origin.encode("ascii")
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
+        kind = scope["type"]
+        if kind == "lifespan":
             await self._app(scope, receive, send)
             return
+        if kind not in {"http", "websocket"}:
+            raise RuntimeError(f"Unsupported ASGI scope type: {kind}")
 
         headers = tuple((key.lower(), value) for key, value in scope.get("headers", ()))
         credential = bearer_credential(headers)
@@ -65,24 +68,24 @@ class DesktopSecurityMiddleware:
                 await self._app(scope, receive, send)
                 return
             if is_cli_token:
-                await _json_error(send, status=403, code="desktop_origin_rejected")
+                await _reject(scope, send, status=403, code="desktop_origin_rejected")
                 return
             if not has_origin:
-                await _json_error(send, status=401, code="desktop_auth_required", authenticate=True)
+                await _reject(scope, send, status=401, code="desktop_auth_required", authenticate=True)
                 return
         origin = _unique_header(headers, b"origin")
         if origin is None or not hmac.compare_digest(origin, self._origin):
-            await _json_error(send, status=403, code="desktop_origin_rejected")
+            await _reject(scope, send, status=403, code="desktop_origin_rejected")
             return
 
         # Browser CORS preflight requests cannot carry the requested bearer token.
         # Exact-origin validation still prevents an untrusted renderer from probing it.
-        if scope.get("method") == "OPTIONS":
+        if kind == "http" and scope.get("method") == "OPTIONS":
             await self._app(scope, receive, send)
             return
 
         if credential is None or not hmac.compare_digest(credential, self._token):
-            await _json_error(send, status=401, code="desktop_auth_required", authenticate=True)
+            await _reject(scope, send, status=401, code="desktop_auth_required", authenticate=True)
             return
         await self._app(scope, receive, send)
 
@@ -108,13 +111,18 @@ def _valid_origin(value: str) -> bool:
     )
 
 
-async def _json_error(
+async def _reject(
+    scope: Scope,
     send: Send,
     *,
     status: int,
     code: str,
     authenticate: bool = False,
 ) -> None:
+    if scope["type"] == "websocket":
+        # Closing before accepting makes the server answer the handshake with 403.
+        await send({"type": "websocket.close", "code": 1008})
+        return
     body = f'{{"detail":{{"code":"{code}","message":"Request rejected"}}}}'.encode()
     headers = [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]
     if authenticate:
