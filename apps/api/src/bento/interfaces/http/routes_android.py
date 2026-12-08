@@ -41,7 +41,7 @@ async def start_import(request: Request, body: ImportRequest) -> dict[str, Any] 
     try:
         space_id = resolve_space(body.space_id)
         if body.space_id is not None and (body.folder_id is not None or body.album_id is not None):
-            from bento.interfaces.http.routes import _check_parent_space, _product_dependencies
+            from bento.interfaces.http.routes_common import _check_parent_space, _product_dependencies
 
             await _check_parent_space(
                 _product_dependencies(request), space_id, folder_id=body.folder_id, album_id=body.album_id
@@ -106,7 +106,7 @@ def _service(request: Request) -> ContentImportService:
 
     async def add_to_album(album_id: str, asset_id: str) -> None:
         from bento.application.photos import AddAlbumAssetCommand
-        from bento.interfaces.http.routes import _product_dependencies
+        from bento.interfaces.http.routes_common import _product_dependencies
 
         await _product_dependencies(request).photos.add_asset_to_album(
             AddAlbumAssetCommand(album_id=album_id, asset_id=asset_id)

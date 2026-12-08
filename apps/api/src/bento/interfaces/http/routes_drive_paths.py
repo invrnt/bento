@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from types import ModuleType
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -20,6 +19,13 @@ from bento.application.drive_paths import (
 from bento.domain.drive_paths import ROOT_PATH, DriveNodeKind, parse_drive_ref
 from bento.domain.errors import DomainError
 from bento.domain.spaces import resolve_space
+from bento.interfaces.http.routes_common import (
+    _apply_local_states,
+    _asset_response,
+    _domain_error_response,
+    _folder_response,
+    _product_dependencies,
+)
 
 router = APIRouter()
 
@@ -49,7 +55,7 @@ async def ensure_drive_folder(request: Request, body: EnsureFolderRequest) -> di
     async def run(use_cases: DrivePathUseCases) -> dict[str, Any]:
         result = await use_cases.ensure_folder(parse_drive_ref(body.path))
         return {
-            "folder": _http()._folder_response(result.folder).model_dump() if result.folder is not None else None,
+            "folder": _folder_response(result.folder).model_dump() if result.folder is not None else None,
             "path": result.path,
             "created": list(result.created),
         }
@@ -89,8 +95,7 @@ async def drive_paths(request: Request, body: DrivePathsRequest) -> dict[str, An
 async def lookup_assets(request: Request, body: AssetLookupRequest) -> dict[str, Any] | JSONResponse:
     async def run(use_cases: DrivePathUseCases) -> dict[str, Any]:
         matches = await use_cases.lookup_sha256(body.sha256)
-        http = _http()
-        responses = http._apply_local_states(request, [http._asset_response(match.asset) for match in matches.values()])
+        responses = _apply_local_states(request, [_asset_response(match.asset) for match in matches.values()])
         return {
             "items": {
                 sha256: {"asset": response.model_dump(), "path": match.path}
@@ -105,7 +110,7 @@ def drive_path_use_cases(request: Request) -> DrivePathUseCases:
     cached = getattr(request.app.state, "drive_path_use_cases", None)
     if cached is not None:
         return cached
-    product = _http()._product_dependencies(request)
+    product = _product_dependencies(request)
     use_cases = DrivePathUseCases(folders=product.folders, assets=product.assets, drive=product.drive)
     request.app.state.drive_path_use_cases = use_cases
     return use_cases
@@ -117,16 +122,15 @@ async def _handle(
     try:
         return await run(drive_path_use_cases(request))
     except DomainError as exc:
-        return _http()._domain_error_response(request, exc)
+        return _domain_error_response(request, exc)
 
 
 def _resolved(request: Request, item: ResolvedDriveItem) -> dict[str, Any]:
-    http = _http()
-    asset = http._apply_local_states(request, [http._asset_response(item.asset)])[0] if item.asset is not None else None
+    asset = _apply_local_states(request, [_asset_response(item.asset)])[0] if item.asset is not None else None
     return {
         "kind": item.kind.value,
         "path": item.path,
-        "folder": http._folder_response(item.folder).model_dump() if item.folder is not None else None,
+        "folder": _folder_response(item.folder).model_dump() if item.folder is not None else None,
         "asset": asset.model_dump() if asset is not None else None,
         "breadcrumbs": [{"id": folder.id, "name": folder.name} for folder in item.breadcrumbs],
     }
@@ -145,11 +149,3 @@ def _tree_node(node: DriveTreeNode) -> dict[str, Any]:
     if node.has_more:
         body["has_more"] = True
     return body
-
-
-def _http() -> ModuleType:
-    """`routes.py` (shared Drive response builders and dependencies), imported lazily because it includes
-    this router at import time."""
-    from bento.interfaces.http import routes
-
-    return routes

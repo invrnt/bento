@@ -260,7 +260,7 @@ Used by: HTTP upload (no `folder_id` + photo mode), share target, phone backup, 
 - `POST /backup/import-once {path}` → creates a `one_shot` source.
 - Every `routes_backup.py` route declares a Pydantic `response_model` (so Android DTOs are generated): `BackupSourceResponse`, `BackupSourcesResponse`, `BackupSuggestionResponse`, `BackupSuggestionsResponse`, `BackupPolicyResponse`, `BackupStatusResponse`, `FreeUpSpacePreviewResponse`; request bodies `BackupSourceCreateRequest` (gains `since_ms`, `one_shot`), `BackupSourcePatchRequest` (`enabled`, `since_ms`), `BackupPolicyPatchRequest` (gains `camera_auto`, `include_videos`). Field names snake_case matching the domain.
 
-### 3.4 Timeline, selection, edits (`PY/application/photos.py`, `PY/adapters/repositories/assets.py`, `PY/interfaces/http/routes.py` photo section, `PY/domain/photos.py`)
+### 3.4 Timeline, selection, edits (`PY/application/photos.py`, `PY/adapters/repositories/assets.py`, `PY/interfaces/http/routes_photos.py`, `PY/domain/photos.py`)
 
 `domain/photos.py` gains:
 
