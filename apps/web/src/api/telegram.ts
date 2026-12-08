@@ -1,17 +1,18 @@
 import type { ApiClient } from "./client";
 import { apiClient } from "./client";
+import type { Narrow } from "./derive";
+import type * as Api from "./generated/schema";
 
-export type TelegramChat = { id: number; kind: "saved" | "user" | "group" | "channel"; title: string };
+/** `TelegramChatResponse` with the backend's `TelegramChatKind` narrowed. */
+export type TelegramChat = Narrow<Api.TelegramChatResponse, { kind: "saved" | "user" | "group" | "channel" }>;
 
 export type TelegramMediaKind = "photo" | "video" | "audio" | "document";
 
-export type TelegramMediaItem = {
-  date: string;
-  filename: string;
-  kind: TelegramMediaKind;
-  message_id: number;
-  size_bytes: number | null;
-};
+export type TelegramMediaItem = Narrow<Api.TelegramMediaResponse, { kind: TelegramMediaKind }>;
+
+export type TelegramMediaPage = Narrow<Api.TelegramMediaPageResponse, { items: TelegramMediaItem[] }>;
+
+export type TelegramImportRequest = Api.bento__interfaces__http__routes_telegram__ImportRequest;
 
 export function listTelegramChats(
   params: { limit?: number; query?: string } = {},
@@ -25,9 +26,10 @@ export function shareAssetToTelegram(
   chatId: number,
   caption?: string,
   client: ApiClient = apiClient,
-): Promise<{ sent: boolean }> {
-  return client.request<{ sent: boolean }>(`/assets/${encodeURIComponent(assetId)}/share/telegram`, {
-    body: caption ? { caption, chat_id: chatId } : { chat_id: chatId },
+): Promise<Api.ShareResponse> {
+  const body: Api.ShareRequest = caption ? { caption, chat_id: chatId } : { chat_id: chatId };
+  return client.request<Api.ShareResponse>(`/assets/${encodeURIComponent(assetId)}/share/telegram`, {
+    body,
     method: "POST",
   });
 }
@@ -35,17 +37,17 @@ export function shareAssetToTelegram(
 export function listTelegramMedia(
   params: { chat_id: number; cursor?: string | null; kind?: TelegramMediaKind | "all" },
   client: ApiClient = apiClient,
-): Promise<{ items: TelegramMediaItem[]; next_cursor: string | null }> {
-  return client.request<{ items: TelegramMediaItem[]; next_cursor: string | null }>("/telegram/import/media", {
+): Promise<TelegramMediaPage> {
+  return client.request<TelegramMediaPage>("/telegram/import/media", {
     query: params,
   });
 }
 
 export function importFromTelegram(
-  request: { all?: boolean; chat_id: number; message_ids?: number[] },
+  request: TelegramImportRequest,
   client: ApiClient = apiClient,
-): Promise<{ job_id: string; queued: number }> {
-  return client.request<{ job_id: string; queued: number }>("/telegram/import", { body: request, method: "POST" });
+): Promise<Api.ImportResponse> {
+  return client.request<Api.ImportResponse>("/telegram/import", { body: request, method: "POST" });
 }
 
 export function assetContentPath(assetId: string): string {

@@ -1,13 +1,14 @@
-/** QR modules as rows of "0"/"1" (see `QrMatrix` in the backend). */
-export type QrMatrix = {
-  /** Side, in modules, of the centred square cleared for the Bento mark; 0 or absent = no logo. */
-  logo_modules?: number;
-  rows: string[];
-  size: number;
-};
+import type { Loose } from "./derive";
+import type * as Api from "./generated/schema";
 
-export type ApiErrorBody = {
-  code: string;
-  details?: Record<string, unknown>;
-  message: string;
-};
+/**
+ * QR modules as rows of "0"/"1" (backend `QrMatrix`). `logo_modules` is optional because codes built on the client or
+ * by older backends omit it (0 or absent = no logo).
+ */
+export type QrMatrix = Loose<Api.QrMatrix, "logo_modules">;
+
+/**
+ * The backend's error envelope (`ErrorBody`). `details` is optional because the pairing (`PairingErrorResponse`) and
+ * client-side fallback errors carry none.
+ */
+export type ApiErrorBody = Loose<Api.ErrorBody, "details">;

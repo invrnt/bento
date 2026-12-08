@@ -1,4 +1,6 @@
 import { absoluteApiPath, apiClient } from "./client";
+import type { Flat, Narrow, Override } from "./derive";
+import type * as Api from "./generated/schema";
 
 export type PhotoAssetKind = "image" | "video";
 
@@ -42,67 +44,65 @@ export type PhotoPlacement = "auto" | "manual";
 export type AssetSourceKind = "phone_folder" | "folder_backup" | "upload" | "share" | "telegram";
 
 /** `AssetSourceResponse`: where an asset came from ("Añadido desde <device>"). */
-export type PhotoAssetSource = {
-  added_at: string;
-  device_id: string;
-  device_name: string | null;
-  kind: AssetSourceKind;
-  label: string | null;
-};
+export type PhotoAssetSource = Narrow<Api.AssetSourceResponse, { kind: AssetSourceKind }>;
 
 /** `ExifSummaryResponse`: camera facts for the info panel (detail only). */
-export type ExifSummary = {
-  camera_make: string | null;
-  camera_model: string | null;
-  exposure_display: string | null;
-  exposure_time_s: number | null;
-  f_number: number | null;
-  focal_length_mm: number | null;
-  iso: number | null;
-  latitude: number | null;
-  lens_model: string | null;
-  longitude: number | null;
-};
+export type ExifSummary = Api.ExifSummaryResponse;
 
-/** `AssetResponse` as the photo routes return it (contract §3.4). */
-export type PhotoAsset = {
-  created_at: string;
-  date_estimated: boolean;
-  duration_ms: number | null;
-  /** Detail only. */
-  exif?: ExifSummary | null;
-  favorite: boolean;
-  filename: string;
-  height: number | null;
-  id: string;
-  kind: PhotoAssetKind;
-  media_subtype: PhotoMediaSubtype | null;
-  mime_type: string;
-  motion: boolean;
-  placement: PhotoPlacement;
-  /** Detail only: id of the trashed original this edited version replaced. */
-  previous_version_id: string | null;
-  processing_state: PhotoProcessingState;
-  preview_url?: string | null;
-  replaced_by: string | null;
-  /** Display-only user rotation in degrees: 0, 90, 180 or 270. */
-  rotation: number;
-  size_bytes: number;
-  /** Detail only. */
-  sources: PhotoAssetSource[];
-  taken_at?: string | null;
-  /** Naive local wall time "YYYY-MM-DDTHH:MM:SS.ffffff" — the timeline sort key. */
-  taken_local: string | null;
-  taken_offset_min: number | null;
-  taken_source: PhotoCaptureSource | null;
-  /** Base64 ThumbHash of the thumbnail (decode with `lib/thumbhash`). */
-  thumbhash: string | null;
-  /** Non-null once a resolvable thumbnail (local, remote, or packed) exists. */
-  thumbnail_etag?: string | null;
-  thumbnail_url?: string | null;
-  updated_at: string;
-  width: number | null;
-};
+/**
+ * `AssetResponse` as the photo routes return it (contract §3.4), with the backend's `str` enums narrowed.
+ * Detail only: `exif`, `previous_version_id` (the trashed original this edited version replaced) and `sources`.
+ * `rotation` is display-only (0, 90, 180 or 270); `taken_local` is naive local wall time "YYYY-MM-DDTHH:MM:SS.ffffff",
+ * the timeline sort key; `thumbhash` is a Base64 ThumbHash (decode with `lib/thumbhash`); `thumbnail_etag` is non-null
+ * once a resolvable thumbnail (local, remote, or packed) exists. Optional keys are optional for fixtures.
+ */
+export type PhotoAsset = Narrow<
+  Pick<
+    Api.AssetResponse,
+    | "created_at"
+    | "date_estimated"
+    | "duration_ms"
+    | "exif"
+    | "favorite"
+    | "filename"
+    | "height"
+    | "id"
+    | "kind"
+    | "media_subtype"
+    | "mime_type"
+    | "motion"
+    | "placement"
+    | "previous_version_id"
+    | "processing_state"
+    | "preview_url"
+    | "replaced_by"
+    | "rotation"
+    | "size_bytes"
+    | "sources"
+    | "taken_at"
+    | "taken_local"
+    | "taken_offset_min"
+    | "taken_source"
+    | "thumbhash"
+    | "thumbnail_etag"
+    | "thumbnail_url"
+    | "updated_at"
+    | "width"
+  >,
+  {
+    exif?: ExifSummary | null;
+    kind: PhotoAssetKind;
+    media_subtype: PhotoMediaSubtype | null;
+    placement: PhotoPlacement;
+    preview_url?: string | null;
+    processing_state: PhotoProcessingState;
+    sources: PhotoAssetSource[];
+    taken_at?: string | null;
+    taken_source: PhotoCaptureSource | null;
+    thumbnail_etag?: string | null;
+    thumbnail_url?: string | null;
+  }
+>;
 
 export type Asset = PhotoAsset;
 
@@ -115,83 +115,54 @@ export type TimelineFilter =
   | `album:${string}`
   | `device:${string}`;
 
-export type PhotoTimelineGroup = {
-  assets: PhotoAsset[];
-  /** Local date "YYYY-MM-DD"; consecutive pages may repeat a day (see `mergeTimelineGroups`). */
-  date: string;
-};
+/**
+ * `PhotoTimelineGroupResponse` with the client's `PhotoAsset` (a subset of `AssetResponse`, hence `Override`).
+ * `date` is local "YYYY-MM-DD"; consecutive pages may repeat a day (see `mergeTimelineGroups`).
+ */
+export type PhotoTimelineGroup = Override<Api.PhotoTimelineGroupResponse, { assets: PhotoAsset[] }>;
 
-export type PhotoTimelineResponse = {
-  groups: PhotoTimelineGroup[];
-  next_cursor: string | null;
-};
+export type PhotoTimelineResponse = Override<Api.PhotoTimelineResponse, { groups: PhotoTimelineGroup[] }>;
 
 export type PhotoTimelinePage = PhotoTimelineResponse;
 
-export type TimelineMonth = {
-  count: number;
-  first_cursor: string;
-  /** Local month "YYYY-MM". */
-  month: string;
-};
+/** `month` is local "YYYY-MM". */
+export type TimelineMonth = Api.PhotoTimelineMonthResponse;
 
-export type PhotoTimelineIndex = { months: TimelineMonth[] };
+export type PhotoTimelineIndex = Api.PhotoTimelineIndexResponse;
 
-export type PhotoSelectionRequest = {
-  asset_ids?: string[];
-  filter?: TimelineFilter;
-  /** Inclusive newest bound: a `taken_local` string or a "YYYY-MM" / "YYYY-MM-DD" prefix. */
-  from_local?: string | null;
-  /** Exclusive oldest bound, same format as `from_local`. */
-  to_local?: string | null;
-};
+/**
+ * `PhotoSelectionRequest` with `filter` narrowed to the timeline filters. `from_local` is the inclusive newest bound
+ * (a `taken_local` string or a "YYYY-MM" / "YYYY-MM-DD" prefix); `to_local` the exclusive oldest bound.
+ */
+export type PhotoSelectionRequest = Narrow<Api.PhotoSelectionRequest, { filter?: TimelineFilter }>;
 
-export type PhotoSelection = { count: number; selection_id: string };
+export type PhotoSelection = Api.PhotoSelectionResponse;
 
-export type PhotoBulkAction = "favorite" | "unfavorite" | "trash" | "add_to_album" | "move" | "shift_date" | "set_date";
+export type PhotoBulkAction = Api.PhotoBulkRequest["action"];
 
-export type PhotoBulkRequest = {
-  action: PhotoBulkAction;
-  album_id?: string;
-  asset_ids?: string[];
-  delta_minutes?: number;
-  folder_id?: string;
-  offset_min?: number | null;
-  selection_id?: string | null;
-  taken_local?: string;
-};
+export type PhotoBulkRequest = Api.PhotoBulkRequest;
 
-export type PhotoBulkResponse = { count: number };
+export type PhotoBulkResponse = Api.PhotoBulkResponse;
 
-export type PhotoDateEdit = { offset_min: number | null; taken_local: string };
+/** `PhotoDateRequest`; the client always sends `offset_min` (null = no offset). */
+export type PhotoDateEdit = Narrow<Api.PhotoDateRequest, { offset_min: number | null }>;
 
-export type PhotoRotation = 90 | -90 | 180;
+export type PhotoRotation = Api.PhotoRotateRequest["degrees"];
 
-export type PhotoMemory = {
-  count: number;
-  cover_asset_id: string;
-  cursor: string;
-  day: string;
-  years_ago: number;
-};
+export type PhotoMemory = Api.PhotoMemoryResponse;
 
 export type TimelineOptions = { cursor?: string | null; filter?: TimelineFilter; limit?: number };
 
-export type SearchPhotoResult = {
-  asset_id: string | null;
-  id: string;
-  processing_state: PhotoProcessingState | null;
-  reason: string;
-  subtitle: string | null;
-  thumbnail_url: string | null;
-  title: string;
-  type: string;
-};
+/** `SearchItemResponse` for `type=photo`; `processing_state` is the asset's state. */
+export type SearchPhotoResult = Narrow<
+  Pick<
+    Api.SearchItemResponse,
+    "asset_id" | "id" | "processing_state" | "reason" | "subtitle" | "thumbnail_url" | "title" | "type"
+  >,
+  { processing_state: PhotoProcessingState | null }
+>;
 
-export type SearchPhotosResponse = {
-  items: SearchPhotoResult[];
-  next_cursor: string | null;
-};
+export type SearchPhotosResponse = Flat<Pick<Api.SearchResponse, "next_cursor"> & { items: SearchPhotoResult[] }>;
 
 export type PhotosApi = {
   bulkAction(request: PhotoBulkRequest): Promise<PhotoBulkResponse>;

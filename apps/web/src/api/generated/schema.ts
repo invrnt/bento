@@ -1,0 +1,855 @@
+// generated — do not edit.
+// Source: apps/android/core/api/openapi.json (backend OpenAPI snapshot, 3.1.0).
+// Regenerate: npm --prefix apps/web run generate:api (after refreshing the snapshot).
+
+export type AccountStatusResponse = {
+  account: TelegramAccountResponse | null;
+  code_delivery: string | null;
+  code_length: number | null;
+  error: ErrorBody | null;
+  password_hint: string | null;
+  qr: QrMatrix | null;
+  qr_expires_at: string | null;
+  qr_url: string | null;
+  step: string;
+};
+
+export type AddonListResponse = {
+  items: AddonStatusResponse[];
+};
+
+export type AddonStatusResponse = {
+  bytes_done: number;
+  bytes_total: number;
+  error: string | null;
+  id: string;
+  installed: boolean;
+  source: string;
+  state: string;
+};
+
+export type AlbumCreateRequest = {
+  title: string;
+};
+
+export type AlbumItemRequest = {
+  asset_id: string;
+};
+
+export type AlbumPatchRequest = {
+  cover_asset_id?: string | null;
+  title?: string | null;
+};
+
+export type AlbumResponse = {
+  asset_ids: string[];
+  cover_asset_id: string | null;
+  created_at: string;
+  deleted_at: string | null;
+  id: string;
+  title: string;
+  updated_at: string;
+};
+
+export type AlbumsResponse = {
+  items: AlbumResponse[];
+  next_cursor: string | null;
+};
+
+export type AssetLookupRequest = {
+  sha256?: string[];
+};
+
+export type AssetMoveRequest = {
+  folder_id?: string | null;
+};
+
+export type AssetPatchRequest = {
+  name: string;
+};
+
+export type AssetResponse = {
+  created_at: string;
+  date_estimated: boolean;
+  duplicate: boolean;
+  duration_ms: number | null;
+  exif: ExifSummaryResponse | null;
+  favorite: boolean;
+  filename: string;
+  folder_id: string | null;
+  height: number | null;
+  id: string;
+  kind: string;
+  locally_available: boolean;
+  media_subtype: string | null;
+  mime_type: string;
+  mode: string;
+  motion: boolean;
+  offline_pinned: boolean;
+  placement: string;
+  preview_url: string | null;
+  previous_version_id: string | null;
+  processing_state: string;
+  remote_state: string | null;
+  replaced_by: string | null;
+  rotation: number;
+  sha256: string;
+  size_bytes: number;
+  sources: AssetSourceResponse[];
+  taken_at: string | null;
+  taken_local: string | null;
+  taken_offset_min: number | null;
+  taken_source: string | null;
+  thumbhash: string | null;
+  thumbnail_etag: string | null;
+  thumbnail_url: string | null;
+  updated_at: string;
+  width: number | null;
+};
+
+export type AssetSourceResponse = {
+  added_at: string;
+  device_id: string;
+  device_name: string | null;
+  kind: string;
+  label: string | null;
+};
+
+export type BackupImportOnceRequest = {
+  label?: string | null;
+  path: string;
+};
+
+export type BackupPolicyPatchRequest = {
+  bandwidth_limit_kbps?: number | null;
+  camera_auto?: boolean | null;
+  include_videos?: boolean | null;
+  pause_on_battery?: boolean | null;
+  paused?: boolean | null;
+};
+
+export type BackupPolicyResponse = {
+  bandwidth_limit_kbps: number;
+  camera_auto: boolean;
+  effective_paused: boolean;
+  include_videos: boolean;
+  on_battery: boolean;
+  pause_on_battery: boolean;
+  paused: boolean;
+};
+
+export type BackupPowerRequest = {
+  on_battery: boolean;
+};
+
+export type BackupRemovedResponse = {
+  removed: boolean;
+};
+
+export type BackupRunNowResponse = {
+  accepted: boolean;
+  pending: number;
+};
+
+export type BackupSourceCreateRequest = {
+  bucket_id?: string | null;
+  kind?: "folder" | "media_store";
+  label?: string | null;
+  one_shot?: boolean;
+  path?: string | null;
+  since_ms?: number | null;
+};
+
+export type BackupSourcePatchRequest = {
+  enabled?: boolean | null;
+  label?: string | null;
+  since_ms?: number | null;
+};
+
+export type BackupSourceResponse = {
+  bucket_id: string | null;
+  bucket_kind: string | null;
+  bytes_pending: number;
+  enabled: boolean;
+  error: string | null;
+  files_done: number;
+  files_pending: number;
+  files_total: number;
+  id: string;
+  kind: string;
+  label: string;
+  last_scan_at: string | null;
+  one_shot: boolean;
+  path: string;
+  since_ms: number | null;
+  state: string;
+};
+
+export type BackupSourcesResponse = {
+  items: BackupSourceResponse[];
+};
+
+export type BackupStatusResponse = {
+  last_backup_at: string | null;
+  location_access: boolean;
+  partial_access: boolean;
+  pending: number;
+  uploaded_today: number;
+  waiting: Record<string, number>;
+};
+
+export type BackupSuggestionResponse = {
+  bucket_id: string | null;
+  bucket_kind: string | null;
+  count: number | null;
+  is_new: boolean;
+  kind: string;
+  label: string;
+  path: string;
+  recommended: boolean;
+  size_bytes: number | null;
+};
+
+export type BackupSuggestionsAckResponse = {
+  acknowledged: number;
+};
+
+export type BackupSuggestionsResponse = {
+  items: BackupSuggestionResponse[];
+};
+
+export type CodeRequest = {
+  code: string;
+};
+
+export type CreatedVaultResponse = {
+  recovery_code: string;
+  recovery_qr: QrMatrix;
+  vault: VaultStatusResponse;
+};
+
+export type DeviceRemovalPreviewResponse = {
+  recipients: DeviceResponse[];
+};
+
+export type DeviceRemovalRequest = {
+  exclude_device_ids?: string[];
+};
+
+export type DeviceRemovalResponse = {
+  device: DeviceResponse;
+  recovery_code: string;
+  recovery_qr: QrMatrix;
+  removed_device_ids: string[];
+  telegram_session_closed: boolean;
+};
+
+export type DeviceRenameRequest = {
+  name: string;
+};
+
+export type DeviceResponse = {
+  added_at: string;
+  current: boolean;
+  first_seen_at: string | null;
+  id: string;
+  introduced_by: string | null;
+  last_seen_at: string | null;
+  name: string;
+  needs_review: boolean;
+  platform: string;
+  removed_at: string | null;
+};
+
+export type DevicesResponse = {
+  items: DeviceResponse[];
+};
+
+export type DriveBreadcrumbResponse = {
+  folder_id: string | null;
+  name: string;
+};
+
+export type DriveItemResponse = {
+  asset: AssetResponse | null;
+  folder: FolderResponse | null;
+  id: string;
+  item_count: number | null;
+  name: string;
+  type: string;
+  updated_at: string;
+};
+
+export type DriveItemsResponse = {
+  breadcrumbs: DriveBreadcrumbResponse[];
+  items: DriveItemResponse[];
+  next_cursor: string | null;
+};
+
+export type DrivePathsRequest = {
+  ids?: string[];
+};
+
+export type DriveSort = "name" | "modified" | "size" | "kind";
+
+export type EnsureFolderRequest = {
+  path: string;
+};
+
+export type ErrorBody = {
+  code: string;
+  details: Record<string, unknown>;
+  message: string;
+};
+
+export type ExifSummaryResponse = {
+  camera_make: string | null;
+  camera_model: string | null;
+  exposure_display: string | null;
+  exposure_time_s: number | null;
+  f_number: number | null;
+  focal_length_mm: number | null;
+  iso: number | null;
+  latitude: number | null;
+  lens_model: string | null;
+  longitude: number | null;
+};
+
+export type FavoriteRequest = {
+  favorite: boolean;
+};
+
+export type FolderCreateRequest = {
+  name: string;
+  parent_id?: string | null;
+};
+
+export type FolderPatchRequest = {
+  name?: string | null;
+  parent_id?: string | null;
+};
+
+export type FolderResponse = {
+  created_at: string;
+  deleted_at: string | null;
+  id: string;
+  name: string;
+  parent_id: string | null;
+  updated_at: string;
+};
+
+export type FreeUpSpaceConfirmRequest = {
+  media_ids: string[];
+};
+
+export type FreeUpSpaceConfirmResponse = {
+  freed: number;
+};
+
+export type FreeUpSpaceItemResponse = {
+  asset_id: string;
+  media_id: string;
+  size_bytes: number;
+};
+
+export type FreeUpSpacePreviewResponse = {
+  count: number;
+  items: FreeUpSpaceItemResponse[];
+  total_bytes: number;
+};
+
+export type HTTPValidationError = {
+  detail: ValidationError[];
+};
+
+export type HealthResponse = {
+  status: string;
+  storage_backend: string;
+  telegram_configured: boolean;
+};
+
+export type ImportItemRequest = {
+  display_name?: string | null;
+  fd_handle: number;
+  mime_type?: string | null;
+  size_bytes?: number | null;
+};
+
+export type ImportResponse = {
+  job_id: string;
+  queued: number;
+};
+
+export type JobResponse = {
+  asset_id: string | null;
+  attempts: number;
+  created_at: string;
+  error: string | null;
+  id: string;
+  max_attempts: number;
+  priority: number;
+  status: string;
+  type: string;
+  updated_at: string;
+  wait_reason: string | null;
+};
+
+export type JobsResponse = {
+  items: JobResponse[];
+  next_cursor: string | null;
+};
+
+export type LastGroupRequest = {
+  last_group: string;
+};
+
+export type LocalStorageResponse = {
+  cache_bytes: number;
+  cache_files: number;
+  cache_limit_bytes: number;
+  pinned_bytes: number;
+  pinned_count: number;
+  thumbs_bytes: number;
+};
+
+export type OfflinePinResponse = {
+  asset_id: string;
+  downloading: boolean;
+  pinned: boolean;
+};
+
+export type PairingErrorResponse = {
+  code: string;
+  message: string;
+};
+
+export type PairingJoinRequest = {
+  code: string;
+};
+
+export type PairingPeerResponse = {
+  device_name: string;
+  platform: string;
+};
+
+export type PairingRequestItem = {
+  created_at: string;
+  device_name: string;
+  id: string;
+  platform: string;
+};
+
+export type PairingRequestsResponse = {
+  items: PairingRequestItem[];
+};
+
+export type PairingResponse = {
+  code: string | null;
+  error: PairingErrorResponse | null;
+  expires_at: string;
+  id: string;
+  link: string | null;
+  peer: PairingPeerResponse | null;
+  qr: QrMatrix | null;
+  role: string;
+  sas: string[] | null;
+  state: string;
+  telegram_qr: QrMatrix | null;
+  transport: string;
+  vault: PairingVaultResponse | null;
+  web_link: string | null;
+};
+
+/** Shown by a Sync-channel guest next to the emojis; `devices_count` is the host's unverified claim. */
+export type PairingVaultResponse = {
+  created_at: string | null;
+  devices_count: number | null;
+};
+
+export type PasswordRequest = {
+  password: string;
+};
+
+export type PhoneRequest = {
+  phone: string;
+};
+
+export type PhotoBulkRequest = {
+  action: "favorite" | "unfavorite" | "trash" | "add_to_album" | "move" | "shift_date" | "set_date";
+  album_id?: string | null;
+  asset_ids?: string[];
+  delta_minutes?: number | null;
+  folder_id?: string | null;
+  offset_min?: number | null;
+  selection_id?: string | null;
+  taken_local?: string | null;
+};
+
+export type PhotoBulkResponse = {
+  count: number;
+};
+
+export type PhotoDateRequest = {
+  offset_min?: number | null;
+  taken_local: string;
+};
+
+export type PhotoMemoriesResponse = {
+  items: PhotoMemoryResponse[];
+};
+
+export type PhotoMemoryResponse = {
+  count: number;
+  cover_asset_id: string;
+  cursor: string;
+  day: string;
+  years_ago: number;
+};
+
+export type PhotoRotateRequest = {
+  degrees: 90 | -90 | 180;
+};
+
+export type PhotoSelectionRequest = {
+  asset_ids?: string[];
+  filter?: string;
+  from_local?: string | null;
+  to_local?: string | null;
+};
+
+export type PhotoSelectionResponse = {
+  count: number;
+  selection_id: string;
+};
+
+export type PhotoTimelineGroupResponse = {
+  assets: AssetResponse[];
+  date: string;
+};
+
+export type PhotoTimelineIndexResponse = {
+  months: PhotoTimelineMonthResponse[];
+};
+
+export type PhotoTimelineMonthResponse = {
+  count: number;
+  first_cursor: string;
+  month: string;
+};
+
+export type PhotoTimelineResponse = {
+  groups: PhotoTimelineGroupResponse[];
+  next_cursor: string | null;
+};
+
+/**
+ * QR modules as rows of "0"/"1" so the renderer can draw it without HTML injection.
+ *
+ * `logo_modules` is the side, in modules, of the centred square the renderer
+ * clears to draw the Bento mark; 0 means a plain code with no logo.
+ */
+export type QrMatrix = {
+  logo_modules: number;
+  rows: string[];
+  size: number;
+};
+
+export type RecoveryCodeRequest = {
+  recovery_code: string;
+};
+
+export type RecoveryCodeResponse = {
+  recovery_code: string;
+  recovery_qr: QrMatrix;
+};
+
+export type ReindexResponse = {
+  enqueued: number;
+  job_ids: string[];
+};
+
+export type SearchDeviceFacetResponse = {
+  id: string;
+  name: string | null;
+};
+
+export type SearchFacetResponse = {
+  count: number;
+  type: string;
+};
+
+export type SearchItemResponse = {
+  asset_id: string | null;
+  folder_id: string | null;
+  folder_name: string | null;
+  id: string;
+  match_reasons: string[];
+  mime_type: string | null;
+  origin: string | null;
+  processing_state: string | null;
+  reason: string;
+  score: number;
+  snippet: SearchSnippetResponse | null;
+  subtitle: string | null;
+  thumbnail_url: string | null;
+  title: string;
+  type: string;
+};
+
+/** `GET /search?origin=`: how this device obtained the asset (`assets.origin`, device-local). */
+export type SearchOrigin = "device" | "peer" | "telegram" | "telegram_inbox" | "telegram_import";
+
+export type SearchResponse = {
+  devices: SearchDeviceFacetResponse[];
+  facets: SearchFacetResponse[];
+  items: SearchItemResponse[];
+  next_cursor: string | null;
+};
+
+export type SearchResultType = "asset" | "folder" | "photo" | "video" | "document" | "pdf_page" | "ocr_block" | "album";
+
+export type SearchSnippetResponse = {
+  highlights: [number, number][];
+  source: string;
+  text: string;
+};
+
+export type SecretReferenceRequest = {
+  configured: boolean;
+  reference?: string | null;
+};
+
+export type SettingsDraftRequest = {
+  run_probes?: boolean;
+  secret_references?: Record<string, SecretReferenceRequest>;
+  values?: Record<string, unknown>;
+};
+
+export type SettingsImportPreviewRequest = {
+  content: string;
+};
+
+export type SettingsPatchRequest = {
+  revision: number;
+  run_probes?: boolean;
+  secret_references?: Record<string, SecretReferenceRequest>;
+  values?: Record<string, unknown>;
+};
+
+export type SettingsResponse = {
+  data_paths: Record<string, string>;
+  embeddings_enabled: boolean;
+  embeddings_state: string;
+  model_available: boolean;
+  ocr_enabled: boolean;
+  ocr_state: string;
+  storage_backend: string;
+  storage_maintenance: StorageMaintenanceStatusResponse;
+  telegram_configured: boolean;
+  telegram_enabled: boolean;
+  worker_concurrency: number;
+  worker_status: string;
+};
+
+export type ShareRequest = {
+  caption?: string | null;
+  chat_id: number;
+};
+
+export type ShareResponse = {
+  sent: boolean;
+};
+
+export type SmartSearchActivateRequest = {
+  dims?: number | null;
+  model_id?: string | null;
+};
+
+export type SmartSearchDownloadResponse = {
+  bytes_done: number;
+  bytes_total: number;
+};
+
+export type SmartSearchIndexingResponse = {
+  done: number;
+  total: number;
+};
+
+export type SmartSearchModelResponse = {
+  dims: number;
+  display_name: string;
+  download_host: string;
+  license_spdx: string;
+  license_url: string;
+  model_id: string;
+  size_bytes: number;
+};
+
+export type SmartSearchStatusResponse = {
+  can_use_now: boolean;
+  download: SmartSearchDownloadResponse;
+  error_code: string | null;
+  failed_step: string | null;
+  free_bytes: number;
+  indexing: SmartSearchIndexingResponse;
+  locked: boolean;
+  model: SmartSearchModelResponse;
+  search_available: boolean;
+  space_id: string | null;
+  state: string;
+  suggest_in_onboarding: boolean;
+  update_available: SmartSearchUpdateResponse | null;
+  waiting_network: boolean;
+};
+
+export type SmartSearchUpdateProgressResponse = {
+  bytes_done: number;
+  bytes_total: number;
+  state: string;
+};
+
+export type SmartSearchUpdateResponse = {
+  progress: SmartSearchUpdateProgressResponse | null;
+  revision: string;
+  size_bytes: number;
+};
+
+export type SortOrder = "asc" | "desc";
+
+export type StorageMaintenanceStatusResponse = {
+  can_reclaim: boolean;
+  connection_state: string;
+  fully_remote: boolean;
+  local_blob_count: number;
+  reclaimable_bytes: number;
+  reclaimable_files: number;
+  telegram_blob_count: number;
+};
+
+export type StorageReclaimResponse = {
+  deleted_files: number;
+  freed_bytes: number;
+  retained_bytes: number;
+  retained_files: number;
+  skipped_recent_files: number;
+};
+
+export type SyncBootstrapResponse = {
+  done: number;
+  total: number;
+};
+
+export type SyncErrorResponse = {
+  code: string;
+  details: Record<string, unknown>;
+  message: string;
+};
+
+export type SyncNowResponse = {
+  accepted: boolean;
+};
+
+export type SyncStatusResponse = {
+  bootstrap: SyncBootstrapResponse | null;
+  error: SyncErrorResponse | null;
+  last_pull_at: string | null;
+  last_push_at: string | null;
+  pending_ops: number;
+  state: string;
+  waiting: Record<string, number>;
+  waiting_until: string | null;
+};
+
+export type TelegramAccountResponse = {
+  display_name: string;
+  phone_masked: string | null;
+  premium: boolean;
+  user_id: number;
+  username: string | null;
+};
+
+export type TelegramChatResponse = {
+  id: number;
+  kind: string;
+  title: string;
+};
+
+export type TelegramChatsResponse = {
+  items: TelegramChatResponse[];
+};
+
+export type TelegramMediaPageResponse = {
+  items: TelegramMediaResponse[];
+  next_cursor: string | null;
+};
+
+export type TelegramMediaResponse = {
+  date: string;
+  filename: string;
+  kind: string;
+  message_id: number;
+  size_bytes: number | null;
+};
+
+export type TrashIdsRequest = {
+  ids?: string[];
+};
+
+export type ValidationError = {
+  ctx: Record<string, unknown>;
+  input: unknown;
+  loc: (string | number)[];
+  msg: string;
+  type: string;
+};
+
+export type VaultCreationResponse = {
+  error_code: string | null;
+  state: string;
+  steps: VaultCreationStepResponse[];
+};
+
+export type VaultCreationStepResponse = {
+  state: string;
+  step: string;
+};
+
+export type VaultStatusResponse = {
+  created_at: string | null;
+  creation: VaultCreationResponse | null;
+  devices_count: number;
+  other_vaults: number;
+  reason: string | null;
+  recovery_kit_saved: boolean;
+  recovery_kit_stale: boolean;
+  state: string;
+  usage: VaultUsageResponse;
+  vault_id: string | null;
+};
+
+export type VaultUsageResponse = {
+  bytes: number;
+  files: number;
+};
+
+export type VerifyResponse = {
+  valid: boolean;
+};
+
+export type VersionResponse = {
+  environment: string;
+  name: string;
+  version: string;
+};
+
+export type bento__interfaces__http__routes_android__ImportRequest = {
+  album_id?: string | null;
+  folder_id?: string | null;
+  items: ImportItemRequest[];
+};
+
+export type bento__interfaces__http__routes_telegram__ImportRequest = {
+  all?: boolean;
+  chat_id: number;
+  message_ids?: number[] | null;
+};

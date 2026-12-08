@@ -1,5 +1,7 @@
 import type { ApiClient } from "./client";
 import { absoluteApiPath, apiClient } from "./client";
+import type { Loose, Narrow, Override } from "./derive";
+import type * as Api from "./generated/schema";
 
 // `docs/api/smart-search-contract.md` (Stage 23) is the source of truth for these shapes.
 
@@ -14,54 +16,44 @@ export type SmartSearchState =
   | "error";
 export type SmartSearchErrorCode = "download" | "checksum" | "space" | "runtime";
 
-export type SmartSearchModelOffer = {
-  dims: number;
-  display_name: string;
-  download_host: string;
-  license_spdx: string;
-  /** API-relative path of the shipped license text (`text/plain`). */
-  license_url: string;
-  model_id: string;
-  size_bytes: number;
-};
+/** `SmartSearchModelResponse`; `license_url` is the API-relative path of the shipped license text (`text/plain`). */
+export type SmartSearchModelOffer = Api.SmartSearchModelResponse;
 
 /**
  * A model update downloads while the status stays `ready` (the state machine has no update state).
  * `state` is the install row's own state, passed through as the backend reports it.
  */
-export type SmartSearchUpdateProgress = { bytes_done: number; bytes_total: number; state: string };
+export type SmartSearchUpdateProgress = Api.SmartSearchUpdateProgressResponse;
 
-export type SmartSearchUpdateOffer = {
-  /** Set while the newer revision downloads; see `smartSearchUpdateProgress()`. */
-  progress?: SmartSearchUpdateProgress | null;
-  revision: string;
-  size_bytes: number;
-};
+/** `progress` is set while the newer revision downloads; see `smartSearchUpdateProgress()`. */
+export type SmartSearchUpdateOffer = Loose<Api.SmartSearchUpdateResponse, "progress">;
 
-export type SmartSearchStatus = {
-  /** A re-embed into a new space is running and `POST /smart-search/use-now` may flip search to it early. */
-  can_use_now: boolean;
-  download: { bytes_done: number; bytes_total: number };
-  error_code: SmartSearchErrorCode | null;
-  failed_step: SmartSearchState | null;
-  free_bytes: number | null;
-  indexing: { done: number; total: number };
-  /** An environment override controls the feature: the switch is read-only. */
-  locked: boolean;
-  model: SmartSearchModelOffer | null;
-  search_available: boolean;
-  space_id: string | null;
-  state: SmartSearchState;
-  /** `off`, not Android, and at least 4 cores and 8 GiB of RAM (D8); the API decides, not the browser. */
-  suggest_in_onboarding: boolean;
-  /** Progress of a model update, when the API reports it beside `update_available`. */
-  update?: { progress?: SmartSearchUpdateProgress | null } | null;
-  update_available: SmartSearchUpdateOffer | null;
-  /** Only ever `true` during `downloading`. */
-  waiting_network: boolean;
-};
+/**
+ * `SmartSearchStatusResponse`. `can_use_now`: a re-embed into a new space is running and `POST /smart-search/use-now`
+ * may flip search to it early. `locked`: an environment override controls the feature (the switch is read-only).
+ * `suggest_in_onboarding`: `off`, not Android, and at least 4 cores and 8 GiB of RAM (D8); the API decides.
+ * `waiting_network` is only ever `true` during `downloading`.
+ */
+export type SmartSearchStatus = Override<
+  Api.SmartSearchStatusResponse,
+  {
+    error_code: SmartSearchErrorCode | null;
+    failed_step: SmartSearchState | null;
+    // Wider than the backend (non-null there): the UI tolerates a missing value.
+    free_bytes: number | null;
+    model: SmartSearchModelOffer | null;
+    state: SmartSearchState;
+    /**
+     * Client-only: the backend has no `update` field and reports progress as `update_available.progress`; kept so
+     * `smartSearchUpdateProgress()` reads either (see the API types report in `api-integration.md`).
+     */
+    update?: { progress?: SmartSearchUpdateProgress | null } | null;
+    update_available: SmartSearchUpdateOffer | null;
+  }
+>;
 
-export type SmartSearchActivation = { dims?: number; model_id?: string };
+/** `SmartSearchActivateRequest`; both fields default to the manifest's recommendation. */
+export type SmartSearchActivation = Narrow<Api.SmartSearchActivateRequest, { dims?: number; model_id?: string }>;
 
 /** `409 smart_search_no_space` details. */
 export type SmartSearchNoSpaceDetails = { free_bytes: number; required_bytes: number };

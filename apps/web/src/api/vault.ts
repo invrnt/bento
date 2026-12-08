@@ -1,22 +1,18 @@
 import type { ApiClient } from "./client";
 import { apiClient } from "./client";
+import type { Narrow, Override } from "./derive";
+import type * as Api from "./generated/schema";
 import type { QrMatrix } from "./qr";
 
+/** `VaultState` (backend `StrEnum`, serialized as `str`). */
 export type VaultState = "local_only" | "signed_out" | "no_vault" | "locked" | "bootstrapping" | "ready";
 
-export type VaultStatus = {
-  created_at: string | null;
-  devices_count: number;
-  other_vaults: number;
-  /** Only with `locked`: `device_removed` means another device removed this one (the local library stays). */
-  reason: string | null;
-  recovery_kit_saved: boolean;
-  /** The saved kit wraps an older key epoch and no longer opens the cloud: generate a new one. */
-  recovery_kit_stale: boolean;
-  state: VaultState;
-  usage: { bytes: number; files: number };
-  vault_id: string | null;
-};
+/**
+ * `VaultStatusResponse` without the `creation` progress. `reason` is only set with `locked` (`device_removed`: another
+ * device removed this one; the local library stays) or `signed_out`. `recovery_kit_stale`: the saved kit wraps an
+ * older key epoch and no longer opens the cloud, so a new one is needed.
+ */
+export type VaultStatus = Narrow<Omit<Api.VaultStatusResponse, "creation">, { state: VaultState }>;
 
 /** Another device removed this one from the cloud: show the calm "join again" screen. */
 export function isRemovedDevice(vault: Pick<VaultStatus, "reason" | "state"> | null | undefined): boolean {
@@ -33,7 +29,10 @@ export function reconnectReason(
   return vault.reason === "session_closed" || vault.reason === "device_removed" ? vault.reason : null;
 }
 
-export type CreatedVault = { recovery_code: string; recovery_qr?: QrMatrix; vault: VaultStatus };
+/** `recovery_qr` uses the client's looser `QrMatrix` and is optional for fixtures. */
+export type CreatedVault = Override<Api.CreatedVaultResponse, { recovery_qr?: QrMatrix; vault: VaultStatus }>;
+
+export type RecoveryCode = Override<Api.RecoveryCodeResponse, { recovery_qr?: QrMatrix }>;
 
 export function getVault(client: ApiClient = apiClient, signal?: AbortSignal): Promise<VaultStatus> {
   return client.request<VaultStatus>("/vault", signal ? { signal } : {});
@@ -44,25 +43,20 @@ export function createVault(client: ApiClient = apiClient): Promise<CreatedVault
 }
 
 export function unlockVault(recoveryCode: string, client: ApiClient = apiClient): Promise<VaultStatus> {
-  return client.request<VaultStatus>("/vault/unlock", { body: { recovery_code: recoveryCode }, method: "POST" });
+  const body: Api.RecoveryCodeRequest = { recovery_code: recoveryCode };
+  return client.request<VaultStatus>("/vault/unlock", { body, method: "POST" });
 }
 
-export function rotateRecoveryCode(
-  client: ApiClient = apiClient,
-): Promise<{ recovery_code: string; recovery_qr?: QrMatrix }> {
-  return client.request<{ recovery_code: string; recovery_qr?: QrMatrix }>("/vault/recovery-code", { method: "POST" });
+export function rotateRecoveryCode(client: ApiClient = apiClient): Promise<RecoveryCode> {
+  return client.request<RecoveryCode>("/vault/recovery-code", { method: "POST" });
 }
 
 export function confirmRecoveryKit(lastGroup: string, client: ApiClient = apiClient): Promise<VaultStatus> {
-  return client.request<VaultStatus>("/vault/recovery-code/confirm", {
-    body: { last_group: lastGroup },
-    method: "POST",
-  });
+  const body: Api.LastGroupRequest = { last_group: lastGroup };
+  return client.request<VaultStatus>("/vault/recovery-code/confirm", { body, method: "POST" });
 }
 
-export function verifyRecoveryCode(recoveryCode: string, client: ApiClient = apiClient): Promise<{ valid: boolean }> {
-  return client.request<{ valid: boolean }>("/vault/recovery-code/verify", {
-    body: { recovery_code: recoveryCode },
-    method: "POST",
-  });
+export function verifyRecoveryCode(recoveryCode: string, client: ApiClient = apiClient): Promise<Api.VerifyResponse> {
+  const body: Api.RecoveryCodeRequest = { recovery_code: recoveryCode };
+  return client.request<Api.VerifyResponse>("/vault/recovery-code/verify", { body, method: "POST" });
 }

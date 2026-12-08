@@ -1,7 +1,10 @@
 import type { ApiClient } from "./client";
 import { apiClient } from "./client";
+import type { Override } from "./derive";
+import type * as Api from "./generated/schema";
 import type { ApiErrorBody, QrMatrix } from "./qr";
 
+/** `PairingState` (backend `StrEnum`, serialized as `str`). */
 export type PairingState =
   | "waiting"
   | "connected"
@@ -16,26 +19,22 @@ export type PairingState =
   | "cancelled";
 
 /** What a Sync-channel guest shows next to the emojis. `devices_count` is the other device's unverified claim. */
-export type PairingVault = { created_at: string | null; devices_count: number | null };
+export type PairingVault = Api.PairingVaultResponse;
 
-export type Pairing = {
-  code: string | null;
-  error: ApiErrorBody | null;
-  expires_at: string;
-  id: string;
-  link: string | null;
-  peer: { device_name: string; platform: string } | null;
-  qr: QrMatrix | null;
-  role: "host" | "guest";
-  sas: string[] | null;
-  state: PairingState;
-  telegram_qr: QrMatrix | null;
-  transport: "relay" | "telegram";
-  vault: PairingVault | null;
-  web_link: string | null;
-};
+/** `PairingResponse`; `error` uses the shared envelope and `qr`/`telegram_qr` the client's looser `QrMatrix`. */
+export type Pairing = Override<
+  Api.PairingResponse,
+  {
+    error: ApiErrorBody | null;
+    qr: QrMatrix | null;
+    role: "host" | "guest";
+    state: PairingState;
+    telegram_qr: QrMatrix | null;
+    transport: "relay" | "telegram";
+  }
+>;
 
-export type PairingRequest = { created_at: string; device_name: string; id: string; platform: string };
+export type PairingRequest = Api.PairingRequestItem;
 
 export const terminalPairingStates: ReadonlySet<PairingState> = new Set([
   "completed",
@@ -52,7 +51,8 @@ export function hostPairing(client: ApiClient = apiClient): Promise<Pairing> {
 }
 
 export function joinPairing(code: string, client: ApiClient = apiClient): Promise<Pairing> {
-  return client.request<Pairing>("/pairing/join", { body: { code }, method: "POST" });
+  const body: Api.PairingJoinRequest = { code };
+  return client.request<Pairing>("/pairing/join", { body, method: "POST" });
 }
 
 /** New device shows a code (`bento://add…` QR) that an existing device scans from its in-app scanner. */
@@ -62,7 +62,8 @@ export function showPairingCode(client: ApiClient = apiClient): Promise<Pairing>
 
 /** Existing device joins the room a new device opened, with the code (or `bento://add` link) that it shows. */
 export function addDeviceByCode(code: string, client: ApiClient = apiClient): Promise<Pairing> {
-  return client.request<Pairing>("/pairing/add-device", { body: { code }, method: "POST" });
+  const body: Api.PairingJoinRequest = { code };
+  return client.request<Pairing>("/pairing/add-device", { body, method: "POST" });
 }
 
 export function requestPairingViaTelegram(client: ApiClient = apiClient): Promise<Pairing> {

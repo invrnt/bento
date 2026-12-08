@@ -1,36 +1,48 @@
 import type { ApiClientOptions } from "./client";
 import { apiClient, createApiClient } from "./client";
+import type { Narrow, Override } from "./derive";
+import type * as Api from "./generated/schema";
 
-export type SearchResultType = "asset" | "folder" | "photo" | "video" | "document" | "pdf_page" | "ocr_block" | "album";
+export type SearchResultType = Api.SearchResultType;
 
+/**
+ * The states the results list labels. MISMATCH: the backend sends the asset's `ProcessingState` (`thumbnail_ready`,
+ * `ocr_pending`, …) or null, never `indexing`/`pending`/`partial`/`disabled`; the list falls back to `partial` for
+ * them (see the API types report in `docs/architecture/api-integration.md`).
+ */
 export type SearchProcessingState = "indexed" | "indexing" | "pending" | "partial" | "disabled" | "failed";
 
-export type SearchHit = {
-  asset_id?: string;
-  id: string;
-  processing_state: SearchProcessingState;
-  reason: string;
-  score?: number | null;
-  subtitle?: string | null;
-  thumbnail_url?: string | null;
-  title: string;
-  type: SearchResultType;
-};
+/** `SearchItemResponse` fields the search views read; `score`, `subtitle` and `thumbnail_url` optional for fixtures. */
+export type SearchHit = Override<
+  Pick<
+    Api.SearchItemResponse,
+    "asset_id" | "id" | "processing_state" | "reason" | "score" | "subtitle" | "thumbnail_url" | "title" | "type"
+  >,
+  {
+    asset_id?: string | null;
+    // MISMATCH, kept so the results list compiles: see `SearchProcessingState`.
+    processing_state: SearchProcessingState;
+    score?: number | null;
+    subtitle?: string | null;
+    thumbnail_url?: string | null;
+    type: SearchResultType;
+  }
+>;
 
-export type SearchFacet = {
-  count: number;
-  type: SearchResultType;
-};
+export type SearchFacet = Narrow<Api.SearchFacetResponse, { type: SearchResultType }>;
 
-export type SearchDeviceFacet = { id: string; name: string };
+/** MISMATCH, kept so the filters bar compiles: the backend's `name` is nullable (a device without a known name). */
+export type SearchDeviceFacet = Override<Api.SearchDeviceFacetResponse, { name: string }>;
 
-export type SearchResponse = {
-  /** Devices assets were added from (filter with `SearchRequest.deviceId`), when the backend reports them. */
-  devices?: SearchDeviceFacet[];
-  facets: SearchFacet[];
-  items: SearchHit[];
-  next_cursor: string | null;
-};
+export type SearchResponse = Override<
+  Api.SearchResponse,
+  {
+    /** Devices assets were added from (filter with `SearchRequest.deviceId`), when the backend reports them. */
+    devices?: SearchDeviceFacet[];
+    facets: SearchFacet[];
+    items: SearchHit[];
+  }
+>;
 
 export type SearchRequest = {
   cursor?: string;

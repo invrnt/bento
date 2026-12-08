@@ -146,6 +146,8 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci --no-audit --no-fund
+      - name: Generated API types match the OpenAPI snapshot
+        run: npm run check:api
       - run: npm test
       - run: npm run build
 

@@ -1,19 +1,20 @@
 import { apiClient } from "./client";
+import type { Flat } from "./derive";
+import type * as Api from "./generated/schema";
 import type { PhotoAsset } from "./photos";
 
-export type Album = {
-  asset_ids: string[];
-  cover_asset?: PhotoAsset | null;
-  created_at: string;
-  id: string;
-  title: string;
-  updated_at: string;
-};
+/**
+ * `AlbumResponse` as `normalizeAlbum` returns it. `cover_asset` is client-only: the backend sends `cover_asset_id`
+ * and never an embedded asset, so it is always null today (see the API types report in `api-integration.md`).
+ */
+export type Album = Flat<
+  Pick<Api.AlbumResponse, "asset_ids" | "created_at" | "id" | "title" | "updated_at"> & {
+    cover_asset?: PhotoAsset | null;
+  }
+>;
 
-export type AlbumsResponse = {
-  albums: Album[];
-  next_cursor: string | null;
-};
+/** Normalized list page: the backend's `items` (`AlbumsResponse`) is exposed as `albums`. */
+export type AlbumsResponse = Flat<{ albums: Album[] } & Pick<Api.AlbumsResponse, "next_cursor">>;
 
 export type AlbumsApi = {
   addAlbumItem(albumId: string, assetId: string): Promise<Album>;
