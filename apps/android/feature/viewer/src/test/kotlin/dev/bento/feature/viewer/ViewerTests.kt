@@ -57,7 +57,9 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 class ViewerReducerTest {
-    private fun ViewerChrome.then(vararg intents: ViewerIntent) = intents.fold(this) { s, i -> ViewerReducer.reduce(s, i) }
+    private fun ViewerChrome.then(
+        vararg intents: ViewerIntent
+    ) = intents.fold(this) { s, i -> ViewerReducer.reduce(s, i) }
 
     @Test
     fun `tap toggles the chrome, and closes the info first when open`() {
@@ -148,11 +150,17 @@ class ViewerReducerTest {
     @Test
     fun `availability follows offline_pinned, locally_available and a fresh pin`() {
         val asset = MediaSamples.library.first()
-        assertEquals(Availability.NeedsConnection, availabilityOf(asset.copy(offlinePinned = false, locallyAvailable = false)))
+        assertEquals(
+            Availability.NeedsConnection,
+            availabilityOf(asset.copy(offlinePinned = false, locallyAvailable = false))
+        )
         assertEquals(Availability.OnDevice, availabilityOf(asset.copy(offlinePinned = false, locallyAvailable = true)))
         assertEquals(Availability.Pinned, availabilityOf(asset.copy(offlinePinned = true, locallyAvailable = true)))
         assertEquals(Availability.Pinned, availabilityOf(asset.copy(offlinePinned = false), pinned = true))
-        assertEquals(Availability.OnDevice, availabilityOf(asset.copy(offlinePinned = true, locallyAvailable = true), pinned = false))
+        assertEquals(
+            Availability.OnDevice,
+            availabilityOf(asset.copy(offlinePinned = true, locallyAvailable = true), pinned = false)
+        )
     }
 }
 
@@ -162,7 +170,11 @@ class ExifReaderTest {
     fun `reads camera, exposure and GPS from a JPEG header`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val file = File(context.cacheDir, "exif.jpg")
-        Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, file.outputStream())
+        Bitmap.createBitmap(
+            32,
+            24,
+            Bitmap.Config.ARGB_8888
+        ).compress(Bitmap.CompressFormat.JPEG, 90, file.outputStream())
         ExifInterface(file).apply {
             setAttribute(ExifInterface.TAG_MAKE, "Google")
             setAttribute(ExifInterface.TAG_MODEL, "Pixel 7a")
@@ -202,7 +214,11 @@ class ViewerContentTest {
 
     @Composable
     private fun Viewer(harness: MediaTestHarness, initialPage: Int = 0) {
-        CompositionLocalProvider(LocalBentoImageLoader provides remember { fakeImageLoader(ApplicationProvider.getApplicationContext()) }) {
+        CompositionLocalProvider(
+            LocalBentoImageLoader provides remember {
+                fakeImageLoader(ApplicationProvider.getApplicationContext())
+            }
+        ) {
             BentoMediaTheme(reducedMotion = true) {
                 ViewerContent(
                     items = ViewerItems.Fixed(MediaSamples.library),
@@ -272,13 +288,19 @@ class ViewerContentTest {
         compose.setContent { Viewer(harness) }
         compose.onNodeWithContentDescription("Añadir a favoritos").performClick()
         await {
-            harness.transport.calls.any { it.path == "/api/photos/bulk" && it.body.orEmpty().let { b -> "\"favorite\"" in b && "p1" in b } }
+            harness.transport.calls.any {
+                it.path == "/api/photos/bulk" &&
+                    it.body.orEmpty().let { b -> "\"favorite\"" in b && "p1" in b }
+            }
         }
         compose.onNodeWithContentDescription("Eliminar").performClick()
         await { compose.onAllNodesWithText("Deshacer").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Se movió a la papelera").assertExists()
         await {
-            harness.transport.calls.any { it.path == "/api/photos/bulk" && it.body.orEmpty().let { b -> "\"trash\"" in b && "p1" in b } }
+            harness.transport.calls.any {
+                it.path == "/api/photos/bulk" &&
+                    it.body.orEmpty().let { b -> "\"trash\"" in b && "p1" in b }
+            }
         }
         compose.onNodeWithText("Deshacer").performClick()
         await { harness.transport.count("POST /api/trash/restore") == 1 }
@@ -296,7 +318,7 @@ class ViewerContentTest {
     }
 
     @Test
-    fun `the controls custom action hides and restores the chrome on a photo and on a video (TalkBack, Switch Access)`() {
+    fun `the controls custom action hides and restores the chrome on a photo and on a video`() {
         compose.setContent { Viewer(harness(), initialPage = 3) }
         await { current.isNotEmpty() }
         toggleAction("p4", "Ocultar controles")
@@ -340,7 +362,9 @@ class VideoSeekTest {
             }
         }
         val scrubber = compose.onNodeWithTag(ViewerTestTags.Scrubber)
-        scrubber.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Posición de reproducción")))
+        scrubber.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Posición de reproducción"))
+        )
         scrubber.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "0:12 de 0:42"))
         val range = scrubber.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
         assertEquals(12f / 42f, range.current, 0.001f)
@@ -373,7 +397,13 @@ class VideoSeekTest {
             BentoMediaTheme(reducedMotion = true) {
                 TransportButtons(
                     player,
-                    PlaybackUi(playing = false, positionMs = 35_000, durationMs = 42_000, muted = false, buffering = false)
+                    PlaybackUi(
+                        playing = false,
+                        positionMs = 35_000,
+                        durationMs = 42_000,
+                        muted = false,
+                        buffering = false
+                    )
                 )
             }
         }

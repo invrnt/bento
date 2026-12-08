@@ -80,7 +80,10 @@ class NotificationsTest {
 
     @Test
     fun pausedTransferOffersResume() {
-        val n = BentoNotifications.transfer(context, EngineEvent.TransferProgress(EngineEvent.TransferKind.IMPORT, 1, 3, 0, 0, true))
+        val n = BentoNotifications.transfer(
+            context,
+            EngineEvent.TransferProgress(EngineEvent.TransferKind.IMPORT, 1, 3, 0, 0, true)
+        )
         assertEquals("Importando archivos", n.title())
         assertEquals("En pausa", n.text())
         assertEquals(listOf("Reanudar"), n.actionTitles())
@@ -119,7 +122,10 @@ class NotificationsTest {
             assertEquals(code, expected.third, n.target())
             assertEquals(BentoNotifications.CHANNEL_ATTENTION, n.channelId)
         }
-        assertEquals("3 archivos no se pudieron subir", BentoNotifications.attention(context, "upload_failed", 3).title())
+        assertEquals(
+            "3 archivos no se pudieron subir",
+            BentoNotifications.attention(context, "upload_failed", 3).title()
+        )
     }
 
     @Test
@@ -145,7 +151,10 @@ class NotificationsTest {
         assertEquals("Save your recovery kit", BentoNotifications.attention(en, "recovery_kit", 1).title())
         assertEquals(
             "1 of 3 files",
-            NotificationContent.transfer(en, EngineEvent.TransferProgress(EngineEvent.TransferKind.UPLOAD, 1, 3, 0, 0, false)).text
+            NotificationContent.transfer(
+                en,
+                EngineEvent.TransferProgress(EngineEvent.TransferKind.UPLOAD, 1, 3, 0, 0, false)
+            ).text
         )
     }
 }
@@ -154,7 +163,8 @@ class OpenTargetsTest {
     @Test
     fun encodeDecodeRoundTrip() {
         val all = listOf(
-            OpenTarget.Activity, OpenTarget.Backup, OpenTarget.Storage, OpenTarget.Recovery, OpenTarget.Reconnect, OpenTarget.Devices,
+            OpenTarget.Activity, OpenTarget.Backup, OpenTarget.Storage, OpenTarget.Recovery, OpenTarget.Reconnect,
+            OpenTarget.Devices,
             OpenTarget.DeviceRemoved, OpenTarget.Search, OpenTarget.AddDevice,
             OpenTarget.PairingRequest(
                 "req_1"
@@ -207,8 +217,14 @@ class OpenTargetsTest {
     @Test
     fun tileStates() {
         assertEquals(Tile.STATE_UNAVAILABLE, TileLook.state(null))
-        assertEquals(Tile.STATE_UNAVAILABLE, TileLook.state(BackupTileState(enabled = false, paused = false, subtitle = null)))
-        assertEquals(Tile.STATE_INACTIVE, TileLook.state(BackupTileState(enabled = true, paused = true, subtitle = "x")))
+        assertEquals(
+            Tile.STATE_UNAVAILABLE,
+            TileLook.state(BackupTileState(enabled = false, paused = false, subtitle = null))
+        )
+        assertEquals(
+            Tile.STATE_INACTIVE,
+            TileLook.state(BackupTileState(enabled = true, paused = true, subtitle = "x"))
+        )
         assertEquals(Tile.STATE_ACTIVE, TileLook.state(BackupTileState(enabled = true, paused = false, subtitle = "x")))
     }
 }
@@ -231,7 +247,9 @@ class ShortcutsTest {
     @Test
     fun addDeviceGoesThroughTheNonExportedTrampoline() {
         val file = File("src/main/res/xml/bento_shortcuts.xml")
-        val intents = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("intent")
+        val intents = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
+            file
+        ).getElementsByTagName("intent")
         val targets = (0 until intents.length).map { intents.item(it) as org.w3c.dom.Element }
             .associate { it.getAttribute("android:action") to it.getAttribute("android:targetClass") }
         assertEquals("dev.bento.app.OpenTargetActivity", targets[OpenTargets.ACTION_ADD_DEVICE])
@@ -243,6 +261,11 @@ class ShortcutsTest {
         val main = File("src/main/res/xml/bento_shortcuts.xml").readText()
         val debug = File("../../app/src/debug/res/xml/bento_shortcuts.xml").readText()
         val body = Regex("""<shortcut\b[\s\S]*?</shortcut>""")
-        assertEquals(body.findAll(main).map { it.value }.toList(), body.findAll(debug).map { it.value }.toList().dropLast(1))
+        assertEquals(
+            body.findAll(main).map {
+                it.value
+            }.toList(),
+            body.findAll(debug).map { it.value }.toList().dropLast(1)
+        )
     }
 }

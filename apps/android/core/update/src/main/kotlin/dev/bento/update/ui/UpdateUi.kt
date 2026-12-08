@@ -96,7 +96,11 @@ fun UpdateCardContent(state: UpdateState, actions: UpdateActions, modifier: Modi
             modifier,
             CalloutTone.Info,
             stringResource(StringsR.string.update_available_title),
-            stringResource(StringsR.string.update_available_body, state.release.version, size(context, state.release.sizeBytes))
+            stringResource(
+                StringsR.string.update_available_body,
+                state.release.version,
+                size(context, state.release.sizeBytes)
+            )
         ) {
             Primary(StringsR.string.update_download, actions.onDownload)
             Ghost(StringsR.string.update_not_now, actions.onDismiss)
@@ -163,7 +167,12 @@ fun UpdateCardContent(state: UpdateState, actions: UpdateActions, modifier: Modi
 }
 
 @Composable
-fun UpdateRowContent(state: UpdateState, installedVersion: String, actions: UpdateActions, modifier: Modifier = Modifier) {
+fun UpdateRowContent(
+    state: UpdateState,
+    installedVersion: String,
+    actions: UpdateActions,
+    modifier: Modifier = Modifier
+) {
     val (summary, onClick) = when (state) {
         UpdateState.Unavailable -> stringResource(StringsR.string.update_row_unavailable) to null
 
@@ -174,11 +183,13 @@ fun UpdateRowContent(state: UpdateState, installedVersion: String, actions: Upda
 
         UpdateState.Checking -> stringResource(StringsR.string.update_row_checking) to null
 
-        is UpdateState.Available -> stringResource(StringsR.string.update_row_available, state.release.version) to actions.onDownload
+        is UpdateState.Available -> stringResource(StringsR.string.update_row_available, state.release.version) to
+            actions.onDownload
 
         is UpdateState.Downloading -> state.progress?.let {
             stringResource(StringsR.string.update_row_downloading, state.release.version, percent(it))
-        }.orEmpty().ifEmpty { stringResource(StringsR.string.update_row_downloading_unknown, state.release.version) } to null
+        }.orEmpty().ifEmpty { stringResource(StringsR.string.update_row_downloading_unknown, state.release.version) } to
+            null
 
         is UpdateState.Ready -> if (state.needsPermission) {
             stringResource(StringsR.string.update_permission_title) to actions.onOpenSettings
@@ -196,7 +207,9 @@ fun UpdateRowContent(state: UpdateState, installedVersion: String, actions: Upda
         modifier = modifier,
         summary = summary,
         icon = BentoIcons.Download,
-        value = installedVersion.takeIf { it.isNotEmpty() }?.let { stringResource(StringsR.string.update_row_version, it) },
+        value = installedVersion.takeIf {
+            it.isNotEmpty()
+        }?.let { stringResource(StringsR.string.update_row_version, it) },
         showChevron = false,
         enabled = onClick != null
     )
@@ -219,7 +232,14 @@ private fun Card(
         icon = if (tone == CalloutTone.Warning) null else BentoIcons.Download,
         announce = announce,
         action = action?.let { content ->
-            { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() } }
+            {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    content()
+                }
+            }
         }
     )
 }
@@ -245,4 +265,6 @@ private fun failureText(reason: UpdateFailure): Int = when (reason) {
 
 private fun size(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes)
 
-private fun percent(progress: Float): String = NumberFormat.getPercentInstance().format(progress.coerceIn(0f, 1f).toDouble())
+private fun percent(progress: Float): String = NumberFormat.getPercentInstance().format(
+    progress.coerceIn(0f, 1f).toDouble()
+)

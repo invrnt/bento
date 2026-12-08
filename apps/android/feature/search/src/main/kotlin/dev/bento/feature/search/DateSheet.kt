@@ -42,7 +42,11 @@ fun DateSheetBody(state: SearchState, actions: SearchActions, showPicker: Boolea
                 {
                     val start = picker.selectedStartDateMillis
                     val end = picker.selectedEndDateMillis ?: start
-                    if (start != null && end != null) actions.onDate(DateFilter.Range(start.toLocalDate(), end.toLocalDate()))
+                    if (start != null &&
+                        end != null
+                    ) {
+                        actions.onDate(DateFilter.Range(start.toLocalDate(), end.toLocalDate()))
+                    }
                 },
                 Modifier.fillMaxWidth().padding(top = 12.dp),
                 variant = BentoButtonVariant.Primary,

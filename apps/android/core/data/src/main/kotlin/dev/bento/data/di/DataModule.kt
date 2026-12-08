@@ -40,16 +40,28 @@ object DataModule {
 
     @Provides
     @Singleton
-    fun uiCache(@ApplicationContext context: Context): UiCache = UiCache(File(context.filesDir, "bento/ui-cache"), UI_CACHE_SCHEMA)
+    fun uiCache(
+        @ApplicationContext context: Context
+    ): UiCache = UiCache(File(context.filesDir, "bento/ui-cache"), UI_CACHE_SCHEMA)
 
     @Provides
     @Singleton
-    fun timeline(api: BentoEndpoints, invalidations: Invalidations, cache: UiCache, @ApplicationScope scope: CoroutineScope) =
+    fun timeline(
+        api: BentoEndpoints,
+        invalidations: Invalidations,
+        cache: UiCache,
+        @ApplicationScope scope: CoroutineScope
+    ) =
         TimelineRepository(api, invalidations, cache, scope)
 
     @Provides
     @Singleton
-    fun drive(api: BentoEndpoints, invalidations: Invalidations, cache: UiCache, @ApplicationScope scope: CoroutineScope) =
+    fun drive(
+        api: BentoEndpoints,
+        invalidations: Invalidations,
+        cache: UiCache,
+        @ApplicationScope scope: CoroutineScope
+    ) =
         DriveRepository(api, invalidations, cache, scope)
 
     @Provides
@@ -81,7 +93,11 @@ object DataModule {
 
     @Provides
     @Singleton
-    fun session(api: BentoEndpoints, cache: UiCache, invalidations: Invalidations) = SessionRepository(api, cache, invalidations)
+    fun session(
+        api: BentoEndpoints,
+        cache: UiCache,
+        invalidations: Invalidations
+    ) = SessionRepository(api, cache, invalidations)
 
     @Provides
     @Singleton

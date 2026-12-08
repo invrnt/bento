@@ -28,10 +28,10 @@ class StartupBenchmark {
             StartupTimingMetric(),
             TraceSectionMetric("bento.engine.warmUp", TraceSectionMetric.Mode.First),
             TraceSectionMetric("bento.engine.startApi", TraceSectionMetric.Mode.First),
-            TraceSectionMetric("bento.engine.ready", TraceSectionMetric.Mode.First),
+            TraceSectionMetric("bento.engine.ready", TraceSectionMetric.Mode.First)
         ),
         iterations = 5,
-        startupMode = StartupMode.COLD,
+        startupMode = StartupMode.COLD
     ) {
         pressHome()
         startActivityAndWait()

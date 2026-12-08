@@ -14,9 +14,9 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
- * The backend settings this phone edits (`domain/settings_registry.py`), read from `GET /api/settings/values`. Backup and
- * OCR policy keys apply live (the job eligibility reads them from the database); `cache_max_gb`, `ocr_provider` and
- * `relay_url` take effect on the next engine start.
+ * The backend settings this phone edits (`domain/settings_registry.py`), read from `GET /api/settings/values`.
+ * Backup and OCR policy keys apply live (the job eligibility reads them from the database); `cache_max_gb`,
+ * `ocr_provider` and `relay_url` take effect on the next engine start.
  */
 data class PhoneSettings(
     val revision: Long,
@@ -68,7 +68,9 @@ class PhoneSettingsRepository @Inject constructor(private val settings: Settings
         var current = load()
         repeat(2) { attempt ->
             try {
-                settings.patch(SettingsPatchRequest(revision = current.revision, values = JsonObject(mapOf(key to value))))
+                settings.patch(
+                    SettingsPatchRequest(revision = current.revision, values = JsonObject(mapOf(key to value)))
+                )
                 return load()
             } catch (error: ApiException.Http) {
                 if (error.kind != ApiErrorKind.CONFLICT || attempt == 1) throw error

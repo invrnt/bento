@@ -57,7 +57,12 @@ class PairingRepository @Inject constructor(private val api: BentoEndpoints) {
      * a late poll never undoes a local decision that already ended it. A 404 (engine restarted) ends it as
      * `failed` / `pairing_not_found`; other errors are retried on the next tick.
      */
-    suspend fun follow(id: String, current: () -> PairingResponse?, onUpdate: (PairingResponse) -> Unit, intervalMs: Long = POLL_MS) {
+    suspend fun follow(
+        id: String,
+        current: () -> PairingResponse?,
+        onUpdate: (PairingResponse) -> Unit,
+        intervalMs: Long = POLL_MS
+    ) {
         while (true) {
             kotlinx.coroutines.delay(intervalMs)
             val local = current() ?: return

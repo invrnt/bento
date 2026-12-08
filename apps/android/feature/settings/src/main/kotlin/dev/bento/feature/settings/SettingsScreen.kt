@@ -78,7 +78,9 @@ fun SettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context.findActivity()
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        viewModel.refresh()
+    }
     val diagnostics = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         uri?.let(viewModel::exportDiagnostics)
     }
@@ -117,7 +119,9 @@ fun SettingsScreen(
         onRelay = viewModel::setRelayUrl,
         onAskReset = viewModel::askReset,
         onReset = viewModel::reset,
-        onOpenUrl = { url -> context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        onOpenUrl = { url ->
+            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     )
     SettingsContent(state, actions, navigation, modifier, initialSection, siteUrl, updateRow = updateRow)
 }
@@ -187,13 +191,23 @@ private fun SettingsPageContent(
 ) {
     when (page) {
         SettingsPageKey.General -> GeneralPage(state, actions, onBack)
+
         SettingsPageKey.Backup -> slots.backupPage(onBack)
+
         SettingsPageKey.Storage -> slots.storagePage(onBack)
+
         SettingsPageKey.Account -> AccountPage(state, actions, navigation, onBack)
+
         SettingsPageKey.Search -> SearchPage(state, actions, onBack)
+
         SettingsPageKey.Telegram -> TelegramPage(navigation, onBack)
+
         SettingsPageKey.Advanced -> AdvancedPage(state, actions, onBack)
-        SettingsPageKey.About -> AboutPage(state, actions, slots.siteUrl, onBack, slots.updateRow) { onOpen(SettingsPageKey.Licenses) }
+
+        SettingsPageKey.About -> AboutPage(state, actions, slots.siteUrl, onBack, slots.updateRow) {
+            onOpen(SettingsPageKey.Licenses)
+        }
+
         SettingsPageKey.Licenses -> LicensesPage(onBack)
     }
 }

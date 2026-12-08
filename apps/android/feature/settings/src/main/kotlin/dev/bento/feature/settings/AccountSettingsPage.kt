@@ -11,7 +11,12 @@ import dev.bento.strings.R as StringsR
 // Cuenta y nube ------------------------------------------------------------------------------------------------
 
 @Composable
-fun AccountPage(state: SettingsUiState, actions: SettingsActions, navigation: SettingsNavigation, onBack: (() -> Unit)?) {
+fun AccountPage(
+    state: SettingsUiState,
+    actions: SettingsActions,
+    navigation: SettingsNavigation,
+    onBack: (() -> Unit)?
+) {
     SettingsPage(stringResource(StringsR.string.settings_section_account), onBack) {
         SettingsGroup(title = stringResource(StringsR.string.settings_telegram_account)) {
             val account = state.account
@@ -43,7 +48,9 @@ fun AccountPage(state: SettingsUiState, actions: SettingsActions, navigation: Se
             }
         }
         SettingsGroup(title = stringResource(StringsR.string.settings_recovery)) {
-            val summary = recoverySummary(state.vault?.recoveryKitStale, state.vault?.recoveryKitSaved)?.let { stringResource(it) }
+            val summary = recoverySummary(state.vault?.recoveryKitStale, state.vault?.recoveryKitSaved)?.let {
+                stringResource(it)
+            }
             SettingsRow(
                 stringResource(StringsR.string.settings_recovery_open),
                 onClick = navigation.onRecovery,

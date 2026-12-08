@@ -30,7 +30,15 @@ class SharedUpdatePreferences(context: Context) : UpdatePreferences {
 
     override var lastCheckedAt: Long?
         get() = prefs.getLong(LAST_CHECK, -1).takeIf { it >= 0 }
-        set(value) = prefs.edit().apply { if (value == null) remove(LAST_CHECK) else putLong(LAST_CHECK, value) }.apply()
+        set(value) = prefs.edit().apply {
+            if (value ==
+                null
+            ) {
+                remove(LAST_CHECK)
+            } else {
+                putLong(LAST_CHECK, value)
+            }
+        }.apply()
 
     override var dismissedVersion: String?
         get() = prefs.getString(DISMISSED, null)
@@ -203,7 +211,11 @@ class UpdateChecker(
     /** Back from Ajustes › "Instalar apps desconocidas" (lifecycle ON_RESUME). */
     fun refreshPermission() {
         val current = mutable.value as? UpdateState.Ready ?: return
-        if (current.needsPermission && packages.canRequestInstalls()) mutable.value = current.copy(needsPermission = false)
+        if (current.needsPermission &&
+            packages.canRequestInstalls()
+        ) {
+            mutable.value = current.copy(needsPermission = false)
+        }
     }
 
     fun openUnknownSourcesSettings(context: Context) = installer.openUnknownSourcesSettings(context)
@@ -235,7 +247,10 @@ class UpdateChecker(
         if (current.release != null && current.reason in DOWNLOAD_FAILURES) download() else checkInBackground()
     }
 
-    private fun readyState(release: UpdateRelease) = UpdateState.Ready(release, needsPermission = !packages.canRequestInstalls())
+    private fun readyState(release: UpdateRelease) = UpdateState.Ready(
+        release,
+        needsPermission = !packages.canRequestInstalls()
+    )
 
     /** `null` when [apk] is this app, the signed versionCode and signed by the installed certificate. */
     private fun verifySigner(apk: File, release: UpdateRelease): UpdateFailure? {
@@ -248,6 +263,7 @@ class UpdateChecker(
     }
 
     private companion object {
-        val DOWNLOAD_FAILURES = setOf(UpdateFailure.Network, UpdateFailure.Checksum, UpdateFailure.Storage, UpdateFailure.Install)
+        val DOWNLOAD_FAILURES =
+            setOf(UpdateFailure.Network, UpdateFailure.Checksum, UpdateFailure.Storage, UpdateFailure.Install)
     }
 }

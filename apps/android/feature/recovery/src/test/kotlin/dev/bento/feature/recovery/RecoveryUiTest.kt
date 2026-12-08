@@ -41,7 +41,8 @@ class RecoveryUiTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val code = TrustFixtures.RECOVERY_CODE
-    private fun secure(): Boolean = compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+    private fun secure(): Boolean =
+        compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
 
     @Test
     fun kitSetsFlagSecureAndClearsItWhenLeaving() {
@@ -50,7 +51,8 @@ class RecoveryUiTest {
         compose.setContent {
             BentoTheme {
                 if (shown) {
-                    RecoveryKitScreen(code, null, KitOccasion.FirstRun, onConfirmed = {}, onLater = {}, viewModel = viewModel)
+                    RecoveryKitScreen(code, null, KitOccasion.FirstRun, onConfirmed = {
+                    }, onLater = {}, viewModel = viewModel)
                 }
             }
         }
@@ -148,7 +150,8 @@ class RecoveryUiTest {
         assertTrue(clipboard.hasPrimaryClip())
         SensitiveClipboard.clearIfOurs(clipboard, description.label.toString())
         assertFalse(
-            clipboard.hasPrimaryClip() && clipboard.primaryClip!!.itemCount > 0 && clipboard.primaryClip!!.getItemAt(0).text != null
+            clipboard.hasPrimaryClip() && clipboard.primaryClip!!.itemCount > 0 &&
+                clipboard.primaryClip!!.getItemAt(0).text != null
         )
     }
 
@@ -157,8 +160,16 @@ class RecoveryUiTest {
         val field = TextFieldState()
         compose.setContent {
             BentoTheme {
-                RecoveryEntryContent(RecoveryEntryState(error = UnlockError.Checksum), clipboardCode = code, onSubmit = {
-                }, onEdited = {}, code = field)
+                RecoveryEntryContent(
+                    RecoveryEntryState(
+                        error = UnlockError.Checksum
+                    ),
+                    clipboardCode = code,
+                    onSubmit = {
+                    },
+                    onEdited = {},
+                    code = field
+                )
             }
         }
         compose.onNodeWithText("Revisa el código: algún carácter no es correcto.").assertExists()
@@ -182,7 +193,8 @@ class RecoveryUiTest {
         var settings = false
         compose.setContent {
             BentoTheme {
-                QrScannerPanel(onCode = {}, accept = { true }, camera = {}, access = CameraAccess.Denied, onOpenSettings = {
+                QrScannerPanel(onCode = {
+                }, accept = { true }, camera = {}, access = CameraAccess.Denied, onOpenSettings = {
                     settings =
                         true
                 })
@@ -198,7 +210,8 @@ class RecoveryUiTest {
         var asked = false
         compose.setContent {
             BentoTheme {
-                QrScannerPanel(onCode = {}, accept = { true }, camera = {}, access = CameraAccess.Unknown, onRequestAccess = {
+                QrScannerPanel(onCode = {
+                }, accept = { true }, camera = {}, access = CameraAccess.Unknown, onRequestAccess = {
                     asked =
                         true
                 })
@@ -237,7 +250,10 @@ class RecoveryUiTest {
     @Test
     fun manageStaleOffersANewCodeAndDisablesVerify() {
         compose.setContent {
-            BentoTheme { RecoveryManageContent(RecoveryManageState(loading = false, status = KitStatus.Stale), {}, {}, {}, {}, {}) }
+            BentoTheme {
+                RecoveryManageContent(RecoveryManageState(loading = false, status = KitStatus.Stale), {
+                }, {}, {}, {}, {})
+            }
         }
         compose.onNodeWithText("Ya no sirve").assertExists()
         compose.onNodeWithText("Verificar código").assertIsNotEnabled()

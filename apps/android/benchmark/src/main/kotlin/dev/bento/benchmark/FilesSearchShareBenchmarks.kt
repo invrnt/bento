@@ -27,7 +27,10 @@ import org.junit.runners.Parameterized
  */
 @OptIn(ExperimentalMetricApi::class)
 @RunWith(Parameterized::class)
-class FilesSearchShareBenchmarks(@Suppress("unused") private val name: String, private val compilation: CompilationMode) {
+class FilesSearchShareBenchmarks(
+    @Suppress("unused") private val name: String,
+    private val compilation: CompilationMode
+) {
     @get:Rule
     val rule = MacrobenchmarkRule()
 
@@ -61,7 +64,10 @@ class FilesSearchShareBenchmarks(@Suppress("unused") private val name: String, p
     @Test
     fun searchFirstResults() = rule.measureRepeated(
         packageName = BentoDevice.PACKAGE,
-        metrics = listOf(TraceSectionMetric("bento.search.results", TraceSectionMetric.Mode.First), FrameTimingMetric()),
+        metrics = listOf(
+            TraceSectionMetric("bento.search.results", TraceSectionMetric.Mode.First),
+            FrameTimingMetric()
+        ),
         compilationMode = compilation,
         iterations = 10,
         startupMode = null,

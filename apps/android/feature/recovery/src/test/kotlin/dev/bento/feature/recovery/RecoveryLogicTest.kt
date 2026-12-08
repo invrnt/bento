@@ -48,7 +48,10 @@ class RecoveryLogicTest {
 
     @Test
     fun apiProblemsCarryCodeAndFloodWait() {
-        val http = ApiErrors.from(429, """{"error":{"code":"telegram_flood_wait","message":"x","details":{"retry_after_seconds":180}}}""")
+        val http = ApiErrors.from(
+            429,
+            """{"error":{"code":"telegram_flood_wait","message":"x","details":{"retry_after_seconds":180}}}"""
+        )
         val problem = ApiProblem.from(http)
         assertEquals("telegram_flood_wait", problem.code)
         assertEquals(180L, problem.retryAfterSeconds)
@@ -66,7 +69,10 @@ class RecoveryLogicTest {
 
     @Test
     fun datesAreLocalized() {
-        assertEquals("24 de noviembre de 2026", TrustDates.long("2026-11-24T10:00:00+00:00", java.util.Locale.forLanguageTag("es-ES")))
+        assertEquals(
+            "24 de noviembre de 2026",
+            TrustDates.long("2026-11-24T10:00:00+00:00", java.util.Locale.forLanguageTag("es-ES"))
+        )
         assertNull(TrustDates.long("not a date"))
     }
 }

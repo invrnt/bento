@@ -26,11 +26,16 @@ data class FolderSort(val field: SortField = SortField.Name, val descending: Boo
         val (folders, files) = items.partition { it.folder != null }
         // As the backend (`GET /drive/items?sort=`): folders by item count for size, by name for type.
         val folderOrder = when (field) {
-            SortField.Size -> compareBy<DriveItemResponse> { it.itemCount ?: 0L }.let { if (descending) it.reversed() else it }.then(byName)
+            SortField.Size -> compareBy<DriveItemResponse> {
+                it.itemCount ?: 0L
+            }.let { if (descending) it.reversed() else it }.then(byName)
+
             SortField.Type -> byName
+
             else -> ordered
         }
-        return folders.sortedWith(folderOrder.thenBy { it.id }) + files.sortedWith(ordered.then(byName).thenBy { it.id })
+        return folders.sortedWith(folderOrder.thenBy { it.id }) +
+            files.sortedWith(ordered.then(byName).thenBy { it.id })
     }
 
     /** `sort` of `GET /api/drive/items`. */

@@ -19,7 +19,11 @@ public annotation class BentoPreviews
 
 /** Renders one specimen on the `surface` compartment of the current theme. */
 @Composable
-public fun SpecimenFrame(dark: Boolean = isSystemInDarkTheme(), reducedMotion: Boolean = false, content: @Composable () -> Unit) {
+public fun SpecimenFrame(
+    dark: Boolean = isSystemInDarkTheme(),
+    reducedMotion: Boolean = false,
+    content: @Composable () -> Unit
+) {
     BentoTheme(darkTheme = dark, reducedMotion = reducedMotion) {
         Box(Modifier.background(BentoTheme.colors.surface)) { content() }
     }

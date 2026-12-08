@@ -43,7 +43,11 @@ sealed interface UpdateState {
 
     /** Verified APK on disk. [needsPermission]: "Instalar apps desconocidas" is off for Bento. [cancelled]: the user
      *  closed the system installer last time. */
-    data class Ready(val release: UpdateRelease, val needsPermission: Boolean = false, val cancelled: Boolean = false) : UpdateState
+    data class Ready(
+        val release: UpdateRelease,
+        val needsPermission: Boolean = false,
+        val cancelled: Boolean = false
+    ) : UpdateState
 
     /** Handed to the system installer, waiting for the user's confirmation. */
     data class Installing(val release: UpdateRelease) : UpdateState

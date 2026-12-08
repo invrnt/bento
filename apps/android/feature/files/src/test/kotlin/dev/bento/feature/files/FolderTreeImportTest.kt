@@ -44,7 +44,10 @@ class FolderTreeImportTest {
             on("POST /api/drive/folders/ensure") { call ->
                 val path = BentoJson.decodeFromString(EnsureFolderRequest.serializer(), call.body!!).path
                 ensured += path
-                """{"folder":${FilesFixtures.folderResponse("id:$path", path.substringAfterLast('/'))},"path":"$path","created":[]}"""
+                """{"folder":${FilesFixtures.folderResponse(
+                    "id:$path",
+                    path.substringAfterLast('/')
+                )},"path":"$path","created":[]}"""
             }
             on("POST /api/android/imports") { """{"import_id":"imp","done":true,"counts":{},"items":[]}""" }
             on("GET /api/android/imports/imp") { """{"import_id":"imp","done":true,"counts":{},"items":[]}""" }
@@ -84,7 +87,12 @@ class FolderTreeImportTest {
         assertEquals(2, result.files)
         val imports = api.calls.filter { it.method == "POST" && it.path == "/api/android/imports" }
             .map { BentoJson.decodeFromString(BentoInterfacesHttpRoutesAndroidImportRequest.serializer(), it.body!!) }
-        assertEquals(setOf("id:/Trabajo/Escritorio_Viejo", "id:/Trabajo/Escritorio_Viejo/_2024"), imports.map { it.folderId }.toSet())
+        assertEquals(
+            setOf("id:/Trabajo/Escritorio_Viejo", "id:/Trabajo/Escritorio_Viejo/_2024"),
+            imports.map {
+                it.folderId
+            }.toSet()
+        )
         assertEquals(setOf("factura.pdf", "escape.jpg"), imports.flatMap { it.items }.map { it.displayName }.toSet())
     }
 
@@ -101,7 +109,12 @@ class FolderTreeImportTest {
             FilesRepository(
                 FakeApiTransport().endpoints(),
                 null,
-                DriveRepository(FakeApiTransport().endpoints(), Invalidations(), UiCache(tmp, "1"), kotlinx.coroutines.GlobalScope),
+                DriveRepository(
+                    FakeApiTransport().endpoints(),
+                    Invalidations(),
+                    UiCache(tmp, "1"),
+                    kotlinx.coroutines.GlobalScope
+                ),
                 Invalidations(),
                 UiCache(tmp, "1")
             )

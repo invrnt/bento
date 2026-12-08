@@ -18,7 +18,12 @@ sealed interface BackupHeader {
     data class Running(val pending: Int) : BackupHeader
 
     companion object {
-        fun of(backupOn: Boolean, access: MediaAccess, status: BackupStatus?, policy: BackupPolicy?): BackupHeader = when {
+        fun of(
+            backupOn: Boolean,
+            access: MediaAccess,
+            status: BackupStatus?,
+            policy: BackupPolicy?
+        ): BackupHeader = when {
             !backupOn -> Off
             access == MediaAccess.Denied -> NoAccess
             policy?.paused == true -> Paused(lowBattery = false)
@@ -42,7 +47,13 @@ internal fun epochMs(iso: String): Long? = runCatching { Instant.parse(iso).toEp
 object StallDetector {
     const val STALL_MS = 24 * 60 * 60_000L
 
-    fun stalled(status: BackupStatus?, policy: BackupPolicy?, backupOn: Boolean, prefs: LocalPrefs, now: Long): Boolean {
+    fun stalled(
+        status: BackupStatus?,
+        policy: BackupPolicy?,
+        backupOn: Boolean,
+        prefs: LocalPrefs,
+        now: Long
+    ): Boolean {
         val since = prefs.pendingSinceAt
         if (!unexplainedBacklog(status, policy, backupOn) || since == null) return false
         val last = status?.lastBackupAt?.let(::epochMs)

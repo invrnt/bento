@@ -44,7 +44,8 @@ class FolderBrowser(
     blocked: Set<String> = emptySet(),
     private val debounceMs: Long = 150
 ) {
-    private val _state = MutableStateFlow(FolderBrowserState(blocked = blocked, recent = preferences.recentDestinations.value))
+    private val _state =
+        MutableStateFlow(FolderBrowserState(blocked = blocked, recent = preferences.recentDestinations.value))
     val state: StateFlow<FolderBrowserState> = _state.asStateFlow()
     private var loadJob: Job? = null
     private var searchJob: Job? = null
@@ -52,7 +53,14 @@ class FolderBrowser(
     fun open(folderId: String?) {
         loadJob?.cancel()
         _state.update {
-            it.copy(folderId = folderId, loading = true, failed = false, query = "", results = emptyList(), createError = null)
+            it.copy(
+                folderId = folderId,
+                loading = true,
+                failed = false,
+                query = "",
+                results = emptyList(),
+                createError = null
+            )
         }
         loadJob = scope.launch {
             try {
@@ -108,12 +116,16 @@ class FolderBrowser(
                 open(folder.id)
             } catch (error: ApiException) {
                 val conflict = error is ApiException.Http && error.kind == ApiErrorKind.CONFLICT
-                val message = if (conflict) StringsR.string.files_new_folder_exists else StringsR.string.files_new_folder_failed
+                val message =
+                    if (conflict) StringsR.string.files_new_folder_exists else StringsR.string.files_new_folder_failed
                 _state.update { it.copy(creating = false, createError = UiText.of(message)) }
             }
         }
     }
 
     /** The current folder as a destination ([rootName] labels the Archivos root). */
-    fun destination(rootName: String): Destination = Destination(_state.value.folderId, _state.value.currentName ?: rootName)
+    fun destination(rootName: String): Destination = Destination(
+        _state.value.folderId,
+        _state.value.currentName ?: rootName
+    )
 }

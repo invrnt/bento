@@ -19,11 +19,16 @@ object RecoveryKitPrint {
             .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
             .setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME)
             .build()
-        return runCatching { manager.print(jobName, Adapter(context.applicationContext, jobName, document), attributes) }.isSuccess
+        return runCatching {
+            manager.print(jobName, Adapter(context.applicationContext, jobName, document), attributes)
+        }.isSuccess
     }
 
-    private class Adapter(private val context: Context, private val name: String, private val document: RecoveryKitDocument) :
-        PrintDocumentAdapter() {
+    private class Adapter(
+        private val context: Context,
+        private val name: String,
+        private val document: RecoveryKitDocument
+    ) : PrintDocumentAdapter() {
         override fun onLayout(
             oldAttributes: PrintAttributes?,
             newAttributes: PrintAttributes,
@@ -51,7 +56,13 @@ object RecoveryKitPrint {
             val written = runCatching {
                 FileOutputStream(destination.fileDescriptor).use { RecoveryKitPdf.write(context, document, it) }
             }
-            if (written.isSuccess) callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES)) else callback.onWriteFailed(null)
+            if (written.isSuccess) {
+                callback.onWriteFinished(
+                    arrayOf(PageRange.ALL_PAGES)
+                )
+            } else {
+                callback.onWriteFailed(null)
+            }
         }
     }
 }

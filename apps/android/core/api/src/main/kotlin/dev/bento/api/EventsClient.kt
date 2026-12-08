@@ -18,7 +18,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** One server-sent event. */
 data class ServerEvent(val event: String, val data: String, val id: String?)
 
-/** Incremental `text/event-stream` parser (WHATWG rules: `event:`, `data:` joined by newlines, `id:`, blank line dispatches). */
+/**
+ * Incremental `text/event-stream` parser (WHATWG rules: `event:`, `data:` joined by newlines, `id:`, blank line
+ * dispatches).
+ */
 class SseParser {
     private var event: String? = null
     private val data = StringBuilder()
@@ -135,7 +138,11 @@ class EventsClient(
     }
 
     /** One stream connection; true once the server said `ready`. */
-    private suspend fun ProducerScope<ServerEvent>.connect(path: String, parser: SseParser, replayAll: Boolean): Boolean {
+    private suspend fun ProducerScope<ServerEvent>.connect(
+        path: String,
+        parser: SseParser,
+        replayAll: Boolean
+    ): Boolean {
         val stream = http.open("GET", path, client = streamClient)
         var ready = false
         coroutineScope {
@@ -203,6 +210,8 @@ class EventsClient(
         /** Emitted by polling: something moved, topic unknown. */
         const val CHANGED = "changed"
         val ALL_TOPICS = listOf("library", "jobs", "imports", "sync")
-        internal val ALL_TOPICS_JSON = ALL_TOPICS.joinToString(",", prefix = """{"topics":[""", postfix = "]}") { "\"$it\"" }
+        internal val ALL_TOPICS_JSON = ALL_TOPICS.joinToString(",", prefix = """{"topics":[""", postfix = "]}") {
+            "\"$it\""
+        }
     }
 }

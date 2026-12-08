@@ -37,8 +37,10 @@ fun interface EndpointProvider {
     fun reportStall() = Unit
 }
 
-class EngineEndpointProvider(private val engine: BentoEngine, private val timeoutMs: Long = BentoEngine.READY_TIMEOUT_MS) :
-    EndpointProvider {
+class EngineEndpointProvider(
+    private val engine: BentoEngine,
+    private val timeoutMs: Long = BentoEngine.READY_TIMEOUT_MS
+) : EndpointProvider {
     override suspend fun ready(): EngineState.Ready = try {
         engine.awaitReady(timeoutMs)
     } catch (unavailable: EngineUnavailableException) {
@@ -83,13 +85,22 @@ class LoopbackAuthInterceptor(
                 .header(ServerProof.NONCE_HEADER, nonce)
                 .build()
         )
-        if (ServerProof.verify(ready.serverKey, ready.port, nonce, response.header(ServerProof.PROOF_HEADER))) return response
+        if (ServerProof.verify(
+                ready.serverKey,
+                ready.port,
+                nonce,
+                response.header(ServerProof.PROOF_HEADER)
+            )
+        ) {
+            return response
+        }
         response.close()
         onUnverified(ready.port)
         throw UnverifiedServerException(ready.port)
     }
 
-    private fun EngineState.Ready.isOrigin(url: HttpUrl): Boolean = url.scheme == "http" && url.host == LOOPBACK && url.port == port
+    private fun EngineState.Ready.isOrigin(url: HttpUrl): Boolean =
+        url.scheme == "http" && url.host == LOOPBACK && url.port == port
 
     companion object {
         const val LOOPBACK = "127.0.0.1"
@@ -98,7 +109,11 @@ class LoopbackAuthInterceptor(
 
 /** OkHttp client for the loopback API (short connect timeout: a frozen or dead engine fails fast). */
 fun loopbackOkHttp(engine: BentoEngine, base: OkHttpClient = OkHttpClient()): OkHttpClient = base.newBuilder()
-    .addInterceptor(LoopbackAuthInterceptor(onUnverified = engine::reportUnverifiedServer) { engine.state.value as? EngineState.Ready })
+    .addInterceptor(
+        LoopbackAuthInterceptor(onUnverified = engine::reportUnverifiedServer) {
+            engine.state.value as? EngineState.Ready
+        }
+    )
     .connectTimeout(3, TimeUnit.SECONDS)
     .readTimeout(30, TimeUnit.SECONDS)
     .writeTimeout(5, TimeUnit.MINUTES)
@@ -137,11 +152,16 @@ class BentoHttp(
         }
     }
 
-    override fun encodePath(value: String): String = HttpUrl.Builder().scheme("http").host("x").addPathSegment(value).build()
+    override fun encodePath(value: String): String = HttpUrl.Builder().scheme(
+        "http"
+    ).host("x").addPathSegment(value).build()
         .encodedPathSegments.single()
 
     /** Absolute URL for [path] on the current engine port (for Coil/Media3 and downloads). */
-    suspend fun url(path: String, query: List<Pair<String, String?>> = emptyList()): HttpUrl = buildUrl(endpoints.ready(), path, query)
+    suspend fun url(
+        path: String,
+        query: List<Pair<String, String?>> = emptyList()
+    ): HttpUrl = buildUrl(endpoints.ready(), path, query)
 
     /** Runs a request and hands the successful response to [read] (still on the IO dispatcher). */
     suspend fun <T> execute(
@@ -197,7 +217,9 @@ class BentoHttp(
     }
 
     /** The same client with a different read timeout (event streams outlive the 30 s default between pings). */
-    fun clientWithReadTimeout(millis: Long): OkHttpClient = client.newBuilder().readTimeout(millis, TimeUnit.MILLISECONDS).build()
+    fun clientWithReadTimeout(
+        millis: Long
+    ): OkHttpClient = client.newBuilder().readTimeout(millis, TimeUnit.MILLISECONDS).build()
 
     private fun buildUrl(ready: EngineState.Ready, path: String, query: List<Pair<String, String?>>): HttpUrl {
         val builder = (ready.baseUrl + path).toHttpUrl().newBuilder()

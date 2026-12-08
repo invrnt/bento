@@ -24,7 +24,9 @@ class VaultRepository @Inject constructor(private val api: BentoEndpoints) {
 
     suspend fun rotate(): RecoveryCodeResponse = api.rotateRecoveryCode()
 
-    suspend fun confirmKit(lastGroup: String): VaultStatusResponse = api.confirmRecoveryKit(LastGroupRequest(lastGroup = lastGroup))
+    suspend fun confirmKit(lastGroup: String): VaultStatusResponse = api.confirmRecoveryKit(
+        LastGroupRequest(lastGroup = lastGroup)
+    )
 
     suspend fun verify(code: String): Boolean = api.verifyRecoveryCode(RecoveryCodeRequest(recoveryCode = code)).valid
 }

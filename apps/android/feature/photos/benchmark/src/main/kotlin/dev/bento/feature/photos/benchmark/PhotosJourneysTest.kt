@@ -65,14 +65,18 @@ class PhotosJourneysTest {
     private fun asset(endpoint: BentoDevice.Endpoint, id: String) = BentoDevice.call(endpoint, "GET", "/api/assets/$id")
 
     private fun trashIds(endpoint: BentoDevice.Endpoint) =
-        BentoDevice.call(endpoint, "GET", "/api/trash?limit=200")["items"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content }.toSet()
+        BentoDevice.call(endpoint, "GET", "/api/trash?limit=200")["items"]!!.jsonArray.map {
+            it.jsonObject["id"]!!.jsonPrimitive.content
+        }.toSet()
 
     @Test
     fun journey7_viewer() {
         BentoDevice.forceStop()
         val seeding = BentoDevice.ready()
         LibrarySeeder.ensurePhotos(seeding, 120)
-        val clip = InstrumentationRegistry.getInstrumentation().context.assets.open("sample-video.mp4").use { it.readBytes() }
+        val clip = InstrumentationRegistry.getInstrumentation().context.assets.open("sample-video.mp4").use {
+            it.readBytes()
+        }
         val videoId = LibrarySeeder.ensureVideo(seeding, clip)
         BentoDevice.forceStop()
         BentoDevice.launch()
@@ -88,7 +92,10 @@ class PhotosJourneysTest {
         val tapAt = System.nanoTime()
         first.click()
         val pager = waitRes("viewer:pager", 5_000)
-        Log.i("BentoJourney", "viewer visible after ${(System.nanoTime() - tapAt) / 1_000_000} ms (UiAutomator round trip)")
+        Log.i(
+            "BentoJourney",
+            "viewer visible after ${(System.nanoTime() - tapAt) / 1_000_000} ms (UiAutomator round trip)"
+        )
 
         // Swipe through 50 items.
         repeat(50) {
@@ -101,10 +108,20 @@ class PhotosJourneysTest {
         pager.pinchClose(0.6f, 1_500)
         device.waitForIdle()
         // Info: swipe up at fit zoom; Detalles in the overflow is the non-gesture path.
-        device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)
+        device.swipe(
+            device.displayWidth / 2,
+            device.displayHeight * 3 / 4,
+            device.displayWidth / 2,
+            device.displayHeight / 4,
+            20
+        )
         if (device.wait(Until.findObject(By.res("viewer:info")), 3_000) == null) {
             Log.i("BentoJourney", "swipe up did not open the info; using Detalles")
-            if (device.findObject(By.desc("Más opciones")) == null) device.click(device.displayWidth / 2, device.displayHeight / 2)
+            if (device.findObject(By.desc("Más opciones")) ==
+                null
+            ) {
+                device.click(device.displayWidth / 2, device.displayHeight / 2)
+            }
             waitDesc("Más opciones").click()
             device.wait(Until.findObject(By.text("Detalles")), 5_000)!!.click()
         }
@@ -113,9 +130,15 @@ class PhotosJourneysTest {
         device.waitForIdle()
 
         // Favorite (heart toggles; the backend has it) and delete with undo.
-        val page = device.wait(Until.findObject(By.res(Pattern.compile("viewer:page:.*"))), 5_000) ?: failWithScreen("no viewer page")
+        val page =
+            device.wait(Until.findObject(By.res(Pattern.compile("viewer:page:.*"))), 5_000)
+                ?: failWithScreen("no viewer page")
         val current = page.resourceName.removePrefix("viewer:page:")
-        if (device.findObject(By.desc("Añadir a favoritos")) == null) device.click(device.displayWidth / 2, device.displayHeight / 2)
+        if (device.findObject(By.desc("Añadir a favoritos")) ==
+            null
+        ) {
+            device.click(device.displayWidth / 2, device.displayHeight / 2)
+        }
         waitDesc("Añadir a favoritos").click()
         waitDesc("Quitar de favoritos")
         assertTrue(asset(endpoint, current)["favorite"]!!.jsonPrimitive.boolean)
@@ -130,7 +153,13 @@ class PhotosJourneysTest {
         waitRes("photos:grid")
         // The grid came back on the last viewed photo (deep in the timeline): fling to the top, where the video is.
         val gridAgain = waitRes("photos:grid")
-        repeat(12) { if (device.findObject(By.res("photos:tile:$videoId")) == null) gridAgain.fling(Direction.UP, 8_000) }
+        repeat(12) {
+            if (device.findObject(By.res("photos:tile:$videoId")) ==
+                null
+            ) {
+                gridAgain.fling(Direction.UP, 8_000)
+            }
+        }
         val video = device.wait(Until.findObject(By.res("photos:tile:$videoId")), 10_000) ?: error("video tile missing")
         video.click()
         waitRes("viewer:video-controls", 10_000)
@@ -150,8 +179,17 @@ class PhotosJourneysTest {
         val endpoint = BentoDevice.ready()
         waitRes("photos:grid", 60_000)
         val dir = File(InstrumentationRegistry.getInstrumentation().context.cacheDir, "j2").apply { mkdirs() }
-        val bytes = LibrarySeeder.jpeg(900_000 + (System.currentTimeMillis() % 100_000).toInt(), dir, java.time.LocalDateTime.now())
-        val id = BentoDevice.upload(endpoint, "Desde el computador.jpg", "image/jpeg", bytes)["id"]!!.jsonPrimitive.content
+        val bytes = LibrarySeeder.jpeg(
+            900_000 + (System.currentTimeMillis() % 100_000).toInt(),
+            dir,
+            java.time.LocalDateTime.now()
+        )
+        val id = BentoDevice.upload(
+            endpoint,
+            "Desde el computador.jpg",
+            "image/jpeg",
+            bytes
+        )["id"]!!.jsonPrimitive.content
         // The file is in the vault now (another device would have uploaded and synced it): the clock starts here.
         val started = System.currentTimeMillis()
         waitRes("photos:grid").scroll(Direction.UP, 50f)
@@ -175,7 +213,9 @@ class PhotosJourneysTest {
         val stamp = System.currentTimeMillis() % 1_000_000
         val names = (0 until 3).map { "IMG_J1_${stamp}_$it.jpg" }
         names.forEachIndexed { i, name ->
-            val local = File(dir, name).apply { writeBytes(LibrarySeeder.jpeg(800_000 + stamp.toInt() + i, dir, java.time.LocalDateTime.now())) }
+            val local = File(dir, name).apply {
+                writeBytes(LibrarySeeder.jpeg(800_000 + stamp.toInt() + i, dir, java.time.LocalDateTime.now()))
+            }
             BentoDevice.shell("mkdir -p /sdcard/DCIM/Camera")
             BentoDevice.shell("cp ${local.absolutePath} /sdcard/DCIM/Camera/$name")
         }
@@ -184,10 +224,20 @@ class PhotosJourneysTest {
         Thread.sleep(2_000)
         val endpoint = BentoDevice.ready()
         val suggestions = BentoDevice.call(endpoint, "GET", "/api/backup/suggestions")["items"]?.jsonArray.orEmpty()
-        val camera = suggestions.map { it.jsonObject }.firstOrNull { it["name"]?.jsonPrimitive?.content?.contains("Camera", ignoreCase = true) == true }
+        val camera = suggestions.map { it.jsonObject }.firstOrNull {
+            it["name"]?.jsonPrimitive?.content?.contains("Camera", ignoreCase = true) ==
+                true
+        }
         assertNotNull("MediaStore lists the Camera bucket: $suggestions", camera)
         val bucket = camera!!["id"]!!.jsonPrimitive.content
-        val source = runCatching { BentoDevice.call(endpoint, "POST", "/api/backup/sources", "{\"kind\":\"media_store\",\"bucket_id\":\"$bucket\"}") }.getOrNull()
+        val source = runCatching {
+            BentoDevice.call(
+                endpoint,
+                "POST",
+                "/api/backup/sources",
+                "{\"kind\":\"media_store\",\"bucket_id\":\"$bucket\"}"
+            )
+        }.getOrNull()
         val sourceId = source?.get("id")?.jsonPrimitive?.content
             ?: BentoDevice.call(endpoint, "GET", "/api/backup/sources")["items"]!!.jsonArray.map { it.jsonObject }
                 .first { it["bucket_id"]?.jsonPrimitive?.content == bucket }["id"]!!.jsonPrimitive.content
@@ -198,10 +248,16 @@ class PhotosJourneysTest {
         while (System.currentTimeMillis() - started < 30_000 && !found) {
             found = device.findObjects(By.res(tile)).any { true } &&
                 BentoDevice.call(endpoint, "GET", "/api/photos/timeline?limit=50")["groups"]!!.jsonArray
-                    .flatMap { it.jsonObject["assets"]!!.jsonArray }.any { it.jsonObject["filename"]!!.jsonPrimitive.content in names }
+                    .flatMap { it.jsonObject["assets"]!!.jsonArray }.any {
+                        it.jsonObject["filename"]!!.jsonPrimitive.content in
+                            names
+                    }
             if (!found) Thread.sleep(250)
         }
-        Log.i("BentoJourney", "journey 1: camera photos in the timeline after ${System.currentTimeMillis() - started} ms")
+        Log.i(
+            "BentoJourney",
+            "journey 1: camera photos in the timeline after ${System.currentTimeMillis() - started} ms"
+        )
         assertTrue("camera roll photos reach Fotos", found)
     }
 

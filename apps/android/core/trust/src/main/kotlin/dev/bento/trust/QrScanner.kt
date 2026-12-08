@@ -168,7 +168,11 @@ private fun CameraRationale(body: String, action: String, onAction: () -> Unit, 
             size = BentoIconSize.Large
         )
         Text(body, color = c.ink, style = BentoTheme.typography.body, textAlign = TextAlign.Center)
-        BentoButton(action, onAction, variant = if (denied) BentoButtonVariant.Secondary else BentoButtonVariant.Primary)
+        BentoButton(
+            action,
+            onAction,
+            variant = if (denied) BentoButtonVariant.Secondary else BentoButtonVariant.Primary
+        )
     }
 }
 
@@ -207,7 +211,9 @@ private fun CameraPreview(onDecoded: (String) -> Unit, modifier: Modifier) {
     var request by remember { mutableStateOf<SurfaceRequest?>(null) }
     DisposableEffect(lifecycle) {
         val executor = Executors.newSingleThreadExecutor()
-        val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
+        val scanner = BarcodeScanning.getClient(
+            BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        )
         val preview = Preview.Builder().build().apply { setSurfaceProvider { request = it } }
         val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
         analysis.setAnalyzer(executor) { proxy ->
@@ -217,7 +223,9 @@ private fun CameraPreview(onDecoded: (String) -> Unit, modifier: Modifier) {
                 return@setAnalyzer
             }
             scanner.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
-                .addOnSuccessListener { codes -> codes.firstNotNullOfOrNull { it.rawValue }?.let { value -> current(value) } }
+                .addOnSuccessListener { codes ->
+                    codes.firstNotNullOfOrNull { it.rawValue }?.let { value -> current(value) }
+                }
                 .addOnCompleteListener { proxy.close() }
         }
         val future = ProcessCameraProvider.getInstance(context)
@@ -240,7 +248,9 @@ private fun CameraPreview(onDecoded: (String) -> Unit, modifier: Modifier) {
 @Composable
 fun rememberCameraAccess(): CameraAccess {
     val context = LocalContext.current
-    return if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+    return if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED
+    ) {
         CameraAccess.Granted
     } else {
         CameraAccess.Unknown
@@ -248,7 +258,11 @@ fun rememberCameraAccess(): CameraAccess {
 }
 
 /** Camera permission requester: [access], a [request] for the one in-context ask, and the app settings fallback. */
-class CameraPermission internal constructor(val access: CameraAccess, val request: () -> Unit, val openSettings: () -> Unit)
+class CameraPermission internal constructor(
+    val access: CameraAccess,
+    val request: () -> Unit,
+    val openSettings: () -> Unit
+)
 
 @Composable
 fun rememberCameraPermission(): CameraPermission {
@@ -260,7 +274,9 @@ fun rememberCameraPermission(): CameraPermission {
     }
     // Coming back from the system settings with the permission granted turns the camera on.
     LifecycleResumeEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
             access = CameraAccess.Granted
         }
         onPauseOrDispose {}

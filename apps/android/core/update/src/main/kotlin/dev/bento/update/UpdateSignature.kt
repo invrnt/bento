@@ -39,7 +39,9 @@ object UpdateSignature {
         return if (Ed25519.validatePublicKeyFull(raw, 0)) raw else null
     }
 
-    /** Comma-separated embedded keys; malformed entries are dropped (and leave the updater unavailable if none remain). */
+    /**
+     * Comma-separated embedded keys; malformed entries are dropped (and leave the updater unavailable if none remain).
+     */
     fun parsePublicKeys(value: String): List<ByteArray> =
         value.split(',').map { it.trim() }.filter { it.isNotEmpty() }.mapNotNull(::parsePublicKey)
 
@@ -59,7 +61,9 @@ object UpdateSignature {
         }
     }
 
-    /** The (keyId, signature) entries of a well-formed document, or `null`; any deviation from the format rejects it. */
+    /**
+     * The (keyId, signature) entries of a well-formed document, or `null`; any deviation from the format rejects it.
+     */
     private fun parseDocument(bytes: ByteArray): List<Pair<String, String>>? {
         if (bytes.isEmpty() || bytes.size > MAX_SIGNATURE_BYTES) return null
         return runCatching { strictEntries(requireNotNull(decodeUtf8(bytes))) }.getOrNull()

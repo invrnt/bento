@@ -93,7 +93,8 @@ fun rememberThumbnailPainter(asset: AssetResponse, sizePx: Int): androidx.compos
     val request = remember(asset.id, asset.thumbnailEtag, sizePx) {
         ImageRequest.Builder(context)
             .data(BentoImage.thumbnail(asset.id, asset.thumbnailEtag))
-            // Exactly a stored bucket (256/512/1024): the viewer asks for the same key, so its first frame is a memory hit.
+            // Exactly a stored bucket (256/512/1024): the viewer asks for the same key, so its first frame is a
+            // memory hit.
             .size(dev.bento.api.ThumbnailSize.atLeast(sizePx).px)
             .build()
     }
@@ -217,12 +218,16 @@ private fun androidx.compose.foundation.layout.BoxScope.TileOverlays(asset: Asse
     ) {
         if (video) VideoBadge(asset.durationMs?.let(MediaFormat::duration))
         if (asset.favorite) {
-            androidx.compose.foundation.layout.Box(Modifier.clip(BentoShapesCircle).background(c.black.copy(alpha = 0.5f)).padding(3.dp)) {
+            androidx.compose.foundation.layout.Box(
+                Modifier.clip(BentoShapesCircle).background(c.black.copy(alpha = 0.5f)).padding(3.dp)
+            ) {
                 BentoFavorite(true, size = BentoIconSize.Dense, onMedia = true)
             }
         }
         if (asset.offlinePinned) {
-            androidx.compose.foundation.layout.Box(Modifier.clip(BentoShapesCircle).background(c.black.copy(alpha = 0.5f)).padding(3.dp)) {
+            androidx.compose.foundation.layout.Box(
+                Modifier.clip(BentoShapesCircle).background(c.black.copy(alpha = 0.5f)).padding(3.dp)
+            ) {
                 BentoIcon(BentoIcons.Pin, null, tint = c.white, size = BentoIconSize.Dense)
             }
         }

@@ -95,7 +95,9 @@ class JoinViewModel @Inject constructor(
     private var bootstrapJob: Job? = null
     private var started = false
 
-    /** [code] comes from `bento://join` / App Links (prefilled, never auto-joined); [choose] starts at the join choice. */
+    /**
+     * [code] comes from `bento://join` / App Links (prefilled, never auto-joined); [choose] starts at the join choice.
+     */
     fun start(code: String?, choose: Boolean) {
         if (started) return
         started = true
@@ -103,7 +105,18 @@ class JoinViewModel @Inject constructor(
             PairingCodes.fromScanOrPaste(it)
                 ?: dev.bento.designsystem.component.CrockfordCode.normalize(it).take(PairingCodes.LENGTH)
         }
-        _state.update { it.copy(prefill = prefill, entryMode = if (prefill != null) EntryMode.Type else EntryMode.Scan) }
+        _state.update {
+            it.copy(
+                prefill = prefill,
+                entryMode = if (prefill !=
+                    null
+                ) {
+                    EntryMode.Type
+                } else {
+                    EntryMode.Scan
+                }
+            )
+        }
         viewModelScope.launch {
             val status = (attempt { vault.status() } as? Outcome.Ok)?.value
             val step = when {
@@ -126,7 +139,10 @@ class JoinViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = attempt { pairing.join(PairingCodes.format(normalized)) }) {
                 is Outcome.Ok -> follow(result.value)
-                is Outcome.Err -> _state.update { it.copy(joining = false, joinProblem = pairingProblem(result.problem.code)) }
+
+                is Outcome.Err -> _state.update {
+                    it.copy(joining = false, joinProblem = pairingProblem(result.problem.code))
+                }
             }
         }
     }
@@ -154,7 +170,10 @@ class JoinViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = attempt { pairing.request() }) {
                 is Outcome.Ok -> follow(result.value)
-                is Outcome.Err -> _state.update { it.copy(requesting = false, requestProblem = pairingProblem(result.problem.code)) }
+
+                is Outcome.Err -> _state.update {
+                    it.copy(requesting = false, requestProblem = pairingProblem(result.problem.code))
+                }
             }
         }
     }
@@ -190,7 +209,11 @@ class JoinViewModel @Inject constructor(
         stopPolling()
         _state.update { it.copy(mismatch = true) }
         viewModelScope.launch {
-            (attempt { pairing.cancel(current.id) } as? Outcome.Ok)?.let { ok -> _state.update { it.copy(pairing = ok.value) } }
+            (
+                attempt {
+                    pairing.cancel(current.id)
+                } as? Outcome.Ok
+                )?.let { ok -> _state.update { it.copy(pairing = ok.value) } }
         }
     }
 
@@ -201,7 +224,16 @@ class JoinViewModel @Inject constructor(
         if (current != null && !PairingRepository.isTerminal(current)) {
             viewModelScope.launch { attempt { pairing.cancel(current.id) } }
         }
-        _state.update { it.copy(step = next, pairing = null, mismatch = false, confirmFailed = false, joining = false, requesting = false) }
+        _state.update {
+            it.copy(
+                step = next,
+                pairing = null,
+                mismatch = false,
+                confirmFailed = false,
+                joining = false,
+                requesting = false
+            )
+        }
     }
 
     fun retry() = leavePairing(if (_state.value.pairing?.transport == "telegram") JoinStep.Choose else JoinStep.Entry)
@@ -245,7 +277,9 @@ class JoinViewModel @Inject constructor(
     // internals ---------------------------------------------------------------------------------------------
 
     private fun follow(initial: PairingResponse) {
-        _state.update { it.copy(step = JoinStep.Pairing, pairing = initial, joining = false, requesting = false, mismatch = false) }
+        _state.update {
+            it.copy(step = JoinStep.Pairing, pairing = initial, joining = false, requesting = false, mismatch = false)
+        }
         onPairing(initial)
         stopPolling()
         polling = viewModelScope.launch {
@@ -291,7 +325,9 @@ class JoinViewModel @Inject constructor(
                 val done = status?.bootstrap?.done ?: 0
                 val total = status?.bootstrap?.total ?: 0
                 val running = status?.state == "bootstrapping" || (total > 0 && done < total)
-                _state.update { it.copy(bootstrap = BootstrapProgress(done, total, finished = status != null && !running)) }
+                _state.update {
+                    it.copy(bootstrap = BootstrapProgress(done, total, finished = status != null && !running))
+                }
                 // "Descargando tu biblioteca…" for at most 2 s, then Fotos fills progressively (§4.2).
                 if (_state.value.bootstrap.finished || elapsed >= BOOTSTRAP_HOLD_MS) break
                 delay(BOOTSTRAP_POLL_MS)

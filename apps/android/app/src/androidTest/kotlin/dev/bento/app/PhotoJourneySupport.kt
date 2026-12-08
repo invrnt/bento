@@ -35,7 +35,13 @@ internal class MediaSeeder(private val context: Context) {
         made += 1
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         Canvas(bitmap).apply {
-            drawColor(Color.rgb((made * 37 + label.hashCode()) and 0xff, (made * 91) and 0xff, (label.length * 53 + made) and 0xff))
+            drawColor(
+                Color.rgb(
+                    (made * 37 + label.hashCode()) and 0xff,
+                    (made * 91) and 0xff,
+                    (label.length * 53 + made) and 0xff
+                )
+            )
             drawText("$label #$made ${System.nanoTime()}", 12f, height / 2f, Paint().apply { textSize = 22f })
         }
         val file = File(context.cacheDir, "seed-${System.nanoTime()}.jpg")
@@ -59,9 +65,17 @@ internal class MediaSeeder(private val context: Context) {
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val uri = context.contentResolver.insert(collection, values) ?: error("MediaStore refused $relativePath$displayName")
+        val uri =
+            context.contentResolver.insert(collection, values) ?: error("MediaStore refused $relativePath$displayName")
         context.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
-        context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        context.contentResolver.update(
+            uri,
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            },
+            null,
+            null
+        )
         inserted += uri
         return ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentUris.parseId(uri))
     }
@@ -77,13 +91,20 @@ internal class MediaSeeder(private val context: Context) {
     /** Items (images and videos) and their bytes in [relativePath] as MediaStore reports them (all owners). */
     fun bucketTotals(relativePath: String): Pair<Int, Long> {
         val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
-        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)"
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND " +
+            "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)"
         val args = arrayOf(
             relativePath,
             MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
             MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()
         )
-        return context.contentResolver.query(files, arrayOf(MediaStore.MediaColumns.SIZE), selection, args, null)?.use { c ->
+        return context.contentResolver.query(
+            files,
+            arrayOf(MediaStore.MediaColumns.SIZE),
+            selection,
+            args,
+            null
+        )?.use { c ->
             var bytes = 0L
             while (c.moveToNext()) bytes += c.getLong(0)
             c.count to bytes
@@ -130,12 +151,16 @@ internal fun Journey.timelineAssets(max: Int = 3_000): List<AssetResponse> = run
 
 /** Ids in the Papelera. */
 internal fun Journey.trashIds(): Set<String> = runBlocking {
-    phone.listTrash(limit = 200).jsonObject["items"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content }.toSet()
+    phone.listTrash(limit = 200).jsonObject["items"]!!.jsonArray.map {
+        it.jsonObject["id"]!!.jsonPrimitive.content
+    }.toSet()
 }
 
-internal fun shellCommand(command: String): String = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
-    command
-).use { fd -> android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().readText() }
+internal fun shellCommand(command: String): String = InstrumentationRegistry
+    .getInstrumentation()
+    .uiAutomation
+    .executeShellCommand(command)
+    .use { fd -> android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().readText() }
 
 /** Polls [probe] every [stepMs] until it returns a non-null, non-false value. */
 internal fun <T : Any> awaitValue(what: String, timeoutMs: Long = 60_000, stepMs: Long = 500, probe: () -> T?): T {

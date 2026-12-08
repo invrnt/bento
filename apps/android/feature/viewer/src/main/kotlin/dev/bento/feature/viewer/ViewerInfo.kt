@@ -63,7 +63,12 @@ class InfoCallbacks(
  */
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
-fun ViewerInfoContent(asset: AssetResponse, info: ViewerInfo?, callbacks: InfoCallbacks, modifier: Modifier = Modifier) {
+fun ViewerInfoContent(
+    asset: AssetResponse,
+    info: ViewerInfo?,
+    callbacks: InfoCallbacks,
+    modifier: Modifier = Modifier
+) {
     val c = BentoTheme.colors
     val locale = LocalConfiguration.current.locales[0]
     val context = LocalContext.current
@@ -76,7 +81,11 @@ fun ViewerInfoContent(asset: AssetResponse, info: ViewerInfo?, callbacks: InfoCa
                 style = BentoTheme.typography.sectionTitle,
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
-            BentoIconButton(BentoIcons.PencilLine, stringResource(StringsR.string.viewer_info_edit_name), callbacks.onRename)
+            BentoIconButton(
+                BentoIcons.PencilLine,
+                stringResource(StringsR.string.viewer_info_edit_name),
+                callbacks.onRename
+            )
         }
         // The detail is fetched when the sheet opens; it wins when newer (a date edit made from this sheet).
         val detail = info?.detail?.takeIf { it.id == asset.id }
@@ -86,19 +95,31 @@ fun ViewerInfoContent(asset: AssetResponse, info: ViewerInfo?, callbacks: InfoCa
             supporting = stringResource(StringsR.string.viewer_info_taken),
             leading = { BentoIcon(BentoIcons.Calendar, null, tint = c.inkMuted) },
             trailing = {
-                BentoIconButton(BentoIcons.PencilLine, stringResource(StringsR.string.viewer_action_edit_date), callbacks.onEditDate)
+                BentoIconButton(
+                    BentoIcons.PencilLine,
+                    stringResource(StringsR.string.viewer_action_edit_date),
+                    callbacks.onEditDate
+                )
             }
         )
         if (dated.dateEstimated) EstimatedDateLine(dated.takenSource, callbacks.onEditDate)
         ListRow(
             headline = sizeLine(asset, context, locale),
             supporting = stringResource(StringsR.string.viewer_info_size),
-            leading = { BentoIcon(if (MediaFormat.isVideo(asset)) BentoIcons.FileVideo else BentoIcons.FileImage, null, tint = c.inkMuted) }
+            leading = {
+                BentoIcon(
+                    if (MediaFormat.isVideo(asset)) BentoIcons.FileVideo else BentoIcons.FileImage,
+                    null,
+                    tint = c.inkMuted
+                )
+            }
         )
         val exif = info?.exif
         if (exif?.camera != null || exif?.exposure != null) {
             ListRow(
-                headline = listOfNotNull(exif.camera, exif.lens).joinToString(" · ").ifEmpty { exif.exposure.orEmpty() },
+                headline = listOfNotNull(exif.camera, exif.lens).joinToString(" · ").ifEmpty {
+                    exif.exposure.orEmpty()
+                },
                 supporting =
                     exif.exposure?.takeIf {
                         exif.camera != null || exif.lens != null
@@ -142,10 +163,14 @@ fun ViewerInfoContent(asset: AssetResponse, info: ViewerInfo?, callbacks: InfoCa
                 modifier = Modifier.padding(start = 16.dp, top = 8.dp)
             )
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().horizontalScroll(
+                    rememberScrollState()
+                ).padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                info.albums.forEach { album -> BentoChip(album.title, onClick = {}, leadingIcon = BentoIcons.SquareLibrary) }
+                info.albums.forEach { album ->
+                    BentoChip(album.title, onClick = {}, leadingIcon = BentoIcons.SquareLibrary)
+                }
             }
         }
         addedFrom(detail?.sources)?.let { devices ->
@@ -185,7 +210,13 @@ fun ViewerInfoContent(asset: AssetResponse, info: ViewerInfo?, callbacks: InfoCa
                 )
             },
             onClick = if (storage == StorageLine.Failed) callbacks.onOpenActivity else null,
-            onClickLabel = if (storage == StorageLine.Failed) stringResource(StringsR.string.viewer_open_activity) else null
+            onClickLabel = if (storage ==
+                StorageLine.Failed
+            ) {
+                stringResource(StringsR.string.viewer_open_activity)
+            } else {
+                null
+            }
         )
         val availability = availabilityOf(asset, info?.pinned)
         ListRow(
@@ -243,7 +274,11 @@ private fun EstimatedDateLine(takenSource: String?, onEdit: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(onClickLabel = stringResource(StringsR.string.viewer_action_edit_date), role = Role.Button, onClick = onEdit)
+            .clickable(
+                onClickLabel = stringResource(StringsR.string.viewer_action_edit_date),
+                role = Role.Button,
+                onClick = onEdit
+            )
             .padding(start = 56.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
             .testTag(ViewerTestTags.EstimatedDate)
     )
@@ -254,7 +289,9 @@ private fun sizeLine(asset: AssetResponse, context: android.content.Context, loc
     val w = asset.width ?: 0
     val h = asset.height ?: 0
     if (w > 0 && h > 0) {
-        val mp = java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 1 }.format(w * h / 1_000_000.0)
+        val mp = java.text.NumberFormat.getNumberInstance(locale).apply {
+            maximumFractionDigits = 1
+        }.format(w * h / 1_000_000.0)
         parts += context.getString(StringsR.string.viewer_info_dimensions, w.toString(), h.toString(), mp)
     }
     asset.durationMs?.let { parts += context.getString(StringsR.string.viewer_info_duration, MediaFormat.duration(it)) }

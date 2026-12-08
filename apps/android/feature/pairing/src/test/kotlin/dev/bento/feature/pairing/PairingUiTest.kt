@@ -31,7 +31,10 @@ class PairingUiTest {
         compose.setContent {
             BentoTheme {
                 JoinContent(
-                    JoinState(step = JoinStep.Pairing, pairing = p(TrustFixtures.pairing("awaiting_approval", sas = TrustFixtures.SAS))),
+                    JoinState(
+                        step = JoinStep.Pairing,
+                        pairing = p(TrustFixtures.pairing("awaiting_approval", sas = TrustFixtures.SAS))
+                    ),
                     JoinActions()
                 )
             }
@@ -74,7 +77,11 @@ class PairingUiTest {
         compose.setContent {
             BentoTheme {
                 JoinContent(
-                    JoinState(step = JoinStep.Entry, entryMode = EntryMode.Type, joinProblem = PairingProblem.RelayUnavailable),
+                    JoinState(
+                        step = JoinStep.Entry,
+                        entryMode = EntryMode.Type,
+                        joinProblem = PairingProblem.RelayUnavailable
+                    ),
                     JoinActions(onNoDevice = {
                         signIn =
                             true
@@ -92,7 +99,9 @@ class PairingUiTest {
             BentoTheme {
                 HostPairingContent(
                     HostState(
-                        pairing = p(TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null)),
+                        pairing = p(
+                            TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null)
+                        ),
                         starting = false,
                         secondsLeft = 125
                     ),
@@ -120,7 +129,9 @@ class PairingUiTest {
             BentoTheme {
                 HostPairingContent(
                     HostState(
-                        pairing = p(TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null)),
+                        pairing = p(
+                            TrustFixtures.pairing("waiting", role = "host", code = "K7Q2-MXR9-T4WA", peer = null)
+                        ),
                         starting = false
                     ),
                     {},
@@ -174,7 +185,11 @@ class PairingUiTest {
                 HostPairingContent(
                     HostState(
                         starting = false,
-                        scan = HostScan(entryMode = EntryMode.Type, prefill = "K7Q2MXR9T4WB", problem = PairingProblem.NotFound)
+                        scan = HostScan(
+                            entryMode = EntryMode.Type,
+                            prefill = "K7Q2MXR9T4WB",
+                            problem = PairingProblem.NotFound
+                        )
                     ),
                     {},
                     {},
@@ -185,14 +200,20 @@ class PairingUiTest {
                 )
             }
         }
-        compose.onNodeWithText("Ningún equipo muestra ese código. Revisa que siga abierto en la otra pantalla.", substring = true)
+        compose.onNodeWithText(
+            "Ningún equipo muestra ese código. Revisa que siga abierto en la otra pantalla.",
+            substring = true
+        )
             .assertExists()
     }
 
     @Test
     fun requestTakenIsExplained() {
         compose.setContent {
-            BentoTheme { PairingRequestContent(RequestReviewState(loading = false, problem = PairingProblem.RequestTaken), {}, {}, {}) }
+            BentoTheme {
+                PairingRequestContent(RequestReviewState(loading = false, problem = PairingProblem.RequestTaken), {
+                }, {}, {})
+            }
         }
         compose.onNodeWithText(
             "Otro dispositivo respondió a esta solicitud. Si no fuiste tú, cancela en el dispositivo nuevo."

@@ -22,8 +22,9 @@ object TileLook {
 }
 
 /**
- * Quick Settings tile "Respaldo de Bento" (product/android.md §7): tap pauses/resumes the phone backup, long-press opens
- * Ajustes › Respaldo (MainActivity handles `QS_TILE_PREFERENCES`), the subtitle is the status line. Never a toast.
+ * Quick Settings tile "Respaldo de Bento" (product/android.md §7): tap pauses/resumes the phone backup, long-press
+ * opens Ajustes › Respaldo (MainActivity handles `QS_TILE_PREFERENCES`), the subtitle is the status line. Never a
+ * toast.
  */
 class BackupTileService : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -62,8 +63,9 @@ class BackupTileService : TileService() {
         super.onDestroy()
     }
 
-    private suspend fun load(): BackupTileState? = runCatching { withContext(Dispatchers.IO) { control.tileState() } }.getOrNull()
-        ?: last
+    private suspend fun load(): BackupTileState? =
+        runCatching { withContext(Dispatchers.IO) { control.tileState() } }.getOrNull()
+            ?: last
 
     private fun render(state: BackupTileState?) {
         last = state

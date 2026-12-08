@@ -34,7 +34,8 @@ internal fun dateLabel(date: DateFilter): String = when (date) {
 }
 
 @Composable
-internal fun deviceLabel(device: SearchDevice): String = device.name ?: stringResource(StringsR.string.search_device_unnamed)
+internal fun deviceLabel(device: SearchDevice): String =
+    device.name ?: stringResource(StringsR.string.search_device_unnamed)
 
 internal fun kindIcon(kind: SearchKind) = when (kind) {
     SearchKind.Photos -> BentoIcons.Images

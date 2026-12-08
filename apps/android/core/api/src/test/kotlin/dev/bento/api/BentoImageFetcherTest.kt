@@ -26,7 +26,9 @@ import org.robolectric.RobolectricTestRunner
 class BentoImageFetcherTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val loader = ImageLoader.Builder(context)
-        .diskCache { DiskCache.Builder().directory(context.cacheDir.resolve("images-test")).maxSizeBytes(1L shl 20).build() }
+        .diskCache {
+            DiskCache.Builder().directory(context.cacheDir.resolve("images-test")).maxSizeBytes(1L shl 20).build()
+        }
         .build()
 
     /** The engine never becomes ready. */
@@ -66,6 +68,10 @@ class BentoImageFetcherTest {
         store(cacheKey(BentoImage.thumbnail("a1"), ThumbnailSize.atLeast(256)), byteArrayOf(1))
 
         assertNull(withTimeoutOrNull(1_000) { factory.create(BentoImage.thumbnail("a1"), options, loader).fetch() })
-        assertNull(withTimeoutOrNull(1_000) { factory.create(BentoImage.thumbnail("a2", "\"t2\""), options, loader).fetch() })
+        assertNull(
+            withTimeoutOrNull(1_000) {
+                factory.create(BentoImage.thumbnail("a2", "\"t2\""), options, loader).fetch()
+            }
+        )
     }
 }

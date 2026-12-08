@@ -62,9 +62,15 @@ class GitHubReleaseFeed(
             .maxByOrNull { (_, version) -> ManifestParser.versionCode(version) ?: -1 }
             ?: return@withContext null
         val (selected, version) = release
-        val manifest = selected.assets.singleOrNull { it.name == arch.manifestName && it.state == "uploaded" } ?: return@withContext null
-        val signature = selected.assets.singleOrNull { it.name == arch.manifestName + UpdateSignature.SUFFIX && it.state == "uploaded" }
-            ?: return@withContext null
+        val manifest =
+            selected.assets.singleOrNull { it.name == arch.manifestName && it.state == "uploaded" }
+                ?: return@withContext null
+        val signature =
+            selected.assets.singleOrNull {
+                it.name == arch.manifestName + UpdateSignature.SUFFIX &&
+                    it.state == "uploaded"
+            }
+                ?: return@withContext null
         SignedManifest(
             tagVersion = version,
             manifest = fetch(manifest.url, ManifestParser.MAX_MANIFEST_BYTES, api = false),
@@ -105,7 +111,10 @@ class GitHubReleaseFeed(
         const val MAX_LISTING_BYTES: Int = 4 * 1024 * 1024
         private val TAG = Regex("^android-v(\\d+\\.\\d+\\.\\d+)$")
 
-        fun tagVersion(tag: String): String? = TAG.matchEntire(tag)?.groupValues?.get(1)?.takeIf { ManifestParser.versionCode(it) != null }
+        fun tagVersion(tag: String): String? = TAG.matchEntire(tag)?.groupValues?.get(1)?.takeIf {
+            ManifestParser.versionCode(it) !=
+                null
+        }
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)

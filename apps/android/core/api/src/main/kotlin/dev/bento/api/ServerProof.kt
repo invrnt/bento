@@ -7,7 +7,8 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * `X-Bento-Proof` (architecture/android-runtime.md §2.1): base64url(HMAC-SHA256(serverKey, "bento-server-proof-v1|port|nonce")).
+ * `X-Bento-Proof` (architecture/android-runtime.md §2.1):
+ * base64url(HMAC-SHA256(serverKey, "bento-server-proof-v1|port|nonce")).
  * Mirrors `bento.interfaces.android.server_proof`; the shared test vector lives in both test suites.
  */
 object ServerProof {

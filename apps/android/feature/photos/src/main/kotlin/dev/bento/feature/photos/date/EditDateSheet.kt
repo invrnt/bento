@@ -100,7 +100,10 @@ object EditDateMath {
     fun deviceOffsetMin(at: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Int =
         zone.rules.getOffset(at).totalSeconds / 60
 
-    fun stepOffset(offsetMin: Int, steps: Int): Int = (offsetMin + steps * OFFSET_STEP_MIN).coerceIn(MIN_OFFSET_MIN, MAX_OFFSET_MIN)
+    fun stepOffset(offsetMin: Int, steps: Int): Int = (offsetMin + steps * OFFSET_STEP_MIN).coerceIn(
+        MIN_OFFSET_MIN,
+        MAX_OFFSET_MIN
+    )
 
     /** |delta| split into whole days and hours, for "2 días y 3 h". */
     fun parts(deltaMinutes: Int): Pair<Int, Int> {
@@ -117,7 +120,8 @@ object EditDateMath {
 /** Sheet state: shift amounts and the moment to set, seeded from [mode]. */
 @Stable
 class EditDateState(val mode: EditDateMode, deviceOffsetMin: Int, now: LocalDateTime = LocalDateTime.now()) {
-    private val initial: LocalDateTime = (mode as? EditDateMode.Single)?.takenLocal?.let(MediaFormat::parseLocal) ?: now.withNano(0)
+    private val initial: LocalDateTime =
+        (mode as? EditDateMode.Single)?.takenLocal?.let(MediaFormat::parseLocal) ?: now.withNano(0)
 
     var kind: EditDateKind by mutableStateOf(if (mode is EditDateMode.Bulk) EditDateKind.Shift else EditDateKind.Set)
     var days: Int by mutableIntStateOf(0)
@@ -148,7 +152,9 @@ class EditDateState(val mode: EditDateMode, deviceOffsetMin: Int, now: LocalDate
 }
 
 @Composable
-fun rememberEditDateState(mode: EditDateMode): EditDateState = remember(mode) { EditDateState(mode, EditDateMath.deviceOffsetMin()) }
+fun rememberEditDateState(
+    mode: EditDateMode
+): EditDateState = remember(mode) { EditDateState(mode, EditDateMath.deviceOffsetMin()) }
 
 object EditDateTestTags {
     const val Sheet = "edit-date:sheet"
@@ -190,7 +196,11 @@ fun EditDateSheet(
             }
             when (state.kind) {
                 EditDateKind.Shift -> ShiftFields(state, (mode as? EditDateMode.Bulk)?.count ?: 1)
-                EditDateKind.Set -> SetFields(state, onPickDate = { picker = Picker.Date }, onPickTime = { picker = Picker.Time })
+
+                EditDateKind.Set -> SetFields(state, onPickDate = { picker = Picker.Date }, onPickTime = {
+                    picker =
+                        Picker.Time
+                })
             }
             val result = state.result()
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,13 +266,25 @@ private fun ShiftFields(state: EditDateState, count: Int) {
 @Composable
 private fun deltaText(deltaMinutes: Int): String {
     val (days, hours) = EditDateMath.parts(deltaMinutes)
-    val dayText = if (days > 0) pluralStringResource(StringsR.plurals.photos_edit_date_days_amount, days, days) else null
+    val dayText = if (days >
+        0
+    ) {
+        pluralStringResource(StringsR.plurals.photos_edit_date_days_amount, days, days)
+    } else {
+        null
+    }
     val hourText = if (hours > 0) stringResource(StringsR.string.photos_edit_date_hours_amount, hours) else null
     val amount = when {
         dayText != null && hourText != null -> stringResource(StringsR.string.photos_edit_date_and, dayText, hourText)
         else -> dayText ?: hourText.orEmpty()
     }
-    val direction = if (deltaMinutes < 0) StringsR.string.photos_edit_date_earlier else StringsR.string.photos_edit_date_later
+    val direction = if (deltaMinutes <
+        0
+    ) {
+        StringsR.string.photos_edit_date_earlier
+    } else {
+        StringsR.string.photos_edit_date_later
+    }
     return stringResource(direction, amount)
 }
 
@@ -345,7 +367,11 @@ private fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismis
             )
         },
         dismissButton = {
-            BentoButton(stringResource(StringsR.string.common_action_cancel), onDismiss, variant = BentoButtonVariant.Ghost)
+            BentoButton(
+                stringResource(StringsR.string.common_action_cancel),
+                onDismiss,
+                variant = BentoButtonVariant.Ghost
+            )
         }
     ) {
         DatePicker(state = picker)
@@ -374,7 +400,11 @@ private fun TimeDialog(initial: LocalTime, onPick: (LocalTime) -> Unit, onDismis
             )
         },
         dismissButton = {
-            BentoButton(stringResource(StringsR.string.common_action_cancel), onDismiss, variant = BentoButtonVariant.Ghost)
+            BentoButton(
+                stringResource(StringsR.string.common_action_cancel),
+                onDismiss,
+                variant = BentoButtonVariant.Ghost
+            )
         },
         title = { Text(stringResource(StringsR.string.photos_edit_date_time)) },
         text = { TimePicker(state = picker) }

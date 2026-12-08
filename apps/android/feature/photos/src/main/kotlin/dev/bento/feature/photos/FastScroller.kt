@@ -52,9 +52,21 @@ import kotlinx.coroutines.delay
 
 /** Fraction ↔ photo position for the fast scroller (pure; JVM tested). */
 object FastScrollMath {
-    fun positionFor(fraction: Float, total: Int): Int = if (total <= 1) 0 else (fraction.coerceIn(0f, 1f) * (total - 1)).roundToInt()
+    fun positionFor(fraction: Float, total: Int): Int = if (total <=
+        1
+    ) {
+        0
+    } else {
+        (fraction.coerceIn(0f, 1f) * (total - 1)).roundToInt()
+    }
 
-    fun fractionFor(position: Int, total: Int): Float = if (total <= 1) 0f else (position.toFloat() / (total - 1)).coerceIn(0f, 1f)
+    fun fractionFor(position: Int, total: Int): Float = if (total <=
+        1
+    ) {
+        0f
+    } else {
+        (position.toFloat() / (total - 1)).coerceIn(0f, 1f)
+    }
 
     /** Index of each year's first month (newest first), for the ticks. */
     fun yearStarts(layout: TimelineLayout): List<Pair<String, Int>> = buildList {
@@ -206,7 +218,11 @@ internal fun FastScroller(
                     .testTag(MediaTestTags.FastScrollerBubble)
                     .clearAndSetSemantics {}
             ) {
-                Text(monthLabel(target), color = c.ink, style = BentoTheme.typography.labelStrong.copy(fontFeatureSettings = "tnum"))
+                Text(
+                    monthLabel(target),
+                    color = c.ink,
+                    style = BentoTheme.typography.labelStrong.copy(fontFeatureSettings = "tnum")
+                )
             }
         }
     }

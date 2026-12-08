@@ -20,7 +20,10 @@ object MediaPermissions {
     private const val UPSIDE_DOWN_CAKE = 34
     private const val TIRAMISU = 33
 
-    /** What `Respaldar fotos` requests: images + videos (13+, plus the partial-selection grant on 14+), storage (≤ 12). */
+    /**
+     * What `Respaldar fotos` requests: images + videos (13+, plus the partial-selection grant on 14+), storage
+     * (≤ 12).
+     */
     @android.annotation.SuppressLint("InlinedApi") // each list is only used on the SDK level it is chosen for
     fun media(sdk: Int = Build.VERSION.SDK_INT): List<String> = when {
         sdk >= UPSIDE_DOWN_CAKE -> listOf(
@@ -59,12 +62,21 @@ object CameraRoll {
         "(${MediaStore.Files.FileColumns.MEDIA_TYPE}=${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE} OR " +
             "${MediaStore.Files.FileColumns.MEDIA_TYPE}=${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
 
-    /** The newest visible items of [bucketId] (the folder row's thumbnail strip), newest first; empty when unreadable. */
+    /**
+     * The newest visible items of [bucketId] (the folder row's thumbnail strip), newest first; empty when
+     * unreadable.
+     */
     fun newestIn(context: Context, bucketId: String, limit: Int = STRIP): List<Uri> {
         val args = Bundle().apply {
-            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "$MEDIA_TYPES AND ${MediaStore.MediaColumns.BUCKET_ID}=?")
+            putString(
+                android.content.ContentResolver.QUERY_ARG_SQL_SELECTION,
+                "$MEDIA_TYPES AND ${MediaStore.MediaColumns.BUCKET_ID}=?"
+            )
             putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(bucketId))
-            putStringArray(android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.MediaColumns.DATE_MODIFIED))
+            putStringArray(
+                android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                arrayOf(MediaStore.MediaColumns.DATE_MODIFIED)
+            )
             putInt(
                 android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION,
                 android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
@@ -72,14 +84,23 @@ object CameraRoll {
             putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, limit)
         }
         return runCatching {
-            context.contentResolver.query(files, arrayOf(MediaStore.MediaColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE), args, null)
+            context.contentResolver.query(
+                files,
+                arrayOf(MediaStore.MediaColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE),
+                args,
+                null
+            )
                 ?.use { cursor ->
                     buildList {
                         while (cursor.moveToNext() && size < limit) {
                             val id = cursor.getLong(0)
                             val video = cursor.getInt(1) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
                             val base =
-                                if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                                if (video) {
+                                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                                } else {
+                                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                                }
                             add(ContentUris.withAppendedId(base, id))
                         }
                     }
@@ -89,7 +110,10 @@ object CameraRoll {
 
     /** How many items the app can see (partial access: "Bento solo ve 12 fotos"). */
     fun visibleCount(context: Context): Int = runCatching {
-        context.contentResolver.query(files, arrayOf(MediaStore.MediaColumns._ID), MEDIA_TYPES, null, null)?.use { it.count } ?: 0
+        context.contentResolver.query(files, arrayOf(MediaStore.MediaColumns._ID), MEDIA_TYPES, null, null)?.use {
+            it.count
+        }
+            ?: 0
     }.getOrDefault(0)
 
     fun thumbnail(context: Context, uri: Uri, sizePx: Int): Bitmap? =

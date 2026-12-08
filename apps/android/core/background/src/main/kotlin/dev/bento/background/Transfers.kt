@@ -170,7 +170,8 @@ class TransferJobService : JobService() {
     override fun onStopJob(params: JobParameters): Boolean {
         running?.cancel()
         // Rescheduled unless the user paused it (cancel() does not call onStopJob with a reschedule request).
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || params.stopReason != JobParameters.STOP_REASON_CANCELLED_BY_APP
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            params.stopReason != JobParameters.STOP_REASON_CANCELLED_BY_APP
     }
 
     override fun onDestroy() {
@@ -192,7 +193,13 @@ class TransferForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
+        val type = if (Build.VERSION.SDK_INT >=
+            Build.VERSION_CODES.Q
+        ) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        } else {
+            0
+        }
         ServiceCompat.startForeground(
             this,
             BentoNotifications.ID_TRANSFER,
@@ -206,7 +213,9 @@ class TransferForegroundService : Service() {
                     BackupPrefsMirror.setTransferPending(this@TransferForegroundService, false)
                 } else if (outcome.exceptionOrNull() !is kotlinx.coroutines.CancellationException) {
                     // A foreground service cannot restart itself from the background: continue as WorkManager runs.
-                    runCatching { BackgroundEntryPoint.get(this@TransferForegroundService).scheduler().enqueueBackupRun(0) }
+                    runCatching {
+                        BackgroundEntryPoint.get(this@TransferForegroundService).scheduler().enqueueBackupRun(0)
+                    }
                 }
                 ServiceCompat.stopForeground(this@TransferForegroundService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()

@@ -60,8 +60,8 @@ class PhotoGalleryJourneysTest {
     // Journeys ------------------------------------------------------------------------------------------------
 
     /**
-     * P4. Evening photo at 21:30 in Bogotá (EXIF with `OffsetTimeOriginal -05:00`, i.e. 02:30 UTC the next day): grouped
-     * under its local day in Fotos and filed in `Fotos/<año>/<YYYY-MM mes>` of that local day.
+     * P4. Evening photo at 21:30 in Bogotá (EXIF with `OffsetTimeOriginal -05:00`, i.e. 02:30 UTC the next day):
+     * grouped under its local day in Fotos and filed in `Fotos/<año>/<YYYY-MM mes>` of that local day.
      */
     @Test
     fun p04_eveningPhotoLocalDay() {
@@ -72,7 +72,11 @@ class PhotoGalleryJourneysTest {
         val name = "IMG_P4_$stamp.jpg"
         val id = upload(endpoint, name, jpeg(name, exifTaken(local, "-05:00")))
         val asset = photo(endpoint, id)
-        assertEquals("taken_local is the wall time lived", local.format(LOCAL_MINUTES), asset.str("taken_local")?.take(16))
+        assertEquals(
+            "taken_local is the wall time lived",
+            local.format(LOCAL_MINUTES),
+            asset.str("taken_local")?.take(16)
+        )
         assertEquals(-300, asset["taken_offset_min"]?.jsonPrimitive?.int)
         assertEquals("grouped under its local day", day.toString(), groupDate(endpoint, id))
         assertFolderOfDay(endpoint, asset, day, name)
@@ -86,19 +90,25 @@ class PhotoGalleryJourneysTest {
         Log.i(TAG, "p4: tile $id under ${header?.resourceName}")
         assertNotNull("a header above the tile", header)
         val key = header!!.resourceName.removePrefix("photos:header:")
-        assertTrue("tile grouped under its local day ($day), was $key", key == "day:$day" || key == "month:${day.toString().take(7)}")
+        assertTrue(
+            "tile grouped under its local day ($day), was $key",
+            key == "day:$day" || key == "month:${day.toString().take(7)}"
+        )
     }
 
     /**
-     * P4 with no offset in the EXIF: the uploading device's zone (America/Bogota) decides the local day. Skipped when the
-     * emulator's zone cannot be switched from the shell.
+     * P4 with no offset in the EXIF: the uploading device's zone (America/Bogota) decides the local day. Skipped when
+     * the emulator's zone cannot be switched from the shell.
      */
     @Test
     fun p04b_eveningPhotoDeviceZone() {
         val previous = BentoDevice.shell("getprop persist.sys.timezone").trim()
         setZone("America/Bogota")
         try {
-            assumeTrue("emulator zone switched to America/Bogota", BentoDevice.shell("getprop persist.sys.timezone").trim() == "America/Bogota")
+            assumeTrue(
+                "emulator zone switched to America/Bogota",
+                BentoDevice.shell("getprop persist.sys.timezone").trim() == "America/Bogota"
+            )
             BentoDevice.forceStop() // the engine reads the zone again on start
             val endpoint = BentoDevice.ready()
             val day = LocalDate.now(bogota).minusDays(1)
@@ -130,12 +140,27 @@ class PhotoGalleryJourneysTest {
         val asset = photo(endpoint, id)
         assertEquals("filename", asset.str("taken_source"))
         assertTrue("date_estimated", asset["date_estimated"]!!.jsonPrimitive.boolean)
-        assertEquals("WhatsApp names carry only the day: noon local", "${today}T12:00", asset.str("taken_local")?.take(16))
+        assertEquals(
+            "WhatsApp names carry only the day: noon local",
+            "${today}T12:00",
+            asset.str("taken_local")?.take(16)
+        )
 
         // A copy the person filed by hand in a folder of their own (placement manual).
-        val folder = BentoDevice.call(endpoint, "POST", "/api/drive/folders", "{\"name\":\"P6 a mano $stamp\"}")["id"]!!.jsonPrimitive.content
+        val folder = BentoDevice.call(
+            endpoint,
+            "POST",
+            "/api/drive/folders",
+            "{\"name\":\"P6 a mano $stamp\"}"
+        )["id"]!!.jsonPrimitive.content
         val manualName = "IMG-$ymd-WA${"%04d".format((stamp + 1) % 10_000)}.jpg"
-        val manualId = BentoDevice.upload(endpoint, manualName, "image/jpeg", jpeg(manualName, emptyMap()), folderId = folder)["id"]!!.jsonPrimitive.content
+        val manualId = BentoDevice.upload(
+            endpoint,
+            manualName,
+            "image/jpeg",
+            jpeg(manualName, emptyMap()),
+            folderId = folder
+        )["id"]!!.jsonPrimitive.content
         assertEquals("manual", photo(endpoint, manualId).str("placement"))
 
         // Fotos → viewer → Detalles: the muted estimated-date line.
@@ -146,22 +171,44 @@ class PhotoGalleryJourneysTest {
         shown.click()
         waitRes("viewer:pager", 10_000)
         openInfo()
-        val line = device.wait(Until.findObject(By.res("viewer:estimated-date")), 10_000) ?: failWithScreen("p6 no estimated-date line")
-        assertEquals("Fecha estimada por el nombre del archivo · Editar", line.text ?: line.findObject(By.textContains("Fecha estimada"))?.text)
+        val line =
+            device.wait(Until.findObject(By.res("viewer:estimated-date")), 10_000)
+                ?: failWithScreen("p6 no estimated-date line")
+        assertEquals(
+            "Fecha estimada por el nombre del archivo · Editar",
+            line.text ?: line.findObject(By.textContains("Fecha estimada"))?.text
+        )
         // The line opens Editar fecha y hora (the edit itself goes through the same endpoint the sheet uses).
         line.click()
-        assertNotNull("Editar fecha y hora opens", device.wait(Until.findObject(By.text("Editar fecha y hora")), 10_000))
+        assertNotNull(
+            "Editar fecha y hora opens",
+            device.wait(Until.findObject(By.text("Editar fecha y hora")), 10_000)
+        )
         device.pressBack()
 
         val moved = LocalDate.of(2024, 3, 15)
         val endpointNow = BentoDevice.awaitEndpoint()
-        val edited = BentoDevice.call(endpointNow, "PATCH", "/api/photos/$id/date", "{\"taken_local\":\"${moved}T18:40:00\",\"offset_min\":-300}")
+        val edited = BentoDevice.call(
+            endpointNow,
+            "PATCH",
+            "/api/photos/$id/date",
+            "{\"taken_local\":\"${moved}T18:40:00\",\"offset_min\":-300}"
+        )
         assertEquals("user", edited.str("taken_source"))
         assertFalse("no longer estimated", edited["date_estimated"]!!.jsonPrimitive.boolean)
         assertEquals("moved in the timeline", moved.toString(), groupDate(endpointNow, id))
-        assertEquals("AUTO photo re-filed under the new month", monthFolderId(moved), photo(endpointNow, id).str("folder_id"))
+        assertEquals(
+            "AUTO photo re-filed under the new month",
+            monthFolderId(moved),
+            photo(endpointNow, id).str("folder_id")
+        )
 
-        BentoDevice.call(endpointNow, "PATCH", "/api/photos/$manualId/date", "{\"taken_local\":\"${moved}T18:41:00\",\"offset_min\":-300}")
+        BentoDevice.call(
+            endpointNow,
+            "PATCH",
+            "/api/photos/$manualId/date",
+            "{\"taken_local\":\"${moved}T18:41:00\",\"offset_min\":-300}"
+        )
         assertEquals("manual copy moved in the timeline", moved.toString(), groupDate(endpointNow, manualId))
         assertEquals("manual copy stays in its folder", folder, photo(endpointNow, manualId).str("folder_id"))
     }
@@ -176,13 +223,20 @@ class PhotoGalleryJourneysTest {
         val seeding = BentoDevice.ready()
         LibrarySeeder.ensurePhotos(seeding, BentoDevice.argument("bento.p11.seed", "600").toInt())
         val title = "P11 $stamp"
-        val albumId = BentoDevice.call(seeding, "POST", "/api/photos/albums", "{\"title\":\"$title\"}")["id"]!!.jsonPrimitive.content
+        val albumId = BentoDevice.call(
+            seeding,
+            "POST",
+            "/api/photos/albums",
+            "{\"title\":\"$title\"}"
+        )["id"]!!.jsonPrimitive.content
         BentoDevice.forceStop()
         BentoDevice.launch()
         val endpoint = BentoDevice.awaitEndpoint(previousPid = seeding.pid)
 
         // The biggest of the newest months, so most of it is not loaded when it is selected.
-        val months = BentoDevice.call(endpoint, "GET", "/api/photos/timeline/index")["months"]!!.jsonArray.map { it.jsonObject }
+        val months = BentoDevice.call(endpoint, "GET", "/api/photos/timeline/index")["months"]!!.jsonArray.map {
+            it.jsonObject
+        }
         val target = months.take(3).maxByOrNull { it["count"]!!.jsonPrimitive.int }!!
         val month = target["month"]!!.jsonPrimitive.content
         val expected = target["count"]!!.jsonPrimitive.int
@@ -202,7 +256,14 @@ class PhotoGalleryJourneysTest {
             .minWithOrNull(compareBy<UiObject2>({ it.visibleBounds.top }, { it.visibleBounds.left }))
             ?: failWithScreen("p11 no tile of $month")
         val firstId = first.resourceName.removePrefix("photos:tile:")
-        assertEquals("first tile under the header is of $month", month, (photo(endpoint, firstId).str("taken_local") ?: "").take(7))
+        assertEquals(
+            "first tile under the header is of $month",
+            month,
+            (
+                photo(endpoint, firstId).str("taken_local")
+                    ?: ""
+                ).take(7)
+        )
         Log.i(TAG, "p11: month $month has $expected photos; ${device.findObjects(By.res(tile)).size} tiles on screen")
 
         first.longClick()
@@ -225,7 +286,10 @@ class PhotoGalleryJourneysTest {
         val deadline = System.currentTimeMillis() + 60_000
         var albumIds: List<String> = emptyList()
         while (System.currentTimeMillis() < deadline) {
-            albumIds = BentoDevice.call(endpoint, "GET", "/api/photos/albums/$albumId")["asset_ids"]!!.jsonArray.map { it.jsonPrimitive.content }
+            albumIds =
+                BentoDevice.call(endpoint, "GET", "/api/photos/albums/$albumId")["asset_ids"]!!.jsonArray.map {
+                    it.jsonPrimitive.content
+                }
             if (albumIds.size >= expected) break
             Thread.sleep(500)
         }
@@ -236,13 +300,29 @@ class PhotoGalleryJourneysTest {
         var cursor: String? = null
         do {
             val after = cursor?.let { "&cursor=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
-            val page = BentoDevice.call(endpoint, "GET", "/api/photos/timeline?limit=50&filter=" + URLEncoder.encode("album:$albumId", "UTF-8") + after)
-            page["groups"]!!.jsonArray.forEach { g -> g.jsonObject["assets"]!!.jsonArray.forEach { paged += it.jsonObject["id"]!!.jsonPrimitive.content } }
-            cursor = page["next_cursor"]?.takeIf { it is kotlinx.serialization.json.JsonPrimitive && it.isString }?.jsonPrimitive?.content
+            val page = BentoDevice.call(
+                endpoint,
+                "GET",
+                "/api/photos/timeline?limit=50&filter=" + URLEncoder.encode("album:$albumId", "UTF-8") + after
+            )
+            page["groups"]!!.jsonArray.forEach { g ->
+                g.jsonObject["assets"]!!.jsonArray.forEach {
+                    paged +=
+                        it.jsonObject["id"]!!.jsonPrimitive.content
+                }
+            }
+            cursor =
+                page["next_cursor"]?.takeIf {
+                    it is kotlinx.serialization.json.JsonPrimitive && it.isString
+                }?.jsonPrimitive?.content
         } while (cursor != null)
         assertEquals("album timeline pages through every photo once", albumIds.toSet(), paged.toSet())
         assertEquals(paged.size, paged.toSet().size)
-        val albumIndex = BentoDevice.call(endpoint, "GET", "/api/photos/timeline/index?filter=" + URLEncoder.encode("album:$albumId", "UTF-8"))
+        val albumIndex = BentoDevice.call(
+            endpoint,
+            "GET",
+            "/api/photos/timeline/index?filter=" + URLEncoder.encode("album:$albumId", "UTF-8")
+        )
         assertEquals(expected, albumIndex["months"]!!.jsonArray.sumOf { it.jsonObject["count"]!!.jsonPrimitive.int })
     }
 
@@ -251,7 +331,11 @@ class PhotoGalleryJourneysTest {
     private fun upload(endpoint: BentoDevice.Endpoint, name: String, bytes: ByteArray): String =
         BentoDevice.upload(endpoint, name, "image/jpeg", bytes)["id"]!!.jsonPrimitive.content
 
-    private fun photo(endpoint: BentoDevice.Endpoint, id: String): JsonObject = BentoDevice.call(endpoint, "GET", "/api/photos/$id")
+    private fun photo(endpoint: BentoDevice.Endpoint, id: String): JsonObject = BentoDevice.call(
+        endpoint,
+        "GET",
+        "/api/photos/$id"
+    )
 
     private fun JsonObject.str(key: String): String? =
         this[key]?.takeIf { it is kotlinx.serialization.json.JsonPrimitive && it.isString }?.jsonPrimitive?.content
@@ -263,10 +347,18 @@ class PhotoGalleryJourneysTest {
             val after = cursor?.let { "&cursor=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
             val page = BentoDevice.call(endpoint, "GET", "/api/photos/timeline?limit=200$after")
             page["groups"]!!.jsonArray.map { it.jsonObject }.forEach { g ->
-                if (g["assets"]!!.jsonArray.any { it.jsonObject["id"]!!.jsonPrimitive.content == id }) return g["date"]!!.jsonPrimitive.content
+                if (g["assets"]!!.jsonArray.any {
+                        it.jsonObject["id"]!!.jsonPrimitive.content == id
+                    }
+                ) {
+                    return g["date"]!!.jsonPrimitive.content
+                }
             }
-            cursor = page["next_cursor"]?.takeIf { it is kotlinx.serialization.json.JsonPrimitive && it.isString }?.jsonPrimitive?.content
-                ?: return null
+            cursor =
+                page["next_cursor"]?.takeIf {
+                    it is kotlinx.serialization.json.JsonPrimitive && it.isString
+                }?.jsonPrimitive?.content
+                    ?: return null
         }
         return null
     }
@@ -287,7 +379,9 @@ class PhotoGalleryJourneysTest {
 
     /** `domain/photo_layout.py` `photo_folder_ids(local_date)[2]`. */
     private fun monthFolderId(day: LocalDate): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest("bento/photo-layout/v1/${day.toString().take(7)}".toByteArray())
+        val digest = MessageDigest.getInstance(
+            "SHA-256"
+        ).digest("bento/photo-layout/v1/${day.toString().take(7)}".toByteArray())
         return "folder_" + digest.joinToString("") { "%02x".format(it) }.take(32)
     }
 
@@ -308,7 +402,9 @@ class PhotoGalleryJourneysTest {
         val dir = File(InstrumentationRegistry.getInstrumentation().context.cacheDir, "gallery").apply { mkdirs() }
         val bitmap = Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888)
         Canvas(bitmap).apply {
-            drawColor(android.graphics.Color.HSVToColor(floatArrayOf((label.hashCode() and 0xff).toFloat(), 0.4f, 0.8f)))
+            drawColor(
+                android.graphics.Color.HSVToColor(floatArrayOf((label.hashCode() and 0xff).toFloat(), 0.4f, 0.8f))
+            )
             drawText("$label ${System.nanoTime()}", 6f, 60f, Paint().apply { textSize = 12f })
         }
         val file = File(dir, "g-${System.nanoTime()}.jpg")
@@ -350,9 +446,19 @@ class PhotoGalleryJourneysTest {
 
     /** Info sheet: swipe up at fit zoom, or Detalles in the overflow. */
     private fun openInfo() {
-        device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)
+        device.swipe(
+            device.displayWidth / 2,
+            device.displayHeight * 3 / 4,
+            device.displayWidth / 2,
+            device.displayHeight / 4,
+            20
+        )
         if (device.wait(Until.findObject(By.res("viewer:info")), 3_000) != null) return
-        if (device.findObject(By.desc("Más opciones")) == null) device.click(device.displayWidth / 2, device.displayHeight / 2)
+        if (device.findObject(By.desc("Más opciones")) ==
+            null
+        ) {
+            device.click(device.displayWidth / 2, device.displayHeight / 2)
+        }
         (device.wait(Until.findObject(By.desc("Más opciones")), 5_000) ?: failWithScreen("no Más opciones")).click()
         (device.wait(Until.findObject(By.text("Detalles")), 5_000) ?: failWithScreen("no Detalles")).click()
         waitRes("viewer:info", 5_000)

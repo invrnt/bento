@@ -91,7 +91,9 @@ internal fun IdleBody(state: SearchState, actions: SearchActions) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     state.suggestions.albums.forEach { album ->
-                        BentoChip(album.title, { actions.onOpenAlbum(album.id) }, leadingIcon = BentoIcons.SquareLibrary)
+                        BentoChip(album.title, {
+                            actions.onOpenAlbum(album.id)
+                        }, leadingIcon = BentoIcons.SquareLibrary)
                     }
                 }
             }
@@ -104,14 +106,21 @@ internal fun IdleBody(state: SearchState, actions: SearchActions) {
 private fun RecentRow(recent: String, actions: SearchActions) {
     val dismiss = rememberSwipeToDismissBoxState()
     LaunchedEffect(dismiss.currentValue) {
-        if (dismiss.currentValue != androidx.compose.material3.SwipeToDismissBoxValue.Settled) actions.onRemoveRecent(recent)
+        if (dismiss.currentValue !=
+            androidx.compose.material3.SwipeToDismissBoxValue.Settled
+        ) {
+            actions.onRemoveRecent(recent)
+        }
     }
     val removeLabel = stringResource(StringsR.string.search_recent_remove, recent)
-    SwipeToDismissBox(dismiss, backgroundContent = { Box(Modifier.fillMaxSize().background(BentoTheme.colors.dangerSoft)) }) {
+    SwipeToDismissBox(dismiss, backgroundContent = {
+        Box(Modifier.fillMaxSize().background(BentoTheme.colors.dangerSoft))
+    }) {
         ListRow(
             headline = recent,
             modifier = Modifier.background(BentoTheme.colors.tray).semantics {
-                customActions = listOf(CustomAccessibilityAction(removeLabel) { actions.onRemoveRecent(recent).let { true } })
+                customActions =
+                    listOf(CustomAccessibilityAction(removeLabel) { actions.onRemoveRecent(recent).let { true } })
             },
             leading = { BentoIcon(BentoIcons.History, null, tint = BentoTheme.colors.inkSubtle) },
             trailing = { BentoIconButton(BentoIcons.X, removeLabel, { actions.onRemoveRecent(recent) }, dense = true) },

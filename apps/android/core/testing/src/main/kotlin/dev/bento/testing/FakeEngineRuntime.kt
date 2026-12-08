@@ -26,7 +26,13 @@ class FakeEngineRuntime(
     var apiPort: Int? = null
     var workerMode: WorkerMode? = null
         private set
-    var runResult = WorkerRunResult(ran = 0, remaining = 0, nextEligibleAtEpochMs = null, stoppedReason = WorkerRunResult.StopReason.IDLE)
+    var runResult =
+        WorkerRunResult(
+            ran = 0,
+            remaining = 0,
+            nextEligibleAtEpochMs = null,
+            stoppedReason = WorkerRunResult.StopReason.IDLE
+        )
 
     override fun warmUp() {
         calls += "warmUp"

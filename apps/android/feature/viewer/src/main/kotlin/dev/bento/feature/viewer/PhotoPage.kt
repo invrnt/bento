@@ -68,7 +68,9 @@ fun rememberPosterPainter(asset: AssetResponse): androidx.compose.ui.graphics.pa
     val loader = LocalBentoImageLoader.current ?: return null
     val context = LocalContext.current
     val request = remember(asset.id, asset.thumbnailEtag) {
-        ImageRequest.Builder(context).data(BentoImage.thumbnail(asset.id, asset.thumbnailEtag)).size(ThumbnailSize.MEDIUM.px).build()
+        ImageRequest.Builder(
+            context
+        ).data(BentoImage.thumbnail(asset.id, asset.thumbnailEtag)).size(ThumbnailSize.MEDIUM.px).build()
     }
     val painter = rememberAsyncImagePainter(request, loader)
     val state by painter.state.collectAsState()
@@ -198,14 +200,24 @@ fun PhotoPage(
             }
             val request = remember(asset.id, wantsOriginal) {
                 ImageRequest.Builder(context)
-                    .data(if (wantsOriginal) BentoImage.original(asset.id, asset.thumbnailEtag) else BentoImage.preview(asset.id))
+                    .data(
+                        if (wantsOriginal) {
+                            BentoImage.original(
+                                asset.id,
+                                asset.thumbnailEtag
+                            )
+                        } else {
+                            BentoImage.preview(asset.id)
+                        }
+                    )
                     .crossfade(180)
                     .listener(
                         onSuccess = { _, _ -> originalLoaded = true },
                         onError = { _, result ->
                             originalFailed = true
                             val error = result.throwable
-                            networkError = error is IOException || (error is HttpException && error.response.code in 500..504)
+                            networkError =
+                                error is IOException || (error is HttpException && error.response.code in 500..504)
                         }
                     )
                     .build()
@@ -297,7 +309,12 @@ private fun MotionLayer(player: Player, aspect: Float, rotation: Int) {
         Modifier.rotated(rotation).fillMaxSize().testTag(ViewerTestTags.Motion),
         contentAlignment = Alignment.Center
     ) {
-        Box(Modifier.aspectRatio(aspect.coerceAtLeast(0.1f)).graphicsLayer { alpha = if (presentation.coverSurface) 0f else 1f }) {
+        Box(
+            Modifier.aspectRatio(aspect.coerceAtLeast(0.1f)).graphicsLayer {
+                alpha =
+                    if (presentation.coverSurface) 0f else 1f
+            }
+        ) {
             PlayerSurface(player, Modifier.fillMaxSize(), SURFACE_TYPE_TEXTURE_VIEW)
         }
     }

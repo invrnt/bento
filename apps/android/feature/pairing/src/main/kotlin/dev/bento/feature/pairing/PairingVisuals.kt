@@ -65,12 +65,20 @@ fun VaultSummary(vault: PairingVaultResponse?, modifier: Modifier = Modifier) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BentoIcon(BentoIcons.Cloud, contentDescription = null, tint = c.accentInk)
-            Text(stringResource(StringsR.string.pairing_vault_label), color = c.ink, style = BentoTheme.typography.labelStrong)
+            Text(
+                stringResource(StringsR.string.pairing_vault_label),
+                color = c.ink,
+                style = BentoTheme.typography.labelStrong
+            )
         }
         if (created !=
             null
         ) {
-            Text(stringResource(StringsR.string.pairing_vault_created, created), color = c.inkMuted, style = BentoTheme.typography.body)
+            Text(
+                stringResource(StringsR.string.pairing_vault_created, created),
+                color = c.inkMuted,
+                style = BentoTheme.typography.body
+            )
         }
         vault.devicesCount?.toInt()?.let { count ->
             Text(

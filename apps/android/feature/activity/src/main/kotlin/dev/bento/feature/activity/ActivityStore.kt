@@ -76,7 +76,11 @@ class ActivityStore @Inject constructor(
         snapshot.collect { send(it) }
     }
 
-    val overview: StateFlow<ActivityOverview> = combine(polling, engine.state, failures.entries) { loaded, state, imports ->
+    val overview: StateFlow<ActivityOverview> = combine(polling, engine.state, failures.entries) {
+            loaded,
+            state,
+            imports
+        ->
         loaded.copy(engine = state, importFailures = imports)
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_MS), ActivityOverview())
 
@@ -123,7 +127,9 @@ class ActivityStore @Inject constructor(
         val stored = local.prefs.first()
         val prefs = StallDetector.track(stored, next.backup?.pending ?: 0, clock.now())
         if (prefs != stored) local.update { prefs }
-        val result = next.copy(stalled = StallDetector.stalled(next.backup, next.policy, next.backupOn, prefs, clock.now()))
+        val result = next.copy(
+            stalled = StallDetector.stalled(next.backup, next.policy, next.backupOn, prefs, clock.now())
+        )
         snapshot.value = result
         keepTransferGoing(result)
         return result
@@ -152,7 +158,11 @@ class ActivityStore @Inject constructor(
         return ok
     }
 
-    suspend fun retryJob(jobId: String): Boolean = (attempt { activity.retryJob(jobId) } is Outcome.Ok).also { refresh() }
+    suspend fun retryJob(jobId: String): Boolean = (
+        attempt {
+            activity.retryJob(jobId)
+        } is Outcome.Ok
+        ).also { refresh() }
 
     suspend fun retrySync(): Boolean = (attempt { activity.syncNow() } is Outcome.Ok).also { refresh() }
 

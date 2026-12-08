@@ -24,12 +24,18 @@ class OnboardingUiTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private fun set(content: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent { BentoTheme { content() } }
+    private fun set(content: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent {
+        BentoTheme { content() }
+    }
 
     @Test
     fun welcomeOffersTheThreeWaysIn() {
         val taps = mutableListOf<String>()
-        set { WelcomeContent(onStart = { taps += "start" }, onJoin = { taps += "join" }, onLocalOnly = { taps += "local" }) }
+        set {
+            WelcomeContent(onStart = {
+                taps += "start"
+            }, onJoin = { taps += "join" }, onLocalOnly = { taps += "local" })
+        }
         compose.onNodeWithText("Tu nube privada, en orden.").assertExists()
         compose.onNodeWithText("Empezar").performClick()
         compose.onNodeWithText("Ya uso Bento en otro dispositivo").performClick()
@@ -214,7 +220,9 @@ class OnboardingUiTest {
     fun notificationsCanBeSkipped() {
         var skipped = false
         set { NotificationsContent(onAllow = {}, onSkip = { skipped = true }) }
-        compose.onNodeWithText("Solo te avisaremos del progreso del respaldo y si algo necesita tu atención.").assertExists()
+        compose.onNodeWithText(
+            "Solo te avisaremos del progreso del respaldo y si algo necesita tu atención."
+        ).assertExists()
         compose.onNodeWithText("Ahora no").performClick()
         assertTrue(skipped)
     }

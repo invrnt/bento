@@ -31,7 +31,8 @@ class MediaTestHarness(context: Context, scope: CoroutineScope) {
     private val albums = AlbumsRepository(api, invalidations, scope)
     private val drive = DriveRepository(api, invalidations, uiCache, scope)
     private val telegram = TelegramMediaRepository(api, invalidations)
-    private val exporter = MediaExporter(context, BentoHttp(OkHttpClient(), EndpointProvider { error("no engine in JVM tests") }))
+    private val exporter =
+        MediaExporter(context, BentoHttp(OkHttpClient(), EndpointProvider { error("no engine in JVM tests") }))
     private val prefs = MediaPreferences(context)
     val actions: MediaActions = MediaActions(timeline, albums, drive, telegram, exporter, prefs).bind(scope)
 
@@ -58,7 +59,11 @@ fun fakeImageLoader(context: Context): ImageLoader {
             coil3.intercept.Interceptor { chain ->
                 val id = (chain.request.data as? dev.bento.api.BentoImage)?.assetId.orEmpty()
                 coil3.request.SuccessResult(
-                    image = coil3.test.FakeImage(width = 64, height = 64, color = palette[Math.floorMod(id.hashCode(), palette.size)]),
+                    image = coil3.test.FakeImage(
+                        width = 64,
+                        height = 64,
+                        color = palette[Math.floorMod(id.hashCode(), palette.size)]
+                    ),
                     request = chain.request,
                     dataSource = coil3.decode.DataSource.MEMORY
                 )

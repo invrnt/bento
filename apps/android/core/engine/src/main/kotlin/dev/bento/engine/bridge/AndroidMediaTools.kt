@@ -99,7 +99,13 @@ class AndroidMediaTools : MediaTools {
     /** Calls served (instrumented tests check the backend really uses the bridge). */
     val calls = AtomicInteger()
 
-    override fun thumbnail(source: String, output: String, maxSide: Int, quality: Int, format: String): String = bridgeCall {
+    override fun thumbnail(
+        source: String,
+        output: String,
+        maxSide: Int,
+        quality: Int,
+        format: String
+    ): String = bridgeCall {
         calls.incrementAndGet()
         val compress = compressFormat(MediaMath.outputFormat(format))
         val bitmap = decodeImage(BridgeSource.parse(source), maxSide)
@@ -112,7 +118,13 @@ class AndroidMediaTools : MediaTools {
         }
     }
 
-    override fun videoFrame(source: String, output: String, maxSide: Int, quality: Int, atMs: Long): String = bridgeCall {
+    override fun videoFrame(
+        source: String,
+        output: String,
+        maxSide: Int,
+        quality: Int,
+        atMs: Long
+    ): String = bridgeCall {
         calls.incrementAndGet()
         val compress = compressFormat(formatForOutput(output))
         BridgeSource.parse(source).openPfd().use { pfd ->
@@ -120,8 +132,11 @@ class AndroidMediaTools : MediaTools {
             try {
                 retriever.setDataSource(pfd.fileDescriptor)
                 val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-                val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: maxSide
-                val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: maxSide
+                val width =
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: maxSide
+                val height =
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                        ?: maxSide
                 val target = MediaMath.fit(width, height, maxSide)
                 val frame = retriever.getScaledFrameAtTime(
                     atMs.coerceAtLeast(0) * 1000,
@@ -156,9 +171,17 @@ class AndroidMediaTools : MediaTools {
         }
         BridgeSource.parse(source).openPfd().use { pfd ->
             PdfRenderer(pfd).use { renderer ->
-                if (page !in 0 until renderer.pageCount) throw BridgeException(BridgeException.NOT_FOUND, "page out of range")
+                if (page !in
+                    0 until renderer.pageCount
+                ) {
+                    throw BridgeException(BridgeException.NOT_FOUND, "page out of range")
+                }
                 renderer.openPage(page).use { pdfPage ->
-                    val size = MediaMath.fit(pdfPage.width.coerceAtLeast(1) * 2, pdfPage.height.coerceAtLeast(1) * 2, maxSide)
+                    val size = MediaMath.fit(
+                        pdfPage.width.coerceAtLeast(1) * 2,
+                        pdfPage.height.coerceAtLeast(1) * 2,
+                        maxSide
+                    )
                     val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
                     try {
                         bitmap.eraseColor(android.graphics.Color.WHITE)
@@ -216,7 +239,9 @@ class AndroidMediaTools : MediaTools {
             model = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim(),
             lens = exif.getAttribute(ExifInterface.TAG_LENS_MODEL)?.trim(),
             fNumber = exif.getAttributeDouble(ExifInterface.TAG_F_NUMBER, Double.NaN).takeUnless { it.isNaN() },
-            exposureTime = exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, Double.NaN).takeUnless { it.isNaN() },
+            exposureTime = exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, Double.NaN).takeUnless {
+                it.isNaN()
+            },
             iso = exif.getAttributeInt(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0).takeIf { it > 0 },
             focalLength = exif.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, Double.NaN).takeUnless { it.isNaN() },
             gps = latLong?.let { GpsPoint(it[0], it[1]) }
@@ -227,7 +252,8 @@ class AndroidMediaTools : MediaTools {
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(pfd.fileDescriptor)
-            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            val rotation =
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
             val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
             val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
             val rotated = rotation == 90 || rotation == 270

@@ -75,19 +75,27 @@ data class ActivityActions(
  * the Cuenta y actividad sheet. TalkBack reads the name and the status.
  */
 @Composable
-fun AccountAvatar(navigation: ActivityNavigation, modifier: Modifier = Modifier, viewModel: ActivityViewModel = hiltViewModel()) {
+fun AccountAvatar(
+    navigation: ActivityNavigation,
+    modifier: Modifier = Modifier,
+    viewModel: ActivityViewModel = hiltViewModel()
+) {
     val overview by viewModel.overview.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
     val name = overview.accountName ?: stringResource(StringsR.string.activity_account_fallback)
-    StatusAvatar(name = name, status = overview.avatar, onClick = { open = true }, modifier = modifier, progress = overview.progress)
+    StatusAvatar(name = name, status = overview.avatar, onClick = {
+        open = true
+    }, modifier = modifier, progress = overview.progress)
     if (open) {
         val close = { open = false }
         val closing = navigation.closingWith(close)
         BentoSheet(onDismissRequest = close, title = stringResource(StringsR.string.activity_sheet_title)) {
             FollowTransfers(viewModel)
             // Many attention items can exceed the full-height sheet: the body scrolls (nested with the sheet drag).
-            Column(Modifier.verticalScroll(rememberScrollState())) { AccountSheetBody(overview, actions(viewModel), closing, busy) }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                AccountSheetBody(overview, actions(viewModel), closing, busy)
+            }
         }
     }
 }
@@ -139,7 +147,12 @@ private fun ActivityNavigation.closingWith(close: () -> Unit) = ActivityNavigati
 
 /** Sheet content: avatar + name + usage, status line, transfers, attention items, then pause/devices/trash/settings. */
 @Composable
-fun AccountSheetBody(overview: ActivityOverview, actions: ActivityActions, navigation: ActivityNavigation, busy: Boolean = false) {
+fun AccountSheetBody(
+    overview: ActivityOverview,
+    actions: ActivityActions,
+    navigation: ActivityNavigation,
+    busy: Boolean = false
+) {
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AccountHeader(overview)
         ActivityDetails(overview, actions, navigation, busy)
@@ -147,7 +160,11 @@ fun AccountSheetBody(overview: ActivityOverview, actions: ActivityActions, navig
             if (overview.backupOn) {
                 SettingsRow(
                     stringResource(
-                        if (overview.paused) StringsR.string.common_action_resume else StringsR.string.common_action_pause_backup
+                        if (overview.paused) {
+                            StringsR.string.common_action_resume
+                        } else {
+                            StringsR.string.common_action_pause_backup
+                        }
                     ),
                     onClick = { actions.onPause(!overview.paused) },
                     icon = if (overview.paused) BentoIcons.Play else BentoIcons.Pause,
@@ -160,8 +177,16 @@ fun AccountSheetBody(overview: ActivityOverview, actions: ActivityActions, navig
                 onClick = navigation.onDevices,
                 icon = BentoIcons.MonitorSmartphone
             )
-            SettingsRow(stringResource(StringsR.string.activity_trash), onClick = navigation.onTrash, icon = BentoIcons.Trash2)
-            SettingsRow(stringResource(StringsR.string.settings_title), onClick = navigation.onSettings, icon = BentoIcons.Settings2)
+            SettingsRow(
+                stringResource(StringsR.string.activity_trash),
+                onClick = navigation.onTrash,
+                icon = BentoIcons.Trash2
+            )
+            SettingsRow(
+                stringResource(StringsR.string.settings_title),
+                onClick = navigation.onSettings,
+                icon = BentoIcons.Settings2
+            )
         }
     }
 }
@@ -198,7 +223,12 @@ private fun AccountHeader(overview: ActivityOverview) {
 
 /** Status line, transfers, stall card and attention items; shared by the sheet and the Activity screen. */
 @Composable
-fun ColumnScope.ActivityDetails(overview: ActivityOverview, actions: ActivityActions, navigation: ActivityNavigation, busy: Boolean) {
+fun ColumnScope.ActivityDetails(
+    overview: ActivityOverview,
+    actions: ActivityActions,
+    navigation: ActivityNavigation,
+    busy: Boolean
+) {
     val c = BentoTheme.colors
     Text(
         statusLineText(overview.status),
@@ -231,7 +261,11 @@ private fun Transfers(overview: ActivityOverview) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val rows = buildList {
         if (a.uploads.count > 0) add(Triple(BentoIcons.Upload, a.uploads, StringsR.plurals.activity_transfer_uploads))
-        if (a.downloads.count > 0) add(Triple(BentoIcons.Download, a.downloads, StringsR.plurals.activity_transfer_downloads))
+        if (a.downloads.count >
+            0
+        ) {
+            add(Triple(BentoIcons.Download, a.downloads, StringsR.plurals.activity_transfer_downloads))
+        }
     }
     val backup = overview.backup?.takeIf { it.pending > 0 && overview.backupOn }
     if (rows.isEmpty() && backup == null) return
@@ -248,7 +282,9 @@ private fun Transfers(overview: ActivityOverview) {
                 supporting = bytes,
                 leading = { BentoIcon(icon, contentDescription = null, tint = BentoTheme.colors.accent) },
                 onClick = { expanded = !expanded },
-                onClickLabel = stringResource(if (expanded) StringsR.string.activity_collapse else StringsR.string.activity_expand)
+                onClickLabel = stringResource(
+                    if (expanded) StringsR.string.activity_collapse else StringsR.string.activity_expand
+                )
             )
             if (expanded || stats.fraction != null) {
                 ProgressBar(
@@ -264,7 +300,9 @@ private fun Transfers(overview: ActivityOverview) {
             ListRow(
                 headline = stringResource(StringsR.string.activity_backup_row),
                 supporting = summary,
-                leading = { BentoIcon(BentoIcons.CloudUpload, contentDescription = null, tint = BentoTheme.colors.accent) }
+                leading = {
+                    BentoIcon(BentoIcons.CloudUpload, contentDescription = null, tint = BentoTheme.colors.accent)
+                }
             )
             if (rows.isEmpty() && header is BackupHeader.Running) {
                 ProgressBar(
@@ -301,7 +339,12 @@ private fun transferBytes(stats: TransferStatsDto): String? {
 }
 
 @Composable
-private fun AttentionRow(entry: AttentionEntry, actions: ActivityActions, navigation: ActivityNavigation, busy: Boolean) {
+private fun AttentionRow(
+    entry: AttentionEntry,
+    actions: ActivityActions,
+    navigation: ActivityNavigation,
+    busy: Boolean
+) {
     val (title, body) = attentionText(entry)
     val action: Pair<String, () -> Unit>? = when (entry) {
         is AttentionEntry.ImportFailed -> stringResource(StringsR.string.activity_action_dismiss) to
@@ -313,7 +356,8 @@ private fun AttentionRow(entry: AttentionEntry, actions: ActivityActions, naviga
 
             AttentionAction.RetrySync -> stringResource(StringsR.string.common_action_retry) to actions.onRetrySync
 
-            AttentionAction.Reconnect -> stringResource(StringsR.string.common_action_reconnect) to navigation.onReconnect
+            AttentionAction.Reconnect -> stringResource(StringsR.string.common_action_reconnect) to
+                navigation.onReconnect
 
             AttentionAction.SaveKit -> stringResource(StringsR.string.activity_action_save_kit) to navigation.onRecovery
 
@@ -321,7 +365,8 @@ private fun AttentionRow(entry: AttentionEntry, actions: ActivityActions, naviga
                 entry.item.string("device_id")?.let(navigation.onDeviceReview) ?: Unit
             }
 
-            AttentionAction.ReviewRemoved -> stringResource(StringsR.string.common_action_review) to navigation.onDeviceRemoved
+            AttentionAction.ReviewRemoved -> stringResource(StringsR.string.common_action_review) to
+                navigation.onDeviceRemoved
 
             AttentionAction.Dismiss, AttentionAction.None -> null
         }
@@ -357,13 +402,17 @@ private fun AttentionRow(entry: AttentionEntry, actions: ActivityActions, naviga
 @Suppress("CyclomaticComplexMethod")
 @Composable
 internal fun attentionText(entry: AttentionEntry): Pair<String, String?> = when (entry) {
-    is AttentionEntry.ImportFailed -> stringResource(StringsR.string.activity_import_failed_title, entry.failure.name) to stringResource(
-        when (entry.failure.reason) {
-            ImportFailureLog.REASON_UNREADABLE -> StringsR.string.activity_import_unreadable
-            ImportFailureLog.REASON_INTERRUPTED -> StringsR.string.activity_import_interrupted
-            else -> StringsR.string.activity_import_failed
-        }
-    )
+    is AttentionEntry.ImportFailed -> stringResource(
+        StringsR.string.activity_import_failed_title,
+        entry.failure.name
+    ) to
+        stringResource(
+            when (entry.failure.reason) {
+                ImportFailureLog.REASON_UNREADABLE -> StringsR.string.activity_import_unreadable
+                ImportFailureLog.REASON_INTERRUPTED -> StringsR.string.activity_import_interrupted
+                else -> StringsR.string.activity_import_failed
+            }
+        )
 
     is AttentionEntry.Backend -> {
         val item = entry.item
@@ -381,7 +430,8 @@ internal fun attentionText(entry: AttentionEntry): Pair<String, String?> = when 
             }
 
             "sync_error" -> if (entry.action == AttentionAction.Reconnect) {
-                stringResource(StringsR.string.activity_notif_signin_title) to stringResource(StringsR.string.activity_notif_signin_text)
+                stringResource(StringsR.string.activity_notif_signin_title) to
+                    stringResource(StringsR.string.activity_notif_signin_text)
             } else {
                 stringResource(StringsR.string.activity_attention_sync_error) to
                     stringResource(StringsR.string.activity_attention_sync_error_body)
@@ -429,7 +479,10 @@ internal fun attentionText(entry: AttentionEntry): Pair<String, String?> = when 
     }
 }
 
-/** "Todo al día ✓", "Subiendo 12 archivos · 3 min", "Sin conexión — se reanudará solo", "Telegram pidió esperar 4 min". */
+/**
+ * "Todo al día ✓", "Subiendo 12 archivos · 3 min", "Sin conexión — se reanudará solo",
+ * "Telegram pidió esperar 4 min".
+ */
 @Composable
 fun statusLineText(line: StatusLine): String = when (line) {
     StatusLine.UpToDate -> stringResource(StringsR.string.activity_status_up_to_date)
@@ -452,10 +505,17 @@ fun statusLineText(line: StatusLine): String = when (line) {
 
     is StatusLine.Uploading -> {
         val files = pluralStringResource(StringsR.plurals.activity_status_uploading, line.count, line.count)
-        line.etaSeconds?.takeIf { it > 0 }?.let { stringResource(StringsR.string.activity_status_with_eta, files, eta(it)) } ?: files
+        line.etaSeconds?.takeIf {
+            it > 0
+        }?.let { stringResource(StringsR.string.activity_status_with_eta, files, eta(it)) }
+            ?: files
     }
 
-    is StatusLine.Downloading -> pluralStringResource(StringsR.plurals.activity_status_downloading, line.count, line.count)
+    is StatusLine.Downloading -> pluralStringResource(
+        StringsR.plurals.activity_status_downloading,
+        line.count,
+        line.count
+    )
 
     is StatusLine.Waiting -> pluralStringResource(
         StringsR.plurals.backup_header_waiting,

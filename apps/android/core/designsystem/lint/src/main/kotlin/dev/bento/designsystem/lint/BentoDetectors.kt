@@ -1,5 +1,6 @@
 package dev.bento.designsystem.lint
 
+import com.android.tools.lint.client.api.UElementHandler
 import com.android.tools.lint.detector.api.Category
 import com.android.tools.lint.detector.api.Detector
 import com.android.tools.lint.detector.api.Implementation
@@ -8,6 +9,7 @@ import com.android.tools.lint.detector.api.JavaContext
 import com.android.tools.lint.detector.api.Scope
 import com.android.tools.lint.detector.api.Severity
 import com.android.tools.lint.detector.api.SourceCodeScanner
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiField
 import com.intellij.psi.PsiMethod
 import org.jetbrains.uast.UCallExpression
@@ -15,9 +17,9 @@ import org.jetbrains.uast.UElement
 import org.jetbrains.uast.ULiteralExpression
 import org.jetbrains.uast.UMethod
 import org.jetbrains.uast.UPolyadicExpression
-import org.jetbrains.uast.USimpleNameReferenceExpression
 import org.jetbrains.uast.UQualifiedReferenceExpression
 import org.jetbrains.uast.UReferenceExpression
+import org.jetbrains.uast.USimpleNameReferenceExpression
 import org.jetbrains.uast.getContainingUFile
 import org.jetbrains.uast.getParentOfType
 
@@ -30,7 +32,13 @@ private fun JavaContext.isTokenOwner(element: UElement): Boolean {
 private fun UElement.inPreview(): Boolean {
     var method = getParentOfType(UMethod::class.java)
     while (method != null) {
-        if (method.uAnnotations.any { it.qualifiedName?.endsWith("Preview") == true || it.qualifiedName?.endsWith("Previews") == true }) return true
+        if (method.uAnnotations.any {
+                it.qualifiedName?.endsWith("Preview") == true ||
+                    it.qualifiedName?.endsWith("Previews") == true
+            }
+        ) {
+            return true
+        }
         method = method.getParentOfType(UMethod::class.java)
     }
     return false
@@ -43,47 +51,50 @@ object BentoDetectors {
     val RAW_COLOR: Issue = Issue.create(
         id = "BentoNoRawColor",
         briefDescription = "Raw color instead of a Bento token",
-        explanation = "Colors come only from `BentoTheme.colors` (generated from tokens.css). Hex literals, `Color(0x…)`, " +
-            "`Color.Red`-style constants and `parseColor` break light/dark and the brand palette.",
+        explanation =
+            "Colors come only from `BentoTheme.colors` (generated from tokens.css). Hex literals, `Color(0x…)`, " +
+                "`Color.Red`-style constants and `parseColor` break light/dark and the brand palette.",
         category = Category.CORRECTNESS,
         priority = 7,
         severity = Severity.ERROR,
-        implementation = implementation,
+        implementation = implementation
     )
 
     @JvmField
     val MATERIAL_COLOR_SCHEME: Issue = Issue.create(
         id = "BentoMaterialColorScheme",
         briefDescription = "MaterialTheme.colorScheme outside the design system",
-        explanation = "Material roles are an implementation detail of `BentoTheme`. Read colors from `BentoTheme.colors` " +
-            "so every surface uses the Bento role it means (tray, raised, accent-ink…).",
+        explanation =
+            "Material roles are an implementation detail of `BentoTheme`. Read colors from `BentoTheme.colors` " +
+                "so every surface uses the Bento role it means (tray, raised, accent-ink…).",
         category = Category.CORRECTNESS,
         priority = 6,
         severity = Severity.ERROR,
-        implementation = implementation,
+        implementation = implementation
     )
 
     @JvmField
     val HARDCODED_TEXT: Issue = Issue.create(
         id = "BentoHardcodedText",
         briefDescription = "Hardcoded user-facing text in Compose",
-        explanation = "User-facing strings live in `core/strings` (Spanish default, English mirror). Use `stringResource` " +
-            "or `pluralStringResource` instead of a literal.",
+        explanation =
+            "User-facing strings live in `core/strings` (Spanish default, English mirror). Use `stringResource` " +
+                "or `pluralStringResource` instead of a literal.",
         category = Category.I18N,
         priority = 6,
         severity = Severity.ERROR,
-        implementation = implementation,
+        implementation = implementation
     )
 
     /** Composable parameters that carry user-facing text. */
     internal val textParameters = setOf(
         "text", "label", "title", "body", "message", "hint", "placeholder", "contentDescription", "consequence",
         "confirmLabel", "dismissLabel", "actionLabel", "searchLabel", "loadingLabel", "closeLabel", "retryLabel",
-        "headline", "supporting", "summary", "value",
+        "headline", "supporting", "summary", "value"
     )
 
     internal val colorConstants = setOf(
-        "Black", "DarkGray", "Gray", "LightGray", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta",
+        "Black", "DarkGray", "Gray", "LightGray", "White", "Red", "Green", "Blue", "Yellow", "Cyan", "Magenta"
     )
 
     class Scanner : Detector(), SourceCodeScanner {
@@ -99,17 +110,29 @@ object BentoDetectors {
             val isComposeColor = method.name == "Color" && owner.startsWith("androidx.compose.ui.graphics")
             val isParse = method.name == "parseColor" && owner == "android.graphics.Color"
             if (isComposeColor || isParse) {
-                context.report(RAW_COLOR, node, context.getLocation(node), "Use a `BentoTheme.colors` token instead of a raw color")
+                context.report(
+                    RAW_COLOR,
+                    node,
+                    context.getLocation(node),
+                    "Use a `BentoTheme.colors` token instead of a raw color"
+                )
             }
         }
 
-        override fun visitReference(context: JavaContext, reference: UReferenceExpression, referenced: com.intellij.psi.PsiElement) {
+        override fun visitReference(context: JavaContext, reference: UReferenceExpression, referenced: PsiElement) {
             val name = (reference as? USimpleNameReferenceExpression)?.identifier ?: return
             if (name == "colorScheme") {
-                val owner = (referenced as? PsiMethod)?.containingClass?.qualifiedName ?: (referenced as? PsiField)?.containingClass?.qualifiedName
+                val owner =
+                    (referenced as? PsiMethod)?.containingClass?.qualifiedName
+                        ?: (referenced as? PsiField)?.containingClass?.qualifiedName
                 val pkg = reference.getContainingUFile()?.packageName.orEmpty()
                 if (owner == "androidx.compose.material3.MaterialTheme" && !pkg.startsWith("dev.bento.designsystem")) {
-                    context.report(MATERIAL_COLOR_SCHEME, reference, context.getLocation(reference), "Use `BentoTheme.colors` instead of `MaterialTheme.colorScheme`")
+                    context.report(
+                        MATERIAL_COLOR_SCHEME,
+                        reference,
+                        context.getLocation(reference),
+                        "Use `BentoTheme.colors` instead of `MaterialTheme.colorScheme`"
+                    )
                 }
                 return
             }
@@ -120,11 +143,16 @@ object BentoDetectors {
                 else -> null
             }.orEmpty()
             if (owner.startsWith("androidx.compose.ui.graphics.Color") || owner == "android.graphics.Color") {
-                context.report(RAW_COLOR, reference, context.getLocation(reference), "Use a `BentoTheme.colors` token instead of `Color.$name`")
+                context.report(
+                    RAW_COLOR,
+                    reference,
+                    context.getLocation(reference),
+                    "Use a `BentoTheme.colors` token instead of `Color.$name`"
+                )
             }
         }
 
-        override fun createUastHandler(context: JavaContext) = object : com.android.tools.lint.client.api.UElementHandler() {
+        override fun createUastHandler(context: JavaContext) = object : UElementHandler() {
             override fun visitCallExpression(node: UCallExpression) {
                 val method = node.resolve() ?: return
                 val composable = method.annotations.any { it.qualifiedName == "androidx.compose.runtime.Composable" }
@@ -141,7 +169,7 @@ object BentoDetectors {
                             HARDCODED_TEXT,
                             argument,
                             context.getLocation(argument),
-                            "Move \"${argument.asSourceString().trim('"')}\" to core/strings and use `stringResource`",
+                            "Move \"${argument.asSourceString().trim('"')}\" to core/strings and use `stringResource`"
                         )
                     }
                 }
@@ -150,8 +178,14 @@ object BentoDetectors {
 
         private fun isUserText(element: UElement): Boolean = when (element) {
             is ULiteralExpression -> (element.value as? String)?.any { it.isLetter() } == true
-            is UPolyadicExpression -> element.operands.any { it is ULiteralExpression && (it.value as? String)?.any { c -> c.isLetter() } == true }
+
+            is UPolyadicExpression -> element.operands.any {
+                it is ULiteralExpression &&
+                    (it.value as? String)?.any { c -> c.isLetter() } == true
+            }
+
             is UQualifiedReferenceExpression -> false
+
             else -> false
         }
     }

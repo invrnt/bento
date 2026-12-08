@@ -38,7 +38,9 @@ class ShortcutDirectShare(private val context: Context) : DirectShare {
             ShortcutInfoCompat.Builder(context, ShareIntents.SHORTCUT_PREFIX + destination.id.orEmpty())
                 .setShortLabel(destination.name.take(SHORT_LABEL))
                 .setLongLabel(destination.name)
-                .setIcon(IconCompat.createWithResource(context, dev.bento.designsystem.R.drawable.ic_launcher_foreground))
+                .setIcon(
+                    IconCompat.createWithResource(context, dev.bento.designsystem.R.drawable.ic_launcher_foreground)
+                )
                 .setIntent(Intent(Intent.ACTION_DEFAULT).setPackage(context.packageName))
                 .setCategories(setOf(CATEGORY))
                 .setLongLived(true)

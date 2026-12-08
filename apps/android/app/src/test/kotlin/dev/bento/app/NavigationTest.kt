@@ -53,7 +53,10 @@ class DeepLinksTest {
     @Test
     fun `custom scheme and verified app links carry the code`() {
         assertEquals(Route.Join("ABCD-EFGH"), DeepLinks.parse("bento://join?v=1&c=abcd-efgh", "bento.example"))
-        assertEquals(Route.Join("ABCD-EFGH"), DeepLinks.parse("https://bento.example/join#v=1&c=ABCD-EFGH", "bento.example"))
+        assertEquals(
+            Route.Join("ABCD-EFGH"),
+            DeepLinks.parse("https://bento.example/join#v=1&c=ABCD-EFGH", "bento.example")
+        )
     }
 
     @Test
@@ -73,7 +76,10 @@ class DeepLinksTest {
 
     @Test
     fun `the site's trailing-slash join path is a join link too`() {
-        assertEquals(Route.Join("ABCD-EFGH"), DeepLinks.parse("https://bento.example/join/#v=1&c=ABCD-EFGH", "bento.example"))
+        assertEquals(
+            Route.Join("ABCD-EFGH"),
+            DeepLinks.parse("https://bento.example/join/#v=1&c=ABCD-EFGH", "bento.example")
+        )
         assertEquals(Route.Join(null), DeepLinks.parse("https://bento.example/join/", "bento.example"))
         assertNull(DeepLinks.parse("https://bento.example/join/other#v=1&c=ABCD", "bento.example"))
     }

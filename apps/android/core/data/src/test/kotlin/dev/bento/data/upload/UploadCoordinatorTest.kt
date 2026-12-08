@@ -31,7 +31,12 @@ class UploadCoordinatorTest {
     private val handles = object : ContentHandles {
         var next = 1L
 
-        override fun register(uri: String) = ContentHandles.Registered(next++, uri.substringAfterLast('/') + ".jpg", "image/jpeg", 10)
+        override fun register(uri: String) = ContentHandles.Registered(
+            next++,
+            uri.substringAfterLast('/') + ".jpg",
+            "image/jpeg",
+            10
+        )
     }
 
     private val transfers = object : TransferControl {
@@ -43,12 +48,21 @@ class UploadCoordinatorTest {
     private val api = FakeApiTransport().apply {
         on("POST /api/android/imports") { """{"import_id":"imp_1","done":false,"counts":{},"items":[]}""" }
         on("GET /api/android/imports/imp_1") {
-            """{"import_id":"imp_1","done":true,"counts":{},"items":[{"client_index":0,"asset_id":"as_0","status":"done","error":null}]}"""
+            """{"import_id":"imp_1","done":true,"counts":{},""" +
+                """"items":[{"client_index":0,"asset_id":"as_0","status":"done","error":null}]}"""
         }
     }
 
     private fun TestScope.coordinator() =
-        UploadCoordinator(api.endpoints(), handles, transfers, MemoryFailures(), Invalidations(), backgroundScope, pollMs = 10)
+        UploadCoordinator(
+            api.endpoints(),
+            handles,
+            transfers,
+            MemoryFailures(),
+            Invalidations(),
+            backgroundScope,
+            pollMs = 10
+        )
 
     private fun sent(): BentoInterfacesHttpRoutesAndroidImportRequest = BentoJson.decodeFromString(
         BentoInterfacesHttpRoutesAndroidImportRequest.serializer(),

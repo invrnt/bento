@@ -111,12 +111,22 @@ public fun formatPercent(fraction: Float): String {
 
 /** Small status dot. Decorative: the adjacent text carries the meaning (color is never the only signal). */
 @Composable
-public fun StatusDot(modifier: Modifier = Modifier, tone: BentoTone = BentoTone.Neutral, pulse: Boolean = false, size: Dp = 8.dp) {
+public fun StatusDot(
+    modifier: Modifier = Modifier,
+    tone: BentoTone = BentoTone.Neutral,
+    pulse: Boolean = false,
+    size: Dp = 8.dp
+) {
     val colors = BentoTheme.colors.tone(tone)
     val animate = pulse && !BentoTheme.motion.reduced
     val ring = if (animate) {
         val t = rememberInfiniteTransition(label = "dot")
-        t.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "dot-pulse").value
+        t.animateFloat(
+            0f,
+            1f,
+            infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+            label = "dot-pulse"
+        ).value
     } else {
         0f
     }
@@ -188,7 +198,13 @@ public fun ProgressBar(
         Modifier.semantics(mergeDescendants = true) {
             contentDescription = label
             progressBarRangeInfo =
-                if (progress == null) ProgressBarRangeInfo.Indeterminate else ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f)
+                if (progress ==
+                    null
+                ) {
+                    ProgressBarRangeInfo.Indeterminate
+                } else {
+                    ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f)
+                }
             if (percent != null) stateDescription = percent
         }
     }
@@ -203,14 +219,22 @@ public fun ProgressBar(
         if (progress != null) {
             drawRoundRect(fill, size = Size(this.size.width * animated, this.size.height), cornerRadius = radius)
         } else if (motion.reduced) {
-            drawRoundRect(fill, cornerRadius = radius, alpha = 0.35f + 0.35f * kotlin.math.sin(phase * Math.PI.toFloat()))
+            drawRoundRect(
+                fill,
+                cornerRadius = radius,
+                alpha =
+                    0.35f + 0.35f * kotlin.math.sin(phase * Math.PI.toFloat())
+            )
         } else {
             val segment = this.size.width * 0.32f
             val x = (this.size.width + segment) * phase - segment
             drawRoundRect(
                 fill,
                 topLeft = Offset(x.coerceAtLeast(0f), 0f),
-                size = Size((segment + x.coerceAtMost(0f)).coerceAtMost(this.size.width - x.coerceAtLeast(0f)), this.size.height),
+                size = Size(
+                    (segment + x.coerceAtMost(0f)).coerceAtMost(this.size.width - x.coerceAtLeast(0f)),
+                    this.size.height
+                ),
                 cornerRadius = radius
             )
         }
@@ -265,7 +289,15 @@ public fun ProgressRing(
         }
         val sweep = if (progress == null) 90f else 360f * animated
         val start = if (progress == null) rotation - 90f else -90f
-        drawArc(color, start, sweep, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+        drawArc(
+            color,
+            start,
+            sweep,
+            false,
+            Offset(inset, inset),
+            arcSize,
+            style = Stroke(stroke, cap = StrokeCap.Round)
+        )
     }
 }
 
@@ -316,7 +348,11 @@ public fun Callout(
                     },
                     size = BentoIconSize.Standard
                 )
-                Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    Modifier.semantics(mergeDescendants = true) {
+                    },
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     if (title != null) Text(title, color = c.ink, style = BentoTheme.typography.bodyStrong)
                     if (body != null) Text(body, color = c.inkMuted, style = BentoTheme.typography.body)
                 }
@@ -370,12 +406,23 @@ public fun AttentionCard(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Column(Modifier.semantics(mergeDescendants = true) {}) {
                 Text(title, color = c.ink, style = BentoTheme.typography.bodyStrong)
-                Text(body, color = c.inkMuted, style = BentoTheme.typography.body, modifier = Modifier.padding(top = 2.dp))
+                Text(
+                    body,
+                    color = c.inkMuted,
+                    style = BentoTheme.typography.body,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
             }
             BentoButton(actionLabel, onAction, size = BentoButtonSize.Small, modifier = Modifier.padding(top = 8.dp))
         }
         if (onDismiss != null) {
-            BentoIconButton(BentoIcons.X, dismissLabel, onDismiss, dense = true, modifier = Modifier.padding(top = 0.dp))
+            BentoIconButton(
+                BentoIcons.X,
+                dismissLabel,
+                onDismiss,
+                dense = true,
+                modifier = Modifier.padding(top = 0.dp)
+            )
         }
     }
 }
@@ -399,7 +446,10 @@ public fun EmptyState(
                 drawRoundRect(
                     c.lineStrong.copy(alpha = 0.8f),
                     cornerRadius = CornerRadius(18.dp.toPx()),
-                    style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+                    style = Stroke(
+                        1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+                    )
                 )
             }
             .padding(horizontal = 24.dp, vertical = if (compact) 32.dp else 48.dp),
@@ -415,7 +465,13 @@ public fun EmptyState(
                     .border(1.dp, c.line, BentoShapes.lg),
                 contentAlignment = Alignment.Center
             ) {
-                if (icon != null) BentoIcon(icon, contentDescription = null, tint = c.inkMuted) else EmptyCompartments(c.inkMuted)
+                if (icon !=
+                    null
+                ) {
+                    BentoIcon(icon, contentDescription = null, tint = c.inkMuted)
+                } else {
+                    EmptyCompartments(c.inkMuted)
+                }
             }
             Text(
                 title,
@@ -488,8 +544,20 @@ public fun ErrorState(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BentoIcon(BentoIcons.TriangleAlert, contentDescription = null, tint = c.dangerInk)
             Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Text(title, color = c.ink, style = BentoTheme.typography.bodyStrong, modifier = Modifier.semantics { heading() })
-                Text(body, color = c.inkMuted, style = BentoTheme.typography.body, modifier = Modifier.padding(top = 2.dp))
+                Text(
+                    title,
+                    color = c.ink,
+                    style = BentoTheme.typography.bodyStrong,
+                    modifier = Modifier.semantics {
+                        heading()
+                    }
+                )
+                Text(
+                    body,
+                    color = c.inkMuted,
+                    style = BentoTheme.typography.body,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
             }
         }
         if (onRetry != null) {

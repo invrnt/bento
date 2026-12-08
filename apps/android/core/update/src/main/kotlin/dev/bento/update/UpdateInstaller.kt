@@ -31,8 +31,16 @@ class PackageInstallerUpdater(private val context: Context) : UpdateInstaller {
             setAppPackageName(context.packageName)
             setSize(apk.length())
             setInstallReason(PackageManager.INSTALL_REASON_USER)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setPackageSource(PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE)
+            if (Build.VERSION.SDK_INT >=
+                Build.VERSION_CODES.S
+            ) {
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+            }
+            if (Build.VERSION.SDK_INT >=
+                Build.VERSION_CODES.TIRAMISU
+            ) {
+                setPackageSource(PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE)
+            }
         }
         val sessionId = installer.createSession(params)
         try {
@@ -70,7 +78,9 @@ class PackageInstallerUpdater(private val context: Context) : UpdateInstaller {
     }
 }
 
-/** Results of a [PackageInstallerUpdater] session (non-exported; only the system installer's PendingIntent reaches it). */
+/**
+ * Results of a [PackageInstallerUpdater] session (non-exported; only the system installer's PendingIntent reaches it).
+ */
 @AndroidEntryPoint
 class UpdateInstallReceiver : BroadcastReceiver() {
     @Inject lateinit var checker: UpdateChecker
@@ -85,7 +95,9 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 }
                 // The system installer's own confirmation screen (it shows the app, version and asks the user).
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(confirm) }.onFailure { checker.onInstallResult(InstallResult.Failed) }
+                runCatching {
+                    context.startActivity(confirm)
+                }.onFailure { checker.onInstallResult(InstallResult.Failed) }
             }
 
             PackageInstaller.STATUS_SUCCESS -> checker.onInstallResult(InstallResult.Installed)

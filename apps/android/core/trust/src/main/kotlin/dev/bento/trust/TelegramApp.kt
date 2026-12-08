@@ -29,13 +29,18 @@ object TelegramApp {
             if (runCatching { context.startActivity(intent) }.isSuccess) return true
         }
         val pm = context.packageManager
-        val target = runCatching { pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse(PROBE)), 0) }.getOrNull()
-            ?.firstOrNull()?.activityInfo?.packageName ?: return false
+        val target =
+            runCatching { pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse(PROBE)), 0) }.getOrNull()
+                ?.firstOrNull()?.activityInfo?.packageName ?: return false
         val launch = pm.getLaunchIntentForPackage(target) ?: return false
         return runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
     fun openPasswordHelp(context: Context) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PASSWORD_HELP)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(PASSWORD_HELP)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 }

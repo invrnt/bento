@@ -41,7 +41,10 @@ class StringResourceParityTest {
 
                     "string-array" -> {
                         val items = node.getElementsByTagName("item")
-                        (0 until items.length).associate { idx -> idx.toString() to placeholders(items.item(idx).textContent) }
+                        (0 until items.length).associate { idx ->
+                            idx.toString() to
+                                placeholders(items.item(idx).textContent)
+                        }
                     }
 
                     else -> error("Unexpected <${node.tagName}> in ${file.name}")
@@ -54,7 +57,9 @@ class StringResourceParityTest {
     }
 
     private fun placeholders(text: String): List<String> =
-        Regex("%(\\d+\\$)?[-#+ 0,(]*\\d*(\\.\\d+)?[sdfxXc%]").findAll(text).map { it.value }.filter { it != "%%" }.sorted().toList()
+        Regex("%(\\d+\\$)?[-#+ 0,(]*\\d*(\\.\\d+)?[sdfxXc%]").findAll(text).map {
+            it.value
+        }.filter { it != "%%" }.sorted().toList()
 
     private val es by lazy { parse("values") }
     private val en by lazy { parse("values-en") }
@@ -81,21 +86,29 @@ class StringResourceParityTest {
     @Test
     fun pluralsCoverTheRequiredQuantities() {
         for ((key, entry) in es.filterKeys { it.startsWith("plurals:") }) {
-            assertTrue("$key es needs one/many/other", entry.signatures.keys.containsAll(listOf("one", "many", "other")))
+            assertTrue(
+                "$key es needs one/many/other",
+                entry.signatures.keys.containsAll(listOf("one", "many", "other"))
+            )
             assertTrue("$key en needs one/other", en.getValue(key).signatures.keys.containsAll(listOf("one", "other")))
         }
     }
 
     @Test
     fun copyFollowsTheVoiceRules() {
-        val texts = File(res, "values").listFiles().orEmpty().filter { it.name.startsWith("strings") }.map { it.readText() } +
-            File(res, "values-en").listFiles().orEmpty().filter { it.name.startsWith("strings") }.map { it.readText() }
+        val texts =
+            File(res, "values").listFiles().orEmpty().filter { it.name.startsWith("strings") }.map { it.readText() } +
+                File(res, "values-en").listFiles().orEmpty().filter {
+                    it.name.startsWith("strings")
+                }.map { it.readText() }
         for (text in texts) {
             assertTrue("Use the typographic ellipsis (…)", !text.contains("..."))
             assertTrue("Never \"OK\" on a button", !Regex(">\\s*OK\\s*<").containsMatchIn(text))
             assertTrue("Use ’ instead of an escaped straight apostrophe", !text.contains("\\'"))
         }
-        for (text in File(res, "values-en").listFiles().orEmpty().filter { it.name.startsWith("strings") }.map { it.readText() }) {
+        for (text in File(res, "values-en").listFiles().orEmpty().filter {
+            it.name.startsWith("strings")
+        }.map { it.readText() }) {
             assertTrue("Use “…” instead of escaped straight quotes in English", !text.contains("\\\""))
         }
     }
@@ -106,7 +119,9 @@ class StringResourceParityTest {
         // Quantities that can never reach a million.
         val exempt = setOf("ds_code_progress")
         val factory = DocumentBuilderFactory.newInstance()
-        val files = File(res, "values").listFiles { f -> f.name.startsWith("strings") && f.extension == "xml" }.orEmpty()
+        val files = File(res, "values").listFiles { f ->
+            f.name.startsWith("strings") && f.extension == "xml"
+        }.orEmpty()
         for (file in files) {
             val plurals = factory.newDocumentBuilder().parse(file).documentElement.getElementsByTagName("plurals")
             for (i in 0 until plurals.length) {
@@ -121,7 +136,10 @@ class StringResourceParityTest {
                 for (match in Regex("(%\\d\\$[sd]) (\\p{L}+)").findAll(byQuantity["other"].orEmpty())) {
                     val (placeholder, word) = match.destructured
                     if (word == "de") continue
-                    assertTrue("$name: many needs \"$placeholder de $word\" (got \"$many\")", many.contains("$placeholder de "))
+                    assertTrue(
+                        "$name: many needs \"$placeholder de $word\" (got \"$many\")",
+                        many.contains("$placeholder de ")
+                    )
                 }
             }
         }

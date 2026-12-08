@@ -73,8 +73,9 @@ sealed interface SearchEffect {
 }
 
 /**
- * Buscar (product/android.md §4.7): 150 ms debounce, `GET /api/search` with type/date/folder/origin/device filters, grouped results
- * with match reasons, local recents and suggestion chips. Search by meaning is never offered on Android.
+ * Buscar (product/android.md §4.7): 150 ms debounce, `GET /api/search` with type/date/folder/origin/device filters,
+ * grouped results with match reasons, local recents and suggestion chips. Search by meaning is never offered on
+ * Android.
  */
 @HiltViewModel
 class SearchViewModel @Inject constructor(
@@ -119,7 +120,9 @@ class SearchViewModel @Inject constructor(
             )
         }
         viewModelScope.launch {
-            val years = runCatching { detectedYears(api.photosTimelineIndex().months.map { it.month }, today()) }.getOrDefault(emptyList())
+            val years = runCatching {
+                detectedYears(api.photosTimelineIndex().months.map { it.month }, today())
+            }.getOrDefault(emptyList())
             val albums = try {
                 api.listAlbums(limit = MAX_ALBUMS.toLong()).items
             } catch (error: ApiException) {
@@ -131,7 +134,11 @@ class SearchViewModel @Inject constructor(
 
     fun setQuery(query: String) {
         if (query == _state.value.query) return
-        if (query.isNotBlank() && _state.value.results.isEmpty()) InteractionTrace.beginIfIdle(InteractionTrace.SEARCH_RESULTS)
+        if (query.isNotBlank() &&
+            _state.value.results.isEmpty()
+        ) {
+            InteractionTrace.beginIfIdle(InteractionTrace.SEARCH_RESULTS)
+        }
         _state.update { it.copy(query = query) }
         runSearch()
     }
@@ -186,7 +193,9 @@ class SearchViewModel @Inject constructor(
     private fun loadDevices() {
         viewModelScope.launch {
             val known = try {
-                api.listDevices().items.filter { it.removedAt == null }.map { SearchDevice(it.id, it.name.ifBlank { null }) }
+                api.listDevices().items.filter {
+                    it.removedAt == null
+                }.map { SearchDevice(it.id, it.name.ifBlank { null }) }
             } catch (error: ApiException) {
                 emptyList()
             }
@@ -213,7 +222,9 @@ class SearchViewModel @Inject constructor(
             if (!immediate) delay(debounceMs)
             try {
                 val (items, next) = fetch(snapshot, cursor = null)
-                _state.update { it.copy(loading = false, results = items, nextCursor = next, indexing = items.any(::stillIndexing)) }
+                _state.update {
+                    it.copy(loading = false, results = items, nextCursor = next, indexing = items.any(::stillIndexing))
+                }
             } catch (error: ApiException) {
                 _state.update { it.copy(loading = false, failed = true) }
             }
@@ -297,7 +308,8 @@ class SearchViewModel @Inject constructor(
 
     /** OCR not done yet (embeddings are not used on Android, so they never count as pending). */
     private fun stillIndexing(item: SearchItemResponse): Boolean =
-        item.processingState in setOf("created", "blob_stored", "metadata_extracted", "thumbnail_pending", "thumbnail_ready", "ocr_pending")
+        item.processingState in
+            setOf("created", "blob_stored", "metadata_extracted", "thumbnail_pending", "thumbnail_ready", "ocr_pending")
 
     companion object {
         const val DEBOUNCE_MS = 150L

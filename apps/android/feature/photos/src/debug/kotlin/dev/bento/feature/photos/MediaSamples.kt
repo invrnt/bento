@@ -50,7 +50,8 @@ object MediaSamples {
 
     /** 40 items over two months and five days: a video, favorites, one pending and one failed upload. */
     val library: List<AssetResponse> = buildList {
-        val days = listOf("2024-03-14" to 9, "2024-03-12" to 7, "2024-03-02" to 6, "2024-02-27" to 10, "2024-02-11" to 8)
+        val days =
+            listOf("2024-03-14" to 9, "2024-03-12" to 7, "2024-03-02" to 6, "2024-02-27" to 10, "2024-02-11" to 8)
         var n = 0
         days.forEach { (date, count) ->
             repeat(count) {
@@ -85,10 +86,17 @@ object MediaSamples {
     val memory: PhotoMemoryResponse =
         PhotoMemoryResponse(count = 9, coverAssetId = "p1", cursor = "k.memory", day = "2024-03-14", yearsAgo = 2)
 
-    val layout: TimelineLayout = TimelineLayout(listOf(MonthIndexEntry("2024-03", 22, "c0"), MonthIndexEntry("2024-02", 18, "c22")))
+    val layout: TimelineLayout =
+        TimelineLayout(listOf(MonthIndexEntry("2024-03", 22, "c0"), MonthIndexEntry("2024-02", 18, "c22")))
 
     fun album(id: String, title: String, ids: List<String>) =
-        AlbumResponse(assetIds = ids, createdAt = "2024-03-01T00:00:00Z", id = id, title = title, updatedAt = "2024-03-01T00:00:00Z")
+        AlbumResponse(
+            assetIds = ids,
+            createdAt = "2024-03-01T00:00:00Z",
+            id = id,
+            title = title,
+            updatedAt = "2024-03-01T00:00:00Z"
+        )
 
     val albums: List<AlbumResponse> = listOf(
         album("a1", "Viaje a Cartagena", library.take(12).map { it.id }),

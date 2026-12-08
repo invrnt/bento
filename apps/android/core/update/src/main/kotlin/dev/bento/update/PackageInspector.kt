@@ -32,7 +32,9 @@ object SignerCheck {
      */
     fun matches(installed: SignerSet, apk: SignerSet, manifestCertificates: Set<String>): Boolean {
         if (installed.current.isEmpty() || apk.current.isEmpty()) return false
-        val sameOrRotated = apk.current == installed.current || (installed.current.size == 1 && installed.current.single() in apk.history)
+        val sameOrRotated =
+            apk.current == installed.current ||
+                (installed.current.size == 1 && installed.current.single() in apk.history)
         return sameOrRotated && apk.current.all { it in manifestCertificates }
     }
 }

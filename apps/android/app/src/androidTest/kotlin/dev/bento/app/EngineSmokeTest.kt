@@ -80,7 +80,9 @@ class EngineSmokeTest {
         anonymous.close()
         InstrumentationRegistry.getInstrumentation().sendStatus(
             0,
-            android.os.Bundle().apply { putString("engine_ready_ms", ((System.nanoTime() - started) / 1_000_000).toString()) }
+            android.os.Bundle().apply {
+                putString("engine_ready_ms", ((System.nanoTime() - started) / 1_000_000).toString())
+            }
         )
     }
 
@@ -177,7 +179,13 @@ internal suspend fun signInWithFakeCloud(api: BentoEndpoints) {
 private class GeneratedStream(private val size: Long) : java.io.InputStream() {
     private var position = 0L
 
-    override fun read(): Int = if (position >= size) -1 else ((position * 31 + position / 4096) % 251).toInt().also { position++ }
+    override fun read(): Int = if (position >=
+        size
+    ) {
+        -1
+    } else {
+        ((position * 31 + position / 4096) % 251).toInt().also { position++ }
+    }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (position >= size) return -1

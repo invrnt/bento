@@ -11,7 +11,10 @@ import org.junit.Test
 class SearchLogicTest {
     @Test
     fun reasonsFromTheBackendExplanation() {
-        assertEquals(listOf(MatchReason.ImageText, MatchReason.DocumentType), MatchReasons.parse("Coincidio por OCR y tipo de documento"))
+        assertEquals(
+            listOf(MatchReason.ImageText, MatchReason.DocumentType),
+            MatchReasons.parse("Coincidio por OCR y tipo de documento")
+        )
         assertEquals(
             listOf(MatchReason.Name, MatchReason.Folder),
             MatchReasons.parse("Coincidió por nombre de archivo y nombre de carpeta")
@@ -24,14 +27,23 @@ class SearchLogicTest {
     @Test
     fun reasonCodesWinOverTheSentenceAndUnknownCodesAreSkipped() {
         val coded =
-            d(hit("x", "document", "a.pdf", "Coincidio por nombre", reasons = listOf("ocr_text", "future_code", "exif_date", "date")))
+            d(
+                hit(
+                    "x",
+                    "document",
+                    "a.pdf",
+                    "Coincidio por nombre",
+                    reasons = listOf("ocr_text", "future_code", "exif_date", "date")
+                )
+            )
         assertEquals(listOf(MatchReason.ImageText, MatchReason.CaptureDate, MatchReason.Date), MatchReasons.of(coded))
         val legacy = d(hit("y", "document", "a.pdf", "Coincidio por nombre de archivo"))
         assertEquals(listOf(MatchReason.Name), MatchReasons.of(legacy))
         val semanticOnly = d(hit("z", "photo", "a.jpg", "x", reasons = listOf("semantic")))
         assertEquals(listOf(MatchReason.Generic), MatchReasons.of(semanticOnly))
         val all = listOf(
-            "ocr_text", "filename", "folder_name", "album", "metadata", "document_type", "exif_date", "date", "indexed_text", "recent"
+            "ocr_text", "filename", "folder_name", "album", "metadata", "document_type", "exif_date", "date",
+            "indexed_text", "recent"
         )
         assertEquals(10, MatchReasons.of(d(hit("w", "document", "a.pdf", "x", reasons = all))).toSet().size)
     }
@@ -39,7 +51,8 @@ class SearchLogicTest {
     @Test
     fun devicesMergeFacetFirstWithoutDuplicatesAndKeepKnownNames() {
         val facet = listOf(SearchDevice("d2", null), SearchDevice("d1", "Pixel de Ana"))
-        val known = listOf(SearchDevice("d1", "Viejo nombre"), SearchDevice("d2", "Portátil"), SearchDevice("d3", "Tablet"))
+        val known =
+            listOf(SearchDevice("d1", "Viejo nombre"), SearchDevice("d2", "Portátil"), SearchDevice("d3", "Tablet"))
         assertEquals(
             listOf(SearchDevice("d2", "Portátil"), SearchDevice("d1", "Pixel de Ana"), SearchDevice("d3", "Tablet")),
             mergeDevices(facet, known)
@@ -49,11 +62,33 @@ class SearchLogicTest {
 
     @Test
     fun snippetsKeepServerRangesClampedAndSkipTheFileName() {
-        val item = d(hit("x", "document", "a.pdf", "x", snippet = SearchFixtures.snippet("Total a pagar", 0 to 5, 6 to 99, 4 to 4)))
+        val item = d(
+            hit(
+                "x",
+                "document",
+                "a.pdf",
+                "x",
+                snippet = SearchFixtures.snippet(
+                    "Total a pagar",
+                    0 to 5,
+                    6 to 99,
+                    4 to 4
+                )
+            )
+        )
         val snippet = snippetOf(item)!!
         assertEquals("Total a pagar", snippet.text)
         assertEquals(listOf(0 until 5, 6 until 13), snippet.ranges)
-        val name = d(hit("y", "document", "a.pdf", "x", snippet = SearchFixtures.snippet("a.pdf", 0 to 1, source = "filename")))
+        val name =
+            d(
+                hit(
+                    "y",
+                    "document",
+                    "a.pdf",
+                    "x",
+                    snippet = SearchFixtures.snippet("a.pdf", 0 to 1, source = "filename")
+                )
+            )
         assertEquals(null, snippetOf(name))
         assertEquals(null, snippetOf(d(hit("z", "document", "a.pdf", "x"))))
     }
@@ -91,8 +126,20 @@ class SearchLogicTest {
     @Test
     fun dateFilters() {
         val today = LocalDate.of(2026, 11, 24)
-        assertEquals(LocalDate.of(2026, 11, 1) to LocalDate.of(2026, 11, 30), DateFilter.ThisMonth(today).let { it.from to it.to })
-        assertEquals(LocalDate.of(2025, 1, 1) to LocalDate.of(2025, 12, 31), DateFilter.LastYear(today).let { it.from to it.to })
+        assertEquals(
+            LocalDate.of(2026, 11, 1) to LocalDate.of(2026, 11, 30),
+            DateFilter.ThisMonth(today).let {
+                it.from to
+                    it.to
+            }
+        )
+        assertEquals(
+            LocalDate.of(2025, 1, 1) to LocalDate.of(2025, 12, 31),
+            DateFilter.LastYear(today).let {
+                it.from to
+                    it.to
+            }
+        )
         assertEquals(
             listOf(2024, 2023, 2021),
             detectedYears(listOf("2026-11", "2025-03", "2024-01", "2024-02", "2023-12", "2021-05", "2019-01"), today)

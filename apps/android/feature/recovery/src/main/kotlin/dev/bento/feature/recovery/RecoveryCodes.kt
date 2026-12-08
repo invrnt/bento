@@ -28,5 +28,7 @@ object RecoveryCodes {
     }
 
     /** Typos caught by the checksum vs. a valid code of another vault (web `recoveryErrorKey`). */
-    fun isChecksumProblem(code: String): Boolean = Regex("checksum|format|malformed|validation_failed").containsMatchIn(code)
+    fun isChecksumProblem(
+        code: String
+    ): Boolean = Regex("checksum|format|malformed|validation_failed").containsMatchIn(code)
 }

@@ -36,11 +36,12 @@ class OverlayStore<V> {
 
     fun isHidden(id: String, snapshot: Map<String, Change<V>> = changes.value): Boolean = snapshot[id] is Change.Hide
 
-    fun apply(id: String, original: V, snapshot: Map<String, Change<V>> = changes.value): V = when (val change = snapshot[id]) {
-        is Change.Replace -> change.value
-        is Change.Patch -> change.patch(original)
-        Change.Hide, null -> original
-    }
+    fun apply(id: String, original: V, snapshot: Map<String, Change<V>> = changes.value): V =
+        when (val change = snapshot[id]) {
+            is Change.Replace -> change.value
+            is Change.Patch -> change.patch(original)
+            Change.Hide, null -> original
+        }
 }
 
 /**

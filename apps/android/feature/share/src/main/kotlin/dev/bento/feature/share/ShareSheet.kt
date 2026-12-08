@@ -151,7 +151,11 @@ private fun ShareMainBody(state: ShareState, actions: ShareActions) {
                 icon = BentoIcons.TriangleAlert,
                 announce = BentoAnnounce.Polite
             )
-            BentoButton(stringResource(StringsR.string.share_close), actions.onClose, Modifier.fillMaxWidth().padding(top = 16.dp))
+            BentoButton(
+                stringResource(StringsR.string.share_close),
+                actions.onClose,
+                Modifier.fillMaxWidth().padding(top = 16.dp)
+            )
             return@SheetBody
         }
         ThumbnailStrip(state)
@@ -163,7 +167,11 @@ private fun ShareMainBody(state: ShareState, actions: ShareActions) {
             modifier = Modifier.padding(top = 12.dp)
         )
         state.noteName?.let {
-            Text(stringResource(StringsR.string.share_note, it), color = c.inkMuted, style = BentoTheme.typography.metadata)
+            Text(
+                stringResource(StringsR.string.share_note, it),
+                color = c.inkMuted,
+                style = BentoTheme.typography.metadata
+            )
         }
         if (state.unreadable.isNotEmpty()) {
             Callout(
@@ -181,7 +189,8 @@ private fun ShareMainBody(state: ShareState, actions: ShareActions) {
             value = state.destination.name,
             icon = BentoIcons.FolderClosed,
             modifier = Modifier.padding(top = 8.dp).semantics {
-                contentDescription = resources.getString(StringsR.string.share_destination_change, state.destination.name)
+                contentDescription =
+                    resources.getString(StringsR.string.share_destination_change, state.destination.name)
             }
         )
         if (state.canAddToAlbum) {
@@ -198,7 +207,11 @@ private fun ShareMainBody(state: ShareState, actions: ShareActions) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             BentoIcon(BentoIcons.Lock, null, tint = c.inkSubtle)
-            Text(stringResource(StringsR.string.share_encrypted), color = c.inkMuted, style = BentoTheme.typography.metadata)
+            Text(
+                stringResource(StringsR.string.share_encrypted),
+                color = c.inkMuted,
+                style = BentoTheme.typography.metadata
+            )
         }
         BentoButton(
             stringResource(StringsR.string.share_save),
@@ -219,7 +232,10 @@ private fun ThumbnailStrip(state: ShareState) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(shown, key = { it.uri }) { item ->
             val label = stringResource(StringsR.string.share_thumbnail, item.name)
-            Box(Modifier.size(72.dp).clip(BentoShapes.md).background(BentoTheme.colors.subtle), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(72.dp).clip(BentoShapes.md).background(BentoTheme.colors.subtle),
+                contentAlignment = Alignment.Center
+            ) {
                 if (item.media && loader != null) {
                     Thumbnail(rememberAsyncImagePainter(item.uri.toUri(), loader), label, Modifier.fillMaxSize())
                 } else {
@@ -238,7 +254,10 @@ private fun ThumbnailStrip(state: ShareState) {
         }
         if (extra > 0) {
             item {
-                Box(Modifier.size(72.dp).clip(BentoShapes.md).background(BentoTheme.colors.subtle), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(72.dp).clip(BentoShapes.md).background(BentoTheme.colors.subtle),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
                         stringResource(StringsR.string.share_more, extra),
                         color = BentoTheme.colors.inkMuted,
@@ -271,14 +290,29 @@ private fun AlbumPickerBody(state: ShareState, actions: ShareActions) {
             items(state.albums, key = { it.id }) { album ->
                 ListRow(
                     headline = album.title,
-                    leading = { BentoIcon(if (state.album?.id == album.id) BentoIcons.Check else BentoIcons.SquareLibrary, null) },
+                    leading = {
+                        BentoIcon(
+                            if (state.album?.id ==
+                                album.id
+                            ) {
+                                BentoIcons.Check
+                            } else {
+                                BentoIcons.SquareLibrary
+                            },
+                            null
+                        )
+                    },
                     onClick = { actions.onAlbum(album) },
                     selected = state.album?.id == album.id
                 )
             }
         }
         if (state.albums.isEmpty()) {
-            Text(stringResource(StringsR.string.share_album_empty), color = BentoTheme.colors.inkMuted, style = BentoTheme.typography.body)
+            Text(
+                stringResource(StringsR.string.share_album_empty),
+                color = BentoTheme.colors.inkMuted,
+                style = BentoTheme.typography.body
+            )
         }
     }
 }

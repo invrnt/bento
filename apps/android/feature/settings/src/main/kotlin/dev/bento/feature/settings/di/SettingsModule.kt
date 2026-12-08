@@ -46,7 +46,10 @@ interface SettingsBindings {
     fun backupControl(impl: BackupControlImpl): BackupControl
 }
 
-/** For code that runs before Hilt injects an activity (MainActivity.attachBaseContext: in-app language ≤ Android 12). */
+/**
+ * For code that runs before Hilt injects an activity (MainActivity.attachBaseContext: in-app language ≤ Android
+ * 12).
+ */
 @dagger.hilt.EntryPoint
 @InstallIn(SingletonComponent::class)
 interface SettingsEntryPoint {
@@ -54,6 +57,9 @@ interface SettingsEntryPoint {
 
     companion object {
         fun get(context: Context): SettingsEntryPoint =
-            dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, SettingsEntryPoint::class.java)
+            dagger.hilt.android.EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                SettingsEntryPoint::class.java
+            )
     }
 }

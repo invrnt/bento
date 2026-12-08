@@ -48,7 +48,11 @@ class TimelineJumpsTest {
         repeat(10) { add(dayPhoto("2024-02-14", i++)) }
     }
     private val layout = TimelineLayout(
-        listOf(MonthIndexEntry("2024-04", 3, "c0"), MonthIndexEntry("2024-03", 400, "c3"), MonthIndexEntry("2024-02", 10, "c403"))
+        listOf(
+            MonthIndexEntry("2024-04", 3, "c0"),
+            MonthIndexEntry("2024-03", 400, "c3"),
+            MonthIndexEntry("2024-02", 10, "c403")
+        )
     )
 
     @Test
@@ -81,7 +85,8 @@ class TimelineJumpsTest {
     fun `a seeded day start is loaded with one request from its cursor`() = runTest {
         val backend = DatedTimeline(photos)
         val jumps = AtomicReference<Int?>(253)
-        val source = TimelinePositionalSource(backend::page, { layout.months }, {}, jumps, seeds = { mapOf(253 to "c253") })
+        val source =
+            TimelinePositionalSource(backend::page, { layout.months }, {}, jumps, seeds = { mapOf(253 to "c253") })
         val refreshKey = jumps.get()
         val page = source.load(
             androidx.paging.PagingSource.LoadParams.Refresh(refreshKey, loadSize = 40, placeholdersEnabled = true)

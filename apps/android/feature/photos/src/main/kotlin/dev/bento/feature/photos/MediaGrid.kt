@@ -146,13 +146,21 @@ fun MediaGrid(
             .semantics {
                 contentDescription = gridLabel
                 customActions = listOf(
-                    CustomAccessibilityAction(moreLabel) { state.changeDensity(state.density.smaller(), null).let { true } },
-                    CustomAccessibilityAction(lessLabel) { state.changeDensity(state.density.larger(), null).let { true } }
+                    CustomAccessibilityAction(moreLabel) {
+                        state.changeDensity(state.density.smaller(), null).let { true }
+                    },
+                    CustomAccessibilityAction(lessLabel) {
+                        state.changeDensity(state.density.larger(), null).let { true }
+                    }
                 )
             }
     ) {
         val widthDp = maxWidth.value
-        Crossfade(targetState = state.density, animationSpec = tween(if (reduced) 120 else 180), label = "grid-density") { density ->
+        Crossfade(
+            targetState = state.density,
+            animationSpec = tween(if (reduced) 120 else 180),
+            label = "grid-density"
+        ) { density ->
             val cells = cellsFor(density)
             DensityGrid(
                 density = density,
@@ -173,7 +181,21 @@ fun MediaGrid(
                     val target = if (direction > 0) density.larger() else density.smaller()
                     if (target != density) {
                         haptics.perform(BentoHaptic.SegmentTick)
-                        state.changeDensity(target, focalAnchor(state.gridState(density), cells, centroid, if (top != null) 1 else 0))
+                        state.changeDensity(
+                            target,
+                            focalAnchor(
+                                state.gridState(density),
+                                cells,
+                                centroid,
+                                if (top !=
+                                    null
+                                ) {
+                                    1
+                                } else {
+                                    0
+                                }
+                            )
+                        )
                     }
                 },
                 pinchEnabled = pinchEnabled
@@ -184,9 +206,13 @@ fun MediaGrid(
 
 private fun focalAnchor(grid: LazyGridState, cells: MediaCells, centroid: Offset, topOffset: Int): DensityAnchor? {
     val items = grid.layoutInfo.visibleItemsInfo
-    val hit = items.firstOrNull { centroid.y >= it.offset.y && centroid.y < it.offset.y + it.size.height && it.index >= topOffset }
-        ?: items.firstOrNull { it.index >= topOffset }
-        ?: return null
+    val hit =
+        items.firstOrNull {
+            centroid.y >= it.offset.y && centroid.y < it.offset.y + it.size.height &&
+                it.index >= topOffset
+        }
+            ?: items.firstOrNull { it.index >= topOffset }
+            ?: return null
     val cell = cells.peek(hit.index - topOffset)
     val key = cell?.key ?: return null
     return DensityAnchor(
@@ -223,7 +249,8 @@ private fun DensityGrid(
     val labels = TileLabels.current()
     val map = cells.positions()
 
-    // Keep the same photo at the top when a refresh/jump replaces the loaded block (positions are exact, see PositionMap).
+    // Keep the same photo at the top when a refresh/jump replaces the loaded block (positions are exact, see
+    // PositionMap).
     val previous = remember { arrayOfNulls<PositionMap>(1) }
     SideEffect {
         val old = previous[0]
@@ -245,7 +272,8 @@ private fun DensityGrid(
     LaunchedEffect(density) {
         val anchor = state.anchor ?: return@LaunchedEffect
         state.anchor = null
-        var index = (0 until cells.count).firstOrNull { cells.peek(it)?.key == anchor.key } ?: map.indexOf(anchor.photoPosition)
+        var index =
+            (0 until cells.count).firstOrNull { cells.peek(it)?.key == anchor.key } ?: map.indexOf(anchor.photoPosition)
         index += topOffset
         gridState.scrollToItem(index)
         val info = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return@LaunchedEffect
@@ -336,7 +364,12 @@ private fun DensityGrid(
                         gridState.itemIndexAt(position)?.let { selection.dragTo(it - topOffset, cells) }
                         autoScroll = when {
                             position.y < edge -> -(edge - position.y).coerceAtMost(edge) / 2.5f
-                            position.y > viewportHeight - edge -> (position.y - (viewportHeight - edge)).coerceAtMost(edge) / 2.5f
+
+                            position.y > viewportHeight - edge -> (position.y - (viewportHeight - edge)).coerceAtMost(
+                                edge
+                            ) /
+                                2.5f
+
                             else -> 0f
                         }
                     },
@@ -351,7 +384,14 @@ private fun DensityGrid(
                 count = cells.count,
                 key = { index -> cells.peek(index)?.key ?: "placeholder:$index" },
                 span = { index ->
-                    if (cells.peek(index).let { it != null && it !is GridCell.Media }) GridItemSpan(maxLineSpan) else GridItemSpan(1)
+                    if (cells.peek(index).let {
+                            it != null && it !is GridCell.Media
+                        }
+                    ) {
+                        GridItemSpan(maxLineSpan)
+                    } else {
+                        GridItemSpan(1)
+                    }
                 },
                 contentType = { index ->
                     when (cells.peek(index)) {
@@ -504,7 +544,11 @@ internal fun MonthHeader(month: String, modifier: Modifier = Modifier, select: M
         )
         if (select != null) {
             val label = stringResource(
-                if (select.allSelected) StringsR.string.photos_action_unselect_month else StringsR.string.photos_action_select_month
+                if (select.allSelected) {
+                    StringsR.string.photos_action_unselect_month
+                } else {
+                    StringsR.string.photos_action_select_month
+                }
             )
             val description = if (select.allSelected) {
                 stringResource(StringsR.string.photos_action_unselect_month_named, title)
@@ -563,7 +607,10 @@ private fun DayHeader(
     val c = BentoTheme.colors
     val all = selectionMode && allSelected()
     val toggleLabel =
-        stringResource(if (all) StringsR.string.photos_action_unselect_day else StringsR.string.photos_action_select_day, title)
+        stringResource(
+            if (all) StringsR.string.photos_action_unselect_day else StringsR.string.photos_action_select_day,
+            title
+        )
     Row(
         modifier
             .fillMaxWidth()
@@ -581,7 +628,14 @@ private fun DayHeader(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (selectionMode) SelectionCheck(all)
-        Text(title, color = c.inkMuted, style = BentoTheme.typography.label, modifier = Modifier.semantics { heading() })
+        Text(
+            title,
+            color = c.inkMuted,
+            style = BentoTheme.typography.label,
+            modifier = Modifier.semantics {
+                heading()
+            }
+        )
     }
 }
 
@@ -601,7 +655,13 @@ internal fun dayLabel(date: String, locale: java.util.Locale): String {
  * Decorative for TalkBack (the real headers in the grid are the headings).
  */
 @Composable
-private fun StickyHeader(gridState: LazyGridState, cells: MediaCells, layout: TimelineLayout?, topOffset: Int, level: HeaderLevel) {
+private fun StickyHeader(
+    gridState: LazyGridState,
+    cells: MediaCells,
+    layout: TimelineLayout?,
+    topOffset: Int,
+    level: HeaderLevel
+) {
     val month by remember(cells, layout) {
         derivedStateOf {
             val first = gridState.firstVisibleItemIndex - topOffset

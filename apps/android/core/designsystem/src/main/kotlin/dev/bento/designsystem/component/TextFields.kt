@@ -171,14 +171,30 @@ private fun fieldDecorator(
                 .clip(BentoShapes.control)
                 .background(c.raised)
                 .border(borderWidth, borderColor, BentoShapes.control)
-                .padding(start = if (leadingIcon != null) 12.dp else 14.dp, end = if (trailing != null) 2.dp else 14.dp),
+                .padding(
+                    start = if (leadingIcon !=
+                        null
+                    ) {
+                        12.dp
+                    } else {
+                        14.dp
+                    },
+                    end = if (trailing != null) 2.dp else 14.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (leadingIcon != null) BentoIcon(leadingIcon, contentDescription = null, tint = c.inkSubtle)
             Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
                 if (showPlaceholder && placeholder != null) {
-                    Text(placeholder, style = placeholderStyle, maxLines = 1, modifier = Modifier.semantics { hideFromAccessibility() })
+                    Text(
+                        placeholder,
+                        style = placeholderStyle,
+                        maxLines = 1,
+                        modifier = Modifier.semantics {
+                            hideFromAccessibility()
+                        }
+                    )
                 }
                 inner()
             }
@@ -228,7 +244,9 @@ public fun BentoTextField(
         {
             BentoIconButton(
                 icon = if (revealed) BentoIcons.EyeOff else BentoIcons.Eye,
-                contentDescription = stringResource(if (revealed) StringsR.string.ds_password_hide else StringsR.string.ds_password_show),
+                contentDescription = stringResource(
+                    if (revealed) StringsR.string.ds_password_hide else StringsR.string.ds_password_show
+                ),
                 onClick = { revealed = !revealed },
                 dense = true
             )
@@ -254,7 +272,10 @@ public fun BentoTextField(
                 enabled = enabled,
                 inputTransformation = inputTransformation,
                 textStyle = textStyle,
-                keyboardOptions = keyboardOptions.copy(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                keyboardOptions = keyboardOptions.copy(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false
+                ),
                 onKeyboardAction = onKeyboardAction,
                 interactionSource = interaction,
                 cursorBrush = SolidColor(c.accent),
@@ -292,7 +313,10 @@ internal class CrockfordInputTransformation(private val maxLength: Int) : InputT
 }
 
 /** Shows a dash between groups; the state keeps only code characters, so the cursor maps automatically. */
-internal class GroupedCodeOutputTransformation(private val groupSize: Int, private val wraps: Boolean) : OutputTransformation {
+internal class GroupedCodeOutputTransformation(
+    private val groupSize: Int,
+    private val wraps: Boolean
+) : OutputTransformation {
     override fun TextFieldBuffer.transformOutput() {
         val groups = (length - 1) / groupSize
         // Unicode line breaking forbids a break between "-" and a digit, so wrapping codes get an explicit

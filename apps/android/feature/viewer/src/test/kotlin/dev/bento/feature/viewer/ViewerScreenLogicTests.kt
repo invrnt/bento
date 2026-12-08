@@ -37,9 +37,19 @@ class ViewerScreenLogicTest {
         assertTrue(motionShouldPlay(true, on = false, held = true, chrome = fit, transitioning = false))
         assertFalse(motionShouldPlay(true, on = false, held = false, chrome = fit, transitioning = false))
         assertFalse(motionShouldPlay(false, on = true, held = true, chrome = fit, transitioning = false))
-        assertFalse(motionShouldPlay(true, on = true, held = false, chrome = fit.copy(zoomed = true), transitioning = false))
+        assertFalse(
+            motionShouldPlay(true, on = true, held = false, chrome = fit.copy(zoomed = true), transitioning = false)
+        )
         assertFalse(motionShouldPlay(true, on = true, held = false, chrome = fit, transitioning = true))
-        assertFalse(motionShouldPlay(true, on = true, held = false, chrome = fit.copy(dismissProgress = 0.1f), transitioning = false))
+        assertFalse(
+            motionShouldPlay(
+                true,
+                on = true,
+                held = false,
+                chrome = fit.copy(dismissProgress = 0.1f),
+                transitioning = false
+            )
+        )
     }
 
     @Test
@@ -74,13 +84,34 @@ class ViewerScreenLogicTest {
     @Test
     fun `a swipe is claimed only once clearly vertical, and a horizontal move leaves it to the pager`() {
         val slop = 8f
-        assertEquals(SwipeStep.End, swipeStepOf(claimed = true, pressed = false, totalX = 0f, totalY = 40f, slop = slop))
-        assertEquals(SwipeStep.End, swipeStepOf(claimed = false, pressed = false, totalX = 0f, totalY = 0f, slop = slop))
-        assertEquals(SwipeStep.Drag, swipeStepOf(claimed = true, pressed = true, totalX = 30f, totalY = 0f, slop = slop))
-        assertEquals(SwipeStep.Abort, swipeStepOf(claimed = false, pressed = true, totalX = 9f, totalY = 40f, slop = slop))
-        assertEquals(SwipeStep.Drag, swipeStepOf(claimed = false, pressed = true, totalX = 4f, totalY = -20f, slop = slop))
-        assertEquals(SwipeStep.Wait, swipeStepOf(claimed = false, pressed = true, totalX = 6f, totalY = 10f, slop = slop))
-        assertEquals(SwipeStep.Wait, swipeStepOf(claimed = false, pressed = true, totalX = 1f, totalY = 5f, slop = slop))
+        assertEquals(
+            SwipeStep.End,
+            swipeStepOf(claimed = true, pressed = false, totalX = 0f, totalY = 40f, slop = slop)
+        )
+        assertEquals(
+            SwipeStep.End,
+            swipeStepOf(claimed = false, pressed = false, totalX = 0f, totalY = 0f, slop = slop)
+        )
+        assertEquals(
+            SwipeStep.Drag,
+            swipeStepOf(claimed = true, pressed = true, totalX = 30f, totalY = 0f, slop = slop)
+        )
+        assertEquals(
+            SwipeStep.Abort,
+            swipeStepOf(claimed = false, pressed = true, totalX = 9f, totalY = 40f, slop = slop)
+        )
+        assertEquals(
+            SwipeStep.Drag,
+            swipeStepOf(claimed = false, pressed = true, totalX = 4f, totalY = -20f, slop = slop)
+        )
+        assertEquals(
+            SwipeStep.Wait,
+            swipeStepOf(claimed = false, pressed = true, totalX = 6f, totalY = 10f, slop = slop)
+        )
+        assertEquals(
+            SwipeStep.Wait,
+            swipeStepOf(claimed = false, pressed = true, totalX = 1f, totalY = 5f, slop = slop)
+        )
     }
 
     @Test

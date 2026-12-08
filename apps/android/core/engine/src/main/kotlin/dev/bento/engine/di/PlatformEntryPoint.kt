@@ -25,6 +25,9 @@ interface PlatformEntryPoint {
     companion object {
         fun get(
             context: Context
-        ): PlatformEntryPoint = EntryPointAccessors.fromApplication(context.applicationContext, PlatformEntryPoint::class.java)
+        ): PlatformEntryPoint = EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            PlatformEntryPoint::class.java
+        )
     }
 }

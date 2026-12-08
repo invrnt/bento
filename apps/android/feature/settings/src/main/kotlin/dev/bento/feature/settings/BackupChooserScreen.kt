@@ -78,7 +78,12 @@ internal fun formatSize(bytes: Long): String = Formatter.formatShortFileSize(Loc
  * and Solo con Wi-Fi, a live summary and the primary `Respaldar N elementos`.
  */
 @Composable
-fun BackupChooserContent(state: BackupUiState, actions: BackupActions, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun BackupChooserContent(
+    state: BackupUiState,
+    actions: BackupActions,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
     val draft = state.chooser ?: return
     val sections = BackupChooser.sections(state.buckets, draft)
     val summary = BackupChooser.summary(state.buckets, draft)
@@ -89,15 +94,23 @@ fun BackupChooserContent(state: BackupUiState, actions: BackupActions, onBack: (
         modifier = modifier,
         bottomBar = { ChooserFooter(state, summary, wifiOnly, actions) }
     ) {
-        if (state.access == MediaAccess.Partial) PartialCard(state.visibleCount, actions, Modifier.padding(horizontal = 16.dp))
+        if (state.access ==
+            MediaAccess.Partial
+        ) {
+            PartialCard(state.visibleCount, actions, Modifier.padding(horizontal = 16.dp))
+        }
         if (sections.recommended.isNotEmpty()) {
             SettingsGroup(title = stringResource(StringsR.string.backup_choose_recommended)) {
-                sections.recommended.forEach { row -> FolderChoiceRow(row, draft.choice(row), actions, enabled = !state.saving) }
+                sections.recommended.forEach { row ->
+                    FolderChoiceRow(row, draft.choice(row), actions, enabled = !state.saving)
+                }
             }
         }
         if (sections.others.isNotEmpty()) {
             SettingsGroup(title = stringResource(StringsR.string.backup_choose_others)) {
-                sections.others.forEach { row -> FolderChoiceRow(row, draft.choice(row), actions, enabled = !state.saving) }
+                sections.others.forEach { row ->
+                    FolderChoiceRow(row, draft.choice(row), actions, enabled = !state.saving)
+                }
                 if (sections.hidden > 0) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.CenterEnd) {
                         BentoButton(
@@ -136,7 +149,10 @@ fun BackupChooserContent(state: BackupUiState, actions: BackupActions, onBack: (
         )
     }
     state.row(state.askSince)?.let { row ->
-        BentoSheet(onDismissRequest = actions.onDismissSince, title = stringResource(StringsR.string.backup_choose_since_title, row.name)) {
+        BentoSheet(
+            onDismissRequest = actions.onDismissSince,
+            title = stringResource(StringsR.string.backup_choose_since_title, row.name)
+        ) {
             SinceSheetBody(row, actions)
         }
     }
@@ -155,7 +171,11 @@ private fun ChooserFooter(state: BackupUiState, summary: ChooserSummary, wifiOnl
             style = BentoTheme.typography.bodyStrong
         )
         if (wifiOnly && !state.unmetered && summary.folders > 0) {
-            Text(stringResource(StringsR.string.backup_choose_summary_wifi), color = c.inkMuted, style = BentoTheme.typography.metadata)
+            Text(
+                stringResource(StringsR.string.backup_choose_summary_wifi),
+                color = c.inkMuted,
+                style = BentoTheme.typography.metadata
+            )
         }
     }
     if (state.failed) Callout(tone = CalloutTone.Danger, body = stringResource(StringsR.string.common_error_generic))
@@ -211,8 +231,16 @@ internal fun FolderChoiceRow(row: BucketRow, choice: FolderChoice, actions: Back
         ) {
             ThumbnailStrip(row.thumbnails)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(row.name, color = c.ink, style = BentoTheme.typography.body, modifier = Modifier.weight(1f, fill = false))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        row.name,
+                        color = c.ink,
+                        style = BentoTheme.typography.body,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
                     if (newBadge != null) Badge(newBadge)
                 }
                 if (!(row.kind == BucketKind.Camera && row.count == 0)) {
@@ -222,7 +250,9 @@ internal fun FolderChoiceRow(row: BucketRow, choice: FolderChoice, actions: Back
                         style = BentoTheme.typography.metadata.copy(fontFeatureSettings = "tnum")
                     )
                 }
-                listOfNotNull(sinceText, hint).forEach { Text(it, color = c.inkMuted, style = BentoTheme.typography.metadata) }
+                listOfNotNull(sinceText, hint).forEach {
+                    Text(it, color = c.inkMuted, style = BentoTheme.typography.metadata)
+                }
             }
             BentoSwitch(checked = choice.on, onCheckedChange = null, enabled = enabled)
         }
@@ -249,7 +279,9 @@ private fun SinceMenu(row: BucketRow, choice: FolderChoice, actions: BackupActio
             { open = true },
             enabled = enabled
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = BentoShapes.lg, containerColor = c.raised) {
+        DropdownMenu(expanded = open, onDismissRequest = {
+            open = false
+        }, shape = BentoShapes.lg, containerColor = c.raised) {
             BackupSince.entries.forEach { since ->
                 val selected = choice.since == since
                 DropdownMenuItem(
@@ -276,7 +308,10 @@ private fun BackupSince.label(): Int = when (this) {
 /** Asked when turning on a non-camera folder with more than 500 items. */
 @Composable
 internal fun SinceSheetBody(row: BucketRow, actions: BackupActions) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Text(
             stringResource(StringsR.string.backup_choose_since_body, formatCount(row.count)),
             color = BentoTheme.colors.inkMuted,
@@ -317,7 +352,18 @@ private fun FolderThumb(uri: Uri?) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { 26.dp.roundToPx() }
     val bitmap by produceState<android.graphics.Bitmap?>(null, uri) {
-        value = uri?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CameraRoll.thumbnail(context, it, px) } }
+        value =
+            uri?.let {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    CameraRoll.thumbnail(context, it, px)
+                }
+            }
     }
-    Thumbnail(painter = bitmap?.let { BitmapPainter(it.asImageBitmap()) }, contentDescription = null, modifier = Modifier.size(25.dp))
+    Thumbnail(
+        painter = bitmap?.let {
+            BitmapPainter(it.asImageBitmap())
+        },
+        contentDescription = null,
+        modifier = Modifier.size(25.dp)
+    )
 }

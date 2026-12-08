@@ -95,7 +95,11 @@ internal fun Modifier.dismissShrink(dragY: Animatable<Float, AnimationVector1D>,
  * Swipe down (dismiss) / up (info) at fit zoom. Runs in the Initial pass and claims the gesture only once it is clearly
  * vertical, so Telephoto (which handles pans in the Main pass) and the pager keep horizontal and zoomed gestures.
  */
-private fun Modifier.verticalSwipe(enabled: Boolean, onDrag: (Float) -> Unit, onEnd: (velocityY: Float) -> Unit): Modifier =
+private fun Modifier.verticalSwipe(
+    enabled: Boolean,
+    onDrag: (Float) -> Unit,
+    onEnd: (velocityY: Float) -> Unit
+): Modifier =
     if (!enabled) {
         this
     } else {
@@ -105,7 +109,10 @@ private fun Modifier.verticalSwipe(enabled: Boolean, onDrag: (Float) -> Unit, on
     }
 
 /** One gesture: a second finger, a horizontal move or the finger lifting ends it. */
-private suspend fun AwaitPointerEventScope.trackVerticalSwipe(onDrag: (Float) -> Unit, onEnd: (velocityY: Float) -> Unit) {
+private suspend fun AwaitPointerEventScope.trackVerticalSwipe(
+    onDrag: (Float) -> Unit,
+    onEnd: (velocityY: Float) -> Unit
+) {
     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     val slop = viewConfiguration.touchSlop
     val tracker = VelocityTracker()

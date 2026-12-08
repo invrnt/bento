@@ -63,7 +63,10 @@ class MemoryBenchmark(private val name: String, private val compilation: Compila
         val sorted = samples.sorted()
         val median = sorted[sorted.size / 2]
         val max = sorted.last()
-        android.util.Log.i("BentoBenchmark", "PSS [$name] median ${median / 1024} MB, max ${max / 1024} MB, samples $samples")
+        android.util.Log.i(
+            "BentoBenchmark",
+            "PSS [$name] median ${median / 1024} MB, max ${max / 1024} MB, samples $samples"
+        )
         InstrumentationRegistry.getInstrumentation().sendStatus(
             2,
             Bundle().apply {

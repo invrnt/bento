@@ -239,7 +239,9 @@ fun AlbumRoute(albumId: String, navigation: CollectionsNavigation) {
             onSetCover = vm::setCover,
             topActions = {
                 if (album != null) {
-                    AlbumMenu(onRename = { vm.showDialog(AlbumDialog.Rename) }, onDelete = { vm.showDialog(AlbumDialog.Delete) })
+                    AlbumMenu(onRename = {
+                        vm.showDialog(AlbumDialog.Rename)
+                    }, onDelete = { vm.showDialog(AlbumDialog.Delete) })
                 }
             },
             bottomAction = {
@@ -268,8 +270,14 @@ fun AlbumRoute(albumId: String, navigation: CollectionsNavigation) {
     }
     if (album != null) {
         when (dialog) {
-            AlbumDialog.Rename -> AlbumRenameSheet(album.title, busy, onSave = vm::rename, onDismiss = { vm.showDialog(null) })
-            AlbumDialog.Delete -> AlbumDeleteDialog(album.title, onConfirm = vm::delete, onDismiss = { vm.showDialog(null) })
+            AlbumDialog.Rename -> AlbumRenameSheet(album.title, busy, onSave = vm::rename, onDismiss = {
+                vm.showDialog(null)
+            })
+
+            AlbumDialog.Delete -> AlbumDeleteDialog(album.title, onConfirm = vm::delete, onDismiss = {
+                vm.showDialog(null)
+            })
+
             null -> Unit
         }
     }
@@ -281,7 +289,12 @@ fun AlbumRoute(albumId: String, navigation: CollectionsNavigation) {
  */
 @Suppress("LongMethod")
 @Composable
-fun LibraryPickerRoute(albumId: String?, albumTitle: String?, navigation: CollectionsNavigation, onCreated: (String?) -> Unit) {
+fun LibraryPickerRoute(
+    albumId: String?,
+    albumTitle: String?,
+    navigation: CollectionsNavigation,
+    onCreated: (String?) -> Unit
+) {
     val vm: LibraryPickerViewModel = hiltViewModel()
     val items = vm.cells.collectAsLazyPagingItems()
     val monthItems = vm.monthCells.collectAsLazyPagingItems()
@@ -314,7 +327,9 @@ fun LibraryPickerRoute(albumId: String?, albumTitle: String?, navigation: Collec
                             layout = layout.takeIf { it.total > 0 },
                             pickMode = true,
                             contentPadding = PaddingValues(bottom = 96.dp),
-                            callbacks = MediaGridCallbacks(onOpen = { cell, _ -> selection.toggle(cell.asset) }, onJump = vm::jumpTo)
+                            callbacks = MediaGridCallbacks(onOpen = { cell, _ ->
+                                selection.toggle(cell.asset)
+                            }, onJump = vm::jumpTo)
                         )
                     }
                 }
@@ -347,7 +362,9 @@ fun LibraryPickerRoute(albumId: String?, albumTitle: String?, navigation: Collec
         val name = rememberTextFieldState()
         var error by remember { mutableStateOf<String?>(null) }
         val missing = stringResource(StringsR.string.collections_create_name_error)
-        BentoSheet(onDismissRequest = { naming = false }, title = stringResource(StringsR.string.collections_new_album)) {
+        BentoSheet(onDismissRequest = {
+            naming = false
+        }, title = stringResource(StringsR.string.collections_new_album)) {
             BentoTextField(
                 state = name,
                 label = stringResource(StringsR.string.collections_create_title),
@@ -434,8 +451,16 @@ fun FilteredRoute(filter: MediaFilter, navigation: CollectionsNavigation) {
 }
 
 /** Opens the viewer over the collection's loaded items (a snapshot; paging continues in the grid). */
-internal fun openFromSnapshot(sessions: ViewerSessions, cells: MediaCells, id: String, position: Int, navigation: CollectionsNavigation) {
-    val assets = (0 until cells.count).mapNotNull { (cells.peek(it) as? dev.bento.feature.photos.GridCell.Media)?.asset }
+internal fun openFromSnapshot(
+    sessions: ViewerSessions,
+    cells: MediaCells,
+    id: String,
+    position: Int,
+    navigation: CollectionsNavigation
+) {
+    val assets = (0 until cells.count).mapNotNull {
+        (cells.peek(it) as? dev.bento.feature.photos.GridCell.Media)?.asset
+    }
     assets.firstOrNull { it.id == id }?.let(sessions::open)
     navigation.openViewer(id, position, sessions.register(ViewerSource.Snapshot(assets)))
 }

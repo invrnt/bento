@@ -57,7 +57,13 @@ internal fun ViewerPager(pager: PagerState, pages: ViewerPages, state: ViewerScr
 }
 
 @Composable
-private fun ViewerPhotoPage(page: Int, asset: AssetResponse, pager: PagerState, pages: ViewerPages, state: ViewerScreenState) {
+private fun ViewerPhotoPage(
+    page: Int,
+    asset: AssetResponse,
+    pager: PagerState,
+    pages: ViewerPages,
+    state: ViewerScreenState
+) {
     val motion = pages.motion
     PhotoPage(
         asset = asset,

@@ -111,7 +111,13 @@ object MediaStoreMapping {
 
     /** Groups rows into buckets (sorted by name, then id) with total and video counts and summed sizes. */
     fun buckets(rows: Sequence<MediaRow>): List<MediaBucket> {
-        data class Acc(val name: String, val path: String?, var count: Int = 0, var videos: Int = 0, var bytes: Long = 0)
+        data class Acc(
+            val name: String,
+            val path: String?,
+            var count: Int = 0,
+            var videos: Int = 0,
+            var bytes: Long = 0
+        )
         val byId = LinkedHashMap<String, Acc>()
         for (row in rows) {
             val id = row.bucketId ?: continue
@@ -178,14 +184,24 @@ class AndroidMediaStoreSource(private val context: Context) : MediaStoreSource {
     }
 
     override fun buckets(): String = bridgeCall {
-        val rows = query(selection = BASE_SELECTION, args = emptyArray(), sort = "${MediaStore.MediaColumns._ID} ASC", limit = null)
-        BridgeJson.encodeToString(ListSerializer(MediaBucket.serializer()), MediaStoreMapping.buckets(rows.asSequence()))
+        val rows =
+            query(
+                selection = BASE_SELECTION,
+                args = emptyArray(),
+                sort = "${MediaStore.MediaColumns._ID} ASC",
+                limit = null
+            )
+        BridgeJson.encodeToString(
+            ListSerializer(MediaBucket.serializer()),
+            MediaStoreMapping.buckets(rows.asSequence())
+        )
     }
 
     override fun scan(bucketId: String, afterMediaId: Long, limit: Int): String = bridgeCall {
         val size = limit.coerceIn(1, MAX_PAGE)
         val rows = query(
-            selection = "$BASE_SELECTION AND ${MediaStore.MediaColumns.BUCKET_ID} = ? AND ${MediaStore.MediaColumns._ID} > ?",
+            selection = "$BASE_SELECTION AND ${MediaStore.MediaColumns.BUCKET_ID} = ? " +
+                "AND ${MediaStore.MediaColumns._ID} > ?",
             args = arrayOf(bucketId, afterMediaId.toString()),
             sort = "${MediaStore.MediaColumns._ID} ASC",
             limit = size + 1
@@ -240,8 +256,14 @@ class AndroidMediaStoreSource(private val context: Context) : MediaStoreSource {
         if (target.scheme != ContentResolver.SCHEME_CONTENT || target.authority != MediaStore.AUTHORITY) {
             throw BridgeException(BridgeException.UNSUPPORTED, "only MediaStore content URIs")
         }
-        if (requireOriginal && granted(Manifest.permission.ACCESS_MEDIA_LOCATION)) target = MediaStore.setRequireOriginal(target)
-        val pfd = resolver.openFileDescriptor(target, "r") ?: throw BridgeException(BridgeException.NOT_FOUND, "media item not found")
+        if (requireOriginal &&
+            granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
+        ) {
+            target = MediaStore.setRequireOriginal(target)
+        }
+        val pfd =
+            resolver.openFileDescriptor(target, "r")
+                ?: throw BridgeException(BridgeException.NOT_FOUND, "media item not found")
         pfd.detachFd()
     }
 
@@ -318,9 +340,15 @@ class AndroidMediaStoreSource(private val context: Context) : MediaStoreSource {
 
     private fun readRows(cursor: Cursor, limit: Int?): List<MediaRow> {
         val rows = ArrayList<MediaRow>()
-        fun long(name: String): Long? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getLong)
-        fun int(name: String): Int? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getInt)
-        fun string(name: String): String? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getString)
+        fun long(
+            name: String
+        ): Long? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getLong)
+        fun int(
+            name: String
+        ): Int? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getInt)
+        fun string(
+            name: String
+        ): String? = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getString)
         while (cursor.moveToNext() && (limit == null || rows.size < limit)) {
             rows += MediaRow(
                 id = long(MediaStore.MediaColumns._ID) ?: continue,
@@ -346,7 +374,8 @@ class AndroidMediaStoreSource(private val context: Context) : MediaStoreSource {
         const val MAX_PAGE = 500
         const val IN_CHUNK = 200
         val BASE_SELECTION = "(${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStoreMapping.MEDIA_TYPE_IMAGE} OR " +
-            "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStoreMapping.MEDIA_TYPE_VIDEO}) AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
+            "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStoreMapping.MEDIA_TYPE_VIDEO}) " +
+            "AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
         val PROJECTION = arrayOf(
             MediaStore.MediaColumns._ID,
             MediaStore.Files.FileColumns.MEDIA_TYPE,

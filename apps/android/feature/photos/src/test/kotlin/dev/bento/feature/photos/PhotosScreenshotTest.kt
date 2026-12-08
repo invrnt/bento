@@ -56,7 +56,15 @@ private fun Photos(
     val cells = remember { ListMediaCells(cellsOf(MediaSamples.library)) }
     val month = remember { ListMediaCells(cellsOf(MediaSamples.library, dayHeaders = false)) }
     val year = remember { ListMediaCells(cellsOf(MediaSamples.library, level = HeaderLevel.Year)) }
-    val selection = remember { SelectionState().apply { if (selected > 0) set(MediaSamples.library.take(selected), true) } }
+    val selection = remember {
+        SelectionState().apply {
+            if (selected >
+                0
+            ) {
+                set(MediaSamples.library.take(selected), true)
+            }
+        }
+    }
     val grid = remember {
         MediaGridState(density).also { if (scrolledTo > 0) it.gridState().requestScrollToItem(scrolledTo, 0) }
     }
@@ -107,7 +115,9 @@ class PhotosScreenshotTest(private val state: ScreenState) {
             ScreenState("photos-grid-month") { Photos(density = GridDensity.Month) },
             ScreenState("photos-grid-year") { Photos(density = GridDensity.Year) },
             ScreenState("photos-memory") { Photos(memory = MediaSamples.memory) },
-            ScreenState("photos-card-and-memory") { Photos(card = PhotosCard.KitPending, memory = MediaSamples.memory) },
+            ScreenState("photos-card-and-memory") {
+                Photos(card = PhotosCard.KitPending, memory = MediaSamples.memory)
+            },
             ScreenState("photos-card-backup") { Photos(card = PhotosCard.BackupOff) },
             ScreenState("photos-card-partial") { Photos(card = PhotosCard.PartialAccess(12)) },
             ScreenState("photos-selection") { Photos(selected = 4) },
@@ -130,7 +140,12 @@ class PhotosLandscapeScreenshotTest {
     fun grid() = compose.captureVariants(ScreenState("photos-grid") { Photos() }, listOf(LandscapeVariant))
 
     @Test
-    fun selection() = compose.captureVariants(ScreenState("photos-selection") { Photos(selected = 4) }, listOf(LandscapeVariant))
+    fun selection() = compose.captureVariants(
+        ScreenState("photos-selection") {
+            Photos(selected = 4)
+        },
+        listOf(LandscapeVariant)
+    )
 }
 
 /** Sheets render in their own window: captured with the whole screen, light and dark. */
@@ -173,7 +188,9 @@ class PhotosSheetsScreenshotTest {
     }
 
     @Test
-    fun albumSheet() = sheet("sheet-add-to-album") { AddToAlbumSheetContent(SheetData.Ready(MediaSamples.albums), {}, {}, {}) }
+    fun albumSheet() = sheet("sheet-add-to-album") {
+        AddToAlbumSheetContent(SheetData.Ready(MediaSamples.albums), {}, {}, {})
+    }
 
     @Test
     fun albumSheetDark() = sheet("sheet-add-to-album", dark = true) {
@@ -197,7 +214,9 @@ class PhotosSheetsScreenshotTest {
 
     @Test
     fun editDateBulk() = sheet("sheet-edit-date") {
-        val state = dev.bento.feature.photos.date.rememberEditDateState(dev.bento.feature.photos.date.EditDateMode.Bulk(12))
+        val state = dev.bento.feature.photos.date.rememberEditDateState(
+            dev.bento.feature.photos.date.EditDateMode.Bulk(12)
+        )
         androidx.compose.runtime.LaunchedEffect(Unit) { state.stepHours(-3) }
         dev.bento.feature.photos.date.EditDateSheet(dev.bento.feature.photos.date.EditDateMode.Bulk(12), {}, {}, state)
     }
@@ -220,5 +239,7 @@ class PhotosSheetsScreenshotTest {
     fun disclosureSheet() = sheet("sheet-disclosure") { PlaintextDisclosureSheet(Disclosure.Share, {}, {}) }
 
     @Test
-    fun disclosureSheetDark() = sheet("sheet-disclosure", dark = true) { PlaintextDisclosureSheet(Disclosure.SaveToPhone, {}, {}) }
+    fun disclosureSheetDark() = sheet("sheet-disclosure", dark = true) {
+        PlaintextDisclosureSheet(Disclosure.SaveToPhone, {}, {})
+    }
 }

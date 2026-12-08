@@ -112,8 +112,9 @@ class ConditionsMappingTest {
 
 class MediaStoreMappingTest {
     private fun row(id: Long, type: Int = 1, bucket: String? = "b1", name: String? = "Camera") = MediaRow(
-        id = id, mediaType = type, bucketId = bucket, bucketName = name, displayName = "IMG_$id.jpg", mimeType = "image/jpeg",
-        size = 10, dateTaken = 0, dateModified = 1_700_000_000, generation = id * 10, width = 0, height = 3000, duration = null,
+        id = id, mediaType = type, bucketId = bucket, bucketName = name, displayName = "IMG_$id.jpg",
+        mimeType = "image/jpeg", size = 10, dateTaken = 0, dateModified = 1_700_000_000, generation = id * 10,
+        width = 0, height = 3000, duration = null,
         relativePath = "DCIM/Camera/"
     )
 
@@ -126,8 +127,8 @@ class MediaStoreMappingTest {
         val keys = Json.parseToJsonElement(BridgeJson.encodeToString(MediaItem.serializer(), item)).jsonObject.keys
         assertEquals(
             setOf(
-                "media_id", "uri", "bucket_id", "display_name", "mime_type", "size_bytes", "date_taken_ms", "date_modified_s",
-                "generation", "width", "height", "duration_ms", "relative_path"
+                "media_id", "uri", "bucket_id", "display_name", "mime_type", "size_bytes", "date_taken_ms",
+                "date_modified_s", "generation", "width", "height", "duration_ms", "relative_path"
             ),
             keys
         )
@@ -142,7 +143,9 @@ class MediaStoreMappingTest {
         assertEquals(2, buckets[1].count)
         assertEquals(1, buckets[1].videoCount)
         assertEquals(20L, buckets[1].sizeBytes)
-        val keys = Json.parseToJsonElement(BridgeJson.encodeToString(MediaBucket.serializer(), buckets[0])).jsonObject.keys
+        val keys = Json.parseToJsonElement(
+            BridgeJson.encodeToString(MediaBucket.serializer(), buckets[0])
+        ).jsonObject.keys
         assertEquals(setOf("bucket_id", "name", "relative_path", "count", "video_count", "size_bytes"), keys)
     }
 
@@ -150,7 +153,12 @@ class MediaStoreMappingTest {
 
     @Test
     fun `media_changes page uses the contract keys and never deletes`() {
-        val page = MediaStoreMapping.changesPage(listOf(gen(1, 5), gen(2, 9)), sinceGeneration = 3, limit = 10, volumeVersion = "v1")
+        val page = MediaStoreMapping.changesPage(
+            listOf(gen(1, 5), gen(2, 9)),
+            sinceGeneration = 3,
+            limit = 10,
+            volumeVersion = "v1"
+        )
         assertEquals(9L, page.generation)
         assertEquals(listOf(1L, 2L), page.items.map { it.mediaId })
         assertTrue(page.deletedIds.isEmpty())
@@ -168,11 +176,21 @@ class MediaStoreMappingTest {
     @Test
     fun `a full page is never cut inside one generation`() {
         // limit 3, fetched 4: rows 3 and 4 share generation 7, so the page stops after generation 6.
-        val page = MediaStoreMapping.changesPage(listOf(gen(1, 5), gen(2, 6), gen(3, 7), gen(4, 7)), 0, limit = 3, volumeVersion = "v")
+        val page = MediaStoreMapping.changesPage(
+            listOf(gen(1, 5), gen(2, 6), gen(3, 7), gen(4, 7)),
+            0,
+            limit = 3,
+            volumeVersion = "v"
+        )
         assertEquals(listOf(1L, 2L), page.items.map { it.mediaId })
         assertEquals(6L, page.generation)
         // The boundary generation differs from the last kept row: the whole page is kept.
-        val clean = MediaStoreMapping.changesPage(listOf(gen(1, 5), gen(2, 6), gen(3, 7), gen(4, 8)), 0, limit = 3, volumeVersion = "v")
+        val clean = MediaStoreMapping.changesPage(
+            listOf(gen(1, 5), gen(2, 6), gen(3, 7), gen(4, 8)),
+            0,
+            limit = 3,
+            volumeVersion = "v"
+        )
         assertEquals(listOf(1L, 2L, 3L), clean.items.map { it.mediaId })
         assertEquals(7L, clean.generation)
     }
@@ -215,10 +233,16 @@ class EngineEventTest {
             """{"kind":"backup","done":3,"total":10,"bytes_done":30,"bytes_total":100,"paused":false}"""
         )
         assertEquals(EngineEvent.TransferProgress(EngineEvent.TransferKind.BACKUP, 3, 10, 30, 100, false), progress)
-        assertEquals(EngineEvent.Attention("kit_pending", 1), EngineEvent.parse("attention", """{"code":"kit_pending","count":1}"""))
+        assertEquals(
+            EngineEvent.Attention("kit_pending", 1),
+            EngineEvent.parse("attention", """{"code":"kit_pending","count":1}""")
+        )
         assertEquals(
             EngineEvent.PairingRequest("r1", "Portátil", "desktop"),
-            EngineEvent.parse("pairing_request", """{"request_id":"r1","device_name":"Portátil","platform":"desktop"}""")
+            EngineEvent.parse(
+                "pairing_request",
+                """{"request_id":"r1","device_name":"Portátil","platform":"desktop"}"""
+            )
         )
         assertEquals(EngineEvent.Unknown("attention"), EngineEvent.parse("attention", "not json"))
         assertEquals(EngineEvent.Unknown("new_device"), EngineEvent.parse("new_device", "{}"))

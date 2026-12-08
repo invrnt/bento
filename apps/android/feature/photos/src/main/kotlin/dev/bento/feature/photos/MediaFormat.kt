@@ -120,18 +120,23 @@ object MediaFormat {
     fun dayOf(asset: AssetResponse): String {
         asset.takenLocal?.takeIf { it.length >= 10 }?.let { return it.take(10) }
         val iso = asset.takenAt ?: asset.createdAt
-        return runCatching { OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate().toString() }
+        return runCatching {
+            OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate().toString()
+        }
             .getOrElse { iso.take(10) }
     }
 
     fun isVideo(asset: AssetResponse): Boolean = asset.kind == "video" || asset.mimeType.startsWith("video/")
 
     /** `YYYY-MM-DDTHH:MM[:SS[.ffffff]]` → wall time (seconds and fractions optional). */
-    fun parseLocal(takenLocal: String): LocalDateTime? = runCatching { LocalDateTime.parse(takenLocal.take(26)) }.getOrNull()
-        ?: runCatching { LocalDateTime.parse(takenLocal.take(19)) }.getOrNull()
-        ?: parseDay(takenLocal)?.atTime(12, 0)
+    fun parseLocal(takenLocal: String): LocalDateTime? =
+        runCatching { LocalDateTime.parse(takenLocal.take(26)) }.getOrNull()
+            ?: runCatching { LocalDateTime.parse(takenLocal.take(19)) }.getOrNull()
+            ?: parseDay(takenLocal)?.atTime(12, 0)
 
-    private fun monthDate(month: String): LocalDate? = runCatching { LocalDate.parse("${month.take(7)}-01") }.getOrNull()
+    private fun monthDate(month: String): LocalDate? = runCatching {
+        LocalDate.parse("${month.take(7)}-01")
+    }.getOrNull()
 
     private fun parseDay(date: String): LocalDate? = runCatching { LocalDate.parse(date.take(10)) }.getOrNull()
 }

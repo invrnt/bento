@@ -58,10 +58,19 @@ object RecoveryKitPdf {
         val ink = colors.ink.toArgb()
         val muted = colors.inkMuted.toArgb()
         val line = colors.line.toArgb()
-        val sans = runCatching { ResourcesCompat.getFont(context, DesignR.font.geist_variable) }.getOrNull() ?: Typeface.SANS_SERIF
-        val mono = runCatching { ResourcesCompat.getFont(context, DesignR.font.geist_mono_variable) }.getOrNull() ?: Typeface.MONOSPACE
+        val sans =
+            runCatching { ResourcesCompat.getFont(context, DesignR.font.geist_variable) }.getOrNull()
+                ?: Typeface.SANS_SERIF
+        val mono =
+            runCatching { ResourcesCompat.getFont(context, DesignR.font.geist_mono_variable) }.getOrNull()
+                ?: Typeface.MONOSPACE
         val width = PAGE_WIDTH - MARGIN * 2
-        fun paint(size: Float, color: Int = ink, bold: Boolean = false, face: Typeface = sans) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        fun paint(
+            size: Float,
+            color: Int = ink,
+            bold: Boolean = false,
+            face: Typeface = sans
+        ) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             this.color = color
             typeface = Typeface.create(face, if (bold) Typeface.BOLD else Typeface.NORMAL)
@@ -106,8 +115,12 @@ object RecoveryKitPdf {
         val label = paint(11f, muted)
         val value = paint(11f, bold = true)
         val rows = buildList {
-            document.accountName?.takeIf { it.isNotBlank() }?.let { add(res.getString(StringsR.string.recovery_sheet_account) to it) }
-            formatDate(document.vaultCreatedAt)?.let { add(res.getString(StringsR.string.recovery_sheet_created) to it) }
+            document.accountName?.takeIf {
+                it.isNotBlank()
+            }?.let { add(res.getString(StringsR.string.recovery_sheet_account) to it) }
+            formatDate(document.vaultCreatedAt)?.let {
+                add(res.getString(StringsR.string.recovery_sheet_created) to it)
+            }
             add(res.getString(StringsR.string.recovery_sheet_printed) to formatDate(document.printedAt))
         }
         for ((name, fact) in rows) {
@@ -150,16 +163,25 @@ object RecoveryKitPdf {
             val cy = box.top + 42f + row * 38f
             canvas.drawText(group, cx, cy, codePaint)
         }
-        document.qr?.let { drawQr(canvas, it, box.right - 16f - qrSide, box.top + (boxHeight - qrSide) / 2f, qrSide, ink) }
+        document.qr?.let {
+            drawQr(canvas, it, box.right - 16f - qrSide, box.top + (boxHeight - qrSide) / 2f, qrSide, ink)
+        }
         y += boxHeight + 24f
 
         text(res.getString(StringsR.string.recovery_sheet_keep), paint(13f, bold = true))
         text(res.getString(StringsR.string.recovery_sheet_how_to), paint(11f, muted), top = 10f)
         y += 18f
         val warning =
-            res.getString(StringsR.string.recovery_sheet_warning_title) + " " + res.getString(StringsR.string.recovery_sheet_warning)
+            res.getString(StringsR.string.recovery_sheet_warning_title) + " " +
+                res.getString(StringsR.string.recovery_sheet_warning)
         val warningPaint = paint(11f)
-        val warningLayout = StaticLayout.Builder.obtain(warning, 0, warning.length, warningPaint, (width - 28f).toInt()).build()
+        val warningLayout = StaticLayout.Builder.obtain(
+            warning,
+            0,
+            warning.length,
+            warningPaint,
+            (width - 28f).toInt()
+        ).build()
         val warningBox = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + warningLayout.height + 24f)
         canvas.drawRoundRect(
             warningBox,
@@ -177,7 +199,10 @@ object RecoveryKitPdf {
         warningLayout.draw(canvas)
         canvas.restore()
         y = warningBox.bottom + 24f
-        text(res.getString(StringsR.string.recovery_sheet_footer, res.getString(StringsR.string.app_name)), paint(9f, muted))
+        text(
+            res.getString(StringsR.string.recovery_sheet_footer, res.getString(StringsR.string.app_name)),
+            paint(9f, muted)
+        )
     }
 
     /** The Bento mark from brand.md §3 geometry (32-unit grid): lacquer box, three compartments, the ume. */
@@ -193,7 +218,12 @@ object RecoveryKitPdf {
             floatArrayOf(17f, 5f, 10.5f, 10f),
             floatArrayOf(17f, 17f, 10.5f, 10f)
         )) {
-            canvas.drawRoundRect(RectF(x + cx * s, y + cy * s, x + (cx + w) * s, y + (cy + h) * s), 3.5f * s, 3.5f * s, p)
+            canvas.drawRoundRect(
+                RectF(x + cx * s, y + cy * s, x + (cx + w) * s, y + (cy + h) * s),
+                3.5f * s,
+                3.5f * s,
+                p
+            )
         }
         p.color = colors.shu.toArgb()
         canvas.drawCircle(x + 22.25f * s, y + 22f * s, 2.75f * s, p)

@@ -31,15 +31,16 @@ enum class Topic { TIMELINE, TIMELINE_CONTENT, DRIVE, SEARCH, ALBUMS, TRASH, ACT
 /**
  * Fan-out of invalidations from server events and local mutations. With a [scope], timeline topics
  * ([TIMELINE_TOPICS]) are coalesced to at most one emission per [timelineWindowMs] (leading edge immediate, one merged
- * trailing emission), so a backup's stream of `library` events refreshes Fotos calmly. Other topics pass through at once.
- * Without a scope (unit tests) nothing is delayed.
+ * trailing emission), so a backup's stream of `library` events refreshes Fotos calmly. Other topics pass through at
+ * once. Without a scope (unit tests) nothing is delayed.
  */
 class Invalidations(
     private val scope: CoroutineScope? = null,
     private val timelineWindowMs: Long = TIMELINE_WINDOW_MS,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
 ) {
-    private val _topics = MutableSharedFlow<Set<Topic>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _topics =
+        MutableSharedFlow<Set<Topic>>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val topics: SharedFlow<Set<Topic>> = _topics.asSharedFlow()
 
     private val lock = Any()
@@ -115,8 +116,8 @@ val TIMELINE_TOPICS: Set<Topic> = setOf(Topic.TIMELINE, Topic.TIMELINE_CONTENT)
 const val TIMELINE_WINDOW_MS = 2_000L
 
 /**
- * What each `/api/events` topic feeds (api/android-endpoints.md §11 Events): `library` → Drive, Photos (added/removed and
- * in-place changes alike), albums, search;
+ * What each `/api/events` topic feeds (api/android-endpoints.md §11 Events): `library` → Drive, Photos (added/removed
+ * and in-place changes alike), albums, search;
  * `jobs` → jobs, Activity, backup status; `imports` → import progress (Activity); `sync` → sync status, vault, devices.
  */
 internal val EVENT_TOPICS: Map<String, Set<Topic>> = mapOf(

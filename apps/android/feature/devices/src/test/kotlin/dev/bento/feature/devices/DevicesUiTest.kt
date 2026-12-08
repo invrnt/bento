@@ -57,7 +57,9 @@ class DevicesUiTest {
             excluded = setOf("d_new")
         )
         var confirmed = false
-        compose.setContent { BentoTheme { RemovalSheetBody(removal, DevicesActions(onConfirmRemoval = { confirmed = true })) } }
+        compose.setContent {
+            BentoTheme { RemovalSheetBody(removal, DevicesActions(onConfirmRemoval = { confirmed = true })) }
+        }
         compose.onNodeWithText("Dejará de sincronizarse y se cerrará su sesión de Telegram.").assertExists()
         compose.onNodeWithText("También se quitará 1 dispositivo más").assertExists()
         compose.onNodeWithText("Este teléfono: siempre conserva el acceso").assertExists()
@@ -70,7 +72,9 @@ class DevicesUiTest {
         val state = DevicesState(
             loading = false,
             devices = listOf(d(TrustFixtures.device("d_me", "Pixel 8", platform = "android", current = true))),
-            requests = listOf(dev.bento.api.generated.PairingRequestItem("2026-11-24T10:00:00+00:00", "Pixel 9", "req_1", "android"))
+            requests = listOf(
+                dev.bento.api.generated.PairingRequestItem("2026-11-24T10:00:00+00:00", "Pixel 9", "req_1", "android")
+            )
         )
         var reviewed: String? = null
         compose.setContent { BentoTheme { DevicesContent(state, DevicesActions(onReviewRequest = { reviewed = it })) } }

@@ -62,7 +62,13 @@ internal enum class SwipeStep {
 }
 
 /** Claims the gesture only once it moved past the slop and is at least twice as vertical as horizontal. */
-internal fun swipeStepOf(claimed: Boolean, pressed: Boolean, totalX: Float, totalY: Float, slop: Float): SwipeStep = when {
+internal fun swipeStepOf(
+    claimed: Boolean,
+    pressed: Boolean,
+    totalX: Float,
+    totalY: Float,
+    slop: Float
+): SwipeStep = when {
     !pressed -> SwipeStep.End
     claimed -> SwipeStep.Drag
     abs(totalX) > slop -> SwipeStep.Abort
@@ -79,4 +85,5 @@ internal fun editDateSourceOf(info: ViewerInfo?, asset: AssetResponse): AssetRes
     info?.detail?.takeIf { it.id == asset.id && it.updatedAt > asset.updatedAt } ?: asset
 
 /** The wall time the date editor opens at: the lived local time, else the first 19 chars of the UTC instant. */
-internal fun editDateLocalOf(asset: AssetResponse): String = asset.takenLocal ?: (asset.takenAt ?: asset.createdAt).take(19)
+internal fun editDateLocalOf(asset: AssetResponse): String =
+    asset.takenLocal ?: (asset.takenAt ?: asset.createdAt).take(19)

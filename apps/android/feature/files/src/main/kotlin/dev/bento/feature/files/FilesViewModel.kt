@@ -65,7 +65,11 @@ enum class PendingAction { OpenWith, Share, SaveToPhone }
 /** A decrypting download in progress ("Descifrando «x»…"). */
 data class Preparing(val name: String, val done: Long = 0, val total: Long = -1)
 
-data class TelegramPicker(val loading: Boolean = true, val chats: List<TelegramChatResponse> = emptyList(), val failed: Boolean = false)
+data class TelegramPicker(
+    val loading: Boolean = true,
+    val chats: List<TelegramChatResponse> = emptyList(),
+    val failed: Boolean = false
+)
 
 data class FilesState(
     val folderId: String? = null,
@@ -133,7 +137,8 @@ class FilesViewModel @Inject constructor(
     private val invalidations: Invalidations,
     private val treeReader: TreeReader
 ) : ViewModel() {
-    private val _state = MutableStateFlow(FilesState(layout = preferences.layout.value, pinned = preferences.pinned.value))
+    private val _state =
+        MutableStateFlow(FilesState(layout = preferences.layout.value, pinned = preferences.pinned.value))
     val state: StateFlow<FilesState> = _state.asStateFlow()
     private val effects = Channel<FilesEffect>(Channel.BUFFERED)
     val effect: Flow<FilesEffect> = effects.receiveAsFlow()
@@ -236,7 +241,15 @@ class FilesViewModel @Inject constructor(
 
     // Layout and sort ---------------------------------------------------------------------------------------------
 
-    fun toggleLayout() = preferences.setLayout(if (_state.value.layout == FilesLayout.List) FilesLayout.Grid else FilesLayout.List)
+    fun toggleLayout() = preferences.setLayout(
+        if (_state.value.layout ==
+            FilesLayout.List
+        ) {
+            FilesLayout.Grid
+        } else {
+            FilesLayout.List
+        }
+    )
 
     /** Re-sorts what is on screen right away, then lists the folder again in the backend's order for [sort]. */
     fun setSort(sort: FolderSort) {
@@ -317,7 +330,13 @@ class FilesViewModel @Inject constructor(
 
     fun openWith(item: DriveItemResponse) = guarded(Disclosure.OpenWith, listOf(item), PendingAction.OpenWith)
 
-    fun share(items: List<DriveItemResponse>) = guarded(Disclosure.Share, items.filter { it.asset != null }, PendingAction.Share)
+    fun share(items: List<DriveItemResponse>) = guarded(
+        Disclosure.Share,
+        items.filter {
+            it.asset != null
+        },
+        PendingAction.Share
+    )
 
     fun download(items: List<DriveItemResponse>) = guarded(
         Disclosure.SaveToPhone,
@@ -330,7 +349,14 @@ class FilesViewModel @Inject constructor(
     /** Shows the plaintext notice unless the person chose "No volver a mostrar" for this action type. */
     private fun guarded(kind: Disclosure, items: List<DriveItemResponse>, action: PendingAction) {
         if (items.isEmpty()) return
-        if (preferences.skipsDisclosure(kind)) run(action, items) else showSheet(FilesSheet.Disclosure(kind, items, action))
+        if (preferences.skipsDisclosure(
+                kind
+            )
+        ) {
+            run(action, items)
+        } else {
+            showSheet(FilesSheet.Disclosure(kind, items, action))
+        }
     }
 
     fun confirmDisclosure(dontShowAgain: Boolean) {
@@ -386,7 +412,9 @@ class FilesViewModel @Inject constructor(
     }
 
     private fun openFailed(item: DriveItemResponse?) {
-        if (item != null && !connectivity.online() && item.asset?.let { opensOffline(it, _state.value.pinned) } != true) {
+        if (item != null && !connectivity.online() &&
+            item.asset?.let { opensOffline(it, _state.value.pinned) } != true
+        ) {
             showSheet(FilesSheet.OfflineUnavailable(item))
         } else {
             message(UiText.of(StringsR.string.files_open_failed), danger = true)
@@ -400,7 +428,9 @@ class FilesViewModel @Inject constructor(
         prepareJob = viewModelScope.launch {
             _state.update { it.copy(preparing = Preparing(asset.filename)) }
             try {
-                write(asset.id) { bytes, total -> _state.update { it.copy(preparing = Preparing(asset.filename, bytes, total)) } }
+                write(asset.id) { bytes, total ->
+                    _state.update { it.copy(preparing = Preparing(asset.filename, bytes, total)) }
+                }
                 message(UiText.of(StringsR.string.files_saved_to_phone, asset.filename))
             } catch (error: ApiException) {
                 message(UiText.of(StringsR.string.files_save_failed), danger = true)
@@ -428,7 +458,11 @@ class FilesViewModel @Inject constructor(
                 message(UiText.of(StringsR.string.files_new_folder_created, folder.name))
                 load(quiet = true)
             } catch (error: ApiException) {
-                val text = if (error.isConflict()) StringsR.string.files_new_folder_exists else StringsR.string.files_new_folder_failed
+                val text = if (error.isConflict()) {
+                    StringsR.string.files_new_folder_exists
+                } else {
+                    StringsR.string.files_new_folder_failed
+                }
                 _state.update { it.copy(busy = false, newFolderError = UiText.of(text)) }
             }
         }
@@ -449,7 +483,11 @@ class FilesViewModel @Inject constructor(
                 message(UiText.of(StringsR.string.files_renamed, clean), undo)
             } catch (error: ApiException) {
                 replaceLocal(item)
-                val text = if (error.isConflict()) StringsR.string.files_new_folder_exists else StringsR.string.files_rename_failed
+                val text = if (error.isConflict()) {
+                    StringsR.string.files_new_folder_exists
+                } else {
+                    StringsR.string.files_rename_failed
+                }
                 _state.update { it.copy(busy = false, renameError = UiText.of(text)) }
             }
         }
@@ -535,7 +573,12 @@ class FilesViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 repository.setPinned(asset.id, pinned)
-                message(UiText.of(if (pinned) StringsR.string.files_pinned else StringsR.string.files_unpinned, asset.filename))
+                message(
+                    UiText.of(
+                        if (pinned) StringsR.string.files_pinned else StringsR.string.files_unpinned,
+                        asset.filename
+                    )
+                )
             } catch (error: ApiException) {
                 preferences.setPinned(asset.id, !pinned)
                 replaceLocal(item)
@@ -608,7 +651,11 @@ class FilesViewModel @Inject constructor(
                 val name = DisplayNames.folder(runCatching { treeReader.rootName(treeUri) }.getOrNull())
                 message(UiText.of(StringsR.string.files_folder_upload_started, name))
                 val result = importer.run(treeUri, parent)
-                if (result.truncated) message(UiText.of(StringsR.string.files_folder_upload_truncated, FolderTreeImport.MAX_FILES))
+                if (result.truncated) {
+                    message(
+                        UiText.of(StringsR.string.files_folder_upload_truncated, FolderTreeImport.MAX_FILES)
+                    )
+                }
                 load(quiet = true)
             } catch (error: ApiException) {
                 message(UiText.of(StringsR.string.files_folder_upload_failed), danger = true)
@@ -619,13 +666,23 @@ class FilesViewModel @Inject constructor(
     }
 
     /** A document scan (multipage PDF) into the current folder, named `Escaneo 2026-11-24 10.41.pdf`. */
-    fun uploadScan(pdfUri: String, name: String) = upload(listOf(PickedContent(pdfUri, displayName = name, mimeType = "application/pdf")))
+    fun uploadScan(
+        pdfUri: String,
+        name: String
+    ) = upload(listOf(PickedContent(pdfUri, displayName = name, mimeType = "application/pdf")))
 
     fun searchHere() = send(FilesEffect.Search(_state.value.folderId, _state.value.folderName))
 
     // Helpers -----------------------------------------------------------------------------------------------------
 
-    private fun hideLocal(ids: List<String>) = _state.update { state -> state.copy(items = state.items.filterNot { it.id in ids }) }
+    private fun hideLocal(ids: List<String>) = _state.update { state ->
+        state.copy(
+            items = state.items.filterNot {
+                it.id in
+                    ids
+            }
+        )
+    }
 
     private fun replaceLocal(item: DriveItemResponse) = _state.update { state ->
         state.copy(items = state.items.map { if (it.id == item.id) item else it })
@@ -636,7 +693,9 @@ class FilesViewModel @Inject constructor(
         load(quiet = true)
     }
 
-    fun message(text: UiText, undo: Undoable? = null, danger: Boolean = false) = send(FilesEffect.Message(FilesMessage(text, undo, danger)))
+    fun message(text: UiText, undo: Undoable? = null, danger: Boolean = false) = send(
+        FilesEffect.Message(FilesMessage(text, undo, danger))
+    )
 
     private fun send(effect: FilesEffect) {
         effects.trySend(effect)

@@ -105,7 +105,13 @@ private fun insetsDecorator(engineState: () -> EngineState) = NavEntryDecorator<
         EntryInsets.FULL_BLEED -> entry.Content()
 
         else -> {
-            val insets = if (entry.metadata[EntryInsets.KEY] == EntryInsets.TABS) WindowInsets.statusBars else WindowInsets.safeDrawing
+            val insets = if (entry.metadata[EntryInsets.KEY] ==
+                EntryInsets.TABS
+            ) {
+                WindowInsets.statusBars
+            } else {
+                WindowInsets.safeDrawing
+            }
             Column(Modifier.fillMaxSize().background(BentoTheme.colors.tray).windowInsetsPadding(insets)) {
                 EngineBanner(engineState())
                 Box(Modifier.weight(1f).fillMaxWidth()) { entry.Content() }

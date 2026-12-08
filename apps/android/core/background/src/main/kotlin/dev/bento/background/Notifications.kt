@@ -64,7 +64,8 @@ object BentoNotifications {
     }
 
     fun canPost(context: Context): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
     /** Ongoing progress notification; [progress] null shows "Preparando…" (indeterminate). */
@@ -84,8 +85,16 @@ object BentoNotifications {
             .setContentIntent(openApp(context, OpenTarget.Activity))
             .addAction(
                 0,
-                context.getString(if (paused) StringsR.string.common_action_resume else StringsR.string.bento_transfer_pause),
-                if (paused) TransferActionReceiver.resumeIntent(context) else TransferActionReceiver.pauseIntent(context)
+                context.getString(
+                    if (paused) StringsR.string.common_action_resume else StringsR.string.bento_transfer_pause
+                ),
+                if (paused) {
+                    TransferActionReceiver.resumeIntent(
+                        context
+                    )
+                } else {
+                    TransferActionReceiver.pauseIntent(context)
+                }
             )
         if (progress == null || progress.bytesTotal <= 0) {
             if (progress != null && progress.total > 0) {
@@ -104,7 +113,10 @@ object BentoNotifications {
     }
 
     /** "Listo: 18.000 fotos respaldadas", only after an initial (user-initiated) backup. */
-    fun backupSummary(context: Context, count: Int): Notification = NotificationCompat.Builder(context, CHANNEL_TRANSFERS)
+    fun backupSummary(
+        context: Context,
+        count: Int
+    ): Notification = NotificationCompat.Builder(context, CHANNEL_TRANSFERS)
         .setSmallIcon(DesignR.drawable.ic_stat_bento)
         .setContentTitle(BentoFormat.plural(context.resources, StringsR.plurals.bento_transfer_finished_backup, count))
         .setContentText(context.getString(StringsR.string.activity_notif_summary_text))
@@ -189,7 +201,11 @@ class NotificationDriver(
 
     /** Every progress sample feeds the ETA window, including the ones the policy coalesces away. */
     private fun feedEta(event: EngineEvent) {
-        if (event is EngineEvent.TransferProgress && !event.paused && event.bytesTotal > 0) eta.record(clock(), event.bytesDone)
+        if (event is EngineEvent.TransferProgress && !event.paused &&
+            event.bytesTotal > 0
+        ) {
+            eta.record(clock(), event.bytesDone)
+        }
         if (event is EngineEvent.TransferFinished) eta.reset()
     }
 
@@ -200,12 +216,18 @@ class NotificationDriver(
 
             // The ongoing notification belongs to the running transfer (UIDT / FGS); never one per file.
             is NotificationDecision.Progress -> if (TransferState.active) {
-                manager.notify(BentoNotifications.ID_TRANSFER, BentoNotifications.transfer(context, decision.event, etaFor(decision.event)))
+                manager.notify(
+                    BentoNotifications.ID_TRANSFER,
+                    BentoNotifications.transfer(context, decision.event, etaFor(decision.event))
+                )
             }
 
             // A completion summary only after an initial backup, i.e. one run as a user-initiated transfer.
             is NotificationDecision.Finished -> if (decision.summaryCount > 0 && TransferState.active) {
-                manager.notify(BentoNotifications.ID_TRANSFER_SUMMARY, BentoNotifications.backupSummary(context, decision.summaryCount))
+                manager.notify(
+                    BentoNotifications.ID_TRANSFER_SUMMARY,
+                    BentoNotifications.backupSummary(context, decision.summaryCount)
+                )
             }
 
             is NotificationDecision.Attention ->

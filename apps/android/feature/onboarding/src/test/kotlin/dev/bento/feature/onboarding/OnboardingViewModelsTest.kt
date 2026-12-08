@@ -37,7 +37,8 @@ class OnboardingViewModelsTest {
     private val http = BentoHttp(
         OkHttpClient(),
         object : dev.bento.api.EndpointProvider {
-            override suspend fun ready(): dev.bento.engine.EngineState.Ready = throw dev.bento.api.ApiException.EngineUnavailable()
+            override suspend fun ready(): dev.bento.engine.EngineState.Ready =
+                throw dev.bento.api.ApiException.EngineUnavailable()
         }
     )
     private val login = LoginRepository(api.endpoints(), http)
@@ -110,7 +111,9 @@ class OnboardingViewModelsTest {
     @Test
     fun wrongCodeAndPasswordStep() = runTest(main.dispatcher) {
         api.on("GET /api/account") { TrustFixtures.account("code_required") }
-        api.on("POST /api/account/login/code") { TrustFixtures.account("code_required", error = "telegram_code_invalid") }
+        api.on("POST /api/account/login/code") {
+            TrustFixtures.account("code_required", error = "telegram_code_invalid")
+        }
         val vm = signIn()
         vm.start(null, null)
         advanceUntilIdle()
@@ -167,7 +170,11 @@ class OnboardingViewModelsTest {
 
     @Test
     fun continueWithTelegramOpensTheLinkAndPollsUntilAuthorized() = runTest(main.dispatcher) {
-        var status = TrustFixtures.account("qr_pending", qrUrl = "tg://login?token=abc", expiresAt = "2099-01-01T00:00:00+00:00")
+        var status = TrustFixtures.account(
+            "qr_pending",
+            qrUrl = "tg://login?token=abc",
+            expiresAt = "2099-01-01T00:00:00+00:00"
+        )
         api.on("GET /api/account") { status }
         api.on("POST /api/account/login/qr") {
             TrustFixtures.account("qr_pending", qrUrl = "tg://login?token=abc", expiresAt = "2099-01-01T00:00:00+00:00")
@@ -340,14 +347,19 @@ class OnboardingViewModelsTest {
             }
         }
         val gates = mutableListOf<Gate>()
-        AppGateResolver(VaultRepository(api.endpoints()), store).updates(pollMs = 100, maxMs = 1_000).collect { gates += it }
+        AppGateResolver(VaultRepository(api.endpoints()), store).updates(pollMs = 100, maxMs = 1_000).collect {
+            gates +=
+                it
+        }
         assertEquals(listOf(Gate.App, Gate.Removed), gates)
         assertEquals(3, reads)
     }
 
     @Test
     fun theCodeLengthTelegramReportsDrivesSubmission() = runTest(main.dispatcher) {
-        val sixDigits = TrustFixtures.account("code_required").replaceFirst("{", """{"code_length":6,"code_delivery":"sms",""")
+        val sixDigits = TrustFixtures.account(
+            "code_required"
+        ).replaceFirst("{", """{"code_length":6,"code_delivery":"sms",""")
         api.on("GET /api/account") { sixDigits }
         api.on("POST /api/account/login/code") { TrustFixtures.account("authorized") }
         val vm = signIn()

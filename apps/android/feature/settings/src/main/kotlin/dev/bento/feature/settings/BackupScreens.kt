@@ -100,10 +100,12 @@ internal fun rememberBackupActions(viewModel: BackupViewModel, onFinished: () ->
     val activity = context.findActivity()
     val finished by rememberUpdatedState(onFinished)
     val mediaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
-        val canAsk = activity != null && MediaPermissions.media().any { activity.shouldShowRequestPermissionRationale(it) }
+        val canAsk =
+            activity != null && MediaPermissions.media().any { activity.shouldShowRequestPermissionRationale(it) }
         viewModel.onMediaResult(canAskAgain = canAsk)
     }
-    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.onLocationResult() }
+    val locationLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.onLocationResult() }
     val deleteLauncher = rememberMediaDeleteLauncher(viewModel::onDeleteResult)
     val openSettings = {
         context.startActivity(
@@ -186,7 +188,11 @@ fun BackupSetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, viewMod
 
 /** Ajustes › Respaldo del teléfono (product/android.md §5, §9); `Carpetas` opens "Elige qué respaldar" in place. */
 @Composable
-fun BackupSettingsScreen(onBack: (() -> Unit)?, modifier: Modifier = Modifier, viewModel: BackupViewModel = hiltViewModel()) {
+fun BackupSettingsScreen(
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    viewModel: BackupViewModel = hiltViewModel()
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = rememberBackupActions(viewModel)
     if (state.chooser != null) {
@@ -205,7 +211,11 @@ fun BackupSetupContent(state: BackupUiState, actions: BackupActions, modifier: M
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                 BrandMark(size = 96.dp)
             }
-            Text(stringResource(StringsR.string.backup_setup_body), color = BentoTheme.colors.inkMuted, style = BentoTheme.typography.body)
+            Text(
+                stringResource(StringsR.string.backup_setup_body),
+                color = BentoTheme.colors.inkMuted,
+                style = BentoTheme.typography.body
+            )
         }
         SettingsGroup {
             SwitchRow(
@@ -241,7 +251,12 @@ fun BackupSetupContent(state: BackupUiState, actions: BackupActions, modifier: M
                 }
 
                 else -> {
-                    if (state.failed) Callout(tone = CalloutTone.Danger, body = stringResource(StringsR.string.common_error_generic))
+                    if (state.failed) {
+                        Callout(
+                            tone = CalloutTone.Danger,
+                            body = stringResource(StringsR.string.common_error_generic)
+                        )
+                    }
                     BentoButton(
                         stringResource(StringsR.string.backup_setup_start),
                         actions.onTurnOn,
@@ -307,7 +322,9 @@ private fun BackupSettingsBody(state: BackupUiState, actions: BackupActions, now
         if (state.configuredOn) {
             val paused = state.policy?.paused == true
             SettingsRow(
-                stringResource(if (paused) StringsR.string.common_action_resume else StringsR.string.common_action_pause_backup),
+                stringResource(
+                    if (paused) StringsR.string.common_action_resume else StringsR.string.common_action_pause_backup
+                ),
                 onClick = { actions.onPause(!paused) },
                 icon = if (paused) BentoIcons.Play else BentoIcons.Pause,
                 showChevron = false
@@ -363,7 +380,10 @@ private fun BackupSettingsBody(state: BackupUiState, actions: BackupActions, now
     }
 }
 
-/** "Todo respaldado ✓ · hace 3 min" / "Quedan 340 · esperando Wi-Fi" / "Pausado · batería baja" (product/android.md §5). */
+/**
+ * "Todo respaldado ✓ · hace 3 min" / "Quedan 340 · esperando Wi-Fi" / "Pausado · batería baja"
+ * (product/android.md §5).
+ */
 @Composable
 fun backupHeaderText(header: BackupHeader, now: Long): String {
     androidx.compose.ui.platform.LocalConfiguration.current
@@ -384,10 +404,18 @@ object BackupCopy {
             } ?: context.getString(StringsR.string.backup_header_done)
 
             is BackupHeader.Paused -> context.getString(
-                if (header.lowBattery) StringsR.string.backup_header_paused_battery else StringsR.string.backup_header_paused
+                if (header.lowBattery) {
+                    StringsR.string.backup_header_paused_battery
+                } else {
+                    StringsR.string.backup_header_paused
+                }
             )
 
-            is BackupHeader.Running -> res.getQuantityString(StringsR.plurals.backup_header_running, header.pending, header.pending)
+            is BackupHeader.Running -> res.getQuantityString(
+                StringsR.plurals.backup_header_running,
+                header.pending,
+                header.pending
+            )
 
             is BackupHeader.Waiting -> res.getQuantityString(
                 StringsR.plurals.backup_header_waiting,
@@ -411,7 +439,11 @@ internal fun relativeTime(context: android.content.Context, epochMs: Long, now: 
     if (now - epochMs < DateUtils.MINUTE_IN_MILLIS) {
         context.getString(StringsR.string.backup_just_now)
     } else {
-        DateUtils.getRelativeTimeSpanString(epochMs.coerceAtMost(now), now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase()
+        DateUtils.getRelativeTimeSpanString(
+            epochMs.coerceAtMost(now),
+            now,
+            DateUtils.MINUTE_IN_MILLIS
+        ).toString().lowercase()
     }
 
 @Composable
@@ -419,10 +451,17 @@ private fun BackupHeaderCard(header: BackupHeader, now: Long) {
     val c = BentoTheme.colors
     val (icon, tint) = when (header) {
         is BackupHeader.Done -> BentoIcons.CircleCheck to c.successInk
-        is BackupHeader.Waiting -> (if (header.reason == WaitReason.Wifi) BentoIcons.WifiOff else BentoIcons.Timer) to c.inkMuted
-        is BackupHeader.Paused -> (if (header.lowBattery) BentoIcons.BatteryLow else BentoIcons.CirclePause) to c.warningInk
+
+        is BackupHeader.Waiting -> (if (header.reason == WaitReason.Wifi) BentoIcons.WifiOff else BentoIcons.Timer) to
+            c.inkMuted
+
+        is BackupHeader.Paused -> (if (header.lowBattery) BentoIcons.BatteryLow else BentoIcons.CirclePause) to
+            c.warningInk
+
         is BackupHeader.Running -> BentoIcons.CloudUpload to c.accent
+
         BackupHeader.NoAccess -> BentoIcons.TriangleAlert to c.warningInk
+
         BackupHeader.Off -> BentoIcons.CloudOff to c.inkMuted
     }
     Row(
@@ -479,8 +518,15 @@ fun PartialCard(visible: Int, actions: BackupActions, modifier: Modifier = Modif
         title = pluralStringResource(StringsR.plurals.backup_partial_title, visible, visible),
         body = stringResource(StringsR.string.backup_partial_body),
         action = {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BentoButton(stringResource(StringsR.string.backup_partial_allow_all), actions.onAllowAll, size = BentoButtonSize.Small)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BentoButton(
+                    stringResource(StringsR.string.backup_partial_allow_all),
+                    actions.onAllowAll,
+                    size = BentoButtonSize.Small
+                )
                 BentoButton(
                     stringResource(StringsR.string.backup_partial_choose_more),
                     actions.onChooseMore,
@@ -515,7 +561,13 @@ private fun DeniedCallout(state: BackupUiState, actions: BackupActions) {
         body = stringResource(StringsR.string.backup_denied_body),
         action = {
             BentoButton(
-                stringResource(if (state.permanentlyDenied) StringsR.string.backup_open_settings else StringsR.string.backup_allow_access),
+                stringResource(
+                    if (state.permanentlyDenied) {
+                        StringsR.string.backup_open_settings
+                    } else {
+                        StringsR.string.backup_allow_access
+                    }
+                ),
                 if (state.permanentlyDenied) actions.onOpenSettings else actions.onRationaleAccept,
                 size = BentoButtonSize.Small
             )
@@ -525,8 +577,14 @@ private fun DeniedCallout(state: BackupUiState, actions: BackupActions) {
 
 @Composable
 private fun RationaleSheet(actions: BackupActions) {
-    BentoSheet(onDismissRequest = actions.onRationaleDismiss, title = stringResource(StringsR.string.backup_rationale_title)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    BentoSheet(
+        onDismissRequest = actions.onRationaleDismiss,
+        title = stringResource(StringsR.string.backup_rationale_title)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             Text(
                 stringResource(StringsR.string.backup_rationale_body),
                 color = BentoTheme.colors.inkMuted,
@@ -542,12 +600,22 @@ private fun RationaleSheet(actions: BackupActions) {
     }
 }
 
-/** "Hay 1 carpeta nueva: Snapseed · Revisar": calm, never a notification; `Revisar` opens the chooser and acknowledges. */
+/**
+ * "Hay 1 carpeta nueva: Snapseed · Revisar": calm, never a notification; `Revisar` opens the chooser and
+ * acknowledges.
+ */
 @Composable
 private fun NewFoldersRow(folders: List<BucketRow>, actions: BackupActions) {
     SettingsGroup {
         SettingsRow(
-            pluralStringResource(StringsR.plurals.backup_new_folders, folders.size, folders.size, folders.joinToString(", ") { it.name }),
+            pluralStringResource(
+                StringsR.plurals.backup_new_folders,
+                folders.size,
+                folders.size,
+                folders.joinToString(", ") {
+                    it.name
+                }
+            ),
             onClick = actions.onReviewNewFolders,
             icon = BentoIcons.FolderPlus
         )
@@ -560,7 +628,10 @@ private fun NewFoldersRow(folders: List<BucketRow>, actions: BackupActions) {
  */
 @Composable
 private fun FolderStatusGroup(state: BackupUiState, actions: BackupActions) {
-    val active = state.buckets.filter { it.active || (it.placeholder && state.configuredOn && state.policy?.cameraAuto == true) }
+    val active = state.buckets.filter {
+        it.active ||
+            (it.placeholder && state.configuredOn && state.policy?.cameraAuto == true)
+    }
     SettingsGroup(title = stringResource(StringsR.string.backup_folders)) {
         SettingsRow(
             stringResource(StringsR.string.backup_folders_choose),
@@ -609,7 +680,10 @@ private fun FreeUpSheet(state: FreeUpState, actions: BackupActions) {
 @Composable
 fun FreeUpSheetBody(state: FreeUpState, actions: BackupActions) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
         when (state) {
             FreeUpState.Loading, FreeUpState.Deleting -> LoadingState()
 
@@ -619,7 +693,11 @@ fun FreeUpSheetBody(state: FreeUpState, actions: BackupActions) {
                     color = BentoTheme.colors.inkMuted,
                     style = BentoTheme.typography.body
                 )
-                BentoButton(stringResource(StringsR.string.common_action_close), actions.onFreeUpClose, Modifier.fillMaxWidth())
+                BentoButton(
+                    stringResource(StringsR.string.common_action_close),
+                    actions.onFreeUpClose,
+                    Modifier.fillMaxWidth()
+                )
             } else {
                 val size = Formatter.formatShortFileSize(context, state.preview.totalBytes)
                 val count = state.preview.count.toInt()
@@ -653,7 +731,11 @@ fun FreeUpSheetBody(state: FreeUpState, actions: BackupActions) {
                     style = BentoTheme.typography.bodyStrong,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
-                BentoButton(stringResource(StringsR.string.common_action_close), actions.onFreeUpClose, Modifier.fillMaxWidth())
+                BentoButton(
+                    stringResource(StringsR.string.common_action_close),
+                    actions.onFreeUpClose,
+                    Modifier.fillMaxWidth()
+                )
             }
 
             FreeUpState.Cancelled -> {
@@ -662,12 +744,20 @@ fun FreeUpSheetBody(state: FreeUpState, actions: BackupActions) {
                     color = BentoTheme.colors.inkMuted,
                     style = BentoTheme.typography.body
                 )
-                BentoButton(stringResource(StringsR.string.common_action_close), actions.onFreeUpClose, Modifier.fillMaxWidth())
+                BentoButton(
+                    stringResource(StringsR.string.common_action_close),
+                    actions.onFreeUpClose,
+                    Modifier.fillMaxWidth()
+                )
             }
 
             FreeUpState.Failed -> {
                 Callout(tone = CalloutTone.Danger, body = stringResource(StringsR.string.common_error_generic))
-                BentoButton(stringResource(StringsR.string.common_action_retry), actions.onFreeUp, Modifier.fillMaxWidth())
+                BentoButton(
+                    stringResource(StringsR.string.common_action_retry),
+                    actions.onFreeUp,
+                    Modifier.fillMaxWidth()
+                )
             }
         }
     }

@@ -89,7 +89,13 @@ object ViewerTestTags {
 }
 
 /** Playback state polled from the player (position 4×/s while playing; Media3 has no position callback). */
-class PlaybackUi(val playing: Boolean, val positionMs: Long, val durationMs: Long, val muted: Boolean, val buffering: Boolean)
+class PlaybackUi(
+    val playing: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    val muted: Boolean,
+    val buffering: Boolean
+)
 
 @Composable
 fun rememberPlaybackUi(player: Player): PlaybackUi {
@@ -138,13 +144,19 @@ fun rememberInPictureInPicture(): Boolean {
 fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float) {
     val activity = LocalActivity.current as? ComponentActivity ?: return
     val supported =
-        remember(activity) { activity.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+        remember(activity) {
+            activity.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        }
     if (!supported) return
     val ratio = remember(aspect) { Rational((aspect.coerceIn(0.42f, 2.38f) * 1000).toInt(), 1000) }
     val current by rememberUpdatedState(enabled)
     DisposableEffect(activity, enabled, ratio) {
         val params = PictureInPictureParams.Builder().setAspectRatio(ratio).apply {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAutoEnterEnabled(enabled).setSeamlessResizeEnabled(true)
+            if (Build.VERSION.SDK_INT >=
+                Build.VERSION_CODES.S
+            ) {
+                setAutoEnterEnabled(enabled).setSeamlessResizeEnabled(true)
+            }
         }.build()
         runCatching { activity.setPictureInPictureParams(params) }
         val leave = Runnable {
@@ -158,13 +170,20 @@ fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float) {
         onDispose {
             activity.removeOnUserLeaveHintListener(leave)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                runCatching { activity.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }
+                runCatching {
+                    activity.setPictureInPictureParams(
+                        PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()
+                    )
+                }
             }
         }
     }
 }
 
-/** Foldable half-opened with a horizontal hinge: video in the upper half, controls in the lower (product/android.md §4.6). */
+/**
+ * Foldable half-opened with a horizontal hinge: video in the upper half, controls in the lower
+ * (product/android.md §4.6).
+ */
 @Composable
 fun rememberTabletopFold(): FoldingFeature? {
     val activity = LocalActivity.current ?: return null
@@ -234,7 +253,13 @@ fun VideoPage(
         val split = fold?.bounds?.top?.takeIf { it > 0 }
         if (split != null) {
             Column(Modifier.fillMaxSize()) {
-                surface(Modifier.fillMaxWidth().height(with(androidx.compose.ui.platform.LocalDensity.current) { split.toDp() }))
+                surface(
+                    Modifier.fillMaxWidth().height(
+                        with(androidx.compose.ui.platform.LocalDensity.current) {
+                            split.toDp()
+                        }
+                    )
+                )
                 Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center) {
                     TransportButtons(player, playback, Modifier.align(Alignment.CenterHorizontally))
                     VideoControls(player, playback, Modifier.fillMaxWidth())
@@ -244,13 +269,20 @@ fun VideoPage(
             surface(Modifier.fillMaxSize())
             if (controlsVisible) {
                 TransportButtons(player, playback, Modifier.align(Alignment.Center))
-                VideoControls(player, playback, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 88.dp))
+                VideoControls(
+                    player,
+                    playback,
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 88.dp)
+                )
             }
         }
     }
 }
 
-/** The "Mostrar/Ocultar controles" custom action label: the non-gesture way to toggle the chrome (TalkBack, Switch Access). */
+/**
+ * The "Mostrar/Ocultar controles" custom action label: the non-gesture way to toggle the chrome (TalkBack, Switch
+ * Access).
+ */
 @Composable
 internal fun controlsToggleLabel(visible: Boolean): String =
     stringResource(if (visible) StringsR.string.viewer_controls_hide else StringsR.string.viewer_controls_show)
@@ -260,13 +292,21 @@ internal object SeekSteps {
     const val BUTTON_MS = 10_000L
     const val KEY_MS = 5_000L
 
-    fun clamp(target: Long, durationMs: Long): Long = if (durationMs > 0) target.coerceIn(0L, durationMs) else target.coerceAtLeast(0L)
+    fun clamp(target: Long, durationMs: Long): Long = if (durationMs >
+        0
+    ) {
+        target.coerceIn(0L, durationMs)
+    } else {
+        target.coerceAtLeast(0L)
+    }
 }
 
 /** −10 s · play/pause · +10 s: the button path for seeking (keyboard, Switch Access). */
 @Composable
 internal fun TransportButtons(player: Player, playback: PlaybackUi, modifier: Modifier = Modifier) {
-    val seekBy: (Long) -> Unit = { delta -> player.seekTo(SeekSteps.clamp(player.currentPosition + delta, playback.durationMs)) }
+    val seekBy: (
+        Long
+    ) -> Unit = { delta -> player.seekTo(SeekSteps.clamp(player.currentPosition + delta, playback.durationMs)) }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
         BentoIconButton(
             icon = BentoIcons.RotateCcw,
@@ -276,7 +316,9 @@ internal fun TransportButtons(player: Player, playback: PlaybackUi, modifier: Mo
         )
         BentoIconButton(
             icon = if (playback.playing) BentoIcons.Pause else BentoIcons.Play,
-            contentDescription = stringResource(if (playback.playing) StringsR.string.viewer_pause else StringsR.string.viewer_play),
+            contentDescription = stringResource(
+                if (playback.playing) StringsR.string.viewer_pause else StringsR.string.viewer_play
+            ),
             onClick = { if (player.isPlaying) player.pause() else player.play() },
             variant = BentoIconButtonVariant.Overlay
         )
@@ -296,7 +338,9 @@ fun VideoControls(player: Player, playback: PlaybackUi, modifier: Modifier = Mod
     val activity = LocalActivity.current as? ComponentActivity
     val context = LocalContext.current
     val pipSupported =
-        remember(context) { context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+        remember(context) {
+            context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        }
     Row(
         modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp).testTag(ViewerTestTags.VideoControls),
         verticalAlignment = Alignment.CenterVertically,
@@ -320,7 +364,9 @@ fun VideoControls(player: Player, playback: PlaybackUi, modifier: Modifier = Mod
         )
         BentoIconButton(
             icon = if (playback.muted) BentoIcons.VolumeX else BentoIcons.Volume2,
-            contentDescription = stringResource(if (playback.muted) StringsR.string.viewer_unmute else StringsR.string.viewer_mute),
+            contentDescription = stringResource(
+                if (playback.muted) StringsR.string.viewer_unmute else StringsR.string.viewer_mute
+            ),
             onClick = { player.volume = if (player.volume == 0f) 1f else 0f },
             variant = BentoIconButtonVariant.Overlay,
             dense = true
@@ -329,7 +375,9 @@ fun VideoControls(player: Player, playback: PlaybackUi, modifier: Modifier = Mod
             BentoIconButton(
                 icon = BentoIcons.PictureInPicture2,
                 contentDescription = stringResource(StringsR.string.viewer_pip),
-                onClick = { runCatching { activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) } },
+                onClick = {
+                    runCatching { activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
+                },
                 variant = BentoIconButtonVariant.Overlay,
                 dense = true
             )
@@ -351,7 +399,12 @@ fun Scrubber(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, modifie
         0f
     }
     val label = stringResource(StringsR.string.viewer_seek)
-    val state = stringResource(StringsR.string.viewer_position, MediaFormat.duration(positionMs), MediaFormat.duration(durationMs))
+    val state =
+        stringResource(
+            StringsR.string.viewer_position,
+            MediaFormat.duration(positionMs),
+            MediaFormat.duration(durationMs)
+        )
     val updatedSeek by rememberUpdatedState(onSeek)
     val interaction = remember { MutableInteractionSource() }
     BoxWithConstraints(
@@ -365,7 +418,11 @@ fun Scrubber(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, modifie
                     Key.DirectionRight -> SeekSteps.KEY_MS
                     else -> return@onKeyEvent false
                 }
-                if (event.type == KeyEventType.KeyDown && durationMs > 0) updatedSeek(SeekSteps.clamp(positionMs + delta, durationMs))
+                if (event.type == KeyEventType.KeyDown &&
+                    durationMs > 0
+                ) {
+                    updatedSeek(SeekSteps.clamp(positionMs + delta, durationMs))
+                }
                 true
             }
             .focusable(interactionSource = interaction)
@@ -379,7 +436,13 @@ fun Scrubber(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, modifie
                 }
             }
             .pointerInput(durationMs) {
-                detectTapGestures { offset -> if (durationMs > 0) updatedSeek((offset.x / size.width * durationMs).toLong()) }
+                detectTapGestures { offset ->
+                    if (durationMs >
+                        0
+                    ) {
+                        updatedSeek((offset.x / size.width * durationMs).toLong())
+                    }
+                }
             }
             .pointerInput(durationMs) {
                 detectHorizontalDragGestures(
@@ -387,7 +450,9 @@ fun Scrubber(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, modifie
                         dragging = true
                         dragFraction = (offset.x / size.width).coerceIn(0f, 1f)
                     },
-                    onHorizontalDrag = { change, _ -> dragFraction = (change.position.x / size.width).coerceIn(0f, 1f) },
+                    onHorizontalDrag = { change, _ ->
+                        dragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                    },
                     onDragEnd = {
                         dragging = false
                         if (durationMs > 0) updatedSeek((dragFraction * durationMs).toLong())

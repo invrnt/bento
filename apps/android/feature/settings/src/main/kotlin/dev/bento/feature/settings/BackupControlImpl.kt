@@ -25,7 +25,11 @@ class BackupControlImpl @Inject constructor(
         val policy = backup.policy()
         val status = backup.status()
         val header = BackupHeader.of(on, MediaPermissions.current(context), status, policy)
-        BackupTileState(enabled = on, paused = policy.paused, subtitle = BackupCopy.header(context, header, System.currentTimeMillis()))
+        BackupTileState(
+            enabled = on,
+            paused = policy.paused,
+            subtitle = BackupCopy.header(context, header, System.currentTimeMillis())
+        )
     }
 
     override suspend fun setPaused(paused: Boolean) {

@@ -55,7 +55,11 @@ public fun ListRow(
     enabled: Boolean = true
 ) {
     val c = BentoTheme.colors
-    val container by animateColorAsState(if (selected) c.accentSoft else Color.Transparent, BentoTheme.motion.color(), label = "row")
+    val container by animateColorAsState(
+        if (selected) c.accentSoft else Color.Transparent,
+        BentoTheme.motion.color(),
+        label = "row"
+    )
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier
@@ -85,9 +89,21 @@ public fun ListRow(
     ) {
         if (leading != null) leading()
         Column(Modifier.weight(1f)) {
-            Text(headline, color = c.ink, style = BentoTheme.typography.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                headline,
+                color = c.ink,
+                style = BentoTheme.typography.body,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
             if (supporting != null) {
-                Text(supporting, color = c.inkMuted, style = BentoTheme.typography.metadata, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    supporting,
+                    color = c.inkMuted,
+                    style = BentoTheme.typography.metadata,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         if (trailing != null) trailing()
@@ -104,7 +120,16 @@ public fun SectionHeader(
 ) {
     val c = BentoTheme.colors
     Row(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = if (actionLabel != null) 4.dp else 16.dp),
+        modifier.fillMaxWidth().heightIn(min = 48.dp).padding(
+            start = 16.dp,
+            end = if (actionLabel !=
+                null
+            ) {
+                4.dp
+            } else {
+                16.dp
+            }
+        ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(

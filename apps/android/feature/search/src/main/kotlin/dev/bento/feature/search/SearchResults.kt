@@ -59,11 +59,16 @@ internal fun NoResults(state: SearchState, actions: SearchActions) {
         } else {
             stringResource(StringsR.string.search_empty_title_filters)
         },
-        body = stringResource(if (withFilters) StringsR.string.search_empty_body_filters else StringsR.string.search_empty_body),
+        body = stringResource(
+            if (withFilters) StringsR.string.search_empty_body_filters else StringsR.string.search_empty_body
+        ),
         icon = BentoIcons.Search,
         modifier = Modifier.fillMaxSize().padding(24.dp),
         action = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 if (canSearchEverywhere(state)) {
                     BentoButton(
                         stringResource(StringsR.string.search_empty_everywhere),
@@ -71,7 +76,12 @@ internal fun NoResults(state: SearchState, actions: SearchActions) {
                         variant = BentoButtonVariant.Primary
                     )
                 }
-                if (withFilters) BentoButton(stringResource(StringsR.string.search_empty_remove_filters), actions.onClearFilters)
+                if (withFilters) {
+                    BentoButton(
+                        stringResource(StringsR.string.search_empty_remove_filters),
+                        actions.onClearFilters
+                    )
+                }
             }
         }
     )
@@ -106,12 +116,20 @@ internal fun Results(state: SearchState, actions: SearchActions) {
     }
 }
 
-private fun LazyListScope.group(group: ResultGroup, items: List<SearchItemResponse>, query: String, actions: SearchActions) {
+private fun LazyListScope.group(
+    group: ResultGroup,
+    items: List<SearchItemResponse>,
+    query: String,
+    actions: SearchActions
+) {
     val title = groupTitleRes(group)
     item(key = "header:$group") { SectionHeader(stringResource(title)) }
     if (group == ResultGroup.Photos) {
         item(key = "strip") {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 items(items, key = { "${it.type}:${it.id}" }) { item -> PhotoHit(item, actions) }
             }
         }
@@ -157,7 +175,15 @@ private fun ResultRow(item: SearchItemResponse, query: String, actions: SearchAc
     val reasonText = reasons.map { reasonLabel(it, item, query) }.distinct().joinToString(" · ")
     val snippet = snippetOf(item)
     val typeLabel = resultTypeLabelRes(item)
-    val supporting = listOfNotNull(if (typeLabel != null) stringResource(typeLabel) else resultSubtitle(item)).joinToString()
+    val supporting = listOfNotNull(
+        if (typeLabel !=
+            null
+        ) {
+            stringResource(typeLabel)
+        } else {
+            resultSubtitle(item)
+        }
+    ).joinToString()
     Column(
         Modifier.fillMaxWidth()
     ) {
@@ -189,7 +215,11 @@ private fun ResultRow(item: SearchItemResponse, query: String, actions: SearchAc
                 style = BentoTheme.typography.metadata,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(start = 70.dp, end = 16.dp, bottom = 8.dp).testTag(SNIPPET_TAG)
+                modifier = Modifier.fillMaxWidth().padding(
+                    start = 70.dp,
+                    end = 16.dp,
+                    bottom = 8.dp
+                ).testTag(SNIPPET_TAG)
             )
         }
     }
@@ -201,7 +231,13 @@ const val SNIPPET_TAG = "search-snippet"
 /** The backend's excerpt with its matched ranges in bold ink (the ranges come from the server, not the query). */
 fun snippetText(snippet: Snippet, color: androidx.compose.ui.graphics.Color): AnnotatedString = buildAnnotatedString {
     append(snippet.text)
-    snippet.ranges.forEach { range -> addStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = color), range.first, range.last + 1) }
+    snippet.ranges.forEach { range ->
+        addStyle(
+            SpanStyle(fontWeight = FontWeight.SemiBold, color = color),
+            range.first,
+            range.last + 1
+        )
+    }
 }
 
 @Composable
@@ -222,6 +258,12 @@ fun highlighted(text: String, query: String, color: androidx.compose.ui.graphics
     if (ranges.isEmpty()) return AnnotatedString(text)
     return buildAnnotatedString {
         append(text)
-        ranges.forEach { range -> addStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = color), range.first, range.last + 1) }
+        ranges.forEach { range ->
+            addStyle(
+                SpanStyle(fontWeight = FontWeight.SemiBold, color = color),
+                range.first,
+                range.last + 1
+            )
+        }
     }
 }

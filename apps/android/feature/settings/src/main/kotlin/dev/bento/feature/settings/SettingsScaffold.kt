@@ -46,10 +46,23 @@ fun SettingsPage(
 ) {
     Column(modifier.fillMaxSize().background(BentoTheme.colors.tray)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (onBack != null) 4.dp else 16.dp, end = 16.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(
+                start = if (onBack !=
+                    null
+                ) {
+                    4.dp
+                } else {
+                    16.dp
+                },
+                end = 16.dp
+            ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (onBack != null) BentoIconButton(BentoIcons.ArrowLeft, stringResource(StringsR.string.common_action_back), onBack)
+            if (onBack !=
+                null
+            ) {
+                BentoIconButton(BentoIcons.ArrowLeft, stringResource(StringsR.string.common_action_back), onBack)
+            }
             Text(
                 title,
                 color = BentoTheme.colors.ink,

@@ -45,8 +45,16 @@ android {
         manifestPlaceholders["bentoSiteHost"] = siteHost
         // DeepLinks accepts https links for the host the App Link filter above routes to the app.
         buildConfigField("String", "SITE_HOST", "\"$siteHost\"")
-        buildConfigField("String", "TELEGRAM_API_ID", "\"${providers.gradleProperty("bentoTelegramApiId").getOrElse("")}\"")
-        buildConfigField("String", "TELEGRAM_API_HASH", "\"${providers.gradleProperty("bentoTelegramApiHash").getOrElse("")}\"")
+        buildConfigField(
+            "String",
+            "TELEGRAM_API_ID",
+            "\"${providers.gradleProperty("bentoTelegramApiId").getOrElse("")}\""
+        )
+        buildConfigField(
+            "String",
+            "TELEGRAM_API_HASH",
+            "\"${providers.gradleProperty("bentoTelegramApiHash").getOrElse("")}\""
+        )
         buildConfigField("String", "RELAY_URL", "\"${providers.gradleProperty("bentoRelayUrl").getOrElse("")}\"")
         buildConfigField("String", "SITE_URL", "\"${providers.gradleProperty("bentoSiteUrl").getOrElse("")}\"")
     }
@@ -95,7 +103,8 @@ android {
     }
 
     packaging {
-        // Direct APK distribution (not Play AAB): compress native libs and dex inside the APK (~40-50% smaller download).
+        // Direct APK distribution (not Play AAB): compress native libs and dex inside the APK
+        // (~40-50% smaller download).
         jniLibs.useLegacyPackaging = true
         dex.useLegacyPackaging = true
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/LICENSE*", "/META-INF/*.kotlin_module")
@@ -128,14 +137,18 @@ val verifyReleaseSiteHost = tasks.register("verifyReleaseSiteHost") {
         val placeholder = siteHost.isEmpty() || siteHost == "bento.example" || siteHost.endsWith(".example") ||
             siteHost == "localhost" || !Regex("^[a-z0-9.-]+\\.[a-z]{2,}$").matches(siteHost)
         if (placeholder) {
-            throw GradleException("Release builds need -PbentoSiteHost=<production site host> (got '$siteHost'), SEC-10")
+            throw GradleException(
+                "Release builds need -PbentoSiteHost=<production site host> (got '$siteHost'), SEC-10"
+            )
         }
         if (url.get().trim().removeSuffix("/").lowercase() != "https://$siteHost") {
             throw GradleException("Release builds need -PbentoSiteUrl=https://$siteHost (SEC-10)")
         }
     }
 }
-tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }.configureEach { dependsOn(verifyReleaseSiteHost) }
+tasks.matching {
+    it.name == "packageRelease" || it.name == "bundleRelease"
+}.configureEach { dependsOn(verifyReleaseSiteHost) }
 
 dependencies {
     implementation(project(":core:engine"))

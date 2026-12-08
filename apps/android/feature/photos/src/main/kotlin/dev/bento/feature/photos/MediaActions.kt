@@ -64,7 +64,10 @@ sealed interface MediaEvent {
     /** The trashed items left the current screen (the viewer moves on). */
     data class Trashed(val ids: List<String>) : MediaEvent
 
-    /** Show the plaintext disclosure for [kind]; then [MediaActions.confirmDisclosure] or [MediaActions.cancelDisclosure]. */
+    /**
+     * Show the plaintext disclosure for [kind]; then [MediaActions.confirmDisclosure] or
+     * [MediaActions.cancelDisclosure].
+     */
     data class Disclose(val kind: Disclosure) : MediaEvent
 }
 
@@ -103,7 +106,13 @@ class MediaActions @Inject constructor(
         if (assets.size > 1) {
             send(
                 MediaEvent.Undo(
-                    UiText(if (favorite) StringsR.string.photos_favorites_added else StringsR.string.photos_favorites_removed),
+                    UiText(
+                        if (favorite) {
+                            StringsR.string.photos_favorites_added
+                        } else {
+                            StringsR.string.photos_favorites_removed
+                        }
+                    ),
                     undo
                 )
             )
@@ -142,8 +151,17 @@ class MediaActions @Inject constructor(
     fun favorite(selection: SelectionSnapshot, favorite: Boolean) {
         if (!selection.hasUnloaded) return favorite(selection.explicit, favorite)
         run {
-            val undo = bulk(selection, PhotoBulkRequest(action = if (favorite) PhotoBulkActions.FAVORITE else PhotoBulkActions.UNFAVORITE))
-            sendUndo(UiText(if (favorite) StringsR.string.photos_favorites_added else StringsR.string.photos_favorites_removed), undo)
+            val undo =
+                bulk(
+                    selection,
+                    PhotoBulkRequest(action = if (favorite) PhotoBulkActions.FAVORITE else PhotoBulkActions.UNFAVORITE)
+                )
+            sendUndo(
+                UiText(
+                    if (favorite) StringsR.string.photos_favorites_added else StringsR.string.photos_favorites_removed
+                ),
+                undo
+            )
         }
     }
 
@@ -152,7 +170,15 @@ class MediaActions @Inject constructor(
         run {
             val undo = bulk(selection, PhotoBulkRequest(action = PhotoBulkActions.TRASH))
             send(MediaEvent.Trashed(selection.explicitIds))
-            sendUndo(UiText(StringsR.plurals.photos_trashed_many, listOf(selection.count), plural = true, quantity = selection.count), undo)
+            sendUndo(
+                UiText(
+                    StringsR.plurals.photos_trashed_many,
+                    listOf(selection.count),
+                    plural = true,
+                    quantity = selection.count
+                ),
+                undo
+            )
         }
     }
 
@@ -184,7 +210,10 @@ class MediaActions @Inject constructor(
     /** `Editar fecha y hora` for a selection: shift every capture time, or set them all to one moment. */
     fun editDates(selection: SelectionSnapshot, result: EditDateResult) = run {
         val request = when (result) {
-            is EditDateResult.Shift -> PhotoBulkRequest(action = PhotoBulkActions.SHIFT_DATE, deltaMinutes = result.deltaMinutes.toLong())
+            is EditDateResult.Shift -> PhotoBulkRequest(
+                action = PhotoBulkActions.SHIFT_DATE,
+                deltaMinutes = result.deltaMinutes.toLong()
+            )
 
             is EditDateResult.Set -> PhotoBulkRequest(
                 action = PhotoBulkActions.SET_DATE,
@@ -193,7 +222,15 @@ class MediaActions @Inject constructor(
             )
         }
         val undo = bulk(selection, request)
-        sendUndo(UiText(StringsR.plurals.photos_edit_date_done, listOf(selection.count), plural = true, quantity = selection.count), undo)
+        sendUndo(
+            UiText(
+                StringsR.plurals.photos_edit_date_done,
+                listOf(selection.count),
+                plural = true,
+                quantity = selection.count
+            ),
+            undo
+        )
     }
 
     /**
@@ -205,7 +242,16 @@ class MediaActions @Inject constructor(
             listOf(base.copy(assetIds = selection.explicitIds))
         } else {
             selection.ranges.mapIndexed { i, range ->
-                base.copy(selectionId = range.selectionId, assetIds = if (i == 0) selection.explicitIds else emptyList())
+                base.copy(
+                    selectionId = range.selectionId,
+                    assetIds = if (i ==
+                        0
+                    ) {
+                        selection.explicitIds
+                    } else {
+                        emptyList()
+                    }
+                )
             }
         }
         val undos = requests.map { timeline.bulk(it) }
@@ -253,17 +299,35 @@ class MediaActions @Inject constructor(
 
     fun share(assets: List<AssetResponse>) = runBusy {
         val uris = assets.map { exporter.temporaryCopy(it) }
-        send(MediaEvent.Launch(exporter.shareIntent(uris, assets.map { it.mimeType }), StringsR.string.viewer_chooser_share))
+        send(
+            MediaEvent.Launch(
+                exporter.shareIntent(
+                    uris,
+                    assets.map {
+                        it.mimeType
+                    }
+                ),
+                StringsR.string.viewer_chooser_share
+            )
+        )
     }
 
     fun openWith(asset: AssetResponse) = runBusy {
         send(
-            MediaEvent.Launch(exporter.viewIntent(exporter.temporaryCopy(asset), asset.mimeType), StringsR.string.viewer_chooser_open_with)
+            MediaEvent.Launch(
+                exporter.viewIntent(exporter.temporaryCopy(asset), asset.mimeType),
+                StringsR.string.viewer_chooser_open_with
+            )
         )
     }
 
     fun useAs(asset: AssetResponse) = runBusy {
-        send(MediaEvent.Launch(exporter.attachIntent(exporter.temporaryCopy(asset), asset.mimeType), StringsR.string.viewer_chooser_use_as))
+        send(
+            MediaEvent.Launch(
+                exporter.attachIntent(exporter.temporaryCopy(asset), asset.mimeType),
+                StringsR.string.viewer_chooser_use_as
+            )
+        )
     }
 
     fun saveToPhone(assets: List<AssetResponse>) = runBusy {
@@ -315,6 +379,8 @@ fun rememberLauncher(): (MediaEvent.Launch) -> Unit {
     val resources = androidx.compose.ui.platform.LocalResources.current
     return { event ->
         val title = resources.getString(event.chooserTitle)
-        runCatching { context.startActivity(Intent.createChooser(event.intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        runCatching {
+            context.startActivity(Intent.createChooser(event.intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 }

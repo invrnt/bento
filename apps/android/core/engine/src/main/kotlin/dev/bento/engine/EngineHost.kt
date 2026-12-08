@@ -126,7 +126,13 @@ object DebugOptions {
     }
 
     private fun endpointDir(context: Context): File =
-        if (BuildConfig.ENGINE_BENCHMARK_TOOLS) context.getExternalFilesDir(null) ?: context.noBackupFilesDir else context.noBackupFilesDir
+        if (BuildConfig.ENGINE_BENCHMARK_TOOLS) {
+            context.getExternalFilesDir(
+                null
+            ) ?: context.noBackupFilesDir
+        } else {
+            context.noBackupFilesDir
+        }
 }
 
 /** Starts/stops the MediaStore and conditions observers with the engine and forwards their events. */

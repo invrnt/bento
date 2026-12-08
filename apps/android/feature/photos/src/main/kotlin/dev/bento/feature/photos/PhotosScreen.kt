@@ -145,7 +145,8 @@ fun PhotosRoute(
         val visible = grid.layoutInfo.visibleItemsInfo.any { (it.key as? String) == "asset:${back.assetId}" }
         if (!visible && index >= 0) grid.requestScrollToItem(index + (if (hasTop) 1 else 0))
     }
-    // Recuerdos tap: the timeline reloads exactly at the day's first photo; scroll there (and to its day header) once in.
+    // Recuerdos tap: the timeline reloads exactly at the day's first photo; scroll there (and to its day header)
+    // once in.
     LaunchedEffect(pendingPosition, load == PhotosLoad.Live) {
         val position = pendingPosition ?: return@LaunchedEffect
         if (load != PhotosLoad.Live) return@LaunchedEffect
@@ -276,7 +277,11 @@ fun PhotosContent(
                         it,
                         onClick = if (it.isWaiting) navigation.openBackupSettings else navigation.openAccount,
                         onClickLabel = stringResource(
-                            if (it.isWaiting) StringsR.string.photos_backup_open_settings else StringsR.string.photos_backup_open_activity
+                            if (it.isWaiting) {
+                                StringsR.string.photos_backup_open_settings
+                            } else {
+                                StringsR.string.photos_backup_open_activity
+                            }
                         )
                     )
                 }
@@ -369,7 +374,9 @@ fun PhotosContent(
                                 navigation.openViewer(cell.asset.id, position)
                             },
                             onFavorite = actions?.let { a -> { asset -> a.favorite(listOf(asset), !asset.favorite) } },
-                            onShare = actions?.let { a -> { asset -> a.export(Disclosure.Share) { a.share(listOf(asset)) } } },
+                            onShare = actions?.let { a ->
+                                { asset -> a.export(Disclosure.Share) { a.share(listOf(asset)) } }
+                            },
                             onDelete = actions?.let { a -> { asset -> a.trash(listOf(asset.id)) } },
                             onJump = onJump.takeIf { load == PhotosLoad.Live },
                             onDeleteSelection = actions?.let { a ->
@@ -420,7 +427,16 @@ fun PhotosContent(
                             actions.trash(snapshot)
                             selection.clear()
                         },
-                        move = { sheet = if (snapshot.hasUnloaded) MediaSheet.MoveSelection(snapshot) else MediaSheet.Move(selected) },
+                        move = {
+                            sheet =
+                                if (snapshot.hasUnloaded) {
+                                    MediaSheet.MoveSelection(
+                                        snapshot
+                                    )
+                                } else {
+                                    MediaSheet.Move(selected)
+                                }
+                        },
                         saveToPhone = { actions.export(Disclosure.SaveToPhone) { actions.saveToPhone(selected) } },
                         sendTelegram = { sheet = MediaSheet.Telegram(selected) },
                         editDate = { sheet = MediaSheet.EditDates(snapshot) }
@@ -532,12 +548,21 @@ fun PhotosCardView(card: PhotosCard, navigation: PhotosNavigation, onDismissBack
 @Composable
 private fun backupTitle(progress: BackupLiveProgress): String = when {
     progress.paused -> stringResource(StringsR.string.photos_backup_paused_title)
-    progress.effectivePaused || progress.waitReason == "battery" -> stringResource(StringsR.string.photos_backup_waiting_battery_title)
+
+    progress.effectivePaused || progress.waitReason == "battery" -> stringResource(
+        StringsR.string.photos_backup_waiting_battery_title
+    )
+
     progress.waitReason == "wifi" -> stringResource(StringsR.string.photos_backup_waiting_wifi_title)
+
     progress.waitReason == "charging" -> stringResource(StringsR.string.photos_backup_waiting_charging_title)
+
     progress.waitReason == "offline" -> stringResource(StringsR.string.photos_backup_waiting_offline_title)
+
     progress.waitReason == "thermal" -> stringResource(StringsR.string.photos_backup_waiting_thermal_title)
+
     progress.scanning -> stringResource(StringsR.string.photos_backup_preparing_title)
+
     else -> stringResource(StringsR.string.photos_backup_uploading_title)
 }
 
@@ -553,7 +578,10 @@ private fun backupDetail(progress: BackupLiveProgress): String {
             formatCount(progress.filesTotal)
         )
 
-        progress.totalPending > 0 -> pluralCountResource(StringsR.plurals.photos_backup_remaining, progress.totalPending)
+        progress.totalPending > 0 -> pluralCountResource(
+            StringsR.plurals.photos_backup_remaining,
+            progress.totalPending
+        )
 
         else -> stringResource(StringsR.string.photos_backup_scanning_detail)
     }
@@ -632,7 +660,11 @@ private fun FirstBackupEmptyState(
             Spacer(Modifier.height(4.dp))
             BentoButton(
                 text = stringResource(
-                    if (progress.isWaiting) StringsR.string.photos_backup_action_settings else StringsR.string.photos_backup_action_activity
+                    if (progress.isWaiting) {
+                        StringsR.string.photos_backup_action_settings
+                    } else {
+                        StringsR.string.photos_backup_action_activity
+                    }
                 ),
                 onClick = if (progress.isWaiting) navigation.openBackupSettings else navigation.openAccount,
                 variant = BentoButtonVariant.Primary,
@@ -640,7 +672,11 @@ private fun FirstBackupEmptyState(
             )
             BentoButton(
                 text = stringResource(
-                    if (progress.isWaiting) StringsR.string.photos_backup_action_activity else StringsR.string.photos_backup_action_settings
+                    if (progress.isWaiting) {
+                        StringsR.string.photos_backup_action_activity
+                    } else {
+                        StringsR.string.photos_backup_action_settings
+                    }
                 ),
                 onClick = if (progress.isWaiting) navigation.openAccount else navigation.openBackupSettings,
                 variant = BentoButtonVariant.Secondary,

@@ -65,12 +65,16 @@ class UpdateSignatureTest {
         val sig = key.signature(manifest)
         val cases = listOf(
             """{"schemaVersion":2,"algorithm":"ed25519","signatures":[{"keyId":"${key.keyId}","signature":"$sig"}]}""",
-            """{"schemaVersion":"1","algorithm":"ed25519","signatures":[{"keyId":"${key.keyId}","signature":"$sig"}]}""",
+            """{"schemaVersion":"1","algorithm":"ed25519",""" +
+                """"signatures":[{"keyId":"${key.keyId}","signature":"$sig"}]}""",
             """{"schemaVersion":1,"algorithm":"rsa","signatures":[{"keyId":"${key.keyId}","signature":"$sig"}]}""",
             """{"schemaVersion":1,"algorithm":"ed25519","signatures":[]}""",
-            """{"schemaVersion":1,"algorithm":"ed25519","signatures":[{"keyId":"${key.keyId}","signature":"$sig","x":1}]}""",
-            """{"schemaVersion":1,"algorithm":"ed25519","extra":true,"signatures":[{"keyId":"${key.keyId}","signature":"$sig"}]}""",
-            """{"schemaVersion":1,"algorithm":"ed25519","signatures":[{"keyId":"${key.keyId.uppercase()}","signature":"$sig"}]}""",
+            """{"schemaVersion":1,"algorithm":"ed25519",""" +
+                """"signatures":[{"keyId":"${key.keyId}","signature":"$sig","x":1}]}""",
+            """{"schemaVersion":1,"algorithm":"ed25519","extra":true,""" +
+                """"signatures":[{"keyId":"${key.keyId}","signature":"$sig"}]}""",
+            """{"schemaVersion":1,"algorithm":"ed25519",""" +
+                """"signatures":[{"keyId":"${key.keyId.uppercase()}","signature":"$sig"}]}""",
             "not json",
             ""
         )

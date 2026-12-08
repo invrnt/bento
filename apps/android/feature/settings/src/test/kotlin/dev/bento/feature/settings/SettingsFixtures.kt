@@ -20,7 +20,11 @@ class FakePrefsStore : DataStore<Preferences> {
 }
 
 /** Permissions and MediaStore of a fake phone; [access] can change between calls ("revoked later"). */
-class FakePhoneMedia(var access: MediaAccess = MediaAccess.Denied, var location: Boolean = true, var visible: Int = 12) : PhoneMedia {
+class FakePhoneMedia(
+    var access: MediaAccess = MediaAccess.Denied,
+    var location: Boolean = true,
+    var visible: Int = 12
+) : PhoneMedia {
     val present = mutableSetOf("101", "102", "103")
     var transfers = 0
     var accessEvents = 0
@@ -67,7 +71,9 @@ object SettingsFixtures {
         recommended: Boolean = kind == "camera",
         isNew: Boolean = false
     ) = """{"kind":"media_store","path":"media_store:${bucket ?: "camera"}","label":"$label",""" +
-        """"bucket_id":${bucket?.let { "\"$it\"" } ?: "null"},"bucket_kind":"$kind","count":$count,"size_bytes":$size,""" +
+        """"bucket_id":${bucket?.let {
+            "\"$it\""
+        } ?: "null"},"bucket_kind":"$kind","count":$count,"size_bytes":$size,""" +
         """"recommended":$recommended,"is_new":$isNew}"""
 
     val BUCKETS = """{"items":[
@@ -76,20 +82,42 @@ object SettingsFixtures {
         ${suggestion("b_wa", "WhatsApp Images", "messaging", 300)},
         {"path":"/home/x","label":"Desktop","kind":"folder"}]}"""
 
-    fun source(id: String, bucket: String, enabled: Boolean = true, pending: Int = 0, sinceMs: Long? = null, kind: String = "camera") =
-        """{"id":"$id","kind":"media_store","bucket_id":"$bucket","bucket_kind":"$kind","label":"$bucket","path":"media_store:$bucket",""" +
-            """"enabled":$enabled,"state":"idle","files_total":0,"files_done":0,"files_pending":$pending,"bytes_pending":0,""" +
+    fun source(
+        id: String,
+        bucket: String,
+        enabled: Boolean = true,
+        pending: Int = 0,
+        sinceMs: Long? = null,
+        kind: String = "camera"
+    ) =
+        """{"id":"$id","kind":"media_store","bucket_id":"$bucket","bucket_kind":"$kind","label":"$bucket",""" +
+            """"path":"media_store:$bucket",""" +
+            """"enabled":$enabled,"state":"idle","files_total":0,"files_done":0,"files_pending":$pending,""" +
+            """"bytes_pending":0,""" +
             """"one_shot":false,"since_ms":${sinceMs ?: "null"},"error":null,"last_scan_at":null}"""
 
     fun status(pending: Int = 0, waiting: String = "{}", last: String? = "2026-11-24T09:57:00+00:00") =
-        """{"pending":$pending,"waiting":$waiting,"uploaded_today":0,"last_backup_at":${last?.let { "\"$it\"" } ?: "null"},
+        """{"pending":$pending,"waiting":$waiting,"uploaded_today":0,"last_backup_at":${last?.let {
+            "\"$it\""
+        } ?: "null"},
         "partial_access":false,"location_access":true}"""
 
-    fun policy(paused: Boolean = false, effective: Boolean = paused, cameraAuto: Boolean = true, includeVideos: Boolean = true) =
-        """{"paused":$paused,"pause_on_battery":true,"on_battery":false,"effective_paused":$effective,"bandwidth_limit_kbps":0,""" +
+    fun policy(
+        paused: Boolean = false,
+        effective: Boolean = paused,
+        cameraAuto: Boolean = true,
+        includeVideos: Boolean = true
+    ) =
+        """{"paused":$paused,"pause_on_battery":true,"on_battery":false,"effective_paused":$effective,""" +
+            """"bandwidth_limit_kbps":0,""" +
             """"camera_auto":$cameraAuto,"include_videos":$includeVideos}"""
 
-    fun values(revision: Int = 3, wifiOnly: Boolean = true, videosOnMetered: Boolean = false, charging: Boolean = false) = """{"revision":$revision,
+    fun values(
+        revision: Int = 3,
+        wifiOnly: Boolean = true,
+        videosOnMetered: Boolean = false,
+        charging: Boolean = false
+    ) = """{"revision":$revision,
         "values":{"backup_wifi_only":{"value":$wifiOnly,"source":"default","locked":false,"apply_mode":"live"},
         "backup_videos_on_metered":{"value":$videosOnMetered,"source":"default","locked":false,"apply_mode":"live"},
         "backup_only_charging":{"value":$charging,"source":"default","locked":false,"apply_mode":"live"},
@@ -111,5 +139,7 @@ object SettingsFixtures {
 
     fun backup(api: FakeApiTransport) = BackupRepository(api.endpoints(), Invalidations())
 
-    fun phoneSettings(api: FakeApiTransport) = PhoneSettingsRepository(SettingsRepository(api.endpoints(), Invalidations()))
+    fun phoneSettings(api: FakeApiTransport) = PhoneSettingsRepository(
+        SettingsRepository(api.endpoints(), Invalidations())
+    )
 }

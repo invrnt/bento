@@ -29,7 +29,10 @@ public object BentoFormat {
     )
 
     /** A count with the locale's grouping: `18.000` (es), `18,000` (en). */
-    public fun count(value: Number, locale: Locale): String = NumberFormat.getInstance(ULocale.forLocale(locale)).format(value)
+    public fun count(
+        value: Number,
+        locale: Locale
+    ): String = NumberFormat.getInstance(ULocale.forLocale(locale)).format(value)
 
     /** A count with the [resources]' locale, for code outside composition (notifications, workers). */
     public fun count(resources: Resources, value: Number): String = count(value, resources.configuration.locales[0])

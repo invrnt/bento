@@ -252,7 +252,11 @@ fun AlbumCard(album: AlbumResponse, onClick: () -> Unit, modifier: Modifier = Mo
     Column(
         modifier
             .clip(BentoShapes.lg)
-            .clickable(onClickLabel = stringResource(StringsR.string.collections_album_open), role = Role.Button, onClick = onClick)
+            .clickable(
+                onClickLabel = stringResource(StringsR.string.collections_album_open),
+                role = Role.Button,
+                onClick = onClick
+            )
             .padding(4.dp)
             .testTag(CollectionsTestTags.album(album.id))
             .semantics(mergeDescendants = true) {}
@@ -274,9 +278,16 @@ fun AlbumCard(album: AlbumResponse, onClick: () -> Unit, modifier: Modifier = Mo
     }
 }
 
-/** Top bar for collection sub-pages: back, title, optional actions (thumb-first: primary actions stay at the bottom). */
+/**
+ * Top bar for collection sub-pages: back, title, optional actions (thumb-first: primary actions stay at the bottom).
+ */
 @Composable
-fun CollectionTopBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+fun CollectionTopBar(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
     val c = BentoTheme.colors
     Row(
         modifier

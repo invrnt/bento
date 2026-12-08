@@ -59,7 +59,14 @@ public fun BentoMediaTheme(reducedMotion: Boolean? = null, content: @Composable 
             sunken = BentoTokens.media
         )
     }
-    BentoThemeImpl(colors, BentoTokens.DarkShadows, dark = true, media = true, reducedMotion = reducedMotion, content = content)
+    BentoThemeImpl(
+        colors,
+        BentoTokens.DarkShadows,
+        dark = true,
+        media = true,
+        reducedMotion = reducedMotion,
+        content = content
+    )
 }
 
 @Composable
@@ -75,7 +82,9 @@ private fun BentoThemeImpl(
     val systemReduced = rememberSystemReducedMotion()
     val motion = remember(reducedMotion, systemReduced) { BentoMotion(reduced = reducedMotion ?: systemReduced) }
     val selection =
-        remember(colors) { TextSelectionColors(handleColor = colors.accent, backgroundColor = colors.accent.copy(alpha = 0.28f)) }
+        remember(colors) {
+            TextSelectionColors(handleColor = colors.accent, backgroundColor = colors.accent.copy(alpha = 0.28f))
+        }
     MaterialTheme(colorScheme = scheme, typography = BentoTypography.Default.material, shapes = BentoShapes.material) {
         CompositionLocalProvider(
             LocalBentoColors provides colors,
@@ -130,7 +139,8 @@ public object BentoShapes {
     public val lg: RoundedCornerShape = RoundedCornerShape(BentoTokens.Radius.lg)
     public val xl: RoundedCornerShape = RoundedCornerShape(BentoTokens.Radius.xl)
     public val hero: RoundedCornerShape = RoundedCornerShape(BentoTokens.Radius.xxl)
-    public val sheet: RoundedCornerShape = RoundedCornerShape(topStart = BentoTokens.Radius.xl, topEnd = BentoTokens.Radius.xl)
+    public val sheet: RoundedCornerShape =
+        RoundedCornerShape(topStart = BentoTokens.Radius.xl, topEnd = BentoTokens.Radius.xl)
     public val full: RoundedCornerShape = RoundedCornerShape(percent = 50)
 
     internal val material: Shapes = Shapes(

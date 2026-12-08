@@ -110,7 +110,11 @@ internal fun rememberSystemReducedMotion(): Boolean {
                 reduced = isAnimationDisabled(resolver)
             }
         }
-        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+        resolver.registerContentObserver(
+            Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+            false,
+            observer
+        )
         onDispose { resolver.unregisterContentObserver(observer) }
     }
     return reduced

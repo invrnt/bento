@@ -28,7 +28,12 @@ internal val recoveryKitSlot: RecoveryKitSlot = { request, modifier ->
 }
 
 internal val recoveryEntrySlot: RecoveryEntrySlot = { request, modifier ->
-    RecoveryEntryScreen(onUnlocked = request.onUnlocked, modifier = modifier, onBack = request.onBack, camera = request.camera)
+    RecoveryEntryScreen(
+        onUnlocked = request.onUnlocked,
+        modifier = modifier,
+        onBack = request.onBack,
+        camera = request.camera
+    )
 }
 
 internal val telegramSignInSlot: TelegramSignInSlot = { request, modifier ->

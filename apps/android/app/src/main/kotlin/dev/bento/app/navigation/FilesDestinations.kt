@@ -11,7 +11,9 @@ internal fun FilesDestination(navigator: Navigator, key: Route.Files) {
         folderId = key.folderId,
         onOpenViewer = { navigator.navigate(Route.Viewer(it)) },
         onOpenDocument = { navigator.navigate(Route.Document(it)) },
-        onSearch = { folderId, folderName -> navigator.navigate(Route.Search(folderId = folderId, folderName = folderName)) },
+        onSearch = { folderId, folderName ->
+            navigator.navigate(Route.Search(folderId = folderId, folderName = folderName))
+        },
         onAccount = { navigator.navigate(Route.Activity) },
         // The real status avatar opening Cuenta y actividad.
         avatar = { AccountAvatarFor(navigator) }

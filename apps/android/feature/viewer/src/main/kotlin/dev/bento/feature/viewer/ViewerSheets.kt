@@ -43,7 +43,9 @@ internal fun infoCallbacks(navigation: ViewerNavigation, onRename: () -> Unit, o
         onOpenFolder = navigation.openFolder,
         onOpenMaps = { lat, lng ->
             val uri = Uri.parse("geo:$lat,$lng?q=$lat,$lng")
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
         },
         onOpenActivity = navigation.openActivity,
         onEditDate = onEditDate

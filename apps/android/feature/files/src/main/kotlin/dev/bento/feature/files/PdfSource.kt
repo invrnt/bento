@@ -59,7 +59,11 @@ class AndroidPdfSource(private val file: File, private val onClose: (File) -> Un
         lock.withLock {
             renderer.openPage(page).use { pdfPage ->
                 val width = widthPx.coerceIn(MIN_WIDTH, MAX_WIDTH)
-                val height = (width * pdfPage.height.toFloat() / pdfPage.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+                val height = (
+                    width * pdfPage.height.toFloat() / pdfPage.width.coerceAtLeast(
+                        1
+                    )
+                    ).toInt().coerceAtLeast(1)
                 createBitmap(width, height).also { bitmap ->
                     bitmap.eraseColor(Color.WHITE)
                     pdfPage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)

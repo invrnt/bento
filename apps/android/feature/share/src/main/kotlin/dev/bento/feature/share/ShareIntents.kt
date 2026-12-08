@@ -34,7 +34,9 @@ object ShareIntents {
 
     fun parse(intent: Intent?): SharePayload {
         if (intent == null) return SharePayload()
-        val shortcut = intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID)?.takeIf { it.startsWith(SHORTCUT_PREFIX) }
+        val shortcut = intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID)?.takeIf {
+            it.startsWith(SHORTCUT_PREFIX)
+        }
             ?.removePrefix(SHORTCUT_PREFIX)?.ifEmpty { null }
         val declared = intent.type
         val items = when (intent.action) {
@@ -42,17 +44,35 @@ object ShareIntents {
             Intent.ACTION_SEND_MULTIPLE -> streams(intent)
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             else -> emptyList()
-        }.filter(::acceptable).distinct().map { SharedItem(it.toString(), declared?.takeUnless { type -> type.endsWith("/*") }) }
-        val text = if (intent.action == Intent.ACTION_SEND) intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() else null
-        return SharePayload(items, text?.takeIf { it.isNotBlank() }, intent.getStringExtra(Intent.EXTRA_SUBJECT), shortcut)
+        }.filter(::acceptable).distinct().map {
+            SharedItem(it.toString(), declared?.takeUnless { type -> type.endsWith("/*") })
+        }
+        val text = if (intent.action ==
+            Intent.ACTION_SEND
+        ) {
+            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+        } else {
+            null
+        }
+        return SharePayload(
+            items,
+            text?.takeIf {
+                it.isNotBlank()
+            },
+            intent.getStringExtra(Intent.EXTRA_SUBJECT),
+            shortcut
+        )
     }
 
-    private fun stream(intent: Intent): Uri? = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-        ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+    private fun stream(intent: Intent): Uri? =
+        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
 
     private fun streams(intent: Intent): List<Uri> {
         val extras = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-        val clip = intent.clipData?.let { clip -> (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } }.orEmpty()
+        val clip = intent.clipData?.let { clip ->
+            (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        }.orEmpty()
         return extras.ifEmpty { clip }
     }
 
@@ -81,7 +101,13 @@ class ResolverDescriber(private val resolver: ContentResolver) : ContentDescribe
         return try {
             var name: String? = null
             var size: Long? = null
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            resolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null,
+                null,
+                null
+            )?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)

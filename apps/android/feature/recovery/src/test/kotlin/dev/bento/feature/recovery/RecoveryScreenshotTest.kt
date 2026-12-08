@@ -44,7 +44,8 @@ class RecoveryScreenshotTest {
     @Test
     @Config(qualifiers = BentoScreenshots.LANDSCAPE_QUALIFIERS)
     fun kitFirstRunLandscape() = BentoScreenshots.captureLandscape(compose, "screenshots", "kit-firstrun") {
-        RecoveryKitContent(RecoveryKitUi(code, KitOccasion.FirstRun), {}, {}, {}, {}, {}, onLater = {}, typed = TextFieldState(""))
+        RecoveryKitContent(RecoveryKitUi(code, KitOccasion.FirstRun), {
+        }, {}, {}, {}, {}, onLater = {}, typed = TextFieldState(""))
     }
 
     @Test fun kitCopied() = kit(RecoveryKitUi(code, KitOccasion.FirstRun, notice = KitNotice.Copied))
@@ -61,7 +62,8 @@ class RecoveryScreenshotTest {
     }
 
     @Test fun entryChecksum() = shot("entry-checksum") {
-        RecoveryEntryContent(RecoveryEntryState(error = UnlockError.Checksum), null, {}, {}, code = TextFieldState(code.dropLast(1) + "X"))
+        RecoveryEntryContent(RecoveryEntryState(error = UnlockError.Checksum), null, {
+        }, {}, code = TextFieldState(code.dropLast(1) + "X"))
     }
 
     @Test fun entryFailed() = shot("entry-failed") {
@@ -70,17 +72,26 @@ class RecoveryScreenshotTest {
 
     @Test fun entryScanRationale() = shot("entry-scan-rationale") {
         RecoveryEntryContent(RecoveryEntryState(), null, {
-        }, {}, initiallyScanning = true, scanner = { QrScannerPanel({}, { true }, camera = {}, access = CameraAccess.Unknown) })
+        }, {
+        }, initiallyScanning = true, scanner = {
+            QrScannerPanel({}, { true }, camera = {}, access = CameraAccess.Unknown)
+        })
     }
 
     @Test fun entryScanDenied() = shot("entry-scan-denied") {
         RecoveryEntryContent(RecoveryEntryState(), null, {
-        }, {}, initiallyScanning = true, scanner = { QrScannerPanel({}, { true }, camera = {}, access = CameraAccess.Denied) })
+        }, {
+        }, initiallyScanning = true, scanner = {
+            QrScannerPanel({}, { true }, camera = {}, access = CameraAccess.Denied)
+        })
     }
 
     @Test fun entryScanning() = shot("entry-scanning") {
         RecoveryEntryContent(RecoveryEntryState(), null, {
-        }, {}, initiallyScanning = true, scanner = { QrScannerPanel({}, { true }, camera = {}, access = CameraAccess.Granted) })
+        }, {
+        }, initiallyScanning = true, scanner = {
+            QrScannerPanel({}, { true }, camera = {}, access = CameraAccess.Granted)
+        })
     }
 
     @Test fun manageSaved() = shot("manage-saved") {
@@ -95,13 +106,16 @@ class RecoveryScreenshotTest {
         RecoveryManageContent(RecoveryManageState(loading = false, status = KitStatus.Stale), {}, {}, {}, {}, {})
     }
 
-    @Test fun manageLoading() = shot("manage-loading") { RecoveryManageContent(RecoveryManageState(), {}, {}, {}, {}, {}) }
+    @Test fun manageLoading() = shot("manage-loading") {
+        RecoveryManageContent(RecoveryManageState(), {}, {}, {}, {}, {})
+    }
 
     @Test fun manageError() = shot("manage-error") {
         RecoveryManageContent(RecoveryManageState(loading = false, loadFailed = true), {}, {}, {}, {}, {})
     }
 
     @Test fun manageRotateFailed() = shot("manage-rotate-failed") {
-        RecoveryManageContent(RecoveryManageState(loading = false, status = KitStatus.Saved, rotateFailed = true), {}, {}, {}, {}, {})
+        RecoveryManageContent(RecoveryManageState(loading = false, status = KitStatus.Saved, rotateFailed = true), {
+        }, {}, {}, {}, {})
     }
 }

@@ -34,12 +34,22 @@ class ManifestParserTest {
     @Test
     fun signatureIsCheckedBeforeContent() {
         val manifest = manifestJson()
-        assertEquals(ManifestVerdict.Rejected(UpdateFailure.Signature), evaluate(manifest, TestKey().document(manifest)))
+        assertEquals(
+            ManifestVerdict.Rejected(UpdateFailure.Signature),
+            evaluate(manifest, TestKey().document(manifest))
+        )
         val tampered = manifest.decodeToString().replace("\"size\": 1234", "\"size\": 99").toByteArray()
         assertEquals(ManifestVerdict.Rejected(UpdateFailure.Signature), evaluate(tampered, key.document(manifest)))
         assertEquals(
             ManifestVerdict.Rejected(UpdateFailure.Signature),
-            ManifestParser.evaluate(manifest, key.document(manifest), emptyList(), installed120, "invrnt/bento", "1.3.0")
+            ManifestParser.evaluate(
+                manifest,
+                key.document(manifest),
+                emptyList(),
+                installed120,
+                "invrnt/bento",
+                "1.3.0"
+            )
         )
     }
 
@@ -67,12 +77,17 @@ class ManifestParserTest {
 
     @Test
     fun loopbackHttpOnlyForTheDryRunFeed() {
-        val local = manifestJson(url = "http://127.0.0.1:8799/download/android-v1.3.0/bento-android-1.3.0-universal.apk")
+        val local =
+            manifestJson(url = "http://127.0.0.1:8799/download/android-v1.3.0/bento-android-1.3.0-universal.apk")
         assertEquals(ManifestVerdict.Rejected(UpdateFailure.Manifest), evaluate(local))
         assertTrue(evaluate(local, loopback = true) is ManifestVerdict.Newer)
         assertFalse(ManifestParser.isAllowedDownloadUrl("http://10.0.2.2/a.apk", "a.apk", allowLoopbackHttp = true))
-        assertFalse(ManifestParser.isAllowedDownloadUrl("https://u:p@github.com/a.apk", "a.apk", allowLoopbackHttp = false))
-        assertFalse(ManifestParser.isAllowedDownloadUrl("https://github.com/a.apk?x=1", "a.apk", allowLoopbackHttp = false))
+        assertFalse(
+            ManifestParser.isAllowedDownloadUrl("https://u:p@github.com/a.apk", "a.apk", allowLoopbackHttp = false)
+        )
+        assertFalse(
+            ManifestParser.isAllowedDownloadUrl("https://github.com/a.apk?x=1", "a.apk", allowLoopbackHttp = false)
+        )
     }
 
     @Test

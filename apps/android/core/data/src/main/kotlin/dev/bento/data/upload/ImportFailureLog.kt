@@ -14,12 +14,15 @@ import kotlinx.serialization.json.Json
 data class ImportFailure(val name: String, val reason: String, val atMs: Long)
 
 /**
- * Failed and interrupted imports, persisted on this phone (`filesDir/bento/imports/`). The backend keeps import progress
- * per process only, so a batch still in the [journal] when the process starts again was interrupted by a process death:
- * its items are reported here as [REASON_INTERRUPTED] (the share grant died with the process; sharing again works).
- * Read by Cuenta y actividad through [entries]; never holds content, only sanitized names.
+ * Failed and interrupted imports, persisted on this phone (`filesDir/bento/imports/`). The backend keeps import
+ * progress per process only, so a batch still in the [journal] when the process starts again was interrupted by a
+ * process death: its items are reported here as [REASON_INTERRUPTED] (the share grant died with the process; sharing
+ * again works). Read by Cuenta y actividad through [entries]; never holds content, only sanitized names.
  */
-class ImportFailureLog(private val directory: File, private val clock: () -> Long = System::currentTimeMillis) : UploadFailures {
+class ImportFailureLog(
+    private val directory: File,
+    private val clock: () -> Long = System::currentTimeMillis
+) : UploadFailures {
     @Serializable
     private data class JournalEntry(val id: String, val names: List<String>)
 
@@ -73,7 +76,9 @@ class ImportFailureLog(private val directory: File, private val clock: () -> Lon
     private fun readJournal() = read(journalFile, ListSerializer(JournalEntry.serializer())).orEmpty()
 
     private fun <T> read(file: File, serializer: kotlinx.serialization.KSerializer<T>): T? =
-        file.takeIf { it.exists() }?.let { runCatching { json.decodeFromString(serializer, it.readText()) }.getOrNull() }
+        file.takeIf {
+            it.exists()
+        }?.let { runCatching { json.decodeFromString(serializer, it.readText()) }.getOrNull() }
 
     private fun <T> write(file: File, serializer: kotlinx.serialization.KSerializer<T>, value: T) {
         directory.mkdirs()

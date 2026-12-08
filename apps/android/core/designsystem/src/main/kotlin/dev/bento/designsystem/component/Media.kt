@@ -102,13 +102,20 @@ public fun Thumbnail(
         if (hasImage) {
             alpha.animateTo(
                 1f,
-                tween(if (motion.reduced) BentoTokens.Duration.fast else BentoTokens.Duration.base, easing = BentoTokens.Easing.easeOut)
+                tween(
+                    if (motion.reduced) BentoTokens.Duration.fast else BentoTokens.Duration.base,
+                    easing = BentoTokens.Easing.easeOut
+                )
             )
         } else {
             alpha.snapTo(0f)
         }
     }
-    val inset by animateFloatAsState(if (selected) 1f else 0f, if (motion.reduced) snap() else motion.state(), label = "thumb-select")
+    val inset by animateFloatAsState(
+        if (selected) 1f else 0f,
+        if (motion.reduced) snap() else motion.state(),
+        label = "thumb-select"
+    )
     val insetPx = 8.dp
     val radius = 12.dp
 
@@ -215,7 +222,11 @@ public fun VideoBadge(duration: String?, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         BentoIcon(BentoIcons.Play, contentDescription = null, tint = c.white, size = 12.dp)
-        if (duration != null) Text(duration, color = c.white, style = BentoTheme.typography.badge.copy(fontFeatureSettings = "tnum"))
+        if (duration !=
+            null
+        ) {
+            Text(duration, color = c.white, style = BentoTheme.typography.badge.copy(fontFeatureSettings = "tnum"))
+        }
     }
 }
 
@@ -224,7 +235,12 @@ public fun VideoBadge(duration: String?, modifier: Modifier = Modifier) {
  * in the current content color otherwise.
  */
 @Composable
-public fun BentoFavorite(favorite: Boolean, modifier: Modifier = Modifier, size: Dp = BentoIconSize.Standard, onMedia: Boolean = false) {
+public fun BentoFavorite(
+    favorite: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = BentoIconSize.Standard,
+    onMedia: Boolean = false
+) {
     val c = BentoTheme.colors
     BentoIcon(
         icon = if (favorite) BentoIcons.HeartFilled else BentoIcons.Heart,
@@ -355,11 +371,19 @@ internal fun FloatingActionBarContent(
             Box(Modifier.weight(1f))
         }
         actions.take(4).forEach { action ->
-            BentoIconButton(action.icon, action.label, action.onClick, tint = if (action.destructive) c.dangerInk else c.ink)
+            BentoIconButton(
+                action.icon,
+                action.label,
+                action.onClick,
+                tint = if (action.destructive) c.dangerInk else c.ink
+            )
         }
         if (overflow.isNotEmpty()) {
             Box {
-                BentoIconButton(BentoIcons.EllipsisVertical, stringResource(StringsR.string.ds_more_options), { menu = true })
+                BentoIconButton(BentoIcons.EllipsisVertical, stringResource(StringsR.string.ds_more_options), {
+                    menu =
+                        true
+                })
                 DropdownMenu(
                     expanded = menu,
                     onDismissRequest = { menu = false },

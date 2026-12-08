@@ -15,7 +15,14 @@ import kotlinx.coroutines.runBlocking
 enum class ThemeChoice { System, Light, Dark }
 
 /** App lock timeouts of product/android.md §9 (after the app leaves the screen). */
-enum class LockTimeout(val millis: Long) { Immediately(0), OneMinute(60_000), FiveMinutes(300_000), FifteenMinutes(900_000) }
+enum class LockTimeout(
+    val millis: Long
+) {
+    Immediately(0),
+    OneMinute(60_000),
+    FiveMinutes(300_000),
+    FifteenMinutes(900_000)
+}
 
 /** Purely local settings (architecture/android-runtime.md §8: DataStore); everything else lives in the backend. */
 data class LocalPrefs(
@@ -36,7 +43,9 @@ data class LocalPrefs(
 
 /** DataStore-backed [LocalPrefs]; [current] is a one-time blocking read for the first frame (theme, lock). */
 class LocalSettings(private val store: DataStore<Preferences>) {
-    val prefs: Flow<LocalPrefs> = store.data.catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }.map(::read)
+    val prefs: Flow<LocalPrefs> = store.data.catch {
+        emit(androidx.datastore.preferences.core.emptyPreferences())
+    }.map(::read)
 
     fun current(): LocalPrefs = runBlocking { prefs.first() }
 
@@ -58,7 +67,8 @@ class LocalSettings(private val store: DataStore<Preferences>) {
     private fun read(prefs: Preferences) = LocalPrefs(
         theme = prefs[THEME]?.let { runCatching { ThemeChoice.valueOf(it) }.getOrNull() } ?: ThemeChoice.System,
         lockEnabled = prefs[LOCK] ?: false,
-        lockTimeout = prefs[LOCK_TIMEOUT]?.let { runCatching { LockTimeout.valueOf(it) }.getOrNull() } ?: LockTimeout.Immediately,
+        lockTimeout =
+            prefs[LOCK_TIMEOUT]?.let { runCatching { LockTimeout.valueOf(it) }.getOrNull() } ?: LockTimeout.Immediately,
         hideInRecents = prefs[HIDE_RECENTS] ?: true,
         language = prefs[LANGUAGE].orEmpty(),
         locationNoticeShown = prefs[LOCATION_NOTICE] ?: false,

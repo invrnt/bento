@@ -17,8 +17,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-private fun photoJson(id: String, favorite: Boolean = false, rotation: Int = 0, takenLocal: String? = "2026-03-10T21:30:00") =
-    """{"id":"$id","filename":"$id.jpg","kind":"photo","mime_type":"image/jpeg","mode":"photos","processing_state":"ready",""" +
+private fun photoJson(
+    id: String,
+    favorite: Boolean = false,
+    rotation: Int = 0,
+    takenLocal: String? = "2026-03-10T21:30:00"
+) =
+    """{"id":"$id","filename":"$id.jpg","kind":"photo","mime_type":"image/jpeg",""" +
+        """"mode":"photos","processing_state":"ready",""" +
         """"sha256":"x","size_bytes":10,"created_at":"2026-03-11T02:30:00Z","favorite":$favorite,"folder_id":null,""" +
         """"rotation":$rotation,"taken_local":${takenLocal?.let { "\"$it\"" } ?: "null"},"taken_offset_min":-300,""" +
         """"updated_at":"2026-03-11T02:30:00Z"}"""
@@ -63,7 +69,8 @@ class TimelineFilterTest {
 class InvalidationsCoalescingTest {
     @Test
     fun `timeline topics are coalesced to one per window, others pass at once`() = runTest {
-        val invalidations = Invalidations(backgroundScope, timelineWindowMs = 2_000, clock = { testScheduler.currentTime })
+        val invalidations =
+            Invalidations(backgroundScope, timelineWindowMs = 2_000, clock = { testScheduler.currentTime })
         val seen = mutableListOf<Set<Topic>>()
         backgroundScope.launch { invalidations.topics.collect { seen += it } }
         testScheduler.runCurrent()
@@ -110,7 +117,12 @@ class PhotoTimelineRepositoryTest {
     private val transport = FakeApiTransport()
     private val invalidations = Invalidations()
 
-    private fun repository(scope: CoroutineScope) = TimelineRepository(transport.endpoints(), invalidations, UiCache(temp.root, "1"), scope)
+    private fun repository(scope: CoroutineScope) = TimelineRepository(
+        transport.endpoints(),
+        invalidations,
+        UiCache(temp.root, "1"),
+        scope
+    )
 
     @Test
     fun `a filtered positional timeline sends its filter to both endpoints and is never UI cached`() = runTest {
@@ -120,7 +132,11 @@ class PhotoTimelineRepositoryTest {
         val keys = repo.positionalTimeline(TimelineFilter.Album("al1")).asSnapshot().map { it.key }
         assertEquals(listOf("day:2026-03-10", "asset:a", "asset:b"), keys)
         assertEquals("album:al1", transport.calls.first { it.path == "/api/photos/timeline/index" }.query["filter"])
-        assertTrue(transport.calls.filter { it.path == "/api/photos/timeline" }.all { it.query["filter"] == "album:al1" })
+        assertTrue(
+            transport.calls.filter {
+                it.path == "/api/photos/timeline"
+            }.all { it.query["filter"] == "album:al1" }
+        )
         assertEquals(2, repo.layoutOf(TimelineFilter.Album("al1")).value.total)
         assertNull("only Todas fills the first-screen cache", repo.cachedFirstScreen())
 
@@ -157,7 +173,10 @@ class PhotoTimelineRepositoryTest {
         val selection = repository(backgroundScope).select(TimelineFilter.Favorites, from, to)
         assertEquals("sel_1", selection.selectionId)
         assertEquals(42L, selection.count)
-        assertEquals("""{"filter":"favorites","from_local":"2026-03","to_local":"2026-02"}""", transport.calls.last().body)
+        assertEquals(
+            """{"filter":"favorites","from_local":"2026-03","to_local":"2026-02"}""",
+            transport.calls.last().body
+        )
     }
 
     @Test
@@ -166,7 +185,10 @@ class PhotoTimelineRepositoryTest {
         transport.on("POST /api/photos/bulk") { """{"count":2}""" }
         val repo = repository(backgroundScope)
         val undo = repo.bulk(PhotoBulkRequest(action = PhotoBulkActions.FAVORITE, assetIds = listOf("a")))
-        val photos = repo.timeline().asSnapshot().filterIsInstance<TimelineEntry.Photo>().associate { it.asset.id to it.asset.favorite }
+        val photos = repo.timeline().asSnapshot().filterIsInstance<TimelineEntry.Photo>().associate {
+            it.asset.id to
+                it.asset.favorite
+        }
         assertEquals(mapOf("a" to true, "b" to false), photos)
         assertTrue(undo.canUndo)
         undo.undo()
@@ -176,7 +198,9 @@ class PhotoTimelineRepositoryTest {
     @Test
     fun `trashing a selection waits for the server and cannot be undone`() = runTest {
         transport.on("POST /api/photos/bulk") { """{"count":300}""" }
-        val undo = repository(backgroundScope).bulk(PhotoBulkRequest(action = PhotoBulkActions.TRASH, selectionId = "sel_1"))
+        val undo = repository(
+            backgroundScope
+        ).bulk(PhotoBulkRequest(action = PhotoBulkActions.TRASH, selectionId = "sel_1"))
         assertFalse(undo.canUndo)
         undo.undo()
         assertEquals(1, transport.calls.size)
@@ -190,7 +214,10 @@ class PhotoTimelineRepositoryTest {
             PhotoBulkRequest(action = PhotoBulkActions.SHIFT_DATE, selectionId = "sel_1", deltaMinutes = 60)
         )
         undo.undo()
-        assertEquals("""{"action":"shift_date","delta_minutes":-60,"selection_id":"sel_1"}""", transport.calls.last().body)
+        assertEquals(
+            """{"action":"shift_date","delta_minutes":-60,"selection_id":"sel_1"}""",
+            transport.calls.last().body
+        )
     }
 
     @Test
@@ -212,7 +239,10 @@ class PhotoTimelineRepositoryTest {
     fun `editDate sends the local time and undo restores the previous one`() = runTest {
         transport.on("GET /api/photos/a") { photoJson("a") }
         transport.on("PATCH /api/photos/a/date") { call ->
-            photoJson("a", takenLocal = if (call.body!!.contains("2020")) "2020-01-01T10:00:00" else "2026-03-10T21:30:00")
+            photoJson(
+                "a",
+                takenLocal = if (call.body!!.contains("2020")) "2020-01-01T10:00:00" else "2026-03-10T21:30:00"
+            )
         }
         val repo = repository(backgroundScope)
         val undo = repo.editDate("a", "2020-01-01T10:00:00", -300)

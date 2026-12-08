@@ -111,7 +111,12 @@ internal fun ViewerBottomBar(
 
 /** Compartir · Favorito · Añadir a álbum · Eliminar · overflow (product/android.md §4.4). */
 @Composable
-private fun BottomActions(asset: AssetResponse, pinned: Boolean?, actions: MediaActions, handlers: ViewerActionHandlers) {
+private fun BottomActions(
+    asset: AssetResponse,
+    pinned: Boolean?,
+    actions: MediaActions,
+    handlers: ViewerActionHandlers
+) {
     val c = BentoTheme.colors
     Row(
         Modifier
@@ -139,15 +144,28 @@ private fun BottomActions(asset: AssetResponse, pinned: Boolean?, actions: Media
 }
 
 @Composable
-private fun OverflowMenu(asset: AssetResponse, pinned: Boolean?, actions: MediaActions, handlers: ViewerActionHandlers) {
+private fun OverflowMenu(
+    asset: AssetResponse,
+    pinned: Boolean?,
+    actions: MediaActions,
+    handlers: ViewerActionHandlers
+) {
     val c = BentoTheme.colors
     var menu by remember { mutableStateOf(false) }
     val isVideo = MediaFormat.isVideo(asset)
     Box {
-        BentoIconButton(BentoIcons.EllipsisVertical, stringResource(StringsR.string.ds_more_options), { menu = true }, tint = c.white)
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = BentoShapes.lg, containerColor = c.raised) {
+        BentoIconButton(BentoIcons.EllipsisVertical, stringResource(StringsR.string.ds_more_options), {
+            menu = true
+        }, tint = c.white)
+        DropdownMenu(expanded = menu, onDismissRequest = {
+            menu = false
+        }, shape = BentoShapes.lg, containerColor = c.raised) {
             @Composable
-            fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) = DropdownMenuItem(
+            fun item(
+                icon: androidx.compose.ui.graphics.vector.ImageVector,
+                label: String,
+                onClick: () -> Unit
+            ) = DropdownMenuItem(
                 text = { Text(label, color = c.ink, style = BentoTheme.typography.body) },
                 leadingIcon = { BentoIcon(icon, null, tint = c.ink) },
                 onClick = {
@@ -167,7 +185,11 @@ private fun OverflowMenu(asset: AssetResponse, pinned: Boolean?, actions: MediaA
             }
             item(BentoIcons.PencilLine, stringResource(StringsR.string.common_action_rename), handlers.onRename)
             item(BentoIcons.Calendar, stringResource(StringsR.string.viewer_action_edit_date), handlers.onEditDate)
-            if (!isVideo) item(BentoIcons.RotateCw, stringResource(StringsR.string.viewer_action_rotate)) { handlers.onRotate(asset) }
+            if (!isVideo) {
+                item(BentoIcons.RotateCw, stringResource(StringsR.string.viewer_action_rotate)) {
+                    handlers.onRotate(asset)
+                }
+            }
             item(BentoIcons.ExternalLink, stringResource(StringsR.string.common_action_open_with)) {
                 actions.export(Disclosure.OpenWith) { actions.openWith(asset) }
             }
@@ -178,7 +200,15 @@ private fun OverflowMenu(asset: AssetResponse, pinned: Boolean?, actions: MediaA
             }
             item(
                 BentoIcons.CloudOff,
-                stringResource(if (pinned == true) StringsR.string.viewer_action_offline_off else StringsR.string.viewer_action_offline)
+                stringResource(
+                    if (pinned ==
+                        true
+                    ) {
+                        StringsR.string.viewer_action_offline_off
+                    } else {
+                        StringsR.string.viewer_action_offline
+                    }
+                )
             ) { handlers.onOffline(asset, pinned != true) }
             if (isVideo) item(BentoIcons.Gauge, stringResource(StringsR.string.viewer_action_speed), handlers.onSpeed)
             item(BentoIcons.Info, stringResource(StringsR.string.viewer_action_details), handlers.onDetails)

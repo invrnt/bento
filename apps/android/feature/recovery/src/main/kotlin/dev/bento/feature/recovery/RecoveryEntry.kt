@@ -58,7 +58,11 @@ import kotlinx.coroutines.launch
 
 enum class UnlockError { Checksum, Invalid, Failed }
 
-data class RecoveryEntryState(val unlocking: Boolean = false, val error: UnlockError? = null, val unlocked: Boolean = false)
+data class RecoveryEntryState(
+    val unlocking: Boolean = false,
+    val error: UnlockError? = null,
+    val unlocked: Boolean = false
+)
 
 /** `POST /vault/unlock` with the kit's code; maps checksum typos and codes of another vault to plain copy. */
 @HiltViewModel
@@ -109,7 +113,10 @@ fun RecoveryEntryScreen(
     var clipboardCode by rememberSaveable { mutableStateOf<String?>(null) }
     LifecycleResumeEffect(Unit) {
         clipboardCode =
-            SensitiveClipboard.readText(context)?.let { CrockfordCode.normalize(it) }?.takeIf { it.length == RecoveryCodes.LENGTH }
+            SensitiveClipboard.readText(context)?.let { CrockfordCode.normalize(it) }?.takeIf {
+                it.length ==
+                    RecoveryCodes.LENGTH
+            }
         onPauseOrDispose {}
     }
     LaunchedEffect(state.unlocked) { if (state.unlocked) onUnlocked() }

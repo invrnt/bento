@@ -50,7 +50,10 @@ class PartialMediaCells(private val inner: ListMediaCells) : MediaCells by inner
 }
 
 /** Waits for [condition] while driving the Compose clock and the Robolectric main looper (coroutines on Main). */
-fun androidx.compose.ui.test.junit4.ComposeContentTestRule.awaitCondition(timeoutMs: Long = 3_000, condition: () -> Boolean) {
+fun androidx.compose.ui.test.junit4.ComposeContentTestRule.awaitCondition(
+    timeoutMs: Long = 3_000,
+    condition: () -> Boolean
+) {
     var waited = 0L
     while (!condition()) {
         check(waited < timeoutMs) { "condition not met in $timeoutMs ms" }
@@ -112,7 +115,9 @@ class MediaGridUiTest {
         compose.waitForIdle()
         assertEquals((1..6).map { "p$it" }.toSet(), selection.selected.keys)
         assertTrue("the long press never opens the viewer", opened.isEmpty())
-        compose.onNodeWithTag(MediaTestTags.tile("p3")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        compose.onNodeWithTag(
+            MediaTestTags.tile("p3")
+        ).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
     }
 
     @Test
@@ -138,14 +143,17 @@ class MediaGridUiTest {
         ).assert(descriptionContains("Video, 0:42")).assert(descriptionContains("14 de marzo de 2024"))
         compose.onNodeWithTag(MediaTestTags.tile("p3")).assert(descriptionContains("pendiente de respaldo"))
         compose.onNodeWithTag(MediaTestTags.tile("p5")).assert(descriptionContains("no se pudo respaldar"))
-        compose.onNodeWithTag(MediaTestTags.tile("p6")).assert(descriptionContains("Foto")).assert(descriptionContains("en favoritos"))
+        compose.onNodeWithTag(
+            MediaTestTags.tile("p6")
+        ).assert(descriptionContains("Foto")).assert(descriptionContains("en favoritos"))
     }
 
     @Test
     fun `the month header sticks once its own header scrolls away`() {
         grid()
         compose.onNodeWithTag(MediaTestTags.StickyHeader).assertDoesNotExistCompat()
-        val februaryPhoto = cellsOf(MediaSamples.library).indexOfFirst { it is GridCell.Media && it.month == "2024-02" } + 3
+        val februaryPhoto =
+            cellsOf(MediaSamples.library).indexOfFirst { it is GridCell.Media && it.month == "2024-02" } + 3
         compose.onNodeWithTag(MediaTestTags.Grid).performScrollToIndex(februaryPhoto)
         compose.waitForIdle()
         compose.onNodeWithTag(MediaTestTags.StickyHeader).assertIsDisplayed()
@@ -218,7 +226,9 @@ class MediaGridUiTest {
                 )
             }
         }
-        compose.onNodeWithTag(MediaTestTags.tile("e1")).assert(descriptionContains("14 de marzo de 2024, fecha estimada"))
+        compose.onNodeWithTag(
+            MediaTestTags.tile("e1")
+        ).assert(descriptionContains("14 de marzo de 2024, fecha estimada"))
     }
 
     @Test
@@ -238,7 +248,9 @@ class MediaGridUiTest {
         }
         val bounds = compose.onNodeWithTag(MediaTestTags.tile("r1")).fetchSemanticsNode().boundsInRoot
         assertEquals(bounds.width, bounds.height, 1f)
-        compose.onNodeWithTag(MediaTestTags.tile("r1")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        compose.onNodeWithTag(
+            MediaTestTags.tile("r1")
+        ).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertDoesNotExistCompat() = assertDoesNotExist()
@@ -254,7 +266,12 @@ class PhotosContentTest {
     private val navigation = PhotosNavigation({ _, _ -> }, {}, {}, {}, {}, {})
 
     @Composable
-    private fun Screen(harness: MediaTestHarness, load: PhotosLoad = PhotosLoad.Live, card: PhotosCard? = null, selection: SelectionState) {
+    private fun Screen(
+        harness: MediaTestHarness,
+        load: PhotosLoad = PhotosLoad.Live,
+        card: PhotosCard? = null,
+        selection: SelectionState
+    ) {
         val cells = remember { ListMediaCells(cellsOf(MediaSamples.library)) }
         CompositionLocalProvider(LocalBentoImageLoader provides fakeImageLoader(LocalContext.current)) {
             PhotosContent(
@@ -285,13 +302,20 @@ class PhotosContentTest {
     @Test
     fun `delete offers Deshacer for 6 s and undo restores from the trash`() {
         val harness = harness()
-        compose.setContent { BentoTheme(reducedMotion = true) { Screen(harness, selection = remember { SelectionState() }) } }
+        compose.setContent {
+            BentoTheme(reducedMotion = true) { Screen(harness, selection = remember { SelectionState() }) }
+        }
         val tile = compose.onNodeWithTag(MediaTestTags.tile("p4"))
         compose.runOnIdle { tile.runCustomAction("Eliminar") }
         compose.awaitCondition {
-            harness.transport.calls.any { it.path == "/api/photos/bulk" && it.body.orEmpty().let { b -> "\"trash\"" in b && "p4" in b } }
+            harness.transport.calls.any {
+                it.path == "/api/photos/bulk" &&
+                    it.body.orEmpty().let { b -> "\"trash\"" in b && "p4" in b }
+            }
         }
-        compose.awaitCondition { compose.onAllNodesWithText("Se movió a la papelera").fetchSemanticsNodes().isNotEmpty() }
+        compose.awaitCondition {
+            compose.onAllNodesWithText("Se movió a la papelera").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Deshacer").performClick()
         compose.awaitCondition { harness.transport.count("POST /api/trash/restore") == 1 }
         assertTrue(harness.transport.calls.last { it.path == "/api/trash/restore" }.body!!.contains("p4"))
@@ -411,7 +435,14 @@ class PhotosContentTest {
     fun `the top card and the empty state`() {
         compose.setContent {
             BentoTheme(reducedMotion = true) {
-                Screen(harness(), load = PhotosLoad.Empty, card = PhotosCard.BackupOff, selection = remember { SelectionState() })
+                Screen(
+                    harness(),
+                    load = PhotosLoad.Empty,
+                    card = PhotosCard.BackupOff,
+                    selection = remember {
+                        SelectionState()
+                    }
+                )
             }
         }
         compose.onNodeWithText("Respalda las fotos de este teléfono").assertIsDisplayed()

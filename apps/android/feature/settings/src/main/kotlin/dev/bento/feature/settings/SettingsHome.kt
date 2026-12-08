@@ -26,7 +26,12 @@ import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
 
 @Composable
-fun SettingsHome(state: SettingsUiState, onBack: () -> Unit, onOpen: (SettingsSection) -> Unit, selected: SettingsPageKey?) {
+fun SettingsHome(
+    state: SettingsUiState,
+    onBack: () -> Unit,
+    onOpen: (SettingsSection) -> Unit,
+    selected: SettingsPageKey?
+) {
     SettingsPage(stringResource(StringsR.string.settings_title), onBack) {
         AccountCard(state)
         SettingsGroup {
@@ -48,7 +53,12 @@ fun SettingsHome(state: SettingsUiState, onBack: () -> Unit, onOpen: (SettingsSe
 }
 
 @Composable
-private fun SectionRow(section: SettingsSection, onOpen: (SettingsSection) -> Unit, selected: SettingsPageKey?, devices: Int? = null) {
+private fun SectionRow(
+    section: SettingsSection,
+    onOpen: (SettingsSection) -> Unit,
+    selected: SettingsPageKey?,
+    devices: Int? = null
+) {
     val (title, summary) = sectionTexts(section)
     val icon = sectionIcon(section)
     val isSelected = isSectionSelected(section, selected)

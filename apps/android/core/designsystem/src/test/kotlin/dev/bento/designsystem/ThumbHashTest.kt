@@ -104,7 +104,9 @@ class ThumbHashTest {
         for (count in 0..7) {
             for (landscape in listOf(false, true)) {
                 for (alpha in listOf(null, 15)) {
-                    val (w, h, rgba) = ThumbHash.toRgba(hash(30, 30, 30, count, alpha, landscape, lScale = 31, acFill = 0xA5))
+                    val (w, h, rgba) = ThumbHash.toRgba(
+                        hash(30, 30, 30, count, alpha, landscape, lScale = 31, acFill = 0xA5)
+                    )
                     assertTrue(w in 1..32 && h in 1..32)
                     assertTrue(w == 32 || h == 32)
                     assertEquals(w * h * 4, rgba.size)
@@ -131,7 +133,10 @@ class ThumbHashTest {
         val padded = java.util.Base64.getEncoder().encodeToString(bytes)
         assertArrayEquals(bytes, ThumbHash.decodeBase64(padded))
         assertArrayEquals(bytes, ThumbHash.decodeBase64(padded.trimEnd('=')))
-        assertArrayEquals(bytes, ThumbHash.decodeBase64(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)))
+        assertArrayEquals(
+            bytes,
+            ThumbHash.decodeBase64(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes))
+        )
         assertNull(ThumbHash.decodeBase64(""))
         assertNull(ThumbHash.decodeBase64("***"))
         assertNull(ThumbHash.decodeBase64("AQID")) // valid base64, shorter than a header

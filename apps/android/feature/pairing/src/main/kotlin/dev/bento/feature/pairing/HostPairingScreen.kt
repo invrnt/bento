@@ -92,7 +92,9 @@ fun HostPairingScreen(
         onCopyCode = { code -> SensitiveClipboard.copy(context, code) },
         onShareLink = { link ->
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
-            runCatching { context.startActivity(Intent.createChooser(send, shareTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            runCatching {
+                context.startActivity(Intent.createChooser(send, shareTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
         },
         modifier = modifier,
         scanActions = HostScanActions(
@@ -353,7 +355,13 @@ private fun CodeView(
     var copied by remember { mutableStateOf(false) }
     val code = pairing.code.orEmpty()
     val link = pairing.webLink ?: pairing.link
-    val spoken = stringResource(StringsR.string.pairing_host_code_spoken, code.toCharArray().filter { it != '-' }.joinToString(" "))
+    val spoken =
+        stringResource(
+            StringsR.string.pairing_host_code_spoken,
+            code.toCharArray().filter {
+                it != '-'
+            }.joinToString(" ")
+        )
     SetupScaffold(
         title = stringResource(StringsR.string.pairing_host_title),
         body = stringResource(StringsR.string.pairing_host_instructions),
@@ -419,7 +427,9 @@ private fun CodeView(
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                 BentoButton(
-                    stringResource(if (copied) StringsR.string.pairing_host_copied else StringsR.string.pairing_host_copy_code),
+                    stringResource(
+                        if (copied) StringsR.string.pairing_host_copied else StringsR.string.pairing_host_copy_code
+                    ),
                     { copied = onCopyCode(code) },
                     size = BentoButtonSize.Small,
                     leadingIcon = if (copied) BentoIcons.Check else BentoIcons.Copy
@@ -459,7 +469,9 @@ private fun ScanView(
     }
     SetupScaffold(
         title = stringResource(StringsR.string.pairing_add_scan_title),
-        body = stringResource(if (scanning) StringsR.string.pairing_add_scan_body else StringsR.string.pairing_add_code_body),
+        body = stringResource(
+            if (scanning) StringsR.string.pairing_add_scan_body else StringsR.string.pairing_add_code_body
+        ),
         onBack = actions.onClose,
         modifier = modifier,
         actions = {

@@ -22,7 +22,9 @@ class LoginRepository @Inject constructor(private val api: BentoEndpoints, priva
 
     suspend fun startPhone(e164: String): AccountStatusResponse = api.startPhoneLogin(PhoneRequest(e164))
 
-    suspend fun submitCode(code: String): AccountStatusResponse = api.submitCode(CodeRequest(code.filter(Char::isDigit)))
+    suspend fun submitCode(code: String): AccountStatusResponse = api.submitCode(
+        CodeRequest(code.filter(Char::isDigit))
+    )
 
     suspend fun submitPassword(password: String): AccountStatusResponse = api.submitPassword(PasswordRequest(password))
 
@@ -30,7 +32,8 @@ class LoginRepository @Inject constructor(private val api: BentoEndpoints, priva
 
     /** Small JPEG of the Telegram account, or null (404 when the account has no photo). */
     suspend fun avatar(): ImageBitmap? = runCatching {
-        val bytes = http.execute("GET", "/api/account/avatar") { if (it.isSuccessful) it.body.bytes() else null } ?: return null
+        val bytes =
+            http.execute("GET", "/api/account/avatar") { if (it.isSuccessful) it.body.bytes() else null } ?: return null
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
     }.getOrNull()
 }

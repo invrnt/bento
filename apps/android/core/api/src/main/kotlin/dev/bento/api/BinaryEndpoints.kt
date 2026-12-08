@@ -36,7 +36,11 @@ class BinaryEndpoints(private val http: BentoHttp) {
     /** `POST /api/assets/upload` (multipart field `file`, optional `folder_id`, `mode`). */
     suspend fun uploadAsset(source: UploadSource, folderId: String? = null, mode: String? = null): AssetResponse {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("file", source.fileName, StreamingBody(source.mimeType.toMediaTypeOrNull(), source.length, source.open))
+            .addFormDataPart(
+                "file",
+                source.fileName,
+                StreamingBody(source.mimeType.toMediaTypeOrNull(), source.length, source.open)
+            )
             .apply {
                 folderId?.let { addFormDataPart("folder_id", it) }
                 mode?.let { addFormDataPart("mode", it) }
@@ -65,7 +69,11 @@ object AssetPaths {
     fun motionUrl(assetId: String) = "/api/assets/${segment(assetId)}/motion"
 
     private fun segment(value: String): String {
-        require(value.isNotEmpty() && value.none { it == '/' || it == '?' || it == '#' || it.isWhitespace() }) { "bad asset id" }
+        require(
+            value.isNotEmpty() && value.none {
+                it == '/' || it == '?' || it == '#' || it.isWhitespace()
+            }
+        ) { "bad asset id" }
         return value
     }
 }

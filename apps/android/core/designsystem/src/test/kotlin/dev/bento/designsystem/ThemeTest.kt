@@ -22,8 +22,14 @@ class ThemeTest {
     /** Every Color slot of a ColorScheme, read through its public getters (value classes compile to long). */
     private fun slots(scheme: ColorScheme): Map<String, Color> =
         ColorScheme::class.java.methods
-            .filter { it.parameterCount == 0 && it.returnType == Long::class.javaPrimitiveType && it.name.startsWith("get") }
-            .associate { it.name.removePrefix("get").substringBefore('-') to Color((it.invoke(scheme) as Long).toULong()) }
+            .filter {
+                it.parameterCount == 0 && it.returnType == Long::class.javaPrimitiveType &&
+                    it.name.startsWith("get")
+            }
+            .associate {
+                it.name.removePrefix("get").substringBefore('-') to
+                    Color((it.invoke(scheme) as Long).toULong())
+            }
 
     @Test
     fun everyMaterialSlotIsABentoToken() {

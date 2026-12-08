@@ -95,7 +95,10 @@ class SearchUiLogicTest {
         val mac = SearchDevice("d2", "MacBook")
         assertEquals(listOf(pixel, mac), deviceRows(listOf(pixel, mac), null))
         assertEquals(listOf(pixel, mac), deviceRows(listOf(pixel, mac), SearchDevice("d2", null)))
-        assertEquals(listOf(SearchDevice("d3", "Tablet"), pixel), deviceRows(listOf(pixel), SearchDevice("d3", "Tablet")))
+        assertEquals(
+            listOf(SearchDevice("d3", "Tablet"), pixel),
+            deviceRows(listOf(pixel), SearchDevice("d3", "Tablet"))
+        )
         assertTrue(deviceRows(emptyList(), null).isEmpty())
     }
 

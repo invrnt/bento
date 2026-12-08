@@ -48,7 +48,12 @@ internal fun FilesOverlays(
             FilesSelectionBar(state.selectedItems, actions)
         } else {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
-                BentoFab(stringResource(StringsR.string.files_new), BentoIcons.Plus, actions.onNew, expanded = fabExpanded)
+                BentoFab(
+                    stringResource(StringsR.string.files_new),
+                    BentoIcons.Plus,
+                    actions.onNew,
+                    expanded = fabExpanded
+                )
             }
         }
     }
@@ -61,7 +66,9 @@ private fun FilesSelectionBar(selected: List<DriveItemResponse>, actions: FilesA
         title = pluralCountResource(StringsR.plurals.common_count_selected, selected.size),
         compactTitle = formatCount(selected.size),
         actions = listOf(
-            FloatingAction(BentoIcons.Share2, stringResource(StringsR.string.common_action_share), { actions.onShare(selected) }),
+            FloatingAction(BentoIcons.Share2, stringResource(StringsR.string.common_action_share), {
+                actions.onShare(selected)
+            }),
             FloatingAction(BentoIcons.FolderInput, stringResource(StringsR.string.common_action_move), {
                 actions.onMove(selected)
             }),
@@ -73,8 +80,14 @@ private fun FilesSelectionBar(selected: List<DriveItemResponse>, actions: FilesA
             }, destructive = true)
         ),
         overflow = listOf(
-            FloatingAction(BentoIcons.Pin, stringResource(StringsR.string.files_menu_offline), { actions.onPin(selected, true) }),
-            FloatingAction(BentoIcons.Check, stringResource(StringsR.string.common_action_select_all), actions.onSelectAll)
+            FloatingAction(BentoIcons.Pin, stringResource(StringsR.string.files_menu_offline), {
+                actions.onPin(selected, true)
+            }),
+            FloatingAction(
+                BentoIcons.Check,
+                stringResource(StringsR.string.common_action_select_all),
+                actions.onSelectAll
+            )
         ),
         onClose = actions.onClearSelection,
         modifier = Modifier.padding(16.dp)
@@ -85,7 +98,10 @@ private fun FilesSelectionBar(selected: List<DriveItemResponse>, actions: FilesA
 private fun PreparingCard(preparing: Preparing, onCancel: () -> Unit) {
     val c = BentoTheme.colors
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).background(c.raised, BentoShapes.lg).padding(16.dp),
+        Modifier.fillMaxWidth().padding(
+            horizontal = 16.dp,
+            vertical = 8.dp
+        ).background(c.raised, BentoShapes.lg).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

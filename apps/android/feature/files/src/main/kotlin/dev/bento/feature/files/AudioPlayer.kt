@@ -61,7 +61,13 @@ class AudioPlayer(
 
     @OptIn(UnstableApi::class)
     private fun player(): ExoPlayer = player ?: ExoPlayer.Builder(context)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(bentoDataSourceFactory(client) { engine.state.value as? EngineState.Ready }))
+        .setMediaSourceFactory(
+            DefaultMediaSourceFactory(
+                bentoDataSourceFactory(client) {
+                    engine.state.value as? EngineState.Ready
+                }
+            )
+        )
         .build()
         .also { created ->
             created.addListener(object : Player.Listener {
@@ -69,7 +75,10 @@ class AudioPlayer(
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     _state.update {
-                        it.copy(buffering = playbackState == Player.STATE_BUFFERING, durationMs = created.duration.coerceAtLeast(0))
+                        it.copy(
+                            buffering = playbackState == Player.STATE_BUFFERING,
+                            durationMs = created.duration.coerceAtLeast(0)
+                        )
                     }
                 }
 
@@ -100,7 +109,9 @@ class AudioPlayer(
 
     override fun tick() {
         val exo = player ?: return
-        _state.update { it.copy(positionMs = exo.currentPosition.coerceAtLeast(0), durationMs = exo.duration.coerceAtLeast(0)) }
+        _state.update {
+            it.copy(positionMs = exo.currentPosition.coerceAtLeast(0), durationMs = exo.duration.coerceAtLeast(0))
+        }
     }
 
     override fun close() {

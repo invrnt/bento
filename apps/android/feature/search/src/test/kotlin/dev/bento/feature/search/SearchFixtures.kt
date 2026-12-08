@@ -19,11 +19,15 @@ object SearchFixtures {
         origin: String? = null
     ) = """{"id":"$id","type":"$type","asset_id":${str(assetId)},"title":"$title","subtitle":${str(subtitle)},""" +
         """"thumbnail_url":null,"score":0.9,"reason":"$reason","processing_state":"$state",""" +
-        """"match_reasons":[${reasons.joinToString(",") { "\"$it\"" }}],"snippet":${snippet ?: "null"},"origin":${str(origin)}}"""
+        """"match_reasons":[${reasons.joinToString(",") {
+            "\"$it\""
+        }}],"snippet":${snippet ?: "null"},"origin":${str(origin)}}"""
 
     /** `snippet` JSON: [text] with `[start, end)` [highlights] from [source]. */
     fun snippet(text: String, vararg highlights: Pair<Int, Int>, source: String = "ocr_text") =
-        """{"text":"$text","highlights":[${highlights.joinToString(",") { "[${it.first},${it.second}]" }}],"source":"$source"}"""
+        """{"text":"$text","highlights":[${highlights.joinToString(",") {
+            "[${it.first},${it.second}]"
+        }}],"source":"$source"}"""
 
     fun page(vararg hits: String, next: String? = null, devices: List<Pair<String, String?>> = emptyList()) =
         """{"items":[${hits.joinToString(",")}],"facets":[],"next_cursor":${str(next)},""" +
@@ -49,7 +53,15 @@ object SearchFixtures {
                 )
             ),
             d(hit("f1", "folder", "Facturas", "Coincidio por nombre de carpeta", assetId = null, subtitle = "Carpeta")),
-            d(hit("d1", "pdf_page", "Factura de luz octubre.pdf", "Coincidio por OCR y tipo de documento", subtitle = "Pagina 2")),
+            d(
+                hit(
+                    "d1",
+                    "pdf_page",
+                    "Factura de luz octubre.pdf",
+                    "Coincidio por OCR y tipo de documento",
+                    subtitle = "Pagina 2"
+                )
+            ),
             d(hit("d2", "document", "Facturas 2026.xlsx", "Coincidio por nombre de archivo y nombre de carpeta"))
         )
     }

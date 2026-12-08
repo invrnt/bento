@@ -117,7 +117,11 @@ internal fun GuestPairingStep(state: JoinState, pairing: PairingResponse, action
     when (pairing.state) {
         "awaiting_approval", "approving" -> SetupScaffold(
             title = stringResource(
-                if (peerIsComputer) StringsR.string.pairing_confirm_title_computer else StringsR.string.pairing_confirm_title_device
+                if (peerIsComputer) {
+                    StringsR.string.pairing_confirm_title_computer
+                } else {
+                    StringsR.string.pairing_confirm_title_device
+                }
             ),
             body = stringResource(
                 when {
@@ -219,7 +223,11 @@ private fun NeedsTelegramLogin(state: JoinState, pairing: PairingResponse, actio
     SetupScaffold(
         title = stringResource(StringsR.string.pairing_telegram_title),
         body = stringResource(
-            if (login.passwordRequired) StringsR.string.pairing_telegram_password_body else StringsR.string.pairing_telegram_body
+            if (login.passwordRequired) {
+                StringsR.string.pairing_telegram_password_body
+            } else {
+                StringsR.string.pairing_telegram_body
+            }
         ),
         hero = Hero.Icon(if (login.passwordRequired) BentoIcons.KeyRound else BentoIcons.Send),
         modifier = modifier,
@@ -264,7 +272,13 @@ private fun NeedsTelegramLogin(state: JoinState, pairing: PairingResponse, actio
             BentoTextField(
                 state = password,
                 label = stringResource(StringsR.string.onboarding_password_label),
-                error = if (login.passwordInvalid) stringResource(StringsR.string.onboarding_error_password_invalid) else null,
+                error = if (login.passwordInvalid) {
+                    stringResource(
+                        StringsR.string.onboarding_error_password_invalid
+                    )
+                } else {
+                    null
+                },
                 secure = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 onKeyboardAction = { actions.onSubmitPassword(password.text.toString()) }

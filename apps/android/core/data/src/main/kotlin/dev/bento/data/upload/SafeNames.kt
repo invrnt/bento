@@ -6,8 +6,8 @@ import java.text.Normalizer
  * Names that come from other apps (share sheet, SAF, photo picker, document trees) are untrusted. They are cleaned
  * before they reach the backend with the same rules as its upload sanitizer (`application/ingestion/metadata.py`): no
  * path components, no control or bidi-override characters, no leading/trailing dots or spaces, Windows reserved stems
- * prefixed, at most [MAX_LENGTH] characters (extension kept). The backend sanitizes again; this keeps logs, Activity rows
- * and folder paths clean. Archivos' `DisplayNames` builds its folder/scan/note names on [clean].
+ * prefixed, at most [MAX_LENGTH] characters (extension kept). The backend sanitizes again; this keeps logs, Activity
+ * rows and folder paths clean. Archivos' `DisplayNames` builds its folder/scan/note names on [clean].
  */
 object SafeNames {
     const val MAX_LENGTH = 255

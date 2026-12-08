@@ -6,7 +6,11 @@ package dev.bento.engine.bridge
  * structured results are JSON strings with snake_case keys, failures throw [BridgeException].
  * `source` arguments are an absolute path or `fd:<n>` (a descriptor owned by the caller).
  */
-open class BridgeException(val code: String, message: String, cause: Throwable? = null) : RuntimeException(message, cause) {
+open class BridgeException(
+    val code: String,
+    message: String,
+    cause: Throwable? = null
+) : RuntimeException(message, cause) {
     companion object {
         const val UNSUPPORTED = "unsupported"
         const val NOT_FOUND = "not_found"
@@ -26,10 +30,16 @@ class DeviceKeyLostException(message: String, cause: Throwable? = null) : Bridge
 
 /** Device wrapping key for `WrappedFileKeyStore`; passed to `configure` in memory (not a Python bridge). */
 interface KeyWrapping {
-    /** The unwrapped 32-byte `BENTO_DEVICE_WRAPPING_KEY`; the caller zeroes it after use. Throws [DeviceKeyLostException]. */
+    /**
+     * The unwrapped 32-byte `BENTO_DEVICE_WRAPPING_KEY`; the caller zeroes it after use. Throws
+     * [DeviceKeyLostException].
+     */
     fun deviceWrappingKey(): ByteArray
 
-    /** Forget the wrapped key and its Keystore key (reset after [DeviceKeyLostException]); the next call creates new ones. */
+    /**
+     * Forget the wrapped key and its Keystore key (reset after [DeviceKeyLostException]); the next call creates new
+     * ones.
+     */
     fun reset() = Unit
 }
 
@@ -64,7 +74,9 @@ interface MediaStoreSource {
     /** → `{full, partial, location}`. */
     fun access(): String
 
-    /** → `[{bucket_id, name, relative_path, count, video_count, size_bytes}]` (MediaStore cannot list empty buckets). */
+    /**
+     * → `[{bucket_id, name, relative_path, count, video_count, size_bytes}]` (MediaStore cannot list empty buckets).
+     */
     fun buckets(): String
 
     /** → `{items:[MediaItem], next_after: Long?}`. */

@@ -48,7 +48,9 @@ class BackupViewModelTest {
         noSources()
         media.access = MediaAccess.Full
         api.on("POST /api/backup/sources") { call ->
-            api.on("GET /api/backup/sources") { """{"items":[${SettingsFixtures.source("s_cam", "b_cam", pending = 3)}]}""" }
+            api.on("GET /api/backup/sources") {
+                """{"items":[${SettingsFixtures.source("s_cam", "b_cam", pending = 3)}]}"""
+            }
             assertTrue("b_cam" in call.body!!)
             SettingsFixtures.source("s_cam", "b_cam")
         }
@@ -97,7 +99,11 @@ class BackupViewModelTest {
         vm.applyChooser()
         advanceUntilIdle()
         assertEquals(0, api.count("POST /api/backup/sources"))
-        assertTrue(api.calls.single { it.method == "PATCH" && it.path == "/api/backup/policy" }.body!!.contains("\"camera_auto\":true"))
+        assertTrue(
+            api.calls.single {
+                it.method == "PATCH" && it.path == "/api/backup/policy"
+            }.body!!.contains("\"camera_auto\":true")
+        )
         assertEquals(0, media.transfers) // nothing to upload yet: the first photo starts it
         assertTrue(vm.state.value.configuredOn)
         assertEquals(true to 1, media.mirrors.last()) // the worker keeps watching for the first camera folder
@@ -136,7 +142,11 @@ class BackupViewModelTest {
         val add = api.calls.single { it.method == "POST" && it.path == "/api/backup/sources" }.body!!
         assertTrue(add.contains("\"since_ms\":${BackupChooser.todayStart(SettingsFixtures.NOW)}"))
         assertTrue(api.calls.single { it.path == "/api/backup/sources/s_cam" }.body!!.contains("\"enabled\":false"))
-        assertTrue(api.calls.single { it.method == "PATCH" && it.path == "/api/backup/policy" }.body!!.contains("\"camera_auto\":false"))
+        assertTrue(
+            api.calls.single {
+                it.method == "PATCH" && it.path == "/api/backup/policy"
+            }.body!!.contains("\"camera_auto\":false")
+        )
     }
 
     @Test
@@ -254,7 +264,10 @@ class BackupViewModelTest {
             if (first) {
                 first = false
                 api.on("GET /api/settings/values") { SettingsFixtures.values(revision = 4) }
-                throw dev.bento.api.ApiErrors.from(409, """{"error":{"code":"settings_revision_conflict","message":"x"}}""")
+                throw dev.bento.api.ApiErrors.from(
+                    409,
+                    """{"error":{"code":"settings_revision_conflict","message":"x"}}"""
+                )
             }
             SettingsFixtures.values(revision = 5, wifiOnly = false)
         }
@@ -284,7 +297,8 @@ class BackupViewModelTest {
     fun freeUpPreviewThenReportsOnlyWhatTheSystemDeleted() = runTest(main.dispatcher) {
         media.access = MediaAccess.Full
         api.on("GET /api/backup/free-up-space/preview") {
-            """{"items":[{"asset_id":"a1","media_id":"101","size_bytes":1000},{"asset_id":"a2","media_id":"102","size_bytes":2000},
+            """{"items":[{"asset_id":"a1","media_id":"101","size_bytes":1000},
+            {"asset_id":"a2","media_id":"102","size_bytes":2000},
             {"asset_id":"a9","media_id":"999","size_bytes":5}],"total_bytes":3005,"count":3}"""
         }
         api.on("POST /api/backup/free-up-space/confirm") { """{"freed":1}""" }
@@ -301,7 +315,11 @@ class BackupViewModelTest {
         media.present -= "101" // the person approved; the system deleted only 101 (102 failed)
         vm.onDeleteResult(approved = true)
         advanceUntilIdle()
-        assertTrue(api.calls.single { it.path == "/api/backup/free-up-space/confirm" }.body!!.contains("\"media_ids\":[\"101\"]"))
+        assertTrue(
+            api.calls.single {
+                it.path == "/api/backup/free-up-space/confirm"
+            }.body!!.contains("\"media_ids\":[\"101\"]")
+        )
         assertEquals(FreeUpState.Done(1, 1000), vm.state.value.freeUp)
     }
 
@@ -335,9 +353,27 @@ class BackupViewModelTest {
         assertEquals(SettingsFixtures.NOW, local.prefs.first().backupPromptDismissedAt)
         assertEquals(BackupEffect.Finished, effects.single())
         // Without a choice the default camera intent is dropped: nothing starts backing up by itself.
-        assertTrue(api.calls.single { it.method == "PATCH" && it.path == "/api/backup/policy" }.body!!.contains("\"camera_auto\":false"))
-        assertTrue(LocalSettings.backupPromptVisible(local.prefs.first(), backupOn = false, now = SettingsFixtures.NOW + 6 * 86_400_000L))
-        assertFalse(LocalSettings.backupPromptVisible(local.prefs.first(), backupOn = false, now = SettingsFixtures.NOW + 8 * 86_400_000L))
+        assertTrue(
+            api.calls.single {
+                it.method == "PATCH" && it.path == "/api/backup/policy"
+            }.body!!.contains("\"camera_auto\":false")
+        )
+        assertTrue(
+            LocalSettings.backupPromptVisible(
+                local.prefs.first(),
+                backupOn = false,
+                now =
+                    SettingsFixtures.NOW + 6 * 86_400_000L
+            )
+        )
+        assertFalse(
+            LocalSettings.backupPromptVisible(
+                local.prefs.first(),
+                backupOn = false,
+                now =
+                    SettingsFixtures.NOW + 8 * 86_400_000L
+            )
+        )
     }
 
     @Test
@@ -349,7 +385,11 @@ class BackupViewModelTest {
         api.on("GET /api/backup/policy") { SettingsFixtures.policy(paused = true) }
         vm.setPaused(true)
         advanceUntilIdle()
-        assertTrue(api.calls.single { it.method == "PATCH" && it.path == "/api/backup/policy" }.body!!.contains("\"paused\":true"))
+        assertTrue(
+            api.calls.single {
+                it.method == "PATCH" && it.path == "/api/backup/policy"
+            }.body!!.contains("\"paused\":true")
+        )
         assertEquals(BackupHeader.Paused(lowBattery = false), vm.state.value.header)
     }
 }

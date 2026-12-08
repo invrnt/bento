@@ -34,7 +34,9 @@ object PairingCodes {
     /** Guest side (join screen): a join link or a bare code. A `bento://add` link is not a join code. */
     fun fromScanOrPaste(raw: String): String? = parse(raw)?.takeIf { it.kind != Kind.Add }?.code
 
-    /** Host side ("Escanear código del otro equipo"): an add link or a bare code. A join link is another host's code. */
+    /**
+     * Host side ("Escanear código del otro equipo"): an add link or a bare code. A join link is another host's code.
+     */
     fun forAddDevice(raw: String): String? = parse(raw)?.takeIf { it.kind != Kind.Join }?.code
 
     /** True when [raw] is a valid join link: scanned on the host side it means the wrong screen was scanned. */

@@ -290,7 +290,9 @@ private fun EntryStep(
     val scanning = state.entryMode == EntryMode.Scan
     SetupScaffold(
         title = stringResource(StringsR.string.pairing_join_title),
-        body = stringResource(if (scanning) StringsR.string.pairing_join_scan_body else StringsR.string.pairing_join_code_body),
+        body = stringResource(
+            if (scanning) StringsR.string.pairing_join_scan_body else StringsR.string.pairing_join_code_body
+        ),
         onBack = actions.onExit,
         modifier = modifier,
         actions = {
@@ -420,7 +422,11 @@ private fun ChooseStep(state: JoinState, actions: JoinActions, modifier: Modifie
         )
         state.requestProblem?.let { problem ->
             Spacer(Modifier.height(16.dp))
-            Callout(tone = CalloutTone.Danger, body = stringResource(pairingProblemText(problem)), announce = BentoAnnounce.Assertive)
+            Callout(
+                tone = CalloutTone.Danger,
+                body = stringResource(pairingProblemText(problem)),
+                announce = BentoAnnounce.Assertive
+            )
         }
     }
 }
@@ -430,17 +436,29 @@ private fun BootstrapStep(progress: BootstrapProgress, actions: JoinActions, mod
     val format = NumberFormat.getIntegerInstance()
     SetupScaffold(
         title = stringResource(
-            if (progress.finished) StringsR.string.pairing_bootstrap_done_title else StringsR.string.pairing_bootstrap_title
+            if (progress.finished) {
+                StringsR.string.pairing_bootstrap_done_title
+            } else {
+                StringsR.string.pairing_bootstrap_title
+            }
         ),
         body = stringResource(
-            if (progress.finished) StringsR.string.pairing_bootstrap_done_body else StringsR.string.pairing_bootstrap_body
+            if (progress.finished) {
+                StringsR.string.pairing_bootstrap_done_body
+            } else {
+                StringsR.string.pairing_bootstrap_body
+            }
         ),
         hero = if (progress.finished) Hero.Icon(BentoIcons.CircleCheck, HeroTone.Success) else Hero.Loader,
         modifier = modifier,
         actions = {
             BentoButton(
                 stringResource(
-                    if (progress.finished) StringsR.string.pairing_bootstrap_open else StringsR.string.pairing_bootstrap_continue
+                    if (progress.finished) {
+                        StringsR.string.pairing_bootstrap_open
+                    } else {
+                        StringsR.string.pairing_bootstrap_continue
+                    }
                 ),
                 actions.onBootstrapContinue,
                 Modifier.fillMaxWidth(),
@@ -450,11 +468,19 @@ private fun BootstrapStep(progress: BootstrapProgress, actions: JoinActions, mod
         }
     ) {
         val label = if (progress.total > 0) {
-            stringResource(StringsR.string.pairing_bootstrap_progress, format.format(progress.done), format.format(progress.total))
+            stringResource(
+                StringsR.string.pairing_bootstrap_progress,
+                format.format(progress.done),
+                format.format(progress.total)
+            )
         } else {
             stringResource(StringsR.string.pairing_bootstrap_preparing)
         }
-        ProgressBar(progress = if (progress.finished) 1f else progress.fraction, label = label, modifier = Modifier.fillMaxWidth())
+        ProgressBar(
+            progress = if (progress.finished) 1f else progress.fraction,
+            label = label,
+            modifier = Modifier.fillMaxWidth()
+        )
         Spacer(Modifier.height(8.dp))
         Text(label, color = BentoTheme.colors.inkMuted, style = BentoTheme.typography.numeric)
     }

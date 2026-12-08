@@ -10,7 +10,9 @@ data class Country(val iso: String, val dialCode: String) {
     ): String = Locale.Builder().setRegion(iso).build().getDisplayCountry(locale).ifBlank { iso }
 
     /** Regional-indicator flag emoji (decorative). */
-    val flag: String get() = iso.uppercase(Locale.ROOT).map { Character.toChars(0x1F1E6 + (it - 'A')).concatToString() }.joinToString("")
+    val flag: String get() = iso.uppercase(Locale.ROOT).map {
+        Character.toChars(0x1F1E6 + (it - 'A')).concatToString()
+    }.joinToString("")
 }
 
 /**
@@ -26,9 +28,13 @@ object PhoneNumbers {
 
     val countries: List<Country> = codes.map { (iso, code) -> Country(iso, code) }
 
-    fun country(iso: String?): Country? = iso?.uppercase(Locale.ROOT)?.let { key -> codes[key]?.let { Country(key, it) } }
+    fun country(iso: String?): Country? = iso?.uppercase(Locale.ROOT)?.let { key ->
+        codes[key]?.let { Country(key, it) }
+    }
 
-    /** SIM country first, then network, then the locale; Colombia when nothing is known (the product's first market). */
+    /**
+     * SIM country first, then network, then the locale; Colombia when nothing is known (the product's first market).
+     */
     fun preselect(simIso: String?, networkIso: String?, locale: Locale = Locale.getDefault()): Country =
         country(simIso) ?: country(networkIso) ?: country(locale.country) ?: Country("CO", "57")
 

@@ -30,7 +30,8 @@ class ShareScreenshotTest {
     private fun folder(id: String, name: String) = BentoJson.decodeFromString(
         DriveItemResponse.serializer(),
         """{"id":"$id","name":"$name","type":"folder","updated_at":"2026-11-18T10:00:00+00:00","asset":null,""" +
-            """"folder":{"id":"$id","name":"$name","parent_id":null,"created_at":"2026-11-18T10:00:00+00:00","updated_at":"2026-11-18T10:00:00+00:00"}}"""
+            """"folder":{"id":"$id","name":"$name","parent_id":null,"created_at":"2026-11-18T10:00:00+00:00",""" +
+            """"updated_at":"2026-11-18T10:00:00+00:00"}}"""
     )
 
     private val browser = FolderBrowserState(
@@ -40,7 +41,11 @@ class ShareScreenshotTest {
     )
 
     /** The sheet over the sending app: the translucent window shows the scrim, then the sheet. */
-    private fun shot(name: String, state: ShareState, picker: FolderBrowserState = FolderBrowserState(loading = false)) =
+    private fun shot(
+        name: String,
+        state: ShareState,
+        picker: FolderBrowserState = FolderBrowserState(loading = false)
+    ) =
         BentoScreenshots.capture(compose, "screenshots", name) {
             Box(Modifier.fillMaxSize().background(BentoTheme.colors.scrim), contentAlignment = Alignment.BottomCenter) {
                 SheetFrame { ShareSheetBody(state, picker, ShareActions()) }

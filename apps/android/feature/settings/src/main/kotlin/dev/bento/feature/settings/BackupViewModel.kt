@@ -78,11 +78,16 @@ class AndroidPhoneMedia @Inject constructor(
     override fun accessChanged() = engine.onEvent("access_changed", "{}")
 
     override fun unmetered(): Boolean = runCatching {
-        val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return@runCatching true
+        val connectivity =
+            context.getSystemService(android.net.ConnectivityManager::class.java) ?: return@runCatching true
         connectivity.activeNetwork != null && !connectivity.isActiveNetworkMetered
     }.getOrDefault(true)
 
-    override suspend fun mirror(enabled: Boolean, sourceCount: Int) = BackupPrefsMirror.write(context, enabled, sourceCount)
+    override suspend fun mirror(enabled: Boolean, sourceCount: Int) = BackupPrefsMirror.write(
+        context,
+        enabled,
+        sourceCount
+    )
 }
 
 /** Free-up-space flow: preview → system delete request → confirmation reported to the backend. */
@@ -137,7 +142,8 @@ data class BackupUiState(
     /** Folders that appeared since the last "Revisar" (never enabled on their own). */
     val newFolders: List<BucketRow> get() = buckets.filter { it.isNew }
 
-    val chooserChanged: Boolean get() = chooser?.let { BackupChooser.changed(buckets, it, policy, todayStartMs) } ?: false
+    val chooserChanged: Boolean get() = chooser?.let { BackupChooser.changed(buckets, it, policy, todayStartMs) }
+        ?: false
 
     fun row(key: String?): BucketRow? = key?.let { k -> buckets.firstOrNull { it.key == k } }
 
@@ -227,7 +233,9 @@ class BackupViewModel internal constructor(
             val location = withContext(io) { media.location() }
             val visible = if (access == MediaAccess.Partial) withContext(io) { media.visibleCount() } else 0
             val unmetered = withContext(io) { media.unmetered() }
-            _state.update { it.copy(access = access, location = location, visibleCount = visible, unmetered = unmetered) }
+            _state.update {
+                it.copy(access = access, location = location, visibleCount = visible, unmetered = unmetered)
+            }
             if (!_state.value.loading && previous != access) media.accessChanged()
             load()
         }
@@ -284,7 +292,10 @@ class BackupViewModel internal constructor(
 
     fun rationaleDismissed() = _state.update { it.copy(showRationale = false) }
 
-    /** [canAskAgain] = `shouldShowRequestPermissionRationale` after the result (false + denied = permanently denied). */
+    /**
+     * [canAskAgain] = `shouldShowRequestPermissionRationale` after the result (false + denied = permanently
+     * denied).
+     */
     fun onMediaResult(canAskAgain: Boolean) {
         val access = media.access()
         _state.update {
@@ -325,7 +336,12 @@ class BackupViewModel internal constructor(
             load()
             val s = _state.value
             _state.update {
-                it.copy(chooser = BackupChooser.initial(s.buckets, s.policy, highlight), confirmOff = null, askSince = null, failed = false)
+                it.copy(
+                    chooser = BackupChooser.initial(s.buckets, s.policy, highlight),
+                    confirmOff = null,
+                    askSince = null,
+                    failed = false
+                )
             }
         }
     }
@@ -402,7 +418,8 @@ class BackupViewModel internal constructor(
                 return@launch
             }
             _state.update { it.copy(saving = false, chooser = null) }
-            // Right after enabling, the backlog may not be counted yet (the scan is queued): the folders' counts decide.
+            // Right after enabling, the backlog may not be counted yet (the scan is queued): the folders' counts
+            // decide.
             if (summary.count > 0 || (_state.value.status?.pending ?: 0) > 0) media.startTransfer()
             _effects.trySend(BackupEffect.Finished)
         }
@@ -421,7 +438,9 @@ class BackupViewModel internal constructor(
     fun setWifiOnly(value: Boolean) = setting(PhoneSettings.WIFI_ONLY, value) { it.copy(wifiOnly = value) }
 
     /** "Videos solo con Wi-Fi" is the inverse of `backup_videos_on_metered`. */
-    fun setVideosWifiOnly(value: Boolean) = setting(PhoneSettings.VIDEOS_ON_METERED, !value) { it.copy(videosOnMetered = !value) }
+    fun setVideosWifiOnly(
+        value: Boolean
+    ) = setting(PhoneSettings.VIDEOS_ON_METERED, !value) { it.copy(videosOnMetered = !value) }
 
     fun setOnlyCharging(value: Boolean) = setting(PhoneSettings.ONLY_CHARGING, value) { it.copy(onlyCharging = value) }
 
@@ -454,7 +473,10 @@ class BackupViewModel internal constructor(
         if (!paused && (_state.value.status?.pending ?: 0) > 0) media.startTransfer()
     }
 
-    /** `Respaldar ahora`: lifts the Wi-Fi rule once (battery and heat rules still apply) as a user-initiated transfer. */
+    /**
+     * `Respaldar ahora`: lifts the Wi-Fi rule once (battery and heat rules still apply) as a user-initiated
+     * transfer.
+     */
     fun runNow() {
         viewModelScope.launch {
             _state.update { it.copy(runningNow = true, failed = false) }

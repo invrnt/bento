@@ -29,7 +29,10 @@ data class BentoImage(val assetId: String, val kind: Kind, val etag: String? = n
 
         fun preview(assetId: String) = BentoImage(assetId, Kind.PREVIEW)
 
-        /** Full-resolution bytes (`/content`): the viewer's last progressive step; Telephoto subsamples it from disk cache. */
+        /**
+         * Full-resolution bytes (`/content`): the viewer's last progressive step; Telephoto subsamples it from disk
+         * cache.
+         */
         fun original(assetId: String, etag: String? = null) = BentoImage(assetId, Kind.ORIGINAL, etag)
     }
 }
@@ -38,7 +41,13 @@ data class BentoImage(val assetId: String, val kind: Kind, val etag: String? = n
 internal fun sizeHint(@Suppress("UNUSED_PARAMETER") options: Options): ThumbnailSize = ThumbnailSize.SMALL
 
 internal fun cacheKey(image: BentoImage, size: ThumbnailSize?): String =
-    listOfNotNull("bento", image.kind.name.lowercase(), image.assetId, size?.px?.toString(), image.etag).joinToString(":")
+    listOfNotNull(
+        "bento",
+        image.kind.name.lowercase(),
+        image.assetId,
+        size?.px?.toString(),
+        image.etag
+    ).joinToString(":")
 
 class BentoImageKeyer : Keyer<BentoImage> {
     override fun key(data: BentoImage, options: Options): String =
@@ -78,13 +87,21 @@ class BentoImageFetcher(
         val cache = loader.diskCache ?: return null
         val snapshot = cache.openSnapshot(key) ?: return null
         return SourceFetchResult(
-            source = ImageSource(file = snapshot.data, fileSystem = cache.fileSystem, diskCacheKey = key, closeable = snapshot),
+            source = ImageSource(
+                file = snapshot.data,
+                fileSystem = cache.fileSystem,
+                diskCacheKey = key,
+                closeable = snapshot
+            ),
             mimeType = null,
             dataSource = DataSource.DISK
         )
     }
 
-    class Factory(private val http: BentoHttp, private val network: NetworkFetcher.Factory) : Fetcher.Factory<BentoImage> {
+    class Factory(
+        private val http: BentoHttp,
+        private val network: NetworkFetcher.Factory
+    ) : Fetcher.Factory<BentoImage> {
         override fun create(data: BentoImage, options: Options, imageLoader: ImageLoader): Fetcher =
             BentoImageFetcher(data, options, imageLoader, http, network)
     }

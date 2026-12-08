@@ -31,12 +31,19 @@ data class RecoveryKitRequest(
 typealias RecoveryKitSlot = @Composable (request: RecoveryKitRequest, modifier: Modifier) -> Unit
 
 /** Arguments of the recovery-code entry (feature:recovery `RecoveryEntryScreen`). */
-data class RecoveryEntryRequest(val onUnlocked: () -> Unit, val onBack: (() -> Unit)? = null, val camera: CameraSlot = CameraXSlot)
+data class RecoveryEntryRequest(
+    val onUnlocked: () -> Unit,
+    val onBack: (() -> Unit)? = null,
+    val camera: CameraSlot = CameraXSlot
+)
 
 typealias RecoveryEntrySlot = @Composable (request: RecoveryEntryRequest, modifier: Modifier) -> Unit
 
 /** Copy that changes with where the sign-in is used (first run, join without the other device, reconnect). */
-data class SignInCopy(val title: Int = StringsR.string.onboarding_signin_title, val body: Int = StringsR.string.onboarding_signin_body)
+data class SignInCopy(
+    val title: Int = StringsR.string.onboarding_signin_title,
+    val body: Int = StringsR.string.onboarding_signin_body
+)
 
 /**
  * Arguments of the Telegram sign-in (feature:onboarding `TelegramSignInScreen`). [viewModelKey] separates two sign-ins

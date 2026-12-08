@@ -37,7 +37,8 @@ data class DateSpan(val fromLocal: String?, val toLocal: String?) {
         val to = toKey
         val otherFrom = other.fromKey
         val otherTo = other.toKey
-        return (from == null || (otherFrom != null && otherFrom <= from)) && (to == null || (otherTo != null && otherTo >= to))
+        return (from == null || (otherFrom != null && otherFrom <= from)) &&
+            (to == null || (otherTo != null && otherTo >= to))
     }
 
     companion object {
@@ -156,7 +157,12 @@ class SelectionState {
      * photos are selected explicitly; otherwise one server token covers the unloaded ones too. A failed request falls
      * back to the loaded photos.
      */
-    suspend fun selectSpan(span: DateSpan, loaded: List<AssetResponse>, complete: Boolean, resolver: SelectionResolver?) {
+    suspend fun selectSpan(
+        span: DateSpan,
+        loaded: List<AssetResponse>,
+        complete: Boolean,
+        resolver: SelectionResolver?
+    ) {
         if (ranges.any { span in it.span }) return
         if (complete || resolver == null) {
             set(loaded, true)
@@ -173,7 +179,8 @@ class SelectionState {
             set(loaded, true)
             return
         }
-        ranges = ranges.filterNot { it.span in span } + SelectionRange(span, response.selectionId, response.count.toInt())
+        ranges =
+            ranges.filterNot { it.span in span } + SelectionRange(span, response.selectionId, response.count.toInt())
         selected = selected.filterValues { !span.covers(MediaFormat.dayOf(it)) }
     }
 
@@ -181,7 +188,9 @@ class SelectionState {
     fun unselectSpan(span: DateSpan, cells: MediaCells) {
         val others = ranges.filterNot { it.span in span }
         val broken = others.filter { span in it.span }
-        val kept = broken.flatMap { range -> loadedIn(range.span, cells).filter { !span.covers(MediaFormat.dayOf(it)) } }
+        val kept = broken.flatMap { range ->
+            loadedIn(range.span, cells).filter { !span.covers(MediaFormat.dayOf(it)) }
+        }
         ranges = others - broken.toSet()
         selected = selected.filterValues { !span.covers(MediaFormat.dayOf(it)) } + kept.associateBy { it.id }
     }
@@ -243,7 +252,12 @@ class SelectionState {
 enum class HeaderLevel { Day, Month, Year }
 
 /** Grid densities, from largest tiles to the year view's micro tiles (product/android.md §4.3). */
-enum class GridDensity(private val tileDp: Int, private val minColumns: Int, private val maxColumns: Int, val headers: HeaderLevel) {
+enum class GridDensity(
+    private val tileDp: Int,
+    private val minColumns: Int,
+    private val maxColumns: Int,
+    val headers: HeaderLevel
+) {
     Large(180, 2, 5, HeaderLevel.Day),
     Comfortable(110, 3, 7, HeaderLevel.Day),
     Dense(75, 5, 10, HeaderLevel.Day),

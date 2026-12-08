@@ -19,7 +19,9 @@ import kotlinx.serialization.json.longOrNull
 /** Importado de Telegram and Enviar por Telegram: chats, a chat's media, import jobs, sending a copy. */
 class TelegramMediaRepository(private val api: BentoEndpoints, private val invalidations: Invalidations) {
     /** Mensajes guardados first (the backend lists them first), then recent chats. */
-    suspend fun chats(query: String? = null): List<TelegramChatResponse> = api.listChats(query = query?.ifBlank { null }).items
+    suspend fun chats(
+        query: String? = null
+    ): List<TelegramChatResponse> = api.listChats(query = query?.ifBlank { null }).items
 
     suspend fun media(chatId: Long, cursor: String? = null, kind: String = "all"): CursorPage<TelegramMediaResponse> {
         val page = api.listImportMedia(chatId = chatId, cursor = cursor, kind = kind)
@@ -28,7 +30,9 @@ class TelegramMediaRepository(private val api: BentoEndpoints, private val inval
 
     /** Imports in background (a job); [messageIds] null with [all] imports the whole chat's media. */
     suspend fun import(chatId: Long, messageIds: List<Long>?, all: Boolean): ImportResponse =
-        api.importMedia(BentoInterfacesHttpRoutesTelegramImportRequest(all = all, chatId = chatId, messageIds = messageIds))
+        api.importMedia(
+            BentoInterfacesHttpRoutesTelegramImportRequest(all = all, chatId = chatId, messageIds = messageIds)
+        )
             .also { invalidations.invalidate(Topic.TIMELINE, Topic.DRIVE, Topic.ACTIVITY) }
 
     /** Enviar por Telegram: sends a plaintext copy to [chatId] (the UI always states it first). */
@@ -103,7 +107,8 @@ class PhoneFoldersRepository(private val api: BentoEndpoints) {
         val sourcePending = sources.sumOf { it.filesPending.toInt() }
         val statusPending = status?.pending?.toInt() ?: 0
         val idleQueues = sourcePending == 0 && uploadsActive + uploadsQueued == 0
-        val scanning = sources.any { it.lastScanAt == null } || (sources.isNotEmpty() && statusPending > 0 && idleQueues)
+        val scanning =
+            sources.any { it.lastScanAt == null } || (sources.isNotEmpty() && statusPending > 0 && idleQueues)
         val waitReason = status?.waiting?.entries?.firstOrNull { it.value > 0L }?.key
         val effectiveBytesTotal = if (bytesTotal > 0L) bytesTotal else sources.sumOf { it.bytesPending }
 
@@ -202,6 +207,8 @@ internal fun parseDocuments(element: JsonElement): DocumentsRepository.Result {
     return DocumentsRepository.Result(out.sortedByDescending { it.createdAt.orEmpty() }, truncated)
 }
 
-private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf {
+    it.isString
+}?.contentOrNull
 
 private fun JsonObject.int(key: String): Int = (this[key] as? JsonPrimitive)?.intOrNull ?: 0

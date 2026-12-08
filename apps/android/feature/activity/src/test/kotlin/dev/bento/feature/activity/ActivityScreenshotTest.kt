@@ -29,7 +29,12 @@ class ActivityScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(compose, "screenshots", name, content)
+    private fun shot(name: String, content: @Composable () -> Unit) = BentoScreenshots.capture(
+        compose,
+        "screenshots",
+        name,
+        content
+    )
 
     private fun sheet(overview: ActivityOverview) = shot("sheet-${overviewName(overview)}") {
         Column { AccountSheetBody(overview, ActivityActions(), ActivityNavigation()) }
@@ -65,7 +70,13 @@ class ActivityScreenshotTest {
 
     @Test fun sheetPausedStalled() = run {
         name = "paused-stalled"
-        sheet(ActivityFixtures.overview(policy = BackupPolicy(paused = true), backup = BackupStatus(pending = 30), stalled = true))
+        sheet(
+            ActivityFixtures.overview(
+                policy = BackupPolicy(paused = true),
+                backup = BackupStatus(pending = 30),
+                stalled = true
+            )
+        )
     }
 
     @Test fun sheetFloodWait() = run {
@@ -78,7 +89,15 @@ class ActivityScreenshotTest {
     }
 
     @Test fun activityScreenStarting() = shot("screen-starting") {
-        ActivityContent(ActivityOverview(engine = EngineState.Starting), ActivityActions(), ActivityNavigation(), onBack = {})
+        ActivityContent(
+            ActivityOverview(
+                engine = EngineState.Starting
+            ),
+            ActivityActions(),
+            ActivityNavigation(),
+            onBack = {
+            }
+        )
     }
 
     @Test fun avatarRingStates() = shot("avatar-states") {

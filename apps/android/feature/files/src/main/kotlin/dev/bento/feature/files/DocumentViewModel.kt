@@ -86,7 +86,9 @@ class DocumentViewModel @Inject constructor(
                     else -> _state.update { it.copy(body = DocumentBody.TooLarge) }
                 }
             } catch (error: ApiException) {
-                _state.update { it.copy(body = if (connectivity.online()) DocumentBody.Failed else DocumentBody.Offline) }
+                _state.update {
+                    it.copy(body = if (connectivity.online()) DocumentBody.Failed else DocumentBody.Offline)
+                }
             } catch (error: java.io.IOException) {
                 _state.update { it.copy(body = DocumentBody.Failed) }
             }
@@ -94,7 +96,9 @@ class DocumentViewModel @Inject constructor(
     }
 
     private suspend fun openPdf(asset: AssetResponse) {
-        val file = content.readerCopy(asset.id) { done, total -> _state.update { it.copy(body = DocumentBody.Downloading(done, total)) } }
+        val file = content.readerCopy(asset.id) { done, total ->
+            _state.update { it.copy(body = DocumentBody.Downloading(done, total)) }
+        }
         val source = try {
             pdfOpener.open(file) { content.discard(it) }
         } catch (error: java.io.IOException) {

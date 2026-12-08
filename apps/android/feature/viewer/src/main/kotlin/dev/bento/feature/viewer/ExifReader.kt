@@ -18,18 +18,24 @@ class ExifReader @Inject constructor(private val http: BentoHttp) {
     suspend fun read(asset: AssetResponse, locale: Locale): ExifSummary? {
         if (asset.mimeType !in SUPPORTED) return null
         return runCatching {
-            http.execute("GET", AssetPaths.content(asset.id)) { response -> response.body.byteStream().use { parse(it, locale) } }
+            http.execute("GET", AssetPaths.content(asset.id)) { response ->
+                response.body.byteStream().use { parse(it, locale) }
+            }
         }.getOrNull()
     }
 
     companion object {
-        private val SUPPORTED = setOf("image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic", "image/heif", "image/x-adobe-dng")
+        private val SUPPORTED =
+            setOf("image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic", "image/heif", "image/x-adobe-dng")
 
         fun parse(stream: InputStream, locale: Locale): ExifSummary {
             val exif = ExifInterface(stream)
             val latLong = exif.latLong
             return ExifSummary(
-                camera = ExifSummary.cameraLine(exif.getAttribute(ExifInterface.TAG_MAKE), exif.getAttribute(ExifInterface.TAG_MODEL)),
+                camera = ExifSummary.cameraLine(
+                    exif.getAttribute(ExifInterface.TAG_MAKE),
+                    exif.getAttribute(ExifInterface.TAG_MODEL)
+                ),
                 lens = exif.getAttribute(ExifInterface.TAG_LENS_MODEL)?.trim()?.ifEmpty { null },
                 exposure = ExifSummary.exposureLine(
                     exposureSeconds = exif.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, -1.0).takeIf { it > 0 },

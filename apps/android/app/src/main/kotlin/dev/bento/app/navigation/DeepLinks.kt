@@ -22,7 +22,8 @@ object DeepLinks {
         val params = when {
             uri.scheme == "bento" && uri.host == "join" -> parseParams(uri.rawQuery)
 
-            uri.scheme == "https" && siteHost != null && uri.host.equals(siteHost, ignoreCase = true) && uri.path in joinPaths ->
+            uri.scheme == "https" && siteHost != null && uri.host.equals(siteHost, ignoreCase = true) &&
+                uri.path in joinPaths ->
                 parseParams(uri.rawFragment)
 
             else -> return null
@@ -32,10 +33,13 @@ object DeepLinks {
     }
 
     /** `a=1&b=2` → map; a parameter whose `%` escape is malformed is dropped instead of throwing. */
-    private fun parseParams(raw: String?): Map<String, String> = raw.orEmpty().split('&').take(MAX_PARAMS).mapNotNull { part ->
+    private fun parseParams(
+        raw: String?
+    ): Map<String, String> = raw.orEmpty().split('&').take(MAX_PARAMS).mapNotNull { part ->
         val index = part.indexOf('=')
         if (index <= 0) return@mapNotNull null
-        val value = runCatching { URLDecoder.decode(part.substring(index + 1), "UTF-8") }.getOrNull() ?: return@mapNotNull null
+        val value =
+            runCatching { URLDecoder.decode(part.substring(index + 1), "UTF-8") }.getOrNull() ?: return@mapNotNull null
         part.substring(0, index) to value
     }.toMap()
 }

@@ -7,7 +7,8 @@ import java.util.TreeMap
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Photo positions of one timeline view (a [TimelineFilter]) from its month index (`GET /photos/timeline/index?filter=`): month `i` covers
+ * Photo positions of one timeline view (a [TimelineFilter]) from its month index (`GET
+ * /photos/timeline/index?filter=`): month `i` covers
  * `[starts[i], starts[i] + months[i].count)`. Newest month first, like the timeline. Pure (JVM tested).
  */
 class TimelineLayout(val months: List<MonthIndexEntry>) {
@@ -77,8 +78,9 @@ object TimelineJumps {
  * cursor (month starts from the index, page ends seen so far) is followed forward at most `offset / 200` requests.
  *
  * [jumps] lets the UI request an exact refresh position (fast-scroller release, fling landing in placeholders): the
- * refresh page then starts exactly at that photo, so nothing above the viewport shifts when it arrives. [seeds] adds known
- * position → cursor pairs for the built layout (day starts found by [TimelineJumps.dayPosition]) to the month starts.
+ * refresh page then starts exactly at that photo, so nothing above the viewport shifts when it arrives. [seeds] adds
+ * known position → cursor pairs for the built layout (day starts found by [TimelineJumps.dayPosition]) to the month
+ * starts.
  */
 class TimelinePositionalSource(
     private val fetchPage: suspend (cursor: String?, limit: Int) -> CursorPage<TimelineEntry.Photo>,
@@ -92,7 +94,8 @@ class TimelinePositionalSource(
     private var layout: TimelineLayout? = null
     private val cursors = TreeMap<Int, String?>()
 
-    override fun getRefreshKey(state: PagingState<Int, TimelineEntry.Photo>): Int? = jumps.getAndSet(null) ?: state.anchorPosition
+    override fun getRefreshKey(state: PagingState<Int, TimelineEntry.Photo>): Int? =
+        jumps.getAndSet(null) ?: state.anchorPosition
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, TimelineEntry.Photo> = try {
         val layout = layout ?: TimelineLayout(fetchIndex()).also { built ->
@@ -107,7 +110,13 @@ class TimelinePositionalSource(
                     }
                 }
                 // Exact cursors learned outside the source (a Recuerdos day start): a jump there is one request.
-                seeds(built).forEach { (position, cursor) -> if (position in 1 until built.total) cursors.putIfAbsent(position, cursor) }
+                seeds(built).forEach { (position, cursor) ->
+                    if (position in
+                        1 until built.total
+                    ) {
+                        cursors.putIfAbsent(position, cursor)
+                    }
+                }
             }
             onLayout(built)
         }

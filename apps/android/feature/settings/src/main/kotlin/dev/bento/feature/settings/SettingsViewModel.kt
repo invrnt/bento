@@ -70,14 +70,18 @@ class SettingsViewModel @Inject constructor(
     buildInfo: EngineBuildInfo
 ) : ViewModel() {
     private val _state =
-        MutableStateFlow(SettingsUiState(appVersion = buildInfo.appVersion, defaultRelayUrl = buildInfo.relayUrl.orEmpty()))
+        MutableStateFlow(
+            SettingsUiState(appVersion = buildInfo.appVersion, defaultRelayUrl = buildInfo.relayUrl.orEmpty())
+        )
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
     init {
         local.prefs.onEach { prefs -> _state.update { it.copy(prefs = prefs) } }.launchIn(viewModelScope)
         memories.enabled.onEach { on -> _state.update { it.copy(memoriesEnabled = on) } }.launchIn(viewModelScope)
         // Every time the engine (re)starts: a load made while it was starting may have come back empty.
-        engine.state.filterIsInstance<dev.bento.engine.EngineState.Ready>().onEach { refresh() }.launchIn(viewModelScope)
+        engine.state.filterIsInstance<dev.bento.engine.EngineState.Ready>().onEach {
+            refresh()
+        }.launchIn(viewModelScope)
         refresh()
     }
 
@@ -132,7 +136,9 @@ class SettingsViewModel @Inject constructor(
     // Backend settings ------------------------------------------------------------------------------------------
 
     /** Búsqueda › Texto en fotos y documentos (on-device OCR; runs only while charging and idle). */
-    fun setOcr(enabled: Boolean) = patch(PhoneSettings.OCR_PROVIDER, if (enabled) PhoneSettings.OCR_ON else PhoneSettings.OCR_OFF) {
+    fun setOcr(
+        enabled: Boolean
+    ) = patch(PhoneSettings.OCR_PROVIDER, if (enabled) PhoneSettings.OCR_ON else PhoneSettings.OCR_OFF) {
         it.copy(ocrEnabled = enabled)
     }
 
@@ -164,7 +170,9 @@ class SettingsViewModel @Inject constructor(
         _state.update { it.copy(signingOut = true) }
         viewModelScope.launch {
             val result = attempt { session.logOut() }
-            _state.update { it.copy(signingOut = false, confirmSignOut = result is Outcome.Err, failed = result is Outcome.Err) }
+            _state.update {
+                it.copy(signingOut = false, confirmSignOut = result is Outcome.Err, failed = result is Outcome.Err)
+            }
             if (result is Outcome.Ok) onDone()
         }
     }
@@ -182,12 +190,20 @@ class SettingsViewModel @Inject constructor(
                         activity.syncStatus()
                     } as? Outcome.Ok
                     )?.value?.let { "${it.state} pending_ops=${it.pendingOps} error=${it.error?.code}" },
-                backup = (attempt { backup.status() } as? Outcome.Ok)?.value?.let { "pending=${it.pending} waiting=${it.waiting}" },
+                backup = (
+                    attempt {
+                        backup.status()
+                    } as? Outcome.Ok
+                    )?.value?.let { "pending=${it.pending} waiting=${it.waiting}" },
                 activity = (attempt { activity.activity() } as? Outcome.Ok)?.value?.let { ActivityDigest.describe(it) },
                 settings = (attempt { settings.values() } as? Outcome.Ok)?.value
             )
             val ok = withContext(Dispatchers.IO) {
-                Diagnostics.write(context, uri, Diagnostics.report(facts, Diagnostics.deviceLine(), Diagnostics.logTail(context)))
+                Diagnostics.write(
+                    context,
+                    uri,
+                    Diagnostics.report(facts, Diagnostics.deviceLine(), Diagnostics.logTail(context))
+                )
             }
             _state.update { it.copy(diagnostic = if (ok) DiagnosticResult.Saved else DiagnosticResult.Failed) }
         }
@@ -217,7 +233,11 @@ object ActivityDigest {
         val summary = (activity["summary"] as? kotlinx.serialization.json.JsonPrimitive)?.content
         val kinds = (activity["attention"] as? kotlinx.serialization.json.JsonArray).orEmpty()
             .mapNotNull {
-                ((it as? kotlinx.serialization.json.JsonObject)?.get("kind") as? kotlinx.serialization.json.JsonPrimitive)?.content
+                (
+                    (it as? kotlinx.serialization.json.JsonObject)?.get(
+                        "kind"
+                    ) as? kotlinx.serialization.json.JsonPrimitive
+                    )?.content
             }
         return "summary=$summary attention=${kinds.joinToString(",")}"
     }

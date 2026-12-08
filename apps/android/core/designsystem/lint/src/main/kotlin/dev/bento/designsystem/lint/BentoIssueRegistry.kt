@@ -10,7 +10,7 @@ class BentoIssueRegistry : IssueRegistry() {
     override val issues: List<Issue> = listOf(
         BentoDetectors.RAW_COLOR,
         BentoDetectors.MATERIAL_COLOR_SCHEME,
-        BentoDetectors.HARDCODED_TEXT,
+        BentoDetectors.HARDCODED_TEXT
     )
     override val api: Int = CURRENT_API
     override val minApi: Int = 12

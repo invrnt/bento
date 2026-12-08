@@ -75,7 +75,10 @@ class ActivityLogicTest {
         val o = f.overview(policy = BackupPolicy(paused = true))
         assertEquals(AvatarStatus.Paused, o.avatar)
         assertEquals(StatusLine.Paused(lowBattery = false), o.status)
-        assertEquals(StatusLine.Paused(lowBattery = true), f.overview(policy = BackupPolicy(effectivePaused = true)).status)
+        assertEquals(
+            StatusLine.Paused(lowBattery = true),
+            f.overview(policy = BackupPolicy(effectivePaused = true)).status
+        )
     }
 
     @Test

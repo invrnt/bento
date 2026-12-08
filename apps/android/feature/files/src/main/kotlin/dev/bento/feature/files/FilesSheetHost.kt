@@ -11,7 +11,12 @@ import dev.bento.strings.R as StringsR
 
 /** The bottom sheet for [FilesState.sheet], if any. */
 @Composable
-internal fun FilesSheetHost(state: FilesState, viewModel: FilesViewModel, scanAvailable: Boolean, launchers: FilesLaunchers) {
+internal fun FilesSheetHost(
+    state: FilesState,
+    viewModel: FilesViewModel,
+    scanAvailable: Boolean,
+    launchers: FilesLaunchers
+) {
     val sheet = state.sheet ?: return
     val root = stringResource(StringsR.string.files_title)
     BentoSheet(onDismissRequest = viewModel::dismissSheet) {
@@ -47,9 +52,15 @@ internal fun FilesSheetHost(state: FilesState, viewModel: FilesViewModel, scanAv
                 pinned = sheet.item.pinnedIn(state.pinned)
             )
 
-            is FilesSheet.Telegram -> TelegramSheetBody(state.telegram, viewModel::loadChats) { viewModel.sendToTelegram(sheet.item, it) }
+            is FilesSheet.Telegram -> TelegramSheetBody(state.telegram, viewModel::loadChats) {
+                viewModel.sendToTelegram(sheet.item, it)
+            }
 
-            is FilesSheet.Disclosure -> DisclosureSheetBody(sheet.kind, viewModel::confirmDisclosure, viewModel::dismissSheet)
+            is FilesSheet.Disclosure -> DisclosureSheetBody(
+                sheet.kind,
+                viewModel::confirmDisclosure,
+                viewModel::dismissSheet
+            )
 
             is FilesSheet.OfflineUnavailable -> OfflineSheetBody(sheet.item, viewModel::dismissSheet)
         }

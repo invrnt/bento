@@ -28,9 +28,16 @@ internal fun SearchField(state: SearchState, actions: SearchActions, autoFocus: 
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (autoFocus) runCatching { focus.requestFocus() } }
     LaunchedEffect(field) { snapshotFlow { field.text.toString() }.collect(actions.onQuery) }
-    LaunchedEffect(state.query) { if (field.text.toString() != state.query) field.setTextAndPlaceCursorAtEnd(state.query) }
+    LaunchedEffect(state.query) {
+        if (field.text.toString() !=
+            state.query
+        ) {
+            field.setTextAndPlaceCursorAtEnd(state.query)
+        }
+    }
     val label =
-        state.scope?.let { stringResource(StringsR.string.search_field_scoped, it.name) } ?: stringResource(StringsR.string.search_field)
+        state.scope?.let { stringResource(StringsR.string.search_field_scoped, it.name) }
+            ?: stringResource(StringsR.string.search_field)
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically

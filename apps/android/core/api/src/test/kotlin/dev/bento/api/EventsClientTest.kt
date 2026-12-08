@@ -116,8 +116,12 @@ class EventsClientTest {
         val jobs = AtomicInteger()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
-                "/api/events" -> MockResponse.Builder().code(404).body("""{"error":{"code":"not_found","message":"x"}}""").build()
+                "/api/events" -> MockResponse.Builder().code(
+                    404
+                ).body("""{"error":{"code":"not_found","message":"x"}}""").build()
+
                 "/api/jobs" -> MockResponse.Builder().body("""{"items":[],"n":${jobs.incrementAndGet()}}""").build()
+
                 else -> MockResponse.Builder().body("{}").build()
             }
         }

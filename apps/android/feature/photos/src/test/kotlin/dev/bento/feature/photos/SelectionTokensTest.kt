@@ -82,7 +82,11 @@ class SelectionTokensTest {
         selection.selectSpan(DateSpan.month("2024-03"), emptyList(), complete = false, resolver = resolver)
         assertEquals(listOf(DateSpan("2024-03", "2024-02")), requests)
         assertTrue(selection.hasUnloaded)
-        assertEquals("explicit photos inside the month fold into the token", setOf(MediaSamples.library.last().id), selection.selected.keys)
+        assertEquals(
+            "explicit photos inside the month fold into the token",
+            setOf(MediaSamples.library.last().id),
+            selection.selected.keys
+        )
         assertEquals(501, selection.count)
         assertTrue(selection.isSelected(MediaSamples.library[3]))
         val snapshot = selection.snapshot()
@@ -125,7 +129,12 @@ class SelectionTokensTest {
         selection.unselectSpan(DateSpan.day("2024-03-14"), cells)
         assertFalse(selection.hasUnloaded)
         val march = MediaSamples.library.filter { MediaFormat.dayOf(it).startsWith("2024-03") }
-        assertEquals(march.filter { MediaFormat.dayOf(it) != "2024-03-14" }.map { it.id }.toSet(), selection.selected.keys)
+        assertEquals(
+            march.filter {
+                MediaFormat.dayOf(it) != "2024-03-14"
+            }.map { it.id }.toSet(),
+            selection.selected.keys
+        )
     }
 
     @Test
@@ -149,7 +158,13 @@ class SelectionTokensTest {
 class MemoriesTest {
     private val today = LocalDate.of(2026, 3, 14)
     private fun memory(years: Long) =
-        PhotoMemoryResponse(count = 5, coverAssetId = "c$years", cursor = "k$years", day = "20${26 - years}-03-14", yearsAgo = years)
+        PhotoMemoryResponse(
+            count = 5,
+            coverAssetId = "c$years",
+            cursor = "k$years",
+            day = "20${26 - years}-03-14",
+            yearsAgo = years
+        )
 
     @Test
     fun `one card, the nearest year, hidden when off or dismissed today`() {
@@ -157,7 +172,11 @@ class MemoriesTest {
         assertEquals(1L, Memories.pick(items, enabled = true, dismissedDay = null, today = today)?.yearsAgo)
         assertNull(Memories.pick(items, enabled = false, dismissedDay = null, today = today))
         assertNull(Memories.pick(items, enabled = true, dismissedDay = "2026-03-14", today = today))
-        assertEquals("a dismiss from yesterday does not hide today's", 1L, Memories.pick(items, true, "2026-03-13", today)?.yearsAgo)
+        assertEquals(
+            "a dismiss from yesterday does not hide today's",
+            1L,
+            Memories.pick(items, true, "2026-03-13", today)?.yearsAgo
+        )
         assertNull(Memories.pick(emptyList(), true, null, today))
     }
 }
@@ -172,7 +191,10 @@ class EditDateTest {
         assertEquals(-285, EditDateMath.stepOffset(-300, 1))
         val date = LocalDate.of(2024, 2, 29)
         assertEquals(date, EditDateMath.fromPickerMillis(EditDateMath.pickerMillis(date)))
-        assertEquals(-300, EditDateMath.deviceOffsetMin(Instant.parse("2024-06-01T00:00:00Z"), ZoneId.of("America/Bogota")))
+        assertEquals(
+            -300,
+            EditDateMath.deviceOffsetMin(Instant.parse("2024-06-01T00:00:00Z"), ZoneId.of("America/Bogota"))
+        )
     }
 
     @Test
@@ -199,7 +221,12 @@ class EditDateTest {
         assertEquals(EditDateResult.Set("2019-07-04T09:30:15", 120), state.result())
         state.stepOffset(-1)
         assertEquals(EditDateResult.Set("2019-07-04T09:30:15", 105), state.result())
-        val fresh = EditDateState(EditDateMode.Single(null, null), deviceOffsetMin = -300, now = LocalDateTime.of(2026, 1, 1, 8, 0))
+        val fresh =
+            EditDateState(
+                EditDateMode.Single(null, null),
+                deviceOffsetMin = -300,
+                now = LocalDateTime.of(2026, 1, 1, 8, 0)
+            )
         assertEquals(EditDateResult.Set("2026-01-01T08:00:00", -300), fresh.result())
     }
 }
@@ -211,7 +238,11 @@ class FindDayTest {
         val found = findDay(cells, "2024-03-12") as DaySearch.Found
         assertEquals(GridCell.Day("2024-03-12"), cells.peek(found.index))
         val february = findDay(cells, "2024-02-27") as DaySearch.Found
-        assertEquals("a month's first day lands on the month header", GridCell.Month("2024-02"), cells.peek(february.index))
+        assertEquals(
+            "a month's first day lands on the month header",
+            GridCell.Month("2024-02"),
+            cells.peek(february.index)
+        )
         val newer = ListMediaCells(cellsOf(MediaSamples.library.take(9)))
         assertTrue(findDay(newer, "2024-03-02") is DaySearch.Further)
         assertEquals(DaySearch.NotLoaded, findDay(ListMediaCells(emptyList()), "2024-03-02"))

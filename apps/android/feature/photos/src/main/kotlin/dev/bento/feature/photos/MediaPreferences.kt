@@ -26,14 +26,16 @@ class MediaPreferences @Inject constructor(@ApplicationContext private val conte
     private fun disclosureKey(kind: Disclosure) = booleanPreferencesKey("disclosure_hidden_${kind.name.lowercase()}")
 
     val density: Flow<GridDensity> = context.mediaPrefs.data.map { prefs ->
-        prefs[densityKey]?.let { name -> GridDensity.entries.firstOrNull { it.name == name } } ?: GridDensity.Comfortable
+        prefs[densityKey]?.let { name -> GridDensity.entries.firstOrNull { it.name == name } }
+            ?: GridDensity.Comfortable
     }
 
     suspend fun setDensity(density: GridDensity) {
         context.mediaPrefs.edit { it[densityKey] = density.name }
     }
 
-    suspend fun disclosureHidden(kind: Disclosure): Boolean = context.mediaPrefs.data.first()[disclosureKey(kind)] ?: false
+    suspend fun disclosureHidden(kind: Disclosure): Boolean =
+        context.mediaPrefs.data.first()[disclosureKey(kind)] ?: false
 
     suspend fun hideDisclosure(kind: Disclosure) {
         context.mediaPrefs.edit { it[disclosureKey(kind)] = true }

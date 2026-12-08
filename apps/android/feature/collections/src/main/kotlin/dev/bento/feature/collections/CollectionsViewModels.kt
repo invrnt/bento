@@ -71,7 +71,16 @@ class CollectionsViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { session.account() }.onSuccess { a ->
                 _account.value =
-                    AccountSummary(a.account?.displayName, if (a.step == "authorized") AvatarStatus.Idle else AvatarStatus.Attention)
+                    AccountSummary(
+                        a.account?.displayName,
+                        if (a.step ==
+                            "authorized"
+                        ) {
+                            AvatarStatus.Idle
+                        } else {
+                            AvatarStatus.Attention
+                        }
+                    )
             }
         }
     }
@@ -105,11 +114,16 @@ class AlbumViewModel @AssistedInject constructor(
     private val removed = MutableStateFlow<Set<String>>(emptySet())
 
     private val pages: Flow<PagingData<TimelineEntry>> =
-        combine(timeline.positionalTimeline(TimelineFilter.Album(albumId)).cachedIn(viewModelScope), removed) { data, gone ->
+        combine(timeline.positionalTimeline(TimelineFilter.Album(albumId)).cachedIn(viewModelScope), removed) {
+                data,
+                gone
+            ->
             if (gone.isEmpty()) data else data.filter { it !is TimelineEntry.Photo || it.asset.id !in gone }
         }
     val cells: Flow<PagingData<GridCell>> = pages.map { it.toGridCells(dayHeaders = true) }.cachedIn(viewModelScope)
-    val monthCells: Flow<PagingData<GridCell>> = pages.map { it.toGridCells(dayHeaders = false) }.cachedIn(viewModelScope)
+    val monthCells: Flow<PagingData<GridCell>> = pages.map {
+        it.toGridCells(dayHeaders = false)
+    }.cachedIn(viewModelScope)
 
     /** Which album sheet or dialog is open (rename, delete confirmation). */
     private val _dialog = MutableStateFlow<AlbumDialog?>(null)
@@ -150,7 +164,8 @@ class AlbumViewModel @AssistedInject constructor(
         viewModelScope.launch {
             try {
                 val undos = ids.map { albums.remove(albumId, it) }
-                val combined = undos.singleOrNull() ?: dev.bento.data.optimistic({}, {}, {}, { undos.forEach { it.undo() } })
+                val combined =
+                    undos.singleOrNull() ?: dev.bento.data.optimistic({}, {}, {}, { undos.forEach { it.undo() } })
                 onUndo(UiText(StringsR.string.collections_album_removed), combined)
             } catch (error: ApiException) {
                 removed.value = removed.value - ids.toSet()
@@ -232,7 +247,9 @@ class LibraryPickerViewModel @Inject constructor(
     val imageLoader: ImageLoader
 ) : ViewModel() {
     val layout = timeline.layout
-    val cells: Flow<PagingData<GridCell>> = timeline.sharedPositional.map { it.toGridCells(dayHeaders = true) }.cachedIn(viewModelScope)
+    val cells: Flow<PagingData<GridCell>> = timeline.sharedPositional.map {
+        it.toGridCells(dayHeaders = true)
+    }.cachedIn(viewModelScope)
     val monthCells: Flow<PagingData<GridCell>> = timeline.sharedPositional.map {
         it.toGridCells(dayHeaders = false)
     }.cachedIn(viewModelScope)
@@ -252,7 +269,10 @@ enum class MediaFilter(val timeline: TimelineFilter) {
     Screenshots(TimelineFilter.Screenshots)
 }
 
-/** Favoritos / Videos / Capturas: the positional timeline filtered on the backend (`filter=favorites|videos|screenshots`). */
+/**
+ * Favoritos / Videos / Capturas: the positional timeline filtered on the backend
+ * (`filter=favorites|videos|screenshots`).
+ */
 @HiltViewModel(assistedFactory = FilteredViewModel.Factory::class)
 class FilteredViewModel @AssistedInject constructor(
     @Assisted val filter: MediaFilter,
@@ -268,7 +288,9 @@ class FilteredViewModel @AssistedInject constructor(
 
     private val pages = timeline.positionalTimeline(filter.timeline).cachedIn(viewModelScope)
     val cells: Flow<PagingData<GridCell>> = pages.map { it.toGridCells(dayHeaders = true) }.cachedIn(viewModelScope)
-    val monthCells: Flow<PagingData<GridCell>> = pages.map { it.toGridCells(dayHeaders = false) }.cachedIn(viewModelScope)
+    val monthCells: Flow<PagingData<GridCell>> = pages.map {
+        it.toGridCells(dayHeaders = false)
+    }.cachedIn(viewModelScope)
 
     init {
         actions.bind(viewModelScope)
@@ -320,7 +342,11 @@ class TelegramMediaViewModel @AssistedInject constructor(
         fun create(chatId: Long): TelegramMediaViewModel
     }
 
-    data class MediaUi(val items: List<TelegramMediaResponse>, val nextCursor: String?, val loadingMore: Boolean = false)
+    data class MediaUi(
+        val items: List<TelegramMediaResponse>,
+        val nextCursor: String?,
+        val loadingMore: Boolean = false
+    )
 
     private val _state = MutableStateFlow<Loadable<MediaUi>>(Loadable.Loading)
     val state: StateFlow<Loadable<MediaUi>> = _state.asStateFlow()
@@ -411,7 +437,9 @@ data class TrashItem(
 
         /** Whole days left before [purgeAt] (0 = today), from [nowMs]. */
         fun daysLeft(purgeAt: String?, nowMs: Long): Int? {
-            val instant = purgeAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() } ?: return null
+            val instant =
+                purgeAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+                    ?: return null
             val millis = instant.toEpochMilli() - nowMs
             return (millis / 86_400_000L).toInt().coerceAtLeast(0)
         }
@@ -456,7 +484,8 @@ class TrashViewModel @Inject constructor(
     fun restore(ids: List<String>) {
         viewModelScope.launch {
             try {
-                val undoable = dev.bento.data.optimistic({}, {}, remote = { trash.restore(ids) }, inverse = { timeline.trash(ids) })
+                val undoable = dev.bento.data.optimistic({
+                }, {}, remote = { trash.restore(ids) }, inverse = { timeline.trash(ids) })
                 _undo.value = UiText(StringsR.string.collections_trash_restored) to undoable
             } catch (error: ApiException) {
                 _message.value = UiText(StringsR.string.common_error_generic)

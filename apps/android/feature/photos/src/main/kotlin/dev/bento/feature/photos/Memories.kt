@@ -34,7 +34,12 @@ import java.time.LocalDate
 /** Pure choice of the one Recuerdos card (JVM tested). */
 object Memories {
     /** The nearest year's memory (the API lists newest year first) unless off or dismissed today. */
-    fun pick(items: List<PhotoMemoryResponse>, enabled: Boolean, dismissedDay: String?, today: LocalDate): PhotoMemoryResponse? =
+    fun pick(
+        items: List<PhotoMemoryResponse>,
+        enabled: Boolean,
+        dismissedDay: String?,
+        today: LocalDate
+    ): PhotoMemoryResponse? =
         if (!enabled || dismissedDay == today.toString()) null else items.minByOrNull { it.yearsAgo }
 }
 

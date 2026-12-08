@@ -36,7 +36,11 @@ class UpdateScheduler(private val config: UpdateConfig, private val workManager:
             return
         }
         val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(1, TimeUnit.DAYS, 6, TimeUnit.HOURS)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build())
+            .setConstraints(
+                Constraints.Builder().setRequiredNetworkType(
+                    NetworkType.UNMETERED
+                ).setRequiresBatteryNotLow(true).build()
+            )
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
             .setInitialDelay(1, TimeUnit.HOURS)
             .build()

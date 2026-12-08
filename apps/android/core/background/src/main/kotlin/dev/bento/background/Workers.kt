@@ -121,7 +121,11 @@ class BackgroundScheduler(private val workManager: () -> WorkManager) {
 
     fun ensurePeriodicSync() {
         val request = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS, 15, TimeUnit.MINUTES)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build())
+            .setConstraints(
+                Constraints.Builder().setRequiredNetworkType(
+                    NetworkType.CONNECTED
+                ).setRequiresBatteryNotLow(true).build()
+            )
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .build()
         workManager().enqueueUniquePeriodicWork(SYNC, ExistingPeriodicWorkPolicy.KEEP, request)
@@ -154,7 +158,11 @@ class BackgroundScheduler(private val workManager: () -> WorkManager) {
     }
 
     /** Maps a [NextRun] to the worker result, enqueuing a follow-up with [enqueue] when needed. */
-    fun apply(next: NextRun, @Suppress("UNUSED_PARAMETER") name: String, enqueue: (Long) -> Unit): androidx.work.ListenableWorker.Result =
+    fun apply(
+        next: NextRun,
+        @Suppress("UNUSED_PARAMETER") name: String,
+        enqueue: (Long) -> Unit
+    ): androidx.work.ListenableWorker.Result =
         when (next) {
             NextRun.Done -> androidx.work.ListenableWorker.Result.success()
 

@@ -85,7 +85,10 @@ public class BentoSnackbarHostState {
         tone: BentoSnackbarTone = BentoSnackbarTone.Neutral
     ): BentoSnackbarResult = mutex.withLock {
         try {
-            suspendCancellableCoroutine { cont -> current = BentoSnackbarData(message, actionLabel, durationMillis, tone, cont) }
+            suspendCancellableCoroutine { cont ->
+                current =
+                    BentoSnackbarData(message, actionLabel, durationMillis, tone, cont)
+            }
         } finally {
             current = null
         }
@@ -106,7 +109,13 @@ internal fun bentoSnackbarPreviewData(
     message: String,
     actionLabel: String?,
     tone: BentoSnackbarTone = BentoSnackbarTone.Neutral
-): BentoSnackbarData = BentoSnackbarData(message, actionLabel, BentoSnackbarHostState.DEFAULT_DURATION_MS, tone, continuation = null)
+): BentoSnackbarData = BentoSnackbarData(
+    message,
+    actionLabel,
+    BentoSnackbarHostState.DEFAULT_DURATION_MS,
+    tone,
+    continuation = null
+)
 
 @Composable
 internal fun BentoSnackbar(data: BentoSnackbarData, modifier: Modifier = Modifier) {
@@ -125,13 +134,21 @@ internal fun BentoSnackbar(data: BentoSnackbarData, modifier: Modifier = Modifie
             .clip(BentoShapes.lg)
             .background(c.raised)
             .border(1.dp, c.line, BentoShapes.lg)
-            .semantics { liveRegion = if (data.tone == BentoSnackbarTone.Danger) LiveRegionMode.Assertive else LiveRegionMode.Polite }
+            .semantics {
+                liveRegion =
+                    if (data.tone == BentoSnackbarTone.Danger) LiveRegionMode.Assertive else LiveRegionMode.Polite
+            }
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (icon != null) BentoIcon(icon, contentDescription = null, tint = tint)
-        Text(data.message, color = c.ink, style = BentoTheme.typography.body, modifier = Modifier.weight(1f).padding(vertical = 14.dp))
+        Text(
+            data.message,
+            color = c.ink,
+            style = BentoTheme.typography.body,
+            modifier = Modifier.weight(1f).padding(vertical = 14.dp)
+        )
         if (data.actionLabel != null) {
             BentoTextAction(data.actionLabel, onClick = data::performAction)
         }
@@ -182,7 +199,10 @@ public fun BentoSnackbarHost(hostState: BentoSnackbarHostState, modifier: Modifi
         }
     }
     val motion = BentoTheme.motion
-    Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.BottomCenter) {
+    Box(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
         AnimatedVisibility(visible = current != null, enter = motion.slideUpIn, exit = motion.slideDownOut) {
             shown?.let { BentoSnackbar(it) }
         }

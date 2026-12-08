@@ -134,7 +134,8 @@ object Journeys {
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BentoBenchmark")
         }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("MediaStore insert failed")
+        val uri =
+            resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("MediaStore insert failed")
         resolver.openOutputStream(uri)!!.use { it.write(LibrarySeeder.jpeg(77_777, context.cacheDir)) }
         return uri
     }

@@ -17,11 +17,14 @@ object TrustFixtures {
         createdAt: String? = "2026-11-24T10:00:00+00:00",
         vaultId: String? = "vlt_1"
     ) = """{"state":"$state","vault_id":${str(vaultId)},"created_at":${str(createdAt)},"recovery_kit_saved":$saved,""" +
-        """"recovery_kit_stale":$stale,"devices_count":2,"usage":{"files":10,"bytes":1000},"other_vaults":0,"reason":${str(reason)}}"""
+        """"recovery_kit_stale":$stale,"devices_count":2,"usage":{"files":10,"bytes":1000},"other_vaults":0,""" +
+        """"reason":${str(reason)}}"""
 
     const val QR = """{"size":3,"rows":["101","010","101"]}"""
 
-    fun createdVault(code: String = RECOVERY_CODE) = """{"vault":${vault(state = "ready")},"recovery_code":"$code","recovery_qr":$QR}"""
+    fun createdVault(code: String = RECOVERY_CODE) = """{"vault":${vault(
+        state = "ready"
+    )},"recovery_code":"$code","recovery_qr":$QR}"""
 
     fun recoveryCode(code: String = RECOVERY_CODE) = """{"recovery_code":"$code","recovery_qr":$QR}"""
 
@@ -43,7 +46,9 @@ object TrustFixtures {
         val details = retryAfter?.let { ""","details":{"retry_after_seconds":$it}""" }.orEmpty()
         val err = error?.let { """{"code":"$it","message":"$it"$details}""" } ?: "null"
         val qr = if (step == "qr_pending") QR else "null"
-        return """{"step":"$step","account":$account,"qr_url":${str(qrUrl)},"qr":$qr,"qr_expires_at":${str(expiresAt)},""" +
+        return """{"step":"$step","account":$account,"qr_url":${str(
+            qrUrl
+        )},"qr":$qr,"qr_expires_at":${str(expiresAt)},""" +
             """"password_hint":${str(hint)},"error":$err}"""
     }
 
@@ -66,8 +71,9 @@ object TrustFixtures {
         val err = error?.let { """{"code":"$it","message":"$it"}""" } ?: "null"
         val vaultJson = if (vault) """{"created_at":"2025-03-12T10:00:00+00:00","devices_count":3}""" else "null"
         val link = code?.let { "\"bento://join?v=1&c=$it\"" } ?: "null"
-        return """{"id":"$id","role":"$role","transport":"$transport","state":"$state","code":${str(code)},"link":$link,""" +
-            """"web_link":null,"qr":${if (code != null) QR else "null"},"expires_at":"$expiresAt","peer":$peerJson,"sas":$sasJson,""" +
+        return """{"id":"$id","role":"$role","transport":"$transport","state":"$state","code":${str(code)},""" +
+            """"link":$link,"web_link":null,"qr":${if (code != null) QR else "null"},""" +
+            """"expires_at":"$expiresAt","peer":$peerJson,"sas":$sasJson,""" +
             """"telegram_qr":${if (telegramQr) QR else "null"},"error":$err,"vault":$vaultJson}"""
     }
 
@@ -80,8 +86,10 @@ object TrustFixtures {
         current: Boolean = false,
         needsReview: Boolean = false,
         lastSeen: String? = "2026-11-24T09:00:00+00:00"
-    ) = """{"id":"$id","name":"$name","platform":"$platform","added_at":"2026-10-01T10:00:00+00:00","last_seen_at":${str(lastSeen)},""" +
-        """"current":$current,"removed_at":null,"introduced_by":null,"first_seen_at":"2026-11-20T10:00:00+00:00","needs_review":$needsReview}"""
+    ) =
+        """{"id":"$id","name":"$name","platform":"$platform","added_at":"2026-10-01T10:00:00+00:00",""" +
+            """"last_seen_at":${str(lastSeen)},"current":$current,"removed_at":null,"introduced_by":null,""" +
+            """"first_seen_at":"2026-11-20T10:00:00+00:00","needs_review":$needsReview}"""
 
     fun devices(vararg items: String) = items.joinToString(",", """{"items":[""", "]}")
 

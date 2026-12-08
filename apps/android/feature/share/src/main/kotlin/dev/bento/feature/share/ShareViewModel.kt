@@ -58,8 +58,9 @@ data class ShareState(
 
 /**
  * Share to Bento sheet: describes what arrived (readable or not), picks the destination (last used folder, or the
- * Direct Share target), optionally an album for media, and hands everything to [UploadCoordinator] on `Guardar en Bento`
- * — which only opens descriptors, so the sheet can close right away (≤ 200 ms) while the copy runs in background.
+ * Direct Share target), optionally an album for media, and hands everything to [UploadCoordinator] on
+ * `Guardar en Bento` — which only opens descriptors, so the sheet can close right away (≤ 200 ms) while the copy
+ * runs in background.
  */
 @HiltViewModel
 class ShareViewModel @Inject constructor(
@@ -80,18 +81,25 @@ class ShareViewModel @Inject constructor(
         if (started) return
         started = true
         val recent = preferences.recentDestinations.value
-        val destination = payload.shortcutFolderId?.let { id -> recent.firstOrNull { it.id == id } ?: Destination(id, rootName) }
-            ?: recent.firstOrNull()
-            ?: Destination(null, rootName)
+        val destination =
+            payload.shortcutFolderId?.let { id -> recent.firstOrNull { it.id == id } ?: Destination(id, rootName) }
+                ?: recent.firstOrNull()
+                ?: Destination(null, rootName)
         val note = if (payload.noteOnly) payload.text else null
         _state.update {
             it.copy(
                 destination = destination,
                 note = note,
-                noteName = note?.let { text -> DisplayNames.note(payload.subject?.takeIf { s -> s.isNotBlank() } ?: text, noteFallback) }
+                noteName = note?.let { text ->
+                    DisplayNames.note(payload.subject?.takeIf { s -> s.isNotBlank() } ?: text, noteFallback)
+                }
             )
         }
-        if (payload.shortcutFolderId != null && recent.none { it.id == payload.shortcutFolderId }) resolveName(payload.shortcutFolderId)
+        if (payload.shortcutFolderId != null &&
+            recent.none { it.id == payload.shortcutFolderId }
+        ) {
+            resolveName(payload.shortcutFolderId)
+        }
         viewModelScope.launch {
             val described = withContext(Dispatchers.IO) { payload.items.map { describer.describe(it) } }
             _state.update { it.copy(loading = false, items = described) }
@@ -140,18 +148,21 @@ class ShareViewModel @Inject constructor(
     fun save(): Boolean {
         val state = _state.value
         if (!state.canSave) return false
-        val picked = state.items.map { PickedContent(it.uri, displayName = it.name, mimeType = it.mimeType, sizeBytes = it.sizeBytes) } +
-            listOfNotNull(
-                state.note?.let { text ->
-                    val name = state.noteName ?: "nota.txt"
-                    PickedContent(
-                        notes.write(name, text),
-                        displayName = name,
-                        mimeType = "text/plain",
-                        sizeBytes = text.toByteArray().size.toLong()
-                    )
-                }
-            )
+        val picked =
+            state.items.map {
+                PickedContent(it.uri, displayName = it.name, mimeType = it.mimeType, sizeBytes = it.sizeBytes)
+            } +
+                listOfNotNull(
+                    state.note?.let { text ->
+                        val name = state.noteName ?: "nota.txt"
+                        PickedContent(
+                            notes.write(name, text),
+                            displayName = name,
+                            mimeType = "text/plain",
+                            sizeBytes = text.toByteArray().size.toLong()
+                        )
+                    }
+                )
         uploads.submit(picked, UploadTarget(state.destination.id, state.album?.id))
         preferences.rememberDestination(state.destination)
         runCatching { directShare.publish(preferences.recentDestinations.value.take(DIRECT_SHARE_TARGETS)) }

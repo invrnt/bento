@@ -42,7 +42,10 @@ class FilesLogicTest {
 
     @Test
     fun scanAndNoteNames() {
-        assertEquals("Escaneo 2026-11-24 10.41.pdf", DisplayNames.scan("Escaneo", LocalDateTime.of(2026, 11, 24, 10, 41)))
+        assertEquals(
+            "Escaneo 2026-11-24 10.41.pdf",
+            DisplayNames.scan("Escaneo", LocalDateTime.of(2026, 11, 24, 10, 41))
+        )
         assertEquals("Lista de compras.txt", DisplayNames.note("  Lista de compras\nleche\npan", "Nota"))
         assertEquals("example.com path.txt", DisplayNames.note("https://example.com/path", "Nota"))
         assertEquals("Nota.txt", DisplayNames.note("\n\n  ", "Nota"))
@@ -74,8 +77,13 @@ class FilesLogicTest {
             }
         }
         val byName = FolderSort().apply(items, Locale("es")).map { it.name }
-        assertEquals(listOf("Trabajo", "Viajes 2024", "Copia del proyecto.zip", "Declaración de renta 2025.pdf"), byName.take(4))
-        val bySize = FolderSort(SortField.Size, descending = true).apply(items).filter { it.folder == null }.map { it.id }
+        assertEquals(
+            listOf("Trabajo", "Viajes 2024", "Copia del proyecto.zip", "Declaración de renta 2025.pdf"),
+            byName.take(4)
+        )
+        val bySize = FolderSort(SortField.Size, descending = true).apply(items).filter {
+            it.folder == null
+        }.map { it.id }
         assertEquals("a_zip", bySize.first())
         assertEquals("a_notes", bySize.last())
         val byModified = FolderSort(SortField.Modified).apply(items).filter { it.folder != null }.map { it.id }
@@ -124,7 +132,12 @@ class FilesLogicTest {
         val c = FilesFixtures.d(FilesFixtures.folder("c", "C"))
         val tree = mapOf(null to listOf(a, c), "a" to listOf(b))
         assertEquals(listOf("a" to 0, "c" to 0), flattenTree(tree, emptySet()).map { it.first.id to it.second })
-        assertEquals(listOf("a" to 0, "b" to 1, "c" to 0), flattenTree(tree, setOf("a")).map { it.first.id to it.second })
+        assertEquals(
+            listOf("a" to 0, "b" to 1, "c" to 0),
+            flattenTree(tree, setOf("a")).map {
+                it.first.id to it.second
+            }
+        )
     }
 
     @Test

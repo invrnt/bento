@@ -97,7 +97,14 @@ class BackupJourneysTest {
                     it.label?.equals("Camera", true) == true
             }
         )
-        assertTrue("Solo con Wi-Fi is on by default", PhoneSettings.parse(runBlocking { journey.phone.settingsValues() }).wifiOnly)
+        assertTrue(
+            "Solo con Wi-Fi is on by default",
+            PhoneSettings.parse(
+                runBlocking {
+                    journey.phone.settingsValues()
+                }
+            ).wifiOnly
+        )
         // The camera roll is in the library (local-first) and uploads on Wi-Fi.
         eventually("6 camera photos in the timeline", 60_000) { timelineCount() >= 6 }
         val done = eventually("uploaded on Wi-Fi", 180_000) { status().takeIf { it.pending == 0 } }
@@ -126,7 +133,12 @@ class BackupJourneysTest {
         val sawBackgroundRun = java.util.concurrent.atomic.AtomicBoolean(false)
         val watcher = Thread {
             while (!Thread.currentThread().isInterrupted) {
-                if (engine.activeHolders().any { it is EngineHolder.Work && it.name == "backup" }) sawBackgroundRun.set(true)
+                if (engine.activeHolders().any {
+                        it is EngineHolder.Work && it.name == "backup"
+                    }
+                ) {
+                    sawBackgroundRun.set(true)
+                }
                 runCatching { Thread.sleep(100) }.onFailure { return@Thread }
             }
         }.apply { start() }
@@ -157,7 +169,10 @@ class BackupJourneysTest {
         }
     }
 
-    /** 11. Initial backup of an existing roll as a user-initiated transfer with its notification; stopped mid-way, resumes. */
+    /**
+     * 11. Initial backup of an existing roll as a user-initiated transfer with its notification; stopped mid-way,
+     * resumes.
+     */
     @Test
     fun j11_initialBackup() {
         // The roll exists before backup is turned on (inserted on the backup step: 120 inserts during sign-in made the
@@ -167,7 +182,8 @@ class BackupJourneysTest {
         eventually("the transfer notification", 120_000) {
             notifications.activeNotifications.any { it.id == BentoNotifications.ID_TRANSFER }
         }
-        val progress = eventually("progress mid-way", 300_000) { status().takeIf { it.uploadedToday in 1 until INITIAL } }
+        val progress =
+            eventually("progress mid-way", 300_000) { status().takeIf { it.uploadedToday in 1 until INITIAL } }
         journey.captureNotifications("j11-transfer-notification")
         // A reboot cannot run inside instrumentation: the system stopping the job mid-way is the closest (uploads
         // resume at part granularity from the upload sessions either way).
@@ -184,14 +200,22 @@ class BackupJourneysTest {
         journey.captureNotifications("j11-summary")
     }
 
-    /** 12. Free up space: only verified items are listed, the system delete request removes them, the timeline stays. */
+    /**
+     * 12. Free up space: only verified items are listed, the system delete request removes them, the timeline stays.
+     */
     @Test
     fun j12_freeUpSpace() {
         val uris = insertPhotos(5)
         firstRun(backupOn = true)
         eventually("all uploaded", 240_000) { status().pending == 0 }
         val before = timelineCount()
-        val preview = eventually("verified items", 120_000) { runBlocking { backup.freeUpPreview() }.takeIf { it.count >= 5 } }
+        val preview =
+            eventually("verified items", 120_000) {
+                runBlocking { backup.freeUpPreview() }.takeIf {
+                    it.count >=
+                        5
+                }
+            }
         journey.navigate(Route.Settings("Backup"))
         journey.waitText("Liberar espacio", 60_000)
         compose.onNode(hasText("Liberar espacio") and hasClickAction()).performScrollTo().performClick()
@@ -212,7 +236,11 @@ class BackupJourneysTest {
         journey.capture("j12-done")
         uris.forEach { uri ->
             val gone =
-                context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count == 0 } ?: true
+                context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use {
+                    it.count ==
+                        0
+                }
+                    ?: true
             assertTrue("$uri removed from the phone", gone)
         }
         assertEquals("timeline unchanged", before, timelineCount())
@@ -234,16 +262,28 @@ class BackupJourneysTest {
         Thread.sleep(1_500)
         journey.scenario!!.onActivity {
             it.startActivity(
-                android.content.Intent(it, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                android.content.Intent(
+                    it,
+                    MainActivity::class.java
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             )
         }
         journey.waitText("Bento está bloqueado", 30_000)
-        assertFalse("the library is not composed while locked", compose.onAllNodes(hasText("Archivos")).fetchSemanticsNodes().isNotEmpty())
+        assertFalse(
+            "the library is not composed while locked",
+            compose.onAllNodes(hasText("Archivos")).fetchSemanticsNodes().isNotEmpty()
+        )
         device.wait(Until.hasObject(By.pkg("com.android.systemui")), 5_000)
-        device.takeScreenshot(java.io.File(context.getExternalFilesDir(null), "journeys/j16-locked.png").apply { parentFile?.mkdirs() })
+        device.takeScreenshot(
+            java.io.File(context.getExternalFilesDir(null), "journeys/j16-locked.png").apply {
+                parentFile?.mkdirs()
+            }
+        )
         // Background sync keeps working while locked.
         insertPhotos(2)
-        eventually("uploads continue while locked", 360_000) { status().let { it.pending == 0 && it.uploadedToday >= 3 } }
+        eventually("uploads continue while locked", 360_000) {
+            status().let { it.pending == 0 && it.uploadedToday >= 3 }
+        }
         enterPin()
         journey.waitText("Bloqueo de la app", 30_000)
     }
@@ -251,7 +291,13 @@ class BackupJourneysTest {
     /** English copy of Ajustes, Respaldo and the account sheet (run with APP_LOCALE=en-US). */
     @Test
     fun j91_englishSettings() {
-        firstRun(backupOn = false, notNow = "Not now", later = "Later", goToPhotos = "Go to my photos", library = "Files")
+        firstRun(
+            backupOn = false,
+            notNow = "Not now",
+            later = "Later",
+            goToPhotos = "Go to my photos",
+            library = "Files"
+        )
         journey.navigate(Route.Settings())
         journey.waitText("Phone backup", 60_000)
         journey.waitText("in your cloud", 60_000, substring = true) // the account card's usage line
@@ -260,7 +306,10 @@ class BackupJourneysTest {
         journey.waitText("Backup is off", 60_000)
         journey.capture("en-settings-backup")
         journey.navigate(Route.Files())
-        journey.waitFor(hasContentDescription("Your account", substring = true).or(hasContentDescription("Ana", substring = true)), 30_000)
+        journey.waitFor(
+            hasContentDescription("Your account", substring = true).or(hasContentDescription("Ana", substring = true)),
+            30_000
+        )
         journey.capture("en-files-avatar")
     }
 
@@ -290,7 +339,8 @@ class BackupJourneysTest {
             journey.tap("Respaldar fotos")
             // Media access is granted, so it opens "Elige qué respaldar" with Camera preselected.
             journey.waitText("Elige qué respaldar", 60_000)
-            val start = hasText("Respaldar ", substring = true) and hasText("elemento", substring = true) and hasClickAction()
+            val start =
+                hasText("Respaldar ", substring = true) and hasText("elemento", substring = true) and hasClickAction()
             journey.waitFor(start, 30_000, merged = true)
             compose.onNode(start).performClick()
         } else {
@@ -305,7 +355,12 @@ class BackupJourneysTest {
         journey.phoneStep("Use my phone number", "Phone number")
         journey.type("Phone number", "3001234567")
         journey.tap("Send code")
-        if (runCatching { journey.waitText("Enter the code", 20_000) }.isSuccess) journey.type("Telegram code", Journey.FAKE_CODE)
+        if (runCatching {
+                journey.waitText("Enter the code", 20_000)
+            }.isSuccess
+        ) {
+            journey.type("Telegram code", Journey.FAKE_CODE)
+        }
     }
 
     private fun enterPin() {
@@ -320,13 +375,17 @@ class BackupJourneysTest {
 
     private fun status(): BackupStatus = runBlocking { backup.status() }
 
-    private fun timelineCount(): Int = runBlocking { journey.phone.photosTimeline(limit = 500).groups.sumOf { it.assets.size } }
-
-    private fun shell(command: String): String = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
-        command
-    ).use { fd ->
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().readText()
+    private fun timelineCount(): Int = runBlocking {
+        journey.phone.photosTimeline(limit = 500).groups.sumOf { it.assets.size }
     }
+
+    private fun shell(command: String): String = InstrumentationRegistry
+        .getInstrumentation()
+        .uiAutomation
+        .executeShellCommand(command)
+        .use { fd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().readText()
+        }
 
     /** Unique JPEGs (distinct bytes, so no dedup) in `DCIM/Camera`, the default "Camera" bucket. */
     private fun insertPhotos(count: Int): List<Uri> = (1..count).map { index ->
@@ -336,14 +395,24 @@ class BackupJourneysTest {
             put(MediaStore.MediaColumns.RELATIVE_PATH, "DCIM/Camera/")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = context.contentResolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)!!
+        val uri = context.contentResolver.insert(
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            values
+        )!!
         val bitmap = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888)
         Canvas(bitmap).apply {
             drawColor(Color.rgb((index * 37) % 255, (index * 91) % 255, (inserted.size * 53) % 255))
             drawText("$run #${inserted.size + 1}", 20f, 120f, Paint().apply { textSize = 32f })
         }
         context.contentResolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        context.contentResolver.update(
+            uri,
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            },
+            null,
+            null
+        )
         inserted += uri
         ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentUris.parseId(uri))
     }

@@ -40,7 +40,15 @@ data class BackupStatus(
 }
 
 /** Deferral reasons (`domain/device.py` `WaitReason`), most actionable first. */
-enum class WaitReason(val key: String) { Offline("offline"), Wifi("wifi"), Charging("charging"), Battery("battery"), Thermal("thermal") }
+enum class WaitReason(
+    val key: String
+) {
+    Offline("offline"),
+    Wifi("wifi"),
+    Charging("charging"),
+    Battery("battery"),
+    Thermal("thermal")
+}
 
 /** `GET /api/backup/policy`: pause state plus the camera intent ([cameraAuto]) and [includeVideos]. */
 data class BackupPolicy(
@@ -74,12 +82,19 @@ class BackupRepository @Inject constructor(private val api: BentoEndpoints, priv
      * MediaStore buckets (desktop folder suggestions are filtered out). With no camera bucket the backend lists a
      * `Cámara` placeholder without `bucket_id`: turning it on is the policy's `camera_auto`.
      */
-    suspend fun buckets(): List<BackupSuggestionResponse> = api.backupSuggestions().items.filter { it.kind == MEDIA_STORE }
+    suspend fun buckets(): List<BackupSuggestionResponse> = api.backupSuggestions().items.filter {
+        it.kind ==
+            MEDIA_STORE
+    }
 
     /** "Revisar": every folder listed so far stops being new. */
     suspend fun acknowledgeNewFolders(): Long = api.acknowledgeBackupSuggestions().acknowledged.also { changed() }
 
-    suspend fun addBucket(bucketId: String, label: String, sinceMs: Long? = null): BackupSourceResponse = api.addBackupSource(
+    suspend fun addBucket(
+        bucketId: String,
+        label: String,
+        sinceMs: Long? = null
+    ): BackupSourceResponse = api.addBackupSource(
         BackupSourceCreateRequest(kind = MEDIA_STORE, bucketId = bucketId, label = label, sinceMs = sinceMs)
     ).also { changed() }
 
@@ -88,9 +103,14 @@ class BackupRepository @Inject constructor(private val api: BentoEndpoints, priv
      * `0` (nothing is older than the epoch); [BucketRow.since] reads `0` as [BackupSince.All].
      */
     suspend fun updateSource(sourceId: String, enabled: Boolean? = null, sinceMs: Long? = null): BackupSourceResponse =
-        api.updateBackupSource(sourceId, BackupSourcePatchRequest(enabled = enabled, sinceMs = sinceMs)).also { changed() }
+        api.updateBackupSource(sourceId, BackupSourcePatchRequest(enabled = enabled, sinceMs = sinceMs)).also {
+            changed()
+        }
 
-    suspend fun setEnabled(sourceId: String, enabled: Boolean): BackupSourceResponse = updateSource(sourceId, enabled = enabled)
+    suspend fun setEnabled(sourceId: String, enabled: Boolean): BackupSourceResponse = updateSource(
+        sourceId,
+        enabled = enabled
+    )
 
     suspend fun policy(): BackupPolicy = BackupPolicy.of(api.getBackupPolicy())
 

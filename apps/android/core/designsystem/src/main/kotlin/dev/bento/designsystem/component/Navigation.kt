@@ -106,7 +106,13 @@ public fun BentoTopBar(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             BentoIcon(BentoIcons.Search, contentDescription = null, tint = c.inkSubtle)
-            Text(searchLabel, color = c.inkMuted, style = BentoTheme.typography.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                searchLabel,
+                color = c.inkMuted,
+                style = BentoTheme.typography.body,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         avatar()
     }
@@ -136,7 +142,9 @@ public fun StatusAvatar(
     val statusText = when (status) {
         AvatarStatus.Idle -> stringResource(StringsR.string.ds_avatar_idle)
 
-        AvatarStatus.Syncing -> progress?.let { stringResource(StringsR.string.ds_avatar_syncing_progress, formatPercent(it)) }
+        AvatarStatus.Syncing -> progress?.let {
+            stringResource(StringsR.string.ds_avatar_syncing_progress, formatPercent(it))
+        }
             ?: stringResource(StringsR.string.ds_avatar_syncing)
 
         AvatarStatus.Attention -> stringResource(StringsR.string.ds_avatar_attention)
@@ -206,7 +214,12 @@ public fun StatusAvatar(
             contentAlignment = Alignment.Center
         ) {
             if (image != null) {
-                Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Image(
+                    image,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             } else {
                 // Initials are decorative (TalkBack reads the name), so they scale with the circle, not the font scale.
                 val fontScale = LocalDensity.current.fontScale
@@ -380,7 +393,9 @@ private fun NavDestination(item: BentoNavItem, selected: Boolean, onClick: () ->
         ) {
             BentoIcon(item.icon, contentDescription = null, tint = iconTint, size = BentoIconSize.Large)
             if (item.badge != null) {
-                Box(Modifier.align(Alignment.TopEnd).padding(end = 12.dp)) { Badge(item.badge, tone = BentoTone.Accent) }
+                Box(Modifier.align(Alignment.TopEnd).padding(end = 12.dp)) {
+                    Badge(item.badge, tone = BentoTone.Accent)
+                }
             }
         }
         Text(

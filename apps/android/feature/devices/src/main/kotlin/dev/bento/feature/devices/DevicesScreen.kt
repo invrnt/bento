@@ -136,7 +136,12 @@ data class DevicesActions(
 )
 
 @Composable
-fun DevicesContent(state: DevicesState, actions: DevicesActions, modifier: Modifier = Modifier, now: Long = System.currentTimeMillis()) {
+fun DevicesContent(
+    state: DevicesState,
+    actions: DevicesActions,
+    modifier: Modifier = Modifier,
+    now: Long = System.currentTimeMillis()
+) {
     var menuFor by remember { mutableStateOf<DeviceResponse?>(null) }
     SetupScaffold(
         title = stringResource(StringsR.string.devices_title),
@@ -166,11 +171,18 @@ fun DevicesContent(state: DevicesState, actions: DevicesActions, modifier: Modif
                 body = stringResource(StringsR.string.devices_local_body),
                 icon = BentoIcons.MonitorSmartphone,
                 action = {
-                    BentoButton(stringResource(StringsR.string.devices_connect), actions.onConnect, variant = BentoButtonVariant.Primary)
+                    BentoButton(
+                        stringResource(StringsR.string.devices_connect),
+                        actions.onConnect,
+                        variant = BentoButtonVariant.Primary
+                    )
                 }
             )
 
-            state.loadFailed -> ErrorState(body = stringResource(StringsR.string.devices_load_failed), onRetry = actions.onRetry)
+            state.loadFailed -> ErrorState(
+                body = stringResource(StringsR.string.devices_load_failed),
+                onRetry = actions.onRetry
+            )
 
             else -> DeviceList(state, actions, now, onMenu = { menuFor = it })
         }
@@ -230,7 +242,11 @@ private fun DeviceRow(device: DeviceResponse, now: Long, onClick: () -> Unit) {
         supporting = supporting,
         leading = {
             Box(Modifier.size(40.dp).clip(BentoShapes.md).background(c.subtle), contentAlignment = Alignment.Center) {
-                BentoIcon(DeviceLabels.icon(device.platform), contentDescription = platformLabel(device.platform), tint = c.inkMuted)
+                BentoIcon(
+                    DeviceLabels.icon(device.platform),
+                    contentDescription = platformLabel(device.platform),
+                    tint = c.inkMuted
+                )
             }
         },
         trailing = {
@@ -254,7 +270,9 @@ private fun lastSeen(device: DeviceResponse, now: Long): String {
 
         else -> stringResource(
             StringsR.string.devices_last_seen,
-            DateUtils.getRelativeTimeSpanString(seen, now, DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar { it.lowercase() }
+            DateUtils.getRelativeTimeSpanString(seen, now, DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar {
+                it.lowercase()
+            }
         )
     }
 }
@@ -265,7 +283,10 @@ private const val ACTIVE_WINDOW_MS = 5 * 60 * 1000L
 private fun RequestCard(request: PairingRequestItem, onReview: (String) -> Unit) {
     AttentionCard(
         title = stringResource(StringsR.string.devices_request_title),
-        body = stringResource(StringsR.string.devices_request_body, deviceDisplayName(request.deviceName, request.platform)),
+        body = stringResource(
+            StringsR.string.devices_request_body,
+            deviceDisplayName(request.deviceName, request.platform)
+        ),
         actionLabel = stringResource(StringsR.string.common_action_review),
         onAction = { onReview(request.id) },
         tone = CalloutTone.Info,
@@ -275,7 +296,13 @@ private fun RequestCard(request: PairingRequestItem, onReview: (String) -> Unit)
 
 /** "Se añadió «X» a tu nube…": `Es mío` acknowledges, `No lo reconozco` starts the removal. */
 @Composable
-fun ReviewCard(device: DeviceResponse, busy: Boolean, failed: Boolean, actions: DevicesActions, modifier: Modifier = Modifier) {
+fun ReviewCard(
+    device: DeviceResponse,
+    busy: Boolean,
+    failed: Boolean,
+    actions: DevicesActions,
+    modifier: Modifier = Modifier
+) {
     val c = BentoTheme.colors
     val date = TrustDates.long(device.firstSeenAt ?: device.addedAt).orEmpty()
     Column(
@@ -290,8 +317,18 @@ fun ReviewCard(device: DeviceResponse, busy: Boolean, failed: Boolean, actions: 
                 style = BentoTheme.typography.bodyStrong
             )
         }
-        Text(stringResource(StringsR.string.devices_review_body, date), color = c.ink, style = BentoTheme.typography.body)
-        if (failed) Text(stringResource(StringsR.string.devices_review_failed), color = c.dangerInk, style = BentoTheme.typography.metadata)
+        Text(
+            stringResource(StringsR.string.devices_review_body, date),
+            color = c.ink,
+            style = BentoTheme.typography.body
+        )
+        if (failed) {
+            Text(
+                stringResource(StringsR.string.devices_review_failed),
+                color = c.dangerInk,
+                style = BentoTheme.typography.metadata
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BentoButton(stringResource(StringsR.string.devices_review_mine), {
                 actions.onAcknowledge(device)
@@ -308,13 +345,22 @@ private fun RemovalNoticeCard(notice: RemovalNotice, onDismiss: () -> Unit) {
     val body = buildString {
         append(
             if (notice.alsoRemoved > 0) {
-                pluralStringResource(StringsR.plurals.devices_removed_more, notice.alsoRemoved, notice.name, notice.alsoRemoved)
+                pluralStringResource(
+                    StringsR.plurals.devices_removed_more,
+                    notice.alsoRemoved,
+                    notice.name,
+                    notice.alsoRemoved
+                )
             } else {
                 stringResource(StringsR.string.devices_removed, notice.name)
             }
         )
         if (notice.sessionOpen) append(' ').append(stringResource(StringsR.string.devices_session_open, notice.name))
-        if (notice.excludedSessionsOpen) append(' ').append(stringResource(StringsR.string.devices_excluded_sessions_open))
+        if (notice.excludedSessionsOpen) {
+            append(
+                ' '
+            ).append(stringResource(StringsR.string.devices_excluded_sessions_open))
+        }
     }
     Callout(
         tone = CalloutTone.Success,
@@ -338,13 +384,17 @@ private fun DeviceMenu(device: DeviceResponse, onRename: () -> Unit, onRemove: (
         Column(Modifier.padding(bottom = 16.dp)) {
             ListRow(
                 headline = stringResource(StringsR.string.common_action_rename),
-                leading = { BentoIcon(BentoIcons.PencilLine, contentDescription = null, tint = BentoTheme.colors.inkMuted) },
+                leading = {
+                    BentoIcon(BentoIcons.PencilLine, contentDescription = null, tint = BentoTheme.colors.inkMuted)
+                },
                 onClick = onRename
             )
             if (!device.current) {
                 ListRow(
                     headline = stringResource(StringsR.string.devices_remove_action),
-                    leading = { BentoIcon(BentoIcons.Trash2, contentDescription = null, tint = BentoTheme.colors.dangerInk) },
+                    leading = {
+                        BentoIcon(BentoIcons.Trash2, contentDescription = null, tint = BentoTheme.colors.dangerInk)
+                    },
                     onClick = onRemove
                 )
             }
@@ -355,8 +405,14 @@ private fun DeviceMenu(device: DeviceResponse, onRename: () -> Unit, onRemove: (
 @Composable
 private fun RenameSheet(device: DeviceResponse, busy: Boolean, failed: Boolean, actions: DevicesActions) {
     val name = remember(device.id) { TextFieldState(device.name) }
-    BentoSheet(onDismissRequest = actions.onRenameCancel, title = stringResource(StringsR.string.devices_rename_title)) {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    BentoSheet(
+        onDismissRequest = actions.onRenameCancel,
+        title = stringResource(StringsR.string.devices_rename_title)
+    ) {
+        Column(
+            Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             BentoTextField(
                 state = name,
                 label = stringResource(StringsR.string.devices_rename_label),
@@ -394,9 +450,15 @@ fun RemovalSheet(removal: RemovalState, actions: DevicesActions) {
 fun RemovalSheetBody(removal: RemovalState, actions: DevicesActions) {
     ObscuredTouchGuard() // SEC-09: the sheet's own window drops touches through overlays
     val c = BentoTheme.colors
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Text(
-            stringResource(StringsR.string.devices_remove_title, deviceDisplayName(removal.device.name, removal.device.platform)),
+            stringResource(
+                StringsR.string.devices_remove_title,
+                deviceDisplayName(removal.device.name, removal.device.platform)
+            ),
             color = c.ink,
             style = BentoTheme.typography.sectionTitle
         )
@@ -406,12 +468,21 @@ fun RemovalSheetBody(removal: RemovalState, actions: DevicesActions) {
             StringsR.string.devices_remove_consequence_kit
         ).forEach {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BentoIcon(BentoIcons.Info, contentDescription = null, tint = c.inkMuted, modifier = Modifier.padding(top = 2.dp))
+                BentoIcon(
+                    BentoIcons.Info,
+                    contentDescription = null,
+                    tint = c.inkMuted,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
                 Text(stringResource(it), color = c.ink, style = BentoTheme.typography.body)
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text(stringResource(StringsR.string.devices_remove_keep_title), color = c.ink, style = BentoTheme.typography.labelStrong)
+        Text(
+            stringResource(StringsR.string.devices_remove_keep_title),
+            color = c.ink,
+            style = BentoTheme.typography.labelStrong
+        )
         when {
             removal.loadingPreview -> Text(
                 stringResource(StringsR.string.devices_remove_keep_loading),
@@ -419,10 +490,17 @@ fun RemovalSheetBody(removal: RemovalState, actions: DevicesActions) {
                 style = BentoTheme.typography.body
             )
 
-            removal.previewFailed -> Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.devices_remove_keep_failed))
+            removal.previewFailed -> Callout(
+                tone = CalloutTone.Warning,
+                body = stringResource(StringsR.string.devices_remove_keep_failed)
+            )
 
             else -> {
-                Text(stringResource(StringsR.string.devices_remove_keep_body), color = c.inkMuted, style = BentoTheme.typography.metadata)
+                Text(
+                    stringResource(StringsR.string.devices_remove_keep_body),
+                    color = c.inkMuted,
+                    style = BentoTheme.typography.metadata
+                )
                 removal.recipients.forEach { recipient ->
                     if (recipient.current) {
                         ListRow(
@@ -433,7 +511,13 @@ fun RemovalSheetBody(removal: RemovalState, actions: DevicesActions) {
                     } else {
                         dev.bento.designsystem.component.SwitchRow(
                             title = deviceDisplayName(recipient.name, recipient.platform),
-                            summary = if (recipient.needsReview) stringResource(StringsR.string.devices_remove_unreviewed) else null,
+                            summary = if (recipient.needsReview) {
+                                stringResource(
+                                    StringsR.string.devices_remove_unreviewed
+                                )
+                            } else {
+                                null
+                            },
                             checked = recipient.id !in removal.excluded,
                             onCheckedChange = { keep -> actions.onToggleKeep(recipient.id, keep) },
                             icon = DeviceLabels.icon(recipient.platform)
@@ -445,7 +529,11 @@ fun RemovalSheetBody(removal: RemovalState, actions: DevicesActions) {
         if (removal.excluded.isNotEmpty()) {
             Callout(
                 tone = CalloutTone.Warning,
-                title = pluralStringResource(StringsR.plurals.devices_remove_excluded, removal.excluded.size, removal.excluded.size),
+                title = pluralStringResource(
+                    StringsR.plurals.devices_remove_excluded,
+                    removal.excluded.size,
+                    removal.excluded.size
+                ),
                 body = stringResource(StringsR.string.devices_remove_excluded_body)
             )
         }

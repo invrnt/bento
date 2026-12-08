@@ -95,27 +95,42 @@ fun RecoveryKitScreen(
     val scope = rememberCoroutineScope()
     val confirm by viewModel.state.collectAsStateWithLifecycle()
     var notice by remember { mutableStateOf<KitNotice?>(null) }
-    val document = remember(code, qr, accountName, vaultCreatedAt) { RecoveryKitDocument(code, qr, accountName, vaultCreatedAt) }
+    val document =
+        remember(code, qr, accountName, vaultCreatedAt) { RecoveryKitDocument(code, qr, accountName, vaultCreatedAt) }
     val fileName = stringResource(StringsR.string.recovery_pdf_file_name)
     val jobName = stringResource(StringsR.string.recovery_sheet_title)
-    val createPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val saved = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri, "wt")!!.use { RecoveryKitPdf.write(context, document, it) }
-                }.isSuccess
+    val createPdf =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri, "wt")!!.use {
+                            RecoveryKitPdf.write(context, document, it)
+                        }
+                    }.isSuccess
+                }
+                notice = if (saved) KitNotice.PdfSaved else KitNotice.PdfFailed
             }
-            notice = if (saved) KitNotice.PdfSaved else KitNotice.PdfFailed
         }
-    }
     LaunchedEffect(confirm.confirmed) { if (confirm.confirmed) onConfirmed() }
 
     SecureWindow()
     ObscuredTouchGuard()
     RecoveryKitContent(
         ui = RecoveryKitUi(code, occasion, confirm, notice),
-        onCopy = { notice = if (SensitiveClipboard.copy(context, RecoveryCodes.format(code))) KitNotice.Copied else KitNotice.CopyFailed },
+        onCopy = {
+            notice =
+                if (SensitiveClipboard.copy(
+                        context,
+                        RecoveryCodes.format(code)
+                    )
+                ) {
+                    KitNotice.Copied
+                } else {
+                    KitNotice.CopyFailed
+                }
+        },
         onSavePdf = { createPdf.launch(fileName) },
         onPrint = { if (!RecoveryKitPrint.print(context, jobName, document)) notice = KitNotice.PrintFailed },
         onConfirm = { typed -> viewModel.confirm(code, typed) },
@@ -183,7 +198,11 @@ fun RecoveryKitContent(
         KitActions(onSavePdf, onPrint, onCopy)
         KitNoticeLine(ui.notice)
         Spacer(Modifier.height(16.dp))
-        Callout(tone = CalloutTone.Warning, body = stringResource(StringsR.string.recovery_keep_safe), icon = BentoIcons.ShieldAlert)
+        Callout(
+            tone = CalloutTone.Warning,
+            body = stringResource(StringsR.string.recovery_keep_safe),
+            icon = BentoIcons.ShieldAlert
+        )
         Spacer(Modifier.height(20.dp))
         CodeField(
             state = typed,
@@ -229,7 +248,13 @@ fun RecoveryCodeGroups(code: String, modifier: Modifier = Modifier) {
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(group, color = c.ink, style = BentoTheme.typography.monoLarge, textAlign = TextAlign.Center, maxLines = 1)
+                        Text(
+                            group,
+                            color = c.ink,
+                            style = BentoTheme.typography.monoLarge,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
+                        )
                     }
                 }
             }

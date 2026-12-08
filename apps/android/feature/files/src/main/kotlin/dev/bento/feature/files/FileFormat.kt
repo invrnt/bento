@@ -14,8 +14,9 @@ enum class OpenKind { Folder, Image, Video, Pdf, Text, Audio, Other }
 
 object FileKinds {
     private val textExtensions = setOf(
-        "txt", "md", "markdown", "csv", "tsv", "json", "xml", "yaml", "yml", "toml", "ini", "log", "kt", "kts", "java", "py",
-        "js", "ts", "tsx", "jsx", "html", "css", "sh", "c", "h", "cpp", "rs", "go", "rb", "swift", "sql", "gradle", "properties"
+        "txt", "md", "markdown", "csv", "tsv", "json", "xml", "yaml", "yml", "toml", "ini", "log",
+        "kt", "kts", "java", "py", "js", "ts", "tsx", "jsx", "html", "css", "sh", "c", "h", "cpp",
+        "rs", "go", "rb", "swift", "sql", "gradle", "properties"
     )
     private val sheetExtensions = setOf("xls", "xlsx", "ods", "numbers", "csv", "tsv")
     private val slideExtensions = setOf("ppt", "pptx", "odp", "key")
@@ -42,7 +43,9 @@ object FileKinds {
             // No (or a generic) MIME type: the extension decides (search hits carry only a title).
             type.isEmpty() || type == "application/octet-stream" -> byExtension(ext)
 
-            type.startsWith("text/") || ext in textExtensions || type == "application/json" || type == "application/xml" -> OpenKind.Text
+            type.startsWith(
+                "text/"
+            ) || ext in textExtensions || type == "application/json" || type == "application/xml" -> OpenKind.Text
 
             else -> OpenKind.Other
         }
@@ -82,16 +85,24 @@ object FileKinds {
         }
     }
 
-    fun fileKind(item: DriveItemResponse): FileKind = item.asset?.let { fileKind(it.mimeType, it.filename) } ?: FileKind.Folder
+    fun fileKind(item: DriveItemResponse): FileKind =
+        item.asset?.let { fileKind(it.mimeType, it.filename) } ?: FileKind.Folder
 
     /** Sort key for "Tipo": folders, then by kind and extension. */
-    fun typeKey(item: DriveItemResponse): String = if (item.folder != null) "" else "${fileKind(item).ordinal}:${extension(item.name)}"
+    fun typeKey(item: DriveItemResponse): String = if (item.folder !=
+        null
+    ) {
+        ""
+    } else {
+        "${fileKind(item).ordinal}:${extension(item.name)}"
+    }
 }
 
 /** API timestamps as calm, localized dates. */
 object FileDates {
     fun parse(iso: String?): Instant? = iso?.let { value ->
-        runCatching { OffsetDateTime.parse(value).toInstant() }.getOrNull() ?: runCatching { Instant.parse(value) }.getOrNull()
+        runCatching { OffsetDateTime.parse(value).toInstant() }.getOrNull()
+            ?: runCatching { Instant.parse(value) }.getOrNull()
     }
 
     fun medium(iso: String?, locale: Locale = Locale.getDefault()): String? =

@@ -66,7 +66,11 @@ class SecurityReviewFindingsTest {
         assertNotEquals(before.serverKey, after.serverKey)
         assertNotEquals(after.token, after.serverKey)
         assertEquals(after.token, runtime.apiCredentials.last().token)
-        assertEquals("secrets are registered for log redaction", "x <redacted>", Redaction.redact("x ${after.serverKey}"))
+        assertEquals(
+            "secrets are registered for log redaction",
+            "x <redacted>",
+            Redaction.redact("x ${after.serverKey}")
+        )
     }
 
     /** SEC-01: the stall path restarts the API on a new port; the old token must not stay valid. */
