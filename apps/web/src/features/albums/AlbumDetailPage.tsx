@@ -1,6 +1,5 @@
 import { ArrowLeft, SquareLibrary } from "lucide-react";
-import { useEffect, useState } from "react";
-import type { Album, AlbumsApi } from "../../api/albums";
+import type { AlbumsApi } from "../../api/albums";
 import { albumsApi } from "../../api/albums";
 import type { PhotosApi } from "../../api/photos";
 import { ActionContextMenu } from "../../components/ActionContextMenu";
@@ -10,8 +9,7 @@ import { t } from "../../i18n/dictionary";
 import type { PhotosPageProps } from "../photos/PhotosPage";
 import { PhotosPage } from "../photos/PhotosPage";
 import { AlbumActionsMenu, albumMenuLabel, useAlbumActions } from "./AlbumActions";
-
-type LoadState = "idle" | "loading" | "ready" | "error";
+import { useAlbum } from "./useAlbums";
 
 export type AlbumDetailPageProps = {
   albumId: string;
@@ -28,45 +26,15 @@ export function AlbumDetailPage({
   photosApi,
   ...rest
 }: AlbumDetailPageProps) {
-  const [album, setAlbum] = useState<Album | null>(null);
-  const [loadState, setLoadState] = useState<LoadState>("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const albumActions = useAlbumActions({
-    api,
-    onDeleted: () => onBack(),
-    onRenamed: (renamed) =>
-      setAlbum((current) => (current ? { ...current, title: renamed.title, updated_at: renamed.updated_at } : renamed)),
-  });
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey is a deliberate re-run trigger; the effect does not read it
-  useEffect(() => {
-    let active = true;
-    setLoadState("loading");
-    setError(null);
-    api
-      .getAlbum(albumId)
-      .then((response) => {
-        if (!active) return;
-        setAlbum(response);
-        setLoadState("ready");
-      })
-      .catch((caught: unknown) => {
-        if (!active) return;
-        setError(caught instanceof Error ? caught.message : t("albums.loadError"));
-        setLoadState("error");
-      });
-    return () => {
-      active = false;
-    };
-  }, [albumId, api, refreshKey]);
+  const { album, error, loadState, removeAssets, renameAlbum, retry } = useAlbum(api, albumId);
+  const albumActions = useAlbumActions({ api, onDeleted: () => onBack(), onRenamed: renameAlbum });
 
   if (loadState === "idle" || loadState === "loading") {
     return <LoadingState label={t("albums.loading")} />;
   }
 
   if (loadState === "error") {
-    return <ErrorState body={error ?? t("albums.loadError")} onRetry={() => setRefreshKey((value) => value + 1)} />;
+    return <ErrorState body={error ?? t("albums.loadError")} onRetry={retry} />;
   }
 
   if (!album) {
@@ -106,11 +74,7 @@ export function AlbumDetailPage({
           </a>
         }
         fixedFilter={`album:${album.id}`}
-        onRemovedFromAlbum={(ids) =>
-          setAlbum((current) =>
-            current ? { ...current, asset_ids: current.asset_ids.filter((id) => !ids.includes(id)) } : current,
-          )
-        }
+        onRemovedFromAlbum={removeAssets}
         title={
           <ActionContextMenu items={actions} label={albumMenuLabel(album)}>
             <span>{album.title}</span>

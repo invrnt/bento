@@ -14,6 +14,7 @@ import { ProcessingStateBadge } from "./ProcessingStateBadge";
 import { EditDateDialog } from "./viewer/EditDateDialog";
 import { InfoPanel } from "./viewer/InfoPanel";
 import { MotionPlayer } from "./viewer/MotionPlayer";
+import { useViewerAsset } from "./viewer/useViewerAsset";
 
 export type PhotoLightboxApi = Pick<PhotosApi, "editDate" | "getPhoto" | "rotatePhoto">;
 
@@ -70,50 +71,16 @@ function PhotoViewer({
   const titleId = useId();
   const infoId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const [override, setOverride] = useState<Asset | null>(null);
-  const [detail, setDetail] = useState<Asset | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [motionOn, setMotionOn] = useState(false);
-  const [rotating, setRotating] = useState(false);
-  const [actionError, setActionError] = useState(false);
-
-  const base = override?.id === assetProp.id ? override : assetProp;
-  // Detail-only fields (sources, previous_version_id) come from GET /photos/{id}.
-  const asset: Asset =
-    detail?.id === base.id
-      ? { ...base, previous_version_id: detail.previous_version_id, sources: detail.sources }
-      : base;
+  const { actionError, applyUpdate, asset, rotate, rotating } = useViewerAsset(api, assetProp, infoOpen, onAssetChange);
   const isVideo = asset.kind === "video";
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: assetProp is a deliberate re-run trigger; the effect does not read it
-  useEffect(() => {
-    setOverride(null);
-  }, [assetProp]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: asset.id is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
     setMotionOn(false);
-    setActionError(false);
   }, [asset.id]);
-
-  useEffect(() => {
-    if (!infoOpen || detail?.id === asset.id) {
-      return;
-    }
-    let active = true;
-    api
-      .getPhoto(asset.id)
-      .then((response) => {
-        if (active) {
-          setDetail(response);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [api, asset.id, detail?.id, infoOpen]);
 
   const handlers = useRef({ onClose, onNext, onPrevious, toggleInfo: () => setInfoOpen((open) => !open) });
   handlers.current = { onClose, onNext, onPrevious, toggleInfo: () => setInfoOpen((open) => !open) };
@@ -163,23 +130,6 @@ function PhotoViewer({
       returnFocus?.focus?.();
     };
   }, []);
-
-  function applyUpdate(updated: Asset) {
-    setOverride(updated);
-    onAssetChange?.(updated);
-  }
-
-  async function rotate() {
-    setRotating(true);
-    setActionError(false);
-    try {
-      applyUpdate(await api.rotatePhoto(asset.id, 90));
-    } catch {
-      setActionError(true);
-    } finally {
-      setRotating(false);
-    }
-  }
 
   const rotation = normalizeRotation(asset.rotation);
   const quarterTurn = rotation % 180 === 90;

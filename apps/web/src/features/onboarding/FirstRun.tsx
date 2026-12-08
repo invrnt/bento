@@ -10,12 +10,10 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { TelegramAccount } from "../../api/account";
-import { getAccount } from "../../api/account";
 import type { ApiClient } from "../../api/client";
 import { apiClient } from "../../api/client";
 import type { QrMatrix } from "../../api/qr";
 import type { ReconnectReason, VaultStatus } from "../../api/vault";
-import { createVault, getVault } from "../../api/vault";
 import { BentoLoader, BrandMark } from "../../components/BrandMark";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
@@ -24,14 +22,13 @@ import { t } from "../../i18n/dictionary";
 import { AccountAvatar } from "../account/AccountAvatar";
 import { TelegramSignIn } from "../account/TelegramSignIn";
 import { RecoveryKit } from "../recovery/RecoveryKit";
-import { recoveryQrFrom } from "../recovery/recoveryCode";
-import { errorCode } from "./apiErrors";
 import { BackupStep } from "./BackupStep";
 import { isLaunchAtLoginError, setDesktopPreferences } from "./desktopHost";
 import { tf } from "./format";
 import { chooseLocalMode, forgetLocalMode } from "./localMode";
 import { HeroIcon, SetupFrame } from "./SetupFrame";
 import { SmartSearchSuggestion } from "./SmartSearchSuggestion";
+import { useCreateVault } from "./useCreateVault";
 
 export type FirstRunStep = "welcome" | "telegram" | "creating" | "backup" | "kit" | "done";
 
@@ -278,46 +275,14 @@ function CreatingStep({
   onExistingVault: () => void;
   steps: { current: number; total: number };
 }) {
-  const [account, setAccount] = useState(knownAccount);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const startedAttempt = useRef<number | null>(null);
-  const callbacks = useRef({ onCreated, onExistingVault });
-  callbacks.current = { onCreated, onExistingVault };
-
-  useEffect(() => {
-    if (knownAccount) return;
-    void getAccount(client)
-      .then((status) => status.account && setAccount(status.account))
-      .catch(() => undefined);
-  }, [client, knownAccount]);
-
-  useEffect(() => {
-    // Creating a vault is not idempotent: run once per attempt.
-    if (startedAttempt.current === attempt) return;
-    startedAttempt.current = attempt;
-    setFailed(false);
-    void (async () => {
-      try {
-        const current = await getVault(client).catch(() => null);
-        if (current?.state === "locked") return callbacks.current.onExistingVault();
-        if (current?.state === "ready" || current?.state === "bootstrapping")
-          return callbacks.current.onCreated(current, null, null);
-        const created = await createVault(client);
-        callbacks.current.onCreated(created.vault, created.recovery_code, recoveryQrFrom(created));
-      } catch (caught) {
-        if (errorCode(caught) === "vault_already_exists") callbacks.current.onExistingVault();
-        else setFailed(true);
-      }
-    })();
-  }, [attempt, client]);
+  const { account, failed, retry } = useCreateVault(client, knownAccount, { onCreated, onExistingVault });
 
   return (
     <SetupFrame
       description={failed ? t("firstRun.creating.failed") : t("firstRun.creating.body")}
       footer={
         failed ? (
-          <Button className="ml-auto" onClick={() => setAttempt((value) => value + 1)} variant="primary">
+          <Button className="ml-auto" onClick={retry} variant="primary">
             {t("common.retry")}
           </Button>
         ) : undefined

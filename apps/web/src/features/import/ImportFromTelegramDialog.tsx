@@ -1,34 +1,27 @@
 import type { LucideIcon } from "lucide-react";
 import { Check, ChevronLeft, FileText, Film, Image, Import, Music, RotateCw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { TelegramChat, TelegramMediaItem } from "../../api/telegram";
-import { importFromTelegram } from "../../api/telegram";
+import { useEffect, useRef } from "react";
+import type { TelegramMediaItem } from "../../api/telegram";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { CheckboxBox } from "../../components/Checkbox";
 import { Dialog } from "../../components/Dialog";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { LoadingState } from "../../components/States";
-import { showToast } from "../../components/Toast";
 import type { MessageKey } from "../../i18n/dictionary";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
 import { formatBytes, formatDay, formatMessage, formatPlural } from "../../lib/format";
 import { navigateTo } from "../../lib/navigation";
-import { appRoutes } from "../activity/activityModel";
-import { activityStore } from "../activity/activityStore";
 import { chatTitle, TelegramChatPicker } from "../share/TelegramChatPicker";
 import { telegramErrorMessage } from "../share/telegramErrors";
 import type { ListChats } from "../share/useTelegramChats";
+import type { ImportMedia } from "./useTelegramImport";
+import { useTelegramImport } from "./useTelegramImport";
 import type { ListMedia, MediaFilter } from "./useTelegramMedia";
-import { useTelegramMedia } from "./useTelegramMedia";
 
 export type ImportApi = {
-  importMedia?: (request: {
-    all?: boolean;
-    chat_id: number;
-    message_ids?: number[];
-  }) => Promise<{ job_id: string; queued: number }>;
+  importMedia?: ImportMedia;
   listChats?: ListChats;
   listMedia?: ListMedia;
 };
@@ -66,15 +59,27 @@ function ImportDialogBody({
   onClose: () => void;
   onNavigate: (href: string) => void;
 }) {
-  const importMedia = api.importMedia ?? importFromTelegram;
-  const [step, setStep] = useState<"chat" | "media">("chat");
-  const [chat, setChat] = useState<TelegramChat | null>(null);
-  const [kind, setKind] = useState<MediaFilter>("all");
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [wholeChat, setWholeChat] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const media = useTelegramMedia(step === "media" && chat ? chat.id : null, kind, api.listMedia);
+  const {
+    allLoadedSelected,
+    backToChats,
+    canSelectWholeChat,
+    changeKind,
+    chat,
+    error,
+    kind,
+    media,
+    selected,
+    selectedCount,
+    setChat,
+    setStep,
+    step,
+    submit,
+    submitting,
+    toggle,
+    toggleAll,
+    toggleWholeChat,
+    wholeChat,
+  } = useTelegramImport({ importMedia: api.importMedia, listMedia: api.listMedia, onClose, onNavigate });
   const backRef = useRef<HTMLButtonElement | null>(null);
 
   // The step's primary button changes under the cursor; keep keyboard focus inside the dialog.
@@ -83,73 +88,6 @@ function ImportDialogBody({
       backRef.current?.focus();
     }
   }, [step]);
-  const selectedCount = useMemo(
-    () => media.items.filter((item) => selected.has(item.message_id)).length,
-    [media.items, selected],
-  );
-  const allLoadedSelected = media.items.length > 0 && selectedCount === media.items.length;
-  const canSelectWholeChat = allLoadedSelected && Boolean(media.nextCursor) && kind === "all";
-
-  function changeKind(next: MediaFilter) {
-    setKind(next);
-    setSelected(new Set());
-    setWholeChat(false);
-  }
-
-  function toggle(item: TelegramMediaItem) {
-    setWholeChat(false);
-    setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(item.message_id)) {
-        next.delete(item.message_id);
-      } else {
-        next.add(item.message_id);
-      }
-      return next;
-    });
-  }
-
-  function toggleAll() {
-    setWholeChat(false);
-    setSelected(allLoadedSelected ? new Set() : new Set(media.items.map((item) => item.message_id)));
-  }
-
-  function toggleWholeChat() {
-    if (wholeChat) {
-      setSelected(new Set());
-    }
-    setWholeChat(!wholeChat);
-  }
-
-  async function submit() {
-    if (!chat || (!wholeChat && selectedCount === 0)) {
-      return;
-    }
-
-    setSubmitting(true);
-    setError(null);
-    const messageIds = media.items.filter((item) => selected.has(item.message_id)).map((item) => item.message_id);
-    try {
-      const result = await importMedia(
-        wholeChat ? { all: true, chat_id: chat.id } : { chat_id: chat.id, message_ids: messageIds },
-      );
-      onClose();
-      void activityStore.refresh();
-      showToast({
-        action: { label: t("import.viewProgress"), onAction: () => onNavigate(appRoutes.activity) },
-        icon: <Import />,
-        message: formatPlural(result.queued ?? messageIds.length, {
-          one: "import.started.one",
-          other: "import.started.other",
-        }),
-        tone: "success",
-      });
-    } catch (caught) {
-      setError(telegramErrorMessage(caught));
-      setSubmitting(false);
-    }
-  }
-
   const submitLabel = wholeChat
     ? t("import.submitAll")
     : formatPlural(Math.max(1, selectedCount), { one: "import.submit.one", other: "import.submit.other" });
@@ -199,11 +137,7 @@ function ImportDialogBody({
             <Button
               className="-ml-2"
               leadingIcon={<ChevronLeft />}
-              onClick={() => {
-                setStep("chat");
-                setSelected(new Set());
-                setWholeChat(false);
-              }}
+              onClick={backToChats}
               ref={backRef}
               size="sm"
               variant="ghost"

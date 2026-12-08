@@ -1,5 +1,5 @@
 import { Plus, SquareLibrary } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Album, AlbumsApi } from "../../api/albums";
 import { albumsApi } from "../../api/albums";
 import { assetThumbnailUrl } from "../../api/photos";
@@ -13,8 +13,7 @@ import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { t } from "../../i18n/dictionary";
 import { AlbumActionsMenu, albumMenuLabel, useAlbumActions } from "./AlbumActions";
 import { AlbumCover } from "./AlbumCover";
-
-type LoadState = "idle" | "loading" | "ready" | "error";
+import { useAlbums } from "./useAlbums";
 
 export type AlbumsPageProps = {
   api?: AlbumsApi;
@@ -22,64 +21,14 @@ export type AlbumsPageProps = {
 };
 
 export function AlbumsPage({ api = albumsApi, onOpenAlbum }: AlbumsPageProps) {
-  const [albums, setAlbums] = useState<Album[]>([]);
-  const [loadState, setLoadState] = useState<LoadState>("idle");
+  const list = useAlbums(api);
+  const { albums, creating, error, loadState } = list;
   const [title, setTitle] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const albumActions = useAlbumActions({
-    api,
-    onDeleted: (deleted) => setAlbums((current) => current.filter((item) => item.id !== deleted.id)),
-    onRenamed: (renamed) =>
-      setAlbums((current) =>
-        current.map((item) =>
-          item.id === renamed.id ? { ...renamed, cover_asset: renamed.cover_asset ?? item.cover_asset } : item,
-        ),
-      ),
-  });
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey is a deliberate re-run trigger; the effect does not read it
-  useEffect(() => {
-    let active = true;
-
-    async function loadAlbums() {
-      setLoadState("loading");
-      setError(null);
-      try {
-        const response = await api.listAlbums();
-        if (active) {
-          setAlbums(response.albums);
-          setLoadState("ready");
-        }
-      } catch (caught) {
-        if (active) {
-          setError(caught instanceof Error ? caught.message : t("albums.loadError"));
-          setLoadState("error");
-        }
-      }
-    }
-
-    void loadAlbums();
-
-    return () => {
-      active = false;
-    };
-  }, [api, refreshKey]);
+  const albumActions = useAlbumActions({ api, onDeleted: list.removeAlbum, onRenamed: list.renameAlbum });
 
   async function createAlbum() {
-    const trimmed = title.trim();
-    if (!trimmed) {
-      return;
-    }
-
-    setCreating(true);
-    try {
-      const album = await api.createAlbum(trimmed);
-      setAlbums((current) => [album, ...current.filter((item) => item.id !== album.id)]);
+    if (await list.create(title)) {
       setTitle("");
-    } finally {
-      setCreating(false);
     }
   }
 
@@ -108,9 +57,7 @@ export function AlbumsPage({ api = albumsApi, onOpenAlbum }: AlbumsPageProps) {
       </PageHeader>
 
       {loadState === "loading" ? <LoadingState label={t("albums.loading")} /> : null}
-      {loadState === "error" ? (
-        <ErrorState body={error ?? t("albums.loadError")} onRetry={() => setRefreshKey((value) => value + 1)} />
-      ) : null}
+      {loadState === "error" ? <ErrorState body={error ?? t("albums.loadError")} onRetry={list.retry} /> : null}
       {loadState === "ready" && albums.length === 0 ? (
         <EmptyState body={t("albums.emptyBody")} icon={<SquareLibrary />} title={t("albums.emptyTitle")} />
       ) : null}

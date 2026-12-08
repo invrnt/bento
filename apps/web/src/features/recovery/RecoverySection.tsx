@@ -4,17 +4,15 @@ import type { ApiClient } from "../../api/client";
 import { apiClient } from "../../api/client";
 import type { QrMatrix } from "../../api/qr";
 import type { VaultStatus } from "../../api/vault";
-import { rotateRecoveryCode, verifyRecoveryCode } from "../../api/vault";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Callout } from "../../components/Callout";
 import { Card } from "../../components/Card";
 import { Dialog } from "../../components/Dialog";
 import { t } from "../../i18n/dictionary";
-import { errorCode } from "../onboarding/apiErrors";
 import { RecoveryCodeForm } from "./RecoveryCodeForm";
 import { RecoveryKit } from "./RecoveryKit";
-import { recoveryErrorKey, recoveryQrFrom } from "./recoveryCode";
+import { useRotateRecoveryCode, useVerifyRecoveryCode } from "./useRecoveryActions";
 
 export type RecoverySectionProps = {
   accountName?: string | null;
@@ -28,28 +26,16 @@ export function RecoverySection({ accountName, client = apiClient, onChanged, va
   const [kitCode, setKitCode] = useState<string | null>(null);
   const [kitQr, setKitQr] = useState<QrMatrix | null>(null);
   const [confirmRotate, setConfirmRotate] = useState(false);
-  const [rotating, setRotating] = useState(false);
-  const [rotateError, setRotateError] = useState(false);
+  const { rotate, rotateError, rotating } = useRotateRecoveryCode(client, (kit) => {
+    setConfirmRotate(false);
+    setKitCode(kit.code);
+    setKitQr(kit.qr);
+    onChanged?.();
+  });
   const [verifyOpen, setVerifyOpen] = useState(false);
   const saved = Boolean(vault?.recovery_kit_saved);
   // A kit saved before the cloud's keys changed no longer opens it.
   const stale = !saved && Boolean(vault?.recovery_kit_stale);
-
-  async function rotate() {
-    setRotating(true);
-    setRotateError(false);
-    try {
-      const result = await rotateRecoveryCode(client);
-      setConfirmRotate(false);
-      setKitCode(result.recovery_code);
-      setKitQr(recoveryQrFrom(result));
-      onChanged?.();
-    } catch {
-      setRotateError(true);
-    } finally {
-      setRotating(false);
-    }
-  }
 
   return (
     <Card
@@ -189,32 +175,14 @@ function VerifyDialog({
   onOpenChange: (open: boolean) => void;
   open: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<"valid" | "invalid" | "checksum" | "failed" | null>(null);
-
-  async function verify(code: string) {
-    setBusy(true);
-    setResult(null);
-    try {
-      const response = await verifyRecoveryCode(code, client);
-      setResult(response.valid ? "valid" : "invalid");
-    } catch (caught) {
-      setResult(
-        recoveryErrorKey(errorCode(caught), "recovery.verify.failed") === "recovery.error.checksum"
-          ? "checksum"
-          : "failed",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { busy, reset, result, verify } = useVerifyRecoveryCode(client);
 
   return (
     <Dialog
       description={t("recovery.verify.body")}
       icon={<ScanSearch />}
       onOpenChange={(next) => {
-        if (!next) setResult(null);
+        if (!next) reset();
         onOpenChange(next);
       }}
       open={open}
@@ -223,7 +191,7 @@ function VerifyDialog({
       <div className="grid gap-4">
         <RecoveryCodeForm
           busy={busy}
-          onChange={() => setResult(null)}
+          onChange={reset}
           onSubmit={(code) => void verify(code)}
           submitLabel={t("recovery.verify.submit")}
         />
