@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
 import { ApiError } from "../../api/client";
 import type { DriveApi, DriveAsset, DriveFolder, DriveItemsResponse, DriveSearchResponse } from "../../api/drive";
 import { clearToasts, ToastViewport } from "../../components/Toast";
 import type { DriveBrowserProps } from "../../features/drive/DriveBrowser";
 import { DriveBrowser } from "../../features/drive/DriveBrowser";
+import { explorerApiFakes } from "./explorerApiFakes";
 
 const folder: DriveFolder = {
   created_at: "2026-01-01T00:00:00Z",
@@ -71,6 +71,7 @@ function createApi(overrides: Partial<DriveApi> = {}): DriveApi {
     ),
     moveAsset: vi.fn(async () => asset),
     moveFolder: vi.fn(async () => folder),
+    ...explorerApiFakes(),
     previewUrl: (assetId) => `/api/assets/${assetId}/preview`,
     renameAsset: vi.fn(async ({ name }) => ({ ...asset, filename: name })),
     renameFolder: vi.fn(async ({ name }) => ({ ...folder, name })),
@@ -121,15 +122,17 @@ describe("DriveBrowser", () => {
     render(<DriveBrowser api={api} />);
 
     expect(await screen.findByRole("heading", { name: "Drive" })).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "Ruta de Drive" })).toHaveTextContent("Raíz");
+    const path = screen.getByRole("navigation", { name: "Ruta de Drive" });
+    expect(within(path).getByText("Raíz")).toBeInTheDocument();
     expect(await screen.findAllByText("Documentos")).not.toHaveLength(0);
-    expect(screen.getByRole("complementary", { name: "Árbol de archivos de Drive" })).toBeInTheDocument();
+    expect(screen.getByRole("tree", { name: "Árbol de archivos de Drive" })).toBeInTheDocument();
     expect(screen.getByText("factura.pdf")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Abrir factura.pdf" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("radio", { name: "Lista" }));
 
-    expect(screen.getAllByRole("list")).toHaveLength(2);
+    expect(screen.getByRole("columnheader", { name: /Nombre/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir factura.pdf" })).toBeInTheDocument();
   });
 
   it("uploads files from the file picker and drag-and-drop", async () => {
@@ -181,8 +184,9 @@ describe("DriveBrowser", () => {
 
     openMenu("Acciones factura.pdf");
     fireEvent.click(screen.getByRole("menuitem", { name: "Renombrar" }));
-    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "recibo.pdf" } });
-    submitDialog("Guardar");
+    const assetName = await screen.findByLabelText("Nuevo nombre de factura.pdf");
+    fireEvent.change(assetName, { target: { value: "recibo.pdf" } });
+    fireEvent.keyDown(assetName, { key: "Enter" });
 
     await waitFor(() => expect(api.renameAsset).toHaveBeenCalledWith({ assetId: "asset_invoice", name: "recibo.pdf" }));
     assetView.unmount();
@@ -192,8 +196,9 @@ describe("DriveBrowser", () => {
 
     openMenu("Acciones Documentos");
     fireEvent.click(screen.getByRole("menuitem", { name: "Renombrar" }));
-    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Archivo" } });
-    submitDialog("Guardar");
+    const folderName = await screen.findByLabelText("Nuevo nombre de Documentos");
+    fireEvent.change(folderName, { target: { value: "Archivo" } });
+    fireEvent.keyDown(folderName, { key: "Enter" });
 
     await waitFor(() => expect(api.renameFolder).toHaveBeenCalledWith({ folderId: "folder_docs", name: "Archivo" }));
     folderView.unmount();
@@ -295,7 +300,7 @@ describe("DriveBrowser", () => {
     renderDrive({ api });
     await screen.findByText("factura.pdf");
 
-    const tree = screen.getByRole("complementary", { name: "Árbol de archivos de Drive" });
+    const tree = screen.getByRole("tree", { name: "Árbol de archivos de Drive" });
     const node = (await within(tree).findByRole("button", { name: "Documentos" })).parentElement as HTMLElement;
     const dataTransfer = fakeDataTransfer();
     fireEvent.dragStart(cardFor("factura.pdf"), { dataTransfer });
@@ -323,7 +328,7 @@ describe("DriveBrowser", () => {
     const path = screen.getByRole("navigation", { name: "Ruta de Drive" });
     const current = within(path).getByText("Documentos", { selector: "span" }).closest("[aria-current]")
       ?.parentElement as HTMLElement;
-    const root = within(path).getByRole("link", { name: "Raíz" }).parentElement as HTMLElement;
+    const root = within(path).getByRole("button", { name: "Raíz" }).parentElement as HTMLElement;
     const dataTransfer = fakeDataTransfer();
     fireEvent.dragStart(cardFor("factura.pdf"), { dataTransfer });
     // Already there.
@@ -350,7 +355,7 @@ describe("DriveBrowser", () => {
     fireEvent.drop(folderCard, { dataTransfer });
 
     fireEvent.dragStart(folderCard, { dataTransfer });
-    const tree = screen.getByRole("complementary", { name: "Árbol de archivos de Drive" });
+    const tree = screen.getByRole("tree", { name: "Árbol de archivos de Drive" });
     const root = within(tree).getByRole("button", { name: "Raíz" }).parentElement as HTMLElement;
     fireEvent.drop(root, { dataTransfer });
 

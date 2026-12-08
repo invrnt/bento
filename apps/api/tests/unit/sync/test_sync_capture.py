@@ -383,3 +383,24 @@ def test_api_and_worker_capturing_at_once_serialize_the_device_hlc(
     assert [(row.entity, row.entity_id) for row in outbox] == [("device", DEVICE), ("folder", "folder_api")]
     assert outbox[0].hlc < outbox[1].hlc
     assert last_hlc is not None and last_hlc.value == outbox[1].hlc
+
+
+def test_folder_pins_stay_on_this_device_until_they_join_the_synced_fields(factory: sessionmaker[Session]) -> None:
+    async def scenario() -> None:
+        folders = SQLiteFolderRepository(factory)
+        folder = Folder(id="folder_1", name="Docs", parent_id=None, created_at=NOW, updated_at=NOW)
+        await folders.add(folder)
+        clear(factory)
+        await folders.save(folder.pin(1.5))
+        await folders.save(folder.pin(1.5).unpin())
+        await folders.add(Folder(id="folder_2", name="Fijada", parent_id=None, created_at=NOW, updated_at=NOW).pin(3))
+
+    asyncio.run(scenario())
+    assert ops(factory) == [
+        (
+            "folder",
+            "folder_2",
+            "upsert",
+            {"name": "Fijada", "parent_id": None, "created_at": NOW.isoformat(), "deleted_at": None},
+        )
+    ]

@@ -1,14 +1,20 @@
+import type { MouseEvent } from "react";
+
 import type { DriveApi, DriveBreadcrumb } from "../../api/drive";
 import type { MenuItem } from "../../components/Menu";
+import { showToast } from "../../components/Toast";
+import { t } from "../../i18n/dictionary";
 import { formatMessage, formatNumber } from "../../lib/format";
 import type { ShareTarget } from "../share/ShareToTelegramDialog";
 import { downloadDriveEntries } from "./bulkOperations";
+import { openEntry } from "./DriveEntryCards";
 import type { DriveDragItem } from "./dragMove";
 import { dragItemFromEntry } from "./dragMove";
 import { breadcrumbFolderIds, entryKey, openInNewTab } from "./driveBrowserModel";
 import type { DriveMenuActions, DriveSelectionActions, FolderRef } from "./driveMenus";
 import { driveEntryMenu, driveFolderMenu, driveSelectionMenu, folderHref, isMediaEntry } from "./driveMenus";
 import type { DriveEntry } from "./driveModel";
+import type { QuickAccessState } from "./explorer/useQuickAccess";
 import type { DriveActionDialog } from "./useDriveActionDialog";
 import type { DriveAlbums } from "./useDriveAlbums";
 import type { DriveMutations } from "./useDriveMutations";
@@ -16,6 +22,8 @@ import type { DriveSelection } from "./useDriveSelection";
 
 /** Everything an item card can do; built once per render by `DriveBrowser`. */
 export type EntryHandlers = DriveMenuActions & {
+  /** Click: plain opens; Mod toggles the entry in the selection; Shift selects the range from the anchor. */
+  activate: (entry: DriveEntry, index: number, event: MouseEvent<HTMLElement>) => void;
   /** Right-click title: the selection count when `entry` is part of a multi-selection. */
   contextHeading: (entry: DriveEntry) => string | undefined;
   /** Right-click entries: the whole selection when `entry` is part of a multi-selection. */
@@ -29,8 +37,6 @@ export type EntryHandlers = DriveMenuActions & {
   moveInto: (items: DriveDragItem[], target: { id: string | null; name: string }) => void;
   /** Right-click outside the selection drops the selection; media entries also fetch the albums. */
   onContextOpen: (entry: DriveEntry) => void;
-  /** Delete key: the whole selection when `entry` is part of a multi-selection. */
-  removeFromKeyboard: (entry: DriveEntry) => void;
 };
 
 export type DriveHandlersInput = {
@@ -38,10 +44,15 @@ export type DriveHandlersInput = {
   api: DriveApi;
   breadcrumbs: DriveBreadcrumb[];
   browserTabs: boolean;
+  /** Mod+X: marks entries to move with Mod+V into another folder. */
+  cut: (entries: DriveEntry[]) => void;
   dialog: DriveActionDialog;
   mutations: DriveMutations;
   navigate: (folderId: string | null) => void;
   openQuickLook: (id: string) => void;
+  quickAccess: Pick<QuickAccessState, "isPinned" | "pin" | "unpin">;
+  /** Inline in the listing when the entry is listed, else the rename dialog. */
+  rename: (entry: DriveEntry) => void;
   selection: DriveSelection;
   share: (target: ShareTarget) => void;
   /** Search results come from many folders, so drops on them skip the ancestor check. */
@@ -61,10 +72,13 @@ export function buildDriveHandlers({
   api,
   breadcrumbs,
   browserTabs,
+  cut,
   dialog,
   mutations,
   navigate,
   openQuickLook,
+  quickAccess,
+  rename,
   selection,
   share,
   showingSearch,
@@ -79,23 +93,27 @@ export function buildDriveHandlers({
       void mutations.copyWithToast(`${window.location.origin}${folderHref(id)}`, "drive.menu.linkCopied"),
     copyName: (entry) => void mutations.copyWithToast(entry.name, "drive.menu.nameCopied"),
     createAlbum: (entry) => dialog.open({ entry, type: "create-album" }),
+    cut: (entry) => cut([entry]),
     createFolder: (parent: FolderRef) =>
       dialog.open({ parentId: parent.id, parentName: parent.name, type: "create-folder" }),
     delete: (entry) => void mutations.removeEntry(entry),
     download: (entry) => openInNewTab(api.downloadUrl(entry.id)),
+    isPinned: quickAccess.isPinned,
     isSelected: selection.isSelected,
     move: (entry) => dialog.open({ entry, type: "move" }),
     navigate,
     openInNewTab: (id) => openInNewTab(folderHref(id)),
     quickLook: (entry) => openQuickLook(entry.id),
-    rename: (entry) => dialog.open({ entry, type: "rename" }),
+    rename,
     share: (entry) => share({ id: entry.id, name: entry.name }),
     toggleFavorite: (entry) => void mutations.toggleFavorite(entry),
+    togglePin: (folder) => void togglePin(quickAccess, folder),
     toggleSelection: selection.toggle,
   };
 
   const selectionActions: DriveSelectionActions = {
     clear: selection.clear,
+    cut: () => cut(selectedEntries),
     delete: () => {
       selection.clear();
       void mutations.removeEntries(selectedEntries);
@@ -108,6 +126,19 @@ export function buildDriveHandlers({
 
   const entryHandlers: EntryHandlers = {
     ...menuActions,
+    activate: (entry, index, event) => {
+      if (event.metaKey || event.ctrlKey) {
+        event.preventDefault();
+        selection.anchorRef.current = index;
+        selection.toggle(entry);
+      } else if (event.shiftKey) {
+        event.preventDefault();
+        selection.selectRange(selection.anchorRef.current < 0 ? index : selection.anchorRef.current, index);
+      } else {
+        selection.anchorRef.current = index;
+        openEntry(entry, entryHandlers);
+      }
+    },
     contextHeading: (entry) =>
       inMultiSelection(entry)
         ? formatMessage("drive.menu.selectionHeading", { count: formatNumber(selectedEntries.length) })
@@ -128,8 +159,6 @@ export function buildDriveHandlers({
         albums.loadAlbums();
       }
     },
-    removeFromKeyboard: (entry) =>
-      inMultiSelection(entry) ? selectionActions.delete() : void mutations.removeEntries([entry]),
   };
 
   return {
@@ -138,4 +167,20 @@ export function buildDriveHandlers({
     menuActions,
     selectionActions,
   };
+}
+
+/** Pins or unpins a folder in "Fijadas"; a failure is a toast (the optimistic change rolls back). */
+async function togglePin(
+  quickAccess: Pick<QuickAccessState, "isPinned" | "pin" | "unpin">,
+  folder: { id: string; name: string },
+) {
+  try {
+    if (quickAccess.isPinned(folder.id)) {
+      await quickAccess.unpin(folder.id);
+    } else {
+      await quickAccess.pin(folder);
+    }
+  } catch {
+    showToast({ message: t("drive.error.action"), tone: "danger" });
+  }
 }

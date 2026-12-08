@@ -7,6 +7,8 @@ export type DriveEntry = {
   asset?: DriveAsset;
   folder?: DriveFolder;
   id: string;
+  /** Folders from a listing: live direct children. */
+  itemCount?: number | null;
   kind: DriveEntryKind;
   mimeType?: string;
   name: string;
@@ -24,6 +26,7 @@ export function entryFromItem(item: DriveItem): DriveEntry {
     return {
       folder,
       id: folder.id,
+      itemCount: item.item_count ?? null,
       kind: "folder",
       name: folder.name,
       updatedAt: folder.updated_at,

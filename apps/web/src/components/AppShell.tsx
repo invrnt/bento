@@ -1,9 +1,10 @@
-import { Menu as MenuIcon, X } from "lucide-react";
+import { Keyboard, Menu as MenuIcon, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { t } from "../i18n/dictionary";
 import { cx } from "../lib/cx";
+import { openShortcutsHelp } from "../lib/shortcuts";
 import { BrandMark } from "./BrandMark";
 import { IconButton } from "./IconButton";
 import type { SidebarItem } from "./Sidebar";
@@ -125,7 +126,16 @@ export function AppShell({
             />
             <BrandMark className="size-6 md:hidden" />
             <TopSearch onSubmit={onSearch} />
-            <div className="ml-auto flex items-center">{status ?? <StatusIndicator />}</div>
+            <div className="ml-auto flex items-center gap-1">
+              <IconButton
+                className="hidden md:inline-flex"
+                icon={<Keyboard />}
+                label={t("shortcuts.button")}
+                onClick={openShortcutsHelp}
+                tooltipSide="bottom"
+              />
+              {status ?? <StatusIndicator />}
+            </div>
           </header>
           <main
             aria-label={t("shell.mainLabel")}

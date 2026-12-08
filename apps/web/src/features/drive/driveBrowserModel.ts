@@ -7,20 +7,6 @@ import type { DriveEntry } from "./driveModel";
 import { formatBytes } from "./driveModel";
 import type { FileTypeKind } from "./fileType";
 import { getFileTypeKind } from "./fileType";
-import type { MarqueeLayout } from "./marquee";
-
-export type LayoutMode = "grid" | "list";
-
-export const gridMarqueeLayout = {
-  gap: 12,
-  kind: "grid",
-  minColumnWidth: 168,
-  rowHeight: 204,
-} as const satisfies MarqueeLayout;
-export const listMarqueeLayout = { kind: "list", rowHeight: 56 } as const satisfies MarqueeLayout;
-
-export const listColumns =
-  "grid-cols-[1rem_minmax(0,1fr)_2rem] sm:grid-cols-[1rem_minmax(0,1fr)_8.5rem_5.5rem_2rem] lg:grid-cols-[1rem_minmax(0,1fr)_8.5rem_5.5rem_8rem_2rem]";
 
 export type PendingAction =
   /** `parentId` (with its name for the dialog) creates inside another folder than the open one. */
@@ -37,7 +23,7 @@ export function movingEntries(action: PendingAction): DriveEntry[] | null {
   return action.type === "bulk-move" ? action.entries : null;
 }
 
-const kindLabels: Record<FileTypeKind, MessageKey> = {
+export const kindLabels: Record<FileTypeKind, MessageKey> = {
   archive: "drive.kind.archive",
   audio: "drive.kind.audio",
   docx: "drive.kind.docx",

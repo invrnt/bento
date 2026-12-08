@@ -27,12 +27,13 @@ focus; when nothing took focus it goes back to the item. The menu is non-modal f
 
 | Surface                 | Entries                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------------------------- |
-| Drive entry             | Open (folders) or Quick look, Open in new tab†, Share, Download, Favorite and Add to album ▸ (photos and videos), Copy name, Copy link†, Select, Rename (F2), Move, Delete (Supr) |
-| Drive selection         | Download, Move, Delete, Clear selection                                                        |
-| Drive empty space       | New folder, Upload files, Upload folder, Select all, Grid/List view, Refresh (not in search)   |
-| Drive tree / breadcrumb | Open, Open in new tab†, New subfolder, Rename, Move, Copy link†, Delete (Root: Open, New folder) |
+| Drive entry             | Open (folders) or Quick look, Open in new tab†, Share, Download, Favorite (files), Pin to quick access (folders), Add to album ▸ (photos and videos), Copy name, Copy link†, Select, Rename (F2), Cut (Ctrl+X), Move, Delete (Supr) |
+| Drive selection         | Download, Cut, Move, Delete, Clear selection (Esc)                                             |
+| Drive empty space       | Paste here (after a cut), New folder, Upload files, Upload folder, Select all, Grid/List view, Refresh (not in search) |
+| Drive tree / breadcrumb | Open, Open in new tab†, Pin / Unpin, New subfolder, Rename, Move, Copy link†, Delete (Root: Open, New folder) |
 | Photo                   | Open, Share, Download, Favorite, Add to album ▸, Remove from album, Select, Delete              |
 | Photo selection         | Favorite, Unfavorite, Add to album ▸, Delete, Clear selection                                  |
+| Pinned folder (nav pane, root cards) | Open, folder entries, Unpin |
 | Album card / album page | Open, Rename, Copy name, Delete album (photos stay)                                            |
 | Trash entry / selection | Restore, Delete forever; list background: Empty trash                                          |
 | Document                | Quick look, Share, Download, Copy name (same as its `…` menu)                                  |
@@ -40,6 +41,8 @@ focus; when nothing took focus it goes back to the item. The menu is non-modal f
 † Browser only: the desktop host denies `window.open`, and its URLs are not shareable.
 
 Album rename and delete use `PATCH`/`DELETE /api/photos/albums/{id}` ([android-endpoints](../api/android-endpoints.md)).
+
+Shortcut hints come from the shortcut catalog ([keyboard-shortcuts](keyboard-shortcuts.md)).
 
 ## i18n
 

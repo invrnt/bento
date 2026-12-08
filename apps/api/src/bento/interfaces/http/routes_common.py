@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from bento.application.drive import DriveUseCases
+from bento.application.drive_quick_access import DriveQuickAccessUseCases
 from bento.application.ingestion import AssetFileQueryService, AssetIngestionService
 from bento.application.jobs import JobsUseCases
 from bento.application.photo_placement import PhotoPlacementService
@@ -105,6 +106,8 @@ class FolderResponse(BaseModel):
     created_at: str
     updated_at: str
     deleted_at: str | None = None
+    pin_position: float | None = None
+    """`null` = not pinned; pinned folders sort ascending. Per device (not synced yet)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +127,7 @@ class ProductRouteDependencies:
     jobs: JobsUseCases
     jobs_queue: Any
     photos: PhotosUseCases
+    quick_access: DriveQuickAccessUseCases
 
 
 def _settings(request: Request) -> Settings:
@@ -219,6 +223,7 @@ def _product_dependencies(request: Request) -> ProductRouteDependencies:
         ),
         jobs=JobsUseCases(jobs=jobs_queue, clock=clock),
         jobs_queue=jobs_queue,
+        quick_access=DriveQuickAccessUseCases(folders=folders, assets=assets),
     )
     request.app.state.product_route_dependencies = dependencies
     return dependencies
@@ -305,6 +310,7 @@ def _folder_response(folder: Folder) -> FolderResponse:
         created_at=folder.created_at.isoformat(),
         updated_at=folder.updated_at.isoformat(),
         deleted_at=folder.deleted_at.isoformat() if folder.deleted_at else None,
+        pin_position=folder.pin_position,
     )
 
 

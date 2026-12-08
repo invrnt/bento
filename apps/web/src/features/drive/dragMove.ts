@@ -155,3 +155,8 @@ function setCountDragImage(dataTransfer: DataTransfer, label: string) {
   dataTransfer.setDragImage(badge, -8, -8);
   window.setTimeout(() => badge.remove(), 0);
 }
+
+/** The entries of the drag in progress, if it is one of Bento's own Drive drags (`dragover` cannot read them). */
+export function activeDriveDragItems(): readonly DriveDragItem[] | null {
+  return activeItems;
+}

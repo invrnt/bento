@@ -111,11 +111,10 @@ def trusted_states(
 
 def _state(item: Any) -> EntityState:
     entity = SyncEntity(item["entity"])
-    fields = dict(item["fields"])
-    clocks = {str(name): str(value) for name, value in dict(item["clocks"]).items()}
+    # Fields a newer peer added are dropped with their clocks, not rejected (forward compatibility).
     allowed = SYNCED_FIELDS[entity]
-    if not set(fields) <= allowed or not set(clocks) <= allowed:
-        raise ValueError("snapshot state has unsynced fields")
+    fields = {str(name): value for name, value in dict(item["fields"]).items() if name in allowed}
+    clocks = {str(name): str(value) for name, value in dict(item["clocks"]).items() if name in allowed}
     entity_id = str(item["id"])
     if not entity_id:
         raise ValueError("snapshot state without id")

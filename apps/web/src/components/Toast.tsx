@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import { t } from "../i18n/dictionary";
 import { cx } from "../lib/cx";
+import { isApplePlatform, isEditableTarget } from "../lib/shortcuts";
 import { Button } from "./Button";
 import { IconButton } from "./IconButton";
 import { Kbd } from "./Kbd";
@@ -176,16 +177,4 @@ function ToastCard({ toast }: { toast: Toast }) {
       <IconButton icon={<X />} label={t("toast.dismiss")} onClick={() => dismissToast(toast.id)} size="sm" />
     </div>
   );
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-
-  return target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName);
-}
-
-function isApplePlatform(): boolean {
-  return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 }

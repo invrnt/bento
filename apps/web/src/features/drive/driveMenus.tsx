@@ -1,5 +1,6 @@
 import {
   Check,
+  ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
@@ -15,8 +16,11 @@ import {
   List,
   ListChecks,
   PencilLine,
+  Pin,
+  PinOff,
   Plus,
   RefreshCw,
+  Scissors,
   Send,
   SquareCheck,
   SquareDashed,
@@ -31,6 +35,10 @@ import type { Album } from "../../api/albums";
 import { desktopBridge } from "../../api/settingsDesktop";
 import type { MenuItem } from "../../components/Menu";
 import { t } from "../../i18n/dictionary";
+import { formatPlural } from "../../lib/format";
+import { formatShortcut } from "../../lib/shortcuts";
+import type { ShortcutDefinition } from "../shortcuts/catalog";
+import { driveShortcuts } from "../shortcuts/catalog";
 import { downloadableDriveEntries } from "./bulkOperations";
 import type { DriveEntry } from "./driveModel";
 import { getFileTypeKind } from "./fileType";
@@ -50,8 +58,12 @@ export type DriveMenuActions = {
   copyName: (entry: DriveEntry) => void;
   createAlbum: (entry: DriveEntry) => void;
   createFolder: (parent: FolderRef) => void;
+  /** Mod+X: marks the entry to move with Mod+V (or "Pegar aquí") in another folder. */
+  cut: (entry: DriveEntry) => void;
   delete: (entry: DriveEntry) => void;
   download: (entry: DriveEntry) => void;
+  /** Pinned in "Fijadas" (quick access). */
+  isPinned: (folderId: string) => boolean;
   isSelected: (entry: DriveEntry) => boolean;
   move: (entry: DriveEntry) => void;
   navigate: (folderId: string | null) => void;
@@ -60,11 +72,13 @@ export type DriveMenuActions = {
   rename: (entry: DriveEntry) => void;
   share: (entry: DriveEntry) => void;
   toggleFavorite: (entry: DriveEntry) => void;
+  togglePin: (folder: { id: string; name: string }) => void;
   toggleSelection: (entry: DriveEntry) => void;
 };
 
 export type DriveSelectionActions = {
   clear: () => void;
+  cut: () => void;
   delete: () => void;
   download: () => void;
   move: () => void;
@@ -75,6 +89,8 @@ export type DriveBackgroundActions = {
   createFolder: () => void;
   hasEntries: boolean;
   layout: "grid" | "list";
+  /** Entries cut with Mod+X, pasted (moved) into the open folder; null when nothing is cut. */
+  paste: { count: number; run: () => void } | null;
   pickFiles: () => void;
   pickFolder: () => void;
   refresh: () => void;
@@ -83,7 +99,10 @@ export type DriveBackgroundActions = {
   uploading: boolean;
 };
 
-export const renameShortcut = "F2";
+/** Menu hint for a catalog shortcut: its first key combination, as the keyboard prints it. */
+export function shortcutHint(shortcut: ShortcutDefinition): string {
+  return formatShortcut(shortcut.keys[0], { Delete: t("drive.menu.shortcutDelete") });
+}
 
 /** The desktop host exposes `window.bento` and denies `window.open`. */
 export function supportsBrowserTabs(): boolean {
@@ -136,8 +155,9 @@ export function driveEntryMenu(entry: DriveEntry, actions: DriveMenuActions): Me
         },
       ];
   const favorite = entry.asset?.favorite === true;
-  const media: MenuItem[] = isMediaEntry(entry)
-    ? [
+  const media: MenuItem[] = isFolder
+    ? [pinItem({ id: entry.id, name: entry.name }, actions, true)]
+    : [
         {
           icon: favorite ? <StarOff /> : <Star />,
           id: "favorite",
@@ -145,9 +165,10 @@ export function driveEntryMenu(entry: DriveEntry, actions: DriveMenuActions): Me
           onSelect: () => actions.toggleFavorite(entry),
           separatorBefore: true,
         },
-        { icon: <Images />, id: "album", items: albumItems(entry, actions), label: t("photos.bulk.addToAlbum") },
-      ]
-    : [];
+        ...(isMediaEntry(entry)
+          ? [{ icon: <Images />, id: "album", items: albumItems(entry, actions), label: t("photos.bulk.addToAlbum") }]
+          : []),
+      ];
   const selected = actions.isSelected(entry);
 
   return [
@@ -182,7 +203,14 @@ export function driveEntryMenu(entry: DriveEntry, actions: DriveMenuActions): Me
       label: t("drive.action.rename"),
       onSelect: () => actions.rename(entry),
       separatorBefore: true,
-      shortcut: renameShortcut,
+      shortcut: shortcutHint(driveShortcuts.rename),
+    },
+    {
+      icon: <Scissors />,
+      id: "cut",
+      label: t("drive.menu.cut"),
+      onSelect: () => actions.cut(entry),
+      shortcut: shortcutHint(driveShortcuts.cut),
     },
     { icon: <FolderInput />, id: "move", label: t("drive.action.move"), onSelect: () => actions.move(entry) },
     {
@@ -191,10 +219,21 @@ export function driveEntryMenu(entry: DriveEntry, actions: DriveMenuActions): Me
       label: t("drive.action.delete"),
       onSelect: () => actions.delete(entry),
       separatorBefore: true,
-      shortcut: t("drive.menu.shortcutDelete"),
+      shortcut: shortcutHint(driveShortcuts.delete),
       tone: "danger",
     },
   ];
+}
+
+function pinItem(folder: { id: string; name: string }, actions: DriveMenuActions, separatorBefore = false): MenuItem {
+  const pinned = actions.isPinned(folder.id);
+  return {
+    icon: pinned ? <PinOff /> : <Pin />,
+    id: "pin",
+    label: pinned ? t("drive.menu.unpin") : t("drive.menu.pin"),
+    onSelect: () => actions.togglePin(folder),
+    separatorBefore,
+  };
 }
 
 function albumItems(entry: DriveEntry, actions: DriveMenuActions): MenuItem[] {
@@ -239,30 +278,64 @@ export function driveSelectionMenu(entries: DriveEntry[], actions: DriveSelectio
     ...(downloadableDriveEntries(entries).length > 0
       ? [{ icon: <Download />, id: "download", label: t("drive.action.download"), onSelect: actions.download }]
       : []),
+    {
+      icon: <Scissors />,
+      id: "cut",
+      label: t("drive.menu.cut"),
+      onSelect: actions.cut,
+      shortcut: shortcutHint(driveShortcuts.cut),
+    },
     { icon: <FolderInput />, id: "move", label: t("drive.action.move"), onSelect: actions.move },
     {
       icon: <Trash2 />,
       id: "delete",
       label: t("drive.action.delete"),
       onSelect: actions.delete,
-      shortcut: t("drive.menu.shortcutDelete"),
+      shortcut: shortcutHint(driveShortcuts.delete),
       tone: "danger",
     },
-    { icon: <X />, id: "clear", label: t("drive.selection.clear"), onSelect: actions.clear, separatorBefore: true },
+    {
+      icon: <X />,
+      id: "clear",
+      label: t("drive.selection.clear"),
+      onSelect: actions.clear,
+      separatorBefore: true,
+      shortcut: shortcutHint(driveShortcuts.clear),
+    },
   ];
 }
 
 /** Right click on empty space of the open folder. */
 export function driveBackgroundMenu(actions: DriveBackgroundActions): MenuItem[] {
   const toList = actions.layout === "grid";
+  const paste = actions.paste;
   return [
-    { icon: <FolderPlus />, id: "new-folder", label: t("drive.folder.new"), onSelect: actions.createFolder },
+    ...(paste
+      ? [
+          {
+            icon: <ClipboardPaste />,
+            id: "paste",
+            label: formatPlural(paste.count, { one: "drive.menu.pasteOne", other: "drive.menu.pasteOther" }),
+            onSelect: paste.run,
+            shortcut: shortcutHint(driveShortcuts.paste),
+          },
+        ]
+      : []),
+    {
+      icon: <FolderPlus />,
+      id: "new-folder",
+      label: t("drive.folder.new"),
+      onSelect: actions.createFolder,
+      separatorBefore: paste !== null,
+      shortcut: shortcutHint(driveShortcuts.newFolder),
+    },
     {
       disabled: actions.uploading,
       icon: <Upload />,
       id: "upload-files",
       label: t("drive.upload.pick"),
       onSelect: actions.pickFiles,
+      shortcut: shortcutHint(driveShortcuts.upload),
     },
     {
       disabled: actions.uploading,
@@ -280,6 +353,7 @@ export function driveBackgroundMenu(actions: DriveBackgroundActions): MenuItem[]
             label: t("drive.selection.all"),
             onSelect: actions.selectAll,
             separatorBefore: true,
+            shortcut: shortcutHint(driveShortcuts.selectAll),
           },
         ]
       : []),
@@ -289,6 +363,7 @@ export function driveBackgroundMenu(actions: DriveBackgroundActions): MenuItem[]
       label: toList ? t("drive.menu.viewList") : t("drive.menu.viewGrid"),
       onSelect: () => actions.setLayout(toList ? "list" : "grid"),
       separatorBefore: !actions.hasEntries,
+      shortcut: shortcutHint(driveShortcuts.view),
     },
     { icon: <RefreshCw />, id: "refresh", label: t("drive.menu.refresh"), onSelect: actions.refresh },
   ];
@@ -329,6 +404,7 @@ export function driveFolderMenu(folder: FolderRef, actions: DriveMenuActions): M
           },
         ]
       : []),
+    pinItem({ id: folderId, name: folder.name }, actions),
     {
       icon: <FolderPlus />,
       id: "new-subfolder",

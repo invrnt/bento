@@ -181,6 +181,7 @@ def folder_from_model(model: FolderModel) -> Folder:
         updated_at=require_aware(model.updated_at),
         deleted_at=aware(model.deleted_at),
         space_id=model.space_id or PERSONAL_SPACE_ID,
+        pin_position=model.pin_position,
     )
 
 
@@ -193,6 +194,7 @@ def folder_to_model(folder: Folder) -> FolderModel:
         updated_at=folder.updated_at,
         deleted_at=folder.deleted_at,
         space_id=folder.space_id,
+        pin_position=folder.pin_position,
     )
 
 
