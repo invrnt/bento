@@ -41,7 +41,8 @@ It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
 | Job | What it runs | Local equivalent |
 | --- | --- | --- |
 | `Lint` | Ruff, Ruff format check, import-linter, Biome | `make lint` |
-| `Backend` | pytest for `apps/api` | `scripts/local-ci.sh --backend` |
+| `Backend` | pytest for `apps/api` on the runner's Python (3.12) | `scripts/local-ci.sh --backend` |
+| `Backend (Python 3.13)` | the same pytest run on CPython 3.13, the version Android embeds through Chaquopy | `UV_PYTHON=3.13 scripts/local-ci.sh --backend` |
 | `Web` | vitest and the production build of `apps/web` | `scripts/local-ci.sh --web` |
 | `Desktop` | vitest and the main-process `tsc` of `apps/desktop` | `scripts/local-ci.sh --desktop` |
 | `Relay` | typecheck and vitest of `apps/relay` | `scripts/local-ci.sh --relay` |
@@ -51,6 +52,13 @@ It mirrors `scripts/local-ci.sh --light` plus the fast Android lane. Jobs:
 | `Android` | generators, design token, icon and OpenAPI drift checks, ktlint, detekt, unit and Roborazzi screenshot tests, `assembleDebug`; no emulator | `scripts/local-ci.sh --android-fast` |
 | `DCO` | pull requests only: every commit has a `Signed-off-by` line (bot commits are exempt) | `git rebase --signoff main` adds missing lines |
 | `CI result` | aggregates the jobs above | none |
+
+`Backend (Python 3.13)` is path-scoped on pull requests: it runs when they touch `apps/api/**`,
+`apps/android/python-wheels/requirements-android.txt` or `ci.yml`, and always on pushes to `main` and manual runs.
+Its version follows `python` in `apps/android/gradle/libs.versions.toml`. The backend unit test
+`tests/unit/test_android_pins.py` fails when the Android pins (the `android` extra and Android-only pins in
+`apps/api/pyproject.toml`, and `requirements-android.txt`) differ from `apps/api/uv.lock`; deliberate deviations
+carry a `# DEVIATION (uv.lock X)` note written by `python-wheels/generate_requirements.py`.
 
 `Android` is path-scoped on pull requests and skipped on pushes to `main` (where `android.yml` already runs the
 fuller superset):

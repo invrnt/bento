@@ -32,6 +32,7 @@ jobs:
     outputs:
       android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.android == 'true' }}
       api: ${{ steps.filter.outputs.api == 'true' }}
+      backend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.backend == 'true' }}
     steps:
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +52,10 @@ jobs:
               - 'apps/api/src/**'
               - 'apps/api/pyproject.toml'
               - 'apps/api/uv.lock'
+            backend:
+              - 'apps/api/**'
+              - 'apps/android/python-wheels/requirements-android.txt'
+              - '.github/workflows/ci.yml'
 
   lint:
     name: Lint
@@ -86,6 +91,30 @@ jobs:
     name: Backend
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+      - run: uv sync --project apps/api --frozen --extra dev --extra desktop
+      - name: pytest
+        working-directory: apps/api
+        run: uv run --frozen pytest -p no:cacheprovider -n 4 --dist worksteal
+
+  # Android embeds the backend on CPython 3.13 (Chaquopy); the job above runs the runner's default 3.12.
+  # Same suite, no lint; path-scoped on pull requests, always on pushes to main and manual runs.
+  backend-py313:
+    name: Backend (Python 3.13)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      UV_PYTHON: "3.13" # keep in sync with `python` in apps/android/gradle/libs.versions.toml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -298,7 +327,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [lint, backend, web, desktop, relay, site, release-tool, readme, android, dco]
+    needs: [lint, backend, backend-py313, web, desktop, relay, site, release-tool, readme, android, dco]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
