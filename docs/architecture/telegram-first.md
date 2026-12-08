@@ -6,7 +6,7 @@ Status: binding contract for the Telegram-first storage and sync design. It supe
 
 - Bento connects to the user's own Telegram account through MTProto using **Telethon 1.x** (pure Python, PyInstaller friendly). The Bot API, BotFather setup, `telegram-bot-api` server, webhook, and aiogram are removed.
 - Bento ships its own `api_id`/`api_hash` as build configuration (`BENTO_TELEGRAM_API_ID`, `BENTO_TELEGRAM_API_HASH`). Users never see them. Dev builds read the same environment variables.
-- A **vault** is a set of private channels created and owned by the user's account. Every device is an independent Telegram authorization plus a local SQLite replica.
+- A **vault** is a set of private channels created and owned by the user's account. Libraries shared between several accounts are specified separately in [`shared-spaces.md`](shared-spaces.md) (planned); this document describes the personal vault. Every device is an independent Telegram authorization plus a local SQLite replica.
 - Telegram is the blob store **and** the replication transport. Local SQLite remains the per-device source of truth for reads; the encrypted Sync channel is the replication log.
 - Everything that leaves the device is encrypted. Telegram learns ciphertext sizes and timing only; sizes are not padded, so they reveal plaintext sizes ([threat model](../security/threat-model.md)). Filenames, folder names, MIME types, metadata, OCR text, and embeddings never leave in plaintext.
 - Device pairing uses an end-to-end encrypted handshake (SPAKE2 + AES-GCM) through a stateless **pairing relay** (Cloudflare Worker + Durable Object, `apps/relay`) or, as fallback, through the Sync channel itself.

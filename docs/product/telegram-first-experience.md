@@ -62,4 +62,4 @@ Fallback without relay: after Telegram sign-in the new device offers `Pedir acce
 - **Mobile app**: Android is now specified in `product/android.md` (native Compose + embedded backend). iOS remains deferred.
 - **Files on demand in the OS file manager** (Windows Cloud Files API, macOS File Provider, Linux FUSE).
 - **Public links** for non-Telegram recipients (needs a proxy that never sees keys: key in URL fragment, ciphertext served via a short-lived download proxy).
-- **Shared family vaults** (multiple Telegram accounts as channel admins, per-member device grants).
+- **Shared spaces** (the family cloud): now specified in [`product/shared-spaces.md`](shared-spaces.md) and planned in [`design/shared-spaces.md`](../design/shared-spaces.md); not built yet.

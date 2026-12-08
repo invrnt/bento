@@ -25,6 +25,9 @@ small team has. There are no dates on purpose.
 
 ## Next
 
+- Shared spaces: a family cloud that several people, each with their own Telegram account, see and add to, next to
+  each person's private space ([design and plan](docs/design/shared-spaces.md),
+  [what it will look like](docs/product/shared-spaces.md)).
 - Search photos by what they show: an opt-in addition to search by meaning, run on the computer from photo previews
   ([smart search, deferred tracks](docs/design/smart-search.md#deferred-tracks)).
 - Search by meaning on Android, embedding only the query on the phone; behind a spike with go/no-go criteria
@@ -46,8 +49,6 @@ These are specified but need their own program of work.
   documents provider ([deferred features](docs/product/telegram-first-experience.md#deferred-specified-not-yet-built),
   [Android out of scope for v1](docs/product/android.md#14-out-of-scope-for-v1-specified-so-nobody-builds-them-by-accident)).
 - Public links for people who do not use Telegram, through a proxy that never sees keys
-  ([deferred features](docs/product/telegram-first-experience.md#deferred-specified-not-yet-built)).
-- Shared family clouds and shared albums
   ([deferred features](docs/product/telegram-first-experience.md#deferred-specified-not-yet-built)).
 - Video scrubbing thumbnails ([photo backup non-goals](docs/design/photo-backup.md#non-goals)).
 - Compacting thumbnail packs after many deletions ([thumbnails](docs/architecture/thumbnails.md)).
