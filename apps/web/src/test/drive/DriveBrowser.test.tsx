@@ -624,6 +624,7 @@ describe("DriveBrowser", () => {
 
   it("loads PDFs into Quick Look as an embedded preview", async () => {
     const fetchMock = vi.fn(async () => ({
+      arrayBuffer: async () => new TextEncoder().encode("pdf").buffer,
       blob: async () => new Blob(["pdf"], { type: "application/pdf" }),
       ok: true,
       status: 200,
