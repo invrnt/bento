@@ -289,16 +289,16 @@ impl UploadAssetUseCase {
             )
             .await?;
         if can_generate_media(&kind) {
-            self.enqueue(JobType::Thumbnail, JobPriority::Thumbnail as i64, &asset.id).await?;
+            self.enqueue(JobType::Thumbnail, JobPriority::Thumbnail.value(), &asset.id).await?;
         }
         if extract_text {
-            self.enqueue(JobType::TextExtract, TEXT_EXTRACT_PRIORITY as i64, &asset.id).await?;
+            self.enqueue(JobType::TextExtract, TEXT_EXTRACT_PRIORITY, &asset.id).await?;
         }
         if index_text {
-            self.enqueue(JobType::Ocr, JobPriority::Ocr as i64, &asset.id).await?;
+            self.enqueue(JobType::Ocr, JobPriority::Ocr.value(), &asset.id).await?;
         }
         if embed {
-            self.enqueue(JobType::Embedding, JobPriority::Embedding as i64, &asset.id).await?;
+            self.enqueue(JobType::Embedding, JobPriority::Embedding.value(), &asset.id).await?;
         }
         self.record_source(&asset, command.source.as_ref()).await?;
         Ok(UploadAssetResult { asset, blob_ref: Some(blob_ref), duplicate: false })

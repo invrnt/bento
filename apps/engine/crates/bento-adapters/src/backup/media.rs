@@ -14,7 +14,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::types::Value;
 
 use super::repositories::{FILE_COLUMNS, query_files};
-use super::sql::{opt_time, placeholders, sql_err, text_values, to_db_time};
+use super::sql::{DbExt, db_err, opt_time, placeholders, sql_err, text_values, to_db_time};
 use crate::db::Database;
 use crate::storage::make_temp_file;
 
@@ -94,7 +94,7 @@ impl SQLiteMediaBackupCatalog {
         );
         let mut params = text_values(source_ids);
         params.push(Value::Text(BackupFileState::Done.as_str().to_owned()));
-        self.db.with_conn(|conn| query_files(conn, &sql, &params))
+        self.db.read(|conn| query_files(conn, &sql, &params))
     }
 
     pub async fn verified_originals(&self, asset_ids: &[String]) -> Result<HashMap<String, String>, DomainError> {
@@ -109,7 +109,7 @@ impl SQLiteMediaBackupCatalog {
         let mut params = text_values(asset_ids);
         params.push(Value::Text(BlobKind::Original.as_str().to_owned()));
         params.push(Value::Text(StorageBackend::Telegram.as_str().to_owned()));
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             let mut statement = conn.prepare(&sql).map_err(sql_err)?;
             let rows = statement
                 .query_map(rusqlite::params_from_iter(params.iter()), |row| {
@@ -126,24 +126,30 @@ impl SQLiteMediaBackupCatalog {
         if source_ids.is_empty() || media_ids.is_empty() {
             return Ok(0);
         }
-        let sql = format!(
-            "UPDATE backup_files SET state = ? WHERE source_id IN ({}) AND source_key IN ({}) AND state = ?",
+        let where_sql = format!(
+            "source_id IN ({}) AND source_key IN ({}) AND state = ?",
             placeholders(source_ids.len()),
             placeholders(media_ids.len())
         );
-        let mut params = vec![Value::Text(BackupFileState::Freed.as_str().to_owned())];
-        params.extend(text_values(source_ids));
+        let mut params = text_values(source_ids);
         params.extend(text_values(media_ids));
         params.push(Value::Text(BackupFileState::Done.as_str().to_owned()));
-        self.db.transaction(|conn| {
-            let changed = conn.execute(&sql, rusqlite::params_from_iter(params.iter())).map_err(sql_err)?;
+        self.db.write(|conn| {
+            let changed = conn
+                .update_where(
+                    "backup_files",
+                    &[("state", Value::Text(BackupFileState::Freed.as_str().to_owned()))],
+                    &where_sql,
+                    &params,
+                )
+                .map_err(db_err)?;
             Ok(changed as i64)
         })
     }
 
     pub async fn summary(&self, since: DateTime<Utc>) -> Result<(i64, Option<DateTime<Utc>>), DomainError> {
         let since = to_db_time(&since);
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             let today: i64 = conn
                 .query_row(
                     "SELECT COUNT(*) FROM backup_files WHERE state = ?1 AND updated_at >= ?2",

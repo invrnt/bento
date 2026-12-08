@@ -16,11 +16,10 @@ use bento_domain::errors::DomainError;
 use bento_domain::smart_search::{SmartSearchErrorCode, SmartSearchState, SmartSearchStatus};
 use bento_ports::models::{InstallState, ModelInstallRecord};
 use bento_ports::repositories::ClockPort;
-use chrono::{DateTime, Utc};
 use rusqlite::{OptionalExtension, Row, params};
-use serde_json::{Map, Value};
 
-use crate::db::engine::Database;
+use crate::db::engine::{Database, DbError};
+use crate::db::models::format_datetime;
 
 pub const STATUS_ROW_ID: i64 = 1;
 
@@ -38,7 +37,7 @@ impl SQLiteSmartSearchStatusRepository {
     }
 
     fn now_text(&self) -> String {
-        sqlite_datetime(self.clock.now())
+        format_datetime(&self.clock.now())
     }
 
     pub async fn load(&self) -> Result<SmartSearchStatus, DomainError> {
@@ -49,7 +48,7 @@ impl SQLiteSmartSearchStatusRepository {
                 let row = conn
                     .query_row(&sql, params![STATUS_ROW_ID], |row| Ok(status_from_row(row)))
                     .optional()
-                    .map_err(db_error)?;
+                    ?;
                 Ok(row.unwrap_or_default())
             })
         })
@@ -92,7 +91,7 @@ impl SQLiteSmartSearchStatusRepository {
                             expected.waiting_network,
                         ],
                     )
-                    .map_err(db_error)?;
+                    ?;
                 Ok(changed == 1)
             })
         })
@@ -118,7 +117,7 @@ impl SQLiteSmartSearchStatusRepository {
                             SmartSearchState::Paused.as_str(),
                         ],
                     )
-                    .map_err(db_error)?;
+                    ?;
                 Ok(changed == 1)
             })
         })
@@ -139,7 +138,7 @@ impl SQLiteSmartSearchStatusRepository {
                          WHERE id = ?4 AND space_id = ?5 AND state = ?6",
                         params![done, total, now, STATUS_ROW_ID, space_id, SmartSearchState::Indexing.as_str()],
                     )
-                    .map_err(db_error)?;
+                    ?;
                 Ok(changed == 1)
             })
         })
@@ -168,7 +167,7 @@ impl SQLiteSmartSearchStatusRepository {
                             record.file,
                         ],
                     )
-                    .map_err(db_error)?;
+                    ?;
                 if changed == 0 {
                     tx.execute(
                         "INSERT INTO model_installs (model_id, revision, file, bytes_total, bytes_done, sha256, \
@@ -185,7 +184,7 @@ impl SQLiteSmartSearchStatusRepository {
                             now,
                         ],
                     )
-                    .map_err(db_error)?;
+                    ?;
                 }
                 Ok(())
             })
@@ -202,9 +201,9 @@ impl SQLiteSmartSearchStatusRepository {
                         "SELECT model_id, revision, file, bytes_total, bytes_done, sha256, state, error_code \
                          FROM model_installs ORDER BY model_id, revision, file",
                     )
-                    .map_err(db_error)?;
-                let rows = statement.query_map([], install_from_row).map_err(db_error)?;
-                rows.collect::<Result<Vec<_>, _>>().map_err(db_error)
+                    ?;
+                let rows = statement.query_map([], install_from_row)?;
+                rows.collect::<Result<Vec<_>, _>>()
             })
         })
         .await
@@ -223,7 +222,7 @@ impl SQLiteSmartSearchStatusRepository {
                     ),
                     None => tx.execute("DELETE FROM model_installs WHERE model_id = ?1", params![model_id]),
                 }
-                .map_err(db_error)?;
+                ?;
                 Ok(())
             })
         })
@@ -263,11 +262,11 @@ impl StatusValues {
     }
 }
 
-fn ensure_row(tx: &rusqlite::Transaction<'_>, now: &str) -> Result<(), DomainError> {
+fn ensure_row(tx: &rusqlite::Connection, now: &str) -> Result<(), DbError> {
     let exists: Option<i64> = tx
         .query_row("SELECT id FROM smart_search_status WHERE id = ?1", params![STATUS_ROW_ID], |row| row.get(0))
         .optional()
-        .map_err(db_error)?;
+        ?;
     if exists.is_none() {
         let values = StatusValues::of(&SmartSearchStatus::default());
         tx.execute(
@@ -289,7 +288,7 @@ fn ensure_row(tx: &rusqlite::Transaction<'_>, now: &str) -> Result<(), DomainErr
                 now,
             ],
         )
-        .map_err(db_error)?;
+        ?;
     }
     Ok(())
 }
@@ -367,36 +366,21 @@ fn install_from_row(row: &Row<'_>) -> rusqlite::Result<ModelInstallRecord> {
     })
 }
 
-/// SQLAlchemy's SQLite `DateTime` text form (`YYYY-MM-DD HH:MM:SS.ffffff`, UTC).
-fn sqlite_datetime(value: DateTime<Utc>) -> String {
-    value.format("%Y-%m-%d %H:%M:%S%.6f").to_string()
-}
-
-fn db_error(err: rusqlite::Error) -> DomainError {
-    let mut details = Map::new();
-    details.insert("error".to_string(), Value::String(err.to_string()));
-    DomainError {
-        code: "database_error".to_string(),
-        message: "The smart search status could not be stored".to_string(),
-        details,
-    }
-}
-
 async fn run_blocking<T, F>(work: F) -> Result<T, DomainError>
 where
     T: Send + 'static,
-    F: FnOnce() -> Result<T, DomainError> + Send + 'static,
+    F: FnOnce() -> Result<T, DbError> + Send + 'static,
 {
-    tokio::task::spawn_blocking(work).await.map_err(|_| DomainError {
-        code: "database_error".to_string(),
-        message: "The smart search status task was cancelled".to_string(),
-        details: Map::new(),
-    })?
+    match tokio::task::spawn_blocking(work).await {
+        Ok(result) => result.map_err(DomainError::from),
+        Err(err) => Err(DomainError::from(DbError::Task(err.to_string()))),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::{DateTime, Utc};
 
     struct FixedClock;
 
@@ -409,7 +393,7 @@ mod tests {
     const SPACE: &str = "embeddinggemma-2-q8_0@6ea3e3a309d12a4779cfda98b8c19800d2d5da71/512";
 
     fn repository(dir: &std::path::Path) -> SQLiteSmartSearchStatusRepository {
-        let database = Database::open_migrated(&dir.join("bento.sqlite3")).expect("database");
+        let database = Database::open(dir.join("bento.sqlite3")).expect("database");
         SQLiteSmartSearchStatusRepository::new(database, Arc::new(FixedClock))
     }
 

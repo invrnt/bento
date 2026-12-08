@@ -12,7 +12,7 @@ use bento_domain::file_io::sha256_file;
 use bento_domain::security::{EncryptionMetadata, EncryptionMode};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::storage::{BlobKind, BlobRef, StorageBackend};
-use bento_ports::blob_store::BlobStorePort;
+use bento_ports::blob_store::{BlobStorePort, StoreOptions};
 
 use super::{is_relative_to, make_temp_file, resolve_path, to_thread};
 
@@ -49,7 +49,7 @@ impl LocalBlobStoreAdapter {
         let hashed = source_path.clone();
         let actual_sha256 = to_thread(move || sha256_file(&hashed)).await?.map_err(|_| unavailable())?;
         if actual_sha256 != metadata.sha256 {
-            return Err(DomainError::validation_failed("Blob sha256 does not match metadata"));
+            return Err(DomainError::validation_failed("Blob sha256 does not match metadata", None));
         }
 
         let blob_id = blob_id(kind, &metadata.sha256);
@@ -123,7 +123,7 @@ impl LocalBlobStoreAdapter {
             || object_path.has_root()
             || object_path.components().any(|part| matches!(part, Component::ParentDir | Component::Prefix(_)))
         {
-            return Err(DomainError::validation_failed("Invalid blob object key"));
+            return Err(DomainError::validation_failed("Invalid blob object key", None));
         }
         let source_path = resolve_path(&self.root_dir.join(object_path));
         let root = resolve_path(&self.root_dir);
@@ -149,9 +149,10 @@ impl BlobStorePort for LocalBlobStoreAdapter {
         asset_id: Option<&str>,
         kind: BlobKind,
         metadata: &AssetMetadata,
-        encryption: Option<EncryptionMetadata>,
+        options: StoreOptions,
     ) -> Result<BlobRef, DomainError> {
-        LocalBlobStoreAdapter::store(self, source_ref, asset_id, kind, metadata, encryption).await
+        // Local blobs never leave the device: `space_id` does not apply.
+        LocalBlobStoreAdapter::store(self, source_ref, asset_id, kind, metadata, options.encryption).await
     }
 
     async fn get(&self, blob_id: &str) -> Result<Option<BlobRef>, DomainError> {
@@ -172,15 +173,7 @@ fn unavailable() -> DomainError {
 }
 
 fn none_encryption() -> EncryptionMetadata {
-    EncryptionMetadata {
-        mode: EncryptionMode::None,
-        key_id: None,
-        nonce: None,
-        tag: None,
-        key_epoch: None,
-        format_version: 1,
-        cipher_header_sha256: None,
-    }
+    EncryptionMetadata { mode: EncryptionMode::None, ..EncryptionMetadata::default() }
 }
 
 fn blob_id(kind: BlobKind, sha256: &str) -> String {
@@ -189,23 +182,23 @@ fn blob_id(kind: BlobKind, sha256: &str) -> String {
 
 fn parse_blob_id(blob_id: &str) -> Result<(BlobKind, String), DomainError> {
     if blob_id.contains('/') || blob_id.contains('\\') || blob_id.contains("..") {
-        return Err(DomainError::validation_failed("Invalid local blob id"));
+        return Err(DomainError::validation_failed("Invalid local blob id", None));
     }
     // `split("_", maxsplit=2)`: the kind may itself contain `_` (`thumbnail_pack`), so the sha256 is the last 64
     // characters after the kind, exactly like Python which then fails the length check for such kinds.
     let parts: Vec<&str> = blob_id.splitn(3, '_').collect();
     if parts.len() != 3 || parts[0] != "local" {
-        return Err(DomainError::validation_failed("Invalid local blob id"));
+        return Err(DomainError::validation_failed("Invalid local blob id", None));
     }
     let kind = parts[1]
         .parse::<BlobKind>()
-        .map_err(|_| DomainError::validation_failed("Invalid local blob kind"))?;
+        .map_err(|_| DomainError::validation_failed("Invalid local blob kind", None))?;
     let sha256 = parts[2];
     if sha256.chars().count() != 64 {
-        return Err(DomainError::validation_failed("Invalid local blob sha256"));
+        return Err(DomainError::validation_failed("Invalid local blob sha256", None));
     }
     if !is_python_hex_int(sha256) {
-        return Err(DomainError::validation_failed("Invalid local blob sha256"));
+        return Err(DomainError::validation_failed("Invalid local blob sha256", None));
     }
     Ok((kind, sha256.to_owned()))
 }

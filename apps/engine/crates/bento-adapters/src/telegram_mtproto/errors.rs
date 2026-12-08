@@ -110,6 +110,17 @@ impl MtprotoError {
     }
 }
 
+/// The RPC error Telegram would answer with `error_code` and `error_message` (e.g. `420`, `FLOOD_WAIT_7`), for
+/// fakes and tests in crates that do not depend on grammers. `caused_by` names the TL function, when given.
+pub fn rpc_error(error_code: i32, error_message: &str, caused_by: Option<u32>) -> MtprotoError {
+    let mut error = RpcError::from(grammers_tl_types::types::RpcError {
+        error_code,
+        error_message: error_message.to_string(),
+    });
+    error.caused_by = caused_by;
+    MtprotoError::Invocation(InvocationError::Rpc(error))
+}
+
 /// Seconds Telegram asked to wait, for the flood family only.
 pub fn flood_wait_seconds(error: &MtprotoError) -> Option<i64> {
     let rpc = error.rpc()?;

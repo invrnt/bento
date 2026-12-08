@@ -377,10 +377,10 @@ mod tests {
     #[test]
     fn extracted_pages_are_capped_in_order() {
         let pages = vec![page(&"a".repeat(6), Some(1)), page(&"b".repeat(6), Some(2)), page(&"c".repeat(6), Some(3))];
-        let (kept, cut) = cap_extracted_pages(&pages, 9);
+        let (kept, cut) = cap_extracted_pages(pages.clone(), 9);
         assert_eq!(kept.iter().map(|page| page.text.clone()).collect::<Vec<_>>(), vec!["a".repeat(6), "b".repeat(3)]);
         assert!(cut);
-        let (all, cut) = cap_extracted_pages(&pages, 18);
+        let (all, cut) = cap_extracted_pages(pages.clone(), 18);
         assert_eq!(all, pages);
         assert!(!cut);
     }

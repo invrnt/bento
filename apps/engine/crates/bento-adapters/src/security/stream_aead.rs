@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::future::Future;
-use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
+use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use ::aes_gcm::Aes256Gcm;
@@ -31,8 +31,8 @@ use bento_domain::security::{BlobCipherParams, BlobCipherResult, KeyPurpose, Vau
 
 use crate::security::aes_gcm::{LEGACY_V1_MAGIC, LegacyBodyError, decrypt_legacy_body, read_legacy_envelope};
 use crate::security::primitives::{
-    KEY_BYTES, RandomBytes, TAG_BYTES, U32_MAX, b64url_encode, bytes_eq, create_temporary, hkdf_sha256, integrity_error,
-    io_failure, os_random, read_up_to, run_blocking, validation_failed, vault_subkey,
+    KEY_BYTES, RandomBytes, TAG_BYTES, U32_MAX, b64url_encode, bytes_eq, create_temporary, hkdf_sha256,
+    integrity_error, io_failure, os_random, read_up_to, run_blocking, validation_failed, vault_subkey,
 };
 
 pub const BLOB_V2_MAGIC: &[u8] = b"BNT2";
@@ -116,7 +116,11 @@ pub struct StreamingBlobCipherOptions {
 
 impl Default for StreamingBlobCipherOptions {
     fn default() -> Self {
-        Self { legacy_keys: BTreeMap::new(), segment_size: DEFAULT_SEGMENT_SIZE, random_bytes: None }
+        Self {
+            legacy_keys: BTreeMap::new(),
+            segment_size: DEFAULT_SEGMENT_SIZE,
+            random_bytes: None,
+        }
     }
 }
 
@@ -131,13 +135,21 @@ pub struct StreamingBlobCipher {
 impl std::fmt::Debug for StreamingBlobCipher {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let ids: Vec<&String> = self.legacy_keys.keys().collect();
-        write!(formatter, "StreamingBlobCipher(segment_size={}, legacy_key_ids={ids:?})", self.segment_size)
+        write!(
+            formatter,
+            "StreamingBlobCipher(segment_size={}, legacy_key_ids={ids:?})",
+            self.segment_size
+        )
     }
 }
 
 impl Default for StreamingBlobCipher {
     fn default() -> Self {
-        Self { legacy_keys: BTreeMap::new(), segment_size: DEFAULT_SEGMENT_SIZE, random: os_random() }
+        Self {
+            legacy_keys: BTreeMap::new(),
+            segment_size: DEFAULT_SEGMENT_SIZE,
+            random: os_random(),
+        }
     }
 }
 
@@ -150,7 +162,11 @@ impl StreamingBlobCipher {
             return Err(validation_failed("Legacy encryption keys must be 32 bytes"));
         }
         Ok(Self {
-            legacy_keys: options.legacy_keys.into_iter().map(|(id, key)| (id, Zeroizing::new(key))).collect(),
+            legacy_keys: options
+                .legacy_keys
+                .into_iter()
+                .map(|(id, key)| (id, Zeroizing::new(key)))
+                .collect(),
             segment_size: options.segment_size,
             random: options.random_bytes.unwrap_or_else(os_random),
         })
@@ -159,7 +175,12 @@ impl StreamingBlobCipher {
     pub fn new_params(&self, keyring: &VaultKeyring) -> BlobCipherParams {
         let file_salt = (self.random)(SALT_BYTES);
         let nonce_prefix = (self.random)(NONCE_PREFIX_BYTES);
-        BlobCipherParams { epoch: keyring.current_epoch, file_salt, nonce_prefix, segment_size: self.segment_size }
+        BlobCipherParams {
+            epoch: keyring.current_epoch,
+            file_salt,
+            nonce_prefix,
+            segment_size: self.segment_size,
+        }
     }
 
     pub fn header_digest(&self, params: &BlobCipherParams) -> Result<String, DomainError> {
@@ -290,7 +311,11 @@ impl StreamingBlobCipher {
 
     fn decrypt_v1(&self, mut reader: File, destination: &Path) -> Result<String, DomainError> {
         let envelope = read_legacy_envelope(&mut reader).map_err(|error| {
-            if error.code == "validation_failed" { integrity_error("blob") } else { error }
+            if error.code == "validation_failed" {
+                integrity_error("blob")
+            } else {
+                error
+            }
         })?;
         let Some(key) = self.legacy_keys.get(&envelope.key_id) else {
             return Err(validation_failed("Required Bento encryption key is not available"));
@@ -356,7 +381,13 @@ fn encrypt_file_sync(
             plaintext_size += chunk.len() as i64;
             let nonce = segment_nonce(&params.nonce_prefix, index, last);
             let sealed = aead
-                .encrypt((&nonce).into(), Payload { msg: &chunk, aad: &header })
+                .encrypt(
+                    (&nonce).into(),
+                    Payload {
+                        msg: &chunk,
+                        aad: &header,
+                    },
+                )
                 .map_err(|_| validation_failed("Blob segment is too large"))?;
             writer.write_all(&sealed).map_err(|error| io_failure(&error))?;
             written += sealed.len() as i64;
@@ -401,7 +432,10 @@ fn decrypt_v2(
             digest.update(&plaintext);
             writer.write_all(&plaintext).map_err(|error| io_failure(&error))?;
         }
-        if !read_up_to(&mut reader, 1).map_err(|error| io_failure(&error))?.is_empty() {
+        if !read_up_to(&mut reader, 1)
+            .map_err(|error| io_failure(&error))?
+            .is_empty()
+        {
             return Err(integrity_error("blob"));
         }
         Ok(())
@@ -423,7 +457,13 @@ fn parse_header(raw: &[u8]) -> Result<Header, DomainError> {
     if !(MIN_SEGMENT_SIZE..=MAX_SEGMENT_SIZE).contains(&segment_size) {
         return Err(integrity_error("blob"));
     }
-    Ok(Header { raw: raw.to_vec(), epoch, file_salt, segment_size, nonce_prefix })
+    Ok(Header {
+        raw: raw.to_vec(),
+        epoch,
+        file_salt,
+        segment_size,
+        nonce_prefix,
+    })
 }
 
 fn check_header_digest(header: &Header, expected: Option<&str>) -> Result<(), DomainError> {
@@ -447,7 +487,11 @@ fn layout(ciphertext_size: i64, segment_size: i64) -> Result<Layout, DomainError
     if last < tag || (count > 1 && last == tag) || count - 1 > U32_MAX {
         return Err(integrity_error("blob"));
     }
-    Ok(Layout { segment_count: count, last_segment_bytes: last, plaintext_size: body - count * tag })
+    Ok(Layout {
+        segment_count: count,
+        last_segment_bytes: last,
+        plaintext_size: body - count * tag,
+    })
 }
 
 fn decrypt_aead(keyring: &VaultKeyring, header: &Header) -> Result<Aes256Gcm, DomainError> {
@@ -467,10 +511,22 @@ fn segment_nonce(prefix: &[u8], index: i64, last: bool) -> [u8; 12] {
     nonce
 }
 
-fn open_segment(aead: &Aes256Gcm, header: &Header, index: i64, last: bool, ciphertext: &[u8]) -> Result<Vec<u8>, DomainError> {
+fn open_segment(
+    aead: &Aes256Gcm,
+    header: &Header,
+    index: i64,
+    last: bool,
+    ciphertext: &[u8],
+) -> Result<Vec<u8>, DomainError> {
     let nonce = segment_nonce(&header.nonce_prefix, index, last);
-    aead.decrypt((&nonce).into(), Payload { msg: ciphertext, aad: &header.raw })
-        .map_err(|_| integrity_error("blob"))
+    aead.decrypt(
+        (&nonce).into(),
+        Payload {
+            msg: ciphertext,
+            aad: &header.raw,
+        },
+    )
+    .map_err(|_| integrity_error("blob"))
 }
 
 /// Write to a private temporary sibling and move it into place only on success.
@@ -483,7 +539,10 @@ where
         _ => PathBuf::from("."),
     };
     std::fs::create_dir_all(&parent).map_err(|error| io_failure(&error))?;
-    let name = destination.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = destination
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let (file, temporary) =
         create_temporary(&parent, &format!(".{name}."), ".partial").map_err(|error| io_failure(&error))?;
     let mut writer = BufWriter::new(file);
@@ -498,8 +557,74 @@ where
     result
 }
 
-#[allow(dead_code)]
-fn _assert_reader<R: Read>(_: R) {}
+#[async_trait::async_trait]
+impl bento_ports::security::BlobCipherPort for StreamingBlobCipher {
+    fn new_params(&self, keyring: &VaultKeyring) -> Result<BlobCipherParams, DomainError> {
+        Ok(StreamingBlobCipher::new_params(self, keyring))
+    }
+
+    /// The port is infallible here; invalid inputs (a caller bug, Python raised) fall back to the bare formula.
+    fn ciphertext_size(&self, plaintext_size: i64, segment_size: i64) -> i64 {
+        StreamingBlobCipher::ciphertext_size(self, plaintext_size, segment_size).unwrap_or_else(|_| {
+            let segment_size = segment_size.max(1);
+            HEADER_SIZE as i64
+                + plaintext_size.max(0)
+                + TAG_BYTES as i64 * blob_segment_count(plaintext_size.max(0), segment_size)
+        })
+    }
+
+    async fn encrypt_file(
+        &self,
+        source: &Path,
+        destination: &Path,
+        keyring: &VaultKeyring,
+        params: &BlobCipherParams,
+    ) -> Result<BlobCipherResult, DomainError> {
+        StreamingBlobCipher::encrypt_file(self, source, destination, keyring, params).await
+    }
+
+    /// The port is infallible here; params that cannot be encoded (never produced by `new_params`) give `""`,
+    /// which matches no header.
+    fn header_digest(&self, params: &BlobCipherParams) -> String {
+        StreamingBlobCipher::header_digest(self, params).unwrap_or_default()
+    }
+
+    async fn read_header_digest(&self, source: &Path) -> Result<Option<String>, DomainError> {
+        StreamingBlobCipher::read_header_digest(self, source).await
+    }
+
+    async fn decrypt_file(
+        &self,
+        source: &Path,
+        destination: &Path,
+        keyring: &VaultKeyring,
+        expected_header_sha256: Option<&str>,
+    ) -> Result<String, DomainError> {
+        StreamingBlobCipher::decrypt_file(self, source, destination, keyring, expected_header_sha256).await
+    }
+
+    async fn decrypt_range(
+        &self,
+        read: bento_ports::security::ReadCiphertext,
+        ciphertext_size: i64,
+        start: i64,
+        length: i64,
+        keyring: &VaultKeyring,
+        expected_header_sha256: Option<&str>,
+    ) -> Result<Vec<u8>, DomainError> {
+        let reader = move |offset: i64, size: i64| read(offset, size);
+        StreamingBlobCipher::decrypt_range(
+            self,
+            reader,
+            ciphertext_size,
+            start,
+            length,
+            keyring,
+            expected_header_sha256,
+        )
+        .await
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -538,15 +663,22 @@ mod tests {
             .iter()
             .map(|(epoch, key)| (epoch.parse::<i64>().unwrap(), unhex(key)))
             .collect();
-        new_keyring(value["vault_id"].as_str().unwrap().to_owned(), value["current_epoch"].as_i64().unwrap(), keys)
-            .unwrap()
+        new_keyring(
+            value["vault_id"].as_str().unwrap().to_owned(),
+            value["current_epoch"].as_i64().unwrap(),
+            keys,
+        )
+        .unwrap()
     }
 
     async fn encrypt_bytes(directory: &Path, plaintext: &[u8], params: &BlobCipherParams, name: &str) -> Vec<u8> {
         let source = directory.join(format!("{name}.plain"));
         std::fs::write(&source, plaintext).unwrap();
         let destination = directory.join(format!("{name}.bnt2"));
-        let result = cipher().encrypt_file(&source, &destination, &keyring(), params).await.unwrap();
+        let result = cipher()
+            .encrypt_file(&source, &destination, &keyring(), params)
+            .await
+            .unwrap();
         let ciphertext = std::fs::read(&destination).unwrap();
         assert_eq!(result.ciphertext_size as usize, ciphertext.len());
         ciphertext
@@ -562,7 +694,9 @@ mod tests {
                 Ok(data[from..to].to_vec())
             }
         };
-        cipher().decrypt_range(read, ciphertext.len() as i64, start, length, &keyring(), None).await
+        cipher()
+            .decrypt_range(read, ciphertext.len() as i64, start, length, &keyring(), None)
+            .await
     }
 
     fn partials(directory: &Path) -> usize {
@@ -592,15 +726,21 @@ mod tests {
             assert_eq!(hex::encode(derived), key.as_str().unwrap());
         }
 
-        let cipher = StreamingBlobCipher::new(StreamingBlobCipherOptions { segment_size: 4096, ..Default::default() })
-            .unwrap();
+        let cipher = StreamingBlobCipher::new(StreamingBlobCipherOptions {
+            segment_size: 4096,
+            ..Default::default()
+        })
+        .unwrap();
         let directory = tempfile::tempdir().unwrap();
         for case in vectors["blobs"].as_array().unwrap() {
             let size = case["plaintext_size"].as_u64().unwrap() as usize;
             let source = directory.path().join(format!("plain-{size}"));
             let destination = directory.path().join(format!("blob-{size}"));
             std::fs::write(&source, pattern(size)).unwrap();
-            let result = cipher.encrypt_file(&source, &destination, &keyring, &params).await.unwrap();
+            let result = cipher
+                .encrypt_file(&source, &destination, &keyring, &params)
+                .await
+                .unwrap();
             let ciphertext = std::fs::read(&destination).unwrap();
             assert_eq!(result.plaintext_size, case["plaintext_size"].as_i64().unwrap());
             assert_eq!(result.ciphertext_size, case["ciphertext_size"].as_i64().unwrap());
@@ -610,7 +750,9 @@ mod tests {
                 assert_eq!(hex::encode(&ciphertext), expected.as_str().unwrap());
             }
             let out = directory.path().join(format!("out-{size}"));
-            let digest = cipher.decrypt_file(&destination, &out, &keyring, Some(&blob_header_digest(&header))).await;
+            let digest = cipher
+                .decrypt_file(&destination, &out, &keyring, Some(blob_header_digest(&header).as_str()))
+                .await;
             assert_eq!(digest.unwrap(), case["plaintext_sha256"].as_str().unwrap());
         }
 
@@ -643,13 +785,22 @@ mod tests {
         .unwrap();
         let generated = seeded.new_params(&keyring);
         assert_eq!(generated.epoch, new_params["epoch"].as_i64().unwrap());
-        assert_eq!(hex::encode(&generated.file_salt), new_params["file_salt"].as_str().unwrap());
-        assert_eq!(hex::encode(&generated.nonce_prefix), new_params["nonce_prefix"].as_str().unwrap());
+        assert_eq!(
+            hex::encode(&generated.file_salt),
+            new_params["file_salt"].as_str().unwrap()
+        );
+        assert_eq!(
+            hex::encode(&generated.nonce_prefix),
+            new_params["nonce_prefix"].as_str().unwrap()
+        );
         assert_eq!(generated.segment_size, new_params["segment_size"].as_i64().unwrap());
 
         for case in vectors["ciphertext_sizes"].as_array().unwrap() {
             let size = cipher
-                .ciphertext_size(case["plaintext_size"].as_i64().unwrap(), case["segment_size"].as_i64().unwrap())
+                .ciphertext_size(
+                    case["plaintext_size"].as_i64().unwrap(),
+                    case["segment_size"].as_i64().unwrap(),
+                )
                 .unwrap();
             assert_eq!(size, case["ciphertext_size"].as_i64().unwrap());
         }
@@ -657,14 +808,23 @@ mod tests {
         let legacy = &vectors["legacy_v1"];
         let mut legacy_keys = BTreeMap::new();
         legacy_keys.insert(legacy["key_id"].as_str().unwrap().to_owned(), unhex(&legacy["key"]));
-        let legacy_cipher =
-            StreamingBlobCipher::new(StreamingBlobCipherOptions { legacy_keys, ..Default::default() }).unwrap();
+        let legacy_cipher = StreamingBlobCipher::new(StreamingBlobCipherOptions {
+            legacy_keys,
+            ..Default::default()
+        })
+        .unwrap();
         let legacy_path = directory.path().join("legacy.bento");
         std::fs::write(&legacy_path, unhex(&legacy["ciphertext"])).unwrap();
         let out = directory.path().join("legacy.out");
-        let digest = legacy_cipher.decrypt_file(&legacy_path, &out, &keyring, None).await.unwrap();
+        let digest = legacy_cipher
+            .decrypt_file(&legacy_path, &out, &keyring, None)
+            .await
+            .unwrap();
         assert_eq!(digest, legacy["plaintext_sha256"].as_str().unwrap());
-        assert_eq!(std::fs::read(&out).unwrap(), pattern(legacy["plaintext_size"].as_u64().unwrap() as usize));
+        assert_eq!(
+            std::fs::read(&out).unwrap(),
+            pattern(legacy["plaintext_size"].as_u64().unwrap() as usize)
+        );
     }
 
     #[tokio::test]
@@ -686,8 +846,11 @@ mod tests {
             let plaintext = (os_random())(size as usize);
             let source = directory.path().join("plain");
             std::fs::write(&source, &plaintext).unwrap();
-            let cipher = StreamingBlobCipher::new(StreamingBlobCipherOptions { segment_size, ..Default::default() })
-                .unwrap();
+            let cipher = StreamingBlobCipher::new(StreamingBlobCipherOptions {
+                segment_size,
+                ..Default::default()
+            })
+            .unwrap();
             let keyring = keyring();
             let params = cipher.new_params(&keyring);
             let enc = directory.path().join("enc");
@@ -701,7 +864,10 @@ mod tests {
             assert_eq!(result.plaintext_size, size);
             assert_eq!(result.params, params);
             assert_eq!(ciphertext.len() as i64, result.ciphertext_size);
-            assert_eq!(result.ciphertext_size, cipher.ciphertext_size(size, segment_size).unwrap());
+            assert_eq!(
+                result.ciphertext_size,
+                cipher.ciphertext_size(size, segment_size).unwrap()
+            );
             let segments = std::cmp::max(1, (size + segment_size - 1) / segment_size);
             assert_eq!(ciphertext.len() as i64, HEADER_SIZE as i64 + size + 16 * segments);
             assert_eq!(partials(directory.path()), 0);
@@ -770,13 +936,21 @@ mod tests {
     #[tokio::test]
     async fn bit_flips_fail_full_file_decryption_and_leave_no_output() {
         let directory = tempfile::tempdir().unwrap();
-        let ciphertext = encrypt_bytes(directory.path(), &(os_random())((SEGMENT + 3) as usize), &params(SEGMENT, 1), "blob")
-            .await;
+        let ciphertext = encrypt_bytes(
+            directory.path(),
+            &(os_random())((SEGMENT + 3) as usize),
+            &params(SEGMENT, 1),
+            "blob",
+        )
+        .await;
         let tampered = directory.path().join("tampered.bnt2");
         let output = directory.path().join("out");
         for position in 0..ciphertext.len() {
             std::fs::write(&tampered, flip_bit(&ciphertext, position * 8 + position % 8)).unwrap();
-            let error = cipher().decrypt_file(&tampered, &output, &keyring(), None).await.unwrap_err();
+            let error = cipher()
+                .decrypt_file(&tampered, &output, &keyring(), None)
+                .await
+                .unwrap_err();
             assert_eq!(error.code, "integrity_failed");
             assert!(!output.exists());
         }
@@ -789,14 +963,19 @@ mod tests {
         let plaintext = (os_random())((3 * SEGMENT) as usize);
         let ciphertext = encrypt_bytes(directory.path(), &plaintext, &params(SEGMENT, 1), "blob").await;
         let stride = (SEGMENT + 16) as usize;
-        let segments: Vec<&[u8]> = (0..3).map(|index| &ciphertext[36 + index * stride..36 + (index + 1) * stride]).collect();
+        let segments: Vec<&[u8]> = (0..3)
+            .map(|index| &ciphertext[36 + index * stride..36 + (index + 1) * stride])
+            .collect();
         let header = &ciphertext[..36];
         let mut foreign = params(SEGMENT, 1);
         foreign.file_salt = vec![9; 16];
         let other = encrypt_bytes(directory.path(), &plaintext, &foreign, "other").await;
 
         let mut candidates: Vec<(String, Vec<u8>)> = vec![
-            ("truncate_last_segment".into(), ciphertext[..ciphertext.len() - stride].to_vec()),
+            (
+                "truncate_last_segment".into(),
+                ciphertext[..ciphertext.len() - stride].to_vec(),
+            ),
             ("truncate_one_byte".into(), ciphertext[..ciphertext.len() - 1].to_vec()),
             ("truncate_tag".into(), ciphertext[..ciphertext.len() - 16].to_vec()),
             ("header_only".into(), header.to_vec()),
@@ -804,12 +983,30 @@ mod tests {
             ("empty".into(), Vec::new()),
             ("extend_one_byte".into(), [ciphertext.as_slice(), &[0]].concat()),
             ("extend_tag_sized".into(), [ciphertext.as_slice(), &[0; 16]].concat()),
-            ("extend_duplicate_segment".into(), [ciphertext.as_slice(), segments[2]].concat()),
-            ("swap_first_two".into(), [header, segments[1], segments[0], segments[2]].concat()),
-            ("swap_last_two".into(), [header, segments[0], segments[2], segments[1]].concat()),
-            ("duplicate_first".into(), [header, segments[0], segments[0], segments[2]].concat()),
-            ("foreign_header".into(), [&other[..36], segments[0], segments[1], segments[2]].concat()),
-            ("foreign_segment".into(), [header, &other[36..36 + stride], segments[1], segments[2]].concat()),
+            (
+                "extend_duplicate_segment".into(),
+                [ciphertext.as_slice(), segments[2]].concat(),
+            ),
+            (
+                "swap_first_two".into(),
+                [header, segments[1], segments[0], segments[2]].concat(),
+            ),
+            (
+                "swap_last_two".into(),
+                [header, segments[0], segments[2], segments[1]].concat(),
+            ),
+            (
+                "duplicate_first".into(),
+                [header, segments[0], segments[0], segments[2]].concat(),
+            ),
+            (
+                "foreign_header".into(),
+                [&other[..36], segments[0], segments[1], segments[2]].concat(),
+            ),
+            (
+                "foreign_segment".into(),
+                [header, &other[36..36 + stride], segments[1], segments[2]].concat(),
+            ),
         ];
         for length in (0..40).chain((40..ciphertext.len()).step_by(97)) {
             candidates.push((format!("truncate_{length}"), ciphertext[..length].to_vec()));
@@ -836,7 +1033,9 @@ mod tests {
             [ciphertext.as_slice(), &ciphertext[36..]].concat(),
         ] {
             std::fs::write(&path, candidate).unwrap();
-            let error = cipher().decrypt_file(&path, &directory.path().join("out"), &keyring(), None).await;
+            let error = cipher()
+                .decrypt_file(&path, &directory.path().join("out"), &keyring(), None)
+                .await;
             assert_eq!(error.unwrap_err().code, "integrity_failed");
         }
     }
@@ -855,9 +1054,19 @@ mod tests {
         both.insert(2, vec![0x22; 32]);
         let other_vault = new_keyring("vlt_other".to_owned(), 1, both).unwrap();
         let out = directory.path().join("out");
-        let unknown = cipher().decrypt_file(&path, &out, &only_epoch_one, None).await.unwrap_err();
+        let unknown = cipher()
+            .decrypt_file(&path, &out, &only_epoch_one, None)
+            .await
+            .unwrap_err();
         assert_eq!(unknown.details["what"], Value::from("blob_epoch"));
-        assert_eq!(cipher().decrypt_file(&path, &out, &other_vault, None).await.unwrap_err().code, "integrity_failed");
+        assert_eq!(
+            cipher()
+                .decrypt_file(&path, &out, &other_vault, None)
+                .await
+                .unwrap_err()
+                .code,
+            "integrity_failed"
+        );
     }
 
     #[tokio::test]
@@ -894,12 +1103,19 @@ mod tests {
             async move { Ok(chunk) }
         };
         let (start, length) = (2 * SEGMENT + 10, SEGMENT);
-        let result = cipher().decrypt_range(&read, ciphertext.len() as i64, start, length, &keyring(), None).await;
+        let result = cipher()
+            .decrypt_range(&read, ciphertext.len() as i64, start, length, &keyring(), None)
+            .await;
         let stride = SEGMENT + 16;
         assert_eq!(result.unwrap(), plaintext[start as usize..(start + length) as usize]);
-        assert_eq!(*reads.lock().unwrap(), vec![(0, 36), (36 + 2 * stride, stride), (36 + 3 * stride, stride)]);
+        assert_eq!(
+            *reads.lock().unwrap(),
+            vec![(0, 36), (36 + 2 * stride, stride), (36 + 3 * stride, stride)]
+        );
         reads.lock().unwrap().clear();
-        let tail = cipher().decrypt_range(&read, ciphertext.len() as i64, 6 * SEGMENT + 40, 10, &keyring(), None).await;
+        let tail = cipher()
+            .decrypt_range(&read, ciphertext.len() as i64, 6 * SEGMENT + 40, 10, &keyring(), None)
+            .await;
         assert_eq!(tail.unwrap(), plaintext[plaintext.len() - 10..]);
         assert_eq!(*reads.lock().unwrap(), vec![(0, 36), (36 + 6 * stride, 50 + 16)]);
     }
@@ -907,10 +1123,18 @@ mod tests {
     #[tokio::test]
     async fn range_validation_and_short_reads() {
         let directory = tempfile::tempdir().unwrap();
-        let ciphertext = encrypt_bytes(directory.path(), &(os_random())((SEGMENT + 1) as usize), &params(SEGMENT, 1), "blob")
-            .await;
+        let ciphertext = encrypt_bytes(
+            directory.path(),
+            &(os_random())((SEGMENT + 1) as usize),
+            &params(SEGMENT, 1),
+            "blob",
+        )
+        .await;
         for (start, length) in [(-1, 1), (0, -1), (SEGMENT, 2), (SEGMENT + 2, 0)] {
-            assert_eq!(range(&ciphertext, start, length).await.unwrap_err().code, "validation_failed");
+            assert_eq!(
+                range(&ciphertext, start, length).await.unwrap_err().code,
+                "validation_failed"
+            );
         }
         let data = ciphertext.clone();
         let read = |offset: i64, size: i64| {
@@ -921,10 +1145,18 @@ mod tests {
                 Ok(data[from..to].to_vec())
             }
         };
-        let error = cipher().decrypt_range(read, ciphertext.len() as i64 + 16, SEGMENT, 1, &keyring(), None).await;
+        let error = cipher()
+            .decrypt_range(read, ciphertext.len() as i64 + 16, SEGMENT, 1, &keyring(), None)
+            .await;
         assert_eq!(error.unwrap_err().code, "integrity_failed");
 
-        let two = encrypt_bytes(directory.path(), &(os_random())((2 * SEGMENT) as usize), &params(SEGMENT, 1), "two").await;
+        let two = encrypt_bytes(
+            directory.path(),
+            &(os_random())((2 * SEGMENT) as usize),
+            &params(SEGMENT, 1),
+            "two",
+        )
+        .await;
         let short_read = |offset: i64, size: i64| {
             let chunk = if offset > 0 {
                 two[offset as usize..(offset + (size - 1).max(0)) as usize].to_vec()
@@ -933,7 +1165,9 @@ mod tests {
             };
             async move { Ok(chunk) }
         };
-        let error = cipher().decrypt_range(short_read, two.len() as i64, 0, 10, &keyring(), None).await;
+        let error = cipher()
+            .decrypt_range(short_read, two.len() as i64, 0, 10, &keyring(), None)
+            .await;
         assert_eq!(error.unwrap_err().code, "integrity_failed");
     }
 
@@ -943,12 +1177,17 @@ mod tests {
         let source = directory.path().join("legacy.txt");
         let content = (os_random())(2 * 1024 * 1024 + 9);
         std::fs::write(&source, &content).unwrap();
-        let legacy = LocalAesGcmEncryptionAdapter::new(&[b'k'; 32], "primary", directory.path().join("legacy")).unwrap();
+        let legacy =
+            LocalAesGcmEncryptionAdapter::new(&[b'k'; 32], "primary", directory.path().join("legacy")).unwrap();
         let (encrypted, _metadata) = legacy.encrypt(source.to_str().unwrap()).await.unwrap();
         let encrypted = PathBuf::from(encrypted);
         let mut legacy_keys = BTreeMap::new();
         legacy_keys.insert("primary".to_owned(), vec![b'k'; 32]);
-        let cipher = StreamingBlobCipher::new(StreamingBlobCipherOptions { legacy_keys, ..Default::default() }).unwrap();
+        let cipher = StreamingBlobCipher::new(StreamingBlobCipherOptions {
+            legacy_keys,
+            ..Default::default()
+        })
+        .unwrap();
 
         let out = directory.path().join("out");
         let digest = cipher.decrypt_file(&encrypted, &out, &keyring(), None).await.unwrap();
@@ -968,11 +1207,20 @@ mod tests {
         let tampered = directory.path().join("tampered.bento");
         std::fs::write(&tampered, &payload).unwrap();
         let out3 = directory.path().join("out3");
-        assert_eq!(cipher.decrypt_file(&tampered, &out3, &keyring(), None).await.unwrap_err().code, "integrity_failed");
+        assert_eq!(
+            cipher
+                .decrypt_file(&tampered, &out3, &keyring(), None)
+                .await
+                .unwrap_err()
+                .code,
+            "integrity_failed"
+        );
         assert!(!out3.exists());
 
         std::fs::write(&tampered, &std::fs::read(&encrypted).unwrap()[..15]).unwrap();
-        let error = cipher.decrypt_file(&tampered, &directory.path().join("out4"), &keyring(), None).await;
+        let error = cipher
+            .decrypt_file(&tampered, &directory.path().join("out4"), &keyring(), None)
+            .await;
         assert_eq!(error.unwrap_err().code, "integrity_failed");
 
         let data = std::fs::read(&encrypted).unwrap();
@@ -980,7 +1228,10 @@ mod tests {
             let chunk = data[offset as usize..(offset + size) as usize].to_vec();
             async move { Ok(chunk) }
         };
-        let error = cipher.decrypt_range(read, data.len() as i64, 0, 1, &keyring(), None).await.unwrap_err();
+        let error = cipher
+            .decrypt_range(read, data.len() as i64, 0, 1, &keyring(), None)
+            .await
+            .unwrap_err();
         assert!(error.message.contains("format v2"));
     }
 
@@ -992,7 +1243,12 @@ mod tests {
         std::fs::write(&bad, flip_bit(&ciphertext, 400)).unwrap();
         let destination = directory.path().join("dest");
         std::fs::write(&destination, b"previous").unwrap();
-        assert!(cipher().decrypt_file(&bad, &destination, &keyring(), None).await.is_err());
+        assert!(
+            cipher()
+                .decrypt_file(&bad, &destination, &keyring(), None)
+                .await
+                .is_err()
+        );
         assert_eq!(std::fs::read(&destination).unwrap(), b"previous");
     }
 
@@ -1001,13 +1257,31 @@ mod tests {
         let cipher = cipher();
         assert!(cipher.ciphertext_size(-1, DEFAULT_SEGMENT_SIZE).is_err());
         assert!(cipher.ciphertext_size(10, 1024).is_err());
-        assert!(StreamingBlobCipher::new(StreamingBlobCipherOptions { segment_size: 1024, ..Default::default() }).is_err());
+        assert!(
+            StreamingBlobCipher::new(StreamingBlobCipherOptions {
+                segment_size: 1024,
+                ..Default::default()
+            })
+            .is_err()
+        );
         let mut legacy_keys = BTreeMap::new();
         legacy_keys.insert("primary".to_owned(), b"short".to_vec());
-        assert!(StreamingBlobCipher::new(StreamingBlobCipherOptions { legacy_keys, ..Default::default() }).is_err());
+        assert!(
+            StreamingBlobCipher::new(StreamingBlobCipherOptions {
+                legacy_keys,
+                ..Default::default()
+            })
+            .is_err()
+        );
         assert_eq!(cipher.ciphertext_size(0, DEFAULT_SEGMENT_SIZE).unwrap(), 52);
-        assert_eq!(cipher.ciphertext_size(1024 * 1024, DEFAULT_SEGMENT_SIZE).unwrap(), 36 + 1024 * 1024 + 16);
-        assert_eq!(cipher.ciphertext_size(1024 * 1024 + 1, DEFAULT_SEGMENT_SIZE).unwrap(), 36 + 1024 * 1024 + 1 + 32);
+        assert_eq!(
+            cipher.ciphertext_size(1024 * 1024, DEFAULT_SEGMENT_SIZE).unwrap(),
+            36 + 1024 * 1024 + 16
+        );
+        assert_eq!(
+            cipher.ciphertext_size(1024 * 1024 + 1, DEFAULT_SEGMENT_SIZE).unwrap(),
+            36 + 1024 * 1024 + 1 + 32
+        );
     }
 
     #[tokio::test]
@@ -1016,7 +1290,10 @@ mod tests {
         let source = directory.path().join("p");
         std::fs::write(&source, b"x").unwrap();
         let destination = directory.path().join("c");
-        let error = cipher().encrypt_file(&source, &destination, &keyring(), &params(SEGMENT, 9)).await.unwrap_err();
+        let error = cipher()
+            .encrypt_file(&source, &destination, &keyring(), &params(SEGMENT, 9))
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "validation_failed");
         assert!(!destination.exists());
     }
@@ -1025,7 +1302,11 @@ mod tests {
     fn debug_hides_legacy_keys() {
         let mut legacy_keys = BTreeMap::new();
         legacy_keys.insert("primary".to_owned(), vec![b'K'; 32]);
-        let cipher = StreamingBlobCipher::new(StreamingBlobCipherOptions { legacy_keys, ..Default::default() }).unwrap();
+        let cipher = StreamingBlobCipher::new(StreamingBlobCipherOptions {
+            legacy_keys,
+            ..Default::default()
+        })
+        .unwrap();
         let text = format!("{cipher:?}");
         assert!(!text.contains("KKKK"));
         assert!(text.contains("primary"));
@@ -1034,31 +1315,55 @@ mod tests {
     #[tokio::test]
     async fn expected_header_digest_is_checked_before_any_segment() {
         let directory = tempfile::tempdir().unwrap();
-        let cipher = StreamingBlobCipher::new(StreamingBlobCipherOptions { segment_size: 4096, ..Default::default() })
-            .unwrap();
+        let cipher = StreamingBlobCipher::new(StreamingBlobCipherOptions {
+            segment_size: 4096,
+            ..Default::default()
+        })
+        .unwrap();
         let keyring = keyring();
         let source = directory.path().join("plain.bin");
         std::fs::write(&source, vec![b'x'; 10_000]).unwrap();
         let params = cipher.new_params(&keyring);
         let ciphertext = directory.path().join("cipher.bin");
-        cipher.encrypt_file(&source, &ciphertext, &keyring, &params).await.unwrap();
+        cipher
+            .encrypt_file(&source, &ciphertext, &keyring, &params)
+            .await
+            .unwrap();
         let data = std::fs::read(&ciphertext).unwrap();
         let digest = cipher.header_digest(&params).unwrap();
         assert_eq!(digest, b64url_encode(&Sha256::digest(&data[..HEADER_SIZE])));
-        assert_eq!(cipher.read_header_digest(&ciphertext).await.unwrap().as_deref(), Some(digest.as_str()));
+        assert_eq!(
+            cipher.read_header_digest(&ciphertext).await.unwrap().as_deref(),
+            Some(digest.as_str())
+        );
         let read = |offset: i64, length: i64| {
             let chunk = data[offset as usize..(offset + length) as usize].to_vec();
             async move { Ok(chunk) }
         };
-        let ok = cipher.decrypt_range(&read, data.len() as i64, 5, 5, &keyring, Some(&digest)).await.unwrap();
+        let ok = cipher
+            .decrypt_range(&read, data.len() as i64, 5, 5, &keyring, Some(digest.as_str()))
+            .await
+            .unwrap();
         assert_eq!(ok, b"xxxxx");
         let out = directory.path().join("out.bin");
         for wrong in ["A".repeat(43), "ñ".to_owned()] {
-            let error = cipher.decrypt_range(&read, data.len() as i64, 5, 5, &keyring, Some(&wrong)).await.unwrap_err();
+            let error = cipher
+                .decrypt_range(&read, data.len() as i64, 5, 5, &keyring, Some(wrong.as_str()))
+                .await
+                .unwrap_err();
             assert_eq!(error.code, "integrity_failed");
-            let error = cipher.decrypt_file(&ciphertext, &out, &keyring, Some(&wrong)).await.unwrap_err();
+            let error = cipher
+                .decrypt_file(&ciphertext, &out, &keyring, Some(wrong.as_str()))
+                .await
+                .unwrap_err();
             assert_eq!(error.code, "integrity_failed");
         }
-        assert!(!cipher.decrypt_file(&ciphertext, &out, &keyring, Some(&digest)).await.unwrap().is_empty());
+        assert!(
+            !cipher
+                .decrypt_file(&ciphertext, &out, &keyring, Some(digest.as_str()))
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 }

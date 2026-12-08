@@ -1,6 +1,5 @@
 //! Port of `bento/application/media/service.py`. Owner: see docs/architecture/rust-migration.md.
 
-use std::any::Any;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -45,7 +44,7 @@ pub trait BlobPathResolverPort: Send + Sync {
 /// the end of the Python `async with` block.
 pub struct MaterializedPath {
     pub path: PathBuf,
-    guard: Option<Box<dyn Any + Send + Sync>>,
+    guard: Option<Box<dyn Send + Sync>>,
 }
 
 impl MaterializedPath {
@@ -54,7 +53,7 @@ impl MaterializedPath {
     }
 
     /// `guard` is dropped together with this value.
-    pub fn with_guard(path: PathBuf, guard: Box<dyn Any + Send + Sync>) -> Self {
+    pub fn with_guard(path: PathBuf, guard: Box<dyn Send + Sync>) -> Self {
         Self { path, guard: Some(guard) }
     }
 

@@ -25,11 +25,11 @@ use serde_json::Value as JsonValue;
 
 use super::pipeline::{ACTIVE_JOB_STATUSES, job_payload_value, status_values};
 use super::sql::{
-    get_sync_state, opt_db_time, opt_time, parse_db_time, parse_enum, placeholders, req_time, sql_err, text_values,
-    to_db_time, upsert_sync_state,
+    DbExt, db_err, get_sync_state, opt_db_time, opt_text, opt_time, parse_db_time, parse_enum, placeholders, req_time,
+    sql_err, text_values, to_db_time, upsert_sync_state,
 };
-use crate::db::Database;
-use crate::settings::SQLiteSettingsRepository;
+use crate::db::{Database, DbError, Session};
+use crate::settings::sqlite_settings::SQLiteSettingsRepository;
 
 pub const POLICY_PAUSED_KEY: &str = "backup.paused";
 pub const POLICY_ON_BATTERY_KEY: &str = "backup.on_battery";
@@ -72,7 +72,7 @@ impl SQLiteBackupSourceRepository {
     }
 
     pub async fn list(&self) -> Result<Vec<BackupSource>, DomainError> {
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             let sql = format!("SELECT {SOURCE_COLUMNS} FROM backup_sources ORDER BY created_at, id");
             let mut statement = conn.prepare(&sql).map_err(sql_err)?;
             let sources = statement
@@ -85,7 +85,7 @@ impl SQLiteBackupSourceRepository {
     }
 
     pub async fn get(&self, source_id: &str) -> Result<Option<BackupSource>, DomainError> {
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             let sql = format!("SELECT {SOURCE_COLUMNS} FROM backup_sources WHERE id = ?");
             conn.query_row(&sql, [source_id], source_from_row).optional().map_err(sql_err)
         })
@@ -93,41 +93,35 @@ impl SQLiteBackupSourceRepository {
 
     /// `session.merge(...)` without `space_id`: an insert gets the column default, an update keeps the stored one.
     pub async fn save(&self, source: &BackupSource) -> Result<(), DomainError> {
-        self.db.transaction(|conn| {
-            conn.execute(
-                "INSERT INTO backup_sources (id, path, label, enabled, created_at, updated_at, last_scan_at, \
-                 error_code, kind, bucket_id, since_ms, bucket_kind, one_shot) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) \
-                 ON CONFLICT(id) DO UPDATE SET path = excluded.path, label = excluded.label, \
-                 enabled = excluded.enabled, created_at = excluded.created_at, updated_at = excluded.updated_at, \
-                 last_scan_at = excluded.last_scan_at, error_code = excluded.error_code, kind = excluded.kind, \
-                 bucket_id = excluded.bucket_id, since_ms = excluded.since_ms, bucket_kind = excluded.bucket_kind, \
-                 one_shot = excluded.one_shot",
-                rusqlite::params![
-                    source.id,
-                    source.path,
-                    source.label,
-                    source.enabled,
-                    to_db_time(&source.created_at),
-                    to_db_time(&source.updated_at),
-                    source.last_scan_at.as_ref().map(to_db_time),
-                    source.error_code,
-                    source.kind.as_str(),
-                    source.bucket_id,
-                    source.since_ms,
-                    source.bucket_kind.as_ref().map(|kind| kind.as_str()),
-                    source.one_shot,
+        self.db.write(|conn| {
+            conn.upsert(
+                "backup_sources",
+                &[
+                    ("id", Value::Text(source.id.clone())),
+                    ("path", Value::Text(source.path.clone())),
+                    ("label", Value::Text(source.label.clone())),
+                    ("enabled", Value::Integer(i64::from(source.enabled))),
+                    ("created_at", Value::Text(to_db_time(&source.created_at))),
+                    ("updated_at", Value::Text(to_db_time(&source.updated_at))),
+                    ("last_scan_at", opt_db_time(source.last_scan_at.as_ref())),
+                    ("error_code", opt_text(source.error_code.as_deref())),
+                    ("kind", Value::Text(source.kind.as_str().to_owned())),
+                    ("bucket_id", opt_text(source.bucket_id.as_deref())),
+                    ("since_ms", source.since_ms.map_or(Value::Null, Value::Integer)),
+                    ("bucket_kind", opt_text(source.bucket_kind.as_ref().map(|kind| kind.as_str()))),
+                    ("one_shot", Value::Integer(i64::from(source.one_shot))),
                 ],
             )
-            .map_err(sql_err)?;
+            .map_err(db_err)?;
             Ok(())
         })
     }
 
     pub async fn delete(&self, source_id: &str) -> Result<(), DomainError> {
-        self.db.transaction(|conn| {
-            conn.execute("DELETE FROM backup_files WHERE source_id = ?", [source_id]).map_err(sql_err)?;
-            conn.execute("DELETE FROM backup_sources WHERE id = ?", [source_id]).map_err(sql_err)?;
+        self.db.write(|conn| {
+            let key = [Value::Text(source_id.to_owned())];
+            conn.delete_where("backup_files", "source_id = ?", &key).map_err(db_err)?;
+            conn.delete_where("backup_sources", "id = ?", &key).map_err(db_err)?;
             Ok(())
         })
     }
@@ -162,7 +156,7 @@ impl SQLiteBackupFileRepository {
     }
 
     pub async fn get(&self, source_id: &str, relative_path: &str) -> Result<Option<BackupFile>, DomainError> {
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             let sql = format!("SELECT {FILE_COLUMNS} FROM backup_files WHERE source_id = ? AND relative_path = ?");
             conn.query_row(&sql, [source_id, relative_path], file_from_row).optional().map_err(sql_err)
         })
@@ -173,9 +167,9 @@ impl SQLiteBackupFileRepository {
     }
 
     pub async fn save_many(&self, files: &[BackupFile]) -> Result<(), DomainError> {
-        self.db.transaction(|conn| {
+        self.db.write(|conn| {
             for file in files {
-                upsert_file(conn, file).map_err(sql_err)?;
+                upsert_file(conn, file).map_err(db_err)?;
             }
             Ok(())
         })
@@ -191,12 +185,12 @@ impl SQLiteBackupFileRepository {
         );
         let mut params = state_values(&PENDING_STATES);
         params.push(Value::Integer(limit.max(1)));
-        self.db.with_conn(|conn| query_files(conn, &sql, &params))
+        self.db.read(|conn| query_files(conn, &sql, &params))
     }
 
     /// Counts by `BackupFileState` value plus `bytes_pending`.
     pub async fn counts(&self, source_id: &str) -> Result<HashMap<String, i64>, DomainError> {
-        let rows: Vec<(String, i64, i64)> = self.db.with_conn(|conn| {
+        let rows: Vec<(String, i64, i64)> = self.db.read(|conn| {
             let mut statement = conn
                 .prepare(
                     "SELECT state, COUNT(*), COALESCE(SUM(size_bytes), 0) FROM backup_files WHERE source_id = ? \
@@ -225,7 +219,7 @@ impl SQLiteBackupFileRepository {
 
     pub async fn snapshot(&self, source_id: &str) -> Result<HashMap<String, BackupFile>, DomainError> {
         let sql = format!("SELECT {FILE_COLUMNS} FROM backup_files WHERE source_id = ?");
-        let files = self.db.with_conn(|conn| query_files(conn, &sql, &[Value::Text(source_id.to_owned())]))?;
+        let files = self.db.read(|conn| query_files(conn, &sql, &[Value::Text(source_id.to_owned())]))?;
         Ok(files.into_iter().map(|file| (file.relative_path.clone(), file)).collect())
     }
 
@@ -233,7 +227,7 @@ impl SQLiteBackupFileRepository {
         if source_ids.is_empty() || keys.is_empty() {
             return Ok(Vec::new());
         }
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             let mut result = Vec::new();
             for chunk in keys.chunks(IN_CHUNK) {
                 let sql = format!(
@@ -254,37 +248,37 @@ impl SQLiteBackupFileRepository {
         if source_ids.is_empty() || keys.is_empty() {
             return Ok(0);
         }
-        self.db.transaction(|conn| {
+        self.db.write(|conn| {
             let mut removed = 0;
             for chunk in keys.chunks(IN_CHUNK) {
-                let sql = format!(
-                    "DELETE FROM backup_files WHERE source_id IN ({}) AND source_key IN ({}) AND state != ?",
+                let where_sql = format!(
+                    "source_id IN ({}) AND source_key IN ({}) AND state != ?",
                     placeholders(source_ids.len()),
                     placeholders(chunk.len())
                 );
                 let mut params = text_values(source_ids);
                 params.extend(text_values(chunk));
                 params.push(Value::Text(BackupFileState::Freed.as_str().to_owned()));
-                removed += conn.execute(&sql, rusqlite::params_from_iter(params.iter())).map_err(sql_err)? as i64;
+                removed += conn.delete_where("backup_files", &where_sql, &params).map_err(db_err)? as i64;
             }
             Ok(removed)
         })
     }
 
     pub async fn requeue_failed(&self, source_id: &str, at: DateTime<Utc>) -> Result<i64, DomainError> {
-        self.db.transaction(|conn| {
+        self.db.write(|conn| {
             let changed = conn
-                .execute(
-                    "UPDATE backup_files SET state = ?1, error_code = NULL, updated_at = ?2 \
-                     WHERE source_id = ?3 AND state = ?4",
-                    rusqlite::params![
-                        BackupFileState::Pending.as_str(),
-                        to_db_time(&at),
-                        source_id,
-                        BackupFileState::Failed.as_str()
+                .update_where(
+                    "backup_files",
+                    &[
+                        ("state", Value::Text(BackupFileState::Pending.as_str().to_owned())),
+                        ("error_code", Value::Null),
+                        ("updated_at", Value::Text(to_db_time(&at))),
                     ],
+                    "source_id = ? AND state = ?",
+                    &[Value::Text(source_id.to_owned()), Value::Text(BackupFileState::Failed.as_str().to_owned())],
                 )
-                .map_err(sql_err)?;
+                .map_err(db_err)?;
             Ok(changed as i64)
         })
     }
@@ -310,9 +304,9 @@ impl SQLiteBackupFileRepository {
             let literal = format!("{}/", prefix.trim_end_matches('/'));
             params.push(Value::Text(format!("{}%", escape_like(&literal))));
         }
-        let sql = format!("DELETE FROM backup_files WHERE source_id = ? AND ({})", conditions.join(" OR "));
-        self.db.transaction(|conn| {
-            let removed = conn.execute(&sql, rusqlite::params_from_iter(params.iter())).map_err(sql_err)?;
+        let where_sql = format!("source_id = ? AND ({})", conditions.join(" OR "));
+        self.db.write(|conn| {
+            let removed = conn.delete_where("backup_files", &where_sql, &params).map_err(db_err)?;
             Ok(removed as i64)
         })
     }
@@ -367,8 +361,8 @@ impl SQLiteBackupPolicyRepository {
     }
 
     pub async fn get(&self) -> Result<BackupPolicy, DomainError> {
-        let persisted = self.settings.load().await?;
-        let state: HashMap<String, String> = self.db.with_conn(|conn| {
+        let persisted = self.settings.load_sync().map_err(db_err)?;
+        let state: HashMap<String, String> = self.db.read(|conn| {
             let sql = format!("SELECT key, value FROM sync_state WHERE key IN ({})", placeholders(DEVICE_POLICY_KEYS.len()));
             let mut statement = conn.prepare(&sql).map_err(sql_err)?;
             let rows = statement
@@ -409,14 +403,14 @@ impl SQLiteBackupPolicyRepository {
             self.write_settings(&changed).await?;
         }
         let now = self.clock.now();
-        self.db.transaction(|conn| {
+        self.db.write(|conn| {
             for (key, value) in [
                 (POLICY_PAUSED_KEY, policy.paused),
                 (POLICY_ON_BATTERY_KEY, policy.on_battery),
                 (POLICY_CAMERA_AUTO_KEY, policy.camera_auto),
                 (POLICY_INCLUDE_VIDEOS_KEY, policy.include_videos),
             ] {
-                upsert_sync_state(conn, key, if value { "1" } else { "0" }, &now).map_err(sql_err)?;
+                upsert_sync_state(conn, key, if value { "1" } else { "0" }, &now).map_err(db_err)?;
             }
             Ok(())
         })
@@ -434,16 +428,13 @@ impl SQLiteBackupPolicyRepository {
 
     async fn write_settings(&self, values: &BTreeMap<String, JsonValue>) -> Result<(), DomainError> {
         // `json.dumps(value, separators=(",", ":"))`: serde_json's compact form matches for bools and ints.
-        let serialized: Vec<(String, String)> =
+        let serialized: HashMap<String, String> =
             values.iter().map(|(key, value)| (key.clone(), value.to_string())).collect();
+        let no_secrets = HashMap::new();
         let mut revision = 0;
         for _ in 0..3 {
-            revision = self.settings.load().await?.revision;
-            match self
-                .settings
-                .compare_and_set(revision, serialized.iter().cloned().collect(), Default::default())
-                .await
-            {
+            revision = self.settings.load_sync().map_err(db_err)?.revision;
+            match self.settings.compare_and_set_sync(revision, &serialized, &no_secrets) {
                 Ok(_) => return Ok(()),
                 Err(err) if err.code == "settings_revision_conflict" => continue,
                 Err(err) => return Err(err),
@@ -483,7 +474,7 @@ impl SQLiteBackupSeenBuckets {
             }
         }
         let at_text = to_db_time(&at);
-        let (ever_acknowledged, known) = self.db.transaction(|conn| {
+        let (ever_acknowledged, known) = self.db.write(|conn| {
             let acknowledged: i64 = conn
                 .query_row("SELECT COUNT(*) FROM backup_seen_buckets WHERE acknowledged = 1", [], |row| row.get(0))
                 .map_err(sql_err)?;
@@ -505,11 +496,15 @@ impl SQLiteBackupSeenBuckets {
             }
             for bucket_id in &ids {
                 if !known.contains_key(bucket_id) {
-                    conn.execute(
-                        "INSERT INTO backup_seen_buckets (bucket_id, first_seen_at, acknowledged) VALUES (?1, ?2, 0)",
-                        rusqlite::params![bucket_id, at_text],
+                    conn.insert(
+                        "backup_seen_buckets",
+                        &[
+                            ("bucket_id", Value::Text(bucket_id.clone())),
+                            ("first_seen_at", Value::Text(at_text.clone())),
+                            ("acknowledged", Value::Integer(0)),
+                        ],
                     )
-                    .map_err(sql_err)?;
+                    .map_err(db_err)?;
                     known.insert(bucket_id.clone(), false);
                 }
             }
@@ -522,10 +517,10 @@ impl SQLiteBackupSeenBuckets {
     }
 
     pub async fn acknowledge_all(&self) -> Result<i64, DomainError> {
-        self.db.transaction(|conn| {
+        self.db.write(|conn| {
             let changed = conn
-                .execute("UPDATE backup_seen_buckets SET acknowledged = 1 WHERE acknowledged = 0", [])
-                .map_err(sql_err)?;
+                .update_where("backup_seen_buckets", &[("acknowledged", Value::Integer(1))], "acknowledged = 0", &[])
+                .map_err(db_err)?;
             Ok(changed as i64)
         })
     }
@@ -554,7 +549,7 @@ impl SQLiteMediaStoreCursor {
     }
 
     pub async fn get(&self) -> Result<Option<(String, i64)>, DomainError> {
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             conn.query_row(
                 "SELECT volume, generation FROM media_store_cursor ORDER BY updated_at DESC LIMIT 1",
                 [],
@@ -567,27 +562,30 @@ impl SQLiteMediaStoreCursor {
 
     /// Replaces any other row.
     pub async fn save(&self, volume: &str, generation: i64, at: DateTime<Utc>) -> Result<(), DomainError> {
-        self.db.transaction(|conn| {
-            conn.execute("DELETE FROM media_store_cursor WHERE volume != ?", [volume]).map_err(sql_err)?;
-            conn.execute(
-                "INSERT INTO media_store_cursor (volume, generation, updated_at) VALUES (?1, ?2, ?3) \
-                 ON CONFLICT(volume) DO UPDATE SET generation = excluded.generation, updated_at = excluded.updated_at",
-                rusqlite::params![volume, generation, to_db_time(&at)],
+        self.db.write(|conn| {
+            conn.delete_where("media_store_cursor", "volume != ?", &[Value::Text(volume.to_owned())]).map_err(db_err)?;
+            conn.upsert(
+                "media_store_cursor",
+                &[
+                    ("volume", Value::Text(volume.to_owned())),
+                    ("generation", Value::Integer(generation)),
+                    ("updated_at", Value::Text(to_db_time(&at))),
+                ],
             )
-            .map_err(sql_err)?;
+            .map_err(db_err)?;
             Ok(())
         })
     }
 
     pub async fn clear(&self) -> Result<(), DomainError> {
-        self.db.transaction(|conn| {
-            conn.execute("DELETE FROM media_store_cursor", []).map_err(sql_err)?;
+        self.db.write(|conn| {
+            conn.delete_where("media_store_cursor", "1 = 1", &[]).map_err(db_err)?;
             Ok(())
         })
     }
 
     pub async fn reconcile_state(&self) -> Result<MediaReconcileState, DomainError> {
-        let (raw_at, access) = self.db.with_conn(|conn| {
+        let (raw_at, access) = self.db.read(|conn| {
             Ok((
                 get_sync_state(conn, MEDIA_RECONCILED_AT_KEY).map_err(sql_err)?,
                 get_sync_state(conn, MEDIA_ACCESS_KEY).map_err(sql_err)?,
@@ -601,9 +599,9 @@ impl SQLiteMediaStoreCursor {
         // `datetime.isoformat()` of an aware UTC value.
         let iso = at.format("%Y-%m-%dT%H:%M:%S%.6f+00:00").to_string();
         let iso = iso.replace(".000000+00:00", "+00:00");
-        self.db.transaction(|conn| {
-            upsert_sync_state(conn, MEDIA_RECONCILED_AT_KEY, &iso, &at).map_err(sql_err)?;
-            upsert_sync_state(conn, MEDIA_ACCESS_KEY, access, &at).map_err(sql_err)?;
+        self.db.write(|conn| {
+            upsert_sync_state(conn, MEDIA_RECONCILED_AT_KEY, &iso, &at).map_err(db_err)?;
+            upsert_sync_state(conn, MEDIA_ACCESS_KEY, access, &at).map_err(db_err)?;
             Ok(())
         })
     }
@@ -677,7 +675,7 @@ impl SQLiteBackupJobs {
         );
         let mut params = vec![Value::Text(JobType::BackupScan.as_str().to_owned())];
         params.extend(status_values(&ACTIVE_JOB_STATUSES));
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             let mut statement = conn.prepare(&sql).map_err(sql_err)?;
             let values = statement
                 .query_map(rusqlite::params_from_iter(params.iter()), |row| row.get::<_, Value>(0))
@@ -689,7 +687,7 @@ impl SQLiteBackupJobs {
     }
 
     fn count(&self, sql: &str, params: &[Value]) -> Result<i64, DomainError> {
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             conn.query_row(sql, rusqlite::params_from_iter(params.iter()), |row| row.get(0)).map_err(sql_err)
         })
     }
@@ -716,7 +714,7 @@ impl SQLiteFolderLookup {
     }
 
     pub async fn find_child(&self, parent_id: Option<&str>, name: &str) -> Result<Option<String>, DomainError> {
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             let parent_clause = if parent_id.is_none() { "parent_id IS NULL" } else { "parent_id = ?" };
             let sql = format!(
                 "SELECT id FROM folders WHERE {parent_clause} AND name = ? AND deleted_at IS NULL \
@@ -750,7 +748,7 @@ impl SQLiteBackupSourceLocator {
     }
 
     pub fn find_sync(&self, asset_id: &str, size_bytes: i64) -> Result<Option<PathBuf>, DomainError> {
-        let rows: Vec<(String, String, i64, i64)> = self.db.with_conn(|conn| {
+        let rows: Vec<(String, String, i64, i64)> = self.db.read(|conn| {
             let mut statement = conn
                 .prepare(
                     "SELECT backup_sources.path, backup_files.relative_path, backup_files.size_bytes, \
@@ -889,28 +887,22 @@ pub(crate) fn query_files(conn: &Connection, sql: &str, params: &[Value]) -> Res
 }
 
 /// `session.merge(_file_to_model(file))`.
-fn upsert_file(conn: &Connection, file: &BackupFile) -> rusqlite::Result<()> {
-    conn.execute(
-        "INSERT INTO backup_files (source_id, relative_path, size_bytes, mtime_ns, sha256, asset_id, state, \
-         error_code, updated_at, source_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
-         ON CONFLICT(source_id, relative_path) DO UPDATE SET size_bytes = excluded.size_bytes, \
-         mtime_ns = excluded.mtime_ns, sha256 = excluded.sha256, asset_id = excluded.asset_id, \
-         state = excluded.state, error_code = excluded.error_code, updated_at = excluded.updated_at, \
-         source_key = excluded.source_key",
-        rusqlite::params![
-            file.source_id,
-            file.relative_path,
-            file.size_bytes,
-            file.mtime_ns,
-            file.sha256,
-            file.asset_id,
-            file.state.as_str(),
-            file.error_code,
-            to_db_time(&file.updated_at),
-            file.source_key,
+fn upsert_file(session: &mut Session<'_>, file: &BackupFile) -> Result<(), DbError> {
+    session.upsert(
+        "backup_files",
+        &[
+            ("source_id", Value::Text(file.source_id.clone())),
+            ("relative_path", Value::Text(file.relative_path.clone())),
+            ("size_bytes", Value::Integer(file.size_bytes)),
+            ("mtime_ns", Value::Integer(file.mtime_ns)),
+            ("sha256", opt_text(file.sha256.as_deref())),
+            ("asset_id", opt_text(file.asset_id.as_deref())),
+            ("state", Value::Text(file.state.as_str().to_owned())),
+            ("error_code", opt_text(file.error_code.as_deref())),
+            ("updated_at", Value::Text(to_db_time(&file.updated_at))),
+            ("source_key", opt_text(file.source_key.as_deref())),
         ],
-    )?;
-    Ok(())
+    )
 }
 
 fn as_bool(value: &JsonValue, default: bool) -> bool {

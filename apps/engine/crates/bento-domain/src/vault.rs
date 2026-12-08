@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::errors::DomainError;
-use crate::search::str_enum;
+use crate::str_enum;
 use crate::search_terms::{py_splitlines, py_strip};
 use crate::security::RecoveryWrap;
 use crate::sync_codec::{py_eq_int, py_float_repr, py_int, py_str};

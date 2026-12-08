@@ -17,10 +17,10 @@ use bento_application::indexing::text::TextExtractionService;
 use bento_application::indexing::OCRIndexingService;
 use bento_application::media::{MediaProcessingService, ProcessingCompletionService, PROCESSING_JOB_TYPES};
 use bento_application::smart_search::reembed::{ReembedProgress, ReembedService};
-use bento_application::work_budget::WorkBudgetExceeded;
+use bento_application::work_budget::{self, WorkBudgetExceeded};
 use bento_domain::device::JobDeferral;
 use bento_domain::errors::DomainError;
-use bento_domain::jobs::{Job, JobStatus, JobType};
+use bento_domain::jobs::{default_base_delay, Job, JobStatus, JobType};
 use bento_ports::jobs::{ClaimOptions, JobBacklog, JobQueuePort, SelectiveJobQueuePort};
 use bento_ports::repositories::ClockPort;
 
@@ -30,10 +30,6 @@ use crate::sync_loop::SyncSnapshotJobHandler;
 use crate::telegram::TelegramJobHandlers;
 
 const LOGGER: &str = "bento.worker.dispatch";
-
-/// Code a `DomainError` carries when a bounded run's deadline passed at a safe boundary (if the application layer
-/// reports `WorkBudgetExceeded` as a domain error instead of its own type).
-pub const WORK_BUDGET_EXCEEDED_CODE: &str = "work_budget_exceeded";
 
 /// Why `process_one` did not finish normally.
 #[derive(Debug, thiserror::Error)]
@@ -271,14 +267,14 @@ impl WorkerDispatcher {
                 self._embedding_finished(&job).await;
             }
             Err(error) if is_work_budget_exceeded(&error) => {
-                self.jobs.save(&job.release(self.clock.now())).await?;
+                self.jobs.save(&job.release(self.clock.now())?).await?;
                 return Err(DispatchError::WorkBudgetExceeded);
             }
             Err(error) => {
                 // Job isolation: any handler failure marks the job failed/retried.
                 let safe_error = _safe_error(&error);
                 tracing::warn!(target: LOGGER, "Job {} failed: {}", job.id, safe_error);
-                let failed = job.fail(&safe_error, self.clock.now());
+                let failed = job.fail(&safe_error, self.clock.now(), default_base_delay());
                 self.jobs.save(&failed).await?;
                 if failed.status == JobStatus::Failed {
                     self._settle(&job, true).await;
@@ -309,7 +305,11 @@ impl WorkerDispatcher {
     }
 
     async fn _release_cancelled(&self, job: &Job) {
-        if let Err(error) = self.jobs.save(&job.release(self.clock.now())).await {
+        let saved = match job.release(self.clock.now()) {
+            Ok(released) => self.jobs.save(&released).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = saved {
             tracing::warn!(target: LOGGER, "Could not release cancelled job {}: {}", job.id, error.code);
         }
     }
@@ -444,7 +444,7 @@ pub fn is_work_budget_exceeded(error: &anyhow::Error) -> bool {
     }
     error.chain().any(|cause| {
         cause.downcast_ref::<WorkBudgetExceeded>().is_some()
-            || cause.downcast_ref::<DomainError>().is_some_and(|domain| domain.code == WORK_BUDGET_EXCEEDED_CODE)
+            || cause.downcast_ref::<DomainError>().is_some_and(work_budget::is_work_budget_exceeded)
     })
 }
 

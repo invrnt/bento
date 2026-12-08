@@ -32,7 +32,7 @@ use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::storage::{BlobKind, BlobPart, BlobRef, StorageBackend};
 use bento_domain::telegram::{ALBUM_MAX_DOCUMENTS, RemotePart};
 use bento_domain::vault::VaultLayout;
-use bento_ports::blob_store::{BlobStorePort, RemoteBlobStorePort, RemoteBlobUpload};
+use bento_ports::blob_store::{BlobStorePort, RemoteBlobStorePort, RemoteBlobUpload, StoreOptions};
 use bento_ports::repositories::ClockPort;
 use bento_ports::security::{BlobCipherPort, ReadCiphertext};
 use bento_ports::spaces::{SpaceContext, SpaceSessionPort};
@@ -45,7 +45,8 @@ use serde_json::{Value as JsonValue, json};
 use sha2::{Digest, Sha256};
 
 use super::{TempPath, make_temp_dir, to_thread};
-use crate::backup::sql::{opt_time, parse_enum, req_time, sql_err, to_db_time};
+use crate::backup::sql::{DbExt, db_err, json_text, opt_text, opt_time, parse_enum, req_time, sql_err, to_db_time};
+use rusqlite::types::Value;
 use crate::db::Database;
 
 pub const MIB: i64 = 1024 * 1024;
@@ -265,7 +266,7 @@ impl TelegramVaultBlobStore {
     ) -> Result<Self, DomainError> {
         let part_size = part_size_bytes.unwrap_or(DEFAULT_PART_SIZE_BYTES);
         if part_size <= 0 {
-            return Err(DomainError::validation_failed("Part size must be positive"));
+            return Err(DomainError::validation_failed("Part size must be positive", None));
         }
         Ok(Self {
             spaces: deps.spaces,
@@ -434,11 +435,11 @@ impl TelegramVaultBlobStore {
         let fast_lane = matches!(blob_ref.kind, BlobKind::Thumbnail | BlobKind::ThumbnailPack);
         let ciphertext = self.temp_file(".bcipher")?;
         if blob_ref.parts.len() == 1 {
-            self.download_part(&blob_ref.parts[0].remote(), ciphertext.path(), fast_lane).await?;
+            self.download_part(&blob_ref.parts[0].remote()?, ciphertext.path(), fast_lane).await?;
         } else {
             for part in blob_ref.parts.iter() {
                 let part_file = self.temp_file(PART_SUFFIX)?;
-                self.download_part(&part.remote(), part_file.path(), fast_lane).await?;
+                self.download_part(&part.remote()?, part_file.path(), fast_lane).await?;
                 let (source, target) = (part_file.path().to_path_buf(), ciphertext.path().to_path_buf());
                 to_thread(move || append(&source, &target)).await??;
             }
@@ -475,7 +476,7 @@ impl TelegramVaultBlobStore {
     /// Plaintext `[start, start + length)`, clamped to the blob; downloads only the needed segments.
     pub async fn read_range(&self, blob_ref: &BlobRef, start: i64, length: i64) -> Result<Vec<u8>, DomainError> {
         if start < 0 || length < 0 {
-            return Err(DomainError::validation_failed("Invalid blob range"));
+            return Err(DomainError::validation_failed("Invalid blob range", None));
         }
         require_remote(blob_ref)?;
         if length == 0 || start >= blob_ref.size_bytes {
@@ -493,7 +494,7 @@ impl TelegramVaultBlobStore {
                 Box::pin(async move {
                     let mut chunks = Vec::new();
                     for (part, local_offset, local_length) in map_ciphertext_range(&parts, offset, size) {
-                        chunks.extend(store.read_part_range(&part.remote(), local_offset, local_length).await?);
+                        chunks.extend(store.read_part_range(&part.remote()?, local_offset, local_length).await?);
                     }
                     Ok(chunks)
                 })
@@ -521,7 +522,7 @@ impl TelegramVaultBlobStore {
             return Err(DomainError::space_not_found(&blob_ref.space_id));
         }
         if !blob_ref.parts.is_empty() {
-            let remotes: Vec<RemotePart> = blob_ref.parts.iter().map(BlobPart::remote).collect();
+            let remotes = blob_ref.parts.iter().map(BlobPart::remote).collect::<Result<Vec<RemotePart>, DomainError>>()?;
             self.parts.delete_parts(&remotes).await?;
         }
         self.sessions.delete_for_blob(&blob_ref.id).await
@@ -575,7 +576,7 @@ impl TelegramVaultBlobStore {
         let (size, digest) = to_thread(move || size_and_sha256(&path)).await??;
         // Resume safety (GCM nonce reuse): saved salts are only reused for the very same content.
         if digest != metadata.sha256 || size != metadata.size_bytes {
-            return Err(DomainError::validation_failed("Blob sha256 does not match metadata"));
+            return Err(DomainError::validation_failed("Blob sha256 does not match metadata", None));
         }
         let session_id = session_id(asset_id, kind, &digest, size, &context.space_id);
         let mut existing = self.sessions.get(&session_id).await?;
@@ -599,7 +600,7 @@ impl TelegramVaultBlobStore {
             }
             self.sessions.delete(&session.id).await?;
         }
-        let params = self.cipher.new_params(keyring);
+        let params = self.cipher.new_params(keyring)?;
         let now = self.clock.now();
         let ciphertext_size = self.cipher.ciphertext_size(size, params.segment_size);
         let session = UploadSession {
@@ -632,7 +633,7 @@ impl TelegramVaultBlobStore {
     ) -> Result<(), DomainError> {
         let result = self.cipher.encrypt_file(source, ciphertext, keyring, &session.params).await?;
         if result.plaintext_sha256 != metadata.sha256 || result.ciphertext_size != session.ciphertext_size {
-            return Err(DomainError::validation_failed("Blob changed while it was being encrypted"));
+            return Err(DomainError::validation_failed("Blob changed while it was being encrypted", None));
         }
         Ok(())
     }
@@ -739,9 +740,18 @@ impl BlobStorePort for TelegramVaultBlobStore {
         asset_id: Option<&str>,
         kind: BlobKind,
         metadata: &AssetMetadata,
-        encryption: Option<EncryptionMetadata>,
+        options: StoreOptions,
     ) -> Result<BlobRef, DomainError> {
-        TelegramVaultBlobStore::store(self, source_ref, asset_id, kind, metadata, encryption, PERSONAL_SPACE_ID).await
+        TelegramVaultBlobStore::store(
+            self,
+            source_ref,
+            asset_id,
+            kind,
+            metadata,
+            options.encryption,
+            &options.space_id,
+        )
+        .await
     }
 
     async fn get(&self, blob_id: &str) -> Result<Option<BlobRef>, DomainError> {
@@ -759,18 +769,6 @@ impl BlobStorePort for TelegramVaultBlobStore {
 
 #[async_trait]
 impl RemoteBlobStorePort for TelegramVaultBlobStore {
-    async fn store_in_space(
-        &self,
-        source_ref: &str,
-        asset_id: Option<&str>,
-        kind: BlobKind,
-        metadata: &AssetMetadata,
-        encryption: Option<EncryptionMetadata>,
-        space_id: &str,
-    ) -> Result<BlobRef, DomainError> {
-        TelegramVaultBlobStore::store(self, source_ref, asset_id, kind, metadata, encryption, space_id).await
-    }
-
     async fn store_many(&self, uploads: &[RemoteBlobUpload]) -> Result<Vec<BlobRef>, DomainError> {
         TelegramVaultBlobStore::store_many(self, uploads).await
     }
@@ -795,7 +793,7 @@ impl SQLiteUploadSessionStore {
     }
 
     pub async fn get(&self, session_id: &str) -> Result<Option<UploadSession>, DomainError> {
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             conn.query_row(
                 "SELECT id, asset_id, blob_ref_id, source_path, blob_kind, epoch, file_salt, nonce_prefix, \
                  segment_size, plaintext_size, ciphertext_size, completed_parts, state, created_at, updated_at, \
@@ -811,67 +809,60 @@ impl SQLiteUploadSessionStore {
     pub async fn save(&self, upload: &UploadSession) -> Result<(), DomainError> {
         let parts: Vec<JsonValue> =
             upload.completed_parts.iter().enumerate().map(|(index, part)| part_to_json(index as i64, part)).collect();
-        let parts = JsonValue::Array(parts).to_string();
-        self.db.transaction(|conn| {
-            conn.execute(
-                "INSERT INTO upload_sessions (id, asset_id, blob_ref_id, source_path, blob_kind, epoch, file_salt, \
-                 nonce_prefix, segment_size, plaintext_size, ciphertext_size, completed_parts, state, error_code, \
-                 created_at, updated_at, space_id) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, NULL, ?14, ?15, ?16) \
-                 ON CONFLICT(id) DO UPDATE SET asset_id = excluded.asset_id, blob_ref_id = excluded.blob_ref_id, \
-                 source_path = excluded.source_path, blob_kind = excluded.blob_kind, epoch = excluded.epoch, \
-                 file_salt = excluded.file_salt, nonce_prefix = excluded.nonce_prefix, \
-                 segment_size = excluded.segment_size, plaintext_size = excluded.plaintext_size, \
-                 ciphertext_size = excluded.ciphertext_size, completed_parts = excluded.completed_parts, \
-                 state = excluded.state, error_code = NULL, created_at = excluded.created_at, \
-                 updated_at = excluded.updated_at, space_id = excluded.space_id",
-                rusqlite::params![
-                    upload.id,
-                    upload.asset_id,
-                    upload.blob_ref_id,
-                    upload.source_path,
-                    upload.blob_kind.as_str(),
-                    upload.params.epoch,
-                    upload.params.file_salt,
-                    upload.params.nonce_prefix,
-                    upload.params.segment_size,
-                    upload.plaintext_size,
-                    upload.ciphertext_size,
-                    parts,
-                    upload.state,
-                    to_db_time(&upload.created_at),
-                    to_db_time(&upload.updated_at),
-                    upload.space_id,
-                ],
-            )
-            .map_err(sql_err)?;
-            Ok(())
+        let parts = json_text(&JsonValue::Array(parts));
+        self.db.write(|session| {
+            session
+                .upsert(
+                    "upload_sessions",
+                    &[
+                        ("id", Value::Text(upload.id.clone())),
+                        ("asset_id", opt_text(upload.asset_id.as_deref())),
+                        ("blob_ref_id", Value::Text(upload.blob_ref_id.clone())),
+                        ("source_path", Value::Text(upload.source_path.clone())),
+                        ("blob_kind", Value::Text(upload.blob_kind.as_str().to_owned())),
+                        ("epoch", Value::Integer(upload.params.epoch)),
+                        ("file_salt", Value::Blob(upload.params.file_salt.clone())),
+                        ("nonce_prefix", Value::Blob(upload.params.nonce_prefix.clone())),
+                        ("segment_size", Value::Integer(upload.params.segment_size)),
+                        ("plaintext_size", Value::Integer(upload.plaintext_size)),
+                        ("ciphertext_size", Value::Integer(upload.ciphertext_size)),
+                        ("completed_parts", Value::Text(parts)),
+                        ("state", Value::Text(upload.state.clone())),
+                        ("error_code", Value::Null),
+                        ("created_at", Value::Text(to_db_time(&upload.created_at))),
+                        ("updated_at", Value::Text(to_db_time(&upload.updated_at))),
+                        ("space_id", Value::Text(upload.space_id.clone())),
+                    ],
+                )
+                .map_err(db_err)
         })
     }
 
     pub async fn delete(&self, session_id: &str) -> Result<(), DomainError> {
-        self.db.transaction(|conn| {
-            conn.execute("DELETE FROM upload_sessions WHERE id = ?", [session_id]).map_err(sql_err)?;
+        self.db.write(|conn| {
+            conn.delete_where("upload_sessions", "id = ?", &[Value::Text(session_id.to_owned())]).map_err(db_err)?;
             Ok(())
         })
     }
 
     pub async fn delete_for_blob(&self, blob_ref_id: &str) -> Result<(), DomainError> {
-        self.db.transaction(|conn| {
-            conn.execute("DELETE FROM upload_sessions WHERE blob_ref_id = ?", [blob_ref_id]).map_err(sql_err)?;
+        self.db.write(|conn| {
+            conn.delete_where("upload_sessions", "blob_ref_id = ?", &[Value::Text(blob_ref_id.to_owned())])
+                .map_err(db_err)?;
             Ok(())
         })
     }
 
     pub async fn purge_completed(&self, before: DateTime<Utc>) -> Result<i64, DomainError> {
         let before = to_db_time(&before);
-        self.db.transaction(|conn| {
+        self.db.write(|conn| {
             let removed = conn
-                .execute(
-                    "DELETE FROM upload_sessions WHERE state = ?1 AND updated_at < ?2",
-                    rusqlite::params![UploadState::COMPLETED, before],
+                .delete_where(
+                    "upload_sessions",
+                    "state = ? AND updated_at < ?",
+                    &[Value::Text(UploadState::COMPLETED.to_owned()), Value::Text(before)],
                 )
-                .map_err(sql_err)?;
+                .map_err(db_err)?;
             Ok(removed as i64)
         })
     }
@@ -1010,7 +1001,7 @@ fn require_remote(blob_ref: &BlobRef) -> Result<(), DomainError> {
         return Err(DomainError::storage_unavailable(StorageBackend::Telegram.as_str()));
     }
     if blob_ref.encryption.format_version != BLOB_FORMAT_VERSION {
-        let mut err = DomainError::validation_failed("Only blob format v2 is stored in the vault");
+        let mut err = DomainError::validation_failed("Only blob format v2 is stored in the vault", None);
         err.details.insert("blob_id".to_owned(), JsonValue::String(blob_ref.id.clone()));
         return Err(err);
     }

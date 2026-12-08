@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::errors::DomainError;
-use crate::search::str_enum;
+use crate::str_enum;
 use crate::security::EncryptionMetadata;
 use crate::spaces::PERSONAL_SPACE_ID;
 use crate::telegram::RemotePart;

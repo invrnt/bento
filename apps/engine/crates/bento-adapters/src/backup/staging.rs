@@ -9,7 +9,7 @@ use bento_ports::backup::StagedUploadsPort;
 use rusqlite::types::Value;
 
 use super::pipeline::status_values;
-use super::sql::{placeholders, sql_err};
+use super::sql::{DbExt, placeholders, sql_err};
 use crate::db::Database;
 
 const OPEN: [JobStatus; 3] = [JobStatus::Queued, JobStatus::Retrying, JobStatus::Running];
@@ -40,7 +40,7 @@ impl SQLiteStagedUploads {
         params.extend(status_values(&OPEN));
         params.push(Value::Text(BlobKind::Original.as_str().to_owned()));
         params.push(Value::Text(BlobKind::Original.as_str().to_owned()));
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             let total: Option<f64> = conn
                 .query_row(&sql, rusqlite::params_from_iter(params.iter()), |row| row.get(0))
                 .map_err(sql_err)?;

@@ -241,8 +241,8 @@ impl FilesystemModelStore {
 }
 
 impl ModelStorePort for FilesystemModelStore {
-    fn installed(&self) -> Vec<InstalledModel> {
-        FilesystemModelStore::installed(self)
+    fn installed(&self) -> Result<Vec<InstalledModel>, DomainError> {
+        Ok(FilesystemModelStore::installed(self))
     }
 
     fn path_for(&self, spec: &ModelSpec, file: &ModelFile) -> PathBuf {
@@ -256,16 +256,16 @@ impl ModelStorePort for FilesystemModelStore {
             .unwrap_or_else(|_| self.root.join(format!(".rejected{PART_SUFFIX}")))
     }
 
-    fn free_bytes(&self) -> i64 {
-        FilesystemModelStore::free_bytes(self)
+    fn free_bytes(&self) -> Result<i64, DomainError> {
+        Ok(FilesystemModelStore::free_bytes(self))
     }
 
-    fn remove(&self, spec: &ModelSpec) -> i64 {
-        FilesystemModelStore::remove(self, spec)
+    fn remove(&self, spec: &ModelSpec) -> Result<i64, DomainError> {
+        Ok(FilesystemModelStore::remove(self, spec))
     }
 
-    fn verify(&self, spec: &ModelSpec) -> bool {
-        FilesystemModelStore::verify(self, spec)
+    fn verify(&self, spec: &ModelSpec) -> Result<bool, DomainError> {
+        Ok(FilesystemModelStore::verify(self, spec))
     }
 }
 

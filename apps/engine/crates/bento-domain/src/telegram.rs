@@ -3,7 +3,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::search::str_enum;
+use crate::str_enum;
 
 /// Telegram sends at most 10 documents in one album (grouped media) request.
 pub const ALBUM_MAX_DOCUMENTS: usize = 10;

@@ -4,18 +4,21 @@
 //! `bento.adapters.android.bridge.call` invoked their methods by name. Here every Kotlin interface of
 //! `dev.bento.engine.bridge` has a uniffi foreign trait with the same methods (snake_case, same argument order and
 //! JSON results), and a small adapter implements the matching `bento_adapters::android::bridge` trait (A13) on top
-//! of it, mapping [`HostBridgeError`] to `BridgeError` exactly like Python's `bridge_error` (unknown codes become
-//! `io`, messages are reduced to the code so no host paths or URIs reach logs or job errors).
+//! of it, handing [`HostBridgeError`] over as a `BridgeException` that the adapters reduce with `bridge_error` (unknown
+//! codes become `io`, messages are reduced to the code so no host paths or URIs reach logs or job errors).
 
 use std::sync::Arc;
 
-use bento_adapters::android::bridge::{
-    BridgeError, ConditionsBridge, ContentImportsBridge, MediaStoreBridge, MediaToolsBridge, NotifierBridge, OcrBridge,
-};
+use bento_adapters::android::bridge::{BridgeException, TimeZoneBridge};
+use bento_adapters::android::conditions::DeviceConditionsBridge;
+use bento_adapters::android::content_imports::ContentImportsBridge;
 use bento_adapters::android::host::AndroidBridges;
+use bento_adapters::android::media_store::MediaStoreBridge;
+use bento_adapters::android::media_tools::MediaToolsBridge;
+use bento_adapters::android::notifier::NotifierBridge;
+use bento_adapters::android::ocr_mlkit::OcrBridge;
 
-/// Bridge keys in the order of `bento.adapters.android.host.BRIDGE_KEYS`.
-pub const BRIDGE_KEYS: [&str; 6] = ["media_tools", "ocr", "media_store", "conditions", "notifier", "content_imports"];
+pub use bento_adapters::android::host::BRIDGE_KEYS;
 
 /// A bridge call failed on the Kotlin side: `code` is `BridgeException.code` (`unsupported`, `not_found`,
 /// `permission_denied`, `io`, `cancelled`). `reason` is never logged by the engine.
@@ -40,9 +43,13 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for HostBridgeError {
     }
 }
 
-/// `bridge_error(exc)`: the typed adapter error for a failed host call.
-pub fn bridge_error(error: HostBridgeError) -> BridgeError {
-    BridgeError::from_code(error.code())
+/// The raw host failure handed to the adapters, which reduce it to its code (`bridge.rs::bridge_error`). An empty
+/// code (a Kotlin exception uniffi could not type) is an unexpected failure, which the adapters treat as `io`.
+pub fn bridge_exception(error: HostBridgeError) -> BridgeException {
+    match error {
+        HostBridgeError::Failed { code, reason } if !code.is_empty() => BridgeException::new(code, reason),
+        HostBridgeError::Failed { reason, .. } => BridgeException::unexpected(reason),
+    }
 }
 
 /// Bridge key `media_tools` (Kotlin `MediaTools`).
@@ -150,7 +157,8 @@ impl std::fmt::Debug for HostBridges {
 impl HostBridges {
     /// Keys of the bridges that are present, sorted (the `bridges` field of the configure summary).
     pub fn present(&self) -> Vec<&'static str> {
-        let mut keys: Vec<&'static str> = self.identities().into_iter().filter(|(_, id)| id.is_some()).map(|(k, _)| k).collect();
+        let mut keys: Vec<&'static str> =
+            self.identities().into_iter().filter(|(_, id)| id.is_some()).map(|(key, _)| key).collect();
         keys.sort_unstable();
         keys
     }
@@ -185,7 +193,7 @@ impl HostBridges {
             conditions: self
                 .conditions
                 .clone()
-                .map(|bridge| Arc::new(ForeignConditions(bridge)) as Arc<dyn ConditionsBridge>),
+                .map(|bridge| Arc::new(ForeignConditions(bridge)) as Arc<dyn DeviceConditionsBridge>),
             notifier: self.notifier.clone().map(|bridge| Arc::new(ForeignNotifier(bridge)) as Arc<dyn NotifierBridge>),
             content_imports: self
                 .content_imports
@@ -199,26 +207,34 @@ impl HostBridges {
 pub struct ForeignMediaTools(pub Arc<dyn MediaTools>);
 
 impl MediaToolsBridge for ForeignMediaTools {
-    fn thumbnail(&self, source: &str, output: &str, max_side: i64, quality: i64, format: &str) -> Result<String, BridgeError> {
-        self.0
-            .thumbnail(source.to_owned(), output.to_owned(), clamp_i32(max_side), clamp_i32(quality), format.to_owned())
-            .map_err(bridge_error)
+    fn thumbnail(
+        &self,
+        source: String,
+        output: String,
+        max_side: i64,
+        quality: i64,
+        format: String,
+    ) -> Result<String, BridgeException> {
+        self.0.thumbnail(source, output, clamp_i32(max_side), clamp_i32(quality), format).map_err(bridge_exception)
     }
 
-    fn video_frame(&self, source: &str, output: &str, max_side: i64, quality: i64, at_ms: i64) -> Result<String, BridgeError> {
-        self.0
-            .video_frame(source.to_owned(), output.to_owned(), clamp_i32(max_side), clamp_i32(quality), at_ms)
-            .map_err(bridge_error)
+    fn video_frame(
+        &self,
+        source: String,
+        output: String,
+        max_side: i64,
+        quality: i64,
+        at_ms: i64,
+    ) -> Result<String, BridgeException> {
+        self.0.video_frame(source, output, clamp_i32(max_side), clamp_i32(quality), at_ms).map_err(bridge_exception)
     }
 
-    fn pdf_page(&self, source: &str, output: &str, page: i64, max_side: i64) -> Result<String, BridgeError> {
-        self.0
-            .pdf_page(source.to_owned(), output.to_owned(), clamp_i32(page), clamp_i32(max_side))
-            .map_err(bridge_error)
+    fn pdf_page(&self, source: String, output: String, index: i64, max_side: i64) -> Result<String, BridgeException> {
+        self.0.pdf_page(source, output, clamp_i32(index), clamp_i32(max_side)).map_err(bridge_exception)
     }
 
-    fn metadata(&self, source: &str, mime: &str) -> Result<String, BridgeError> {
-        self.0.metadata(source.to_owned(), mime.to_owned()).map_err(bridge_error)
+    fn metadata(&self, source: String, mime_type: String) -> Result<String, BridgeException> {
+        self.0.metadata(source, mime_type).map_err(bridge_exception)
     }
 }
 
@@ -226,58 +242,57 @@ impl MediaToolsBridge for ForeignMediaTools {
 pub struct ForeignOcr(pub Arc<dyn Ocr>);
 
 impl OcrBridge for ForeignOcr {
-    fn available(&self) -> Result<bool, BridgeError> {
-        self.0.available().map_err(bridge_error)
+    fn available(&self) -> Result<bool, BridgeException> {
+        self.0.available().map_err(bridge_exception)
     }
 
-    fn recognize(&self, source: &str, max_side: i64) -> Result<String, BridgeError> {
-        self.0.recognize(source.to_owned(), clamp_i32(max_side)).map_err(bridge_error)
+    fn recognize(&self, source_ref: String, max_side: i64) -> Result<String, BridgeException> {
+        self.0.recognize(source_ref, clamp_i32(max_side)).map_err(bridge_exception)
     }
 }
 
-/// `MediaStoreBridge` (A13) over the Kotlin `MediaStoreSource`.
+/// `MediaStoreBridge` (A13) over the Kotlin `MediaStoreSource`. Kotlin's `changes(sinceGeneration, limit)` is not
+/// used by the adapters (they call `media_changes`), so it stays reachable only on the foreign trait.
 pub struct ForeignMediaStore(pub Arc<dyn MediaStoreSource>);
 
 impl MediaStoreBridge for ForeignMediaStore {
-    fn access(&self) -> Result<String, BridgeError> {
-        self.0.access().map_err(bridge_error)
+    fn access(&self) -> Result<String, BridgeException> {
+        self.0.access().map_err(bridge_exception)
     }
 
-    fn buckets(&self) -> Result<String, BridgeError> {
-        self.0.buckets().map_err(bridge_error)
+    fn buckets(&self) -> Result<String, BridgeException> {
+        self.0.buckets().map_err(bridge_exception)
     }
 
-    fn scan(&self, bucket_id: &str, after_media_id: i64, limit: i64) -> Result<String, BridgeError> {
-        self.0.scan(bucket_id.to_owned(), after_media_id, clamp_i32(limit)).map_err(bridge_error)
+    fn scan(&self, bucket_id: String, after: i64, limit: i64) -> Result<String, BridgeException> {
+        self.0.scan(bucket_id, after, clamp_i32(limit)).map_err(bridge_exception)
     }
 
-    fn changes(&self, since_generation: i64, limit: i64) -> Result<String, BridgeError> {
-        self.0.changes(since_generation, clamp_i32(limit)).map_err(bridge_error)
+    fn media_changes(&self, since_generation: i64) -> Result<String, BridgeException> {
+        self.0.media_changes(since_generation).map_err(bridge_exception)
     }
 
-    fn media_changes(&self, since_generation: i64) -> Result<String, BridgeError> {
-        self.0.media_changes(since_generation).map_err(bridge_error)
+    fn exists(&self, ids_json: String) -> Result<String, BridgeException> {
+        self.0.exists(ids_json).map_err(bridge_exception)
     }
 
-    fn exists(&self, media_ids: &str) -> Result<String, BridgeError> {
-        self.0.exists(media_ids.to_owned()).map_err(bridge_error)
-    }
-
-    fn open_fd(&self, uri: &str, require_original: bool) -> Result<i64, BridgeError> {
-        self.0.open_fd(uri.to_owned(), require_original).map(i64::from).map_err(bridge_error)
+    fn open_fd(&self, uri: String, require_original: bool) -> Result<i64, BridgeException> {
+        self.0.open_fd(uri, require_original).map(i64::from).map_err(bridge_exception)
     }
 }
 
-/// `ConditionsBridge` (A13) over the Kotlin `DeviceConditions`.
+/// `DeviceConditionsBridge` + `TimeZoneBridge` (A13) over the Kotlin `DeviceConditions`.
 pub struct ForeignConditions(pub Arc<dyn DeviceConditions>);
 
-impl ConditionsBridge for ForeignConditions {
-    fn snapshot(&self) -> Result<String, BridgeError> {
-        self.0.snapshot().map_err(bridge_error)
+impl TimeZoneBridge for ForeignConditions {
+    fn time_zone_id(&self) -> Result<String, BridgeException> {
+        self.0.time_zone_id().map_err(bridge_exception)
     }
+}
 
-    fn time_zone_id(&self) -> Result<String, BridgeError> {
-        self.0.time_zone_id().map_err(bridge_error)
+impl DeviceConditionsBridge for ForeignConditions {
+    fn snapshot(&self) -> Result<String, BridgeException> {
+        self.0.snapshot().map_err(bridge_exception)
     }
 }
 
@@ -285,8 +300,8 @@ impl ConditionsBridge for ForeignConditions {
 pub struct ForeignNotifier(pub Arc<dyn Notifier>);
 
 impl NotifierBridge for ForeignNotifier {
-    fn emit(&self, event: &str, payload_json: &str) -> Result<(), BridgeError> {
-        self.0.emit(event.to_owned(), payload_json.to_owned()).map_err(bridge_error)
+    fn emit(&self, event: String, payload_json: String) -> Result<(), BridgeException> {
+        self.0.emit(event, payload_json).map_err(bridge_exception)
     }
 }
 
@@ -294,12 +309,12 @@ impl NotifierBridge for ForeignNotifier {
 pub struct ForeignContentImports(pub Arc<dyn ContentImports>);
 
 impl ContentImportsBridge for ForeignContentImports {
-    fn describe(&self, handle: i64) -> Result<String, BridgeError> {
-        self.0.describe(handle).map_err(bridge_error)
+    fn describe(&self, handle: i64) -> Result<String, BridgeException> {
+        self.0.describe(handle).map_err(bridge_exception)
     }
 
-    fn adopt(&self, handle: i64) -> Result<i64, BridgeError> {
-        self.0.adopt(handle).map(i64::from).map_err(bridge_error)
+    fn adopt(&self, handle: i64) -> Result<i64, BridgeException> {
+        self.0.adopt(handle).map(i64::from).map_err(bridge_exception)
     }
 }
 
@@ -353,9 +368,11 @@ mod tests {
     #[test]
     fn adapters_forward_calls_and_reduce_errors_to_codes() {
         let ocr = ForeignOcr(Arc::new(FakeOcr));
-        assert_eq!(ocr.recognize("fd:3", 2048).unwrap(), r#"{"text":"fd:3:2048"}"#);
+        assert_eq!(ocr.recognize("fd:3".into(), 2048).unwrap(), r#"{"text":"fd:3:2048"}"#);
         let notifier = ForeignNotifier(Arc::new(FakeNotifier));
-        let error = notifier.emit("attention", "{}").unwrap_err();
+        let exception = notifier.emit("attention".into(), "{}".into()).unwrap_err();
+        assert_eq!(exception.code.as_deref(), Some("permission_denied"));
+        let error = bento_adapters::android::bridge::bridge_error(&exception);
         assert_eq!(error.code, "permission_denied");
         assert!(!error.to_string().contains("/secret/path"));
     }
@@ -364,6 +381,8 @@ mod tests {
     fn unexpected_kotlin_exceptions_are_io() {
         let error = HostBridgeError::from(uniffi::UnexpectedUniFFICallbackError::new("boom"));
         assert_eq!(error.code(), "io");
+        let untyped = bridge_exception(HostBridgeError::Failed { code: String::new(), reason: "x".into() });
+        assert_eq!(untyped.code, None);
     }
 
     #[test]

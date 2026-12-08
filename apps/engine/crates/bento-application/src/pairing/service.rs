@@ -21,6 +21,17 @@ use super::fallback_messages::{FallbackKind, fallback_payload};
 use super::relay_flow::Channel;
 use super::session::{CommandKind, Event, PairingRequestView, PairingView};
 
+#[allow(unused_imports)]
+use bento_ports::pairing::{DeviceRepositoryPort as _, PairingChannelPort as _, PairingRelayPort as _};
+#[allow(unused_imports)]
+use bento_ports::security::{
+    FallbackPairingKeysPort as _, PairingCryptoFactoryPort as _, PairingCryptoSessionPort as _, VaultCryptoPort as _,
+};
+#[allow(unused_imports)]
+use bento_ports::telegram::{TelegramAccountPort as _, VaultTransportPort as _};
+#[allow(unused_imports)]
+use bento_ports::vault::VaultSessionPort as _;
+
 /// Pairing sessions of this device. The state and flows live in `core::PairingCore`.
 #[derive(Clone)]
 pub struct PairingService {
@@ -460,5 +471,341 @@ impl PairingService {
             }));
             let _ = tokio::time::timeout(seconds(core.timeouts.cleanup + 1.0), all).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::future::Future;
+    use std::time::Duration;
+
+    use chrono::Utc;
+
+    use bento_domain::devices::{Device, DevicePlatform};
+    use bento_domain::vault::VaultHeader;
+    use bento_ports::pairing::{DeviceRepositoryPort, PairingRelayPort};
+    use bento_ports::security::VaultCryptoPort;
+
+    use super::super::test_support::{
+        FakeVaultCrypto, LAYOUT_VAULT_ID, MemoryRelay, MemorySyncState, UnitDeviceOptions, layout, make_unit_device,
+        unit_timeouts,
+    };
+    use super::*;
+
+    fn keyring() -> bento_domain::security::VaultKeyring {
+        FakeVaultCrypto.generate_keyring(LAYOUT_VAULT_ID).unwrap()
+    }
+
+    fn host_options() -> UnitDeviceOptions {
+        UnitDeviceOptions { keyring: Some(keyring()), ..UnitDeviceOptions::default() }
+    }
+
+    async fn until<F, Fut>(get: F, states: &[PairingState]) -> PairingView
+    where
+        F: Fn() -> Fut,
+        Fut: Future<Output = Result<PairingView, DomainError>>,
+    {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let view = get().await.unwrap();
+            if states.contains(&view.session.state) {
+                return view;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "stuck in {:?} ({:?})",
+                view.session.state,
+                view.session.error_code
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn relay_pairing_completes_for_host_and_guest() {
+        let relay = Arc::new(MemoryRelay::default());
+        let host = make_unit_device(Arc::clone(&relay), host_options());
+        let guest = make_unit_device(
+            Arc::clone(&relay),
+            UnitDeviceOptions { authorized: false, name: "Nuevo · Linux".to_owned(), ..UnitDeviceOptions::default() },
+        );
+        let guest_account = Arc::clone(&guest.account);
+        host.account.on_accept(Arc::new(move |_token: &[u8]| guest_account.set_authorized(true)));
+
+        let hosted = host.service.host().await.unwrap();
+        let code = hosted.session.code.clone().expect("the host shows its code");
+        let joined = guest.service.join(&code.format()).await.unwrap();
+        assert!(joined.session.code.is_none());
+
+        let waiting = until(|| host.service.get(&hosted.session.id), &[PairingState::AwaitingApproval]).await;
+        assert_eq!(waiting.session.peer.as_ref().unwrap().device_name, "Nuevo · Linux");
+        assert_eq!(waiting.session.sas.as_ref().map(Vec::len), Some(4));
+        host.service.approve(&hosted.session.id).await.unwrap();
+        until(|| host.service.get(&hosted.session.id), &[PairingState::Completed]).await;
+        let done = until(|| guest.service.get(&joined.session.id), &[PairingState::Completed]).await;
+        assert!(done.session.sas.is_none());
+
+        assert_eq!(*host.account.accepted.lock(), vec![b"token-0".to_vec()]);
+        assert_eq!(guest.vault.keyring(), host.vault.keyring());
+        let recorded = host.devices.item(&guest.vault.identity().device_id).unwrap();
+        assert_eq!(recorded.telegram_auth_hash, Some(4242));
+        assert!(recorded.active());
+    }
+
+    #[tokio::test]
+    async fn a_wrong_code_fails_key_confirmation() {
+        let relay = Arc::new(MemoryRelay::default());
+        let host = make_unit_device(Arc::clone(&relay), host_options());
+        let guest = make_unit_device(Arc::clone(&relay), UnitDeviceOptions::default());
+        let hosted = host.service.host().await.unwrap();
+        let code = hosted.session.code.clone().unwrap();
+        let wrong = format!("{}-{}", code.nameplate, if code.secret == "00000000" { "11111111" } else { "00000000" });
+        let joined = guest.service.join(&wrong).await.unwrap();
+        let failed = until(|| guest.service.get(&joined.session.id), &[PairingState::Failed]).await;
+        assert_eq!(failed.session.error_code.as_deref(), Some("pairing_code_mismatch"));
+        let host_failed = until(|| host.service.get(&hosted.session.id), &[PairingState::Failed]).await;
+        assert!(host_failed.session.error_code.is_some());
+        assert!(guest.vault.installed.lock().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_host_rejects_and_the_guest_learns_it() {
+        let relay = Arc::new(MemoryRelay::default());
+        let host = make_unit_device(Arc::clone(&relay), host_options());
+        let guest = make_unit_device(Arc::clone(&relay), UnitDeviceOptions::default());
+        let hosted = host.service.host().await.unwrap();
+        let joined = guest.service.join(&hosted.session.code.clone().unwrap().format()).await.unwrap();
+        until(|| host.service.get(&hosted.session.id), &[PairingState::AwaitingApproval]).await;
+        host.service.reject(&hosted.session.id).await.unwrap();
+        until(|| host.service.get(&hosted.session.id), &[PairingState::Rejected]).await;
+        until(|| guest.service.get(&joined.session.id), &[PairingState::Rejected]).await;
+    }
+
+    #[tokio::test]
+    async fn host_without_guest_expires() {
+        let relay = Arc::new(MemoryRelay::default());
+        let host = make_unit_device(
+            Arc::clone(&relay),
+            UnitDeviceOptions { timeouts: PairingTimeouts { session_ttl: 0.1, ..unit_timeouts() }, ..host_options() },
+        );
+        let hosted = host.service.host().await.unwrap();
+        let expired = until(|| host.service.get(&hosted.session.id), &[PairingState::Expired]).await;
+        assert_eq!(expired.session.error_code.as_deref(), Some("pairing_expired"));
+        assert!(expired.session.code.is_none());
+        assert!(expired.error_message.is_some());
+    }
+
+    #[tokio::test]
+    async fn silent_host_times_out_the_guest_handshake() {
+        let relay = Arc::new(MemoryRelay::default());
+        let guest = make_unit_device(
+            Arc::clone(&relay),
+            UnitDeviceOptions { timeouts: PairingTimeouts { step: 0.1, ..unit_timeouts() }, ..UnitDeviceOptions::default() },
+        );
+        let _host_channel = relay.open_room("K7Q2", PairingRole::Host, None).await.unwrap();
+        let joined = guest.service.join("K7Q2-MXR9-T4WA").await.unwrap();
+        let failed = until(|| guest.service.get(&joined.session.id), &[PairingState::Failed]).await;
+        // The silent host never answers SPAKE2: the step timeout surfaces as the relay's timeout code.
+        assert_eq!(failed.session.error_code.as_deref(), Some("pairing_timeout"));
+    }
+
+    #[tokio::test]
+    async fn wrong_state_operations_are_conflicts() {
+        let relay = Arc::new(MemoryRelay::default());
+        let host = make_unit_device(Arc::clone(&relay), host_options());
+        let hosted = host.service.host().await.unwrap();
+        assert_eq!(host.service.approve(&hosted.session.id).await.unwrap_err().code, "pairing_state_conflict");
+        assert_eq!(host.service.reject(&hosted.session.id).await.unwrap_err().code, "pairing_state_conflict");
+        assert_eq!(host.service.get("pair_missing").await.unwrap_err().code, "pairing_not_found");
+        let cancelled = host.service.cancel(&hosted.session.id).await.unwrap();
+        assert_eq!(cancelled.session.state, PairingState::Cancelled);
+        assert!(cancelled.session.error_code.is_none());
+        assert_eq!(host.service.cancel(&hosted.session.id).await.unwrap().session.state, PairingState::Cancelled);
+    }
+
+    #[tokio::test]
+    async fn a_new_host_session_cancels_the_previous_one_and_taken_nameplates_regenerate() {
+        let relay = Arc::new(MemoryRelay::new(2, true));
+        let host = make_unit_device(Arc::clone(&relay), host_options());
+        let first = host.service.host().await.unwrap();
+        assert_eq!(relay.opened.lock().len(), 3);
+        let second = host.service.host().await.unwrap();
+        assert_eq!(host.service.get(&first.session.id).await.unwrap().session.state, PairingState::Cancelled);
+        assert_eq!(host.service.get(&second.session.id).await.unwrap().session.state, PairingState::Waiting);
+        let exhausted = make_unit_device(Arc::new(MemoryRelay::new(99, true)), host_options());
+        assert_eq!(exhausted.service.host().await.unwrap_err().code, "pairing_relay_unavailable");
+        host.service.close().await;
+        assert_eq!(host.service.get(&second.session.id).await.unwrap().session.state, PairingState::Cancelled);
+    }
+
+    #[tokio::test]
+    async fn locked_hosts_and_paired_guests_are_refused() {
+        let relay = Arc::new(MemoryRelay::default());
+        let locked = make_unit_device(Arc::clone(&relay), UnitDeviceOptions::default());
+        assert_eq!(locked.service.host().await.unwrap_err().code, "vault_locked");
+        let paired = make_unit_device(Arc::clone(&relay), host_options());
+        assert_eq!(paired.service.join("K7Q2-MXR9-T4WA").await.unwrap_err().code, "pairing_already_paired");
+        assert_eq!(locked.service.join("not a code").await.unwrap_err().code, "pairing_code_invalid");
+    }
+
+    #[tokio::test]
+    async fn reverse_flow_against_an_outdated_relay_says_so() {
+        let relay = Arc::new(MemoryRelay::new(0, false));
+        let guest = make_unit_device(relay, UnitDeviceOptions::default());
+        let error = guest.service.show_code().await.unwrap_err();
+        assert_eq!(error.code, "pairing_relay_unavailable");
+        assert_eq!(error.details.get("reason"), Some(&Value::from("relay_outdated")));
+    }
+
+    #[tokio::test]
+    async fn reverse_flow_pairs_when_the_host_scans_the_new_device() {
+        let relay = Arc::new(MemoryRelay::default());
+        let host = make_unit_device(Arc::clone(&relay), host_options());
+        let guest = make_unit_device(Arc::clone(&relay), UnitDeviceOptions::default());
+        let shown = guest.service.show_code().await.unwrap();
+        let code = shown.session.code.clone().expect("the new device shows its code");
+        let added = host.service.add_device(&code.format()).await.unwrap();
+        assert!(added.session.code.is_none(), "a host that scanned the code never echoes it");
+        until(|| host.service.get(&added.session.id), &[PairingState::AwaitingApproval]).await;
+        host.service.approve(&added.session.id).await.unwrap();
+        until(|| guest.service.get(&shown.session.id), &[PairingState::Completed]).await;
+        assert_eq!(guest.vault.keyring(), host.vault.keyring());
+    }
+
+    fn removed_device(device_id: &str, public_key: &[u8]) -> Device {
+        Device {
+            removed_at: Some(Utc::now()),
+            ..Device::new(device_id, "Viejo", DevicePlatform::Linux, b64url_encode(public_key), Utc::now())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_removed_device_id_cannot_join_again() {
+        for known_as in ["registry_row", "remembered_by_keys_message", "removed_while_approving"] {
+            let relay = Arc::new(MemoryRelay::default());
+            let sync_state = Arc::new(MemorySyncState::default());
+            let host = make_unit_device(
+                Arc::clone(&relay),
+                UnitDeviceOptions { sync_state: Some(Arc::clone(&sync_state)), ..host_options() },
+            );
+            let guest = make_unit_device(Arc::clone(&relay), UnitDeviceOptions::default());
+            let identity = guest.vault.identity();
+            let removed = removed_device(&identity.device_id, &identity.public_key);
+            match known_as {
+                "registry_row" => host.devices.save(&removed).await.unwrap(),
+                "remembered_by_keys_message" => {
+                    sync_state.values.lock().insert(
+                        "removed_device_ids".to_owned(),
+                        serde_json::to_string(&vec!["dev_other".to_owned(), identity.device_id.clone()]).unwrap(),
+                    );
+                }
+                _ => {}
+            }
+            let hosted = host.service.host().await.unwrap();
+            let joined = guest.service.join(&hosted.session.code.clone().unwrap().format()).await.unwrap();
+            if known_as == "removed_while_approving" {
+                until(|| host.service.get(&hosted.session.id), &[PairingState::AwaitingApproval]).await;
+                host.devices.save(&removed).await.unwrap();
+                host.service.approve(&hosted.session.id).await.unwrap();
+            }
+            let failed = until(|| host.service.get(&hosted.session.id), &[PairingState::Failed]).await;
+            assert_eq!(failed.session.error_code.as_deref(), Some("pairing_device_removed"), "{known_as}");
+            let told = until(|| guest.service.get(&joined.session.id), &[PairingState::Failed]).await;
+            assert_eq!(told.session.error_code.as_deref(), Some("pairing_device_removed"), "{known_as}");
+            assert!(guest.vault.installed.lock().is_empty());
+            if known_as == "remembered_by_keys_message" {
+                assert!(host.devices.item(&identity.device_id).is_none());
+            } else {
+                assert_eq!(host.devices.item(&identity.device_id), Some(removed), "pairing never clears removed_at");
+            }
+        }
+    }
+
+    fn pinned_header(keyring: &bento_domain::security::VaultKeyring) -> String {
+        let crypto = FakeVaultCrypto;
+        let mut header = VaultHeader {
+            vault_id: LAYOUT_VAULT_ID.to_owned(),
+            created_at: Utc::now(),
+            layout: layout(),
+            current_epoch: keyring.current_epoch,
+            recovery: crypto.wrap_for_recovery(keyring, &crypto.generate_recovery_code()).unwrap(),
+            snapshot: None,
+            mac: None,
+        };
+        header.mac = Some(crypto.header_mac(keyring, &header.canonical_unsigned_bytes()).unwrap());
+        header.to_json()
+    }
+
+    #[tokio::test]
+    async fn sync_channel_fallback_pairs_after_both_sides_confirm() {
+        let relay = Arc::new(MemoryRelay::default());
+        let host_keyring = keyring();
+        let host = make_unit_device(
+            Arc::clone(&relay),
+            UnitDeviceOptions { keyring: Some(host_keyring.clone()), ..UnitDeviceOptions::default() },
+        );
+        *host.transport.header_text.lock() = Some(pinned_header(&host_keyring));
+        let guest = make_unit_device(
+            Arc::clone(&relay),
+            UnitDeviceOptions {
+                transport: Some(Arc::clone(&host.transport)),
+                name: "Nuevo · Linux".to_owned(),
+                ..UnitDeviceOptions::default()
+            },
+        );
+
+        let requested = guest.service.request_access().await.unwrap();
+        assert_eq!(requested.session.transport, PairingTransport::Telegram);
+        let requests = host.service.list_requests().await.unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].device_name, "Nuevo · Linux");
+
+        host.service.review_request(&requests[0].id).await.unwrap();
+        let host_session_id = host.service.core.request_session(&requests[0].id).unwrap().id.clone();
+        let host_view = until(|| host.service.get(&host_session_id), &[PairingState::AwaitingApproval]).await;
+        let guest_view = until(|| guest.service.get(&requested.session.id), &[PairingState::AwaitingApproval]).await;
+        assert_eq!(host_view.session.sas, guest_view.session.sas, "both devices show the same emojis");
+
+        host.service.approve_request(&requests[0].id).await.unwrap();
+        until(|| host.service.get(&host_view.session.id), &[PairingState::Completed]).await;
+        assert!(guest.vault.installed.lock().is_empty(), "no grant is opened before the user confirms");
+        guest.service.confirm(&requested.session.id).await.unwrap();
+        until(|| guest.service.get(&requested.session.id), &[PairingState::Completed]).await;
+        assert_eq!(guest.vault.keyring(), Some(host_keyring));
+        assert!(host.service.list_requests().await.unwrap().is_empty());
+        assert!(!host.transport.deleted.lock().is_empty(), "the guest cleans up its pairing messages");
+    }
+
+    #[tokio::test]
+    async fn sync_channel_requests_can_be_rejected_without_review() {
+        let relay = Arc::new(MemoryRelay::default());
+        let host_keyring = keyring();
+        let host = make_unit_device(
+            Arc::clone(&relay),
+            UnitDeviceOptions { keyring: Some(host_keyring.clone()), ..UnitDeviceOptions::default() },
+        );
+        *host.transport.header_text.lock() = Some(pinned_header(&host_keyring));
+        let guest = make_unit_device(
+            Arc::clone(&relay),
+            UnitDeviceOptions { transport: Some(Arc::clone(&host.transport)), ..UnitDeviceOptions::default() },
+        );
+        let requested = guest.service.request_access().await.unwrap();
+        let requests = host.service.list_requests().await.unwrap();
+        let rejected = host.service.reject_request(&requests[0].id).await.unwrap();
+        assert_eq!(rejected.session.state, PairingState::Rejected);
+        until(|| guest.service.get(&requested.session.id), &[PairingState::Rejected]).await;
+        assert_eq!(
+            host.service.reject_request("r_unknown_request_id").await.unwrap_err().code,
+            "pairing_request_not_found"
+        );
+    }
+
+    #[tokio::test]
+    async fn signed_out_guests_cannot_request_access() {
+        let guest = make_unit_device(
+            Arc::new(MemoryRelay::default()),
+            UnitDeviceOptions { authorized: false, ..UnitDeviceOptions::default() },
+        );
+        assert_eq!(guest.service.request_access().await.unwrap_err().code, "telegram_not_authorized");
     }
 }

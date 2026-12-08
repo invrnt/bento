@@ -12,3 +12,8 @@ pub mod mappers;
 pub mod pagination;
 pub mod photo_details;
 pub mod thumbnail_packs;
+
+pub use albums::SQLiteAlbumRepository;
+pub use asset_sources::SqlAssetSourceRepository;
+pub use assets::SQLiteAssetRepository;
+pub use folders::SQLiteFolderRepository;

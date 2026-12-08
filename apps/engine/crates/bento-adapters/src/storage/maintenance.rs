@@ -12,7 +12,7 @@ use bento_ports::storage_maintenance::{
 };
 
 use super::to_thread;
-use crate::backup::sql::sql_err;
+use crate::backup::sql::{DbExt, sql_err};
 use crate::db::Database;
 
 pub struct SQLiteStorageInventory {
@@ -25,7 +25,7 @@ impl SQLiteStorageInventory {
     }
 
     pub async fn summarize(&self) -> Result<StorageInventory, DomainError> {
-        let counts: Vec<(String, i64)> = self.db.with_conn(|conn| {
+        let counts: Vec<(String, i64)> = self.db.read(|conn| {
             let mut statement =
                 conn.prepare("SELECT backend, COUNT(*) FROM blob_refs GROUP BY backend").map_err(sql_err)?;
             let rows = statement

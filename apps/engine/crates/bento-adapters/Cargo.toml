@@ -7,6 +7,11 @@ publish = false
 autobins = false
 
 [dependencies]
+tar = { workspace = true }
+zip = { workspace = true }
+flate2 = { workspace = true }
+sha1 = { workspace = true }
+encoding_rs = { workspace = true }
 bento-domain = { path = "../bento-domain" }
 bento-ports = { path = "../bento-ports" }
 serde = { workspace = true }
@@ -36,6 +41,7 @@ aes-gcm = { workspace = true }
 x25519-dalek = { workspace = true }
 spake2 = { workspace = true }
 rand = { workspace = true }
+rand_core_06 = { workspace = true }
 rusqlite = { workspace = true }
 sqlite-vec = { workspace = true }
 image = { workspace = true }

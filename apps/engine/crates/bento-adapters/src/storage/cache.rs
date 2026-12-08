@@ -22,7 +22,7 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension};
 
 use super::{is_relative_to, resolve_path, to_thread};
-use crate::backup::sql::{placeholders, req_time, sql_err, text_values, to_db_time};
+use crate::backup::sql::{DbExt, db_err, placeholders, req_time, sql_err, text_values, to_db_time};
 use crate::db::Database;
 
 pub const EVICTABLE_KINDS: [BlobKind; 1] = [BlobKind::Original];
@@ -95,20 +95,24 @@ impl SQLiteBlobCache {
     pub async fn register(&self, blob_id: &str, path: &Path, size_bytes: i64) -> Result<(), DomainError> {
         let resolved = resolve_path(path);
         if !self.is_managed(&resolved) {
-            return Err(DomainError::validation_failed("Cache entries must live inside the data directory"));
+            return Err(DomainError::validation_failed("Cache entries must live inside the data directory", None));
         }
         let now = to_db_time(&self.clock.now());
         let path_text = path_string(&resolved);
         let blob_id = blob_id.to_owned();
-        self.db.transaction(move |conn| {
-            conn.execute(
-                "INSERT INTO cache_entries (blob_ref_id, path, size_bytes, last_accessed_at, pinned) \
-                 VALUES (?1, ?2, ?3, ?4, 0) ON CONFLICT(blob_ref_id) DO UPDATE SET path = excluded.path, \
-                 size_bytes = excluded.size_bytes, last_accessed_at = excluded.last_accessed_at",
-                rusqlite::params![blob_id, path_text, size_bytes, now],
-            )
-            .map_err(sql_err)?;
-            Ok(())
+        self.db.write(move |session| {
+            // `merge` without `pinned`: an update keeps the pin, an insert gets the default.
+            session
+                .upsert(
+                    "cache_entries",
+                    &[
+                        ("blob_ref_id", Value::Text(blob_id)),
+                        ("path", Value::Text(path_text)),
+                        ("size_bytes", Value::Integer(size_bytes)),
+                        ("last_accessed_at", Value::Text(now)),
+                    ],
+                )
+                .map_err(db_err)
         })
     }
 
@@ -119,7 +123,7 @@ impl SQLiteBlobCache {
 
     pub fn lookup_sync(&self, blob_id: &str, touch: bool) -> Result<Option<PathBuf>, DomainError> {
         let now = to_db_time(&self.clock.now());
-        self.db.transaction(|conn| {
+        self.db.write(|conn| {
             let stored: Option<String> = conn
                 .query_row("SELECT path FROM cache_entries WHERE blob_ref_id = ?", [blob_id], |row| row.get(0))
                 .optional()
@@ -129,12 +133,12 @@ impl SQLiteBlobCache {
             };
             let path = PathBuf::from(stored);
             if !self.is_managed(&path) || !path.is_file() {
-                conn.execute("DELETE FROM cache_entries WHERE blob_ref_id = ?", [blob_id]).map_err(sql_err)?;
+                conn.delete_where("cache_entries", "blob_ref_id = ?", &[Value::Text(blob_id.to_owned())])
+                    .map_err(db_err)?;
                 return Ok(None);
             }
             if touch {
-                conn.execute("UPDATE cache_entries SET last_accessed_at = ?1 WHERE blob_ref_id = ?2", rusqlite::params![now, blob_id])
-                    .map_err(sql_err)?;
+                touch_entry(conn, blob_id, &now)?;
             }
             Ok(Some(path))
         })
@@ -142,11 +146,7 @@ impl SQLiteBlobCache {
 
     pub async fn touch(&self, blob_id: &str) -> Result<(), DomainError> {
         let now = to_db_time(&self.clock.now());
-        self.db.transaction(|conn| {
-            conn.execute("UPDATE cache_entries SET last_accessed_at = ?1 WHERE blob_ref_id = ?2", rusqlite::params![now, blob_id])
-                .map_err(sql_err)?;
-            Ok(())
-        })
+        self.db.write(|conn| touch_entry(conn, blob_id, &now))
     }
 
     /// Protect a blob being read in this process from eviction (until the returned guard is dropped).
@@ -157,7 +157,7 @@ impl SQLiteBlobCache {
 
     pub async fn release_local_copy(&self, path: &Path, exclude_blob_ids: &[String]) -> Result<bool, DomainError> {
         let resolved = resolve_path(path);
-        let in_use = self.db.transaction(|conn| {
+        let in_use = self.db.write(|conn| {
             Ok(!self.is_managed(&resolved) || self.path_in_use(conn, &resolved, exclude_blob_ids)?)
         })?;
         if in_use {
@@ -171,11 +171,15 @@ impl SQLiteBlobCache {
         if blob_ids.is_empty() {
             return Ok(0);
         }
-        let deletable = self.db.transaction(|conn| {
+        let deletable = self.db.write(|conn| {
             let sql = format!("SELECT path FROM cache_entries WHERE blob_ref_id IN ({})", placeholders(blob_ids.len()));
             let paths = query_strings(conn, &sql, &text_values(blob_ids))?;
-            let sql = format!("DELETE FROM cache_entries WHERE blob_ref_id IN ({})", placeholders(blob_ids.len()));
-            conn.execute(&sql, rusqlite::params_from_iter(text_values(blob_ids).iter())).map_err(sql_err)?;
+            conn.delete_where(
+                "cache_entries",
+                &format!("blob_ref_id IN ({})", placeholders(blob_ids.len())),
+                &text_values(blob_ids),
+            )
+            .map_err(db_err)?;
             let mut deletable = Vec::new();
             for path in paths.into_iter().map(PathBuf::from) {
                 if self.is_managed(&path) && !self.path_in_use(conn, &path, blob_ids)? {
@@ -192,21 +196,26 @@ impl SQLiteBlobCache {
     }
 
     pub async fn evictable_usage(&self) -> Result<CacheUsage, DomainError> {
-        self.db.with_conn(|conn| evictable_usage(conn))
+        self.db.read(|conn| evictable_usage(conn))
     }
 
     /// Pin (or unpin) a cached blob; false when it is not in the cache (yet).
     pub async fn set_pinned(&self, blob_id: &str, pinned: bool) -> Result<bool, DomainError> {
-        self.db.transaction(|conn| {
+        self.db.write(|conn| {
             let changed = conn
-                .execute("UPDATE cache_entries SET pinned = ?1 WHERE blob_ref_id = ?2", rusqlite::params![pinned, blob_id])
-                .map_err(sql_err)?;
+                .update_where(
+                    "cache_entries",
+                    &[("pinned", Value::Integer(i64::from(pinned)))],
+                    "blob_ref_id = ?",
+                    &[Value::Text(blob_id.to_owned())],
+                )
+                .map_err(db_err)?;
             Ok(changed > 0)
         })
     }
 
     pub async fn is_pinned(&self, blob_id: &str) -> Result<bool, DomainError> {
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             let pinned: Option<bool> = conn
                 .query_row("SELECT pinned FROM cache_entries WHERE blob_ref_id = ?", [blob_id], |row| row.get(0))
                 .optional()
@@ -216,7 +225,7 @@ impl SQLiteBlobCache {
     }
 
     pub async fn pinned_usage(&self) -> Result<CacheUsage, DomainError> {
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             conn.query_row(
                 "SELECT COALESCE(SUM(size_bytes), 0), COUNT(*) FROM cache_entries WHERE pinned = 1",
                 [],
@@ -237,7 +246,7 @@ impl SQLiteBlobCache {
     pub async fn evict(&self, max_bytes: Option<i64>) -> Result<CacheReclaimResult, DomainError> {
         let now = self.clock.now();
         let cutoff = now - self.grace;
-        let (freed, deleted, skipped_recent, to_delete) = self.db.transaction(|conn| {
+        let (freed, deleted, skipped_recent, to_delete) = self.db.write(|conn| {
             let mut freed: i64 = 0;
             let mut deleted: i64 = 0;
             let mut skipped_recent: i64 = 0;
@@ -257,7 +266,7 @@ impl SQLiteBlobCache {
                     .map_err(sql_err)?
             };
             for (blob_id, _) in &orphans {
-                conn.execute("DELETE FROM cache_entries WHERE blob_ref_id = ?", [blob_id]).map_err(sql_err)?;
+                conn.delete_where("cache_entries", "blob_ref_id = ?", &[Value::Text(blob_id.clone())]).map_err(db_err)?;
             }
             for (blob_id, path) in &orphans {
                 let path = PathBuf::from(path);
@@ -322,8 +331,8 @@ impl SQLiteBlobCache {
                 if self.path_in_use(conn, &path, std::slice::from_ref(&entry.blob_ref_id))? {
                     continue;
                 }
-                conn.execute("DELETE FROM cache_entries WHERE blob_ref_id = ?", [&entry.blob_ref_id])
-                    .map_err(sql_err)?;
+                conn.delete_where("cache_entries", "blob_ref_id = ?", &[Value::Text(entry.blob_ref_id.clone())])
+                    .map_err(db_err)?;
                 total -= entry.size_bytes;
                 freed += entry.size_bytes;
                 deleted += 1;
@@ -421,6 +430,18 @@ fn assets_with_pending_processing(conn: &Connection) -> Result<HashSet<String>, 
     let mut params = text_values(&types);
     params.extend(text_values(&statuses));
     Ok(query_strings(conn, &sql, &params)?.into_iter().collect())
+}
+
+fn touch_entry(session: &mut crate::db::Session<'_>, blob_id: &str, now: &str) -> Result<(), DomainError> {
+    session
+        .update_where(
+            "cache_entries",
+            &[("last_accessed_at", Value::Text(now.to_owned()))],
+            "blob_ref_id = ?",
+            &[Value::Text(blob_id.to_owned())],
+        )
+        .map_err(db_err)?;
+    Ok(())
 }
 
 fn query_strings(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<String>, DomainError> {
@@ -578,7 +599,7 @@ mod tests {
         fn add_asset(&self, asset_id: &str, sha256: &str) {
             let at = to_db_time(&now());
             self.db
-                .transaction(|conn| {
+                .write(|conn| {
                     conn.execute(
                         "INSERT INTO assets (id, kind, mode, filename, original_filename, mime_type, size_bytes, \
                          sha256, processing_state, favorite, created_at, updated_at, placement, rotation, space_id) \
@@ -595,7 +616,7 @@ mod tests {
         fn add_ref(&self, id: &str, asset_id: &str, backend: StorageBackend, kind: BlobKind, key: &str, size: i64) {
             let at = to_db_time(&now());
             self.db
-                .transaction(|conn| {
+                .write(|conn| {
                     conn.execute(
                         "INSERT INTO blob_refs (id, asset_id, backend, kind, object_key, size_bytes, encryption_mode, \
                          format_version, created_at, space_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'none', 1, ?7, 'personal')",
@@ -661,7 +682,7 @@ mod tests {
         let at = to_db_time(&now());
         library
             .db
-            .transaction(|conn| {
+            .write(|conn| {
                 conn.execute(
                     "INSERT INTO jobs (id, type, status, priority, payload, attempts, max_attempts, abandoned, \
                      asset_id, created_at, updated_at) VALUES ('job_1', 'ocr', 'queued', 3, '{}', 0, 3, 0, \
@@ -699,7 +720,7 @@ mod tests {
         }
         let remaining: HashSet<String> = library
             .db
-            .with_conn(|conn| query_strings(conn, "SELECT blob_ref_id FROM cache_entries", &[]))
+            .read(|conn| query_strings(conn, "SELECT blob_ref_id FROM cache_entries", &[]))
             .unwrap()
             .into_iter()
             .collect();

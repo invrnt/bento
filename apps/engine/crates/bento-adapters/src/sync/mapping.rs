@@ -18,6 +18,7 @@ use serde_json::{Map, Value};
 
 use bento_domain::errors::DomainError;
 use bento_domain::sync::SyncEntity;
+use bento_domain::sync_codec::{py_float_repr, py_int, py_str};
 
 use super::records::sql_error;
 
@@ -84,7 +85,12 @@ impl TrackedModel {
 pub static FOLDER: TrackedModel = TrackedModel {
     entity: SyncEntity::Folder,
     table: "folders",
-    columns: &[("name", "name"), ("parent_id", "parent_id"), ("created_at", "created_at"), ("deleted_at", "deleted_at")],
+    columns: &[
+        ("name", "name"),
+        ("parent_id", "parent_id"),
+        ("created_at", "created_at"),
+        ("deleted_at", "deleted_at"),
+    ],
     identity_fields: &[],
     datetimes: &["created_at", "deleted_at"],
     key_fields: &[],
@@ -287,11 +293,8 @@ pub fn col_text(row: &Row, column: &str) -> Option<String> {
 
 pub fn entity_key(tracked: &TrackedModel, row: &Row) -> String {
     if !tracked.key_fields.is_empty() {
-        let parts: Vec<String> = tracked
-            .key_fields
-            .iter()
-            .map(|name| value_text(col(row, tracked.column(name).unwrap_or(name))))
-            .collect();
+        let parts: Vec<String> =
+            tracked.key_fields.iter().map(|name| value_text(col(row, tracked.column(name).unwrap_or(name)))).collect();
         return composite_key(&parts);
     }
     value_text(col(row, "id"))
@@ -397,7 +400,9 @@ pub fn from_wire(tracked: &TrackedModel, field: &str, value: &Value) -> Result<S
     if field == "exif" {
         return match value {
             Value::Null => Ok(SqlValue::Null),
-            Value::Object(_) => Ok(SqlValue::Text(serde_json::to_string(value).map_err(|err| err.to_string())?)),
+            Value::Object(_) => {
+                Ok(SqlValue::Text(crate::db::models::python_json_dumps(value, crate::db::models::PyJsonStyle::DEFAULT)))
+            }
             _ => Err("exif must be an object".to_owned()),
         };
     }
@@ -440,24 +445,9 @@ pub fn wire_float(value: &Value) -> Result<f64, String> {
     }
 }
 
-/// Python `int(text)` for base-10 strings: surrounding whitespace, a sign, digits with single `_` separators.
+/// Python `int(text)` for base-10 strings (whitespace, sign, `_` separators).
 pub fn parse_py_int(text: &str) -> Option<i64> {
-    let trimmed = text.trim();
-    let (negative, digits) = match trimmed.as_bytes().first() {
-        Some(b'-') => (true, &trimmed[1..]),
-        Some(b'+') => (false, &trimmed[1..]),
-        _ => (false, trimmed),
-    };
-    if digits.is_empty() || digits.starts_with('_') || digits.ends_with('_') || digits.contains("__") {
-        return None;
-    }
-    let cleaned: String = digits.chars().filter(|ch| *ch != '_').collect();
-    if cleaned.is_empty() || !cleaned.chars().all(|ch| ch.is_ascii_digit()) {
-        return None;
-    }
-    let magnitude: i128 = cleaned.parse().ok()?;
-    let signed = if negative { -magnitude } else { magnitude };
-    i64::try_from(signed).ok()
+    py_int(&Value::String(text.to_owned())).ok()
 }
 
 /// Python `_int_or_text`: an integer when the text parses as one, else the text.
@@ -472,37 +462,6 @@ pub fn int_or_text(value: &SqlValue) -> Value {
             }
         }
     }
-}
-
-/// Python `str(value)` of a JSON value (used where Python stringifies wire input).
-pub fn py_str(value: &Value) -> String {
-    match value {
-        Value::Null => "None".to_owned(),
-        Value::Bool(flag) => if *flag { "True" } else { "False" }.to_owned(),
-        Value::Number(number) => {
-            if let Some(int) = number.as_i64() {
-                int.to_string()
-            } else if let Some(int) = number.as_u64() {
-                int.to_string()
-            } else {
-                py_float_repr(number.as_f64().unwrap_or(0.0))
-            }
-        }
-        Value::String(text) => text.clone(),
-        other => other.to_string(),
-    }
-}
-
-/// Python `repr(float)` for the common cases (shortest round-trip digits, `.0` for integral values).
-pub fn py_float_repr(value: f64) -> String {
-    if value.is_nan() {
-        return "nan".to_owned();
-    }
-    if value.is_infinite() {
-        return if value > 0.0 { "inf" } else { "-inf" }.to_owned();
-    }
-    let text = format!("{value:?}");
-    if text.contains('e') || text.contains('.') || text.contains("inf") { text } else { format!("{text}.0") }
 }
 
 // Composite fields
@@ -609,13 +568,12 @@ pub fn format_datetime(value: &DateTime<Utc>) -> String {
 
 /// How SQLAlchemy stores `DateTime` on SQLite (naive UTC, always with microseconds).
 pub fn to_db_datetime(value: &DateTime<Utc>) -> String {
-    let micros = value.timestamp_subsec_micros().min(999_999);
-    format!("{}.{micros:06}", value.format("%Y-%m-%d %H:%M:%S"))
+    crate::db::models::format_datetime(value)
 }
 
 /// A stored timestamp (SQLAlchemy format, ISO-8601 with or without offset); naive values are UTC.
 pub fn parse_db_datetime(text: &str) -> Option<DateTime<Utc>> {
-    parse_iso_datetime(text)
+    crate::db::models::parse_datetime(text)
 }
 
 /// Python `datetime.fromisoformat` (3.11+) for the shapes Bento writes; naive values are UTC.
@@ -666,7 +624,9 @@ pub fn parse_datetime(value: &Value) -> Result<Option<DateTime<Utc>>, String> {
 pub fn same_value(tracked: &TrackedModel, field: &str, left: &SqlValue, right: &SqlValue) -> bool {
     if tracked.is_datetime(field) {
         let normalize = |value: &SqlValue| match value {
-            SqlValue::Text(text) => parse_db_datetime(text).map(|parsed| format_datetime(&parsed)).or(Some(text.clone())),
+            SqlValue::Text(text) => {
+                parse_db_datetime(text).map(|parsed| format_datetime(&parsed)).or(Some(text.clone()))
+            }
             SqlValue::Null => None,
             other => Some(value_text(other)),
         };
@@ -736,7 +696,10 @@ pub fn load_parts(conn: &Connection, blob_id: &str) -> Result<Vec<BlobPartRow>, 
 }
 
 /// Parts of many blob refs (blob id → parts in index order).
-pub fn load_parts_for(conn: &Connection, blob_ids: &[String]) -> Result<HashMap<String, Vec<BlobPartRow>>, DomainError> {
+pub fn load_parts_for(
+    conn: &Connection,
+    blob_ids: &[String],
+) -> Result<HashMap<String, Vec<BlobPartRow>>, DomainError> {
     let mut found: HashMap<String, Vec<BlobPartRow>> = HashMap::new();
     for chunk in blob_ids.chunks(500) {
         let placeholders = vec!["?"; chunk.len()].join(", ");
@@ -765,13 +728,15 @@ pub fn load_parts_for(conn: &Connection, blob_ids: &[String]) -> Result<HashMap<
 }
 
 /// Asset ids of thumbnail packs' entries (pack id → asset ids).
-pub fn load_pack_asset_ids(conn: &Connection, pack_ids: &[String]) -> Result<HashMap<String, Vec<String>>, DomainError> {
+pub fn load_pack_asset_ids(
+    conn: &Connection,
+    pack_ids: &[String],
+) -> Result<HashMap<String, Vec<String>>, DomainError> {
     let mut found: HashMap<String, Vec<String>> = HashMap::new();
     for chunk in pack_ids.chunks(500) {
         let placeholders = vec!["?"; chunk.len()].join(", ");
-        let sql = format!(
-            "SELECT pack_id, asset_id FROM {THUMBNAIL_PACK_ENTRIES_TABLE} WHERE pack_id IN ({placeholders})"
-        );
+        let sql =
+            format!("SELECT pack_id, asset_id FROM {THUMBNAIL_PACK_ENTRIES_TABLE} WHERE pack_id IN ({placeholders})");
         let mut statement = conn.prepare(&sql).map_err(sql_error)?;
         let rows = statement
             .query_map(rusqlite::params_from_iter(chunk.iter()), |row| {
@@ -798,7 +763,11 @@ pub fn table_exists(conn: &Connection, table: &str) -> Result<bool, DomainError>
 }
 
 pub fn model_fields(tracked: &TrackedModel, row: &Row) -> Map<String, Value> {
-    tracked.columns.iter().map(|(field, column)| ((*field).to_owned(), to_wire(tracked, field, col(row, column)))).collect()
+    tracked
+        .columns
+        .iter()
+        .map(|(field, column)| ((*field).to_owned(), to_wire(tracked, field, col(row, column))))
+        .collect()
 }
 
 /// Every synced field of a persisted row (initial publish, snapshots). `parts` and `pack_asset_ids` are the
@@ -904,10 +873,13 @@ mod tests {
                 {"index": 1, "channel_id": -1001, "message_id": 11, "size_bytes": 100},
             ])
         );
-        let back = parts_from_wire("blob_1", &json!([{"index": 0, "channel_id": -5, "message_id": 4, "size_bytes": 5}]))
-            .unwrap();
+        let back =
+            parts_from_wire("blob_1", &json!([{"index": 0, "channel_id": -5, "message_id": 4, "size_bytes": 5}]))
+                .unwrap();
         assert_eq!(back[0].channel_id, SqlValue::Text("-5".into()));
-        assert!(parts_from_wire("b", &json!([{"index": 1, "channel_id": 1, "message_id": 1, "size_bytes": 1}])).is_err());
+        assert!(
+            parts_from_wire("b", &json!([{"index": 1, "channel_id": 1, "message_id": 1, "size_bytes": 1}])).is_err()
+        );
         assert!(parts_from_wire("b", &json!({})).is_err());
     }
 

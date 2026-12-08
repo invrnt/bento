@@ -1,3 +1,5 @@
+//! The `bento` command-line interface (`product/cli.md`).
+
 fn main() {
-    // Wired in wave 1 by the CLI owner (port of `bento/interfaces/cli/main.py`).
+    std::process::exit(bento_cli::__main__::main());
 }

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::errors::DomainError;
-use crate::search::str_enum;
+use crate::str_enum;
 
 /// Local id of this person's own vault, the space every existing row belongs to.
 pub const PERSONAL_SPACE_ID: &str = "personal";

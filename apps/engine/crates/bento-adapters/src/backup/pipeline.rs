@@ -10,7 +10,7 @@ use rusqlite::OptionalExtension;
 use rusqlite::types::Value;
 
 use super::sql::{
-    JOB_COLUMNS, asset_metadata_from_row, get_blob_ref, job_from_row, placeholders, query_blob_refs, sql_err,
+    DbExt, JOB_COLUMNS, db_err, asset_metadata_from_row, get_blob_ref, job_from_row, placeholders, query_blob_refs, sql_err,
     text_values, to_db_time, update_job, upsert_blob_ref,
 };
 use crate::db::Database;
@@ -39,11 +39,11 @@ impl SQLitePipelineCatalog {
     }
 
     pub async fn get(&self, blob_id: &str) -> Result<Option<BlobRef>, DomainError> {
-        self.db.with_conn(|conn| get_blob_ref(conn, blob_id).map_err(sql_err))
+        self.db.read(|conn| get_blob_ref(conn, blob_id).map_err(sql_err))
     }
 
     pub async fn asset_metadata(&self, asset_id: &str) -> Result<Option<(AssetMetadata, bool)>, DomainError> {
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             conn.query_row("SELECT * FROM assets WHERE id = ?", [asset_id], asset_metadata_from_row)
                 .optional()
                 .map_err(sql_err)
@@ -51,7 +51,7 @@ impl SQLitePipelineCatalog {
     }
 
     pub async fn replace_with_remote(&self, local_blob_id: &str, remote: &BlobRef) -> Result<bool, DomainError> {
-        self.db.transaction(|conn| {
+        self.db.write(|conn| {
             let local: Option<(String, String)> = conn
                 .query_row("SELECT backend, created_at FROM blob_refs WHERE id = ?", [local_blob_id], |row| {
                     Ok((row.get(0)?, row.get(1)?))
@@ -64,17 +64,15 @@ impl SQLitePipelineCatalog {
             if backend != StorageBackend::Local.as_str() {
                 return Ok(false);
             }
-            upsert_blob_ref(conn, remote, &created_at).map_err(sql_err)?;
+            upsert_blob_ref(conn, remote, &created_at).map_err(db_err)?;
             if remote.id == local_blob_id {
                 return Ok(true);
             }
-            conn.execute(
-                "UPDATE thumbnails SET blob_ref_id = ?1 WHERE blob_ref_id = ?2",
-                rusqlite::params![remote.id, local_blob_id],
-            )
-            .map_err(sql_err)?;
-            conn.execute("DELETE FROM blob_parts WHERE blob_ref_id = ?", [local_blob_id]).map_err(sql_err)?;
-            conn.execute("DELETE FROM blob_refs WHERE id = ?", [local_blob_id]).map_err(sql_err)?;
+            let local = [Value::Text(local_blob_id.to_owned())];
+            conn.update_where("thumbnails", &[("blob_ref_id", Value::Text(remote.id.clone()))], "blob_ref_id = ?", &local)
+                .map_err(db_err)?;
+            conn.delete_where("blob_parts", "blob_ref_id = ?", &local).map_err(db_err)?;
+            conn.delete_where("blob_refs", "id = ?", &local).map_err(db_err)?;
             Ok(true)
         })
     }
@@ -88,7 +86,7 @@ impl SQLitePipelineCatalog {
         let mut params = vec![Value::Text(JobType::RemoteUpload.as_str().to_owned())];
         params.extend(status_values(&ACTIVE_JOB_STATUSES));
         params.push(Value::Text(blob_id.to_owned()));
-        self.db.with_conn(|conn| {
+        self.db.read(|conn| {
             let count: i64 = conn
                 .query_row(&sql, rusqlite::params_from_iter(params.iter()), |row| row.get(0))
                 .map_err(sql_err)?;
@@ -118,7 +116,7 @@ impl SQLitePipelineCatalog {
         params.push(Value::Text(BlobKind::Thumbnail.as_str().to_owned()));
         params.push(Value::Text(BlobKind::Original.as_str().to_owned()));
         params.push(Value::Integer(limit.max(1)));
-        self.db.with_conn(|conn| query_blob_refs(conn, &from_where, &params).map_err(sql_err))
+        self.db.read(|conn| query_blob_refs(conn, &from_where, &params).map_err(sql_err))
     }
 
     pub async fn claim_pending_uploads(
@@ -151,7 +149,7 @@ impl SQLitePipelineCatalog {
         ];
         params.extend(text_values(&kind_names));
         params.push(Value::Integer(limit));
-        self.db.transaction(|conn| {
+        self.db.write(|conn| {
             let jobs = {
                 let mut statement = conn.prepare(&sql).map_err(sql_err)?;
                 statement
@@ -163,7 +161,7 @@ impl SQLitePipelineCatalog {
             let mut claimed = Vec::with_capacity(jobs.len());
             for job in jobs {
                 let job = job.claim(worker_id, now)?;
-                update_job(conn, &job).map_err(sql_err)?;
+                update_job(conn, &job).map_err(db_err)?;
                 claimed.push(job);
             }
             Ok(claimed)

@@ -15,7 +15,8 @@ use bento_domain::sync::{Hlc, MAX_CLOCK_SKEW_MS, SyncEntity, SyncOpKind, SyncOpe
 use bento_domain::sync_state::{CAPTURE, LAST_HLC, is_space_scoped};
 use bento_domain::vault::canonical_json;
 
-use crate::db::Database;
+use crate::db::engine::{Database, DbError};
+use crate::db::models::{PyJsonStyle, python_json_dumps};
 
 use super::mapping::to_db_datetime;
 
@@ -47,7 +48,7 @@ pub fn system_now_fn() -> Now {
 // Errors and transaction helpers shared by the sync adapters
 
 fn error(code: &str, message: impl Into<String>) -> DomainError {
-    DomainError { code: code.to_owned(), message: message.into(), details: Map::new() }
+    DomainError::simple(code, message)
 }
 
 /// A SQLite failure as a domain error (never carries row values).
@@ -56,22 +57,19 @@ pub(crate) fn sql_error(err: rusqlite::Error) -> DomainError {
 }
 
 pub(crate) fn validation_failed(message: impl Into<String>) -> DomainError {
-    error("validation_failed", message)
+    DomainError::validation_failed(message, None)
 }
 
 pub(crate) fn internal_error(message: impl Into<String>) -> DomainError {
     error("internal_error", message)
 }
 
-/// `session_scope`: run `f` in one committed transaction of `db`.
+/// `session_scope`: run `f` in one committed transaction of `db` (raw SQL: never captured).
 pub(crate) fn session_scope<T>(
     db: &Database,
     f: impl FnOnce(&Connection) -> Result<T, DomainError>,
 ) -> Result<T, DomainError> {
-    db.transaction(|tx| {
-        let conn: &Connection = &*tx;
-        f(conn)
-    })
+    db.transaction(|session| f(session.conn()).map_err(DbError::from)).map_err(DomainError::from)
 }
 
 /// Run blocking database work off the async runtime (Python awaited these calls inline).
@@ -352,7 +350,8 @@ impl<'c> OpWriter<'c> {
 
     pub fn write(&mut self, operation: &SyncOperation, space_id: &str) -> Result<(), DomainError> {
         let now = to_db_datetime(&(self.now)());
-        let fields_json = serde_json::to_string(&operation.fields).map_err(|err| internal_error(err.to_string()))?;
+        // What SQLAlchemy's JSON column writes (`json.dumps` defaults).
+        let fields_json = python_json_dumps(&Value::Object(operation.fields.clone()), PyJsonStyle::DEFAULT);
         let entity = operation.entity.as_str();
         self.conn
             .execute(
@@ -469,7 +468,7 @@ pub fn load_field_clocks(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sync::test_support::{memory_db, set_capture, NOW};
+    use crate::sync::test_support::{memory_db, NOW};
     use std::sync::Mutex;
 
     #[test]
@@ -487,7 +486,6 @@ mod tests {
     #[test]
     fn device_hlc_is_monotonic_across_restarts_and_clock_regressions() {
         let conn = memory_db();
-        set_capture(&conn, "dev_local");
         let times = Arc::new(Mutex::new(vec![5_000_i64, 5_000, 4_000, 3_000, 9_000].into_iter()));
         let clock = {
             let times = times.clone();

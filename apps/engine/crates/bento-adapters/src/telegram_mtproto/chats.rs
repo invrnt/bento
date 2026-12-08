@@ -1,1 +1,290 @@
-//! Port of `bento/adapters/telegram_mtproto/chats.py`. Owner: see docs/architecture/rust-migration.md.
+//! Port of `bento/adapters/telegram_mtproto/chats.py`.
+//!
+//! `TelegramChatsPort` over MTProto: chats the person may pick for sharing and import.
+//!
+//! Bento's own vault channels are never offered, and nothing is read from or sent to a chat the person did not
+//! pick.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use grammers_tl_types as tl;
+
+use bento_domain::errors::DomainError;
+use bento_domain::telegram::{TelegramChat, TelegramChatKind, TelegramMediaItem, TelegramMediaKind};
+use bento_domain::vault::{VAULT_TITLE_PREFIX, parse_channel_marker};
+use bento_ports::telegram::TelegramChatsPort;
+
+use super::client::MtprotoClient;
+use super::errors::MtprotoError;
+use super::media::message_media;
+use super::messages::{
+    DialogEntity, DialogInfo, HISTORY_BATCH, RawMessage, full_channel, guess_mime_type, history_page, iter_dialogs,
+    search_page, send_document, timestamp,
+};
+use super::session::MtprotoSession;
+use super::transport::{DownloadTarget, download_message};
+use super::upload::{PARALLEL_PARTS, upload_input_file};
+
+pub const SAVED_MESSAGES_TITLE: &str = "Saved Messages";
+pub const MAX_CAPTION_CHARS: usize = 1024;
+pub const DIALOG_SCAN_LIMIT: usize = 300;
+
+/// `"all"` plus every media kind.
+pub fn is_media_filter(kind: &str) -> bool {
+    kind == "all" || TelegramMediaKind::ALL.iter().any(|known| known.as_str() == kind)
+}
+
+/// Server-side `messages.search` filter of a media kind (`None` for `"all"`).
+pub fn server_filter(kind: &str) -> Option<tl::enums::MessagesFilter> {
+    let kind = TelegramMediaKind::ALL.iter().find(|known| known.as_str() == kind)?;
+    Some(match kind {
+        TelegramMediaKind::Photo => tl::enums::MessagesFilter::InputMessagesFilterPhotos,
+        TelegramMediaKind::Video => tl::enums::MessagesFilter::InputMessagesFilterVideo,
+        TelegramMediaKind::Audio => tl::enums::MessagesFilter::InputMessagesFilterMusic,
+        TelegramMediaKind::Document => tl::enums::MessagesFilter::InputMessagesFilterDocument,
+    })
+}
+
+/// Messages scanned without a server filter (filtering happens locally then).
+pub fn scan_cap(kind: &str, wanted: usize) -> Option<usize> {
+    if server_filter(kind).is_some() { None } else { Some((wanted * 10).max(600)) }
+}
+
+pub struct MtprotoTelegramChats {
+    session: Arc<MtprotoSession>,
+}
+
+impl MtprotoTelegramChats {
+    pub fn new(session: Arc<MtprotoSession>) -> Self {
+        Self { session }
+    }
+
+    async fn chat(&self, client: &MtprotoClient, dialog: &DialogInfo) -> Result<Option<TelegramChat>, MtprotoError> {
+        let peer_id = dialog.id;
+        if let Some(peer) = &dialog.input_peer {
+            self.session.remember_peer(peer_id, peer.clone());
+        }
+        let titled = |kind| TelegramChat { id: peer_id, title: dialog.name.clone(), kind };
+        Ok(match &dialog.entity {
+            DialogEntity::User { is_self: true } => Some(TelegramChat {
+                id: peer_id,
+                title: SAVED_MESSAGES_TITLE.to_string(),
+                kind: TelegramChatKind::Saved,
+            }),
+            DialogEntity::User { is_self: false } => Some(titled(TelegramChatKind::User)),
+            DialogEntity::Channel { broadcast: true, creator, title } => {
+                if *creator
+                    && title.starts_with(VAULT_TITLE_PREFIX)
+                    && let Some(peer) = &dialog.input_peer
+                {
+                    let full = full_channel(client, peer).await?;
+                    if parse_channel_marker(&full.about).is_some() {
+                        return Ok(None);
+                    }
+                }
+                Some(titled(TelegramChatKind::Channel))
+            }
+            DialogEntity::Channel { broadcast: false, .. } | DialogEntity::Chat => Some(titled(TelegramChatKind::Group)),
+            DialogEntity::Other => None,
+        })
+    }
+
+    async fn scan_chats(
+        &self,
+        client: &MtprotoClient,
+        needle: &str,
+        wanted: usize,
+    ) -> Result<Vec<TelegramChat>, MtprotoError> {
+        let mut saved: Vec<TelegramChat> = Vec::new();
+        let mut others: Vec<TelegramChat> = Vec::new();
+        for dialog in iter_dialogs(client, Some(DIALOG_SCAN_LIMIT)).await? {
+            let Some(chat) = self.chat(client, &dialog).await? else { continue };
+            if !casefold(&chat.title).contains(needle) {
+                continue;
+            }
+            if chat.kind == TelegramChatKind::Saved {
+                saved.push(chat);
+            } else {
+                others.push(chat);
+            }
+            if saved.len() + others.len() >= wanted && !saved.is_empty() {
+                break;
+            }
+        }
+        if saved.is_empty()
+            && casefold(SAVED_MESSAGES_TITLE).contains(needle)
+            && let Some(me) = client.get_me().await?
+        {
+            saved.push(TelegramChat {
+                id: me.id,
+                title: SAVED_MESSAGES_TITLE.to_string(),
+                kind: TelegramChatKind::Saved,
+            });
+        }
+        saved.extend(others);
+        saved.truncate(wanted);
+        Ok(saved)
+    }
+}
+
+#[async_trait]
+impl TelegramChatsPort for MtprotoTelegramChats {
+    async fn list_chats(&self, query: Option<&str>, limit: i64) -> Result<Vec<TelegramChat>, DomainError> {
+        let needle = casefold(query.unwrap_or("").trim());
+        let wanted = limit.max(0) as usize;
+        let needle = needle.as_str();
+        self.session.call(|client| async move { self.scan_chats(&client, needle, wanted).await }).await
+    }
+
+    async fn send_file(
+        &self,
+        chat_id: i64,
+        source: &Path,
+        filename: &str,
+        caption: Option<&str>,
+    ) -> Result<(), DomainError> {
+        if let Some(caption) = caption
+            && caption.chars().count() > MAX_CAPTION_CHARS
+        {
+            return Err(DomainError::validation_failed(
+                "Caption is too long",
+                bento_domain::details! {"max_length" => MAX_CAPTION_CHARS},
+            ));
+        }
+        let mime_type = guess_mime_type(filename).unwrap_or_else(|| "application/octet-stream".to_string());
+        let session = &self.session;
+        let mime_type = mime_type.as_str();
+        self.session
+            .call(|client| async move {
+                let peer = session.input_peer(&client, chat_id).await?;
+                let _slot = session.transfers.upload_slot().await;
+                let handle = upload_input_file(&client, source, Some(filename), PARALLEL_PARTS, None).await?;
+                send_document(&client, &peer, handle, filename, mime_type, caption.unwrap_or(""), false).await?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// Newest first, older than `before_message_id`.
+    async fn list_media(
+        &self,
+        chat_id: i64,
+        before_message_id: Option<i64>,
+        limit: i64,
+        kind: &str,
+    ) -> Result<Vec<TelegramMediaItem>, DomainError> {
+        if !is_media_filter(kind) {
+            return Err(DomainError::validation_failed(
+                "Unknown media kind",
+                bento_domain::details! {"kind" => kind},
+            ));
+        }
+        let wanted = limit.max(0) as usize;
+        let cap = scan_cap(kind, wanted);
+        let session = &self.session;
+        self.session
+            .call(|client| async move {
+                let peer = session.input_peer(&client, chat_id).await?;
+                let mut items = Vec::new();
+                if wanted == 0 {
+                    return Ok(items);
+                }
+                let mut offset_id = before_message_id.unwrap_or(0) as i32;
+                let mut scanned = 0usize;
+                loop {
+                    let batch = match cap {
+                        Some(cap) => (cap - scanned).min(HISTORY_BATCH as usize),
+                        None => HISTORY_BATCH as usize,
+                    } as i32;
+                    if batch <= 0 {
+                        return Ok(items);
+                    }
+                    let page: Vec<RawMessage> = match server_filter(kind) {
+                        Some(filter) => search_page(&client, &peer, filter, offset_id, batch).await?,
+                        None => history_page(&client, &peer, offset_id, 0, batch, 0).await?,
+                    };
+                    let received = page.len();
+                    scanned += received;
+                    for message in &page {
+                        offset_id = message.id();
+                        let Some(media) = message_media(Some(message)) else { continue };
+                        if kind != "all" && media.kind.as_str() != kind {
+                            continue;
+                        }
+                        items.push(TelegramMediaItem {
+                            chat_id,
+                            message_id: i64::from(message.id()),
+                            kind: media.kind,
+                            filename: media.filename,
+                            mime_type: media.mime_type,
+                            size_bytes: media.size_bytes,
+                            date: timestamp(message.date()),
+                        });
+                        if items.len() >= wanted {
+                            return Ok(items);
+                        }
+                    }
+                    if received < batch as usize {
+                        return Ok(items);
+                    }
+                }
+            })
+            .await
+    }
+
+    async fn download_media(&self, chat_id: i64, message_id: i64, destination: &Path) -> Result<PathBuf, DomainError> {
+        let session = &self.session;
+        self.session
+            .call(|client| async move {
+                let peer = session.input_peer(&client, chat_id).await?;
+                let _slot = session.transfers.download_slot().await;
+                download_message(
+                    &client,
+                    &peer,
+                    message_id as i32,
+                    DownloadTarget::Path(destination.to_path_buf()),
+                    None,
+                    false,
+                )
+                .await?;
+                Ok(destination.to_path_buf())
+            })
+            .await
+    }
+}
+
+/// Python `str.casefold` for the titles Bento compares (lowercase covers the scripts that matter here).
+fn casefold(text: &str) -> String {
+    text.to_lowercase().replace('ß', "ss")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media_filters_cover_all_and_every_kind() {
+        assert!(is_media_filter("all"));
+        assert!(is_media_filter("photo"));
+        assert!(is_media_filter("document"));
+        assert!(!is_media_filter("sticker"));
+    }
+
+    #[test]
+    fn server_filters_skip_the_local_scan_cap() {
+        assert!(matches!(server_filter("photo"), Some(tl::enums::MessagesFilter::InputMessagesFilterPhotos)));
+        assert!(matches!(server_filter("audio"), Some(tl::enums::MessagesFilter::InputMessagesFilterMusic)));
+        assert!(server_filter("all").is_none());
+        assert_eq!(scan_cap("photo", 60), None);
+        assert_eq!(scan_cap("all", 30), Some(600));
+        assert_eq!(scan_cap("all", 100), Some(1000));
+    }
+
+    #[test]
+    fn casefold_matches_python_for_titles() {
+        assert_eq!(casefold("Saved Messages"), "saved messages");
+        assert_eq!(casefold("Straße"), "strasse");
+    }
+}

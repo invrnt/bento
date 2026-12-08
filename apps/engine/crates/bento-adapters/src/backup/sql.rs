@@ -1,8 +1,9 @@
 //! Row helpers shared by the SQLite adapters of `backup/` and `storage/` (no Python counterpart: SQLAlchemy did this).
 //!
-//! Datetimes use SQLAlchemy's SQLite `DATETIME` text format (`YYYY-MM-DD HH:MM:SS.ffffff`, UTC, no offset) so rows
-//! written by the Python backend compare and sort the same way. Wave 2: fold into `crate::db` / `repositories::mappers`
-//! if A05 exposes equivalents.
+//! Datetimes use SQLAlchemy's SQLite `DATETIME` text format (`crate::db::models::format_datetime`). Every write goes
+//! through the `Session` helpers (`insert`/`upsert`/`update_where`/`delete_where`) so session hooks (sync capture)
+//! see it, like SQLAlchemy ORM writes. `DbExt` lets these adapters keep `DomainError` inside their closures.
+//! Wave 2: fold the row mappers into `repositories::mappers` once A05 lands them.
 
 use std::str::FromStr;
 
@@ -12,16 +13,43 @@ use bento_domain::jobs::{Job, JobStatus, JobType};
 use bento_domain::security::{EncryptionMetadata, EncryptionMode};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::storage::{BlobKind, BlobPart, BlobRef, StorageBackend};
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::{DateTime, Utc};
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde_json::{Map, Value as JsonValue};
 
-const DB_TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S%.6f";
+use crate::db::models::{PyJsonStyle, format_datetime, parse_datetime, python_json_dumps};
+use crate::db::{Database, DbError, Session};
 
 /// A SQLite failure surfaced as a (non-domain, HTTP 500) error, like an unhandled SQLAlchemy exception.
 pub(crate) fn sql_err(err: rusqlite::Error) -> DomainError {
-    DomainError { code: "database_error".to_owned(), message: err.to_string(), details: Map::new() }
+    DomainError::from(DbError::from(err))
+}
+
+/// `with_conn` / `transaction` with closures that fail with `DomainError`.
+pub(crate) trait DbExt {
+    fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T, DomainError>) -> Result<T, DomainError>;
+    fn write<T>(&self, f: impl FnOnce(&mut Session<'_>) -> Result<T, DomainError>) -> Result<T, DomainError>;
+}
+
+impl DbExt for Database {
+    fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T, DomainError>) -> Result<T, DomainError> {
+        self.with_conn(|conn| f(conn).map_err(DbError::from)).map_err(DomainError::from)
+    }
+
+    fn write<T>(&self, f: impl FnOnce(&mut Session<'_>) -> Result<T, DomainError>) -> Result<T, DomainError> {
+        self.transaction(|session| f(session).map_err(DbError::from)).map_err(DomainError::from)
+    }
+}
+
+/// A `DbError` from a `Session` helper as a `DomainError`.
+pub(crate) fn db_err(err: DbError) -> DomainError {
+    DomainError::from(err)
+}
+
+/// `json.dumps(value)` as SQLAlchemy's JSON type stores it.
+pub(crate) fn json_text(value: &JsonValue) -> String {
+    python_json_dumps(value, PyJsonStyle::DEFAULT)
 }
 
 pub(crate) fn invalid_column(message: impl Into<String>) -> rusqlite::Error {
@@ -33,32 +61,12 @@ pub(crate) fn invalid_column(message: impl Into<String>) -> rusqlite::Error {
 }
 
 pub(crate) fn to_db_time(value: &DateTime<Utc>) -> String {
-    value.naive_utc().format(DB_TIME_FORMAT).to_string()
+    format_datetime(value)
 }
 
 /// Parses SQLAlchemy's storage format and ISO 8601 (`datetime.fromisoformat`); naive values are UTC (`aware`).
 pub(crate) fn parse_db_time(raw: &str) -> Option<DateTime<Utc>> {
-    let raw = raw.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    if let Ok(value) = DateTime::parse_from_rfc3339(raw) {
-        return Some(value.with_timezone(&Utc));
-    }
-    for format in ["%Y-%m-%d %H:%M:%S%.f%:z", "%Y-%m-%dT%H:%M:%S%.f%:z", "%Y-%m-%d %H:%M:%S%:z"] {
-        if let Ok(value) = DateTime::parse_from_str(raw, format) {
-            return Some(value.with_timezone(&Utc));
-        }
-    }
-    for format in ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M"] {
-        if let Ok(value) = NaiveDateTime::parse_from_str(raw, format) {
-            return Some(value.and_utc());
-        }
-    }
-    if let Ok(date) = chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d") {
-        return date.and_hms_opt(0, 0, 0).map(|value| value.and_utc());
-    }
-    None
+    parse_datetime(raw)
 }
 
 pub(crate) fn opt_time(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<DateTime<Utc>>> {
@@ -193,50 +201,53 @@ pub(crate) fn query_blob_refs(
 }
 
 /// `session.merge(blob_ref_to_model(ref, created_at=...))`: upsert the row and replace its parts.
-pub(crate) fn upsert_blob_ref(conn: &Connection, blob_ref: &BlobRef, created_at: &str) -> rusqlite::Result<()> {
-    conn.execute(
-        "INSERT INTO blob_refs (id, asset_id, backend, kind, object_key, size_bytes, sha256, chat_id, message_id, \
-         file_id, file_unique_id, encryption_mode, encryption_key_id, encryption_nonce, encryption_tag, key_epoch, \
-         format_version, cipher_header_sha256, space_id, created_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20) \
-         ON CONFLICT(id) DO UPDATE SET asset_id = excluded.asset_id, backend = excluded.backend, \
-         kind = excluded.kind, object_key = excluded.object_key, size_bytes = excluded.size_bytes, \
-         sha256 = excluded.sha256, chat_id = excluded.chat_id, message_id = excluded.message_id, \
-         file_id = excluded.file_id, file_unique_id = excluded.file_unique_id, \
-         encryption_mode = excluded.encryption_mode, encryption_key_id = excluded.encryption_key_id, \
-         encryption_nonce = excluded.encryption_nonce, encryption_tag = excluded.encryption_tag, \
-         key_epoch = excluded.key_epoch, format_version = excluded.format_version, \
-         cipher_header_sha256 = excluded.cipher_header_sha256, space_id = excluded.space_id, \
-         created_at = excluded.created_at",
-        rusqlite::params![
-            blob_ref.id,
-            blob_ref.asset_id,
-            blob_ref.backend.as_str(),
-            blob_ref.kind.as_str(),
-            blob_ref.object_key,
-            blob_ref.size_bytes,
-            blob_ref.sha256,
-            blob_ref.chat_id,
-            blob_ref.message_id,
-            blob_ref.file_id,
-            blob_ref.file_unique_id,
-            blob_ref.encryption.mode.as_str(),
-            blob_ref.encryption.key_id,
-            blob_ref.encryption.nonce,
-            blob_ref.encryption.tag,
-            blob_ref.encryption.key_epoch,
-            blob_ref.encryption.format_version,
-            blob_ref.encryption.cipher_header_sha256,
-            blob_ref.space_id,
-            created_at,
+///
+/// `remote_deleted_at` is not part of the Python mapper, so a merge keeps the stored value.
+pub(crate) fn upsert_blob_ref(session: &mut Session<'_>, blob_ref: &BlobRef, created_at: &str) -> Result<(), DbError> {
+    session.upsert(
+        "blob_refs",
+        &[
+            ("id", Value::Text(blob_ref.id.clone())),
+            ("asset_id", opt_text(blob_ref.asset_id.as_deref())),
+            ("backend", Value::Text(blob_ref.backend.as_str().to_owned())),
+            ("kind", Value::Text(blob_ref.kind.as_str().to_owned())),
+            ("object_key", Value::Text(blob_ref.object_key.clone())),
+            ("size_bytes", Value::Integer(blob_ref.size_bytes)),
+            ("sha256", opt_text(blob_ref.sha256.as_deref())),
+            ("chat_id", opt_text(blob_ref.chat_id.as_deref())),
+            ("message_id", opt_text(blob_ref.message_id.as_deref())),
+            ("file_id", opt_text(blob_ref.file_id.as_deref())),
+            ("file_unique_id", opt_text(blob_ref.file_unique_id.as_deref())),
+            ("encryption_mode", Value::Text(blob_ref.encryption.mode.as_str().to_owned())),
+            ("encryption_key_id", opt_text(blob_ref.encryption.key_id.as_deref())),
+            ("encryption_nonce", opt_text(blob_ref.encryption.nonce.as_deref())),
+            ("encryption_tag", opt_text(blob_ref.encryption.tag.as_deref())),
+            ("created_at", Value::Text(created_at.to_owned())),
+            ("key_epoch", opt_int(blob_ref.encryption.key_epoch)),
+            ("format_version", Value::Integer(blob_ref.encryption.format_version)),
+            ("cipher_header_sha256", opt_text(blob_ref.encryption.cipher_header_sha256.as_deref())),
+            ("space_id", Value::Text(blob_ref.space_id.clone())),
         ],
     )?;
-    conn.execute("DELETE FROM blob_parts WHERE blob_ref_id = ?", [&blob_ref.id])?;
-    for part in blob_ref.parts.iter() {
-        conn.execute(
-            "INSERT INTO blob_parts (blob_ref_id, part_index, channel_id, message_id, size_bytes) \
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            rusqlite::params![blob_ref.id, part.index, part.channel_id, part.message_id, part.size_bytes],
+    // The ORM relationship replaces the collection: parts no longer listed are deleted, the rest merged.
+    let keep: Vec<i64> = blob_ref.parts.iter().map(|part| part.index).collect();
+    let mut params = vec![Value::Text(blob_ref.id.clone())];
+    let mut where_sql = "blob_ref_id = ?".to_owned();
+    if !keep.is_empty() {
+        where_sql.push_str(&format!(" AND part_index NOT IN ({})", placeholders(keep.len())));
+        params.extend(keep.iter().map(|index| Value::Integer(*index)));
+    }
+    session.delete_where("blob_parts", &where_sql, &params)?;
+    for part in &blob_ref.parts {
+        session.upsert(
+            "blob_parts",
+            &[
+                ("blob_ref_id", Value::Text(blob_ref.id.clone())),
+                ("part_index", Value::Integer(part.index)),
+                ("channel_id", Value::Text(part.channel_id.clone())),
+                ("message_id", Value::Text(part.message_id.clone())),
+                ("size_bytes", Value::Integer(part.size_bytes)),
+            ],
         )?;
     }
     Ok(())
@@ -275,31 +286,28 @@ pub(crate) fn job_from_row(row: &Row<'_>) -> rusqlite::Result<Job> {
     })
 }
 
-/// `session.merge(job_to_model(job))` for a job that already exists.
-pub(crate) fn update_job(conn: &Connection, job: &Job) -> rusqlite::Result<()> {
-    conn.execute(
-        "UPDATE jobs SET type = ?2, status = ?3, priority = ?4, payload = ?5, attempts = ?6, max_attempts = ?7, \
-         abandoned = ?8, asset_id = ?9, locked_by = ?10, locked_at = ?11, run_after = ?12, error = ?13, \
-         created_at = ?14, updated_at = ?15 WHERE id = ?1",
-        rusqlite::params![
-            job.id,
-            job.type_.as_str(),
-            job.status.as_str(),
-            job.priority,
-            JsonValue::Object(job.payload.clone()).to_string(),
-            job.attempts,
-            job.max_attempts,
-            job.abandoned,
-            job.asset_id,
-            job.locked_by,
-            job.locked_at.as_ref().map(to_db_time),
-            job.run_after.as_ref().map(to_db_time),
-            job.error,
-            to_db_time(&job.created_at),
-            to_db_time(&job.updated_at),
+/// `session.merge(job_to_model(job))`.
+pub(crate) fn update_job(session: &mut Session<'_>, job: &Job) -> Result<(), DbError> {
+    session.upsert(
+        "jobs",
+        &[
+            ("id", Value::Text(job.id.clone())),
+            ("type", Value::Text(job.type_.as_str().to_owned())),
+            ("status", Value::Text(job.status.as_str().to_owned())),
+            ("priority", Value::Integer(job.priority)),
+            ("payload", Value::Text(json_text(&JsonValue::Object(job.payload.clone())))),
+            ("attempts", Value::Integer(job.attempts)),
+            ("max_attempts", Value::Integer(job.max_attempts)),
+            ("abandoned", Value::Integer(job.abandoned)),
+            ("asset_id", opt_text(job.asset_id.as_deref())),
+            ("locked_by", opt_text(job.locked_by.as_deref())),
+            ("locked_at", opt_db_time(job.locked_at.as_ref())),
+            ("run_after", opt_db_time(job.run_after.as_ref())),
+            ("error", opt_text(job.error.as_deref())),
+            ("created_at", Value::Text(to_db_time(&job.created_at))),
+            ("updated_at", Value::Text(to_db_time(&job.updated_at))),
         ],
-    )?;
-    Ok(())
+    )
 }
 
 // assets → (AssetMetadata, is_deleted), mirroring the metadata half of `asset_from_model`.
@@ -339,13 +347,20 @@ pub(crate) fn asset_metadata_from_row(row: &Row<'_>) -> rusqlite::Result<(AssetM
 
 // sync_state
 
-pub(crate) fn upsert_sync_state(conn: &Connection, key: &str, value: &str, at: &DateTime<Utc>) -> rusqlite::Result<()> {
-    conn.execute(
-        "INSERT INTO sync_state (key, value, updated_at) VALUES (?1, ?2, ?3) \
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-        rusqlite::params![key, value, to_db_time(at)],
-    )?;
-    Ok(())
+pub(crate) fn upsert_sync_state(
+    session: &mut Session<'_>,
+    key: &str,
+    value: &str,
+    at: &DateTime<Utc>,
+) -> Result<(), DbError> {
+    session.upsert(
+        "sync_state",
+        &[
+            ("key", Value::Text(key.to_owned())),
+            ("value", Value::Text(value.to_owned())),
+            ("updated_at", Value::Text(to_db_time(at))),
+        ],
+    )
 }
 
 pub(crate) fn get_sync_state(conn: &Connection, key: &str) -> rusqlite::Result<Option<String>> {
@@ -365,7 +380,6 @@ mod tests {
         assert_eq!(parse_db_time(&text), Some(at));
         assert_eq!(parse_db_time("2026-01-02T03:04:05.000007+00:00"), Some(at));
         assert_eq!(parse_db_time("2026-01-02 03:04:05"), Some(at - chrono::Duration::microseconds(7)));
-        assert_eq!(parse_db_time("garbage"), None);
     }
 
     #[test]

@@ -42,6 +42,9 @@ mime_guess = { workspace = true }
 walkdir = { workspace = true }
 sysinfo = { workspace = true }
 tokio-tungstenite = { workspace = true }
+axum = { workspace = true }
+tokio-util = { workspace = true }
+unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

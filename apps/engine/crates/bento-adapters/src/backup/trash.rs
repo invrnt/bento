@@ -1,1 +1,526 @@
-//! Port of `bento/adapters/backup/trash.py`. Owner: see docs/architecture/rust-migration.md.
+//! Port of `bento/adapters/backup/trash.py`: SQLite trash catalog: trashed assets/folders, restore, and catalog purge
+//! through the `Session` helpers (so sync sees it).
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use chrono::{DateTime, Duration, Utc};
+use rusqlite::types::Value;
+use rusqlite::{Connection, OptionalExtension, Row, params_from_iter};
+
+use bento_domain::backup::BackupFileState;
+use bento_domain::errors::DomainError;
+use bento_domain::jobs::JobStatus;
+use bento_domain::storage::BlobKind;
+use bento_domain::trash::{DEFAULT_TRASH_RETENTION_DAYS, TrashItem, TrashItemType, purge_at};
+use bento_ports::repositories::ClockPort;
+use bento_ports::trash::{PurgeBlob, PurgeScope, TrashRepositoryPort};
+
+use crate::backup::sql::{
+    DbExt, db_err, parse_enum, placeholders, query_blob_refs, req_time, sql_err, text_values, to_db_time,
+};
+use crate::db::{Database, Session};
+use crate::repositories::pagination::decode_offset_cursor;
+
+/// The trashed assets and folders as one `(type, id, name, size_bytes, deleted_at)` relation.
+const LISTING: &str = "SELECT 'asset' AS type, id, filename AS name, size_bytes, deleted_at FROM assets \
+     WHERE deleted_at IS NOT NULL \
+     UNION ALL \
+     SELECT 'folder' AS type, id, name, 0 AS size_bytes, deleted_at FROM folders WHERE deleted_at IS NOT NULL";
+
+struct ListingRow {
+    type_: TrashItemType,
+    id: String,
+    name: String,
+    size_bytes: i64,
+    deleted_at: DateTime<Utc>,
+}
+
+fn listing_row(row: &Row<'_>) -> rusqlite::Result<ListingRow> {
+    let type_: String = row.get("type")?;
+    let size_bytes: Option<i64> = row.get("size_bytes")?;
+    Ok(ListingRow {
+        type_: parse_enum(&type_)?,
+        id: row.get("id")?,
+        name: row.get("name")?,
+        size_bytes: size_bytes.unwrap_or(0),
+        deleted_at: req_time(row, "deleted_at")?,
+    })
+}
+
+pub struct SQLiteTrashRepository {
+    db: Database,
+    clock: Arc<dyn ClockPort>,
+    retention_days: i64,
+}
+
+impl SQLiteTrashRepository {
+    /// `retention_days` defaults to `DEFAULT_TRASH_RETENTION_DAYS` in Python.
+    pub fn new(db: Database, clock: Arc<dyn ClockPort>, retention_days: Option<i64>) -> Self {
+        Self { db, clock, retention_days: retention_days.unwrap_or(DEFAULT_TRASH_RETENTION_DAYS) }
+    }
+
+    /// Python defaults: `cursor = None`, `limit = 50`.
+    pub async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
+        let offset = decode_offset_cursor(cursor);
+        let limit = limit.clamp(1, 200);
+        self.db.read(|conn| {
+            let sql = format!("SELECT * FROM ({LISTING}) ORDER BY deleted_at DESC, id DESC LIMIT ? OFFSET ?");
+            let rows = query_listing(conn, &sql, &[Value::Integer(limit + 1), Value::Integer(offset)])?;
+            let has_more = rows.len() as i64 > limit;
+            let items = rows
+                .into_iter()
+                .take(limit as usize)
+                .map(|row| self.item(conn, row))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok((items, has_more.then(|| (offset + limit).to_string())))
+        })
+    }
+
+    /// Python default: `limit = 500`.
+    pub async fn trashed_ids(&self, limit: i64) -> Result<Vec<String>, DomainError> {
+        self.db.read(|conn| {
+            let sql = format!("SELECT * FROM ({LISTING}) ORDER BY deleted_at DESC, id DESC LIMIT ?");
+            let rows = query_listing(conn, &sql, &[Value::Integer(limit.max(1))])?;
+            Ok(rows.into_iter().map(|row| row.id).collect())
+        })
+    }
+
+    /// Python default: `limit = 100`.
+    pub async fn expired(&self, now: DateTime<Utc>, limit: i64) -> Result<Vec<TrashItem>, DomainError> {
+        let cutoff = now - Duration::days(self.retention_days);
+        self.db.read(|conn| {
+            let sql = format!(
+                "SELECT * FROM ({LISTING}) WHERE deleted_at <= ? ORDER BY deleted_at ASC, id ASC LIMIT ?"
+            );
+            let rows = query_listing(conn, &sql, &[Value::Text(to_db_time(&cutoff)), Value::Integer(limit.max(1))])?;
+            rows.into_iter().map(|row| self.item(conn, row)).collect()
+        })
+    }
+
+    /// Restore trashed items; an item whose parent folder is still trashed moves to the root.
+    pub async fn restore(&self, ids: &[String]) -> Result<i64, DomainError> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let now = Value::Text(to_db_time(&self.clock.now()));
+        self.db.write(|session| {
+            let folders = trashed_with_parent(session, "folders", "parent_id", ids)?;
+            let assets = trashed_with_parent(session, "assets", "folder_id", ids)?;
+            for (table, rows) in [("folders", &folders), ("assets", &assets)] {
+                for (id, _) in rows {
+                    session
+                        .update_where(
+                            table,
+                            &[("deleted_at", Value::Null), ("updated_at", now.clone())],
+                            "id = ?",
+                            &[Value::Text(id.clone())],
+                        )
+                        .map_err(db_err)?;
+                }
+            }
+            for (table, column, rows) in [("folders", "parent_id", &folders), ("assets", "folder_id", &assets)] {
+                for (id, parent) in rows {
+                    let Some(parent) = parent else { continue };
+                    if !folder_visible(session, parent)? {
+                        session
+                            .update_where(table, &[(column, Value::Null)], "id = ?", &[Value::Text(id.clone())])
+                            .map_err(db_err)?;
+                    }
+                }
+            }
+            Ok((folders.len() + assets.len()) as i64)
+        })
+    }
+
+    pub async fn expand(&self, ids: &[String]) -> Result<PurgeScope, DomainError> {
+        self.db.read(|conn| expand(conn, ids))
+    }
+
+    pub async fn purge_blobs(&self, asset_ids: &[String]) -> Result<Vec<PurgeBlob>, DomainError> {
+        if asset_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.db.read(|conn| {
+            let marks = placeholders(asset_ids.len());
+            let params = text_values(asset_ids);
+            let refs = query_blob_refs(conn, &format!("FROM blob_refs WHERE blob_refs.asset_id IN ({marks})"), &params)
+                .map_err(sql_err)?;
+            let deleted: HashSet<String> = query_strings(
+                conn,
+                &format!("SELECT id FROM blob_refs WHERE asset_id IN ({marks}) AND remote_deleted_at IS NOT NULL"),
+                &params,
+            )?
+            .into_iter()
+            .collect();
+            Ok(refs
+                .into_iter()
+                .map(|blob_ref| PurgeBlob { remote_deleted: deleted.contains(&blob_ref.id), blob_ref })
+                .collect())
+        })
+    }
+
+    pub async fn mark_remote_deleted(&self, blob_ids: &[String]) -> Result<(), DomainError> {
+        if blob_ids.is_empty() {
+            return Ok(());
+        }
+        let now = Value::Text(to_db_time(&self.clock.now()));
+        self.db.write(|session| {
+            session
+                .update_where(
+                    "blob_refs",
+                    &[("remote_deleted_at", now)],
+                    &format!("id IN ({})", placeholders(blob_ids.len())),
+                    &text_values(blob_ids),
+                )
+                .map_err(db_err)?;
+            Ok(())
+        })
+    }
+
+    pub async fn thumbnail_asset_ids(&self, asset_ids: &[String]) -> Result<HashSet<String>, DomainError> {
+        if asset_ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        self.db.read(|conn| {
+            let mut params = text_values(asset_ids);
+            params.push(Value::Text(BlobKind::Thumbnail.as_str().to_owned()));
+            let sql = format!(
+                "SELECT asset_id FROM blob_refs WHERE asset_id IN ({}) AND kind = ? AND asset_id IS NOT NULL",
+                placeholders(asset_ids.len())
+            );
+            Ok(query_strings(conn, &sql, &params)?.into_iter().collect())
+        })
+    }
+
+    /// Removes catalog rows after their blobs were deleted remotely and locally.
+    pub async fn purge(&self, ids: &[String]) -> Result<i64, DomainError> {
+        self.db.write(|session| {
+            let scope = expand(session, ids)?;
+            if scope.top_level_ids.is_empty() {
+                return Ok(0);
+            }
+            let asset_ids = &scope.asset_ids;
+            if !asset_ids.is_empty() {
+                let marks = placeholders(asset_ids.len());
+                let params = text_values(asset_ids);
+                let in_assets = format!("asset_id IN ({marks})");
+                session.delete_where("thumbnails", &in_assets, &params).map_err(db_err)?;
+                session.delete_where("album_assets", &in_assets, &params).map_err(db_err)?;
+                // `BlobRefModel.parts` cascades ("all, delete-orphan"): parts go first.
+                session
+                    .delete_where(
+                        "blob_parts",
+                        &format!("blob_ref_id IN (SELECT id FROM blob_refs WHERE asset_id IN ({marks}))"),
+                        &params,
+                    )
+                    .map_err(db_err)?;
+                session.delete_where("blob_refs", &in_assets, &params).map_err(db_err)?;
+                // Before the assets: `jobs.asset_id` is `ON DELETE SET NULL`, so queued jobs would no longer match.
+                session
+                    .update_where(
+                        "backup_files",
+                        &[("state", Value::Text(BackupFileState::Skipped.as_str().to_owned())), ("asset_id", Value::Null)],
+                        &in_assets,
+                        &params,
+                    )
+                    .map_err(db_err)?;
+                let mut job_params = params.clone();
+                job_params.push(Value::Text(JobStatus::Queued.as_str().to_owned()));
+                job_params.push(Value::Text(JobStatus::Retrying.as_str().to_owned()));
+                session.delete_where("jobs", &format!("{in_assets} AND status IN (?, ?)"), &job_params).map_err(db_err)?;
+                session.delete_where("assets", &format!("id IN ({marks})"), &params).map_err(db_err)?;
+            }
+            // Children first so no row is left pointing at a deleted parent.
+            for folder_id in scope.folder_ids.iter().rev() {
+                session.delete_where("folders", "id = ?", &[Value::Text(folder_id.clone())]).map_err(db_err)?;
+            }
+            Ok(scope.top_level_ids.len() as i64)
+        })
+    }
+
+    fn item(&self, conn: &Connection, row: ListingRow) -> Result<TrashItem, DomainError> {
+        let mut size = row.size_bytes;
+        if row.type_ == TrashItemType::Folder {
+            let mut folder_ids = vec![row.id.clone()];
+            folder_ids.extend(descendants(conn, std::slice::from_ref(&row.id))?);
+            let sql = format!(
+                "SELECT coalesce(sum(size_bytes), 0) FROM assets WHERE folder_id IN ({})",
+                placeholders(folder_ids.len())
+            );
+            let total: Option<i64> = conn
+                .query_row(&sql, params_from_iter(text_values(&folder_ids)), |row| row.get(0))
+                .map_err(sql_err)?;
+            size = total.unwrap_or(0);
+        }
+        Ok(TrashItem {
+            id: row.id,
+            type_: row.type_,
+            name: row.name,
+            size_bytes: size,
+            deleted_at: row.deleted_at,
+            purge_at: purge_at(row.deleted_at, self.retention_days),
+        })
+    }
+}
+
+#[async_trait]
+impl TrashRepositoryPort for SQLiteTrashRepository {
+    async fn list(&self, cursor: Option<&str>, limit: i64) -> Result<(Vec<TrashItem>, Option<String>), DomainError> {
+        SQLiteTrashRepository::list(self, cursor, limit).await
+    }
+
+    async fn restore(&self, ids: &[String]) -> Result<i64, DomainError> {
+        SQLiteTrashRepository::restore(self, ids).await
+    }
+
+    async fn expired(&self, now: DateTime<Utc>, limit: i64) -> Result<Vec<TrashItem>, DomainError> {
+        SQLiteTrashRepository::expired(self, now, limit).await
+    }
+
+    async fn purge(&self, ids: &[String]) -> Result<i64, DomainError> {
+        SQLiteTrashRepository::purge(self, ids).await
+    }
+}
+
+fn query_listing(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<ListingRow>, DomainError> {
+    let mut statement = conn.prepare(sql).map_err(sql_err)?;
+    statement
+        .query_map(params_from_iter(params.iter()), listing_row)
+        .map_err(sql_err)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(sql_err)
+}
+
+fn query_strings(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<String>, DomainError> {
+    let mut statement = conn.prepare(sql).map_err(sql_err)?;
+    statement
+        .query_map(params_from_iter(params.iter()), |row| row.get(0))
+        .map_err(sql_err)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(sql_err)
+}
+
+/// `(id, parent)` of the trashed rows of `table` among `ids`.
+fn trashed_with_parent(
+    conn: &Connection,
+    table: &str,
+    parent_column: &str,
+    ids: &[String],
+) -> Result<Vec<(String, Option<String>)>, DomainError> {
+    let sql = format!(
+        "SELECT id, {parent_column} FROM {table} WHERE id IN ({}) AND deleted_at IS NOT NULL",
+        placeholders(ids.len())
+    );
+    let mut statement = conn.prepare(&sql).map_err(sql_err)?;
+    statement
+        .query_map(params_from_iter(text_values(ids)), |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(sql_err)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(sql_err)
+}
+
+fn expand(conn: &Connection, ids: &[String]) -> Result<PurgeScope, DomainError> {
+    if ids.is_empty() {
+        return Ok(PurgeScope::default());
+    }
+    let marks = placeholders(ids.len());
+    let params = text_values(ids);
+    let top_assets =
+        query_strings(conn, &format!("SELECT id FROM assets WHERE id IN ({marks}) AND deleted_at IS NOT NULL"), &params)?;
+    let top_folders = query_strings(
+        conn,
+        &format!("SELECT id FROM folders WHERE id IN ({marks}) AND deleted_at IS NOT NULL"),
+        &params,
+    )?;
+    let mut folder_ids = top_folders.clone();
+    folder_ids.extend(descendants(conn, &top_folders)?);
+    let nested_assets = if folder_ids.is_empty() {
+        Vec::new()
+    } else {
+        query_strings(
+            conn,
+            &format!("SELECT id FROM assets WHERE folder_id IN ({})", placeholders(folder_ids.len())),
+            &text_values(&folder_ids),
+        )?
+    };
+    let asset_ids = unique(top_assets.iter().chain(nested_assets.iter()));
+    let top: HashSet<&String> = top_assets.iter().chain(top_folders.iter()).collect();
+    let top_level_ids = unique(ids.iter().filter(|id| top.contains(id)));
+    Ok(PurgeScope { top_level_ids, asset_ids, folder_ids })
+}
+
+/// `tuple(dict.fromkeys(items))`: first occurrence order, duplicates dropped.
+fn unique<'a>(items: impl Iterator<Item = &'a String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    items.filter(|item| seen.insert(item.as_str())).cloned().collect()
+}
+
+/// Every folder below `roots` (breadth first), cycle-safe.
+fn descendants(conn: &Connection, roots: &[String]) -> Result<Vec<String>, DomainError> {
+    let mut found = Vec::new();
+    let mut seen: HashSet<String> = roots.iter().cloned().collect();
+    let mut frontier: Vec<String> = roots.to_vec();
+    while !frontier.is_empty() {
+        let sql = format!("SELECT id FROM folders WHERE parent_id IN ({})", placeholders(frontier.len()));
+        let children: Vec<String> = query_strings(conn, &sql, &text_values(&frontier))?
+            .into_iter()
+            .filter(|child| seen.insert(child.clone()))
+            .collect();
+        found.extend(children.iter().cloned());
+        frontier = children;
+    }
+    Ok(found)
+}
+
+/// Whether the folder and every ancestor exist and are not trashed.
+fn folder_visible(session: &Session<'_>, folder_id: &str) -> Result<bool, DomainError> {
+    let mut seen = HashSet::new();
+    let mut current = Some(folder_id.to_owned());
+    while let Some(id) = current {
+        if !seen.insert(id.clone()) {
+            break;
+        }
+        let row: Option<(Option<String>, Option<String>)> = session
+            .query_row("SELECT deleted_at, parent_id FROM folders WHERE id = ?", [&id], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()
+            .map_err(sql_err)?;
+        match row {
+            Some((None, parent)) => current = parent,
+            _ => return Ok(false),
+        }
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::TimeDelta;
+
+    use super::*;
+    use crate::db::test_support::{FixedClock, migrated_database, now};
+
+    fn exec(db: &Database, sql: &str, params: Vec<Value>) {
+        db.with_conn(|conn| {
+            conn.execute(sql, params_from_iter(params))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn folder(db: &Database, id: &str, parent: Option<&str>, deleted: Option<DateTime<Utc>>) {
+        exec(
+            db,
+            "INSERT INTO folders (id, name, parent_id, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?)",
+            vec![
+                Value::Text(id.into()),
+                Value::Text(format!("{id}-name")),
+                parent.map_or(Value::Null, |p| Value::Text(p.into())),
+                Value::Text(to_db_time(&now())),
+                Value::Text(to_db_time(&now())),
+                deleted.map_or(Value::Null, |at| Value::Text(to_db_time(&at))),
+            ],
+        );
+    }
+
+    fn asset(db: &Database, id: &str, folder_id: Option<&str>, size: i64, deleted: Option<DateTime<Utc>>) {
+        exec(
+            db,
+            "INSERT INTO assets (id, kind, mode, folder_id, filename, original_filename, mime_type, size_bytes, sha256, \
+             processing_state, created_at, updated_at, deleted_at) \
+             VALUES (?, 'image', 'managed', ?, ?, ?, 'image/jpeg', ?, 'abc', 'indexed', ?, ?, ?)",
+            vec![
+                Value::Text(id.into()),
+                folder_id.map_or(Value::Null, |f| Value::Text(f.into())),
+                Value::Text(format!("{id}.jpg")),
+                Value::Text(format!("{id}.jpg")),
+                Value::Integer(size),
+                Value::Text(to_db_time(&now())),
+                Value::Text(to_db_time(&now())),
+                deleted.map_or(Value::Null, |at| Value::Text(to_db_time(&at))),
+            ],
+        );
+    }
+
+    fn count(db: &Database, sql: &str) -> i64 {
+        db.with_conn(|conn| Ok(conn.query_row(sql, [], |row| row.get(0))?)).unwrap()
+    }
+
+    fn repo(db: &Database) -> SQLiteTrashRepository {
+        SQLiteTrashRepository::new(db.clone(), FixedClock::new(now()), None)
+    }
+
+    #[tokio::test]
+    async fn lists_newest_first_with_folder_sizes_and_cursor() {
+        let (_dir, db) = migrated_database();
+        let t = now();
+        folder(&db, "f1", None, Some(t - TimeDelta::days(1)));
+        folder(&db, "f2", Some("f1"), None);
+        asset(&db, "a1", Some("f1"), 10, None);
+        asset(&db, "a2", Some("f2"), 5, None);
+        asset(&db, "a3", None, 7, Some(t));
+        let repo = repo(&db);
+        let (items, cursor) = repo.list(None, 1).await.unwrap();
+        assert_eq!(items[0].id, "a3");
+        assert_eq!(items[0].size_bytes, 7);
+        assert_eq!(cursor.as_deref(), Some("1"));
+        let (items, cursor) = repo.list(cursor.as_deref(), 1).await.unwrap();
+        assert_eq!(items[0].id, "f1");
+        assert_eq!(items[0].type_, TrashItemType::Folder);
+        assert_eq!(items[0].size_bytes, 15);
+        assert_eq!(items[0].purge_at, t - TimeDelta::days(1) + TimeDelta::days(DEFAULT_TRASH_RETENTION_DAYS));
+        assert!(cursor.is_none());
+        assert_eq!(repo.trashed_ids(500).await.unwrap(), vec!["a3".to_owned(), "f1".to_owned()]);
+    }
+
+    #[tokio::test]
+    async fn expired_respects_retention() {
+        let (_dir, db) = migrated_database();
+        let t = now();
+        asset(&db, "old", None, 1, Some(t - TimeDelta::days(40)));
+        asset(&db, "new", None, 1, Some(t - TimeDelta::days(2)));
+        let expired = repo(&db).expired(t, 100).await.unwrap();
+        assert_eq!(expired.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), vec!["old"]);
+    }
+
+    #[tokio::test]
+    async fn restore_moves_orphans_to_the_root() {
+        let (_dir, db) = migrated_database();
+        let t = now();
+        folder(&db, "trashed", None, Some(t));
+        asset(&db, "child", Some("trashed"), 1, Some(t));
+        folder(&db, "parent", None, Some(t));
+        asset(&db, "kept", Some("parent"), 1, Some(t));
+        let repo = repo(&db);
+        let restored = repo.restore(&["child".into(), "parent".into(), "kept".into(), "missing".into()]).await.unwrap();
+        assert_eq!(restored, 3);
+        assert_eq!(count(&db, "SELECT count(*) FROM assets WHERE id = 'child' AND folder_id IS NULL"), 1);
+        assert_eq!(count(&db, "SELECT count(*) FROM assets WHERE id = 'kept' AND folder_id = 'parent'"), 1);
+        assert_eq!(count(&db, "SELECT count(*) FROM assets WHERE deleted_at IS NOT NULL"), 0);
+        assert_eq!(repo.restore(&[]).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn purge_removes_folder_trees_and_their_assets() {
+        let (_dir, db) = migrated_database();
+        let t = now();
+        folder(&db, "top", None, Some(t));
+        folder(&db, "sub", Some("top"), None);
+        asset(&db, "deep", Some("sub"), 3, None);
+        asset(&db, "alive", None, 3, None);
+        let repo = repo(&db);
+        let scope = repo.expand(&["top".into(), "alive".into(), "top".into()]).await.unwrap();
+        assert_eq!(scope.top_level_ids, vec!["top".to_owned()]);
+        assert_eq!(scope.asset_ids, vec!["deep".to_owned()]);
+        assert_eq!(scope.folder_ids, vec!["top".to_owned(), "sub".to_owned()]);
+        assert_eq!(repo.purge(&["top".into(), "alive".into()]).await.unwrap(), 1);
+        assert_eq!(count(&db, "SELECT count(*) FROM folders"), 0);
+        assert_eq!(count(&db, "SELECT count(*) FROM assets"), 1);
+        assert_eq!(repo.purge(&["alive".into()]).await.unwrap(), 0);
+        assert!(repo.purge_blobs(&[]).await.unwrap().is_empty());
+        assert!(repo.thumbnail_asset_ids(&["alive".into()]).await.unwrap().is_empty());
+    }
+}

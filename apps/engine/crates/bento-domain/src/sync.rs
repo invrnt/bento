@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::errors::DomainError;
-use crate::search::str_enum;
+use crate::str_enum;
 use crate::sync_codec::{py_eq_int, py_str, py_truthy};
 use crate::vault::VAULT_HEADER_MARKER;
 

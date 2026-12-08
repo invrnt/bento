@@ -491,7 +491,7 @@ mod tests {
     }
 
     fn vault(state: VaultState) -> VaultStatus {
-        VaultStatus { state, ..VaultStatus::default() }
+        VaultStatus::new(state)
     }
 
     struct Build {

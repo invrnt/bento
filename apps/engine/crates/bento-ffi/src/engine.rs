@@ -44,7 +44,7 @@ use bento_infrastructure::db::migrate::{create_private_dir, run_migrations};
 use bento_infrastructure::loopback::bind_loopback_listener;
 use bento_infrastructure::mtproto::wiring;
 use bento_infrastructure::services;
-use bento_infrastructure::settings::{Settings, install_settings, load_effective_settings};
+use bento_infrastructure::settings::{Settings, SettingsError, install_settings, load_effective_settings_with};
 use bento_worker::runtime::{WorkerRuntime, WorkerRuntimeOptions};
 
 use crate::redaction;
@@ -435,13 +435,13 @@ pub fn configure(
     let data_dir = expand_user(&config.data_dir);
     create_private_dir(&data_dir).map_err(|_| EngineError::config("Invalid settings: data_dir"))?;
     let base = Settings { data_dir: data_dir.to_string_lossy().into_owned(), ..Settings::default() };
-    let settings = load_effective_settings(Some(&base), Some(&environ), None)
-        .map_err(|error| EngineError::config(format!("Invalid settings: {}", error.code)))?;
+    // No process environment: everything comes from the host (Python's `environ=` + `_env_file=None`).
+    let environ: HashMap<String, String> = environ.into_iter().collect();
+    let settings = load_effective_settings_with(Some(base), Some(&environ), None, &HashMap::new())
+        .map_err(|error| EngineError::config(format!("Invalid settings: {}", settings_error_kind(&error))))?;
     let settings = Arc::new(settings);
 
-    let host = AndroidHost::from_bridges(bridges.to_android_bridges())
-        .map_err(|error| EngineError::config(error.to_string()))?;
-    let host = Arc::new(host);
+    let host = Arc::new(AndroidHost::from_bridges(bridges.to_android_bridges()));
 
     if let Some(cache_dir) = config.cache_dir.as_deref().filter(|value| !value.is_empty()) {
         // Android has no /tmp; every temporary file (uploads, staging) goes under the app cache.
@@ -475,6 +475,15 @@ pub fn configure(
     engine.fingerprint = Some(fingerprint);
     engine.stopping = false;
     configured_summary(&engine)
+}
+
+/// The error class name, never its message (which may echo values).
+fn settings_error_kind(error: &SettingsError) -> &'static str {
+    match error {
+        SettingsError::Validation { .. } => "ValidationError",
+        SettingsError::Invalid(_) => "ValueError",
+        SettingsError::UnknownSetting(_) => "UnknownSetting",
+    }
 }
 
 /// Environment-style aliases for `load_effective_settings`: fixed by the host, so locked (headless rules).
@@ -965,7 +974,7 @@ fn handle_event(kind: &str, payload_json: &str) {
                 }
             }
             ("media_changed", Some(host)) => {
-                host.watcher.notify(bucket_ids(payload_json));
+                host.watcher.notify(bucket_ids(payload_json).as_ref());
             }
             ("access_changed", Some(host)) => {
                 host.watcher.notify(None);

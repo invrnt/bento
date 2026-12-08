@@ -33,7 +33,7 @@ use bento_ports::backup::{
     StagedUploadsPort,
 };
 use bento_ports::device::NotifierPort;
-use bento_ports::jobs::JobQueuePort;
+use bento_ports::jobs::{EnqueueOptions, JobQueuePort};
 use bento_ports::repositories::{AssetRepositoryPort, AssetSourceRepositoryPort, ClockPort};
 
 use crate::drive::{CreateFolderCommand, DriveUseCases};
@@ -1176,7 +1176,7 @@ impl BackupService {
         if full {
             payload.insert("full".to_string(), json!(true));
         }
-        self.jobs.enqueue(JobType::BackupScan, BACKUP_SCAN_PRIORITY, payload, None, 3).await?;
+        self.jobs.enqueue(JobType::BackupScan, BACKUP_SCAN_PRIORITY, payload, EnqueueOptions::default()).await?;
         Ok(true)
     }
 
@@ -1226,7 +1226,7 @@ impl BackupService {
             return Ok(false);
         }
         let payload = object(json!({ "source_id": source_id, "retry_failed": true, "parked": true }));
-        let mut job = self.jobs.enqueue(JobType::BackupScan, BACKUP_SCAN_PRIORITY, payload, None, 3).await?;
+        let mut job = self.jobs.enqueue(JobType::BackupScan, BACKUP_SCAN_PRIORITY, payload, EnqueueOptions::default()).await?;
         job.status = JobStatus::Failed;
         job.attempts = 0;
         job.error = Some("backup_files_failed".to_string());
@@ -1240,8 +1240,16 @@ impl BackupService {
         if self.job_state.has_waiting(JobType::BackupUpload, None).await? {
             return Ok(false);
         }
-        let payload = with_space(Map::new(), PERSONAL_SPACE_ID);
-        let mut job = self.jobs.enqueue(JobType::BackupUpload, BACKUP_UPLOAD_PRIORITY, payload, None, 5).await?;
+        let payload = with_space(&Map::new(), PERSONAL_SPACE_ID);
+        let mut job = self
+            .jobs
+            .enqueue(
+                JobType::BackupUpload,
+                BACKUP_UPLOAD_PRIORITY,
+                payload,
+                EnqueueOptions { asset_id: None, max_attempts: 5 },
+            )
+            .await?;
         if delay_seconds > 0.0 {
             job.run_after = Some(self.clock.now() + Duration::milliseconds((delay_seconds * 1000.0).round() as i64));
             self.jobs.save(&job).await?;
@@ -1549,7 +1557,7 @@ impl BackupService {
                     width: None,
                     height: None,
                     duration_ms: None,
-                    source: Some(self.asset_source("", AssetSourceKind::FolderBackup, source).await),
+                    source: Some(self.asset_source("", AssetSourceKind::FolderBackup, source).await?),
                     placement: None,
                 })
                 .await?;
@@ -1596,23 +1604,28 @@ impl BackupService {
 
     // Dedupe and sources --------------------------------------------------------------------------------
 
-    async fn current_device_id(&self) -> String {
+    async fn current_device_id(&self) -> Result<String, DomainError> {
         let resolved = match self.device_id.as_ref() {
-            Some(resolver) => resolver().await,
+            Some(resolver) => resolver().await?,
             None => None,
         };
-        resolved.filter(|device_id| !device_id.is_empty()).unwrap_or_else(|| LOCAL_DEVICE_ID.to_string())
+        Ok(resolved.filter(|device_id| !device_id.is_empty()).unwrap_or_else(|| LOCAL_DEVICE_ID.to_string()))
     }
 
-    async fn asset_source(&self, asset_id: &str, kind: AssetSourceKind, source: &BackupSource) -> AssetSource {
-        AssetSource {
+    async fn asset_source(
+        &self,
+        asset_id: &str,
+        kind: AssetSourceKind,
+        source: &BackupSource,
+    ) -> Result<AssetSource, DomainError> {
+        Ok(AssetSource {
             asset_id: asset_id.to_string(),
-            device_id: self.current_device_id().await,
+            device_id: self.current_device_id().await?,
             kind,
             label: Some(source.label.clone()).filter(|label| !label.is_empty()),
             bucket_kind: source.bucket_kind,
             added_at: self.clock.now(),
-        }
+        })
     }
 
     /// Same bytes already in the vault: a live asset gains this source; a trashed one is only linked
@@ -1625,7 +1638,7 @@ impl BackupService {
     ) -> Result<(String, String), DomainError> {
         if !known.is_deleted() {
             if let Some(asset_sources) = self.asset_sources.as_ref() {
-                asset_sources.add(&self.asset_source(&known.id, kind, source).await).await?;
+                asset_sources.add(&self.asset_source(&known.id, kind, source).await?).await?;
             }
         }
         Ok((known.id.clone(), known.metadata.sha256.clone()))
@@ -1639,7 +1652,7 @@ impl BackupService {
     ) -> Result<(String, String), DomainError> {
         if result.duplicate && !result.asset.is_deleted() {
             if let Some(asset_sources) = self.asset_sources.as_ref() {
-                asset_sources.add(&self.asset_source(&result.asset.id, kind, source).await).await?;
+                asset_sources.add(&self.asset_source(&result.asset.id, kind, source).await?).await?;
             }
         }
         Ok((result.asset.id.clone(), result.asset.metadata.sha256.clone()))
@@ -2079,7 +2092,7 @@ impl BackupService {
                         width: item.width,
                         height: item.height,
                         duration_ms: item.duration_ms,
-                        source: Some(self.asset_source("", AssetSourceKind::PhoneFolder, source).await),
+                        source: Some(self.asset_source("", AssetSourceKind::PhoneFolder, source).await?),
                         placement: Some(Placement::Auto),
                     })
                     .await?;
@@ -2847,13 +2860,12 @@ mod tests {
             type_: JobType,
             priority: i64,
             payload: Map<String, Value>,
-            _asset_id: Option<&str>,
-            max_attempts: i64,
+            options: EnqueueOptions,
         ) -> Result<Job, DomainError> {
             let mut entry = payload.clone();
             entry.insert("type".to_string(), json!(type_.as_str()));
             self.enqueued.lock().push(entry);
-            Ok(job(type_, priority, payload, max_attempts))
+            Ok(job(type_, priority, payload, options.max_attempts))
         }
 
         async fn get(&self, _job_id: &str) -> Result<Option<Job>, DomainError> {
@@ -2868,7 +2880,11 @@ mod tests {
             Ok((Vec::new(), None))
         }
 
-        async fn claim_next(&self, _worker_id: &str) -> Result<Option<Job>, DomainError> {
+        async fn claim_next(
+            &self,
+            _worker_id: &str,
+            _options: bento_ports::jobs::ClaimOptions,
+        ) -> Result<Option<Job>, DomainError> {
             Ok(None)
         }
 
@@ -3255,8 +3271,8 @@ mod tests {
             *counter += 1;
             format!("bsrc_{}", *counter)
         });
-        let device_id: DeviceIdResolver = Arc::new(|| -> BoxFuture<'static, Option<String>> {
-            Box::pin(async { Some("dev_phone".to_string()) })
+        let device_id: DeviceIdResolver = Arc::new(|| -> BoxFuture<'static, Result<Option<String>, DomainError>> {
+            Box::pin(async { Ok(Some("dev_phone".to_string())) })
         });
         let service = BackupService::new(
             sources.clone(),

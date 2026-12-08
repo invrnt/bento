@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use futures::future::BoxFuture;
 
 use bento_domain::asset_sources::AssetSource;
 use bento_domain::assets::{Asset, AssetMode, AssetOrigin, MediaSubtype};
@@ -25,8 +24,7 @@ pub use crate::media::service::BlobRefCatalogPort;
 use crate::upload::{UploadAssetCommand, UploadAssetResult, UploadAssetUseCase};
 
 /// Drive-mode folder backup: chooses the folder from the inferred mode (`UploadAssetCommand.folder_resolver`).
-pub type FolderResolver =
-    Arc<dyn Fn(AssetMode) -> BoxFuture<'static, Result<Option<String>, DomainError>> + Send + Sync>;
+pub use crate::upload::FolderResolver;
 
 #[async_trait]
 pub trait RemoteUploadSchedulerPort: Send + Sync {

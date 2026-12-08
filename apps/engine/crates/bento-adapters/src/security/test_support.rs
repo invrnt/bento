@@ -41,7 +41,9 @@ pub fn flip_bit(data: &[u8], bit: usize) -> Vec<u8> {
 
 /// `apps/engine/conformance/<name>`, exported from the Python reference by `apps/api/scripts/export_conformance.py`.
 pub fn load(name: &str) -> Value {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance").join(name);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../conformance")
+        .join(name);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     serde_json::from_str(&text).unwrap()
 }

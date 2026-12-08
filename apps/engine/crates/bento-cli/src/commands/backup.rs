@@ -355,4 +355,30 @@ mod tests {
     fn expand_user_handles_plain_paths() {
         assert_eq!(expand_user("/tmp/x"), PathBuf::from("/tmp/x"));
     }
+
+    #[tokio::test]
+    async fn add_is_idempotent() {
+        let dir = tempfile::tempdir().unwrap();
+        let resolved = resolve_path(dir.path()).to_string_lossy().into_owned();
+        let source = json!({
+            "id": "src_1", "path": resolved, "label": "Docs", "enabled": true, "state": "idle",
+            "files_total": 0, "files_done": 0, "files_pending": 0, "bytes_pending": 0,
+            "last_scan_at": null, "error": null
+        });
+        let api = crate::commands::test_support::FakeApi::start().await;
+        api.on("GET", "/backup/sources", vec![json!({"items": [source]}).into()]);
+        let directory = dir.path().to_string_lossy().into_owned();
+        let result = api.cli(&["backup", "add", &directory, "--json"], "").await;
+        assert_eq!(result.code, 0, "{}", result.stderr);
+        assert_eq!(result.json()["existing"], json!(true));
+        assert!(api.calls("POST", "/backup/sources").is_empty());
+    }
+
+    #[tokio::test]
+    async fn policy_rejects_pause_and_resume_together() {
+        let api = crate::commands::test_support::FakeApi::start().await;
+        let result = api.cli(&["backup", "policy", "--pause", "--resume", "--json"], "").await;
+        assert_eq!(result.code, 2);
+        assert!(api.requests().is_empty());
+    }
 }

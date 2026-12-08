@@ -185,7 +185,7 @@ where
     if !allow_peer_assets {
         return false;
     }
-    source_kinds.into_iter().any(|kind| PEER_INDEXABLE_SOURCE_KINDS.contains(kind.borrow()))
+    source_kinds.into_iter().any(|kind| PEER_INDEXABLE_SOURCE_KINDS.contains(Borrow::<AssetSourceKind>::borrow(&kind)))
 }
 
 /// Supplemental catalog context embedded alongside an asset's own metadata and OCR text.

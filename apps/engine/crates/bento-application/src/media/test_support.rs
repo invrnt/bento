@@ -20,7 +20,7 @@ use bento_domain::security::{EncryptionMetadata, EncryptionMode};
 use bento_domain::spaces::PERSONAL_SPACE_ID;
 use bento_domain::storage::{BlobKind, BlobPart, BlobRef, StorageBackend};
 use bento_ports::blob_store::{BlobStorePort, RemoteBlobStorePort, RemoteBlobUpload, StoreOptions};
-use bento_ports::jobs::{ActiveJobsPort, ClaimOptions, EnqueueOptions, JobQueuePort};
+use bento_ports::jobs::{ActiveJobsPort, ClaimOptions, EnqueueOptions, JobBacklog, JobQueuePort, SelectiveJobQueuePort};
 use bento_ports::manifest::ManifestJournalPort;
 use bento_ports::repositories::{AssetRepositoryPort, ClockPort};
 
@@ -281,6 +281,8 @@ pub struct FakeJobs {
     pub queued: Mutex<Vec<Job>>,
     pub saved: Mutex<Vec<Job>>,
     pub busy: Mutex<HashSet<JobType>>,
+    /// `(asset_id, type)` pairs active for one asset only.
+    pub busy_assets: Mutex<HashSet<(String, JobType)>>,
 }
 
 impl FakeJobs {
@@ -330,14 +332,28 @@ impl JobQueuePort for FakeJobs {
 }
 
 #[async_trait]
+impl SelectiveJobQueuePort for FakeJobs {
+    async fn backlog(&self, options: ClaimOptions) -> Result<JobBacklog, DomainError> {
+        let runnable = self
+            .queued
+            .lock()
+            .iter()
+            .filter(|job| options.types.as_ref().is_none_or(|types| types.contains(&job.type_)))
+            .count();
+        Ok(JobBacklog { runnable: runnable as i64, ..JobBacklog::default() })
+    }
+}
+
+#[async_trait]
 impl ActiveJobsPort for FakeJobs {
     async fn has_active(
         &self,
-        _asset_id: &str,
+        asset_id: &str,
         types: &HashSet<JobType>,
         _exclude_job_id: Option<&str>,
     ) -> Result<bool, DomainError> {
-        Ok(self.busy.lock().iter().any(|busy| types.contains(busy)))
+        let per_asset = self.busy_assets.lock().iter().any(|(id, busy)| id == asset_id && types.contains(busy));
+        Ok(per_asset || self.busy.lock().iter().any(|busy| types.contains(busy)))
     }
 }
 

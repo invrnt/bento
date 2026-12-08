@@ -24,6 +24,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use bento_domain::errors::DomainError;
 use bento_domain::smart_search::ModelFile;
 use bento_ports::models::{DownloadOutcome, DownloadResult, ModelDownloaderPort, ProgressCallback, StopCheck};
 use once_cell::sync::Lazy;
@@ -59,6 +60,12 @@ pub enum HttpModelDownloaderError {
     InvalidPartPath,
     #[error("the HTTP client could not be built")]
     Client,
+}
+
+impl From<HttpModelDownloaderError> for DomainError {
+    fn from(err: HttpModelDownloaderError) -> Self {
+        DomainError { code: "invalid_argument".to_string(), message: err.to_string(), details: Map::new() }
+    }
 }
 
 /// The server's answer means the `.part` must be discarded and the file fetched from zero.
@@ -478,14 +485,8 @@ impl ModelDownloaderPort for HttpModelDownloader {
         dest_part: &Path,
         on_progress: ProgressCallback,
         should_stop: StopCheck,
-    ) -> DownloadOutcome {
-        match HttpModelDownloader::download(self, file, dest_part, on_progress, should_stop).await {
-            Ok(found) => found,
-            Err(err) => {
-                tracing::warn!(target: LOGGER, "Model download refused: {}", err);
-                outcome(DownloadResult::Failed, 0, None)
-            }
-        }
+    ) -> Result<DownloadOutcome, DomainError> {
+        HttpModelDownloader::download(self, file, dest_part, on_progress, should_stop).await.map_err(DomainError::from)
     }
 }
 

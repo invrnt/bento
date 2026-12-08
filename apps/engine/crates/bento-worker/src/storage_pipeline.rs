@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use bento_application::backup::{EnqueueScanOptions, ScanDebouncer, ScanSourceOptions, BACKUP_UPLOAD_BATCH, MEDIA_SYNC_SOURCE_ID};
 use bento_application::thumbnail_packs::{PREFETCH_MAX_BYTES, PREFETCH_MAX_PACKS};
 use bento_domain::errors::DomainError;
-use bento_domain::jobs::{Job, JobType};
+use bento_domain::jobs::{default_base_delay, Job, JobType};
 use bento_domain::spaces::{job_space_id, with_space};
 use bento_domain::storage::StorageBackend;
 use bento_infrastructure::storage_pipeline::StoragePipelineComponents;
@@ -126,7 +126,7 @@ impl StoragePipelineJobHandler {
                     batch.push((companion, companion_blob));
                 }
                 _ => {
-                    jobs.save(&companion.fail("remote_upload job missing blob_id", clock.now())).await?;
+                    jobs.save(&companion.fail("remote_upload job missing blob_id", clock.now(), default_base_delay())).await?;
                 }
             }
         }
@@ -145,7 +145,7 @@ impl StoragePipelineJobHandler {
             };
             match outcome {
                 // The companion retries with backoff, like a dispatched job.
-                Err(error) => jobs.save(&companion.fail(&_safe_error(&error), clock.now())).await?,
+                Err(error) => jobs.save(&companion.fail(&_safe_error(&error), clock.now(), default_base_delay())).await?,
                 Ok(()) => jobs.save(&companion.complete(clock.now())).await?,
             }
         }

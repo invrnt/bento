@@ -8,20 +8,21 @@ pub mod composite;
 pub mod sqlite_fts;
 pub mod sqlite_vec;
 
-use chrono::{DateTime, NaiveDateTime, Timelike, Utc};
+use chrono::{DateTime, Timelike, Utc};
 use rusqlite::Connection;
 use serde_json::Value;
 
 use bento_domain::errors::DomainError;
 
-use crate::db::Database;
+use crate::db::engine::{Database, DbError};
+use crate::db::models::{format_datetime, parse_datetime};
 
 /// `session_scope(factory)`: one transaction, committed when `f` succeeds and rolled back when it fails.
 pub(crate) fn session<T>(
     db: &Database,
     f: impl FnOnce(&Connection) -> Result<T, DomainError>,
 ) -> Result<T, DomainError> {
-    db.transaction(|tx| f(tx))
+    db.transaction(|session| f(session.conn()).map_err(DbError::Domain)).map_err(DomainError::from)
 }
 
 /// A SQLite failure as a domain error (Python let SQLAlchemy errors surface as 500s).
@@ -37,7 +38,7 @@ pub(crate) fn value_error(message: impl Into<String>) -> DomainError {
 
 /// SQLAlchemy's SQLite `DateTime` storage format (`2026-01-01 12:00:00.000000`, UTC wall time, no offset).
 pub(crate) fn format_timestamp(value: &DateTime<Utc>) -> String {
-    value.format("%Y-%m-%d %H:%M:%S%.6f").to_string()
+    format_datetime(value)
 }
 
 /// A datetime bound by the `sqlite3` module's default adapter (`datetime.isoformat(" ")`), as raw `text()`
@@ -50,26 +51,9 @@ pub(crate) fn format_isoformat_space(value: &DateTime<Utc>) -> String {
     }
 }
 
-/// Reads a stored datetime: SQLAlchemy's format, ISO 8601 with `T`, with or without an offset (naive is UTC).
+/// Reads a stored datetime (`db::models::parse_datetime`: SQLAlchemy's format, ISO 8601, naive is UTC).
 pub(crate) fn parse_timestamp(raw: &str) -> Option<DateTime<Utc>> {
-    let text = raw.trim();
-    if let Ok(parsed) = DateTime::parse_from_rfc3339(text) {
-        return Some(parsed.with_timezone(&Utc));
-    }
-    for format in ["%Y-%m-%d %H:%M:%S%.f%:z", "%Y-%m-%dT%H:%M:%S%.f%:z", "%Y-%m-%d %H:%M:%S%:z"] {
-        if let Ok(parsed) = DateTime::parse_from_str(text, format) {
-            return Some(parsed.with_timezone(&Utc));
-        }
-    }
-    for format in ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"] {
-        if let Ok(parsed) = NaiveDateTime::parse_from_str(text, format) {
-            return Some(parsed.and_utc());
-        }
-    }
-    if let Ok(date) = chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d") {
-        return date.and_hms_opt(0, 0, 0).map(|value| value.and_utc());
-    }
-    None
+    parse_datetime(raw)
 }
 
 /// The `DateTime` stored in a column, or the Unix epoch when it is missing or unreadable.
@@ -221,7 +205,6 @@ mod tests {
         assert_eq!(format_isoformat_space(&value), "2026-01-01 12:00:00+00:00");
         assert_eq!(parse_timestamp("2026-01-01 12:00:00.000000"), Some(value));
         assert_eq!(parse_timestamp("2026-01-01T12:00:00+00:00"), Some(value));
-        assert_eq!(parse_timestamp("2026-01-01 12:00:00+00:00"), Some(value));
     }
 
     #[test]

@@ -9,8 +9,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ::aes_gcm::aead::{Aead, Payload};
 use ::aes_gcm::Aes256Gcm;
+use ::aes_gcm::aead::{Aead, Payload};
 use base64::Engine as _;
 use base64::alphabet;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
@@ -91,7 +91,9 @@ pub fn b64url_decode(text: &str) -> Result<Vec<u8>, DomainError> {
     if text.len() - body.len() > 2 || !B64URL.is_match(body) || body.len() % 4 == 1 {
         return Err(validation_failed("Invalid base64url value"));
     }
-    B64URL_LENIENT.decode(body).map_err(|_| validation_failed("Invalid base64url value"))
+    B64URL_LENIENT
+        .decode(body)
+        .map_err(|_| validation_failed("Invalid base64url value"))
 }
 
 // Helpers shared by the security adapters (not part of the Python module's public surface).
@@ -124,7 +126,11 @@ pub(crate) fn new_keyring(
     if keys.values().any(|key| key.len() != KEY_BYTES) {
         return Err(validation_failed("Vault master keys must be 32 bytes"));
     }
-    Ok(VaultKeyring { vault_id, current_epoch, keys: keys.into_iter().collect() })
+    Ok(VaultKeyring {
+        vault_id,
+        current_epoch,
+        keys: keys.into_iter().collect(),
+    })
 }
 
 /// `DeviceIdentity(...)` with the dataclass `__post_init__` checks.
@@ -139,7 +145,11 @@ pub(crate) fn new_device_identity(
     if private_key.len() != KEY_BYTES || public_key.len() != KEY_BYTES {
         return Err(validation_failed("Device keys must be 32-byte X25519 keys"));
     }
-    Ok(DeviceIdentity { device_id, private_key, public_key })
+    Ok(DeviceIdentity {
+        device_id,
+        private_key,
+        public_key,
+    })
 }
 
 /// `ValidationFailedError(message)`.
@@ -148,7 +158,11 @@ pub(crate) fn validation_failed(message: &str) -> DomainError {
 }
 
 pub(crate) fn validation_failed_with(message: &str, details: Map<String, Value>) -> DomainError {
-    DomainError { code: "validation_failed".to_owned(), message: message.to_owned(), details }
+    DomainError {
+        code: "validation_failed".to_owned(),
+        message: message.to_owned(),
+        details,
+    }
 }
 
 /// `IntegrityError(what)`.
@@ -175,7 +189,11 @@ pub(crate) fn recovery_code_invalid() -> DomainError {
 pub(crate) fn io_failure(error: &io::Error) -> DomainError {
     let mut details = Map::new();
     details.insert("kind".to_owned(), Value::from(format!("{:?}", error.kind())));
-    DomainError { code: "internal_error".to_owned(), message: "Local file operation failed".to_owned(), details }
+    DomainError {
+        code: "internal_error".to_owned(),
+        message: "Local file operation failed".to_owned(),
+        details,
+    }
 }
 
 /// A blocking task that panicked or was cancelled.
@@ -204,8 +222,9 @@ pub(crate) fn bytes_eq(left: &[u8], right: &[u8]) -> bool {
 /// AES-256-GCM encryption (`AESGCM(key).encrypt(nonce, plaintext, aad)`): `ciphertext || tag`.
 pub(crate) fn aes_gcm_encrypt(key: &[u8], nonce: &[u8], plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, DomainError> {
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| validation_failed("AES-256-GCM keys must be 32 bytes"))?;
-    let nonce: &::aes_gcm::aead::Nonce<Aes256Gcm> =
-        nonce.try_into().map_err(|_| validation_failed("AES-GCM nonces must be 12 bytes"))?;
+    let nonce: &::aes_gcm::aead::Nonce<Aes256Gcm> = nonce
+        .try_into()
+        .map_err(|_| validation_failed("AES-GCM nonces must be 12 bytes"))?;
     cipher
         .encrypt(nonce, Payload { msg: plaintext, aad })
         .map_err(|_| validation_failed("Payload is too large to seal"))

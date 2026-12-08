@@ -16,8 +16,8 @@
 //! extension (a failed registration, `prefer_sqlite_vec = false`) the same top-k comes from an exact scan of the
 //! chunk rows.
 //!
-//! The extension is the `sqlite-vec` crate, statically linked against rusqlite's bundled SQLite (`SQLITE_CORE`):
-//! `load_sqlite_vec` calls its `sqlite3_vec_init` entry point on the connection when `vec_version()` is missing.
+//! The extension is the `sqlite-vec` crate, statically linked against rusqlite's bundled SQLite (`SQLITE_CORE`) and
+//! registered by `db::engine::register_sqlite_vec` before connections open.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -37,11 +37,12 @@ use bento_domain::smart_search::{
 use bento_ports::repositories::ClockPort;
 
 use super::{format_timestamp, python_json_dumps, session, sql_err, value_error};
-use crate::db::Database;
+use crate::db::engine::Database;
 
 const LOGGER: &str = "bento.search.vectors";
 
-pub type Vector = Vec<f64>;
+/// `Vector = tuple[float, ...]` (the domain alias, `Vec<f64>`).
+pub use bento_domain::smart_search::Vector;
 
 pub const CHUNKS_TABLE: &str = "asset_embedding_chunks";
 pub const ROWS_TABLE: &str = "asset_embedding_vec_rows";
@@ -768,44 +769,10 @@ pub fn stored_embeddings(
 
 // Extension loading
 
-/// Make sqlite-vec available on the connection (once per connection). False when it fails.
+/// Whether sqlite-vec is usable on this connection. `Database::open` registers the statically linked extension as
+/// an auto-extension (`db::engine::register_sqlite_vec`), so every pooled connection has it unless that failed.
 pub fn load_sqlite_vec(conn: &Connection) -> bool {
-    if vec_version(conn) {
-        return true;
-    }
-    if !init_sqlite_vec(conn) {
-        return false;
-    }
-    vec_version(conn)
-}
-
-fn vec_version(conn: &Connection) -> bool {
     conn.query_row("SELECT vec_version()", [], |row| row.get::<_, String>(0)).is_ok()
-}
-
-/// Calls the statically linked `sqlite3_vec_init(db, pzErrMsg, pApi)` on this connection. The crate is compiled
-/// with `SQLITE_CORE`, so `pApi` is unused and the extension calls rusqlite's bundled SQLite directly.
-#[allow(unsafe_code)]
-fn init_sqlite_vec(conn: &Connection) -> bool {
-    use std::os::raw::{c_char, c_int};
-
-    type VecInit = unsafe extern "C" fn(
-        *mut rusqlite::ffi::sqlite3,
-        *mut *mut c_char,
-        *const rusqlite::ffi::sqlite3_api_routines,
-    ) -> c_int;
-
-    // SAFETY: `sqlite3_vec_init` has exactly the `VecInit` signature (the crate declares it without arguments);
-    // the handle stays valid while `conn` is borrowed, and the error message, if any, is freed with sqlite3_free.
-    unsafe {
-        let init: VecInit = std::mem::transmute::<*const (), VecInit>(sqlite_vec::sqlite3_vec_init as *const ());
-        let mut error: *mut c_char = std::ptr::null_mut();
-        let rc = init(conn.handle(), &mut error, std::ptr::null());
-        if !error.is_null() {
-            rusqlite::ffi::sqlite3_free(error.cast());
-        }
-        rc == rusqlite::ffi::SQLITE_OK
-    }
 }
 
 // Tables

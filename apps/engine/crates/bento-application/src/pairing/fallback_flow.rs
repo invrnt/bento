@@ -25,6 +25,17 @@ use super::core::{PairingCore, seconds};
 use super::fallback_messages::{FallbackKind, FallbackMessage, FallbackRequest, fallback_payload, parse_fallback_message};
 use super::session::{Abort, CommandKind, Event, FlowResult, Session, rejection};
 
+#[allow(unused_imports)]
+use bento_ports::pairing::{DeviceRepositoryPort as _, PairingChannelPort as _, PairingRelayPort as _};
+#[allow(unused_imports)]
+use bento_ports::security::{
+    FallbackPairingKeysPort as _, PairingCryptoFactoryPort as _, PairingCryptoSessionPort as _, VaultCryptoPort as _,
+};
+#[allow(unused_imports)]
+use bento_ports::telegram::{TelegramAccountPort as _, VaultTransportPort as _};
+#[allow(unused_imports)]
+use bento_ports::vault::VaultSessionPort as _;
+
 const LOG_TARGET: &str = "bento.pairing";
 
 /// Fallback keys shared by a flow and the service call that created them.

@@ -1,70 +1,11 @@
 //! Port of `bento/domain/search.py`.
-//!
-//! Also home of `str_enum!`, the helper that declares a Python `StrEnum` mirror (serde renames, `as_str`,
-//! `Display`, `FromStr`) for the domain modules.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::assets::ProcessingState;
 use crate::search_terms::{casefold, py_split_whitespace, py_strip};
-
-/// A string is not one of the values of a Python `StrEnum` mirror (Python raises `ValueError`).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{value:?} is not a valid {enum_name}")]
-pub struct InvalidEnumValue {
-    pub enum_name: &'static str,
-    pub value: String,
-}
-
-/// Declares a Python `StrEnum` mirror: `#[serde(rename)]` per variant, `ALL` in declaration order, `as_str`,
-/// `Display` and `FromStr` (error `InvalidEnumValue`).
-macro_rules! str_enum {
-    (
-        $(#[$meta:meta])*
-        $vis:vis enum $name:ident {
-            $( $(#[$vmeta:meta])* $variant:ident = $value:literal ),+ $(,)?
-        }
-    ) => {
-        $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-        $vis enum $name {
-            $( $(#[$vmeta])* #[serde(rename = $value)] $variant ),+
-        }
-
-        impl $name {
-            /// Every member in declaration order (Python `tuple(Enum)`).
-            pub const ALL: &'static [$name] = &[$($name::$variant),+];
-
-            pub fn as_str(&self) -> &'static str {
-                match self {
-                    $($name::$variant => $value),+
-                }
-            }
-        }
-
-        impl ::std::fmt::Display for $name {
-            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-                f.write_str(self.as_str())
-            }
-        }
-
-        impl ::std::str::FromStr for $name {
-            type Err = $crate::search::InvalidEnumValue;
-
-            fn from_str(value: &str) -> Result<Self, Self::Err> {
-                match value {
-                    $($value => Ok($name::$variant),)+
-                    _ => Err($crate::search::InvalidEnumValue {
-                        enum_name: stringify!($name),
-                        value: value.to_string(),
-                    }),
-                }
-            }
-        }
-    };
-}
-pub(crate) use str_enum;
+use crate::str_enum;
 
 str_enum! {
     pub enum SearchResultType {

@@ -3,7 +3,7 @@
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::search::str_enum;
+use crate::str_enum;
 
 pub const DEFAULT_TRASH_RETENTION_DAYS: i64 = 30;
 

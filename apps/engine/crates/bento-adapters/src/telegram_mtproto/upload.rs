@@ -177,6 +177,43 @@ pub async fn upload_input_file_with(
     Ok(tl::types::InputFile { id: file_id, parts: total_parts_i32, name: file_name, md5_checksum: md5 }.into())
 }
 
+/// Upload an in-memory payload (Telethon `send_file(io.BytesIO(payload))`, used for Sync documents): parts go
+/// out one after another, as Telethon's own `upload_file` sent them.
+pub async fn upload_bytes(
+    sender: &dyn PartSender,
+    payload: &[u8],
+    name: &str,
+) -> Result<tl::enums::InputFile, MtprotoError> {
+    let size = payload.len() as i64;
+    let file_id = random_long();
+    let total_parts = ((size + PART_SIZE - 1) / PART_SIZE).max(1);
+    let total_parts_i32 = i32::try_from(total_parts).map_err(|_| std::io::Error::other("payload is too large"))?;
+    let big = size > BIG_FILE_BYTES;
+    for index in 0..total_parts {
+        let start = (index * PART_SIZE) as usize;
+        let end = ((index + 1) * PART_SIZE).min(size) as usize;
+        let bytes = payload.get(start..end).unwrap_or_default().to_vec();
+        let request = if big {
+            PartRequest::Big { file_id, file_part: index as i32, file_total_parts: total_parts_i32, bytes }
+        } else {
+            PartRequest::Small { file_id, file_part: index as i32, bytes }
+        };
+        send_part(sender, request).await?;
+    }
+    if big {
+        return Ok(tl::types::InputFileBig { id: file_id, parts: total_parts_i32, name: name.to_string() }.into());
+    }
+    let mut digest = Md5::new();
+    digest.update(payload);
+    Ok(tl::types::InputFile {
+        id: file_id,
+        parts: total_parts_i32,
+        name: name.to_string(),
+        md5_checksum: hex::encode(digest.finalize()),
+    }
+    .into())
+}
+
 /// One part, retried a couple of times on a transient failure (a lost answer re-sends the same bytes).
 async fn send_part(sender: &dyn PartSender, request: PartRequest) -> Result<(), MtprotoError> {
     for attempt in 0..=PART_RETRIES {

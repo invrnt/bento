@@ -4,7 +4,7 @@ use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use once_cell::sync::Lazy;
 use regex::Regex;
 
-use crate::search::str_enum;
+use crate::str_enum;
 use crate::search_terms::{PY_WORD_CLASS, py_isdigit, py_strip};
 
 str_enum! {

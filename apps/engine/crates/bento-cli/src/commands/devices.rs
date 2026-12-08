@@ -202,4 +202,41 @@ mod tests {
         assert_eq!(commands[0].default_child, Some("ls"));
         assert!(commands.iter().skip(1).all(|command| command.runnable));
     }
+
+    #[tokio::test]
+    async fn remove_needs_yes_off_a_tty() {
+        let api = crate::commands::test_support::FakeApi::start().await;
+        api.on("GET", "/devices/dev_2/removal-preview", vec![json!({"recipients": []}).into()]);
+        let result = api.cli(&["devices", "remove", "dev_2", "--json"], "").await;
+        assert_eq!(result.code, 2);
+        assert_eq!(result.error()["code"], json!("confirmation_required"));
+        assert!(api.requests().iter().all(|request| request.method != "POST" && request.method != "DELETE"));
+    }
+
+    #[tokio::test]
+    async fn remove_with_yes_prints_the_new_recovery_code() {
+        let api = crate::commands::test_support::FakeApi::start().await;
+        api.on(
+            "GET",
+            "/devices/dev_2/removal-preview",
+            vec![json!({"recipients": [{"id": "dev_1", "name": "Este", "needs_review": false}]}).into()],
+        );
+        api.on(
+            "DELETE",
+            "/devices/dev_2",
+            vec![json!({
+                "device": {"id": "dev_2"},
+                "telegram_session_closed": true,
+                "recovery_code": "NEW1-NEW2",
+                "recovery_qr": {"size": 1, "rows": ["1"]},
+                "removed_device_ids": ["dev_2", "dev_3"]
+            })
+            .into()],
+        );
+        let result = api.cli(&["devices", "remove", "id:dev_2", "--exclude", "dev_3", "--yes", "--lang", "es"], "").await;
+        assert_eq!(result.code, 0, "{}", result.stderr);
+        assert_eq!(api.calls("DELETE", "/devices/dev_2")[0].json(), json!({"exclude_device_ids": ["dev_3"]}));
+        assert!(result.stdout.contains("NEW1-NEW2"), "{}", result.stdout);
+        assert!(result.stdout.contains("Dispositivos eliminados: 2"), "{}", result.stdout);
+    }
 }

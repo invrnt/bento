@@ -118,7 +118,7 @@ impl PhotoPlacementService {
         }
         let taken = self.assets.names_in_folder(Some(folder_id)).await?;
         let filename = unique_filename(&asset.filename, &taken);
-        let moved = asset.move_to(Some(folder_id), self.clock.now(), Placement::Auto);
+        let moved = asset.move_to(Some(folder_id.to_string()), self.clock.now(), Placement::Auto);
         if filename == asset.filename {
             Ok(moved)
         } else {
@@ -162,7 +162,7 @@ pub(crate) mod test_fakes {
 
     use bento_domain::asset_sources::AssetSource;
     use bento_domain::assets::{Asset, AssetKind, AssetMetadata, AssetMode, AssetOrigin, ProcessingState};
-    use bento_domain::drive::{DriveItem, DriveSort, Folder, SortOrder};
+    use bento_domain::drive::{DriveItem, Folder};
     use bento_domain::errors::DomainError;
     use bento_domain::manifest::{ManifestEntityType, ManifestEvent, ManifestEventType};
     use bento_domain::photo_layout::Placement;
@@ -172,6 +172,7 @@ pub(crate) mod test_fakes {
     use bento_ports::manifest::ManifestJournalPort;
     use bento_ports::repositories::{
         AlbumRepositoryPort, AssetRepositoryPort, AssetSourceRepositoryPort, ClockPort, FolderRepositoryPort,
+        ListItemsOptions,
     };
 
     pub fn at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
@@ -428,10 +429,7 @@ pub(crate) mod test_fakes {
         async fn list_items(
             &self,
             _folder_id: Option<&str>,
-            _cursor: Option<&str>,
-            _limit: i64,
-            _sort: Option<DriveSort>,
-            _order: Option<SortOrder>,
+            _options: ListItemsOptions,
         ) -> Result<(Vec<DriveItem>, Option<String>), DomainError> {
             Ok((Vec::new(), None))
         }

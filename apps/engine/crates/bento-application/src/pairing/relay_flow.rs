@@ -27,6 +27,17 @@ use super::session::{
     Abort, CommandKind, Event, FlowError, FlowResult, GuestLogin, Session, login_in_flight, rejection,
 };
 
+#[allow(unused_imports)]
+use bento_ports::pairing::{DeviceRepositoryPort as _, PairingChannelPort as _, PairingRelayPort as _};
+#[allow(unused_imports)]
+use bento_ports::security::{
+    FallbackPairingKeysPort as _, PairingCryptoFactoryPort as _, PairingCryptoSessionPort as _, VaultCryptoPort as _,
+};
+#[allow(unused_imports)]
+use bento_ports::telegram::{TelegramAccountPort as _, VaultTransportPort as _};
+#[allow(unused_imports)]
+use bento_ports::vault::VaultSessionPort as _;
+
 const LOG_TARGET: &str = "bento.pairing";
 
 /// One SPAKE2 session shared by the flow (encrypt) and its frame pump (decrypt).

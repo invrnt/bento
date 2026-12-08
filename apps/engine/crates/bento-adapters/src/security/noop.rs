@@ -18,7 +18,9 @@ impl NoOpEncryptionAdapter {
     /// Python raised a plain `ValueError` here; it surfaces as `validation_failed` with the same message.
     pub async fn decrypt(&self, source_ref: &str, metadata: &EncryptionMetadata) -> Result<String, DomainError> {
         if metadata.mode != EncryptionMode::None {
-            return Err(validation_failed("NoOpEncryptionAdapter can only decrypt unencrypted blobs"));
+            return Err(validation_failed(
+                "NoOpEncryptionAdapter can only decrypt unencrypted blobs",
+            ));
         }
         Ok(source_ref.to_owned())
     }

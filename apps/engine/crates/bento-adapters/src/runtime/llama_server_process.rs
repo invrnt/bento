@@ -617,12 +617,13 @@ impl EmbeddingRuntimePort for LlamaServerProcess {
         LlamaServerProcess::ensure(self, spec, space, weights).await.map_err(DomainError::from)
     }
 
-    async fn stop(&self) {
-        LlamaServerProcess::stop(self).await
+    async fn stop(&self) -> Result<(), DomainError> {
+        LlamaServerProcess::stop(self).await;
+        Ok(())
     }
 
-    async fn health(&self) -> bool {
-        LlamaServerProcess::health(self).await
+    async fn health(&self) -> Result<bool, DomainError> {
+        Ok(LlamaServerProcess::health(self).await)
     }
 
     fn endpoint(&self) -> Option<EndpointInfo> {
@@ -703,12 +704,13 @@ impl EmbeddingRuntimePort for ExternalEmbeddingServer {
         ExternalEmbeddingServer::ensure(self, spec, space, weights).await.map_err(DomainError::from)
     }
 
-    async fn stop(&self) {
-        ExternalEmbeddingServer::stop(self).await
+    async fn stop(&self) -> Result<(), DomainError> {
+        ExternalEmbeddingServer::stop(self).await;
+        Ok(())
     }
 
-    async fn health(&self) -> bool {
-        ExternalEmbeddingServer::health(self).await
+    async fn health(&self) -> Result<bool, DomainError> {
+        Ok(ExternalEmbeddingServer::health(self).await)
     }
 
     fn endpoint(&self) -> Option<EndpointInfo> {

@@ -64,8 +64,16 @@ pub fn read_legacy_envelope<R: Read + Seek>(source: &mut R) -> Result<LegacyEnve
     if ciphertext_bytes < 0 {
         return Err(validation_failed("Encrypted blob is truncated"));
     }
-    source.seek(SeekFrom::Start(header.len() as u64)).map_err(|error| io_failure(&error))?;
-    Ok(LegacyEnvelope { header, key_id, nonce, tag, ciphertext_bytes })
+    source
+        .seek(SeekFrom::Start(header.len() as u64))
+        .map_err(|error| io_failure(&error))?;
+    Ok(LegacyEnvelope {
+        header,
+        key_id,
+        nonce,
+        tag,
+        ciphertext_bytes,
+    })
 }
 
 /// Stream-decrypt a v1 body into `write`; fails with [`LegacyBodyError::InvalidTag`] after the last chunk if tampered.
@@ -107,17 +115,24 @@ pub struct LocalAesGcmEncryptionAdapter {
 
 impl std::fmt::Debug for LocalAesGcmEncryptionAdapter {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("LocalAesGcmEncryptionAdapter").field("key_id", &self.key_id).finish_non_exhaustive()
+        formatter
+            .debug_struct("LocalAesGcmEncryptionAdapter")
+            .field("key_id", &self.key_id)
+            .finish_non_exhaustive()
     }
 }
 
 impl LocalAesGcmEncryptionAdapter {
     pub fn new(key: &[u8], key_id: &str, temp_dir: impl Into<PathBuf>) -> Result<Self, DomainError> {
         if key.len() != 32 {
-            return Err(validation_failed("Bento encryption key must decode to exactly 32 bytes"));
+            return Err(validation_failed(
+                "Bento encryption key must decode to exactly 32 bytes",
+            ));
         }
         if key_id.is_empty() || key_id.len() > 255 {
-            return Err(validation_failed("Bento encryption key id must contain between 1 and 255 bytes"));
+            return Err(validation_failed(
+                "Bento encryption key id must contain between 1 and 255 bytes",
+            ));
         }
         Ok(Self {
             key: Zeroizing::new(key.to_vec()),
@@ -210,7 +225,13 @@ impl Worker {
         }
     }
 
-    fn encrypt_into(&self, source_path: &Path, target: File, header: &[u8], nonce: &[u8]) -> Result<Vec<u8>, DomainError> {
+    fn encrypt_into(
+        &self,
+        source_path: &Path,
+        target: File,
+        header: &[u8],
+        nonce: &[u8],
+    ) -> Result<Vec<u8>, DomainError> {
         let mut source = File::open(source_path).map_err(|error| io_failure(&error))?;
         let mut target = io::BufWriter::new(target);
         let mut stream = GcmStream::new(&self.key, nonce, header)?;
@@ -294,7 +315,9 @@ pub fn decode_encryption_key(value: &str) -> Result<Vec<u8>, DomainError> {
     if body.len() % 4 == 1 {
         return Err(validation_failed("Bento encryption key must be URL-safe base64"));
     }
-    LENIENT.decode(body).map_err(|_| validation_failed("Bento encryption key must be URL-safe base64"))
+    LENIENT
+        .decode(body)
+        .map_err(|_| validation_failed("Bento encryption key must be URL-safe base64"))
 }
 
 fn read_header<R: Read>(source: &mut R) -> Result<(Vec<u8>, String, Vec<u8>), DomainError> {
@@ -311,8 +334,8 @@ fn read_header<R: Read>(source: &mut R) -> Result<(Vec<u8>, String, Vec<u8>), Do
     if key_id_read != key_id_length || nonce_read != NONCE_BYTES {
         return Err(validation_failed("Encrypted blob is truncated"));
     }
-    let key_id = String::from_utf8(key_id_bytes.clone())
-        .map_err(|_| validation_failed("Encrypted blob key id is invalid"))?;
+    let key_id =
+        String::from_utf8(key_id_bytes.clone()).map_err(|_| validation_failed("Encrypted blob key id is invalid"))?;
     let mut header = prefix;
     header.extend_from_slice(&key_id_bytes);
     header.extend_from_slice(&nonce);
@@ -324,7 +347,9 @@ fn read_tag<R: Read + Seek>(source: &mut R) -> Result<Vec<u8>, DomainError> {
     if size < TAG_BYTES as u64 {
         return Err(validation_failed("Encrypted blob is truncated"));
     }
-    source.seek(SeekFrom::End(-(TAG_BYTES as i64))).map_err(|error| io_failure(&error))?;
+    source
+        .seek(SeekFrom::End(-(TAG_BYTES as i64)))
+        .map_err(|error| io_failure(&error))?;
     let mut tag = vec![0u8; TAG_BYTES];
     if read_some_exact(source, &mut tag)? != TAG_BYTES {
         return Err(validation_failed("Encrypted blob is truncated"));
@@ -548,7 +573,10 @@ mod tests {
             let mut reader = std::io::Cursor::new(ciphertext.clone());
             let envelope = read_legacy_envelope(&mut reader).unwrap();
             assert_eq!(hex::encode(&envelope.header), case["header"].as_str().unwrap());
-            assert_eq!(envelope.tag, b64url_decode(expected_metadata["tag"].as_str().unwrap()).unwrap());
+            assert_eq!(
+                envelope.tag,
+                b64url_decode(expected_metadata["tag"].as_str().unwrap()).unwrap()
+            );
             assert_eq!(envelope.ciphertext_bytes as usize, size);
         }
     }
@@ -578,7 +606,11 @@ mod tests {
         let (first_path, first_metadata) = adapter.encrypt(source.to_str().unwrap()).await.unwrap();
         let (second_path, second_metadata) = adapter.encrypt(source.to_str().unwrap()).await.unwrap();
         let first_ciphertext = std::fs::read(&first_path).unwrap();
-        assert!(!first_ciphertext.windows(content.len()).any(|window| window == content.as_slice()));
+        assert!(
+            !first_ciphertext
+                .windows(content.len())
+                .any(|window| window == content.as_slice())
+        );
         assert_ne!(first_ciphertext, std::fs::read(&second_path).unwrap());
         assert_eq!(first_metadata.mode, EncryptionMode::AesGcm);
         assert_ne!(first_metadata.nonce, second_metadata.nonce);
@@ -606,7 +638,10 @@ mod tests {
             .filter_map(Result::ok)
             .filter(|entry| entry.file_name().to_string_lossy().ends_with(".plain"))
             .collect();
-        assert!(leftovers.is_empty(), "failed decryption must not leave plaintext behind");
+        assert!(
+            leftovers.is_empty(),
+            "failed decryption must not leave plaintext behind"
+        );
     }
 
     #[tokio::test]
@@ -617,14 +652,33 @@ mod tests {
         let adapter = adapter(directory.path());
         let (encrypted, metadata) = adapter.encrypt(source.to_str().unwrap()).await.unwrap();
         let other = LocalAesGcmEncryptionAdapter::new(&[b'k'; 32], "other", directory.path().join("crypto")).unwrap();
-        assert!(other.decrypt(&encrypted, &metadata).await.unwrap_err().message.contains("not available"));
+        assert!(
+            other
+                .decrypt(&encrypted, &metadata)
+                .await
+                .unwrap_err()
+                .message
+                .contains("not available")
+        );
         let mut wrong_mode = metadata.clone();
         wrong_mode.mode = EncryptionMode::AesGcmStream;
         assert!(adapter.decrypt(&encrypted, &wrong_mode).await.is_err());
         let mut wrong_tag = metadata.clone();
         wrong_tag.tag = Some(b64url_encode(&[0u8; 16]));
-        assert!(adapter.decrypt(&encrypted, &wrong_tag).await.unwrap_err().message.contains("does not match"));
-        assert!(adapter.encrypt(directory.path().join("missing").to_str().unwrap()).await.is_err());
+        assert!(
+            adapter
+                .decrypt(&encrypted, &wrong_tag)
+                .await
+                .unwrap_err()
+                .message
+                .contains("does not match")
+        );
+        assert!(
+            adapter
+                .encrypt(directory.path().join("missing").to_str().unwrap())
+                .await
+                .is_err()
+        );
     }
 
     #[test]

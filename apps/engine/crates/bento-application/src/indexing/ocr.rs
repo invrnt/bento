@@ -561,11 +561,6 @@ pub(crate) mod tests {
         make_ref("prev_1", Some("asset_1"), BlobKind::Preview, StorageBackend::Telegram)
     }
 
-    fn peer_options(kinds: &FakeSourceKinds) -> (OCRIndexingOptions, ()) {
-        let _ = kinds;
-        (OCRIndexingOptions { allow_peer_assets: flag(true), embeddings_enabled: flag(true), ..Default::default() }, ())
-    }
-
     fn kinds(entries: &[(&str, &[AssetSourceKind])]) -> Arc<FakeSourceKinds> {
         let fake = FakeSourceKinds::default();
         for (asset_id, values) in entries {
@@ -695,7 +690,6 @@ pub(crate) mod tests {
             assert!(kit.service.process_asset_ocr("asset_1").await.unwrap().is_empty());
             assert!(kit.provider.calls.lock().is_empty());
         }
-        let _ = peer_options(&FakeSourceKinds::default());
     }
 
     #[tokio::test]

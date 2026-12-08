@@ -1,4 +1,6 @@
-//! Port of `bento/adapters/fake_telegram/`.
+//! Port of `bento/adapters/fake_telegram/`: a filesystem-backed Telegram simulator with several accounts, for
+//! development, demos and multi-process tests. The on-disk format and the `fake-telegram-serve` protocol are the
+//! Python ones, so Python and Rust processes can share one fake cloud.
 pub mod account;
 pub mod chats;
 pub mod chatstate;
@@ -13,3 +15,17 @@ pub mod remote;
 pub mod session;
 pub mod store;
 pub mod transport;
+
+pub use account::FakeTelegramAccount;
+pub use chats::FakeTelegramChats;
+pub use cloud::{AddAccountOptions, ExportInviteOptions, FakeCloud, FakeTelegramCloud, PostMessageOptions};
+pub use model::{
+    ChatRole, DocumentUpload, FakeAdminRights, FakeInvite, FakeInviteCheck, FakeInviteImporter, FakeParticipant,
+    FakePerson,
+};
+pub use options::{FAKE_LOGIN_CODE, FAKE_PASSWORD, FakeTelegramOptions};
+pub use parts::FakeRemotePartStore;
+pub use people::{DEFAULT_USER_ID, FAKE_USER, SEEDED_PEOPLE};
+pub use remote::{FakeTelegramHttpServer, FakeTelegramServer, RemoteFakeTelegramCloud, make_http_server, serve};
+pub use session::FakeTelegramSession;
+pub use transport::FakeVaultTransport;

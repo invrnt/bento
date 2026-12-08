@@ -15,7 +15,7 @@ use bento_domain::assets::{Asset, AssetKind, ProcessingState};
 use bento_domain::errors::DomainError;
 use bento_domain::indexing::{EmbeddingRecord, OCRBlock};
 use bento_domain::search::{
-    MATCH_REASON_ORDER, MatchReason, SNIPPET_RADIUS, SearchHit, SearchOrigin, SearchQuery, SearchResultType,
+    MATCH_REASON_ORDER, MatchReason, SearchHit, SearchOrigin, SearchQuery, SearchResultType,
     SearchResults, SearchSnippet, build_snippet,
 };
 use bento_domain::search_parser::{ParsedSearchQuery, QueryIntent, parse_search_query};
@@ -34,7 +34,7 @@ use super::sqlite_fts::{
 };
 use super::sqlite_vec::{SQLiteVecSearchIndex, Vector};
 use super::{format_timestamp, like_contains_escape, python_json_dumps, session, sql_err, timestamp_or_epoch};
-use crate::db::Database;
+use crate::db::engine::Database;
 use crate::repositories::pagination::decode_offset_cursor;
 
 /// The query side of `EmbeddingProviderPort`: the query prefix is applied by the provider.
@@ -758,18 +758,18 @@ impl CompositeSearchIndex {
         } else {
             normalize_text_scores(candidates);
         }
-        let weights = weights_for_intent(parsed.intent.clone(), vector_available);
+        let weights = weights_for_intent(parsed.intent, vector_available);
         let now = self.clock.now();
         for candidate in candidates.iter_mut() {
             candidate.recency_score = recency_score(now, Some(candidate.updated_at));
             candidate.final_score = fuse_scores(
-                &ScoreParts {
+                ScoreParts {
                     text: candidate.text_score,
                     vector: candidate.vector_score,
                     metadata: candidate.metadata_score,
                     recency: candidate.recency_score,
                 },
-                &weights,
+                weights,
             );
             if candidate.final_score == 0.0 && !candidate.reasons.is_empty() {
                 candidate.final_score = 0.01;
@@ -1209,7 +1209,7 @@ fn snippet(candidate: &Candidate, tokens: &[String]) -> Option<SearchSnippet> {
         };
         if candidate.reasons.contains(reason) && !text.is_empty() {
             let source = reason_code(reason)?;
-            if let Some(snippet) = build_snippet(text, tokens, source, SNIPPET_RADIUS) {
+            if let Some(snippet) = build_snippet(text, tokens, source) {
                 return Some(snippet);
             }
         }

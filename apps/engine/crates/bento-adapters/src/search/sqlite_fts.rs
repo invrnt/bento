@@ -18,7 +18,7 @@ use bento_ports::repositories::ClockPort;
 use bento_ports::search::SearchIndexPort;
 
 use super::{format_isoformat_space, format_timestamp, python_json_dumps, session, sql_err};
-use crate::db::Database;
+use crate::db::engine::Database;
 use crate::repositories::ids::new_id;
 use crate::repositories::pagination::decode_offset_cursor;
 
