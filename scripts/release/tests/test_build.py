@@ -167,6 +167,119 @@ class PreflightTest(TempDirTest):
         with mock.patch.dict(os.environ, {build.EVIDENCE_ENV: str(self.tmp / "log.md")}):
             self.assertEqual(build.evidence_path(), self.tmp / "log.md")
 
+    def _signed_release_fixture(self) -> Path:
+        import datetime as dt
+
+        from bento_release import changelog
+
+        root = self.git_fixture()
+        notes = root / "CHANGELOG.md"
+        notes.write_text(changelog.cut(notes.read_text(), REPO_VERSION, dt.date(2026, 12, 7)))
+        key = self.ssh_key()
+        allowed = root / build.ALLOWED_SIGNERS
+        allowed.parent.mkdir(parents=True, exist_ok=True)
+        allowed.write_text(signing.allowed_signers_line(signing.public_key_of(key)) + "\n")
+        self.git(root, "add", "-A")
+        self.git(root, "commit", "-q", "-m", "cut release")
+        self.git(root, "config", "gpg.format", "ssh")
+        self.git(root, "config", "user.signingkey", str(key))
+        self.git(root, "tag", "-s", f"v{REPO_VERSION}", "-m", f"Bento {REPO_VERSION}")
+        return root
+
+    @unittest.skipUnless(HAVE_SSH_KEYGEN, "ssh-keygen not installed")
+    def test_for_import_sbom_and_backend_need_no_signing_keys_or_ci_evidence(self) -> None:
+        import os
+        from unittest import mock
+
+        root = self._signed_release_fixture()
+        env = {
+            "BENTO_RELEASE_SIGNING_KEY": "",
+            "BENTO_UPDATE_SIGNING_KEY": "",
+            "BENTO_UPDATE_SIGNING_KEY_FILE": "",
+            "BENTO_UPDATE_PUBLIC_KEY": "",
+            "BENTO_TELEGRAM_API_ID": "",
+            "BENTO_TELEGRAM_API_HASH": "",
+            "BENTO_RELAY_URL": "",
+            "BENTO_PUBLIC_SITE_URL": "",
+            build.EVIDENCE_ENV: str(self.tmp / "missing-local-ci.md"),
+        }
+        options = build.Options(
+            root=root,
+            version=REPO_VERSION,
+            out=self.tmp / "out",
+            release=True,
+            components=("sbom", "backend"),
+            for_import=True,
+        )
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(build, "find_node_dir", return_value="/usr/bin"),
+        ):
+            build.Build(options).preflight()
+
+    @unittest.skipUnless(HAVE_SSH_KEYGEN, "ssh-keygen not installed")
+    def test_for_import_android_sbom_needs_no_signing_keys_or_android_tag(self) -> None:
+        import os
+        from unittest import mock
+
+        root = self._signed_release_fixture()
+        env = {
+            "BENTO_RELEASE_SIGNING_KEY": "",
+            "BENTO_UPDATE_SIGNING_KEY": "",
+            "BENTO_UPDATE_SIGNING_KEY_FILE": "",
+            "BENTO_UPDATE_PUBLIC_KEY": "",
+            "BENTO_TELEGRAM_API_ID": "",
+            "BENTO_TELEGRAM_API_HASH": "",
+            "BENTO_RELAY_URL": "",
+            "BENTO_PUBLIC_SITE_URL": "",
+            build.EVIDENCE_ENV: str(self.tmp / "missing-local-ci.md"),
+        }
+        options = build.Options(
+            root=root,
+            version=REPO_VERSION,
+            out=self.tmp / "out",
+            release=True,
+            components=("android-sbom",),
+            for_import=True,
+        )
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(build.sys, "platform", "linux"),
+        ):
+            build.Build(options).preflight()
+
+    def test_for_import_rejects_signed_android_component(self) -> None:
+        from unittest import mock
+
+        root = self.git_fixture()
+        options = build.Options(
+            root=root,
+            version=REPO_VERSION,
+            out=self.tmp / "out",
+            release=False,
+            components=("android",),
+            for_import=True,
+        )
+        with (
+            mock.patch.object(build.sys, "platform", "linux"),
+            mock.patch.object(build, "find_node_dir", return_value="/usr/bin"),
+            self.assertRaises(build.ReleaseError) as raised,
+        ):
+            build.Build(options).preflight()
+        self.assertIn("release.sh --unsigned", str(raised.exception))
+
+    def test_tar_xz_command_uses_multithreaded_xz_when_available(self) -> None:
+        from unittest import mock
+
+        source = self.tmp / "dist" / "Bento-linux-x64"
+        tarball = self.tmp / "stage" / "Bento-linux-x64-0.1.0.tar.xz"
+        with mock.patch.object(build.shutil, "which", return_value="/usr/bin/xz"):
+            cmd = build.tar_xz_command(source, tarball)
+        self.assertEqual(cmd[:4], ["tar", "-c", "-I", "xz -T0 -6"])
+        with mock.patch.object(build.shutil, "which", return_value=None):
+            fallback = build.tar_xz_command(source, tarball)
+        self.assertEqual(fallback[:2], ["tar", "-cJf"])
+
 
 class RunnerTest(TempDirTest):
     def test_logs_redact_secret_values_and_failures_raise(self) -> None:

@@ -7,7 +7,7 @@ import datetime as _dt
 import sys
 from pathlib import Path
 
-from bento_release import build, changelog, inventory, models, publish, remote, signing, versioning
+from bento_release import build, changelog, inventory, models, publish, remote, signing, stage, versioning
 from bento_release.runner import say
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -103,6 +103,20 @@ def cmd_import(args: argparse.Namespace) -> int:
         [Path(p).expanduser().resolve() for p in args.sources],
         publish.default_signing_key(args.signing_key),
         replace=args.replace,
+    )
+    return 0
+
+
+def cmd_stage_ci(args: argparse.Namespace) -> int:
+    version = _version(args)
+    out = Path(args.out).expanduser().resolve() if args.out else ROOT / "dist" / "release" / version / "staged"
+    allow = set(filter(None, (args.allow_missing or "").split(",")))
+    stage.stage_ci(
+        ROOT,
+        out,
+        version,
+        [Path(p).expanduser().resolve() for p in args.sources],
+        allow_missing=allow,
     )
     return 0
 
@@ -274,6 +288,14 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--signing-key")
     p.add_argument("--replace", action="store_true", help="overwrite files that already exist with different content")
     p.set_defaults(func=cmd_import)
+
+    p = sub.add_parser(
+        "stage-ci", help="verify and merge per-runner CI artifact folders into a draft release staging layout"
+    )
+    common(p)
+    p.add_argument("sources", nargs="+")
+    p.add_argument("--allow-missing", help="comma-separated product target ids knowingly omitted")
+    p.set_defaults(func=cmd_stage_ci)
 
     p = sub.add_parser("sign", help="rewrite and sign SHA256SUMS (and unsigned update manifests)")
     common(p)

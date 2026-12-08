@@ -169,6 +169,13 @@ def zip_directory(source: Path, archive: Path) -> Path:
     return archive
 
 
+def tar_xz_command(source: Path, tarball: Path) -> list[str]:
+    """Creates a .tar.xz archive using multithreaded `xz -T0 -6` when `xz` is on PATH."""
+    if shutil.which("xz"):
+        return ["tar", "-c", "-I", "xz -T0 -6", "-f", str(tarball), "-C", str(source.parent), source.name]
+    return ["tar", "-cJf", str(tarball), "-C", str(source.parent), source.name]
+
+
 def llama_build_command(root: Path) -> list[str]:
     if sys.platform == "win32":
         return [
@@ -305,6 +312,11 @@ class Build:
         unsupported = [c for c in o.components if c in LINUX_ONLY and not sys.platform.startswith("linux")]
         if unsupported:
             problems.append(f"{', '.join(unsupported)} can only be built on Linux")
+        if "android" in o.components and o.for_import:
+            problems.append(
+                "android builds signed APKs locally; use apps/android/scripts/release.sh --unsigned "
+                "and --only android-sbom with --for-import"
+            )
         if {"desktop", "cli"} & set(o.components):
             bundle_llama = (
                 os.environ.get(BUNDLE_LLAMA_SERVER_ENV) == "1" and os.environ.get(SKIP_LLAMA_SERVER_ENV) != "1"
@@ -558,10 +570,7 @@ class Build:
             unpacked = self.root / "dist/desktop" / f"Bento-{platform_name}-{arch}"
             if unpacked.is_dir():
                 tarball = stage / f"Bento-{platform_name}-{arch}-{self.version}.tar.xz"
-                self.runner.run(
-                    "desktop-tar-xz",
-                    ["tar", "-c", "-I", "xz -T0 -6", "-f", str(tarball), "-C", str(unpacked.parent), unpacked.name],
-                )
+                self.runner.run("desktop-tar-xz", tar_xz_command(unpacked, tarball))
                 if shutil.which("makepkg"):
                     self.runner.run(
                         "desktop-arch-pkg",

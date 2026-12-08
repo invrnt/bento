@@ -1,9 +1,14 @@
-# Builds the desktop, CLI and addon targets on clean GitHub-hosted machines (Windows x64, macOS Intel and Apple
-# silicon, and Linux x64 and arm64 on Ubuntu 22.04 for an old enough glibc) with the tool a maintainer runs locally:
-# `bento-release build --release --for-import`. The packages are unsigned (no Apple Developer ID or Authenticode
-# certificate exists yet), carry build-provenance attestations, and are uploaded as workflow artifacts only. A
-# maintainer downloads them, runs `bento-release import`, and signs the update manifests and SHA256SUMS on their
-# own machine: no signing key ever reaches GitHub Actions. Nothing here tags, pushes or publishes.
+# Builds every Bento release component in parallel on clean GitHub-hosted machines:
+# - desktop-cli: Windows x64, macOS Intel/Apple silicon, Linux x64 (desktop + CLI) and Linux arm64 (CLI)
+# - addons:      bento-ocr and cached llama-server archives on all 5 platforms
+# - sbom-backend: Python/npm CycloneDX SBOMs and bento-api wheel/sdist
+# - android:     unsigned, zipaligned release APKs (arm64-v8a + universal), R8 mappings and Android SBOMs
+# - stage-draft: (release mode only) verifies and merges all product assets, attaches build-provenance
+#                attestations, stages them onto a Draft GitHub Release vX.Y.Z at datacenter speed, and
+#                uploads only the tiny `release-metadata` artifact (~50 KB).
+#
+# Everything built here is unsigned and NO signing key ever reaches GitHub Actions. A maintainer downloads
+# `release-metadata` and `android-unsigned-apks`, signs locally, and publishes explicitly.
 #
 #   gh workflow run release-build.yml --ref vX.Y.Z                    # release build, on the signed tag
 #   gh workflow run release-build.yml --ref main -f release=false     # dry run on any branch, no secrets
@@ -30,8 +35,8 @@ env:
   UV_VERSION: "0.12.5"
 
 jobs:
-  build:
-    name: ${{ matrix.id }}${{ !inputs.release && ' (dry run)' || '' }}
+  desktop-cli:
+    name: desktop-cli / ${{ matrix.id }}${{ !inputs.release && ' (dry run)' || '' }}
     # release-build holds the Telegram app api_id/api_hash that every Bento binary embeds; only v* tags may use it.
     # release-build-dry-run holds nothing.
     environment: ${{ inputs.release && 'release-build' || 'release-build-dry-run' }}
@@ -41,25 +46,22 @@ jobs:
         include:
           - id: windows-x64
             runner: windows-2025
+            only: --only desktop,cli
           - id: macos-x64
             runner: macos-15-intel
+            only: --only desktop,cli
           - id: macos-arm64
             runner: macos-15
+            only: --only desktop,cli
           # Ubuntu 22.04 (glibc 2.35): the Linux bundles then run on Debian 12, Ubuntu 22.04+ and Raspberry Pi OS.
           - id: linux-x64
             runner: ubuntu-22.04
-            only: --only desktop,cli,addons
-          # GCC 11 on 22.04 cannot compile llama.cpp's Armv9 CPU variants; Clang 15 can (same glibc).
+            only: --only desktop,cli
           - id: linux-arm64
             runner: ubuntu-22.04-arm
-            llama-cc: clang-15
-            llama-cxx: clang++-15
+            only: --only cli
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 240
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
+    timeout-minutes: 180
     steps:
       - name: Check the tag name
         if: inputs.release
@@ -82,19 +84,23 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            apps/web/package-lock.json
+            apps/desktop/package-lock.json
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
       - name: Linux packaging tools
         if: runner.os == 'Linux'
-        env:
-          LLAMA_CC: ${{ matrix.llama-cc }}
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q fakeroot dpkg-dev cmake build-essential xvfb ${LLAMA_CC:+"$LLAMA_CC"}
+          sudo apt-get install -y -q fakeroot dpkg-dev xvfb
       - name: bento-release build --for-import
         shell: bash
         env:
@@ -105,24 +111,345 @@ jobs:
           BENTO_UPDATE_PUBLIC_KEY: ${{ vars.BENTO_UPDATE_PUBLIC_KEY }}
           MODE: ${{ inputs.release && '--release' || '' }}
           ONLY: ${{ matrix.only }}
-          BENTO_LLAMA_CC: ${{ matrix.llama-cc }}
-          BENTO_LLAMA_CXX: ${{ matrix.llama-cxx }}
         run: python scripts/release/bento-release build $MODE --for-import $ONLY
       - name: Locate the release folder
         if: always()
         id: out
         shell: bash
-        run: echo "dir=dist/release/$(cat VERSION)" >> "$GITHUB_OUTPUT"
-      - if: inputs.release
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            ${{ steps.out.outputs.dir }}/v*/*
+        run: echo "dir=dist/release/$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: release-${{ matrix.id }}
+          name: release-desktop-cli-${{ matrix.id }}
           retention-days: 14
           if-no-files-found: warn
           include-hidden-files: true
           path: ${{ steps.out.outputs.dir }}
+
+  addons:
+    name: addons / ${{ matrix.id }}${{ !inputs.release && ' (dry run)' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: windows-x64
+            runner: windows-2025
+          - id: macos-x64
+            runner: macos-15-intel
+          - id: macos-arm64
+            runner: macos-15
+          # Ubuntu 22.04 (glibc 2.35): the Linux addons then run on Debian 12, Ubuntu 22.04+ and Raspberry Pi OS.
+          - id: linux-x64
+            runner: ubuntu-22.04
+          # GCC 11 on 22.04 cannot compile llama.cpp's Armv9 CPU variants; Clang 15 can (same glibc).
+          - id: linux-arm64
+            runner: ubuntu-22.04-arm
+            llama-cc: clang-15
+            llama-cxx: clang++-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    steps:
+      - name: Check the tag name
+        if: inputs.release
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+        run: '[[ "$REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::run this on a vX.Y.Z tag"; exit 1; }'
+      - name: Keep LF line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the annotated tag object
+        if: inputs.release
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+        run: git fetch --force --no-tags origin "$REF:$REF"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+      - name: Linux build tools
+        if: runner.os == 'Linux'
+        env:
+          LLAMA_CC: ${{ matrix.llama-cc }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q cmake ninja-build build-essential ${LLAMA_CC:+"$LLAMA_CC"}
+      - name: Cache llama-server build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/llama-server
+          key: release-llama-${{ inputs.release && 'prod' || 'dry' }}-${{ matrix.id }}-${{ hashFiles('scripts/build-llama-server.sh', 'scripts/build-llama-server.ps1') }}
+      - name: bento-release build --for-import --only addons
+        shell: bash
+        env:
+          MODE: ${{ inputs.release && '--release' || '' }}
+          BENTO_LLAMA_CC: ${{ matrix.llama-cc }}
+          BENTO_LLAMA_CXX: ${{ matrix.llama-cxx }}
+        run: python scripts/release/bento-release build $MODE --for-import --only addons
+      - name: Locate the release folder
+        if: always()
+        id: out
+        shell: bash
+        run: echo "dir=dist/release/$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-addons-${{ matrix.id }}
+          retention-days: 14
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: ${{ steps.out.outputs.dir }}
+
+  sbom-backend:
+    name: sbom-backend${{ !inputs.release && ' (dry run)' || '' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Check the tag name
+        if: inputs.release
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+        run: '[[ "$REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::run this on a vX.Y.Z tag"; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the annotated tag object
+        if: inputs.release
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+        run: git fetch --force --no-tags origin "$REF:$REF"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            apps/web/package-lock.json
+            apps/desktop/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+      - name: bento-release build --for-import --only sbom,backend
+        shell: bash
+        env:
+          MODE: ${{ inputs.release && '--release' || '' }}
+        run: python scripts/release/bento-release build $MODE --for-import --only sbom,backend
+      - name: Locate the release folder
+        if: always()
+        id: out
+        shell: bash
+        run: echo "dir=dist/release/$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-sbom-backend
+          retention-days: 14
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: ${{ steps.out.outputs.dir }}
+
+  android:
+    name: android${{ !inputs.release && ' (dry run)' || '' }}
+    environment: ${{ inputs.release && 'release-build' || 'release-build-dry-run' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check the tag name
+        if: inputs.release
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+        run: '[[ "$REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::run this on a vX.Y.Z tag"; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the annotated tag object
+        if: inputs.release
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+        run: git fetch --force --no-tags origin "$REF:$REF"
+      - name: Android build setup
+        id: setup
+        uses: ./.github/actions/android-setup
+        with:
+          uv-version: ${{ env.UV_VERSION }}
+          lfs: "false"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build unsigned Android APKs (release)
+        if: inputs.release
+        shell: bash
+        env:
+          BENTO_BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
+          BENTO_TELEGRAM_API_ID: ${{ secrets.BENTO_TELEGRAM_API_ID }}
+          BENTO_TELEGRAM_API_HASH: ${{ secrets.BENTO_TELEGRAM_API_HASH }}
+          BENTO_RELAY_URL: ${{ vars.BENTO_RELAY_URL }}
+          BENTO_PUBLIC_SITE_URL: https://bentocloud.app
+          BENTO_SITE_HOST: bentocloud.app
+          BENTO_SITE_URL: https://bentocloud.app
+          BENTO_UPDATE_PUBLIC_KEY: ${{ vars.BENTO_UPDATE_PUBLIC_KEY }}
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          bash apps/android/scripts/release.sh --unsigned --version "$VERSION" --out "dist/release/$VERSION/android-unsigned"
+      - name: Build unsigned Android APKs (dry run)
+        if: "!inputs.release"
+        shell: bash
+        env:
+          BENTO_BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
+          BENTO_TELEGRAM_API_ID: "12345"
+          BENTO_TELEGRAM_API_HASH: "0123456789abcdef0123456789abcdef"
+          BENTO_RELAY_URL: "https://relay.bento-dry-run.test"
+          BENTO_PUBLIC_SITE_URL: "https://bento-dry-run.test"
+          BENTO_SITE_HOST: "bento-dry-run.test"
+          BENTO_SITE_URL: "https://bento-dry-run.test"
+          BENTO_UPDATE_PUBLIC_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          bash apps/android/scripts/release.sh --unsigned --version "$VERSION" --out "dist/release/$VERSION/android-unsigned"
+      - name: Build Android SBOMs
+        shell: bash
+        env:
+          BENTO_BUILD_PYTHON: ${{ steps.setup.outputs.build-python }}
+          MODE: ${{ inputs.release && '--release' || '' }}
+        run: python scripts/release/bento-release build $MODE --for-import --only android-sbom
+      - name: Stage unsigned APKs and SBOMs
+        id: stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          REL="dist/release/$VERSION"
+          STAGE="$REL/android-stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          cp -a "$REL/android-unsigned/." "$STAGE/"
+          cp -a "$REL/android-v$VERSION" "$STAGE/android-v$VERSION"
+          cp "$REL/report.json" "$REL/REPORT.md" "$STAGE/"
+          echo "dir=$STAGE" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.stage.outputs.dir != ''
+        with:
+          name: android-unsigned-apks
+          retention-days: 14
+          if-no-files-found: error
+          include-hidden-files: true
+          path: ${{ steps.stage.outputs.dir }}
+
+  stage-draft:
+    name: stage-draft
+    if: inputs.release
+    needs: [desktop-cli, addons, sbom-backend, android]
+    runs-on: ubuntu-24.04
+    environment: release-build
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check the tag name
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+        run: '[[ "$REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::run this on a vX.Y.Z tag"; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the annotated tag object
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+        run: git fetch --force --no-tags origin "$REF:$REF"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Download desktop and CLI artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-desktop-cli-*
+          path: incoming
+      - name: Download runtime addon artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-addons-*
+          path: incoming
+      - name: Download SBOM and backend artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-sbom-backend
+          path: incoming/release-sbom-backend
+      - name: Verify and merge product assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/release/bento-release stage-ci --out staged incoming/release-*
+          rm -rf incoming
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            staged/v*/*
+      - name: Stage assets to Draft GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          TAG="v$VERSION"
+          if DRAFT_STATE="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [ "$DRAFT_STATE" = "true" ]; then
+              echo "Replacing existing draft release $TAG"
+              gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+            else
+              echo "::error::Release $TAG is already published (isDraft=$DRAFT_STATE); refusing to touch it"
+              exit 1
+            fi
+          fi
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --draft \
+            --title "Bento $VERSION" \
+            --notes-file "staged/metadata/notes/$TAG.md" \
+            staged/v"$VERSION"/*
+          python3 - "$TAG" "staged/v$VERSION" "$GITHUB_REPOSITORY" <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+
+          tag, staged_dir, repo = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
+          listed = json.loads(
+              subprocess.check_output(["gh", "release", "view", tag, "--repo", repo, "--json", "isDraft,assets"], text=True)
+          )
+          if listed.get("isDraft") is not True:
+              raise SystemExit(f"Expected {tag} to be a draft release, got isDraft={listed.get('isDraft')}")
+          remote = {asset["name"]: asset["size"] for asset in listed.get("assets", [])}
+          local = {path.name.replace(" ", "."): path.stat().st_size for path in staged_dir.iterdir() if path.is_file()}
+          if remote != local:
+              raise SystemExit(f"Draft asset mismatch for {tag}: remote={len(remote)} local={len(local)}")
+          print(f"Verified draft release {tag}: {len(remote)} assets match staged sizes.")
+          PY
+      - name: Upload release metadata artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-metadata
+          retention-days: 14
+          if-no-files-found: error
+          include-hidden-files: true
+          path: staged/metadata
