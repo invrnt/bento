@@ -37,7 +37,8 @@ class OnboardingViewModelsTest {
     private val http = BentoHttp(
         OkHttpClient(),
         object : dev.bento.api.EndpointProvider {
-            override suspend fun ready(): dev.bento.engine.EngineState.Ready = throw dev.bento.api.ApiException.EngineUnavailable()
+            override suspend fun ready(): dev.bento.engine.EngineState.Ready =
+                throw dev.bento.api.ApiException.EngineUnavailable()
         }
     )
     private val login = LoginRepository(api.endpoints(), http)

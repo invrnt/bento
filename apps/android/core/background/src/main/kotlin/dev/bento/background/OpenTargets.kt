@@ -5,8 +5,8 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 /**
- * Where a notification, the Quick Settings tile or a launcher shortcut opens the app (product/android.md §7-§8). Encoded as one intent
- * extra so MainActivity maps it to a navigation route; pure and JVM tested.
+ * Where a notification, the Quick Settings tile or a launcher shortcut opens the app (product/android.md §7-§8).
+ * Encoded as one intent extra so MainActivity maps it to a navigation route; pure and JVM tested.
  */
 sealed interface OpenTarget {
     data object Activity : OpenTarget

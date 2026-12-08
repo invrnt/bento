@@ -37,8 +37,10 @@ fun interface EndpointProvider {
     fun reportStall() = Unit
 }
 
-class EngineEndpointProvider(private val engine: BentoEngine, private val timeoutMs: Long = BentoEngine.READY_TIMEOUT_MS) :
-    EndpointProvider {
+class EngineEndpointProvider(
+    private val engine: BentoEngine,
+    private val timeoutMs: Long = BentoEngine.READY_TIMEOUT_MS
+) : EndpointProvider {
     override suspend fun ready(): EngineState.Ready = try {
         engine.awaitReady(timeoutMs)
     } catch (unavailable: EngineUnavailableException) {

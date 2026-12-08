@@ -436,17 +436,29 @@ private fun BootstrapStep(progress: BootstrapProgress, actions: JoinActions, mod
     val format = NumberFormat.getIntegerInstance()
     SetupScaffold(
         title = stringResource(
-            if (progress.finished) StringsR.string.pairing_bootstrap_done_title else StringsR.string.pairing_bootstrap_title
+            if (progress.finished) {
+                StringsR.string.pairing_bootstrap_done_title
+            } else {
+                StringsR.string.pairing_bootstrap_title
+            }
         ),
         body = stringResource(
-            if (progress.finished) StringsR.string.pairing_bootstrap_done_body else StringsR.string.pairing_bootstrap_body
+            if (progress.finished) {
+                StringsR.string.pairing_bootstrap_done_body
+            } else {
+                StringsR.string.pairing_bootstrap_body
+            }
         ),
         hero = if (progress.finished) Hero.Icon(BentoIcons.CircleCheck, HeroTone.Success) else Hero.Loader,
         modifier = modifier,
         actions = {
             BentoButton(
                 stringResource(
-                    if (progress.finished) StringsR.string.pairing_bootstrap_open else StringsR.string.pairing_bootstrap_continue
+                    if (progress.finished) {
+                        StringsR.string.pairing_bootstrap_open
+                    } else {
+                        StringsR.string.pairing_bootstrap_continue
+                    }
                 ),
                 actions.onBootstrapContinue,
                 Modifier.fillMaxWidth(),

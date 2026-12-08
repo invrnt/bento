@@ -19,15 +19,27 @@ fun pairingProblem(code: String?): PairingProblem {
     val value = code.orEmpty().lowercase()
     return when {
         value.isEmpty() -> PairingProblem.Generic
+
         value == "pairing_request_taken" -> PairingProblem.RequestTaken
+
         value == "pairing_vault_ambiguous" -> PairingProblem.VaultAmbiguous
+
         value == "pairing_device_removed" -> PairingProblem.DeviceRemoved
-        "relay" in value || value == "pairing_unavailable" || value == "storage_unavailable" -> PairingProblem.RelayUnavailable
+
+        "relay" in value || value == "pairing_unavailable" || value == "storage_unavailable" ->
+            PairingProblem.RelayUnavailable
+
         "rate_limit" in value || "flood" in value -> PairingProblem.RateLimited
+
         "room_not_found" in value || "not_found" in value || "expired" in value -> PairingProblem.NotFound
+
         "telegram_login" in value || "login_failed" in value -> PairingProblem.TelegramLogin
-        "network" in value || "timeout" in value || "offline" in value || value == "engine_unavailable" -> PairingProblem.Network
+
+        "network" in value || "timeout" in value || "offline" in value || value == "engine_unavailable" ->
+            PairingProblem.Network
+
         listOf("code", "mismatch", "confirm", "spake", "protocol").any { it in value } -> PairingProblem.WrongCode
+
         else -> PairingProblem.Generic
     }
 }

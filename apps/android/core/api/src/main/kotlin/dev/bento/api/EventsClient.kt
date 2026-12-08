@@ -18,7 +18,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** One server-sent event. */
 data class ServerEvent(val event: String, val data: String, val id: String?)
 
-/** Incremental `text/event-stream` parser (WHATWG rules: `event:`, `data:` joined by newlines, `id:`, blank line dispatches). */
+/**
+ * Incremental `text/event-stream` parser (WHATWG rules: `event:`, `data:` joined by newlines, `id:`, blank line
+ * dispatches).
+ */
 class SseParser {
     private var event: String? = null
     private val data = StringBuilder()

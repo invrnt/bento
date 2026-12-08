@@ -28,9 +28,10 @@ interface TreeReader {
 data class TreeFile(val segments: List<String>, val content: PickedContent)
 
 /**
- * `Subir una carpeta` (product/android.md §4.5): walks the picked tree breadth-first (bounded by [maxFiles]/[maxDepth]),
- * recreates its folders under the current folder with `POST /api/drive/folders/ensure` and imports each folder's files
- * into it. Folder names are sanitized segment by segment, so a name like `../x` or `a/b` never escapes or adds a level.
+ * `Subir una carpeta` (product/android.md §4.5): walks the picked tree breadth-first (bounded by
+ * [maxFiles]/[maxDepth]), recreates its folders under the current folder with `POST /api/drive/folders/ensure` and
+ * imports each folder's files into it. Folder names are sanitized segment by segment, so a name like `../x` or `a/b`
+ * never escapes or adds a level.
  */
 class FolderTreeImport(
     private val reader: TreeReader,

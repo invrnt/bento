@@ -20,7 +20,10 @@ object MediaPermissions {
     private const val UPSIDE_DOWN_CAKE = 34
     private const val TIRAMISU = 33
 
-    /** What `Respaldar fotos` requests: images + videos (13+, plus the partial-selection grant on 14+), storage (≤ 12). */
+    /**
+     * What `Respaldar fotos` requests: images + videos (13+, plus the partial-selection grant on 14+), storage
+     * (≤ 12).
+     */
     @android.annotation.SuppressLint("InlinedApi") // each list is only used on the SDK level it is chosen for
     fun media(sdk: Int = Build.VERSION.SDK_INT): List<String> = when {
         sdk >= UPSIDE_DOWN_CAKE -> listOf(
@@ -59,7 +62,10 @@ object CameraRoll {
         "(${MediaStore.Files.FileColumns.MEDIA_TYPE}=${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE} OR " +
             "${MediaStore.Files.FileColumns.MEDIA_TYPE}=${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
 
-    /** The newest visible items of [bucketId] (the folder row's thumbnail strip), newest first; empty when unreadable. */
+    /**
+     * The newest visible items of [bucketId] (the folder row's thumbnail strip), newest first; empty when
+     * unreadable.
+     */
     fun newestIn(context: Context, bucketId: String, limit: Int = STRIP): List<Uri> {
         val args = Bundle().apply {
             putString(
@@ -90,7 +96,11 @@ object CameraRoll {
                             val id = cursor.getLong(0)
                             val video = cursor.getInt(1) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
                             val base =
-                                if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                                if (video) {
+                                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                                } else {
+                                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                                }
                             add(ContentUris.withAppendedId(base, id))
                         }
                     }

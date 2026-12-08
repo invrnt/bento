@@ -29,7 +29,8 @@ class SearchViewModelTest {
 
     private val api = FakeApiTransport().apply {
         on("GET /api/photos/timeline/index") {
-            """{"months":[{"month":"2026-11","count":3,"first_cursor":"c0"},{"month":"2024-02","count":3,"first_cursor":"c"}]}"""
+            """{"months":[{"month":"2026-11","count":3,"first_cursor":"c0"},""" +
+                """{"month":"2024-02","count":3,"first_cursor":"c"}]}"""
         }
         on("GET /api/photos/albums") { """{"items":[],"next_cursor":null}""" }
         on("GET /api/search") { call ->
@@ -226,9 +227,11 @@ class SearchViewModelTest {
     fun deviceSheetFallsBackToTheDeviceListWithoutAFacet() = runTest(main.dispatcher) {
         api.on("GET /api/devices") {
             """{"items":[""" +
-                """{"id":"dev_a","name":"Pixel","platform":"android","current":true,"added_at":"2026-01-01T00:00:00Z",""" +
+                """{"id":"dev_a","name":"Pixel","platform":"android","current":true,""" +
+                """"added_at":"2026-01-01T00:00:00Z",""" +
                 """"last_seen_at":null,"removed_at":null},""" +
-                """{"id":"dev_b","name":"Viejo","platform":"desktop","current":false,"added_at":"2026-01-01T00:00:00Z",""" +
+                """{"id":"dev_b","name":"Viejo","platform":"desktop","current":false,""" +
+                """"added_at":"2026-01-01T00:00:00Z",""" +
                 """"last_seen_at":null,"removed_at":"2026-02-01T00:00:00Z"}]}"""
         }
         val vm = vm()

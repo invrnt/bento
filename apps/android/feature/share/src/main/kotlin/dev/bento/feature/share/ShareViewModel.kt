@@ -58,8 +58,9 @@ data class ShareState(
 
 /**
  * Share to Bento sheet: describes what arrived (readable or not), picks the destination (last used folder, or the
- * Direct Share target), optionally an album for media, and hands everything to [UploadCoordinator] on `Guardar en Bento`
- * — which only opens descriptors, so the sheet can close right away (≤ 200 ms) while the copy runs in background.
+ * Direct Share target), optionally an album for media, and hands everything to [UploadCoordinator] on
+ * `Guardar en Bento` — which only opens descriptors, so the sheet can close right away (≤ 200 ms) while the copy
+ * runs in background.
  */
 @HiltViewModel
 class ShareViewModel @Inject constructor(

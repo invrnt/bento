@@ -231,7 +231,8 @@ class FilesScreenshotTest {
                     FilesFixtures.file("a", "Notas de la reunión.md", mime = "text/markdown")
                 ).asset,
                 body = DocumentBody.Text(
-                    "# Reunión 24 de noviembre\n\n- Revisar el presupuesto\n- Enviar el contrato firmado\n\nfun main() = println(\"Hola\")"
+                    "# Reunión 24 de noviembre\n\n- Revisar el presupuesto\n- Enviar el contrato firmado\n\n" +
+                        "fun main() = println(\"Hola\")"
                 ),
                 monospace = true
             ),

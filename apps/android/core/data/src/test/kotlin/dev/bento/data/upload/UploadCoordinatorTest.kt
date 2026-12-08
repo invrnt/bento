@@ -48,7 +48,8 @@ class UploadCoordinatorTest {
     private val api = FakeApiTransport().apply {
         on("POST /api/android/imports") { """{"import_id":"imp_1","done":false,"counts":{},"items":[]}""" }
         on("GET /api/android/imports/imp_1") {
-            """{"import_id":"imp_1","done":true,"counts":{},"items":[{"client_index":0,"asset_id":"as_0","status":"done","error":null}]}"""
+            """{"import_id":"imp_1","done":true,"counts":{},""" +
+                """"items":[{"client_index":0,"asset_id":"as_0","status":"done","error":null}]}"""
         }
     }
 

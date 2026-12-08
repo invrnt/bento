@@ -18,7 +18,10 @@ internal sealed interface ViewerSheet {
     data object EditDate : ViewerSheet
 }
 
-/** The viewer screen's UI state: chrome, open sheets, the offline notice, playback speed and the Motion Photo toggle. */
+/**
+ * The viewer screen's UI state: chrome, open sheets, the offline notice, playback speed and the Motion Photo
+ * toggle.
+ */
 @Stable
 internal class ViewerScreenState(initialChrome: ViewerChrome) {
     var chrome by mutableStateOf(initialChrome)

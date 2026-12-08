@@ -14,8 +14,9 @@ enum class OpenKind { Folder, Image, Video, Pdf, Text, Audio, Other }
 
 object FileKinds {
     private val textExtensions = setOf(
-        "txt", "md", "markdown", "csv", "tsv", "json", "xml", "yaml", "yml", "toml", "ini", "log", "kt", "kts", "java", "py",
-        "js", "ts", "tsx", "jsx", "html", "css", "sh", "c", "h", "cpp", "rs", "go", "rb", "swift", "sql", "gradle", "properties"
+        "txt", "md", "markdown", "csv", "tsv", "json", "xml", "yaml", "yml", "toml", "ini", "log",
+        "kt", "kts", "java", "py", "js", "ts", "tsx", "jsx", "html", "css", "sh", "c", "h", "cpp",
+        "rs", "go", "rb", "swift", "sql", "gradle", "properties"
     )
     private val sheetExtensions = setOf("xls", "xlsx", "ods", "numbers", "csv", "tsv")
     private val slideExtensions = setOf("ppt", "pptx", "odp", "key")

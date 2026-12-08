@@ -278,7 +278,9 @@ fun AlbumCard(album: AlbumResponse, onClick: () -> Unit, modifier: Modifier = Mo
     }
 }
 
-/** Top bar for collection sub-pages: back, title, optional actions (thumb-first: primary actions stay at the bottom). */
+/**
+ * Top bar for collection sub-pages: back, title, optional actions (thumb-first: primary actions stay at the bottom).
+ */
 @Composable
 fun CollectionTopBar(
     title: String,

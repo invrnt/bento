@@ -78,7 +78,9 @@ class PackageInstallerUpdater(private val context: Context) : UpdateInstaller {
     }
 }
 
-/** Results of a [PackageInstallerUpdater] session (non-exported; only the system installer's PendingIntent reaches it). */
+/**
+ * Results of a [PackageInstallerUpdater] session (non-exported; only the system installer's PendingIntent reaches it).
+ */
 @AndroidEntryPoint
 class UpdateInstallReceiver : BroadcastReceiver() {
     @Inject lateinit var checker: UpdateChecker

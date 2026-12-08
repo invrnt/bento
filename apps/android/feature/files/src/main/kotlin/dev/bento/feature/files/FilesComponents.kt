@@ -104,7 +104,9 @@ fun SheetFrame(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
     }
 }
 
-/** The `ink-muted` line under a name: size · date for files, "12 elementos · date" for folders ("Carpeta" if unknown). */
+/**
+ * The `ink-muted` line under a name: size · date for files, "12 elementos · date" for folders ("Carpeta" if unknown).
+ */
 @Composable
 fun itemSupporting(item: DriveItemResponse): String {
     val resources = LocalResources.current

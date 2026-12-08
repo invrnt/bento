@@ -60,8 +60,8 @@ class PhotoGalleryJourneysTest {
     // Journeys ------------------------------------------------------------------------------------------------
 
     /**
-     * P4. Evening photo at 21:30 in Bogotá (EXIF with `OffsetTimeOriginal -05:00`, i.e. 02:30 UTC the next day): grouped
-     * under its local day in Fotos and filed in `Fotos/<año>/<YYYY-MM mes>` of that local day.
+     * P4. Evening photo at 21:30 in Bogotá (EXIF with `OffsetTimeOriginal -05:00`, i.e. 02:30 UTC the next day):
+     * grouped under its local day in Fotos and filed in `Fotos/<año>/<YYYY-MM mes>` of that local day.
      */
     @Test
     fun p04_eveningPhotoLocalDay() {
@@ -97,8 +97,8 @@ class PhotoGalleryJourneysTest {
     }
 
     /**
-     * P4 with no offset in the EXIF: the uploading device's zone (America/Bogota) decides the local day. Skipped when the
-     * emulator's zone cannot be switched from the shell.
+     * P4 with no offset in the EXIF: the uploading device's zone (America/Bogota) decides the local day. Skipped when
+     * the emulator's zone cannot be switched from the shell.
      */
     @Test
     fun p04b_eveningPhotoDeviceZone() {

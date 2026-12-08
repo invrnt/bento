@@ -249,7 +249,8 @@ private fun DensityGrid(
     val labels = TileLabels.current()
     val map = cells.positions()
 
-    // Keep the same photo at the top when a refresh/jump replaces the loaded block (positions are exact, see PositionMap).
+    // Keep the same photo at the top when a refresh/jump replaces the loaded block (positions are exact, see
+    // PositionMap).
     val previous = remember { arrayOfNulls<PositionMap>(1) }
     SideEffect {
         val old = previous[0]
@@ -543,7 +544,11 @@ internal fun MonthHeader(month: String, modifier: Modifier = Modifier, select: M
         )
         if (select != null) {
             val label = stringResource(
-                if (select.allSelected) StringsR.string.photos_action_unselect_month else StringsR.string.photos_action_select_month
+                if (select.allSelected) {
+                    StringsR.string.photos_action_unselect_month
+                } else {
+                    StringsR.string.photos_action_select_month
+                }
             )
             val description = if (select.allSelected) {
                 stringResource(StringsR.string.photos_action_unselect_month_named, title)

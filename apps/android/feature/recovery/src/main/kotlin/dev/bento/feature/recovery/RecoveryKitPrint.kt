@@ -24,8 +24,11 @@ object RecoveryKitPrint {
         }.isSuccess
     }
 
-    private class Adapter(private val context: Context, private val name: String, private val document: RecoveryKitDocument) :
-        PrintDocumentAdapter() {
+    private class Adapter(
+        private val context: Context,
+        private val name: String,
+        private val document: RecoveryKitDocument
+    ) : PrintDocumentAdapter() {
         override fun onLayout(
             oldAttributes: PrintAttributes?,
             newAttributes: PrintAttributes,

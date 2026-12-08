@@ -113,7 +113,11 @@ fun selectionActions(
         FloatingAction(
             if (allFavorite) BentoIcons.HeartFilled else BentoIcons.Heart,
             stringResource(
-                if (allFavorite) StringsR.string.photos_action_favorite_remove else StringsR.string.photos_action_favorite_add
+                if (allFavorite) {
+                    StringsR.string.photos_action_favorite_remove
+                } else {
+                    StringsR.string.photos_action_favorite_add
+                }
             ),
             handlers.favorite
         ),

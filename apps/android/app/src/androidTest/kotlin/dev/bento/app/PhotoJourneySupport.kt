@@ -91,7 +91,8 @@ internal class MediaSeeder(private val context: Context) {
     /** Items (images and videos) and their bytes in [relativePath] as MediaStore reports them (all owners). */
     fun bucketTotals(relativePath: String): Pair<Int, Long> {
         val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
-        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)"
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND " +
+            "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)"
         val args = arrayOf(
             relativePath,
             MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
@@ -155,9 +156,11 @@ internal fun Journey.trashIds(): Set<String> = runBlocking {
     }.toSet()
 }
 
-internal fun shellCommand(command: String): String = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
-    command
-).use { fd -> android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().readText() }
+internal fun shellCommand(command: String): String = InstrumentationRegistry
+    .getInstrumentation()
+    .uiAutomation
+    .executeShellCommand(command)
+    .use { fd -> android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().readText() }
 
 /** Polls [probe] every [stepMs] until it returns a non-null, non-false value. */
 internal fun <T : Any> awaitValue(what: String, timeoutMs: Long = 60_000, stepMs: Long = 500, probe: () -> T?): T {

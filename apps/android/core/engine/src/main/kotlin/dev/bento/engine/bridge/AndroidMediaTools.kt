@@ -99,7 +99,13 @@ class AndroidMediaTools : MediaTools {
     /** Calls served (instrumented tests check the backend really uses the bridge). */
     val calls = AtomicInteger()
 
-    override fun thumbnail(source: String, output: String, maxSide: Int, quality: Int, format: String): String = bridgeCall {
+    override fun thumbnail(
+        source: String,
+        output: String,
+        maxSide: Int,
+        quality: Int,
+        format: String
+    ): String = bridgeCall {
         calls.incrementAndGet()
         val compress = compressFormat(MediaMath.outputFormat(format))
         val bitmap = decodeImage(BridgeSource.parse(source), maxSide)
@@ -112,7 +118,13 @@ class AndroidMediaTools : MediaTools {
         }
     }
 
-    override fun videoFrame(source: String, output: String, maxSide: Int, quality: Int, atMs: Long): String = bridgeCall {
+    override fun videoFrame(
+        source: String,
+        output: String,
+        maxSide: Int,
+        quality: Int,
+        atMs: Long
+    ): String = bridgeCall {
         calls.incrementAndGet()
         val compress = compressFormat(formatForOutput(output))
         BridgeSource.parse(source).openPfd().use { pfd ->

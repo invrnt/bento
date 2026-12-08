@@ -95,7 +95,9 @@ class JoinViewModel @Inject constructor(
     private var bootstrapJob: Job? = null
     private var started = false
 
-    /** [code] comes from `bento://join` / App Links (prefilled, never auto-joined); [choose] starts at the join choice. */
+    /**
+     * [code] comes from `bento://join` / App Links (prefilled, never auto-joined); [choose] starts at the join choice.
+     */
     fun start(code: String?, choose: Boolean) {
         if (started) return
         started = true

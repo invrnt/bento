@@ -42,7 +42,8 @@ class SearchLogicTest {
         val semanticOnly = d(hit("z", "photo", "a.jpg", "x", reasons = listOf("semantic")))
         assertEquals(listOf(MatchReason.Generic), MatchReasons.of(semanticOnly))
         val all = listOf(
-            "ocr_text", "filename", "folder_name", "album", "metadata", "document_type", "exif_date", "date", "indexed_text", "recent"
+            "ocr_text", "filename", "folder_name", "album", "metadata", "document_type", "exif_date", "date",
+            "indexed_text", "recent"
         )
         assertEquals(10, MatchReasons.of(d(hit("w", "document", "a.pdf", "x", reasons = all))).toSet().size)
     }

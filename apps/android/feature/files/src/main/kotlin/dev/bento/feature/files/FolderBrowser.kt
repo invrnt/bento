@@ -116,7 +116,8 @@ class FolderBrowser(
                 open(folder.id)
             } catch (error: ApiException) {
                 val conflict = error is ApiException.Http && error.kind == ApiErrorKind.CONFLICT
-                val message = if (conflict) StringsR.string.files_new_folder_exists else StringsR.string.files_new_folder_failed
+                val message =
+                    if (conflict) StringsR.string.files_new_folder_exists else StringsR.string.files_new_folder_failed
                 _state.update { it.copy(creating = false, createError = UiText.of(message)) }
             }
         }

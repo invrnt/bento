@@ -292,7 +292,10 @@ class BackupViewModel internal constructor(
 
     fun rationaleDismissed() = _state.update { it.copy(showRationale = false) }
 
-    /** [canAskAgain] = `shouldShowRequestPermissionRationale` after the result (false + denied = permanently denied). */
+    /**
+     * [canAskAgain] = `shouldShowRequestPermissionRationale` after the result (false + denied = permanently
+     * denied).
+     */
     fun onMediaResult(canAskAgain: Boolean) {
         val access = media.access()
         _state.update {
@@ -415,7 +418,8 @@ class BackupViewModel internal constructor(
                 return@launch
             }
             _state.update { it.copy(saving = false, chooser = null) }
-            // Right after enabling, the backlog may not be counted yet (the scan is queued): the folders' counts decide.
+            // Right after enabling, the backlog may not be counted yet (the scan is queued): the folders' counts
+            // decide.
             if (summary.count > 0 || (_state.value.status?.pending ?: 0) > 0) media.startTransfer()
             _effects.trySend(BackupEffect.Finished)
         }
@@ -469,7 +473,10 @@ class BackupViewModel internal constructor(
         if (!paused && (_state.value.status?.pending ?: 0) > 0) media.startTransfer()
     }
 
-    /** `Respaldar ahora`: lifts the Wi-Fi rule once (battery and heat rules still apply) as a user-initiated transfer. */
+    /**
+     * `Respaldar ahora`: lifts the Wi-Fi rule once (battery and heat rules still apply) as a user-initiated
+     * transfer.
+     */
     fun runNow() {
         viewModelScope.launch {
             _state.update { it.copy(runningNow = true, failed = false) }

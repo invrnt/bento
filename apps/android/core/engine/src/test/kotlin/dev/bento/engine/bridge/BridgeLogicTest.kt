@@ -112,8 +112,9 @@ class ConditionsMappingTest {
 
 class MediaStoreMappingTest {
     private fun row(id: Long, type: Int = 1, bucket: String? = "b1", name: String? = "Camera") = MediaRow(
-        id = id, mediaType = type, bucketId = bucket, bucketName = name, displayName = "IMG_$id.jpg", mimeType = "image/jpeg",
-        size = 10, dateTaken = 0, dateModified = 1_700_000_000, generation = id * 10, width = 0, height = 3000, duration = null,
+        id = id, mediaType = type, bucketId = bucket, bucketName = name, displayName = "IMG_$id.jpg",
+        mimeType = "image/jpeg", size = 10, dateTaken = 0, dateModified = 1_700_000_000, generation = id * 10,
+        width = 0, height = 3000, duration = null,
         relativePath = "DCIM/Camera/"
     )
 
@@ -126,8 +127,8 @@ class MediaStoreMappingTest {
         val keys = Json.parseToJsonElement(BridgeJson.encodeToString(MediaItem.serializer(), item)).jsonObject.keys
         assertEquals(
             setOf(
-                "media_id", "uri", "bucket_id", "display_name", "mime_type", "size_bytes", "date_taken_ms", "date_modified_s",
-                "generation", "width", "height", "duration_ms", "relative_path"
+                "media_id", "uri", "bucket_id", "display_name", "mime_type", "size_bytes", "date_taken_ms",
+                "date_modified_s", "generation", "width", "height", "duration_ms", "relative_path"
             ),
             keys
         )

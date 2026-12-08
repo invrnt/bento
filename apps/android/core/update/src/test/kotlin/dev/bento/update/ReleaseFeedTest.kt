@@ -21,7 +21,12 @@ class ReleaseFeedTest {
 
     private fun url(path: String) = server.url(path).toString().replace("localhost", "127.0.0.1")
 
-    private fun release(tag: String, draft: Boolean = false, prerelease: Boolean = false, arch: String = "universal") = """
+    private fun release(
+        tag: String,
+        draft: Boolean = false,
+        prerelease: Boolean = false,
+        arch: String = "universal"
+    ) = """
         {"tag_name":"$tag","draft":$draft,"prerelease":$prerelease,"assets":[
           {"name":"bento-update-android-$arch.json","state":"uploaded","browser_download_url":"${url("/$tag/m.json")}"},
           {"name":"bento-update-android-$arch.json.sig","state":"uploaded","browser_download_url":"${url(

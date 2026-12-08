@@ -7,7 +7,9 @@ import java.security.MessageDigest
 import java.security.Signature
 import java.util.Base64
 
-/** Signs like apps/desktop/scripts/sign-update-manifest.mjs, with the JDK's own Ed25519 (independent of BouncyCastle). */
+/**
+ * Signs like apps/desktop/scripts/sign-update-manifest.mjs, with the JDK's own Ed25519 (independent of BouncyCastle).
+ */
 class TestKey(private val pair: KeyPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()) {
     /** Raw 32-byte public key: the last 32 bytes of the X.509 SubjectPublicKeyInfo. */
     val raw: ByteArray = pair.public.encoded.takeLast(32).toByteArray()

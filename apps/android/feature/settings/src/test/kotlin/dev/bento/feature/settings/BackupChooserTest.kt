@@ -27,7 +27,14 @@ class BackupChooserTest {
         sizeBytes = count * 1_000
     )
 
-    private fun row(key: String, kind: BucketKind, count: Int, sourceId: String? = null, enabled: Boolean = false, sinceMs: Long? = null) =
+    private fun row(
+        key: String,
+        kind: BucketKind,
+        count: Int,
+        sourceId: String? = null,
+        enabled: Boolean = false,
+        sinceMs: Long? = null
+    ) =
         BucketRow(
             key = key,
             bucketId = key,

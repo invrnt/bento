@@ -29,7 +29,10 @@ data class BentoImage(val assetId: String, val kind: Kind, val etag: String? = n
 
         fun preview(assetId: String) = BentoImage(assetId, Kind.PREVIEW)
 
-        /** Full-resolution bytes (`/content`): the viewer's last progressive step; Telephoto subsamples it from disk cache. */
+        /**
+         * Full-resolution bytes (`/content`): the viewer's last progressive step; Telephoto subsamples it from disk
+         * cache.
+         */
         fun original(assetId: String, etag: String? = null) = BentoImage(assetId, Kind.ORIGINAL, etag)
     }
 }
@@ -95,7 +98,10 @@ class BentoImageFetcher(
         )
     }
 
-    class Factory(private val http: BentoHttp, private val network: NetworkFetcher.Factory) : Fetcher.Factory<BentoImage> {
+    class Factory(
+        private val http: BentoHttp,
+        private val network: NetworkFetcher.Factory
+    ) : Fetcher.Factory<BentoImage> {
         override fun create(data: BentoImage, options: Options, imageLoader: ImageLoader): Fetcher =
             BentoImageFetcher(data, options, imageLoader, http, network)
     }

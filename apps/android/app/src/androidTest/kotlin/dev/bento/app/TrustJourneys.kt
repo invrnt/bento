@@ -182,7 +182,10 @@ internal class HostDevice(port: Int) {
         return if (text.isBlank()) JSONObject() else JSONObject(text)
     }
 
-    /** Signs this desktop in (fake cloud code) and makes sure the account has a cloud; returns its recovery code if created. */
+    /**
+     * Signs this desktop in (fake cloud code) and makes sure the account has a cloud; returns its recovery code if
+     * created.
+     */
     fun ensureVault(): String? {
         if (call("GET", "/account").getString("step") != "authorized") {
             call("POST", "/account/login/phone", """{"phone":"+573001234567"}""")

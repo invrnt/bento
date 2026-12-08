@@ -51,8 +51,8 @@ sealed interface TimelineEntry {
 data class MonthIndexEntry(val month: String, val count: Int, val firstCursor: String?)
 
 /**
- * Selection bounds for `POST /photos/selection` (contract §3.4): `fromLocal` is the inclusive newest bound and `toLocal`
- * the exclusive older bound; a `YYYY-MM` or `YYYY-MM-DD` prefix covers the whole prefix at either end.
+ * Selection bounds for `POST /photos/selection` (contract §3.4): `fromLocal` is the inclusive newest bound and
+ * `toLocal` the exclusive older bound; a `YYYY-MM` or `YYYY-MM-DD` prefix covers the whole prefix at either end.
  */
 object SelectionBounds {
     /** One local day `YYYY-MM-DD`: from that day to (exclusive) the day before. */
@@ -79,8 +79,8 @@ class TimelineRepository(
 
     /**
      * A forward-only (no placeholders) timeline of [filter] with day separators and optimistic edits. [cacheScope] owns
-     * the page cache (a view model scope); the overlay is combined after `cachedIn` so each optimistic change re-presents
-     * cached pages instead of re-collecting a spent PagingData.
+     * the page cache (a view model scope); the overlay is combined after `cachedIn` so each optimistic change
+     * re-presents cached pages instead of re-collecting a spent PagingData.
      */
     fun timeline(
         filter: TimelineFilter = TimelineFilter.All,
@@ -122,9 +122,9 @@ class TimelineRepository(
     }
 
     /**
-     * One positional timeline of [filter] shared by its grid and the viewer: the viewer pages through the very pages the
-     * grid already loaded, so opening it never refetches. All lives as long as the app; other filters are kept for the
-     * [MAX_FILTER_VIEWS] most recently used.
+     * One positional timeline of [filter] shared by its grid and the viewer: the viewer pages through the very pages
+     * the grid already loaded, so opening it never refetches. All lives as long as the app; other filters are kept for
+     * the [MAX_FILTER_VIEWS] most recently used.
      */
     fun sharedPositional(filter: TimelineFilter): Flow<PagingData<TimelineEntry>> = view(filter).shared
 
@@ -315,8 +315,8 @@ class TimelineRepository(
     )
 
     /**
-     * Editar fecha y hora of one photo: [takenLocal] is the local wall time (`YYYY-MM-DDTHH:MM:SS`), [offsetMin] its UTC
-     * offset (null keeps the photo's zone unknown). The viewer shows the server's answer at once; undo restores the
+     * Editar fecha y hora of one photo: [takenLocal] is the local wall time (`YYYY-MM-DDTHH:MM:SS`), [offsetMin] its
+     * UTC offset (null keeps the photo's zone unknown). The viewer shows the server's answer at once; undo restores the
      * previous local time and offset when the photo had one.
      */
     suspend fun editDate(assetId: String, takenLocal: String, offsetMin: Int?): Undoable {
@@ -346,7 +346,9 @@ class TimelineRepository(
         )
     }
 
-    /** Rotate 90/-90/180 degrees (metadata only, synced): applied to tiles and the viewer at once; undo rotates back. */
+    /**
+     * Rotate 90/-90/180 degrees (metadata only, synced): applied to tiles and the viewer at once; undo rotates back.
+     */
     suspend fun rotate(assetId: String, degrees: Int): Undoable {
         require(degrees == 90 || degrees == -90 || degrees == 180) { "degrees must be 90, -90 or 180" }
         return optimistic(
@@ -373,7 +375,11 @@ class TimelineRepository(
     suspend fun setOffline(assetId: String, pinned: Boolean): Boolean =
         (if (pinned) api.pinAssetOffline(assetId) else api.unpinAssetOffline(assetId)).pinned
 
-    private suspend fun fetchPhotos(filter: TimelineFilter, cursor: String?, limit: Int): CursorPage<TimelineEntry.Photo> {
+    private suspend fun fetchPhotos(
+        filter: TimelineFilter,
+        cursor: String?,
+        limit: Int
+    ): CursorPage<TimelineEntry.Photo> {
         val page = api.photosTimeline(cursor = cursor, limit = limit.toLong(), filter = filter.wire)
         val items = page.groups.flatMap { group -> group.assets.map { TimelineEntry.Photo(group.date, it) } }
         if (cursor == null && filter == TimelineFilter.All) {
@@ -399,10 +405,10 @@ class TimelineRepository(
         }
 
     /**
-     * One filter's positional state: its paging factory, month layout, pending jump and shared page cache, all in a child
-     * [scope] cancelled when the view is evicted. The month index is refetched on first load and after a [Topic.TIMELINE]
-     * invalidation ([Topic.ALBUMS] too for an album), never for [Topic.TIMELINE_CONTENT]; an unchanged index keeps the
-     * published [layout], so nothing re-lays out.
+     * One filter's positional state: its paging factory, month layout, pending jump and shared page cache, all in a
+     * child [scope] cancelled when the view is evicted. The month index is refetched on first load and after a
+     * [Topic.TIMELINE] invalidation ([Topic.ALBUMS] too for an album), never for [Topic.TIMELINE_CONTENT]; an unchanged
+     * index keeps the published [layout], so nothing re-lays out.
      */
     private inner class FilterView(val filter: TimelineFilter) {
         val scope: CoroutineScope = CoroutineScope(

@@ -380,7 +380,10 @@ private fun BackupSettingsBody(state: BackupUiState, actions: BackupActions, now
     }
 }
 
-/** "Todo respaldado ✓ · hace 3 min" / "Quedan 340 · esperando Wi-Fi" / "Pausado · batería baja" (product/android.md §5). */
+/**
+ * "Todo respaldado ✓ · hace 3 min" / "Quedan 340 · esperando Wi-Fi" / "Pausado · batería baja"
+ * (product/android.md §5).
+ */
 @Composable
 fun backupHeaderText(header: BackupHeader, now: Long): String {
     androidx.compose.ui.platform.LocalConfiguration.current
@@ -401,7 +404,11 @@ object BackupCopy {
             } ?: context.getString(StringsR.string.backup_header_done)
 
             is BackupHeader.Paused -> context.getString(
-                if (header.lowBattery) StringsR.string.backup_header_paused_battery else StringsR.string.backup_header_paused
+                if (header.lowBattery) {
+                    StringsR.string.backup_header_paused_battery
+                } else {
+                    StringsR.string.backup_header_paused
+                }
             )
 
             is BackupHeader.Running -> res.getQuantityString(
@@ -555,7 +562,11 @@ private fun DeniedCallout(state: BackupUiState, actions: BackupActions) {
         action = {
             BentoButton(
                 stringResource(
-                    if (state.permanentlyDenied) StringsR.string.backup_open_settings else StringsR.string.backup_allow_access
+                    if (state.permanentlyDenied) {
+                        StringsR.string.backup_open_settings
+                    } else {
+                        StringsR.string.backup_allow_access
+                    }
                 ),
                 if (state.permanentlyDenied) actions.onOpenSettings else actions.onRationaleAccept,
                 size = BentoButtonSize.Small
@@ -589,7 +600,10 @@ private fun RationaleSheet(actions: BackupActions) {
     }
 }
 
-/** "Hay 1 carpeta nueva: Snapseed · Revisar": calm, never a notification; `Revisar` opens the chooser and acknowledges. */
+/**
+ * "Hay 1 carpeta nueva: Snapseed · Revisar": calm, never a notification; `Revisar` opens the chooser and
+ * acknowledges.
+ */
 @Composable
 private fun NewFoldersRow(folders: List<BucketRow>, actions: BackupActions) {
     SettingsGroup {

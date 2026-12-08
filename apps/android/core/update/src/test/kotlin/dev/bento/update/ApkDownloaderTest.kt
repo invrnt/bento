@@ -143,7 +143,11 @@ class ApkDownloaderTest {
         assertEquals(100_000L, File(dir, asset.filename + ".part").length())
     }
 
-    private fun seedPartial(asset: UpdateAsset, bytes: ByteArray, identity: String = "${asset.sha256}:${asset.size}:${asset.url}") {
+    private fun seedPartial(
+        asset: UpdateAsset,
+        bytes: ByteArray,
+        identity: String = "${asset.sha256}:${asset.size}:${asset.url}"
+    ) {
         File(dir, asset.filename + ".part").writeBytes(bytes)
         File(dir, asset.filename + ".part.id").writeText(identity)
     }

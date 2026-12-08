@@ -23,7 +23,8 @@ object FilesFixtures {
         """{"id":"$id","filename":"$name","mime_type":"$mime","size_bytes":$size,"folder_id":${str(
             folderId
         )},"favorite":$favorite,""" +
-            """"kind":"document","mode":"vault","processing_state":"indexed","sha256":"x","created_at":"$updated","updated_at":"$updated",""" +
+            """"kind":"document","mode":"vault","processing_state":"indexed","sha256":"x",""" +
+            """"created_at":"$updated","updated_at":"$updated",""" +
             """"remote_state":${str(
                 remote
             )},"thumbnail_url":${if (thumb) "\"/api/assets/$id/thumbnail\"" else "null"},""" +
@@ -54,8 +55,15 @@ object FilesFixtures {
             local = local
         )},"folder":null}"""
 
-    fun folder(id: String, name: String, parentId: String? = null, updated: String = "2026-11-18T10:00:00+00:00", count: Int? = null) =
-        """{"id":"$id","name":"$name","type":"folder","updated_at":"$updated","asset":null,"item_count":${count ?: "null"},""" +
+    fun folder(
+        id: String,
+        name: String,
+        parentId: String? = null,
+        updated: String = "2026-11-18T10:00:00+00:00",
+        count: Int? = null
+    ) =
+        """{"id":"$id","name":"$name","type":"folder","updated_at":"$updated","asset":null,""" +
+            """"item_count":${count ?: "null"},""" +
             """"folder":{"id":"$id","name":"$name","parent_id":${str(
                 parentId
             )},"created_at":"$updated","updated_at":"$updated"}}"""

@@ -76,7 +76,17 @@ class ActivityUiTest {
         compose.onNodeWithText("Papelera").performScrollTo().performClick()
         compose.onNodeWithText("Ajustes").performScrollTo().performClick()
         assertEquals(
-            listOf("retry:j1", "reconnect", "kit", "device:d9", "dismiss:Factura.pdf", "pause:true", "devices", "trash", "settings"),
+            listOf(
+                "retry:j1",
+                "reconnect",
+                "kit",
+                "device:d9",
+                "dismiss:Factura.pdf",
+                "pause:true",
+                "devices",
+                "trash",
+                "settings"
+            ),
             taps
         )
     }

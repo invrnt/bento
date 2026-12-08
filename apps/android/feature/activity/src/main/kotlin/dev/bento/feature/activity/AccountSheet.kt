@@ -160,7 +160,11 @@ fun AccountSheetBody(
             if (overview.backupOn) {
                 SettingsRow(
                     stringResource(
-                        if (overview.paused) StringsR.string.common_action_resume else StringsR.string.common_action_pause_backup
+                        if (overview.paused) {
+                            StringsR.string.common_action_resume
+                        } else {
+                            StringsR.string.common_action_pause_backup
+                        }
                     ),
                     onClick = { actions.onPause(!overview.paused) },
                     icon = if (overview.paused) BentoIcons.Play else BentoIcons.Pause,
@@ -475,7 +479,10 @@ internal fun attentionText(entry: AttentionEntry): Pair<String, String?> = when 
     }
 }
 
-/** "Todo al día ✓", "Subiendo 12 archivos · 3 min", "Sin conexión — se reanudará solo", "Telegram pidió esperar 4 min". */
+/**
+ * "Todo al día ✓", "Subiendo 12 archivos · 3 min", "Sin conexión — se reanudará solo",
+ * "Telegram pidió esperar 4 min".
+ */
 @Composable
 fun statusLineText(line: StatusLine): String = when (line) {
     StatusLine.UpToDate -> stringResource(StringsR.string.activity_status_up_to_date)

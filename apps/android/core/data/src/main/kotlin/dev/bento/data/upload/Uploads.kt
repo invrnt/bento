@@ -82,8 +82,8 @@ data class UploadsState(val rows: List<UploadRow> = emptyList(), val paused: Boo
  * Hands picked content to the engine: each URI is opened now (while the grant is alive) and registered as a one-time fd
  * handle, then imported with `POST /api/android/imports` (bytes never travel through HTTP), encrypted and uploaded in
  * background by the transfer job. Unreadable/revoked URIs and failed items are reported to [failures] with their
- * (sanitized) file name, never dropped silently. A journal in [failures] records batches in flight so a process death is
- * reported. Shared by Fotos, Archivos and the share sheet.
+ * (sanitized) file name, never dropped silently. A journal in [failures] records batches in flight so a process death
+ * is reported. Shared by Fotos, Archivos and the share sheet.
  */
 class UploadCoordinator(
     private val api: BentoEndpoints,
@@ -105,8 +105,8 @@ class UploadCoordinator(
     }
 
     /**
-     * Registers every item synchronously (fast: it only opens descriptors) and returns the rows; the import continues in
-     * [scope]. Callers like the share sheet can finish right after this returns.
+     * Registers every item synchronously (fast: it only opens descriptors) and returns the rows; the import continues
+     * in [scope]. Callers like the share sheet can finish right after this returns.
      */
     fun submit(items: List<PickedContent>, target: UploadTarget): List<UploadRow> {
         clearJob?.cancel()
@@ -145,8 +145,9 @@ class UploadCoordinator(
     }
 
     /**
-     * Uploads picked URIs (Fotos' photo picker, Archivos). In [MODE_PHOTOS] no folder is ever sent, so the backend applies
-     * AUTO placement (`Fotos/<YYYY>/<YYYY-MM mes>`); in [MODE_FILES] the batch lands in [folderId] (null = Archivos root).
+     * Uploads picked URIs (Fotos' photo picker, Archivos). In [MODE_PHOTOS] no folder is ever sent, so the backend
+     * applies AUTO placement (`Fotos/<YYYY>/<YYYY-MM mes>`); in [MODE_FILES] the batch lands in [folderId] (null =
+     * Archivos root).
      */
     fun enqueue(
         uris: List<String>,
@@ -179,7 +180,10 @@ class UploadCoordinator(
         )
     }
 
-    private suspend fun runBatches(items: List<Triple<UploadRow, ContentHandles.Registered, String>>, target: UploadTarget) {
+    private suspend fun runBatches(
+        items: List<Triple<UploadRow, ContentHandles.Registered, String>>,
+        target: UploadTarget
+    ) {
         for (chunk in items.chunked(MAX_BATCH)) {
             val journalId = failures.journalStart(chunk.map { it.first.name })
             mark(chunk.map { it.first.key }, UploadStatus.Copying)

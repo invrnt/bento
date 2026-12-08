@@ -172,7 +172,7 @@ private fun DocumentRow(
     )
 }
 
-// --- Importado de Telegram ---------------------------------------------------------------------------------------------
+// --- Importado de Telegram ------------------------------------------------------------------------------------------
 
 /**
  * Importado de Telegram: how it works and `Importar de Telegram`. The backend does not tag imported items yet, so
@@ -251,7 +251,18 @@ fun TelegramMediaRoute(chatId: Long, title: String, navigation: CollectionsNavig
     val selected by vm.selected.collectAsStateWithLifecycle()
     val done by vm.done.collectAsStateWithLifecycle()
     LaunchedEffect(done) { if (done) onImported() }
-    TelegramMediaContent(title, state, kind, selected, navigation.back, vm::setKind, vm::toggle, vm::selectAll, vm::loadMore, vm::import)
+    TelegramMediaContent(
+        title,
+        state,
+        kind,
+        selected,
+        navigation.back,
+        vm::setKind,
+        vm::toggle,
+        vm::selectAll,
+        vm::loadMore,
+        vm::import
+    )
 }
 
 @Suppress("LongMethod", "LongParameterList")

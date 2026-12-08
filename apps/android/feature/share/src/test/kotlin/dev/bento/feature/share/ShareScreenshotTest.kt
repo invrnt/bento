@@ -30,7 +30,8 @@ class ShareScreenshotTest {
     private fun folder(id: String, name: String) = BentoJson.decodeFromString(
         DriveItemResponse.serializer(),
         """{"id":"$id","name":"$name","type":"folder","updated_at":"2026-11-18T10:00:00+00:00","asset":null,""" +
-            """"folder":{"id":"$id","name":"$name","parent_id":null,"created_at":"2026-11-18T10:00:00+00:00","updated_at":"2026-11-18T10:00:00+00:00"}}"""
+            """"folder":{"id":"$id","name":"$name","parent_id":null,"created_at":"2026-11-18T10:00:00+00:00",""" +
+            """"updated_at":"2026-11-18T10:00:00+00:00"}}"""
     )
 
     private val browser = FolderBrowserState(

@@ -103,7 +103,8 @@ android {
     }
 
     packaging {
-        // Direct APK distribution (not Play AAB): compress native libs and dex inside the APK (~40-50% smaller download).
+        // Direct APK distribution (not Play AAB): compress native libs and dex inside the APK
+        // (~40-50% smaller download).
         jniLibs.useLegacyPackaging = true
         dex.useLegacyPackaging = true
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/LICENSE*", "/META-INF/*.kotlin_module")

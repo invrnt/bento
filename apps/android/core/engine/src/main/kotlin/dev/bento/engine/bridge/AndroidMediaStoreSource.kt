@@ -200,7 +200,8 @@ class AndroidMediaStoreSource(private val context: Context) : MediaStoreSource {
     override fun scan(bucketId: String, afterMediaId: Long, limit: Int): String = bridgeCall {
         val size = limit.coerceIn(1, MAX_PAGE)
         val rows = query(
-            selection = "$BASE_SELECTION AND ${MediaStore.MediaColumns.BUCKET_ID} = ? AND ${MediaStore.MediaColumns._ID} > ?",
+            selection = "$BASE_SELECTION AND ${MediaStore.MediaColumns.BUCKET_ID} = ? " +
+                "AND ${MediaStore.MediaColumns._ID} > ?",
             args = arrayOf(bucketId, afterMediaId.toString()),
             sort = "${MediaStore.MediaColumns._ID} ASC",
             limit = size + 1
@@ -373,7 +374,8 @@ class AndroidMediaStoreSource(private val context: Context) : MediaStoreSource {
         const val MAX_PAGE = 500
         const val IN_CHUNK = 200
         val BASE_SELECTION = "(${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStoreMapping.MEDIA_TYPE_IMAGE} OR " +
-            "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStoreMapping.MEDIA_TYPE_VIDEO}) AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
+            "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStoreMapping.MEDIA_TYPE_VIDEO}) " +
+            "AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
         val PROJECTION = arrayOf(
             MediaStore.MediaColumns._ID,
             MediaStore.Files.FileColumns.MEDIA_TYPE,

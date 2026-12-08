@@ -24,7 +24,8 @@ class ApiErrorsTest {
     fun `backend error bodies map to typed errors`() {
         val error = ApiErrors.from(
             404,
-            """{"error":{"code":"asset_not_found","message":"Asset not found","details":{"id":"a1"},"request_id":"r-1"}}"""
+            """{"error":{"code":"asset_not_found","message":"Asset not found",""" +
+                """"details":{"id":"a1"},"request_id":"r-1"}}"""
         )
         assertEquals(ApiErrorKind.NOT_FOUND, error.kind)
         assertEquals("asset_not_found", error.code)
@@ -36,7 +37,8 @@ class ApiErrorsTest {
     fun `status mapping follows the error model`() {
         val expected = mapOf(
             400 to ApiErrorKind.BAD_REQUEST, 401 to ApiErrorKind.UNAUTHORIZED, 409 to ApiErrorKind.CONFLICT,
-            413 to ApiErrorKind.PAYLOAD_TOO_LARGE, 415 to ApiErrorKind.UNSUPPORTED_MEDIA, 422 to ApiErrorKind.VALIDATION,
+            413 to ApiErrorKind.PAYLOAD_TOO_LARGE, 415 to ApiErrorKind.UNSUPPORTED_MEDIA,
+            422 to ApiErrorKind.VALIDATION,
             429 to ApiErrorKind.RATE_LIMITED, 500 to ApiErrorKind.SERVER, 503 to ApiErrorKind.UNAVAILABLE
         )
         expected.forEach { (status, kind) -> assertEquals("status $status", kind, ApiErrors.kindFor(status)) }

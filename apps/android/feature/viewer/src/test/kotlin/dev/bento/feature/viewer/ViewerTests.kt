@@ -318,7 +318,7 @@ class ViewerContentTest {
     }
 
     @Test
-    fun `the controls custom action hides and restores the chrome on a photo and on a video (TalkBack, Switch Access)`() {
+    fun `the controls custom action hides and restores the chrome on a photo and on a video`() {
         compose.setContent { Viewer(harness(), initialPage = 3) }
         await { current.isNotEmpty() }
         toggleAction("p4", "Ocultar controles")

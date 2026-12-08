@@ -196,7 +196,8 @@ class HostPairingViewModel @Inject constructor(
             when (val result = attempt { repo.addDevice(PairingCodes.format(code)) }) {
                 is Outcome.Ok -> {
                     if (closed || _state.value.scan == null) {
-                        // The person left the scan mode (or the screen) meanwhile: do not keep a session nobody follows.
+                        // The person left the scan mode (or the screen) meanwhile: do not keep a session nobody
+                        // follows.
                         cancelInEngine(result.value)
                         return@launch
                     }

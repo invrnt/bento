@@ -65,7 +65,11 @@ enum class PendingAction { OpenWith, Share, SaveToPhone }
 /** A decrypting download in progress ("Descifrando «x»…"). */
 data class Preparing(val name: String, val done: Long = 0, val total: Long = -1)
 
-data class TelegramPicker(val loading: Boolean = true, val chats: List<TelegramChatResponse> = emptyList(), val failed: Boolean = false)
+data class TelegramPicker(
+    val loading: Boolean = true,
+    val chats: List<TelegramChatResponse> = emptyList(),
+    val failed: Boolean = false
+)
 
 data class FilesState(
     val folderId: String? = null,
@@ -454,7 +458,11 @@ class FilesViewModel @Inject constructor(
                 message(UiText.of(StringsR.string.files_new_folder_created, folder.name))
                 load(quiet = true)
             } catch (error: ApiException) {
-                val text = if (error.isConflict()) StringsR.string.files_new_folder_exists else StringsR.string.files_new_folder_failed
+                val text = if (error.isConflict()) {
+                    StringsR.string.files_new_folder_exists
+                } else {
+                    StringsR.string.files_new_folder_failed
+                }
                 _state.update { it.copy(busy = false, newFolderError = UiText.of(text)) }
             }
         }
@@ -475,7 +483,11 @@ class FilesViewModel @Inject constructor(
                 message(UiText.of(StringsR.string.files_renamed, clean), undo)
             } catch (error: ApiException) {
                 replaceLocal(item)
-                val text = if (error.isConflict()) StringsR.string.files_new_folder_exists else StringsR.string.files_rename_failed
+                val text = if (error.isConflict()) {
+                    StringsR.string.files_new_folder_exists
+                } else {
+                    StringsR.string.files_rename_failed
+                }
                 _state.update { it.copy(busy = false, renameError = UiText.of(text)) }
             }
         }

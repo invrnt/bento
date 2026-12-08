@@ -47,7 +47,13 @@ internal fun epochMs(iso: String): Long? = runCatching { Instant.parse(iso).toEp
 object StallDetector {
     const val STALL_MS = 24 * 60 * 60_000L
 
-    fun stalled(status: BackupStatus?, policy: BackupPolicy?, backupOn: Boolean, prefs: LocalPrefs, now: Long): Boolean {
+    fun stalled(
+        status: BackupStatus?,
+        policy: BackupPolicy?,
+        backupOn: Boolean,
+        prefs: LocalPrefs,
+        now: Long
+    ): Boolean {
         val since = prefs.pendingSinceAt
         if (!unexplainedBacklog(status, policy, backupOn) || since == null) return false
         val last = status?.lastBackupAt?.let(::epochMs)

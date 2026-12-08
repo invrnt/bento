@@ -287,7 +287,10 @@ private fun StorageBody(state: StorageUiState, actions: StorageActions) {
     }
 }
 
-/** Thumbnails · cached originals · offline items, against the cache limit (color is never the only signal: a legend). */
+/**
+ * Thumbnails · cached originals · offline items, against the cache limit (color is never the only signal: a
+ * legend).
+ */
 @Composable
 private fun UsageBar(usage: LocalStorageResponse) {
     val context = LocalContext.current

@@ -31,8 +31,8 @@ import dev.bento.designsystem.theme.BentoTheme
 import dev.bento.strings.R as StringsR
 
 /**
- * Filter chips (Tipo, Fecha, Carpeta, Origen, Dispositivo), each opening its sheet (a dropdown for TalkBack); active ones show their value
- * and read "Tipo: Fotos", with a custom action to remove just that filter.
+ * Filter chips (Tipo, Fecha, Carpeta, Origen, Dispositivo), each opening its sheet (a dropdown for TalkBack); active
+ * ones show their value and read "Tipo: Fotos", with a custom action to remove just that filter.
  */
 @Composable
 internal fun FilterRow(state: SearchState, actions: SearchActions) {

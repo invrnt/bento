@@ -90,7 +90,11 @@ class BackupRepository @Inject constructor(private val api: BentoEndpoints, priv
     /** "Revisar": every folder listed so far stops being new. */
     suspend fun acknowledgeNewFolders(): Long = api.acknowledgeBackupSuggestions().acknowledged.also { changed() }
 
-    suspend fun addBucket(bucketId: String, label: String, sinceMs: Long? = null): BackupSourceResponse = api.addBackupSource(
+    suspend fun addBucket(
+        bucketId: String,
+        label: String,
+        sinceMs: Long? = null
+    ): BackupSourceResponse = api.addBackupSource(
         BackupSourceCreateRequest(kind = MEDIA_STORE, bucketId = bucketId, label = label, sinceMs = sinceMs)
     ).also { changed() }
 

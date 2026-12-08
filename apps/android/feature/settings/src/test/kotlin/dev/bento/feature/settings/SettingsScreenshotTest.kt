@@ -95,7 +95,8 @@ class SettingsScreenshotTest {
         TelegramAccountResponse("Ana García", "+57 •••• 4567", premium = false, userId = 1, username = "ana")
     private val vault = BentoJson.decodeFromString(
         VaultStatusResponse.serializer(),
-        """{"created_at":"2026-01-01T00:00:00+00:00","devices_count":3,"other_vaults":0,"recovery_kit_saved":true,"state":"ready",
+        """{"created_at":"2026-01-01T00:00:00+00:00","devices_count":3,"other_vaults":0,"recovery_kit_saved":true,
+        "state":"ready",
         "usage":{"bytes":1320000000000,"files":18000},"vault_id":"v1"}"""
     )
     private val settings = SettingsUiState(

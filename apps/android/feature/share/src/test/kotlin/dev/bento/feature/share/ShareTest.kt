@@ -107,7 +107,8 @@ class ShareTest {
         on("GET /api/android/imports/imp") { """{"import_id":"imp","done":true,"counts":{},"items":[]}""" }
         on("GET /api/photos/albums") {
             """{"items":[{"id":"al1","title":"Cartagena","asset_ids":[],""" +
-                """"created_at":"2026-01-01T00:00:00+00:00","updated_at":"2026-01-01T00:00:00+00:00"}],"next_cursor":null}"""
+                """"created_at":"2026-01-01T00:00:00+00:00","updated_at":"2026-01-01T00:00:00+00:00"}],""" +
+                """"next_cursor":null}"""
         }
     }
 

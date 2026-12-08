@@ -101,7 +101,9 @@ object AttentionActions {
     }
 }
 
-/** The status line of the sheet and the TalkBack text of the avatar ("Todo al día ✓", "Subiendo 12 archivos · 3 min"…). */
+/**
+ * The status line of the sheet and the TalkBack text of the avatar ("Todo al día ✓", "Subiendo 12 archivos · 3 min"…).
+ */
 sealed interface StatusLine {
     data object UpToDate : StatusLine
 
@@ -124,7 +126,9 @@ sealed interface StatusLine {
     data object Starting : StatusLine
 }
 
-/** Everything the avatar, the sheet, the tile and Activity show, derived from the backend answers (pure; JVM tested). */
+/**
+ * Everything the avatar, the sheet, the tile and Activity show, derived from the backend answers (pure; JVM tested).
+ */
 data class ActivityOverview(
     val loaded: Boolean = false,
     val accountName: String? = null,

@@ -51,7 +51,11 @@ class MediaExporter @Inject constructor(@ApplicationContext private val context:
     /** `Guardar en el teléfono`: streams the original into MediaStore and returns the new item. */
     suspend fun saveToPhone(asset: AssetResponse): Uri = withContext(Dispatchers.IO) {
         val video = MediaFormat.isVideo(asset)
-        val collection = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val collection = if (video) {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        } else {
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, safeName(asset.filename))
             put(MediaStore.MediaColumns.MIME_TYPE, asset.mimeType)

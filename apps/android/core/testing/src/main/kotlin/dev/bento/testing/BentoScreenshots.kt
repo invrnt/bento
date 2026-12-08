@@ -52,7 +52,9 @@ object BentoScreenshots {
     fun capture(rule: ComposeContentTestRule, directory: String, name: String, content: @Composable () -> Unit) =
         capture(rule, directory, name, variants, content)
 
-    /** Captures only [landscape] to `<directory>/<name>/landscape.png`; the test must run under [LANDSCAPE_QUALIFIERS]. */
+    /**
+     * Captures only [landscape] to `<directory>/<name>/landscape.png`; the test must run under [LANDSCAPE_QUALIFIERS].
+     */
     fun captureLandscape(
         rule: ComposeContentTestRule,
         directory: String,

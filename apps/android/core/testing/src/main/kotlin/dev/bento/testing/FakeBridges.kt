@@ -76,7 +76,8 @@ class FakeMediaStoreSource(
 
     override fun scan(bucketId: String, afterMediaId: Long, limit: Int): String = """{"items":[],"next_after":null}"""
 
-    override fun changes(sinceGeneration: Long, limit: Int): String = """{"items":[],"max_generation":$sinceGeneration}"""
+    override fun changes(sinceGeneration: Long, limit: Int): String =
+        """{"items":[],"max_generation":$sinceGeneration}"""
 
     override fun exists(mediaIds: String): String = mediaIds
 

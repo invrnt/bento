@@ -169,7 +169,10 @@ class BackupJourneysTest {
         }
     }
 
-    /** 11. Initial backup of an existing roll as a user-initiated transfer with its notification; stopped mid-way, resumes. */
+    /**
+     * 11. Initial backup of an existing roll as a user-initiated transfer with its notification; stopped mid-way,
+     * resumes.
+     */
     @Test
     fun j11_initialBackup() {
         // The roll exists before backup is turned on (inserted on the backup step: 120 inserts during sign-in made the
@@ -197,7 +200,9 @@ class BackupJourneysTest {
         journey.captureNotifications("j11-summary")
     }
 
-    /** 12. Free up space: only verified items are listed, the system delete request removes them, the timeline stays. */
+    /**
+     * 12. Free up space: only verified items are listed, the system delete request removes them, the timeline stays.
+     */
     @Test
     fun j12_freeUpSpace() {
         val uris = insertPhotos(5)
@@ -374,11 +379,13 @@ class BackupJourneysTest {
         journey.phone.photosTimeline(limit = 500).groups.sumOf { it.assets.size }
     }
 
-    private fun shell(command: String): String = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
-        command
-    ).use { fd ->
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().readText()
-    }
+    private fun shell(command: String): String = InstrumentationRegistry
+        .getInstrumentation()
+        .uiAutomation
+        .executeShellCommand(command)
+        .use { fd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().readText()
+        }
 
     /** Unique JPEGs (distinct bytes, so no dedup) in `DCIM/Camera`, the default "Camera" bucket. */
     private fun insertPhotos(count: Int): List<Uri> = (1..count).map { index ->

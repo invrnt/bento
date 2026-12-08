@@ -17,8 +17,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-private fun photoJson(id: String, favorite: Boolean = false, rotation: Int = 0, takenLocal: String? = "2026-03-10T21:30:00") =
-    """{"id":"$id","filename":"$id.jpg","kind":"photo","mime_type":"image/jpeg","mode":"photos","processing_state":"ready",""" +
+private fun photoJson(
+    id: String,
+    favorite: Boolean = false,
+    rotation: Int = 0,
+    takenLocal: String? = "2026-03-10T21:30:00"
+) =
+    """{"id":"$id","filename":"$id.jpg","kind":"photo","mime_type":"image/jpeg",""" +
+        """"mode":"photos","processing_state":"ready",""" +
         """"sha256":"x","size_bytes":10,"created_at":"2026-03-11T02:30:00Z","favorite":$favorite,"folder_id":null,""" +
         """"rotation":$rotation,"taken_local":${takenLocal?.let { "\"$it\"" } ?: "null"},"taken_offset_min":-300,""" +
         """"updated_at":"2026-03-11T02:30:00Z"}"""

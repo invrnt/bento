@@ -32,7 +32,9 @@ object PhoneNumbers {
         codes[key]?.let { Country(key, it) }
     }
 
-    /** SIM country first, then network, then the locale; Colombia when nothing is known (the product's first market). */
+    /**
+     * SIM country first, then network, then the locale; Colombia when nothing is known (the product's first market).
+     */
     fun preselect(simIso: String?, networkIso: String?, locale: Locale = Locale.getDefault()): Country =
         country(simIso) ?: country(networkIso) ?: country(locale.country) ?: Country("CO", "57")
 

@@ -97,7 +97,8 @@ class PhotoBackupJourneysTest {
 
     /**
      * P1. Fresh setup on a phone with Camera, Screenshots and WhatsApp Images: only the camera folder is preselected,
-     * the summary states the camera's count and size, WhatsApp carries its hint, and nothing outside the camera uploads.
+     * the summary states the camera's count and size, WhatsApp carries its hint, and nothing outside the camera
+     * uploads.
      */
     @Test
     fun p01_onlyCameraPreselected() {
@@ -140,7 +141,8 @@ class PhotoBackupJourneysTest {
 
     /**
      * P2. Empty camera roll, backup on, then the first photo: Cámara is shown and on (camera intent), the photo is in
-     * Fotos within 2 s with the pending glyph, the camera folder is enabled automatically and the photo uploads on Wi-Fi.
+     * Fotos within 2 s with the pending glyph, the camera folder is enabled automatically and the photo uploads on
+     * Wi-Fi.
      */
     @Test
     fun p02_firstPhotoOnEmptyRoll() {
@@ -189,7 +191,9 @@ class PhotoBackupJourneysTest {
         }
     }
 
-    /** P3. WhatsApp turned on with "Solo lo nuevo desde hoy": what was there is skipped, a new received image backs up. */
+    /**
+     * P3. WhatsApp turned on with "Solo lo nuevo desde hoy": what was there is skipped, a new received image backs up.
+     */
     @Test
     fun p03_whatsappOnlyNew() {
         media.photo(MediaSeeder.CAMERA, "IMG_P3_${run}_cam.jpg")
@@ -478,7 +482,9 @@ class PhotoBackupJourneysTest {
         }
     }
 
-    /** Answers the photo picker (any of the actions PickMultipleVisualMedia may use) with [uris], without starting it. */
+    /**
+     * Answers the photo picker (any of the actions PickMultipleVisualMedia may use) with [uris], without starting it.
+     */
     private class PickerAnswer(uris: List<Uri>) : Instrumentation.ActivityMonitor() {
         @Volatile var answered = false
         private val result = Instrumentation.ActivityResult(

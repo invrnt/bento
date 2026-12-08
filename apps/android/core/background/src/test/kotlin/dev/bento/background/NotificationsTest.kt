@@ -163,7 +163,8 @@ class OpenTargetsTest {
     @Test
     fun encodeDecodeRoundTrip() {
         val all = listOf(
-            OpenTarget.Activity, OpenTarget.Backup, OpenTarget.Storage, OpenTarget.Recovery, OpenTarget.Reconnect, OpenTarget.Devices,
+            OpenTarget.Activity, OpenTarget.Backup, OpenTarget.Storage, OpenTarget.Recovery, OpenTarget.Reconnect,
+            OpenTarget.Devices,
             OpenTarget.DeviceRemoved, OpenTarget.Search, OpenTarget.AddDevice,
             OpenTarget.PairingRequest(
                 "req_1"

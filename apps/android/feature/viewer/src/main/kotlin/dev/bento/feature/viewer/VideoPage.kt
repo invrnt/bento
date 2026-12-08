@@ -180,7 +180,10 @@ fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float) {
     }
 }
 
-/** Foldable half-opened with a horizontal hinge: video in the upper half, controls in the lower (product/android.md §4.6). */
+/**
+ * Foldable half-opened with a horizontal hinge: video in the upper half, controls in the lower
+ * (product/android.md §4.6).
+ */
 @Composable
 fun rememberTabletopFold(): FoldingFeature? {
     val activity = LocalActivity.current ?: return null
@@ -276,7 +279,10 @@ fun VideoPage(
     }
 }
 
-/** The "Mostrar/Ocultar controles" custom action label: the non-gesture way to toggle the chrome (TalkBack, Switch Access). */
+/**
+ * The "Mostrar/Ocultar controles" custom action label: the non-gesture way to toggle the chrome (TalkBack, Switch
+ * Access).
+ */
 @Composable
 internal fun controlsToggleLabel(visible: Boolean): String =
     stringResource(if (visible) StringsR.string.viewer_controls_hide else StringsR.string.viewer_controls_show)

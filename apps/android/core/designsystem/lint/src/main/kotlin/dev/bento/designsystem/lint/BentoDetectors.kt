@@ -1,5 +1,6 @@
 package dev.bento.designsystem.lint
 
+import com.android.tools.lint.client.api.UElementHandler
 import com.android.tools.lint.detector.api.Category
 import com.android.tools.lint.detector.api.Detector
 import com.android.tools.lint.detector.api.Implementation
@@ -8,6 +9,7 @@ import com.android.tools.lint.detector.api.JavaContext
 import com.android.tools.lint.detector.api.Scope
 import com.android.tools.lint.detector.api.Severity
 import com.android.tools.lint.detector.api.SourceCodeScanner
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiField
 import com.intellij.psi.PsiMethod
 import org.jetbrains.uast.UCallExpression
@@ -117,7 +119,7 @@ object BentoDetectors {
             }
         }
 
-        override fun visitReference(context: JavaContext, reference: UReferenceExpression, referenced: com.intellij.psi.PsiElement) {
+        override fun visitReference(context: JavaContext, reference: UReferenceExpression, referenced: PsiElement) {
             val name = (reference as? USimpleNameReferenceExpression)?.identifier ?: return
             if (name == "colorScheme") {
                 val owner =
@@ -150,7 +152,7 @@ object BentoDetectors {
             }
         }
 
-        override fun createUastHandler(context: JavaContext) = object : com.android.tools.lint.client.api.UElementHandler() {
+        override fun createUastHandler(context: JavaContext) = object : UElementHandler() {
             override fun visitCallExpression(node: UCallExpression) {
                 val method = node.resolve() ?: return
                 val composable = method.annotations.any { it.qualifiedName == "androidx.compose.runtime.Composable" }

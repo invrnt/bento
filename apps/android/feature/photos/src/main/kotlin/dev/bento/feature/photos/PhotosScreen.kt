@@ -145,7 +145,8 @@ fun PhotosRoute(
         val visible = grid.layoutInfo.visibleItemsInfo.any { (it.key as? String) == "asset:${back.assetId}" }
         if (!visible && index >= 0) grid.requestScrollToItem(index + (if (hasTop) 1 else 0))
     }
-    // Recuerdos tap: the timeline reloads exactly at the day's first photo; scroll there (and to its day header) once in.
+    // Recuerdos tap: the timeline reloads exactly at the day's first photo; scroll there (and to its day header)
+    // once in.
     LaunchedEffect(pendingPosition, load == PhotosLoad.Live) {
         val position = pendingPosition ?: return@LaunchedEffect
         if (load != PhotosLoad.Live) return@LaunchedEffect
@@ -276,7 +277,11 @@ fun PhotosContent(
                         it,
                         onClick = if (it.isWaiting) navigation.openBackupSettings else navigation.openAccount,
                         onClickLabel = stringResource(
-                            if (it.isWaiting) StringsR.string.photos_backup_open_settings else StringsR.string.photos_backup_open_activity
+                            if (it.isWaiting) {
+                                StringsR.string.photos_backup_open_settings
+                            } else {
+                                StringsR.string.photos_backup_open_activity
+                            }
                         )
                     )
                 }
@@ -655,7 +660,11 @@ private fun FirstBackupEmptyState(
             Spacer(Modifier.height(4.dp))
             BentoButton(
                 text = stringResource(
-                    if (progress.isWaiting) StringsR.string.photos_backup_action_settings else StringsR.string.photos_backup_action_activity
+                    if (progress.isWaiting) {
+                        StringsR.string.photos_backup_action_settings
+                    } else {
+                        StringsR.string.photos_backup_action_activity
+                    }
                 ),
                 onClick = if (progress.isWaiting) navigation.openBackupSettings else navigation.openAccount,
                 variant = BentoButtonVariant.Primary,
@@ -663,7 +672,11 @@ private fun FirstBackupEmptyState(
             )
             BentoButton(
                 text = stringResource(
-                    if (progress.isWaiting) StringsR.string.photos_backup_action_activity else StringsR.string.photos_backup_action_settings
+                    if (progress.isWaiting) {
+                        StringsR.string.photos_backup_action_activity
+                    } else {
+                        StringsR.string.photos_backup_action_settings
+                    }
                 ),
                 onClick = if (progress.isWaiting) navigation.openAccount else navigation.openBackupSettings,
                 variant = BentoButtonVariant.Secondary,

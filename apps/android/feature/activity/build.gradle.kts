@@ -27,8 +27,8 @@ dependencies {
     api(project(":core:designsystem"))
     api(project(":core:data"))
     api(project(":core:background"))
-    // Backup status/pause, the stall card and SettingsPage: SettingsPage is also used by SettingsScreen.kt, so this edge
-    // goes once the backup and stall pieces move to a core module (docs/architecture/android-runtime.md §11).
+    // Backup status/pause, the stall card and SettingsPage: SettingsPage is also used by SettingsScreen.kt, so this
+    // edge goes once the backup and stall pieces move to a core module (docs/architecture/android-runtime.md §11).
     implementation(project(":feature:settings"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

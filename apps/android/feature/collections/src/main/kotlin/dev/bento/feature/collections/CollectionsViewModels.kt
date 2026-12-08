@@ -269,7 +269,10 @@ enum class MediaFilter(val timeline: TimelineFilter) {
     Screenshots(TimelineFilter.Screenshots)
 }
 
-/** Favoritos / Videos / Capturas: the positional timeline filtered on the backend (`filter=favorites|videos|screenshots`). */
+/**
+ * Favoritos / Videos / Capturas: the positional timeline filtered on the backend
+ * (`filter=favorites|videos|screenshots`).
+ */
 @HiltViewModel(assistedFactory = FilteredViewModel.Factory::class)
 class FilteredViewModel @AssistedInject constructor(
     @Assisted val filter: MediaFilter,
@@ -339,7 +342,11 @@ class TelegramMediaViewModel @AssistedInject constructor(
         fun create(chatId: Long): TelegramMediaViewModel
     }
 
-    data class MediaUi(val items: List<TelegramMediaResponse>, val nextCursor: String?, val loadingMore: Boolean = false)
+    data class MediaUi(
+        val items: List<TelegramMediaResponse>,
+        val nextCursor: String?,
+        val loadingMore: Boolean = false
+    )
 
     private val _state = MutableStateFlow<Loadable<MediaUi>>(Loadable.Loading)
     val state: StateFlow<Loadable<MediaUi>> = _state.asStateFlow()

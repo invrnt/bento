@@ -51,7 +51,14 @@ public suspend fun preloadBentoFonts(context: Context) {
 
 private const val TABULAR = "tnum"
 
-private fun style(size: Int, line: Int, weight: Int, tracking: Float = 0f, family: FontFamily = GeistFamily, features: String? = null) =
+private fun style(
+    size: Int,
+    line: Int,
+    weight: Int,
+    tracking: Float = 0f,
+    family: FontFamily = GeistFamily,
+    features: String? = null
+) =
     TextStyle(
         fontFamily = family,
         fontWeight = FontWeight(weight),

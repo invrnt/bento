@@ -129,8 +129,8 @@ class OpenApiConventionPlugin : Plugin<Project> {
                 val checkedIn = snapshotFile.get().asFile.readText()
                 if (current != checkedIn) {
                     throw GradleException(
-                        "core/api/openapi.json is stale versus apps/api. Run ./gradlew :core:api:updateOpenApiSnapshot " +
-                            "and commit the result."
+                        "core/api/openapi.json is stale versus apps/api. " +
+                            "Run ./gradlew :core:api:updateOpenApiSnapshot and commit the result."
                     )
                 }
                 driftMarker.get().asFile.apply {

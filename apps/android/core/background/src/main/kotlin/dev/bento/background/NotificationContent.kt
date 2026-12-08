@@ -41,9 +41,15 @@ enum class AttentionTopic(val target: OpenTarget) {
     }
 }
 
-/** Notification copy per Notifier event (strings in core/strings `strings_activity.xml`); no user strings cross the bridge. */
+/**
+ * Notification copy per Notifier event (strings in core/strings `strings_activity.xml`); no user strings cross the
+ * bridge.
+ */
 object NotificationContent {
-    /** [etaSeconds] (from [EtaEstimator]) turns a running backup's text into "Respaldando 1.240 de 18.000 · faltan unos 3 min". */
+    /**
+     * [etaSeconds] (from [EtaEstimator]) turns a running backup's text into
+     * "Respaldando 1.240 de 18.000 · faltan unos 3 min".
+     */
     fun transfer(
         context: Context,
         progress: EngineEvent.TransferProgress?,

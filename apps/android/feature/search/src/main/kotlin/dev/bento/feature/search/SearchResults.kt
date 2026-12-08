@@ -116,7 +116,12 @@ internal fun Results(state: SearchState, actions: SearchActions) {
     }
 }
 
-private fun LazyListScope.group(group: ResultGroup, items: List<SearchItemResponse>, query: String, actions: SearchActions) {
+private fun LazyListScope.group(
+    group: ResultGroup,
+    items: List<SearchItemResponse>,
+    query: String,
+    actions: SearchActions
+) {
     val title = groupTitleRes(group)
     item(key = "header:$group") { SectionHeader(stringResource(title)) }
     if (group == ResultGroup.Photos) {

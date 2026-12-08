@@ -141,7 +141,11 @@ data class SearchQuery(
     val dateTo: String? = null
 )
 
-class SearchRepository(private val api: BentoEndpoints, private val invalidations: Invalidations, private val scope: CoroutineScope) {
+class SearchRepository(
+    private val api: BentoEndpoints,
+    private val invalidations: Invalidations,
+    private val scope: CoroutineScope
+) {
     fun search(query: SearchQuery, pageSize: Int = PageSizes.SEARCH): Flow<PagingData<SearchItemResponse>> {
         val factory = invalidations.pagingFactory(scope, Topic.SEARCH) {
             CursorPagingSource { cursor, limit ->
@@ -172,7 +176,11 @@ class SearchRepository(private val api: BentoEndpoints, private val invalidation
     }
 }
 
-class AlbumsRepository(private val api: BentoEndpoints, private val invalidations: Invalidations, private val scope: CoroutineScope) {
+class AlbumsRepository(
+    private val api: BentoEndpoints,
+    private val invalidations: Invalidations,
+    private val scope: CoroutineScope
+) {
     fun albums(pageSize: Int = PageSizes.LIST): Flow<PagingData<AlbumResponse>> {
         val factory = invalidations.pagingFactory(scope, Topic.ALBUMS) {
             CursorPagingSource { cursor, limit ->

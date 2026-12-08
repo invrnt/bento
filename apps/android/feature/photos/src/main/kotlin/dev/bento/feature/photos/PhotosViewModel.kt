@@ -69,9 +69,14 @@ object PhotosCards {
         nowMs: Long
     ): PhotosCard? = when {
         signedIn == false -> PhotosCard.SignInNeeded
+
         kitSaved == false -> PhotosCard.KitPending
+
         partialVisible != null -> PhotosCard.PartialAccess(partialVisible)
-        backupOn == false && (backupDismissedAt == null || nowMs - backupDismissedAt > BACKUP_SNOOZE_MS) -> PhotosCard.BackupOff
+
+        backupOn == false && (backupDismissedAt == null || nowMs - backupDismissedAt > BACKUP_SNOOZE_MS) ->
+            PhotosCard.BackupOff
+
         else -> null
     }
 }
@@ -260,7 +265,10 @@ class PhotosViewModel @Inject constructor(
         viewModelScope.launch { memoriesPrefs.dismiss(MediaFormat.today()) }
     }
 
-    /** Recuerdos tap: reload the timeline exactly at that day's first photo and let the grid scroll there ([pendingPosition]). */
+    /**
+     * Recuerdos tap: reload the timeline exactly at that day's first photo and let the grid scroll there
+     * ([pendingPosition]).
+     */
     fun openMemory(memory: PhotoMemoryResponse) {
         viewModelScope.launch {
             runCatching { timeline.jumpToCursor(memory.cursor, memory.day.take(10), filter) }

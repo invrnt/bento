@@ -297,7 +297,8 @@ class BackupViewModelTest {
     fun freeUpPreviewThenReportsOnlyWhatTheSystemDeleted() = runTest(main.dispatcher) {
         media.access = MediaAccess.Full
         api.on("GET /api/backup/free-up-space/preview") {
-            """{"items":[{"asset_id":"a1","media_id":"101","size_bytes":1000},{"asset_id":"a2","media_id":"102","size_bytes":2000},
+            """{"items":[{"asset_id":"a1","media_id":"101","size_bytes":1000},
+            {"asset_id":"a2","media_id":"102","size_bytes":2000},
             {"asset_id":"a9","media_id":"999","size_bytes":5}],"total_bytes":3005,"count":3}"""
         }
         api.on("POST /api/backup/free-up-space/confirm") { """{"freed":1}""" }

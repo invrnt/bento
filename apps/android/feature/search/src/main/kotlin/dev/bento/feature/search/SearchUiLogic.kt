@@ -62,7 +62,9 @@ internal fun canSearchEverywhere(state: SearchState): Boolean = state.scope != n
 internal fun deviceRows(devices: List<SearchDevice>, selected: SearchDevice?): List<SearchDevice> =
     if (selected != null && devices.none { it.id == selected.id }) listOf(selected) + devices else devices
 
-/** Copy of one match reason: [res] formatted with [page] and the query when set, or just the query when [quotesQuery]. */
+/**
+ * Copy of one match reason: [res] formatted with [page] and the query when set, or just the query when [quotesQuery].
+ */
 internal data class ReasonCopy(val res: Int, val page: Int? = null, val quotesQuery: Boolean = false)
 
 // Exhaustive reason → copy table.

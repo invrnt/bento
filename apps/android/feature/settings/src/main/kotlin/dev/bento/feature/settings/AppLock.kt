@@ -51,7 +51,10 @@ class AppLockState(initiallyLocked: Boolean = false, private val clock: () -> Lo
     }
 }
 
-/** Platform BiometricPrompt with the device credential (PIN/pattern/password) as fallback; minSdk 29 needs no AndroidX. */
+/**
+ * Platform BiometricPrompt with the device credential (PIN/pattern/password) as fallback; minSdk 29 needs no
+ * AndroidX.
+ */
 object DeviceAuth {
     fun available(context: Context): Boolean =
         context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true

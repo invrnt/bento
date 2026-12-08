@@ -64,7 +64,10 @@ sealed interface MediaEvent {
     /** The trashed items left the current screen (the viewer moves on). */
     data class Trashed(val ids: List<String>) : MediaEvent
 
-    /** Show the plaintext disclosure for [kind]; then [MediaActions.confirmDisclosure] or [MediaActions.cancelDisclosure]. */
+    /**
+     * Show the plaintext disclosure for [kind]; then [MediaActions.confirmDisclosure] or
+     * [MediaActions.cancelDisclosure].
+     */
     data class Disclose(val kind: Disclosure) : MediaEvent
 }
 
@@ -104,7 +107,11 @@ class MediaActions @Inject constructor(
             send(
                 MediaEvent.Undo(
                     UiText(
-                        if (favorite) StringsR.string.photos_favorites_added else StringsR.string.photos_favorites_removed
+                        if (favorite) {
+                            StringsR.string.photos_favorites_added
+                        } else {
+                            StringsR.string.photos_favorites_removed
+                        }
                     ),
                     undo
                 )

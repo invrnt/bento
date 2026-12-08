@@ -20,12 +20,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-private fun asset(id: String, favorite: Boolean = false) = """{"id":"$id","filename":"$id.jpg","kind":"photo","mime_type":"image/jpeg",
-    "mode":"photos","processing_state":"ready","sha256":"x","size_bytes":10,"created_at":"2024-03-01T00:00:00Z","favorite":$favorite,
-    "folder_id":null,"preview_url":null,"thumbnail_url":null,"taken_at":null,"updated_at":"2024-03-01T00:00:00Z"}""".replace(
-    "\n",
-    ""
-)
+private fun asset(id: String, favorite: Boolean = false) =
+    """{"id":"$id","filename":"$id.jpg","kind":"photo","mime_type":"image/jpeg",""" +
+        """"mode":"photos","processing_state":"ready","sha256":"x","size_bytes":10,""" +
+        """"created_at":"2024-03-01T00:00:00Z","favorite":$favorite,""" +
+        """"folder_id":null,"preview_url":null,"thumbnail_url":null,"taken_at":null,""" +
+        """"updated_at":"2024-03-01T00:00:00Z"}"""
 
 private fun timelinePage(groups: List<Pair<String, List<String>>>, next: String?) =
     """{"groups":[${groups.joinToString(",") { (date, ids) ->
@@ -131,7 +131,8 @@ class TimelineRepositoryTest {
     @Test
     fun `month index comes from the timeline index endpoint`() = runTest {
         transport.on("GET /api/photos/timeline/index") {
-            """{"months":[{"month":"2024-03","count":2,"first_cursor":"c1"},{"month":"2024-02","count":2,"first_cursor":"c2"}]}"""
+            """{"months":[{"month":"2024-03","count":2,"first_cursor":"c1"},""" +
+                """{"month":"2024-02","count":2,"first_cursor":"c2"}]}"""
         }
         val index = repository(backgroundScope).monthIndex()
         assertEquals(listOf(MonthIndexEntry("2024-03", 2, "c1"), MonthIndexEntry("2024-02", 2, "c2")), index)
@@ -224,7 +225,8 @@ class SessionRepositoryTest {
         val transport = FakeApiTransport()
         var vault = "v1"
         transport.on("GET /api/vault") {
-            """{"state":"ready","vault_id":"$vault","devices_count":1,"other_vaults":0,"recovery_kit_saved":true,"created_at":null,""" +
+            """{"state":"ready","vault_id":"$vault","devices_count":1,"other_vaults":0,""" +
+                """"recovery_kit_saved":true,"created_at":null,""" +
                 """"usage":{"bytes":0,"files":0}}"""
         }
         val serializer = String.serializer()

@@ -59,7 +59,10 @@ internal fun detailsLocation(
 
 internal fun String.lowercaseFirst(): String = replaceFirstChar { it.lowercase() }
 
-internal fun flattenTree(tree: Map<String?, List<DriveItemResponse>>, expanded: Set<String>): List<Pair<DriveItemResponse, Int>> {
+internal fun flattenTree(
+    tree: Map<String?, List<DriveItemResponse>>,
+    expanded: Set<String>
+): List<Pair<DriveItemResponse, Int>> {
     val rows = ArrayList<Pair<DriveItemResponse, Int>>()
     fun walk(parent: String?, depth: Int) {
         tree[parent].orEmpty().forEach { folder ->

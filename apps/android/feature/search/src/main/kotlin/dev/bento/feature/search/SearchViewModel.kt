@@ -73,8 +73,9 @@ sealed interface SearchEffect {
 }
 
 /**
- * Buscar (product/android.md §4.7): 150 ms debounce, `GET /api/search` with type/date/folder/origin/device filters, grouped results
- * with match reasons, local recents and suggestion chips. Search by meaning is never offered on Android.
+ * Buscar (product/android.md §4.7): 150 ms debounce, `GET /api/search` with type/date/folder/origin/device filters,
+ * grouped results with match reasons, local recents and suggestion chips. Search by meaning is never offered on
+ * Android.
  */
 @HiltViewModel
 class SearchViewModel @Inject constructor(

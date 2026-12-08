@@ -154,7 +154,11 @@ internal fun FilesEffects(
     }
 }
 
-private fun CoroutineScope.showMessage(snackbar: BentoSnackbarHostState, resources: Resources, message: FilesMessage) = launch {
+private fun CoroutineScope.showMessage(
+    snackbar: BentoSnackbarHostState,
+    resources: Resources,
+    message: FilesMessage
+) = launch {
     val text = message.text.resolve(resources)
     val undo = message.undo
     if (undo != null) {
@@ -164,7 +168,12 @@ private fun CoroutineScope.showMessage(snackbar: BentoSnackbarHostState, resourc
     }
 }
 
-private fun saveToDownloads(context: Context, viewModel: FilesViewModel, contentFiles: ContentFiles?, items: List<DriveItemResponse>) {
+private fun saveToDownloads(
+    context: Context,
+    viewModel: FilesViewModel,
+    contentFiles: ContentFiles?,
+    items: List<DriveItemResponse>
+) {
     if (contentFiles == null) return
     items.forEach { item ->
         val target = downloadsTarget(context, item) ?: return@forEach

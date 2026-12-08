@@ -93,7 +93,8 @@ fun rememberThumbnailPainter(asset: AssetResponse, sizePx: Int): androidx.compos
     val request = remember(asset.id, asset.thumbnailEtag, sizePx) {
         ImageRequest.Builder(context)
             .data(BentoImage.thumbnail(asset.id, asset.thumbnailEtag))
-            // Exactly a stored bucket (256/512/1024): the viewer asks for the same key, so its first frame is a memory hit.
+            // Exactly a stored bucket (256/512/1024): the viewer asks for the same key, so its first frame is a
+            // memory hit.
             .size(dev.bento.api.ThumbnailSize.atLeast(sizePx).px)
             .build()
     }

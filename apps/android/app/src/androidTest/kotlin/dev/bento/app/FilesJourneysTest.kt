@@ -379,7 +379,8 @@ class FilesJourneysTest {
         connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         DataOutputStream(connection.outputStream).use { out ->
             out.writeBytes(
-                "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$name\"\r\nContent-Type: image/png\r\n\r\n"
+                "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$name\"\r\n" +
+                    "Content-Type: image/png\r\n\r\n"
             )
             out.write(bytes)
             out.writeBytes("\r\n--$boundary--\r\n")
