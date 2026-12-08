@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from tests.fakes.images import write_psd
 
 from bento.interfaces.android import engine, redaction
 
@@ -38,15 +39,6 @@ def test_sec07_starlette_has_the_range_fix() -> None:
     assert _pinned("starlette") >= (1, 3, 1)  # 0.49.1 fixed the Range DoS; 1.3.1 the Host/path/form advisories
 
 
-def _psd(path: Path) -> Path:
-    """A minimal valid 2x2 RGB Photoshop file (Pillow opens it when every plugin is enabled)."""
-    import struct
-
-    header = b"8BPS" + struct.pack(">H6xHIIHH", 1, 3, 2, 2, 8, 3)
-    path.write_bytes(header + struct.pack(">III", 0, 0, 0) + struct.pack(">H", 0) + bytes(3 * 2 * 2))
-    return path
-
-
 def test_sec02_psd_is_never_parsed_by_metadata_or_thumbnails(tmp_path: Path) -> None:
     from PIL import Image, UnidentifiedImageError
 
@@ -54,7 +46,7 @@ def test_sec02_psd_is_never_parsed_by_metadata_or_thumbnails(tmp_path: Path) -> 
     from bento.adapters.media.image_formats import IMAGE_FORMATS, open_formats
     from bento.adapters.media.metadata import ImageFacts, read_image_facts
 
-    psd = _psd(tmp_path / "shared.png")  # the share sheet chooses the name and MIME type
+    psd = write_psd(tmp_path / "shared.png")  # the share sheet chooses the name and MIME type
     with Image.open(psd) as image:
         assert image.format == "PSD"  # the fixture is a real PSD
     assert "PSD" not in IMAGE_FORMATS

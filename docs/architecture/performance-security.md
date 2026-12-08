@@ -20,6 +20,7 @@
 - Compute sha256 server-side for deduplication.
 - Prevent path traversal in downloads, cache lookup, extraction, and JSONL export.
 - Treat MIME sniffing as advisory; store declared and detected metadata.
+- Untrusted media is decoded only by allowlisted Pillow formats (`adapters/media/image_formats.py`), including OCR input: RapidOCR and the `bento-ocr` helper receive the allowlist-decoded image (full resolution), never a path its own loader would open with every Pillow plugin. Thumbnail decoding and media tools are bounded; see [`thumbnails.md`](thumbnails.md) §1.
 - Logical delete must not immediately remove remote blobs unless a specific purge use case is later added.
 - Telegram adapters must not assume plaintext blobs; storage pipeline must allow `EncryptionPort`.
 - Desktop renderer has no Node.js access and communicates only through an allowlisted preload bridge.

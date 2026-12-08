@@ -9,7 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from bento.adapters.child_processes import child_environment
+from bento.adapters.ocr.image_input import (
+    HELPER_UNSUPPORTED_EXIT_CODE,
+    UNIDENTIFIED_MEDIA_TYPE,
+    ensure_ocr_image_format,
+    load_ocr_image,
+)
 from bento.adapters.runtime.addon_manager import resolve_ocr_binary
+from bento.domain.errors import UnsupportedMediaTypeError
 from bento.domain.indexing import OCRBlock
 
 
@@ -42,8 +49,9 @@ class RapidOCRAdapter:
             helper = self._resolve_helper()
             if helper is None:
                 raise
+            await asyncio.to_thread(ensure_ocr_image_format, source_ref)
             return await asyncio.to_thread(self._extract_via_helper, helper, asset_id, source_ref)
-        result = await asyncio.to_thread(engine, source_ref)
+        result = await asyncio.to_thread(_recognize, engine, source_ref)
         return tuple(
             OCRBlock(
                 id=_block_id(asset_id, source_ref, index),
@@ -71,6 +79,8 @@ class RapidOCRAdapter:
             timeout=120,
             check=False,
         )
+        if completed.returncode == HELPER_UNSUPPORTED_EXIT_CODE:
+            raise UnsupportedMediaTypeError(UNIDENTIFIED_MEDIA_TYPE)
         if completed.returncode != 0:
             raise RuntimeError(f"bento-ocr exited with code {completed.returncode}")
         payload = json.loads(completed.stdout or "{}")
@@ -106,6 +116,11 @@ class RapidOCRAdapter:
                 kwargs["config_path"] = self._config_path
             self._engine = RapidOCR(**kwargs)
         return self._engine
+
+
+def _recognize(engine: Any, source_ref: str) -> Any:
+    """Run RapidOCR on the allowlist-decoded image, never on the path (its loader opens any Pillow format)."""
+    return engine(load_ocr_image(source_ref))
 
 
 def _result_lines(result: Any) -> tuple[tuple[str, float | None], ...]:
