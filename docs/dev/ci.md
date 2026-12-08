@@ -95,6 +95,9 @@ paths), it runs the OS-sensitive, CLI, runtime and packaging backend tests; the 
 run the full cross-OS backend test suite. OS-independent web tests stay in `ci.yml`. It catches PyInstaller hidden
 imports and Windows or macOS path problems that a Linux machine cannot. Local equivalent for `linux-x64`:
 `scripts/local-ci.sh --desktop-native`.
+The smoke starts the app twice on one new profile and prints each run's time and how long the API sidecar took to
+report its port; when a run fails it prints which one and the redacted tail of the profile's `desktop.jsonl`, which
+holds the sidecars' output.
 
 ### Release build (`release-build.yml`)
 

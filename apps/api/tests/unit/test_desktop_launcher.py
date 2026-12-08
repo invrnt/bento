@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import socket
 import sqlite3
 import stat
@@ -61,7 +62,7 @@ def test_migrate_command_upgrades_the_configured_database(monkeypatch, tmp_path)
 
 
 @pytest.mark.usefixtures("_clean_holder")
-def test_api_migrate_flag_upgrades_the_database_in_process_before_serving(monkeypatch, tmp_path) -> None:
+def test_api_migrate_flag_upgrades_the_database_in_process_before_serving(monkeypatch, capsys, tmp_path) -> None:
     data_dir = tmp_path / "data"
     served: list[str] = []
     monkeypatch.setenv("BENTO_DESKTOP_API_TOKEN", "t" * 40)
@@ -75,6 +76,13 @@ def test_api_migrate_flag_upgrades_the_database_in_process_before_serving(monkey
     assert served == ["127.0.0.1"]
     with sqlite3.connect(data_dir / "db" / "bento.sqlite3") as connection:
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() is not None
+    # The timing goes to stderr (the desktop log); stdout stays reserved for the BENTO_API_READY handshake.
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert re.fullmatch(r"bento-sidecar: database migrations applied in \d+ ms\n", output.err)
+
+    assert launcher.main(("api", "--migrate")) == 0
+    assert re.fullmatch(r"bento-sidecar: database migrations already current in \d+ ms\n", capsys.readouterr().err)
 
 
 def test_desktop_api_command_rejects_non_loopback_bind(monkeypatch) -> None:

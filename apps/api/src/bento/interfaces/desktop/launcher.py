@@ -105,7 +105,7 @@ def _run_api(arguments: argparse.Namespace) -> int:
         if arguments.port is not None:
             raise SystemExit("desktop API binds an ephemeral port chosen by the operating system")
         if getattr(arguments, "migrate", False):
-            run_migrations(settings, migrations_dir=_bundle_root() / "migrations")
+            _migrate_in_process(settings)
         _serve_desktop_api(create_app(settings), host)
         return 0
     if arguments.ephemeral:
@@ -114,7 +114,7 @@ def _run_api(arguments: argparse.Namespace) -> int:
         if host not in _LOOPBACK_HOSTS:
             raise SystemExit("--ephemeral API must bind to an explicit loopback address")
         if getattr(arguments, "migrate", False):
-            run_migrations(settings, migrations_dir=_bundle_root() / "migrations")
+            _migrate_in_process(settings)
         _serve_desktop_api(create_app(settings), host)
         return 0
     port = arguments.port if arguments.port is not None else settings.api_port
@@ -124,6 +124,18 @@ def _run_api(arguments: argparse.Namespace) -> int:
         run_migrations(settings, migrations_dir=_bundle_root() / "migrations")
     uvicorn.run(create_app(settings), host=host, port=port, reload=False, access_log=False)
     return 0
+
+
+def _migrate_in_process(settings: Settings, stream: TextIO | None = None) -> None:
+    """Upgrade the catalog before serving and note how long it took on stderr, which the desktop host keeps in
+    its log: a slow first start then shows whether the time went to migrations or to the API itself."""
+    result = run_migrations(settings, migrations_dir=_bundle_root() / "migrations")
+    target = sys.stderr if stream is None else stream
+    if target is None:
+        return
+    outcome = "applied" if result.ran else "already current"
+    target.write(f"bento-sidecar: database migrations {outcome} in {result.ms:.0f} ms\n")
+    target.flush()
 
 
 def _serve_desktop_api(app: object, host: str) -> None:
