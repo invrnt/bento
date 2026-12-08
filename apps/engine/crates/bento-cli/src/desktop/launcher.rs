@@ -173,9 +173,14 @@ pub fn main(argv: Vec<String>) -> i32 {
 /// Python's worker `logging.basicConfig(level=INFO, format="%(levelname)s %(name)s %(message)s")` on stderr, which
 /// the desktop host and the CLI daemon keep in their logs. `RUST_LOG` overrides the level. The engine's messages
 /// follow the AGENTS.md rule (no secrets), as the Python ones do.
+/// INFO for Bento; the MTProto stack only at WARN (its INFO lines are per-connection noise: salts, reconnects),
+/// like the Python sidecar's Telethon loggers.
+const DEFAULT_LOG_FILTER: &str =
+    "info,grammers_mtsender=warn,grammers_mtproto=warn,grammers_client=warn,grammers_session=warn";
+
 fn init_logging() {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(DEFAULT_LOG_FILTER));
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
