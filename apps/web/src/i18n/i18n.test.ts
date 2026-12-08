@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { navItems, routeDefinitions } from "../routes/routeConfig";
 import { esBase, hasMessage, t } from "./dictionary";
 import { enBase } from "./en/base";
+import { enDriveFilters } from "./en/driveFilters";
+import { enDriveNav } from "./en/driveNav";
+import { enDrivePane } from "./en/drivePane";
+import { enDriveQuick } from "./en/driveQuick";
+import { enDriveRename } from "./en/driveRename";
+import { enDriveTable } from "./en/driveTable";
+import { enDriveToolbar } from "./en/driveToolbar";
 import { enEveryday } from "./en/everyday";
 import { enMenusAlbums } from "./en/menusAlbums";
 import { enMenusDrive } from "./en/menusDrive";
@@ -9,6 +16,14 @@ import { enMenusLists } from "./en/menusLists";
 import { enMenusPhotos } from "./en/menusPhotos";
 import { enOnboarding } from "./en/onboarding";
 import { enPhotos } from "./en/photos";
+import { enShortcuts } from "./en/shortcuts";
+import { esDriveFilters } from "./es/driveFilters";
+import { esDriveNav } from "./es/driveNav";
+import { esDrivePane } from "./es/drivePane";
+import { esDriveQuick } from "./es/driveQuick";
+import { esDriveRename } from "./es/driveRename";
+import { esDriveTable } from "./es/driveTable";
+import { esDriveToolbar } from "./es/driveToolbar";
 import { esEveryday } from "./es/everyday";
 import { esMenusAlbums } from "./es/menusAlbums";
 import { esMenusDrive } from "./es/menusDrive";
@@ -16,6 +31,7 @@ import { esMenusLists } from "./es/menusLists";
 import { esMenusPhotos } from "./es/menusPhotos";
 import { esOnboarding } from "./es/onboarding";
 import { esPhotos } from "./es/photos";
+import { esShortcuts } from "./es/shortcuts";
 
 const groups: Array<[string, Record<string, string>, Record<string, string>]> = [
   ["base", esBase, enBase],
@@ -26,6 +42,14 @@ const groups: Array<[string, Record<string, string>, Record<string, string>]> = 
   ["menusPhotos", esMenusPhotos, enMenusPhotos],
   ["menusAlbums", esMenusAlbums, enMenusAlbums],
   ["menusLists", esMenusLists, enMenusLists],
+  ["driveNav", esDriveNav, enDriveNav],
+  ["driveToolbar", esDriveToolbar, enDriveToolbar],
+  ["driveFilters", esDriveFilters, enDriveFilters],
+  ["driveTable", esDriveTable, enDriveTable],
+  ["drivePane", esDrivePane, enDrivePane],
+  ["driveQuick", esDriveQuick, enDriveQuick],
+  ["driveRename", esDriveRename, enDriveRename],
+  ["shortcuts", esShortcuts, enShortcuts],
 ];
 
 const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();

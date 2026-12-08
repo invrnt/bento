@@ -273,7 +273,7 @@ def test_frozen_space_scoped_keys_match_the_domain() -> None:
 
 def test_0015_schema_matches_the_orm_models(tmp_path: Path) -> None:
     db_path = tmp_path / "bento.sqlite3"
-    command.upgrade(_config(db_path), AFTER)
+    command.upgrade(_config(db_path), "head")  # later migrations keep these tables in step with the ORM
     engine = create_engine(sqlite_url(db_path))
     try:
         with engine.connect() as connection:

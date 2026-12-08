@@ -1,6 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { DriveApi, DriveItemsResponse, DriveSearchResponse } from "../../api/drive";
+import type { DriveApi, DriveItemsResponse, DriveSearchResponse, DriveSort, SortOrder } from "../../api/drive";
+
+/** A folder listing loads every page up to this many entries (sorting and filtering need the whole folder). */
+const maxListedEntries = 5000;
+
+/** All pages of one folder, in the server's `sort`/`order`. */
+async function listAll(
+  api: DriveApi,
+  folderId: string | null,
+  sort?: { order: SortOrder; sort: DriveSort },
+): Promise<DriveItemsResponse> {
+  let page = await api.listItems({ folderId, limit: 200, order: sort?.order, sort: sort?.sort });
+  const items = [...page.items];
+  while (page.next_cursor && items.length < maxListedEntries) {
+    page = await api.listItems({
+      cursor: page.next_cursor,
+      folderId,
+      limit: 200,
+      order: sort?.order,
+      sort: sort?.sort,
+    });
+    items.push(...page.items);
+  }
+  return { ...page, items };
+}
 
 export type AsyncState<T> = {
   data: T | null;
@@ -13,7 +37,10 @@ export function useDriveItems(
   api: DriveApi,
   folderId: string | null,
   reloadKey: number,
+  sort?: { order: SortOrder; sort: DriveSort },
 ): AsyncState<DriveItemsResponse> {
+  const sortField = sort?.sort;
+  const sortOrder = sort?.order;
   const [state, setState] = useState<Omit<AsyncState<DriveItemsResponse>, "refetch">>({
     data: null,
     error: null,
@@ -23,12 +50,16 @@ export function useDriveItems(
   const refetch = useCallback(async () => {
     setState((current) => ({ ...current, error: null, loading: true }));
     try {
-      const data = await api.listItems({ folderId });
+      const data = await listAll(
+        api,
+        folderId,
+        sortField && sortOrder ? { order: sortOrder, sort: sortField } : undefined,
+      );
       setState({ data, error: null, loading: false });
     } catch (error) {
       setState({ data: null, error: asError(error), loading: false });
     }
-  }, [api, folderId]);
+  }, [api, folderId, sortField, sortOrder]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey is a deliberate re-run trigger; the effect does not read it
   useEffect(() => {
@@ -46,14 +77,18 @@ export function useDriveItems(
     }
     const timeout = window.setTimeout(async () => {
       try {
-        const data = await api.listItems({ folderId });
+        const data = await listAll(
+          api,
+          folderId,
+          sortField && sortOrder ? { order: sortOrder, sort: sortField } : undefined,
+        );
         setState({ data, error: null, loading: false });
       } catch {
         // Keep the current listing visible; the next explicit refresh can surface the error.
       }
-    }, 1000);
+    }, 2000);
     return () => window.clearTimeout(timeout);
-  }, [api, folderId, processing, state.data]);
+  }, [api, folderId, processing, sortField, sortOrder, state.data]);
 
   return { ...state, refetch };
 }

@@ -263,7 +263,7 @@ def test_folder_cycle_detection_and_deterministic_breaker() -> None:
     assert cycle_breaker(("a", "b"), {"a": "0001", "b": "0001"}) == "b"
 
 
-def test_snapshot_payload_round_trips_and_rejects_unsynced_fields() -> None:
+def test_snapshot_payload_round_trips_and_drops_fields_this_release_does_not_know() -> None:
     state = EntityState(SyncEntity.FOLDER, "folder_1", {"name": "A"}, {"name": "0001-000000-dev_a"})
     payload = snapshot_payload(
         snapshot_id="s1",
@@ -277,6 +277,8 @@ def test_snapshot_payload_round_trips_and_rejects_unsynced_fields() -> None:
     parsed = parse_snapshot(json.loads(json.dumps(payload)))
     assert parsed.states == (state,) and parsed.purged == (("asset", "asset_9", "0002-000000-dev_a"),)
     assert parsed.covers_through_message_id == 9
-    payload["states"][0]["fields"]["processing_state"] = "indexed"
-    with pytest.raises(ValidationFailedError):
-        parse_snapshot(payload)
+    # A newer peer's field (and its clock) is dropped; the rest of the state still applies.
+    newer = json.loads(json.dumps(payload))
+    newer["states"][0]["fields"]["future_field"] = "x"
+    newer["states"][0]["clocks"]["future_field"] = "0001-000000-dev_a"
+    assert parse_snapshot(newer).states == (state,)

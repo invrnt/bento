@@ -2,13 +2,15 @@ import type { RefObject } from "react";
 import { useMemo, useRef, useState } from "react";
 
 import { downloadableDriveEntries } from "./bulkOperations";
-import type { LayoutMode } from "./driveBrowserModel";
-import { entryKey, gridMarqueeLayout, listMarqueeLayout } from "./driveBrowserModel";
+import { entryKey } from "./driveBrowserModel";
 import type { DriveEntry } from "./driveModel";
+import type { MarqueeLayout } from "./marquee";
 import { useMarqueeSelection } from "./useMarqueeSelection";
 
 export type DriveSelection = {
   allVisibleSelected: boolean;
+  /** Shift+click and Shift+arrows extend from here; -1 until an entry is focused, clicked or toggled. */
+  anchorRef: RefObject<number>;
   /** The wrapper the marquee measures; its first child must be the scroll container. */
   areaRef: RefObject<HTMLDivElement | null>;
   clear: () => void;
@@ -16,6 +18,8 @@ export type DriveSelection = {
   isSelected: (entry: DriveEntry) => boolean;
   marquee: ReturnType<typeof useMarqueeSelection>;
   selectAll: () => void;
+  /** Selects the visible entries from `from` to `to` (either order), replacing the selection. */
+  selectRange: (from: number, to: number) => void;
   selectedEntries: DriveEntry[];
   selectedKeys: Set<string>;
   /** Some entry is selected: cards show their checkboxes and the selection bar is up. */
@@ -25,10 +29,11 @@ export type DriveSelection = {
   toggleAllVisible: () => void;
 };
 
-/** Which visible entries are selected: checkboxes, select all and the rubber-band marquee. */
-export function useDriveSelection(visibleEntries: DriveEntry[], layout: LayoutMode): DriveSelection {
+/** Which visible entries are selected: checkboxes, Mod/Shift+click, select all and the rubber-band marquee. */
+export function useDriveSelection(visibleEntries: DriveEntry[], layout: MarqueeLayout): DriveSelection {
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const areaRef = useRef<HTMLDivElement | null>(null);
+  const anchorRef = useRef(-1);
   const marqueeBaseRef = useRef<{ before: Set<string>; kept: Set<string> }>({ before: new Set(), kept: new Set() });
 
   const selectedEntries = useMemo(
@@ -58,7 +63,7 @@ export function useDriveSelection(visibleEntries: DriveEntry[], layout: LayoutMo
 
   const marquee = useMarqueeSelection(areaRef, {
     count: visibleEntries.length,
-    layout: layout === "grid" ? gridMarqueeLayout : listMarqueeLayout,
+    layout,
     onBegin: (additive) => {
       marqueeBaseRef.current = { before: selectedKeys, kept: additive ? selectedKeys : new Set() };
     },
@@ -75,12 +80,17 @@ export function useDriveSelection(visibleEntries: DriveEntry[], layout: LayoutMo
 
   return {
     allVisibleSelected,
+    anchorRef,
     areaRef,
     clear,
     downloadableEntries,
     isSelected: (entry) => selectedKeys.has(entryKey(entry)),
     marquee,
     selectAll: () => setSelectedKeys(new Set(visibleEntries.map(entryKey))),
+    selectRange: (from, to) => {
+      const [start, end] = from <= to ? [from, to] : [to, from];
+      setSelectedKeys(new Set(visibleEntries.slice(start, end + 1).map(entryKey)));
+    },
     selectedEntries,
     selectedKeys,
     selectionMode: selectedEntries.length > 0,

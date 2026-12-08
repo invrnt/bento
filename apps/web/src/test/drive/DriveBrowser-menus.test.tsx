@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
 import type { Album } from "../../api/albums";
 import type { DriveApi, DriveAsset, DriveFolder, DriveItemsResponse } from "../../api/drive";
 import type { PhotoAsset } from "../../api/photos";
 import { clearToasts, ToastViewport } from "../../components/Toast";
 import type { DriveBrowserProps } from "../../features/drive/DriveBrowser";
 import { DriveBrowser } from "../../features/drive/DriveBrowser";
+import { explorerApiFakes } from "./explorerApiFakes";
 
 const folder: DriveFolder = {
   created_at: "2026-01-01T00:00:00Z",
@@ -63,6 +63,7 @@ function createApi(overrides: Partial<DriveApi> = {}): DriveApi {
     ]),
     moveAsset: vi.fn(async () => asset),
     moveFolder: vi.fn(async () => folder),
+    ...explorerApiFakes(),
     previewUrl: (assetId) => `/api/assets/${assetId}/preview`,
     renameAsset: vi.fn(async ({ name }) => ({ ...asset, filename: name })),
     renameFolder: vi.fn(async ({ name }) => ({ ...folder, name })),
@@ -153,7 +154,9 @@ describe("DriveBrowser context menus", () => {
 
     rightClickEntry("Documentos");
     fireEvent.click(await screen.findByRole("menuitem", { name: "Abrir" }));
-    await waitFor(() => expect(api.listItems).toHaveBeenCalledWith({ folderId: "folder_docs" }));
+    await waitFor(() =>
+      expect(api.listItems).toHaveBeenCalledWith(expect.objectContaining({ folderId: "folder_docs" })),
+    );
   });
 
   it("reports a refused copy and hides tab entries in the desktop host", async () => {
@@ -177,9 +180,10 @@ describe("DriveBrowser context menus", () => {
 
     const entry = screen.getByRole("button", { name: "Abrir factura.pdf" });
     fireEvent.keyDown(entry, { key: "F2" });
-    expect(await screen.findByRole("dialog", { name: "Renombrar elemento" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Nombre")).toHaveValue("factura.pdf");
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+    const input = await screen.findByLabelText("Nuevo nombre de factura.pdf");
+    expect(input).toHaveValue("factura.pdf");
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByLabelText("Nuevo nombre de factura.pdf")).not.toBeInTheDocument());
 
     fireEvent.keyDown(entry, { key: "Delete" });
     await waitFor(() => expect(api.deleteAsset).toHaveBeenCalledWith("asset_invoice"));
@@ -263,7 +267,7 @@ describe("DriveBrowser context menus", () => {
     await screen.findByText("factura.pdf");
     const path = screen.getByRole("navigation", { name: "Ruta de Drive" });
 
-    fireEvent.contextMenu(within(path).getByText("Raíz"));
+    fireEvent.contextMenu(within(path).getByRole("button", { name: "Raíz" }));
     const rootMenu = await screen.findByRole("menu", { name: "Acciones Raíz" });
     expect(within(rootMenu).getByRole("menuitem", { name: "Nueva carpeta" })).toBeInTheDocument();
     expect(within(rootMenu).queryByRole("menuitem", { name: "Renombrar" })).not.toBeInTheDocument();
@@ -280,7 +284,7 @@ describe("DriveBrowser context menus", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Eliminar/ }));
     await waitFor(() => {
       expect(api.deleteFolder).toHaveBeenCalledWith("folder_docs");
-      expect(api.listItems).toHaveBeenCalledWith({ folderId: null });
+      expect(api.listItems).toHaveBeenCalledWith(expect.objectContaining({ folderId: null }));
     });
   });
 });

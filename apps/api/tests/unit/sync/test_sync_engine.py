@@ -518,9 +518,10 @@ def _bad_message(world: EngineWorld, case: str) -> tuple[int, str, str]:
     if case == "not_a_batch":
         document = seal_batch_payload(world.keyring, {"bento": "nope"})
         return transport.add_document(SyncMessageKind.BATCH, document), "batch", "validation_failed"
-    if case == "unsynced_field":
+    if case == "unknown_entity":
+        # Unknown fields are dropped (forward compatibility); an unknown entity kind still invalidates the batch.
         payload = SyncBatch(batch_id="b", device_id=PEER, ops=(op,)).to_dict()
-        payload["ops"][0]["fields"] = {"secret": 1}
+        payload["ops"][0]["entity"] = "gadget"
         document = seal_batch_payload(world.keyring, payload)
         return transport.add_document(SyncMessageKind.BATCH, document), "batch", "validation_failed"
     if case == "garbage_keys":
@@ -540,7 +541,7 @@ def _bad_message(world: EngineWorld, case: str) -> tuple[int, str, str]:
         "not_an_envelope",
         "foreign_key",
         "not_a_batch",
-        "unsynced_field",
+        "unknown_entity",
         "garbage_keys",
         "edited_header",
     ],

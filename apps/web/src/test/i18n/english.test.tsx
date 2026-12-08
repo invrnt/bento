@@ -72,7 +72,8 @@ describe("App in English", () => {
     // The same status shows in the top-bar pill and the sidebar footer.
     expect(await screen.findAllByText("All up to date")).not.toHaveLength(0);
     expectNoSpanishCopy();
-  });
+    // The first test imports the whole app in English, which is slow when the suite runs in parallel.
+  }, 15_000);
 
   it("renders Activity and Trash in English", async () => {
     const { ActivityPage, createActivityStore, TrashPage } = await loadEnglish();

@@ -86,6 +86,14 @@ SYNCED_FIELDS: Mapping[SyncEntity, frozenset[str]] = {
     SyncEntity.DEVICE: frozenset({"name", "platform", "public_key", "telegram_auth_hash", "added_at", "removed_at"}),
     SyncEntity.ASSET_SOURCE: frozenset({"asset_id", "device_id", "kind", "label", "bucket_kind", "added_at"}),
 }
+"""Fields this release reads and writes. Local ops must stay within them; received ops and snapshot states drop
+fields outside them (a newer peer's additions) instead of rejecting the whole batch or snapshot."""
+
+
+def known_fields(entity: SyncEntity, fields: Mapping[str, Any]) -> dict[str, Any]:
+    """`fields` without the ones this release does not know (forward compatibility with newer peers)."""
+    allowed = SYNCED_FIELDS[entity]
+    return {name: value for name, value in fields.items() if name in allowed}
 
 
 class SyncOpKind(StrEnum):
@@ -252,15 +260,17 @@ class SyncOperation:
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> SyncOperation:
+        """Received ops: fields unknown to this release (added by a newer peer) are dropped, not rejected."""
         try:
+            entity = SyncEntity(payload["entity"])
             return cls(
                 op_id=str(payload["op"]),
                 hlc=str(payload["hlc"]),
                 device_id=str(payload["device"]),
-                entity=SyncEntity(payload["entity"]),
+                entity=entity,
                 entity_id=str(payload["id"]),
                 kind=SyncOpKind(payload["kind"]),
-                fields=dict(payload.get("fields") or {}),
+                fields=known_fields(entity, dict(payload.get("fields") or {})),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ValidationFailedError("Invalid sync operation") from exc

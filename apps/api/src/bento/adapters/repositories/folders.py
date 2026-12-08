@@ -11,7 +11,15 @@ from bento.adapters.repositories.batching import chunks, parent_conditions
 from bento.adapters.repositories.ids import new_id
 from bento.adapters.repositories.mappers import asset_from_model, folder_from_model, folder_to_model
 from bento.adapters.repositories.pagination import decode_offset_cursor
-from bento.domain.drive import DriveItem, DriveItemType, DriveSort, Folder, SortOrder, sort_drive_items
+from bento.domain.drive import (
+    DriveItem,
+    DriveItemType,
+    DriveSort,
+    Folder,
+    PinnedFolder,
+    SortOrder,
+    sort_drive_items,
+)
 
 
 class SQLiteFolderRepository:
@@ -100,6 +108,27 @@ class SQLiteFolderRepository:
                         if folder_id is not None
                     )
         return found
+
+    async def max_pin_position(self) -> float | None:
+        """Highest pin position of any folder, trashed ones included (a restore brings their pin back)."""
+        with session_scope(self._session_factory) as session:
+            value = session.scalar(select(func.max(FolderModel.pin_position)))
+            return float(value) if value is not None else None
+
+    async def list_pinned(self) -> tuple[PinnedFolder, ...]:
+        """Live pinned folders by `pin_position` (ties by id) with their live direct child counts."""
+        with session_scope(self._session_factory) as session:
+            models = list(
+                session.scalars(
+                    select(FolderModel)
+                    .where(FolderModel.pin_position.is_not(None), FolderModel.deleted_at.is_(None))
+                    .order_by(FolderModel.pin_position, FolderModel.id)
+                )
+            )
+            counts = _child_counts(session, [model.id for model in models])
+            return tuple(
+                PinnedFolder(folder=folder_from_model(model), item_count=counts.get(model.id, 0)) for model in models
+            )
 
     async def list_items(
         self,

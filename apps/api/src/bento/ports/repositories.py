@@ -4,8 +4,8 @@ from datetime import datetime
 from typing import Protocol
 
 from bento.domain.asset_sources import AssetSource
-from bento.domain.assets import Asset
-from bento.domain.drive import DriveItem, DriveSort, Folder, SortOrder
+from bento.domain.assets import Asset, AssetMode
+from bento.domain.drive import DriveItem, DriveSort, Folder, PinnedFolder, SortOrder
 from bento.domain.photos import Album, MemoryDay, TimelineFilterSpec, TimelineGroup, TimelineMonth
 
 
@@ -77,6 +77,28 @@ class FolderRepositoryPort(Protocol):
         sort: DriveSort | None = None,
         order: SortOrder | None = None,
     ) -> tuple[tuple[DriveItem, ...], str | None]: ...
+
+
+class PinnedFolderRepositoryPort(Protocol):
+    """Folder access for pins and quick access (`application/drive_quick_access.py`)."""
+
+    async def get(self, folder_id: str) -> Folder | None:
+        """Live folders only."""
+        ...
+
+    async def save(self, folder: Folder) -> None: ...
+
+    async def max_pin_position(self) -> float | None: ...
+
+    async def list_pinned(self) -> tuple[PinnedFolder, ...]:
+        """Live pinned folders ordered by `pin_position`."""
+        ...
+
+
+class RecentAssetsPort(Protocol):
+    async def list_recent(self, *, mode: AssetMode, limit: int, favorite_only: bool = False) -> tuple[Asset, ...]:
+        """Live assets of `mode`, `updated_at` descending."""
+        ...
 
 
 class AlbumRepositoryPort(Protocol):

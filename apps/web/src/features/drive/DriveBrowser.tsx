@@ -1,10 +1,10 @@
 import { Send, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import type { AlbumsApi } from "../../api/albums";
 import { albumsApi as defaultAlbumsApi } from "../../api/albums";
-import type { DriveApi } from "../../api/drive";
-import { driveApi } from "../../api/drive";
+import type { DriveApi, DriveAsset } from "../../api/drive";
+import { absoluteApiPath, driveApi } from "../../api/drive";
 import type { PhotosApi } from "../../api/photos";
 import { photosApi as defaultPhotosApi } from "../../api/photos";
 import { restoreTrash } from "../../api/trash";
@@ -20,22 +20,37 @@ import { useQuickLook } from "../quicklook/quickLookModel";
 import type { ShareApi, ShareTarget } from "../share/ShareToTelegramDialog";
 import { ShareToTelegramDialog } from "../share/ShareToTelegramDialog";
 import { DriveActionDialog } from "./DriveActionDialog";
-import { DriveBreadcrumbs } from "./DriveBreadcrumbs";
+import { DriveAddActions, DriveEmptyActions } from "./DriveAddActions";
+import { driveCrumbRenderer } from "./DriveCrumbs";
 import { DriveEntries } from "./DriveEntries";
+import { openEntry } from "./DriveEntryCards";
 import { SelectionBar } from "./DriveSelectionBars";
-import { DriveAddActions, DriveEmptyActions, DriveToolbar } from "./DriveToolbar";
 import { DropOverlay, UploadInputs, UploadStatusPanel } from "./DriveUploadStatus";
-import type { LayoutMode } from "./driveBrowserModel";
-import { breadcrumbFolderIds, driveQuickLookItem } from "./driveBrowserModel";
+import { breadcrumbFolderIds, driveQuickLookItem, entryKey } from "./driveBrowserModel";
 import { buildDriveHandlers } from "./driveHandlers";
 import { driveBackgroundMenu, supportsBrowserTabs } from "./driveMenus";
+import type { DriveEntry } from "./driveModel";
+import { DriveDetailsPane } from "./explorer/DriveDetailsPane";
+import { DriveNavPane } from "./explorer/DriveNavPane";
+import { DriveQuickAccess } from "./explorer/DriveQuickAccess";
+import { DriveStatusBar } from "./explorer/DriveStatusBar";
+import { DriveToolbar } from "./explorer/DriveToolbar";
+import type { DriveLayout, DriveSortState } from "./explorer/types";
+import { gridLayoutFor, listRowHeightFor } from "./explorer/types";
+import { useDrivePreferences } from "./explorer/useDrivePreferences";
+import { useFolderHistory } from "./explorer/useFolderHistory";
+import { useQuickAccess } from "./explorer/useQuickAccess";
 import { FolderTree } from "./FolderTree";
 import { useDriveActionDialog } from "./useDriveActionDialog";
 import { useDriveAlbums } from "./useDriveAlbums";
+import { useDriveClipboard } from "./useDriveClipboard";
+import { useDriveFocus } from "./useDriveFocus";
+import { useDriveKeyboard } from "./useDriveKeyboard";
 import { useDriveListing } from "./useDriveListing";
 import { useDriveMutations } from "./useDriveMutations";
 import { useDriveSelection } from "./useDriveSelection";
 import { useDriveUpload } from "./useDriveUpload";
+import { useInlineRename } from "./useInlineRename";
 
 export type DriveBrowserProps = {
   /** "Añadir a álbum" on photos and videos (Drive and Photos share asset ids). */
@@ -53,6 +68,7 @@ export type DriveBrowserProps = {
   shareApi?: ShareApi;
 };
 
+/** The Drive explorer (`docs/design/drive-explorer.md`): composes the panes and hooks and owns the wiring. */
 export function DriveBrowser({
   albumsApi = defaultAlbumsApi,
   api = driveApi,
@@ -65,25 +81,49 @@ export function DriveBrowser({
   restoreFromTrash = restoreTrash,
   shareApi,
 }: DriveBrowserProps) {
-  const [layout, setLayout] = useState<LayoutMode>("grid");
+  const { preferences, update: updatePreference } = useDrivePreferences();
+  const { density, detailsOpen, layout } = preferences;
+  const gridLayout = gridLayoutFor(density);
+  const listRowHeight = listRowHeightFor(density);
+  const setLayout = (next: DriveLayout) => updatePreference("layout", next);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [pathEditRequest, setPathEditRequest] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  /** Calls into hooks created after the listing (it resets them when another folder is shown). */
+  const folderShownRef = useRef(() => {});
 
-  const listing = useDriveListing(api, initialFolderId, onNavigate);
+  const listing = useDriveListing({
+    api,
+    initialFolderId,
+    onFolderShown: () => folderShownRef.current(),
+    onNavigate,
+    sort: preferences.sort,
+  });
   const { breadcrumbs, folderId, reload, showingSearch, visibleEntries } = listing;
-  const selection = useDriveSelection(visibleEntries, layout);
+  const selection = useDriveSelection(
+    visibleEntries,
+    layout === "grid" ? gridLayout : { kind: "list", rowHeight: listRowHeight },
+  );
   const upload = useDriveUpload({ api, folderId, reload });
   const albums = useDriveAlbums(albumsApi);
+  const quickAccess = useQuickAccess(api, listing.reloadKey);
   const quickLookItems = useMemo(
     () => visibleEntries.filter((entry) => entry.kind === "asset").map((entry) => driveQuickLookItem(api, entry)),
     [api, visibleEntries],
   );
   const quickLook = useQuickLook(quickLookItems);
-
-  function navigate(nextFolderId: string | null) {
-    selection.clear();
-    listing.navigate(nextFolderId);
-  }
+  const focus = useDriveFocus({
+    areaRef: selection.areaRef,
+    gridLayout,
+    layout,
+    listRowHeight,
+    openQuickLook: quickLook.open,
+    visibleEntries,
+  });
+  const navigate = listing.navigate;
+  const history = useFolderHistory(folderId, navigate);
 
   function submitSearch() {
     selection.clear();
@@ -94,6 +134,9 @@ export function DriveBrowser({
     listing.clearSearch();
     selection.clear();
   }
+
+  const setSort = (next: DriveSortState) =>
+    showingSearch ? listing.setSearchSort(next) : updatePreference("sort", next);
 
   const mutations = useDriveMutations({
     api,
@@ -115,15 +158,31 @@ export function DriveBrowser({
     moveItems: mutations.moveItems,
     reload,
   });
-  const { entryHandlers, folderMenu, selectionActions } = buildDriveHandlers({
+  const clipboard = useDriveClipboard({ breadcrumbs, folderId, moveItems: mutations.moveItems, showingSearch });
+  const rename = useInlineRename({
+    api,
+    openDialog: (entry) => dialog.open({ entry, type: "rename" }),
+    refocus: (key) => focus.focusWhenListed(key),
+    reload,
+    visibleEntries,
+  });
+  folderShownRef.current = () => {
+    selection.anchorRef.current = -1;
+    selection.clear();
+    rename.reset();
+  };
+  const { entryHandlers, folderMenu, menuActions, selectionActions } = buildDriveHandlers({
     albums,
     api,
     breadcrumbs,
     browserTabs,
+    cut: clipboard.cut,
     dialog,
     mutations,
     navigate,
     openQuickLook: quickLook.open,
+    quickAccess,
+    rename: rename.start,
     selection,
     share: setShareTarget,
     showingSearch,
@@ -144,12 +203,113 @@ export function DriveBrowser({
     }
   }
 
+  /** A recent or starred file: open its folder, focus it and show it in Quick Look. */
+  function openAsset(asset: DriveAsset) {
+    const key = `asset:${asset.id}`;
+    if (asset.folder_id === folderId && !showingSearch) {
+      const index = visibleEntries.findIndex((entry) => entryKey(entry) === key);
+      if (index >= 0) {
+        focus.focusAt(index);
+      }
+      quickLook.open(asset.id);
+      return;
+    }
+    focus.focusWhenListed(key, asset.id);
+    navigate(asset.folder_id);
+  }
+
+  function goUp(): boolean {
+    if (showingSearch || folderId === null) {
+      return false;
+    }
+    focus.focusWhenListed(`folder:${folderId}`);
+    navigate(breadcrumbs[breadcrumbs.length - 2]?.folder_id ?? null);
+    return true;
+  }
+
+  /** The selection when `index` is part of it (or nothing is focused), else the focused entry. */
+  function keyboardTargets(index: number): DriveEntry[] {
+    const focused = visibleEntries[index];
+    if (selection.selectedEntries.length > 0 && (!focused || selection.isSelected(focused))) {
+      return selection.selectedEntries;
+    }
+    return focused ? [focused] : [];
+  }
+
+  useDriveKeyboard({
+    anchorRef: selection.anchorRef,
+    areaRef: selection.areaRef,
+    back: () => {
+      if (browserTabs || !history.canBack) return false;
+      history.back();
+      return true;
+    },
+    clearSelection: () => {
+      const hadSelection = selection.selectedKeys.size > 0;
+      selection.clear();
+      return clipboard.clear() || hadSelection;
+    },
+    columns: focus.columns,
+    count: visibleEntries.length,
+    cut: (index) => clipboard.cut(keyboardTargets(index)),
+    editPath: () => {
+      if (browserTabs) return false;
+      setPathEditRequest((current) => current + 1);
+      return true;
+    },
+    focusIndex: focus.focusAt,
+    focusSearch: () => searchInputRef.current?.focus(),
+    focusedIndex: focus.focusedIndex,
+    forward: () => {
+      if (browserTabs || !history.canForward) return false;
+      history.forward();
+      return true;
+    },
+    nameAt: (index) => visibleEntries[index]?.name ?? "",
+    newFolder: dialog.openCreateFolder,
+    parent: goUp,
+    paste: clipboard.paste,
+    remove: (index) => {
+      const targets = keyboardTargets(index);
+      if (targets === selection.selectedEntries) {
+        selectionActions.delete();
+      } else if (targets.length > 0) {
+        void mutations.removeEntries(targets);
+      }
+    },
+    rename: (index) => {
+      const selected = selection.selectedEntries;
+      const target = visibleEntries[index] ?? (selected.length === 1 ? selected[0] : undefined);
+      if (target) {
+        rename.start(target);
+      }
+    },
+    rootRef: sectionRef,
+    selectAll: selection.selectAll,
+    selectRange: selection.selectRange,
+    toggleAt: (index) => {
+      const entry = visibleEntries[index];
+      if (entry) {
+        selection.toggle(entry);
+      }
+    },
+    toggleDetails: () => updatePreference("detailsOpen", !detailsOpen),
+    toggleView: () => setLayout(layout === "grid" ? "list" : "grid"),
+    upload: () => {
+      if (!upload.uploading) {
+        upload.pickFiles();
+      }
+    },
+  });
+
   const backgroundMenu = () =>
     driveBackgroundMenu({
       allSelected: selection.allVisibleSelected,
-      createFolder: () => dialog.open({ type: "create-folder" }),
+      createFolder: dialog.openCreateFolder,
       hasEntries: visibleEntries.length > 0,
       layout,
+      paste:
+        clipboard.cutItems.length > 0 ? { count: clipboard.cutItems.length, run: () => void clipboard.paste() } : null,
       pickFiles: upload.pickFiles,
       pickFolder: upload.pickFolder,
       refresh: () => void reload(),
@@ -158,69 +318,156 @@ export function DriveBrowser({
       uploading: upload.uploading,
     });
 
+  async function resolvePath(path: string): Promise<string | null> {
+    const resolved = await api.resolvePath(path);
+    if (resolved.kind === "asset") {
+      throw new Error("not_a_folder");
+    }
+    return resolved.folder?.id ?? null;
+  }
+
   const addActions = {
     onImport: () => setImportOpen(true),
     pickFiles: upload.pickFiles,
     pickFolder: upload.pickFolder,
     uploading: upload.uploading,
   };
+  const { selectedEntries } = selection;
+  const paneEntries =
+    selectedEntries.length > 0
+      ? selectedEntries
+      : visibleEntries.filter((entry) => entryKey(entry) === focus.focusedKey);
+  const currentName = breadcrumbs[breadcrumbs.length - 1]?.name ?? t("drive.root");
 
   return (
-    <section aria-labelledby="drive-title" className="relative flex flex-1 flex-col gap-5" {...upload.dropZoneProps}>
+    <section
+      aria-labelledby="drive-title"
+      className="relative flex flex-1 flex-col gap-5"
+      {...upload.dropZoneProps}
+      ref={sectionRef}
+    >
       {upload.dragActive ? <DropOverlay /> : null}
 
       <PageHeader
-        actions={<DriveAddActions {...addActions} />}
-        description={
-          <DriveBreadcrumbs
-            breadcrumbs={breadcrumbs}
-            folderId={folderId}
-            folderMenu={folderMenu}
-            moveItems={moveItems}
-            navigate={navigate}
-          />
-        }
+        actions={<DriveAddActions {...addActions} onNewFolder={dialog.openCreateFolder} />}
         title={t("drive.title")}
         titleId="drive-title"
       >
         <DriveToolbar
-          canSubmitSearch={listing.canSubmitSearch}
+          breadcrumbs={breadcrumbs}
+          canGoUp={!showingSearch && folderId !== null}
+          currentFolderId={folderId}
+          detailsOpen={detailsOpen}
+          history={history}
           layout={layout}
-          onClearSearch={clearSearch}
+          onDetailsToggle={() => updatePreference("detailsOpen", !detailsOpen)}
           onLayoutChange={setLayout}
-          onNewFolder={dialog.openCreateFolder}
-          onQueryChange={listing.setQuery}
-          onSubmitSearch={submitSearch}
-          query={listing.query}
-          showingSearch={showingSearch}
+          onNavigate={navigate}
+          onSortChange={setSort}
+          onUp={() => void goUp()}
+          pathEditRequest={pathEditRequest}
+          renderCrumb={driveCrumbRenderer({ breadcrumbs, folderMenu, moveItems })}
+          resolvePath={resolvePath}
+          search={{
+            inputRef: searchInputRef,
+            onClear: clearSearch,
+            onQueryChange: listing.setQuery,
+            onScopeChange: listing.setSearchScope,
+            onSubmit: submitSearch,
+            query: listing.query,
+            scope: listing.searchScope,
+            showing: showingSearch,
+          }}
+          sort={listing.activeSort}
         />
       </PageHeader>
 
       <UploadInputs upload={upload} />
 
       <div className="flex min-h-0 flex-1 gap-5">
-        <FolderTree
-          api={api}
-          breadcrumbs={breadcrumbs}
+        <DriveNavPane
           currentFolderId={folderId}
           folderMenu={folderMenu}
-          onMoveItems={moveItems}
           onNavigate={navigate}
-          reloadKey={listing.reloadKey}
+          onOpenAsset={openAsset}
+          quickAccess={quickAccess}
+          tree={
+            <FolderTree
+              api={api}
+              breadcrumbs={breadcrumbs}
+              currentFolderId={folderId}
+              embedded
+              folderMenu={folderMenu}
+              onMoveItems={moveItems}
+              onNavigate={navigate}
+              reloadKey={listing.reloadKey}
+            />
+          }
         />
 
         <DriveEntries
           backgroundMenu={backgroundMenu}
+          cutKeys={clipboard.cutKeys}
+          density={density}
           emptyActions={<DriveEmptyActions {...addActions} />}
+          focus={focus}
+          footer={
+            <DriveStatusBar
+              cutCount={clipboard.cutItems.length}
+              density={density}
+              hiddenByFilters={listing.hiddenByFilters}
+              onDensityChange={(next) => updatePreference("density", next)}
+              selectedBytes={selectedEntries.reduce((total, entry) => total + (entry.sizeBytes ?? 0), 0)}
+              selectedCount={selectedEntries.length}
+              total={visibleEntries.length}
+            />
+          }
+          gridLayout={gridLayout}
           handlers={entryHandlers}
-          itemsState={listing.itemsState}
+          header={
+            folderId === null && !showingSearch ? (
+              <DriveQuickAccess
+                collapsed={preferences.quickAccessCollapsed}
+                onCollapsedChange={(collapsed) => updatePreference("quickAccessCollapsed", collapsed)}
+                onNavigate={navigate}
+                onOpenAsset={openAsset}
+                onUnpin={(id) => menuActions.togglePin({ id, name: "" })}
+                quickAccess={quickAccess}
+                thumbnailUrl={(asset) => (asset.thumbnail_url ? absoluteApiPath(asset.thumbnail_url) : null)}
+              />
+            ) : null
+          }
+          isPinned={quickAccess.isPinned}
           layout={layout}
+          listRowHeight={listRowHeight}
+          listing={listing}
           onClearSearch={clearSearch}
-          searchState={listing.searchState}
+          onSortChange={setSort}
+          rename={rename}
           selection={selection}
-          showingSearch={showingSearch}
-          visibleEntries={visibleEntries}
         />
+
+        {detailsOpen ? (
+          <DriveDetailsPane
+            actions={{
+              download: menuActions.download,
+              isPinned: (entry) => entry.kind === "folder" && quickAccess.isPinned(entry.id),
+              open: (entry) => openEntry(entry, entryHandlers),
+              rename: rename.start,
+              share: menuActions.share,
+              toggleFavorite: menuActions.toggleFavorite,
+              togglePin: (entry) => menuActions.togglePin({ id: entry.id, name: entry.name }),
+            }}
+            entries={paneEntries}
+            folderSummary={{
+              itemCount: listing.entries.length,
+              name: currentName,
+              totalBytes: listing.entries.reduce((total, entry) => total + (entry.sizeBytes ?? 0), 0),
+            }}
+            location={breadcrumbs.map((item) => item.name).join(" › ")}
+            onClose={() => updatePreference("detailsOpen", false)}
+          />
+        ) : null}
       </div>
 
       {selection.selectionMode ? (
@@ -230,7 +477,7 @@ export function DriveBrowser({
           onBulkDownload={selectionActions.download}
           onBulkMove={selectionActions.move}
           onClear={selection.clear}
-          selectedCount={selection.selectedEntries.length}
+          selectedCount={selectedEntries.length}
         />
       ) : null}
 

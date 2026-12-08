@@ -1,5 +1,4 @@
-import { MoreHorizontal } from "lucide-react";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { MoreHorizontal, Pin } from "lucide-react";
 
 import { ActionContextMenu } from "../../components/ActionContextMenu";
 import { Badge } from "../../components/Badge";
@@ -7,34 +6,68 @@ import { CheckboxBox } from "../../components/Checkbox";
 import { Menu } from "../../components/Menu";
 import { t } from "../../i18n/dictionary";
 import { cx } from "../../lib/cx";
-import { formatDate } from "../../lib/format";
+import { formatMessage } from "../../lib/format";
 import { quickLookKeyHandlers } from "../quicklook/quickLookModel";
-import { entryKindLabel, entryMeta, listColumns } from "./driveBrowserModel";
+import { entryMeta } from "./driveBrowserModel";
 import type { EntryHandlers } from "./driveHandlers";
-import { driveEntryMenu, isMediaEntry, renameShortcut } from "./driveMenus";
+import { driveEntryMenu, isMediaEntry } from "./driveMenus";
 import type { DriveEntry } from "./driveModel";
-import { formatBytes, isIndexingState, isPartialFailureState } from "./driveModel";
+import { isIndexingState, isPartialFailureState } from "./driveModel";
+import { InlineRename } from "./explorer/InlineRename";
+import type { DriveDensity } from "./explorer/types";
 import { FileTypeIcon } from "./FileTypeIcon";
 import { useEntryDragAndDrop } from "./useEntryDragAndDrop";
 
+// Entry building blocks shared by the grid, the details view (`explorer/DriveDetailsRow.tsx`) and the explorer panes.
+
 export type EntryCardProps = {
+  /** Cut with Mod+X and waiting for Mod+V: shown dimmed. */
+  cut: boolean;
   entry: DriveEntry;
   handlers: EntryHandlers;
+  /** Position in the listing, for keyboard focus (`data-entry-index`) and Shift+click ranges. */
+  index: number;
   onToggleSelection: (entry: DriveEntry) => void;
   searchMode: boolean;
   selected: boolean;
   selectionMode: boolean;
 };
 
+/** Grid-only extras: inline rename, the pinned marker and density. */
+export type DriveGridCardProps = EntryCardProps & {
+  density?: DriveDensity;
+  onRenameCancel?: () => void;
+  onRenameSubmit?: (name: string) => void;
+  /** Folder pinned to the navigation pane: a small pin next to the name. */
+  pinned?: boolean;
+  /** Shows the name as an inline editor; the card cannot be dragged meanwhile. */
+  renaming?: boolean;
+};
+
 export function DriveGridCard({
+  cut,
+  density = "comfortable",
   entry,
   handlers,
+  index,
+  onRenameCancel,
+  onRenameSubmit,
   onToggleSelection,
+  pinned = false,
+  renaming = false,
   searchMode,
   selected,
   selectionMode,
-}: EntryCardProps) {
+}: DriveGridCardProps) {
   const dnd = useEntryDragAndDrop(entry, handlers);
+  const compact = density === "compact";
+  const meta = searchMode && entry.reason ? entry.reason : entryMeta(entry);
+  const showPin = pinned && entry.kind === "folder";
+  const dragProps = renaming
+    ? { ...dnd.props, draggable: false, onDragEnd: undefined, onDragStart: undefined }
+    : dnd.props;
+  const nameArea = cx("grid min-w-0 gap-0.5 px-1 pb-0.5 pr-9", compact ? "pt-1.5" : "pt-2");
+  const metaLine = <span className={cx("truncate text-ink-subtle", compact ? "text-2xs" : "text-xs")}>{meta}</span>;
 
   return (
     <ActionContextMenu
@@ -48,16 +81,19 @@ export function DriveGridCard({
       }}
     >
       <article
-        {...dnd.props}
+        {...dragProps}
         className={cx(
-          "group/card relative flex h-full min-h-0 flex-col rounded-lg p-1.5 transition-colors duration-150",
+          "group/card relative flex h-full min-h-0 flex-col rounded-lg transition-[background-color,opacity] duration-150",
+          compact ? "p-1" : "p-1.5",
+          cut && "opacity-50",
           selected || dnd.over ? "bg-accent-soft ring-2 ring-inset ring-accent" : "hover:bg-hover",
         )}
       >
         <button
           aria-label={`${t("drive.action.open")} ${entry.name}`}
           className="focus-ring flex min-h-0 min-w-0 flex-1 flex-col rounded-md text-left"
-          onClick={() => openEntry(entry, handlers)}
+          data-entry-index={index}
+          onClick={(event) => handlers.activate(entry, index, event)}
           type="button"
           {...entryKeyHandlers(entry, handlers)}
         >
@@ -70,16 +106,37 @@ export function DriveGridCard({
             />
             <EntryStateBadge className="absolute bottom-2 left-2" entry={entry} />
           </span>
-          <span className="grid min-w-0 gap-0.5 px-1 pb-0.5 pr-9 pt-2">
-            <span className="truncate text-sm font-medium text-ink">{entry.name}</span>
-            <span className="truncate text-xs text-ink-subtle">
-              {searchMode && entry.reason ? entry.reason : entryMeta(entry)}
+          {renaming ? null : (
+            <span className={nameArea}>
+              <span className="flex min-w-0 items-center gap-1">
+                <span className={cx("truncate font-medium text-ink", compact ? "text-xs" : "text-sm")}>
+                  {entry.name}
+                </span>
+                {showPin ? <PinnedMarker /> : null}
+              </span>
+              {metaLine}
             </span>
-          </span>
+          )}
         </button>
+        {renaming ? (
+          <div className={nameArea}>
+            {/* -my-1: the 28px editor takes the 20px name line's place without moving the preview. */}
+            <div className="-my-1 flex min-w-0 items-center gap-1">
+              <InlineRename
+                kind={entry.kind}
+                label={formatMessage("drive.rename.label", { name: entry.name })}
+                onCancel={() => onRenameCancel?.()}
+                onSubmit={(name) => onRenameSubmit?.(name)}
+                value={entry.name}
+              />
+            </div>
+            {metaLine}
+          </div>
+        ) : null}
         <EntrySelectionCheckbox
           className={cx(
-            "absolute left-3 top-3 transition-opacity duration-150",
+            "absolute transition-opacity duration-150",
+            compact ? "left-2.5 top-2.5" : "left-3 top-3",
             selected || selectionMode
               ? "opacity-100"
               : "opacity-0 focus-within:opacity-100 group-hover/card:opacity-100 [@media(hover:none)]:opacity-100",
@@ -88,7 +145,7 @@ export function DriveGridCard({
           onToggle={onToggleSelection}
           selected={selected}
         />
-        <div className="absolute bottom-2 right-1.5">
+        <div className={cx("absolute", compact ? "bottom-1.5 right-1" : "bottom-2 right-1.5")}>
           <DriveEntryMenu entry={entry} handlers={handlers} />
         </div>
       </article>
@@ -96,65 +153,16 @@ export function DriveGridCard({
   );
 }
 
-export function DriveListRow({ entry, handlers, onToggleSelection, searchMode, selected }: EntryCardProps) {
-  const meta = [entryKindLabel(entry), formatBytes(entry.sizeBytes)].filter(Boolean).join(" · ");
-  const dnd = useEntryDragAndDrop(entry, handlers);
-
+function PinnedMarker() {
   return (
-    <ActionContextMenu
-      heading={handlers.contextHeading(entry)}
-      items={() => handlers.contextItems(entry)}
-      label={`${t("drive.action.menu")} ${entry.name}`}
-      onOpenChange={(open) => {
-        if (open) {
-          handlers.onContextOpen(entry);
-        }
-      }}
-    >
-      <article
-        {...dnd.props}
-        className={cx(
-          "grid h-full items-center gap-3 border-b border-line px-3 transition-colors duration-150",
-          listColumns,
-          dnd.over ? "bg-accent-soft ring-2 ring-inset ring-accent" : selected ? "bg-accent-soft" : "hover:bg-hover",
-        )}
-      >
-        <EntrySelectionCheckbox entry={entry} onToggle={onToggleSelection} selected={selected} />
-        <button
-          aria-label={`${t("drive.action.open")} ${entry.name}`}
-          className="focus-ring flex h-11 min-w-0 items-center gap-3 rounded-sm text-left"
-          onClick={() => openEntry(entry, handlers)}
-          type="button"
-          {...entryKeyHandlers(entry, handlers)}
-        >
-          <FileTypeIcon
-            mimeType={entry.mimeType}
-            name={entry.name}
-            previewSrc={entry.thumbnailUrl}
-            size="list"
-            type={entry.kind}
-          />
-          <span className="grid min-w-0 gap-0.5">
-            <span className="truncate text-base font-medium text-ink">{entry.name}</span>
-            <span className="flex min-w-0 items-center gap-2 text-xs text-ink-subtle">
-              {searchMode && entry.reason ? <span className="truncate">{entry.reason}</span> : null}
-              {!searchMode || !entry.reason ? <span className="truncate sm:hidden">{meta}</span> : null}
-              <EntryStateBadge entry={entry} />
-            </span>
-          </span>
-        </button>
-        <span className="hidden truncate text-sm text-ink-muted sm:block">{entryKindLabel(entry)}</span>
-        <span className="hidden text-right text-sm tabular-nums text-ink-muted sm:block">
-          {formatBytes(entry.sizeBytes) || "—"}
-        </span>
-        <span className="hidden truncate text-sm text-ink-muted lg:block">{formatDate(entry.updatedAt)}</span>
-        <DriveEntryMenu entry={entry} handlers={handlers} />
-      </article>
-    </ActionContextMenu>
+    <span className="inline-flex shrink-0 text-ink-subtle">
+      <Pin aria-hidden="true" className="size-3.5" />
+      <span className="sr-only">{t("drive.rename.pinned")}</span>
+    </span>
   );
 }
 
-function EntrySelectionCheckbox({
+export function EntrySelectionCheckbox({
   className,
   entry,
   onToggle,
@@ -179,7 +187,7 @@ function EntrySelectionCheckbox({
   );
 }
 
-function EntryStateBadge({ className, entry }: { className?: string; entry: DriveEntry }) {
+export function EntryStateBadge({ className, entry }: { className?: string; entry: DriveEntry }) {
   if (isPartialFailureState(entry.processingState)) {
     return (
       <Badge className={className} dot tone="warning">
@@ -199,8 +207,26 @@ function EntryStateBadge({ className, entry }: { className?: string; entry: Driv
   return null;
 }
 
+/** Folders open on click; files open in Quick Look (click, Enter or Space). */
+export function openEntry(entry: DriveEntry, handlers: EntryHandlers) {
+  if (entry.kind === "folder") {
+    handlers.navigate(entry.id);
+  } else {
+    handlers.quickLook(entry);
+  }
+}
+
+/** Space is Quick Look for files and does nothing for folders (Enter opens them). Other keys: `useDriveKeyboard`. */
+export function entryKeyHandlers(entry: DriveEntry, handlers: EntryHandlers) {
+  return quickLookKeyHandlers(() => {
+    if (entry.kind === "asset") {
+      handlers.quickLook(entry);
+    }
+  });
+}
+
 /** The `…` button: always the single-entry menu. Hovering or focusing it fetches the albums for media entries. */
-function DriveEntryMenu({ entry, handlers }: { entry: DriveEntry; handlers: EntryHandlers }) {
+export function DriveEntryMenu({ entry, handlers }: { entry: DriveEntry; handlers: EntryHandlers }) {
   const prefetch = isMediaEntry(entry) ? handlers.loadAlbums : undefined;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: prefetch only; the button inside is the control
@@ -213,38 +239,4 @@ function DriveEntryMenu({ entry, handlers }: { entry: DriveEntry; handlers: Entr
       />
     </span>
   );
-}
-
-/** Folders open on click; files open in Quick Look (click, Enter or Space). */
-function openEntry(entry: DriveEntry, handlers: EntryHandlers) {
-  if (entry.kind === "folder") {
-    handlers.navigate(entry.id);
-  } else {
-    handlers.quickLook(entry);
-  }
-}
-
-/** Space is Quick Look for files and does nothing for folders (Enter opens them); F2 renames, Delete trashes. */
-function entryKeyHandlers(entry: DriveEntry, handlers: EntryHandlers) {
-  const quickLookKeys = quickLookKeyHandlers(() => {
-    if (entry.kind === "asset") {
-      handlers.quickLook(entry);
-    }
-  });
-
-  return {
-    ...quickLookKeys,
-    onKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
-      const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-      if (plain && event.key === renameShortcut) {
-        event.preventDefault();
-        handlers.rename(entry);
-      } else if (plain && event.key === "Delete") {
-        event.preventDefault();
-        handlers.removeFromKeyboard(entry);
-      } else {
-        quickLookKeys.onKeyDown(event);
-      }
-    },
-  };
 }

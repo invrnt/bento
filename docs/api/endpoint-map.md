@@ -31,10 +31,20 @@ All routes are under `/api`. Source of truth: the routers in `apps/api/src/bento
 
 ## Drive
 
-- `GET /api/drive/items?folder_id=&sort=&order=&cursor=&limit=`: folder children and assets.
+- `GET /api/drive/items?folder_id=&sort=&order=&cursor=&limit=`: folder children and assets (assets carry
+  `remote_state` and the local states).
 - `POST /api/drive/folders`: create folder.
 - `PATCH /api/drive/folders/{folder_id}`: rename/update folder.
 - `DELETE /api/drive/folders/{folder_id}`: moves the folder to the trash.
+- `PUT /api/drive/folders/{folder_id}/pin`: body optional `{position: number}` -> `FolderResponse`; without a
+  position the folder goes after the last pinned one (an already pinned folder keeps its place). Trashed or missing
+  folders: `404 folder_not_found`. `DELETE` unpins (`pin_position: null`).
+- `GET /api/drive/quick-access?recent_limit=8&starred_limit=8&space=` (each limit clamped to 1..50; `space` as
+  `/drive/items`) -> `{pinned: [{folder, item_count}], recent: [AssetResponse], starred: [AssetResponse]}`: live pinned folders by
+  `pin_position`; live `mode=drive` assets by `updated_at` desc (`starred`: `favorite` only), with `remote_state`
+  and local states like `/drive/items`.
+- `FolderResponse` carries `pin_position: number | null` (null = not pinned). Pins are per device for now: they
+  join Sync once every supported release tolerates unknown sync fields (`docs/architecture/telegram-first.md`).
 - `PATCH /api/drive/items/{asset_id}`: rename/update asset.
 - `POST /api/drive/items/{asset_id}/move`: move asset.
 - `GET /api/drive/resolve?path=`: resolve a Drive path or `id:` ref to root/folder/asset with breadcrumbs (`404 path_not_found`, `409 path_ambiguous`).

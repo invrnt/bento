@@ -45,7 +45,7 @@ Stage 32 implementation notes (personal space only; binding until amended):
 
 ## 3. Scoping of existing routes
 
-- Listing and search routes take `space`: a space id, `personal` (default), or `all` where noted. Routes: the photo routes (`GET /photos/timeline`, `/photos/timeline/index`, `/photos/memories`, `/photos/albums`; favorites and documents are filters of these and of the drive), `GET /drive/items`, `GET /drive/tree`, `GET /trash`, `GET /search` (`all` allowed; every hit then carries `space_id`), `GET /activity` (`all` is the default there).
+- Listing and search routes take `space`: a space id, `personal` (default), or `all` where noted. Routes: the photo routes (`GET /photos/timeline`, `/photos/timeline/index`, `/photos/memories`, `/photos/albums`; favorites and documents are filters of these and of the drive), `GET /drive/items`, `GET /drive/tree`, `GET /drive/quick-access`, `GET /trash`, `GET /search` (`all` allowed; every hit then carries `space_id`), `GET /activity` (`all` is the default there).
 - Creating routes take `space_id` in the body or multipart form (`POST /assets/upload`, `POST /drive/folders`, `POST /photos/albums`, `POST /android/imports`, `POST /telegram/import`). When a parent (`folder_id`, `album_id`) is given the space is the parent's and a different `space_id` is `400 space_mismatch`.
 - While only the personal space exists, `space` accepts `personal` (and `all` on `/search` and `/activity`, where it means the same); anything else is `404 space_not_found`.
 - Routes addressed by an entity id act in that entity's space. Mixing spaces in one request (moving an asset to a folder of another space, adding it to an album of another space) is `400 space_mismatch`; clients offer copy or move between spaces instead (§ 7).
