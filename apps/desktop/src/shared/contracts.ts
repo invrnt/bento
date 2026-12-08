@@ -58,9 +58,23 @@ export interface LifecycleStatus {
 /** "os": device keys are wrapped by the OS secure store; "file": the backend uses a 0600 key file. */
 export type SecureStorageMode = "os" | "file";
 
+/** Mirrors `NodeJS.Platform`, spelled out because the web app compiles this file without Node types. */
+export type DesktopPlatform =
+  | "aix"
+  | "android"
+  | "darwin"
+  | "freebsd"
+  | "haiku"
+  | "linux"
+  | "openbsd"
+  | "sunos"
+  | "win32"
+  | "cygwin"
+  | "netbsd";
+
 export interface PlatformMetadata {
   desktop: true;
-  platform: NodeJS.Platform;
+  platform: DesktopPlatform;
   arch: string;
   version: string;
   secureStorage: SecureStorageMode;
