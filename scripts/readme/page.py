@@ -449,7 +449,7 @@ belong in my Bento”. Guide: [Bento in the terminal](docs/user/en/cli.md).
 - What you choose to share through Telegram leaves unencrypted, and Bento tells you first.
 
 More: [Privacy and security](docs/user/en/privacy-and-security.md) · [Privacy policy](docs/legal/en/privacy.md) ·
-[Terms of use]({SITE}/en/terms/) · [Security policy](SECURITY.md).
+[Terms of use]({SITE}/en/terms/) · [Security policy](SECURITY.md) · [Threat model](docs/security/threat-model.md).
 
 ## Limits, no fine print
 
@@ -552,7 +552,7 @@ en su sitio en mi Bento». Guía: [Bento en la terminal](docs/user/es/cli.md).
 
 Más: [Privacidad y seguridad](docs/user/es/privacidad-y-seguridad.md) ·
 [Política de privacidad](docs/legal/es/privacidad.md) · [Términos de uso](docs/legal/es/terminos.md) ·
-[Avisos de terceros](docs/legal/es/avisos-de-terceros.md).
+[Avisos de terceros](docs/legal/es/avisos-de-terceros.md) · [Modelo de amenazas](docs/security/threat-model.md) (en inglés).
 
 ## Límites, sin letra pequeña
 
